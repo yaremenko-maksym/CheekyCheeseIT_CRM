@@ -5,12 +5,14 @@ read-only request. It validates the answer with the production schema. Code:
 `apps/api/src/test/provider-canary/`. Workflows:
 
 - `.github/workflows/provider-canary.yml`: daily. Etherscan (USDT explorer), Jev, Cloudflare Workers
-  AI, OpenRouter (free model only), and the keyed job sources Jooble, Reed, Adzuna, Careerjet,
+  AI, OpenRouter (free model only), and the keyed job sources Jooble, Reed, Adzuna,
   web3.career and Findwork.
 - `.github/workflows/provider-canary-weekly.yml`: weekly, Monday. JSearch (RapidAPI) and TheirStack.
   These two have small monthly quotas, and a daily request would eat into what production needs.
 
 Not checked: Gemini and Groq, providers of the extraction worker's router. No Actions secret exists for them; adding `GEMINI_API_KEY` / `GROQ_API_KEY` and one step each would cover them.
+
+Not checked: Careerjet. It accepts requests only from registered server addresses, and GitHub runners have changing ones, so a runner can never pass. The source's health in production is seen in the CRM's source list.
 
 What a green check does not prove:
 

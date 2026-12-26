@@ -605,6 +605,23 @@ describe('SmartRecruiters and Workable carry their decisions', () => {
     expect(t.payloadVerified).toBe(false)
   })
 
+  // owner decision 2026-12-26: enable Careerjet
+  it('CAREERJET_API declares its 2026-12-26 capture: no blocker but the key, and a sentinel in its place raises NO_API_CAPTURE', () => {
+    expect(typeOf(buildManifest(real()), 'CAREERJET_API').blockers.map((b) => b.code)).toEqual([
+      'KEY_REQUIRED',
+    ])
+    const root = fixtureCopy()
+    const path = join(root, 'careerjet', 'query-smoke.provenance.json')
+    const o = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
+    writeFileSync(path, `${JSON.stringify({ ...o, httpStatus: 0 }, null, 2)}\n`)
+    const t = typeOf(build('CAREERJET_API', (d) => d, root)(), 'CAREERJET_API')
+    expect(t.blockers).toContainEqual({
+      code: 'NO_API_CAPTURE',
+      detail: 'none of query-smoke.json is a real capture of the API payload',
+    })
+    expect(t.payloadVerified).toBe(false)
+  })
+
   it('NO_API_CAPTURE: any ONE of several declared payload files clears it, and the detail names them all', () => {
     const declared = (names: string[]) => (d: TypeDefinition) => ({ ...d, payloadFixtures: names })
     const none = typeOf(
