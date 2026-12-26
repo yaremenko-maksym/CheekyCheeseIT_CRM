@@ -112,8 +112,8 @@
 
 # Audit J7. Same fallback-channel reasoning as deploy-broken: the default
 # labels of the remaining post-merge-alert.sh kinds (backup in deploy.yml,
-# resume-perf and mutation in mutation-nightly.yml, signal-plus in
-# deploy-signal-plus.yml) land here when TELEMETRY_ISSUES_PAT is absent.
+# resume-perf and mutation in mutation-nightly.yml) land here when
+# TELEMETRY_ISSUES_PAT is absent.
 # test-check-scheduled-workflows.sh fails when a kind's label is undeclared.
 - name: backup-stale
   color: b60205
@@ -126,10 +126,6 @@
 - name: mutants-surviving
   color: b60205
   description: 'Nightly mutation sweep found surviving mutants or could not finish'
-
-- name: signal-plus-deploy-broken
-  color: b60205
-  description: 'Signal Plus deploy red — build, push or SSH deploy failed'
 
 # task-audit-hardening F5 (2026-12-23). Same fallback-channel reasoning as
 # deploy-broken: the scheduled-workflow health alert (check-scheduled-workflows.py,
