@@ -1,7 +1,7 @@
 import { HttpStatus } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
-import { lockUserRowsFirst } from '../common/lock-order'
+import { lockUserRowFirst, lockUserRowsFirst } from '../common/lock-order'
 import type { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 import { assertOnAtMostOneRegularTeam } from '../teams/team-membership.util'
@@ -94,7 +94,7 @@ export interface AdminUserUpdateHelpers {
     requestedPercent: number,
     actorId: string,
   ): Promise<{ pendingSeniorSharePercent: number | null } | null>
-  cancelPendingSeniorShareChangeInTx(tx: DrizzleTx, userId: string): Promise<void>
+  cancelShareProposalsInTx(tx: DrizzleTx, userId: string, operatorId: string): Promise<void>
   reconcileSeniorTeamTx(
     tx: DrizzleTx,
     seniorId: string,
@@ -107,8 +107,8 @@ export interface AdminUserUpdateHelpers {
 /**
  * Admin edit of a user (`PATCH /users/:id`), split out of `UsersService` together with `changeRole`,
  * `setAdminNote` and `updateRequisites` (PR #1559, CR2-M-1: the facade stays under 800 lines).
- * `adminUpdateUser` is one transaction, in this order: cancel of a pending share proposal when the
- * role SENIOR is taken away, users row, new share proposal, WORK email, team reconcile.
+ * `adminUpdateUser` is one transaction, in this order: cancel of the pending share proposals when
+ * the role SENIOR is taken away, users row, new share proposal, WORK email, team reconcile.
  */
 export class AdminUserUpdateService {
   constructor(
@@ -207,6 +207,7 @@ export class AdminUserUpdateService {
     // saved but the team change lost) would leave inconsistent state.
     const updated = await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
+        await this.lockOperatorFirst(tx, id, data.role, actor)
         // PR #1690 (SR-L-4): the senior and the HRs of the new list, locked before the team. An archive
         // or a role change of one of the HRs has then committed or waits, so the `assertTeamStaffRoles`
         // read of the reconcile is binding. Only locked here: that read refuses the added HRs alone,
@@ -223,7 +224,14 @@ export class AdminUserUpdateService {
         // from the role read under it (round 4, SO-R3-2).
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
         await assertMayBecomeSenior(tx, id, existing.role, data.role, targetLock)
-        await this.cancelShareProposalOnLeavingSenior(tx, id, existing.role, data.role, targetLock)
+        await this.cancelShareProposalsOnLeavingSenior(
+          tx,
+          id,
+          existing.role,
+          data.role,
+          actor,
+          targetLock,
+        )
         // task-archived-user-completeness (AC2): routed through `updateUserRow`
         // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
         // it refuses on an ACTUAL change only — an admin fixing an archived
@@ -364,11 +372,12 @@ export class AdminUserUpdateService {
     const set = { role, updatedAt: new Date() }
     return withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
+        await this.lockOperatorFirst(tx, id, role, actor)
         const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1, under the lock
         assertRoleUnchangedUnderLock(lockedRole, existing.role) // SO-R5-6
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
         await assertMayBecomeSenior(tx, id, existing.role, role)
-        await this.cancelShareProposalOnLeavingSenior(tx, id, existing.role, role)
+        await this.cancelShareProposalsOnLeavingSenior(tx, id, existing.role, role, actor)
         const updated = await updateUserRow(tx, id, existing, set)
         await markUserEditDirty(tx, id, existing, set) // r5 4.6 S5: in the write's tx
         return updated
@@ -376,23 +385,39 @@ export class AdminUserUpdateService {
     )
   }
 
+  /** The operator, named by the audit entry of a cancelled proposal, before the person (lock order). */
+  private async lockOperatorFirst(
+    tx: DrizzleTx,
+    id: string,
+    role: User['role'] | undefined,
+    actor: WriteActor,
+  ): Promise<void> {
+    const operatorId = actor.impersonatorId ?? actor.id
+    if (role === undefined || role === 'SENIOR' || operatorId === id.toLowerCase()) return
+    await lockUserRowFirst(tx, operatorId)
+  }
+
   /**
-   * Owner decision 2026-12-25: a write that takes the role SENIOR away cancels the person's pending
-   * share proposal. Decided by the role read under the lock, not by `existing` (an ADMIN's can be
-   * stale). Before the users UPDATE: after it that read would see the new role, not the old one. A
-   * person known as a SENIOR is locked `FOR UPDATE` at once, as the cancel does: no lock upgrade.
+   * Owner decisions 2026-12-25 and 2026-12-26: a write that takes the role SENIOR away cancels the
+   * pending share proposals, the person's own and those of their projects. Decided by the role read
+   * under the lock, not by `existing` (an ADMIN's can be stale). Before the users UPDATE: after it
+   * that read would see the new role, not the old one. A person known as a SENIOR is locked
+   * `FOR UPDATE` at once, as the cancel does: no lock upgrade.
    */
-  private async cancelShareProposalOnLeavingSenior(
+  private async cancelShareProposalsOnLeavingSenior(
     tx: DrizzleTx,
     id: string,
     roleBefore: User['role'],
     role: User['role'] | undefined,
+    actor: WriteActor,
     strength: 'no key update' | 'update' = 'no key update',
   ): Promise<void> {
     if (role === undefined || role === 'SENIOR') return
     const lock = roleBefore === 'SENIOR' ? 'update' : strength
     const [locked] = await lockUserRowsFirst(tx, [[id, lock]])
-    if (locked?.role === 'SENIOR') await this.helpers.cancelPendingSeniorShareChangeInTx(tx, id)
+    if (locked?.role === 'SENIOR') {
+      await this.helpers.cancelShareProposalsInTx(tx, id, actor.impersonatorId ?? actor.id)
+    }
   }
 
   async setAdminNote(id: string, note: string | null, actor: WriteActor): Promise<User> {

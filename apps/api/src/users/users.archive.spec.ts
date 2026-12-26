@@ -493,8 +493,12 @@ function buildService(store: FakeStore) {
     {} as never,
     // task-pending-share fix-round-1 (CR-H-1): working stub, see the
     // sibling comment in archived-entitlement.realdb.integration.spec.ts.
-    { getStatus: async () => 'NONE' as const } as never,
+    {
+      getStatus: async () => 'NONE' as const,
+      getStatusInTx: async () => 'NONE' as const,
+    } as never,
     makeNotificationsStub(),
+    { cancelPendingOfSeniorInTx: async () => undefined } as never,
   )
   return {
     service,

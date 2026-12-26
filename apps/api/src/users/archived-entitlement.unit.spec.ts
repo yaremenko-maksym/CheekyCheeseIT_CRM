@@ -120,6 +120,7 @@ function makeService(db: never): UsersService {
     // sibling comment in archived-entitlement.realdb.integration.spec.ts.
     { getStatus: async () => 'NONE' as const } as never,
     makeNotificationsStub(),
+    {} as never,
   )
 }
 
@@ -286,6 +287,7 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     const { db, update } = makeDb({
       selects: [
         [{ ...active, id: 'u1' }], // findById — looks active
+        [], // the operator's row lock
         [{ role: active.role }], // the role read under the row lock
         [{ archivedAt: ARCHIVED_AT }], // re-read after 0 rows — actually archived
       ],
@@ -306,6 +308,7 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     const { db } = makeDb({
       selects: [
         [{ ...active, id: 'u1' }], // findById
+        [], // the operator's row lock
         [], // the row lock: the row is gone
         [], // re-read: still gone
       ],
@@ -324,8 +327,13 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
 
   it('the re-read asks for `archivedAt` — an empty projection could only ever answer "not archived"', async () => {
     const { db, select } = makeDb({
-      // findById, the role read under the row lock, the re-read.
-      selects: [[{ ...active, id: 'u1' }], [{ role: active.role }], [{ archivedAt: ARCHIVED_AT }]],
+      // findById, the operator's row lock, the role read under the row lock, the re-read.
+      selects: [
+        [{ ...active, id: 'u1' }],
+        [],
+        [{ role: active.role }],
+        [{ archivedAt: ARCHIVED_AT }],
+      ],
       updateReturns: [],
     })
     const svc = makeService(db)

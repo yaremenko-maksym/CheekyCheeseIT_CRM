@@ -81,13 +81,16 @@ function makeHarness(selectResults: unknown[][]) {
   const record = vi.fn().mockResolvedValue(undefined)
   const unarchivePairTx = vi.fn().mockResolvedValue(undefined)
   const findOne = vi.fn().mockResolvedValue(FOUND)
+  const cancelPendingOfProjectsInTx = vi.fn(async (..._args: unknown[]) => undefined)
   const service = new ProjectArchiveService(
     { db: dbHandle } as unknown as DatabaseService,
     { record } as unknown as ProjectAuditLogService,
     { unarchivePairTx } as unknown as UsersService,
     { findOne } as unknown as ProjectReadService,
+    { cancelPendingOfProjectsInTx } as never,
   )
-  return { service, rec, tx, record, unarchivePairTx, findOne, findFirst }
+  const mocks = { record, unarchivePairTx, findOne, findFirst, cancelPendingOfProjectsInTx }
+  return { service, rec, tx, ...mocks }
 }
 
 describe('ProjectArchiveService.archive', () => {
@@ -186,6 +189,26 @@ describe('ProjectArchiveService.archive', () => {
     expect(h.rec.locks).toEqual(['update'])
     expect(h.rec.lockTables).toEqual([projects])
   })
+
+  it.each([
+    ['the real operator under impersonation', impersonated, 'real-admin'],
+    ['the caller without impersonation', admin, 'admin-1'],
+  ])(
+    'cancels the pending share between the actor row and the project row: %s',
+    async (_label, user, actorId) => {
+      const h = makeHarness([[{ id: 'p1', archivedAt: null }], []])
+      vi.mocked(lockUserRowFirst).mockClear()
+      let before: unknown
+      h.cancelPendingOfProjectsInTx.mockImplementationOnce(async () => {
+        const actorLocks = vi.mocked(lockUserRowFirst).mock.calls.length
+        before = { actorLocks, rowLocks: h.rec.locks.length }
+        return undefined
+      })
+      await h.service.archive('p1', user)
+      expect(before).toEqual({ actorLocks: 1, rowLocks: 0 })
+      expect(h.cancelPendingOfProjectsInTx.mock.calls).toEqual([[h.tx, ['p1'], actorId]])
+    },
+  )
 
   it('takes no lock at all for a role that may not archive', async () => {
     vi.mocked(lockUserRowFirst).mockClear()

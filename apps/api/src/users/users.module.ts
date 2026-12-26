@@ -16,7 +16,6 @@ import { UsersAccessService } from './users-access.service'
 import { AuditLogService } from './audit-log.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import { UsersService } from './users.service'
-import { UserArchiveService } from './user-archive.service'
 import { TeamReconcileService } from './team-reconcile.service'
 
 @Module({
@@ -48,7 +47,6 @@ import { TeamReconcileService } from './team-reconcile.service'
   controllers: [UsersController, SeniorAvailabilityController],
   providers: [
     UsersService,
-    UserArchiveService,
     TeamReconcileService,
     UsersAccessService,
     AuditLogService,
