@@ -224,7 +224,7 @@ describe('job_queue_assignments (AC1)', () => {
       ['fk_job_queue_assignments_released_by', 'released_by'],
       ['fk_job_queue_assignments_reassigned_by', 'reassigned_by'],
       ['fk_job_queue_assignments_reassigned_from', 'reassigned_from_id'],
-    ])
+    ] as const)
       expect(fkShape(t, fk)).toEqual({
         columns: [c],
         table: users,
@@ -318,7 +318,7 @@ describe('job_queue_dismissals (AC2)', () => {
     for (const [fk, c] of [
       ['fk_job_queue_dismissals_dismissed_by', 'dismissed_by'],
       ['fk_job_queue_dismissals_undone_by', 'undone_by'],
-    ])
+    ] as const)
       expect(fkShape(t, fk)).toEqual({
         columns: [c],
         table: users,
@@ -407,7 +407,7 @@ describe('job_team_triage_subscriptions (AC3)', () => {
     for (const [fk, c] of [
       ['fk_job_team_triage_subscriptions_actor', 'actor_id'],
       ['fk_job_team_triage_subscriptions_revoked_by', 'revoked_by'],
-    ])
+    ] as const)
       expect(fkShape(t, fk)).toEqual({
         columns: [c],
         table: users,

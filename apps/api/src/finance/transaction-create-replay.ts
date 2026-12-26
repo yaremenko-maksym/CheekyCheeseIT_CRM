@@ -59,10 +59,7 @@ function isSameSubmission(row: TransactionRow, submitted: SubmittedTransaction):
 }
 
 /** 409 in the envelope of the salary path (`salary-creation-intent.ts`). */
-export function replayConflict(
-  reason: 'DELETED' | 'INTENT_MISMATCH',
-  existingTransactionId: string,
-) {
+function replayConflict(reason: 'DELETED' | 'INTENT_MISMATCH', existingTransactionId: string) {
   const envelope = apiError('FINANCE_CREATE_IDEMPOTENCY_CONFLICT', HttpStatus.CONFLICT, { reason })
   return new HttpException(
     { ...(envelope.getResponse() as Record<string, unknown>), reason, existingTransactionId },

@@ -42,7 +42,7 @@ let session: CrmAppSession
 let fx: LedgerFixtures
 let kit: LedgerKit
 let ledger: JobRunLedger
-let db: ReturnType<typeof drizzle>
+let db: ReturnType<typeof drizzle<typeof schema>>
 const seededRecords: string[] = []
 
 async function cycle(key = fx.cycleKey()): Promise<string> {

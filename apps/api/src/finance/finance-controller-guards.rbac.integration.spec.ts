@@ -451,6 +451,20 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
+    // Backlog 371 / 511: the pipe answers before the database sees the text.
+    describe('GET /transactions/:id — an id that is not a UUID', () => {
+      it.each(['ADMIN', 'MANAGER'] as const)(
+        '%s → 400, and 404 for an unknown UUID',
+        async (role) => {
+          const persona = role === 'ADMIN' ? ADMIN : MANAGER
+          expect(await get(persona, '/api/transactions/not-a-uuid')).toBe(400)
+          expect(await get(persona, '/api/transactions/00000000-0000-4000-8000-000000000000')).toBe(
+            404,
+          )
+        },
+      )
+    })
+
     // SR-M-2 (security-review, PR #721) — the WRITE half of the pair above.
     // task-paid-salary-amount-edit opens `PATCH :id/admin-edit` to every paid
     // salary, and until now FM-5 for it was proven only at the service level.

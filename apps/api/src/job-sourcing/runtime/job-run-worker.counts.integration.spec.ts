@@ -103,7 +103,7 @@ const WWR_SCHEMA_INVALID_BODY = feed([
 const faultyWwrSpec: typeof wwrSpec = {
   ...wwrSpec,
   mapEntry: (entry, config) => {
-    if (entry.guid.endsWith('-bad')) throw new Error('mapper refuses this entry')
+    if (entry.guid!.endsWith('-bad')) throw new Error('mapper refuses this entry')
     return wwrSpec.mapEntry(entry, config)
   },
 }
