@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QUIET_MS, useQuietStart } from '../use-quiet-start'
 
@@ -114,6 +114,8 @@ describe('a question about money keeps its first moments to itself', () => {
     expect(press(button, 'pointerdown', now + QUIET_MS - 1)).toBe(true)
     expect(press(button, 'mousedown', now + QUIET_MS)).toBe(false)
     expect(press(button, 'click', now + QUIET_MS)).toBe(false)
+    // A quick one that a busy page hears late: its own time is still early.
+    expect(press(button, 'click', now + QUIET_MS - 1)).toBe(false)
     expect(clicked).not.toHaveBeenCalled()
     // A key on the same button is another press.
     expect(press(button, 'click', now + QUIET_MS, 0)).toBe(true)
@@ -128,6 +130,14 @@ describe('a question about money keeps its first moments to itself', () => {
     expect(press(button, 'click', now + QUIET_MS)).toBe(true)
     // Nothing listens any more.
     expect(press(button, 'mousedown', now)).toBe(true)
+  })
+
+  it('ends with the page that asked', () => {
+    const { button } = open()
+    cleanup()
+    document.body.append(button)
+    expect(press(button, 'mousedown', now)).toBe(true)
+    button.remove()
   })
 
   it('an ordinary dialog leaves every press to the browser', () => {

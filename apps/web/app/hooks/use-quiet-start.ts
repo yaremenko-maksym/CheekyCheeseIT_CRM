@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 
 /** The CSS half of the rule is `.quiet-start` in `globals.css`: keep the two times equal. */
 export const QUIET_MS = 500
@@ -17,13 +17,18 @@ export function useQuietStart(isQuiet: boolean): {
   onKeyDownCapture: ((event: KeyboardEvent) => void) | undefined
 } {
   const openedAt = useRef(-Infinity)
+  const watch = useRef<AbortController>(undefined)
+  // Stryker disable next-line ArrayDeclaration: equivalent, a list with one constant never changes either
+  useEffect(() => () => watch.current?.abort(), [])
   const isEarly = (at: number) => at - openedAt.current < QUIET_MS
   /**
    * An early press hits no control, but the browser still moves the focus for it, and a finger that
-   * stays down until the controls are back would press one. Over with the first later press.
+   * stays down until the controls are back, or a press that a busy page hears only then, would press
+   * one. Over with the first later press.
    */
   const watchPresses = () => {
     const over = new AbortController()
+    watch.current = over
     const options = { capture: true, signal: over.signal }
     let beganEarly = false
     document.addEventListener(
@@ -45,7 +50,7 @@ export function useQuietStart(isQuiet: boolean): {
       'click',
       (event) => {
         // A key clicks with `detail` 0.
-        if (!beganEarly || event.detail === 0 || isEarly(event.timeStamp)) return
+        if (!beganEarly || event.detail === 0) return
         event.preventDefault()
         event.stopPropagation()
       },
