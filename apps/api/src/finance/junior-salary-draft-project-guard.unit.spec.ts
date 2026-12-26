@@ -14,7 +14,7 @@
  * obligation would accrue indefinitely.
  *
  * Same fix location as the precedent this file's sibling
- * (`salary-archived-receiver.unit.spec.ts`) already established for the
+ * (`salary-archived-receiver.cron.unit.spec.ts`) already established for the
  * archived-junior case: the check belongs in `resolveJuniorSalaryPopulation`'s
  * LOOP (Drizzle's relational query API cannot filter `project_members` parent
  * rows by the related `project.status` column), not in `addMember` — see that

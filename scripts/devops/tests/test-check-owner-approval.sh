@@ -60,11 +60,18 @@ assert_red "an unsupported CODEOWNERS glob is refused, not guessed" --contains "
   -- node "$SUBJECT" --codeowners "$T/bad-co" --owner-of apps/web/x.tsx
 
 # ── the zones data file ───────────────────────────────────────────────────────────────────
-zones_check() { # <mode>
+zones_check() { # <mode> [zones file]
   node --input-type=module -e '
     import { readFileSync } from "node:fs"
     const [mode, zonesPath, flowGate, subject, co] = process.argv.slice(1)
-    const zones = JSON.parse(readFileSync(zonesPath, "utf8")).zones.map((z) => z.glob)
+    const entries = JSON.parse(readFileSync(zonesPath, "utf8")).zones
+    const zones = entries.map((z) => z.glob)
+    if (mode === "names") {
+      const known = ["auth", "finance", "transactions-wallets", "rbac", "migrations-schema", "credentials", "captured-fixtures", "pipeline"]
+      const bad = entries.filter((z) => !known.includes(z.zone))
+      console.log(`unknown-zones=${bad.length} ${bad.map((z) => z.zone).join(" ")}`)
+      process.exit(bad.length ? 1 : 0)
+    }
     if (mode === "superset") {
       const { CRITICAL_PATH_GLOBS } = await import(flowGate)
       const miss = CRITICAL_PATH_GLOBS.filter((g) => !zones.includes(g))
@@ -77,8 +84,12 @@ zones_check() { # <mode>
     const miss = web.filter((r) => !zones.includes(r.file ?? `${r.dir}**`))
     console.log(`web re-protect lines=${web.length} missing=${miss.length} ${miss.map((r) => r.pattern).join(" ")}`)
     process.exit(miss.length || web.length === 0 ? 1 : 0)
-  ' "$1" "$ZONES" "$REPO/scripts/architect/flow-gate.mjs" "$SUBJECT" "$CO"
+  ' "$1" "${2:-$ZONES}" "$REPO/scripts/architect/flow-gate.mjs" "$SUBJECT" "$CO"
 }
+assert_green "every zone name in the data file is a known one" --contains "unknown-zones=0" -- zones_check names
+sed 's/"zone": "rbac", "glob": "apps\/api\/src\/onboarding/"zone": "rbca", "glob": "apps\/api\/src\/onboarding/' "$ZONES" >"$T/misspelled-zones.json"
+assert_red "...and a misspelled one fails" --contains "unknown-zones=1 rbca" \
+  -- zones_check names "$T/misspelled-zones.json"
 assert_green "zones are a superset of flow-gate CRITICAL_PATH_GLOBS (contracts.md 2.1)" --contains "missing=0" \
   -- zones_check superset
 assert_green "every apps/web auth/finance re-protect line is a critical zone" --contains "missing=0" \
