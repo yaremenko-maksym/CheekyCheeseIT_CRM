@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { DEFAULT_TIMEOUT_MS } from '@crm/inference'
 import { describe, expect, it } from 'vitest'
 import { RESUME_EXTRACTION_MODELS } from '../../resumes/resume-ai.service'
-import { NO_RETENTION_TIMEOUT_MS } from './ai-checks'
 import { DAILY_CHECKS, WEEKLY_CHECKS } from './providers'
 import { RETRY_WAIT_MS, type CanaryCheck } from './run-checks'
 
@@ -183,10 +182,8 @@ it('the limit of one attempt holds every call the production client can make in 
   // Two attempts, plus one move for each further model.
   expect(limitOf('cloudflare-ai')).toBeGreaterThan((RESUME_EXTRACTION_MODELS.length + 1) * callMs)
   // The check asks every free vendor, so the limit bounds the whole attempt (a run of slow models ends
-  // as `timeout`). It must at least fit the catalogue, the endpoint list and both chat calls of one model.
-  expect(limitOf('openrouter')).toBeGreaterThan(
-    DEFAULT_TIMEOUT_MS + NO_RETENTION_TIMEOUT_MS + 2 * DEFAULT_TIMEOUT_MS,
-  )
+  // as `timeout`). It must at least fit the catalogue and both chat calls of one model.
+  expect(limitOf('openrouter')).toBeGreaterThan(DEFAULT_TIMEOUT_MS + 2 * DEFAULT_TIMEOUT_MS)
 })
 
 it('every provider check is wired into exactly one workflow', () => {
