@@ -74,6 +74,7 @@ interface Harness {
   insertTables: unknown[]
   insertValues: unknown[]
   returningCols: unknown[]
+  selectedCols: unknown[]
   deleteS3Keys: ReturnType<typeof vi.fn>
   findOne: ReturnType<typeof vi.fn>
   debug: ReturnType<typeof vi.fn>
@@ -113,6 +114,7 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
   const insertTables: unknown[] = []
   const insertValues: unknown[] = []
   const returningCols: unknown[] = []
+  const selectedCols: unknown[] = []
 
   const txFindFirst = vi.fn().mockImplementation(async () => {
     events.push('read:tx')
@@ -129,20 +131,23 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
   })
 
   const dbtx = {
-    select: () => ({
-      from: () => ({
-        // Awaited directly: the row a write that matched nothing reads back.
-        where: () =>
-          Object.assign(Promise.resolve(opts.freshRows ?? []), {
-            for: async () => {
-              events.push('tx:receipt-lock')
-              return opts.receiptDeleted ? [] : [{ id: 'doc' }]
-            },
-          }),
-        // No journal entry names the old document (`isEarlierReceipt`).
-        innerJoin: () => ({ where: () => ({ limit: async () => [] }) }),
-      }),
-    }),
+    select: (cols: unknown) => {
+      selectedCols.push(cols)
+      return {
+        from: () => ({
+          // Awaited directly: the row a write that matched nothing reads back.
+          where: () =>
+            Object.assign(Promise.resolve(opts.freshRows ?? []), {
+              for: async () => {
+                events.push('tx:receipt-lock')
+                return opts.receiptDeleted ? [] : [{ id: 'doc' }]
+              },
+            }),
+          // No journal entry names the old document (`isEarlierReceipt`).
+          innerJoin: () => ({ where: () => ({ limit: async () => [] }) }),
+        }),
+      }
+    },
     update: (table: unknown) => {
       updateTables.push(table)
       return {
@@ -262,6 +267,7 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
     insertTables,
     insertValues,
     returningCols,
+    selectedCols,
     deleteS3Keys,
     findOne,
     debug,
@@ -813,6 +819,9 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
         })
         const err = await rejection(call(h, { receiptExternalUrl: 'https://x.example/r' }))
         expect(apiCode(err)).toEqual({ code, status: 400 })
+        expect(h.selectedCols).toEqual([
+          { status: transactions.status, deletedAt: transactions.deletedAt },
+        ])
         expect(h.deleteWheres).toEqual([])
         expect(h.deleteS3Keys).not.toHaveBeenCalled()
         expect(h.findOne).not.toHaveBeenCalled()

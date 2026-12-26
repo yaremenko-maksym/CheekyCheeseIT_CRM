@@ -118,10 +118,12 @@ describe('TransactionTrashService.adminDeleteTransaction', () => {
   ])('0 rows updated, %s: 400, no journal', async (_label, rows, code) => {
     const m = makeDb({ txRow: LIVE_ROW, updatedRows: [] })
     const where = vi.fn(async () => rows)
-    Object.assign(m.dbtx, { select: () => ({ from: () => ({ where }) }) })
+    const select = vi.fn(() => ({ from: () => ({ where }) }))
+    Object.assign(m.dbtx, { select })
     await expect(
       new TransactionTrashService(m.db).adminDeleteTransaction(TX_ID, 'reason', ADMIN),
     ).rejects.toMatchObject({ status: 400, response: { code } })
+    expect(select).toHaveBeenCalledWith({ deletedAt: transactions.deletedAt })
     expect(where).toHaveBeenCalledWith(eq(transactions.id, TX_ID))
     expect(m.values).not.toHaveBeenCalled()
   })
