@@ -75,6 +75,16 @@ describe('pressStart', () => {
     expect(startAt(time + 9000)).toBeUndefined()
   })
 
+  it('letting go of a key that presses nothing does not bring an old press back', () => {
+    send('pointerdown', time)
+    send('pointerup', time + 50)
+    for (const key of ['Control', 'Alt', 'Shift', 'Tab']) send('keyup', time + 1100, false, key)
+    expect(startAt(time + 1300)).toBeUndefined()
+    send('keydown', time + 1400, false, ' ')
+    send('keyup', time + 2000, false, ' ')
+    expect(startAt(time + 2300)).toBe(time + 1400)
+  })
+
   it('a held key came down once; another key is a new press', () => {
     send('keydown', time)
     send('keydown', time + 600, true)

@@ -80,6 +80,12 @@ describe('a box that stays in the page while it leaves the screen', () => {
     expect(key(button, now + QUIET_MS, { key: 'Enter' })).toBe(true)
   })
 
+  it('a dialog that is no question has no box to watch, and still tells that it appeared', () => {
+    const onAppear = vi.fn()
+    render(<QuietStart onAppear={onAppear} />)
+    expect(onAppear).toHaveBeenCalledTimes(1)
+  })
+
   it('is watched no longer than it is in the page', async () => {
     const stop = vi.spyOn(MutationObserver.prototype, 'disconnect')
     const view = render(<Box state="open" />)

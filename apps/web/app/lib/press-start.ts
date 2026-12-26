@@ -37,6 +37,9 @@ const beginKey = (event: KeyboardEvent) => {
 const release = (event: Event) => {
   if (last) last = { ...last, up: event.timeStamp }
 }
+const releaseKey = (event: KeyboardEvent) => {
+  if (PRESS_KEYS.includes(event.key)) release(event)
+}
 // The end of a press goes to the window that has the focus by then.
 const forget = () => {
   last = null
@@ -46,8 +49,9 @@ const forget = () => {
 const early = { capture: true }
 document.addEventListener('pointerdown', begin, early)
 document.addEventListener('keydown', beginKey, early)
+document.addEventListener('keyup', releaseKey, early)
 for (const type of ['touchstart', 'mousedown']) document.addEventListener(type, follow, early)
-for (const type of ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'mouseup', 'keyup'])
+for (const type of ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'mouseup'])
   document.addEventListener(type, release, early)
 window.addEventListener('blur', forget)
 document.addEventListener('visibilitychange', forget)

@@ -135,6 +135,16 @@ describe('usePressGuard', () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
+  it('a click right after Control is let go counts, also when a tap opened the question', () => {
+    render(<Question />)
+    at(900, 'pointerDown', {}, document.body)
+    at(950, 'pointerUp', {}, document.body)
+    at(2000, 'keyDown', { key: 'Control' })
+    at(2100, 'keyUp', { key: 'Control' })
+    expect(at(2300, 'click')).toBe(true)
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
   it('a key that is up again does not count as the beginning of a press', () => {
     render(<Question />)
     at(1100, 'keyDown', { key: 'Enter' })
@@ -168,7 +178,8 @@ describe('usePressGuard', () => {
     expect(at(1020, 'keyDown', { key: ' ', repeat: true }, field)).toBe(true)
     expect(onType).toHaveBeenCalledTimes(2)
     at(1600, 'pointerDown')
-    at(1030, 'keyDown', { key: 'Tab', repeat: true })
+    // A held Tab walks on through the buttons.
+    expect(at(1030, 'keyDown', { key: 'Tab', repeat: true })).toBe(true)
     at(1640, 'click')
     expect(onPress).toHaveBeenCalledTimes(1)
   })

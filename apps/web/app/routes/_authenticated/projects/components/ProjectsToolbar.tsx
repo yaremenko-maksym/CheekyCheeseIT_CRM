@@ -119,7 +119,7 @@ export function ProjectsToolbar({
         value={search}
         onChange={(e) => onSearchChange(e.target.value)}
         className={cn(
-          'h-11 w-full rounded-xl border border-transparent bg-surface pl-10 pr-11 text-base placeholder:text-muted-foreground lg:rounded-lg lg:border-input-border lg:pl-8 lg:pointer-fine:h-8 lg:pointer-fine:pr-8 lg:pointer-fine:text-[13px] [&::-webkit-search-cancel-button]:appearance-none',
+          'h-11 w-full rounded-xl border border-input-border bg-surface pl-10 pr-11 text-base placeholder:text-muted-foreground lg:rounded-lg lg:pl-8 lg:pointer-fine:h-8 lg:pointer-fine:pr-8 lg:pointer-fine:text-[13px] [&::-webkit-search-cancel-button]:appearance-none',
           FOCUS_RING,
         )}
       />
