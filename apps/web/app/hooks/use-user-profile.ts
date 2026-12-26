@@ -465,7 +465,7 @@ function useOneRestore(
   userId: string,
   options: Pick<ReturnType<typeof useUnarchiveOptions>, 'mutationFn'> & {
     onMutate: () => unknown
-    onSuccess: () => unknown
+    onSuccess: (data: unknown, variables: void, session: unknown) => unknown
     onError: (error: Error, variables: void, session: unknown) => void
     onSettled: () => unknown
   },
@@ -569,7 +569,9 @@ export function useGuardedUnarchive(
         },
       })
     },
-    onSuccess: () => {
+    onSuccess: (_data, _, session) => {
+      // As above.
+      if (session !== feedbackSession()) return
       markRestored()
       onSuccess()
     },

@@ -435,6 +435,19 @@ describe('one restore per person across the profile menu and the Users list', ()
 })
 
 describe('a restore from a list', () => {
+  it('a late answer says nothing to another account', async () => {
+    const write = deferred<{ data: unknown }>()
+    post.mockReturnValue(write.promise)
+    setup(<Control id="row" userId="u-1" />)
+    fireEvent.click(screen.getByTestId('row'))
+    await waitFor(() => expect(post).toHaveBeenCalledOnce())
+    // What `auth.tsx` does on a changed account.
+    act(() => clearSnackbars())
+    await act(async () => write.resolve({ data: {} }))
+    await waitFor(() => expect(busy('row')).toBe('false'))
+    expect(said()).toEqual([])
+  })
+
   it.each([
     ['SENIOR', 'Сеньйора та команду відновлено: Анна Лис'],
     ['DROP', 'Дропа та команду відновлено: Анна Лис'],
