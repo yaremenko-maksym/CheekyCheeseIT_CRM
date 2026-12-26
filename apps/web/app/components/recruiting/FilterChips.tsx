@@ -10,7 +10,7 @@ const CHIP =
   'group relative flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring'
 const TOUCH_CHIP =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-  'h-11 rounded-full border-border bg-surface px-3.5 text-[15px] has-[:checked]:border-primary/30 has-[:checked]:bg-yellow-subtle'
+  'h-11 rounded-full border-input-border bg-surface px-3.5 text-[15px] has-[:checked]:border-primary/30 has-[:checked]:bg-yellow-subtle'
 const DESK_CHIP =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'h-8 rounded-lg border-transparent px-3 text-sm text-muted-foreground hover:text-foreground has-[:checked]:bg-accent has-[:checked]:text-foreground pointer-coarse:h-11'

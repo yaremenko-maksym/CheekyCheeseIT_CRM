@@ -93,7 +93,8 @@ export function ConfirmCard({
               BUTTON,
               // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
               'order-1 aria-disabled:cursor-default sm:order-2',
-              destructive && 'border border-border bg-transparent text-red-400 hover:bg-red-400/10',
+              destructive &&
+                'border border-input-border bg-transparent text-red-400 hover:bg-red-400/10',
             )}
             aria-busy={pending || undefined}
             aria-disabled={pending || undefined}

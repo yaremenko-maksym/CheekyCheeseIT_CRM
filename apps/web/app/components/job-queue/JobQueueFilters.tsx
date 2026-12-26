@@ -186,7 +186,7 @@ function CheckChip({
   children: ReactNode
 }) {
   return (
-    <label className="relative inline-flex min-h-11 max-w-full cursor-pointer items-center rounded-full border border-border bg-surface px-3.5 text-[15px] leading-5 has-[:checked]:border-yellow-muted has-[:checked]:bg-yellow-subtle has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring lg:pointer-fine:min-h-8 lg:pointer-fine:px-3 lg:pointer-fine:text-[13px]">
+    <label className="relative inline-flex min-h-11 max-w-full cursor-pointer items-center rounded-full border border-input-border bg-surface px-3.5 text-[15px] leading-5 has-[:checked]:border-yellow-muted has-[:checked]:bg-yellow-subtle has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring lg:pointer-fine:min-h-8 lg:pointer-fine:px-3 lg:pointer-fine:text-[13px]">
       <input
         type="checkbox"
         checked={checked}
@@ -372,7 +372,7 @@ function SalaryBounds({ draft, onChange }: { draft: Draft; onChange: (next: Draf
         <Trans>Валюта</Trans>
         <select
           data-testid="job-queue-filters-salary-currency"
-          className="h-12 w-full rounded-[10px] border border-input bg-background px-3 text-base focus:outline-none focus:ring-2 focus:ring-ring"
+          className="h-12 w-full rounded-[10px] border border-input-border bg-background px-3 text-base focus:outline-none focus:ring-2 focus:ring-ring"
           // Stryker disable next-line StringLiteral: equivalent, React selects the first option, «Будь-яка», for a value that has none
           value={value.salaryCurrency ?? ''}
           onChange={(e) => {
@@ -493,7 +493,7 @@ function FilterFields({
 
 export const TOOL_CHIP =
   // Stryker disable next-line StringLiteral: layout and colour only; the count in the label says that filters apply
-  'h-11 shrink-0 gap-2 rounded-full border-border bg-surface px-3.5 text-[15px] font-normal lg:pointer-fine:h-8 lg:pointer-fine:rounded-lg lg:pointer-fine:text-[13px]'
+  'h-11 shrink-0 gap-2 rounded-full bg-surface px-3.5 text-[15px] font-normal lg:pointer-fine:h-8 lg:pointer-fine:rounded-lg lg:pointer-fine:text-[13px]'
 const TOOL_CHIP_ON = 'border-yellow-muted bg-yellow-subtle text-primary'
 
 /** «Фільтри» and its panel: a sheet on a phone, a side panel from 640, docked from 1440. */
