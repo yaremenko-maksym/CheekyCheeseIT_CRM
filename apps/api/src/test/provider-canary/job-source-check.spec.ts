@@ -84,6 +84,15 @@ describe('jobSourceCheck (real adapter, real collection context, stubbed transpo
     },
   )
 
+  it('web3career: asks for 10 records in one request, and a captured page is ok', async () => {
+    const web3career = DAILY_JOB_SOURCES.find((s) => s.id === 'web3career')!
+    const transport = vi.fn(async (_url: string) => sourceFixtureText('web3career', 'api-v1-smoke'))
+    const result = await jobSourceCheck(web3career, { transport }).run(FAKE_ENV)
+    expect(result.outcome).toBe('ok')
+    expect(transport).toHaveBeenCalledTimes(1)
+    expect(new URL(transport.mock.calls[0]![0]).searchParams.get('limit')).toBe('10')
+  })
+
   it('records that all fail to normalize are a schema mismatch, never empty and never ok', () => {
     const batch = (raw: number, normalized: number) =>
       ({

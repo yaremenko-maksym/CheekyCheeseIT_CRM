@@ -1809,7 +1809,7 @@ jobs:
   # the exact shape `e2e` / `e2e_summary` already use for the 10 E2E legs
   # (see that pair further down; this one copies it on purpose).
   mutation:
-    name: Mutation Gate (${{ matrix.package.name }})
+    name: Mutation Gate (${{ matrix.package.name }}${{ matrix.package.chunk && format(' {0}', matrix.package.chunk) || '' }})
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # Read-only: the `ci-failed` label is owned by the `ci_failed_label` job.
     permissions:
@@ -1865,6 +1865,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Initial-run limit of the web chunks, in minutes; the other packages use the script's
+        # default (20). It counts inside `budget`, so it never adds to the job's `timeout`.
+        web_dry_run_minutes: [30]
         package:
           - { name: '@crm/shared', slug: 'shared', budget: 3600, timeout: 75 }
           # Added by backlog 461 (2026-11-19). Measured locally on the largest
@@ -1877,7 +1880,13 @@ jobs:
           # `@crm/web` to 10800s.
           - { name: '@crm/inference', slug: 'inference', budget: 3600, timeout: 75 }
           - { name: '@crm/api', slug: 'api', budget: 10800, timeout: 195 }
-          - { name: '@crm/web', slug: 'web', budget: 10800, timeout: 195 }
+          # Web runs in 4 chunks of the changed files, each with its own initial run and
+          # its own budget (runbook, "Web chunks"). The k/4 values must stay complete:
+          # test-mutation-gate-chunks.sh fails when one is missing.
+          - { name: '@crm/web', slug: 'web-1', chunk: '1/4', budget: 10800, timeout: 195 }
+          - { name: '@crm/web', slug: 'web-2', chunk: '2/4', budget: 10800, timeout: 195 }
+          - { name: '@crm/web', slug: 'web-3', chunk: '3/4', budget: 10800, timeout: 195 }
+          - { name: '@crm/web', slug: 'web-4', chunk: '4/4', budget: 10800, timeout: 195 }
     env:
       S3_ENDPOINT: http://localhost:9000
       S3_FORCE_PATH_STYLE: 'true'
@@ -1926,19 +1935,43 @@ jobs:
           echo "gate=$GATE" >> "$GITHUB_OUTPUT"
           echo "Run scope: event=$EVENT code=$CODE gate=$GATE"
 
+      # An empty chunk skips everything up to the gate step, which always runs on a PR: it says
+      # "0 changed files", or goes red without Stryker if this plan was wrong. Outside a PR the
+      # gate does not run, so every web chunk is empty. This Node setup has no pnpm cache on
+      # purpose: the cache step fails the job at its end when nothing was installed.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.scope.outputs.gate == 'true' && matrix.package.chunk
+        with:
+          node-version: '22'
+
+      - name: Plan this chunk
+        id: plan
+        if: steps.scope.outputs.code == 'true' && matrix.package.chunk
+        env:
+          EVENT: ${{ github.event_name }}
+          MUTATION_PACKAGES: ${{ matrix.package.name }}
+          MUTATION_CHUNK: ${{ matrix.package.chunk }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            node scripts/devops/mutation-gate.mjs --changed --plan-only
+          else
+            echo "Web chunk $MUTATION_CHUNK: event=$EVENT has no PR diff, so nothing is mutated. Install and build are skipped."
+            echo "empty=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        if: steps.scope.outputs.gate == 'true'
+        if: steps.scope.outputs.gate == 'true' && steps.plan.outputs.empty != 'true'
         with:
           version: 7.32.4
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: steps.scope.outputs.gate == 'true'
+        if: steps.scope.outputs.gate == 'true' && steps.plan.outputs.empty != 'true'
         with:
           node-version: '22'
           cache: 'pnpm'
 
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: steps.scope.outputs.gate == 'true'
+        if: steps.scope.outputs.gate == 'true' && steps.plan.outputs.empty != 'true'
         with:
           path: .turbo
           key: turbo-${{ runner.os }}-${{ github.sha }}
@@ -1948,26 +1981,26 @@ jobs:
       # for why the gate needs it too.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: typst-cache
-        if: steps.scope.outputs.gate == 'true'
+        if: steps.scope.outputs.gate == 'true' && steps.plan.outputs.empty != 'true'
         with:
           path: ~/.cache/crm-typst-bin
           key: typst-${{ runner.os }}-${{ hashFiles('apps/api/Dockerfile') }}
 
       - name: Install Typst (version + checksum parsed from apps/api/Dockerfile)
-        if: steps.scope.outputs.gate == 'true' && steps.typst-cache.outputs.cache-hit != 'true'
+        if: steps.scope.outputs.gate == 'true' && steps.plan.outputs.empty != 'true' && steps.typst-cache.outputs.cache-hit != 'true'
         run: scripts/devops/install-typst-from-dockerfile.sh "$HOME/.cache/crm-typst-bin"
 
       - name: Add Typst to PATH
-        if: steps.scope.outputs.gate == 'true'
+        if: steps.scope.outputs.gate == 'true' && steps.plan.outputs.empty != 'true'
         run: echo "$HOME/.cache/crm-typst-bin" >> "$GITHUB_PATH"
 
-      - if: steps.scope.outputs.gate == 'true'
+      - if: steps.scope.outputs.gate == 'true' && steps.plan.outputs.empty != 'true'
         run: pnpm install --frozen-lockfile
 
       # Full build needed so vite generates routeTree.gen.ts before the
       # gate's per-mutant vitest runs import it — see this job's header
       # comment above for why.
-      - if: steps.scope.outputs.gate == 'true'
+      - if: steps.scope.outputs.gate == 'true' && steps.plan.outputs.empty != 'true'
         run: pnpm build
 
       # ── Mutation gate (moved from `quality`, task-infra-split-mutation-gate,
@@ -2047,6 +2080,8 @@ jobs:
         env:
           MUTATION_BUDGET_SECONDS: ${{ matrix.package.budget }}
           MUTATION_PACKAGES: ${{ matrix.package.name }}
+          MUTATION_CHUNK: ${{ matrix.package.chunk }}
+          MUTATION_DRY_RUN_TIMEOUT_MINUTES: ${{ matrix.package.chunk && matrix.web_dry_run_minutes || '' }}
         run: node scripts/devops/mutation-gate.mjs --changed
 
       - name: Upload mutation report
@@ -2062,13 +2097,13 @@ jobs:
         if: steps.scope.outputs.code != 'true'
         run: echo "Docs-only PR — skipping mutation gate (${{ matrix.package.name }}), satisfying required status."
 
-  # Aggregate status of all 4 mutation-gate package legs into one PR-level
+  # Aggregate status of all mutation-gate legs (packages and web chunks) into one PR-level
   # check — the exact same shape `e2e_summary` below uses for the 8 E2E
   # shards (see that job's own comment for the "do not trust a hardcoded
   # count blindly" caveat; it applies here too — recount `matrix.package`
   # entries above rather than copying "3" forward if a package is ever
   # added or removed). Branch protection depends on this single job's
-  # `Mutation Gate` context, not on any of the four per-package contexts
+  # `Mutation Gate` context, not on any of the per-leg contexts
   # the matrix above produces (those are named `Mutation Gate (@crm/...)`
   # and cannot themselves satisfy a required check named `Mutation Gate`).
   # `@crm/inference` joined the matrix with backlog 461 (2026-11-19): nothing
