@@ -6119,6 +6119,7 @@ msgstr "Recognize the text"
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Завантаження…"
@@ -10198,7 +10199,6 @@ msgstr "Your edits to the contract text will be replaced with the current templa
 msgid "Сховати"
 msgstr "Hide"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Дропа не призначено"
 msgstr "No drop assigned"
@@ -14140,6 +14140,7 @@ msgid "· Сеньйора не призначено"
 msgstr "· No senior assigned"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Не вдалося завантажити команди."
 msgstr "Could not load teams."
 
@@ -14431,7 +14432,6 @@ msgstr "Interview"
 msgid "Помилка під час публікації версії умов використання"
 msgstr "Failed to publish the Terms version"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Немає команд дропа без активного сеньйора."
 msgstr "No drop teams without an active senior."
@@ -15855,6 +15855,10 @@ msgstr "1 Khreshchatyk St, Kyiv"
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід з проєкту (готівка)"
 msgstr "Project income (cash)"
+
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Немає вільної команди дропа, у якій ви були сеньйором."
+msgstr "No free drop team where you were the senior."
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "З клієнтом"
