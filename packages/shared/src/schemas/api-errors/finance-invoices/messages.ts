@@ -264,7 +264,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE',
       message:
-        'Змінити менеджера можна лише для невиплаченої зарплати джуніора з грудня 2026 року або для розрахунку з менеджером. Прибрати менеджера з розрахунку не можна.',
+        'Змінити менеджера можна лише для невиплаченої зарплати джуніора з грудня 2026 року або для витрати, спільної з менеджером. Прибрати менеджера зі спільної витрати не можна.',
     },
     FINANCE_MANAGER_CASH_ADMIN_ONLY: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY',

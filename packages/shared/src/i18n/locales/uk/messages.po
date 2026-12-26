@@ -3123,7 +3123,7 @@ msgstr "Отримати дохід може лише активний адмі�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE"
-msgstr "Змінити менеджера можна лише для невиплаченої зарплати джуніора з грудня 2026 року або для розрахунку з менеджером. Прибрати менеджера з розрахунку не можна."
+msgstr "Змінити менеджера можна лише для невиплаченої зарплати джуніора з грудня 2026 року або для витрати, спільної з менеджером. Прибрати менеджера зі спільної витрати не можна."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

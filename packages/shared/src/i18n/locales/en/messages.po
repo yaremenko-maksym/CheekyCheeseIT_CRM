@@ -3123,7 +3123,7 @@ msgstr "Only an active admin or this project's manager can receive the income"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE"
-msgstr "You can change the manager only on an unpaid junior salary from December 2026 onward or on a manager settlement. A settlement can't be left without a manager."
+msgstr "You can change the manager only on an unpaid junior salary from December 2026 onward or on an expense shared with a manager. A shared expense can't be left without a manager."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

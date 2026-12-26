@@ -632,7 +632,7 @@ export class SalaryPaymentService {
    * error the cron's own try/catch already logged). A person with reason
    * `MISSING_MONTHLY_SALARY` stays in `missing` after a backfill: the cron
    * never accrues a row without an amount (PR 5c owner decision).
-   * Finished months only, by the Kyiv calendar: the present month belongs to the cron.
+   * Finished months only, by the Kyiv calendar.
    */
   async backfillSalaryMonth(
     currentUser: SessionUser,

@@ -97,7 +97,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER: 'The recipient must be a manager.',
   FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD: 'A settlement can only be dated from December 2026 onward.',
   FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE:
-    "You can change the manager only on an unpaid junior salary from December 2026 onward or on a manager settlement. A settlement can't be left without a manager.",
+    "You can change the manager only on an unpaid junior salary from December 2026 onward or on an expense shared with a manager. A shared expense can't be left without a manager.",
   FINANCE_MANAGER_RECEIPT_CHANGED:
     "This entry's receipt doesn't allow this action. Refresh the page to see the entry's current state.",
   FINANCE_HANDOVER_NOT_PENDING: 'This handover is not waiting for your confirmation.',
