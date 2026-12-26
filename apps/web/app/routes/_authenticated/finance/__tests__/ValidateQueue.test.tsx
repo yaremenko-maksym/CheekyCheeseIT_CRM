@@ -315,17 +315,17 @@ describe('ValidateDialog — info-card labels and dialog/alert text (mutation-ga
     expect(screen.getByText('Важлива примітка')).toBeInTheDocument()
   })
 
-  // One instant differs from the UTC day west of UTC, the other east of it; this file also runs
+  // Backlog 338: the same business day as the table row, in every browser zone; this file also runs
   // under Europe/Kyiv and America/Los_Angeles (FINANCE_TZ_SPECS in vitest.config.ts).
-  it.each(['2026-04-09T02:00:00.000Z', '2026-04-09T22:00:00.000Z'])(
-    "shows the creation instant %s as the reader's LOCAL day",
-    (createdAt) => {
-      const localDay = String(new Date(createdAt).getDate()).padStart(2, '0')
-      const tx = makeTx('tx-1', { createdAt })
-      renderDialog({ tx, queue: [tx] })
-      expect(screen.getByText(`${localDay}.04.2026`)).toBeInTheDocument()
-    },
-  )
+  it.each([
+    { txDate: '2026-03-31T00:00:00.000Z', createdAt: '2026-04-09T12:00:00.000Z', day: '31.03' },
+    { txDate: null, createdAt: '2026-04-09T02:00:00.000Z', day: '09.04' },
+    { txDate: null, createdAt: '2026-04-09T22:00:00.000Z', day: '10.04' },
+  ])('txDate $txDate, created $createdAt: shows $day', ({ txDate, createdAt, day }) => {
+    const tx = makeTx('tx-1', { txDate, createdAt })
+    renderDialog({ tx, queue: [tx] })
+    expect(screen.getByText(`${day}.2026`)).toBeInTheDocument()
+  })
 
   it('opening the AlertDialog shows its title and single-tx body text', () => {
     const tx = makeTx('tx-1')

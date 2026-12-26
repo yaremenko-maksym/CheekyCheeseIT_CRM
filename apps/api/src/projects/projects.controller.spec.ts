@@ -30,6 +30,7 @@ const senior: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const admin: SessionUser = {
@@ -40,6 +41,7 @@ const admin: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 function makeController(
