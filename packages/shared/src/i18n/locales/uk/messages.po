@@ -1440,6 +1440,10 @@ msgstr "Зміна фактів скасує результат цієї пер�
 msgid "{max, plural, one {Показано першого # сеньйора} few {Показано перших # сеньйорів} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}"
 msgstr "{max, plural, one {Показано першого # сеньйора} few {Показано перших # сеньйорів} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionMutation.ts
+msgid "Транзакцію створено"
+msgstr "Транзакцію створено"
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Спершу збережіть зміни у фактах — повторна перевірка використовує збережені факти."
 msgstr "Спершу збережіть зміни у фактах — повторна перевірка використовує збережені факти."
@@ -4918,6 +4922,7 @@ msgstr "Вакансія лишається в черзі, але жоден с�
 msgid "Ви винні менеджеру <0>{amount}</0>"
 msgstr "Ви винні менеджеру <0>{amount}</0>"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Заявку на виплату створено"
 msgstr "Заявку на виплату створено"
@@ -10249,6 +10254,10 @@ msgstr "Відстають"
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Сума: {0}"
 msgstr "Сума: {0}"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
+msgid "Щоб замінити чек, виберіть інший файл або вкажіть інше посилання."
+msgstr "Щоб замінити чек, виберіть інший файл або вкажіть інше посилання."
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Немає команд, яким можна призначити вакансію."
