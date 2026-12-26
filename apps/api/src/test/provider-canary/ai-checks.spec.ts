@@ -326,44 +326,61 @@ describe('openRouterCheck', () => {
       expect(asked).toEqual([free('a'), free('b'), free('c'), free('d')])
     })
 
-    it('slow models end the attempt as timeout before the limit: it keeps the step lines, and nothing is asked after it returned', async () => {
-      vi.useFakeTimers()
-      try {
-        const asked: string[] = []
-        const fetchImpl: FetchLike = async (url, init) => {
-          if (url === ZDR_URL) return emptyList()
-          if (url.includes('/models')) return reply(200, listOf('abcdefghij'.split('')))
-          const { model } = JSON.parse(init?.body ?? '{}') as { model: string }
-          asked.push(model)
-          // Each model answers 503 after 50 s: eight of them would run past 440 s.
-          await new Promise((resolve) => setTimeout(resolve, 50_000))
-          return reply(503, {})
-        }
-        const started = Date.now()
-        let returnedAt = Number.POSITIVE_INFINITY
-        const running = openRouterCheck({ fetchImpl })
-          .run({ OPENROUTER_API_KEY: KEY })
-          .then((r) => {
-            returnedAt = Date.now() - started
-            return r
+    // Each model answers 503 after 50 s. The last model may start at 315 s (440 - 2 x 60 - 5), with
+    // 125 s left exactly. The deadline counts from the start of `run`, so the catalogue read is part of it.
+    it.each([
+      [
+        'no time spent on the catalogue: starts at 0, 50 ... 300 s, the eighth would at 350 s',
+        0,
+        7,
+      ],
+      ['a catalogue read of 55 s: starts at 55 ... 305 s, the seventh would at 355 s', 55_000, 6],
+      ['a catalogue read of 15 s: the seventh starts at 315 s, exactly 125 s left', 15_000, 7],
+    ])(
+      'slow models, %s: timeout before the limit, with its step lines, and nothing asked after it returned',
+      async (_, catalogMs, models) => {
+        vi.useFakeTimers()
+        try {
+          const asked: string[] = []
+          const fetchImpl: FetchLike = async (url, init) => {
+            if (url === ZDR_URL) return emptyList()
+            if (url.includes('/models')) {
+              await new Promise((resolve) => setTimeout(resolve, catalogMs))
+              return reply(200, listOf('abcdefghij'.split('')))
+            }
+            const { model } = JSON.parse(init?.body ?? '{}') as { model: string }
+            asked.push(model)
+            await new Promise((resolve) => setTimeout(resolve, 50_000))
+            return reply(503, {})
+          }
+          const started = Date.now()
+          let returnedAt = Number.POSITIVE_INFINITY
+          const running = openRouterCheck({ fetchImpl })
+            .run({ OPENROUTER_API_KEY: KEY })
+            .then((r) => {
+              returnedAt = Date.now() - started
+              return r
+            })
+          await vi.advanceTimersByTimeAsync(500_000)
+          const result = await running
+          const askedWhenReturned = asked.length
+          expect(result).toEqual({
+            outcome: 'failed',
+            failure: 'timeout',
+            steps: 'abcdefghij'
+              .slice(0, models)
+              .split('')
+              .map((n) => ({ step: free(n), status: 503 })),
           })
-        await vi.advanceTimersByTimeAsync(500_000)
-        const result = await running
-        const askedWhenReturned = asked.length
-        // The last model may start at 315 s (440 - 2 x 60 - 5): the seventh starts at 300 s, the eighth would at 350 s.
-        expect(result).toEqual({
-          outcome: 'failed',
-          failure: 'timeout',
-          steps: 'abcdefg'.split('').map((n) => ({ step: free(n), status: 503 })),
-        })
-        expect(askedWhenReturned).toBe(7)
-        await vi.runAllTimersAsync()
-        expect(asked).toHaveLength(askedWhenReturned)
-        expect(returnedAt).toBeLessThan(440_000)
-      } finally {
-        vi.useRealTimers()
-      }
-    })
+          expect(askedWhenReturned).toBe(models)
+          await vi.runAllTimersAsync()
+          expect(asked).toHaveLength(askedWhenReturned)
+          expect(returnedAt).toBeLessThan(440_000)
+        } finally {
+          vi.useRealTimers()
+        }
+      },
+    )
 
     it('the fifth vendor is the first that answers: the check is ok, and the sixth is not asked', async () => {
       const dead: Record<string, Reply> = {

@@ -160,6 +160,7 @@ Acceptance criteria:
    only if it is letters, digits and `._:/-` (at most 80 characters, no `::`, no `://`), otherwise the
    fixed word `invalid`, which also keeps a workflow command out of the log.
 3. No change to when the check passes or fails, nor to its result class, result line or result file.
+   Superseded on 2026-12-26 by the section that asks every free vendor.
 4. Unit specs next to the code: catalog 500, chat 404 on three models, chat 400, a network error (status 0),
    a successful check, a model id with a newline, `::` or `://`, the key, a 200 followed by a call with no
    answer, the retry merge and `main`; each assertion proven red by a named mutation.
