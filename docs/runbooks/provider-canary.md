@@ -17,6 +17,7 @@ Not checked: Careerjet. It accepts requests only from registered server addresse
 What a green check does not prove:
 
 - OpenRouter proves the key, the catalogue and the free path only: that one of the free models, one per vendor and every vendor the catalogue lists, answers. Every canary chat call sends `data_collection: allow` (the text is invented), where production sends `deny`, so a green run shows a free model that accepts that request, not the model production resolves, and not that an endpoint accepting `deny` exists. The canary switched from `deny` to `allow` on 2026-12-26, after the calls on `main` answered 404, 429, 400 or an unusable 200; `deny` as the cause is a guess, not shown. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
+- An OpenRouter `OK` has two forms. Normally one free model returned a reply that the production schema accepted. When no model did, but at least one answered HTTP 200 with a completion outside the schema, the check is still `OK`: the key, the catalogue and the transport work, and the free models are weak at the structured format. The check log then ends with `provider=openrouter note=no_model_matched_schema answered=<N>`, where N is the number of models that answered that way. The note is a log line only: the result file and the Verdict step show a plain `OK`. If no model answered at all, the check stays red with the last class. A refused key (401, 402, 403) is `rejected` whatever the other models said.
 - Etherscan proves the Actions key and the answer shape of the API, which the payout check uses when a key is set. `deploy.yml` writes the same secret into the production env when it is not empty; the canary does not read what the running server holds.
 
 Each provider runs as its own step, with its own timeout and only its own secrets. One provider
@@ -52,11 +53,13 @@ whose outer shape changed is also `provider_error`; only a wrong answer inside a
 
 ### The OpenRouter step lines
 
-A failed `openrouter` check prints, after its result line, one line per step that failed:
+A failed `openrouter` check prints, after its result line, one line per step that failed, with the class of that step:
 
 ```
-provider=openrouter step=<catalog | model id> status=<HTTP status>
+provider=openrouter step=<catalog | model id> status=<HTTP status> class=<failure class>
 ```
+
+`class` is one of the classes of the Verdict table, assigned to that step alone, so a run can show a different class for each model. The class on the result line is the one of the last step. A check that passed through the schema note (see above) prints the same step lines and then the note line.
 
 There is one model line for each vendor asked, so a run where every model failed can print many lines. A
 `timeout` result can print them too: before each model the check stops once two chat calls no longer fit
@@ -67,7 +70,7 @@ limit.
 
 `status` is the last HTTP status of that step's last call; `0` means that call got no HTTP answer
 (network error or timeout). A retry (the check is tried twice on `provider_error`, `timeout` and `unreachable`) repeats
-the lines, so one run can show the same steps twice. A passing check prints no step line. The line
+the lines, so one run can show the same steps twice. A check that passed on a valid reply prints no step line. The line
 never holds a key, header, URL, body or error text, and a model id that is not plain letters, digits
 and `._:/-` (at most 80 characters, no `::`, no `://`) is printed as `step=invalid`. The result file and the
 Verdict step are unchanged.
@@ -128,7 +131,7 @@ doubles them:
   `timeout` result repeats the whole attempt once after the wait, so about 32 at worst. Fast refusals
   cost nothing against the check's 440 s limit; before each model the check stops as `timeout`, with its
   step lines, once two chat calls no longer fit into what is left of it.
-- Daily job sources: 1 request each, against their 50/day budgets.
+- Daily job sources: 1 request each, against their 50/day budgets. web3.career asks for 10 records in its one request: with one record requested, the canary's own adapter can filter that record out, which would read as `empty`. An empty answer to 10 is a real signal and stays a failure.
 - JSearch and TheirStack: 1 request each (TheirStack: 1 record). At most 10 a month each: 5 Mondays,
   each retried. A manual run adds 1 or 2.
 

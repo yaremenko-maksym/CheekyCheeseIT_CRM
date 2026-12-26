@@ -64,6 +64,26 @@ describe('main', () => {
     expect(h.out).toContain('FAILED       delta: rejected')
   })
 
+  it('an ok with a note logs the step lines and the note after the result line, and the file keeps only the result line', async () => {
+    const passed = fixed(
+      'epsilon',
+      ok(2, {
+        steps: [{ step: 'vendor/a:free', status: 429, failure: 'rate_limited' }],
+        outsideSchema: true,
+      }),
+    )
+    const h = harness([passed], { KEY: SECRET })
+    await main(['check', '/r', 'epsilon'], h.io)
+    expect(h.out).toEqual([
+      'provider=epsilon outcome=ok count=2',
+      'provider=epsilon step=vendor/a:free status=429 class=rate_limited',
+      'provider=epsilon note=no_model_matched_schema answered=2',
+    ])
+    expect(h.files.get(join('/r', 'epsilon.result'))).toBe('provider=epsilon outcome=ok count=2\n')
+    h.out.length = 0
+    expect(await main(['verdict', '/r', 'epsilon'], h.io)).toBe(0)
+  })
+
   it('verdict fails on any failure and on a provider whose step left no result', async () => {
     const h = harness(checks, { KEY: SECRET })
     await main(['check', '/r', 'beta'], h.io)

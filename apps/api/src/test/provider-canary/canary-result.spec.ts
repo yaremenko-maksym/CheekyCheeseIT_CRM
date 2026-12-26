@@ -6,6 +6,7 @@ import {
   formatResult,
   ok,
   parseResult,
+  stepLines,
   verdictOf,
   type CheckResult,
 } from './canary-result'
@@ -105,5 +106,53 @@ describe('verdictOf', () => {
     expect(v.passed).toBe(false)
     expect(v.lines).toContain('FAILED       no provider was checked')
     expect(verdictOf([]).passed).toBe(false)
+  })
+})
+
+describe('stepLines', () => {
+  it('a failed step prints its step, status and class', () => {
+    const result = failed('rate_limited', [
+      { step: 'vendor/a:free', status: 429, failure: 'rate_limited' },
+      { step: 'vendor/b:free', status: 0, failure: 'provider_error' },
+    ])
+    expect(stepLines('openrouter', result)).toEqual([
+      'provider=openrouter step=vendor/a:free status=429 class=rate_limited',
+      'provider=openrouter step=vendor/b:free status=0 class=provider_error',
+    ])
+  })
+
+  it('a step without a class prints no class', () => {
+    expect(stepLines('p', failed('empty', [{ step: 'catalog', status: 500 }]))).toEqual([
+      'provider=p step=catalog status=500',
+    ])
+  })
+
+  it('a class outside the vocabulary is refused, and the error does not repeat it', () => {
+    const bad = failed('empty', [{ step: 'a', status: 1, failure: 'secret-value' as never }])
+    expect(() => stepLines('p', bad)).toThrow(
+      new RangeError('step line outside the canary vocabulary'),
+    )
+  })
+
+  it('an ok prints the failed steps before it, and the note only when no model matched the schema', () => {
+    const steps = [{ step: 'a/b:free', status: 429, failure: 'rate_limited' as const }]
+    expect(stepLines('p', ok(1, { steps }))).toEqual([
+      'provider=p step=a/b:free status=429 class=rate_limited',
+    ])
+    expect(stepLines('p', ok(3, { steps, outsideSchema: true }))).toEqual([
+      'provider=p step=a/b:free status=429 class=rate_limited',
+      'provider=p note=no_model_matched_schema answered=3',
+    ])
+  })
+
+  it('the note count is capped like the result line', () => {
+    expect(stepLines('p', ok(1_000_000, { outsideSchema: true }))).toEqual([
+      'provider=p note=no_model_matched_schema answered=999999',
+    ])
+  })
+
+  it('an ok without steps and a not-checked provider print nothing', () => {
+    expect(stepLines('p', ok(1))).toEqual([])
+    expect(stepLines('p', NOT_CHECKED)).toEqual([])
   })
 })

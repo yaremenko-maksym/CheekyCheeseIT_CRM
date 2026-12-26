@@ -181,7 +181,7 @@ function allowDataCollection(body: string): string {
  * production does not. Production does not use these models, so any failure of one (gone, 4xx, 5xx,
  * rate limited, a reply outside the schema, a network error) gives way to the next. Only a refused key (401, 402, 403) is `rejected` at once, on
  * the catalog read or a chat call: no other model is asked. When every model fails the check is red with
- * the last class and one step line per model. The whole attempt is bound by OPENROUTER_TIMEOUT_MS: before
+ * the last class and one step line per model. When no model fits the schema but one answered HTTP 200 with a completion outside it, the check is ok (the provider works) and says so in the log. The whole attempt is bound by OPENROUTER_TIMEOUT_MS: before
  * each model the loop stops, as `timeout` with the step lines so far, once the two calls it may need no
  * longer fit into what is left.
  */
@@ -207,16 +207,14 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
         },
       })
       if (!catalog.ok) {
-        steps.push({ step: 'catalog', status: catalogStatus })
-        if (REFUSED_KEY_STATUS.has(catalogStatus)) return failed('rejected', steps)
-        return failed(
-          catalog.code === 'RATE_LIMITED'
+        const failure: FailureClass = REFUSED_KEY_STATUS.has(catalogStatus)
+          ? 'rejected'
+          : catalog.code === 'RATE_LIMITED'
             ? 'rate_limited'
             : catalog.code === 'TIMEOUT'
               ? 'timeout'
-              : 'provider_error',
-          steps,
-        )
+              : 'provider_error'
+        return failed(failure, [{ step: 'catalog', status: catalogStatus, failure }])
       }
       const gate = assertModelAllowed('yes', { onUnspecified: 'block' })
       if (gate === 'BLOCKED_AI_INPUT_NO' || gate === 'BLOCKED_AI_INPUT_UNSPECIFIED') {
@@ -228,6 +226,8 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
         INFERENCE_EXTRACTION_PROVIDER: 'openrouter',
       })
       let last = failed('empty', steps)
+      // Models that answered HTTP 200 with a completion outside the schema: the provider works.
+      let outsideSchema = 0
       for (const modelId of pickFreeModels(catalog.models)) {
         const left = OPENROUTER_TIMEOUT_MS - (Date.now() - startedAt)
         if (left < MODEL_CALLS_MS + DEADLINE_MARGIN_MS) return failed('timeout', steps)
@@ -256,13 +256,14 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
           schema: modelReplySchema,
         })
         if (res.ok) return ok(1)
-        steps.push({ step: modelId, status: seen.status })
-        last = failed(classOfInferenceCode(res.code), steps)
-        if (!seen.modelGone && REFUSED_KEY_STATUS.has(seen.status)) {
-          return failed('rejected', steps)
-        }
+        const refused = !seen.modelGone && REFUSED_KEY_STATUS.has(seen.status)
+        const failure = refused ? 'rejected' : classOfInferenceCode(res.code)
+        steps.push({ step: modelId, status: seen.status, failure })
+        last = failed(failure, steps)
+        if (refused) return last
+        if (res.code === 'INVALID_OUTPUT' && seen.status === 200) outsideSchema += 1
       }
-      return last
+      return outsideSchema > 0 ? ok(outsideSchema, { steps, outsideSchema: true }) : last
     },
   }
 }

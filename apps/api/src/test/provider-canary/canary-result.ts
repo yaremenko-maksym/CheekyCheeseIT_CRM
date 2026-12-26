@@ -21,14 +21,22 @@ export const FAILURE_CLASSES = [
 ] as const
 export type FailureClass = (typeof FAILURE_CLASSES)[number]
 
-/** One step of a failed check (`catalog` or a model id) and the last HTTP status it saw; 0 = no answer. */
+/** One step of a check (`catalog` or a model id), the last HTTP status it saw (0 = no answer) and why it failed. */
 export interface StepStatus {
   readonly step: string
   readonly status: number
+  readonly failure?: FailureClass
 }
 
 export type CheckResult =
-  | { readonly outcome: 'ok'; readonly count: number }
+  | {
+      readonly outcome: 'ok'
+      readonly count: number
+      /** Log-only (`stepLines`): the steps that failed before this pass. */
+      readonly steps?: readonly StepStatus[]
+      /** Log-only: no model matched the schema, `count` of them answered with a completion outside it. */
+      readonly outsideSchema?: true
+    }
   | {
       readonly outcome: 'failed'
       readonly failure: FailureClass
@@ -47,8 +55,13 @@ export function failed(failure: FailureClass, steps: readonly StepStatus[] = [])
  * An answer with nothing in it is not a pass. A job source counts its records; a model check counts
  * the one schema-valid answer, whatever it extracted.
  */
-export function ok(count: number): CheckResult {
-  return Number.isSafeInteger(count) && count >= 1 ? { outcome: 'ok', count } : failed('empty')
+export function ok(
+  count: number,
+  extra: { steps?: readonly StepStatus[]; outsideSchema?: true } = {},
+): CheckResult {
+  return Number.isSafeInteger(count) && count >= 1
+    ? { outcome: 'ok', count, ...extra }
+    : failed('empty')
 }
 
 const MAX_COUNT = 999_999
@@ -81,22 +94,31 @@ export function formatResult(provider: string, result: CheckResult): string {
  */
 const STEP_LABEL = /^(?:[A-Za-z0-9._/-]|:(?!:|\/\/))+$/
 const MAX_STEP_LABEL = 80
-const STEP_LINE = /^provider=[a-z0-9-]{1,40} step=\S{1,80} status=\d{1,3}$/
+const STEP_LINE = new RegExp(
+  `^provider=[a-z0-9-]{1,40} step=\\S{1,80} status=\\d{1,3}(?: class=(?:${FAILURE_CLASSES.join('|')}))?$`,
+)
+const NOTE_LINE = /^provider=[a-z0-9-]{1,40} note=no_model_matched_schema answered=\d{1,6}$/
 
 /**
- * The extra log lines of a failed check, one per failed step: the step and its last HTTP status
- * (0: no HTTP answer). Nothing else: a step outside `STEP_LABEL` is printed as `invalid`.
- * A check that passed, or failed without steps, has none.
+ * The extra log lines of a check, one per failed step: the step, its last HTTP status (0: no HTTP
+ * answer) and its failure class. Nothing else: a step outside `STEP_LABEL` is printed as `invalid`.
+ * A pass adds the note line when no model matched the schema. A check without steps has none.
  */
 export function stepLines(provider: string, result: CheckResult): string[] {
-  if (result.outcome !== 'failed') return []
-  return (result.steps ?? []).map(({ step, status }) => {
+  if (result.outcome === 'not_checked') return []
+  const lines = (result.steps ?? []).map(({ step, status, failure }) => {
     const label = step.length <= MAX_STEP_LABEL && STEP_LABEL.test(step) ? step : 'invalid'
     const code = Number.isInteger(status) && status >= 0 && status <= 999 ? status : 0
-    const line = `provider=${provider} step=${label} status=${code}`
+    const line = `provider=${provider} step=${label} status=${code}${failure === undefined ? '' : ` class=${failure}`}`
     if (!STEP_LINE.test(line)) throw new RangeError('step line outside the canary vocabulary')
     return line
   })
+  if (result.outcome === 'ok' && result.outsideSchema === true) {
+    const note = `provider=${provider} note=no_model_matched_schema answered=${Math.min(result.count, MAX_COUNT)}`
+    if (!NOTE_LINE.test(note)) throw new RangeError('note line outside the canary vocabulary')
+    lines.push(note)
+  }
+  return lines
 }
 
 /** Reads one result line back. Anything that is not exactly a line for `provider` is `no_result`. */
