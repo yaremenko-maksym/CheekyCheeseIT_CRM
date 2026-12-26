@@ -121,6 +121,7 @@ for (const { viewport, hasTouch } of HANDS)
       test(name, async ({ page }) => {
         test.skip(viewport.width < 640 && name !== 'the terms', 'a phone only reads a template')
         await mockAuthAs(page, USERS.admin)
+        await page.route(`${API_GLOB}/company-details`, (r) => r.abort())
         const writes: string[] = []
         for (const glob of ['/tos', '/contracts/templates'])
           await page.route(`${API_GLOB}${glob}`, (r) => {
@@ -208,7 +209,7 @@ for (const { viewport, hasTouch } of HANDS)
       const writes = await mockDocuments(page, USERS.admin)
       await openDocuments(page, true)
       const menus = page.getByTestId('document-row-menu')
-      const next = await centre(menus.nth(1))
+      const next = await centre(menus.first())
       await menus.first().click()
       const item = page.getByTestId('document-row-hard-delete')
       await item.click()
