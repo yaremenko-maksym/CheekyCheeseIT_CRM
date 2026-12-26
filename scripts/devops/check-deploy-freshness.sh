@@ -83,7 +83,7 @@ else
     exit 2
   fi
   RUNS_JSON="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch "$BRANCH" \
-    --limit "$LIMIT" --json databaseId,conclusion,createdAt,updatedAt,event,headSha,url 2>&1)" || {
+    --limit "$LIMIT" --json databaseId,conclusion,createdAt,startedAt,event,headSha,url 2>&1)" || {
     echo "::error::gh run list failed — deploy health could not be determined: $RUNS_JSON"
     exit 2
   }
@@ -208,8 +208,9 @@ if paths:
         sys.exit(1)
 
     # CR-M-3: a re-run keeps its original createdAt, so pick the run that
-    # FINISHED last (updatedAt) — a re-run of an old deploy is what is live.
-    successful_runs.sort(key=lambda r: ts(r.get("updatedAt") or r["createdAt"]), reverse=True)
+    # STARTED last (startedAt): a re-run of an old deploy is what is live.
+    # Not updatedAt: GitHub also moves it on runs about three months old.
+    successful_runs.sort(key=lambda r: ts(r.get("startedAt") or r["createdAt"]), reverse=True)
     latest_success = successful_runs[0]
     deployed_sha = latest_success.get("headSha", "")
     if not deployed_sha:
@@ -240,7 +241,7 @@ if paths:
 
     if is_deployed:
         print("OK: %s is up-to-date on %s (latest successful run deployed %s at %s, which contains newest commit %s at %s)" % (
-            workflow, branch, deployed_sha[:10], latest_success.get("updatedAt") or latest_success["createdAt"], commit_sha[:10], commit_date_str))
+            workflow, branch, deployed_sha[:10], latest_success.get("startedAt") or latest_success["createdAt"], commit_sha[:10], commit_date_str))
         sys.exit(0)
 
     drift_sec = now - commit_ts

@@ -333,7 +333,7 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
         managerId: MANAGER_ID,
         status: 'ACTIVE' as const,
         startDate: new Date('2026-01-01'),
-        rate: '1000',
+        rate: 1000,
       })),
     )
   })

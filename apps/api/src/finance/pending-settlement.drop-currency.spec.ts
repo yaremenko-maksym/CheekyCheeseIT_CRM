@@ -57,6 +57,7 @@ const settlerAdmin: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 const DEFAULT_RATES = { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20260812' }
@@ -251,11 +252,7 @@ function makeService(initial: Partial<MockState> = {}) {
                     state.flips.push({ txId: SOURCE_TX_ID, set: resolvedPatch, rawSet: patch })
                     return [flipped]
                   })()
-            const result = Promise.resolve(rows) as Promise<Array<Record<string, unknown>>> & {
-              returning: (..._args: unknown[]) => Promise<Array<Record<string, unknown>>>
-            }
-            result.returning = async () => rows
-            return result
+            return Object.assign(Promise.resolve(rows), { returning: async () => rows })
           }
           // pending_obligations conditional UPDATE.
           const isStatusGuarded = values.includes('PENDING')

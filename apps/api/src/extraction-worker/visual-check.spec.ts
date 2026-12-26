@@ -28,11 +28,11 @@ afterEach(async () => {
   open = []
 })
 
-function workerWith(extract: ExtractionPort) {
+async function workerWith(extract: ExtractionPort) {
   const logs: WorkerLogLine[] = []
   const app = buildExtractionWorker({
     secret: SECRET,
-    routeState: fileState(),
+    routeState: await fileState(),
     log: (l) => logs.push(l),
     buildPorts: () => ({ extract, readiness: async () => 'READY' as const }),
   })
@@ -40,7 +40,7 @@ function workerWith(extract: ExtractionPort) {
   return { app, logs }
 }
 
-function setup(answer: Answer = () => ({ ok: true, data: { findings: [] } })) {
+async function setup(answer: Answer = () => ({ ok: true, data: { findings: [] } })) {
   const calls: ExtractionRequest<unknown>[] = []
   const port: ExtractionPort = {
     async extract<T>(req: ExtractionRequest<T>): Promise<ExtractionResult<T>> {
@@ -48,7 +48,7 @@ function setup(answer: Answer = () => ({ ok: true, data: { findings: [] } })) {
       return answer(req as ExtractionRequest<unknown>) as ExtractionResult<T>
     },
   }
-  return { ...workerWith(port), calls }
+  return { ...(await workerWith(port)), calls }
 }
 
 const fileState = () =>
@@ -59,7 +59,7 @@ const fileState = () =>
   })
 
 const auth = { authorization: `Bearer ${SECRET}`, 'content-type': 'application/json' }
-const post = (app: ReturnType<typeof setup>['app'], pages: unknown, headers = auth) =>
+const post = (app: Awaited<ReturnType<typeof setup>>['app'], pages: unknown, headers = auth) =>
   app.inject({ method: 'POST', url: '/visual-check', headers, payload: JSON.stringify({ pages }) })
 
 describe('visual-check — refusals reach no route', () => {
@@ -79,7 +79,7 @@ describe('visual-check — refusals reach no route', () => {
     ['an empty page', ['']],
     ['a page over the size cap', [pngOf(MAX_PAGE_BYTES + 1)]],
   ])('%s gives 400', async (_name, pages) => {
-    const { app, calls, logs } = setup()
+    const { app, calls, logs } = await setup()
     const res = await post(app, pages)
     expect(res.statusCode).toBe(400)
     expect(res.json()).toEqual({ error: 'BAD_REQUEST' })
@@ -88,7 +88,7 @@ describe('visual-check — refusals reach no route', () => {
   })
 
   it('an extra body key gives 400', async () => {
-    const { app, calls } = setup()
+    const { app, calls } = await setup()
     const res = await app.inject({
       method: 'POST',
       url: '/visual-check',
@@ -100,7 +100,7 @@ describe('visual-check — refusals reach no route', () => {
   })
 
   it('a missing secret gives 401', async () => {
-    const { app, calls } = setup()
+    const { app, calls } = await setup()
     const res = await post(app, [PAGE], { 'content-type': 'application/json' } as typeof auth)
     expect(res.statusCode).toBe(401)
     expect(calls).toHaveLength(0)
@@ -110,7 +110,7 @@ describe('visual-check — refusals reach no route', () => {
 describe('visual-check — the call', () => {
   it('two pages at the size cap are accepted and sent as images with the fixed checklist', async () => {
     const big = pngOf(MAX_PAGE_BYTES)
-    const { app, calls } = setup()
+    const { app, calls } = await setup()
     const res = await post(app, [big, big])
     expect(res.statusCode).toBe(200)
     expect(calls).toHaveLength(1)
@@ -135,7 +135,7 @@ describe('visual-check — the call', () => {
       { check: 'overflow', page: 1, text: MODEL_MARKER },
       { check: 'broken-bullet', page: 0, text: 'bullet split' },
     ]
-    const { app, logs } = setup(() => ({ ok: true, data: { findings } }))
+    const { app, logs } = await setup(() => ({ ok: true, data: { findings } }))
     const res = await post(app, [PAGE, PAGE])
     expect(res.json()).toEqual({ kind: 'ok', findings })
     expect(logs).toEqual([{ event: 'VISUAL_CHECK', pages: 2, findings: 2, outcome: 'OK' }])
@@ -158,7 +158,7 @@ describe('visual-check — the call', () => {
     ['an unknown check', { findings: [{ check: 'blurry', page: 0, text: 't' }] }],
     ['an extra key', { findings: [], note: 'x' }],
   ])('%s is INVALID_OUTPUT', async (_name, data) => {
-    const { app, logs } = setup(() => ({ ok: true, data }))
+    const { app, logs } = await setup(() => ({ ok: true, data }))
     const res = await post(app, [PAGE])
     expect(res.json()).toEqual({ kind: 'unavailable', reason: 'INVALID_OUTPUT' })
     expect(logs.at(-1)).toEqual({
@@ -170,7 +170,7 @@ describe('visual-check — the call', () => {
   })
 
   it('a failed port call is unavailable with its code only', async () => {
-    const { app } = setup(() => ({ ok: false, code: 'RATE_LIMITED' }))
+    const { app } = await setup(() => ({ ok: false, code: 'RATE_LIMITED' }))
     const res = await post(app, [PAGE])
     expect(res.json()).toEqual({ kind: 'unavailable', reason: 'RATE_LIMITED' })
   })
@@ -198,14 +198,14 @@ describe('visual-check — the call', () => {
       },
       {
         onEvent: () => undefined,
-        routeState: fileState(),
+        routeState: await fileState(),
         fetchImpl: async (url) => {
           sent.push(url)
           throw new TypeError('no network in this test')
         },
       },
     )
-    const { app } = workerWith(router)
+    const { app } = await workerWith(router)
     const res = await post(app, [PAGE])
     expect(res.json()).toEqual({ kind: 'unavailable', reason: 'NOT_CONFIGURED' })
     expect(sent).toEqual([])

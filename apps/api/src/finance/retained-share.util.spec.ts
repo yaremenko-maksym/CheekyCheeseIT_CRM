@@ -159,7 +159,7 @@ describe('assertNotRetainedShareIou', () => {
       return payout && { id, ...payout }
     })
     const obligationFind = vi.fn(async () => opts.obligation)
-    const txFind = vi.fn(async ({ columns }: { columns: Record<string, boolean> }) =>
+    const txFind = vi.fn(async ({ columns }: { columns: Record<string, boolean>; where: SQL }) =>
       'type' in columns ? opts.tx : opts.sibling ? { id: 'retained-part' } : undefined,
     )
     const linkedFind = vi.fn(async () =>
@@ -206,7 +206,7 @@ describe('assertNotRetainedShareIou', () => {
       payouts: dropPaid,
     })
     await expect(assertNotRetainedShareIou(handle, 'iou')).rejects.toEqual(refusal)
-    const siblingWhere = (txFind.mock.calls[1]?.[0] as { where: SQL }).where
+    const siblingWhere = txFind.mock.calls[1]![0].where
     expect(params(siblingWhere)).toEqual([
       'pr-tx',
       'DROP_PENDING_PAYOUT',
@@ -220,9 +220,7 @@ describe('assertNotRetainedShareIou', () => {
   it('SO-2 + soft delete: the sibling must be live and booked in the same transaction as the IOU', async () => {
     const { handle, txFind } = db({ tx: openDropIou, payouts: dropPaid })
     await expect(assertNotRetainedShareIou(handle, 'iou')).rejects.toEqual(refusal)
-    const siblingSql = dialect
-      .sqlToQuery((txFind.mock.calls[1]?.[0] as { where: SQL }).where)
-      .sql.replace(/\s+/g, ' ')
+    const siblingSql = dialect.sqlToQuery(txFind.mock.calls[1]![0].where).sql.replace(/\s+/g, ' ')
     expect(siblingSql).toContain('"deleted_at" is null')
     expect(siblingSql).toMatch(
       /"created_at" = \(select created_at from "transactions" where id = \$\d+\)/,

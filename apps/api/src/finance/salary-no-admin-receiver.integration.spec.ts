@@ -58,6 +58,7 @@ const ADMIN_CALLER: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const ADMIN_RECEIVER: SessionUser = {
   id: '5a110000-0000-4000-aa00-000000000002',
@@ -67,6 +68,7 @@ const ADMIN_RECEIVER: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR_RECEIVER: SessionUser = {
   id: '5a110000-0000-4000-aa00-000000000004',
@@ -76,6 +78,7 @@ const SENIOR_RECEIVER: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR_RECEIVER: SessionUser = {
   id: '5a110000-0000-4000-aa00-000000000005',
@@ -85,6 +88,7 @@ const JUNIOR_RECEIVER: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const HR_RECEIVER: SessionUser = {
   id: '5a110000-0000-4000-aa00-000000000006',
@@ -94,6 +98,7 @@ const HR_RECEIVER: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP_RECEIVER: SessionUser = {
   id: '5a110000-0000-4000-aa00-000000000007',
@@ -103,6 +108,7 @@ const DROP_RECEIVER: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const ALL_PERSONAS = [

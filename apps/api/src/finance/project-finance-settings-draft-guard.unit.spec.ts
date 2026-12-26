@@ -18,6 +18,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 function makeDb(project: { status: 'DRAFT' | 'ACTIVE' | 'REJECTED' }) {

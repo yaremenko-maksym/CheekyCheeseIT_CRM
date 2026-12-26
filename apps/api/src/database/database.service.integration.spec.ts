@@ -43,7 +43,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('logs 57P01 for the killed idle client and serves the next query on a fresh backend', async () => {
       const first = await service.db.execute(sql`select pg_backend_pid() as pid`)
-      const killedPid = Number(first.rows[0].pid)
+      const killedPid = Number(first.rows[0]!.pid)
 
       const killed = await admin.query('select pg_terminate_backend($1) as ok', [killedPid])
       expect(killed.rows[0].ok).toBe(true)
@@ -52,12 +52,12 @@ describe.skipIf(!hasDatabaseUrl())(
         timeout: 5000,
         interval: 50,
       })
-      expect(errorSpy.mock.calls[0][0]).toBe(
+      expect(errorSpy.mock.calls[0]![0]).toBe(
         'Postgres pool client error sqlstate=57P01: terminating connection due to administrator command',
       )
 
       const next = await service.db.execute(sql`select pg_backend_pid() as pid`)
-      expect(Number(next.rows[0].pid)).not.toBe(killedPid)
+      expect(Number(next.rows[0]!.pid)).not.toBe(killedPid)
     })
 
     // 11 losses per point, one more than the pool holds: a client that is never given back would

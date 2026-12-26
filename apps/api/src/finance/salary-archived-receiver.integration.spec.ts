@@ -57,6 +57,7 @@ const ADMIN_USER: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const stubInvoices = {
@@ -289,7 +290,7 @@ describe.skipIf(!hasDatabaseUrl())('salary — archived receiver barrier (E-1, r
       svc.paySalary(
         row!.id,
         {
-          fundingSource: 'COMPANY_ACCOUNT',
+          fundingSource: 'ADMIN_PERSONAL',
           currency: 'USDT',
           receiptExternalUrl: 'https://etherscan.io/tx/0x' + 'a'.repeat(64),
         },

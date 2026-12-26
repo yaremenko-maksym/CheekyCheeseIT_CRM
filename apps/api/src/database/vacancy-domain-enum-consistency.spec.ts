@@ -33,7 +33,7 @@ import { VACANCY_DOMAINS } from '@crm/shared'
 
 import { vacancyDomainEnum } from './schema'
 
-const MANUAL_DIR = join(import.meta.dirname, '../../drizzle/manual')
+const MANUAL_DIR = join(__dirname, '../../drizzle/manual')
 const CREATE_FILE = join(MANUAL_DIR, '2026-07-22_vacancies.sql')
 const EXPANSION_FILE = join(MANUAL_DIR, '2026-08-05_vacancy_domain_expansion.sql')
 

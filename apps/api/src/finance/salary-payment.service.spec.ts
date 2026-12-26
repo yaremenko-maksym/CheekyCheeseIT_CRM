@@ -161,6 +161,83 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
     expect(morning.setCalls).toHaveLength(1)
   })
 
+  // Owner decision D-2 (backlog 329): one date rule for both roles.
+  it('refuses an ADMIN payment date outside the window without a reason, and writes nothing', async () => {
+    resolveForReal()
+    const h = make({ tx: pendingSalary({ txDate: new Date('2026-08-31T00:00:00.000Z') }) })
+    await expect(
+      h.svc.paySalary(SALARY_ID, { ...personal, txDate: '2026-09-01' }, ADMIN),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED' },
+      status: 400,
+    })
+    expect(h.setCalls).toHaveLength(0)
+    expect(h.inserts).toHaveLength(0)
+  })
+
+  it('takes the same date with a reason and records it in the write transaction', async () => {
+    resolveForReal()
+    const h = make({ tx: pendingSalary({ txDate: new Date('2026-08-31T00:00:00.000Z') }) })
+    await h.svc.paySalary(
+      SALARY_ID,
+      { ...personal, txDate: '2026-09-01', backdateReason: ' bank statement ' },
+      ADMIN,
+    )
+    expect(h.setCalls).toHaveLength(1)
+    expect(h.inserts.map((i) => i.row)).toEqual([
+      {
+        actorId: ADMIN.id,
+        targetId: SALARY_ID,
+        action: 'TX_DATE_BACKDATED',
+        metadata: { txDate: '2026-09-01', backdateReason: 'bank statement' },
+      },
+    ])
+  })
+
+  it('records nothing for a date inside the window, even when a reason is sent', async () => {
+    resolveForReal()
+    const h = make()
+    await h.svc.paySalary(
+      SALARY_ID,
+      { ...personal, txDate: '2026-10-01', backdateReason: 'not needed' },
+      ADMIN,
+    )
+    expect(h.setCalls).toHaveLength(1)
+    expect(h.inserts).toHaveLength(0)
+  })
+
+  it('records nothing when a concurrent payment already took the row', async () => {
+    resolveForReal()
+    const h = make({
+      tx: pendingSalary({ txDate: new Date('2026-08-31T00:00:00.000Z') }),
+      flipRows: [],
+      postClaimRow: { status: 'PAID', deletedAt: null },
+    })
+    await expect(
+      h.svc.paySalary(
+        SALARY_ID,
+        { ...personal, txDate: '2026-09-01', backdateReason: 'bank statement' },
+        ADMIN,
+      ),
+    ).rejects.toBeDefined()
+    expect(h.inserts).toHaveLength(0)
+  })
+
+  it('lets an ADMIN pay a planned salary ahead on its own day, and on no other future day', async () => {
+    resolveForReal()
+    const planned = () =>
+      make({ tx: pendingSalary({ txDate: new Date('2026-10-31T00:00:00.000Z') }) })
+    const own = planned()
+    await own.svc.paySalary(SALARY_ID, { ...personal, txDate: '2026-10-31' }, ADMIN)
+    expect(own.setCalls).toHaveLength(1)
+
+    const later = planned()
+    await expect(
+      later.svc.paySalary(SALARY_ID, { ...personal, txDate: '2026-11-01' }, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_DATE_IN_FUTURE' }, status: 400 })
+    expect(later.setCalls).toHaveLength(0)
+  })
+
   // SR-809-M-1 (PR #868): omitting the date resolves to "now", and "now" is
   // still bound by the obligation date — it cannot predate a future-dated row.
   it('refuses an omitted payment date when today is before the obligation date', async () => {

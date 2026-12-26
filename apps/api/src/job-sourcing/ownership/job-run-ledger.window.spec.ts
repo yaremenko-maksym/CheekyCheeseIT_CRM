@@ -370,7 +370,7 @@ describe('countDue', () => {
 
   it('accepts the shortest and the longest well-formed type names', async () => {
     const { ledger, last } = ledgerOver([{ n: 0 }])
-    await ledger.countDue({ onlyTypes: ['A', `A${'B'.repeat(63)}`, 'A_1'] })
+    await ledger.countDue({ onlyTypes: ['A', `A${'B'.repeat(63)}`, 'A_1'] as never })
     expect(last().params).toContain(`{A,A${'B'.repeat(63)},A_1}`)
   })
 })

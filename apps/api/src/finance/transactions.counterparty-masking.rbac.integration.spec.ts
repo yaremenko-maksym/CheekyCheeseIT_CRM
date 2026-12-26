@@ -101,6 +101,7 @@ const ADMIN_MAKSYM: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** External-client income receiver + non-privileged viewer. */
@@ -112,6 +113,7 @@ const SENIOR_1: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** PAYOUT_DROP recipient + non-privileged viewer (the drop). */
@@ -123,6 +125,7 @@ const DROP_1: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 // ---------------------------------------------------------------------------

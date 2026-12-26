@@ -306,7 +306,10 @@ export function installSalaryPaymentHooks({
   attributionMock: MockFn
   consumeTxHashMock: MockFn
 }): void {
+  // The date policy measures the backdating window from "now", so the clock is pinned near TX_DATE.
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-22T10:00:00.000Z'))
     consumeTxHashMock.mockReset()
     consumeTxHashMock.mockResolvedValue({ claimed: true, reclaimedAfterRelease: false })
     assertBindableMock.mockReset()
@@ -322,6 +325,7 @@ export function installSalaryPaymentHooks({
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 }

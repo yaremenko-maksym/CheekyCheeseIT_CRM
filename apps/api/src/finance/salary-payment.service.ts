@@ -34,6 +34,7 @@ import {
 } from './receipt.util'
 import { SalaryAccrualService } from './salary-accrual.service'
 import { SalaryService } from './salary.service'
+import { recordBackdate } from './transaction-date-audit.util'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { assertTransactionWritable } from './transaction-visibility.util'
@@ -82,6 +83,7 @@ export class SalaryPaymentService {
       // boundary (positive, ≤ MAX_TRANSACTION_AMOUNT).
       paidAmount?: number | undefined
       txDate?: string | null | undefined
+      backdateReason?: string | null | undefined
       txHash?: string | null | undefined
       // task-receipts-backend (#7): pay-time proof MANDATORY, currency-aware
       // (USDT → explorer-only). Zod enforces at the boundary.
@@ -136,10 +138,18 @@ export class SalaryPaymentService {
     // day granularity because the UI submits a business date (YYYY-MM-DD).
     // SR-809-M-1 (PR #868): resolve an omitted/null date to now and validate
     // that effective day too, so omitting the field cannot bypass the bound.
-    // PR 7b, AC 6: a MANAGER is held to the backdating window (ADMIN keeps the legacy resolver).
-    const paymentTxDate = resolveCashWriteTxDate(currentUser, data.txDate)
     // Backlog 338: a NULL-txDate row floors on the KYIV day of createdAt.
     const sourceDate = sourceBusinessDay(tx)
+    // Owner decision D-2, for both roles. An ADMIN may pay a planned salary ahead on the salary's
+    // own day, the latest date the pay dialog offers (`latestSettleBusinessDay`).
+    const paymentDate = resolveCashWriteTxDate(currentUser, data, {
+      flow:
+        currentUser.role === 'ADMIN' && data.txDate === sourceDate
+          ? // Stryker disable next-line StringLiteral: the date policy only asks whether the flow is EXECUTED
+            'PLANNED'
+          : 'EXECUTED',
+    })
+    const paymentTxDate = paymentDate.txDate
     if (formatTransactionBusinessDate(paymentTxDate) < sourceDate) {
       throw apiError('FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', HttpStatus.BAD_REQUEST)
     }
@@ -454,6 +464,7 @@ export class SalaryPaymentService {
       // his read scope of the row hangs on that entry's `payingManagerId`.
       if (rows.length === 1) {
         await assertReceiptDocumentLive(conn, data.receiptDocumentId)
+        await recordBackdate(conn, id, currentUser, paymentDate)
       }
       if (isManager && rows.length === 1) await this.insertPayAudit(conn, payAudit(), false)
       // Issue #1697: the claim commits with the flip, after winning the row, so a payment that
