@@ -1330,6 +1330,24 @@ describe('SR-M-2: the preview shows the number the write will store', () => {
     ).rejects.toMatchObject(refusal)
   })
 
+  it('a changed amount with the open debt in the currency of the row: the preview shows the plan', async () => {
+    const { db } = makeDouble({
+      source: belowAccumulatorRow({ currency: 'USDT' }),
+      obligations: [{ sourceTransactionId: SOURCE_ID, status: 'PENDING', currency: 'USDT' }],
+    })
+    const preview = await makeTransactionsService({ db }).getEditCascadePreview(
+      SOURCE_ID,
+      300,
+      ADMIN,
+    )
+    expect(preview).toMatchObject({
+      editable: true,
+      blockedReason: null,
+      plan: { sourceAmountChanged: true, newSourceAmount: 300 },
+      version: expect.any(String),
+    })
+  })
+
   it('neither refuses the stored amount sent back, paid in another currency', async () => {
     const { db } = makeDouble({ source: belowAccumulatorRow({ settledCurrency: 'UAH' }) })
     const svc = makeTransactionsService({ db })
