@@ -6,7 +6,7 @@
  * Same harness as `index.test.tsx`: the REAL page via `Route.options.component`, the router mocked, the
  * children stubbed to record their props. The move hook is the REAL one, wrapped to record each request.
  */
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -213,6 +213,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
 import { Route } from '../index'
+import { interviewCardId } from '../focus-moved-card'
 
 const InterviewsPage = Route.options.component as React.ComponentType
 
@@ -358,6 +359,46 @@ describe('/interviews — the stage picker and the detail', () => {
         position: 0,
       }),
     )
+  })
+
+  it('a sent move takes a lost focus to the heading when the card is not on the screen', async () => {
+    await twoCards()
+    await userEvent.setup().click(screen.getByTestId('move-i-2'))
+    act(() => screen.getByTestId('move-i-2').blur())
+    act(() => seen.picker?.onPick('OFFER_RECEIVED'))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
+  })
+
+  it('a new move ends the focus search of the last one, and leaving the page ends its own', async () => {
+    await twoCards()
+    const user = userEvent.setup()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      for (const id of ['move-i-2', 'move-i-1']) {
+        await user.click(screen.getByTestId(id))
+        act(() => seen.picker?.onPick('OFFER_RECEIVED'))
+        expect(vi.getTimerCount()).toBe(1)
+      }
+
+      cleanup()
+      expect(vi.getTimerCount()).toBe(0)
+      document.body.innerHTML = `<button id="${interviewCardId('i-1')}"></button>`
+      vi.advanceTimersByTime(1000)
+      expect(document.body).toHaveFocus()
+    } finally {
+      vi.useRealTimers()
+      document.body.innerHTML = ''
+    }
+  })
+
+  it('a move that is not sent leaves the focus alone', async () => {
+    await twoCards()
+    await userEvent.setup().click(screen.getByTestId('move-i-2'))
+    act(() => screen.getByTestId('move-i-2').blur())
+    // HIRED without a project opens a dialog first
+    act(() => seen.picker?.onPick('HIRED'))
+    await act(() => new Promise((done) => setTimeout(done, 120)))
+    expect(document.body).toHaveFocus()
   })
 
   it('stays open on an open request and closes on a close request', async () => {

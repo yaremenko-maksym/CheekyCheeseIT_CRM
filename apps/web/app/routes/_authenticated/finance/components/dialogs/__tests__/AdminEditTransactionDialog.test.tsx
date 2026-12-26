@@ -23,7 +23,12 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
+import {
+  ENTERED_AMOUNTS,
+  enterAmount,
+  expectAmountSent,
+  expectHalfTypedAmountRefused,
+} from '@/test/enter-amount'
 import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
@@ -118,6 +123,8 @@ describe('AdminEditTransactionDialog — MED-2: unchanged legacy http:// receipt
     renderDialog(LEGACY_HTTP_TX)
     const link = screen.getByTestId('receipt-input-url-field')
     fireEvent.change(link, { target: { value: 'http://still-not-https.example/new-receipt.jpg' } })
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId('admin-edit-save'))).toBe(false)
     fireEvent.click(screen.getByTestId('admin-edit-save'))
 
     expect(link).toHaveAttribute('aria-invalid', 'true')
@@ -384,6 +391,15 @@ describe('AdminEditTransactionDialog — the entered amount is the stored one', 
     await enterAmount(screen.getByPlaceholderText('0.00'), text, how)
     fireEvent.click(screen.getByTestId('admin-edit-save'))
     await expectAmountSent(adminUpdateTransactionMock, 'amount', sent)
+  })
+
+  it('one mouse click names a half-typed amount', async () => {
+    renderDialog(LEGACY_HTTP_TX)
+    await expectHalfTypedAmountRefused(
+      screen.getByPlaceholderText('0.00'),
+      screen.getByTestId('admin-edit-save'),
+      adminUpdateTransactionMock,
+    )
   })
 
   it('a stored 45.125 opens as readable text and saves unchanged', async () => {

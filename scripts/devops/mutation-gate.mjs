@@ -74,7 +74,7 @@
  * maxima are more than twice the slowest E2E median: on a heavy diff the
  * mutation leg is the critical path. Sharding the `api` leg by file
  * (backlog 135.1) is decided against: `web` is the slower leg, so the gate would
- * not end sooner. Same figures as `mutation-gate-runbook.md` "PR gate vs
+ * not end sooner (still so with the web chunks, MUTATION_CHUNK). Same figures as `mutation-gate-runbook.md` "PR gate vs
  * nightly". That wall time is the measured price of keeping this gate honest
  * instead of fast.
  *
@@ -309,9 +309,17 @@
  *                              --changed; a malformed value fails the gate; a
  *                              selected package whose slice is empty fails it
  *                              too (exit 2), never a quiet skip.
+ *   MUTATION_CHUNK             `k/N`, --changed only: mutate only chunk k of the
+ *                              changed files (see chunkFiles). Every chunk is its
+ *                              own run with its own dry run and its own budget. A
+ *                              malformed value, or --full, fails the gate; an
+ *                              empty chunk says so and passes.
  *   MUTATION_NO_COVERAGE_IS_RED  1 → NoCoverage mutants fail the build too
  *   MUTATION_SURVIVOR_BUDGET   allowed survivors before going red (default 0;
  *                              the nightly workflow sets this deliberately)
+ *
+ * `--changed --plan-only` prints the plan, writes `empty=true|false` to GITHUB_OUTPUT and
+ * exits before Stryker is needed, so CI can skip install + build for an empty chunk.
  *
  * EXIT CODES
  * ----------
@@ -407,6 +415,9 @@ const PACKAGES = [
       'src/test/**',
       // ATS suite fixtures + helpers (verified-base-resume Task 7): test-only, run by `test:ats`, not the unit suite.
       'src/**/__ats__/**',
+      // Test doubles the specs import, as `__fixtures__` in @crm/shared below (backlog 261).
+      // test-mutation-gate-scope.sh fails when product code imports from such a folder.
+      'src/**/__test-helpers__/**',
       'src/db/**',
       // ── DECLARATIVE DRIZZLE SCHEMA DEFINITIONS — PATH-SCOPED EXCLUSION ────────
       // OWNER DECISION 2026-10-13 ("Исключить schema/** из mutation-гейта").
@@ -495,7 +506,8 @@ function isExcludedFromMutation(pkg, rel) {
 }
 
 function git(args, { allowFail = false } = {}) {
-  const res = spawnSyncCapture('git', args)
+  // quotePath off: a non-ASCII path stays as it is, else no package matches it and the file is skipped.
+  const res = spawnSyncCapture('git', ['-c', 'core.quotePath=false', ...args])
   if (res.code !== 0 && !allowFail) {
     fail(`git ${args.join(' ')} failed (exit ${res.code}):\n${res.output}`)
   }
@@ -864,9 +876,7 @@ function planChanged(baseSha) {
   const skipped = []
 
   for (const pkg of PACKAGES) {
-    const patterns = []
-    let files = 0
-    let lines = 0
+    const byFile = []
     for (const [repoPath, fileRanges] of ranges) {
       if (!repoPath.startsWith(pkg.dir + '/')) continue
       const rel = repoPath.slice(pkg.dir.length + 1)
@@ -876,15 +886,49 @@ function planChanged(baseSha) {
         continue
       }
       if (!existsSync(path.join(REPO_ROOT, repoPath))) continue // deleted file
-      files++
-      for (const [from, to] of fileRanges) {
-        patterns.push(`${rel}:${from}-${to}`)
-        lines += to - from + 1
-      }
+      byFile.push({
+        rel,
+        patterns: fileRanges.map(([from, to]) => `${rel}:${from}-${to}`),
+        lines: fileRanges.reduce((sum, [from, to]) => sum + to - from + 1, 0),
+      })
     }
-    if (patterns.length > 0) plan.push({ pkg, patterns, files, lines })
+    if (byFile.length > 0) plan.push(planEntry(pkg, byFile))
   }
   return { plan, skipped }
+}
+
+function planEntry(pkg, byFile) {
+  return {
+    pkg,
+    byFile,
+    patterns: byFile.flatMap((f) => f.patterns),
+    files: byFile.length,
+    lines: byFile.reduce((sum, f) => sum + f.lines, 0),
+  }
+}
+
+/**
+ * Splits changed files (`{ rel, lines }`) into n chunks: every file is in exactly one.
+ *
+ * Stryker's dry run executes every test that imports a mutated file, directly or not, so
+ * one widely imported file (`app/lib/axios-utils.ts`) costs its chunk nearly the whole
+ * suite. Those files live outside `components/` and `routes/`: they go first, so they
+ * share a chunk instead of making every chunk heavy. The ordered list (then by path, which
+ * keeps files with the same tests together) is cut into n runs of about equal changed lines.
+ * On five real web diffs this matched an order by true import reach (runbook, "Web chunks").
+ */
+function chunkFiles(files, n) {
+  const narrow = (f) => Number(/^app\/(components|routes)\//.test(f.rel))
+  const ordered = [...files].sort((a, b) => narrow(a) - narrow(b) || (a.rel < b.rel ? -1 : 1))
+  const total = ordered.reduce((sum, f) => sum + f.lines, 0)
+  const chunks = Array.from({ length: n }, () => [])
+  let before = 0
+  for (const f of ordered) {
+    // The chunk that holds the middle of this file's share of the changed lines.
+    chunks[Math.floor(((before + f.lines / 2) / total) * n)].push(f)
+    before += f.lines
+  }
+  return chunks
 }
 
 /** FNV-1a 32-bit over the UTF-8 bytes of `str`, as an unsigned integer. */
@@ -1712,7 +1756,7 @@ const _integrationCorpusCache = new Map()
 function integrationSpecCorpus(root = REPO_ROOT) {
   if (_integrationCorpusCache.has(root)) return _integrationCorpusCache.get(root)
   let text = ''
-  const res = spawnSyncCapture('git', ['-C', root, 'ls-files', '--', '*.integration.spec.ts'])
+  const res = git(['-C', root, 'ls-files', '--', '*.integration.spec.ts'], { allowFail: true })
   if (res.code === 0) {
     for (const rel of res.output.split('\n').filter(Boolean)) {
       try {
@@ -1786,6 +1830,17 @@ function parseDryRunTimeoutMinutes(raw) {
   }
 }
 
+/** Parses a `k/N` env value; anything else fails the gate. */
+function parseKofN(name, raw) {
+  const m = /^(\d+)\/(\d+)$/.exec(raw)
+  const k = m ? Number(m[1]) : NaN
+  const n = m ? Number(m[2]) : NaN
+  if (!m || n < 1 || k < 1 || k > n) {
+    fail(`${name} must be k/N with integers 1 <= k <= N, got '${raw}'`)
+  }
+  return { k, n }
+}
+
 /** The budget when MUTATION_BUDGET_SECONDS is not set. */
 export const defaultBudgetSeconds = (mode) => (mode === 'full' ? 14400 : 7200)
 
@@ -1805,13 +1860,14 @@ async function main() {
   if (rotationRaw && mode === 'changed') {
     console.warn('::warning::MUTATION_ROTATION is ignored in --changed mode')
   } else if (rotationRaw) {
-    const m = /^(\d+)\/(\d+)$/.exec(rotationRaw)
-    const k = m ? Number(m[1]) : NaN
-    const n = m ? Number(m[2]) : NaN
-    if (!m || n < 1 || k < 1 || k > n) {
-      fail(`MUTATION_ROTATION must be k/N with integers 1 <= k <= N, got '${rotationRaw}'`)
-    }
-    rotation = { k, n }
+    rotation = parseKofN('MUTATION_ROTATION', rotationRaw)
+  }
+
+  const chunkRaw = (process.env.MUTATION_CHUNK || '').trim()
+  const chunk = chunkRaw ? parseKofN('MUTATION_CHUNK', chunkRaw) : null
+  const planOnly = args.includes('--plan-only')
+  if (mode === 'full' && (chunk || planOnly)) {
+    fail('MUTATION_CHUNK and --plan-only work with --changed only')
   }
 
   const budgetSeconds = Number(process.env.MUTATION_BUDGET_SECONDS || defaultBudgetSeconds(mode))
@@ -1820,7 +1876,7 @@ async function main() {
       `MUTATION_BUDGET_SECONDS must be a positive number, got '${process.env.MUTATION_BUDGET_SECONDS}'`,
     )
   }
-  console.log(`mutation-gate: budget ${budgetSeconds}s`)
+  if (!planOnly) console.log(`mutation-gate: budget ${budgetSeconds}s`)
   const concurrency = Number(
     process.env.MUTATION_CONCURRENCY || Math.max(1, Math.min(4, cpus().length - 1)),
   )
@@ -1861,6 +1917,18 @@ async function main() {
   const { skipped } = planned
   if (only.length > 0) plan = plan.filter((p) => only.includes(p.pkg.name))
 
+  if (chunk) {
+    plan = plan.flatMap(({ pkg, byFile }) => {
+      const chunks = chunkFiles(byFile, chunk.n)
+      const mine = chunks[chunk.k - 1]
+      console.log(
+        `mutation-gate: chunk ${chunkRaw} — ${pkg.name}: ${mine.length} of ${byFile.length} ` +
+          `changed file(s); files per chunk: ${chunks.map((c) => c.length).join(' / ')}`,
+      )
+      return mine.length > 0 ? [planEntry(pkg, mine)] : []
+    })
+  }
+
   if (rotation) {
     // Written before Stryker starts, so the "checked X of Y" note survives a dead sweep.
     const label = `${rotation.k}/${rotation.n}`
@@ -1899,9 +1967,18 @@ async function main() {
 
   for (const s of skipped) console.log(`mutation-gate: skipping ${s}`)
 
+  if (planOnly) {
+    const files = plan.reduce((sum, p) => sum + p.files, 0)
+    console.log(`mutation-gate: plan only — ${files} file(s) to mutate in this run`)
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(process.env.GITHUB_OUTPUT, `empty=${files === 0}\n`)
+    return 0
+  }
+
   if (plan.length === 0) {
-    const note =
-      mode === 'changed'
+    const note = chunk
+      ? `chunk ${chunkRaw} has 0 changed files — nothing to mutate in this chunk.`
+      : mode === 'changed'
         ? 'no mutable source lines changed vs the base — nothing to mutate.'
         : 'no packages selected.'
     console.log(`mutation-gate: ${note}`)
@@ -1955,7 +2032,7 @@ async function main() {
 
     const scope =
       mode === 'changed'
-        ? `${files} file(s), ${lines} changed line(s)`
+        ? `${chunk ? `chunk ${chunkRaw}: ` : ''}${files} file(s), ${lines} changed line(s)`
         : rotation
           ? `rotation ${rotation.k}/${rotation.n}: ${files} of ${filesTotal} files`
           : 'whole package'
@@ -2434,12 +2511,14 @@ if (isMain) {
 }
 
 export {
+  changedRanges,
   PACKAGES,
   resolveBase,
   isExcludedFromMutation,
   fnv1a32,
   planFull,
   rotationSlice,
+  chunkFiles,
   groupSuppressions,
   looksIntegrationOnly,
   splitUncoveredByIntegrationHint,

@@ -167,6 +167,12 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     paySalaryMock.mockClear()
   })
 
+  it('shows the salary month as a month name, not as the raw key', () => {
+    renderDialog()
+    expect(screen.getByText(/^травень 2026/)).toBeInTheDocument()
+    expect(screen.queryByText('2026-05')).not.toBeInTheDocument()
+  })
+
   it('renders every ADMIN partner as an account option, and no company account', async () => {
     renderDialog()
     expect(await screen.findByTestId('pay-salary-account-admin-maksym-id')).toBeInTheDocument()
@@ -348,6 +354,8 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     await pickPayer()
     const field = screen.getByTestId('receipt-input-url-field')
     fireEvent.change(field, { target: { value: 'https://etherscan.io/tx/0xabc' } })
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId('pay-salary-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(
       /Вкажіть повне посилання на транзакцію/,

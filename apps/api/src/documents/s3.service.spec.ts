@@ -8,6 +8,7 @@
  *   - delete() swallows errors (idempotency for the hard-delete flow)
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { Logger } from '@nestjs/common'
 import type { ConfigService } from '@nestjs/config'
 import type { Env } from '../config/env'
 import {
@@ -17,6 +18,9 @@ import {
   PutObjectCommand,
 } from '@aws-sdk/client-s3'
 import { cacheControlForCategory, DEFAULT_PRESIGN_TTL_SEC, S3Service } from './s3.service'
+
+const NAMED_KEY_ID = 'documents/SCAN/u-1/0e0b6c1a-1111-4222-8333-444455556666'
+const NAMED_KEY = `${NAMED_KEY_ID}-Jane_Doe.pdf`
 
 // Hoisted mocks
 const sendSpy = vi.fn()
@@ -309,6 +313,27 @@ describe('S3Service.delete', () => {
     const service = new S3Service(makeConfig())
     sendSpy.mockRejectedValue(new Error('NoSuchKey'))
     await expect(service.delete('k')).resolves.toBeUndefined()
+  })
+
+  it('names a file it could not delete by its id, and asks storage for the full key', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    sendSpy.mockRejectedValue(new Error('R2 unreachable'))
+    await new S3Service(makeConfig()).delete(NAMED_KEY)
+    expect((sendSpy.mock.calls[0]![0] as DeleteObjectCommand).input.Key).toBe(NAMED_KEY)
+    expect(warn.mock.calls).toEqual([
+      [`S3 delete failed for key="${NAMED_KEY_ID}": R2 unreachable`],
+    ])
+    warn.mockRestore()
+  })
+})
+
+describe('S3Service.getObject', () => {
+  it('names an empty file by its id in the error, which its callers log', async () => {
+    sendSpy.mockResolvedValue({})
+    await expect(new S3Service(makeConfig()).getObject(NAMED_KEY)).rejects.toThrow(
+      new Error(`S3 getObject returned empty body for key="${NAMED_KEY_ID}"`),
+    )
+    expect(sendSpy.mock.calls[0]![0].input.Key).toBe(NAMED_KEY)
   })
 })
 

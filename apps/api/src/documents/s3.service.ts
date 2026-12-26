@@ -132,6 +132,11 @@ export interface PresignedDownloadResult {
   expiresAt: string
 }
 
+const UUID_LENGTH = 36
+/** A key for the log: up to the id, because the file name after it may hold a person's name. */
+export const keyWithoutName = (key: string): string =>
+  key.slice(0, key.lastIndexOf('/') + 1 + UUID_LENGTH)
+
 @Injectable()
 export class S3Service {
   private readonly logger = new Logger(S3Service.name)
@@ -315,7 +320,7 @@ export class S3Service {
     // `transformToByteArray()` for convenience. We then wrap it in a Node
     // Buffer so it's compatible with the rest of the documents pipeline.
     if (!res.Body) {
-      throw new Error(`S3 getObject returned empty body for key="${key}"`)
+      throw new Error(`S3 getObject returned empty body for key="${keyWithoutName(key)}"`)
     }
     const bytes = await res.Body.transformToByteArray()
     return Buffer.from(bytes)
@@ -347,7 +352,9 @@ export class S3Service {
       // here is usually transport-level. Log and swallow — the DB delete
       // still proceeds. ADMIN can re-run hard-delete which will exit early
       // (row already gone) without retrying S3.
-      this.logger.warn(`S3 delete failed for key="${key}": ${(err as Error).message}`)
+      this.logger.warn(
+        `S3 delete failed for key="${keyWithoutName(key)}": ${(err as Error).message}`,
+      )
     }
   }
 

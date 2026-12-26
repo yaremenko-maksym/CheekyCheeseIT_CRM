@@ -21,8 +21,6 @@ const FAKE_ENV: CanaryEnv = {
   FINDWORK_API_TOKEN: 'fake-findwork-token',
   ADZUNA_APP_ID: 'fakeid00',
   ADZUNA_APP_KEY: 'fake-adzuna-key',
-  CAREERJET_AFFID: 'fake-careerjet-affid',
-  CAREERJET_USER_IP: '192.0.2.1',
 }
 
 const reed = DAILY_JOB_SOURCES.find((s) => s.id === 'reed')!
@@ -86,6 +84,15 @@ describe('jobSourceCheck (real adapter, real collection context, stubbed transpo
     },
   )
 
+  it('web3career: asks for 10 records in one request, and a captured page is ok', async () => {
+    const web3career = DAILY_JOB_SOURCES.find((s) => s.id === 'web3career')!
+    const transport = vi.fn(async (_url: string) => sourceFixtureText('web3career', 'api-v1-smoke'))
+    const result = await jobSourceCheck(web3career, { transport }).run(FAKE_ENV)
+    expect(result.outcome).toBe('ok')
+    expect(transport).toHaveBeenCalledTimes(1)
+    expect(new URL(transport.mock.calls[0]![0]).searchParams.get('limit')).toBe('10')
+  })
+
   it('records that all fail to normalize are a schema mismatch, never empty and never ok', () => {
     const batch = (raw: number, normalized: number) =>
       ({
@@ -101,6 +108,5 @@ describe('jobSourceCheck (real adapter, real collection context, stubbed transpo
   it('reads exactly the env names production reads', () => {
     expect(jobSourceSecrets('reed')).toEqual(['REED_API_KEY'])
     expect(jobSourceSecrets('adzuna')).toEqual(['ADZUNA_APP_KEY', 'ADZUNA_APP_ID'])
-    expect(jobSourceSecrets('careerjet')).toEqual(['CAREERJET_AFFID', 'CAREERJET_USER_IP'])
   })
 })

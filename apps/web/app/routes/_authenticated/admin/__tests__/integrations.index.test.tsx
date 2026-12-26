@@ -266,6 +266,7 @@ describe('rename dialog', () => {
     await closed()
     expect(recorderApi.updateConnection.mock.calls).toEqual([['c-1', { name: 'Omega' }]])
     expect(toast.success).toHaveBeenCalledWith('Підключення перейменовано')
+    expectOnlyConnectionsRefreshed()
   })
 
   it('an abandoned edit does not leak into the next connection or the same one', async () => {
@@ -296,6 +297,21 @@ describe('rename dialog', () => {
 
     await act(async () => request.resolve({}))
     await closed()
+  })
+
+  it('two fast presses send one request and show one toast (backlog 567)', async () => {
+    recorderApi.updateConnection.mockResolvedValue({})
+    const user = setup()
+    const dialog = await openFromMenu(user, 0, 'Перейменувати')
+    const save = button(dialog, 'Зберегти')
+    // One act: both presses come before the next render.
+    act(() => {
+      save.click()
+      save.click()
+    })
+    await closed()
+    expect(recorderApi.updateConnection).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledTimes(1)
   })
 
   it('a failed rename keeps the dialog and the typed name', async () => {

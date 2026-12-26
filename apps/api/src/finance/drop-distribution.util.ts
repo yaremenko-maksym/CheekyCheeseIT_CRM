@@ -22,6 +22,8 @@ export interface DropAggregateRow {
   currency?: string
   senderId: string | null
   receiverId: string | null
+  /** Ledger rows folded into this one by `readSummaryLedger`; absent on a plain row. */
+  count?: number
 }
 
 /**
@@ -219,12 +221,15 @@ export function computeDropAggregate<T extends DropAggregateRow>(
   // pendingCount: DROP_INCOME rows for this drop still awaiting validation.
   // createDropIncome sets receiverId = drop.id (drop is the recipient),
   // senderId = null (external client). HIGH#2 fix: match on receiverId.
-  const pendingCount = allTxs.filter(
-    (tx) =>
-      tx.type === 'DROP_INCOME' &&
-      tx.receiverId === drop.id &&
-      (tx.status === 'PENDING' || tx.status === 'VALIDATED'),
-  ).length
+  const rowCount = (rows: readonly T[]): number => rows.reduce((n, tx) => n + (tx.count ?? 1), 0)
+  const pendingCount = rowCount(
+    allTxs.filter(
+      (tx) =>
+        tx.type === 'DROP_INCOME' &&
+        tx.receiverId === drop.id &&
+        (tx.status === 'PENDING' || tx.status === 'VALIDATED'),
+    ),
+  )
 
   // debtToCompany: placeholder PAYOUT rows booked at validation that the
   // company-payment step has not yet flipped to PAID. senderId = drop.id.
@@ -257,7 +262,7 @@ export function computeDropAggregate<T extends DropAggregateRow>(
     pendingCount,
     debtToCompany: debtScaled / MONEY_SCALE,
     pendingObligationAmount: pendingObligationScaled / MONEY_SCALE,
-    pendingObligationCount: pendingObligationRows.length,
+    pendingObligationCount: rowCount(pendingObligationRows),
     stale: pricedStale(allTxs, (tx) => countsForDropAggregate(tx, drop.id), rowRates ?? new Map()),
   }
 }

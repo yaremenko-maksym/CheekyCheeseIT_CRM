@@ -13,7 +13,7 @@ import { runChecks, type CanaryCheck, type CanaryEnv } from './run-checks'
  *                                                 was checked and is ok
  *
  * Its logs are public. Nothing but the fixed vocabulary of `canary-result.ts` is ever written: the
- * result line (also the result file), then one `step=… status=…` log line per failed step.
+ * result line (also the result file), then one `step=… status=… class=…` log line per failed step, and a note line for an OK without a schema match.
  */
 
 export interface CanaryIo {

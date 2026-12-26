@@ -10,9 +10,9 @@
  * WHAT WAS ALREADY TRUE (verified by reading, not assumed):
  *   - `createMonthlySalaries` (the cron) — both branches already filter on
  *     `archivedAt` (HR via the query, JUNIOR via the loop) — pinned
- *     by `salary-archived-receiver.unit.spec.ts`.
+ *     by `salary-archived-receiver.cron.unit.spec.ts`.
  *   - `createSalary` (manual ADMIN-initiated) — already refuses an
- *     archived receiver inline — also pinned by that same file.
+ *     archived receiver inline — pinned by `salary-archived-receiver.unit.spec.ts`.
  *
  * WHAT WAS MISSING (round 1, fixed by this task): `createSeniorIncome` /
  * `createDropIncome` had NO archival check of their own — they relied
@@ -420,6 +420,10 @@ describe('createSeniorIncome — AC1: an archived senior is refused before any I
           vi.fn(() => {
             throw new Error('INSERT REACHED')
           }),
+        // The caller's row under the lock: live.
+        select: () => ({
+          from: () => ({ where: () => ({ for: async () => [{ archivedAt: null }] }) }),
+        }),
         // The income insert runs in its own transaction (#1578): same executor handed in.
         transaction(cb: (tx: unknown) => unknown) {
           return cb(this)
@@ -597,6 +601,10 @@ describe('createDropIncome — AC1: an archived drop is refused before any INSER
           vi.fn(() => {
             throw new Error('INSERT REACHED')
           }),
+        // The caller's row under the lock: live.
+        select: () => ({
+          from: () => ({ where: () => ({ for: async () => [{ archivedAt: null }] }) }),
+        }),
         // The income insert runs in its own transaction (#1578): same executor handed in.
         transaction(cb: (tx: unknown) => unknown) {
           return cb(this)
