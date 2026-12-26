@@ -35,6 +35,7 @@ import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePend
 import { UserArchiveImpact, UserArchiveImpactSummary } from '@/components/archive/UserArchiveImpact'
 import { isPlainUserArchive, isUserArchiveImpact } from '@/hooks/use-archive'
 import { useDeviceClass } from '@/hooks/use-device-class'
+import { useQuestionGuard } from '@/hooks/use-double-press'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { NEVER_PARKED } from '@/lib/never-parked'
@@ -99,6 +100,9 @@ function ArchiveDialog({
   const queryClient = useQueryClient()
   const phone = useDeviceClass() === 'mobile'
   const nameId = useId()
+  const guard = useQuestionGuard(open)
+  // Whoever typed the name has read the question.
+  const early = typed === '' ? guard : undefined
   const [typed, setTyped] = useState('')
   // The name is being typed: on a phone the impact folds into one line above the keyboard.
   const [typing, setTyping] = useState(false)
@@ -503,6 +507,7 @@ function ArchiveDialog({
           role="alertdialog"
           maxWidth="sm:max-w-[520px]"
           data-testid="archive-confirm-dialog"
+          {...early}
         >
           <CrmDialogHeader>
             <DialogTitle>

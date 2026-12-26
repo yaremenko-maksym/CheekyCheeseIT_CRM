@@ -850,6 +850,30 @@ test.describe('Team page', () => {
       })
     }
 
+    for (const width of [375, 1440])
+      for (const pause of [0, 150, 400]) {
+        test(`the question about the share stays under a double press at ${width}, ${pause} ms`, async ({
+          asAdmin: page,
+        }) => {
+          const sent: string[] = []
+          page.on('request', (req) => {
+            if (req.method() === 'PATCH') sent.push(req.url())
+          })
+          await page.setViewportSize({ width, height: 800 })
+          await page.goto(`/team/${TEAM.id}`)
+          await page.getByTestId('team-edit-button').click()
+          await page.getByLabel(assertInCatalog(uk, 'Частка сеньйора в команді, %')).fill('55')
+          const save = (await page.getByTestId('team-edit-dialog-submit').boundingBox())!
+          const at = [save.x + save.width / 2, save.y + save.height / 2] as const
+          await page.mouse.click(...at)
+          await page.waitForTimeout(pause)
+          await page.mouse.click(...at)
+          await expect(page.getByTestId('user-dialog-money-confirm-act')).toBeEnabled()
+          await expect(page.getByTestId('user-dialog-leave')).toHaveCount(0)
+          expect(sent).toEqual([])
+        })
+      }
+
     test('a team that opens beside the table does not move the table', async ({
       asAdmin: page,
     }) => {

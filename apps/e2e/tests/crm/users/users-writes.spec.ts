@@ -241,6 +241,7 @@ test.describe('Users: a write closed before its answer', () => {
     await expect(page.getByTestId('user-write-hide-confirm-safe')).toBeFocused()
     expect(await lowContrast(page.getByTestId('user-write-hide-confirm'))).toEqual([])
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/banner-hide-confirm-1280.png` })
+    await expect(page.getByTestId('user-write-hide-confirm-act')).toBeEnabled()
     await page.getByTestId('user-write-hide-confirm-safe').click()
 
     await act(page).click()
@@ -256,6 +257,7 @@ test.describe('Users: a write closed before its answer', () => {
     await expect(banner(page, 'edit', 'failed')).toBeVisible()
     await page.getByRole('link', { name: 'Проєкти' }).first().click()
     await expect(page.getByTestId('user-dialog-leave')).toBeVisible()
+    await expect(page.getByTestId('user-dialog-leave-act')).toBeEnabled()
     await page.getByTestId('user-dialog-leave-safe').click()
     await expect(page).toHaveURL(/\/users$/)
 
@@ -273,6 +275,7 @@ test.describe('Users: a write closed before its answer', () => {
     await expect(banner(page, 'archive', 'pending')).toBeVisible()
     await page.getByRole('link', { name: 'Проєкти' }).first().click()
     await expect(page.getByTestId('user-dialog-leave')).toContainText('Запит ще виконується')
+    await expect(page.getByTestId('user-dialog-leave-act')).toBeEnabled()
     await page.getByTestId('user-dialog-leave-safe').click()
     await expect(page).toHaveURL(/\/users$/)
     archive.end(lose)

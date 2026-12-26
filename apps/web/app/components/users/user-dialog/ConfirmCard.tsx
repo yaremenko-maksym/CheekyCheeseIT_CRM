@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { useDeviceClass } from '@/hooks/use-device-class'
+import { useQuestionGuard } from '@/hooks/use-double-press'
 import { DOUBLE_PRESS_MS } from '@/lib/double-press'
 import { cn } from '@/lib/utils'
 import { useRoomToDock } from './use-room-to-dock'
@@ -49,6 +50,7 @@ export function ConfirmCard({
   testId: string
 }) {
   const nowhere = useRef<boolean>(null)
+  const guard = useQuestionGuard(open)
   // Where the form changes its container it joins the page again, over an open question: so the
   // question joins again after it.
   const container = `${useDeviceClass()} ${useRoomToDock()}`
@@ -63,6 +65,7 @@ export function ConfirmCard({
           wide ? 'sm:max-w-[520px]' : 'sm:max-w-[420px]',
         )}
         data-testid={testId}
+        {...guard}
         // Safari gives no focus to a clicked button, so there is nothing to give it back to: then the
         // form under the question takes it, not the page body (#1846).
         onOpenAutoFocus={() => {

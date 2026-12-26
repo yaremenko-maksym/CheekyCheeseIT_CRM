@@ -116,6 +116,7 @@ test.describe('User form: leaving the page', () => {
     const link = page.getByTestId('user-dialog').getByRole('link', { name: /Проєкти/ })
     await link.click()
     await expect(card(page)).toContainText('Незбережені зміни буде втрачено.')
+    await expect(page.getByTestId('user-dialog-leave-act')).toBeEnabled()
     await page.getByTestId('user-dialog-leave-safe').click()
     await expect(card(page)).toHaveCount(0)
     await expect(page).toHaveURL(/\/users/)

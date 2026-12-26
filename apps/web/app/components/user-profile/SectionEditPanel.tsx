@@ -182,13 +182,21 @@ export function SectionEditPanel({
     const one = prepare()
     if (!one) onClose()
     else if (mayStillRun(one.target)) setHeld((times) => times + 1)
-    else if (one.money && one.money.length > 0) setAsked(one)
-    else send(one)
+    else if (one.money && one.money.length > 0) {
+      questions.changed()
+      setAsked(one)
+    } else send(one)
+  }
+  const requestClose = () => {
+    // The rest of a double press is no way out, and one question stands over the form at a time.
+    if (asked || questions.tooSoon()) return
+    if (dirty) setAsksToLeave(true)
+    else onClose()
   }
 
   const frame = {
     open: true,
-    onRequestClose: () => (dirty ? setAsksToLeave(true) : onClose()),
+    onRequestClose: requestClose,
     title,
     closeLabel: mutation.isIdle ? t`Скасувати` : t`Закрити`,
     status: mutation.isPending ? t`Зберігаємо` : null,

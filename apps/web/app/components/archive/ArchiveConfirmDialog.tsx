@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useQuestionGuard } from '@/hooks/use-double-press'
 import { useArchiveImpact, useArchiveEntity, type EntityType } from '@/hooks/use-archive'
 import type { ArchiveImpact } from '@crm/shared'
 import { extractBackendMessage } from '@/lib/axios-utils'
@@ -194,6 +195,9 @@ export function ArchiveConfirmDialog({
     isDropTeam ? (dropName ? 'DROP' : null) : 'SENIOR',
   )
   const inFlight = useRef(false)
+  const guard = useQuestionGuard(true)
+  // Whoever typed the name has read the question.
+  const early = typed === '' ? guard : undefined
   const expected =
     impact &&
     (confirmName ??
@@ -246,7 +250,7 @@ export function ArchiveConfirmDialog({
           maxWidth="sm:max-w-lg" keeps this dialog's ORIGINAL width (the
           generic DialogContent's unconditional max-w-lg) — only the
           height/scroll behaviour changes here. */}
-      <CrmDialogContent maxWidth="sm:max-w-lg">
+      <CrmDialogContent maxWidth="sm:max-w-lg" {...early}>
         <CrmDialogHeader>
           <DialogTitle className="text-destructive">{title}</DialogTitle>
           <DialogDescription className="sr-only">
