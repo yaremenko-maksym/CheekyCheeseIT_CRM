@@ -7,7 +7,7 @@
  *  - its keys are `userProfileSchema` keys (or `createDropResponseSchema` /
  *    `userWithPermissionsResponseSchema` keys), and every required schema key is there;
  *  - it equals what the same caller reads right after (`GET /users/:id`, or `GET /users/me` for a
- *    `me` route), without `updatedAt`, which the read sends and the schema does not declare.
+ *    `me` route).
  * The last case fails when an entry or an allowed role has no case here.
  *
  * DB-SKIP-GUARD: `describe.skipIf(!hasDatabaseUrl())` — SKIPPED without DATABASE_URL; a
@@ -77,10 +77,6 @@ const MGR_SENIOR = nsId(NS, 0x20)
 
 const obj = (v: unknown) => v as Record<string, unknown>
 const show = (res: HttpResult) => `${res.status} ${JSON.stringify(res.body).slice(0, 300)}`
-const withoutUpdatedAt = (u: unknown) => {
-  const { updatedAt: _readOnlyDrift, ...rest } = obj(u)
-  return rest
-}
 
 describe.skipIf(!hasDatabaseUrl())('write endpoints answer the shared schema (audit §K)', () => {
   let t: ManagerDenyApp
@@ -103,7 +99,7 @@ describe.skipIf(!hasDatabaseUrl())('write endpoints answer the shared schema (au
       PROFILE_REQUIRED.filter((k) => !keys.includes(k)),
       'required keys missing',
     ).toEqual([])
-    expect(res.body).toEqual(withoutUpdatedAt(readUser))
+    expect(res.body).toEqual(obj(readUser))
   }
 
   /** Calls a profile write, then the same caller's read of the target, and compares. */
@@ -417,7 +413,7 @@ describe.skipIf(!hasDatabaseUrl())('write endpoints answer the shared schema (au
       const read = await send(role, 'GET', `/api/users/${target}`)
       expect(read.status, show(read)).toBe(200)
       const readBody = obj(read.body)
-      expect(res.body).toEqual({ ...readBody, user: withoutUpdatedAt(readBody['user']) })
+      expect(res.body).toEqual({ ...readBody, user: obj(readBody['user']) })
       record(key, role)
     }
   })

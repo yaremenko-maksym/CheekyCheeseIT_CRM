@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { currencyEnumSchema, paymentMethodSchema } from './payment-requisites'
+import {
+  expectedUpdatedAtSchema,
+  currencyEnumSchema,
+  paymentMethodSchema,
+} from './payment-requisites'
 import { tabKeySchema, actionKeySchema } from './view-permissions'
 import { withSalaryFloor } from './money'
 import { pendingSeniorShareSchema } from './pending-share'
@@ -101,6 +105,8 @@ export const userProfileSchema = z.object({
   archivedAt: z.coerce.date().nullable(),
   adminNote: z.string().nullable(),
   createdAt: z.coerce.date(),
+  /** What an edit form sends back as `expectedUpdatedAt`. */
+  updatedAt: z.coerce.date().optional(),
   /**
    * Personal address on file (§4.4). Set by ADMIN at creation, visible on
    * the profile. `null` when never set OR when masked from this viewer
@@ -686,6 +692,7 @@ export const adminUpdateUserSchema = z
      * Ukrainian registration address (FOP). Used in contract template as {{registrationAddress}}.
      */
     registrationAddress: z.string().max(500).nullable().optional(),
+    expectedUpdatedAt: expectedUpdatedAtSchema,
   })
   .superRefine(refineRequisitePresence)
 

@@ -119,13 +119,13 @@ describe('projectProfileUser', () => {
   ]
   const allOn = Object.fromEntries(ALL_FLAGS.map((f) => [f, true]))
 
-  it('audit §K: every projected key but updatedAt is a response-schema key, so a write answer keeps it', () => {
+  it('audit §K: every projected key is a response-schema key, so a write answer keeps it', () => {
     const projected = Object.keys(projectProfileUser(full, perms(allOn), row, pending))
     const schemaKeys = Object.keys(userProfileSchema.shape)
-    expect(projected.filter((k) => !schemaKeys.includes(k))).toEqual(['updatedAt'])
+    expect(projected.filter((k) => !schemaKeys.includes(k))).toEqual([])
     expect(
       Object.keys(toProfileResponse(projectProfileUser(full, perms(allOn), row, pending))),
-    ).toEqual(projected.filter((k) => k !== 'updatedAt'))
+    ).toEqual(projected)
   })
 
   it('exposes every gated field when all flags are on, never leaking googleId/locale/pendingSeniorSharePercent', () => {
@@ -301,7 +301,7 @@ describe('toProfileResponse (audit §K)', () => {
 
   it('keeps exactly the response-schema keys and drops every other key', () => {
     const declared = Object.fromEntries(schemaKeys.map((k) => [k, `v-${k}`]))
-    expect(toProfileResponse({ ...declared, updatedAt: 'u', notInSchema: 'n' })).toEqual(declared)
+    expect(toProfileResponse({ ...declared, notInSchema: 'n' })).toEqual(declared)
   })
 
   it('adds no key the projection did not carry', () => {

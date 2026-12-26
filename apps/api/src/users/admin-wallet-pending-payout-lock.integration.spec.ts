@@ -208,5 +208,56 @@ describe.skipIf(!hasDatabaseUrl())(
       }
       expect(await walletOf(ADMIN_ID)).toBe(W1)
     })
+
+    describe('a payment form and the `updatedAt` it was opened with', () => {
+      const STALE = {
+        status: 409,
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      }
+      const opened = async () => {
+        const row = await dbSvc.db.query.users.findFirst({ where: eq(users.id, SENIOR_ID) })
+        return row!.updatedAt.toISOString()
+      }
+      const requisites = (walletUsdtErc20: string, expectedUpdatedAt: string) =>
+        svc.updateRequisites(SENIOR_ID, {
+          paymentMethod: 'USDT_ERC20',
+          walletUsdtErc20,
+          expectedUpdatedAt,
+        })
+      const adminEdit = (walletUsdtErc20: string, expectedUpdatedAt: string) =>
+        svc.adminUpdateUser(
+          SENIOR_ID,
+          { walletUsdtErc20, expectedUpdatedAt },
+          ADMIN_ID,
+          ADMIN_ACTOR,
+        )
+      const DOORS = [
+        ['updateRequisites', requisites],
+        ['adminUpdateUser', adminEdit],
+      ] as const
+
+      it.each(DOORS)(
+        '%s: opened before a newer change is 409, the newer stays',
+        async (_n, save) => {
+          const seen = await opened()
+          await requisites(W2, seen)
+          await expect(save(W1_UPPER, seen)).rejects.toMatchObject(STALE)
+          expect(await walletOf(SENIOR_ID)).toBe(W2)
+        },
+      )
+
+      it.each(DOORS)('%s: opened after the last change is saved', async (_n, save) => {
+        await requisites(W2, await opened())
+        await save(W1_UPPER, await opened())
+        expect(await walletOf(SENIOR_ID)).toBe(W1_UPPER)
+      })
+
+      it.each(DOORS)('%s: two saves at one time, one is kept', async (_n, save) => {
+        const seen = await opened()
+        const settled = await Promise.allSettled([save(W2, seen), save(W1_UPPER, seen)])
+        const refused = settled.filter((r) => r.status === 'rejected')
+        expect(refused).toMatchObject([{ reason: STALE }])
+      })
+    })
   },
 )

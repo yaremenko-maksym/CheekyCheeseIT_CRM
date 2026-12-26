@@ -680,7 +680,7 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
   }
 
   it('approveSeniorShareChange: calls the service with (id, currentUser), returns its view with the user cut to the schema (audit §K)', async () => {
-    const resolved = { user: { seniorSharePercent: 55, updatedAt: new Date(0) }, permissions: {} }
+    const resolved = { user: { seniorSharePercent: 55, notDeclared: true }, permissions: {} }
     const usersService = { approveSeniorShareChange: vi.fn().mockResolvedValue(resolved) }
     const controller = makeController(usersService)
 
@@ -695,7 +695,7 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
   })
 
   it('rejectSeniorShareChange: parses the body, calls the service with (id, reason, currentUser), returns its view with the user cut to the schema (audit §K)', async () => {
-    const resolved = { user: { seniorSharePercent: 26, updatedAt: new Date(0) }, permissions: {} }
+    const resolved = { user: { seniorSharePercent: 26, notDeclared: true }, permissions: {} }
     const usersService = { rejectSeniorShareChange: vi.fn().mockResolvedValue(resolved) }
     const controller = makeController(usersService)
 
@@ -725,7 +725,7 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
   })
 
   it('cancelSeniorShareChange: calls the service with (id, currentUser), returns its view with the user cut to the schema (audit §K)', async () => {
-    const resolved = { user: { pendingSeniorShare: null, updatedAt: new Date(0) }, permissions: {} }
+    const resolved = { user: { pendingSeniorShare: null, notDeclared: true }, permissions: {} }
     const usersService = { cancelSeniorShareChange: vi.fn().mockResolvedValue(resolved) }
     const controller = makeController(usersService)
 

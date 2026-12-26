@@ -17,7 +17,7 @@ const dialect = new PgDialect()
 const compile = (cond: SQL) => dialect.sqlToQuery(cond)
 
 interface HarnessOpts {
-  owner?: { role: string; walletUsdtErc20: string | null }
+  owner?: { role: string; walletUsdtErc20: string | null; updatedAt?: Date }
   pending?: boolean
 }
 
@@ -88,7 +88,7 @@ const LOCKED = {
 const LOCK_STEP = [
   'lock',
   'users',
-  ['role', 'walletUsdtErc20'],
+  ['role', 'walletUsdtErc20', 'updatedAt'],
   '"users"."id" = $1',
   ['u-1'],
   'no key update',
@@ -111,6 +111,29 @@ describe('AdminUserUpdateService.updateRequisites', () => {
       updatedAt: expect.any(Date),
       ...USDT,
       ...nulls(BANK),
+    })
+  })
+
+  describe('the `updatedAt` the form was opened with', () => {
+    const AT = '2026-12-25T10:00:00.123Z'
+    const owner = { role: 'JUNIOR', walletUsdtErc20: null, updatedAt: new Date(AT) }
+    const save = (h: ReturnType<typeof harness>, expectedUpdatedAt?: string) =>
+      h.svc.updateRequisites('u-1', { paymentMethod: 'USDT_ERC20', ...USDT, expectedUpdatedAt })
+
+    it.each([AT, undefined])('%s: written, and not a column itself', async (expected) => {
+      const h = harness([{ id: 'u-1' }], { owner })
+      await save(h, expected)
+      expect(h.set.mock.calls[0]![0]).not.toHaveProperty('expectedUpdatedAt')
+      expect(h.log.at(-1)).toEqual(['commit'])
+    })
+
+    it('an earlier one: 409 under the row lock, nothing written', async () => {
+      const h = harness([{ id: 'u-1' }], { owner })
+      await expect(save(h, '2026-12-25T09:00:00.000Z')).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      })
+      expect(h.log).toEqual([['begin'], LOCK_STEP])
     })
   })
 

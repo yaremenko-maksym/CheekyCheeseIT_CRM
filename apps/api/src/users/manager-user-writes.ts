@@ -27,6 +27,8 @@ export const MANAGER_EDITABLE_USER_FIELDS: ReadonlySet<string> = new Set([
   'salaryCurrency',
   'legalFullName',
   'registrationAddress',
+  // Not a column: the check that the form is not older than the person.
+  'expectedUpdatedAt',
 ])
 
 /** A key that is present (`!== undefined`) and not editable by a MANAGER is a 403. */

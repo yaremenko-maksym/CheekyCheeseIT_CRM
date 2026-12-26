@@ -1479,7 +1479,7 @@ describe('UsersService.adminUpdateUser — ADMIN wallet locked by a PENDING payo
     expect(steps[1]).toMatchObject({
       on: 'tx',
       table: 'users',
-      fields: ['role', 'walletUsdtErc20'],
+      fields: ['role', 'walletUsdtErc20', 'updatedAt'],
       params: ['target-1'],
     })
     expect(steps[2]).toEqual({ op: 'lock', on: 'tx', table: 'users', mode: 'no key update' })
@@ -1520,5 +1520,56 @@ describe('UsersService.adminUpdateUser — ADMIN wallet locked by a PENDING payo
     const h = lockedHarness(true)
     await expect(edit(h, { displayName: 'New' }, 'target-1')).resolves.toBeDefined()
     expect(fromTx(h.log).map((e) => e.op)).toEqual(['tx-begin', 'update', 'tx-end'])
+  })
+})
+
+describe('UsersService.adminUpdateUser: the `updatedAt` the form was opened with', () => {
+  const STORED = new Date('2026-02-01T10:00:00.000Z')
+  const EARLIER = '2026-02-01T09:00:00.000Z'
+  const harness = (over: Row = {}, target: Row | undefined = { updatedAt: STORED }) => {
+    const existing = makeUser(over)
+    return makeHarness({ existing, updated: [existing], ...(target && { walletOwner: target }) })
+  }
+  /** The locks on the row that is compared; the reads of the roles log a `strength` instead. */
+  const compared = (log: Log) => log.filter((e) => e.op === 'lock' && 'mode' in e)
+
+  it('the stored one: saved, the row is locked before the write', async () => {
+    const h = harness()
+    await edit(h, { displayName: 'New', expectedUpdatedAt: STORED.toISOString() })
+    expect(compared(h.log)).toEqual([
+      { op: 'lock', on: 'tx', table: 'users', mode: 'no key update' },
+    ])
+    expect(ops(h.log).indexOf('lock')).toBeLessThan(ops(h.log).indexOf('update'))
+    expect(userUpdateSet(h.log)).not.toHaveProperty('expectedUpdatedAt')
+  })
+
+  it('an earlier one: 409, nothing is written', async () => {
+    const h = harness()
+    await expect(edit(h, { displayName: 'New', expectedUpdatedAt: EARLIER })).rejects.toMatchObject(
+      code('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', 409),
+    )
+    expect(ops(h.log)).not.toContain('update')
+    expect(ops(h.log)).not.toContain('tx-end')
+  })
+
+  it.each([
+    ['SENIOR', 'JUNIOR', 'update'],
+    ['SENIOR', undefined, 'no key update'],
+    ['JUNIOR', 'HR', 'no key update'],
+  ] as const)('%s, role in the body %s: the lock is `%s`', async (role, next, mode) => {
+    const h = harness({ role, technicalRoles: ['BACKEND_ENGINEER'] })
+    await edit(h, {
+      ...(next && { role: next }),
+      displayName: 'New',
+      expectedUpdatedAt: STORED.toISOString(),
+    })
+    expect(compared(h.log)).toEqual([{ op: 'lock', on: 'tx', table: 'users', mode }])
+  })
+
+  it('the row is gone: the comparison passes on to the write, which finds no row', async () => {
+    const h = makeHarness({ updated: [] })
+    await expect(edit(h, { displayName: 'New', expectedUpdatedAt: EARLIER })).rejects.toMatchObject(
+      code('USER_NOT_FOUND', 404),
+    )
   })
 })

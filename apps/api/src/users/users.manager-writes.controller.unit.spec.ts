@@ -23,8 +23,8 @@ const ARCHIVED_AT = new Date('2026-12-01T00:00:00.000Z')
 const ROW = { id: T, bankUahIban: 'UA00RAW', googleId: 'g-raw', archivedAt: ARCHIVED_AT }
 const VIEWER = { id: 'mgr-1', role: 'MANAGER' }
 const PROJECTED = { id: T, displayName: 'Projected' }
-// The read projection carries `updatedAt`, which the response schema does not declare (audit §K).
-const VIEW_USER = { ...PROJECTED, updatedAt: new Date(0) }
+// A key the response schema does not declare never reaches a write answer (audit §K).
+const VIEW_USER = { ...PROJECTED, notDeclared: true }
 const svc = {
   adminUpdateUser: vi.fn(async () => ROW),
   changeRole: vi.fn(async () => ROW),

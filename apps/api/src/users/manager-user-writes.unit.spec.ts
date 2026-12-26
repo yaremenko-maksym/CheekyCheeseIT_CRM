@@ -100,6 +100,7 @@ describe('assertManagerEditableFields', () => {
         salaryCurrency: 'USDT',
         legalFullName: 'Legal Name',
         registrationAddress: null,
+        expectedUpdatedAt: '2026-02-01T10:00:00.000Z',
       }),
     ).not.toThrow()
   })

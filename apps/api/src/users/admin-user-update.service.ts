@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
+import { assertNotChangedSince } from '../common/expected-updated-at'
 import { lockUserRowFirst, lockUserRowsFirst } from '../common/lock-order'
 import type { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
@@ -32,6 +33,8 @@ import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
 type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP' | 'MANAGER'
 
 export interface AdminUpdateUserInput {
+  /** The `updatedAt` the form was opened with; see `assertNotChangedSince`. */
+  expectedUpdatedAt?: string | undefined
   email?: string
   displayName?: string
   role?: AppRole
@@ -67,6 +70,7 @@ export interface AdminUpdateUserInput {
 
 /** `PATCH /users/me/requisites` (and the ADMIN requisites edit): one payout method at a time. */
 export interface RequisitesInput {
+  expectedUpdatedAt?: string | undefined
   paymentMethod: 'USDT_ERC20' | 'BANK_UAH_FOP'
   walletUsdtErc20?: string
   walletUsdtLabel?: string | null
@@ -223,6 +227,13 @@ export class AdminUserUpdateService {
         // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock,
         // from the role read under it (round 4, SO-R3-2).
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
+        // Before the first write of this edit: each one moves `updatedAt`.
+        if (data.expectedUpdatedAt !== undefined) {
+          // `update` when the role SENIOR is taken away: the cancel below locks so, no lock upgrade.
+          const leavesSenior = existing.role === 'SENIOR' && effectiveRole !== 'SENIOR'
+          const target = await lockWalletOwnerRow(tx, id, leavesSenior ? 'update' : targetLock)
+          if (target) assertNotChangedSince(target.updatedAt, data.expectedUpdatedAt)
+        }
         await assertMayBecomeSenior(tx, id, existing.role, data.role, targetLock)
         await this.cancelShareProposalsOnLeavingSenior(
           tx,
@@ -325,6 +336,7 @@ export class AdminUserUpdateService {
     // F3: one transaction; the users row is locked first, the PENDING check runs after the UPDATE.
     return this.db.db.transaction(async (tx) => {
       const walletOwner = await lockWalletOwnerRow(tx, id)
+      if (walletOwner) assertNotChangedSince(walletOwner.updatedAt, data.expectedUpdatedAt)
       const rows = await tx.update(users).set(set).where(eq(users.id, id)).returning()
       const updated = rows[0]
       if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
@@ -460,19 +472,27 @@ export function usdtWalletChanged(before: string | null, after: string | null): 
   return norm(before) !== norm(after)
 }
 
-type WalletOwnerRow = Pick<User, 'role' | 'walletUsdtErc20'>
+type WalletOwnerRow = Pick<User, 'role' | 'walletUsdtErc20' | 'updatedAt'>
 
 /**
- * PR #1689 fix round 1 (F3): the target's role and stored wallet, read under `FOR NO KEY UPDATE`
+ * PR #1689 fix round 1 (F3): the target's role, stored wallet and `updatedAt`, read under `FOR NO KEY UPDATE`
  * (the lock the UPDATE takes next, as `markResumeRecheckNeeded` does), so the compare cannot go
  * stale. It waits for a payout-request creator that holds `FOR SHARE` (`resolveSoleAdmin`).
  */
-async function lockWalletOwnerRow(tx: DrizzleTx, id: string): Promise<WalletOwnerRow | undefined> {
+async function lockWalletOwnerRow(
+  tx: DrizzleTx,
+  id: string,
+  strength: 'no key update' | 'update' = 'no key update',
+): Promise<WalletOwnerRow | undefined> {
   const [row] = await tx
-    .select({ role: users.role, walletUsdtErc20: users.walletUsdtErc20 })
+    .select({
+      role: users.role,
+      walletUsdtErc20: users.walletUsdtErc20,
+      updatedAt: users.updatedAt,
+    })
     .from(users)
     .where(eq(users.id, id))
-    .for('no key update')
+    .for(strength)
   return row
 }
 
