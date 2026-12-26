@@ -412,4 +412,18 @@ describe('signing secret state', () => {
       within(dialog).getByRole('heading', { name: 'Замінити signing secret' }),
     ).toBeInTheDocument()
   })
+
+  it('gives each card the badge of its own connection', () => {
+    connections[0]!.secretSet = true
+    setup()
+    const card = (name: string) =>
+      // eslint-disable-next-line testing-library/no-node-access -- the card has no role or test id
+      within(screen.getByRole('heading', { name }).closest<HTMLElement>('.bg-card')!)
+
+    // Alpha: enabled, has a secret, never verified. Beta: enabled, no secret.
+    expect(card('Alpha').getByText('Очікує перевірки')).toBeInTheDocument()
+    expect(card('Alpha').queryByText('Потрібен signing secret')).not.toBeInTheDocument()
+    expect(card('Beta').getByText('Потрібен signing secret')).toBeInTheDocument()
+    expect(card('Beta').queryByText('Очікує перевірки')).not.toBeInTheDocument()
+  })
 })
