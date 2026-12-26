@@ -22,6 +22,7 @@ const adminUser: SessionUser = {
   email: 'admin@x.com',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 // ---------------------------------------------------------------------------
@@ -1101,6 +1102,7 @@ describe('UsersService.getArchiveImpact', () => {
       email: 'hr-x@x.com',
       avatarUrl: null,
       seniorSharePercent: 26,
+      locale: 'uk',
     }
     await expect(service.getArchiveImpact('senior-1', nonAdmin)).rejects.toThrow(ForbiddenException)
   })

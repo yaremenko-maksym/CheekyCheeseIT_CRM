@@ -402,7 +402,11 @@ describe('UsersAccessService.getViewPermissions', () => {
     const spy = vi.fn().mockResolvedValue(true)
     ;(service as unknown as Record<string, unknown>).isJuniorUnderLegendSubject = spy
     const viewer = makeUser({ id: 'jr1', role: 'JUNIOR' })
-    const target = makeUser({ id: 'sr1', role: 'SENIOR', techStack: 'React, Node' })
+    const target = makeUser({
+      id: 'sr1',
+      role: 'SENIOR',
+      techStack: ['React', 'Node'],
+    })
     const p = await service.getViewPermissions(viewer, target)
 
     // The masking branch was actually entered (proves the mock is wired now).
