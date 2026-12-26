@@ -666,5 +666,7 @@ test.describe('under a finger', () => {
       ]),
     ).toEqual([0, 0])
     expect(await height()).toBeGreaterThan(oneLine)
+    // The text takes no room from the arrow.
+    expect((await field.locator('svg').boundingBox())!.width).toBe(16)
   })
 })

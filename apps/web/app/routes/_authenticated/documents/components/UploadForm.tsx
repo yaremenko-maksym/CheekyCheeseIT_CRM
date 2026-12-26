@@ -269,7 +269,7 @@ export function UploadForm({
                   <SelectTrigger
                     id={ownerField}
                     data-testid="upload-owner"
-                    className="h-auto min-h-12 whitespace-normal border-input-border text-left text-base [&>span]:line-clamp-none [&>span]:[overflow-wrap:anywhere] lg:pointer-fine:min-h-10 lg:pointer-fine:text-sm"
+                    className="h-auto min-h-12 whitespace-normal border-input-border text-left text-base [&>span]:line-clamp-none [&>span]:[overflow-wrap:anywhere] [&>svg]:shrink-0 lg:pointer-fine:min-h-10 lg:pointer-fine:text-sm"
                   >
                     {/* The email cuts the name here, so it is shown only to tell namesakes apart. */}
                     <SelectValue>
