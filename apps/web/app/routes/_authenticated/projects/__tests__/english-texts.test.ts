@@ -44,11 +44,11 @@ describe('English texts of the project screens', () => {
   it.each([
     [
       'Причина обов’язкова і буде видна адміністратору.',
-      'The reason is required and will be visible to the administrator.',
+      'The reason is required and will be visible to the admin.',
     ],
     [
       'Адміністратор побачить причину і зможе запропонувати іншу частку',
-      'The administrator will see the reason and can propose a different share',
+      'An admin will see the reason and can propose a different share',
     ],
     [
       'HR команди лишаються в її складі, додавати їх заново не потрібно.',

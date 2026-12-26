@@ -22,7 +22,7 @@ export function Section({
       data-testid={testId}
       className="min-w-0 rounded-xl border border-border bg-card px-4 py-1"
     >
-      <div className="flex min-h-11 items-center justify-between gap-x-3 [&>:last-child:not(h2)]:shrink-0">
+      <div className="flex min-h-11 items-center justify-between gap-x-2 [&>:last-child:not(h2)]:shrink-0">
         <h2
           id={titleId}
           tabIndex={titleId ? -1 : undefined}
