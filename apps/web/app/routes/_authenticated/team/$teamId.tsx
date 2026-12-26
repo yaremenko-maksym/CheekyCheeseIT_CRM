@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { m } from 'motion/react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { TeamDto, TeamWriteResponseDto } from '@crm/shared'
 import { compareNames } from '@crm/shared'
 import { useLingui } from '@lingui/react/macro'
@@ -189,6 +189,8 @@ function TeamDetailPage() {
 
   // Add member logic
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set())
+  // Grows with every close, so a finished request does not close a dialog that was opened again.
+  const addDialogCloses = useRef(0)
 
   const addMemberMutation = useMutation({
     mutationFn: (userId: string) => api.post(`/teams/${teamId}/members`, { userId }),
@@ -280,6 +282,11 @@ function TeamDetailPage() {
       return compareNames(locale)(a.displayName, b.displayName)
     })
 
+  // A chosen person can become unavailable while the dialog is open (added by somebody else).
+  const userIdsToAdd = new Set(
+    candidateUsers.filter((u) => !u.disabledReason && selectedUserIds.has(u.id)).map((u) => u.id),
+  )
+
   function toggleSelectedUser(userId: string) {
     setSelectedUserIds((prev) => {
       const next = new Set(prev)
@@ -293,16 +300,17 @@ function TeamDetailPage() {
   }
 
   async function handleAddMembers() {
-    for (const userId of selectedUserIds) {
+    const closes = addDialogCloses.current
+    for (const userId of userIdsToAdd) {
       try {
         await addMemberMutation.mutateAsync(userId)
       } catch {
         // onError has shown the reason; whoever is not added yet stays selected.
         return
       }
-      toggleSelectedUser(userId)
+      setSelectedUserIds((prev) => new Set([...prev].filter((id) => id !== userId)))
     }
-    setShowAddMember(false)
+    if (closes === addDialogCloses.current) setShowAddMember(false)
     toast.success(t`Учасників додано`)
   }
 
@@ -379,10 +387,13 @@ function TeamDetailPage() {
           open={showAddMember}
           onOpenChange={(open) => {
             setShowAddMember(open)
-            if (!open) setSelectedUserIds(new Set())
+            if (!open) {
+              addDialogCloses.current += 1
+              setSelectedUserIds(new Set())
+            }
           }}
           candidateUsers={candidateUsers}
-          selectedUserIds={selectedUserIds}
+          selectedUserIds={userIdsToAdd}
           onToggle={toggleSelectedUser}
           onSubmit={() => void handleAddMembers()}
           isPending={addMemberMutation.isPending}

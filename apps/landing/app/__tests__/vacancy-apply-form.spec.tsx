@@ -142,6 +142,7 @@ describe('VacancyApplyForm', () => {
     ['unsupported-media', 'valid PDF'],
     ['turnstile', 'not a robot'],
     ['closed', "This role isn't open anymore"],
+    ['rate-limited', 'Too many attempts'],
     ['unavailable', 'an error on our side'],
     ['network', 'We could not reach the server'],
   ] as const)('names the cause of a failed submit: %s', async (errorKind, text) => {
@@ -158,7 +159,7 @@ describe('VacancyApplyForm', () => {
     expect(banner.textContent?.replace(/[“”"]/g, '')).toContain(text)
     // Backlog 576: a failure the visitor cannot fix in the form offers the email address.
     const link = within(banner).queryByRole('link', { name: CONTACT_EMAIL })
-    const offered = ['turnstile', 'unavailable', 'network'].includes(errorKind)
+    const offered = ['turnstile', 'rate-limited', 'unavailable', 'network'].includes(errorKind)
     expect(link?.getAttribute('href')).toBe(offered ? `mailto:${CONTACT_EMAIL}` : undefined)
   })
 

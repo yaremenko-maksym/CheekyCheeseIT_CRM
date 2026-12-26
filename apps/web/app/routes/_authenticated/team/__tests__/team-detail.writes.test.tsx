@@ -65,6 +65,7 @@ vi.mock('../team-detail/api', () => ({
 
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
+import { fetchTeam } from '../team-detail/api'
 import { Route } from '../$teamId'
 
 beforeEach(async () => {
@@ -119,7 +120,7 @@ describe('team page — the team writes', () => {
     expect(screen.getByLabelText(/Назва/)).toBeInTheDocument()
   })
 
-  it('a refused member stays selected, the added one is not sent again', async () => {
+  function mockTwoHrs() {
     vi.mocked(api.get).mockImplementation((url) =>
       Promise.resolve({
         data:
@@ -131,6 +132,10 @@ describe('team page — the team writes', () => {
             : [],
       }),
     )
+  }
+
+  it('a refused member stays selected, the added one is not sent again', async () => {
+    mockTwoHrs()
     vi.mocked(api.post).mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(new Error('x'))
     renderPage()
     const user = userEvent.setup()
@@ -148,6 +153,54 @@ describe('team page — the team writes', () => {
       { userId: 'hr-2' },
       { userId: 'hr-2' },
     ])
+  })
+
+  it('an answer after the dialog was closed neither selects the added person again nor closes the new dialog', async () => {
+    mockTwoHrs()
+    let answer: (value: unknown) => void = () => {}
+    vi.mocked(api.post).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('add'))
+    await user.click(await screen.findByRole('button', { name: /Anna/ }))
+    await user.click(screen.getByRole('button', { name: 'Додати (1)' }))
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await user.click(screen.getByText('add'))
+    await user.click(await screen.findByRole('button', { name: /Boris/ }))
+    answer({ data: {} })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+
+    await user.click(await screen.findByRole('button', { name: 'Додати (1)' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(api.post).mock.calls.map(([, body]) => body)).toEqual([
+      { userId: 'hr-1' },
+      { userId: 'hr-2' },
+    ])
+    expect(screen.queryByRole('button', { name: /Boris/ })).not.toBeInTheDocument()
+  })
+
+  it('a chosen person whom somebody else added is neither counted nor sent again', async () => {
+    mockTwoHrs()
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('already a member'))
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('add'))
+    await user.click(await screen.findByRole('button', { name: /Anna/ }))
+    await user.click(screen.getByRole('button', { name: /Boris/ }))
+    const team = await fetchTeam('team-1')
+    vi.mocked(fetchTeam).mockResolvedValue({
+      ...team,
+      members: [{ userId: 'hr-1', displayName: 'Anna', role: 'HR' }],
+    } as unknown as typeof team)
+    // The refusal reads the team again: Anna is a member now.
+    await user.click(screen.getByRole('button', { name: 'Додати (2)' }))
+    await user.click(await screen.findByRole('button', { name: 'Додати (1)' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(api.post).mock.calls.map(([, body]) => body)).toEqual([
+      { userId: 'hr-1' },
+      { userId: 'hr-2' },
+    ])
+    vi.mocked(fetchTeam).mockResolvedValue(team)
   })
 
   it('confirming the rotation POSTs the chosen senior to rotate-senior', async () => {

@@ -49,6 +49,7 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
   beforeEach(async () => {
     await loadCatalog('uk')
     vi.mocked(api.post).mockClear()
+    vi.mocked(toast.success).mockClear()
     vi.mocked(toast.error).mockClear()
   })
 
@@ -88,6 +89,8 @@ describe('RejoinTeamDialog: the HR list (review of #1942)', () => {
 
   beforeEach(async () => {
     await loadCatalog('uk')
+    vi.mocked(toast.success).mockClear()
+    vi.mocked(toast.error).mockClear()
     vi.mocked(api.get).mockImplementation(((url: string) =>
       url === '/teams/hr-options' ? hrList() : Promise.resolve({ data: [] })) as typeof api.get)
   })
