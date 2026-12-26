@@ -113,6 +113,7 @@ function makeService(
   const teamsService = {
     archiveDropTeam: opts.archiveDropTeam ?? vi.fn().mockResolvedValue({ archivedProjects: 0 }),
   }
+  const cancelShares = vi.fn().mockResolvedValue(undefined)
   const db = { db: { transaction: (cb: (t: unknown) => unknown) => cb(tx) } }
   const svc = new UserArchiveService(
     db as never,
@@ -120,8 +121,20 @@ function makeService(
     projectAudit as never,
     audit as never,
     teamsService as never,
+    { cancelShareProposalsInTx: cancelShares } as never,
   )
-  return { svc, tx, updates, reads, forCalls, audit, teamAudit, projectAudit, teamsService }
+  return {
+    svc,
+    tx,
+    updates,
+    reads,
+    forCalls,
+    audit,
+    teamAudit,
+    projectAudit,
+    teamsService,
+    cancelShares,
+  }
 }
 
 // Review rounds 2-3 on PR #1559 (SO-2, SO-R2-3/4): the team lookups of `team-lookup.util` (pinned
@@ -410,7 +423,7 @@ describe('UserArchiveService.archive cascade', () => {
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(reads[1]).toEqual(DROP_TEAM_READ('u1'))
     expect(reads[2]).toEqual(REGULAR_ROWS_READ('u1'))
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1') // SO-R5-4: his drop only
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1', undefined, 'a1') // SO-R5-4
     // SPEC-R8-L-1: the drop's dirty mark after the drop-team cascade (team row, then advisory lock).
     expect(lastDirtyOrder()).toBeGreaterThan(
       teamsService.archiveDropTeam.mock.invocationCallOrder[0]!,
@@ -464,7 +477,7 @@ describe('UserArchiveService.archive cascade', () => {
     ])
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(updates.map((u) => u.table)).toEqual([users])
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1') // SO-R5-4: his drop only
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1', undefined, 'a1') // SO-R5-4
   })
 })
 
@@ -714,6 +727,7 @@ describe('UserArchiveService.getArchiveImpact', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     )
     return Object.assign(svc, { dbInner, wheres })
   }
@@ -910,7 +924,7 @@ describe('UserArchiveService.archiveDrop', () => {
     expect(out).toBe(result)
     expect(reads[1]).toEqual(DROP_TEAM_READ('d1'))
     expect(reads[2]).toEqual(REGULAR_ROWS_READ('d1'))
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t1', tx, 'd1') // SO-R5-4: this drop only
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t1', tx, 'd1', undefined, 'imp1') // SO-R5-4
     expect(updates.map((u) => u.table)).toEqual([teamMembers, users])
     expect(updates[0]).toMatchObject({
       where: CLOSE_WHERE,
@@ -953,5 +967,102 @@ describe('UserArchiveService.archiveDrop', () => {
     expect(out).toEqual({ archivedProjects: 0 })
     expect(teamsService.archiveDropTeam).not.toHaveBeenCalled()
     expect(audit.record.mock.calls[0]![0]).toMatchObject({ actorId: 'a1' })
+  })
+})
+
+// Owner decision 2026-12-26: archiving a person ends their pending share proposals. The cancellation
+// itself is proven in `share-proposal-cancel.realdb.integration.spec.ts`; here: who asks for it, when,
+// with which operator and which team.
+describe('UserArchiveService: pending share proposals', () => {
+  const admin = { id: 'a1', role: 'ADMIN' } as SessionUser
+
+  // The number of membership reads between the locked row and the final re-read.
+  it.each([
+    ['HR', 1],
+    ['MANAGER', 1],
+    ['JUNIOR', 2],
+    ['ADMIN', 0],
+  ])('%s: cancelled once, no team', async (role, reads) => {
+    const none = Array.from({ length: reads }, (): Row[] => [])
+    const { svc, tx, cancelShares } = makeService([[user(role)], ...none, [user(role)]])
+    await svc.archive('u1', role === 'ADMIN' ? null : 'a1', ADMIN_ACTOR)
+    expect(cancelShares.mock.calls).toEqual([[tx, 'u1', role === 'ADMIN' ? null : 'a1']])
+  })
+
+  it('SENIOR: cancelled once, with the regular team, before the team and the projects are written', async () => {
+    const { svc, tx, cancelShares } = makeService([
+      [user('SENIOR')],
+      [{ teamId: 't1' }],
+      [{ id: 'p1' }],
+      [user('SENIOR')],
+    ])
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(cancelShares.mock.calls).toEqual([
+      [tx, 'u1', 'a1', { id: 't1', strength: 'no key update' }],
+    ])
+    expect(cancelShares.mock.invocationCallOrder[0]!).toBeLessThan(teamUpdateOrder(tx))
+  })
+
+  it('SENIOR without a team: cancelled once, no team to lock', async () => {
+    const { svc, tx, cancelShares } = makeService([[user('SENIOR')], [], [], [user('SENIOR')]])
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(cancelShares.mock.calls).toEqual([[tx, 'u1', 'a1', undefined]])
+  })
+
+  it('DROP with a drop team: left to `archiveDropTeam`; without one: cancelled here', async () => {
+    const paired = makeService([[user('DROP')], [{ teamId: 't9' }], [], [user('DROP')]])
+    await paired.svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(paired.cancelShares).not.toHaveBeenCalled()
+
+    const alone = makeService([[user('DROP')], [], [], [user('DROP')]])
+    await alone.svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(alone.cancelShares.mock.calls).toEqual([[alone.tx, 'u1', 'a1']])
+  })
+
+  it('archiveDrop with a drop team: left to `archiveDropTeam`; without one: cancelled here', async () => {
+    const paired = makeService([[user('DROP')], [{ teamId: 't9' }], []])
+    await paired.svc.archiveDrop('d1', admin)
+    expect(paired.cancelShares).not.toHaveBeenCalled()
+
+    const alone = makeService([[user('DROP')], [], []])
+    await alone.svc.archiveDrop('d1', { ...admin, impersonatorId: 'imp1' } as SessionUser)
+    expect(alone.cancelShares.mock.calls).toEqual([[alone.tx, 'd1', 'imp1']])
+  })
+
+  it('under impersonation the real operator is locked too and is the one the cancellation names', async () => {
+    vi.mocked(lockUserRowFirst).mockClear()
+    const actor = { ...ADMIN_ACTOR, impersonatorId: 'real-1' }
+    const hr = makeService([[user('HR')], [], [user('HR')]])
+    await hr.svc.archive('u1', 'a1', actor)
+    expect(vi.mocked(lockUserRowFirst).mock.calls).toEqual([
+      [hr.tx, 'real-1'],
+      [hr.tx, 'a1'],
+    ])
+    expect(hr.cancelShares.mock.calls).toEqual([[hr.tx, 'u1', 'real-1']])
+    // The audit rows the archive already wrote keep the actor they had.
+    expect(hr.audit.record.mock.calls[0]![0]).toMatchObject({ actorId: 'a1' })
+
+    const drop = makeService([[user('DROP')], [{ teamId: 't9' }], [], [user('DROP')]])
+    await drop.svc.archive('u1', 'a1', actor)
+    expect(drop.teamsService.archiveDropTeam).toHaveBeenCalledWith(
+      't9',
+      drop.tx,
+      'u1',
+      undefined,
+      'real-1',
+    )
+  })
+
+  it('a self-archive by an id in another case takes no KEY SHARE on the row it locks FOR UPDATE', async () => {
+    vi.mocked(lockUserRowFirst).mockClear()
+    const { svc } = makeService([[user('HR')], [], [user('HR')]])
+    await svc.archive('U1', 'u1', ADMIN_ACTOR)
+    expect(lockUserRowFirst).not.toHaveBeenCalled()
+  })
+
+  it('a refused archive cancels nothing', async () => {
+    const { svc, cancelShares } = makeService([[user('HR', { archivedAt: new Date() })]])
+    await expect(svc.archive('u1', 'a1', ADMIN_ACTOR)).rejects.toMatchObject({ status: 400 })
+    expect(cancelShares).not.toHaveBeenCalled()
   })
 })

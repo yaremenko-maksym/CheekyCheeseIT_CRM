@@ -87,6 +87,7 @@ function makeService(opts: { existingEmail?: boolean } = {}) {
     // sibling comment in archived-entitlement.realdb.integration.spec.ts.
     { getStatus: async () => 'NONE' as const } as never,
     makeNotificationsStub(),
+    {} as never,
   )
   return { service, createDropTeam, insertMock: txHandle.insert, insertValuesSpy }
 }
