@@ -93,6 +93,11 @@ it('the text under a lone line break is a text of its own', () => {
   expect(screen.getByText('One').tagName).toBe('STRONG')
 })
 
+it('a line that only ends in a line break goes on in the same paragraph', () => {
+  render(<MarkdownText body={'One<br>\ntwo'} kind="terms" testId="text" />)
+  expect(screen.getAllByRole('paragraph')).toHaveLength(1)
+})
+
 it.each([
   ['a numbered step', '1. <br>\n   One two'],
   ['a step with a bracket', '1) <br>\n   One two'],
@@ -202,10 +207,10 @@ it('a cell beyond the head is a cell', () => {
 })
 
 it('what Markdown would take away stays the characters the author wrote', () => {
-  const body = 'a [b](c "d") ![e](f) &copy; ~~g~~ [^1]\n\n- [x] h\n\n[^1]: i'
+  const body = 'a [b](c "d") ![e](f) &copy; ~~g~~ [^1]\n\n- [x] h\n\nj\n===\n\n[^1]: i'
   render(<MarkdownText body={body} kind="terms" testId="text" />)
   expect(screen.getByTestId('text')).toHaveTextContent(
-    'a [b](c "d") ![e](f) &copy; ~~g~~ [^1] [x] h [^1]: i',
+    'a [b](c "d") ![e](f) &copy; ~~g~~ [^1] [x] h j === [^1]: i',
   )
 })
 

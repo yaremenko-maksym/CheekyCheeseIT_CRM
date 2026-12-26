@@ -77,19 +77,16 @@ interface TextNode {
 /**
  * The parts of Markdown that take words off the page or move them: a link hides its address, a
  * definition and the word after a code fence are not drawn, a footnote goes to the end. Switched off
- * in the parser, they stay the characters the author wrote, as the PDF prints them.
+ * in the parser, they stay the characters the author wrote, as the PDF prints them. A link and an
+ * image end in `labelEnd`, and a note is called only where one is defined.
  */
 const TAKES_WORDS = [
   'definition',
-  'labelStartLink',
-  'labelStartImage',
   'labelEnd',
   'characterReference',
   'codeFenced',
   'setextUnderline',
   'gfmFootnoteDefinition',
-  'gfmFootnoteCall',
-  'gfmPotentialFootnoteCall',
   'tasklistCheck',
   'strikethrough',
 ]
@@ -105,7 +102,7 @@ function keepCellsAndNumbers(text: string) {
     if (node.type === 'table')
       while (node.align!.length < Math.max(...node.children!.map((row) => row.children!.length)))
         node.align!.push(null)
-    if (node.type === 'list' && node.ordered)
+    if (node.ordered)
       for (const step of node.children!)
         step.data = { hProperties: { value: parseInt(text.slice(step.position!.start.offset)) } }
     node.children?.forEach(visit)
