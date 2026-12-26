@@ -157,6 +157,35 @@ describe('useDocumentHead', () => {
     expect(document.head.querySelectorAll('link[rel="alternate"]').length).toBe(1)
   })
 
+  it('does not rewrite the head on a re-render with equal content in new objects', async () => {
+    const page = (description: string) => (
+      <Head
+        title="Home"
+        description={description}
+        canonical="https://cheekycheese.tech/"
+        alternates={[{ hreflang: 'en', href: 'https://cheekycheese.tech/' }]}
+        jsonLd={{ '@type': 'Organization' }}
+      />
+    )
+    const { rerender } = render(page('x'))
+    const link = document.head.querySelector('link[rel="alternate"]')
+    const observer = new MutationObserver(() => {})
+    observer.observe(document.head, {
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    })
+
+    rerender(page('x'))
+    expect(observer.takeRecords()).toHaveLength(0)
+    expect(document.head.querySelector('link[rel="alternate"]')).toBe(link)
+
+    rerender(page('y'))
+    expect(observer.takeRecords().length).toBeGreaterThan(0)
+    observer.disconnect()
+  })
+
   it('writes no alternate links when alternates is omitted (e.g. the site-wide 404)', () => {
     render(<Head title="A" description="B" canonical="https://cheekycheese.tech/404" noindex />)
     expect(document.head.querySelectorAll('link[rel="alternate"]').length).toBe(0)

@@ -420,14 +420,23 @@ describe('buildJobPostingJsonLd', () => {
       expect(jsonLd.workHours).toBe('40 hours per week')
     })
   })
+
+  it('takes the canonical of a localized page as its url', () => {
+    const pageUrl = `${SITE_ORIGIN}/uk/careers/${vacancy.slug}/`
+    expect(buildJobPostingJsonLd(vacancy, descriptionHtml, pageUrl).url).toBe(pageUrl)
+  })
 })
 
 describe('buildBreadcrumbListJsonLd', () => {
   it('builds Home -> Careers -> <Job Title> in order', () => {
-    const jsonLd = buildBreadcrumbListJsonLd({
-      title: 'Senior ML Engineer',
-      slug: 'senior-ml-engineer',
-    })
+    const jsonLd = buildBreadcrumbListJsonLd(
+      { title: 'Senior ML Engineer' },
+      {
+        locale: 'en',
+        careersLabel: 'Careers',
+        pageUrl: `${SITE_ORIGIN}/careers/senior-ml-engineer/`,
+      },
+    )
     expect(jsonLd['@context']).toBe('https://schema.org')
     expect(jsonLd['@type']).toBe('BreadcrumbList')
     expect(jsonLd.itemListElement).toEqual([
@@ -439,6 +448,19 @@ describe('buildBreadcrumbListJsonLd', () => {
         name: 'Senior ML Engineer',
         item: `${SITE_ORIGIN}/careers/senior-ml-engineer/`,
       },
+    ])
+  })
+
+  it('points a localized page at its own locale', () => {
+    const pageUrl = `${SITE_ORIGIN}/uk/careers/senior-ml-engineer/`
+    const jsonLd = buildBreadcrumbListJsonLd(
+      { title: 'Senior ML Engineer' },
+      { locale: 'uk', careersLabel: 'Вакансії', pageUrl },
+    )
+    expect(jsonLd.itemListElement.map(({ name, item }) => [name, item])).toEqual([
+      ['Home', `${SITE_ORIGIN}/uk/`],
+      ['Вакансії', `${SITE_ORIGIN}/uk/careers/`],
+      ['Senior ML Engineer', pageUrl],
     ])
   })
 })
@@ -491,6 +513,15 @@ describe('buildItemListJsonLd', () => {
         url: `${SITE_ORIGIN}/careers/lead-ecommerce-backend/`,
         name: 'Lead E-Commerce Backend Engineer',
       },
+    ])
+  })
+
+  it('links a localized page to localized vacancies, an untranslated one to its en page', () => {
+    const [translated, untranslated] = vacancies as [PublicVacancy, PublicVacancy]
+    const jsonLd = buildItemListJsonLd([translated, { ...untranslated, isFallback: true }], 'uk')
+    expect(jsonLd.itemListElement.map((entry) => entry.url)).toEqual([
+      `${SITE_ORIGIN}/uk/careers/senior-ml-engineer/`,
+      `${SITE_ORIGIN}/careers/lead-ecommerce-backend/`,
     ])
   })
 })
