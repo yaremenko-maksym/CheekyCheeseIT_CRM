@@ -26,8 +26,8 @@ import { ROLE_VARIANT } from './constants'
  *
  * Senior share comes from `seniorShareInForce`, like the «Override» badge
  * widget. Drop share is read from the project DTO. The remainder is one sum: how it
- * is divided depends on the manager's share, which the DTO does not carry and this
- * audience may not see. Component is mounted only when the project is a
+ * is divided depends on the manager's share, which the DTO does not carry and the
+ * senior and the drop may not see. Component is mounted only when the project is a
  * drop-project (`project.dropId != null`); the caller enforces the RBAC
  * (ADMIN/SENIOR/DROP — same audience that sees the Финансы tab).
  */
