@@ -420,6 +420,10 @@ describe('createSeniorIncome — AC1: an archived senior is refused before any I
           vi.fn(() => {
             throw new Error('INSERT REACHED')
           }),
+        // The caller's row under the lock: live.
+        select: () => ({
+          from: () => ({ where: () => ({ for: async () => [{ archivedAt: null }] }) }),
+        }),
         // The income insert runs in its own transaction (#1578): same executor handed in.
         transaction(cb: (tx: unknown) => unknown) {
           return cb(this)
@@ -597,6 +601,10 @@ describe('createDropIncome — AC1: an archived drop is refused before any INSER
           vi.fn(() => {
             throw new Error('INSERT REACHED')
           }),
+        // The caller's row under the lock: live.
+        select: () => ({
+          from: () => ({ where: () => ({ for: async () => [{ archivedAt: null }] }) }),
+        }),
         // The income insert runs in its own transaction (#1578): same executor handed in.
         transaction(cb: (tx: unknown) => unknown) {
           return cb(this)

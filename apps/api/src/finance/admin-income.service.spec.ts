@@ -1297,16 +1297,18 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
     describe('locked re-check (#1622)', () => {
       const activePm = { id: PM, role: 'MANAGER', archivedAt: null }
 
-      it('locks the receiver users row, then the project row, FOR SHARE, before the share snapshot', async () => {
+      it('locks the people, the receiver again, then the project, FOR SHARE, before the share snapshot', async () => {
         const h = make({ projectRow, users: [activePm] })
         await call(h.svc, PM)
         expect(h.locks.map((l) => [l.table, l.fields, paramsOf(l.where), l.strength])).toEqual([
+          ['users', ['role', 'archivedAt'], [ADMIN.id], 'share'],
+          ['users', ['role', 'archivedAt'], [PM], 'share'],
           ['users', ['id', 'role', 'archivedAt', 'adminUntil'], [PM], 'share'],
           ['projects', ['managerId', 'status'], [PROJECT_ID], 'share'],
         ])
         const lockOrder = h.lockFor.mock.invocationCallOrder
         const snapshotOrder = vi.mocked(resolveManagerShareSnapshot).mock.invocationCallOrder
-        expect(lockOrder[1]).toBeLessThan(snapshotOrder[snapshotOrder.length - 1]!)
+        expect(lockOrder[3]).toBeLessThan(snapshotOrder[snapshotOrder.length - 1]!)
       })
 
       it.each([
@@ -1392,6 +1394,8 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
         expect(h.usersFindFirst).toHaveBeenCalled()
         expect(h.locks.map((l) => [l.table, paramsOf(l.where)])).toEqual([
           ['users', [ADMIN.id]],
+          ['users', [PM]],
+          ['users', [ADMIN.id]],
           ['projects', [PROJECT_ID]],
         ])
         expect(h.inserted[0]).toMatchObject({ receiverId: ADMIN.id, fundingSource: null })
@@ -1401,7 +1405,13 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
         const admin2 = { id: 'admin-2', role: 'ADMIN', archivedAt: null }
         const h = make({ projectRow, users: [admin2], lockedProject: { managerId: null } })
         await call(h.svc, 'admin-2')
-        expect(h.locks.map((l) => l.table)).toEqual(['users', 'projects'])
+        expect(h.locks.map((l) => [l.table, ...paramsOf(l.where)])).toEqual([
+          ['users', 'admin-2'],
+          ['users', ADMIN.id],
+          ['users', PM],
+          ['users', 'admin-2'],
+          ['projects', PROJECT_ID],
+        ])
         expect(h.inserted[0]).toMatchObject({ receiverId: 'admin-2', fundingSource: null })
       })
     })
@@ -1448,19 +1458,69 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
     expect(h.transaction).not.toHaveBeenCalled()
   })
 
-  it('createAdminIncome without a receiver (legacy default) takes no receiver lock', async () => {
-    const h = make({ projectRow: project({ managerId: PM }) })
-    await h.svc.createAdminIncome(
-      {
-        idempotencyKey: randomUUID(),
-        projectId: PROJECT_ID,
-        amount: 10,
-        currency: 'UAH',
-        receiptExternalUrl: 'https://x.io/r',
+  describe('createAdminIncome without a receiver (legacy default)', () => {
+    const call = (h: Harness) =>
+      h.svc.createAdminIncome(
+        {
+          idempotencyKey: randomUUID(),
+          projectId: PROJECT_ID,
+          amount: 10,
+          currency: 'UAH',
+          receiptExternalUrl: 'https://x.io/r',
+        },
+        ADMIN,
+      )
+
+    it('locks the people, then the project status, and runs no receiver rule', async () => {
+      const h = make({ projectRow: project({ managerId: PM }) })
+      await call(h)
+      expect(h.inserted).toHaveLength(1)
+      expect(h.locks.map((l) => [l.table, l.fields, paramsOf(l.where), l.strength])).toEqual([
+        ['users', ['role', 'archivedAt'], [ADMIN.id], 'share'],
+        ['users', ['role', 'archivedAt'], [PM], 'share'],
+        ['projects', ['status'], [PROJECT_ID], 'share'],
+      ])
+    })
+
+    it.each([
+      ['PROJECT_NOT_ACTIVE', 400, { status: 'REJECTED' }],
+      ['PROJECT_NOT_FOUND', 404, undefined],
+    ])(
+      'pre-check passes, %s under the lock (%i) → refused, nothing written',
+      async (code, status, lockedProject) => {
+        const h = make({ projectRow: project({ managerId: PM }), lockedProject })
+        await expect(call(h)).rejects.toMatchObject({ status, response: { code } })
+        expect(h.transaction).toHaveBeenCalledTimes(1)
+        expect(h.inserted).toEqual([])
       },
-      ADMIN,
     )
-    expect(h.inserted).toHaveLength(1)
-    expect(h.lockFor).not.toHaveBeenCalled()
+  })
+
+  it('declareUsdtProjectIncome locks every person the income references in one ascending order, then the project', async () => {
+    const people = { managerId: 'c-manager', seniorId: 'd-senior', dropId: 'b-drop' }
+    const h = make({
+      projectRow: project({ ...people, paymentType: 'USDT' }),
+      users: [{ id: 'e-admin', role: 'ADMIN', archivedAt: null }],
+    })
+    await h.svc.declareUsdtProjectIncome(
+      {
+        projectId: PROJECT_ID,
+        amount: 250,
+        receiverId: 'e-admin',
+        idempotencyKey: KEY,
+        receiptExternalUrl: EXPLORER_URL,
+      },
+      { ...ADMIN, impersonatorId: 'a-operator' },
+    )
+    expect(h.locks.map((l) => [l.table, ...paramsOf(l.where)])).toEqual([
+      ['users', 'a-operator'],
+      ['users', ADMIN.id],
+      ['users', 'b-drop'],
+      ['users', 'c-manager'],
+      ['users', 'd-senior'],
+      ['users', 'e-admin'],
+      ['users', 'e-admin'],
+      ['projects', PROJECT_ID],
+    ])
   })
 })

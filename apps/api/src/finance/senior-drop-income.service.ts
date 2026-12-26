@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { receiptMandatoryError } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import { uniqueViolationConstraint, withDeadlockRetry } from '../database/pg-errors'
@@ -53,6 +54,18 @@ export class SeniorDropIncomeService {
   }
 
   // ── Create SENIOR_INCOME ─────────────────────────────────────────────────
+
+  /**
+   * First statement of the insert's transaction: the declaring person's `users` row `FOR SHARE`, before
+   * any project row (`lock-order.ts`), and the archived refusal again on the locked row. The lock holds
+   * until commit, so an archive either waits for the income or is seen by it.
+   */
+  private async lockIncomeDeclarer(dbtx: DrizzleTx, userId: string): Promise<void> {
+    const [declarer] = await lockUserRowsFirst(dbtx, [[userId, 'share']])
+    if (declarer?.archivedAt) {
+      throw apiError('FINANCE_INCOME_RECEIVER_ARCHIVED', HttpStatus.FORBIDDEN)
+    }
+  }
 
   async createSeniorIncome(
     data: {
@@ -184,6 +197,7 @@ export class SeniorDropIncomeService {
       // Manager-role plan PR 5a (AC 2): the manager share is resolved on the insert's own
       // transaction, so the project and manager rows are read inside it (#1578).
       const book = async (dbtx: DrizzleTx) => {
+        await this.lockIncomeDeclarer(dbtx, currentUser.id)
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         // SR-809-H-1 / owner decision D-2 — see the txDate comment below.
         const { txDate } = resolveTransactionDateWithPolicy(data.txDate, {
@@ -243,8 +257,8 @@ export class SeniorDropIncomeService {
         await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
         return rows
       }
-      // An archive of the caller locks their `users` row, then `FOR UPDATE` the projects whose pending
-      // share proposal it cancels; these foreign keys can lock the two in either order.
+      // `book` locks the caller before the project, as their archive does. The retry covers what it does
+      // not lock first: the insert's foreign key on the project's manager.
       ;[tx] = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       // backlog 73/A-3 race: two concurrent submits with the SAME key both
@@ -380,6 +394,7 @@ export class SeniorDropIncomeService {
       // Manager-role plan PR 5a (AC 2): the manager share is resolved on the insert's own
       // transaction, so the project and manager rows are read inside it (#1578).
       const book = async (dbtx: DrizzleTx) => {
+        await this.lockIncomeDeclarer(dbtx, currentUser.id)
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         // SR-809-H-1 / owner decision D-2 — see the txDate comment below.
         const { txDate } = resolveTransactionDateWithPolicy(data.txDate, {
@@ -441,8 +456,8 @@ export class SeniorDropIncomeService {
         await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
         return rows
       }
-      // An archive of the caller locks their `users` row, then every live project of theirs
-      // `FOR UPDATE` as it cancels share proposals; these foreign keys can lock the two in either order.
+      // `book` locks the caller before the project, as their archive does. The retry covers what it does
+      // not lock first: the insert's foreign key on the project's manager.
       ;[tx] = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       // backlog 73/A-3 race: same shape as createSeniorIncome's own catch —
