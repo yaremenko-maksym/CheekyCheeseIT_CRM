@@ -251,7 +251,7 @@ export function ProjectCreateDialog({
                 id="create-project-senior"
                 className={cn(
                   'w-full rounded-md border bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring',
-                  err ? 'border-destructive' : 'border-input',
+                  err ? 'border-destructive' : 'border-input-border',
                 )}
                 value={field.state.value}
                 onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
@@ -327,7 +327,7 @@ export function ProjectCreateDialog({
               <select
                 id="create-project-drop"
                 data-testid="create-project-drop-select"
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
+                className="w-full rounded-md border border-input-border bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
                 value={field.state.value}
                 onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
                   field.handleChange(e.target.value)
@@ -395,7 +395,7 @@ export function ProjectCreateDialog({
             <Label htmlFor="create-project-domain">{t`Домен`}</Label>
             <select
               id="create-project-domain"
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full rounded-md border border-input-border bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
               value={field.state.value}
               onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
                 field.handleChange(e.target.value as ItDomain)
@@ -468,7 +468,7 @@ export function ProjectCreateDialog({
             <textarea
               id="create-project-notesGeneral"
               maxLength={PROJECT_TEXT_MAX.notesGeneral}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring min-h-20 resize-y"
+              className="w-full rounded-md border border-input-border bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring min-h-20 resize-y"
               value={field.state.value as string}
               onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
                 field.handleChange(e.target.value)
