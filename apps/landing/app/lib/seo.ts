@@ -424,17 +424,19 @@ export interface BreadcrumbListJsonLd {
 
 /**
  * `/careers/:slug` — Home → Careers → <Job Title> (owner decision 2026-07-24).
- * URLs follow the page's locale. `Home` stays English everywhere: the
- * dictionaries have no such label.
+ * URLs and labels follow the page's locale.
  */
 export function buildBreadcrumbListJsonLd(
   vacancy: Pick<PublicVacancyDetail, 'title'>,
   {
     locale,
+    homeLabel,
     careersLabel,
     pageUrl,
   }: {
     locale: Locale
+    /** `Dictionary['nav']['home']` of the page. */
+    homeLabel: string
     /** `Dictionary['nav']['careers']` of the page. */
     careersLabel: string
     /** The page's own canonical — see `buildJobPostingJsonLd`. */
@@ -448,7 +450,7 @@ export function buildBreadcrumbListJsonLd(
       {
         '@type': 'ListItem',
         position: 1,
-        name: 'Home',
+        name: homeLabel,
         item: canonicalUrl(localizedPath(locale, '/')),
       },
       {

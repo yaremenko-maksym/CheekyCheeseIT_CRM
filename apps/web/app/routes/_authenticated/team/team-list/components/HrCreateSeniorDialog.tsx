@@ -169,7 +169,9 @@ export function HrCreateSeniorDialog({
             <Trans>Створіть сеньйора та сформуйте команду.</Trans>
           </DialogDescription>
           <p className="text-xs text-muted-foreground mt-1">
-            <Trans>Буде створено акаунт сеньйора та сформовано команду з вами в ролі HR.</Trans>
+            <Trans>
+              Буде створено обліковий запис сеньйора та сформовано команду з вами в ролі HR.
+            </Trans>
           </p>
         </CrmDialogHeader>
         <CrmDialogBody>

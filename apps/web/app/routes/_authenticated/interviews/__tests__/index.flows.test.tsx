@@ -345,7 +345,7 @@ describe('/interviews — the stage picker and the detail', () => {
   }
 
   it('opens for the card whose menu was used, marks its stage and moves that card', async () => {
-    // catches: the picker bound to another card, or marking «Надіслано» for every card
+    // catches: the picker bound to another card, or marking «Подано» for every card
     await twoCards()
     await userEvent.setup().click(screen.getByTestId('move-i-2'))
 
@@ -578,11 +578,11 @@ describe('/interviews — the phone layout', () => {
     layout.device = 'mobile'
   })
 
-  it('marks «Надіслано» while the board has no answer yet', async () => {
+  it('marks «Подано» while the board has no answer yet', async () => {
     // catches: no chip marked until the board answers
     vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
     renderPage()
-    expect(await screen.findByRole('radio', { name: /Надіслано/ })).toHaveAttribute(
+    expect(await screen.findByRole('radio', { name: /Подано/ })).toHaveAttribute(
       'aria-checked',
       'true',
     )

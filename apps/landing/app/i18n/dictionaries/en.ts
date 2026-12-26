@@ -37,6 +37,7 @@ export const en: Dictionary = {
     close: 'Dismiss',
   },
   nav: {
+    home: 'Home',
     services: 'Services',
     work: 'Work',
     careers: 'Careers',

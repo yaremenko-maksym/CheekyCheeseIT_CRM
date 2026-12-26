@@ -157,7 +157,7 @@ describe('HrCreateSeniorDialog rendering', () => {
     expect(screen.getByText('Створити сеньйора')).toBeTruthy()
     expect(screen.getByText('Створіть сеньйора та сформуйте команду.')).toBeTruthy()
     const hint = screen.getByText(
-      'Буде створено акаунт сеньйора та сформовано команду з вами в ролі HR.',
+      'Буде створено обліковий запис сеньйора та сформовано команду з вами в ролі HR.',
     )
     expect(hint.className).toContain('text-muted-foreground')
     const email = screen.getByPlaceholderText('senior@cheekycheese.dev') as HTMLInputElement

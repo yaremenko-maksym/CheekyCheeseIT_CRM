@@ -38,6 +38,7 @@ export const es: Dictionary = {
     close: 'Cerrar',
   },
   nav: {
+    home: 'Inicio',
     services: 'Servicios',
     work: 'Proyectos',
     careers: 'Empleo',

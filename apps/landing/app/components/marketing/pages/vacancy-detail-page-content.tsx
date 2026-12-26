@@ -189,6 +189,7 @@ function VacancyDetailContent({
       buildJobPostingJsonLd(vacancy, descriptionHtml, canonical),
       buildBreadcrumbListJsonLd(vacancy, {
         locale,
+        homeLabel: t.nav.home,
         careersLabel: t.nav.careers,
         pageUrl: canonical,
       }),

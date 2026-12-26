@@ -207,7 +207,7 @@ test.describe('Team page', () => {
         (req) => req.url().includes('/members/') && req.method() === 'DELETE',
       )
 
-      await page.getByTitle(assertInCatalog(uk, 'Виключити')).first().click()
+      await page.getByTitle(assertInCatalog(uk, 'Прибрати')).first().click()
       expect((await deleteReq).method()).toBe('DELETE')
     })
   })

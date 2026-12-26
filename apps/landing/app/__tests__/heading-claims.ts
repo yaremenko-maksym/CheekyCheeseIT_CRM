@@ -120,6 +120,7 @@ export const CLAIMLESS_HEADING_KEYS: ReadonlySet<string> = new Set([
   'hiringStrip.close',
 
   // Navigation
+  'nav.home',
   'nav.services',
   'nav.work',
   'nav.careers',

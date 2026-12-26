@@ -80,6 +80,8 @@ export interface Dictionary {
     close: string
   }
   nav: {
+    /** Breadcrumb JSON-LD only — no visible nav item. */
+    home: string
     services: string
     work: string
     careers: string

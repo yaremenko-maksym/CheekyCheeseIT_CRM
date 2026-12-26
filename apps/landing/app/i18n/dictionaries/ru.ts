@@ -38,6 +38,7 @@ export const ru: Dictionary = {
     close: 'Закрыть',
   },
   nav: {
+    home: 'Главная',
     services: 'Услуги',
     work: 'Кейсы',
     careers: 'Вакансии',
