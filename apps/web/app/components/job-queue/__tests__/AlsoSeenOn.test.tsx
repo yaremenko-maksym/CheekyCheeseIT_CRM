@@ -1,4 +1,4 @@
-/** r5 Task 7.3 — «Також опубліковано на:» (spec §5.1 item 5). */
+/** r5 Task 7.3 — «Також опубліковано на» (spec §5.1 item 5). */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -50,7 +50,7 @@ describe('AlsoSeenOn', () => {
       }),
     )
     const block = screen.getByTestId('job-queue-also-seen')
-    expect(within(block).getByRole('heading', { name: 'Також опубліковано на:' })).toBeVisible()
+    expect(within(block).getByRole('heading', { name: 'Також опубліковано на' })).toBeVisible()
     expect(within(block).getByRole('button', { name: /Djinni/ })).toBeVisible()
     expect(within(block).getByRole('button', { name: /We Work Remotely/ })).toBeVisible()
     expect(within(block).queryByText('DOU')).toBeNull()
@@ -69,14 +69,6 @@ describe('AlsoSeenOn', () => {
       }),
     )
     const list = screen.getByRole('list')
-    expect(list).toHaveClass(
-      'flex',
-      'flex-col',
-      'divide-y',
-      'overflow-hidden',
-      'rounded-lg',
-      'border',
-    )
     expect(within(list).getAllByRole('listitem')).toHaveLength(2)
     const row = screen.getByTestId(`job-queue-source-${source(1).sourceRecordId}`)
     expect(within(row).getByText('Djinni')).toHaveClass('shrink-0', 'font-medium')

@@ -99,7 +99,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import {
-  VACANCY_TRANSLATION_LOCALE_LABELS,
+  VACANCY_LANGUAGE_MESSAGES,
   zodIssueRu,
   type VacancyTranslationFocusRequest,
 } from '../constants'
@@ -135,7 +135,7 @@ export function VacancyTranslationFields({
   submitFieldErrors,
   onFieldEdited,
 }: VacancyTranslationFieldsProps) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const [activeLocale, setActiveLocale] = useState<VacancyTranslationLocale>(
     VACANCY_TRANSLATION_LOCALES[0],
   )
@@ -164,7 +164,7 @@ export function VacancyTranslationFields({
       >
         <TabsList
           data-testid="vacancy-translations-tabs"
-          className="h-11 w-full justify-start overflow-x-auto sm:h-9"
+          className="h-13 w-full justify-start overflow-x-auto lg:pointer-fine:h-9"
         >
           {VACANCY_TRANSLATION_LOCALES.map((locale) => {
             const hasSubmitError = Boolean(
@@ -214,8 +214,8 @@ export function VacancyTranslationFields({
                       value={locale}
                       data-testid={`vacancy-translation-tab-${locale}`}
                       data-has-error={hasError || undefined}
-                      className="h-11 shrink-0 gap-1.5 sm:h-auto"
-                      aria-label={`${VACANCY_TRANSLATION_LOCALE_LABELS[locale]} — ${statusLabel}`}
+                      className="h-11 shrink-0 gap-1.5 lg:pointer-fine:h-auto"
+                      aria-label={`${i18n._(VACANCY_LANGUAGE_MESSAGES[locale])}: ${statusLabel}`}
                     >
                       {/* Fixed-size slot even when empty (не переведено) —
                           keeps tab width stable as a locale's status flips
@@ -264,10 +264,14 @@ export function VacancyTranslationFields({
                   const errorId = `vacancy-translation-${locale}-title-error`
                   return (
                     <div className="space-y-1.5">
-                      <Label className={cn('text-xs', err && 'text-destructive')}>
+                      <Label
+                        htmlFor={`vacancy-translation-${locale}-title`}
+                        className={cn('text-xs', err && 'text-destructive')}
+                      >
                         <Trans>Назва</Trans>
                       </Label>
                       <Input
+                        id={`vacancy-translation-${locale}-title`}
                         value={field.state.value ?? ''}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                           field.handleChange(e.target.value)
@@ -305,10 +309,14 @@ export function VacancyTranslationFields({
                   const errorId = `vacancy-translation-${locale}-description-error`
                   return (
                     <div className="space-y-1.5">
-                      <Label className={cn('text-xs', err && 'text-destructive')}>
+                      <Label
+                        htmlFor={`vacancy-translation-${locale}-description`}
+                        className={cn('text-xs', err && 'text-destructive')}
+                      >
                         <Trans>Опис (Markdown)</Trans>
                       </Label>
                       <Textarea
+                        id={`vacancy-translation-${locale}-description`}
                         value={field.state.value ?? ''}
                         onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                           field.handleChange(e.target.value)

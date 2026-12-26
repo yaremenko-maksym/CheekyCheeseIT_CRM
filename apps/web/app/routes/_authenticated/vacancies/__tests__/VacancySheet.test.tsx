@@ -1,383 +1,669 @@
-/**
- * task-crm-vacancies-ui — `VacancySheet` (AC5 + spec §4.2) interaction tests.
- *
- * Pins:
- * 1. Auto-slug: typing a latin title fills the slug field (kebab-case).
- * 2. Editing the slug directly breaks the auto-link — a later title edit no
- *    longer overwrites the user's custom slug.
- * 3. Cyrillic title → slug stays empty (no bad transliteration attempted).
- * 4. Create mode calls POST /vacancies with the trimmed payload.
- * 5. Edit mode pre-fills from the given vacancy and calls PATCH /vacancies/:id.
- *
- * ContractEditor lazy-loads real CodeMirror (~500KB) — mocked here to a plain
- * textarea so the test doesn't pay that cost / fight Suspense timing, same
- * call other form tests in this codebase make for heavy lazy editors.
- */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { Vacancy } from '@crm/shared'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
-// task-i18n-stage3a (Task 2) — `useCreateVacancy`/`useUpdateVacancy` now
-// call `useLingui()`, which needs an `I18nProvider` in the tree.
+import type { Vacancy } from '@crm/shared'
+import { createVacancySchema, updateVacancySchema } from '@crm/shared'
+import { i18n } from '@lingui/core'
+import { clearWrites } from '@/lib/object-writes'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
-import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { loadCatalog } from '@/test/i18n'
+import {
+  VAC_0,
+  VAC_1,
+  VAC_NEW,
+  api,
+  held,
+  makeVacancy,
+  noAnswer,
+  refusal,
+  renderWithClient,
+  resetServer,
+  server,
+  setOnline,
+  silentRefusal,
+} from './fake-api'
 
-beforeEach(async () => {
-  await loadCatalog('uk')
-})
-
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-
-vi.mock('@/components/user-profile/contract/ContractEditor', () => ({
-  ContractEditor: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
-    <textarea
-      data-testid="vacancy-form-description"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  ),
+vi.mock('sonner', () => ({
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
 }))
-
-const apiPost = vi.fn().mockResolvedValue({ data: {} })
-const apiPatch = vi.fn().mockResolvedValue({ data: {} })
-vi.mock('@/lib/axios', () => ({
-  api: {
-    post: (...args: unknown[]) => apiPost(...args),
-    patch: (...args: unknown[]) => apiPatch(...args),
+vi.mock('@/lib/axios', async () => ({ api: (await import('./fake-api')).api }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN' }, isLoading: false }),
+}))
+vi.mock('@tanstack/react-router', () => ({ useBlocker: () => ({ status: 'idle' }) }))
+const spies = vi.hoisted(() => ({ snackbar: vi.fn(), tracking: vi.fn(), markSubmitted: vi.fn() }))
+vi.mock('@/lib/undo-toast', () => ({ snackbar: spies.snackbar }))
+vi.mock('@/lib/telemetry', () => ({
+  useFormAbandonTracking: (...args: unknown[]) => {
+    spies.tracking(...args)
+    return { markSubmitted: spies.markSubmitted }
   },
 }))
 
 import { VacancySheet } from '../components/VacancySheet'
+import { useVacancyWrites } from '../use-vacancy-writes'
 
-function renderSheet(vacancy: Vacancy | null) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <I18nTestProvider>
-      <QueryClientProvider client={qc}>
-        <VacancySheet vacancy={vacancy} open onClose={() => {}} />
-      </QueryClientProvider>
-    </I18nTestProvider>,
+const onClose = vi.fn()
+const onDirtyChange = vi.fn()
+
+function Harness({ vacancy, open = true }: { vacancy: Vacancy | null; open?: boolean }) {
+  const writes = useVacancyWrites()
+  return (
+    <VacancySheet
+      vacancy={vacancy}
+      open={open}
+      writes={writes}
+      onClose={onClose}
+      onDirtyChange={onDirtyChange}
+    />
   )
 }
+const open = (vacancy: Vacancy | null) => renderWithClient(<Harness vacancy={vacancy} />)
 
-const EXISTING_VACANCY: Vacancy = {
-  id: 'vac-1',
-  slug: 'existing-slug',
-  title: 'Existing Title',
-  domain: 'EDTECH',
-  seniority: 'LEAD',
-  employmentType: 'PART_TIME',
-  location: 'Львов',
-  publishedAt: null,
-  descriptionMd: 'Existing description here.',
-  status: 'DRAFT',
-  closedAt: null,
-  applicationsCount: 0,
-  createdAt: '2026-01-01T00:00:00.000Z',
-  updatedAt: '2026-01-01T00:00:00.000Z',
-  translations: null,
-  skills: null,
-  experienceMonths: null,
-  qualifications: null,
-  responsibilities: null,
-  jobBenefits: null,
-  workHours: null,
-  salaryMin: null,
-  salaryMax: null,
-  salaryCurrency: null,
-  salaryPeriod: null,
+const field = (name: string) => screen.getByTestId(`vacancy-form-${name}`)
+const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })
+const submit = () => fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
+/** What the snackbar said, in the language of the interface. */
+const said = () => spies.snackbar.mock.calls.map(([entry]) => i18n._(entry.message))
+const fillNew = () => {
+  type('title', '  Senior Go Engineer  ')
+  type('description', 'A long enough description for validation.')
+  type('salary-min', '3000')
+  type('salary-max', '5000')
 }
 
-describe('VacancySheet — auto-slug generation (§4.2)', () => {
-  it('typing a latin title fills the slug field (kebab-case)', () => {
-    renderSheet(null)
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: 'Senior React Developer' },
-    })
-    expect(screen.getByTestId('vacancy-form-slug')).toHaveValue('senior-react-developer')
-  })
-
-  it('a Cyrillic title leaves the slug empty (no bad transliteration)', () => {
-    renderSheet(null)
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: 'Старший разработчик' },
-    })
-    expect(screen.getByTestId('vacancy-form-slug')).toHaveValue('')
-  })
-
-  it('editing the slug manually breaks the auto-link — later title edits no longer overwrite it', () => {
-    renderSheet(null)
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: 'Senior React Developer' },
-    })
-    expect(screen.getByTestId('vacancy-form-slug')).toHaveValue('senior-react-developer')
-
-    fireEvent.change(screen.getByTestId('vacancy-form-slug'), {
-      target: { value: 'my-custom-slug' },
-    })
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: 'Senior React Developer II' },
-    })
-    expect(screen.getByTestId('vacancy-form-slug')).toHaveValue('my-custom-slug')
-  })
-
-  it('edit mode never auto-links — the existing slug is never overwritten by a title edit', () => {
-    renderSheet(EXISTING_VACANCY)
-    expect(screen.getByTestId('vacancy-form-slug')).toHaveValue('existing-slug')
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: 'Renamed Title' },
-    })
-    expect(screen.getByTestId('vacancy-form-slug')).toHaveValue('existing-slug')
-  })
+beforeEach(async () => {
+  await loadCatalog('uk')
+  clearWrites()
+  setOnline(true)
+  resetServer()
+  onClose.mockReset()
+  onDirtyChange.mockReset()
+  vi.mocked(toast.error).mockReset()
+  for (const spy of Object.values(spies)) spy.mockReset()
 })
 
-describe('VacancySheet — form resets between two consecutive create sessions (regression)', () => {
-  // task-sheet-form-reset-on-open: the parent (`vacancies/index.tsx`) keeps
-  // this Sheet permanently mounted and passes `vacancy={null}` both while
-  // CLOSED and while OPEN-for-create — `vacancy?.id` never changes across two
-  // "Создать вакансию" sessions. Before the fix, the reset effect was keyed
-  // on `vacancy?.id` alone, so it never re-ran on the second open and the
-  // first session's title/slug leaked in. Must be a `rerender` of the SAME
-  // tree (not a fresh `render`) to actually exercise the effect's deps —
-  // a fresh `render` would always start from a brand-new component instance.
-  it('typing a title + closing + reopening for a new create session starts blank with auto-slug active again', () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const tree = (open: boolean) => (
-      <I18nTestProvider>
-        <QueryClientProvider client={qc}>
-          <VacancySheet vacancy={null} open={open} onClose={() => {}} />
-        </QueryClientProvider>
-      </I18nTestProvider>
+describe('the address of a new vacancy', () => {
+  it('follows a latin title until it is typed by hand', () => {
+    open(null)
+    type('title', 'Senior React Developer')
+    expect(field('slug')).toHaveValue('senior-react-developer')
+    type('slug', 'my-own')
+    type('title', 'Senior React Developer II')
+    expect(field('slug')).toHaveValue('my-own')
+  })
+
+  it('stays empty for a Cyrillic title', () => {
+    open(null)
+    expect(field('slug')).toHaveAccessibleDescription('Латиниця, цифри, дефіс.')
+    type('title', 'Старший розробник')
+    expect(field('slug')).toHaveValue('')
+  })
+
+  it('a stored one never follows the title', () => {
+    open(makeVacancy({ slug: 'stored' }))
+    expect(field('slug')).toHaveAccessibleDescription(
+      /старі посилання на вакансію не працюватимуть/,
     )
-    const { rerender } = render(tree(true))
-
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: 'Senior React Developer' },
-    })
-    expect(screen.getByTestId('vacancy-form-slug')).toHaveValue('senior-react-developer')
-
-    // Close (Sheet stays mounted — same parent convention as vacancies/index.tsx).
-    rerender(tree(false))
-    // Reopen a brand-new "Создать вакансию" session.
-    rerender(tree(true))
-
-    expect(screen.getByTestId('vacancy-form-title')).toHaveValue('')
-    expect(screen.getByTestId('vacancy-form-slug')).toHaveValue('')
-
-    // Auto-slug must be active again in the new session (not stuck `false`
-    // from a manual edit the previous session never had, but proving the
-    // flag itself was re-seeded, not just the field values).
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: 'Another Title' },
-    })
-    expect(screen.getByTestId('vacancy-form-slug')).toHaveValue('another-title')
+    type('title', 'Renamed')
+    expect(field('slug')).toHaveValue('stored')
   })
 })
 
-describe('VacancySheet — create mode submit', () => {
-  beforeEach(() => apiPost.mockClear())
-
-  // task-vacancies-form-simplify: «Уровень»/«Локация» controls are removed —
-  // the payload never comes from user input for these two fields; the
-  // schema's `.default()` fills them (createVacancySchema.seniority/location).
-  // task-vacancy-salary-range (AC1) — salaryMin/salaryMax/salaryCurrency/
-  // salaryPeriod are now REQUIRED by createVacancySchema; salaryCurrency/
-  // salaryPeriod default to USDT/MONTH in the form itself (never blank), but
-  // salaryMin/salaryMax must be filled in for the schema to accept the create.
-  it('submits POST /vacancies with the trimmed payload — seniority/location default to SENIOR/Remote', async () => {
-    renderSheet(null)
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: '  Senior React Developer  ' },
-    })
-    fireEvent.change(screen.getByTestId('vacancy-form-description'), {
-      target: { value: 'A long enough description for validation.' },
-    })
-    fireEvent.change(screen.getByTestId('vacancy-form-salary-min'), { target: { value: '3000' } })
-    fireEvent.change(screen.getByTestId('vacancy-form-salary-max'), { target: { value: '5000' } })
-    fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
-
-    await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(1))
-    const [url, payload] = apiPost.mock.calls[0] as [string, Record<string, unknown>]
-    expect(url).toBe('/vacancies')
-    expect(payload).toMatchObject({
-      title: 'Senior React Developer',
-      slug: 'senior-react-developer',
-      domain: 'AI',
-      seniority: 'SENIOR',
-      employmentType: 'FULL_TIME',
-      location: 'Remote',
-      salaryMin: 3000,
-      salaryMax: 5000,
-      salaryCurrency: 'USDT',
-      salaryPeriod: 'MONTH',
-    })
+describe('create', () => {
+  it('sends one trimmed draft, tells the caller to close', async () => {
+    const { client } = open(null)
+    client.setQueryData(['vacancies'], [makeVacancy()])
+    expect(screen.getByRole('heading', { name: 'Нова вакансія' })).toBeInTheDocument()
+    expect(field('title')).toBeVisible()
+    const button = screen.getByTestId('vacancy-sheet-submit')
+    expect(button).toHaveTextContent(/^Створити чернетку/)
+    expect(button).toHaveAttribute('data-track', 'vacancy-create')
+    fillNew()
+    expect(spies.tracking).toHaveBeenLastCalledWith('vacancy', { open: true, isDirty: true })
+    submit()
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).toHaveBeenCalledWith(
+      '/vacancies',
+      expect.objectContaining({
+        title: 'Senior Go Engineer',
+        slug: 'senior-go-engineer',
+        seniority: 'SENIOR',
+        location: 'Remote',
+        salaryMin: 3000,
+        salaryMax: 5000,
+        salaryCurrency: 'USDT',
+        salaryPeriod: 'MONTH',
+      }),
+    )
+    // The answer shows in the list at once, and the screen says so.
+    expect(client.getQueryData<Vacancy[]>(['vacancies'])?.map((v) => v.id)).toEqual([
+      VAC_NEW,
+      VAC_1,
+    ])
+    expect(said()).toEqual(['Чернетку створено'])
+    expect(spies.markSubmitted).toHaveBeenCalledTimes(1)
   })
 
-  it('does NOT submit when required fields fail validation (title too short)', async () => {
-    renderSheet(null)
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), { target: { value: 'ab' } })
-    fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
-    await new Promise((r) => setTimeout(r, 50))
-    expect(apiPost).not.toHaveBeenCalled()
+  it('a title is one line of text: Enter adds none, and a pasted break is a space', () => {
+    open(null)
+    const title = field('title')
+    expect(fireEvent.keyDown(title, { key: 'Enter' })).toBe(false)
+    expect(fireEvent.keyDown(title, { key: 'a' })).toBe(true)
+    type('title', 'Senior  \n\n Go Engineer')
+    expect(title).toHaveValue('Senior Go Engineer')
+    type('title', 'Go\nEngineer')
+    expect(title).toHaveValue('Go Engineer')
   })
 
-  it('does NOT submit when the salary range is missing (AC1)', async () => {
-    renderSheet(null)
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: 'Senior React Developer' },
-    })
-    fireEvent.change(screen.getByTestId('vacancy-form-description'), {
-      target: { value: 'A long enough description for validation.' },
-    })
-    // salaryMin/salaryMax left blank — createVacancySchema requires them.
-    fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
-    await new Promise((r) => setTimeout(r, 50))
-    expect(apiPost).not.toHaveBeenCalled()
+  it('the title leaves the keys that send the form to the form', async () => {
+    open(null)
+    // `true`: nobody took the key; ⌘ is not the key of this system
+    expect(fireEvent.keyDown(field('title'), { key: 'Enter', metaKey: true })).toBe(true)
+    fireEvent.keyDown(field('title'), { key: 'Enter', ctrlKey: true })
+    await waitFor(() => expect(field('title')).toHaveAttribute('aria-invalid', 'true'))
   })
 
-  it('a bound over the limit: explained at its field, which takes the focus', async () => {
-    renderSheet(null)
-    const max = screen.getByTestId('vacancy-form-salary-max')
-    fireEvent.change(screen.getByTestId('vacancy-form-salary-min'), { target: { value: '3000' } })
-    fireEvent.change(max, { target: { value: '10000001' } })
-    fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
-    await waitFor(() => expect(max).toHaveFocus())
-    expect(max).toHaveAccessibleDescription(/^Сума не може перевищувати 10\s000\s000$/)
-    expect(apiPost).not.toHaveBeenCalled()
-  })
-})
-
-it.each(ENTERED_AMOUNTS)('the salary minimum %s, %s: sends %s', async (text, how, sent) => {
-  apiPost.mockClear()
-  renderSheet(null)
-  fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-    target: { value: 'Senior React Developer' },
-  })
-  fireEvent.change(screen.getByTestId('vacancy-form-description'), {
-    target: { value: 'A long enough description for validation.' },
-  })
-  await enterAmount(screen.getByTestId('vacancy-form-salary-min'), text, how)
-  await enterAmount(screen.getByTestId('vacancy-form-salary-max'), '5000,75', how)
-  fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
-  await expectAmountSent(apiPost, 'salaryMin', sent)
-})
-
-// design-review round 1 (PR #422, HIGH-2) — "ошибка валидации абсолютно
-// беззвучна", worsened by the translation tabs: an invalid field can hide
-// behind a currently-inactive tab. Pins the 3 required behaviours: a
-// fallback toast always fires, submission is blocked, and the tab holding
-// the bad field is auto-switched to so the (correctly-set) field error is
-// actually visible — not just present in React state.
-describe('VacancySheet — invalid translation hidden in an inactive tab (HIGH-2)', () => {
-  beforeEach(() => {
-    apiPost.mockClear()
-    vi.mocked(toast.error).mockClear()
+  it('nothing goes out without a title or a salary, and the fields say why', async () => {
+    open(null)
+    submit()
+    await waitFor(() => expect(field('title')).toHaveFocus())
+    expect(field('title')).toHaveAccessibleDescription('Мінімум 3 символи')
+    expect(field('salary-min')).toHaveAccessibleDescription('Вкажіть суму')
+    expect(field('salary-max')).toHaveAccessibleDescription('Вкажіть суму')
+    // one id: another press replaces the message
+    expect(toast.error).toHaveBeenCalledWith('Перевірте поля форми. Є помилки.', {
+      id: 'vacancy-form-invalid',
+    })
+    expect(api.post).not.toHaveBeenCalled()
+    type('salary-min', '3000')
+    expect(field('salary-min')).not.toHaveAttribute('aria-invalid', 'true')
+    expect(field('salary-max')).toHaveAttribute('aria-invalid', 'true')
   })
 
-  it('shows a fallback toast, blocks submit, and auto-switches to the tab with the error', async () => {
-    const user = userEvent.setup()
-    renderSheet(null)
+  it('a bound over the limit is explained at its field, which takes the focus', async () => {
+    open(null)
+    fillNew()
+    type('salary-max', '10000001')
+    submit()
+    await waitFor(() => expect(field('salary-max')).toHaveFocus())
+    expect(field('salary-max')).toHaveAccessibleDescription(
+      /^Сума не може перевищувати 10\s000\s000$/,
+    )
+    expect(api.post).not.toHaveBeenCalled()
+  })
 
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: 'Senior React Developer' },
-    })
-    fireEvent.change(screen.getByTestId('vacancy-form-description'), {
-      target: { value: 'A long enough description for validation.' },
-    })
+  it.each(ENTERED_AMOUNTS)('the salary minimum %s, %s: sends %s', async (text, how, sent) => {
+    open(null)
+    fillNew()
+    await enterAmount(field('salary-min'), text, how)
+    await enterAmount(field('salary-max'), '5000,75', how)
+    submit()
+    await expectAmountSent(api.post, 'salaryMin', sent)
+  })
 
-    // Open the "ru" tab (NOT the default-active "uk" one), fill it with an
-    // invalid title (schema requires min 3 chars) + a valid description —
-    // both fields non-empty so `buildTranslationsDto` actually includes this
-    // locale in the outgoing payload (a half-filled translation is dropped
-    // entirely, on purpose — see constants.ts `buildTranslationsDto`).
-    // Radix Tabs' trigger click needs real pointer events (userEvent), a
-    // bare `fireEvent.click` does not switch the active tab in jsdom.
-    await user.click(screen.getByTestId('vacancy-translation-tab-ru'))
-    fireEvent.change(screen.getByTestId('vacancy-translation-ru-title'), {
-      target: { value: 'ab' },
-    })
-    fireEvent.change(screen.getByTestId('vacancy-translation-ru-description'), {
-      target: { value: 'A valid enough description text.' },
-    })
-
-    // Navigate back to "uk" — TanStack Form keeps the "ru" values in its
-    // centralized state even though that tab's panel unmounts (Radix Tabs
-    // default behaviour), so the invalid "ru" title is now hidden.
-    await user.click(screen.getByTestId('vacancy-translation-tab-uk'))
-    expect(screen.queryByTestId('vacancy-translation-ru-title')).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
-
-    // Fallback toast — fires unconditionally on any invalid submit.
+  it('offline: refused at the press, the text stays', async () => {
+    open(null)
+    fillNew()
+    setOnline(false)
+    submit()
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Перевірте поля форми — є помилки'),
+      expect(toast.error).toHaveBeenCalledWith('Немає з’єднання. Нічого не надіслано.'),
     )
-    // Submission itself must be blocked.
-    expect(apiPost).not.toHaveBeenCalled()
+    expect(api.post).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(field('title')).toHaveValue('  Senior Go Engineer  ')
+  })
 
-    // The invalid field's tab is auto-switched to, and the error text is
-    // visible right under the field — not just set in (invisible) React state.
+  it('the body is checked before the write begins, so a bad one is never «no answer»', async () => {
+    const checks = [createVacancySchema, updateVacancySchema].map((s) => vi.spyOn(s, 'parse'))
+    setOnline(false)
+    const { rerender } = open(null)
+    fillNew()
+    submit()
+    await waitFor(() => expect(checks[0]).toHaveBeenCalledTimes(1))
+    server.vacancies = [makeVacancy()]
+    rerender(<Harness key="edit" vacancy={makeVacancy()} />)
+    type('title', 'Mine')
+    submit()
+    await waitFor(() => expect(checks[1]).toHaveBeenCalledTimes(1))
+    expect(api.post).not.toHaveBeenCalled()
+    expect(api.patch).not.toHaveBeenCalled()
+    for (const check of checks) check.mockRestore()
+  })
+
+  it('an answer outside the contract is no answer: the form stays and says so', async () => {
+    open(null)
+    fillNew()
+    api.post.mockResolvedValueOnce({ data: { id: VAC_NEW } })
+    submit()
+    expect(await screen.findByTestId('write-unanswered')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
+  })
+
+  it('a refusal keeps the form open for another try', async () => {
+    api.post.mockRejectedValueOnce(refusal(409))
+    open(null)
+    fillNew()
+    submit()
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(onClose).not.toHaveBeenCalled()
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('a refusal without a text of its own is said in the words of the screen', async () => {
+    api.post.mockRejectedValueOnce(silentRefusal())
+    open(null)
+    fillNew()
+    submit()
     await waitFor(() =>
-      expect(screen.getByTestId('vacancy-translation-ru-title')).toBeInTheDocument(),
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося створити вакансію. Спробуйте ще раз.'),
     )
-    expect(screen.getByText('Мінімум 3 символи')).toBeInTheDocument()
-    expect(screen.getByTestId('vacancy-translation-tab-ru')).toHaveAttribute('data-state', 'active')
+  })
 
-    // design-review round 2 (PR #422, MED) — the error must be linked to its
-    // field for assistive tech, not just visually (red border/text): the
-    // input carries aria-invalid + aria-describedby pointing at the error
-    // paragraph's id, and that id must actually exist and hold the message.
-    const ruTitleInput = screen.getByTestId('vacancy-translation-ru-title')
-    expect(ruTitleInput).toHaveAttribute('aria-invalid', 'true')
-    const describedBy = ruTitleInput.getAttribute('aria-describedby')
-    expect(describedBy).toBe('vacancy-translation-ru-title-error')
-    // `toHaveAccessibleDescription` resolves aria-describedby the way assistive
-    // tech does, so it proves the id RESOLVES to that text — the thing this
-    // test is about — without `document.getElementById` (task-lint-teeth).
-    expect(ruTitleInput).toHaveAccessibleDescription('Мінімум 3 символи')
+  it('without an answer nothing is sent again; a check that finds the draft closes the form', async () => {
+    api.post.mockImplementationOnce(async (_url, dto) => {
+      server.vacancies = [
+        makeVacancy({
+          title: String(dto.title),
+          slug: String(dto.slug),
+          descriptionMd: String(dto.descriptionMd),
+          id: VAC_NEW,
+        }),
+        makeVacancy(),
+      ]
+      throw noAnswer()
+    })
+    open(null)
+    fillNew()
+    submit()
+    const notice = await screen.findByTestId('write-unanswered')
+    // «Зберегти» is far below it
+    expect(notice).toHaveFocus()
+    submit()
+    expect(api.post).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(notice).not.toBeInTheDocument()
+    expect(spies.markSubmitted).toHaveBeenCalledTimes(1)
+  })
+
+  it('a vacancy that was there before the press does not count as the new one', async () => {
+    const twin = makeVacancy({
+      title: 'Senior Go Engineer',
+      slug: 'senior-go-engineer',
+      descriptionMd: 'A long enough description for validation.',
+    })
+    resetServer([twin])
+    api.post.mockRejectedValueOnce(noAnswer())
+    const { client } = open(null)
+    client.setQueryData(['vacancies'], [twin])
+    fillNew()
+    submit()
+    await screen.findByTestId('write-unanswered')
+    fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+    expect(await screen.findByText(/^Змін поки немає/)).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
 
-describe('VacancySheet — edit mode', () => {
-  beforeEach(() => apiPatch.mockClear())
+describe('translations', () => {
+  const more = () => fireEvent.click(screen.getByTestId('vacancy-form-more'))
+  const tab = (locale: string) =>
+    userEvent.click(screen.getByTestId(`vacancy-translation-tab-${locale}`))
+  const text = (locale: string, part: string) =>
+    screen.getByTestId(`vacancy-translation-${locale}-${part}`)
 
-  it('pre-fills the remaining fields from the given vacancy (no Уровень/Локация controls)', () => {
-    renderSheet(EXISTING_VACANCY)
-    expect(screen.getByTestId('vacancy-form-title')).toHaveValue('Existing Title')
-    expect(screen.getByTestId('vacancy-form-description')).toHaveValue('Existing description here.')
-    expect(screen.queryByTestId('vacancy-form-seniority')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('vacancy-form-location')).not.toBeInTheDocument()
-    expect(screen.getByText('Зберегти зміни')).toBeInTheDocument()
+  it('the second step hides the first and comes back to it with everything typed', () => {
+    open(null)
+    type('title', 'Senior Go Engineer')
+    expect(screen.getByTestId('vacancy-form-step-more')).not.toBeVisible()
+    more()
+    expect(screen.getByTestId('vacancy-form-step-main')).not.toBeVisible()
+    expect(screen.getByTestId('vacancy-form-step-more')).toBeVisible()
+    fireEvent.click(screen.getByTestId('vacancy-form-back'))
+    expect(field('title')).toBeVisible()
+    expect(field('title')).toHaveValue('Senior Go Engineer')
   })
 
-  it('submits PATCH /vacancies/:id', async () => {
-    renderSheet(EXISTING_VACANCY)
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: 'Updated Title' },
-    })
-    fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
-    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1))
-    const [url, payload] = apiPatch.mock.calls[0] as [string, Record<string, unknown>]
-    expect(url).toBe('/vacancies/vac-1')
-    expect(payload).toMatchObject({ title: 'Updated Title' })
+  it('an error behind a closed tab: the step and the tab open, the field takes the focus', async () => {
+    open(null)
+    fillNew()
+    more()
+    await tab('ru')
+    fireEvent.change(text('ru', 'title'), { target: { value: 'ab' } })
+    fireEvent.change(text('ru', 'description'), { target: { value: 'Long enough a text.' } })
+    await tab('uk')
+    fireEvent.click(screen.getByTestId('vacancy-form-back'))
+    submit()
+    await waitFor(() => expect(text('ru', 'title')).toHaveFocus())
+    expect(screen.getByTestId('vacancy-form-step-more')).toBeVisible()
+    expect(text('ru', 'title')).toHaveAccessibleDescription('Мінімум 3 символи')
+    expect(screen.getByTestId('vacancy-translation-tab-ru')).toHaveAccessibleName(
+      'Російська: помилка',
+    )
+    expect(api.post).not.toHaveBeenCalled()
   })
 
-  // Regression pin (task-vacancies-form-simplify AC2 "редактирование
-  // существующих не ломается"): EXISTING_VACANCY is seniority: 'LEAD',
-  // location: 'Львов' — since the form no longer collects either field, the
-  // PATCH payload must never carry them (updateVacancySchema then treats
-  // them as "no change", the backend keeps LEAD/Львов as-is).
-  it('edit-mode PATCH payload never includes seniority/location (existing LEAD/Львов vacancy is left untouched)', async () => {
-    renderSheet(EXISTING_VACANCY)
-    fireEvent.change(screen.getByTestId('vacancy-form-title'), {
-      target: { value: 'Renamed' },
+  it('half a translation is not dropped in silence', async () => {
+    open(null)
+    fillNew()
+    more()
+    fireEvent.change(text('uk', 'title'), { target: { value: 'Інженер' } })
+    submit()
+    await waitFor(() => expect(text('uk', 'description')).toHaveFocus())
+    expect(text('uk', 'description')).toHaveAccessibleDescription(
+      'Заповніть назву й опис або очистьте обидва',
+    )
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('an error of the first step wins over one of the second', async () => {
+    open(null)
+    more()
+    fireEvent.change(text('uk', 'title'), { target: { value: 'Інженер' } })
+    submit()
+    await waitFor(() => expect(field('title')).toHaveFocus())
+    expect(screen.getByTestId('vacancy-form-step-main')).toBeVisible()
+  })
+
+  it('a salary that is only missed at the press brings back the first step too', async () => {
+    open(null)
+    fillNew()
+    type('salary-min', '')
+    more()
+    submit()
+    await waitFor(() => expect(field('salary-min')).toHaveFocus())
+    expect(screen.getByTestId('vacancy-form-step-main')).toBeVisible()
+  })
+
+  it('one wrong field of the first step is enough to come back to it, and the language stays', async () => {
+    open(null)
+    fillNew()
+    type('title', 'ab')
+    more()
+    await tab('ru')
+    submit()
+    await waitFor(() => expect(field('title')).toHaveFocus())
+    expect(screen.getByTestId('vacancy-form-step-main')).toBeVisible()
+    more()
+    expect(screen.getByTestId('vacancy-translation-tab-ru')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+
+  it('a skill that is too long is explained at the list, until the list is changed', async () => {
+    open(null)
+    fillNew()
+    type('skills', `Go, ${'x'.repeat(61)}`)
+    submit()
+    await waitFor(() => expect(field('skills')).toHaveFocus())
+    expect(screen.getByTestId('vacancy-form-step-more')).toBeVisible()
+    expect(field('skills')).toHaveAttribute('aria-invalid', 'true')
+    type('skills', 'Go')
+    expect(field('skills')).not.toHaveAttribute('aria-invalid', 'true')
+  })
+})
+
+describe('edit', () => {
+  const stored = () => makeVacancy({ seniority: 'LEAD', location: 'Львів' })
+
+  it('sends only what was changed, never the level or the place', async () => {
+    resetServer([stored()])
+    open(stored())
+    expect(screen.getByRole('heading', { name: 'Редагування' })).toBeInTheDocument()
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false)
+    type('title', 'Updated Title')
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true)
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(api.patch.mock.calls).toEqual([[`/vacancies/${VAC_1}`, { title: 'Updated Title' }]])
+    expect(said()).toEqual(['Вакансію оновлено'])
+  })
+
+  it('a refusal without a text of its own is said in the words of the screen', async () => {
+    resetServer([stored()])
+    api.patch.mockRejectedValueOnce(silentRefusal())
+    open(stored())
+    type('title', 'Mine')
+    submit()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося оновити вакансію. Спробуйте ще раз.'),
+    )
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['carries the edit: the form closes', [{ title: 'Mine' }], 1],
+    ['has the old text: the form stays', [{}], 0],
+    ['has no such vacancy any more: the form stays', [], 0],
+  ])('without an answer, and the server %s', async (_name, left, closes) => {
+    const other = makeVacancy({ id: VAC_0, title: 'Mine' })
+    resetServer([other, stored()])
+    api.patch.mockImplementationOnce(async () => {
+      server.vacancies = [
+        { ...other, title: closes ? 'Other' : 'Mine' },
+        ...left.map((change) => ({ ...stored(), ...change })),
+      ]
+      throw noAnswer()
     })
-    fireEvent.click(screen.getByTestId('vacancy-sheet-submit'))
-    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1))
-    const [, payload] = apiPatch.mock.calls[0] as [string, Record<string, unknown>]
-    expect(payload).not.toHaveProperty('seniority')
-    expect(payload).not.toHaveProperty('location')
+    open(stored())
+    type('title', 'Mine')
+    submit()
+    fireEvent.click(await screen.findByRole('button', { name: 'Перевірити' }))
+    await waitFor(() =>
+      expect([onClose.mock.calls.length, screen.queryAllByText(/^Змін поки немає/).length]).toEqual(
+        [closes, 1 - closes],
+      ),
+    )
+    await act(async () => {})
+    expect(onClose).toHaveBeenCalledTimes(closes)
+  })
+
+  it('nothing changed: closes without a request', async () => {
+    resetServer([stored()])
+    open(stored())
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(api.get).not.toHaveBeenCalled()
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('an old vacancy without a salary can still be edited; one bound alone cannot be saved', async () => {
+    const old = makeVacancy({
+      salaryMin: null,
+      salaryMax: null,
+      salaryCurrency: null,
+      salaryPeriod: null,
+    })
+    resetServer([old])
+    open(old)
+    type('salary-min', '3000')
+    submit()
+    await waitFor(() => expect(field('salary-max')).toHaveAccessibleDescription('Вкажіть суму'))
+    expect(api.patch).not.toHaveBeenCalled()
+    type('salary-min', '')
+    type('title', 'Updated Title')
+    submit()
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(`/vacancies/${VAC_1}`, { title: 'Updated Title' }),
+    )
+  })
+
+  it('a stored bound cannot be emptied', async () => {
+    resetServer([stored()])
+    open(stored())
+    type('salary-min', '')
+    submit()
+    await waitFor(() => expect(field('salary-min')).toHaveAccessibleDescription('Вкажіть суму'))
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('the same field changed by somebody else: asks, and «mine» overwrites only that field', async () => {
+    resetServer([stored()])
+    open(stored())
+    type('title', 'Mine')
+    server.vacancies = [{ ...stored(), title: 'Theirs', workHours: '20 h' }]
+    submit()
+    const conflict = await screen.findByTestId('vacancy-conflict')
+    expect(conflict).toHaveTextContent('Назва')
+    // It stands above the fields, out of sight of the button that was pressed.
+    expect(conflict).toHaveFocus()
+    expect(conflict).toHaveAttribute('tabindex', '-1')
+    expect(api.patch).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('vacancy-conflict-mine'))
+    expect(screen.getByTestId('vacancy-sheet-submit')).toHaveFocus()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(api.patch.mock.calls).toEqual([[`/vacancies/${VAC_1}`, { title: 'Mine' }]])
+  })
+
+  it('names every part that differs, the languages too', async () => {
+    const mine = makeVacancy({
+      skills: ['Go'],
+      experienceMonths: 12,
+      qualifications: 'Mine',
+      responsibilities: 'Mine',
+      jobBenefits: 'Mine',
+      workHours: 'Mine',
+    })
+    resetServer([mine])
+    open(mine)
+    type('title', 'Changed title')
+    type('slug', 'changed')
+    type('description', 'A changed text of the description.')
+    type('salary-min', '3100')
+    type('skills', 'Rust')
+    type('experience-months', '24')
+    for (const [name, option] of [
+      ['domain', 'FinTech'],
+      ['employment-type', 'Часткова зайнятість'],
+    ] as const) {
+      await userEvent.click(field(name))
+      await userEvent.click(await screen.findByRole('option', { name: option }))
+    }
+    for (const name of ['qualifications', 'responsibilities', 'job-benefits', 'work-hours'])
+      type(name, 'Changed')
+    fireEvent.click(screen.getByTestId('vacancy-form-more'))
+    for (const part of ['title', 'description'])
+      fireEvent.change(screen.getByTestId(`vacancy-translation-uk-${part}`), {
+        target: { value: 'Змінений довгий текст.' },
+      })
+    server.vacancies = [
+      {
+        ...mine,
+        title: 'Theirs',
+        slug: 'theirs',
+        descriptionMd: 'Their own text of the description.',
+        salaryMin: '3200.00',
+        skills: ['Java'],
+        experienceMonths: 6,
+        domain: 'EDTECH',
+        employmentType: 'CONTRACT',
+        qualifications: 'Theirs',
+        responsibilities: 'Theirs',
+        jobBenefits: 'Theirs',
+        workHours: 'Theirs',
+        translations: { uk: { title: 'Їхня назва', description: 'Їхній довгий текст.' } },
+      },
+    ]
+    submit()
+    expect(await screen.findByTestId('vacancy-conflict')).toHaveTextContent(
+      'Поки ви редагували, вакансію змінили. Відрізняється: ' +
+        'Назва, Адреса на сайті, Опис, Напрям, Зайнятість, Навички, Необхідний досвід, Кваліфікація, Обов’язки, ' +
+        'Бенефіти, Робочі години, Зарплата, Переклад: Українська',
+    )
+  })
+
+  it('while «mine» is on its way a press of the button sends nothing more', async () => {
+    resetServer([stored()])
+    open(stored())
+    type('title', 'Mine')
+    server.vacancies = [{ ...stored(), title: 'Theirs' }]
+    submit()
+    fireEvent.click(await screen.findByTestId('vacancy-conflict-mine'))
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    // One read before the question, one after the answer to it.
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(api.patch).toHaveBeenCalledTimes(1)
+  })
+
+  it('«theirs» fills the form with the newer text and keeps the rest of mine', async () => {
+    resetServer([stored()])
+    open(stored())
+    type('title', 'Mine')
+    type('work-hours', '30 h')
+    server.vacancies = [{ ...stored(), title: 'Theirs' }]
+    submit()
+    fireEvent.click(await screen.findByTestId('vacancy-conflict-theirs'))
+    expect(field('title')).toHaveValue('Theirs')
+    expect(field('work-hours')).toHaveValue('30 h')
+    expect(screen.queryByTestId('vacancy-conflict')).toBeNull()
+    expect(screen.getByTestId('vacancy-sheet-submit')).toHaveFocus()
+    await act(async () => {})
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(api.patch).not.toHaveBeenCalled()
+    submit()
+    await waitFor(() =>
+      expect(api.patch.mock.calls).toEqual([[`/vacancies/${VAC_1}`, { workHours: '30 h' }]]),
+    )
+  })
+
+  it('another field changed by somebody else is no conflict and is left alone', async () => {
+    resetServer([stored()])
+    open(stored())
+    type('title', 'Mine')
+    server.vacancies = [{ ...stored(), workHours: '20 h' }]
+    submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(api.patch.mock.calls).toEqual([[`/vacancies/${VAC_1}`, { title: 'Mine' }]])
+  })
+
+  it('deleted meanwhile, or not to be checked: nothing is sent and the text stays', async () => {
+    resetServer([makeVacancy({ id: VAC_0 })])
+    open(stored())
+    type('title', 'Mine')
+    submit()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Вакансію вже видалено. Нічого не надіслано.'),
+    )
+    api.get.mockRejectedValueOnce(noAnswer())
+    submit()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Не вдалося перевірити вакансію. Нічого не надіслано.',
+      ),
+    )
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(field('title')).toHaveValue('Mine')
+  })
+
+  it('while the newest text is read the button says so and a second press does nothing', async () => {
+    resetServer([stored()])
+    const read = held(async () => ({ data: [stored()] }))
+    api.get.mockImplementationOnce(read.answer)
+    open(stored())
+    type('title', 'Mine')
+    submit()
+    await waitFor(() =>
+      expect(screen.getByTestId('vacancy-sheet-submit')).toHaveAttribute('aria-disabled', 'true'),
+    )
+    expect(screen.getByTestId('vacancy-sheet-submit')).toHaveTextContent('Зберегти')
+    expect(screen.getByTestId('vacancy-sheet-submit')).toHaveAttribute('aria-busy', 'true')
+    submit()
+    // The keys send the form past the button.
+    fireEvent.keyDown(field('title'), { key: 'Enter', ctrlKey: true, metaKey: true })
+    await act(async () => {})
+    expect(api.get).toHaveBeenCalledTimes(1)
+    await act(async () => read.release())
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(api.patch).toHaveBeenCalledTimes(1)
   })
 })

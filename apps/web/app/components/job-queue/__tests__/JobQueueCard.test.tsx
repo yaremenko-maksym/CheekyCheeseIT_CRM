@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import type { JobQueueCardResponseDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { api } from '@/lib/axios'
 import { useJobQueueCard, useJobQueueSeniors, useJobQueueSources } from '@/hooks/use-job-queue'
 import { JobQueueCard } from '../JobQueueCard'
 import { cardFixture, idleContinuation, OPP, PRIMARY, senior, source } from './card-fixtures'
@@ -33,6 +34,7 @@ vi.mock('@/hooks/use-job-queue', async (orig) => ({
   useJobQueueSeniors: vi.fn(),
   useJobQueueSources: vi.fn(),
 }))
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
 const SCOPE = { actorId: 'actor', role: 'HR' as const, teamId: null }
@@ -95,46 +97,37 @@ describe('JobQueueCard', () => {
     expect(
       within(dialog).getByRole('heading', { level: 2, name: 'Senior React Engineer' }),
     ).toBeVisible()
+    // focus can be put on the title, and Tab never stops there
+    expect(within(dialog).getByText('Senior React Engineer')).toHaveAttribute('tabindex', '-1')
     expect(dialog).toHaveAttribute(
       'aria-labelledby',
       within(dialog).getByRole('heading', { level: 2 }).id,
     )
   })
 
-  it('the title wraps fully and the dialog goes full-screen below 640 px', () => {
-    renderCard()
-    const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByRole('heading', { level: 2 })).toHaveClass(
-      '[overflow-wrap:anywhere]',
-    )
-    expect(within(dialog).getByRole('heading', { level: 2 })).not.toHaveClass('line-clamp-2')
-    // below 640 px the panel spans the area between the safe-area top and the tab bar
-    expect(dialog).toHaveClass(
-      'inset-x-0',
-      'top-[var(--safe-top)]',
-      'bottom-[var(--modal-bottom)]',
-      'sm:h-auto',
-      'sm:max-w-2xl',
-    )
-    // UX-L-3 / SPEC-L-3: the shadcn dialog's enter/exit set; the fade always (opacity only under
-    // reduced motion), the zoom only when motion is safe
-    expect(dialog).toHaveClass(
-      'duration-150',
-      'data-[state=open]:animate-in',
-      'data-[state=closed]:animate-out',
-      'data-[state=open]:fade-in-0',
-      'data-[state=closed]:fade-out-0',
-      'sm:motion-safe:data-[state=open]:zoom-in-95',
-      'sm:motion-safe:data-[state=closed]:zoom-out-95',
-    )
-    expect(dialog.className).not.toMatch(/motion-safe:data-\[state=(open|closed)\]:(animate|fade)-/)
-    expect(dialog.className).not.toMatch(/(^| )(sm:)?data-\[state=(open|closed)\]:zoom-/)
+  it.each([
+    [375, 'bottom'],
+    [1024, 'side'],
+    [1440, 'docked'],
+  ])('at %i px it opens as: %s', (width, presentation) => {
+    const happyDOM = (window as unknown as { happyDOM: { setViewport: (v: object) => void } })
+      .happyDOM
+    happyDOM.setViewport({ width, height: 900 })
+    try {
+      renderCard()
+      const dialog = screen.getByRole('dialog')
+      expect(dialog.getAttribute('data-presentation')).toBe(presentation)
+      expect(within(dialog).getByRole('heading', { level: 2 })).toHaveTextContent(
+        'Senior React Engineer',
+      )
+    } finally {
+      happyDOM.setViewport({ width: 1024, height: 768 })
+    }
   })
 
-  it('the close button is 44×44, labelled «Закрити», and closes', async () => {
+  it('the close button is labelled «Закрити» and closes', async () => {
     const onClose = renderCard()
     const close = screen.getByRole('button', { name: 'Закрити' })
-    expect(close).toHaveClass('size-11')
     await userEvent.click(close)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -156,7 +149,9 @@ describe('JobQueueCard', () => {
     const second = screen.getByTestId(`job-queue-source-${s2.sourceRecordId}`)
     // the last control is the footer's «Приховати» (HR has no admin menu); Tab wraps both ways
     const last = screen.getByRole('button', { name: 'Приховати' })
-    expect(close).toHaveFocus()
+    // eslint-disable-next-line testing-library/no-node-access -- the focus is anywhere in the panel
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    act(() => close.focus())
     await userEvent.tab({ shift: true })
     expect(last).toHaveFocus()
     await userEvent.tab()
@@ -164,6 +159,90 @@ describe('JobQueueCard', () => {
     act(() => first.focus())
     await userEvent.tab()
     expect(second).toHaveFocus()
+  })
+
+  it('names every fact, and only the ones it has', () => {
+    const terms = () => screen.getAllByRole('term').map((one) => one.textContent)
+    const full = show(
+      cardFixture({
+        salary: { min: 4000, max: null, currency: 'EUR', period: 'MONTH' },
+        sources: { items: [PRIMARY, source(1)], totalCount: 2, nextCursor: null },
+      }),
+    )
+    expect(terms()).toEqual([
+      'Компанія',
+      'Джерело',
+      'Рівень',
+      'Зарплата',
+      'Форма співпраці',
+      'Опубліковано',
+      'Востаннє бачили',
+      'Також на',
+    ])
+    full.unmount()
+    show(cardFixture({ seniority: 'UNKNOWN' }))
+    expect(terms()).toEqual([
+      'Компанія',
+      'Джерело',
+      'Форма співпраці',
+      'Опубліковано',
+      'Востаннє бачили',
+    ])
+  })
+
+  it('«Приховати» hides this vacancy, against the version the card was read with', async () => {
+    vi.mocked(api.post).mockReset()
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
+    show(
+      cardFixture({
+        dismissal: {
+          scope: 'TEAM',
+          hidden: false,
+          version: 4,
+        } as JobQueueCardResponseDto['dismissal'],
+      }),
+    )
+    await userEvent.click(screen.getByTestId('job-queue-card-hide'))
+    await userEvent.click(await screen.findByTestId('job-queue-hide-act'))
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        `/job-queue/${OPP}/dismiss`,
+        expect.objectContaining({ expectedVersion: 4 }),
+      ),
+    )
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('another vacancy in the open panel: focus returns to the row of the last one', async () => {
+    const OTHER = '99999999-1111-4111-8111-111111111111'
+    function Harness() {
+      const [id, setId] = useState<string | null>(null)
+      return (
+        <>
+          <button type="button" onClick={() => setId(OPP)}>
+            first
+          </button>
+          <button type="button" onClick={() => setId(OTHER)}>
+            second
+          </button>
+          {id && <JobQueueCard scope={SCOPE} opportunityId={id} onClose={() => setId(null)} />}
+        </>
+      )
+    }
+    const happyDOM = (window as unknown as { happyDOM: { setViewport: (v: object) => void } })
+      .happyDOM
+    happyDOM.setViewport({ width: 1440, height: 900 })
+    try {
+      render(<Harness />, { wrapper: Wrapper })
+      await userEvent.click(screen.getByRole('button', { name: 'first' }))
+      const second = screen.getByRole('button', { name: 'second' })
+      await userEvent.click(second)
+      expect(cardHook).toHaveBeenLastCalledWith(SCOPE, OTHER)
+      await userEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+      await waitFor(() => expect(second).toHaveFocus())
+    } finally {
+      happyDOM.setViewport({ width: 1024, height: 768 })
+    }
   })
 
   it('returns focus to the control that opened it', async () => {
@@ -292,40 +371,24 @@ describe('JobQueueCard', () => {
     )
   })
 
-  it('header badges: triage, seniority and «Закрита» for a closed or expired vacancy', () => {
+  it('badges: triage, and «Закрита» for a closed vacancy; the level is a fact, not a badge', () => {
     withCard(cardFixture({ eligibility: 'TRIAGE', availability: 'CLOSED', seniority: 'LEAD' }))
     renderCard()
-    const header = screen.getByTestId('job-queue-card-badges')
-    const triage = within(header).getByText('Потребує розгляду')
-    const seniority = within(header).getByText('Лід')
-    const closed = within(header).getByText('Закрита')
-    for (const chip of [triage, seniority, closed]) {
-      expect(chip).toHaveClass('inline-flex', 'rounded-md', 'border', 'text-xs')
-    }
-    expect(triage).toHaveClass('border-dashed', 'border-yellow-muted', 'text-muted-foreground')
-    expect(triage).not.toHaveClass('font-medium')
-    expect(seniority).toHaveClass('font-medium')
-    expect(seniority).not.toHaveClass('border-dashed')
-    expect(closed).toHaveClass('border-destructive', 'text-destructive')
+    expect(screen.getByTestId('job-queue-card-badges')).toHaveTextContent(
+      /^Потребує розглядуЗакрита$/,
+    )
+    expect(screen.getByTestId('job-queue-card-level')).toHaveTextContent(/^Лід$/)
   })
 
   it.each([
-    ['seniority alone', { seniority: 'SENIOR' as const }, ['Сеньйор']],
-    [
-      'triage alone',
-      { eligibility: 'TRIAGE' as const, seniority: 'UNKNOWN' as const },
-      ['Потребує розгляду'],
-    ],
-    [
-      'closed alone',
-      { availability: 'CLOSED' as const, seniority: 'UNKNOWN' as const },
-      ['Закрита'],
-    ],
-  ])('the badge row shows for %s', (_name, over, texts) => {
-    withCard(cardFixture(over))
+    ['triage alone', { eligibility: 'TRIAGE' as const }, 'Потребує розгляду'],
+    ['closed alone', { availability: 'CLOSED' as const }, 'Закрита'],
+  ])('the badge row shows for %s', (_name, over, text) => {
+    withCard(cardFixture({ ...over, seniority: 'UNKNOWN' }))
     renderCard()
-    const header = screen.getByTestId('job-queue-card-badges')
-    expect(header).toHaveTextContent(texts.join(''))
+    expect(screen.getByTestId('job-queue-card-badges').textContent).toBe(text)
+    // an unknown level is no fact at all
+    expect(screen.queryByTestId('job-queue-card-level')).toBeNull()
   })
 
   it('an expired vacancy reads «Прострочена», not «Закрита»; an open one has no status chip', () => {
@@ -341,13 +404,31 @@ describe('JobQueueCard', () => {
     expect(screen.queryByTestId('job-queue-card-badges')).toBeNull()
   })
 
-  it('company and meta: a missing company and an unknown publication date are said in words', () => {
+  it('a missing company and an unknown publication date are said in words', () => {
     withCard(cardFixture({ companyName: null, publishedAt: null }))
     renderCard()
-    expect(screen.getByText('Компанію не вказано')).toBeVisible()
-    expect(screen.getByTestId('job-queue-card-meta')).toHaveTextContent(
-      /^Дата публікації невідома · вперше побачено /,
+    expect(screen.getByTestId('job-queue-card-company')).toHaveTextContent('Компанію не вказано')
+    expect(screen.getByTestId('job-queue-card-published')).toHaveTextContent(
+      /^Дата невідома, вперше побачено \S/,
     )
+  })
+
+  it('names the source, and the other sites of the vacancy once each', () => {
+    const others = [source(1), source(2, { sourceType: 'LEVER_ATS' }), source(3)]
+    const first = show(
+      cardFixture({ sources: { items: [PRIMARY, ...others], totalCount: 4, nextCursor: null } }),
+    )
+    expect(screen.getByTestId('job-queue-card-source')).toHaveTextContent(/^DOU$/)
+    expect(screen.getByTestId('job-queue-card-also-on')).toHaveTextContent(/^Djinni, Lever$/)
+    first.unmount()
+    show(
+      cardFixture({
+        primarySource: null,
+        sources: { items: [], totalCount: 0, nextCursor: null },
+      }),
+    )
+    expect(screen.getByTestId('job-queue-card-source')).toHaveTextContent(/^Додано вручну$/)
+    expect(screen.queryByTestId('job-queue-card-also-on')).toBeNull()
   })
 
   it('says the employer is undisclosed, not merely unknown, when the source withholds it', () => {
@@ -363,7 +444,7 @@ describe('JobQueueCard', () => {
       wrapper: Wrapper,
     })
     expect(screen.getByTestId('job-queue-card-updated')).toHaveTextContent(
-      'Вакансію оновлено після побудови спискуНижче — актуальні дані.',
+      'Вакансію оновлено після побудови спискуНижче актуальні дані.',
     )
     first.unmount()
     withCard(cardFixture())
@@ -401,7 +482,7 @@ describe('JobQueueCard', () => {
     withCard(cardFixture({ stackKeywords: ['react', 'TypeScript', 'GraphQL'] }))
     renderCard()
     const stack = screen.getByTestId('job-queue-card-stack')
-    expect(within(stack).getByRole('heading', { name: 'Збіг стеку' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Збіг стеку' })).toBeVisible()
     const chips = within(stack).getAllByTestId('job-queue-card-stack-chip')
     expect(chips.map((c) => c.textContent)).toEqual(['React', 'TypeScript', 'GraphQL'])
     const hit = within(stack).getByText('TypeScript')
@@ -476,46 +557,37 @@ describe('JobQueueCard', () => {
     expect(chips.map((c) => c.textContent)).toEqual(['React', 'TypeScript'])
   })
 
-  it('meta: «востаннє бачили» always, however recent (SPEC-L-1: the design has no threshold)', () => {
+  it('«Востаннє бачили» always, however recent (SPEC-L-1: the design has no threshold)', () => {
     const now = Date.now()
-    const old = show(cardFixture({ lastSeenAt: new Date(now - 3 * 86_400_000).toISOString() }))
-    expect(screen.getByTestId('job-queue-card-meta')).toHaveTextContent(/ · востаннє бачили /)
+    const old = show(
+      cardFixture({
+        publishedAt: new Date(now - 5 * 86_400_000).toISOString(),
+        lastSeenAt: new Date(now - 3 * 86_400_000).toISOString(),
+      }),
+    )
+    expect(screen.getByTestId('job-queue-card-published')).toHaveTextContent(/^5 днів тому$/)
+    expect(screen.getByTestId('job-queue-card-last-seen')).toHaveTextContent(/^3 дні тому$/)
     old.unmount()
     show(cardFixture({ lastSeenAt: new Date(now - 60_000).toISOString() }))
-    expect(screen.getByTestId('job-queue-card-meta')).toHaveTextContent(/ · востаннє бачили /)
-  })
-
-  it('terms: «Форма співпраці» names B2B or employment, and «Не вказано» when none is stated', () => {
-    const b2b = show(cardFixture({ engagementForm: 'B2B' }))
-    expect(screen.getByTestId('job-queue-terms')).toHaveTextContent('Форма співпраці: B2B')
-    b2b.unmount()
-    const emp = show(cardFixture({ engagementForm: 'EMPLOYMENT' }))
-    expect(screen.getByTestId('job-queue-terms')).toHaveTextContent(
-      'Форма співпраці: Трудовий договір',
-    )
-    emp.unmount()
-    // design §5.1: the engagement form stays visible even when the posting states none
-    show(cardFixture({ engagementForm: null }))
-    expect(screen.getByTestId('job-queue-terms')).toHaveTextContent('Форма співпраці: Не вказано')
+    expect(screen.getByTestId('job-queue-card-last-seen')).toHaveTextContent(/хвилин/)
   })
 
   it.each([
-    ['B2B', 'B2B' as const, 'B2B'],
-    ['employment', 'EMPLOYMENT' as const, 'Трудовий договір'],
-    ['none stated', null, 'Не вказано'],
-  ])('UX-L-1: terms value stands out, the label stays muted (%s)', (_name, form, value) => {
+    ['B2B' as const, 'B2B'],
+    ['EMPLOYMENT' as const, 'Трудовий договір'],
+    // design §5.1: the engagement form stays visible even when the posting states none
+    [null, 'Не вказано'],
+  ])('terms: «Форма співпраці» of %s reads «%s»', (form, value) => {
     show(cardFixture({ engagementForm: form }))
-    const terms = screen.getByTestId('job-queue-terms')
-    expect(terms).toHaveClass('text-muted-foreground')
-    expect(within(terms).getByText(value)).toHaveClass('text-foreground')
+    expect(screen.getByText('Форма співпраці')).toBeVisible()
+    expect(screen.getByTestId('job-queue-terms').textContent).toBe(value)
   })
 
-  it('UX-L-1: the terms line reads in English with the value still emphasised', async () => {
+  it('the terms line reads in English', async () => {
     await loadCatalog('en')
     show(cardFixture({ engagementForm: 'EMPLOYMENT' }))
-    const terms = screen.getByTestId('job-queue-terms')
-    expect(terms).toHaveTextContent(/^Contract type: Employment contract$/)
-    expect(within(terms).getByText('Employment contract')).toHaveClass('text-foreground')
+    expect(screen.getByText('Contract type')).toBeVisible()
+    expect(screen.getByTestId('job-queue-terms').textContent).toBe('Employment contract')
   })
 
   it('UX-M-2: an excluded vacancy has no «Потребує розгляду» badge; a triage one does', () => {
@@ -524,48 +596,8 @@ describe('JobQueueCard', () => {
     )
     expect(screen.queryByTestId('job-queue-card-badges')).toBeNull()
     excluded.unmount()
-    const withRank = show(
-      cardFixture({ eligibility: 'TRIAGE', noMatchReason: 'EXCLUDED', seniority: 'SENIOR' }),
-    )
-    expect(screen.getByTestId('job-queue-card-badges')).not.toHaveTextContent('Потребує розгляду')
-    expect(screen.getByTestId('job-queue-card-badges')).toHaveTextContent('Сеньйор')
-    withRank.unmount()
     show(cardFixture({ eligibility: 'TRIAGE', noMatchReason: 'TRIAGE', seniority: 'UNKNOWN' }))
     expect(screen.getByTestId('job-queue-card-badges')).toHaveTextContent('Потребує розгляду')
-  })
-
-  it('UX-L-2 / QA-LOW-3: the meta phrases are inline runs that never break inside themselves', () => {
-    const known = show(cardFixture())
-    const meta = screen.getByTestId('job-queue-card-meta')
-    // no flex box around the text: a flex wrapper moved it off the line's baseline
-    expect(within(meta).getByText(/^Опубліковано /).className).not.toMatch(/flex/)
-    expect(within(meta).getByText(/^Опубліковано /)).toHaveClass('whitespace-nowrap')
-    expect(within(meta).getByText(/^· востаннє бачили /)).toHaveClass('whitespace-nowrap')
-    expect(within(meta).getByText(/^Опубліковано /).textContent).toMatch(/^\S.*\S$/)
-    expect(within(meta).getByText(/^· востаннє бачили /).textContent).toMatch(/^\S.*\S$/)
-    // QA4-MED-1: the line breaks between phrases, so the space before each «·» is outside the
-    // nowrap spans, in the paragraph's own text
-    expect(meta.textContent).toMatch(/\S · востаннє/)
-    known.unmount()
-    show(cardFixture({ publishedAt: null }))
-    const unknown = screen.getByTestId('job-queue-card-meta')
-    const date = within(unknown).getByText(/^Дата публікації невідома/)
-    expect(date).toHaveClass('whitespace-nowrap')
-    expect(date.className).not.toMatch(/flex/)
-    expect(date).toContainElement(within(unknown).getByTestId('job-queue-card-meta-icon'))
-    expect(within(unknown).getByText(/^· вперше побачено /)).toHaveClass('whitespace-nowrap')
-    expect(within(unknown).getByText(/^· востаннє бачили /)).toHaveClass('whitespace-nowrap')
-    for (const phrase of [
-      /^Дата публікації невідома/,
-      /^· вперше побачено /,
-      /^· востаннє бачили /,
-    ]) {
-      expect(within(unknown).getByText(phrase).textContent).toMatch(/^\S.*\S$/)
-    }
-    expect(unknown.textContent).toMatch(/невідома · вперше побачено .*\S · востаннє/)
-    const icon = within(unknown).getByTestId('job-queue-card-meta-icon')
-    expect(icon).toHaveAttribute('aria-hidden', 'true')
-    expect(icon).toHaveClass('inline-block')
   })
 
   it('the seniors come before the description (the decision surface first)', () => {
@@ -655,11 +687,33 @@ describe('JobQueueCard', () => {
     expect(opener).not.toHaveFocus()
   })
 
-  it('loading: a busy dialog with a status line', () => {
+  it('loading: a busy dialog that says so, over the lines of the facts', () => {
     cardHook.mockReturnValue(cardResult({ data: undefined, isPending: true }))
     renderCard()
-    const dialog = screen.getByRole('dialog', { name: 'Завантажуємо вакансію…' })
+    const dialog = screen.getByRole('dialog', { name: 'Завантажуємо вакансію' })
     expect(dialog).toHaveAttribute('aria-busy', 'true')
+    // eslint-disable-next-line testing-library/no-node-access -- the lines of a skeleton have no role or name
+    expect(within(dialog).getByTestId('job-queue-card-skeleton').children).toHaveLength(6)
+    expect(screen.queryByTestId('job-queue-card-error')).toBeNull()
+  })
+
+  it('without a connection it says so instead of loading for ever', () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    cardHook.mockReturnValue(cardResult({ data: undefined, isPending: true }))
+    renderCard()
+    expect(screen.getByTestId('job-queue-card-error')).toHaveTextContent('Немає з’єднання')
+    expect(screen.queryByTestId('job-queue-card-skeleton')).toBeNull()
+    expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-busy')
+    online.mockRestore()
+  })
+
+  it('a failed refresh keeps the card and says it is not fresh, with a retry', async () => {
+    const refetch = vi.fn()
+    cardHook.mockReturnValue(cardResult({ isError: true, refetch }))
+    renderCard()
+    expect(screen.getByTestId('job-queue-card-company')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
   })
 
   it('loaded: not busy', () => {
@@ -671,9 +725,12 @@ describe('JobQueueCard', () => {
     const refetch = vi.fn()
     cardHook.mockReturnValue(cardResult({ data: undefined, isError: true, refetch }))
     renderCard()
-    expect(screen.getByRole('dialog', { name: 'Не вдалося завантажити вакансію' })).toBeVisible()
+    expect(screen.getByRole('dialog', { name: 'Вакансія' })).toBeVisible()
+    expect(screen.getByTestId('job-queue-card-error')).toHaveTextContent(
+      'Не вдалося завантажити вакансію',
+    )
     expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-busy')
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(refetch).toHaveBeenCalledTimes(1)
     expect(toast.error).not.toHaveBeenCalled()
   })

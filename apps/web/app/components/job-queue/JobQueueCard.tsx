@@ -1,20 +1,29 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import * as DialogPrimitive from '@radix-ui/react-dialog'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
-import { CalendarOff, Check, CircleHelp, RefreshCw, TriangleAlert, X } from 'lucide-react'
+import { Check, RefreshCw } from 'lucide-react'
 import { formatRelativeTime, type JobQueueCardResponseDto } from '@crm/shared'
-import { Button } from '@/components/ui/button'
-import { DialogOverlay, DialogPortal } from '@/components/ui/dialog'
 import { PostingMarkdown } from '@/components/job-sourcing/PostingMarkdown'
+import { Clamped, FactRows, Section } from '@/components/recruiting/ReadView'
+import { LoadFailure, StaleNotice } from '@/components/recruiting/ScreenStates'
+import { SidePanel } from '@/components/recruiting/SidePanel'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useIsMutating } from '@tanstack/react-query'
 import { jobQueueScopeKey, useJobQueueCard, type QueueScopeSignature } from '@/hooks/use-job-queue'
+import { useOnline } from '@/hooks/use-online'
 import { useLocale } from '@/lib/i18n'
-import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
 import { AdminVacancyMenu } from './AdminMenus'
 import { AlsoSeenOn } from './AlsoSeenOn'
-import { DismissMenu } from './DismissMenu'
+import { HideButton } from './HideQuestion'
 import {
   ApplyFirst,
   OpenOriginalButton,
@@ -22,7 +31,7 @@ import {
   hasOpenSubmit,
   useCardGate,
 } from './JobQueueActions'
-import { SENIORITY_LABEL } from './JobQueueRow'
+import { SENIORITY_LABEL, sourceLabel } from './JobQueueRow'
 import { displayKeyword } from './keyword-display'
 import { HIT_CHIP, MatchedSeniors } from './MatchedSeniors'
 import { PossibleDuplicates } from './PossibleDuplicates'
@@ -33,114 +42,104 @@ import { showsTriageBadge } from './triage-badge'
 const inside = (target: EventTarget | null, selector: string) =>
   target instanceof Element && target.closest(selector) !== null
 
-const CHIP = 'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs'
 /** A vacancy stack token no senior of the scope matches. */
 const STACK_CHIP = 'rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground'
 
-function CardHeader({
-  card,
-  titleRef,
-}: {
-  card: JobQueueCardResponseDto
-  titleRef: RefObject<HTMLHeadingElement | null>
-}) {
+/** Where and on what terms: one label and one value a line. */
+function CardFacts({ card }: { card: JobQueueCardResponseDto }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
   // an excluded vacancy is neither triage nor a zero match (UX-M-2): its seniors block says so
   const triage = showsTriageBadge(card)
-  const seniority = SENIORITY_LABEL[card.seniority]
   const closed = card.availability === 'CLOSED' || card.availability === 'EXPIRED'
-  const firstSeenAgo = formatRelativeTime(card.firstSeenAt, locale)
-  const lastSeenAgo = formatRelativeTime(card.lastSeenAt, locale)
-
+  const level = SENIORITY_LABEL[card.seniority]
+  const primary = card.primarySource
+  const others = [
+    ...new Set(
+      card.sources.items
+        .filter((one) => one.sourceRecordId !== primary?.sourceRecordId)
+        .map((one) => sourceLabel(one.sourceType)),
+    ),
+  ]
+  const firstSeen = formatRelativeTime(card.firstSeenAt, locale)
+  const row = (label: string, value: ReactNode, testId: string) => ({
+    label,
+    value: <span data-testid={testId}>{value}</span>,
+  })
   return (
     <>
-      {(triage || seniority || closed) && (
-        <div data-testid="job-queue-card-badges" className="flex flex-wrap items-center gap-1">
-          {triage && (
-            <span className={cn(CHIP, 'border-dashed border-yellow-muted text-muted-foreground')}>
-              <CircleHelp aria-hidden="true" className="size-3.5" />
+      {triage || closed ? (
+        <div data-testid="job-queue-card-badges" className="flex flex-wrap items-center gap-1.5">
+          {triage ? (
+            <span className="inline-flex h-[22px] items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-2 text-xs text-amber-400">
               <Trans>Потребує розгляду</Trans>
             </span>
-          )}
-          {seniority && <span className={cn(CHIP, 'font-medium')}>{i18n._(seniority)}</span>}
-          {closed && (
+          ) : null}
+          {closed ? (
             <span
               data-testid="job-queue-card-closed"
-              className={cn(CHIP, 'border-destructive text-destructive')}
+              className="inline-flex h-[22px] items-center rounded-md border border-red-500/30 bg-red-500/10 px-2 text-xs text-red-400"
             >
-              <TriangleAlert aria-hidden="true" className="size-3.5" />
               {card.availability === 'EXPIRED' ? (
                 <Trans>Прострочена</Trans>
               ) : (
                 <Trans>Закрита</Trans>
               )}
             </span>
-          )}
+          ) : null}
         </div>
-      )}
-      <DialogPrimitive.Title
-        ref={titleRef}
-        // backlog 401: focus target when the control holding focus goes away
-        tabIndex={-1}
-        className="text-lg font-semibold leading-snug outline-none [overflow-wrap:anywhere]"
-      >
-        {card.title}
-      </DialogPrimitive.Title>
-      <p className="text-sm [overflow-wrap:anywhere]">
-        {card.companyName ??
-          (card.employerDisclosure === 'WITHHELD_AT_SOURCE'
-            ? t`Роботодавця не розкрито джерелом`
-            : t`Компанію не вказано`)}
-      </p>
-      {card.salary && (
-        <p data-testid="job-queue-card-salary" className="text-sm font-medium tabular-nums">
-          {formatSalary(card.salary, locale, i18n)}
-        </p>
-      )}
-      <p data-testid="job-queue-card-meta" className="text-xs text-muted-foreground">
-        {card.publishedAt ? (
-          <span className="whitespace-nowrap">
-            <Trans>Опубліковано {formatRelativeTime(card.publishedAt, locale)}</Trans>
-          </span>
-        ) : (
-          <>
-            <span className="whitespace-nowrap">
-              <CalendarOff
-                aria-hidden="true"
-                data-testid="job-queue-card-meta-icon"
-                className="mr-1 inline-block size-3.5 align-[-0.2em]"
-              />
-              <Trans>Дата публікації невідома</Trans>
-            </span>
-            {/* the space before each «·» stays outside its nowrap span: it is the line's break point */}{' '}
-            <span className="whitespace-nowrap">
-              · <Trans>вперше побачено {firstSeenAgo}</Trans>
-            </span>
-          </>
-        )}{' '}
-        <span className="whitespace-nowrap">
-          · <Trans>востаннє бачили {lastSeenAgo}</Trans>
-        </span>
-      </p>
-      <p data-testid="job-queue-terms" className="text-xs text-muted-foreground">
-        {card.engagementForm === 'B2B' ? (
-          <Trans>
-            Форма співпраці: <span className="text-foreground">B2B</span>
-          </Trans>
-        ) : card.engagementForm === 'EMPLOYMENT' ? (
-          <Trans>
-            Форма співпраці: <span className="text-foreground">Трудовий договір</span>
-          </Trans>
-        ) : (
-          <Trans>
-            Форма співпраці: <span className="text-foreground">Не вказано</span>
-          </Trans>
-        )}
-      </p>
+      ) : null}
+      <FactRows
+        rows={[
+          row(
+            t`Компанія`,
+            card.companyName ??
+              (card.employerDisclosure === 'WITHHELD_AT_SOURCE'
+                ? t`Роботодавця не розкрито джерелом`
+                : t`Компанію не вказано`),
+            'job-queue-card-company',
+          ),
+          row(
+            t`Джерело`,
+            primary ? sourceLabel(primary.sourceType) : t`Додано вручну`,
+            'job-queue-card-source',
+          ),
+          ...(level ? [row(t`Рівень`, i18n._(level), 'job-queue-card-level')] : []),
+          ...(card.salary
+            ? [row(t`Зарплата`, formatSalary(card.salary, locale, i18n), 'job-queue-card-salary')]
+            : []),
+          row(
+            t`Форма співпраці`,
+            card.engagementForm === 'B2B'
+              ? 'B2B'
+              : card.engagementForm === 'EMPLOYMENT'
+                ? t`Трудовий договір`
+                : t`Не вказано`,
+            'job-queue-terms',
+          ),
+          row(
+            t`Опубліковано`,
+            card.publishedAt
+              ? formatRelativeTime(card.publishedAt, locale)
+              : t`Дата невідома, вперше побачено ${firstSeen}`,
+            'job-queue-card-published',
+          ),
+          row(
+            t`Востаннє бачили`,
+            formatRelativeTime(card.lastSeenAt, locale),
+            'job-queue-card-last-seen',
+          ),
+          ...(others.length > 0
+            ? [row(t`Також на`, others.join(', '), 'job-queue-card-also-on')]
+            : []),
+        ]}
+      />
     </>
   )
 }
+
+/** The description opens with this much of it; «Читати повністю» shows the rest. */
+const DESCRIPTION_LINES = 12
 
 function CardBody({
   scope,
@@ -152,7 +151,7 @@ function CardBody({
   scope: QueueScopeSignature
   card: JobQueueCardResponseDto
   refetch: () => void
-  titleRef: RefObject<HTMLHeadingElement | null>
+  titleRef: RefObject<HTMLElement | null>
   onAccessLost: () => void
 }) {
   const gate = useCardGate(card, refetch, titleRef)
@@ -161,6 +160,7 @@ function CardBody({
   return (
     <>
       {gate.notes}
+      <CardFacts card={card} />
       {card.newerThanList && !gate.stale && (
         <div
           data-testid="job-queue-card-updated"
@@ -173,12 +173,13 @@ function CardBody({
               <Trans>Вакансію оновлено після побудови списку</Trans>
             </p>
             <p className="text-foreground/70">
-              <Trans>Нижче — актуальні дані.</Trans>
+              <Trans>Нижче актуальні дані.</Trans>
             </p>
           </div>
         </div>
       )}
       <PossibleDuplicates preview={card.possibleDuplicates} />
+      <VacancyStack card={card} />
       <MatchedSeniors
         scope={scope}
         card={card}
@@ -197,15 +198,13 @@ function CardBody({
       />
       {/* backlog 417: the card schema allows an empty description; no heading over nothing */}
       {card.descriptionMd.trim() !== '' && (
-        <section className="flex flex-col gap-1">
-          <h3 className="text-sm font-semibold">
-            <Trans>Опис</Trans>
-          </h3>
-          <PostingMarkdown markdown={card.descriptionMd} testId="job-queue-card-description" />
-        </section>
+        <Section heading="h3" title={<Trans>Опис</Trans>}>
+          <Clamped lines={DESCRIPTION_LINES}>
+            <PostingMarkdown markdown={card.descriptionMd} testId="job-queue-card-description" />
+          </Clamped>
+        </Section>
       )}
       <AlsoSeenOn scope={scope} card={card} onAccessLost={onAccessLost} />
-      <VacancyStack card={card} />
     </>
   )
 }
@@ -219,11 +218,8 @@ function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
   if (stack.length === 0) return null
   const hits = new Set(card.matchedKeywords.map((k) => k.toLowerCase()))
   return (
-    <section data-testid="job-queue-card-stack" className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">
-        <Trans>Збіг стеку</Trans>
-      </h3>
-      <div className="flex flex-wrap gap-1">
+    <Section heading="h3" title={<Trans>Збіг стеку</Trans>}>
+      <div data-testid="job-queue-card-stack" className="flex flex-wrap gap-1.5">
         {stack.map((keyword) => {
           const hit = hits.has(keyword.toLowerCase())
           return (
@@ -256,16 +252,36 @@ function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
           )
         })}
       </div>
-    </section>
+    </Section>
+  )
+}
+
+/** The facts of a vacancy on their way, in the lines of the real ones. */
+function CardSkeleton() {
+  return (
+    <div aria-hidden="true" data-testid="job-queue-card-skeleton">
+      {'w-32 w-16 w-24 w-40 w-28 w-36'.split(' ').map((width) => (
+        <div
+          key={width}
+          className="grid h-10 grid-cols-[120px_minmax(0,1fr)] items-center gap-x-4 border-b border-border"
+        >
+          <Skeleton className="h-3 w-20" />
+          <span className={width}>
+            <Skeleton className="h-3 w-full" />
+          </span>
+        </div>
+      ))}
+    </div>
   )
 }
 
 /**
- * The vacancy card (spec §5): a modal labelled by its `h2`, full-screen below 640 px. A 403/404 on
- * the card or on one of its continuations closes it with one neutral toast for both, so the text
- * never says whether access changed; the hooks have already hidden the data and refreshed the
- * scope's lists. The per-senior actions are `JobQueueActions` / `DismissMenu`, the vacancy-level
- * ones are in `AdminMenus.tsx`.
+ * The vacancy card (spec §4): a sheet on a phone, a side panel from 640, and from 1440 a panel beside
+ * the list, where pressing another row changes the vacancy in the open panel. A 403/404 on the card or
+ * on one of its continuations closes it with one neutral toast for both, so the text never says whether
+ * access changed; the hooks have already hidden the data and refreshed the scope's lists. The
+ * per-senior actions are `JobQueueActions`, the hide is `HideQuestion`, the ADMIN ones are in
+ * `AdminMenus.tsx`.
  */
 export function JobQueueCard({
   scope,
@@ -275,18 +291,20 @@ export function JobQueueCard({
 }: {
   scope: QueueScopeSignature
   opportunityId: string
-  /** `replace`: the vacancy is gone, so browser Back must not return to its link (QA1923-M-1). */
+  /** `replace`: the vacancy is gone, so browser Back must not return to its link. */
   onClose: (options?: { replace: boolean }) => void
   /** Takes focus on close when the opener is gone or about to go (an access loss). */
   focusFallback?: RefObject<HTMLElement | null>
 }) {
   const { t } = useLingui()
+  const online = useOnline()
   const query = useJobQueueCard(scope, opportunityId)
   const card = query.data
   // Radix returns focus to a Dialog.Trigger; the card opens from a row instead, so remember it
-  const [returnFocusTo] = useState(() => document.activeElement)
+  const [opener, setOpener] = useState<{ id: string; el: Element | null } | null>(null)
+  if (opener?.id !== opportunityId) setOpener({ id: opportunityId, el: document.activeElement })
   const closedOnLoss = useRef(false)
-  const titleRef = useRef<HTMLHeadingElement>(null)
+  const titleRef = useRef<HTMLSpanElement>(null)
   // QA-MED-1 (r3): a write's outcome is shown in this card, so Escape waits for it to settle
   const writing = useIsMutating() > 0
 
@@ -303,111 +321,94 @@ export function JobQueueCard({
 
   if (query.accessLost) return null
 
+  const loading = !card && !query.isError && online
+  const retry = () => void query.refetch()
+
   return (
-    <DialogPrimitive.Root
+    <SidePanel
       open
-      // no Dialog.Trigger, so Radix only ever reports a close
-      onOpenChange={() => onClose()}
-    >
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogPrimitive.Content
-          data-testid="job-queue-card"
-          aria-describedby={undefined}
-          aria-busy={query.isPending || undefined}
-          // an inline confirm (`data-escape-scope`) takes Escape for itself; the card stays open
-          onEscapeKeyDown={(event) => {
-            if (writing || inside(event.target, '[data-escape-scope]')) event.preventDefault()
-          }}
-          // UX-M-1 (r3): a toast sits outside the modal, and a press on it is not a dismissal
-          onInteractOutside={keepOpenOnToast()}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            // after a loss the list refresh removes the opening row, so focus would fall to <body>;
-            // a card opened by URL has no opener at all (<body> was active), so it parks there too
-            const opener =
-              returnFocusTo instanceof HTMLElement &&
-              returnFocusTo !== document.body &&
-              returnFocusTo.isConnected &&
-              !closedOnLoss.current
-                ? returnFocusTo
-                : focusFallback?.current
-            opener?.focus()
-          }}
-          // enter/exit: the shadcn dialog's tw-animate-css set, the fade always (spec §12: opacity only
-          // under reduced motion), the zoom only when motion is safe and from 640 px, where the panel is
-          // not full-screen
-          className="fixed inset-x-0 top-[var(--safe-top)] bottom-[var(--modal-bottom)] z-50 flex w-full flex-col bg-card shadow-xl duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[min(90dvh,calc(var(--modal-height)-1rem))] sm:w-[calc(100%-2rem)] sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border sm:motion-safe:data-[state=open]:zoom-in-95 sm:motion-safe:data-[state=closed]:zoom-out-95"
+      docked
+      testId="job-queue-card"
+      busy={loading}
+      title={
+        <span
+          ref={titleRef}
+          // backlog 401: focus target when the control holding focus goes away
+          tabIndex={-1}
+          className="leading-snug outline-none [overflow-wrap:anywhere]"
         >
-          <div className="flex items-start gap-2 border-b p-4 pr-2 sm:p-6 sm:pr-3">
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              {card ? (
-                <CardHeader card={card} titleRef={titleRef} />
-              ) : (
-                <DialogPrimitive.Title className="text-lg font-semibold">
-                  {query.isError ? (
-                    <Trans>Не вдалося завантажити вакансію</Trans>
-                  ) : (
-                    <Trans>Завантажуємо вакансію…</Trans>
-                  )}
-                </DialogPrimitive.Title>
-              )}
-            </div>
-            <DialogPrimitive.Close asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label={t`Закрити`}
-                className="size-11 shrink-0"
-              >
-                <X aria-hidden="true" className="size-5" />
-              </Button>
-            </DialogPrimitive.Close>
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:p-6">
-            {card ? (
-              <CardBody
-                scope={scope}
-                card={card}
-                refetch={() => void query.refetch()}
-                titleRef={titleRef}
-                onAccessLost={loseAccess}
-              />
-            ) : (
-              query.isError && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11 self-start"
-                  onClick={() => void query.refetch()}
-                >
-                  <Trans>Спробувати ще раз</Trans>
-                </Button>
-              )
+          {card ? card.title : loading ? t`Завантажуємо вакансію` : t`Вакансія`}
+        </span>
+      }
+      description={<Trans>Картка вакансії з черги</Trans>}
+      tall
+      onClose={onClose}
+      // an inline confirm (`data-escape-scope`) takes Escape for itself; the card stays open
+      onEscapeKeyDown={(event) => {
+        if (writing || inside(event.target, '[data-escape-scope]')) event.preventDefault()
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault()
+        // after a loss the list refresh removes the opening row, so focus would fall to <body>;
+        // a card opened by URL has no opener at all (<body> was active), so it parks there too
+        const { el } = opener!
+        const back =
+          el instanceof HTMLElement &&
+          el !== document.body &&
+          el.isConnected &&
+          !closedOnLoss.current
+            ? el
+            : focusFallback?.current
+        back?.focus()
+      }}
+      footer={
+        card ? (
+          <div data-testid="job-queue-card-footer" className="flex w-full items-center gap-2">
+            <OpenOriginalButton scope={scope} card={card} />
+            <HideButton
+              scope={scope}
+              target={{ opportunityId: card.opportunityId, dismissal: card.dismissal }}
+              onHidden={onClose}
+            />
+            {scope.role === 'ADMIN' && (
+              <AdminVacancyMenu scope={scope} card={card} onClose={onClose} />
             )}
           </div>
-          {card && (
-            <div
-              data-testid="job-queue-card-footer"
-              className="flex flex-col gap-2 border-t p-4 sm:flex-row sm:items-center sm:px-6"
-            >
-              <OpenOriginalButton scope={scope} card={card} />
-              <div className="flex gap-2 sm:ml-auto">
-                <DismissMenu
-                  scope={scope}
-                  opportunityId={card.opportunityId}
-                  dismissal={card.dismissal}
-                  onClose={onClose}
-                />
-                {scope.role === 'ADMIN' && (
-                  <AdminVacancyMenu scope={scope} card={card} onClose={onClose} />
-                )}
-              </div>
-            </div>
-          )}
-        </DialogPrimitive.Content>
-      </DialogPortal>
-    </DialogPrimitive.Root>
+        ) : undefined
+      }
+    >
+      <div className="flex flex-col gap-4 pb-2">
+        {card ? (
+          <>
+            <StaleNotice
+              online={online}
+              failed={query.isError}
+              busy={query.isFetching}
+              offlineText={<Trans>Немає з’єднання. Показуємо збережену картку.</Trans>}
+              onRetry={retry}
+            />
+            <CardBody
+              key={opportunityId}
+              scope={scope}
+              card={card}
+              refetch={retry}
+              titleRef={titleRef}
+              onAccessLost={loseAccess}
+            />
+          </>
+        ) : loading ? (
+          <CardSkeleton />
+        ) : (
+          <LoadFailure
+            title={<Trans>Не вдалося завантажити вакансію</Trans>}
+            error={query.error}
+            online={online}
+            busy={query.isFetching}
+            onRetry={retry}
+            testId="job-queue-card-error"
+          />
+        )}
+      </div>
+    </SidePanel>
   )
 }

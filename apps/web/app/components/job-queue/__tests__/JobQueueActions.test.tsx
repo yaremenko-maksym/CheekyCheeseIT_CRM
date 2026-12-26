@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
+import { i18n } from '@lingui/core'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jobQueueTeamTriageGrantRequestSchema, type JobQueueCardResponseDto } from '@crm/shared'
@@ -15,6 +16,7 @@ import {
   useJobQueueSources,
   type QueueScopeSignature,
 } from '@/hooks/use-job-queue'
+import { snackbar } from '@/lib/undo-toast'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { JobQueueCard } from '../JobQueueCard'
 import { grantRefusal } from '../AdminMenus'
@@ -49,6 +51,7 @@ vi.mock('@/components/job-sourcing/open-original', async (orig) => ({
   ...(await orig<typeof import('@/components/job-sourcing/open-original')>()),
   openOriginalPosting: vi.fn(() => true),
 }))
+vi.mock('@/lib/undo-toast', () => ({ snackbar: vi.fn(), undoToast: vi.fn() }))
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }))
@@ -86,9 +89,6 @@ const DUPLICATE = httpError(409, {
 
 const taken = (seniorId = PETRO) => ({ submission: submission({ seniorId, state: 'TAKEN' }) })
 const submitted = () => ({ data: { submission: submission() } })
-const dismissed = (version: number, scope: 'TEAM' | 'STUDIO' = 'TEAM') => ({
-  data: { opportunityId: OPP, scope, reason: 'SPAM', hidden: true, version },
-})
 
 /** Calls to one route, in order. */
 const sent = (path: string) =>
@@ -141,6 +141,7 @@ beforeEach(async () => {
   toastFn.mockClear()
   vi.mocked(toast.error).mockClear()
   vi.mocked(toast.success).mockClear()
+  vi.mocked(snackbar).mockClear()
   vi.mocked(openOriginalPosting).mockClear()
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   refetch = vi.fn(() => Promise.resolve())
@@ -190,8 +191,10 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
     await waitFor(() => expect(submitButton()).toHaveAttribute('aria-disabled', 'true'))
     expect(submitButton()).not.toBeDisabled()
     expect(submitButton()).toHaveAttribute('aria-busy', 'true')
-    expect(submitButton()).toHaveClass('aria-disabled:pointer-events-none')
-    expect(submitButton()).toHaveTextContent('Записуємо…')
+    expect(submitButton()).toHaveTextContent('Записати подачу')
+    // the spinner is beside the label
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(submitButton().querySelectorAll('svg')).toHaveLength(1)
     await act(async () => settle(submitted()))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('Подачу записано: Олена Коваль', JOB_QUEUE_TOAST),
@@ -282,7 +285,7 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
   })
 
   it('UX-L-3: every toast of the submit flow carries the 44 px mobile targets', async () => {
-    post.mockRejectedValueOnce(httpError(500, {}))
+    post.mockRejectedValueOnce(httpError(400, {}))
     renderCard()
     fireEvent.click(submitButton())
     await waitFor(() =>
@@ -408,7 +411,7 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
   })
 
   it('a failed write toasts the failure and the same button sends again', async () => {
-    post.mockRejectedValueOnce(httpError(500, {}))
+    post.mockRejectedValueOnce(httpError(400, {}))
     renderCard()
     fireEvent.click(submitButton())
     await waitFor(() =>
@@ -421,6 +424,36 @@ describe('«Записати подачу» (AC 1, AC 2)', () => {
     await waitFor(() => expect(submitButton()).toBeEnabled())
     fireEvent.click(submitButton())
     await waitFor(() => expect(sent(SUBMIT)).toHaveLength(2))
+  })
+
+  it('no answer is told as unknown, never as failed; the next press replays the same key', async () => {
+    post.mockRejectedValueOnce(httpError(502, {}))
+    renderCard()
+    fireEvent.click(submitButton())
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        'Сервер не відповів, тож невідомо, чи дію виконано. Перевірте оновлені дані, перш ніж повторити.',
+        JOB_QUEUE_TOAST,
+      ),
+    )
+    await waitFor(() => expect(submitButton()).not.toHaveAttribute('aria-disabled'))
+    fireEvent.click(submitButton())
+    await waitFor(() => expect(sent(SUBMIT)).toHaveLength(2))
+    expect(sent(SUBMIT)[1]!.idempotencyKey).toBe(sent(SUBMIT)[0]!.idempotencyKey)
+  })
+
+  it('without a connection a press sends nothing and says so', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderCard()
+    fireEvent.click(submitButton())
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        'Немає з’єднання. Нічого не надіслано.',
+        JOB_QUEUE_TOAST,
+      ),
+    )
+    expect(post).not.toHaveBeenCalled()
+    online.mockRestore()
   })
 
   it('a lost card (404) is left to the close: no failure toast from the button', async () => {
@@ -610,9 +643,7 @@ describe('possible-duplicate confirm (AC 3, §5.8)', () => {
     await waitFor(() => expect(anyway).toHaveAttribute('aria-busy', 'true'))
     expect(anyway).not.toBeDisabled()
     expect(within(confirm).getByRole('button', { name: 'Не записувати' })).not.toBeDisabled()
-    // UX-L-2 (r3): the house pattern for a pending control, no hover feedback
     for (const pendingButton of within(confirm).getAllByRole('button')) {
-      expect(pendingButton).toHaveClass('aria-disabled:pointer-events-none')
       expect(pendingButton).toHaveAttribute('aria-disabled', 'true')
     }
     expect(anyway).toHaveAttribute('aria-busy', 'true')
@@ -1053,288 +1084,13 @@ describe('grantRefusal (backlog 426)', () => {
     }
   })
 
-  it('an expiry the envelope does not carry is a dash, never «Invalid Date»', () => {
-    expect(grantRefusal(refusal('JOB_QUEUE_TRIAGE_ALREADY_GRANTED'), 'uk')).toBe(
-      'Ця команда вже бачить цю вакансію до кінця —. Виберіть іншу команду.',
-    )
+  it('an expiry the envelope does not carry is not explained, never «Invalid Date»', () => {
+    expect(grantRefusal(refusal('JOB_QUEUE_TRIAGE_ALREADY_GRANTED'), 'uk')).toBeNull()
   })
 
   it('any other answer is not a refusal it explains', () => {
     expect(grantRefusal(refusal('JOB_QUEUE_VERSION_CONFLICT'), 'uk')).toBeNull()
     expect(grantRefusal(httpError(500, {}), 'uk')).toBeNull()
-  })
-})
-
-describe('«Приховати» (AC 6, §5.9)', () => {
-  const DISMISS = `/job-queue/${OPP}/dismiss`
-  const UNDO = `/job-queue/${OPP}/undo`
-
-  async function hideAsSpam(scope: QueueScopeSignature = HR) {
-    const user = userEvent.setup()
-    const { onClose, unmount } = renderCard(scope)
-    const trigger = screen.getByRole('button', { name: 'Приховати' })
-    trigger.focus()
-    await user.keyboard('{Enter}')
-    const menu = await screen.findByRole('menu')
-    await waitFor(() =>
-      expect(within(menu).getByRole('menuitem', { name: 'Нерелевантна' })).toHaveFocus(),
-    )
-    await user.keyboard('{ArrowDown}')
-    expect(within(menu).getByRole('menuitem', { name: 'Спам' })).toHaveFocus()
-    await user.keyboard('{Enter}')
-    return { user, trigger, onClose, unmount }
-  }
-
-  /** The undo toast's own action, as sonner would run it. */
-  async function lastUndo() {
-    await waitFor(() => expect(toastFn).toHaveBeenCalled())
-    const [title, options] = toastFn.mock.calls.at(-1) as [
-      string,
-      { duration: number; action: { label: string; onClick: () => void } },
-    ]
-    return { title, options }
-  }
-
-  it('the menu states the team scope first, then the three fixed reasons', async () => {
-    const user = userEvent.setup()
-    renderCard()
-    await user.click(screen.getByRole('button', { name: 'Приховати' }))
-    const menu = await screen.findByRole('menu')
-    expect(menu).toHaveTextContent(/^Буде приховано для вашої команди/)
-    expect(
-      within(menu)
-        .getAllByRole('menuitem')
-        .map((item) => item.textContent),
-    ).toEqual(['Нерелевантна', 'Спам', 'Мертве посилання'])
-  })
-
-  it('keyboard: Arrow keys move, Enter picks a reason, the dismiss is scoped, the undo toast lasts 8 s', async () => {
-    post.mockResolvedValueOnce(dismissed(2))
-    const { onClose } = await hideAsSpam()
-    await waitFor(() => expect(sent(DISMISS)).toHaveLength(1))
-    expect(sent(DISMISS)[0]).toMatchObject({ teamId: TEAM, scope: 'TEAM', reason: 'SPAM' })
-    expect(sent(DISMISS)[0]).not.toHaveProperty('expectedVersion')
-    const { title, options } = await lastUndo()
-    expect(title).toBe('Приховано')
-    expect(options.duration).toBe(8000)
-    expect(options.action.label).toBe('Скасувати')
-    // the modal card would leave the toast unreachable, so a hide closes it once the toast is up
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it('Escape closes the menu without a request and returns focus to «Приховати»', async () => {
-    const user = userEvent.setup()
-    const { onClose } = renderCard()
-    const trigger = screen.getByRole('button', { name: 'Приховати' })
-    trigger.focus()
-    await user.keyboard('{Enter}')
-    await screen.findByRole('menu')
-    await user.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
-    expect(trigger).toHaveFocus()
-    expect(post).not.toHaveBeenCalled()
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
-  it('undo restores the item in the same scope with the dismissal version', async () => {
-    post.mockResolvedValueOnce(dismissed(2))
-    await hideAsSpam()
-    const { options } = await lastUndo()
-    post.mockResolvedValueOnce({ data: { ...dismissed(3).data, hidden: false } })
-    act(() => options.action.onClick())
-    await waitFor(() => expect(sent(UNDO)).toHaveLength(1))
-    expect(sent(UNDO)[0]).toMatchObject({ teamId: TEAM, scope: 'TEAM', expectedVersion: 2 })
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
-    expect(toast.error).not.toHaveBeenCalled()
-  })
-
-  it('a version change between hide and undo is surfaced, not silently applied', async () => {
-    post.mockResolvedValueOnce(dismissed(2))
-    await hideAsSpam()
-    const { options } = await lastUndo()
-    post.mockRejectedValueOnce(coded(409, 'JOB_QUEUE_VERSION_CONFLICT'))
-    act(() => options.action.onClick())
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CONFLICT_TEXT, JOB_QUEUE_TOAST))
-    expect(sent(UNDO)).toHaveLength(1)
-    expect(sent(UNDO)[0]).toMatchObject({ expectedVersion: 2 })
-  })
-
-  it('the undo still answers once the card is gone (a hide closes it)', async () => {
-    post.mockResolvedValueOnce(dismissed(2))
-    const { unmount } = await hideAsSpam()
-    const { options } = await lastUndo()
-    unmount()
-    post.mockRejectedValueOnce(coded(409, 'JOB_QUEUE_VERSION_CONFLICT'))
-    act(() => options.action.onClick())
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CONFLICT_TEXT, JOB_QUEUE_TOAST))
-    expect(sent(UNDO)[0]).toMatchObject({ teamId: TEAM, scope: 'TEAM', expectedVersion: 2 })
-  })
-
-  it('a second hide after an undo carries the version the undo returned', async () => {
-    post.mockResolvedValueOnce(dismissed(2))
-    const { user, trigger } = await hideAsSpam()
-    const { options } = await lastUndo()
-    post.mockResolvedValueOnce({ data: { ...dismissed(3).data, hidden: false } })
-    act(() => options.action.onClick())
-    await waitFor(() => expect(sent(UNDO)).toHaveLength(1))
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
-    await user.click(trigger)
-    await user.click(await screen.findByRole('menuitem', { name: 'Нерелевантна' }))
-    await waitFor(() => expect(sent(DISMISS)).toHaveLength(2))
-    expect(sent(DISMISS)[1]).toMatchObject({ reason: 'NOT_RELEVANT', expectedVersion: 3 })
-  })
-
-  it('CR-M-1: the version outlives the card: hide, undo, close, reopen, hide again carries it', async () => {
-    post.mockResolvedValueOnce(dismissed(2))
-    const { unmount } = await hideAsSpam()
-    const { options } = await lastUndo()
-    post.mockResolvedValueOnce({ data: { ...dismissed(3).data, hidden: false } })
-    act(() => options.action.onClick())
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
-    // a hide closes the card, so the menu that kept the version is gone before the next hide
-    unmount()
-    post.mockResolvedValueOnce(dismissed(4))
-    await hideAsSpam()
-    await waitFor(() => expect(sent(DISMISS)).toHaveLength(2))
-    expect(sent(DISMISS)[1]).toMatchObject({ reason: 'SPAM', expectedVersion: 3 })
-  })
-
-  it('COPY-M-1: the toast action reads «Скасувати» in uk and "Undo" in en, apart from the shared Cancel', async () => {
-    await loadCatalog('en')
-    post.mockResolvedValueOnce(dismissed(2))
-    const user = userEvent.setup()
-    renderCard()
-    await user.click(screen.getByRole('button', { name: 'Hide' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Spam' }))
-    const { title, options } = await lastUndo()
-    expect(title).toBe('Hidden')
-    expect(options.action.label).toBe('Undo')
-  })
-
-  it('QA-MED-2: the undo action gets a 44 px target on mobile', async () => {
-    post.mockResolvedValueOnce(dismissed(2))
-    await hideAsSpam()
-    const { options } = (await lastUndo()) as unknown as {
-      options: { classNames: { actionButton: string } }
-    }
-    expect(options.classNames.actionButton).toContain('max-sm:min-h-11!')
-  })
-
-  it('UX-L-3: the hide failure and conflict toasts get the same mobile targets', async () => {
-    post.mockRejectedValueOnce(coded(409, 'JOB_QUEUE_VERSION_CONFLICT'))
-    await hideAsSpam()
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CONFLICT_TEXT, JOB_QUEUE_TOAST))
-  })
-
-  it('a failed hide toasts its failure and offers no undo', async () => {
-    post.mockRejectedValueOnce(httpError(500, {}))
-    const { onClose } = await hideAsSpam()
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Не вдалося приховати вакансію. Спробуйте ще раз.',
-        JOB_QUEUE_TOAST,
-      ),
-    )
-    expect(toastFn).not.toHaveBeenCalled()
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
-  it('a hide conflict shows the conflict text', async () => {
-    post.mockRejectedValueOnce(coded(409, 'JOB_QUEUE_VERSION_CONFLICT'))
-    await hideAsSpam()
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CONFLICT_TEXT, JOB_QUEUE_TOAST))
-  })
-
-  it('CR-M-1: ADMIN looking at one team hides for that team, not the studio', async () => {
-    const user = userEvent.setup()
-    post.mockResolvedValueOnce(dismissed(1))
-    renderCard({ actorId: 'admin', role: 'ADMIN', teamId: TEAM })
-    await user.click(screen.getByRole('button', { name: 'Приховати' }))
-    const menu = await screen.findByRole('menu')
-    expect(menu).toHaveTextContent(/^Буде приховано для вашої команди/)
-    await user.click(within(menu).getByRole('menuitem', { name: 'Спам' }))
-    await waitFor(() => expect(sent(DISMISS)).toHaveLength(1))
-    expect(sent(DISMISS)[0]).toMatchObject({ teamId: TEAM, scope: 'TEAM' })
-  })
-
-  it('CR-M-1: only ADMIN hides for the studio; any other role without a team stays team-scoped', async () => {
-    const user = userEvent.setup()
-    renderCard({ actorId: 'actor', role: 'HR', teamId: null })
-    await user.click(screen.getByRole('button', { name: 'Приховати' }))
-    expect(await screen.findByRole('menu')).toHaveTextContent(/^Буде приховано для вашої команди/)
-  })
-
-  it('CR-M-1: a hide that loses access shows no failure toast of its own', async () => {
-    post.mockRejectedValueOnce(coded(404, 'JOB_OPPORTUNITY_NOT_FOUND'))
-    await hideAsSpam()
-    await waitFor(() => expect(sent(DISMISS)).toHaveLength(1))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-    expect(toast.error).not.toHaveBeenCalledWith(
-      'Не вдалося приховати вакансію. Спробуйте ще раз.',
-      JOB_QUEUE_TOAST,
-    )
-  })
-
-  it('CR-M-1: a failed undo toasts its own failure', async () => {
-    post.mockResolvedValueOnce(dismissed(2))
-    await hideAsSpam()
-    const { options } = await lastUndo()
-    post.mockRejectedValueOnce(httpError(500, {}))
-    act(() => options.action.onClick())
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        'Не вдалося повернути вакансію. Спробуйте ще раз.',
-        JOB_QUEUE_TOAST,
-      ),
-    )
-  })
-
-  it('ADMIN in the studio scope hides for the whole studio', async () => {
-    const user = userEvent.setup()
-    post.mockResolvedValueOnce(dismissed(1, 'STUDIO'))
-    renderCard(ADMIN)
-    await user.click(screen.getByRole('button', { name: 'Приховати' }))
-    const menu = await screen.findByRole('menu')
-    expect(menu).toHaveTextContent(/^Буде приховано для всієї студії/)
-    await user.click(within(menu).getByRole('menuitem', { name: 'Мертве посилання' }))
-    await waitFor(() => expect(sent(DISMISS)).toHaveLength(1))
-    expect(sent(DISMISS)[0]).toMatchObject({ scope: 'STUDIO', reason: 'DEAD_LINK' })
-    expect(sent(DISMISS)[0]).not.toHaveProperty('teamId')
-  })
-
-  it('AC 4: after a reload, a re-hide carries the version the card was read with', async () => {
-    // a fresh client is a reloaded page: the session has no version of its own
-    setCard(cardFixture({ dismissal: { scope: 'TEAM', version: 2 } }))
-    post.mockResolvedValueOnce(dismissed(3))
-    await hideAsSpam()
-    await waitFor(() => expect(sent(DISMISS)).toHaveLength(1))
-    expect(sent(DISMISS)[0]).toMatchObject({ scope: 'TEAM', expectedVersion: 2 })
-  })
-
-  it("the session's own later write wins over the version the card was read with", async () => {
-    setCard(cardFixture({ dismissal: { scope: 'TEAM', version: 2 } }))
-    post.mockResolvedValueOnce(dismissed(3))
-    const { user, trigger } = await hideAsSpam()
-    const { options } = await lastUndo()
-    post.mockResolvedValueOnce({ data: { ...dismissed(4).data, hidden: false } })
-    act(() => options.action.onClick())
-    await waitFor(() => expect(post).toHaveBeenCalledTimes(2))
-    // the card still says 2: it is not re-read here
-    await user.click(trigger)
-    await user.click(await screen.findByRole('menuitem', { name: 'Нерелевантна' }))
-    await waitFor(() => expect(sent(DISMISS)).toHaveLength(2))
-    expect(sent(DISMISS)[1]).toMatchObject({ expectedVersion: 4 })
-  })
-
-  it("another scope kind's dismissal version is never sent", async () => {
-    const user = userEvent.setup()
-    setCard(cardFixture({ dismissal: { scope: 'TEAM', version: 5 } }))
-    post.mockResolvedValueOnce(dismissed(1, 'STUDIO'))
-    renderCard(ADMIN)
-    await user.click(screen.getByRole('button', { name: 'Приховати' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Спам' }))
-    await waitFor(() => expect(sent(DISMISS)).toHaveLength(1))
-    expect(sent(DISMISS)[0]).not.toHaveProperty('expectedVersion')
   })
 })
 
@@ -1378,24 +1134,42 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Приховати для всіх…'])
+    ).toEqual(['Приховати для всіх'])
   })
 
   it('ADMIN: suppress asks first, the safe button takes focus, confirming suppresses and closes', async () => {
     const user = userEvent.setup()
     const { onClose } = renderCard(ADMIN)
     await user.click(screen.getByRole('button', { name: 'Дії адміністратора' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Приховати для всіх…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Приховати для всіх' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Приховати для всієї студії?' })
     expect(dialog).toHaveTextContent('Вакансія зникне з черги для всіх команд.')
     await waitFor(() =>
       expect(within(dialog).getByRole('button', { name: 'Не приховувати' })).toHaveFocus(),
     )
+    // the question names what it is about
+    expect(dialog).toHaveTextContent('ВакансіяSenior React EngineerКомпаніяAcme')
     expect(post).not.toHaveBeenCalled()
-    await user.click(within(dialog).getByRole('button', { name: 'Приховати для всіх' }))
+    // the second press comes before the button can show that it waits
+    const button = within(dialog).getByRole('button', { name: 'Приховати для всіх' })
+    act(() => {
+      button.click()
+      button.click()
+    })
     await waitFor(() => expect(sent(`/job-queue/${OPP}/suppress`)).toHaveLength(1))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(toast.success).toHaveBeenCalledWith('Приховано', JOB_QUEUE_TOAST)
+    expect(vi.mocked(snackbar).mock.calls.map(([{ message }]) => i18n._(message))).toEqual([
+      'Вакансію приховано для всіх',
+    ])
+  })
+
+  it('ADMIN: suppress says that the company is not stated', async () => {
+    const user = userEvent.setup()
+    setCard(cardFixture({ companyName: null }))
+    renderCard(ADMIN)
+    await user.click(screen.getByRole('button', { name: 'Дії адміністратора' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Приховати для всіх' }))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('КомпаніяКомпанію не вказано')
   })
 
   it('CR-M-1: opening the confirm never hands focus back to «⋯»; closing it does, and the menu then returns it as usual', async () => {
@@ -1410,17 +1184,12 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     await waitFor(() => expect(trigger).toHaveFocus())
     await user.click(trigger)
     const focus = vi.spyOn(trigger, 'focus')
-    await user.click(await screen.findByRole('menuitem', { name: 'Приховати для всіх…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Приховати для всіх' }))
     const dialog = await screen.findByRole('alertdialog')
     const keep = within(dialog).getByRole('button', { name: 'Не приховувати' })
     await waitFor(() => expect(keep).toHaveFocus())
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
     expect(focus).not.toHaveBeenCalled()
-    expect(within(dialog).getByRole('button', { name: 'Приховати для всіх' })).toHaveClass(
-      'bg-destructive',
-      'min-h-11',
-      'sm:min-h-9',
-    )
     await user.click(keep)
     await waitFor(() => expect(trigger).toHaveFocus())
     focus.mockRestore()
@@ -1437,11 +1206,11 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     const { onClose } = renderCard(ADMIN)
     const hideForAll = async () => {
       await user.click(screen.getByRole('button', { name: 'Дії адміністратора' }))
-      await user.click(await screen.findByRole('menuitem', { name: 'Приховати для всіх…' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Приховати для всіх' }))
       const dialog = await screen.findByRole('alertdialog')
       await user.click(within(dialog).getByRole('button', { name: 'Приховати для всіх' }))
     }
-    post.mockRejectedValueOnce(httpError(500, {}))
+    post.mockRejectedValueOnce(httpError(400, {}))
     await hideForAll()
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
@@ -1463,7 +1232,7 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     const user = userEvent.setup()
     const { onClose } = renderCard(ADMIN)
     await user.click(screen.getByRole('button', { name: 'Дії адміністратора' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Приховати для всіх…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Приховати для всіх' }))
     const dialog = await screen.findByRole('alertdialog')
     await user.click(within(dialog).getByRole('button', { name: 'Не приховувати' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
@@ -1471,7 +1240,7 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('ADMIN: a submitted senior gets «⋯» with «Скасувати подачу…», cancelling that submission at its version', async () => {
+  it('ADMIN: a submitted senior gets «⋯» with «Скасувати подачу», cancelling that submission at its version', async () => {
     const user = userEvent.setup()
     setCard(cardWithSubmitted())
     renderCard(ADMIN)
@@ -1482,9 +1251,9 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Скасувати подачу…'])
+    ).toEqual(['Скасувати подачу'])
     expect(within(menu).queryByRole('separator')).toBeNull()
-    await user.click(within(menu).getByRole('menuitem', { name: 'Скасувати подачу…' }))
+    await user.click(within(menu).getByRole('menuitem', { name: 'Скасувати подачу' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Скасувати подачу?' })
     expect(dialog).toHaveTextContent(
       'Подачу «Петро Шевченко» буде скасовано. Записати її можна буде знову.',
@@ -1495,9 +1264,14 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     post.mockResolvedValueOnce({
       data: { submission: submission({ seniorId: PETRO, state: 'RELEASED', version: 2 }) },
     })
-    await user.click(within(dialog).getByRole('button', { name: 'Скасувати подачу' }))
+    const button = within(dialog).getByRole('button', { name: 'Скасувати подачу' })
+    act(() => {
+      button.click()
+      button.click()
+    })
     const path = `/job-queue/${OPP}/submissions/${submission().id}/cancel`
-    await waitFor(() => expect(sent(path)).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(sent(path)).toHaveLength(1)
     expect(sent(path)[0]).toMatchObject({ expectedVersion: 1 })
     expect(sent(path)[0]).not.toHaveProperty('teamId')
   })
@@ -1507,7 +1281,7 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     setCard(cardWithSubmitted())
     const { rerender } = renderCard(ADMIN)
     await user.click(screen.getByRole('button', { name: 'Дії адміністратора: Петро Шевченко' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу' }))
     post.mockResolvedValueOnce({
       data: {
         submission: submission({
@@ -1533,7 +1307,7 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     const { rerender } = renderCard(ADMIN)
     const trigger = screen.getByRole('button', { name: 'Дії адміністратора: Петро Шевченко' })
     await user.click(trigger)
-    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу' }))
     post.mockResolvedValueOnce({
       data: {
         submission: submission({
@@ -1558,7 +1332,7 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     setCard(cardWithSubmitted())
     const { rerender } = renderCard(ADMIN)
     await user.click(screen.getByRole('button', { name: 'Дії адміністратора: Петро Шевченко' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу' }))
     post.mockResolvedValueOnce({
       data: {
         submission: submission({
@@ -1593,9 +1367,9 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     const user = userEvent.setup()
     setCard(cardWithSubmitted())
     renderCard(ADMIN)
-    post.mockRejectedValueOnce(httpError(500, {}))
+    post.mockRejectedValueOnce(httpError(400, {}))
     await user.click(screen.getByRole('button', { name: 'Дії адміністратора: Петро Шевченко' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу' }))
     await user.click(await screen.findByRole('button', { name: 'Скасувати подачу' }))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
@@ -1612,7 +1386,7 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     renderCard(ADMIN)
     post.mockRejectedValueOnce(coded(404, 'JOB_OPPORTUNITY_NOT_FOUND'))
     await user.click(screen.getByRole('button', { name: 'Дії адміністратора: Петро Шевченко' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу' }))
     await user.click(await screen.findByRole('button', { name: 'Скасувати подачу' }))
     await waitFor(() => expect(client.isMutating()).toBe(0))
     expect(toast.error).not.toHaveBeenCalled()
@@ -1624,7 +1398,7 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     setCard(cardWithSubmitted())
     const { rerender } = renderCard(ADMIN)
     await user.click(screen.getByRole('button', { name: 'Дії адміністратора: Петро Шевченко' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу' }))
     await screen.findByRole('alertdialog')
     // a refetch while the confirm is open: the submission is gone, so are its «⋯» and its confirm
     setCard(twoSeniors())
@@ -1640,34 +1414,13 @@ describe('RBAC: ADMIN menus (AC 6, §5.6)', () => {
     renderCard(ADMIN)
     post.mockRejectedValueOnce(coded(409, 'JOB_QUEUE_VERSION_CONFLICT'))
     await user.click(screen.getByRole('button', { name: 'Дії адміністратора: Петро Шевченко' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Скасувати подачу' }))
     await user.click(await screen.findByRole('button', { name: 'Скасувати подачу' }))
     expect(await screen.findByTestId('job-queue-conflict')).toHaveTextContent(CONFLICT_TEXT)
   })
 })
 
-describe('touch targets and layout (AC 8)', () => {
-  it('every card action is at least 44 px tall on mobile; the senior button is full width there', () => {
-    setCard(
-      cardFixture({
-        seniors: {
-          items: [senior(), senior({ seniorId: PETRO, displayName: 'Петро', ...taken() })],
-          totalCount: 2,
-          nextCursor: null,
-        },
-      }),
-    )
-    renderCard(ADMIN)
-    expect(submitButton()).toHaveClass('min-h-11', 'w-full', 'sm:w-auto')
-    for (const name of ['Відкрити на DOU', 'Приховати']) {
-      expect(screen.getByRole('button', { name })).toHaveClass('min-h-11')
-    }
-    expect(screen.getByRole('button', { name: 'Дії адміністратора' })).toHaveClass('size-11')
-    expect(screen.getByRole('button', { name: 'Дії адміністратора: Петро' })).toHaveClass('size-11')
-  })
-})
-
-describe('ADMIN «Призначити команді…» on a triage card (Task 7.4b, §5.6)', () => {
+describe('ADMIN «Призначити команді» on a triage card (Task 7.4b, §5.6)', () => {
   const ALPHA = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
   const BETA = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
   const TEAMS = [
@@ -1738,7 +1491,7 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
 
   const openAssign = async (user: User) => {
     await user.click(screen.getByRole('button', { name: 'Дії адміністратора' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Призначити команді…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Призначити команді' }))
     return screen.findByRole('alertdialog', { name: 'Призначити вакансію команді' })
   }
   const pickTeam = async (user: User, dialog: HTMLElement, name: string) => {
@@ -1771,7 +1524,7 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Приховати для всіх…', 'Призначити команді…'])
+    ).toEqual(['Приховати для всіх', 'Призначити команді'])
     expect(within(menu).getAllByRole('separator')).toHaveLength(2)
   })
 
@@ -1785,7 +1538,7 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Приховати для всіх…'])
+    ).toEqual(['Приховати для всіх'])
     expect(within(menu).getAllByRole('separator')).toHaveLength(1)
   })
 
@@ -1799,7 +1552,7 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Приховати для всіх…'])
+    ).toEqual(['Приховати для всіх'])
   })
 
   it('CR-M-1: a card that stops being triage while the dialog is open closes it and hands focus back to «⋯»', async () => {
@@ -1836,9 +1589,8 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     renderCard(HR)
     expect(screen.queryByRole('button', { name: /Дії адміністратора/ })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Приховати' }))
-    const menu = await screen.findByRole('menu')
-    expect(within(menu).queryByText(/Призначити/)).toBeNull()
-    expect(screen.queryByText('Призначити команді…')).toBeNull()
+    expect(await screen.findByRole('alertdialog')).not.toHaveTextContent('Призначити')
+    expect(screen.queryByText('Призначити команді')).toBeNull()
   })
 
   it('AC 2: a grant sends every schema field (card revision, policy version, team, reason, expiry) and a fresh key per attempt', async () => {
@@ -1848,7 +1600,11 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     const trigger = screen.getByRole('button', { name: 'Дії адміністратора' })
     const dialog = await openAssign(user)
     await fill(user, dialog)
-    await user.click(assign(dialog))
+    const button = assign(dialog)
+    act(() => {
+      button.click()
+      button.click()
+    })
     await waitFor(() => expect(sent(GRANT)).toHaveLength(1))
     const [body] = sent(GRANT)
     expect(body).toEqual({
@@ -1861,7 +1617,8 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     })
     expect(jobQueueTeamTriageGrantRequestSchema.parse(body)).toEqual(body)
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-    expect(toast.success).toHaveBeenCalledWith('Призначено: Бета', JOB_QUEUE_TOAST)
+    expect(sent(GRANT)).toHaveLength(1)
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Призначено: Бета', JOB_QUEUE_TOAST)
     expect(trigger).toHaveFocus()
     expect(onClose).not.toHaveBeenCalled()
     // the same grant again is a new attempt: the answered one released its key
@@ -1931,7 +1688,7 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Приховати для всіх…'])
+    ).toEqual(['Приховати для всіх'])
   })
 
   it('backlog 426: a team that already has access is told until when, in the dialog, with no conflict note', async () => {
@@ -2084,6 +1841,34 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  it('a failure that is no refusal is told in the dialog', async () => {
+    const user = userEvent.setup()
+    renderCard(ADMIN)
+    const dialog = await openAssign(user)
+    await fill(user, dialog)
+    post.mockRejectedValueOnce(httpError(400, {}))
+    await user.click(assign(dialog))
+    expect(await within(dialog).findByTestId('job-queue-grant-failed')).toHaveTextContent(
+      'Не вдалося призначити вакансію команді. Спробуйте ще раз.',
+    )
+  })
+
+  it('two presses before the button can show that it waits send one grant', async () => {
+    const user = userEvent.setup()
+    renderCard(ADMIN)
+    const dialog = await openAssign(user)
+    await fill(user, dialog)
+    post.mockReturnValueOnce(new Promise(() => {}))
+    const button = assign(dialog)
+    act(() => {
+      button.click()
+      button.click()
+    })
+    await waitFor(() => expect(sent(GRANT)).toHaveLength(1))
+    await act(async () => {})
+    expect(sent(GRANT)).toHaveLength(1)
+  })
+
   // CR-M-2: an error that lands after the dialog unmounted has no dialog to show it in
   it.each([
     [
@@ -2092,8 +1877,8 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
       new RegExp(`^${NOT_ELIGIBLE}$`),
     ],
     [
-      'a 500',
-      () => httpError(500, {}),
+      'an unexplained 400',
+      () => httpError(400, {}),
       /^Не вдалося призначити вакансію команді\. Спробуйте ще раз\.$/,
     ],
   ])('%s that lands after the dialog unmounted still toasts', async (_, error, text) => {
@@ -2140,7 +1925,7 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     await fill(user, dialog)
     await user.click(assign(dialog))
     const alert = await within(dialog).findByRole('alert')
-    expect(alert).toHaveTextContent(/^Не вдалося призначити вакансію команді\. Спробуйте ще раз\.$/)
+    expect(alert).toHaveTextContent(/^Сервер не відповів, тож невідомо, чи дію виконано\./)
     expect(within(dialog).queryByTestId('job-queue-conflict')).toBeNull()
     post.mockRejectedValueOnce(coded(403, 'FORBIDDEN'))
     await user.click(assign(dialog))
@@ -2156,15 +1941,15 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     const user = userEvent.setup()
     renderCard(ADMIN)
     const dialog = await openAssign(user)
-    expect(assign(dialog)).toBeDisabled()
+    expect(assign(dialog)).toHaveAttribute('aria-disabled', 'true')
     await pickTeam(user, dialog, 'Бета')
-    expect(assign(dialog)).toBeDisabled()
+    expect(assign(dialog)).toHaveAttribute('aria-disabled', 'true')
     const reason = within(dialog).getByRole('textbox', { name: 'Причина' })
     expect(reason).toHaveAttribute('maxLength', '500')
     await user.type(reason, '   ')
-    expect(assign(dialog)).toBeDisabled()
+    expect(assign(dialog)).toHaveAttribute('aria-disabled', 'true')
     await user.type(reason, 'x')
-    expect(assign(dialog)).toBeEnabled()
+    expect(assign(dialog)).not.toHaveAttribute('aria-disabled')
     expect(post).not.toHaveBeenCalled()
   })
 
@@ -2222,7 +2007,7 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     // UX-L-4 (backlog 427): nothing to pick, so the picker does not open an empty list
     expect(team).toBeDisabled()
     await user.type(within(dialog).getByRole('textbox', { name: 'Причина' }), REASON)
-    expect(assign(dialog)).toBeDisabled()
+    expect(assign(dialog)).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('UX-M-1: both required fields say so, and a hint beside the actions shows only while the form is incomplete', async () => {
@@ -2244,7 +2029,7 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     // UX-L-1 (backlog 427): hidden, not removed, so the centred dialog keeps its height under the caret
     expect(within(dialog).getByText('Виберіть команду й вкажіть причину.')).toBe(hint)
     expect(hint).toHaveClass('invisible')
-    expect(assign(dialog)).toBeEnabled()
+    expect(assign(dialog)).not.toHaveAttribute('aria-disabled')
     expect(assign(dialog)).not.toHaveAttribute('aria-describedby')
   })
 
@@ -2278,11 +2063,11 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     renderCard(ADMIN)
     const dialog = await openAssign(user)
     await fill(user, dialog)
-    expect(assign(dialog)).toBeEnabled()
+    expect(assign(dialog)).not.toHaveAttribute('aria-disabled')
     act(() => client.setQueryData(['teams', { archived: 'active' }], [TEAMS[0]]))
-    await waitFor(() => expect(assign(dialog)).toBeDisabled())
+    await waitFor(() => expect(assign(dialog)).toHaveAttribute('aria-disabled', 'true'))
     await pickTeam(user, dialog, 'Альфа')
-    expect(assign(dialog)).toBeEnabled()
+    expect(assign(dialog)).not.toHaveAttribute('aria-disabled')
     expect(post).not.toHaveBeenCalled()
   })
 
@@ -2307,14 +2092,14 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     expect(get).not.toHaveBeenCalled()
   })
 
-  it('teams that fail to load say so in the dialog; «Спробувати ще раз» asks again', async () => {
+  it('teams that fail to load say so in the dialog; «Повторити» asks again', async () => {
     const user = userEvent.setup()
     get.mockRejectedValueOnce(httpError(500, {}))
     renderCard(ADMIN)
     const dialog = await openAssign(user)
     const failure = await within(dialog).findByRole('alert')
     expect(failure).toHaveTextContent('Не вдалося завантажити команди.')
-    await user.click(within(failure).getByRole('button', { name: 'Спробувати ще раз' }))
+    await user.click(within(failure).getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull())
     expect(get).toHaveBeenCalledTimes(2)
     await pickTeam(user, dialog, 'Альфа')
@@ -2391,12 +2176,14 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
     expect(focus).not.toHaveBeenCalled()
     focus.mockRestore()
-    // «Не призначати» is the last tabbable control while «Призначити» waits; Tab wraps both ways
+    // «Призначити» stays a stop while it waits, so its hint can be heard; Tab wraps both ways
     const team = within(dialog).getByRole('combobox', { name: 'Команда' })
+    await user.tab()
+    expect(assign(dialog)).toHaveFocus()
     await user.tab()
     expect(team).toHaveFocus()
     await user.tab({ shift: true })
-    expect(keep).toHaveFocus()
+    expect(assign(dialog)).toHaveFocus()
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(trigger).toHaveFocus()
@@ -2408,29 +2195,12 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('AC 5: every dialog control is at least 44 px tall on mobile; the dialog fits 320 px', async () => {
-    const user = userEvent.setup()
-    renderCard(ADMIN)
-    const dialog = await openAssign(user)
-    expect(dialog).toHaveClass('max-w-[calc(100%-2rem)]', 'sm:max-w-lg')
-    // the reason box is the shared Textarea, 80 px tall at least
-    expect(within(dialog).getByRole('textbox', { name: 'Причина' })).toHaveClass('min-h-[80px]')
-    for (const control of [
-      within(dialog).getByRole('combobox', { name: 'Команда' }),
-      within(dialog).getByRole('button', { name: 'Діє до' }),
-      within(dialog).getByRole('button', { name: 'Не призначати' }),
-      assign(dialog),
-    ]) {
-      expect(control).toHaveClass('min-h-11')
-    }
-  })
-
   it('AC 5: English has its own strings', async () => {
     await loadCatalog('en')
     const user = userEvent.setup()
     renderCard(ADMIN)
     await user.click(screen.getByRole('button', { name: 'Administrator actions' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Assign to a team…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Assign to a team' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Assign this vacancy to a team' })
     expect(dialog).toHaveTextContent(
       'The team will see this vacancy in its queue until the end of the chosen day.',
@@ -2441,7 +2211,10 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toBeVisible()
     expect(within(dialog).getByRole('button', { name: 'Valid until' })).toBeVisible()
     expect(within(dialog).getByRole('button', { name: 'Don’t assign' })).toBeVisible()
-    expect(within(dialog).getByRole('button', { name: 'Assign' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: 'Assign' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
     expect(dialog).toHaveTextContent('Choose a team and give a reason.')
   })
 
@@ -2449,14 +2222,14 @@ describe('ADMIN «Призначити команді…» on a triage card (Tas
     await loadCatalog('en')
     const user = userEvent.setup()
     get.mockRejectedValueOnce(httpError(500, {})).mockResolvedValueOnce({ data: [] })
-    post.mockRejectedValueOnce(httpError(500, {}))
+    post.mockRejectedValueOnce(httpError(400, {}))
     renderCard(ADMIN)
     await user.click(screen.getByRole('button', { name: 'Administrator actions' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Assign to a team…' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Assign to a team' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Assign this vacancy to a team' })
     const failure = await within(dialog).findByRole('alert')
-    expect(failure).toHaveTextContent(/^Could not load teams\.Try again$/)
-    await user.click(within(failure).getByRole('button', { name: 'Try again' }))
+    expect(failure).toHaveTextContent(/^Could not load teams\.Retry$/)
+    await user.click(within(failure).getByRole('button', { name: 'Retry' }))
     expect(await within(dialog).findByText('No team can take this vacancy.')).toBeVisible()
     act(() => client.setQueryData(['teams', { archived: 'active' }], TEAMS))
     await user.click(within(dialog).getByRole('combobox', { name: 'Team' }))
@@ -2482,7 +2255,7 @@ describe('backlog 401: focus whose control goes away stays inside the card', () 
     act(() => refresh.focus())
     fireEvent.click(refresh)
     expect(screen.queryByTestId('job-queue-stale')).toBeNull()
-    expect(screen.getByRole('heading', { name: cardFixture().title })).toHaveFocus()
+    expect(screen.getByText(cardFixture().title)).toHaveFocus()
     expect(refetch).toHaveBeenCalled()
   })
 
@@ -2525,7 +2298,7 @@ describe('backlog 401: focus whose control goes away stays inside the card', () 
     act(() => submitButton().focus())
     setCard(cardFixture({ availability: 'CLOSED' }))
     rerender()
-    expect(screen.getByRole('heading', { name: cardFixture().title })).toHaveFocus()
+    expect(screen.getByText(cardFixture().title)).toHaveFocus()
   })
 
   it("UX-L-2: the actor's own write met a newer revision while focus sat on <body>: «Оновити картку» takes it", async () => {

@@ -8,18 +8,16 @@
  * Strategy: mock `useAuth` + `useNavigate` (same pattern as
  * `UserProfileShell.drop-redirect.test.tsx`) so `useRoleGuard` — the SAME
  * hook every other CRM page uses — resolves deterministically without a
- * full router. `useVacancies` is mocked too so an ALLOWED role doesn't need
- * a real API/query-client wiring for this narrow guard assertion.
+ * full router.
  */
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-// task-i18n-stage3c-pr2 — `VacanciesListPage` now calls `useLingui()`, which
-// needs an `I18nProvider` in the tree (same convention as the other
-// vacancies test files).
-import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { loadCatalog } from '@/test/i18n'
+import { renderWithClient, resetServer } from './fake-api'
 
 beforeEach(async () => {
   await loadCatalog('uk')
+  resetServer()
 })
 
 const navigateMock = vi.fn()
@@ -41,14 +39,7 @@ vi.mock('@/context/auth', () => ({
   }),
 }))
 
-vi.mock('@/hooks/use-vacancies', () => ({
-  useVacancies: () => ({ data: [], isLoading: false }),
-  // `VacancySheet` (always mounted, even while closed) also needs these —
-  // it's rendered unconditionally by `VacanciesListPage`. `vi.mock` factories
-  // are hoisted above module-level consts, so the stub is inlined per-export.
-  useCreateVacancy: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
-  useUpdateVacancy: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
-}))
+vi.mock('@/lib/axios', async () => ({ api: (await import('./fake-api')).api }))
 
 // Import AFTER mocks are registered.
 import { VacanciesListPage } from '../index'
@@ -64,7 +55,7 @@ describe('/vacancies — RBAC guard (AC2)', () => {
   for (const role of ['SENIOR', 'DROP']) {
     it(`${role} → redirected to / (role home), page content NOT rendered`, () => {
       viewerRole = role
-      render(<VacanciesListPage />, { wrapper: I18nTestProvider })
+      renderWithClient(<VacanciesListPage />)
       expect(navigateMock).toHaveBeenCalledWith({ to: '/', replace: true })
       expect(screen.queryByTestId('vacancies-page')).not.toBeInTheDocument()
     })
@@ -72,7 +63,7 @@ describe('/vacancies — RBAC guard (AC2)', () => {
 
   it('JUNIOR → redirected to /project (own hub), page content NOT rendered', () => {
     viewerRole = 'JUNIOR'
-    render(<VacanciesListPage />, { wrapper: I18nTestProvider })
+    renderWithClient(<VacanciesListPage />)
     expect(navigateMock).toHaveBeenCalledWith({ to: '/project', replace: true })
     expect(screen.queryByTestId('vacancies-page')).not.toBeInTheDocument()
   })
@@ -81,7 +72,7 @@ describe('/vacancies — RBAC guard (AC2)', () => {
   for (const role of ['ADMIN', 'HR', 'MANAGER']) {
     it(`${role} → NOT redirected, page renders`, () => {
       viewerRole = role
-      render(<VacanciesListPage />, { wrapper: I18nTestProvider })
+      renderWithClient(<VacanciesListPage />)
       expect(navigateMock).not.toHaveBeenCalled()
       expect(screen.getByTestId('vacancies-page')).toBeInTheDocument()
     })

@@ -1353,13 +1353,13 @@ describe('AC7 — the collapsed section and its summary (uk)', () => {
       }),
     ]
     renderPanel({ collapsible: true })
-    expect(await summaryOf()).toBe('4 джерела · 1 призупинено · 1 заблоковано')
+    expect(await summaryOf()).toBe('4 джерела, 1 призупинено, 1 заблоковано')
   })
 
   it('omits a zero count instead of printing «0 призупинено»', async () => {
     listed = [source({ readiness: 'BLOCKED', readinessReason: 'x' })]
     renderPanel({ collapsible: true })
-    expect(await summaryOf()).toBe('1 джерело · 1 заблоковано')
+    expect(await summaryOf()).toBe('1 джерело, 1 заблоковано')
   })
 
   it('stacks the summary under the title, so a 320 px row never squeezes it', async () => {
@@ -1430,7 +1430,7 @@ describe('AC7 — English', () => {
     renderPanel({ collapsible: true })
 
     expect((await screen.findByTestId('job-source-summary')).textContent).toBe(
-      '2 sources · 1 paused · 1 blocked',
+      '2 sources, 1 paused, 1 blocked',
     )
     const chips = screen.getAllByTestId('job-source-state-chip').map((c) => c.textContent)
     expect(chips).toEqual(['Paused', 'Blocked'])

@@ -6,7 +6,7 @@
  * API answers his `GET /teams` with exactly those. The ADMIN-only surfaces (source budgets, the source admin section) stay hidden, and the bookmarklet
  * install nudge stays an HR first-visit prompt.
  */
-import { configure, render, screen } from '@testing-library/react'
+import { configure, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { JobQueueListResponseDto } from '@crm/shared'
@@ -199,7 +199,18 @@ describe('/job-queue — MANAGER', () => {
   it('shows a skeleton while his team list loads', () => {
     serve('MANAGER', () => new Promise(() => {}))
     renderPage()
-    expect(screen.getByTestId('job-queue-loading')).toBeInTheDocument()
+    const loading = screen.getByTestId('job-queue-loading')
+    // The frame of the queue stands still when the teams arrive; until then nothing in it answers.
+    const frame = screen.getByTestId('job-queue-frame')
+    expect(frame).toContainElement(loading)
+    expect(frame).toHaveAttribute('inert')
+    expect(within(frame).getAllByRole('tab', { hidden: true })).toHaveLength(3)
+    expect(within(frame).getByTestId('job-queue-search')).toBeInTheDocument()
+    expect(within(frame).getByTestId('job-queue-filters-button')).toBeInTheDocument()
+    expect(within(frame).getByTestId('job-queue-sort')).toBeInTheDocument()
+    expect(within(loading).getAllByTestId('job-queue-skeleton-row')).toHaveLength(5)
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Завантажуємо чергу')
+    expect(urls).not.toContain('/job-queue')
   })
 })
 

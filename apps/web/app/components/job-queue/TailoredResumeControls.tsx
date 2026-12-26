@@ -10,20 +10,14 @@ import type {
   TailoredResumeRowDto,
   TailoredRunStage,
 } from '@crm/shared'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { ConfirmCard } from '@/components/recruiting/ConfirmCard'
+import { PendingButton } from '@/components/recruiting/PendingButton'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { Button } from '@/components/ui/button'
 import type { QueueScopeSignature } from '@/hooks/use-job-queue'
 import { getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { TailoredResumeEditDialog } from './TailoredResumeEditDialog'
+import { useWriteFailure } from './write-notices'
 import {
   downloadTailoredPdf,
   renderActive,
@@ -41,12 +35,12 @@ const REASONS: Record<Exclude<TailoredEligibility, 'READY'>, MessageDescriptor> 
 }
 
 const STAGES: Record<TailoredRunStage, MessageDescriptor> = {
-  FETCHING_POSTING: msg`Завантажуємо опис вакансії…`,
-  ANALYSING: msg`Аналізуємо вакансію…`,
-  TAILORING: msg`Адаптуємо CV…`,
-  CHECKING: msg`Перевіряємо факти…`,
-  RENDERING: msg`Створюємо PDF…`,
-  VISUAL_CHECK: msg`Візуальна перевірка PDF…`,
+  FETCHING_POSTING: msg`Завантажуємо опис вакансії`,
+  ANALYSING: msg`Аналізуємо вакансію`,
+  TAILORING: msg`Адаптуємо CV`,
+  CHECKING: msg`Перевіряємо факти`,
+  RENDERING: msg`Створюємо PDF`,
+  VISUAL_CHECK: msg`Візуальна перевірка PDF`,
 }
 
 const UNAVAILABLE = msg`Сервіс генерації тимчасово недоступний. Спробуйте пізніше.`
@@ -71,7 +65,8 @@ const ERRORS: Record<TailoredResumeErrorCode, MessageDescriptor> = {
   INTERNAL_ERROR: msg`Внутрішня помилка. Спробуйте ще раз.`,
 }
 
-const BUTTON = 'min-h-11 sm:min-h-9'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+const BUTTON = 'h-11 lg:pointer-fine:h-8'
 
 /**
  * The tailored CV + cover letter controls of one senior row (spec §4). `row` comes from the card's
@@ -103,10 +98,12 @@ export function TailoredResumeControls({
   const render = useRef<{ id: string; from: string | null } | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
-  const generate = useGenerateTailored(scope, opportunityId, seniorId, (at) => {
-    run.current = at
-  })
-  const edit = useEditTailored(scope, opportunityId, seniorId)
+  const generate = useOneAtATime(
+    useGenerateTailored(scope, opportunityId, seniorId, (at) => {
+      run.current = at
+    }),
+  )
+  const edit = useOneAtATime(useEditTailored(scope, opportunityId, seniorId))
   const download = () => downloadTailoredPdf(scope, opportunityId, seniorId)
   const onFetched = (d: TailoredResumeRowDto, sentAt: number) => {
     if (runActive(d)) {
@@ -176,29 +173,30 @@ export function TailoredResumeControls({
   )
   // the POST's error shows here; the PUT's shows inside the edit dialog, where HR's edits are
   const runError = generate.error
+  const failureOf = useWriteFailure()
 
   let body
   if (runActive(view)) {
     body = (
       <p role="status" className="inline-flex items-center gap-2 text-sm text-muted-foreground">
         <Loader2 aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
-        {view.runStage === null ? <Trans>У черзі…</Trans> : i18n._(STAGES[view.runStage])}
+        {view.runStage === null ? <Trans>У черзі</Trans> : i18n._(STAGES[view.runStage])}
       </p>
     )
   } else if (!view.published) {
     body = (
       <>
-        <Button
-          type="button"
+        <PendingButton
           size="sm"
           variant="outline"
           className={BUTTON}
-          disabled={!eligible || generate.isPending}
+          pending={generate.isPending}
+          blocked={!eligible}
           aria-describedby={describedBy}
           onClick={() => start(false)}
         >
           <Trans>Згенерувати CV і лист</Trans>
-        </Button>
+        </PendingButton>
         {reason}
       </>
     )
@@ -209,7 +207,7 @@ export function TailoredResumeControls({
         {rendering && (
           <p role="status" className="inline-flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
-            <Trans>Оновлюємо PDF…</Trans>
+            <Trans>Оновлюємо PDF</Trans>
           </p>
         )}
         <div className="flex flex-wrap gap-2">
@@ -249,17 +247,17 @@ export function TailoredResumeControls({
               </Button>
             </>
           )}
-          <Button
-            type="button"
+          <PendingButton
             size="sm"
             variant="outline"
             className={BUTTON}
-            disabled={!eligible || generate.isPending}
+            pending={generate.isPending}
+            blocked={!eligible}
             aria-describedby={describedBy}
             onClick={() => setConfirmOpen(true)}
           >
             <Trans>Перегенерувати</Trans>
-          </Button>
+          </PendingButton>
         </div>
         {reason}
         {view.pdfStatus === 'FAILED' && (
@@ -273,7 +271,7 @@ export function TailoredResumeControls({
         )}
         {view.baseChanged && (
           <p data-testid={`tailored-base-changed-${seniorId}`} className="text-xs text-primary">
-            <Trans>Резюме або вакансія змінилися після генерації — перегенерувати?</Trans>
+            <Trans>Резюме або вакансія змінилися після генерації. Перегенерувати?</Trans>
           </p>
         )}
         {variant && (
@@ -304,29 +302,24 @@ export function TailoredResumeControls({
       )}
       {runError !== null && (
         <p role="alert" className="text-sm text-destructive">
-          {getUserFacingErrorMessage(runError)}
+          {failureOf(runError, getUserFacingErrorMessage(runError)) ??
+            getUserFacingErrorMessage(runError)}
         </p>
       )}
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              <Trans>Перегенерувати CV і лист?</Trans>
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              <Trans>Це замінить поточне CV і супровідний лист, разом із вашими правками.</Trans>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className={BUTTON}>
-              <Trans>Скасувати</Trans>
-            </AlertDialogCancel>
-            <AlertDialogAction className={BUTTON} onClick={() => start(true)}>
-              <Trans>Замінити</Trans>
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmCard
+        open={confirmOpen}
+        title={<Trans>Перегенерувати CV і лист?</Trans>}
+        description={
+          <Trans>Це замінить поточне CV і супровідний лист, разом із вашими правками.</Trans>
+        }
+        act={<Trans>Замінити</Trans>}
+        testId={`tailored-regenerate-${seniorId}`}
+        onBack={() => setConfirmOpen(false)}
+        onAct={() => {
+          setConfirmOpen(false)
+          start(true)
+        }}
+      />
       {/* mounted per open: the form starts from the published variant, never an abandoned draft */}
       {editOpen && variant && (
         <TailoredResumeEditDialog

@@ -7,7 +7,6 @@ import { openOriginalPosting } from '@/components/job-sourcing/open-original'
 import { Button } from '@/components/ui/button'
 import {
   getJobQueuePossibleDuplicateConflict,
-  isAccessLoss,
   useMarkJobOpened,
   useSubmitJobQueueSenior,
   type QueueScopeSignature,
@@ -23,7 +22,11 @@ import {
   JOB_QUEUE_TOAST,
   NOTE,
   SENIOR_CARD_ARCHIVED_NOTE,
+  useWriteFailure,
 } from './write-notices'
+
+// Stryker disable next-line StringLiteral: motion and place only; `aria-busy` carries the state
+const BUTTON_SPINNER = 'absolute left-2 size-4 animate-spin motion-reduce:animate-none'
 
 /**
  * Focus nobody chose: <body>, the card dialog Radix parks it on, or a control that became disabled
@@ -201,7 +204,7 @@ function DuplicateConfirm({
         <Button
           ref={keepRef}
           type="button"
-          className="min-h-11 aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:min-h-9"
+          className="min-h-11 aria-disabled:cursor-default aria-disabled:opacity-45 lg:pointer-fine:min-h-9"
           aria-disabled={pending || undefined}
           onClick={pending ? undefined : onKeep}
         >
@@ -211,15 +214,13 @@ function DuplicateConfirm({
           type="button"
           variant="outline"
           // UX-L-1: the default outline border is invisible on the amber surface
-          className="min-h-11 border-yellow-muted aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:min-h-9"
+          className="relative min-h-11 border-yellow-muted px-7 aria-disabled:cursor-default lg:pointer-fine:min-h-9"
           aria-disabled={pending || undefined}
           aria-busy={pending || undefined}
           disabled={blocked}
-          onClick={onConfirm}
+          onClick={pending ? undefined : onConfirm}
         >
-          {pending && (
-            <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-          )}
+          {pending && <Loader2 aria-hidden="true" className={BUTTON_SPINNER} />}
           <Trans>Так, записати все одно</Trans>
         </Button>
       </div>
@@ -247,6 +248,7 @@ export function SeniorAction({
 }) {
   const { t } = useLingui()
   const submit = useSubmitJobQueueSenior(scope)
+  const failureOf = useWriteFailure()
   const [confirming, setConfirming] = useState(false)
   // the pending state reaches the DOM a render later; a second click in between must not send
   const inFlight = useRef(false)
@@ -347,9 +349,9 @@ export function SeniorAction({
           if (getJobQueuePossibleDuplicateConflict(error)) return setConfirming(true)
           focusAfter.current = { taken: false }
           setConfirming(false)
-          if (isQueueConflict(error)) onConflict(true)
-          else if (!isAccessLoss(error))
-            toast.error(t`Не вдалося записати подачу. Спробуйте ще раз.`, JOB_QUEUE_TOAST)
+          if (isQueueConflict(error)) return onConflict(true)
+          const text = failureOf(error, t`Не вдалося записати подачу. Спробуйте ще раз.`)
+          if (text !== null) toast.error(text, JOB_QUEUE_TOAST)
         },
       )
       .finally(() => {
@@ -387,17 +389,12 @@ export function SeniorAction({
       // QA-MED-1: pending is `aria-disabled` (focus stays); `send` drops the click while in flight
       aria-disabled={pending || undefined}
       disabled={blocked}
-      className="min-h-11 w-full aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:w-auto sm:self-start"
+      variant="secondary"
+      className="relative h-11 shrink-0 self-start px-7 aria-disabled:cursor-default lg:pointer-fine:h-8"
       onClick={() => send(false)}
     >
-      {pending ? (
-        <>
-          <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-          <Trans>Записуємо…</Trans>
-        </>
-      ) : (
-        <Trans>Записати подачу</Trans>
-      )}
+      {pending && <Loader2 aria-hidden="true" className={BUTTON_SPINNER} />}
+      <Trans>Записати подачу</Trans>
     </Button>
   )
 }
@@ -421,8 +418,7 @@ export function OpenOriginalButton({
   return (
     <Button
       type="button"
-      variant="outline"
-      className="h-auto min-h-11 w-full whitespace-normal text-balance sm:w-auto"
+      className="h-auto min-h-11 min-w-0 flex-1 px-3 whitespace-normal lg:pointer-fine:min-h-9"
       onClick={() => {
         openOriginalPosting(url)
         if (source) markOpened(card.opportunityId, source.sourceRecordId)

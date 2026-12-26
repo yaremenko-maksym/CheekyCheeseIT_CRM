@@ -39,14 +39,14 @@ function renderHarness() {
 }
 
 describe('VacancyTranslationFields — tab status aria-label (CI-MUT, fix-round A)', () => {
-  it('an untranslated locale tab is named "…— не перекладено"', () => {
+  it('an untranslated locale tab is named "…: не перекладено"', () => {
     renderHarness()
     expect(screen.getByTestId('vacancy-translation-tab-uk')).toHaveAccessibleName(
-      'Українська — не перекладено',
+      'Українська: не перекладено',
     )
   })
 
-  it('filling BOTH title and description flips the tab to "…— перекладено"', () => {
+  it('filling BOTH title and description flips the tab to "…: перекладено"', () => {
     renderHarness()
     fireEvent.change(screen.getByTestId('vacancy-translation-uk-title'), {
       target: { value: 'Senior React Developer' },
@@ -55,36 +55,38 @@ describe('VacancyTranslationFields — tab status aria-label (CI-MUT, fix-round 
       target: { value: 'A perfectly adequate description body here.' },
     })
     expect(screen.getByTestId('vacancy-translation-tab-uk')).toHaveAccessibleName(
-      'Українська — перекладено',
+      'Українська: перекладено',
     )
   })
 
-  it('a validation error on the title flips the tab to "…— помилка"', () => {
+  it('a validation error on the title flips the tab to "…: помилка"', () => {
     renderHarness()
     const title = screen.getByTestId('vacancy-translation-uk-title')
     fireEvent.change(title, { target: { value: 'ab' } })
     fireEvent.blur(title)
     expect(screen.getByTestId('vacancy-translation-tab-uk')).toHaveAccessibleName(
-      'Українська — помилка',
+      'Українська: помилка',
     )
   })
 })
 
 describe('VacancyTranslationFields — title field error class (CI-MUT, fix-round A)', () => {
-  it('too-short title: error text shown, label turns text-destructive', () => {
+  it.each([
+    ['title', 'Назва'],
+    ['description', 'Опис (Markdown)'],
+  ])('%s: the label names it and turns red with its error', (part, name) => {
     renderHarness()
-    const title = screen.getByTestId('vacancy-translation-uk-title')
-    fireEvent.change(title, { target: { value: 'ab' } })
-    fireEvent.blur(title)
-    expect(screen.getAllByText('Назва')[0]!.className).toMatch(/text-destructive/)
-    expect(screen.getAllByText('Назва')[0]!.className).toMatch(/text-xs/)
-  })
-
-  it('a long-enough title: no error, label stays plain', () => {
-    renderHarness()
-    const title = screen.getByTestId('vacancy-translation-uk-title')
-    fireEvent.change(title, { target: { value: 'Senior React Developer' } })
-    fireEvent.blur(title)
-    expect(screen.getAllByText('Назва')[0]!.className).not.toMatch(/text-destructive/)
+    const input = screen.getByRole('textbox', { name })
+    expect(input).toBe(screen.getByTestId(`vacancy-translation-uk-${part}`))
+    const label = screen.getByText(name)
+    expect(label).toHaveClass('text-xs')
+    fireEvent.change(input, { target: { value: 'ab' } })
+    fireEvent.blur(input)
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(label).toHaveClass('text-xs', 'text-destructive')
+    fireEvent.change(input, { target: { value: 'Long enough for both fields' } })
+    fireEvent.blur(input)
+    expect(input).not.toHaveAttribute('aria-invalid')
+    expect(label).not.toHaveClass('text-destructive')
   })
 })

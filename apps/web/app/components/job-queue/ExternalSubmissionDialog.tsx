@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { AlertTriangle, Info, Loader2, Sparkles } from 'lucide-react'
+import { AlertTriangle, Info, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DESCRIPTION_MD_MAX,
@@ -14,14 +14,10 @@ import {
   type JobQueueBlockPickResponse,
   type TeamDto,
 } from '@crm/shared'
+import { PendingButton } from '@/components/recruiting/PendingButton'
+import { SidePanel } from '@/components/recruiting/SidePanel'
+import { useDiscardGuard } from '@/components/recruiting/use-discard-guard'
 import { Button } from '@/components/ui/button'
-import {
-  CrmDialogBody,
-  CrmDialogContent,
-  CrmDialogFooter,
-  CrmDialogHeader,
-} from '@/components/ui/crm-dialog'
-import { Dialog, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -43,7 +39,7 @@ import {
 import { useSeniorResume } from '@/hooks/use-senior-resume'
 import { getAxiosStatus, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import { decodeBlockMap } from './decode-block-map'
-import { JOB_QUEUE_TOAST, SENIOR_CARD_ARCHIVED_NOTE } from './write-notices'
+import { JOB_QUEUE_TOAST, SENIOR_CARD_ARCHIVED_NOTE, useWriteFailure } from './write-notices'
 import { PossibleDuplicates } from './PossibleDuplicates'
 
 type Field = 'url' | 'title' | 'company' | 'description'
@@ -104,20 +100,18 @@ export function ExternalSubmissionDialog({
   onOpenCard: (opportunityId: string) => void
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* remounted per opening, so a new prefill starts from a clean form */}
-      {open && (
-        <ExternalSubmissionForm
-          scope={scope}
-          teams={teams}
-          initialSeniorId={initialSeniorId}
-          prefill={prefill ?? null}
-          onClose={() => onOpenChange(false)}
-          onSubmitted={onSubmitted}
-          onOpenCard={onOpenCard}
-        />
-      )}
-    </Dialog>
+    // remounted per opening, so a new prefill starts from a clean form
+    open && (
+      <ExternalSubmissionForm
+        scope={scope}
+        teams={teams}
+        initialSeniorId={initialSeniorId}
+        prefill={prefill ?? null}
+        onClose={() => onOpenChange(false)}
+        onSubmitted={onSubmitted}
+        onOpenCard={onOpenCard}
+      />
+    )
   )
 }
 
@@ -179,6 +173,9 @@ function ExternalSubmissionForm({
   const create = useCreateManualJobQueueCard(scope)
   const resume = useSeniorResume(seniorId)
   // any edit makes the last answer stale: a «submit anyway» must follow a preview of this request
+  const [dirty, setDirty] = useState(false)
+  const { requestClose, question } = useDiscardGuard({ dirty, busy: create.isPending, onClose })
+  const failureOf = useWriteFailure()
   const edited = () => {
     setConfirming(false)
     create.reset()
@@ -299,11 +296,8 @@ function ExternalSubmissionForm({
   const possible = create.error ? getJobQueuePossibleDuplicateConflict(create.error) : null
 
   const send = (confirmPossibleDuplicate: boolean) => {
-    // the checks after `blocked` only narrow the types: send() is wired to Submit alone, which is
-    // disabled exactly while `blocked` is true, so this return is never taken at runtime
-    // Stryker disable next-line ConditionalExpression,LogicalOperator: the `false` / operator variants are unreachable, see above; the `if (true)` variant is killed by every submit test but cannot be split from them by mutator name
-    if (blocked || !teamId || !seniorId || !resumeId) return
-    // Stryker disable next-line BooleanLiteral: covers only the gap between mutate and the next commit, where the effect sets it from isPending; a test cannot land a pick inside that gap
+    // Submit is off while anything is missing, but stays pressable while it sends
+    if (sending.current) return
     sending.current = true
     create.mutate(
       {
@@ -311,7 +305,7 @@ function ExternalSubmissionForm({
         companyName: values.company.trim(),
         descriptionMd: values.description.trim(),
         ...(url ? { applicationUrl: url } : {}),
-        submission: { teamId, seniorId, resumeId },
+        submission: { teamId: teamId!, seniorId: seniorId!, resumeId: resumeId! },
         ...(confirmPossibleDuplicate ? { confirmPossibleDuplicate: true } : {}),
       },
       {
@@ -332,6 +326,7 @@ function ExternalSubmissionForm({
 
   const set = (field: Field) => (value: string) => {
     edited()
+    setDirty(true)
     typed.current.add(field)
     setValues((v) => ({ ...v, [field]: value }))
     setGuessed((g) => (g.has(field) ? new Set([...g].filter((f) => f !== field)) : g))
@@ -340,273 +335,291 @@ function ExternalSubmissionForm({
   const parseStatus = parse.error ? getAxiosStatus(parse.error) : undefined
 
   return (
-    <CrmDialogContent maxWidth="sm:max-w-2xl" data-testid="external-submission-dialog">
-      <CrmDialogHeader>
-        <DialogTitle>
-          <Trans>Записати зовнішню подачу</Trans>
-        </DialogTitle>
-        <DialogDescription>
+    <>
+      <SidePanel
+        open
+        testId="external-submission-dialog"
+        title={<Trans>Записати зовнішню подачу</Trans>}
+        description={
           <Trans>
             Вакансія з іншого сайту стане карткою в черзі разом із першою подачею сеньйора.
           </Trans>
-        </DialogDescription>
-      </CrmDialogHeader>
-      <CrmDialogBody className="flex flex-col gap-4 pb-4">
-        {noVacancy && !readSome && (
-          <p role="alert" data-testid="external-no-vacancy" className={ALERT_BOX}>
-            <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        }
+        tall
+        dismissible={!create.isPending}
+        onClose={requestClose}
+        footer={
+          <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+            <PendingButton
+              variant="outline"
+              className="order-2 sm:order-1"
+              blocked={create.isPending}
+              onClick={requestClose}
+            >
+              <Trans>Скасувати</Trans>
+            </PendingButton>
+            <Button
+              type="button"
+              data-testid="external-submit"
+              className="relative order-1 h-11 px-7 sm:order-2 lg:pointer-fine:h-9"
+              disabled={blocked && !create.isPending}
+              aria-disabled={create.isPending || undefined}
+              aria-busy={create.isPending || undefined}
+              onClick={() => send(confirming)}
+            >
+              {create.isPending && (
+                <Loader2
+                  aria-hidden="true"
+                  className="absolute left-2 size-4 animate-spin motion-reduce:animate-none"
+                />
+              )}
+              {confirming ? <Trans>Усе одно записати</Trans> : <Trans>Записати подачу</Trans>}
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-4 pb-4 [&_:is(input,[role=combobox])]:h-12 [&_:is(input,textarea,[role=combobox])]:rounded-[10px] [&_:is(input,textarea,[role=combobox])]:text-base">
+          <p className="text-sm text-muted-foreground">
             <Trans>
-              На цій сторінці вакансію не розпізнано. Виділіть її текст і запустіть закладку ще раз
-              або заповніть поля вручну.
+              Вакансія з іншого сайту стане карткою в черзі разом із першою подачею сеньйора.
             </Trans>
           </p>
-        )}
-        {prefill && (!noVacancy || readSome) && (
-          <p
-            data-testid="external-prefilled-note"
-            className="flex items-start gap-2 rounded-lg border p-3 text-sm text-muted-foreground"
-          >
-            <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-            {prefillHost ? (
-              <Trans>
-                Поля заповнено зі сторінки {prefillHost}. Перевірте їх, перш ніж записувати подачу.
-              </Trans>
-            ) : (
-              <Trans>
-                Поля заповнено з відкритої сторінки. Перевірте їх, перш ніж записувати подачу.
-              </Trans>
-            )}
-          </p>
-        )}
-        {pick.isError && (
-          <span data-testid="external-pick-unavailable" className="text-xs text-muted-foreground">
-            <Trans>Не вдалося прочитати вакансію — перевірте поля нижче.</Trans>
-          </span>
-        )}
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-paste`}>
-            <Trans>Текст вакансії</Trans>
-          </Label>
-          <Textarea
-            id={`${id}-paste`}
-            data-testid="external-paste"
-            rows={4}
-            maxLength={MANUAL_PARSE_TEXT_MAX}
-            placeholder={t`Вставте текст вакансії, щоб заповнити поля нижче`}
-            value={pasted}
-            onChange={(e) => {
-              setPasted(e.target.value)
-              // a new text makes the last answer's banner stale; a reading under way still lands
-              if (!parse.isPending) parse.reset()
-            }}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            data-testid="external-fill"
-            className="min-h-11 self-start sm:min-h-9"
-            disabled={parse.isPending || pasted.trim() === ''}
-            aria-busy={parse.isPending || undefined}
-            onClick={() => fill(pasted)}
-          >
-            {parse.isPending ? (
-              <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-            ) : (
-              <Sparkles aria-hidden="true" />
-            )}
-            <Trans>Заповнити з тексту</Trans>
-          </Button>
-          {parse.data?.isVacancy === false && (
-            <p role="alert" data-testid="external-parse-not-vacancy" className={ALERT_BOX}>
+          {noVacancy && !readSome && (
+            <p role="alert" data-testid="external-no-vacancy" className={ALERT_BOX}>
               <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              <Trans>У цьому тексті не знайдено вакансії. Заповніть поля вручну.</Trans>
+              <Trans>
+                На цій сторінці вакансію не розпізнано. Виділіть її текст і запустіть закладку ще
+                раз або заповніть поля вручну.
+              </Trans>
             </p>
           )}
-          {parse.error != null && (
-            <p role="alert" data-testid="external-parse-error" className={ALERT_BOX}>
-              <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              {parseStatus === 429 ? (
-                <Trans>Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну.</Trans>
+          {prefill && (!noVacancy || readSome) && (
+            <p
+              data-testid="external-prefilled-note"
+              className="flex items-start gap-2 rounded-lg border p-3 text-sm text-muted-foreground"
+            >
+              <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              {prefillHost ? (
+                <Trans>
+                  Поля заповнено зі сторінки {prefillHost}. Перевірте їх, перш ніж записувати
+                  подачу.
+                </Trans>
               ) : (
-                getUserFacingErrorMessage(parse.error)
+                <Trans>
+                  Поля заповнено з відкритої сторінки. Перевірте їх, перш ніж записувати подачу.
+                </Trans>
               )}
             </p>
           )}
-        </div>
-        <TextField id={`${id}-url`} label={t`Посилання на вакансію`} hint={hint('url')}>
-          <Input
-            id={`${id}-url`}
-            className="min-h-11 sm:min-h-9"
-            data-testid="external-url"
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="https://"
-            value={values.url}
-            aria-invalid={urlInvalid || undefined}
-            aria-describedby={urlInvalid ? `${id}-url-error` : undefined}
-            onChange={(e) => set('url')(e.target.value)}
-          />
-          {urlInvalid && (
-            <span id={`${id}-url-error`} className="text-xs text-destructive">
-              <Trans>Потрібне посилання https:// без логіна й пароля.</Trans>
+          {pick.isError && (
+            <span data-testid="external-pick-unavailable" className="text-xs text-muted-foreground">
+              <Trans>Не вдалося прочитати вакансію. Перевірте поля нижче.</Trans>
             </span>
           )}
-        </TextField>
-        <TextField id={`${id}-title`} label={t`Назва вакансії`} hint={hint('title')}>
-          <Input
-            id={`${id}-title`}
-            className="min-h-11 sm:min-h-9"
-            maxLength={MANUAL_TITLE_MAX}
-            value={values.title}
-            onChange={(e) => set('title')(e.target.value)}
-          />
-        </TextField>
-        <TextField id={`${id}-company`} label={t`Компанія`} hint={hint('company')}>
-          <Input
-            id={`${id}-company`}
-            className="min-h-11 sm:min-h-9"
-            maxLength={MANUAL_COMPANY_MAX}
-            value={values.company}
-            onChange={(e) => set('company')(e.target.value)}
-          />
-        </TextField>
-        <TextField id={`${id}-description`} label={t`Опис`} hint={hint('description')}>
-          <Textarea
-            id={`${id}-description`}
-            rows={8}
-            maxLength={DESCRIPTION_MD_MAX}
-            value={values.description}
-            onChange={(e) => set('description')(e.target.value)}
-          />
-        </TextField>
-        <div className="flex flex-col gap-4 sm:flex-row">
-          {teams.length > 1 && (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-paste`}>
+              <Trans>Текст вакансії</Trans>
+            </Label>
+            <Textarea
+              id={`${id}-paste`}
+              data-testid="external-paste"
+              rows={4}
+              maxLength={MANUAL_PARSE_TEXT_MAX}
+              placeholder={t`Вставте текст вакансії, щоб заповнити поля нижче`}
+              value={pasted}
+              onChange={(e) => {
+                setPasted(e.target.value)
+                setDirty(true)
+                // a new text makes the last answer's banner stale; a reading under way still lands
+                if (!parse.isPending) parse.reset()
+              }}
+            />
+            <PendingButton
+              variant="secondary"
+              data-testid="external-fill"
+              className="self-start"
+              pending={parse.isPending}
+              blocked={pasted.trim() === ''}
+              onClick={() => fill(pasted)}
+            >
+              <Trans>Заповнити з тексту</Trans>
+            </PendingButton>
+            {parse.data?.isVacancy === false && (
+              <p role="alert" data-testid="external-parse-not-vacancy" className={ALERT_BOX}>
+                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <Trans>У цьому тексті не знайдено вакансії. Заповніть поля вручну.</Trans>
+              </p>
+            )}
+            {parse.error != null && (
+              <p role="alert" data-testid="external-parse-error" className={ALERT_BOX}>
+                <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                {parseStatus === 429 ? (
+                  <Trans>
+                    Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну.
+                  </Trans>
+                ) : (
+                  getUserFacingErrorMessage(parse.error)
+                )}
+              </p>
+            )}
+          </div>
+          <TextField id={`${id}-url`} label={t`Посилання на вакансію`} hint={hint('url')}>
+            <Input
+              id={`${id}-url`}
+
+              data-testid="external-url"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="https://"
+              value={values.url}
+              aria-invalid={urlInvalid || undefined}
+              aria-describedby={urlInvalid ? `${id}-url-error` : undefined}
+              onChange={(e) => set('url')(e.target.value)}
+            />
+            {urlInvalid && (
+              <span id={`${id}-url-error`} className="text-xs text-destructive">
+                <Trans>Потрібне посилання https:// без логіна й пароля.</Trans>
+              </span>
+            )}
+          </TextField>
+          <TextField id={`${id}-title`} label={t`Назва вакансії`} hint={hint('title')}>
+            <Input
+              id={`${id}-title`}
+
+              maxLength={MANUAL_TITLE_MAX}
+              value={values.title}
+              onChange={(e) => set('title')(e.target.value)}
+            />
+          </TextField>
+          <TextField id={`${id}-company`} label={t`Компанія`} hint={hint('company')}>
+            <Input
+              id={`${id}-company`}
+
+              maxLength={MANUAL_COMPANY_MAX}
+              value={values.company}
+              onChange={(e) => set('company')(e.target.value)}
+            />
+          </TextField>
+          <TextField id={`${id}-description`} label={t`Опис`} hint={hint('description')}>
+            <Textarea
+              id={`${id}-description`}
+              rows={8}
+              maxLength={DESCRIPTION_MD_MAX}
+              value={values.description}
+              onChange={(e) => set('description')(e.target.value)}
+            />
+          </TextField>
+          <div className="flex flex-col gap-4 sm:flex-row">
+            {teams.length > 1 && (
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <Label htmlFor={`${id}-team`}>
+                  <Trans>Команда</Trans>
+                </Label>
+                <Select
+                  // Stryker disable next-line StringLiteral: the team picker renders only for 2+ teams, and then teamId falls back to teams[0], so it is never undefined here
+                  value={teamId ?? ''}
+                  onValueChange={(next) => {
+                    edited()
+                    setDirty(true)
+                    setPickedTeamId(next)
+                    setPickedSeniorId(
+                      activeSeniors(teams.find((team) => team.id === next))[0]?.userId,
+                    )
+                  }}
+                >
+                  <SelectTrigger id={`${id}-team`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {teams.map((team) => (
+                      <SelectItem key={team.id} value={team.id}>
+                        {team.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <Label htmlFor={`${id}-team`}>
-                <Trans>Команда</Trans>
+              <Label htmlFor={`${id}-senior`}>
+                <Trans>Сеньйор</Trans>
               </Label>
               <Select
-                // Stryker disable next-line StringLiteral: the team picker renders only for 2+ teams, and then teamId falls back to teams[0], so it is never undefined here
-                value={teamId ?? ''}
+                value={seniorId ?? ''}
                 onValueChange={(next) => {
                   edited()
-                  setPickedTeamId(next)
-                  setPickedSeniorId(
-                    activeSeniors(teams.find((team) => team.id === next))[0]?.userId,
-                  )
+                  setDirty(true)
+                  setPickedSeniorId(next)
                 }}
+                disabled={seniors.length === 0}
               >
-                <SelectTrigger id={`${id}-team`} className="min-h-11 sm:min-h-9">
-                  <SelectValue />
+                <SelectTrigger id={`${id}-senior`} data-testid="external-senior">
+                  <SelectValue placeholder={t`У команді немає сеньйорів`} />
                 </SelectTrigger>
                 <SelectContent>
-                  {teams.map((team) => (
-                    <SelectItem key={team.id} value={team.id}>
-                      {team.name}
+                  {seniors.map((m) => (
+                    <SelectItem key={m.userId} value={m.userId}>
+                      {m.displayName}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              <ResumeState
+                loading={resume.isPending}
+                failed={resume.isError}
+                status={seniorId === undefined ? undefined : (resumeData?.status ?? null)}
+              />
+            </div>
+          </div>
+          {conflict && (
+            <p role="alert" data-testid="external-duplicate" className="text-sm text-destructive">
+              {conflict.opportunityId ? (
+                <>
+                  <Trans>Ця вакансія вже є в черзі.</Trans>{' '}
+                  <button
+                    type="button"
+                    className="inline-flex min-h-11 items-center rounded-sm font-medium underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:min-h-0"
+                    onClick={() => onOpenCard(conflict.opportunityId!)}
+                  >
+                    <Trans>Відкрити й подати там</Trans>
+                  </button>
+                </>
+              ) : (
+                <Trans>Це посилання вже є в черзі.</Trans>
+              )}
+            </p>
+          )}
+          {possible && confirming && (
+            <div className="flex flex-col gap-2">
+              <p role="alert" className="text-sm font-medium">
+                <Trans>Цього сеньйора вже подано на схожу вакансію</Trans>
+              </p>
+              {/* the 409 names this senior's own submissions, so no per-item senior line */}
+              <PossibleDuplicates
+                preview={{
+                  ...possible.possibleDuplicates,
+                  items: possible.possibleDuplicates.items.map((item) => ({
+                    ...item,
+                    submittedSeniorNames: [],
+                  })),
+                }}
+              />
             </div>
           )}
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Label htmlFor={`${id}-senior`}>
-              <Trans>Сеньйор</Trans>
-            </Label>
-            <Select
-              value={seniorId ?? ''}
-              onValueChange={(next) => {
-                edited()
-                setPickedSeniorId(next)
-              }}
-              disabled={seniors.length === 0}
-            >
-              <SelectTrigger
-                id={`${id}-senior`}
-                data-testid="external-senior"
-                className="min-h-11 sm:min-h-9"
-              >
-                <SelectValue placeholder={t`У команді немає сеньйорів`} />
-              </SelectTrigger>
-              <SelectContent>
-                {seniors.map((m) => (
-                  <SelectItem key={m.userId} value={m.userId}>
-                    {m.displayName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <ResumeState
-              loading={resume.isPending}
-              failed={resume.isError}
-              status={seniorId === undefined ? undefined : (resumeData?.status ?? null)}
-            />
-          </div>
-        </div>
-        {conflict && (
-          <p role="alert" data-testid="external-duplicate" className="text-sm text-destructive">
-            {conflict.opportunityId ? (
-              <>
-                <Trans>Ця вакансія вже є в черзі.</Trans>{' '}
-                <button
-                  type="button"
-                  className="inline-flex min-h-11 items-center rounded-sm font-medium underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
-                  onClick={() => onOpenCard(conflict.opportunityId!)}
-                >
-                  <Trans>Відкрити й подати там</Trans>
-                </button>
-              </>
-            ) : (
-              <Trans>Це посилання вже є в черзі.</Trans>
-            )}
-          </p>
-        )}
-        {possible && confirming && (
-          <div className="flex flex-col gap-2">
-            <p role="alert" className="text-sm font-medium">
-              <Trans>Цього сеньйора вже подано на схожу вакансію</Trans>
+          {create.error != null && !conflict && !possible && (
+            <p role="alert" className="text-sm text-destructive">
+              {failureOf(create.error, getUserFacingErrorMessage(create.error)) ??
+                getUserFacingErrorMessage(create.error)}
             </p>
-            {/* the 409 names this senior's own submissions, so no per-item senior line */}
-            <PossibleDuplicates
-              preview={{
-                ...possible.possibleDuplicates,
-                items: possible.possibleDuplicates.items.map((item) => ({
-                  ...item,
-                  submittedSeniorNames: [],
-                })),
-              }}
-            />
-          </div>
-        )}
-        {create.error != null && !conflict && !possible && (
-          <p role="alert" className="text-sm text-destructive">
-            {getUserFacingErrorMessage(create.error)}
-          </p>
-        )}
-      </CrmDialogBody>
-      <CrmDialogFooter>
-        <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={onClose}>
-          <Trans>Скасувати</Trans>
-        </Button>
-        <Button
-          type="button"
-          data-testid="external-submit"
-          className="min-h-11 sm:min-h-9"
-          disabled={blocked}
-          aria-busy={create.isPending || undefined}
-          onClick={() => send(confirming)}
-        >
-          {create.isPending && (
-            <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
           )}
-          {confirming ? <Trans>Усе одно записати</Trans> : <Trans>Записати подачу</Trans>}
-        </Button>
-      </CrmDialogFooter>
-    </CrmDialogContent>
+        </div>
+      </SidePanel>
+      {question}
+    </>
   )
 }
 
@@ -627,7 +640,7 @@ function TextField({
       {children}
       {hint === 'missing' && (
         <span data-testid={`${id}-hint`} className="text-xs text-destructive">
-          <Trans>Не розпізнано — заповніть вручну</Trans>
+          <Trans>Не розпізнано, заповніть вручну</Trans>
         </span>
       )}
       {hint === 'guessed' && (
@@ -651,10 +664,10 @@ function ResumeState({
 }) {
   if (status === undefined || status === 'READY') return null
   let text: ReactNode
-  if (loading) text = <Trans>Перевіряємо резюме…</Trans>
+  if (loading) text = <Trans>Перевіряємо резюме</Trans>
   else if (failed) text = <Trans>Не вдалося завантажити резюме сеньйора.</Trans>
-  else if (status === null) text = <Trans>У сеньйора немає резюме — подати не можна.</Trans>
-  else text = <Trans>Резюме сеньйора ще не готове — подати не можна.</Trans>
+  else if (status === null) text = <Trans>У сеньйора немає резюме, тому подати не можна.</Trans>
+  else text = <Trans>Резюме сеньйора ще не готове, тому подати не можна.</Trans>
   return (
     <span data-testid="external-resume-state" className="text-xs text-destructive">
       {text}

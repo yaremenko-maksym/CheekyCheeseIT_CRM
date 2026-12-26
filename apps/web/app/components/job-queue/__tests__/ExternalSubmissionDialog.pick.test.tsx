@@ -10,6 +10,21 @@ import { useSeniorResume } from '@/hooks/use-senior-resume'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { ExternalSubmissionDialog } from '../ExternalSubmissionDialog'
 
+// No router in this file: the guard has its own test, here only what the dialog does with it.
+const leave = vi.hoisted(() => ({
+  dirty: false,
+  blocker: { status: 'idle' } as { status: string; proceed?: () => void; reset?: () => void },
+}))
+vi.mock('@/hooks/use-leave-guard', () => ({
+  useLeaveGuard: (dirty: boolean) => {
+    leave.dirty = dirty
+    return leave.blocker
+  },
+}))
+beforeEach(() => {
+  leave.dirty = false
+  leave.blocker = { status: 'idle' }
+})
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('@/hooks/use-senior-resume', () => ({ useSeniorResume: vi.fn() }))
 
@@ -327,7 +342,7 @@ describe('ExternalSubmissionDialog — the block-map pick', () => {
       answer(fail)
       renderDialog({ ...extracted, title: undefined, b })
       expect(await screen.findByTestId('external-pick-unavailable')).toHaveTextContent(
-        'Не вдалося прочитати вакансію — перевірте поля нижче.',
+        'Не вдалося прочитати вакансію. Перевірте поля нижче.',
       )
       await waitFor(() => expect(field('Назва вакансії')).toHaveValue('Parsed title'))
       expect(field('Компанія')).toHaveValue('Acme')
@@ -347,7 +362,7 @@ describe('ExternalSubmissionDialog — the block-map pick', () => {
     answer(() => Promise.reject(new Error('Network Error')))
     renderDialog({ ...extracted, b })
     expect(await screen.findByTestId('external-pick-unavailable')).toHaveTextContent(
-      'Could not read the vacancy — check the fields below.',
+      'Could not read the vacancy. Check the fields below.',
     )
   })
 

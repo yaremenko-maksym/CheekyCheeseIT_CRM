@@ -30,6 +30,23 @@ export function useDeviceClass(): DeviceClass {
   return useSyncExternalStore(subscribeDeviceClass, getDeviceClass, getDeviceClass)
 }
 
+/** Key hints, 36 px rows and Enter-to-submit belong to a mouse or trackpad, not to a width. */
+// Stryker disable next-line StringLiteral: tests replace `useMediaQuery`; happy-dom has no pointer to ask about.
+export const FINE_POINTER_QUERY = '(pointer: fine)'
+
+/** One media query as a live boolean (`false` without a window). */
+export function useMediaQuery(query: string): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mql = window.matchMedia(query)
+      mql.addEventListener('change', onChange)
+      return () => mql.removeEventListener('change', onChange)
+    },
+    () => window.matchMedia(query).matches,
+    () => false,
+  )
+}
+
 /**
  * Renders exactly one branch, so only one layout is mounted.
  *

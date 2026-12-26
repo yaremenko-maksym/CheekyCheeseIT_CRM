@@ -535,6 +535,7 @@ export const EXEMPT_FIELDS: Record<string, string> = {
 
   // ---- vacancies — free-text title/description/SEO fields ----
   'testid:vacancy-form-title': 'Free-text vacancy title.',
+  'testid:vacancy-form-description': 'Free-text markdown body of the vacancy.',
   'testid:vacancy-form-skills': 'Free-text comma-separated skills list.',
   'testid:vacancy-form-qualifications':
     'Free-text qualifications prose for Google-for-Jobs enrichment.',

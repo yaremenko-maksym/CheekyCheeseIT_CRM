@@ -1,6 +1,6 @@
 /**
  * ResumePreviewDialog — task-candidate-card-resume (AC2). Modal PDF preview
- * for a vacancy application's resume, opened from CandidateCard's «View»
+ * for a vacancy application's resume, opened from ApplicationPanel's «View»
  * button.
  *
  * Reuses the SAME generic preview surface DocumentDetailDialog uses for
@@ -15,11 +15,10 @@
  * (`ApplicationsService.getResumePreviewUrl` — see that method's doc
  * comment) — this dialog never fetches the resume through any other path.
  */
-import { useState } from 'react'
 import { Trans } from '@lingui/react/macro'
-import { Download, ExternalLink, FileWarning } from 'lucide-react'
+import { Download, FileWarning } from 'lucide-react'
 import { sanitizeDownloadFilename, type VacancyApplication } from '@crm/shared'
-import { Button } from '@/components/ui/button'
+import { PendingButton } from '@/components/recruiting/PendingButton'
 import {
   Dialog,
   CrmDialogContent,
@@ -31,8 +30,8 @@ import {
 } from '@/components/ui/crm-dialog'
 import { PdfPreview } from '@/components/documents/pdf-preview'
 import { useApplicationResumeBlob } from '@/hooks/use-resume-blob'
-import { useApplicationResumeUrl } from '@/hooks/use-vacancies'
-import { safeExternalHref } from '../constants'
+import { useOnline } from '@/hooks/use-online'
+import { useResumeDownload } from '../use-resume-download'
 
 export interface ResumePreviewDialogProps {
   open: boolean
@@ -47,7 +46,7 @@ export function ResumePreviewDialog({
   vacancyId,
   application,
 }: ResumePreviewDialogProps) {
-  const [isDownloading, setIsDownloading] = useState(false)
+  const online = useOnline()
   // code-review round 3: `application.fullName` is candidate-controlled,
   // submitted through the anonymous public apply form — sanitize before it
   // becomes a filename (both the `a.download` attribute below AND the
@@ -64,7 +63,7 @@ export function ResumePreviewDialog({
     application.id,
     open,
   )
-  const resumeUrlQuery = useApplicationResumeUrl(vacancyId, application.id, { enabled: false })
+  const { busy, download } = useResumeDownload(vacancyId, application.id)
 
   /**
    * code-review round 2: the dialog already has the resume as a Blob (for
@@ -78,42 +77,28 @@ export function ResumePreviewDialog({
    * blob->`<a download>` pattern already used by `pdf-preview.tsx`'s own
    * fallback links and `ContractPdfPreview.downloadPdf`.
    *
-   * Falls back to the mobile-safe presigned-URL navigation (AC1 — see
-   * CandidateCard.tsx's handleDownload for the full popup-blocking
-   * rationale) only when there is no blob yet (still loading / unsupported
-   * format / load error) — `safeExternalHref` guards that fallback the same
-   * way CandidateCard's own button does.
+   * Without a blob (still loading, another format, a failed load) it goes through the presigned
+   * address, see `useResumeDownload`.
    */
-  async function handleDownload() {
-    if (blobUrl) {
-      const a = document.createElement('a')
-      a.href = blobUrl
-      a.download = filename
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
+  function handleDownload() {
+    if (!blobUrl) {
+      download()
       return
     }
-
-    setIsDownloading(true)
-    try {
-      const result = await resumeUrlQuery.refetch()
-      const url = result.data?.url
-      if (!url) return
-      const safeUrl = safeExternalHref(url)
-      if (!safeUrl) return
-      window.location.href = safeUrl
-    } finally {
-      setIsDownloading(false)
-    }
+    const a = document.createElement('a')
+    a.href = blobUrl
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <CrmDialogContent maxWidth="sm:max-w-3xl" data-testid="resume-preview-dialog">
         <CrmDialogHeader>
-          <DialogTitle data-testid="resume-preview-title" className="line-clamp-1 pr-8">
-            <Trans>Резюме — {application.fullName}</Trans>
+          <DialogTitle data-testid="resume-preview-title" className="pr-8 wrap-anywhere">
+            <Trans>Резюме: {application.fullName}</Trans>
           </DialogTitle>
           <DialogDescription className="sr-only">
             <Trans>Попередній перегляд резюме кандидата {application.fullName}</Trans>
@@ -134,7 +119,7 @@ export function ResumePreviewDialog({
                 <FileWarning className="h-16 w-16 text-muted-foreground/50" />
                 <p className="text-sm">
                   <Trans>
-                    Попередній перегляд недоступний для цього формату файлу — завантажте, щоб
+                    Попередній перегляд недоступний для цього формату файлу. Завантажте його, щоб
                     відкрити.
                   </Trans>
                 </p>
@@ -143,7 +128,8 @@ export function ResumePreviewDialog({
               <PdfPreview
                 blobUrl={blobUrl}
                 isLoading={isLoading}
-                hasError={hasError}
+                // Offline the address is not asked for at all: that is a failure, not an endless load.
+                hasError={hasError || (!online && !blobUrl)}
                 filename={filename}
                 testId="candidate-resume-preview"
                 className="h-full w-full"
@@ -153,25 +139,21 @@ export function ResumePreviewDialog({
         </CrmDialogBody>
 
         <CrmDialogFooter>
-          <Button
+          <PendingButton
             variant="outline"
             onClick={() => onOpenChange(false)}
             data-testid="resume-preview-close"
           >
             <Trans>Закрити</Trans>
-          </Button>
-          <Button
-            onClick={() => void handleDownload()}
-            disabled={isDownloading || resumeUrlQuery.isFetching}
+          </PendingButton>
+          <PendingButton
+            pending={busy}
+            onClick={handleDownload}
             data-testid="resume-preview-download"
           >
-            {isDownloading || resumeUrlQuery.isFetching ? (
-              <ExternalLink className="mr-1.5 h-4 w-4 animate-pulse" />
-            ) : (
-              <Download className="mr-1.5 h-4 w-4" />
-            )}
+            <Download aria-hidden className="mr-1.5 h-4 w-4" />
             <Trans>Завантажити</Trans>
-          </Button>
+          </PendingButton>
         </CrmDialogFooter>
       </CrmDialogContent>
     </Dialog>

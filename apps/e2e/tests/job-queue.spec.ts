@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
 import { test, expect, loginViaApi, REAL_API_BASE, SEED_EMAILS, BOOKMARKLET_USED } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { answerable } from '../fixtures/question'
+import { settled } from '../fixtures/settled'
 import { jobQueueTeamTriageGrantSchema } from '../../../packages/shared/src/schemas/job-sourcing'
 import {
   MOCK_IDS,
@@ -236,9 +238,7 @@ test.describe('scenario 9 — list states (mocked)', () => {
     await expect(notice).toBeVisible()
 
     queue.recover()
-    await notice
-      .getByRole('button', { name: assertInCatalog(uk, 'Показати оновлений список') })
-      .click()
+    await notice.getByRole('button', { name: assertInCatalog(uk, 'Показати') }).click()
 
     await expect(page.getByTestId(`job-queue-row-${OPP}`)).toBeVisible()
     await expect(notice).toBeHidden()
@@ -304,7 +304,7 @@ test.describe('scenario 9 — list states (mocked)', () => {
     await expect(error).toBeVisible()
 
     queue.recover()
-    await error.getByRole('button', { name: assertInCatalog(uk, 'Спробувати ще раз') }).click()
+    await error.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
 
     await expect(page.getByTestId(`job-queue-row-${OPP}`)).toBeVisible()
     await expect(error).toBeHidden()
@@ -401,7 +401,7 @@ test.describe('scenario 11 — SENIOR direct URL (real API)', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Scenario 13 — mobile (375 px): no horizontal scroll, full-screen card, 44 px targets,
+// Scenario 13 — mobile (375 px): no horizontal scroll, the card as a sheet, 44 px targets,
 // «Відкрити на {source}» opens inside the click gesture
 // ---------------------------------------------------------------------------
 type OpenCall = { url: string; inGesture: boolean }
@@ -434,7 +434,7 @@ async function expectMinTarget(page: Page, testId: string) {
 test.describe('scenario 13 — mobile 375 px (mocked)', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
 
-  test('13: no horizontal scroll, full-screen card, 44 px targets, gesture-safe open', async ({
+  test('13: no horizontal scroll, the card as a sheet, 44 px targets, gesture-safe open', async ({
     asHr: page,
   }) => {
     const uk = await loadMessages('uk')
@@ -453,16 +453,14 @@ test.describe('scenario 13 — mobile 375 px (mocked)', () => {
     await expectMinTarget(page, 'job-queue-tab-NEW')
 
     await page.getByTestId(`job-queue-row-${OPP}`).click()
-    const cardPanel = page.getByTestId('job-queue-card')
-    await expect(cardPanel).toBeVisible()
-    const box = await cardPanel.boundingBox()
+    await expect(page.getByTestId('job-queue-card')).toBeVisible()
+    await settled(page)
+    // a sheet over the list: the whole width, its footer inside the window
+    const box = await page.getByRole('dialog').boundingBox()
     expect(box).not.toBeNull()
     expect(box!.x).toBeLessThanOrEqual(0)
     expect(box!.width).toBeGreaterThanOrEqual(375)
-    // the card stops at the mobile tab bar's top edge (Task 0.13 sizing), not at the viewport bottom
-    const tabBar = await page.getByTestId('mobile-tab-bar').boundingBox()
-    expect(tabBar).not.toBeNull()
-    expect(Math.abs(box!.y + box!.height - tabBar!.y)).toBeLessThanOrEqual(1)
+    await expect(page.getByTestId('job-queue-card-footer')).toBeInViewport({ ratio: 1 })
     expect(await noHorizontalScroll()).toBe(true)
     await expectMinTarget(page, `job-queue-submit-${MOCK_IDS.seniorA}`)
 
@@ -486,7 +484,7 @@ test.describe('sources-17 — salary line on the row and the card (mocked)', () 
   const salary = { min: 4000, max: 5500, currency: 'EUR', period: 'MONTH' as const }
 
   for (const width of [320, 768, 1440]) {
-    test(`${width} px: the salary sits in the meta column, never wraps the title, no horizontal scroll`, async ({
+    test(`${width} px: the salary stays inside its row, never wraps the title, no horizontal scroll`, async ({
       asHr: page,
     }) => {
       await page.setViewportSize({ width, height: 900 })
@@ -507,11 +505,11 @@ test.describe('sources-17 — salary line on the row and the card (mocked)', () 
       await expect(line).toHaveText(/4.?000.+5.?500.+\/ міс/)
       await expect(rowWithout.getByTestId('job-queue-row-salary')).toHaveCount(0)
 
-      // the line stays inside the meta column
-      const meta = await rowWith.getByTestId('job-queue-row-meta').boundingBox()
+      // the line stays inside the main column
+      const main = await rowWith.getByTestId('job-queue-row-main').boundingBox()
       const box = await line.boundingBox()
-      expect(meta && box).toBeTruthy()
-      expect(box!.x + box!.width).toBeLessThanOrEqual(meta!.x + meta!.width + 0.5)
+      expect(main && box).toBeTruthy()
+      expect(box!.x + box!.width).toBeLessThanOrEqual(main!.x + main!.width + 0.5)
 
       // the title column is not squeezed: the same title takes the same height with and without it
       const titleHeight = async (row: typeof rowWith) =>
@@ -758,10 +756,15 @@ test.describe('wave 2 — real API on the 7.6a seed', () => {
           .getByTestId('job-queue-card-footer')
           .getByRole('button', { name: assertInCatalog(uk, 'Приховати') })
           .click()
-        await page.getByRole('menuitem', { name: assertInCatalog(uk, 'Нерелевантна') }).click()
+        const question = page.getByRole('alertdialog', {
+          name: assertInCatalog(uk, 'Чому приховати?'),
+        })
+        await answerable(question)
+        await question.getByRole('radio', { name: assertInCatalog(uk, 'Нерелевантна') }).click()
+        await page.getByTestId('job-queue-hide-act').click()
         const toast = page
-          .locator('[data-sonner-toast]')
-          .filter({ hasText: assertInCatalog(uk, 'Приховано') })
+          .getByTestId('floating-stack')
+          .getByRole('group', { name: assertInCatalog(uk, 'Вакансію приховано'), exact: true })
         await expect(toast).toBeVisible()
         await expect(page.getByTestId(ROW(id))).toHaveCount(0)
         return toast
@@ -1025,7 +1028,7 @@ test.describe('wave 2 — real API on the 7.6a seed', () => {
         expect(await sees(browser, SEED_EMAILS.hr3)).toBe(false)
       })
 
-      test('12d: «Призначити команді…» shows the vacancy to the granted team only', async ({
+      test('12d: «Призначити команді» shows the vacancy to the granted team only', async ({
         page,
         browser,
       }) => {
@@ -1038,11 +1041,12 @@ test.describe('wave 2 — real API on the 7.6a seed', () => {
           .getByRole('button', { name: assertInCatalog(uk, 'Дії адміністратора'), exact: true })
           .click()
         await page
-          .getByRole('menuitem', { name: assertInCatalog(uk, 'Призначити команді…') })
+          .getByRole('menuitem', { name: assertInCatalog(uk, 'Призначити команді') })
           .click()
         const dialog = page.getByRole('alertdialog', {
           name: assertInCatalog(uk, 'Призначити вакансію команді'),
         })
+        await answerable(dialog)
         await dialog.getByRole('combobox', { name: assertInCatalog(uk, 'Команда') }).click()
         await page.getByRole('option', { name: SEED_TEAMS.kravchenko }).click()
         await dialog

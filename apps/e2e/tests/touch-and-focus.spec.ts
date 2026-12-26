@@ -3,6 +3,7 @@
  * the focus goes when a dialog closes: its opener, the menu of its opener, or the next row. Also the
  * look of a "Download" button that waits: it is aria-disabled, so it can keep the focus.
  */
+import { answerable } from '../fixtures/question'
 import { documentSchema } from '../../../packages/shared/src/schemas/documents'
 import { vacancySchema } from '../../../packages/shared/src/schemas/vacancies'
 import { test, expect, USERS } from './fixtures'
@@ -13,14 +14,11 @@ const TABS = [
   ['/team', 'team-status-tabs'],
   ['/projects', 'projects-status-tabs'],
   ['/documents', 'documents-status-tabs'],
-  ['/vacancies', 'vacancies-status-filter'],
 ] as const
 
 for (const width of [320, 375, 768, 1024, 1280]) {
   test(`${width}px: small segmented toggles`, async ({ asAdmin: page }) => {
     await page.setViewportSize({ width, height: 900 })
-    // The shared mocks do not cover this list.
-    await page.route('**/api/vacancies', (route) => jsonValid(route, vacancySchema.array(), []))
     for (const [path, testId] of TABS) {
       await page.goto(path)
       const toggle = page.locator(`[role="tablist"][data-testid^="${testId}"]:visible`)
@@ -211,8 +209,10 @@ test('after a delete the focus goes to the next card', async ({ asAdmin: page })
     return route.fulfill({ status: 204 })
   })
   await page.goto('/vacancies')
+  await page.getByTestId(`vacancy-more-${first}`).press('Enter')
   await page.getByTestId(`vacancy-delete-${first}`).press('Enter')
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Видалити' }).click()
+  await answerable(page.getByRole('alertdialog'))
+  await page.getByRole('alertdialog').getByTestId(`vacancy-delete-confirm-${first}`).click()
   await expect(page.getByTestId(`vacancy-card-${first}`)).toHaveCount(0)
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect(page.getByTestId(`vacancy-title-link-${second}`)).toBeFocused()

@@ -1,7 +1,6 @@
 /**
  * task-domains-expansion — the CRM's domain surface is now 17 values wide, and
- * two of its three parts are hand-written data (`DOMAIN_LABELS`, the brand-hue
- * map). `Record<VacancyDomain, …>` makes a MISSING label a compile error, but
+ * `DOMAIN_LABELS` is hand-written data. `Record<VacancyDomain, …>` makes a MISSING label a compile error, but
  * it says nothing about the two failure modes that actually reach a user:
  *   - the Select silently dropping a domain (it used to be a literal tuple in
  *     `VacancyFormFields.tsx`, i.e. a second copy of the enum that would not
@@ -11,8 +10,8 @@
  * silently agree with a stale copy.
  */
 import { describe, expect, it } from 'vitest'
-import { VACANCY_DOMAINS, type VacancyDomain } from '@crm/shared'
-import { DOMAIN_LABELS, DOMAIN_OPTIONS, domainDotColor } from '../constants'
+import { VACANCY_DOMAINS } from '@crm/shared'
+import { DOMAIN_LABELS, DOMAIN_OPTIONS } from '../constants'
 
 describe('vacancy domain options (CRM)', () => {
   it('offers every domain the API accepts, exactly once', () => {
@@ -35,18 +34,5 @@ describe('vacancy domain options (CRM)', () => {
       // Never render the raw enum value — «HEALTHTECH» is a database detail.
       expect(DOMAIN_LABELS[domain]).not.toBe(domain === 'AI' ? '' : domain)
     }
-  })
-
-  it('gives a brand hue only to the three domains the design system defines one for', () => {
-    const withHue = VACANCY_DOMAINS.filter((d) => domainDotColor(d) !== null)
-    expect(withHue).toEqual(['AI', 'EDTECH', 'ECOMMERCE'])
-  })
-
-  it('returns null (no dot) for every other domain rather than an undefined style', () => {
-    const rest: VacancyDomain[] = VACANCY_DOMAINS.filter(
-      (d) => !['AI', 'EDTECH', 'ECOMMERCE'].includes(d),
-    )
-    expect(rest.length).toBeGreaterThan(0)
-    for (const domain of rest) expect(domainDotColor(domain)).toBeNull()
   })
 })

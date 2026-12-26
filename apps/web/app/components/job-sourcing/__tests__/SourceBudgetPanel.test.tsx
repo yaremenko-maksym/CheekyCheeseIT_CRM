@@ -299,7 +299,9 @@ describe('SourceBudgetPanel (AC7)', () => {
     it('shows a loading line instead of an empty list while fetching', async () => {
       mockState = { isLoading: true, isError: false }
       renderPanel()
-      expect(await screen.findByTestId('job-source-budgets')).toHaveTextContent('Завантаження…')
+      expect(await screen.findByTestId('job-source-budgets')).toHaveTextContent(
+        'Завантажуємо джерела',
+      )
       expect(screen.queryByTestId('job-source-budget-row')).toBeNull()
     })
 
@@ -412,7 +414,7 @@ describe('SourceBudgetPanel (AC7)', () => {
       expect(trigger).toHaveTextContent('Collection runs on a schedule and when started by hand')
       const remaining = screen.getByTestId('job-source-budget-remaining')
       const text = remaining.textContent ?? ''
-      expect(text.startsWith("This month's source limit: 153 of 200 left · resets ")).toBe(true)
+      expect(text.startsWith("This month's source limit: 153 of 200 left, resets ")).toBe(true)
       expect(text).toContain('September')
       expect(text.endsWith(' (47 used)')).toBe(true)
       expect(screen.getByRole('heading', { name: 'Source budget' })).toBeInTheDocument()
@@ -454,7 +456,9 @@ describe('SourceBudgetPanel (AC7)', () => {
       await loadCatalog('en')
       mockState = { isLoading: true, isError: false }
       const loading = renderPanel()
-      expect(await screen.findByTestId('job-source-budgets')).toHaveTextContent('Loading…')
+      expect(await screen.findByTestId('job-source-budgets')).toHaveTextContent(
+        'Loading the sources',
+      )
       loading.unmount()
       mockState = { isLoading: false, isError: true }
       const failed = renderPanel()

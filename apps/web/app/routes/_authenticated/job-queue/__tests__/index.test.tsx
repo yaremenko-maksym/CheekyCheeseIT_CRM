@@ -5,10 +5,11 @@
  * The router stub follows interviews/__tests__/index.test.tsx: `Route.useSearch()` answers
  * the test's own search state, `useNavigate()` records the target.
  */
+import { useSyncExternalStore } from 'react'
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { JobQueueListResponseDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { BOOKMARKLET_USED_KEY } from '@/lib/external-prefill'
@@ -18,6 +19,12 @@ const mockBuildLocation = vi.fn((loc: { search: Record<string, unknown> }) => ({
   href: `/job-queue?card=${String(loc.search.card)}`,
 }))
 let currentSearch: Record<string, unknown> = { tab: 'NEW' }
+const searchReaders = new Set<() => void>()
+// as the router does: a new search re-renders the page that reads it, not its parent
+function goTo(next: Record<string, unknown>) {
+  currentSearch = next
+  act(() => searchReaders.forEach((tell) => tell()))
+}
 
 vi.mock('@tanstack/react-router', async (orig) => {
   const real = await orig<typeof import('@tanstack/react-router')>()
@@ -28,12 +35,21 @@ vi.mock('@tanstack/react-router', async (orig) => {
     createFileRoute: (path: string) => (options: Record<string, unknown>) => ({
       options,
       path,
-      useSearch: () => currentSearch,
+      useSearch: () =>
+        useSyncExternalStore(
+          (tell) => {
+            searchReaders.add(tell)
+            return () => void searchReaders.delete(tell)
+          },
+          () => currentSearch,
+        ),
     }),
   }
 })
 
-vi.mock('@/lib/axios', () => ({ api: { get: vi.fn() } }))
+// No router here: the guard has its own test.
+vi.mock('@/hooks/use-leave-guard', () => ({ useLeaveGuard: () => ({ status: 'idle' }) }))
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('@/context/auth', () => ({ useAuth: vi.fn() }))
 vi.mock('@/context/onboarding', () => ({ useOnboardingGate: () => ({ isComplete: true }) }))
 // The card has its own suite (components/job-queue/__tests__/JobQueueCard.test.tsx); here only its
@@ -266,7 +282,7 @@ describe('/job-queue page', () => {
     serve()
     renderPage()
     expect(screen.getByTestId('job-queue-page')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Черга зовнішніх вакансій')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Черга вакансій')
     expect(await screen.findByTestId(`job-queue-row-${ITEM_ID}`)).toHaveTextContent(
       'Senior Go Engineer',
     )
@@ -300,7 +316,8 @@ describe('/job-queue page', () => {
     currentSearch = { tab: 'NEW', seniorIds: [SENIOR_A, SENIOR_B] }
     serve()
     renderPage()
-    const block = await screen.findByTestId('external-sources')
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    const block = screen.getByTestId('external-sources')
     await waitFor(() =>
       expect(within(block).getByTestId('external-sources-filters')).toHaveTextContent(
         'Анна Коваль',
@@ -316,7 +333,8 @@ describe('/job-queue page', () => {
     currentSearch = { tab: 'NEW', seniorIds: [SENIOR_B] }
     serve()
     renderPage()
-    const block = await screen.findByTestId('external-sources')
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    const block = screen.getByTestId('external-sources')
     await waitFor(() =>
       expect(within(block).getByTestId('external-sources-filters')).toHaveTextContent(
         'Богдан Шевченко',
@@ -454,8 +472,14 @@ describe('/job-queue page', () => {
     await userEvent.click(card)
     expect(mockNavigate).toHaveBeenLastCalledWith({
       to: '/job-queue',
-      search: { tab: 'SUBMITTED', search: 'go' },
+      search: expect.any(Function) as unknown,
     })
+    const { search } = mockNavigate.mock.lastCall![0] as {
+      search: (now: Record<string, unknown>) => unknown
+    }
+    expect(search(currentSearch)).toEqual({ tab: 'SUBMITTED', search: 'go' })
+    // a late close leaves the card opened since, and the filters set since
+    expect(search({ tab: 'NEW', card: ITEM_2 })).toEqual({ tab: 'NEW', card: ITEM_2 })
   })
 
   // QA1923-M-1: with a new history entry, browser Back returned to the dead link again and again
@@ -466,9 +490,11 @@ describe('/job-queue page', () => {
     await userEvent.click(await screen.findByTestId('job-queue-card-gone-stub'))
     expect(mockNavigate).toHaveBeenLastCalledWith({
       to: '/job-queue',
-      search: { tab: 'NEW' },
+      search: expect.any(Function) as unknown,
       replace: true,
     })
+    const [{ search }] = mockNavigate.mock.lastCall as [{ search: (now: object) => unknown }]
+    expect(search(currentSearch)).toEqual({ tab: 'NEW' })
   })
 
   it.each(['HR', 'ADMIN'] as const)(
@@ -554,17 +580,42 @@ describe('/job-queue page', () => {
     renderPage()
     const error = await screen.findByTestId('job-queue-error')
     expect(error).toHaveAttribute('role', 'alert')
-    expect(error).toHaveTextContent('Не вдалося завантажити чергуСпробуйте ще раз.')
+    expect(error).toHaveTextContent('Не вдалося завантажити чергуСпробуйте ще раз трохи пізніше.')
     expect(screen.queryByTestId('job-queue-loading')).toBeNull()
     expect(queueCalls()).toHaveLength(0)
     fail = false
-    await userEvent.click(within(error).getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(within(error).getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
     expect(calls.filter((c) => c.url === '/teams')).toHaveLength(2)
   })
 
   // CR-M-1: a never-loaded query goes back to `pending` on refetch, so the error block (and its
   // button) is replaced by the skeleton at once; a disabled/aria-busy button could never render
+  it('opening the filters closes the open card, and without a card leaves the address alone', async () => {
+    serve({})
+    renderPage()
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    mockNavigate.mockClear()
+    fireEvent.click(screen.getByTestId('job-queue-filters-button'))
+    expect(mockNavigate).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    goTo({ card: ITEM_ID })
+    fireEvent.click(screen.getByTestId('job-queue-filters-button'))
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+    const { search } = mockNavigate.mock.calls[0]![0] as {
+      search: (now: object) => object
+    }
+    expect(search({ card: ITEM_ID, search: 'go' })).toEqual({ tab: 'NEW', search: 'go' })
+  })
+
+  it('while the teams load the search box shows what the address asks for', async () => {
+    serve({ teamsCall: () => new Promise(() => {}) })
+    goTo({ search: 'react' })
+    renderPage()
+    expect(await screen.findByTestId('job-queue-frame')).toBeInTheDocument()
+    expect(screen.getByTestId('job-queue-search')).toHaveValue('react')
+  })
+
   it('replaces the teams error with the loading skeleton while the retry is in flight (CR-M-1)', async () => {
     let fail = true
     let release: (v: { data: unknown }) => void = () => {}
@@ -578,20 +629,20 @@ describe('/job-queue page', () => {
     })
     renderPage()
     const error = await screen.findByTestId('job-queue-error')
-    const retry = within(error).getByRole('button', { name: 'Спробувати ще раз' })
+    const retry = within(error).getByRole('button', { name: 'Повторити' })
     expect(retry).toBeEnabled()
     expect(retry).not.toHaveAttribute('aria-busy')
     fail = false
     await userEvent.click(retry)
     const loading = await screen.findByTestId('job-queue-loading')
     expect(retry).not.toBeInTheDocument()
+    expect(screen.getByTestId('job-queue-search')).toHaveValue('')
     // UX-M-6: the unmounted button hands focus to the page body, not to <body>
     expect(screen.getByTestId('job-queue-body')).toHaveFocus()
     expect(screen.getByTestId('job-queue-body')).toHaveAttribute('tabindex', '-1')
     // UX-L-9: the teams skeleton announces itself
-    expect(loading).toHaveAttribute('role', 'status')
     expect(loading).toHaveAttribute('aria-busy', 'true')
-    expect(loading).toHaveTextContent('Завантажуємо чергу…')
+    expect(screen.getByText('Завантажуємо чергу')).toHaveAttribute('role', 'status')
     release({ data: [team(TEAM_A, 'Alpha')] })
     expect(await screen.findByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
     expect(screen.queryByTestId('job-queue-error')).toBeNull()
@@ -708,29 +759,11 @@ describe('/job-queue page', () => {
     renderPage()
     const notice = await screen.findByTestId('job-queue-refresh')
     expect(notice).toHaveAttribute('role', 'status')
-    expect(notice).toHaveTextContent('Список змінився')
+    expect(notice).toHaveTextContent('З’явилися оновлення')
     expect(screen.queryByTestId('job-queue-error')).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Показати оновлений список' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Показати' }))
     expect(await screen.findByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
     expect(screen.queryByTestId('job-queue-refresh')).toBeNull()
-  })
-
-  it('the refresh notice includes «З’явилися оновлення.» (CR-L-4)', async () => {
-    serve({ queue: () => Promise.reject(apiError(409, 'JOB_QUEUE_REFRESH_REQUIRED')) })
-    renderPage()
-    const notice = await screen.findByTestId('job-queue-refresh')
-    expect(notice).toHaveTextContent('З’явилися оновлення.')
-    expect(screen.getByText('З’явилися оновлення.')).toHaveClass('text-foreground/70')
-    expect(screen.getByRole('button', { name: 'Показати оновлений список' })).toHaveClass(
-      'border-yellow-muted/40',
-      'bg-background',
-    )
-    // the icon sits with the text, so the narrow stack holds two items: that group and the button
-    // eslint-disable-next-line testing-library/no-node-access -- an aria-hidden icon has no role or name to query by
-    const icon = notice.querySelector('svg')
-    expect(icon).toHaveClass('text-primary')
-    // eslint-disable-next-line testing-library/no-node-access -- the assertion is about the icon's own wrapper
-    expect(icon?.parentElement).toHaveClass('flex-1', 'items-start')
   })
 
   it('the refresh notice button parks focus on the list body (CR-L-4)', async () => {
@@ -743,7 +776,7 @@ describe('/job-queue page', () => {
     })
     renderPage()
     await screen.findByTestId('job-queue-refresh')
-    await userEvent.click(screen.getByRole('button', { name: 'Показати оновлений список' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Показати' }))
     expect(screen.getByTestId('job-queue-body')).toHaveFocus()
   })
 
@@ -761,6 +794,51 @@ describe('/job-queue page', () => {
     serve({ queue: () => Promise.reject(apiError(500, 'INTERNAL')) })
     renderPage()
     expect(await screen.findByTestId('job-queue-error')).toBeInTheDocument()
+    // with no rows on screen there is nothing to call out of date
+    expect(screen.queryByTestId('stale-notice')).toBeNull()
+  })
+
+  it('a list that has to be read anew is not also called saved when the connection goes', async () => {
+    serve({ queue: twoPages(() => Promise.reject(apiError(409, 'JOB_QUEUE_REFRESH_REQUIRED'))) })
+    renderPage()
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    await scrollToEnd()
+    await screen.findByTestId('job-queue-refresh')
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    onTestFinished(() => {
+      online.mockRestore()
+      // the client of the next test would wait for the connection
+      onlineManager.setOnline(true)
+    })
+    act(() => void window.dispatchEvent(new Event('offline')))
+    expect(screen.getByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
+    expect(screen.queryByTestId('offline-notice')).toBeNull()
+  })
+
+  it.each([
+    [1024, true],
+    [375, false],
+  ])('while the teams load at %i px, the head of the table is there: %s', async (width, head) => {
+    const { happyDOM } = window as unknown as {
+      happyDOM: { setViewport: (v: object) => void }
+    }
+    happyDOM.setViewport({ width, height: 768 })
+    onTestFinished(() => happyDOM.setViewport({ width: 1024, height: 768 }))
+    serve({ teamsCall: () => new Promise(() => {}) })
+    renderPage()
+    const loading = await screen.findByTestId('job-queue-loading')
+    expect(within(loading).queryAllByText('Рівень')).toHaveLength(head ? 1 : 0)
+  })
+
+  it('«Приховати» of a row asks, then hides that vacancy', async () => {
+    serve()
+    renderPage()
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    await userEvent.click(screen.getByTestId(`job-queue-more-${ITEM_ID}`))
+    await userEvent.click(await screen.findByTestId(`job-queue-hide-${ITEM_ID}`))
+    await userEvent.click(await screen.findByTestId('job-queue-hide-act'))
+    // a row has no version, so its card is read first
+    await waitFor(() => expect(calls.map((c) => c.url)).toContain(`/job-queue/${ITEM_ID}`))
   })
 
   it('retries the first page from the error state', async () => {
@@ -768,7 +846,7 @@ describe('/job-queue page', () => {
     renderPage()
     const error = await screen.findByTestId('job-queue-error')
     expect(queueCalls()).toHaveLength(1)
-    await userEvent.click(within(error).getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(within(error).getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(queueCalls()).toHaveLength(2))
     expect(queueCalls()[1]?.params).toEqual({ tab: 'NEW', limit: 20 })
   })
@@ -921,7 +999,7 @@ describe('/job-queue page', () => {
     )
     expect(screen.getByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
     expect(screen.queryByTestId('job-queue-error')).toBeNull()
-    expect(screen.getByTestId('job-queue-retry')).toHaveTextContent('Спробувати ще раз')
+    expect(screen.getByTestId('job-queue-retry')).toHaveTextContent('Повторити')
     // no auto-retry loop: the sentinel is gone until the user retries
     expect(screen.queryByTestId('job-queue-sentinel')).toBeNull()
     await scrollToEnd()
@@ -938,7 +1016,7 @@ describe('/job-queue page', () => {
     expect(await screen.findByTestId('job-queue-partial')).toBeInTheDocument()
     await screen.findByTestId('job-queue-sentinel')
     await scrollToEnd()
-    expect(await screen.findByTestId('job-queue-refresh')).toHaveTextContent('Список змінився')
+    expect(await screen.findByTestId('job-queue-refresh')).toHaveTextContent('З’явилися оновлення')
     expect(screen.queryByTestId('job-queue-partial')).toBeNull()
     expect(screen.getByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
     expect(screen.queryByTestId('job-queue-error')).toBeNull()
@@ -972,7 +1050,7 @@ describe('/job-queue page', () => {
     await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
     const scroller = screen.getByTestId('job-queue-scroll')
     expect(scroller).toHaveAttribute('tabindex', '0')
-    expect(screen.getByRole('region', { name: 'Черга зовнішніх вакансій' })).toBe(scroller)
+    expect(screen.getByRole('region', { name: 'Черга вакансій' })).toBe(scroller)
     // inset: the layout's `main` is `overflow-hidden` and would clip an outer ring
     expect(scroller).toHaveClass(
       'focus-visible:ring-2',
@@ -1022,6 +1100,23 @@ describe('/job-queue page', () => {
     await userEvent.clear(searchInput())
     await userEvent.type(searchInput(), '   {Enter}')
     expect(mockNavigate).toHaveBeenLastCalledWith({ to: '/job-queue', search: { tab: 'NEW' } })
+  })
+
+  it.each([
+    ['the clear X', 'Очистити пошук', true],
+    ['«Очистити пошук»', 'Очистити пошук', false],
+    ['«Скинути фільтри»', 'Скинути фільтри', false],
+  ])('%s goes with its press: the focus stays on the page', async (_what, name, hasRows) => {
+    currentSearch =
+      name === 'Очистити пошук' ? { tab: 'NEW', search: 'go' } : { tab: 'NEW', source: ['DOU_RSS'] }
+    serve(hasRows ? {} : { queue: () => Promise.resolve({ data: page({ items: [] }) }) })
+    renderPage()
+    await screen.findByTestId(hasRows ? `job-queue-row-${ITEM_ID}` : 'job-queue-filtered-empty')
+    // The last one: in the empty list the bar above and the block say the same.
+    await userEvent.click(screen.getAllByRole('button', { name }).at(-1)!)
+    goTo({ tab: 'NEW' })
+    await waitFor(() => expect(screen.queryAllByRole('button', { name })).toHaveLength(0))
+    expect(screen.getByTestId('job-queue-body')).toHaveFocus()
   })
 
   it('the clear-search button drops only the search', async () => {
@@ -1103,8 +1198,8 @@ describe('/job-queue page', () => {
     renderPage()
     await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
     const applied = screen.getByTestId('job-queue-applied')
-    expect(applied).toHaveTextContent('Застосовано: DOU, Lever · Відкрита')
-    expect(screen.getByTestId('job-queue-filters-button')).toHaveTextContent('Фільтри2')
+    expect(applied).toHaveTextContent('Застосовано: DOU, Lever; Відкрита')
+    expect(screen.getByTestId('job-queue-filters-button')).toHaveTextContent('Фільтри: 2')
     await userEvent.click(within(applied).getByRole('button', { name: 'Скинути фільтри' }))
     expect(mockNavigate).toHaveBeenLastCalledWith({
       to: '/job-queue',
@@ -1142,14 +1237,15 @@ describe('/job-queue page', () => {
     const applied = await screen.findByTestId('job-queue-applied')
     expect(applied).toHaveTextContent('Застосовано: Сеньйори: Богдан Шевченко, Анна Коваль')
     expect(applied).not.toHaveTextContent(SENIOR_A)
-    expect(screen.getByTestId('job-queue-filters-button')).toHaveTextContent('Фільтри1')
+    expect(screen.getByTestId('job-queue-filters-button')).toHaveTextContent('Фільтри: 1')
   })
 
   it('resetting the filters drops the seniors', async () => {
     currentSearch = { tab: 'NEW', search: 'go', seniorIds: [SENIOR_A] }
     serve()
     renderPage()
-    const applied = await screen.findByTestId('job-queue-applied')
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    const applied = screen.getByTestId('job-queue-applied')
     await userEvent.click(within(applied).getByRole('button', { name: 'Скинути фільтри' }))
     expect(mockNavigate).toHaveBeenLastCalledWith({
       to: '/job-queue',
@@ -1187,22 +1283,99 @@ describe('/job-queue page', () => {
     await userEvent.click(screen.getByTestId('job-queue-filters-button'))
     const group = await screen.findByRole('group', { name: 'Підходить сеньйору' })
     await within(group).findByRole('alert')
-    await userEvent.click(within(group).getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(within(group).getByRole('button', { name: 'Повторити' }))
     expect(await within(group).findByRole('checkbox', { name: 'Анна Коваль' })).toBeInTheDocument()
   })
 
   // CR-M-1: the box shows the applied search, also after the URL changes under it.
+  it('hides from a row through the question, and leaving the question sends nothing', async () => {
+    serve()
+    renderPage()
+    await userEvent.click(await screen.findByTestId(`job-queue-more-${ITEM_ID}`))
+    await userEvent.click(await screen.findByTestId(`job-queue-hide-${ITEM_ID}`))
+    expect(await screen.findByRole('alertdialog', { name: 'Чому приховати?' })).toBeInTheDocument()
+    expect(mockNavigate).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByTestId('job-queue-hide-back'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(calls.filter((c) => c.url.includes(ITEM_ID))).toEqual([])
+  })
+
+  it('keeps the rows under a notice when a refresh fails, and «Повторити» reads again', async () => {
+    let failing = false
+    serve({
+      queue: () =>
+        failing ? Promise.reject(apiError(500, 'INTERNAL')) : Promise.resolve({ data: page() }),
+    })
+    const { qc } = renderPage()
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    expect(screen.queryByTestId('stale-notice')).toBeNull()
+    failing = true
+    await act(() => qc.invalidateQueries())
+    const notice = await screen.findByTestId('stale-notice')
+    expect(screen.getByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
+    failing = false
+    const before = queueCalls().length
+    await userEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(screen.queryByTestId('stale-notice')).toBeNull())
+    expect(queueCalls()).toHaveLength(before + 1)
+  })
+
+  it('a failed next page is told at the foot, not as a stale list', async () => {
+    serve({ queue: twoPages(() => Promise.reject(apiError(500, 'INTERNAL'))) })
+    renderPage()
+    await screen.findByTestId('job-queue-sentinel')
+    await scrollToEnd()
+    await screen.findByTestId('job-queue-append-error')
+    expect(screen.queryByTestId('stale-notice')).toBeNull()
+  })
+
+  it('without a connection shows the saved queue as saved', async () => {
+    serve()
+    renderPage()
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    onTestFinished(() => {
+      online.mockRestore()
+      // the page is gone by now, so nothing listens for the event
+      onlineManager.setOnline(true)
+    })
+    act(() => void window.dispatchEvent(new Event('offline')))
+    expect(screen.getByTestId('offline-notice')).toHaveTextContent(
+      'Немає з’єднання. Показуємо збережену чергу.',
+    )
+    expect(screen.getByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
+  })
+
+  it('an HR whose teams cannot load without a connection is told about the connection', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    onTestFinished(() => online.mockRestore())
+    serve({ teamsCall: () => Promise.reject(new Error('Network Error')) })
+    renderPage()
+    expect(await screen.findByTestId('job-queue-offline')).toHaveTextContent('Немає з’єднання')
+    expect(screen.queryByTestId('job-queue-error')).toBeNull()
+    expect(screen.queryByTestId('job-queue-loading')).toBeNull()
+  })
+
+  it('another account starts the screen anew: an open question does not wait for it', async () => {
+    serve()
+    const { rerender } = renderPage()
+    await userEvent.click(await screen.findByTestId(`job-queue-more-${ITEM_ID}`))
+    await userEvent.click(await screen.findByTestId(`job-queue-hide-${ITEM_ID}`))
+    await screen.findByRole('alertdialog')
+    signIn({ id: SENIOR_A, role: 'HR' })
+    rerender()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
   it('the search box follows the URL search', async () => {
     currentSearch = { tab: 'NEW', search: 'go' }
     serve()
-    const { rerender } = renderPage()
+    renderPage()
     await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
     expect(searchInput()).toHaveValue('go')
-    currentSearch = { tab: 'NEW' }
-    rerender()
+    goTo({ tab: 'NEW' })
     expect(searchInput()).toHaveValue('')
-    currentSearch = { tab: 'NEW', search: 'rust' }
-    rerender()
+    goTo({ tab: 'NEW', search: 'rust' })
     expect(searchInput()).toHaveValue('rust')
   })
 })

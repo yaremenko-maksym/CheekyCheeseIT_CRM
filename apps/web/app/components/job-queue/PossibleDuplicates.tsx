@@ -33,7 +33,7 @@ export function PossibleDuplicates({
             return (
               <li key={item.opportunityId} className="[overflow-wrap:anywhere]">
                 {item.title}
-                {item.companyName && ` · ${item.companyName}`}
+                {item.companyName && `, ${item.companyName}`}
                 {seniors && (
                   <p data-testid="job-queue-duplicate-submitted" className="text-muted-foreground">
                     <Trans>Уже подано: {seniors}</Trans>

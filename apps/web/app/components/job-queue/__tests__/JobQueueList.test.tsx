@@ -38,6 +38,8 @@ function renderList(over: Partial<JobQueueListProps> = {}) {
     status: 'success',
     tab: 'NEW',
     role: 'HR',
+    device: 'desktop',
+    online: true,
     total: 2,
     hasSearch: false,
     hasFilters: false,
@@ -51,6 +53,7 @@ function renderList(over: Partial<JobQueueListProps> = {}) {
     onRetry: vi.fn(),
     onRestart: vi.fn(),
     onOpen: vi.fn(),
+    onHide: vi.fn(),
     onResetFilters: vi.fn(),
     onClearSearch: vi.fn(),
     ...over,
@@ -126,12 +129,16 @@ describe('JobQueueList', () => {
     // A fast load must not flash the skeleton: nothing shows before the pending delay.
     expect(screen.queryByTestId('job-queue-loading')).not.toBeInTheDocument()
     await screen.findByTestId('job-queue-loading')
-    expect(screen.getByTestId('job-queue-status')).toHaveTextContent('Завантажуємо чергу…')
-    expect(screen.getByText('Завантажуємо чергу…')).toHaveClass('sr-only')
+    expect(screen.getByTestId('job-queue-status')).toHaveTextContent('Завантажуємо чергу')
+    expect(screen.getByText('Завантажуємо чергу')).toHaveClass('sr-only')
     expect(screen.queryByTestId('job-queue-list')).toBeNull()
-    // three placeholder rows
+    // under the same header as the rows, so nothing moves when they arrive
+    expect(screen.getByTestId('job-queue-loading')).toHaveTextContent('Вакансія')
     // eslint-disable-next-line testing-library/no-node-access
-    expect(screen.getByTestId('job-queue-loading').querySelectorAll('.h-20')).toHaveLength(3)
+    const loading = screen.getByTestId('job-queue-loading').children
+    // the header, then five placeholder rows
+    expect(loading).toHaveLength(6)
+    for (const part of loading) expect(part).toHaveAttribute('aria-hidden', 'true')
     expect(screen.queryByTestId('job-queue-error')).toBeNull()
   })
 
@@ -141,13 +148,68 @@ describe('JobQueueList', () => {
     expect(screen.queryByTestId('job-queue-error')).toBeNull()
   })
 
-  it('wide list: one clipped border, rows separated by dividers (no doubled last border)', () => {
-    renderList()
-    const list = screen.getByTestId('job-queue-list')
-    expect(list).toHaveClass('@min-[560px]:overflow-hidden', '@min-[560px]:divide-y')
-    expect(screen.getByTestId(`job-queue-row-${B.opportunityId}`)).not.toHaveClass(
-      '@min-[560px]:border-b',
+  it('names the columns on a desktop only, for the eye: every cell says its own', () => {
+    const view = renderList()
+    const names = 'ВакансіяРівеньЗбігДжерелаОпубліковано'
+    // eslint-disable-next-line testing-library/no-node-access
+    const head = screen.getByTestId('job-queue-list').previousElementSibling
+    expect(head).toHaveTextContent(names)
+    expect(head).toHaveAttribute('aria-hidden', 'true')
+    view.rerender({ device: 'tablet' })
+    // eslint-disable-next-line testing-library/no-node-access -- the header is hidden from every query by role
+    const before = screen.getByTestId('job-queue-list').previousElementSibling
+    expect(before).toBeNull()
+  })
+
+  it('without a connection the first load says so instead of loading for ever', () => {
+    const view = renderList({ items: undefined, status: 'pending', online: false })
+    expect(screen.getByTestId('job-queue-offline')).toHaveTextContent(
+      'Немає з’єднанняДані з’являться, щойно з’єднання повернеться.',
     )
+    expect(screen.queryByTestId('job-queue-empty')).toBeNull()
+    expect(screen.queryByTestId('job-queue-error')).toBeNull()
+    // rows already here stay
+    view.rerender({ items: [A, B], status: 'success', online: false })
+    expect(screen.queryByTestId('job-queue-offline')).toBeNull()
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  })
+
+  it.each([
+    ['desktop', true, 5],
+    ['tablet', true, 4],
+    ['mobile', true, 3],
+    ['mobile', false, 2],
+  ] as const)('%s (360 px and wider: %s) shows %i stack chips', (device, roomy, chips) => {
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === '(min-width: 360px)' && roomy,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    )
+    renderList({
+      items: [{ ...A, matchedKeywords: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }],
+      device,
+    })
+    expect(screen.getAllByTestId('job-queue-row-keyword')).toHaveLength(chips)
+    media.mockRestore()
+  })
+
+  it('marks the row whose card is open and offers «Приховати» except on «Приховані»', async () => {
+    const view = renderList({ selectedId: B.opportunityId })
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    // eslint-disable-next-line testing-library/no-node-access
+    const marked = document.querySelectorAll('[aria-current]')
+    expect(marked).toHaveLength(1)
+    expect(marked[0]).toContainElement(screen.getByTestId(`job-queue-row-${B.opportunityId}`))
+    await user.click(screen.getByTestId(`job-queue-more-${A.opportunityId}`))
+    await user.click(await screen.findByRole('menuitem', { name: 'Приховати' }))
+    expect(view.onHide).toHaveBeenCalledExactlyOnceWith(A)
+    view.rerender({ tab: 'HIDDEN' })
+    await user.click(screen.getByTestId(`job-queue-more-${A.opportunityId}`))
+    expect(await screen.findAllByRole('menuitem')).toHaveLength(2)
   })
 
   it('shows the load error with a retry', async () => {
@@ -155,29 +217,34 @@ describe('JobQueueList', () => {
     const error = screen.getByTestId('job-queue-error')
     expect(error).toHaveAttribute('role', 'alert')
     expect(error).toHaveTextContent('Не вдалося завантажити чергу')
-    expect(error).toHaveTextContent('Спробуйте ще раз.')
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(error).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(props.onRetry).toHaveBeenCalledTimes(1)
   })
 
   it.each([
-    ['NEW', 'У черзі немає нових вакансій', 'Нові з’являться після наступного оновлення джерел.'],
+    [
+      'NEW',
+      'Нових вакансій немає',
+      'Тут з’являються вакансії з джерел, які мають збіг зі стеком сеньйорів.',
+    ],
     [
       'SUBMITTED',
       'Ваша команда ще нікого не подала',
       'Тут будуть вакансії, на які ваша команда подала сеньйорів.',
     ],
-    ['HIDDEN', 'Немає прихованих вакансій', 'Приховані вакансії можна повернути звідси.'],
+    ['HIDDEN', 'Немає прихованих вакансій', 'Тут будуть приховані вакансії.'],
   ] as const)('shows the %s empty state', (tab, title, body) => {
     renderList({ items: [], tab, total: 0 })
     expect(screen.getByTestId('job-queue-empty')).toHaveTextContent(title)
-    expect(screen.getByText(body)).toHaveClass('text-sm', 'text-muted-foreground')
+    expect(screen.getByTestId('job-queue-empty')).toHaveTextContent(body)
   })
 
   it('shows filtered-empty with a reset when filters hide everything', async () => {
     const props = renderList({ items: [], hasFilters: true, total: 0 })
     expect(screen.queryByTestId('job-queue-empty')).toBeNull()
     expect(screen.getByTestId('job-queue-filtered-empty')).toHaveTextContent('Нічого не знайдено')
+    expect(screen.getByText('Скиньте фільтри.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Очистити пошук' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Скинути фільтри' }))
     expect(props.onResetFilters).toHaveBeenCalledTimes(1)
@@ -186,6 +253,7 @@ describe('JobQueueList', () => {
   it('offers «Очистити пошук» when only a search is applied', async () => {
     const props = renderList({ items: [], hasSearch: true, total: 0 })
     expect(screen.getByTestId('job-queue-filtered-empty')).toHaveTextContent('Нічого не знайдено')
+    expect(screen.getByText('Змініть пошук.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Скинути фільтри' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Очистити пошук' }))
     expect(props.onClearSearch).toHaveBeenCalledTimes(1)
@@ -194,6 +262,7 @@ describe('JobQueueList', () => {
 
   it('offers both resets when search and filters are applied', () => {
     renderList({ items: [], hasSearch: true, hasFilters: true, total: 0 })
+    expect(screen.getByText('Змініть пошук або скиньте фільтри.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Очистити пошук' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Скинути фільтри' })).toBeInTheDocument()
   })
@@ -250,15 +319,17 @@ describe('JobQueueList', () => {
 
   it('shows the appending state above the load-more button, disabled', () => {
     renderList({ hasNextPage: true, isFetching: true, isFetchingNextPage: true })
-    expect(screen.getByTestId('job-queue-appending')).toHaveTextContent('Завантажуємо ще…')
-    expect(screen.getByTestId('job-queue-appending')).toHaveAttribute('role', 'status')
+    // two placeholder rows where the page will land, and one line for a screen reader
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(screen.getByTestId('job-queue-appending').children).toHaveLength(2)
+    expect(screen.getByText('Завантажуємо ще')).toHaveAttribute('role', 'status')
     expect(screen.getByTestId('job-queue-load-more')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByTestId('job-queue-retry')).toBeNull()
   })
 
   it.each([
     ['no page is in flight', { hasNextPage: true, isFetchingNextPage: false }],
-    ['no next page exists', { hasNextPage: false, isFetchingNextPage: true }],
+    ['the list has to be shown anew', { isFetchingNextPage: true, refreshRequired: true }],
   ])('shows no appending state when %s', (_label, over) => {
     renderList(over)
     expect(screen.queryByTestId('job-queue-appending')).toBeNull()
@@ -268,7 +339,7 @@ describe('JobQueueList', () => {
     const props = renderList({ hasNextPage: true, isFetchNextPageError: true })
     expect(screen.getByTestId('job-queue-append-error')).toHaveAttribute('role', 'alert')
     expect(screen.getByTestId(`job-queue-row-${A.opportunityId}`)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(props.onLoadMore).toHaveBeenCalledTimes(1)
   })
 
@@ -276,7 +347,7 @@ describe('JobQueueList', () => {
     renderList({ hasNextPage: true, isFetchNextPageError: true, isFetchingNextPage: true })
     expect(screen.queryByTestId('job-queue-append-error')).toBeNull()
     expect(screen.queryByText('Не вдалося завантажити ще')).toBeNull()
-    expect(screen.getByTestId('job-queue-appending')).toHaveTextContent('Завантажуємо ще…')
+    expect(screen.getByTestId('job-queue-appending')).toBeInTheDocument()
   })
 
   it('the foot offers the restart while a refresh is required: retrying a dead cursor cannot succeed', async () => {
@@ -286,7 +357,7 @@ describe('JobQueueList', () => {
       refreshRequired: true,
     })
     expect(screen.getByTestId(`job-queue-row-${A.opportunityId}`)).toBeInTheDocument()
-    expect(screen.getByText('Список змінився')).toBeInTheDocument()
+    expect(screen.getByText('З’явилися оновлення')).toBeInTheDocument()
     expect(screen.queryByTestId('job-queue-live')).toBeNull()
     expect(screen.queryByTestId('job-queue-retry')).toBeNull()
     expect(screen.queryByTestId('job-queue-append-error')).toBeNull()
@@ -295,7 +366,7 @@ describe('JobQueueList', () => {
     // backlog 381: only the always-mounted first-load region, silent here
     expect(screen.getByRole('status')).toBe(screen.getByTestId('job-queue-status'))
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
-    const restart = screen.getByRole('button', { name: 'Показати оновлений список' })
+    const restart = screen.getByRole('button', { name: 'Показати' })
     expect(restart).toHaveAttribute('data-testid', 'job-queue-refresh-foot')
     expect(restart).toHaveClass('min-h-11', 'w-full', '@min-[560px]:w-auto')
     await userEvent.click(restart)
@@ -305,7 +376,7 @@ describe('JobQueueList', () => {
   it('offers no restart in the foot while the cursor is alive', () => {
     renderList({ hasNextPage: true, total: 40 })
     expect(screen.queryByTestId('job-queue-refresh-foot')).toBeNull()
-    expect(screen.queryByText('Список змінився')).toBeNull()
+    expect(screen.queryByText('З’явилися оновлення')).toBeNull()
   })
 
   it('centres the foot line, which wraps at 320', () => {
@@ -457,8 +528,6 @@ describe('JobQueueList', () => {
     })
     const retry = screen.getByTestId('job-queue-retry')
     expect(retry).toHaveAttribute('aria-disabled', 'true')
-    // button.tsx styles only `disabled:`, so the visual state has to come from these
-    expect(retry).toHaveClass('aria-disabled:pointer-events-none', 'aria-disabled:opacity-50')
     await userEvent.click(retry)
     expect(props.onLoadMore).not.toHaveBeenCalled()
   })
@@ -475,7 +544,7 @@ describe('JobQueueList', () => {
 
   it('focuses the first new row after a retried append that was in flight', async () => {
     const view = renderList({ hasNextPage: true, isFetchNextPageError: true, total: 5 })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     // the retry is in flight: same rows, and the query keeps its error flag until it settles
     view.rerender({ isFetchNextPageError: true, isFetchingNextPage: true })
     expect(screen.getByTestId('job-queue-appending')).toBeInTheDocument()
@@ -557,7 +626,7 @@ describe('JobQueueList', () => {
       focus(foot())
       view.rerender({ hasNextPage: true, isFetchNextPageError: true, total: 5 })
       expect(screen.getByTestId('job-queue-retry')).toHaveFocus()
-      expect(screen.getByTestId('job-queue-retry')).toHaveTextContent('Спробувати ще раз')
+      expect(screen.getByTestId('job-queue-retry')).toHaveTextContent('Повторити')
     })
 
     it('hands off after a failure when a later page arrives with focus still on the button', async () => {
@@ -757,7 +826,7 @@ describe('backlog 381: first-load status and retry focus', () => {
     expect(status).toHaveAttribute('role', 'status')
     expect(status).not.toHaveAttribute('aria-busy')
     expect(status).toBeEmptyDOMElement()
-    await waitFor(() => expect(status).toHaveTextContent('Завантажуємо чергу…'))
+    await waitFor(() => expect(status).toHaveTextContent('Завантажуємо чергу'))
     view.rerender({ items: [A, B], status: 'success' })
     expect(screen.getByTestId('job-queue-status')).toBe(status)
     // the skeleton's minimum display time passes first
@@ -766,7 +835,7 @@ describe('backlog 381: first-load status and retry focus', () => {
 
   it('a successful first-load retry parks focus on the list, never on <body>', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     // the retry button is gone; only activeElement can show focus did not fall to <body>
     // eslint-disable-next-line testing-library/no-node-access
@@ -777,15 +846,15 @@ describe('backlog 381: first-load status and retry focus', () => {
 
   it('a failed first-load retry parks focus on the new retry button', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     view.rerender({ items: undefined, status: 'error' })
-    expect(screen.getByRole('button', { name: 'Спробувати ще раз' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Повторити' })).toHaveFocus()
   })
 
   it('focus the actor moved during the retry is not pulled to the list', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     const elsewhere = document.createElement('button')
     document.body.append(elsewhere)
@@ -804,7 +873,7 @@ describe('backlog 381: first-load status and retry focus', () => {
 
   it('focus that dropped to <body> during the retry still lands on the list', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     act(() => (document.activeElement as HTMLElement).blur())
     expect(document.activeElement).toBe(document.body)
@@ -814,7 +883,7 @@ describe('backlog 381: first-load status and retry focus', () => {
 
   it('the retry restores focus once: a later result does not pull focus back to the list', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     view.rerender({ items: [A, B], status: 'success' })
     const list = screen.getByTestId('job-queue-list')
@@ -826,7 +895,7 @@ describe('backlog 381: first-load status and retry focus', () => {
 
   it('a retry that comes back empty has no list or retry to focus, and does not crash', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     view.rerender({ items: [], status: 'success', total: 0 })
     expect(screen.getByTestId('job-queue-empty')).toBeInTheDocument()

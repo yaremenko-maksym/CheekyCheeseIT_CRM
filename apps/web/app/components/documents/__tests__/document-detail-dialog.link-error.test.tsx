@@ -21,7 +21,7 @@ import { api } from '@/lib/axios'
 import { documentUrlQueryKey } from '@/hooks/use-documents'
 import { DocumentDetailDialog } from '../document-detail-dialog'
 
-const FAILED = 'Не вдалося завантажити PDF — спробуйте відкрити файл ще раз'
+const FAILED = 'Не вдалося завантажити PDF. Спробуйте ще раз трохи пізніше.'
 const LINK = { data: { url: 'https://files.test/act', expiresAt: '' } }
 
 const admin: SessionUser = {

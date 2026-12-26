@@ -1,7 +1,7 @@
 /** External vacancy intake, Task 1.3 — the «Записати зовнішню подачу» dialog (spec §B). */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode, type ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -12,6 +12,21 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { ExternalSubmissionDialog } from '../ExternalSubmissionDialog'
 import { JOB_QUEUE_TOAST } from '../write-notices'
 
+// No router in this file: the guard has its own test, here only what the dialog does with it.
+const leave = vi.hoisted(() => ({
+  dirty: false,
+  blocker: { status: 'idle' } as { status: string; proceed?: () => void; reset?: () => void },
+}))
+vi.mock('@/hooks/use-leave-guard', () => ({
+  useLeaveGuard: (dirty: boolean) => {
+    leave.dirty = dirty
+    return leave.blocker
+  },
+}))
+beforeEach(() => {
+  leave.dirty = false
+  leave.blocker = { status: 'idle' }
+})
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('@/hooks/use-senior-resume', () => ({ useSeniorResume: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn() } }))
@@ -122,12 +137,12 @@ describe('ExternalSubmissionDialog', () => {
     expect(screen.getByLabelText('Посилання на вакансію')).toHaveValue(
       'https://jobs.example.com/42',
     )
-    expect(screen.getByText('Не розпізнано — заповніть вручну')).toBeInTheDocument()
+    expect(screen.getByText('Не розпізнано, заповніть вручну')).toBeInTheDocument()
     expect(screen.getByText('Перевірте це значення')).toBeInTheDocument()
     expect(submit()).toBeDisabled()
     // the «not recognized» flag goes once the field is filled; «check this value» stays
     await userEvent.type(screen.getByLabelText('Назва вакансії'), 'Senior React Developer')
-    expect(screen.queryByText('Не розпізнано — заповніть вручну')).toBeNull()
+    expect(screen.queryByText('Не розпізнано, заповніть вручну')).toBeNull()
     expect(screen.getByText('Перевірте це значення')).toBeInTheDocument()
     expect(submit()).toBeEnabled()
   })
@@ -143,14 +158,14 @@ describe('ExternalSubmissionDialog', () => {
     expect(screen.getByLabelText('Посилання на вакансію')).toHaveValue(
       'https://jobs.example.com/42',
     )
-    expect(screen.getAllByText('Не розпізнано — заповніть вручну')).toHaveLength(3)
+    expect(screen.getAllByText('Не розпізнано, заповніть вручну')).toHaveLength(3)
     expect(screen.getByText('Перевірте це значення')).toBeInTheDocument()
     expect(submit()).toBeDisabled()
   })
 
   it.each([
-    [null, 'У сеньйора немає резюме — подати не можна.'],
-    ['RUNNING', 'Резюме сеньйора ще не готове — подати не можна.'],
+    [null, 'У сеньйора немає резюме, тому подати не можна.'],
+    ['RUNNING', 'Резюме сеньйора ще не готове, тому подати не можна.'],
   ] as const)('a resume that is %s disables Submit with the reason', (status, reason) => {
     resume(status)
     renderDialog()
@@ -406,7 +421,7 @@ describe('ExternalSubmissionDialog: form rules', () => {
     for (const label of ['Посилання на вакансію', 'Назва вакансії', 'Компанія', 'Опис']) {
       expect(screen.getByLabelText(label)).toHaveValue('')
     }
-    expect(screen.queryByText('Не розпізнано — заповніть вручну')).toBeNull()
+    expect(screen.queryByText('Не розпізнано, заповніть вручну')).toBeNull()
     expect(screen.queryByText('Перевірте це значення')).toBeNull()
     expect(screen.queryAllByRole('alert')).toHaveLength(0)
     expect(screen.queryByTestId('external-resume-state')).toBeNull()
@@ -429,14 +444,14 @@ describe('ExternalSubmissionDialog: form rules', () => {
   it('each hint belongs to its own field', () => {
     renderDialog({ prefill: { ...prefill, title: undefined } })
     const hintOf = (label: string) => screen.getByTestId(`${screen.getByLabelText(label).id}-hint`)
-    expect(hintOf('Назва вакансії')).toHaveTextContent('Не розпізнано — заповніть вручну')
+    expect(hintOf('Назва вакансії')).toHaveTextContent('Не розпізнано, заповніть вручну')
     expect(hintOf('Компанія')).toHaveTextContent('Перевірте це значення')
   })
 
   it('a title of spaces is still missing: the hint stays and Submit is off', async () => {
     renderDialog({ prefill: { ...prefill, title: undefined } })
     await userEvent.type(screen.getByLabelText('Назва вакансії'), '   ')
-    expect(screen.getByText('Не розпізнано — заповніть вручну')).toBeInTheDocument()
+    expect(screen.getByText('Не розпізнано, заповніть вручну')).toBeInTheDocument()
     expect(submit()).toBeDisabled()
   })
 
@@ -486,7 +501,7 @@ describe('ExternalSubmissionDialog: form rules', () => {
       isError: false,
     } as unknown as ReturnType<typeof useSeniorResume>)
     renderDialog()
-    expect(screen.getByTestId('external-resume-state')).toHaveTextContent('Перевіряємо резюме…')
+    expect(screen.getByTestId('external-resume-state')).toHaveTextContent('Перевіряємо резюме')
     expect(submit()).toBeDisabled()
   })
 
@@ -518,7 +533,7 @@ describe('ExternalSubmissionDialog: form rules', () => {
     expect(spinner()).toBeNull()
     await userEvent.click(submit())
     await waitFor(() => expect(submit()).toHaveAttribute('aria-busy', 'true'))
-    expect(submit()).toBeDisabled()
+    expect(submit()).toHaveAttribute('aria-disabled', 'true')
     expect(spinner()).not.toBeNull()
   })
 
@@ -628,7 +643,7 @@ describe('ExternalSubmissionDialog — «Заповнити з тексту» fr
   it('fills only the empty fields and marks them to check; typed text is never overwritten', async () => {
     post.mockResolvedValueOnce({ data: PARSED })
     renderDialog({ prefill: null })
-    expect(fillButton()).toBeDisabled()
+    expect(fillButton()).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByText('Перевірте це значення')).toBeNull()
     await userEvent.type(screen.getByLabelText('Компанія'), 'Acme')
     await userEvent.type(paste(), 'Go Developer at Globex')
@@ -659,7 +674,7 @@ describe('ExternalSubmissionDialog — «Заповнити з тексту» fr
     post.mockResolvedValueOnce({ data: PARSED })
     renderDialog({ prefill: null })
     await userEvent.type(paste(), '   ')
-    expect(fillButton()).toBeDisabled()
+    expect(fillButton()).toHaveAttribute('aria-disabled', 'true')
     await userEvent.type(screen.getByLabelText('Компанія'), '  ')
     await userEvent.type(paste(), 'Go Developer at Globex')
     await userEvent.click(fillButton())
@@ -702,7 +717,7 @@ describe('ExternalSubmissionDialog — «Заповнити з тексту» fr
     expect(fillButton()).not.toHaveAttribute('aria-busy')
     await userEvent.click(fillButton())
     await waitFor(() => expect(fillButton()).toHaveAttribute('aria-busy', 'true'))
-    expect(fillButton()).toBeDisabled()
+    expect(fillButton()).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('the pasted text is plain text: markup stays visible as characters', async () => {
@@ -921,5 +936,111 @@ describe('ExternalSubmissionDialog — a page filled the form (SR-L-3)', () => {
     cleanup()
     renderDialog({ prefill: { ...prefill, recognition: 'none' } })
     expect(screen.queryByTestId('external-prefilled-note')).toBeNull()
+  })
+})
+
+describe('ExternalSubmissionDialog: leaving and sending', () => {
+  beforeEach(() => resumePerSenior())
+  const cancel = () => screen.getByRole('button', { name: 'Скасувати' })
+
+  it('an untouched form closes at once', async () => {
+    const onOpenChange = vi.fn()
+    renderDialog({ onOpenChange })
+    expect(leave.dirty).toBe(false)
+    expect(submit()).not.toHaveAttribute('aria-disabled')
+    await userEvent.click(cancel())
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+    await userEvent.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledTimes(2)
+    expect(screen.queryByTestId('form-discard')).toBeNull()
+  })
+
+  it.each(['Компанія', 'Текст вакансії'])(
+    'typed text in «%s» asks before it is lost, and can be kept',
+    async (label) => {
+      const onOpenChange = vi.fn()
+      renderDialog({ onOpenChange })
+      await userEvent.type(screen.getByLabelText(label), 'X')
+      expect(leave.dirty).toBe(true)
+      await userEvent.click(cancel())
+      expect(onOpenChange).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Повернутися до форми' }))
+      await waitFor(() => expect(screen.queryByTestId('form-discard')).toBeNull())
+      expect((screen.getByLabelText(label) as HTMLInputElement).value).toMatch(/X$/)
+      await userEvent.click(cancel())
+      await userEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+      expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+    },
+  )
+
+  it.each([
+    ['Команда', 'Team B'],
+    ['Сеньйор', 'Second Senior'],
+  ])('another choice in «%s» is a change too', async (label, option) => {
+    renderDialog({
+      teams: [
+        {
+          ...teams[0]!,
+          members: [member, { ...member, userId: OPP, displayName: 'Second Senior' }],
+        },
+        { ...teams[0]!, id: OPP, name: 'Team B' },
+      ],
+    })
+    expect(leave.dirty).toBe(false)
+    await pick(label, option)
+    expect(leave.dirty).toBe(true)
+  })
+
+  it('a way off the page gets the same question; its answer goes to the navigation', async () => {
+    const proceed = vi.fn()
+    const reset = vi.fn()
+    const onOpenChange = vi.fn()
+    renderDialog({ onOpenChange })
+    leave.blocker = { status: 'blocked', proceed, reset }
+    await userEvent.type(screen.getByLabelText('Компанія'), 'X')
+    await userEvent.click(screen.getByRole('button', { name: 'Повернутися до форми' }))
+    expect(reset).toHaveBeenCalledTimes(1)
+    expect(proceed).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+    expect(proceed).toHaveBeenCalledTimes(1)
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('while sending, a second press sends nothing and the form cannot be closed', async () => {
+    post.mockReturnValueOnce(new Promise(() => {}))
+    const onOpenChange = vi.fn()
+    renderDialog({ onOpenChange })
+    // the second press comes before the button can show that it sends
+    act(() => {
+      submit().click()
+      submit().click()
+    })
+    await waitFor(() => expect(submit()).toHaveAttribute('aria-busy', 'true'))
+    expect(submit()).toHaveTextContent('Записати подачу')
+    fireEvent.click(submit())
+    expect(cancel()).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(cancel())
+    await userEvent.keyboard('{Escape}')
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('without a connection the press sends nothing and says so; the form stays', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderDialog()
+    await userEvent.click(submit())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Немає з’єднання. Нічого не надіслано.',
+    )
+    expect(post).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Компанія')).toHaveValue('Acme')
+    online.mockRestore()
+  })
+
+  it('a write without an answer is told as unknown, not as failed', async () => {
+    post.mockRejectedValueOnce(Object.assign(new Error('Network Error'), { isAxiosError: true }))
+    renderDialog()
+    await userEvent.click(submit())
+    expect(await screen.findByRole('alert')).toHaveTextContent('невідомо, чи дію виконано')
   })
 })

@@ -1,26 +1,37 @@
-import { useRoutePending } from '@/hooks/use-route-pending'
-/**
- * /vacancies — task-crm-vacancies-ui §4.1. List of vacancies (ADMIN | HR):
- * status-filter SegmentedToggle, grid of VacancyCard, «Create vacancy» →
- * VacancySheet (also reused for per-card «Edit»).
- *
- * No page-level h1/h2 title — matches the established convention across the
- * redesigned CRM pages (project_page_titles_removed: the sidebar nav item
- * already says «Vacancies»; see /projects, /team for the same header shape).
- */
-import { useMemo, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Briefcase, Plus } from 'lucide-react'
 import type { Vacancy, VacancyStatus } from '@crm/shared'
-import { useRoleGuard } from '@/hooks/use-role-guard'
-import { useVacancies } from '@/hooks/use-vacancies'
-import { PageHeader } from '@/components/crm/StickyPageHeader'
+import { FilterChips } from '@/components/recruiting/FilterChips'
+import { DiscardQuestion } from '@/components/recruiting/DiscardQuestion'
+import {
+  isRefusal,
+  LoadFailure,
+  StaleNotice,
+  STATE_BUTTON,
+  StateBlock,
+} from '@/components/recruiting/ScreenStates'
+import { DOCK_ROOM } from '@/components/recruiting/SidePanel'
+import { UnansweredWrite } from '@/components/recruiting/UnansweredWrite'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
-import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle'
-import { VacancyCard } from './components/VacancyCard'
+import { useAuth } from '@/context/auth'
+import { useDeviceClass } from '@/hooks/use-device-class'
+import { useFocusRescue } from '@/hooks/use-focus-rescue'
+import { useOnline } from '@/hooks/use-online'
+import { useRoleGuard } from '@/hooks/use-role-guard'
+import { useRoutePending } from '@/hooks/use-route-pending'
+import { useVacancies } from '@/hooks/use-vacancies'
+import { cn } from '@/lib/utils'
+import {
+  VacanciesDeskTable,
+  VacanciesTouchList,
+  VacanciesTouchSkeleton,
+} from './components/VacancyRows'
 import { VacancySheet } from './components/VacancySheet'
+import { VACANCIES_TITLE_ID } from './constants'
+import { useVacancyActions } from './use-vacancy-actions'
+import { NEW_VACANCY, useVacancyWrites } from './use-vacancy-writes'
 
 export const Route = createFileRoute('/_authenticated/vacancies/')({
   component: VacanciesListPage,
@@ -28,186 +39,297 @@ export const Route = createFileRoute('/_authenticated/vacancies/')({
 
 type StatusFilter = 'ALL' | VacancyStatus
 
-// Exported (in addition to the default route `Route`) so the RBAC-guard test
-// can mount this page directly without a full router — same convention as
-// `ProjectEditFields` in `projects/$projectId.tsx`.
+interface OpenForm {
+  /** Its own number for every opening: a late answer of one form never closes the next. */
+  opening: number
+  vacancy: Vacancy | null
+  open: boolean
+}
+
+/** The empty view of one status (spec §8): what is not there and what it would be. */
+function noneOf(filter: StatusFilter): { title: ReactNode; text: ReactNode } {
+  if (filter === 'PUBLISHED') {
+    return {
+      title: <Trans>Немає опублікованих вакансій</Trans>,
+      text: <Trans>Опубліковану вакансію видно на сайті, і на неї надсилають відгуки.</Trans>,
+    }
+  }
+  if (filter === 'DRAFT') {
+    return {
+      title: <Trans>Немає чернеток</Trans>,
+      text: <Trans>Чернетку видно лише в CRM, доки її не опублікують.</Trans>,
+    }
+  }
+  return {
+    title: <Trans>Немає закритих вакансій</Trans>,
+    text: <Trans>Закрита вакансія зникає із сайту, але зберігає відгуки.</Trans>,
+  }
+}
+
+/** Keyed by the account: a filter or a form of the one who left never meets the one who came. */
 export function VacanciesListPage() {
+  const { user } = useAuth()
+  return <VacanciesScreen key={user?.id} />
+}
+
+function VacanciesScreen() {
   const { t } = useLingui()
   const { denied } = useRoleGuard(['ADMIN', 'HR', 'MANAGER'])
+  const device = useDeviceClass()
+  const online = useOnline()
+  const desk = device === 'desktop'
+  const page = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  useFocusRescue(page)
 
-  const { data: vacancies, isLoading } = useVacancies()
+  const list = useVacancies()
+  const writes = useVacancyWrites()
+  const actions = useVacancyActions(writes)
   const [filter, setFilter] = useState<StatusFilter>('ALL')
-  const [sheetVacancy, setSheetVacancy] = useState<Vacancy | null | undefined>(undefined)
+  const [form, setForm] = useState<OpenForm | null>(null)
+  const [formDirty, setFormDirty] = useState<boolean>()
+  /** What the user asked to open while another form holds unsaved text: null is a new one. */
+  const [asked, setAsked] = useState<Vacancy | null>()
+  // Another try after a failed first load keeps the failure on the screen, with its button busy.
+  const { pending, showSkeleton } = useRoutePending(list.isLoading && list.errorUpdateCount === 0)
 
-  const counts = useMemo(() => {
-    const list = vacancies ?? []
-    return {
-      ALL: list.length,
-      DRAFT: list.filter((v) => v.status === 'DRAFT').length,
-      PUBLISHED: list.filter((v) => v.status === 'PUBLISHED').length,
-      CLOSED: list.filter((v) => v.status === 'CLOSED').length,
-    }
-  }, [vacancies])
-
-  const filtered = useMemo(() => {
-    const list = vacancies ?? []
-    if (filter === 'ALL') return list
-    return list.filter((v) => v.status === filter)
-  }, [vacancies, filter])
-
-  // task-i18n-stage3c-pr2 (COPY-L-proj-20 canon) — one counter format
-  // everywhere: «Усі (N)» (parentheses carry over to any language unchanged).
-  const filterOptions: ReadonlyArray<SegmentedToggleOption<StatusFilter>> = [
-    { value: 'ALL', label: t`Усі (${counts.ALL})` },
-    { value: 'PUBLISHED', label: t`Опубліковані (${counts.PUBLISHED})` },
-    { value: 'DRAFT', label: t`Чернетки (${counts.DRAFT})` },
-    { value: 'CLOSED', label: t`Закриті (${counts.CLOSED})` },
-  ]
-
-  // Mobile macet (design-mobile.png) itself abbreviates these labels
-  // («Усі 8» / «Опубл. 2» / «Чернетки») — 4 full-length labels in one
-  // `grid-cols-4` row wrap and collide at <640px (confirmed live).
-  const filterOptionsMobile: ReadonlyArray<SegmentedToggleOption<StatusFilter>> = [
-    { value: 'ALL', label: t`Усі (${counts.ALL})` },
-    { value: 'PUBLISHED', label: t`Опубл. (${counts.PUBLISHED})` },
-    { value: 'DRAFT', label: t`Черн. (${counts.DRAFT})` },
-    { value: 'CLOSED', label: t`Закр. (${counts.CLOSED})` },
-  ]
-
-  // Rules of Hooks: moved here — after every hook above — instead of being
-  // the very first statement, before `useVacancies`/`useState`/`useMemo`.
-  // `denied` flips false→true mid-mount once `useAuth`'s `isLoading`
-  // (inside `useRoleGuard`) resolves to a disallowed role; a guard sitting
-  // before other hooks made that transition change the hook count between
-  // renders ("Rendered fewer hooks than expected"). This route is also
-  // gated at the layout level (see use-role-guard.ts), so this remains
-  // defense-in-depth, not the only guard.
-  const { pending, showSkeleton } = useRoutePending(isLoading)
-
+  // Rules of Hooks: after every hook. `denied` flips mid-mount once `useAuth` resolves to a
+  // disallowed role. The layout route gates this page too; this is defense in depth.
   if (denied) return null
 
-  if (pending && !showSkeleton) return <div className="h-full" aria-busy="true" />
+  const vacancies = isRefusal(list.error) ? undefined : list.data
+  const matching = (status: StatusFilter) =>
+    vacancies?.filter((v) => status === 'ALL' || v.status === status)
+  const shown = matching(filter)
+  const retry = () => void list.refetch()
 
-  if (pending) {
-    return (
-      <div className="flex flex-col h-full">
-        <PageHeader>
-          <div className="flex items-center justify-between">
-            <div />
-            <Skeleton className="h-10 w-44" />
-          </div>
-          <Skeleton className="h-11 w-80" />
-        </PageHeader>
-        <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6">
-          <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-2">
-            {Array.from({ length: 2 }).map((_, i) => (
-              <Skeleton key={i} className="h-44 rounded-xl" />
-            ))}
-          </div>
-        </div>
-      </div>
-    )
+  const openId = form?.open ? (form.vacancy?.id ?? NEW_VACANCY) : undefined
+  const show = (vacancy: Vacancy | null) =>
+    setForm((old) => ({
+      // Stryker disable next-line ArithmeticOperator: any number that no opening had before will do
+      opening: (old?.opening ?? 0) + 1,
+      vacancy,
+      open: true,
+    }))
+  const openForm = (vacancy: Vacancy | null) => {
+    if (openId === (vacancy?.id ?? NEW_VACANCY)) return
+    if (openId && writes.of(openId).state === 'pending') return
+    if (formDirty) setAsked(vacancy)
+    else show(vacancy)
   }
+  const closeForm = (opening: number) =>
+    setForm((old) => (old!.opening === opening ? { ...old!, open: false } : old))
+
+  const count = (status: StatusFilter) => matching(status)?.length ?? null
+  const options = [
+    { value: 'ALL', label: t`Усі`, count: count('ALL') },
+    { value: 'PUBLISHED', label: t`Опубліковані`, count: count('PUBLISHED') },
+    { value: 'DRAFT', label: t`Чернетки`, count: count('DRAFT') },
+    { value: 'CLOSED', label: t`Закриті`, count: count('CLOSED') },
+  ] as const
+  const filterLabel = options.find((option) => option.value === filter)!.label
+
+  const rows = { writes, actions, onEdit: openForm }
+  const loadingRows = desk ? (
+    <VacanciesDeskTable {...rows} vacancies={null} selectedId={undefined} />
+  ) : (
+    <VacanciesTouchSkeleton />
+  )
+  const body = pending ? (
+    showSkeleton ? (
+      loadingRows
+    ) : null
+  ) : !shown ? (
+    <LoadFailure
+      title={<Trans>Не вдалося завантажити вакансії</Trans>}
+      error={list.error}
+      online={online}
+      busy={list.isFetching}
+      onRetry={retry}
+      testId="vacancies-load-failure"
+    />
+  ) : count('ALL') === 0 ? (
+    <StateBlock
+      icon={Briefcase}
+      testId="vacancies-empty-state"
+      title={<Trans>Поки немає вакансій</Trans>}
+      text={
+        <Trans>
+          Створіть першу вакансію, щоб почати приймати відгуки кандидатів. Вона з’явиться на сайті
+          після публікації.
+        </Trans>
+      }
+    >
+      <Button
+        type="button"
+        variant="secondary"
+        className={STATE_BUTTON}
+        onClick={() => openForm(null)}
+      >
+        <Trans>Створити вакансію</Trans>
+      </Button>
+    </StateBlock>
+  ) : shown.length === 0 ? (
+    <StateBlock icon={Briefcase} testId="vacancies-filtered-empty" {...noneOf(filter)}>
+      <Button
+        type="button"
+        variant="secondary"
+        className={STATE_BUTTON}
+        onClick={() => setFilter('ALL')}
+      >
+        <Trans>Показати всі</Trans>
+      </Button>
+    </StateBlock>
+  ) : desk ? (
+    <VacanciesDeskTable {...rows} vacancies={shown} selectedId={openId} />
+  ) : (
+    <VacanciesTouchList {...rows} vacancies={shown} />
+  )
+
+  // An open form shows the notice of its own vacancy.
+  const unanswered = writes.unanswered.filter(({ id }) => id !== openId)
+  const notices = (
+    <div className="space-y-2 empty:hidden max-lg:px-3 max-lg:pt-2">
+      {unanswered.map(({ id, label }) => (
+        <UnansweredWrite key={id} writer={writes.of(id)} subject={label} />
+      ))}
+      {vacancies ? (
+        <StaleNotice
+          online={online}
+          failed={list.isError}
+          busy={list.isFetching}
+          offlineText={<Trans>Немає з’єднання. Показуємо збережений список.</Trans>}
+          onRetry={retry}
+        />
+      ) : null}
+    </div>
+  )
+
+  const filters = (
+    <FilterChips<StatusFilter>
+      label={t`Фільтр вакансій за статусом`}
+      options={options}
+      value={filter}
+      onChange={(next) => {
+        // Every view starts from its first row.
+        scroller.current!.scrollTop = 0
+        setFilter(next)
+      }}
+      desk={desk}
+      testId="vacancies-status-filter"
+    />
+  )
+  const createButton = (
+    <Button
+      type="button"
+      data-testid="vacancy-create-button"
+      onClick={() => openForm(null)}
+      className="h-11 shrink-0 lg:pointer-fine:h-9"
+    >
+      <Plus aria-hidden className="size-4" />
+      <Trans>Нова вакансія</Trans>
+    </Button>
+  )
+  const title = (
+    <h1
+      // Takes the focus from the page of a vacancy that was deleted there.
+      id={VACANCIES_TITLE_ID}
+      tabIndex={-1}
+      className="px-4 pt-1 text-[28px] font-bold leading-9 outline-none sm:sr-only"
+    >
+      <Trans>Вакансії</Trans>
+    </h1>
+  )
 
   return (
-    <div className="flex flex-col h-full" data-testid="vacancies-page">
-      <PageHeader>
-        <div className="flex items-center justify-between">
-          <div />
-          <Button
-            size="sm"
-            onClick={() => setSheetVacancy(null)}
-            data-testid="vacancy-create-button"
-          >
-            <Plus className="mr-1.5 h-4 w-4" />
-            <span className="hidden sm:inline">
-              <Trans>Створити вакансію</Trans>
-            </span>
-            <span className="sm:hidden">
-              <Trans>Створити</Trans>
-            </span>
-          </Button>
-        </div>
-
-        {/* Two variants, swapped by breakpoint (not just width) — see
-           filterOptionsMobile comment above for why the labels themselves
-           differ, not just the container width. Full labels from `lg`
-           (1024px), the same breakpoint as the projects status tabs
-           (backlog 169: one breakpoint for every segmented filter). */}
-        <SegmentedToggle<StatusFilter>
-          value={filter}
-          onChange={setFilter}
-          options={filterOptionsMobile}
-          ariaLabel={t`Фільтр вакансій за статусом`}
-          variant="tabs"
-          size="sm"
-          layoutId="vacancies-status-filter-mobile"
-          className="w-full lg:hidden"
-          testId="vacancies-status-filter-mobile"
-        />
-        <SegmentedToggle<StatusFilter>
-          value={filter}
-          onChange={setFilter}
-          options={filterOptions}
-          ariaLabel={t`Фільтр вакансій за статусом`}
-          variant="tabs"
-          size="sm"
-          layoutId="vacancies-status-filter"
-          className="hidden w-fit lg:grid"
-          testId="vacancies-status-filter"
-        />
-      </PageHeader>
-
-      <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6">
-        {filtered.length === 0 ? (
+    <div
+      ref={page}
+      tabIndex={-1}
+      className="flex h-full flex-col outline-none"
+      data-testid="vacancies-page"
+      aria-busy={pending}
+    >
+      {/* The result of a filter lies outside the focused control, so it is announced. */}
+      <p role="status" className="sr-only">
+        {pending
+          ? t`Завантаження вакансій`
+          : shown
+            ? t`${filterLabel}. Показано вакансій: ${shown.length}.`
+            : null}
+      </p>
+      {desk ? (
+        <div
+          // The shell caps a page at 1152 px without side room; the frames have 24 px until the cap
+          // applies.
+          className={cn(
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+            'flex min-h-0 flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-5',
+            DOCK_ROOM,
+          )}
+        >
+          {title}
+          {notices}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {filters}
+            {createButton}
+          </div>
           <div
-            className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-24 text-center"
-            data-testid="vacancies-empty-state"
+            ref={scroller}
+            data-testid="vacancies-scroller"
+            className="@container min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card [scrollbar-gutter:stable]"
           >
-            <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-secondary">
-              <Briefcase className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <p className="mt-4 text-sm font-medium">
-              {vacancies && vacancies.length > 0 ? (
-                <Trans>Немає вакансій із таким статусом</Trans>
-              ) : (
-                <Trans>Поки немає вакансій</Trans>
-              )}
-            </p>
-            {(!vacancies || vacancies.length === 0) && (
-              <>
-                <p className="mt-1 text-xs text-muted-foreground max-w-md">
-                  <Trans>
-                    Створіть першу вакансію, щоб почати приймати відгуки кандидатів. Вона з’явиться
-                    в розділі «Вакансії» на сайті після публікації.
-                  </Trans>
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="mt-4"
-                  onClick={() => setSheetVacancy(null)}
-                >
-                  <Plus className="mr-1.5 h-4 w-4" />
-                  <Trans>Створити першу вакансію</Trans>
-                </Button>
-              </>
-            )}
+            {body}
           </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-2" data-testid="vacancies-list">
-            {filtered.map((vacancy) => (
-              <VacancyCard key={vacancy.id} vacancy={vacancy} onEdit={setSheetVacancy} />
-            ))}
+        </div>
+      ) : (
+        <div
+          ref={scroller}
+          data-testid="vacancies-scroller"
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
+          <div className="max-w-[680px] pb-22 sm:pb-4">
+            {title}
+            {notices}
+            {device === 'tablet' ? (
+              <div className="flex justify-end px-4 pt-3">{createButton}</div>
+            ) : null}
+            <div className="pt-3">{filters}</div>
+            {body}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      <VacancySheet
-        vacancy={sheetVacancy ?? null}
-        open={sheetVacancy !== undefined}
-        onClose={() => setSheetVacancy(undefined)}
+      {device === 'mobile' ? (
+        <button
+          type="button"
+          data-testid="vacancy-create-button"
+          aria-label={t`Нова вакансія`}
+          onClick={() => openForm(null)}
+          className="fixed bottom-[calc(var(--modal-bottom)+16px)] right-4 z-30 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95"
+        >
+          <Plus aria-hidden className="size-6" />
+        </button>
+      ) : null}
+
+      {form ? (
+        <VacancySheet
+          key={form.opening}
+          vacancy={form.vacancy}
+          open={form.open}
+          writes={writes}
+          onClose={() => closeForm(form.opening)}
+          onDirtyChange={setFormDirty}
+        />
+      ) : null}
+      <DiscardQuestion
+        open={asked !== undefined}
+        onBack={() => setAsked(undefined)}
+        onAct={() => {
+          show(asked ?? null)
+          setAsked(undefined)
+        }}
       />
+      {actions.dialog}
     </div>
   )
 }

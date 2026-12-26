@@ -1,5 +1,6 @@
 import type { Page, Request } from '@playwright/test'
 import { test, expect, loginViaApi, REAL_API_BASE, SEED_EMAILS } from './fixtures'
+import { answerable } from '../fixtures/question'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { API_RE } from './fixtures/route-helpers'
 import {
@@ -158,7 +159,7 @@ test.describe('tailored resume controls (mocked)', () => {
     await controls
       .getByRole('button', { name: assertInCatalog(uk, 'Згенерувати CV і лист') })
       .click()
-    await expect(controls.getByRole('status')).toContainText(assertInCatalog(uk, 'Адаптуємо CV…'))
+    await expect(controls.getByRole('status')).toContainText(assertInCatalog(uk, 'Адаптуємо CV'))
     expect(new URL((await firstDownload).url()).pathname).toBe(PDF_PATH)
     // an HR names no team: the server derives the senior's own team (task-hr-queue-all-teams)
     expect(writes[0]!.postDataJSON()).toEqual({ overwrite: false })
@@ -194,6 +195,7 @@ test.describe('tailored resume controls (mocked)', () => {
       assertInCatalog(uk, 'Це замінить поточне CV і супровідний лист, разом із вашими правками.'),
     )
     expect(writes).toHaveLength(2)
+    await answerable(confirm)
     await confirm.getByRole('button', { name: assertInCatalog(uk, 'Замінити') }).click()
     await expect.poll(() => writes.length).toBe(3)
     expect(writes[2]!.postDataJSON()).toEqual({ overwrite: true })

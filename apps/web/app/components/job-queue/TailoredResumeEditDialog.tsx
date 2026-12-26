@@ -9,17 +9,13 @@ import {
   type TailoredEditRequest,
   type TailoredResumeDetailDto,
 } from '@crm/shared'
-import { Button } from '@/components/ui/button'
-import {
-  CrmDialogBody,
-  CrmDialogContent,
-  CrmDialogFooter,
-  CrmDialogHeader,
-} from '@/components/ui/crm-dialog'
-import { Dialog, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { PendingButton } from '@/components/recruiting/PendingButton'
+import { SidePanel } from '@/components/recruiting/SidePanel'
+import { useDiscardGuard } from '@/components/recruiting/use-discard-guard'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { getUserFacingErrorMessage } from '@/lib/axios-utils'
+import { useWriteFailure } from './write-notices'
 
 type Editable = NonNullable<TailoredResumeDetailDto['editable']>
 type Body = Omit<TailoredEditRequest, 'teamId'>
@@ -99,6 +95,9 @@ export function TailoredResumeEditDialog({
     // runs only once the validator passed, so the parse cannot throw here
     onSubmit: ({ value }) => onSave(tailoredEditRequestSchema.parse(toBody(value))),
   })
+  const failureOf = useWriteFailure()
+  const dirty = useStore(form.store, (st) => !st.isDefaultValue)
+  const { requestClose, question } = useDiscardGuard({ dirty, busy: saving, onClose })
   const invalid = useStore(form.store, (st) => st.errorMap.onSubmit)
   const key = invalid?.startsWith('bullets') ? 'bullets' : (invalid as keyof Body | undefined)
   const field = key && i18n._(FIELDS[key])
@@ -111,19 +110,44 @@ export function TailoredResumeEditDialog({
   })
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <CrmDialogContent maxWidth="sm:max-w-2xl">
-        <CrmDialogHeader>
-          <DialogTitle>
-            <Trans>Редагувати CV і лист</Trans>
-          </DialogTitle>
-          <DialogDescription>
+    <>
+      <SidePanel
+        open
+        testId="tailored-edit"
+        title={<Trans>Редагувати CV і лист</Trans>}
+        description={
+          <Trans>Збереження оновить PDF і завантажить його знову. Перевірки не запускаються.</Trans>
+        }
+        tall
+        dismissible={!saving}
+        onClose={requestClose}
+        footer={
+          <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+            <PendingButton
+              variant="outline"
+              className="order-2 sm:order-1"
+              data-testid="cancel-button"
+              blocked={saving}
+              onClick={requestClose}
+            >
+              <Trans>Скасувати</Trans>
+            </PendingButton>
+            <PendingButton
+              className="order-1 sm:order-2"
+              pending={saving}
+              onClick={() => void form.handleSubmit()}
+            >
+              <Trans>Зберегти</Trans>
+            </PendingButton>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-4 pb-4">
+          <p className="text-sm text-muted-foreground">
             <Trans>
               Збереження оновить PDF і завантажить його знову. Перевірки не запускаються.
             </Trans>
-          </DialogDescription>
-        </CrmDialogHeader>
-        <CrmDialogBody className="flex flex-col gap-4 pb-4">
+          </p>
           <form.Field name="summary">
             {(f) => (
               <div className="flex flex-col gap-1.5">
@@ -155,10 +179,10 @@ export function TailoredResumeEditDialog({
               {(f) => (
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor={`${id}-bullets-${i}`} className="[overflow-wrap:anywhere]">
-                    {item.company} — {item.role}
+                    {item.company}, {item.role}
                   </Label>
                   <span className="text-xs text-muted-foreground">
-                    {item.period} · <Trans>по одному пункту в рядку</Trans>
+                    {item.period}. <Trans>По одному пункту в рядку</Trans>
                   </span>
                   <Textarea rows={3} {...area(`bullets-${i}`, f.state.value, f.handleChange)} />
                 </div>
@@ -188,30 +212,13 @@ export function TailoredResumeEditDialog({
           )}
           {error != null && (
             <p role="alert" className="text-sm text-destructive">
-              {getUserFacingErrorMessage(error)}
+              {failureOf(error, getUserFacingErrorMessage(error)) ??
+                getUserFacingErrorMessage(error)}
             </p>
           )}
-        </CrmDialogBody>
-        <CrmDialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 sm:min-h-9"
-            data-testid="cancel-button"
-            onClick={onClose}
-          >
-            <Trans>Скасувати</Trans>
-          </Button>
-          <Button
-            type="button"
-            className="min-h-11 sm:min-h-9"
-            disabled={saving}
-            onClick={() => void form.handleSubmit()}
-          >
-            <Trans>Зберегти</Trans>
-          </Button>
-        </CrmDialogFooter>
-      </CrmDialogContent>
-    </Dialog>
+        </div>
+      </SidePanel>
+      {question}
+    </>
   )
 }

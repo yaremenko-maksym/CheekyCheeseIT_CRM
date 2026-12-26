@@ -122,7 +122,7 @@ export function SourceBudgetRow({ source }: { source: JobSourceDto }) {
               tells an operator nothing they can plan around. */}
           {resetsAt && (
             <span>
-              {' · '}
+              {', '}
               <Trans>оновиться {resetAt}</Trans>
             </span>
           )}

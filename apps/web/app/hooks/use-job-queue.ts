@@ -36,6 +36,7 @@ import {
   type JobQueueTeamTriageUnsubscribeRequest,
   type JobQueueUndoRequestDto,
   type Role,
+  type SessionUser,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
@@ -237,6 +238,11 @@ export function useJobQueue(scope: QueueScopeSignature, tab: JobQueueTab, filter
   }
 }
 
+const readCard = async (scope: QueueScopeSignature, id: string) => {
+  const res = await api.get<unknown>(`/job-queue/${seg(id)}`, { params: teamParam(scope) })
+  return jobQueueCardResponseSchema.parse(res.data)
+}
+
 /**
  * One card. `accessLost` (403/404) hides the last data so no stale name stays on screen, drops the
  * card's cached continuations (`useAccessLost`) and refreshes the scope's lists.
@@ -248,15 +254,7 @@ export function useJobQueueCard(scope: QueueScopeSignature, id: string | null) {
     // QA-LOW-1: not kept once the card closes, so a reopen never paints names (personal data)
     // the server has not just confirmed for the current scope; it loads afresh
     gcTime: 0,
-    queryFn:
-      id === null
-        ? skipToken
-        : async () => {
-            const res = await api.get<unknown>(`/job-queue/${seg(id)}`, {
-              params: teamParam(scope),
-            })
-            return jobQueueCardResponseSchema.parse(res.data)
-          },
+    queryFn: id === null ? skipToken : () => readCard(scope, id),
   })
   const accessLost = useAccessLost(scope, query.error)
   useRefreshListsOnLoss(scope, id, accessLost)
@@ -348,8 +346,16 @@ function isDefinitiveAnswer(error: unknown) {
   return status < 500 && status !== 408 && status !== 429
 }
 
+/** The button was pressed without a connection: nothing was sent, and nothing will be. */
+export class OfflineWriteError extends Error {}
+/** The write needed a read first, and the read failed: nothing was sent. */
+export class NotSentError extends Error {}
+/** Another account took the session since: its screen is not for this write or its answer. */
+export class ViewerChangedError extends Error {}
+
 /**
- * Every queue write. The idempotency key belongs to the INTENT (the variables): it is kept while
+ * Every queue write. It is refused at the press without a connection (`networkMode: 'always'`, or the
+ * library would park it and send it later), and belongs to the account that made it. The idempotency key belongs to the INTENT (the variables): it is kept while
  * an attempt got no definitive answer (the retry must replay the same key and receive the earlier
  * outcome), and dropped once it did. Settling always refreshes the scope; a 404 also evicts that
  * card so a revoked one cannot show its last data.
@@ -366,14 +372,27 @@ function useQueueWrite<V, R>(
   // The intent includes the scope: the same variables under another team are another write.
   const intentOf = (vars: V) => JSON.stringify([scope.actorId, scope.role, scope.teamId, vars])
 
+  const assertViewer = () => {
+    const now = queryClient.getQueryData<SessionUser | null>(['auth', 'me'])
+    if (now !== undefined && now?.id !== scope.actorId) throw new ViewerChangedError()
+  }
+
   return useMutation<R, unknown, V, { intent: string; scope: QueueScopeSignature }>({
+    // Stryker disable next-line StringLiteral: equivalent, only the 'online' mode holds a write back, and there are no retries to pause
+    networkMode: 'always',
     // Captured at the start: the scope may change while the write is in flight.
     onMutate: (vars) => ({ intent: intentOf(vars), scope }),
-    mutationFn: (vars) => {
+    mutationFn: async (vars) => {
+      assertViewer()
+      if (!navigator.onLine) throw new OfflineWriteError()
       const intent = intentOf(vars)
       const key = keys.current.get(intent) ?? crypto.randomUUID()
       keys.current.set(intent, key)
-      return send(vars, key)
+      try {
+        return await send(vars, key)
+      } finally {
+        assertViewer()
+      }
     },
     onSettled: (_data, error, vars, context) => {
       // `context` is undefined only when onMutate throws, and JSON.stringify of plain variables does not.
@@ -465,20 +484,46 @@ function useDismissalVersions(scope: QueueScopeSignature) {
   }
 }
 
+async function versionOnCard(scope: QueueScopeSignature, id: string, kind: string) {
+  try {
+    const { dismissal } = await readCard(scope, id)
+    return dismissal?.scope === kind ? dismissal.version : undefined
+  } catch (error) {
+    if (isAccessLoss(error)) throw error
+    throw new NotSentError()
+  }
+}
+
 /**
  * «Приховати» in the TEAM or (ADMIN) STUDIO scope; a re-dismiss sends the newest version known: this
  * session's own or the `expectedVersion` the caller read off the card, whichever is higher (a
  * teammate's hide and undo since this session's own leave the card ahead). Versions only grow.
+ * `fromRow`: a list row carries no version (the API refuses an unversioned re-hide), so the card is
+ * read first. The repeat of an unanswered hide replays its version with its key: after a hide that
+ * landed a new version under the old key would be another request, which the API refuses.
  */
 export function useDismissJobQueueItem(scope: QueueScopeSignature) {
   const versions = useDismissalVersions(scope)
+  const sentVersions = useRef(new Map<string, number | undefined>())
   return useQueueWrite(
     scope,
-    async ({ opportunityId, ...body }: OnCard<JobQueueDismissRequestDto>, idempotencyKey) => {
-      const known = [versions.get(opportunityId, body.scope), body.expectedVersion].filter(
-        (v) => v !== undefined,
-      )
-      const expectedVersion = known.length === 0 ? undefined : Math.max(...known)
+    async (
+      {
+        opportunityId,
+        fromRow = false,
+        ...body
+      }: OnCard<JobQueueDismissRequestDto> & { fromRow?: boolean },
+      idempotencyKey,
+    ) => {
+      const sent = sentVersions.current
+      if (!sent.has(idempotencyKey)) {
+        const read = fromRow ? await versionOnCard(scope, opportunityId, body.scope) : undefined
+        const known = [versions.get(opportunityId, body.scope), body.expectedVersion, read].filter(
+          (v) => v !== undefined,
+        )
+        sent.set(idempotencyKey, known.length === 0 ? undefined : Math.max(...known))
+      }
+      const expectedVersion = sent.get(idempotencyKey)
       const res = await api.post<unknown>(`/job-queue/${seg(opportunityId)}/dismiss`, {
         ...teamParam(scope),
         ...body,
@@ -552,6 +597,8 @@ export function useCreateManualJobQueueCard(scope: QueueScopeSignature) {
  */
 export function useParseExternalVacancy() {
   return useMutation({
+    // Stryker disable next-line StringLiteral: equivalent, only the 'online' mode holds a write back, and there are no retries to pause
+    networkMode: 'always',
     mutationFn: async (text: string) => {
       const res = await api.post<unknown>('/job-queue/manual/parse', { text })
       return jobQueueManualParseResponseSchema.parse(res.data)
@@ -565,6 +612,8 @@ export function useParseExternalVacancy() {
  */
 export function usePickExternalBlocks() {
   return useMutation({
+    // Stryker disable next-line StringLiteral: equivalent, only the 'online' mode holds a write back, and there are no retries to pause
+    networkMode: 'always',
     mutationFn: async (body: JobQueueBlockPickRequest) => {
       const res = await api.post<unknown>('/job-queue/manual/pick', body)
       return jobQueueBlockPickResponseSchema.parse(res.data)
