@@ -461,7 +461,7 @@ const GOLDEN: Record<Locale, Golden> = {
     },
     APPROVAL_REJECTED: {
       subject: 'Your proposal was rejected',
-      text: 'The employee declined the change of their share on the project “Mobile Bank”.\nThe reason is in the CRM.',
+      text: 'The employee rejected the change to their share on the project “Mobile Bank”.\nThe reason is in the CRM.',
       button: 'Open project',
     },
     INVOICE_SIGNED: {
@@ -784,42 +784,42 @@ const APPROVAL_CASES: ReadonlyArray<{
     kind: 'PROJECT',
     title: PROJECT,
     uk: 'Співробітник відмовився від участі у проєкті «Mobile Bank».',
-    en: 'The employee declined to take part in the project “Mobile Bank”.',
+    en: 'The employee rejected the offer to take part in the project “Mobile Bank”.',
   },
   {
     decision: 'APPROVAL_REJECTED',
     kind: 'PROJECT',
     title: null,
     uk: 'Співробітник відмовився від участі у проєкті.',
-    en: 'The employee declined to take part in the project.',
+    en: 'The employee rejected the offer to take part in the project.',
   },
   {
     decision: 'APPROVAL_REJECTED',
     kind: 'PROJECT_SHARE',
     title: PROJECT,
     uk: 'Співробітник відмовився від зміни частки за проєктом «Mobile Bank».',
-    en: 'The employee declined the change of their share on the project “Mobile Bank”.',
+    en: 'The employee rejected the change to their share on the project “Mobile Bank”.',
   },
   {
     decision: 'APPROVAL_REJECTED',
     kind: 'PROJECT_SHARE',
     title: null,
     uk: 'Співробітник відмовився від зміни частки за проєктом.',
-    en: 'The employee declined the change of their share on the project.',
+    en: 'The employee rejected the change to their share on the project.',
   },
   {
     decision: 'APPROVAL_REJECTED',
     kind: 'BASE_SHARE',
     title: null,
     uk: 'Співробітник відмовився від зміни частки за замовчуванням.',
-    en: 'The employee declined the change of their default share.',
+    en: 'The employee rejected the change to their default share.',
   },
   {
     decision: 'APPROVAL_REJECTED',
     kind: 'BASE_SHARE',
     title: PROJECT,
     uk: 'Співробітник відмовився від зміни частки за замовчуванням.',
-    en: 'The employee declined the change of their default share.',
+    en: 'The employee rejected the change to their default share.',
   },
 ]
 

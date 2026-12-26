@@ -417,7 +417,7 @@ describe('VacanciesService', () => {
       expect((err as HttpException).getResponse()).toMatchObject({
         params: { from: 'DRAFT', to: 'CLOSED' },
         message:
-          'The vacancy status can’t change from Draft to Closed. Refresh the page and choose another status',
+          "The vacancy status can't change from Draft to Closed. Refresh the page and choose another status",
       })
     })
 

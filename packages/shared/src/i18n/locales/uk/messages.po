@@ -3974,7 +3974,7 @@ msgstr "Виберіть сеньйора, щоб побачити ваканс�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
 msgid "api-error.JOB_TRIAGE_ASSIGNMENT_NOT_ALLOWED"
-msgstr "Цю вакансію не можна призначити команді на розгляд. Оновіть список і виберіть іншу"
+msgstr "Цій команді не можна призначати вакансії на розгляд. Оновіть сторінку й виберіть іншу команду"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts

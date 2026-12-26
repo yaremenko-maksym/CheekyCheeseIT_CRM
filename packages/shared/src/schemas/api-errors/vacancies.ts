@@ -74,7 +74,7 @@ export const VACANCIES_ERROR_FALLBACK_EN: Record<VacanciesErrorCode, string> = {
   VACANCY_CLOSED: 'This vacancy is closed',
   VACANCY_HAS_APPLICATIONS: "Can't delete a vacancy that has applications",
   VACANCY_INVALID_STATUS_TRANSITION:
-    'The vacancy status can’t change from {from, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{from}}} to {to, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{to}}}. Refresh the page and choose another status',
+    "The vacancy status can't change from {from, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{from}}} to {to, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{to}}}. Refresh the page and choose another status",
   VACANCY_NOT_FOUND: 'Vacancy not found',
   VACANCY_SALARY_RANGE_REQUIRED: 'Set the salary range: min, max, currency and period',
   VACANCY_SLUG_EXISTS: 'A vacancy with slug {slug} already exists',

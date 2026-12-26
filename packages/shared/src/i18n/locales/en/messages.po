@@ -3974,7 +3974,7 @@ msgstr "Choose a senior to see their vacancies"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
 msgid "api-error.JOB_TRIAGE_ASSIGNMENT_NOT_ALLOWED"
-msgstr "This vacancy cannot be assigned to the team for review. Refresh the list and choose another one"
+msgstr "Vacancies cannot be assigned to this team for review. Refresh the page and choose another team"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/job-sourcing.ts
@@ -4789,7 +4789,7 @@ msgstr "Can't delete a vacancy that has applications"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/vacancies.ts
 msgid "api-error.VACANCY_INVALID_STATUS_TRANSITION"
-msgstr "The vacancy status can’t change from {from, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{from}}} to {to, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{to}}}. Refresh the page and choose another status"
+msgstr "The vacancy status can't change from {from, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{from}}} to {to, select, DRAFT {Draft} PUBLISHED {Published} CLOSED {Closed} other {{to}}}. Refresh the page and choose another status"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/vacancies.ts
@@ -6687,27 +6687,27 @@ msgstr "The employee agreed to take part in the project."
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.approval.rejected.baseShare"
-msgstr "The employee declined the change of their default share."
+msgstr "The employee rejected the change to their default share."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.approval.rejected.project"
-msgstr "The employee declined to take part in the project “{subjectTitle}”."
+msgstr "The employee rejected the offer to take part in the project “{subjectTitle}”."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.approval.rejected.projectShare"
-msgstr "The employee declined the change of their share on the project “{subjectTitle}”."
+msgstr "The employee rejected the change to their share on the project “{subjectTitle}”."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.approval.rejected.projectShareUntitled"
-msgstr "The employee declined the change of their share on the project."
+msgstr "The employee rejected the change to their share on the project."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.approval.rejected.projectUntitled"
-msgstr "The employee declined to take part in the project."
+msgstr "The employee rejected the offer to take part in the project."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
@@ -9182,7 +9182,7 @@ msgstr "The source limit is set up wrong, so collection is stopped. Check the so
 
 #: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
 msgid "Не вдалося створити PDF резюме. Змініть оформлення або зверніться до адміністратора."
-msgstr "The resume PDF could not be built. Change the layout or contact an admin."
+msgstr "The resume PDF could not be built. Change the formatting or contact an admin."
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 msgid "Видалити співбесіду"
@@ -12267,7 +12267,7 @@ msgstr "The account is already created, so the locked fields can’t be changed 
 
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Входимо…"
-msgstr "Logging in…"
+msgstr "Signing in…"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 msgid "Не вдалося завантажити записи."

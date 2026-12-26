@@ -302,13 +302,13 @@ const GOLDEN_PARAMETERISED: ReadonlyArray<
     'rejectedProject',
     { subjectTitle: 'Alpha' },
     'Співробітник відмовився від участі у проєкті «Alpha».',
-    'The employee declined to take part in the project “Alpha”.',
+    'The employee rejected the offer to take part in the project “Alpha”.',
   ],
   [
     'rejectedProjectShare',
     { subjectTitle: 'Alpha' },
     'Співробітник відмовився від зміни частки за проєктом «Alpha».',
-    'The employee declined the change of their share on the project “Alpha”.',
+    'The employee rejected the change to their share on the project “Alpha”.',
   ],
   [
     'vacancyApplicationSubject',
@@ -382,17 +382,17 @@ const GOLDEN_PLAIN: ReadonlyArray<readonly [keyof typeof M, string, string]> = [
   [
     'rejectedProjectUntitled',
     'Співробітник відмовився від участі у проєкті.',
-    'The employee declined to take part in the project.',
+    'The employee rejected the offer to take part in the project.',
   ],
   [
     'rejectedProjectShareUntitled',
     'Співробітник відмовився від зміни частки за проєктом.',
-    'The employee declined the change of their share on the project.',
+    'The employee rejected the change to their share on the project.',
   ],
   [
     'rejectedBaseShare',
     'Співробітник відмовився від зміни частки за замовчуванням.',
-    'The employee declined the change of their default share.',
+    'The employee rejected the change to their default share.',
   ],
   ['invoiceSignedSubject', 'Рахунок підписано', 'Invoice signed'],
   ['invoiceSignRequiredSubject', 'Рахунок очікує підпису', 'Invoice awaiting your signature'],

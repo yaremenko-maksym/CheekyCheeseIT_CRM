@@ -3,7 +3,7 @@
  * meeting recorder (CR-865-M-8). Written against the `useState` version and kept unchanged over
  * the move to TanStack Form.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -390,5 +390,26 @@ describe('reset pairing dialog', () => {
     await user.click(button(dialog, 'Скинути прив’язку'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося скинути прив’язку'))
     expect(button(dialog, 'Скинути прив’язку')).toBeEnabled()
+  })
+})
+
+describe('signing secret state', () => {
+  afterEach(() => {
+    connections[0]!.secretSet = false
+  })
+
+  it('names the missing and the stored secret on the card, in the menu and in the dialog', async () => {
+    connections[0]!.secretSet = true
+    const user = setup()
+    // Alpha has a secret, Beta has none: each text is on the page exactly once.
+    expect(screen.getByText('Signing secret налаштовано')).toBeInTheDocument()
+    expect(screen.getByText('Signing secret не налаштовано')).toBeInTheDocument()
+    expect(screen.getByText('Потрібен signing secret')).toBeInTheDocument()
+    expect(screen.getByText('Очікує перевірки')).toBeInTheDocument()
+
+    const dialog = await openFromMenu(user, 0, 'Замінити signing secret')
+    expect(
+      within(dialog).getByRole('heading', { name: 'Замінити signing secret' }),
+    ).toBeInTheDocument()
   })
 })
