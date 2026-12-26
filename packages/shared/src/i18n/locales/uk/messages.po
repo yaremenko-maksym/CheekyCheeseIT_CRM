@@ -7243,10 +7243,6 @@ msgstr "Конвертація валюти"
 msgid "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 msgstr "Без реквізитів ми не зможемо вам заплатити — вкажіть гаманець USDT або банківський рахунок"
 
-#: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
-msgid "Буде створено проєкт, який чекатиме на рішення сеньйора. Скасувати цей перехід потім не вийде."
-msgstr "Буде створено проєкт, який чекатиме на рішення сеньйора. Скасувати цей перехід потім не вийде."
-
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "ATS не прочитав PDF"
 msgstr "ATS не прочитав PDF"
@@ -7496,6 +7492,10 @@ msgstr "Вакансію не вдалося перевірити"
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Форма співпраці: <0>Не вказано</0>"
 msgstr "Форма співпраці: <0>Не вказано</0>"
+
+#: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
+msgid "Лічильник помилок і паузу після них буде скинуто. Спосіб запуску збору (за розкладом або кнопкою) не зміниться. Вкажіть причину: вона записується в журнал."
+msgstr "Лічильник помилок і паузу після них буде скинуто. Спосіб запуску збору (за розкладом або кнопкою) не зміниться. Вкажіть причину: вона записується в журнал."
 
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "Файли завантажено"
@@ -11185,6 +11185,10 @@ msgstr "Рахунок кожного менеджера з компанією: 
 msgid "Користувача створено, контракт готовий до підписання"
 msgstr "Користувача створено, контракт готовий до підписання"
 
+#: apps/web/app/routes/_authenticated/interviews/components/HireConfirmDialog.tsx
+msgid "Буде створено проєкт, який чекатиме на рішення сеньйора. Картку можна буде повернути на стадію «Оффер», але створений проєкт залишиться."
+msgstr "Буде створено проєкт, який чекатиме на рішення сеньйора. Картку можна буде повернути на стадію «Оффер», але створений проєкт залишиться."
+
 #. placeholder {0}: label(role)
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Додано: {0}"
@@ -12574,10 +12578,6 @@ msgstr "Особистий email видалено — увійти через н
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Виплату переведено в статус «Оплачено»."
 msgstr "Виплату переведено в статус «Оплачено»."
-
-#: apps/web/app/components/job-sourcing/SourceAdminControls.tsx
-msgid "Лічильник помилок і паузу після них буде скинуто. Збір піде за розкладом. Вкажіть причину: вона записується в журнал."
-msgstr "Лічильник помилок і паузу після них буде скинуто. Збір піде за розкладом. Вкажіть причину: вона записується в журнал."
 
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка в проєкті тепер {percent}%"

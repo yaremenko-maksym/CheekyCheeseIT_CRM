@@ -442,10 +442,10 @@ export const RESUME_ERROR_FALLBACK_EN: Record<ResumeErrorCode, string> = {
   RESUME_RENDER_TIMEOUT:
     'The PDF could not be built: the layout did not finish within {seconds} s.',
   RESUME_RENDER_TEMPLATE_FAILED:
-    'The PDF could not be built from the resume template. Check the layout or contact an admin.',
+    'The PDF could not be built from the resume template. Check the formatting or contact an admin.',
   RESUME_RENDER_FAILED: 'The resume PDF could not be built. Try again later.',
   RESUME_RENDER_BLANK_PAGE:
-    'The resume template built a blank page. It probably holds a character the available fonts cannot draw. Check the layout or contact an admin.',
+    'The resume template built a blank page. It probably holds a character the available fonts cannot draw. Check the formatting or contact an admin.',
   RESUME_RENDER_MISSING_GLYPHS:
     'The resume template holds characters the available fonts cannot draw: {glyphs}. Choose another template or contact an admin.',
   RESUME_RENDER_STORAGE_FAILED: 'The PDF was built but not saved to storage. Try again later.',

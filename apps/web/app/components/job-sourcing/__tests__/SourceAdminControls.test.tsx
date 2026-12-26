@@ -287,7 +287,7 @@ describe('SourceResetFailures', () => {
 
     const dialog = screen.getByRole('dialog', { name: `Reset source failures: ${SOURCE}` })
     expect(dialog).toHaveTextContent(
-      'The failure counter and cooldown will be cleared. Collection resumes on schedule. Give a reason: it is written to the log.',
+      'The failure counter and cooldown will be cleared. How collection is started (on a schedule or by hand) does not change. Give a reason: it is written to the log.',
     )
   })
 
