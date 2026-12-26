@@ -701,7 +701,7 @@ export class PendingSettlementService {
       managerScopeId: actor.role === 'MANAGER' ? actor.id : undefined,
       managerReceipt,
     }
-    const paidRow = await this.db.db
+    const { paidRow, replaced } = await this.db.db
       .transaction((dbtx) => settleObligationInTx(dbtx, plan))
       .catch(rethrowReceiptAlreadyBound)
     const created: Transaction[] = [paidRow]
@@ -731,7 +731,9 @@ export class PendingSettlementService {
     const flippedRow = created[0]
     if (flippedRow && actor.role !== 'MANAGER') {
       try {
-        await this.db.db.insert(transactionAuditLog).values(settlePayAuditValues(plan, flippedRow))
+        await this.db.db
+          .insert(transactionAuditLog)
+          .values(settlePayAuditValues(plan, flippedRow, replaced))
       } catch (auditErr) {
         this.logger.error(
           `settleByAdmin: failed to persist audit record for transaction=${flippedRow.id}: ${(auditErr as Error).message}`,

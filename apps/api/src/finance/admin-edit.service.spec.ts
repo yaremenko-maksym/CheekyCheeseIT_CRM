@@ -774,6 +774,23 @@ describe('AdminEditService.adminUpdateTransaction — business date', () => {
     expect(query.params).not.toContain('COMPANY_ACCOUNT')
   })
 
+  it.each([{ receiptExternalUrl: 'https://x/new' }, { receiptDocumentId: null }])(
+    'binds a receipt change %j to the receipt it read',
+    async (edit) => {
+      const ctx = makeCtx({ row: { receiptDocumentId: 'd0', receiptExternalUrl: null } })
+      await ctx.svc.adminUpdateTransaction(TX_ID, edit, ADMIN)
+      const query = dialect.sqlToQuery(txUpdate(ctx).where as never)
+      expect(query.sql).toContain('"receipt_external_url" is null')
+      expect(query.params).toContain('d0')
+    },
+  )
+
+  it('leaves the receipt out of the WHERE of an edit that does not touch it', async () => {
+    const ctx = makeCtx({ row: { receiptDocumentId: 'd0', receiptExternalUrl: null } })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { notes: 'x' }, ADMIN)
+    expect(paramsOf(txUpdate(ctx).where)).not.toContain('d0')
+  })
+
   it('voids and reissues the invoice after a date move', async () => {
     const ctx = makeCtx({ row: { status: 'PAID' } })
     await expect(
