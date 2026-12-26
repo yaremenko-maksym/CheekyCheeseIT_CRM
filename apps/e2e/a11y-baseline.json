@@ -21,6 +21,18 @@
   "/admin @375": {
     "label-content-name-mismatch": 1
   },
+  "/admin/integrations @1440": {
+    "label-content-name-mismatch": 2
+  },
+  "/admin/integrations @375": {
+    "label-content-name-mismatch": 1
+  },
+  "/admin/login-as @1440": {
+    "label-content-name-mismatch": 2
+  },
+  "/admin/login-as @375": {
+    "label-content-name-mismatch": 1
+  },
   "/documents @1440 ADMIN": {
     "button-name": 3,
     "label-content-name-mismatch": 2
@@ -82,6 +94,12 @@
   "/interviews @375": {
     "label-content-name-mismatch": 1
   },
+  "/interviews/unmatched @1440": {
+    "label-content-name-mismatch": 2
+  },
+  "/interviews/unmatched @375": {
+    "label-content-name-mismatch": 1
+  },
   "/job-queue @1440": {
     "label-content-name-mismatch": 2
   },
@@ -127,6 +145,12 @@
     "aria-allowed-attr": 1,
     "label-content-name-mismatch": 2
   },
+  "/profile/$userId @1440": {
+    "label-content-name-mismatch": 2
+  },
+  "/profile/$userId @375": {
+    "label-content-name-mismatch": 1
+  },
   "/project @1440": {
     "label-content-name-mismatch": 2
   },
@@ -138,6 +162,18 @@
   },
   "/projects @375": {
     "label-content-name-mismatch": 1
+  },
+  "/projects/$projectId @1440": {
+    "button-name": 1,
+    "color-contrast": 3,
+    "label-content-name-mismatch": 2,
+    "link-name": 1
+  },
+  "/projects/$projectId @375": {
+    "button-name": 1,
+    "color-contrast": 3,
+    "label-content-name-mismatch": 1,
+    "link-name": 1
   },
   "/stats @1440 ADMIN": {
     "button-name": 1,
