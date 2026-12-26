@@ -212,14 +212,16 @@ describe('TransactionLifecycleService.safeAutoCreateInvoice', () => {
     })
   })
 
-  it('swallows an invoice failure and logs a warning (committed money write stays committed)', async () => {
+  it('swallows an invoice failure and logs the error name only (committed money write stays committed)', async () => {
     const h = setup(makeRow())
-    h.invoices.autoCreateForSalary.mockRejectedValue(new Error('S3 down'))
+    h.invoices.autoCreateForSalary.mockRejectedValue(new TypeError('text that may quote a row'))
     const warn = vi
       .spyOn((h.svc as unknown as { logger: { warn: (m: string) => void } }).logger, 'warn')
       .mockImplementation(() => undefined)
     await expect(h.svc.safeAutoCreateInvoice('SALARY', 'tx-9')).resolves.toBeUndefined()
-    expect(warn).toHaveBeenCalledWith('auto-create invoice failed for SALARY tx=tx-9: S3 down')
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'auto-create invoice failed for SALARY tx=tx-9 (TypeError)',
+    )
   })
 })
 

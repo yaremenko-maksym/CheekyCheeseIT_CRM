@@ -126,6 +126,10 @@ export const testingLibraryTestQualityRules = {
   'testing-library/prefer-presence-queries': 'error',
 }
 
+const ASSERTION_HELPER_NAME = /^(assert|verify|expect)(?=[A-Z])/
+/** What asserts by itself: `expect`, node's `assert`, and a configured `softExpect`. */
+const ASSERTION_FUNCTION_NAME = /^(expect|assert|[a-z]+Expect)$/
+
 /**
  * Playwright — same four defects, different runner.
  *
@@ -147,11 +151,9 @@ export const playwrightTestQualityRules = {
   // `assertFunctionPatterns` matches the callee NAME only, as in the Vitest rule
   // above, and this package is outside the mutation gate. The other half of the
   // check is `test-quality/assertion-helper-asserts` (below): a helper with such
-  // a name must have an assertion in its body.
-  'playwright/expect-expect': [
-    'error',
-    { assertFunctionPatterns: ['^assert', '^verify', '^expect'] },
-  ],
+  // a name must have an assertion in its body. Both read one pattern, so a name
+  // that the body check does not know (`verify`, `assert_x`) is not trusted here.
+  'playwright/expect-expect': ['error', { assertFunctionPatterns: [ASSERTION_HELPER_NAME.source] }],
   'playwright/no-conditional-expect': 'error',
   'playwright/no-standalone-expect': 'error',
   // `maxArgs: 2` for the same reason as the Vitest rule above — Playwright's
@@ -170,8 +172,6 @@ export const playwrightTestQualityRules = {
   'playwright/no-focused-test': 'error',
 }
 
-const ASSERTION_HELPER_NAME = /^(assert|verify|expect)(?=[A-Z])/
-
 /** Every AST node below `node`, `node` included. */
 function* descendants(node, visitorKeys) {
   yield node
@@ -182,18 +182,23 @@ function* descendants(node, visitorKeys) {
   }
 }
 
-/** `expect(x)`, `expect.poll(x)`, `assertOther(x)`, `board.assertReady()`; never a call of itself. */
+/**
+ * `expect(x)`, `expect.poll(x)`, `test.expect(x)`, `assert.ok(x)`, `assertOther(x)`,
+ * `board.assertReady()`; never a call of itself, `this.` included.
+ */
 function isAssertionCall(node, ownName) {
   if (node.type !== 'CallExpression') return false
   const { callee } = node
-  if (callee.type === 'Identifier') {
-    return (
-      callee.name === 'expect' ||
-      (callee.name !== ownName && ASSERTION_HELPER_NAME.test(callee.name))
-    )
-  }
+  const asserts = (name = '') =>
+    ASSERTION_FUNCTION_NAME.test(name) || (name !== ownName && ASSERTION_HELPER_NAME.test(name))
+  if (callee.type === 'Identifier') return asserts(callee.name)
   if (callee.type !== 'MemberExpression') return false
-  return callee.object.name === 'expect' || ASSERTION_HELPER_NAME.test(callee.property.name ?? '')
+  if (ASSERTION_FUNCTION_NAME.test(callee.object.name ?? '')) return true
+  // `board.assertReady()` inside another `assertReady` is that object's method, not itself.
+  return callee.object.type === 'ThisExpression'
+    ? asserts(callee.property.name)
+    : ASSERTION_FUNCTION_NAME.test(callee.property.name ?? '') ||
+        ASSERTION_HELPER_NAME.test(callee.property.name ?? '')
 }
 
 /**
@@ -202,7 +207,9 @@ function isAssertionCall(node, ownName) {
  * was emptied kept all of those tests green. This rule checks the body: it must
  * call `expect`, throw, or hand over to another assertion helper.
  *
- * Not checked: that the assertion is a useful one, or that it is reached.
+ * Not checked: that the assertion is a useful one, or that it is reached; a helper
+ * wrapped in a call or an `as` cast, or under a string key; two empty helpers that
+ * call each other.
  *
  * Applies to: @crm/e2e. The other packages with tests are in the mutation gate.
  */

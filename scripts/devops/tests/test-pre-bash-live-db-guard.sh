@@ -567,6 +567,17 @@ assert_red "комментарий после ; не прячет следующ
   --contains '"decision": "block"' \
   -- h "ls; # note${NL}$BARE_API"
 
+# Backlog 249: an operator inside a comment does not start a command. The comment-keeping second
+# reading is skipped only when the "#" can be nothing but a comment (plain words before it).
+assert_not_a_launch "249: a launch after an operator inside a comment" -- h "echo hi # note && $BARE_API"
+assert_not_a_launch "249: the same on the second line, quotes after it" \
+  -- h "ls; echo hi${NL}# note; $BARE_API${NL}ls \"x\""
+for hidden in "echo hi # note${NL}$BARE_API" "echo hi # note \\${NL}$BARE_API" "echo a#b && $BARE_API" \
+  "echo 'a # b' && $BARE_API" "echo a"$'\r'"# && $BARE_API" \
+  "histchars=ab, ; echo # && $BARE_API" "cat <(true) # ; $BARE_API"; do
+  assert_red "249: still refused: $hidden" --contains '"decision": "block"' -- h "$hidden"
+done
+
 # ═══ SHARED LIBRARY: the comment stripper in lib/cmdscan.py ════════════════════
 # Three hooks consume it (devserver-ttl-gate, safety and THIS one; each has its own case in
 # its own suite). The stripper read the previous character to decide a "#" starts a comment,
@@ -703,6 +714,15 @@ assert_launch_green "названная форма 1 действительно 
   -- h "DATABASE_URL=$SAFE_DB PGDATABASE=crm_qa API_PORT=3011 node --inspect apps/api/dist/main"
 assert_launch_green "названная форма 2 действительно принимается: NODE_OPTIONS=--inspect" \
   -- h "NODE_OPTIONS=--inspect DATABASE_URL=$SAFE_DB PGDATABASE=crm_qa API_PORT=3011 pnpm --filter @crm/api dev"
+# Backlog 582: the TTL gate refuses both forms as written, so the advice names the wrapper, and
+# the wrapped forms pass here (their TTL half: test-pre-bash-devserver-ttl-gate.sh).
+assert_red "the refusal names the TTL wrapper the other gate asks for" \
+  --contains 'scripts/devops/dev-ttl.sh --' \
+  -- h "DATABASE_URL=$SAFE_DB PGDATABASE=crm_qa API_PORT=3011 pnpm exec nest start --debug"
+for form in 'node --inspect apps/api/dist/main' 'node apps/api/dist/main' 'pnpm --filter @crm/api dev'; do
+  assert_launch_green "a pinned launch behind the TTL wrapper is allowed: $form" \
+    -- h "DATABASE_URL=$SAFE_DB PGDATABASE=crm_qa API_PORT=3011 scripts/devops/dev-ttl.sh -- $form"
+done
 
 # TWO VIEWS, REFUSE IF EITHER MATCHES. Normalizing through shlex resolves spliced quotes
 # but flattens the command: newlines vanish, so a pattern anchored on the start of a

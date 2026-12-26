@@ -40,6 +40,11 @@ fan-out do **not** require isolation and should not pay for an extra worktree: t
 **But:** as soon as a reviewer needs to **run or roll back** something (a redness check, a
 measurement, a reproduction), it needs **its own** checkout — see rule 4.
 
+A read-only agent that shares your checkout can still write into it, and no hook sees that. The dispatcher
+runs `git rev-parse HEAD; git status --porcelain` in that checkout before the dispatch and again after the
+report. A difference you did not make: save the diff, report it, and distrust that review. Undo it only when it
+is surely the reviewer's; it can be live work of the owner or another agent.
+
 ### 3. A shared working directory is not issued in the prompt
 
 The orchestrator **never** sets the working directory as an absolute path like `/tmp/rev<PR>`: every reviewer
