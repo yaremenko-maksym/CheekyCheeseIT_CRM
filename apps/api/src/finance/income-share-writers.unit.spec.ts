@@ -11,10 +11,12 @@
  * - #1982: the percentages are read on the income's own transaction, on every attempt.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HttpStatus } from '@nestjs/common'
 import { getTableName } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { MONEY_SCALE, roundShareAmount } from '@crm/shared'
+import { apiError } from '../common/api-error'
 import { AdminIncomeService } from './admin-income.service'
 import { bookAdminObligations } from './admin-obligations.util'
 import { PayoutRequestService } from './payout-request.service'
@@ -557,6 +559,17 @@ describe('the percentages are read on the transaction of the income (#1982)', ()
       h.replay.mockResolvedValueOnce(undefined).mockResolvedValueOnce(stored)
       await expect(declareUsdt(h.db)).resolves.toEqual({ id: 'winner' })
       expect(h.inserted).toEqual([])
+    })
+
+    it.each([
+      ['another refusal', apiError('PROJECT_NOT_ACTIVE', HttpStatus.BAD_REQUEST)],
+      ['a failure without a code', new Error('connection lost')],
+    ])('looks for no such income on %s inside the transaction', async (_what, failure) => {
+      const h = makeUsdtDb(BEFORE)
+      h.db.db.transaction.mockRejectedValueOnce(failure)
+      await expect(declareUsdt(h.db)).rejects.toBe(failure)
+      // Only the lookup before the transaction.
+      expect(h.replay).toHaveBeenCalledTimes(1)
     })
   })
 })
