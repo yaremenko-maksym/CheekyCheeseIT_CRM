@@ -4,8 +4,9 @@
  *
  *  - `declareUsdtProjectIncome` holds the project (foreign key of its insert) when it books the
  *    obligation, whose foreign key needs the creditor's `users` row: the orders cross.
- *  - `createSeniorIncome` / `createDropIncome` need only the caller's own `users` row, and its foreign
- *    key (`receiver_id`) is checked before the project's: the same order as the archive.
+ *  - `createSeniorIncome` / `createDropIncome` take both rows through the foreign keys of one insert.
+ *    Postgres checks those in trigger-name order, and the names hold OIDs: each database has its own
+ *    order, so the orders can cross here too.
  *
  * DB-SKIP-GUARD: `describe.skipIf(!hasDatabaseUrl())`; a set-but-unusable DATABASE_URL fails
  * `beforeAll` loudly.
@@ -14,7 +15,7 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, inArray } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
@@ -175,12 +176,13 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
     ['createSeniorIncome', 'SENIOR_INCOME', SENIOR],
     ['createDropIncome', 'DROP_INCOME', DROP],
   ] as const)(
-    "%s waits for the caller's users row before it holds the project → no deadlock",
+    '%s against an archive of the caller → it is booked once, whichever row it locks first',
     async (method, type, caller) => {
-      const transactionSpy = vi.spyOn(dbSvc.db, 'transaction')
       const archive = await pool.connect()
       try {
         await archive.query('BEGIN')
+        // If the orders cross, the income is the one Postgres kills.
+        await archive.query(`SET LOCAL deadlock_timeout = '20s'`)
         await archive.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [caller.id])
         const running = outcomeOf(
           svc[method](
@@ -195,14 +197,11 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
           ),
         )
         await waitUntilBlockedBy(pool, archive)
-        // NOWAIT: an income that already held the project would refuse this with 55P03.
-        await archive.query('SELECT 1 FROM projects WHERE id = $1 FOR UPDATE NOWAIT', [P_FOP])
+        await archive.query('SELECT 1 FROM projects WHERE id = $1 FOR UPDATE', [P_FOP])
         await archive.query('ROLLBACK')
         expect(await running).toBeNull()
-        expect(transactionSpy).toHaveBeenCalledTimes(1)
       } finally {
         archive.release(true)
-        transactionSpy.mockRestore()
       }
       const booked = await dbSvc.db
         .select({ receiverId: transactions.receiverId })
