@@ -616,7 +616,10 @@ test('the terms and a new version of them fit every width, with 44 px targets fo
     await expectNoPageOverflow(page)
     const target = width < 1024 ? 44 : 36
     for (const id of ['publish-tos-button', 'preview-tos-button'])
-      expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(target)
+      // The bar may be drawn anew when a breakpoint is crossed.
+      await expect
+        .poll(async () => (await page.getByTestId(id).boundingBox())?.height, `${id} at ${width}`)
+        .toBeGreaterThanOrEqual(target)
   }
 })
 
