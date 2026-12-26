@@ -5,6 +5,7 @@
 import type { Page, Request } from '@playwright/test'
 import { test, expect, ALL_USERS, USERS } from '../../fixtures'
 import { jsonValid } from '../../fixtures/route-helpers'
+import { answerable } from '../../fixtures/question'
 import { answerUsersList, fillPerson, openCreateForm, toStep } from '../../fixtures/user-form'
 import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
 
@@ -262,6 +263,7 @@ test('an open question stays above the form when the window changes its size', a
     await stay.click({ trial: true })
     await expect(stay).toBeFocused()
   }
+  await answerable(page)
   await stay.click()
   await expect(stay).toHaveCount(0)
   await expect(page.getByTestId('user-dialog-name')).toHaveValue('Інше ім’я')

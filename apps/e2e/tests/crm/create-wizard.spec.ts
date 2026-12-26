@@ -10,6 +10,7 @@ import { test, expect, type Locator, type Page, type Route } from '@playwright/t
 import { userProfileSchema } from '../../../../packages/shared/src/schemas/users'
 import { USERS, mockAuthAs, API_RE } from '../fixtures'
 import { jsonValid } from '../fixtures/route-helpers'
+import { answerable } from '../fixtures/question'
 import { fillPerson, openCreateForm, toStep } from '../fixtures/user-form'
 import { profileUser } from '../fixtures/view-builders'
 
@@ -125,7 +126,7 @@ test.describe('Create user: three steps', () => {
       await expect(end).toBeEnabled()
       await expect(page.getByTestId('user-dialog')).toContainText('Draft body for wizard test.')
       // For half a second after it opens the step takes no press: it could be a double one.
-      await page.waitForTimeout(500)
+      await answerable(page)
       await end.click()
       await expect(page.getByTestId('user-dialog')).toBeHidden()
       // The saved contract is read once more for the profile, so only the writes are counted.
