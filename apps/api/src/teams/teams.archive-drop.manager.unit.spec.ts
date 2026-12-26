@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
 import { users } from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { assertArchiveCascadeInScope } from '../users/manager-user-writes'
 import { TeamsService } from './teams.service'
 
 vi.mock('../users/manager-user-writes', async (importOriginal) => ({
@@ -20,7 +21,7 @@ vi.mock('../users/manager-user-writes', async (importOriginal) => ({
   assertArchiveCascadeInScope: vi.fn(),
 }))
 vi.mock('../job-sourcing/dirty-producers')
-const { assertArchiveCascadeInScope } = await import('../users/manager-user-writes')
+
 const cascadeGate = vi.mocked(assertArchiveCascadeInScope)
 
 const mgr = { id: 'm-1', role: 'MANAGER' } as unknown as SessionUser

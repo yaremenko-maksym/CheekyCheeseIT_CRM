@@ -809,9 +809,12 @@ median 2.4 min, max 15.4 min; `@crm/web` median 3.3 min, max 18.4 min;
 successful runs only, so a heavy run that hit the timeout is excluded. The
 medians sit under the E2E legs (3.5-6.8 min median), but the api and web
 maxima are more than twice the slowest E2E median: on a heavy diff the
-mutation leg is the critical path. The file-sharded `api` leg for heavy diffs
-(backlog 135.1) stays open. Until it lands, that wall time is the measured
-price of keeping the gate honest instead of fast.
+mutation leg is the critical path. Sharding the `api` leg by file (backlog
+135.1) is decided against while `web` is the slower leg: the gate would not end
+sooner. The `web` figures here are from before it ran in chunks ("Web chunks"
+above); the reason still holds with them: the slowest chunk took 137:35 on PR
+#1857, against the `api` maximum of 15.4 min. That wall time is the measured price of keeping the gate honest instead
+of fast.
 
 **What the prototype broke, verified by running `mutation-gate-vacuum-proof.sh`
 itself, not by reasoning about it:** with `ignoreStatic` active, 4 of the
@@ -925,7 +928,17 @@ Initial test run timed out!` at exactly 5:00 and zero mutants actually tried.
   gate cannot see either one, but only the double is a tool requirement rather
   than duplication). The gate labels this heuristically
   (`looksIntegrationOnly()` — a filename match, not proof); always look before
-  trusting the label either way.
+  trusting the label either way. There is no second mutation run with the
+  integration flag: every mutant would need the real Postgres suite, minutes
+  each, and the rule above already asks for a unit double (backlog 47).
+- **`apps/api/src/**/*.module.ts` is not mutated.** A module file is decorator
+  data, and the unit suite does not boot the application, so its mutants would be
+  survivors nobody can kill. Wiring that matters gets a spec that names it, as
+  `app.module.spec.ts` does for the order of the global guards (backlog 47).
+- **A mutant whose only killers assert on a rejection can read as `Survived`**
+  (backlog 313). Apply the mutation by hand and run the unit suite. If tests fail,
+  suppress the line and write the measurement into the reason: which mutation,
+  which tests failed, how many.
 - **A per-package `vitest.config` that computes its own repo root by a FIXED
   `path.resolve(__dirname, '../..')` walk-up breaks the moment Stryker's
   sandbox reloads it from two levels deeper** (`apps/<pkg>/.stryker-tmp/

@@ -707,6 +707,12 @@ def is_glob_word(word, command=True):
             and (GLOB_WORD_RE if command else OPERAND_GLOB_RE).search(word) is not None)
 
 
+# Names that act on the running shell only as a builtin, never as a file on disk.
+BUILTIN_ONLY = frozenset((
+    "alias", "declare", "typeset", "local", "export", "readonly", "let", "read", "mapfile",
+    "readarray", "getopts", "wait", "set", "shopt"))
+
+
 def glob_names(word, names):
     """The names of `names` a glob or brace command word may expand to (fix round 3, F1).
 
@@ -1204,6 +1210,16 @@ def _brace_stands_alone(text, i):
 _STRIP_COMMENTS = True
 _ANSI_ALT = False
 _NAIVE_JOIN = False
+
+# Backlog 249: a "#" that can only be a comment, so scan() needs no comment-keeping reading.
+# From the start of the command to the end of the last line with a "#", everything outside the
+# comments is words, blanks and `;`, `&`, `|`: no quote, backslash, expansion, bracket or
+# redirect that could make the "#" part of a word, and no "=", "!", "^" or "%" (zsh's
+# `histchars` can rename the comment character). Each "#" stands at a line start or after a
+# blank. Only space, tab and newline are blanks here: a carriage return is a word character.
+_PLAIN_COMMENTS = re.compile(
+    r"(?:[A-Za-z0-9_./:@,+;&| \t-]*(?:(?<![^ \t\n])#[^\\\n]*)?\n)*"
+    r"[A-Za-z0-9_./:@,+;&| \t-]*(?<![^ \t\n])#[^\\\n]*(?:\n[^#]*)?\Z")
 
 
 _ANSI_C_SIMPLE = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n",
@@ -2414,10 +2430,18 @@ def readings(seg, code=False, spelled=True):
     # Fix round 3 (F1): a glob or brace command word (`/bin/r[m]`, `pn[p]m`, `v?te`) is read
     # as every name this module knows that it may expand to, in the spelled pass only.
     if spelled and seg.name and is_glob_word(seg.name):
+        # Backlog 582: a glob with a `/` expands to paths, and a path never runs a builtin
+        # (`pnpm --filter "./packages/*" build` is not `alias build`). seg.name is the basename,
+        # so the raw text answers; a group may hold the `/` in one alternative (`{a/b,alias}`).
+        # Quotes and backslashes go first: `rea"d"* x /read*` still names the builtin.
+        raw = re.sub(r"\\\n|['\"\\]", "", seg.raw)
+        path = (not re.search(r"[{(]", raw)
+                and 0 < raw.count(seg.name) == raw.count("/" + seg.name))
         rest = [t for tok in seg.argv for t in _expand_token(tok, code)]
         out += [Segment(n, rest[:READING_ARGV_WINDOW], seg.payload, seg.wrappers, False,
                         seg.raw, seg.depth, seg.env, True, None)
-                for n in sorted(glob_names(seg.name, _glob_universe()))]
+                for n in sorted(glob_names(seg.name, _glob_universe()))
+                if not (path and n in BUILTIN_ONLY)]
     for i, word in enumerate(toks):
         base = _command_name(word) if spelled else os.path.basename(word)
         if not _plausible_command_word(base):
@@ -2575,7 +2599,7 @@ def scan(command_line, depth=0, env=None):
         truncated = True
 
     result = Scan(segments, assigns, code_view, degraded, truncated)
-    if depth == 0 and _STRIP_COMMENTS and "#" in command_line:
+    if depth == 0 and _STRIP_COMMENTS and "#" in command_line and not _PLAIN_COMMENTS.match(original):
         # FAIL CLOSED ON THE COMMENT STRIPPER, AS A PROPERTY OF scan(). The stripper is a
         # parser of its own (it decides where a "#" starts a comment), it is shared by every
         # consumer, and a slip in it hides a command from all of them. Round 5 kept the

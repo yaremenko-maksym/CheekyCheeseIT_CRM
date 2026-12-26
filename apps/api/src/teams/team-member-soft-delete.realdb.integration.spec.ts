@@ -45,8 +45,9 @@ const adminActor: SessionUser = {
   role: 'ADMIN',
   displayName: 'Admin',
   email: 'tmsd-admin@test.spec',
-  avatar: null,
+  avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 let pool: Pool | null = null

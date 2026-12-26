@@ -97,7 +97,7 @@ run_chunk() {
   local chunk="$1"
   shift
   env -u GITHUB_STEP_SUMMARY GITHUB_OUTPUT="$ROOT/out" MUTATION_BASE_SHA="$BASE" \
-    MUTATION_PACKAGES=@crm/web MUTATION_CHUNK="$chunk" STUB="${STUB:-}" \
+    MUTATION_PACKAGES="${PKG:-@crm/web}" MUTATION_CHUNK="$chunk" STUB="${STUB:-}" \
     node "$ROOT/scripts/devops/mutation-gate.mjs" "$@"
 }
 
@@ -129,7 +129,11 @@ plan_output() {
 assert_green "--plan-only: an empty chunk writes empty=true" \
   --contains 'empty=true' -- plan_output 1/4
 assert_green "--plan-only: a chunk with files writes empty=false and does not start Stryker" \
-  --contains 'empty=false' --not-contains 'Instrumented' -- plan_output 2/4
+  --contains 'empty=false' --not-contains 'Instrumented' --not-contains 'budget ' -- plan_output 2/4
+PKG=@crm/wbe
+assert_red "--plan-only: an unknown package is refused, never planned as an empty chunk" \
+  --contains 'unknown package(s): @crm/wbe' --not-contains 'plan only' -- plan_output 1/4
+PKG=
 
 for bad in 0/4 5/4 x 1; do
   assert_red "a malformed MUTATION_CHUNK='$bad' fails the gate" \

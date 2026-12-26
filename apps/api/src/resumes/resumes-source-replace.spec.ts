@@ -35,6 +35,9 @@ function demands(where: SQL): { key: unknown; status: unknown; entry: unknown } 
   }
 }
 
+/** The clean-up of older sources is detached; every storage double settles in microtasks. */
+const cleanedUp = () => new Promise((resolve) => setImmediate(resolve))
+
 function build(stored: [key: string, lastModified: Date][]) {
   const row: Record<string, unknown> = {
     id: 'r-1',
@@ -126,6 +129,7 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
       [LEFTOVER, new Date(minutesAgo(10).getTime() - 1)],
     ])
     await svc.uploadSource(hr, OWNER_ID, file as never)
+    await cleanedUp()
     expect([...objects.keys()]).toEqual([row.sourceS3Key])
   })
 
@@ -138,6 +142,7 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
     ]
     const { svc, row, objects } = build([[PREVIOUS, minutesAgo(60)], ...kept])
     await svc.uploadSource(hr, OWNER_ID, file as never)
+    await cleanedUp()
     expect([...objects.keys()].sort()).toEqual(
       [...kept.map(([key]) => key), String(row.sourceS3Key)].sort(),
     )
@@ -147,6 +152,7 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
     const { svc, row, s3, objects } = build([[PREVIOUS, minutesAgo(60)]])
     s3.upload.mockImplementation(async (key) => void objects.set(key, minutesAgo(60)))
     await svc.uploadSource(hr, OWNER_ID, file as never)
+    await cleanedUp()
     expect([...objects.keys()]).toEqual([row.sourceS3Key])
   })
 
@@ -160,11 +166,12 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
           return new Promise((resolve) => (release = () => resolve(void h.objects.delete(key))))
         })
       })
-      const first = h.svc.uploadSource(hr, OWNER_ID, file as never)
+      // The answer does not wait for the storage that stalls.
+      await h.svc.uploadSource(hr, OWNER_ID, file as never)
       await atDelete
       const finish = async () => {
         release()
-        await first
+        await cleanedUp()
       }
       return { ...h, finish }
     }
@@ -211,6 +218,7 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
       const winner = row['sourceS3Key']
       release()
       await expect(slow).rejects.toMatchObject(REPLACED)
+      await cleanedUp()
       expect(row['sourceS3Key']).toBe(winner)
       expect([...objects.keys()]).toEqual([winner])
     })
@@ -218,6 +226,7 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
     it('in the same millisecond the loser deletes only its own object and extracts nothing', async () => {
       const { svc, row, s3, extract, objects, slow, slowKey, release } = await stalledUpload()
       await svc.uploadSource(hr, OWNER_ID, file as never)
+      await cleanedUp()
       const winner = row['sourceS3Key']
       expect(slowKey).not.toBe(winner)
       expect(objects.has(String(slowKey))).toBe(true)
@@ -330,7 +339,21 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
     const { svc, s3, row } = build([[PREVIOUS, minutesAgo(60)]])
     s3.listObjects.mockRejectedValue(new Error('R2 unavailable'))
     await expect(svc.uploadSource(hr, OWNER_ID, file as never)).resolves.toBeDefined()
+    await cleanedUp()
     expect(row.sourceS3Key).not.toBe(PREVIOUS)
     expect(warn).toHaveBeenCalled()
+  })
+
+  it('a failed delete of the replaced source is logged and the clean-up goes on', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const { svc, s3, row, objects } = build([
+      [PREVIOUS, minutesAgo(60)],
+      [LEFTOVER, minutesAgo(120)],
+    ])
+    s3.delete.mockRejectedValueOnce(new Error('R2 unavailable'))
+    await expect(svc.uploadSource(hr, OWNER_ID, file as never)).resolves.toBeDefined()
+    await cleanedUp()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(PREVIOUS))
+    expect([...objects.keys()]).toEqual([row.sourceS3Key])
   })
 })
