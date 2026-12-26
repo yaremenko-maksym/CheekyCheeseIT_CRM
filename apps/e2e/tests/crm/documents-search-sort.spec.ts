@@ -640,6 +640,116 @@ for (const { viewport, hasTouch } of HANDS)
     })
   })
 
+for (const { viewport, hasTouch } of HANDS.slice(1, 3))
+  test.describe(`${viewport.width}: a row pressed twice while the last preview leaves`, () => {
+    test.use({ viewport, hasTouch })
+    test('opens the next preview and deletes nothing', async ({ page }) => {
+      await mockAuthAs(page, USERS.admin)
+      await mockDocumentsList(page, ALL_DOCS)
+      const writes: string[] = []
+      page.on('request', (r) => {
+        if (r.method() !== 'GET' && r.url().includes('/documents/')) writes.push(r.method())
+      })
+      await page.goto('/documents')
+      const row = rowsOf(page).first().getByTestId('document-row-title')
+      await row.waitFor()
+      const place = await centre(row)
+      await press(page, hasTouch, place)
+      const remove = page.getByTestId('document-detail-delete')
+      await remove.waitFor()
+      await page.waitForTimeout(700)
+      const answer = await centre(remove)
+      await page.keyboard.press('Escape')
+      // The sheet is still on its way out.
+      await page.waitForTimeout(60)
+      await press(page, hasTouch, place)
+      await expect(page.getByRole('dialog')).toHaveAttribute('data-state', 'open')
+      for (let i = 0; i < 3; i++) {
+        await page.waitForTimeout(100)
+        await press(page, hasTouch, answer)
+      }
+      await page.waitForTimeout(400)
+      expect(writes).toEqual([])
+      await expect(page.getByRole('dialog')).toHaveCount(1)
+    })
+  })
+
+test.describe('1440: the panel beside the list', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: true })
+  test('hears no finger that came down early and no second Enter, the list hears all', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await mockAuthAs(page, USERS.admin)
+    await mockDocumentsList(page, ALL_DOCS)
+    const writes: string[] = []
+    page.on('request', (r) => {
+      if (r.method() !== 'GET' && r.url().includes('/documents/')) writes.push(r.method())
+    })
+    await page.goto('/documents')
+    const titles = rowsOf(page).getByTestId('document-row-title')
+    const remove = page.getByTestId('document-detail-delete')
+    await titles.first().tap()
+    await remove.waitFor()
+    const point = await centre(remove)
+    const cdp = await page.context().newCDPSession(page)
+    await page.waitForTimeout(250)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    await page.waitForTimeout(400)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForTimeout(300)
+    expect(writes).toEqual([])
+
+    const panel = page.getByRole('dialog')
+    await panel.getByRole('button', { name: 'Закрити' }).tap()
+    await expect(panel).toHaveCount(0)
+    await page.waitForTimeout(600)
+    await titles.first().focus()
+    await page.keyboard.press('Enter')
+    await expect(panel).toBeVisible()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(200)
+    await expect(panel).toBeVisible()
+
+    // Another row at once: the list has no quiet start.
+    const second = (await titles.nth(1).textContent())!
+    await titles.nth(1).tap()
+    await expect(page.getByRole('dialog', { name: second })).toBeVisible()
+    expect(writes).toEqual([])
+  })
+})
+
+for (const { viewport, hasTouch } of HANDS.slice(2))
+  test.describe(`${viewport.width}: a second press after the menu of a row`, () => {
+    test.use({ viewport, hasTouch })
+    test('opens no document behind it, a later one does', async ({ page }) => {
+      await mockAuthAs(page, USERS.admin)
+      await mockDocumentsList(page, ALL_DOCS)
+      const preview = page.getByRole('dialog')
+      for (const gap of [100, 250, 400, 700]) {
+        await page.goto('/documents')
+        const menu = rowsOf(page)
+          .first()
+          .getByRole('button', { name: /^Дії: / })
+        await press(page, hasTouch, await centre(menu))
+        const remove = page.getByTestId('document-row-delete')
+        await remove.waitFor()
+        const box = (await remove.boundingBox())!
+        // The left end of the item: the names of the rows are nearer to it.
+        const place = { x: box.x + 12, y: box.y + box.height / 2 }
+        await press(page, hasTouch, place)
+        await remove.waitFor({ state: 'detached' })
+        await page.waitForTimeout(gap)
+        await press(page, hasTouch, place)
+        if (gap > 500) await expect(preview).toBeVisible()
+        else {
+          await page.waitForTimeout(300)
+          await expect(preview, `${gap} ms`).toHaveCount(0)
+        }
+      }
+    })
+  })
+
 test.describe('under a finger', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 800 } })
   test('the links of the preview are 44 px tall and do not cover each other', async ({
@@ -677,6 +787,32 @@ test.describe('under a finger', () => {
     const { x, y } = await centre(undo)
     await page.touchscreen.tap(x, y)
     await page.waitForTimeout(600)
+    expect(writes).toEqual(['DELETE'])
+    await undo.tap()
+    await expect.poll(() => writes).toEqual(['DELETE', 'POST'])
+  })
+
+  test('a finger that came down on the undo too early does not press it when it is lifted', async ({
+    page,
+  }) => {
+    await mockAuthAs(page, USERS.admin)
+    await mockDocumentsList(page, ALL_DOCS)
+    const writes: string[] = []
+    page.on('request', (r) => {
+      if (r.method() !== 'GET' && r.url().includes('/documents/')) writes.push(r.method())
+    })
+    await page.goto('/documents')
+    await page.getByRole('button', { name: 'Дії: Резюме Beta.pdf' }).tap()
+    await page.getByTestId('document-row-delete').tap()
+    const undo = page.getByRole('group', { name: 'Документ видалено' }).getByRole('button')
+    await undo.waitFor()
+    const point = await centre(undo)
+    const cdp = await page.context().newCDPSession(page)
+    await page.waitForTimeout(300)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    await page.waitForTimeout(350)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForTimeout(300)
     expect(writes).toEqual(['DELETE'])
     await undo.tap()
     await expect.poll(() => writes).toEqual(['DELETE', 'POST'])

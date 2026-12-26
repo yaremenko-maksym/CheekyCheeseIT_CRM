@@ -434,6 +434,26 @@ describe('the note', () => {
     expect(apiPost).not.toHaveBeenCalled()
   })
 
+  it('after a save the empty field has no error until the next try', async () => {
+    let now = 10_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    serve()
+    show()
+    await type('ціна змінилася')
+    apiPost.mockResolvedValue({ data: undefined })
+    fireEvent.click(save())
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Нотатку додано'))
+    // The second tap of the same press.
+    now += 499
+    await act(async () => fireEvent.click(save()))
+    expect(screen.queryByRole('alert')).toBeNull()
+    now += 1
+    fireEvent.click(save())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Введіть нотатку (до 500 символів).')
+    expect(apiPost).toHaveBeenCalledTimes(1)
+    vi.mocked(performance.now).mockRestore()
+  })
+
   it('sends one request for two presses, keeps the button in place, then empties the field', async () => {
     serve()
     const client = show((one) => one.setQueryData(['another'], 1))

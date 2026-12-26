@@ -267,7 +267,12 @@ describe('preview', () => {
     renderPage(DocumentsPage, 'ADMIN')
     await openRow('Резюме.pdf')
     await panel()
-    expect(screen.getByRole('dialog', { name: 'Резюме.pdf' })).toHaveClass('quiet-start')
+    const box = screen.getByRole('dialog', { name: 'Резюме.pdf' })
+    expect(box).toHaveClass('quiet-start')
+    // A held Enter of the row must not press the first control of the panel.
+    const close = within(box).getByRole('button', { name: 'Закрити' })
+    expect(fireEvent.keyDown(close, { key: 'Enter' })).toBe(false)
+    expect(fireEvent.keyDown(close, { key: 'Enter', repeat: true })).toBe(false)
   })
 
   it('reads the project once and never asks for a view link of a PDF', async () => {

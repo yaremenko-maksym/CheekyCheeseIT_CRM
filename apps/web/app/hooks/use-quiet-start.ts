@@ -37,22 +37,23 @@ export function useQuietStart(isQuiet: boolean): {
     const over = new AbortController()
     watch.current = over
     const options = { capture: true, signal: over.signal }
-    let beganEarly = false
+    const early = markPresses(options)
     // It has just been put into the page, after every other one.
     const box = [...document.querySelectorAll<HTMLElement>('.quiet-start')].at(-1)
     document.addEventListener(
       'pointerdown',
       (event) => {
         const isClosed = !box?.isConnected || box.dataset['state'] === 'closed'
-        beganEarly = !isClosed && isEarly(event.timeStamp)
-        if (!beganEarly) over.abort()
+        const isRefused = !isClosed && isEarly(event.timeStamp)
+        early.start(isRefused)
+        if (!isRefused) over.abort()
       },
       options,
     )
     document.addEventListener(
       'mousedown',
       (event) => {
-        if (!beganEarly && !isEarly(event.timeStamp)) return
+        if (!early.has(event) && !isEarly(event.timeStamp)) return
         event.preventDefault()
         // Some fields take the focus themselves on this event.
         event.stopPropagation()
@@ -63,7 +64,7 @@ export function useQuietStart(isQuiet: boolean): {
       'click',
       (event) => {
         // A key clicks with `detail` 0.
-        if (!beganEarly || event.detail === 0) return
+        if (event.detail === 0 || !early.has(event)) return
         event.preventDefault()
         event.stopPropagation()
       },
@@ -103,24 +104,58 @@ export function QuietStart({ onAppear }: { onAppear: () => void }) {
   return null
 }
 
+/** The click of a press comes with its release; one later than this, ms, belongs to no seen press. */
+const RELEASE_MS = 100
+
+/**
+ * The mark of a press that was seen to start, for the events that end it. A screen reader may send a
+ * click without a start: nobody has marked it, and the mark of an earlier press is over by then.
+ */
+function markPresses(options: { capture: true; signal?: AbortSignal }) {
+  let isMarked = false
+  let releasedAt: number | undefined
+  document.addEventListener('pointerup', (event) => (releasedAt = event.timeStamp), options)
+  document.addEventListener('pointercancel', () => (isMarked = false), options)
+  return {
+    start: (isRefused: boolean) => {
+      isMarked = isRefused
+      releasedAt = undefined
+    },
+    has: (event: Event) =>
+      isMarked && (releasedAt === undefined || event.timeStamp - releasedAt < RELEASE_MS),
+  }
+}
+
 /** So far from its first one, px, a second press is still a press on the same place. */
 const SAME_PLACE = 40
 
-/** The dialog or the sheet a press is in; a popover or a menu, also one of a dialog, is neither. */
-const boxOf = (target: EventTarget | null) =>
-  target instanceof Element && !target.closest('[data-radix-popper-content-wrapper]')
-    ? target.closest<HTMLElement>('[role=dialog], [role=alertdialog]')
-    : null
+/** The dialog, the sheet or the menu a press is in; a popover, also one of a dialog, is none. */
+const boxOf = (target: EventTarget | null) => {
+  if (!(target instanceof Element)) return null
+  const menu = target.closest<HTMLElement>('[role=menu]')
+  if (menu || target.closest('[data-radix-popper-content-wrapper]')) return menu
+  return target.closest<HTMLElement>('[role=dialog], [role=alertdialog]')
+}
 
 /**
- * The other end of the same rule, for every dialog and sheet: the press that closed one is over with
+ * A message with a button starts quiet by the styles alone, so an early press falls through its
+ * button to the message; a finger lifted later would still press the button.
+ */
+const isOnQuietMessage = (target: EventTarget | null) =>
+  target instanceof Element &&
+  [
+    ...(target.closest('[data-feedback], [data-sonner-toast]')?.querySelectorAll('button, a') ?? []),
+  ].some((button) => getComputedStyle(button).pointerEvents === 'none')
+
+/**
+ * The other end of the same rule, for every dialog, sheet and menu: the press that closed one is over with
  * it, so its second tap, or the key that is still held, must not press what stood behind. Counted
  * from the close, which may come later than the press; a press on another place counts at once.
  */
 function watchClosedBoxes() {
   let last: { box: HTMLElement; key?: string; x: number; y: number } | undefined
   let closedAt: number | undefined
-  let isSecond = false
+  const refused = markPresses({ capture: true })
   const observer = new MutationObserver(() => {
     if (last!.box.isConnected && last!.box.dataset['state'] !== 'closed') return
     observer.disconnect()
@@ -148,20 +183,22 @@ function watchClosedBoxes() {
     (event) => {
       const { clientX: x, clientY: y } = event
       // A screen reader presses without a place: 0, 0.
-      isSecond =
+      const isSecond =
         (x !== 0 || y !== 0) &&
         last !== undefined &&
         last.key === undefined &&
         Math.hypot(x - last.x, y - last.y) <= SAME_PLACE &&
         isJustClosed(event.timeStamp)
-      if (isSecond) stop(event)
+      const isRefused = isSecond || isOnQuietMessage(event.target)
+      refused.start(isRefused)
+      if (isRefused) stop(event)
       else remember(boxOf(event.target), { x, y })
     },
     true,
   )
   // All that the browser makes of one press; a key clicks with `detail` 0.
   for (const type of ['mousedown', 'pointerup', 'mouseup', 'click'] as const)
-    document.addEventListener(type, (event) => isSecond && (type !== 'click' || event.detail !== 0) && stop(event), true)
+    document.addEventListener(type, (event) => (type !== 'click' || event.detail !== 0) && refused.has(event) && stop(event), true)
   document.addEventListener(
     'keydown',
     (event) => {

@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
@@ -33,6 +34,7 @@ import {
 } from '@/hooks/use-job-source-admin'
 import { useOfflineRefusal } from '@/hooks/use-offline-refusal'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { QUIET_MS } from '@/hooks/use-quiet-start'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { getUserFacingErrorMessage, hasNoAnswer } from '@/lib/axios-utils'
 import { Fact, type Format, GHOST_FACTS, Pill, useDateTime } from './components/facts'
@@ -122,6 +124,7 @@ function NoteForm({ sourceId }: { sourceId: string }) {
   const { t } = useLingui()
   const addNote = useOneAtATime(useAddJobSourceNote(sourceId))
   const refusedOffline = useOfflineRefusal()
+  const savedAt = useRef(-Infinity)
 
   const form = useForm({
     defaultValues: { note: '' },
@@ -130,6 +133,7 @@ function NoteForm({ sourceId }: { sourceId: string }) {
       if (!parsed.success || addNote.isPending || refusedOffline()) return
       addNote.mutate(parsed.data.note, {
         onSuccess: () => {
+          savedAt.current = performance.now()
           form.reset()
           toast.success(t`Нотатку додано`)
         },
@@ -156,6 +160,8 @@ function NoteForm({ sourceId }: { sourceId: string }) {
       className="flex flex-col gap-2 px-4 pt-3 pb-4"
       onSubmit={(e) => {
         e.preventDefault()
+        // The second tap of the press that saved finds the field empty; it is no new try.
+        if (performance.now() - savedAt.current < QUIET_MS) return
         void form.handleSubmit()
       }}
     >
