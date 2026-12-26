@@ -245,6 +245,8 @@ interface DbleConfig {
   signatures?: Array<{ transactionId: string }>
   /** Rows returned by the conditional revert UPDATE on pending_obligations. */
   revertClaimRows?: Array<{ id: string }>
+  /** What the source row's own open obligation UPDATE returns. */
+  openObligationRows?: Array<{ id: string; currency: string }>
   /** Rows returned by the main transactions UPDATE (empty ⇒ "row was deleted"). */
   mainUpdateRows?: Array<{ id: string }>
   /**
@@ -328,7 +330,9 @@ function makeDouble(cfg: DbleConfig = {}) {
                   whereBinds.includes(SOURCE_ID)
                   ? (cfg.mainUpdateRows ?? [{ id: SOURCE_ID }])
                   : (cfg.derivativeUpdateRows ?? [{ id: 'affected' }])
-                : [{ id: 'affected' }]
+                : tableName(t) === 'pending_obligations' && whereBinds.includes(SOURCE_ID)
+                  ? (cfg.openObligationRows ?? [{ id: 'affected', currency: 'USDT' }])
+                  : [{ id: 'affected' }]
           return thenable(rows, {
             returning: (proj: unknown) => {
               ops.push({ kind: 'returning', table: tableName(t), projection: proj })
@@ -1184,6 +1188,7 @@ describe('SR-M-1: the floor, the second copy and the journal share one condition
       status: 'PENDING_PAYMENT',
       amount: '100.000000',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
       ...overrides,
     })
   }
@@ -1251,6 +1256,7 @@ describe('SR-M-2: the preview shows the number the write will store', () => {
       status: 'PENDING_PAYMENT',
       amount: '100.000000',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
     })
   }
 
@@ -1417,6 +1423,7 @@ describe('SR-H-1: the write re-asserts the state its decisions were made on', ()
       type: 'SENIOR_PENDING_PAYOUT',
       status: 'PENDING_PAYMENT',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
     })
     const { db, ops } = makeDouble({ source })
     const svc = makeTransactionsService({ db })
@@ -1671,6 +1678,7 @@ describe('SR-M-6: the accumulator floor holds on the direct edit path too', () =
       status: 'PENDING_PAYMENT',
       amount: '520.000000',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
       ...overrides,
     })
   }
@@ -3189,7 +3197,8 @@ describe('paid salary: amount edit recomputes the obligation at the recorded rat
 
   async function editSalary(overrides: Record<string, unknown>, amount: number) {
     const source = sourceRow({ ...PAID_SALARY, ...overrides })
-    const { db, ops } = makeDouble({ source })
+    // A PAID salary's obligation is PAID too: no open one matches.
+    const { db, ops } = makeDouble({ source, openObligationRows: [] })
     const invoicesService = makeInvoicesSpy()
     const svc = makeTransactionsService({ db, invoicesService })
     stubFindOne(svc)
@@ -3340,7 +3349,7 @@ describe('SR-M-1: invoice void/re-issue failure is journalled and reported', () 
 
   async function editSalaryAmount(invoicesOverride: Record<string, unknown>) {
     const source = sourceRow(PAID_SALARY)
-    const { db, ops } = makeDouble({ source })
+    const { db, ops } = makeDouble({ source, openObligationRows: [] })
     const invoicesService = Object.assign(makeInvoicesSpy(), invoicesOverride) as InvoicesService
     const svc = makeTransactionsService({ db, invoicesService })
     stubFindOne(svc)

@@ -21,7 +21,11 @@ import {
 import { userWithPermissionsResponseSchema } from '../../../../packages/shared/src/schemas/users'
 import { archiveImpactSchema } from '../../../../packages/shared/src/schemas/projects'
 import { seniorAvailabilityResponseSchema } from '../../../../packages/shared/src/schemas/senior-availability'
-import { teamSchema, teamWriteResponseSchema } from '../../../../packages/shared/src/schemas/teams'
+import {
+  teamHrOptionSchema,
+  teamSchema,
+  teamWriteResponseSchema,
+} from '../../../../packages/shared/src/schemas/teams'
 
 export async function mockCoreRoutes(page: Page, user: MockUser) {
   // Auth — the API answers with `sessionUserSchema.parse(...)` (auth.controller), so the
@@ -284,6 +288,12 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
             teamWrite(team, JSON.parse(r.request().postData() ?? '{}') as object),
           )
   })
+  // After the `/teams/:id` matcher: the last registered route wins.
+  await page.route(`${API_GLOB}/teams/hr-options`, (r) =>
+    jsonValid(r, teamHrOptionSchema.array(), [
+      { id: USERS.hr.id, displayName: USERS.hr.displayName },
+    ]),
+  )
   // No web caller sends POST /teams, so only the list is mocked.
   await page.route(`${API_GLOB}/teams`, (r) => jsonValid(r, teamSchema.array(), TEAMS))
   // The user dialog seeds a SENIOR edit from live and archived teams (PR #1571 CR-M-1); the glob

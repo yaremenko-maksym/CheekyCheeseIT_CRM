@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addTeamMemberSchema,
   createTeamSchema,
+  teamHrOptionSchema,
   teamMemberSchema,
   teamSchema,
   updateTeamSchema,
@@ -144,5 +145,22 @@ describe('teamSchema', () => {
   it('rejects missing id', () => {
     const { id: _, ...without } = valid
     expect(() => teamSchema.parse(without)).toThrow()
+  })
+})
+
+describe('teamHrOptionSchema', () => {
+  const row = { id: '11111111-1111-4111-8111-111111111111', displayName: 'Olena HR' }
+
+  it('accepts an id and a name', () => {
+    expect(teamHrOptionSchema.parse(row)).toEqual(row)
+  })
+
+  it.each(['id', 'displayName'] as const)('rejects a row without %s', (field) => {
+    const { [field]: _, ...without } = row
+    expect(teamHrOptionSchema.safeParse(without).success).toBe(false)
+  })
+
+  it.each([{ email: 'hr@example.com' }, { role: 'HR' }])('rejects one more field: %o', (extra) => {
+    expect(teamHrOptionSchema.safeParse({ ...row, ...extra }).success).toBe(false)
   })
 })
