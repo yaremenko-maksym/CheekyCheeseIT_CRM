@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 
 /** The CSS half of the rule is `.quiet-start` in `globals.css`: keep the two times equal. */
 export const QUIET_MS = 500
@@ -24,7 +24,7 @@ export function useQuietStart(isQuiet: boolean): {
   /**
    * An early press hits no control, but the browser still moves the focus for it, and a finger that
    * stays down until the controls are back, or a press that a busy page hears only then, would press
-   * one. Over with the first later press.
+   * one. Over with the first later press, or when the box is closed.
    */
   const watchPresses = () => {
     watch.current?.abort()
@@ -32,10 +32,13 @@ export function useQuietStart(isQuiet: boolean): {
     watch.current = over
     const options = { capture: true, signal: over.signal }
     let beganEarly = false
+    // It has just been put into the page, after every other one.
+    const box = [...document.querySelectorAll<HTMLElement>('.quiet-start')].at(-1)
     document.addEventListener(
       'pointerdown',
       (event) => {
-        beganEarly = isEarly(event.timeStamp)
+        const isClosed = !box?.isConnected || box.dataset['state'] === 'closed'
+        beganEarly = !isClosed && isEarly(event.timeStamp)
         if (!beganEarly) over.abort()
       },
       options,
@@ -43,7 +46,10 @@ export function useQuietStart(isQuiet: boolean): {
     document.addEventListener(
       'mousedown',
       (event) => {
-        if (beganEarly || isEarly(event.timeStamp)) event.preventDefault()
+        if (!beganEarly && !isEarly(event.timeStamp)) return
+        event.preventDefault()
+        // Some fields take the focus themselves on this event.
+        event.stopPropagation()
       },
       options,
     )
@@ -61,6 +67,10 @@ export function useQuietStart(isQuiet: boolean): {
   return {
     open: () => {
       openedAt.current = performance.now()
+      // A busy page shows the box later than it builds it; the styles count from that frame too.
+      requestAnimationFrame(() => {
+        openedAt.current = performance.now()
+      })
       if (isQuiet) watchPresses()
     },
     // The press counts from its beginning: Radix reports a touch only when the finger is up.
@@ -78,4 +88,14 @@ export function useQuietStart(isQuiet: boolean): {
         }
       : undefined,
   }
+}
+
+/**
+ * Stands inside the box and starts the quiet time when the box appears. Radix's `onOpenAutoFocus`
+ * cannot: it is not called when a field of the box takes the focus itself.
+ */
+export function QuietStart({ onAppear }: { onAppear: () => void }) {
+  const start = useEffectEvent(onAppear)
+  useLayoutEffect(() => start(), [])
+  return null
 }

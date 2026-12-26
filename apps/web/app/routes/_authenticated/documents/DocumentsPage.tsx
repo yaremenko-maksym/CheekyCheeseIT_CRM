@@ -270,7 +270,7 @@ export function DocumentsPage({
   const isBusy = (doc: Document | null) => doc !== null && writes.includes(doc.id)
   const restore = useRestoreDocument()
   const erase = useHardDeleteDocument()
-  // Deleted, but the list still shows the row: a second press on it is the same delete.
+  // Deleted or restored, but the list still shows the row: a second press on it is the same write.
   const gone = useRef<string | null>(null)
   const remove = useDeleteDocument(
     // Only an ADMIN may restore, so only an ADMIN gets the undo.
@@ -307,7 +307,8 @@ export function DocumentsPage({
   const handlers: DocumentHandlers = {
     onOpen: open,
     onDelete: (doc) => (isAdmin ? act(remove.mutate, doc) : setArchiving(doc)),
-    onRestore: (doc) => act(restore.mutate, doc),
+    onRestore: (doc) =>
+      act((id) => restore.mutate(id, { onSuccess: () => void (gone.current = id) }), doc),
     onHardDelete: setErasing,
     isBusy,
   }

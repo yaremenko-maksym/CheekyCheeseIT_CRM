@@ -23,6 +23,8 @@ import {
   documentSchema,
   presignedDownloadSchema,
 } from '../../../../packages/shared/src/schemas/documents'
+import { userProfileSchema } from '../../../../packages/shared/src/schemas/users'
+import { profileUser } from '../fixtures/view-builders'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
 import { recordNetwork, expectNoDuplicates } from '../../fixtures/network-log'
 
@@ -606,5 +608,40 @@ test.describe('under a finger', () => {
     boxes.sort((a, b) => a.y - b.y)
     for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44)
     expect(boxes[0]!.y + boxes[0]!.height).toBeLessThanOrEqual(boxes[1]!.y)
+  })
+
+  test('the closed owner field shows the whole email of a namesake', async ({ page }) => {
+    const email = 'a.very.long.address@mail.example.com'
+    await mockAuthAs(page, USERS.admin)
+    await mockDocumentsList(page, ALL_DOCS)
+    const { senior, junior } = USERS
+    await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), (r) =>
+      jsonValid(r, userProfileSchema.array(), [
+        profileUser(senior),
+        profileUser({ ...junior, displayName: senior.displayName, email }),
+      ]),
+    )
+    await page.goto('/documents')
+    await expect(rowsOf(page).first()).toBeVisible()
+    await page.getByTestId('upload-file-input').setInputFiles({
+      name: 'file.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4'),
+    })
+    const field = page.getByTestId('upload-owner')
+    const height = async () => (await field.boundingBox())!.height
+    const oneLine = await height()
+    expect(oneLine).toBeGreaterThanOrEqual(44)
+    await field.click()
+    await page.getByRole('option', { name: email }).click()
+    const text = field.getByText(email)
+    await expect(text).toBeVisible()
+    expect(
+      await text.evaluate((el) => [
+        el.scrollWidth - el.clientWidth,
+        el.scrollHeight - el.clientHeight,
+      ]),
+    ).toEqual([0, 0])
+    expect(await height()).toBeGreaterThan(oneLine)
   })
 })

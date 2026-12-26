@@ -106,3 +106,18 @@ it.each([
   pressBeside(QUIET_MS)
   expect(close).toHaveBeenCalledTimes(1)
 })
+
+it('DialogContent whose field takes the focus itself starts quiet too', () => {
+  render(
+    plain({
+      quietStart: true,
+      onOpenChange: close,
+      children: <input aria-label="name" autoFocus />,
+    }),
+    { wrapper: I18nTestProvider },
+  )
+  const field = screen.getByRole('textbox')
+  expect(field).toHaveFocus()
+  expect(fire(field, enter(), 0)).toBe(false)
+  expect(fire(field, enter(), QUIET_MS)).toBe(true)
+})

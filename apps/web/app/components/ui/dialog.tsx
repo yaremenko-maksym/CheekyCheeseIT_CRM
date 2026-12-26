@@ -4,7 +4,7 @@ import { X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
-import { useQuietStart } from '@/hooks/use-quiet-start'
+import { QuietStart, useQuietStart } from '@/hooks/use-quiet-start'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 
 const Dialog = DialogPrimitive.Root
@@ -56,10 +56,7 @@ const DialogContent = React.forwardRef<
     const { t } = useLingui()
     // Return focus to a state opener (shell-v2 §6): see useReturnFocus.
     const quiet = useQuietStart(quietStart)
-    const focus = useReturnFocus((event) => {
-      quiet.open()
-      onOpenAutoFocus?.(event)
-    }, onCloseAutoFocus)
+    const focus = useReturnFocus(onOpenAutoFocus, onCloseAutoFocus)
     return (
       <DialogPortal>
         <DialogOverlay />
@@ -70,8 +67,7 @@ const DialogContent = React.forwardRef<
             quiet.className,
             className,
           )}
-          onOpenAutoFocus={focus.onOpenAutoFocus}
-          onCloseAutoFocus={focus.onCloseAutoFocus}
+          {...focus}
           onInteractOutside={keepOpenOnToast((event) => {
             if (quiet.isTooEarly(event)) event.preventDefault()
             onInteractOutside?.(event)
@@ -79,6 +75,7 @@ const DialogContent = React.forwardRef<
           onKeyDownCapture={quiet.onKeyDownCapture}
           {...props}
         >
+          <QuietStart onAppear={quiet.open} />
           {/* The body scrolls, not the frame, so the absolute close control stays in view in a tall
               dialog. It inherits the frame's layout (grid or a caller's flex column) so children
               lay out as before; -m-1 p-1 keeps edge focus rings clear of the scroll clip. */}

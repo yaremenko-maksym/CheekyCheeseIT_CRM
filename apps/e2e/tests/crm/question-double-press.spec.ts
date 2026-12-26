@@ -201,6 +201,29 @@ test('an Enter that is held down opens the question and does not answer it', asy
   expect(writes).toEqual([])
 })
 
+for (const { viewport, hasTouch } of HANDS)
+  test.describe(`${viewport.width}: a question closed with Escape at once`, () => {
+    test.use({ viewport, hasTouch })
+    test('leaves the next press to the page', async ({ page }) => {
+      const writes = await mockDocuments(page, USERS.admin)
+      await openDocuments(page, true)
+      const menus = page.getByTestId('document-row-menu')
+      const next = await centre(menus.nth(1))
+      await menus.first().click()
+      const item = page.getByTestId('document-row-hard-delete')
+      await item.click()
+      const question = page.getByRole('alertdialog')
+      await question.waitFor()
+      await page.waitForTimeout(100)
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(200)
+      await press(page, hasTouch, next)
+      await expect(item).toBeVisible()
+      await expect(question).toHaveCount(0)
+      expect(writes).toEqual([])
+    })
+  })
+
 test.describe('a finger that lies on the answer past the first half second', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true })
   test('answers nothing, because it came down too early', async ({ page }) => {
