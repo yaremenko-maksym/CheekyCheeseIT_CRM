@@ -135,7 +135,7 @@ const METERED: {
     config: { keywords: `t7 ${TAG}`, localeCode: 'en_GB' },
     unit: 'REQUEST',
     limit: 100,
-    body: sourceFixture('careerjet', 'query-example'),
+    body: sourceFixture('careerjet', 'query-smoke'),
   },
   {
     type: 'SMARTRECRUITERS_ATS',

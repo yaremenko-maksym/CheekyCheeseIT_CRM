@@ -8,7 +8,7 @@ import { useRowMutation } from '@/hooks/use-row-mutation'
 import { amountFieldText, cn, parseStrictAmount } from '@/lib/utils'
 import { getAxiosStatus, translateApiError } from '@/lib/axios-utils'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
-import { focusFirstInvalid, scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusFirstInvalid, keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { Button } from '@/components/ui/button'
 import {
@@ -566,7 +566,7 @@ export function AdminEditTransactionDialog({
           </p>
         )}
 
-        <CrmDialogFooter>
+        <CrmDialogFooter onMouseDown={keepFieldFocus}>
           <Button variant="outline" size="sm" onClick={onClose}>
             <Trans>Скасувати</Trans>
           </Button>

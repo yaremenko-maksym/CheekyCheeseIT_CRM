@@ -354,6 +354,8 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     await pickPayer()
     const field = screen.getByTestId('receipt-input-url-field')
     fireEvent.change(field, { target: { value: 'https://etherscan.io/tx/0xabc' } })
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId('pay-salary-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(
       /Вкажіть повне посилання на транзакцію/,

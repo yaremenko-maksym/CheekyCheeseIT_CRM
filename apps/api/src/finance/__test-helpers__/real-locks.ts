@@ -1,6 +1,6 @@
 /** Real Postgres lock waits and deadlocks for `*.integration.spec.ts`: facts from the server, no sleeps. */
 import type { Pool, PoolClient } from 'pg'
-import { expect, vi } from 'vitest'
+import { expect, onTestFinished, vi } from 'vitest'
 
 import type { DatabaseService } from '../../database/database.service'
 import { isDeadlock } from '../../database/pg-errors'
@@ -11,6 +11,22 @@ export const outcomeOf = (running: Promise<unknown>): Promise<unknown> =>
     () => null,
     (err: unknown) => err,
   )
+
+const backendPid = async (client: PoolClient): Promise<number> =>
+  (await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!.pid
+
+/** The backends that wait for `pid`, directly or behind another waiting backend. */
+const countBlockedBy = async (pool: Pool, pid: number): Promise<number> =>
+  (
+    await pool.query(
+      `WITH RECURSIVE chain(pid) AS (
+         SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
+         UNION
+         SELECT a.pid FROM pg_stat_activity a JOIN chain c ON c.pid = ANY(pg_blocking_pids(a.pid))
+       ) SELECT pid FROM chain`,
+      [pid],
+    )
+  ).rows.length
 
 /**
  * Returns once at least `backends` backends wait in a lock chain rooted at `client`'s transaction:
@@ -23,26 +39,36 @@ export async function waitUntilBlockedBy(
   client: PoolClient,
   backends = 1,
 ): Promise<void> {
-  const { rows } = await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
+  const pid = await backendPid(client)
   await expect
-    .poll(
-      async () =>
-        (
-          await pool.query(
-            `WITH RECURSIVE chain(pid) AS (
-               SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))
-               UNION
-               SELECT a.pid FROM pg_stat_activity a JOIN chain c ON c.pid = ANY(pg_blocking_pids(a.pid))
-             ) SELECT pid FROM chain`,
-            [rows[0]!.pid],
-          )
-        ).rowCount,
-      { timeout: 5_000, interval: 25 },
-    )
+    .poll(() => countBlockedBy(pool, pid), { timeout: 5_000, interval: 25 })
     .toBeGreaterThanOrEqual(backends)
 }
 
-type LockedRow = { table: 'transactions' | 'payout_requests'; id: string }
+/**
+ * Returns once every one of `calls` waits behind `client`'s transaction. No clock of its own: it
+ * fails when a call ends without waiting, and the test's own limit stops it. Reads through `pool`,
+ * because Postgres freezes `pg_stat_activity` at its first read inside a transaction: `client`
+ * would never see a connection that a call opens later.
+ */
+export async function waitUntilAllBlockedBy(
+  pool: Pool,
+  client: PoolClient,
+  calls: Promise<unknown>[],
+): Promise<void> {
+  let ended = false
+  const end = () => {
+    ended = true
+  }
+  for (const call of calls) void call.then(end, end)
+  onTestFinished(end)
+  const pid = await backendPid(client)
+  while ((await countBlockedBy(pool, pid)) < calls.length) {
+    if (ended) throw new Error('a call or the test ended before every call waited')
+  }
+}
+
+type LockedRow = { table: 'transactions' | 'payout_requests' | 'users' | 'projects'; id: string }
 
 /**
  * One real 40P01 with the service as the victim. The rival holds the row the service locks

@@ -32,8 +32,11 @@ export function assertAttributionEditable(row: AttributionRow, managerId: string
   const isJuniorSalary =
     row.type === 'SALARY' &&
     row.receiver?.role === 'JUNIOR' &&
-    row.periodMonth > LEGACY_LAST_PERIOD_MONTH &&
-    row.status !== 'PAID'
+    row.periodMonth > LEGACY_LAST_PERIOD_MONTH
+  // The window opens only on an unpaid salary, so a PAID one was paid while it was open.
+  if (isJuniorSalary && row.status === 'PAID') {
+    throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
+  }
   const isSettlement =
     row.type === 'EXPENSE' && row.expenseScope === 'MANAGER_SETTLEMENT' && managerId !== null
   if (!isJuniorSalary && !isSettlement) {

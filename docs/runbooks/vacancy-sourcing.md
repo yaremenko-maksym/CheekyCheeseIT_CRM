@@ -206,7 +206,7 @@ action. Split recovery exists only inside the resolver (`revokedPairs`); reopen 
   attribution is **not verified** — check before a `LINK_BACK_REQUIRED` source is enabled.
 - **Credentials** (human-only item 9): `JOOBLE_API_KEY`, `RAPIDAPI_KEY` (JSearch), `THEIRSTACK_API_KEY`,
   `REED_API_KEY`; read only by `quota-credentials.ts`; not written by `deploy.yml`. Checked by the provider canary
-  through the production adapters (`docs/runbooks/provider-canary.md`): daily for the 50/day sources, weekly for
+  through the production adapters (`docs/runbooks/provider-canary.md`): daily for the 50/day sources (not Careerjet, which the canary does not call), weekly for
   JSearch (hard cap of 200 requests a month) and TheirStack (billed per record). After a rotation, run the matching
   workflow once through `workflow_dispatch`, never in a loop. `scripts/devops/check-job-source-credentials.sh` stays
   only as the local fixture-capture tool (`CAPTURE_DIR`, read by `__fixtures__/trim-keyed-captures.mjs`).

@@ -617,7 +617,9 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
           const position: ResumePosition =
             // The PARSED position on the continuing arm — the one the schema accepted, rather
             // than a second literal built from the same parts and checked by nothing.
-            advance.kind === 'CONTINUE' ? advance.position : { kind: 'RESTART', page: at.page }
+            advance.kind === 'CONTINUE' && spec.restartsEveryRun !== true
+              ? advance.position
+              : { kind: 'RESTART', page: at.page }
 
           const next: ValidatedCheckpoint = {
             configVersion: config.configVersion,

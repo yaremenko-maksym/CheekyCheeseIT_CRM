@@ -2643,50 +2643,6 @@ Required behavior: the checkout name includes a unique token that the agent obta
 How to verify: two read-only reviewers of the same PR from the same session → `ls $SCRATCH` for each shows different directories;
 `git worktree remove` of one's own scratch checkout passes without denial.
 
-## 159. Signal "+": the third alert channel (issue via `post-merge-alert.sh`) is unreachable from the container
-
-**Closed (2026-12-24).** signal_plus/alert.py runs the issue layer only when the script, ALERT_REPO and GH_TOKEN are all present; with nothing configured it logs one DEBUG line (option b).
-
-2026-09-06, first `--now` on the VPS: `could not invoke /opt/crm/scripts/devops/post-merge-alert.sh: [Errno 2] No such
-file or directory`. `signal_plus/alert.py` (layer 3) calls the host script by absolute path, but runs inside the
-container, where `/opt/crm` is not mounted and there is neither `gh` nor a PAT. The layer is meant to "read opportunistically", but it prints
-ERROR on every alert trigger. Options: (a) mount the script + `gh` + `GH_TOKEN`/`ALERT_REPO` into the container —
-heavy and widens secrets; (b) enable the layer only when the file and env are present, otherwise stay silent at DEBUG; (c) call the
-GitHub API directly from Python when a token is present. Recommendation — (b) now, (c) if the issue channel is actually needed. Related:
-the owner has been offered layer 2 (`SIGNAL_ALERT_RECIPIENT` = their own number, a message to themselves) as a channel with no new secrets.
-How to verify: `docker compose run --rm -e HANDOVER_TIME=00:01 signal-plus signal-plus --now` after 00:01 Kyiv — the log
-has no line about `post-merge-alert.sh`.
-
-## 160. Signal "+": the README link command did not work, and the minimal secret composition is recorded nowhere
-
-**Closed (2026-12-24).** PR #1653: The signal-plus README lists the required keys and the working link command; deploy-signal-plus.yml checks SIGNAL_GROUP_ID, SIGNAL_CLI_BIN, STATE_FILE and the account key and fails naming the missing one.
-
-2026-09-06: `sh -c 'signal-cli link …'` from the README failed with `signal-cli: not found` — the binary is not in the container's PATH; the working
-form is `"$SIGNAL_CLI_BIN" -Djava.io.tmpdir="$SIGNAL_TMPDIR" link -n server-plus …` with a fallback to
-`/opt/signal-cli-pinned/signal-cli`. Then `--groups` failed with `ConfigError: SIGNAL_CLI_BIN is required`: the secret
-`SIGNAL_PLUS_ENV` carried only the number and the group, while `config.py` also requires `SIGNAL_CLI_BIN` and `STATE_FILE`; the deploy writes
-`.env` as is and does not validate its composition, so the error only surfaces on the wrapper's first run. Incidentally the owner overwrote the secret
-with an empty string (`ssh … | gh secret set` with ssh failing) — the deploy fails loudly on this, but only on the next run.
-Required behavior: the README and the runbook list the minimal secret composition; the `write-env` step in
-`deploy-signal-plus.yml` checks the required keys (`SIGNAL_ACCOUNT`, `SIGNAL_GROUP_ID`, `SIGNAL_CLI_BIN`,
-`STATE_FILE`) and fails naming them; the link command in the README is the working form above. How to verify: a secret without
-`STATE_FILE` → the deploy is red at `write-env`, not green with a dead container.
-
-## 161. Label-triggered auto-merge does not deploy `signal-plus`; also — `status` is read-only in zsh
-
-**Closed (2026-12-24).** PR #1652: auto-merge-on-label.yml and owner-verdict-merge.yml dispatch deploy-signal-plus.yml when the merged PR touched services/signal-plus or that workflow.
-
-2026-09-06, PR #660: the squash via `merge-approved` runs under `GITHUB_TOKEN`, no push event is born (the known
-anti-recursion), and `auto-merge-on-label.yml` explicitly dispatches only `deploy.yml` and `ci.yml`. So
-`deploy-signal-plus.yml` did not start after the merge of #660: the Sunday-rule code sat in main, while the VPS ran the
-old image until the orchestrator triggered `gh workflow run deploy-signal-plus.yml --ref main` by hand.
-Required behavior: if the merged PR touched `services/signal-plus/**` or `deploy-signal-plus.yml` itself,
-auto-merge dispatches it too (via `gh pr view --json files`), or `deploy-signal-plus.yml` listens to the auto-merge `workflow_run`
-with a path filter. How to verify: merge by label an edit to `services/signal-plus/README.md` —
-`gh run list --workflow deploy-signal-plus.yml` shows a run on the merge commit.
-A related small thing for monitors: in zsh the variable `status` is read-only — a script with `status=$(...)` dies silently
-(`read-only variable: status`), the #660 merge monitor died exactly that way; name it differently.
-
 ## 162. The project row grid at 320 px collapses the name, senior and junior (QA-H-4 on #646, exists on main)
 
 **Closed (2026-12-24).** PR #1726: Below `lg` ProjectRow is a two-column card with wrapping names instead of the five-track grid; project-status-filter-ui.spec.ts covers it.
@@ -3077,12 +3033,6 @@ Closed in these same PRs: 168 and 201 — #677 (the "Ждут решения" la
 **Closed (2026-12-24).** PR #1728: `PERSISTED_KEY_PREFIXES` no longer contains `projects`; `shouldDehydrateQuery` is exported and exercised by the test.
 
 (security r1 on #677, SR-M-1, pre-existing): the `projects` prefix in `PERSISTED_KEY_PREFIXES` (`__root.tsx`) also covers the page key `['projects', projectId]`, so the `findOne` response goes into the IndexedDB `crm-query-cache`, although the allow-list comment explicitly forbids persisting team member data (that is why `teams`/`team`/`user-team` were removed from it). Behaviour: the project list is persisted, the detail page is not (a separate prefix for `findOne` outside the allow-list, or `shouldDehydrateQuery` by key length); a pin test in `persisted-key-prefixes.test.ts` via the real `shouldDehydrateQuery`. Check: after opening a project page there is no `effectiveTeam` in IndexedDB.
-
-## 211. Auto-merge by label does not deploy signal-plus — confirmed from the code (addendum to 161)
-
-**Closed (2026-12-24).** PR #1652: auto-merge-on-label.yml dispatches deploy-signal-plus.yml when the merged PR touches its paths.
-
-(2026-09-19, manual deploy of #676): `auto-merge-on-label.yml` after the squash does `gh workflow run deploy.yml` and only that; `deploy-signal-plus.yml` listens to `push: main` with `paths:`, and a squash under GITHUB_TOKEN produces no push events. Behaviour: in the "Dispatch production deploy" step — if the squash contains `services/signal-plus/**` or the workflow itself, additionally `gh workflow run deploy-signal-plus.yml`. Check: merging by label a docs edit in `services/signal-plus/README.md` → a `deploy-signal-plus.yml` run with `event=workflow_dispatch` appears.
 
 ## 212. Decisions on approvals under "log in as" are not restricted in any way (SR-L-2 on #678) — owner's decision
 

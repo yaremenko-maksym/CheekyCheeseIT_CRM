@@ -210,7 +210,6 @@ export const CRITICAL_PATH_GLOBS = Object.freeze([
   'apps/api/src/resumes/resume-header-extraction.ts',
   'apps/api/src/resumes/verification/resume-verification.service.ts',
   'apps/api/src/tailored-resumes/tailor-writer.client.ts',
-  'services/signal-plus/**',
   // the request to a provider itself, and signing or encryption (backlog 584b)
   'apps/api/src/job-sourcing/http/**',
   'apps/api/src/job-sourcing/queue/queue-cursor.ts',

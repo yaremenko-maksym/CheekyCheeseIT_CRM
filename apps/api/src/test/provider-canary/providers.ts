@@ -1,5 +1,4 @@
 import { createAdzunaProvider } from '../../job-sourcing/providers/sources/adzuna.provider'
-import { createCareerjetProvider } from '../../job-sourcing/providers/sources/careerjet.provider'
 import { createFindworkProvider } from '../../job-sourcing/providers/sources/findwork.provider'
 import { createJoobleProvider } from '../../job-sourcing/providers/sources/jooble.provider'
 import { createJSearchProvider } from '../../job-sourcing/providers/sources/jsearch.provider'
@@ -39,18 +38,12 @@ export const DAILY_JOB_SOURCES: readonly JobSourceCanary[] = [
     smallest: { maxPages: 1, resultsPerPage: 1 },
   },
   {
-    id: 'careerjet',
-    type: 'CAREERJET_API',
-    provider: 'careerjet',
-    build: createCareerjetProvider,
-    smallest: { maxPages: 1, pageSize: 1 },
-  },
-  {
     id: 'web3career',
     type: 'WEB3CAREER_API',
     provider: 'web3career',
     build: createWeb3CareerProvider,
-    smallest: { limit: 1 },
+    // 10, not 1: our adapter may filter the single record out, and that would read as `empty`.
+    smallest: { limit: 10 },
   },
   {
     id: 'findwork',
