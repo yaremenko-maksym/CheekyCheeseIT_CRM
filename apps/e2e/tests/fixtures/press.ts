@@ -119,11 +119,14 @@ export async function pressTwice(
 export async function tapAgainAfterClose(
   button: Locator,
   gap: number,
+  /** So far from the middle of the button, px. */
+  shift = 0,
 ): Promise<{ heard: number; after: number }> {
   const page = button.page()
   await expect(button).toBeVisible()
   await page.waitForTimeout(READ_MS)
-  const { x, y } = await pointAtRest(button)
+  const { x: middle, y } = await pointAtRest(button)
+  const x = middle + shift
   await button.evaluate((el) => {
     const box = el.closest('[role=dialog], [role=alertdialog]')!
     const told = { closed: 0, pressed: 0, heard: 0 }

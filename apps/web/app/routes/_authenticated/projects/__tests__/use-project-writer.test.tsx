@@ -164,14 +164,27 @@ describe('a second press while the answer of the first is being shown', () => {
     expect(request).toHaveBeenCalledTimes(1)
   })
 
+  it('tells who asked that nothing went', async () => {
+    const writer = writerOf('p-1')
+    await act(async () => {
+      const { send } = writer.current
+      expect(await send(() => Promise.resolve(1), vi.fn(), 'Ні')).toEqual({
+        kind: 'saved',
+        data: 1,
+      })
+      expect(await send(request, vi.fn(), 'Ні')).toEqual({ kind: 'blocked' })
+    })
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('a form that stays open after a save takes the next press', async () => {
     request.mockResolvedValue(1)
     show({ keepOpen: true })
-    act(() => button().click())
-    await settled()
-    act(() => button().click())
-    await settled()
-    expect(request).toHaveBeenCalledTimes(2)
+    for (let times = 1; times <= 3; times++) {
+      act(() => button().click())
+      await settled()
+      expect(request).toHaveBeenCalledTimes(times)
+    }
   })
 
   it('a question that opens again is answered again', async () => {

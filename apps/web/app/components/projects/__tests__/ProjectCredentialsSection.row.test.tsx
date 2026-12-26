@@ -2,12 +2,13 @@
  * One password of the project: the mask, the password and the wait share one line, a copy says so
  * without the password in the words, and the questions and forms keep their buttons while they wait.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useLingui } from '@lingui/react'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { pressAt } from '@/test/press-at'
 
 const { api } = vi.hoisted(() => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -91,8 +92,7 @@ describe('a password of the project', () => {
     await waitFor(() =>
       expect(screen.queryByTestId(`credentials-item-${above.id}`)).not.toBeInTheDocument(),
     )
-    // `fireEvent` says whether the press went through.
-    expect(fireEvent.click(eye())).toBe(false)
+    expect(pressAt(eye(), performance.now())).toBe(false)
   })
 
   it('shows the whole login and address, not the start of them', async () => {

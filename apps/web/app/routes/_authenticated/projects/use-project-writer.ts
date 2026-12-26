@@ -1,4 +1,4 @@
-import { useLayoutEffect, useReducer, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
@@ -36,7 +36,7 @@ export function useProjectWriter(projectId: string) {
   // The lock of a write opens with the answer, and what it was sent from closes a moment later. Until
   // that is on the screen, a second press still belongs to the first one.
   const isShowing = useRef(false)
-  const [shown, show] = useReducer((times: number) => times + 1, 0)
+  const [shown, setShown] = useState({})
   useLayoutEffect(
     () => () => {
       isShowing.current = false
@@ -72,7 +72,7 @@ export function useProjectWriter(projectId: string) {
     if (result.kind === 'saved' && mounted.current) {
       isShowing.current = true
       // After the caller has handled the answer, so one drawing shows both.
-      setTimeout(show)
+      setTimeout(() => setShown({}))
     }
     if (result.kind === 'refused') {
       const text =

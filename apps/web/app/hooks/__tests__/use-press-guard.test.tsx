@@ -215,6 +215,16 @@ describe('useChangeGuard', () => {
     expect(tap(3100)).toBe(false)
   })
 
+  it('a press that began before the change does not answer what came under it', () => {
+    now = 1000
+    const { rerender } = render(<Rows state="a" />)
+    now = 5000
+    at(4990, 'pointerDown')
+    rerender(<Rows state="b" />)
+    expect(at(5040, 'click')).toBe(false)
+    expect(onPress).not.toHaveBeenCalled()
+  })
+
   it('from the start: holds the buttons as they come', () => {
     now = 1000
     render(<Rows state="a" fromStart />)

@@ -541,7 +541,7 @@ const brokenWords = (line: Locator) =>
 // The v2 list (docs/design/screens/projects/projects.md §3): requests, widths and every state.
 const listRow = (n: number, over: Record<string, unknown> = {}) => ({
   ...PROJECTS[0]!,
-  id: `d1000000-0000-4000-8000-00000000010${n}`,
+  id: `d1000000-0000-4000-8000-00000000010${n.toString(16)}`,
   ...over,
 })
 const DROP_ID = 'd1000000-0000-4000-8000-0000000000d1'
@@ -2192,8 +2192,9 @@ test.describe('Decisions that move up', () => {
             await page.getByTestId('project-approval-reject-reason').fill('Немає бюджету')
             const submit = page.getByTestId('project-approval-reject-submit')
             const at = await pointAtRest(submit)
-            // «Підтвердити» of another row stands right behind the button.
-            const behind = await page.evaluate(
+            const { width: room } = (await submit.boundingBox())!
+            // «Підтвердити» of another row stands right behind the button, or behind a part of it.
+            const shift = await page.evaluate(
               ({ x, y, own }) => {
                 const others = [
                   ...document.querySelectorAll<HTMLElement>(
@@ -2210,12 +2211,13 @@ test.describe('Decisions that move up', () => {
                 const next = others.find((el) => middle(el) > y) ?? others.at(-1)!
                 scroller.scrollTop += middle(next) - y
                 const box = next.getBoundingClientRect()
-                return x > box.left && x < box.right && y > box.top && y < box.bottom
+                if (y <= box.top || y >= box.bottom) return Infinity
+                return x > box.left && x < box.right ? 0 : box.x + box.width / 2 - x
               },
               { ...at, own: MANY[7]!.id },
             )
-            expect(behind, 'an approval behind the button').toBe(true)
-            const { heard, after } = await tapAgainAfterClose(submit, gap!)
+            expect(Math.abs(shift), 'an approval behind the button').toBeLessThan(room / 2 - 4)
+            const { heard, after } = await tapAgainAfterClose(submit, gap!, shift)
             const what = `${gap} ms after the close (really ${Math.round(after)}), answer ${wait} ms`
             if (gap === 600) expect(heard, what).toBe(1)
             else if (after < 500) expect.soft(posts, what).toEqual(['reject'])
