@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, HelpCircle, Users } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -25,8 +25,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { ByDevice, useDeviceClass } from '@/hooks/use-device-class'
+import { useMediaQuery } from '@/hooks/use-device-class'
 import { PARTNER_ACCOUNTS_QUERY_KEY, partnerAccountsApi } from '../../../finance/api'
+import { hasFailed, NoteLine, RefreshFailed, RetryButton } from '../StatsStates'
 import { LegacyErrorText, PartnerAccountDetail } from './PartnerAccountDetail'
 import { OwnerHoldings } from './OwnerHoldings'
 import { PartnerAccountMarkers } from './PartnerAccountMarkers'
@@ -40,12 +41,11 @@ const NUM = 'min-w-[6.5rem] text-right'
 
 // The Status column only from 80rem (xl): at 1024 a wide row plus that column overflowed the card (SO-R3-3).
 const WIDE_QUERY = '(min-width: 80rem)'
-function subscribeWide(onChange: () => void): () => void {
-  const mql = window.matchMedia(WIDE_QUERY)
-  mql.addEventListener('change', onChange)
-  return () => mql.removeEventListener('change', onChange)
-}
-const isWide = () => window.matchMedia(WIDE_QUERY).matches
+/**
+ * Cards where the table does not fit (7-digit amounts need 660 px): below 64rem, and from 90rem, where the section is the one-third
+ * column beside the chart (redesign v2).
+ */
+const CARDS_QUERY = '(max-width: 63.99rem), (min-width: 90rem)'
 
 /** Sorted accounts (§3.1) plus the id → name map the late rows resolve people with (§4.4). */
 function withPeople(list: PartnerAccountsListDto) {
@@ -119,7 +119,7 @@ function DebtSentence({
   approximate: boolean
 }) {
   if (balance === null) return null
-  // Same cent rounding as the figure: a balance that prints as $0.00 reads «Розраховано».
+  // Same cent rounding as the figure: a balance that prints as 0.00 USD reads «Розраховано».
   const cents = Math.round(balance * 100)
   const amount = formatPartnerAmount(Math.abs(balance), { approximate })
   return (
@@ -146,7 +146,7 @@ function balanceOf(account: PartnerAccountDto) {
   const s = partnerStatus(account)
   const balance = s.unknown ? null : account.balance
   return (
-    <span className="inline-flex flex-col items-end gap-0.5">
+    <span className="ml-auto inline-flex flex-col items-end gap-0.5">
       <PartnerBalanceFigure
         value={balance}
         approximate={s.stale}
@@ -323,11 +323,12 @@ function AccountCards({
             className="space-y-2 rounded-lg border border-border p-3"
             data-testid={`partner-account-row-${a.userId}`}
           >
-            <div className="flex items-start justify-between gap-3">
+            {/* The longest word of the name keeps its room; the balance goes under the name for it. */}
+            <div className="flex flex-wrap items-start justify-between gap-x-3">
               <h4
                 className={cn(
-                  // Stryker disable next-line StringLiteral: pure layout and weight (shrink below content width, break a long name, medium weight); happy-dom computes no layout or font.
-                  'min-w-0 break-words font-medium',
+                  // Stryker disable next-line StringLiteral: pure layout and weight (at least the longest word wide, break a longer one, medium weight); happy-dom computes no layout or font.
+                  'min-w-0 grow basis-[min-content] break-words font-medium',
                   a.archived ? 'text-muted-foreground' : 'text-foreground',
                 )}
               >
@@ -381,24 +382,17 @@ function AccountCards({
   )
 }
 
-function SectionSkeleton() {
+function SectionSkeleton({ asCards }: { asCards: boolean }) {
   return (
     <div className="space-y-2" data-testid="partner-accounts-skeleton" aria-hidden="true">
-      <ByDevice
-        mobile={
-          <>
-            <Skeleton className="h-[172px] w-full" />
-            <Skeleton className="h-[172px] w-full" />
-          </>
-        }
-        desktop={
-          <>
-            <Skeleton className="h-14 w-full" />
-            <Skeleton className="h-14 w-full" />
-            <Skeleton className="h-14 w-full" />
-          </>
-        }
-      />
+      {asCards ? (
+        <Skeleton className="h-[232px] w-full" />
+      ) : (
+        <>
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-14 w-full" />
+        </>
+      )}
       <Skeleton className="h-12 w-full" />
     </div>
   )
@@ -406,31 +400,34 @@ function SectionSkeleton() {
 
 /** ADMIN `/stats`: every manager's partner account + the owner block (§3), with the drill-down sheet (§4). */
 export function PartnerAccountsSection() {
-  const device = useDeviceClass()
-  const wide = useSyncExternalStore(subscribeWide, isWide, isWide)
+  const wide = useMediaQuery(WIDE_QUERY)
+  const asCards = useMediaQuery(CARDS_QUERY)
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
   // The last opened account stays in the sheet through its exit animation (title and body).
   const [lastShown, setLastShown] = useState<PartnerAccountDto | undefined>(undefined)
-  const { data, isPending, isError, refetch } = useQuery({
+  const query = useQuery({
     queryKey: PARTNER_ACCOUNTS_QUERY_KEY,
     queryFn: partnerAccountsApi.list,
     select: withPeople,
   })
+  const { data } = query
 
   let body
-  if (isPending) body = <SectionSkeleton />
-  else if (isError)
+  if (hasFailed(query))
     body = (
       <Alert variant="destructive" data-testid="partner-accounts-error">
         <AlertTriangle className="h-4 w-4" aria-hidden="true" />
         <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
           <Trans>Не вдалося завантажити партнерські рахунки</Trans>
-          <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
-            <Trans>Спробувати ще раз</Trans>
-          </Button>
+          <RetryButton
+            onRetry={() => void query.refetch()}
+            busy={query.isFetching}
+            testId="partner-accounts-retry"
+          />
         </AlertDescription>
       </Alert>
     )
+  else if (!data) body = <SectionSkeleton asCards={asCards} />
   else {
     // A background refetch that drops the account closes the sheet (§4.1).
     const selected = data.accounts.find((a) => a.userId === selectedUserId)
@@ -452,7 +449,7 @@ export function PartnerAccountsSection() {
               <Trans>Партнерські рахунки з’являться, коли в команді буде менеджер.</Trans>
             </p>
           </div>
-        ) : device === 'mobile' ? (
+        ) : asCards ? (
           <AccountCards accounts={data.accounts} onOpen={setSelectedUserId} />
         ) : (
           <AccountsTable accounts={data.accounts} withStatus={wide} onOpen={setSelectedUserId} />
@@ -495,12 +492,22 @@ export function PartnerAccountsSection() {
         <CardTitle className="text-sm font-semibold">
           <Trans>Партнерські рахунки</Trans>
         </CardTitle>
-        <p className="text-xs text-muted-foreground">
+        <NoteLine
+          warning={
+            query.isRefetchError && (
+              <RefreshFailed
+                onRetry={() => void query.refetch()}
+                busy={query.isFetching}
+                testId="partner-accounts-stale"
+              />
+            )
+          }
+        >
           <Trans>
             Рахунок кожного менеджера з компанією: попередній баланс + зароблено − на руках. Додатне
-            значення — ви винні менеджеру.
+            значення означає, що ви винні менеджеру.
           </Trans>
-        </p>
+        </NoteLine>
       </CardHeader>
       <CardContent className="space-y-4 px-4 pb-4">{body}</CardContent>
     </Card>

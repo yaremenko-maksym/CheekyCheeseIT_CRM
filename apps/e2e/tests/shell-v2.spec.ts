@@ -263,4 +263,35 @@ test.describe('shell v2 — network', () => {
     console.log(`[shell-v2] switch: ${summary.requests} requests`)
     expect(summary.requests).toBe(0)
   })
+
+  // Home shows several blocks fed by the same queries (the decisions panel, the transactions).
+  for (const [role, email, hub] of [
+    ['ADMIN', SEED_EMAILS.admin, 'admin-dashboard-hub'],
+    ['SENIOR', SEED_EMAILS.seniorA, 'senior-dashboard-hub'],
+    ['HR', SEED_EMAILS.hrA, 'hr-dashboard-hub'],
+    ['DROP', 'marta.drop@cheekycheese.dev', 'drop-dashboard-hub'],
+  ] as const) {
+    test(`Home of ${role}: no duplicate request on load, none on 375 ↔ 1440`, async ({
+      page,
+    }, info) => {
+      test.skip(info.project.name !== 'chromium', 'network check runs in chromium only')
+      await page.setViewportSize({ width: 375, height: 900 })
+      await loginViaApi(page, email)
+      const load = recordNetwork(page)
+      await page.goto('/')
+      await expect(page.getByTestId(hub).locator('[data-slot="kpi-value"]').first()).toBeVisible()
+      await page.waitForLoadState('networkidle')
+      const loaded = await load.stop()
+      expect(loaded.requests).toBeGreaterThan(0)
+      expectNoDuplicates(loaded)
+
+      const resize = recordNetwork(page)
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await expect(page.getByTestId('desktop-sidebar')).toBeVisible()
+      await page.setViewportSize({ width: 375, height: 900 })
+      await expect(page.getByTestId('mobile-tab-bar')).toBeVisible()
+      await page.waitForTimeout(500) // let any refetch a remount would trigger go out
+      expect((await resize.stop()).requests).toBe(0)
+    })
+  }
 })

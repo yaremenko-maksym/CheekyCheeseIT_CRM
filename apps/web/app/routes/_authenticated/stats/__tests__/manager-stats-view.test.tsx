@@ -91,15 +91,23 @@ describe('ManagerStatsView (§5, owner 2026-12-12)', () => {
     summaryMock.mockResolvedValue({ partnerAccount: account() })
     renderView()
     const balance = await screen.findByTestId('manager-partner-balance')
-    expect(balance).toHaveTextContent(/^Balance\$120\.00/)
-    expect(within(balance).getByText('$120.00')).toHaveClass('text-blue-500')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Statistics$/)
+    expect(balance).toHaveTextContent(/^Balance120\.00 USD/)
+    expect(within(balance).getByText('120.00 USD')).toHaveClass('text-blue-500')
     // eslint-disable-next-line testing-library/no-node-access
     expect(document.querySelectorAll('[data-slot="stat-card"]')).toHaveLength(1)
     expect(screen.queryByTestId('manager-stats-skeleton')).not.toBeInTheDocument()
     expect(screen.queryByTestId('manager-direction-skeleton')).not.toBeInTheDocument()
-    expect(screen.getByText('CheekyCheeseIT owes you $120.00')).toBeInTheDocument()
+    expect(screen.getByText('CheekyCheeseIT owes you 120.00 USD')).toBeInTheDocument()
     // The breakdown figures and tiles are gone: earlier balance, earned, in hand.
-    for (const gone of ['$100.00', '$50.00', '$30.00', 'Earlier balance', 'Earned', 'In hand']) {
+    for (const gone of [
+      '100.00 USD',
+      '50.00 USD',
+      '30.00 USD',
+      'Earlier balance',
+      'Earned',
+      'In hand',
+    ]) {
       expect(screen.queryByText(gone)).not.toBeInTheDocument()
     }
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('My partner account')
@@ -107,8 +115,8 @@ describe('ManagerStatsView (§5, owner 2026-12-12)', () => {
   })
 
   it.each([
-    [-0.004, '$0.00', 'text-blue-500'],
-    [-0.005, '−$0.01', 'text-red-500'],
+    [-0.004, '0.00 USD', 'text-blue-500'],
+    [-0.005, '−0.01 USD', 'text-red-500'],
   ] as const)(
     'SO-1: balance %s follows the displayed cents, not the server flag (%s)',
     async (balance, text, colour) => {
@@ -125,8 +133,8 @@ describe('ManagerStatsView (§5, owner 2026-12-12)', () => {
     summaryMock.mockResolvedValue({ partnerAccount: account({ balance: -40, negative: true }) })
     renderView()
     const balance = await screen.findByTestId('manager-partner-balance')
-    expect(within(balance).getByText('−$40.00')).toHaveClass('text-red-500')
-    expect(screen.getByText('You owe CheekyCheeseIT $40.00')).toBeInTheDocument()
+    expect(within(balance).getByText('−40.00 USD')).toHaveClass('text-red-500')
+    expect(screen.getByText('You owe CheekyCheeseIT 40.00 USD')).toBeInTheDocument()
     // QA-L-1 of #1622: the badge repeated the sentence.
     expect(screen.queryByTestId(`partner-account-negative-${ID}`)).not.toBeInTheDocument()
   })
@@ -141,12 +149,12 @@ describe('ManagerStatsView (§5, owner 2026-12-12)', () => {
   it('a stale balance is approximate and says so with an icon and a word', async () => {
     summaryMock.mockResolvedValue({ partnerAccount: account({ stale: true }) })
     renderView()
-    expect(await screen.findByTestId('manager-partner-balance')).toHaveTextContent('≈ $120.00')
-    expect(screen.getByText('CheekyCheeseIT owes you ≈ $120.00')).toBeInTheDocument()
+    expect(await screen.findByTestId('manager-partner-balance')).toHaveTextContent('≈ 120.00 USD')
+    expect(screen.getByText('CheekyCheeseIT owes you ≈ 120.00 USD')).toBeInTheDocument()
     expect(screen.getByTestId(`partner-account-stale-${ID}`)).toHaveTextContent('Approximate rate')
   })
 
-  it('an unknown balance shows Unknown and the status note, never $0.00 and no sentence', async () => {
+  it('an unknown balance shows Unknown and the status note, never 0.00 USD and no sentence', async () => {
     summaryMock.mockResolvedValue({
       partnerAccount: account({
         legacy: null,
@@ -157,7 +165,7 @@ describe('ManagerStatsView (§5, owner 2026-12-12)', () => {
     renderView()
     const balance = await screen.findByTestId('manager-partner-balance')
     expect(balance).toHaveTextContent('Unknown')
-    expect(balance).not.toHaveTextContent('$0.00')
+    expect(balance).not.toHaveTextContent('0.00 USD')
     expect(screen.getByRole('status')).toHaveTextContent('Your balance is temporarily unknown')
     expect(screen.queryByText(/CheekyCheeseIT/)).not.toBeInTheDocument()
   })
@@ -176,6 +184,6 @@ describe('ManagerStatsView (§5, owner 2026-12-12)', () => {
     expect(alert).toHaveTextContent("Couldn't load your account")
     summaryMock.mockResolvedValueOnce({ partnerAccount: account() })
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByTestId('manager-partner-balance')).toHaveTextContent('$120.00')
+    expect(await screen.findByTestId('manager-partner-balance')).toHaveTextContent('120.00 USD')
   })
 })

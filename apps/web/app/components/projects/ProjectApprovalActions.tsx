@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
@@ -21,9 +21,14 @@ import { cn } from '@/lib/utils'
 import { getAxiosStatus, getUserFacingErrorMessage } from '@/lib/axios-utils'
 import {
   isAlreadyRespondedError,
+  isUnansweredError,
+  OfflineDecisionError,
   useApproveProjectDraft,
   useRejectProjectDraft,
 } from '@/hooks/use-project-approvals'
+
+/** What became of the question: the viewer's own answer, or `closed` when it had been answered before. */
+export type ProjectDecision = 'approved' | 'rejected' | 'closed'
 
 export interface ProjectApprovalActionsProps {
   projectId: string
@@ -38,7 +43,9 @@ export interface ProjectApprovalActionsProps {
    * invalidation alone (`ProjectRow`, which re-renders from the invalidated
    * list anyway).
    */
-  onActed?: () => void
+  onActed?: (decision: ProjectDecision) => void
+  /** The reject form opened or closed: the caller may have to tell why it vanished. */
+  onRejectOpenChange?: (open: boolean) => void
   className?: string
   /**
    * COPY-M-14 (PR #646 fix-round 6, MED — copy review). The visible label
@@ -53,6 +60,11 @@ export interface ProjectApprovalActionsProps {
    * stay visible at every width, `lg:` included.
    */
   compact?: boolean
+  /**
+   * The decision card of Home: full-size buttons, «Підтвердити» as the primary on the right. While an
+   * answer is on its way both keep label, width and focus and only ignore the press.
+   */
+  wide?: boolean
 }
 
 /**
@@ -90,9 +102,14 @@ export interface ProjectApprovalActionsProps {
  * `project-approval-caption.ts` — since this function is called from
  * mutation `onError` callbacks, not from render.
  */
+const UNANSWERED: MessageDescriptor = msg`Не знаємо, чи збережено ваше рішення. Перевіряємо.`
+
+const NOTHING_SENT: MessageDescriptor = msg`Немає з’єднання. Нічого не надіслано.`
+
 const CONFIRMATION_UNAVAILABLE: MessageDescriptor = msg`Підтвердження недоступне: воно застаріло або адресоване не вам. Оновіть сторінку.`
 
 function friendlyErrorMessage(err: unknown): string {
+  if (err instanceof OfflineDecisionError) return i18n._(NOTHING_SENT)
   if (getAxiosStatus(err) === 404) {
     return i18n._(CONFIRMATION_UNAVAILABLE)
   }
@@ -103,19 +120,25 @@ export function ProjectApprovalActions({
   projectId,
   companyName,
   onActed,
+  onRejectOpenChange,
   className,
   compact,
+  wide,
 }: ProjectApprovalActionsProps) {
   const { t } = useLingui()
   const approve = useApproveProjectDraft()
   const reject = useRejectProjectDraft()
-  const [rejectOpen, setRejectOpen] = useState(false)
+  const [rejectOpen, setRejectOpenState] = useState(false)
+  const setRejectOpen = (open: boolean) => {
+    setRejectOpenState(open)
+    onRejectOpenChange?.(open)
+  }
   const [reason, setReason] = useState('')
   // COPY-M-14: single source for BOTH the accessible name (aria-label) and
   // the native hover/inspection tooltip (title) — the whole point of the
   // finding was these two silently disagreeing once the visible text hides
   // at `lg:` (compact) with no other way to reach the word.
-  const approveLabel = approve.isPending ? t`Підтвердження…` : t`Підтвердити`
+  const approveLabel = approve.isPending && !wide ? t`Підтвердження…` : t`Підтвердити`
   const rejectLabel = t`Відхилити`
   // COPY-M-14: only the `compact` mount point (ProjectRow) hides the visible
   // label at `lg:` — the default (PendingProjectApprovalsPanel) never does.
@@ -131,9 +154,29 @@ export function ProjectApprovalActions({
     e.preventDefault()
   }
 
+  /** Neither saved nor refused as far as we know: the list fetched again shows which. */
+  function reportError(err: unknown) {
+    if (isUnansweredError(err)) toast.warning(i18n._(UNANSWERED))
+    else toast.error(friendlyErrorMessage(err))
+  }
+
+  const busy = approve.isPending || reject.isPending
+  // One decision at a time, held from the press to the render that shows its answer: a press before
+  // either render still meets the old button.
+  const decidingRef = useRef<boolean>(undefined)
+  const [answer, setAnswer] = useState<object>()
+  useEffect(() => {
+    decidingRef.current = false
+  }, [answer])
+  // A new object each time: every answer is followed by a render.
+  const release = () => setAnswer({})
+
   function handleApprove(e: React.MouseEvent) {
     stop(e)
+    if (decidingRef.current) return
+    decidingRef.current = true
     approve.mutate(projectId, {
+      onSettled: release,
       // COPY-H-2 (PR #646 fix-round 2). Silence used to be the ENTIRE
       // feedback for a successful confirm — a viewer who just clicked had
       // no way to tell "it worked" from "nothing happened yet" without
@@ -162,7 +205,7 @@ export function ProjectApprovalActions({
               ? t`Ви підтвердили. Чекаємо дропа`
               : t`Ви підтвердили. Чекаємо сеньйора`,
         )
-        onActed?.()
+        onActed?.('approved')
       },
       onError: (err) => {
         // SR-M-4: "already responded" stays a silent self-correction;
@@ -170,15 +213,17 @@ export function ProjectApprovalActions({
         // never actually an invited approver — is a REAL error and must be
         // visible, not just a vanished element with no explanation.
         if (isAlreadyRespondedError(err)) {
-          onActed?.()
+          onActed?.('closed')
         } else {
-          toast.error(friendlyErrorMessage(err))
+          reportError(err)
         }
       },
     })
   }
 
   function handleRejectSubmit() {
+    if (decidingRef.current) return
+    decidingRef.current = true
     // No internal empty-reason guard here — the submit button's own
     // `disabled={reject.isPending || !reason.trim()}` (below) is the ONE
     // enforcement point, same precedent as ValidateDialog's reject button.
@@ -188,6 +233,7 @@ export function ProjectApprovalActions({
     reject.mutate(
       { projectId, reason: reason.trim() },
       {
+        onSettled: release,
         onSuccess: () => {
           setRejectOpen(false)
           setReason('')
@@ -195,7 +241,7 @@ export function ProjectApprovalActions({
           // reject is a real, final, financially-relevant decision and
           // deserves the same one-line confirmation.
           toast.success(t`Проєкт відхилено, адмін побачить причину`)
-          onActed?.()
+          onActed?.('rejected')
         },
         onError: (err) => {
           // SR-M-4: same self-correction as handleApprove above —
@@ -205,9 +251,9 @@ export function ProjectApprovalActions({
           if (isAlreadyRespondedError(err)) {
             setRejectOpen(false)
             setReason('')
-            onActed?.()
+            onActed?.('closed')
           } else {
-            toast.error(friendlyErrorMessage(err))
+            reportError(err)
           }
         },
       },
@@ -222,85 +268,125 @@ export function ProjectApprovalActions({
   // "already responded" 409 is handled above and never shown as an error
   // at all. A 404 (SR-M-4) is a real error: shown BOTH here (inline, next
   // to the control the click was on) and as a toast above.
-  const approveError =
-    approve.isError && !isAlreadyRespondedError(approve.error)
-      ? friendlyErrorMessage(approve.error)
+  const inlineError = (m: { isError: boolean; error: unknown }) =>
+    m.isError && !isAlreadyRespondedError(m.error) && !isUnansweredError(m.error)
+      ? friendlyErrorMessage(m.error)
       : null
-  const rejectError =
-    reject.isError && !isAlreadyRespondedError(reject.error)
-      ? friendlyErrorMessage(reject.error)
-      : null
+  const approveError = inlineError(approve)
+  const rejectError = inlineError(reject)
+
+  function openReject(e: React.MouseEvent) {
+    stop(e)
+    if (!decidingRef.current) setRejectOpen(true)
+  }
 
   return (
     <>
-      <div
-        data-testid={`project-approval-actions-${projectId}`}
-        // COPY-H-5 follow-up (PR #646 fix-round 4, found live testing the
-        // finding's own fix). ProjectRow's status column (`lg:items-end`,
-        // ~86px content width at 1024px) sizes each flex child to its OWN
-        // intrinsic content, not to the column — same reason the badge
-        // needed `max-w-full` in ProjectRow.tsx. This container never had
-        // that cap: two `Button`s (`gap-1.5` between them) measure ~110px
-        // side by side, ~24px WIDER than the column, and — with no width
-        // constraint — `flex-wrap` above never triggers (there is nothing
-        // to wrap AGAINST), so the pair renders past the column's left
-        // edge, over the rate/amount column's text (measured live: actions
-        // box at x=864-974px vs the rate column ending at x=878px, a real
-        // ~14px overlap, on the SAME row COPY-H-5 fixed the badge for).
-        // `max-w-full` gives `flex-wrap` an actual boundary to wrap
-        // against: the two buttons now stack (Подтвердить above Отклонить)
-        // whenever they do not both fit, which is every width this file's
-        // own E2E test measures (1024-1280) — see its rect-intersection
-        // check on `project-approval-actions-${projectId}` for the proof.
-        className={cn(
-          'relative z-[2] flex max-w-full flex-wrap items-center justify-end gap-1.5',
-          className,
-        )}
-      >
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          // UX-H-2 (PR #646 fix-round 1): h-11 (44px, responsive-design.md
-          // hard-gate) on mobile, back to the tighter h-7 (28px) from sm:
-          // (640px+) up — same responsive-height pattern index.tsx's
-          // SegmentedToggle mobile instance already uses
-          // ([&>button]:min-h-11) for the same 44px requirement.
-          //
-          // COPY-L-8 = UX-M-2(r5) (PR #646 fix-round 5, MED). `Button` is
-          // `inline-flex` + `whitespace-nowrap` (button.tsx base variant) —
-          // `text-overflow: ellipsis` has no effect there (the CSS
-          // algorithm needs a block container), so the fixed `sm:h-7` box
-          // against this exact text ("Подтвердить") at the `lg:` (1024px+)
-          // ~86px track cut the last glyph in half against the border, with
-          // no ellipsis at all (E2E's own scrollWidth check). Tried
-          // wrap+break-word first (matching the badge's own fix a few lines
-          // up in ProjectRow.tsx) — measured live, it left a stubborn ~5px
-          // residual: "Подтвердить"/"Отклонить" are each ONE unbreakable
-          // word, and the CSS flex sizing spec's own "automatic minimum
-          // size" step explicitly excludes break points `overflow-wrap`
-          // adds from the calculation, so the flex item never actually
-          // shrank far enough for the wrap to matter. Icon-only (this fix)
-          // sidesteps the mechanism entirely: `aria-label` carries the SAME
-          // string the visible label would (no accessible-name change),
-          // the label span hides only in the exact band that broke
-          // (`lg:hidden xl:inline` — back to icon+label from 1280px, where
-          // this was never observed to clip).
-          //
-          // COPY-M-14 (PR #646 fix-round 6): `compact` (ProjectRow only) is
-          // what actually gates the icon-only fallback now — see
-          // `labelClassName`'s own doc above.
-          className="h-11 min-w-11 gap-1 border-emerald-500/30 px-2 text-[11px] text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300 sm:h-7"
-          onClick={handleApprove}
-          disabled={approve.isPending}
-          aria-label={approveLabel}
-          // COPY-M-14: `title` mirrors `aria-label` exactly — a mouse user
-          // hovering the icon-only (compact, `lg:`) button gets the native
-          // tooltip; a screen-reader user already had the accessible name.
-          title={approveLabel}
-          data-testid={`project-approval-approve-${projectId}`}
+      {wide ? (
+        <div
+          data-testid={`project-approval-actions-${projectId}`}
+          // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+          className={cn('flex justify-end gap-3 sm:max-lg:*:flex-1', className)}
         >
-          {/* COPY-L-10 (PR #646 fix-round 6, optional). At `lg:` (compact,
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
+            onClick={openReject}
+            aria-disabled={busy || undefined}
+            data-testid={`project-approval-reject-${projectId}`}
+          >
+            {rejectLabel}
+          </Button>
+          <Button
+            type="button"
+            className="h-11 aria-disabled:opacity-60 lg:pointer-fine:h-9"
+            onClick={handleApprove}
+            aria-disabled={busy || undefined}
+            data-testid={`project-approval-approve-${projectId}`}
+          >
+            {approve.isPending ? (
+              <Loader2
+                className="size-4 motion-safe:animate-spin"
+                aria-hidden
+                data-testid={`project-approval-approve-${projectId}-spinner`}
+              />
+            ) : (
+              <Check className="size-4" aria-hidden />
+            )}
+            {approveLabel}
+          </Button>
+        </div>
+      ) : (
+        <div
+          data-testid={`project-approval-actions-${projectId}`}
+          // COPY-H-5 follow-up (PR #646 fix-round 4, found live testing the
+          // finding's own fix). ProjectRow's status column (`lg:items-end`,
+          // ~86px content width at 1024px) sizes each flex child to its OWN
+          // intrinsic content, not to the column — same reason the badge
+          // needed `max-w-full` in ProjectRow.tsx. This container never had
+          // that cap: two `Button`s (`gap-1.5` between them) measure ~110px
+          // side by side, ~24px WIDER than the column, and — with no width
+          // constraint — `flex-wrap` above never triggers (there is nothing
+          // to wrap AGAINST), so the pair renders past the column's left
+          // edge, over the rate/amount column's text (measured live: actions
+          // box at x=864-974px vs the rate column ending at x=878px, a real
+          // ~14px overlap, on the SAME row COPY-H-5 fixed the badge for).
+          // `max-w-full` gives `flex-wrap` an actual boundary to wrap
+          // against: the two buttons now stack (Подтвердить above Отклонить)
+          // whenever they do not both fit, which is every width this file's
+          // own E2E test measures (1024-1280) — see its rect-intersection
+          // check on `project-approval-actions-${projectId}` for the proof.
+          className={cn(
+            'relative z-[2] flex max-w-full flex-wrap items-center justify-end gap-1.5',
+            className,
+          )}
+        >
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            // UX-H-2 (PR #646 fix-round 1): h-11 (44px, responsive-design.md
+            // hard-gate) on mobile, back to the tighter h-7 (28px) from sm:
+            // (640px+) up — same responsive-height pattern index.tsx's
+            // SegmentedToggle mobile instance already uses
+            // ([&>button]:min-h-11) for the same 44px requirement.
+            //
+            // COPY-L-8 = UX-M-2(r5) (PR #646 fix-round 5, MED). `Button` is
+            // `inline-flex` + `whitespace-nowrap` (button.tsx base variant) —
+            // `text-overflow: ellipsis` has no effect there (the CSS
+            // algorithm needs a block container), so the fixed `sm:h-7` box
+            // against this exact text ("Подтвердить") at the `lg:` (1024px+)
+            // ~86px track cut the last glyph in half against the border, with
+            // no ellipsis at all (E2E's own scrollWidth check). Tried
+            // wrap+break-word first (matching the badge's own fix a few lines
+            // up in ProjectRow.tsx) — measured live, it left a stubborn ~5px
+            // residual: "Подтвердить"/"Отклонить" are each ONE unbreakable
+            // word, and the CSS flex sizing spec's own "automatic minimum
+            // size" step explicitly excludes break points `overflow-wrap`
+            // adds from the calculation, so the flex item never actually
+            // shrank far enough for the wrap to matter. Icon-only (this fix)
+            // sidesteps the mechanism entirely: `aria-label` carries the SAME
+            // string the visible label would (no accessible-name change),
+            // the label span hides only in the exact band that broke
+            // (`lg:hidden xl:inline` — back to icon+label from 1280px, where
+            // this was never observed to clip).
+            //
+            // COPY-M-14 (PR #646 fix-round 6): `compact` (ProjectRow only) is
+            // what actually gates the icon-only fallback now — see
+            // `labelClassName`'s own doc above.
+            className="h-11 min-w-11 gap-1 border-emerald-500/30 px-2 text-[11px] text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300 aria-disabled:opacity-50 sm:h-7"
+            onClick={handleApprove}
+            disabled={approve.isPending}
+            aria-disabled={busy || undefined}
+            aria-label={approveLabel}
+            // COPY-M-14: `title` mirrors `aria-label` exactly — a mouse user
+            // hovering the icon-only (compact, `lg:`) button gets the native
+            // tooltip; a screen-reader user already had the accessible name.
+            title={approveLabel}
+            data-testid={`project-approval-approve-${projectId}`}
+          >
+            {/* COPY-L-10 (PR #646 fix-round 6, optional). At `lg:` (compact,
               icon-only) the ONLY previous in-flight cue was the button's own
               `disabled:opacity-50` — easy to miss. Swaps the static icon for
               a spinner while pending, same pattern as the reveal-password
@@ -313,59 +399,66 @@ export function ProjectApprovalActions({
               covers (e.g. segmented-toggle's active-pill color), "is this
               icon swapped for the spinner" has a cheap accessible-ish query
               form here — no need to add this file to that list. */}
-          {approve.isPending ? (
-            <Loader2
-              className="h-3 w-3 animate-spin"
-              aria-hidden
-              data-testid={`project-approval-approve-${projectId}-spinner`}
-            />
-          ) : (
-            <Check className="h-3 w-3" aria-hidden />
-          )}
-          {/* COPY-L-1 (PR #646 fix-round 2, optional): repo convention is the
+            {approve.isPending ? (
+              <Loader2
+                className="h-3 w-3 animate-spin"
+                aria-hidden
+                data-testid={`project-approval-approve-${projectId}-spinner`}
+              />
+            ) : (
+              <Check className="h-3 w-3" aria-hidden />
+            )}
+            {/* COPY-L-1 (PR #646 fix-round 2, optional): repo convention is the
               deverbal noun ("Сохранение…", "Создание…", "Публикация…" — 15
               instances) over first-person plural ("Сохраняем…" — 4) —
               matches the majority. */}
-          <span className={labelClassName}>{approveLabel}</span>
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          // UX-H-2: same responsive-height fix as the Confirm button above.
-          // COPY-L-8 = UX-M-2(r5): same icon-only-at-lg fix as the Confirm
-          // button above, same reasoning ("Отклонить" is equally one
-          // unbreakable word the wrap approach could not close).
-          // COPY-M-14 (PR #646 fix-round 6): `compact` gates the icon-only
-          // fallback — see `labelClassName`'s own doc above.
-          className="h-11 min-w-11 gap-1 border-destructive/30 px-2 text-[11px] text-destructive hover:bg-destructive/10 sm:h-7"
-          onClick={(e) => {
-            stop(e)
-            setRejectOpen(true)
-          }}
-          disabled={reject.isPending}
-          aria-label={rejectLabel}
-          // COPY-M-14: title mirrors aria-label, same reasoning as Confirm.
-          title={rejectLabel}
-          data-testid={`project-approval-reject-${projectId}`}
-        >
-          {/* COPY-L-10 (PR #646 fix-round 6, optional): same spinner swap as
+            <span className={labelClassName}>{approveLabel}</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            // UX-H-2: same responsive-height fix as the Confirm button above.
+            // COPY-L-8 = UX-M-2(r5): same icon-only-at-lg fix as the Confirm
+            // button above, same reasoning ("Отклонить" is equally one
+            // unbreakable word the wrap approach could not close).
+            // COPY-M-14 (PR #646 fix-round 6): `compact` gates the icon-only
+            // fallback — see `labelClassName`'s own doc above.
+            className="h-11 min-w-11 gap-1 border-destructive/30 px-2 text-[11px] text-destructive hover:bg-destructive/10 aria-disabled:opacity-50 sm:h-7"
+            onClick={openReject}
+            disabled={reject.isPending}
+            // One decision at a time: it ignores the press while the approval is on its way.
+            aria-disabled={busy || undefined}
+            aria-label={rejectLabel}
+            // COPY-M-14: title mirrors aria-label, same reasoning as Confirm.
+            title={rejectLabel}
+            data-testid={`project-approval-reject-${projectId}`}
+          >
+            {/* COPY-L-10 (PR #646 fix-round 6, optional): same spinner swap as
               Confirm above — this trigger disables while a reject submitted
               from THIS component's own dialog is still in flight. */}
-          {reject.isPending ? (
-            <Loader2
-              className="h-3 w-3 animate-spin"
-              aria-hidden
-              data-testid={`project-approval-reject-${projectId}-spinner`}
-            />
-          ) : (
-            <X className="h-3 w-3" aria-hidden />
-          )}
-          <span className={labelClassName}>{rejectLabel}</span>
-        </Button>
-      </div>
+            {reject.isPending ? (
+              <Loader2
+                className="h-3 w-3 animate-spin"
+                aria-hidden
+                data-testid={`project-approval-reject-${projectId}-spinner`}
+              />
+            ) : (
+              <X className="h-3 w-3" aria-hidden />
+            )}
+            <span className={labelClassName}>{rejectLabel}</span>
+          </Button>
+        </div>
+      )}
       {approveError && (
-        <p className="relative z-[2] mt-1 text-right text-[10px] text-destructive">
+        <p
+          className={
+            wide
+              ? // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+                'col-span-full text-right text-[13px] leading-[18px] text-red-400'
+              : 'relative z-[2] mt-1 text-right text-[10px] text-destructive'
+          }
+        >
           {approveError}
         </p>
       )}
@@ -479,10 +572,11 @@ export function ProjectApprovalActions({
             <Button
               variant="destructive"
               onClick={handleRejectSubmit}
-              disabled={reject.isPending || !reason.trim()}
+              disabled={(reject.isPending && !wide) || !reason.trim()}
+              aria-disabled={reject.isPending || undefined}
               data-testid="project-approval-reject-submit"
             >
-              {reject.isPending ? t`Відхилення…` : t`Відхилити`}
+              {reject.isPending && !wide ? t`Відхилення…` : t`Відхилити`}
             </Button>
           </CrmDialogFooter>
         </CrmDialogContent>

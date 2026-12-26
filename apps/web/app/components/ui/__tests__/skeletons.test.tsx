@@ -40,6 +40,11 @@ describe('skeletons', () => {
     expect(areas[1]).toContain('[grid-area:amount]')
     expect(areas[2]).toContain('[grid-area:line2]')
     expect(areas[3]).toContain('[grid-area:trail]')
+    expect(skeletonGrid(container)).toHaveClass(
+      "[grid-template-areas:'title_amount'_'line2_trail']",
+    )
+    // Only a row with an action column has the amount in semibold.
+    expect(areas[1]).not.toContain('font-semibold')
     // Each line box is the loaded 20 px line, so the bars cannot change the row height.
     for (const className of areas.slice(0, 3)) expect(className).toContain('min-h-5')
     expect(areas[3]).toMatch(/(^| )h-5( |$)/)
@@ -54,6 +59,11 @@ describe('skeletons', () => {
 
     expect(skeletonGrid(container).className).toBe(
       loaded.container.querySelector('[data-slot="list-row-grid"]')?.className,
+    )
+    // Without `besideAction`: 552 px, for the areas and for the tile.
+    expect(skeletonGrid(container)).toHaveClass(
+      "@min-[552px]:[grid-template-areas:'lead_title_amount'_'lead_line2_trail']",
+      '@min-[552px]:grid-cols-[36px_minmax(0,1fr)_max-content]',
     )
     const tile = skeletonGrid(container).firstElementChild as HTMLElement
     expect(tile.className).toContain('[grid-area:lead]')

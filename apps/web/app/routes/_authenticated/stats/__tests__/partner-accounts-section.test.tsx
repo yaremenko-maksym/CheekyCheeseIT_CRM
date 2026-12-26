@@ -38,13 +38,18 @@ beforeAll(async () => {
 })
 
 const realMatchMedia = window.matchMedia
-/** `wide` = the 80rem query the Status column waits for (a 1280+ screen); a 1024 laptop is not wide. */
-function setDevice(device: DeviceClass, wide = device === 'desktop') {
+/**
+ * `wide` = the 80rem query the Status column waits for (a 1280+ screen); a 1024 laptop is not wide.
+ * `column` = the 90rem query from which the section is the narrow column beside the chart.
+ */
+function setDevice(device: DeviceClass, wide = device === 'desktop', column = false) {
   window.matchMedia = ((query: string) => ({
     matches:
-      query === '(min-width: 80rem)'
-        ? wide
-        : device === 'desktop' || (device === 'tablet' && query === DEVICE_QUERIES.tablet),
+      query === '(max-width: 63.99rem), (min-width: 90rem)'
+        ? column || device === 'mobile'
+        : query === '(min-width: 80rem)'
+          ? wide
+          : device === 'desktop' || (device === 'tablet' && query === DEVICE_QUERIES.tablet),
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -91,8 +96,7 @@ function list(
   }
 }
 
-function renderSection() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderSection(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>
       <I18nTestProvider>{children}</I18nTestProvider>
@@ -141,9 +145,9 @@ describe('PartnerAccountsSection — rows no figure counts (backlog 509)', () =>
     const items = within(block).getAllByRole('listitem')
     // `\s` also matches the no-break space of the formatted amount.
     expect(items.map((i) => i.textContent?.replace(/\s/g, ' '))).toEqual([
-      'December 2026 · P1100.00 USDExpense · no manager share was recorded · Kostya',
-      'December 2026 · —100.00 USDDrop income · no senior or drop share was recorded',
-      'December 2026 · P3100.00 USDNEW_TYPE · no manager share was recorded · —',
+      'P1, December 2026100.00 USDExpense, no manager share was recorded, Kostya',
+      'December 2026100.00 USDDrop income, no senior or drop share was recorded',
+      'P3, December 2026100.00 USDNEW_TYPE, no manager share was recorded, Unknown person',
     ])
     expect(within(block).queryByRole('button')).toBeNull()
   })
@@ -199,9 +203,32 @@ describe('PartnerAccountsSection — states (§3.3)', () => {
     const alert = await screen.findByTestId('partner-accounts-error')
     expect(alert).toHaveTextContent("Couldn't load partner accounts")
     listMock.mockResolvedValueOnce(list([account()]))
-    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
     expect(await screen.findByTestId(`partner-account-row-${A}`)).toBeInTheDocument()
     expect(listMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('a failed refresh keeps the figures and says so, in the place of the intro; the retry clears it', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    listMock.mockResolvedValueOnce(list([account()]))
+    renderSection(qc)
+    const row = await screen.findByTestId(`partner-account-row-${A}`)
+    const intro = screen.getByText(/^Each manager/)
+    expect(intro).not.toHaveClass('invisible')
+    expect(screen.queryByTestId('partner-accounts-stale')).not.toBeInTheDocument()
+
+    listMock.mockRejectedValueOnce(new Error('boom'))
+    await act(() => qc.refetchQueries())
+    const stale = await screen.findByTestId('partner-accounts-stale')
+    expect(stale).toHaveTextContent('Not updated')
+    expect(row).toBeInTheDocument()
+    expect(intro).toHaveClass('invisible')
+    expect(screen.queryByTestId('partner-accounts-error')).not.toBeInTheDocument()
+
+    listMock.mockResolvedValueOnce(list([account()]))
+    await userEvent.click(within(stale).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.queryByTestId('partner-accounts-stale')).toBeNull())
+    expect(listMock).toHaveBeenCalledTimes(3)
   })
 
   it('shows the empty state when there are no managers, owners still listed', async () => {
@@ -231,7 +258,7 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
       .map((h) => h.textContent)
     expect(names[0]).toContain('Active')
     expect(names[1]).toContain('Former')
-    expect(screen.getByTestId(`partner-account-balance-${A}`)).toHaveTextContent('$120.00')
+    expect(screen.getByTestId(`partner-account-balance-${A}`)).toHaveTextContent('120.00 USD')
     // The Balance header explains the formula.
     expect(
       within(within(table).getByRole('columnheader', { name: /Balance/ })).getByRole('button', {
@@ -449,6 +476,7 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     const removed: [string, () => void][] = []
     window.matchMedia = ((query: string) => ({
       get matches() {
+        if (query === '(max-width: 63.99rem), (min-width: 90rem)') return false
         return query === '(min-width: 80rem)' ? wide : true
       },
       media: query,
@@ -469,6 +497,29 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     const listener = listeners.get('(min-width: 80rem)')
     unmount()
     expect(removed).toContainEqual(['change', listener])
+  })
+
+  // Redesign v2: from 1440 px the section stands beside the chart in one third of the width.
+  it('1440+: cards, not the table', async () => {
+    setDevice('desktop', true, true)
+    listMock.mockResolvedValue(list([account()]))
+    renderSection()
+    expect(await screen.findByTestId(`partner-account-details-${A}`)).toHaveTextContent('Details')
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('a retry keeps the error in place, with the button busy, until the answer comes', async () => {
+    listMock.mockRejectedValueOnce(new Error('boom'))
+    renderSection()
+    const retry = await screen.findByTestId('partner-accounts-retry')
+    expect(retry).not.toHaveAttribute('aria-disabled')
+    listMock.mockReturnValue(new Promise(() => {}))
+    await userEvent.click(retry)
+    expect(screen.getByTestId('partner-accounts-retry')).toBe(retry)
+    expect(retry).toHaveAttribute('aria-disabled', 'true')
+    expect(retry).toHaveTextContent('Retry')
+    await userEvent.click(retry)
+    expect(listMock).toHaveBeenCalledTimes(2)
   })
 
   it('mobile: a card per manager with a full-width Details button', async () => {
@@ -517,7 +568,7 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
 })
 
 describe('PartnerAccountsSection — unknown and stale (§3.2)', () => {
-  it('an unknown balance gets a message row the name cell points at, never $0.00', async () => {
+  it('an unknown balance gets a message row the name cell points at, never 0.00 USD', async () => {
     listMock.mockResolvedValue(
       list([
         account({
@@ -542,7 +593,9 @@ describe('PartnerAccountsSection — unknown and stale (§3.2)', () => {
   it('a stale balance is marked approximate and the footnote appears', async () => {
     listMock.mockResolvedValue(list([account({ stale: true })]))
     renderSection()
-    expect(await screen.findByTestId(`partner-account-balance-${A}`)).toHaveTextContent('≈ $120.00')
+    expect(await screen.findByTestId(`partner-account-balance-${A}`)).toHaveTextContent(
+      '≈ 120.00 USD',
+    )
     expect(screen.getByText(/approximate NBU exchange rate/)).toBeInTheDocument()
   })
 
@@ -563,8 +616,8 @@ describe('PartnerAccountsSection — unknown and stale (§3.2)', () => {
 
 describe('PartnerAccountsSection — who owes whom (owner 2026-12-10)', () => {
   it.each([
-    [120, 'You owe the manager $120.00'],
-    [-5, 'The manager owes you $5.00'],
+    [120, 'You owe the manager 120.00 USD'],
+    [-5, 'The manager owes you 5.00 USD'],
     [0, 'Settled'],
     [0.004, 'Settled'],
   ])('a balance of %s reads "%s" under the figure', async (balance, sentence) => {
@@ -592,7 +645,7 @@ describe('PartnerAccountsSection — who owes whom (owner 2026-12-10)', () => {
     listMock.mockResolvedValue(list([account({ stale: true })]))
     renderSection()
     expect(await screen.findByTestId(`partner-account-debt-${A}`)).toHaveTextContent(
-      'You owe the manager ≈ $120.00',
+      'You owe the manager ≈ 120.00 USD',
     )
   })
 
@@ -601,7 +654,7 @@ describe('PartnerAccountsSection — who owes whom (owner 2026-12-10)', () => {
     listMock.mockResolvedValue(list([account({ balance: -5, negative: true })]))
     renderSection()
     expect(await screen.findByTestId(`partner-account-debt-${A}`)).toHaveTextContent(
-      'The manager owes you $5.00',
+      'The manager owes you 5.00 USD',
     )
   })
 })

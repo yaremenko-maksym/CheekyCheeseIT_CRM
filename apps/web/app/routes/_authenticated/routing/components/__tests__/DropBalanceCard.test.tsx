@@ -2,7 +2,7 @@
  * DropBalanceCard.test.tsx — unit tests for the DROP self-view balance card
  * (task-drop-sees-own-obligations). Renders `GET /finance/drop/me/summary`
  * (DropSelfSummaryDto) — NOT to be confused with the ADMIN-facing multi-drop
- * panel of the same name in `finance/components/KpiCards.tsx`.
+ * panel of the same name on the finance page.
  *
  * Covers:
  *   - loading / error states

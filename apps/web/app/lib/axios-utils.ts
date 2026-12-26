@@ -386,3 +386,12 @@ export function getUserFacingErrorMessage(err: unknown): string {
 
   return i18n._(UNKNOWN_ERROR_FALLBACK)
 }
+
+/**
+ * No answer, or a server that failed after it may have written: neither «saved» nor «not saved».
+ * A 4xx is an answer, and nothing was written.
+ */
+export function hasNoAnswer(error: unknown): boolean {
+  const status = getAxiosStatus(error)
+  return status === undefined || status >= 500
+}

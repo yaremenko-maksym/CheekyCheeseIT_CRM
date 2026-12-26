@@ -38,30 +38,30 @@ describe('formatPartnerAmount (en)', () => {
   })
 
   it('positive: $ + grouping + exactly two decimals, no plus sign', () => {
-    expect(formatPartnerAmount(1234.5)).toBe('$1,234.50')
+    expect(formatPartnerAmount(1234.5)).toBe('1,234.50\u00a0USD')
   })
 
   it('negative: U+2212 minus before the $', () => {
-    expect(formatPartnerAmount(-1234.56)).toBe('−$1,234.56')
+    expect(formatPartnerAmount(-1234.56)).toBe('−1,234.56\u00a0USD')
   })
 
-  it('zero, minus zero and |x| < 0.005 all render $0.00, never −$0.00', () => {
-    expect(formatPartnerAmount(0)).toBe('$0.00')
-    expect(formatPartnerAmount(-0)).toBe('$0.00')
-    expect(formatPartnerAmount(-0.004)).toBe('$0.00')
-    expect(formatPartnerAmount(0.004)).toBe('$0.00')
+  it('zero, minus zero and |x| < 0.005 all render 0.00 USD, never −0.00 USD', () => {
+    expect(formatPartnerAmount(0)).toBe('0.00\u00a0USD')
+    expect(formatPartnerAmount(-0)).toBe('0.00\u00a0USD')
+    expect(formatPartnerAmount(-0.004)).toBe('0.00\u00a0USD')
+    expect(formatPartnerAmount(0.004)).toBe('0.00\u00a0USD')
   })
 
   it('rounds to cents before choosing the sign', () => {
-    expect(formatPartnerAmount(-0.005)).toBe('−$0.01')
-    expect(formatPartnerAmount(2.345)).toBe('$2.35')
+    expect(formatPartnerAmount(-0.005)).toBe('−0.01\u00a0USD')
+    expect(formatPartnerAmount(2.345)).toBe('2.35\u00a0USD')
   })
 
   it('approximate prefixes "≈ "', () => {
-    expect(formatPartnerAmount(-10, { approximate: true })).toBe('≈ −$10.00')
+    expect(formatPartnerAmount(-10, { approximate: true })).toBe('≈ −10.00\u00a0USD')
   })
 
-  it('null renders the Unknown label, never $0.00 (and never ≈)', () => {
+  it('null renders the Unknown label, never 0.00 USD (and never ≈)', () => {
     expect(formatPartnerAmount(null)).toBe('Unknown')
     expect(formatPartnerAmount(null, { approximate: true })).toBe('Unknown')
   })
@@ -81,7 +81,7 @@ describe('isNegativeAmount — negative only once rounded to cents', () => {
 describe('formatPartnerAmount (uk)', () => {
   it('uses the uk grouping and decimal comma, and the uk Unknown label', async () => {
     await loadCatalog('uk')
-    expect(formatPartnerAmount(-7777)).toBe('\u2212$7\u00a0777,00')
+    expect(formatPartnerAmount(-7777)).toBe('\u22127\u00a0777,00\u00a0USD')
     expect(formatPartnerAmount(null)).toBe('Невідомо')
   })
 })
@@ -119,11 +119,11 @@ describe('partnerStatus — marker exclusivity (§3.2)', () => {
   })
 
   // SO-1: negative follows the displayed cents, never the raw server flag.
-  it('-0.004 prints $0.00 and is not negative, whatever the server flag says', () => {
+  it('-0.004 prints 0.00 USD and is not negative, whatever the server flag says', () => {
     expect(partnerStatus(account({ balance: -0.004, negative: true })).negative).toBe(false)
   })
 
-  it('-0.005 prints −$0.01 and is negative, whatever the server flag says', () => {
+  it('-0.005 prints −0.01 USD and is negative, whatever the server flag says', () => {
     expect(partnerStatus(account({ balance: -0.005, negative: false })).negative).toBe(true)
   })
 
@@ -173,6 +173,16 @@ describe('groupDrilldown (§4.2 item 3)', () => {
       { key: '2027-01', label: 'January 2027', earned: 30 },
       { key: '2026-12', label: 'December 2026', earned: 50 },
     ])
+  })
+
+  // 0.70 + 0.105 is 0.8049999999999999 in floating point and would print 0.80, not the server's 0.81.
+  it('sums money exactly', () => {
+    const cents = [
+      { projectId: 'p1', projectName: 'Alpha', periodMonth: '2026-12', earned: 0.7 },
+      { projectId: 'p1', projectName: 'Alpha', periodMonth: '2026-12', earned: 0.105 },
+    ]
+    expect(groupDrilldown(cents, 'project')[0]!.earned).toBe(0.805)
+    expect(groupDrilldown(cents, 'period')[0]!.earned).toBe(0.805)
   })
 
   it('empty rows give an empty list', () => {
