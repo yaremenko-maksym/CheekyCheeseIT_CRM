@@ -165,7 +165,7 @@ export function ShareSlider({
           // Lets `focusFirstInvalid` land on the share when the form refuses it.
           aria-invalid={error || undefined}
           className={cn(
-            'w-16 rounded-md border border-input bg-background px-2 py-1 text-sm text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
+            'w-16 rounded-md border border-input-border bg-background px-2 py-1 text-sm text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
             error && 'border-destructive',
             disabled && 'cursor-not-allowed bg-muted',
           )}
