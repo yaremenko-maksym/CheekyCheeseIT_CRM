@@ -1,6 +1,6 @@
 /** Desktop table edges (mutation round 4): tab stop, keys, headers, state classes, shortcut registry. */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { COMPANY_ACCOUNT_LABEL, type TransactionDto } from '@crm/shared'
 import { i18n } from '@/lib/i18n'
@@ -165,6 +165,16 @@ describe('DeskTable keys', () => {
     expect(screen.queryByRole('menu')).toBeNull()
     fireEvent.keyDown(row('tx-1'), { key: 'ContextMenu' })
     expect(await screen.findByRole('menu')).toBeInTheDocument()
+  })
+
+  it('the menu of another row, pressed while one is open, opens and stays', async () => {
+    const { user } = setup()
+    await user.click(trigger('tx-2'))
+    await user.click(trigger('tx-1'))
+    // A closed menu gives the focus back in a later task.
+    await act(() => new Promise<void>((done) => setTimeout(done, 50)))
+    expect(screen.queryByTestId('tx-row-open-tx-2')).not.toBeInTheDocument()
+    expect(screen.getByTestId('tx-row-open-tx-1')).toBeInTheDocument()
   })
 
   it('no menu is open at first', () => {

@@ -6,10 +6,14 @@ import { assertInCatalog } from './catalog'
 export const inField = (amount: number): string =>
   formatNumber(amount, 'uk', { minimumFractionDigits: 2, maximumFractionDigits: 20 })
 
-/** The number a money field shows, whole: `parseFloat` would stop at the first space or comma. */
+/**
+ * The number a money field shows, whole: `parseFloat` would stop at the first space or comma. The
+ * field of a small dialog shows the digits without the spaces between the thousands.
+ */
 export function fromField(text: string): number {
-  const amount = Number(text.replace(/\s/g, '').replace(',', '.'))
-  if (inField(amount).replace(/\s/g, ' ') !== text.replace(/\s/g, ' '))
+  const digits = text.replace(/\s/g, '')
+  const amount = Number(digits.replace(',', '.'))
+  if (inField(amount).replace(/\s/g, '') !== digits)
     throw new Error(`"${text}" is not an amount as a money field shows it`)
   return amount
 }

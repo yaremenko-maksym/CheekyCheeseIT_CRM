@@ -293,10 +293,11 @@ export function RowActionMenu({
         // No leaving animation: the pointer over a menu that leaves would take the focus back to it.
         className="min-w-60 data-[state=closed]:hidden"
         onClick={(e) => e.stopPropagation()}
-        // An action may have given the focus to the form beside the list: it stays there.
+        // An action may have given the focus to the form beside the list, or a press to the menu of
+        // another row, which would close without it: it stays there.
         onCloseAutoFocus={(e) => {
           // Stryker disable next-line OptionalChaining: a page always has an active element here.
-          if (document.activeElement?.closest('[data-docked]')) e.preventDefault()
+          if (document.activeElement?.closest('[data-docked], [role=menu]')) e.preventDefault()
         }}
       >
         {head.map((item) => row(item, item === firstPrimary ? 'A' : undefined))}

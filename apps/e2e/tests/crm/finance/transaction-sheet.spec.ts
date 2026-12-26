@@ -153,7 +153,7 @@ test.describe('from 1440 px the sheet stands beside the list', () => {
     const read = page.waitForResponse((r) => r.url().endsWith(`/transactions/${id}`))
     await page.goto(`/finance?tx=${id}`)
     await read
-    await expect(detail(page).getByTestId('detail-status')).toHaveText('Очікує')
+    await expect(detail(page).getByTestId('detail-status')).toHaveText('Очікує оплати')
     const pay = detail(page).getByTestId('row-action-salary')
     await pay.click()
     const form = page.getByTestId('pay-salary-dialog')

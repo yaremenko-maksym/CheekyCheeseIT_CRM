@@ -2070,7 +2070,7 @@ msgstr "avatar"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 msgid "Транзакцію буде прибрано із загального списку. Відновити її може лише адміністратор."
-msgstr "The transaction will be removed from the general list. Only an administrator can restore it."
+msgstr "The transaction will be removed from the general list. Only an admin can restore it."
 
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
@@ -2243,7 +2243,7 @@ msgstr "Mon"
 
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Переказ не пройшов. Зверніться до адміністратора"
-msgstr "The transfer failed. Contact an administrator"
+msgstr "The transfer failed. Contact an admin"
 
 #: apps/web/app/components/users/user-dialog/WizardStep2.tsx
 msgid "Немає активного шаблону договору для цієї ролі"
@@ -2903,7 +2903,7 @@ msgstr "The file's content doesn't match its extension. Re-save it and try again
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_UNRECOGNIZED"
-msgstr "Couldn't process this file. It may be damaged, try a different one"
+msgstr "Could not process this file. It may be damaged, try a different one"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -4003,7 +4003,7 @@ msgstr "The invoice is already signed"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_AMOUNT_VERIFICATION_FAILED"
-msgstr "Couldn't verify this invoice's amount. Contact an admin"
+msgstr "Could not verify this invoice’s amount. Contact an admin"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4048,7 +4048,7 @@ msgstr "You're signed in as another employee — only they can sign their invoic
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_USER_DATA_FETCH_FAILED"
-msgstr "Couldn't fetch user data. Try again"
+msgstr "Could not fetch user data. Try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -7735,7 +7735,7 @@ msgstr "Part-time"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerBalanceWarning.tsx
 msgid "Не вдалося перевірити баланс {name}. Виплату не заблоковано."
-msgstr "Couldn’t check {name}’s balance. The payout is not blocked."
+msgstr "Could not check {name}’s balance. The payout is not blocked."
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
@@ -16836,7 +16836,7 @@ msgstr "Loading the Terms of Service…"
 
 #: apps/web/app/routes/_authenticated/finance/components/UnknownNotice.tsx
 msgid "Не вдалося перевірити."
-msgstr "Couldn’t check."
+msgstr "Could not check."
 
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Найкращий місяць"

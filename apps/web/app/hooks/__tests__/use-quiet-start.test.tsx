@@ -196,10 +196,12 @@ describe('a question about money keeps its first moments to itself', () => {
     })
     open()
     expect(api.isTooEarly(outside(now))).toBe(true)
-    now += 80
-    show(now)
-    expect(api.isTooEarly(outside(now + QUIET_MS - 1))).toBe(true)
-    expect(api.isTooEarly(outside(now + QUIET_MS))).toBe(false)
+    const frame = now + 80
+    // The callback runs a little after the time of its frame, from which the styles count.
+    now = frame + 9
+    show(frame)
+    expect(api.isTooEarly(outside(frame + QUIET_MS - 1))).toBe(true)
+    expect(api.isTooEarly(outside(frame + QUIET_MS))).toBe(false)
   })
 
   it('starts again with every opening', () => {

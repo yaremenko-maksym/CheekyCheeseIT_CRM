@@ -364,7 +364,10 @@ export function DeskTable({
                       currentUserId={currentUserId}
                       onOpen={onOpen}
                       open={menuId === tx.id}
-                      onOpenChange={(o) => setMenuId(o ? tx.id : null)}
+                      // The menu that closes speaks after the one that has just opened: it closes only itself.
+                      onOpenChange={(o) =>
+                        setMenuId((open) => (o ? tx.id : open === tx.id ? null : open))
+                      }
                       {...handlers}
                       className={cn(
                         // Stryker disable next-line StringLiteral: hover / focus / coarse-pointer visibility classes; jsdom applies no :hover or media queries

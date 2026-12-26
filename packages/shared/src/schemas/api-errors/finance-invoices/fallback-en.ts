@@ -246,8 +246,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   INVOICE_DOCUMENT_NOT_FOUND: 'Invoice document not found',
   INVOICE_PDF_MODIFIED_AFTER_SIGNATURE:
     'The PDF was modified after the first signature. Contact an admin',
-  INVOICE_USER_DATA_FETCH_FAILED: "Couldn't fetch user data. Try again",
-  INVOICE_AMOUNT_VERIFICATION_FAILED: "Couldn't verify this invoice's amount. Contact an admin",
+  INVOICE_USER_DATA_FETCH_FAILED: 'Could not fetch user data. Try again',
+  INVOICE_AMOUNT_VERIFICATION_FAILED: 'Could not verify this invoice’s amount. Contact an admin',
   INVOICE_VOIDED: 'The invoice was voided. Refresh the page',
   INVOICE_NOT_FOUND: 'Invoice not found',
   INVOICE_ACCESS_DENIED: "You don't have access to this invoice",

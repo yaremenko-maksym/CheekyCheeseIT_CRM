@@ -107,7 +107,7 @@ describe('PartnerBalanceWarning', () => {
   it('a failed load says the balance was not checked (never a silent clean)', () => {
     show('error')
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Couldn’t check Kostya’s balance. The payout is not blocked.',
+      'Could not check Kostya’s balance. The payout is not blocked.',
     )
   })
 

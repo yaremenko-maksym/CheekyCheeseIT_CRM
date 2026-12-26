@@ -67,9 +67,10 @@ export function useQuietStart(isQuiet: boolean): {
   return {
     open: () => {
       openedAt.current = performance.now()
-      // A busy page shows the box later than it builds it; the styles count from that frame too.
-      requestAnimationFrame(() => {
-        openedAt.current = performance.now()
+      // A busy page shows the box later than it builds it. The styles count from the time of that
+      // frame, so this does too: a later one would drop a press on a control that is back already.
+      requestAnimationFrame((frame) => {
+        openedAt.current = frame
       })
       if (isQuiet) watchPresses()
     },
