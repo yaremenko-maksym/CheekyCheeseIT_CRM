@@ -753,6 +753,37 @@ for (const { viewport, hasTouch } of HANDS.slice(2))
     })
   })
 
+for (const menu of ['folded', 'unfolded'])
+  test.describe(`1440, the menu ${menu}: the list beside a panel`, () => {
+    test.use({ viewport: { width: 1440, height: 900 } })
+    test('fills the width between the menu and the panel, and takes it back', async ({ page }) => {
+      await page.addInitScript(
+        (value) => localStorage.setItem('sidebar-collapsed', value),
+        String(menu === 'folded'),
+      )
+      await mockAuthAs(page, USERS.admin)
+      await mockDocumentsList(page, ALL_DOCS)
+      await page.goto('/documents')
+      const list = page.getByTestId('documents-scroller')
+      await expect(list).toBeVisible()
+      const alone = (await list.boundingBox())!
+      await rowsOf(page).first().getByTestId('document-row-title').click()
+      const panel = page.getByRole('dialog')
+      await page.waitForTimeout(600)
+      const left = (await page.getByTestId('desktop-sidebar').boundingBox())!.width
+      const box = (await list.boundingBox())!
+      expect(box.x - left).toBe(24)
+      const right = (await panel.boundingBox())!.x - box.x - box.width
+      // The place of a classic scroll bar stays free.
+      const gutter = await page
+        .getByTestId('app-content')
+        .evaluate((el: HTMLElement) => el.offsetWidth - el.clientWidth)
+      expect(right).toBe(24 + gutter)
+      await panel.getByRole('button', { name: 'Закрити' }).click()
+      await expect.poll(() => list.boundingBox()).toEqual(alone)
+    })
+  })
+
 test.describe('1440: a double press on the cross of the panel', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
   test('opens no file window, a later press on the same place does', async ({ page }) => {

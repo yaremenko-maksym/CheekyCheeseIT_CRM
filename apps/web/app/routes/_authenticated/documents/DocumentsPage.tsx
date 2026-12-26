@@ -468,6 +468,7 @@ export function DocumentsPage({
   return (
     <div
       data-testid="documents-page"
+      data-beside-panel={panelOpen || undefined}
       aria-busy={pending || undefined}
       className="flex h-full flex-col"
     >
@@ -480,8 +481,8 @@ export function DocumentsPage({
             className={cn(
               // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
               'flex min-h-0 flex-1 flex-col gap-3 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-4',
-              // Room for the panel beside the list: its 480 px and the 4 px gutter of this width.
-              panelOpen && 'min-[90rem]:pr-[484px]',
+              // The panel beside the list takes 480 px; the list has all the rest, 24 px from both.
+              panelOpen && 'min-[90rem]:pl-6 min-[90rem]:pr-[504px]',
             )}
           >
             <h1 className="sr-only">

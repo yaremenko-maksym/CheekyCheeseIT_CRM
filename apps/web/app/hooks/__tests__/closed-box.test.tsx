@@ -203,7 +203,7 @@ it('a press beside the box, or in a popover of it, closes nothing of ours', asyn
 /** What a screen reader may send: a press without its start, or a click alone. */
 const NO_START = [['mousedown', 'mouseup', 'click'], ['click']] as const
 
-it.each(NO_START)('a press that nobody saw start counts beside a closed box: %s', async (...parts) => {
+it.each(NO_START.map((parts) => ({ parts })))('a press that nobody saw start counts beside a closed box: $parts', async ({ parts }) => {
   const { close } = open()
   press(button('answer'))
   await close()

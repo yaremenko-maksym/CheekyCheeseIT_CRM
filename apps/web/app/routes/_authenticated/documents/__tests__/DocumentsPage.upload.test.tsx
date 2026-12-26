@@ -195,8 +195,11 @@ describe('upload', () => {
     // The list leaves room for either panel, and takes it back.
     // eslint-disable-next-line testing-library/no-node-access -- the box of the list has no role or test id
     const box = screen.getByRole('heading', { level: 1 }).parentElement
-    const ROOM = 'min-[90rem]:pr-[484px]'
+    const ROOM = 'min-[90rem]:pr-[504px]'
+    const page = screen.getByTestId('documents-page')
     expect(box).toHaveClass(ROOM)
+    // The shell gives the page its whole width by this mark.
+    expect(page).toHaveAttribute('data-beside-panel')
     fireEvent.click(await screen.findByRole('button', { name: 'Старе.pdf' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Новий файл' })).toBeNull())
     const panel = await screen.findByRole('dialog', { name: 'Старе.pdf' })
@@ -205,6 +208,7 @@ describe('upload', () => {
     expect(row).toHaveClass('bg-accent')
     fireEvent.click(within(panel).getByRole('button', { name: 'Закрити' }))
     await waitFor(() => expect(box).not.toHaveClass(ROOM))
+    expect(page).not.toHaveAttribute('data-beside-panel')
     expect(row).not.toHaveClass('bg-accent')
   })
 
