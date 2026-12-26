@@ -545,7 +545,7 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
       quotaDeclared: true,
       floorHours: 0,
       banScope: 'HOST',
-      requestsPerRun: 5,
+      requestsPerRun: 10,
       detailMode: 'IN_LIST',
       detailPerRun: null,
     },

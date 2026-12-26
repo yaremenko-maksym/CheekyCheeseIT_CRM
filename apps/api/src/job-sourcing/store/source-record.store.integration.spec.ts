@@ -275,6 +275,18 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
     expect(r).toMatchObject({ received: 3, created: 1, unchanged: 0, duplicates: 2 })
   })
 
+  it('two postings with one id on one page: the later one in page order is current', async () => {
+    const namespace = ns()
+    const h = await run()
+    const saved = await saveObservationPage(db, h, {
+      observations: [obs(namespace, 'd2', 'listed first'), obs(namespace, 'd2', 'listed second')],
+      checkpoint: specCheckpoint(1),
+    })
+    expect(saved.map((s) => s.superseded)).toEqual([true, false])
+    expect(await latestOf(namespace)).toBe(saved[1]?.revisionId)
+    expect(await storeCounts(session.admin, namespace)).toMatchObject({ records: 1, revisions: 2 })
+  })
+
   /**
    * Task 4.6 AC 4 — CHARACTERIZATION, written against the ledger's `savePage` BEFORE the fold
    * (commit d12d27ca8 ran this table with a `ledger.savePage` row; it passed with these literals

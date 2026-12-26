@@ -32,7 +32,8 @@ import {
  *
  * STATUS: KEY-GATED. It runs only with the publisher key and the server egress IP. The fixture is one
  * authenticated capture from the production server (2026-12-26, `__fixtures__/careerjet`); what
- * follows as "observed" comes from that one response.
+ * follows as "observed" comes from that one response. Only `locale_code=en_GB` was observed, not
+ * `de_DE` or `pl_PL`.
  *
  * - AUTH is HTTP Basic with the publisher key as the USERNAME and an empty password, as Reed does:
  *   `base64("<key>:")`. The key is CAREERJET_AFFID.
@@ -45,8 +46,9 @@ import {
  *   `OWN_REFERER`, the CRM's own origin (NO_EVASION); the JSON header allowlist admits referer
  *   with exactly that value. The transport drops it on a cross-host hop.
  * - PAGING is `page` (1 to 10) with `page_size` (1 to 100). Observed: 20 jobs for `page_size=5`, so
- *   a page shorter than the requested size does not end the walk. It ends on an empty page, at the
- *   reported `pages`, or at page 10; `maxPages` (ceiling `CAREERJET_MAX_PAGES_CEILING`) bounds one run.
+ *   a page shorter than the requested size does not end the walk. It ends on an empty page or at the
+ *   reported `pages`. `maxPages` (ceiling: the documented page 10) bounds one run; a run stopped by
+ *   it is PAGE_CAP, PARTIAL. No cursor is kept: `sort=date` lists shift, so every run starts at page 1.
  * - IDENTITY: a job carries no id, and its `url` is `jobviewtrack.com/v2/<opaque token>`, probably
  *   issued per search (one capture cannot show it). The id is `careerjetNativeId`.
  * - A `type: "LOCATIONS"` answer (an ambiguous location) is not a job list: it is PARSE_DRIFT, so a
@@ -62,7 +64,7 @@ export const CAREERJET_SOURCE_STATUS = {
   blocked: false,
   permission: 'KEY_REQUIRED',
   reason:
-    'runs only with the Careerjet publisher key and the server egress IP (CAREERJET_AFFID, CAREERJET_USER_IP); the payload was observed in one authenticated capture from the production server on 2026-12-26',
+    'runs only with the Careerjet publisher key and the server egress IP (CAREERJET_AFFID, CAREERJET_USER_IP); the payload was observed in one authenticated capture from the production server on 2026-12-26 (locale en_GB only; de_DE and pl_PL were not observed)',
 } as const
 
 export const CAREERJET_ADAPTER_VERSION = 'careerjet-2'
@@ -70,10 +72,8 @@ export const CAREERJET_NAMESPACE = 'careerjet'
 const ENDPOINT = 'https://search.api.careerjet.net/v4/query'
 /** The documented range of `page_size`. */
 export const CAREERJET_MAX_PAGE_SIZE = 100
-/** The documented `page` maximum. */
-export const CAREERJET_DOCUMENTED_MAX_PAGE = 10
-/** One run walks at most this many, below the documented `page` maximum. */
-export const CAREERJET_MAX_PAGES_CEILING = 5
+/** The documented `page` maximum, which one run may walk whole. */
+export const CAREERJET_MAX_PAGES_CEILING = 10
 export const CAREERJET_TEXT_MAX_CHARS = 100
 const LOCALE_CODE = /^[a-z]{2}_[A-Z]{2}$/
 
@@ -112,19 +112,23 @@ const envelopeSchema = z.object({
 type Envelope = z.infer<typeof envelopeSchema>
 
 /**
- * The posting's id: sha256 over title, company, locations and date. NOT the url, whose opaque token
- * would make the same posting a new record on each search, and NOT the description, a fragment
- * that follows the searched keyword.
+ * The posting's id (the payload has none, and the url token is probably new on each search). One
+ * employer posting one title in the same places is one vacancy, so the date stays out: one capture
+ * cannot show that it never moves. No company, no id: the store gate quarantines such a posting
+ * (MISSING_COMPANY). The description is a keyword fragment: never part of it.
  */
-function careerjetNativeId(item: Item): string {
-  const parts = [item.title, item.company, item.locations, item.date].map((value) =>
+function careerjetNativeId(item: Item): string | null {
+  const [title, company, locations] = [item.title, item.company, item.locations].map((value) =>
     String(value ?? '')
       .normalize('NFKC')
       .toLowerCase()
       .replace(/\s+/g, ' ')
       .trim(),
   )
-  return createHash('sha256').update(encodeIdentityTuple(parts)).digest('hex')
+  if (company === '') return null
+  return createHash('sha256')
+    .update(encodeIdentityTuple([title, company, locations]))
+    .digest('hex')
 }
 
 /** `Authorization: Basic <base64("<key>:")>` - the key is the username, the password is empty. */
@@ -145,6 +149,7 @@ function makeSpec(
     envelopeSchema,
     itemSchema,
     meter,
+    restartsEveryRun: true,
     pageRequest: (c, at) => {
       const url = new URL(ENDPOINT)
       url.searchParams.set('keywords', c.keywords)
@@ -173,14 +178,12 @@ function makeSpec(
       element !== null &&
       'title' in element &&
       isNonItTitle(element.title),
-    nextCursor: (envelope, at) => {
-      if (envelope.jobs.length === 0) return null
-      const last = Math.min(
-        envelope.pages ?? CAREERJET_DOCUMENTED_MAX_PAGE,
-        CAREERJET_DOCUMENTED_MAX_PAGE,
-      )
-      return at.page < last ? `page:${at.page + 1}` : null
-    },
+    // Past page 10 this still names a next page when the source has one: `maxPages` then stops the
+    // run as PAGE_CAP, and that page is never asked.
+    nextCursor: (envelope, at) =>
+      envelope.jobs.length === 0 || (envelope.pages != null && at.page >= envelope.pages)
+        ? null
+        : `page:${at.page + 1}`,
     // No id in the payload: one is derived from the posting.
     nativeIdOf: careerjetNativeId,
     mapItem: (item, c) => ({

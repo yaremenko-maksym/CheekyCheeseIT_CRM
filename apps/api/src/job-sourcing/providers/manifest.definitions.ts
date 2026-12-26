@@ -1352,21 +1352,37 @@ export const MANIFEST_DEFINITIONS: readonly TypeDefinition[] = [
     payloadFixtures: ['query-smoke.json'],
     fetchProfile: DAILY,
     // The API sends 20 postings a page whatever `pageSize` asks, so one page a day is too few: the
-    // seeds walk 5. `configVersion: 2` is what carries that to rows already seeded (delta, revise).
+    // seeds walk all 10 pages, asking the 20 that was observed. `configVersion: 2` is what carries
+    // that to rows already seeded (delta, revise).
     entries: [
       fresh(
         'careerjet.api.developer-gb',
-        { keywords: 'developer', localeCode: 'en_GB', maxPages: CAREERJET_MAX_PAGES_CEILING },
+        {
+          keywords: 'developer',
+          localeCode: 'en_GB',
+          pageSize: 20,
+          maxPages: CAREERJET_MAX_PAGES_CEILING,
+        },
         { configVersion: 2 },
       ),
       fresh(
         'careerjet.api.developer-de',
-        { keywords: 'developer', localeCode: 'de_DE', maxPages: CAREERJET_MAX_PAGES_CEILING },
+        {
+          keywords: 'developer',
+          localeCode: 'de_DE',
+          pageSize: 20,
+          maxPages: CAREERJET_MAX_PAGES_CEILING,
+        },
         { configVersion: 2 },
       ),
       fresh(
         'careerjet.api.developer-pl',
-        { keywords: 'developer', localeCode: 'pl_PL', maxPages: CAREERJET_MAX_PAGES_CEILING },
+        {
+          keywords: 'developer',
+          localeCode: 'pl_PL',
+          pageSize: 20,
+          maxPages: CAREERJET_MAX_PAGES_CEILING,
+        },
         { configVersion: 2 },
       ),
     ],

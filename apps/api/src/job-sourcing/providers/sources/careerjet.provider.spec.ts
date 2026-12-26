@@ -251,7 +251,6 @@ describe('identity: the url token is issued per search, so it is not the identit
     const { batch } = await run([body(list, 1)])
     return batch.observations.map((o) => o.identity.identityKey)
   }
-
   it('the same posting under two urls is one identity', async () => {
     const [a, b] = await keys([job(1), job(1, { url: 'https://jobviewtrack.com/v2/other' })])
     expect(a).toBeDefined()
@@ -274,19 +273,57 @@ describe('identity: the url token is issued per search, so it is not the identit
     ['title', 'Frontend Developer'],
     ['company', 'Another'],
     ['locations', 'Hamburg'],
-    ['date', 'Thu,16 Nov 2025 19:13:43 GMT'],
   ])('a different %s is another posting', async (field, value) => {
     const [a, b] = await keys([job(1), job(1, { [field]: value })])
     expect(a).toBeDefined()
     expect(b).not.toBe(a)
   })
+
+  it.each([
+    ['a later date', 'Sat, 26 Dec 2026 07:46:45 GMT'],
+    ["the documentation's form of the same date", 'Fri,25 Dec 2026 07:46:45 GMT'],
+    ['no date', null],
+  ])('the date is not part of the id: %s keeps it', async (_label, date) => {
+    const [a, b] = await keys([job(1, { date: 'Fri, 25 Dec 2026 07:46:45 GMT' }), job(1, { date })])
+    expect(a).toBeDefined()
+    expect(b).toBe(a)
+  })
+
+  it.each([
+    ['an empty company', { company: '' }],
+    ['a blank company and no date', { company: '  ', date: null }],
+  ])('%s: no id is claimed and the posting is quarantined', async (_label, over) => {
+    const { batch } = await run([body([job(1, over), job(2)], 1)])
+    expect(batch.observations.map((o) => o.sourcePostingUrl)).toEqual([job(2).url])
+    expect(batch.counts).toMatchObject({ raw: 2, normalized: 1, quarantined: 1, invalid: 0 })
+    expect(batch.invalidSamples[0]?.reason).toBe('QUARANTINED: MISSING_COMPANY')
+  })
+
+  // sha256 of '["backend developer","example","berlin"]', computed with `shasum -a 256`.
+  it('pins the id of a fixed posting', async () => {
+    const { batch } = await run([body([job(1)], 1)])
+    expect(batch.observations[0]?.identity.nativeId).toBe(
+      'e7e9a57c58e53f4b7713e0c3a33d574022b90e5dd27875c0244597f77dff742f',
+    )
+  })
+
+  it('one posting listed twice on a page keeps both observations, in page order', async () => {
+    const [first, second] = [job(1), job(2)]
+    const { batch } = await run([body([first, second], 1)])
+    expect(batch.observations.map((o) => o.sourcePostingUrl)).toEqual([first.url, second.url])
+    expect(new Set(batch.observations.map((o) => o.identity.identityKey)).size).toBe(1)
+    expect(batch.outcome).toBe('SUCCEEDED')
+  })
 })
 
 describe('paging', () => {
   const walk = (p = provider(), extra: Record<string, unknown> = {}) =>
-    p.parseConfig({ configVersion: 1, ...SEEDED, maxPages: 5, ...extra })
+    p.parseConfig({ configVersion: 1, ...SEEDED, maxPages: 10, ...extra })
   const asked = (f: Awaited<ReturnType<typeof run>>['f']) =>
     f.sent.map((r) => new URL(r.url).searchParams.get('page'))
+  const fullPages = (n: number, pages?: number) =>
+    Array.from({ length: n }, (_, i) => body(jobs(20, i * 20 + 1), pages))
+  const ALL_TEN = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']
 
   it('a page shorter than pageSize continues: the API sends 20 whatever is asked', async () => {
     const p = provider()
@@ -296,16 +333,25 @@ describe('paging', () => {
     })
     expect(asked(f)).toEqual(['1', '2'])
     expect(batch.observations).toHaveLength(40)
-    expect(batch.checkpoint?.position.kind).not.toBe('CURSOR')
   })
 
   it.each([
-    ['with a page count', 9],
-    ['without a page count', undefined],
-  ])('an empty page ends the walk, %s', async (_label, pages) => {
+    ['the reported last page', [body(jobs(20), 2), body(jobs(3, 21), 2)]],
+    ['an empty page, with a page count', [body(jobs(20), 9), body([], 9)]],
+    ['an empty page, without a page count', [body(jobs(20)), body([])]],
+  ])('%s ends the walk as the whole answer', async (_label, responses) => {
     const p = provider()
-    const { f } = await run([body(jobs(20), pages), body([], pages)], { p, config: walk(p) })
+    const { f, batch } = await run(responses, { p, config: walk(p) })
     expect(asked(f)).toEqual(['1', '2'])
+    expect(batch.requests.map((r) => r.error)).toEqual([null, null])
+    expect(batch.coverage).toBe('WINDOW')
+  })
+
+  it('page 10 as the reported last page is the whole answer, not a cap', async () => {
+    const p = provider()
+    const { f, batch } = await run(fullPages(10, 10), { p, config: walk(p) })
+    expect(asked(f)).toEqual(ALL_TEN)
+    expect(batch.coverage).toBe('WINDOW')
   })
 
   it('a null page count is no count: the walk continues', async () => {
@@ -318,25 +364,32 @@ describe('paging', () => {
   it.each([
     ['with 44 pages reported', 44],
     ['without a page count', undefined],
-  ])('never asks past the documented page 10, %s', async (_label, pages) => {
+  ])('stops at the documented page 10 as PAGE_CAP, PARTIAL, %s', async (_label, pages) => {
     const p = provider()
-    const list = Array.from({ length: 5 }, (_, i) => body(jobs(20, i * 20 + 1), pages))
-    const first = await run(list, { p, config: walk(p) })
-    const f = fakeCollectionContext({
-      now: NOW,
-      responses: list,
-      stored: first.f.saved.at(-1) ?? null,
-    })
-    const batch = await p.collectReport(walk(p), meteredContext(f).ctx)
-    expect(asked(f)).toEqual(['6', '7', '8', '9', '10'])
-    expect(batch.checkpoint?.position.kind).not.toBe('CURSOR')
+    const { f, batch } = await run(fullPages(10, pages), { p, config: walk(p) })
+    expect(asked(f)).toEqual(ALL_TEN)
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.requests.at(-1)?.error?.code).toBe('PAGE_CAP')
+    expect(batch.coverage).toBe('PARTIAL')
+  })
+
+  it('every run starts at page 1: no cursor is left behind', async () => {
+    const p = provider()
+    let stored = null
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const f = fakeCollectionContext({ now: NOW, responses: fullPages(10, 44), stored })
+      await p.collectReport(walk(p), meteredContext(f).ctx)
+      expect(asked(f)).toEqual(ALL_TEN)
+      stored = f.saved.at(-1) ?? null
+      expect(stored?.position.kind).toBe('RESTART')
+    }
   })
 
   it('maxPages bounds the walk (the default is one page)', async () => {
     const { f, batch } = await run([body(jobs(20), 44)])
     expect(f.sent).toHaveLength(1)
     expect(batch.requests.at(-1)?.error?.code).toBe('PAGE_CAP')
-    expect(batch.checkpoint?.position).toEqual({ kind: 'CURSOR', page: 1, cursor: 'page:2' })
+    expect(batch.checkpoint?.position).toEqual({ kind: 'RESTART', page: 1 })
   })
 
   it('a smaller pageSize still accepts the 20 the API sends', async () => {
@@ -392,7 +445,7 @@ describe('config is refused before any network call', () => {
     ['a date window', { window: { from: '2026-01-01', to: '2026-02-01' } }],
     ['pageSize over 100', { pageSize: 101 }],
     ['pageSize of 0', { pageSize: 0 }],
-    ['maxPages over the ceiling', { maxPages: 6 }],
+    ['maxPages over the ceiling', { maxPages: 11 }],
     ['maxPages of 0', { maxPages: 0 }],
     ['empty keywords', { keywords: '' }],
     ['keywords over 100 characters', { keywords: 'x'.repeat(101) }],
@@ -450,7 +503,7 @@ describe('the key-gated state', () => {
       blocked: false,
       permission: 'KEY_REQUIRED',
       reason:
-        'runs only with the Careerjet publisher key and the server egress IP (CAREERJET_AFFID, CAREERJET_USER_IP); the payload was observed in one authenticated capture from the production server on 2026-12-26',
+        'runs only with the Careerjet publisher key and the server egress IP (CAREERJET_AFFID, CAREERJET_USER_IP); the payload was observed in one authenticated capture from the production server on 2026-12-26 (locale en_GB only; de_DE and pl_PL were not observed)',
     })
   })
 
