@@ -50,6 +50,12 @@ const middle = async (l: Locator) => {
   const { x, y, width, height } = (await l.boundingBox())!
   return [x + width / 2, y + height / 2] as const
 }
+/** A field marked as wrong in a window that is open. */
+const refusedField = (page: Page) =>
+  page
+    .getByRole('dialog')
+    .or(page.getByRole('alertdialog'))
+    .locator('[aria-invalid="true"], [data-invalid="true"]')
 const openDetail = (page: Page) =>
   page.getByTestId('finance-list-row').getByRole('button').first().tap()
 
@@ -193,6 +199,7 @@ for (const width of [320, 375])
             await expect(question, `${wait} ms`).toBeVisible()
             expect(sent.writes, `${wait} ms`).toBe(0)
             await expect(answer).not.toBeFocused()
+            await expect(refusedField(page), `${wait} ms`).toHaveCount(0)
             // A press of its own counts.
             await back.tap()
             await expect(question).toHaveCount(0)
@@ -425,6 +432,93 @@ test.describe('375, by touch: the window that asks the company for a payout', ()
       await page.touchscreen.tap(...spot)
       await expect.poll(() => requests).toBe(1)
     })
+})
+
+test.describe('375, by touch: the second tap does not reach the page under a window', () => {
+  test.use({ viewport: { width: 375, height: 720 }, hasTouch: true, isMobile: true })
+  // One income only: with more of them the window goes on to the next one.
+  const rows = Array.from({ length: 12 }, (_, i) =>
+    row({
+      ...JUNIOR,
+      id: `00000000-0000-4000-8000-0000000000${10 + i}`,
+      status: 'PENDING',
+      senderId: null,
+      ...(i === 2 ? { type: 'SENIOR_INCOME' } : { type: 'SALARY', salaryMonth: '2026-11' }),
+    }),
+  )
+  const isAlone = async (page: Page, what: string) => {
+    await expect(page.getByTestId('transaction-detail-page'), what).toHaveCount(0)
+    expect(new URL(page.url()).pathname, what).toBe('/finance')
+    expect(new URL(page.url()).searchParams.get('tx'), what).toBeNull()
+  }
+  /** Moves the row aside and gives the tile under it. */
+  const tileOf = async (page: Page, at: number) => {
+    const line = page.getByTestId('swipe-row').nth(at)
+    const { x, y, width, height } = (await line.boundingBox())!
+    const hand = await page.context().newCDPSession(page)
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', left?: number) =>
+      hand.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: left === undefined ? [] : [{ x: left, y: y + height / 2 }],
+      })
+    await send('touchStart', x + width - 40)
+    for (const by of [80, 140, 200, 260]) await send('touchMove', x + width - 40 - by)
+    await send('touchEnd')
+    await expect(line).toHaveAttribute('data-open', 'true')
+    await page.waitForTimeout(300)
+    return line.getByTestId('swipe-tile-validate')
+  }
+  const openRows = async (page: Page) => {
+    await openFinance(page, rows[0]!)
+    await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
+      jsonValid(r, transactionSchema.array(), rows),
+    )
+    await page.route(new RegExp(`${API_RE}/transactions/[^/]+/validate$`), (r) =>
+      jsonValid(r, transactionSchema, { ...rows[2]!, status: 'VALIDATED', updatedAt: NOW }),
+    )
+    await page.reload()
+    await expect(page.getByTestId('swipe-row')).toHaveCount(rows.length)
+  }
+
+  test('a double tap on a tile leaves its window open', async ({ page }) => {
+    await openRows(page)
+    const dialog = page.getByTestId('validate-transaction-dialog')
+    for (const wait of [0, 60, 120, 200, 300, 450]) {
+      const at = await middle(await tileOf(page, 2))
+      const pressed = Date.now()
+      await page.touchscreen.tap(...at)
+      await page.waitForTimeout(Math.max(0, pressed + wait - Date.now()))
+      await page.touchscreen.tap(...at)
+      await page.waitForTimeout(600)
+      await expect(dialog, `${wait} ms`).toBeVisible()
+      await isAlone(page, `${wait} ms`)
+      await page.getByTestId('validate-transaction-cancel').tap()
+      await expect(dialog).toHaveCount(0)
+    }
+  })
+
+  test('a double tap on the last button of a write opens no other row', async ({ page }) => {
+    await openRows(page)
+    const ok = page.getByTestId('validate-confirm-ok')
+    for (const wait of [0, 60, 120, 200, 300, 450]) {
+      await (await tileOf(page, 2)).tap()
+      await page.waitForTimeout(600)
+      await page.getByTestId('validate-transaction-confirm').tap()
+      await expect(ok).toBeVisible()
+      await page.waitForTimeout(600)
+      const at = await middle(ok)
+      const pressed = Date.now()
+      await page.touchscreen.tap(...at)
+      await page.waitForTimeout(Math.max(0, pressed + wait - Date.now()))
+      await page.touchscreen.tap(...at)
+      await expect(page.getByTestId('validate-transaction-dialog')).toHaveCount(0)
+      await page.waitForTimeout(600)
+      await isAlone(page, `${wait} ms`)
+    }
+    // A press of its own counts.
+    await page.getByTestId('finance-list-row').getByRole('button').first().tap()
+    await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
+  })
 })
 
 for (const width of [1280, 1440])

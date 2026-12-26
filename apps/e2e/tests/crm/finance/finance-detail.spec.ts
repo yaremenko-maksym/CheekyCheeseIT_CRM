@@ -45,8 +45,14 @@ function row(i: number, over: object = {}) {
   }
 }
 
-async function open(page: Page, rows: ReturnType<typeof row>[], path = '/finance') {
-  await mockAuthAs(page, USERS.admin)
+async function open(
+  page: Page,
+  rows: ReturnType<typeof row>[],
+  path = '/finance',
+  locale: 'uk' | 'en' = 'uk',
+) {
+  // `MockUser` has the literal locale of its first entry; the app takes both.
+  await mockAuthAs(page, { ...USERS.admin, locale } as typeof USERS.admin)
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
     jsonValid(r, transactionSchema.array(), rows),
   )
@@ -190,43 +196,63 @@ for (const width of [375, 1440]) {
   })
 }
 
-test('375: the amounts of a payout arrive without moving a row', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 1200 })
-  const payout = row(1, {
-    type: 'PAYOUT',
-    status: 'PENDING_PAYMENT',
-    senderId: USERS.senior.id,
-    senderName: 'Олег Демо',
-    senderLabel: null,
-    receiverId: null,
-    receiverName: null,
-    payoutRequestId: idOf(9),
-    salaryMonth: null,
-  })
-  await open(page, [payout])
-  let answer = () => {}
-  const held = new Promise<void>((done) => (answer = done))
-  const payoutRequest = {
-    seniorId: USERS.senior.id,
-    incomeAmount: '1000',
-    payableAmount: '740',
-    seniorSharePercent: 26,
-    seniorSharePercentSource: 'PROJECT',
-  }
-  await page.route(new RegExp(`${API_RE}/transactions/${idOf(1)}$`), async (r) => {
-    await held
-    await jsonValid(r, transactionSchema, { ...payout, payoutRequest })
-  })
-  await opener(page, 375).click()
-  const facts = page.getByTestId('detail-fact')
-  const places = () => facts.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top))
-  await expect(facts.last()).toContainText('Частка сеньйора')
-  await expect.poll(async () => (await box(page.getByTestId('transaction-detail-page'))).x).toBe(0)
-  const before = await places()
-  answer()
-  await expect(facts.last()).toContainText('26% за проєктом')
-  expect(await places()).toEqual(before)
-})
+for (const width of [320, 375])
+  for (const { locale, share, shareText } of [
+    { locale: 'uk', share: 'Частка сеньйора', shareText: '26% за замовчуванням' },
+    { locale: 'en', share: 'Senior’s share', shareText: '26% by default' },
+  ] as const)
+    test(`${width}, ${locale}: the amounts of a payout arrive without moving a row, whole`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 1200 })
+      const payout = row(1, {
+        type: 'PAYOUT',
+        status: 'PENDING_PAYMENT',
+        amount: '1234567.89',
+        currency: 'USDT',
+        senderId: USERS.senior.id,
+        senderName: 'Олег Демо',
+        senderLabel: null,
+        receiverId: null,
+        receiverName: null,
+        payoutRequestId: idOf(9),
+        salaryMonth: null,
+      })
+      await open(page, [payout], '/finance', locale)
+      let answer = () => {}
+      const held = new Promise<void>((done) => (answer = done))
+      const payoutRequest = {
+        seniorId: USERS.senior.id,
+        incomeAmount: '1234567.89',
+        payableAmount: '1234567.89',
+        seniorSharePercent: 26,
+        seniorSharePercentSource: 'USER_DEFAULT',
+      }
+      await page.route(new RegExp(`${API_RE}/transactions/${idOf(1)}$`), async (r) => {
+        await held
+        await jsonValid(r, transactionSchema, { ...payout, payoutRequest })
+      })
+      await opener(page, width).click()
+      const facts = page.getByTestId('detail-fact')
+      const places = () =>
+        facts.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top))
+      await expect(facts.last()).toContainText(share)
+      const detail = page.getByTestId('transaction-detail-page')
+      await expect.poll(async () => (await box(detail)).x).toBe(0)
+      const before = await places()
+      answer()
+      await expect(facts.last()).toContainText(shareText)
+      expect(await places()).toEqual(before)
+      const values = detail.getByTestId('detail-fact-value')
+      const figures = values.filter({ hasText: /1.234.567.89.USDT/ })
+      await expect(figures).toHaveCount(2)
+      for (const value of [
+        await figures.all(),
+        await facts.last().getByTestId('detail-fact-value').all(),
+      ].flat())
+        expect(await lines(value), (await value.textContent()) ?? '').toBe(1)
+      expect(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    })
 
 for (const width of [640, 768, 834, 899])
   test(`${width}: the detail and its bars fill the screen beside the rail, the text stands in the middle`, async ({
@@ -315,3 +341,14 @@ for (const width of [375, 768, 1440])
     await opener(page, width).click()
     await expect(detailOf(page)).toBeVisible()
   })
+
+test('1440: Esc closes a detail that was opened by an address', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, [row(1), row(2)], `/finance?tx=${idOf(1)}`)
+  const panel = page.getByTestId('finance-detail-docked')
+  await expect(panel).toBeVisible()
+  await expect(panel).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(page).not.toHaveURL(/tx=/)
+})

@@ -2,7 +2,16 @@
  * transaction-sheet.spec.ts (Task 1.3, slice 2): the receipt of the add-transaction sheet, and the
  * sheet as a panel beside the list from 1440 px. Real API; only a failure is put in its way.
  */
-import { test, expect, API_RE, SEED_ADMIN_EMAIL, loginViaApi } from '../../fixtures'
+import {
+  test,
+  expect,
+  API_RE,
+  REAL_API_BASE,
+  SEED_ADMIN_EMAIL,
+  SEED_EMAILS,
+  findUserByEmailViaApi,
+  loginViaApi,
+} from '../../fixtures'
 import type { Page } from '@playwright/test'
 import { pickKind } from '../../../fixtures/pick-kind'
 import { jsonValid } from '../../fixtures/route-helpers'
@@ -124,6 +133,39 @@ test.describe('from 1440 px the sheet stands beside the list', () => {
     await expect(sheet(page)).toBeHidden()
     await expect(detail(page)).toBeVisible()
     await expect(ask(page)).toHaveCount(0)
+  })
+
+  test('after a payment the open detail shows the paid row and offers no second payment', async ({
+    page,
+  }) => {
+    const junior = await findUserByEmailViaApi(page, SEED_EMAILS.juniorA)
+    const created = await page.request.post(`${REAL_API_BASE}/api/transactions/salary`, {
+      data: {
+        receiverId: junior!.id,
+        amount: 321,
+        currency: 'USD',
+        salaryMonth: '2031-05',
+        idempotencyKey: crypto.randomUUID(),
+      },
+    })
+    expect(created.ok()).toBe(true)
+    const { id } = (await created.json()) as { id: string }
+    const read = page.waitForResponse((r) => r.url().endsWith(`/transactions/${id}`))
+    await page.goto(`/finance?tx=${id}`)
+    await read
+    await expect(detail(page).getByTestId('detail-status')).toHaveText('Очікує')
+    const pay = detail(page).getByTestId('row-action-salary')
+    await pay.click()
+    const form = page.getByTestId('pay-salary-dialog')
+    await form.getByTestId('receipt-input-mode-url').click()
+    await form.getByTestId('receipt-input-url-field').fill('https://drive.example.com/receipt.pdf')
+    await form.getByTestId('pay-salary-submit').click()
+    await expect(form).toHaveCount(0)
+    await expect(detail(page).getByTestId('detail-status')).toHaveText('Оплачено')
+    await expect(pay).toHaveCount(0)
+    await expect(page.getByTestId(`tx-row-${id}`)).toContainText('Оплачено')
+    const saved = await page.request.get(`${REAL_API_BASE}/api/transactions/${id}`)
+    expect(((await saved.json()) as { status: string }).status).toBe('PAID')
   })
 
   test('with input the search, the filters and the sorting work, and the form stays', async ({

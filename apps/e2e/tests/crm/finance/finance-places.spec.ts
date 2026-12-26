@@ -112,26 +112,27 @@ for (const width of [1024, 1280, 1440, 1920])
     expect(longest).toBeLessThanOrEqual(heights[0]! + 24)
   })
 
-test('1440: the toolbar and the head of the table stand still when the rows come', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  let bring = () => {}
-  const held = new Promise<void>((done) => (bring = done))
-  await open(page, [row(1), row(2)], held)
-  const heads = page.getByRole('columnheader')
-  const tools = page.getByTestId('finance-toolbar').getByRole('combobox')
-  await expect(heads).toHaveCount(7)
-  const places = async () => ({
-    heads: await heads.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON())),
-    tools: await tools.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON())),
+for (const width of [1280, 1440])
+  test(`${width}: the toolbar and the head of the table stand still when the rows come`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    let bring = () => {}
+    const held = new Promise<void>((done) => (bring = done))
+    await open(page, [row(1), row(2, { type: 'SENIOR_INCOME' })], held)
+    const heads = page.getByRole('columnheader')
+    const tools = page.getByTestId('finance-toolbar').getByRole('combobox')
+    await expect(heads).toHaveCount(7)
+    const places = async () => ({
+      heads: await heads.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON())),
+      tools: await tools.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON())),
+    })
+    const before = await places()
+    expect(before.tools.length).toBeGreaterThan(0)
+    bring()
+    await expect(page.getByTestId(`tx-row-${idOf(1)}`)).toBeVisible()
+    expect(await places()).toEqual(before)
   })
-  const before = await places()
-  expect(before.tools.length).toBeGreaterThan(0)
-  bring()
-  await expect(page.getByTestId(`tx-row-${idOf(1)}`)).toBeVisible()
-  expect(await places()).toEqual(before)
-})
 
 for (const width of [320, 375])
   test(`${width}: the create button stands above the tab bar and opens the form`, async ({
@@ -229,35 +230,177 @@ test('1440: a refused validation is told above the buttons, not under them', asy
   await expect(told).toBeInViewport({ ratio: 1 })
 })
 
-test('375: a message takes no press for its first half second, then opens the row', async ({
+test.describe('by touch, 375', () => {
+  test.use({ viewport: { width: 375, height: 720 }, hasTouch: true, isMobile: true })
+  test('375: a message takes no press for its first half second, then opens the row', async ({
+    page,
+  }) => {
+    await open(page, [row(1)])
+    let gone = false
+    const deletedRow = { ...row(1), deletedAt: at, deletedBy: USERS.admin.id }
+    await page.route(new RegExp(`${API_RE}/transactions/${idOf(1)}(\\?.*)?$`), (r) => {
+      if (r.request().method() !== 'DELETE') return r.fallback()
+      gone = true
+      return r.fulfill({ status: 204 })
+    })
+    await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) => {
+      if (!gone) return r.fallback()
+      const isAsked = r.request().url().includes('eleted=')
+      return jsonValid(r, transactionSchema.array(), isAsked ? [deletedRow] : [])
+    })
+    await page.getByTestId('finance-list-row').getByRole('button').first().tap()
+    await page.getByTestId('row-action-more').tap()
+    await page.getByTestId('row-action-delete').tap()
+    await page.waitForTimeout(600)
+    await page.getByTestId('delete-tx-reason-input').fill('помилка')
+    await page.getByTestId('delete-tx-confirm-button').tap()
+    const message = page.getByTestId('floating-stack').getByRole('group')
+    await expect(message).toContainText(/2\s150,00\sUSD, Розробник 1/)
+    const action = message.getByRole('button')
+    const hit = () => action.evaluate((el) => getComputedStyle(el).pointerEvents)
+    expect(await hit()).toBe('none')
+    // The second tap of a double tap.
+    const { x, y, width, height } = await box(action)
+    await page.touchscreen.tap(x + width / 2, y + height / 2)
+    await expect.poll(hit).toBe('auto')
+    await expect(message).toBeVisible()
+    expect(page.url()).not.toContain('deleted=')
+    await action.tap()
+    await expect(page).toHaveURL(/deleted=/)
+    await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
+  })
+})
+
+for (const width of [320, 375])
+  test(`${width}: a write refused after its window was closed is told over the docked button`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 720 })
+    await open(page, [row(1, { type: 'SENIOR_INCOME' })])
+    let refuse = () => {}
+    const held = new Promise<void>((done) => (refuse = done))
+    await page.route(new RegExp(`${API_RE}/transactions/${idOf(1)}/validate$`), async (r) => {
+      await held
+      await jsonValid(r, apiErrorEnvelopeSchema, REFUSED, 400)
+    })
+    await page.getByTestId('finance-list-row').getByRole('button').first().click()
+    await page.getByTestId('row-action-validate').click()
+    const dialog = page.getByTestId('validate-transaction-dialog')
+    await page.waitForTimeout(600)
+    await dialog.getByTestId('validate-transaction-confirm').click()
+    await page.waitForTimeout(600)
+    await page.getByTestId('validate-confirm-ok').click()
+    await dialog.getByTestId('dialog-close').click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByTestId('transaction-detail-page')).toHaveCount(0)
+    refuse()
+    const pill = page.getByTestId('row-failure-pill')
+    await expect(pill).toBeVisible()
+    await expect(pill).toContainText(/2\s150,00\sUSD/)
+    await expect(page.getByTestId(`tx-row-write-failed-${idOf(1)}`)).toBeVisible()
+    const create = page.getByTestId('finance-create-transaction-button')
+    await page.waitForTimeout(600)
+    const [message, button] = [await box(pill), await box(create)]
+    expect(message.y + message.height).toBeLessThanOrEqual(button.y)
+    expect(message.x + message.width).toBeLessThanOrEqual(width)
+    // The button takes a press while the message is there.
+    await create.click()
+    await expect(page.getByTestId('create-transaction-dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('create-transaction-dialog')).toHaveCount(0)
+    await page.waitForTimeout(600)
+    await pill.click()
+    await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
+    await expect(pill).toHaveCount(0)
+  })
+
+test('375: an unknown payment can be checked, and the notice keeps its height', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 375, height: 720 })
-  await open(page, [row(1)])
-  let gone = false
-  const deletedRow = { ...row(1), deletedAt: at, deletedBy: USERS.admin.id }
-  await page.route(new RegExp(`${API_RE}/transactions/${idOf(1)}(\\?.*)?$`), (r) => {
-    if (r.request().method() !== 'DELETE') return r.fallback()
-    gone = true
-    return r.fulfill({ status: 204 })
-  })
-  await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) => {
-    if (!gone) return r.fallback()
-    const isAsked = r.request().url().includes('eleted=')
-    return jsonValid(r, transactionSchema.array(), isAsked ? [deletedRow] : [])
-  })
+  await page.setViewportSize({ width: 375, height: 900 })
+  await open(page, [row(1, { type: 'SENIOR_INCOME' })])
+  await page.route(new RegExp(`${API_RE}/transactions/${idOf(1)}/validate$`), (r) => r.abort())
   await page.getByTestId('finance-list-row').getByRole('button').first().click()
-  await page.getByTestId('row-action-more').click()
-  await page.getByTestId('row-action-delete').click()
+  await page.getByTestId('row-action-validate').click()
   await page.waitForTimeout(600)
-  await page.getByTestId('delete-tx-reason-input').fill('помилка')
-  await page.getByTestId('delete-tx-confirm-button').click()
-  const message = page.getByTestId('floating-stack').getByRole('group')
-  await expect(message).toContainText(/2\s150,00\sUSD, Розробник 1/)
-  const hit = () => message.getByRole('button').evaluate((el) => getComputedStyle(el).pointerEvents)
-  expect(await hit()).toBe('none')
-  await expect.poll(hit).toBe('auto')
-  await message.getByRole('button').click()
-  await expect(page).toHaveURL(/deleted=/)
-  await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
+  await page.getByTestId('validate-transaction-confirm').click()
+  await page.waitForTimeout(600)
+  await page.getByTestId('validate-confirm-ok').click()
+  await expect(page.getByTestId('validate-transaction-dialog')).toHaveCount(0)
+  await page.waitForTimeout(600)
+  await page.getByTestId('finance-list-row').getByRole('button').first().click()
+  const notice = page.getByTestId('row-write-unknown-banner')
+  const text = page.getByTestId('row-write-unknown-banner-text')
+  await expect(notice).toBeVisible()
+  await expect(text).toHaveCount(1)
+  await page.waitForTimeout(600)
+  const before = await box(notice)
+  await notice.getByRole('button', { name: 'Оновити' }).click()
+  await expect(text).toContainText(/Поки невідомо\. Перевірено о \d\d:\d\d\./)
+  expect(await box(notice)).toEqual(before)
+  await page.route(new RegExp(`${API_RE}/transactions(/.*|\\?.*)?$`), (r) => r.abort())
+  await notice.getByRole('button', { name: 'Оновити' }).click()
+  await expect(text).toContainText('Не вдалося перевірити.', { timeout: 20_000 })
+  expect(await box(notice)).toEqual(before)
 })
+
+for (const locale of ['uk', 'en'] as const)
+  test(`320, ${locale}: both buttons of the filters are whole`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 })
+    await mockAuthAs(page, { ...USERS.admin, locale } as typeof USERS.admin)
+    await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
+      jsonValid(
+        r,
+        transactionSchema.array(),
+        Array.from({ length: 842 }, (_, i) => row(i + 1)),
+      ),
+    )
+    await page.goto('/finance?status=PENDING')
+    await page.getByRole('button', { name: /^(Фільтри|Filters)/ }).click()
+    const sheet = page.getByRole('dialog')
+    const buttons = sheet.getByRole('button').filter({ hasText: /842|Скинути|Reset/ })
+    await expect(buttons).toHaveCount(2)
+    // The margin of the sheet is 16 px on both sides.
+    const edges = await buttons.evaluateAll((all) =>
+      all.map((el) => {
+        const { left, right } = el.getBoundingClientRect()
+        return left >= 16 && right <= 304 && el.scrollWidth <= el.clientWidth
+      }),
+    )
+    expect(edges).toEqual([true, true])
+  })
+
+for (const width of [375, 1440])
+  test(`${width}: the plan of an expense takes its place before it is known`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    const expense = row(1, {
+      type: 'EXPENSE',
+      status: 'PAID',
+      receiverId: null,
+      receiverName: null,
+    })
+    await open(page, [expense])
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    await page.route(
+      new RegExp(`${API_RE}/transactions/[^/?]+/edit-preview(\\?.*)?$`),
+      async (r) => {
+        await held
+        await r.fallback()
+      },
+    )
+    if (width < 1024) await page.getByTestId('finance-list-row').getByRole('button').first().click()
+    else await page.getByTestId(`tx-row-menu-${idOf(1)}`).click()
+    await page
+      .getByTestId(width < 1024 ? 'row-action-edit' : `tx-row-admin-edit-${idOf(1)}`)
+      .click()
+    await page.getByTestId('amount-currency-amount-input').fill('70')
+    await expect(page.getByTestId('cascade-preview-loading')).toBeVisible()
+    await page.waitForTimeout(600)
+    const date = page.getByTestId('admin-edit-tx-date')
+    const before = await box(date)
+    answer()
+    await expect(page.getByTestId('cascade-preview-empty')).toBeVisible()
+    await page.waitForTimeout(400)
+    expect(await box(date)).toEqual(before)
+  })
