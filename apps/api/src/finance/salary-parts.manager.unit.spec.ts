@@ -4,7 +4,7 @@
  * may pay + post-cutoff salaries he sent; legacy months excluded; his archived projects stay readable,
  * #1615 g3), never through a hand-made copy. Owner 2026-12-20: for a receiver and month he may record
  * a salary for he sees every part, so he never pays a month twice blindly. An ADMIN read is unscoped.
- * Split out of `salary-month-gap.unit.spec.ts`, which is already over the file-size limit.
+ * The other `getSalaryParts` tests: `salary-month-gap.parts.unit.spec.ts`.
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'

@@ -2362,6 +2362,10 @@ msgstr "gig contract"
 msgid "HR"
 msgstr "HR"
 
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Не вдалося завантажити список HR."
+msgstr "Could not load the HR list."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Заповнено не все"
 msgstr "Some fields are missing"
@@ -5345,6 +5349,8 @@ msgstr "Connection enabled"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
@@ -6190,6 +6196,7 @@ msgstr "Recognize the text"
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
@@ -8664,6 +8671,10 @@ msgstr "Could not load the projects"
 msgid "Ліміт акаунта на місяць"
 msgstr "This month's account limit"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картку «{name}» відпущено поза стадіями, її не переміщено."
+msgstr "Card “{name}” was dropped outside the stages and was not moved."
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewRow.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/KanbanColumn.tsx
 msgid "Дії: {title}"
@@ -9255,6 +9266,10 @@ msgstr "Used up, collection is stopped."
 msgid "Розділи, що не вмістилися на панелі."
 msgstr "Sections that did not fit on the rail."
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картку «{name}» відпущено на стадії «{stage}»."
+msgstr "Card “{name}” was dropped on the “{stage}” stage."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
 msgid "У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату лише за активними проєктами, де ви менеджер."
 msgstr "You have no active project to record an expense on. This form takes expenses only for active projects you manage."
@@ -9346,6 +9361,10 @@ msgstr "Could not confirm"
 #: apps/web/app/components/shell/ShortcutsSheet.tsx
 msgid "Клавіші без ⌘ або Ctrl. Ніколи не спрацьовують у текстовому полі. Налаштування зберігається на цьому пристрої."
 msgstr "Keys without ⌘ or Ctrl. They never fire in a text field. The setting is saved on this device."
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картка «{name}» поза стадіями."
+msgstr "Card “{name}” is outside the stages."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Повернеться в очікування розрахунку"
@@ -11660,6 +11679,10 @@ msgstr "Add at least 5 skills, counting the technologies from the jobs"
 msgid "Додайте будь-яку сторінку в закладки: меню «⋮» → «☆». Потім відкрийте «⋮» → «Закладки», знайдіть її там і відкрийте для редагування."
 msgstr "Bookmark any page: the “⋮” menu → “☆”. Then open “⋮” → “Bookmarks”, find it there and open it for editing."
 
+#: apps/web/app/components/users/HrChipsField.tsx
+msgid "Пошук за ім’ям…"
+msgstr "Search by name…"
+
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
@@ -12542,6 +12565,10 @@ msgstr "Contract"
 #: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
 msgid "Встановлено для цього проєкту; частка сеньйора за замовчуванням: {fallback}%"
 msgstr "Set for this project; the senior’s default share: {fallback}%"
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Переміщення скасовано, картка «{name}» лишилася на місці."
+msgstr "Move cancelled, card “{name}” stayed where it was."
 
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Чому збіг"
@@ -14192,6 +14219,10 @@ msgstr "Will be linked to"
 #: apps/web/app/routes/_authenticated/projects/constants.ts
 msgid "Перегляд зарплати"
 msgstr "Salary review"
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картку «{name}» взято зі стадії «{stage}»."
+msgstr "Card “{name}” was picked up from the “{stage}” stage."
 
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Шапку резюме оновлено"
@@ -16058,6 +16089,10 @@ msgstr "Tab recording"
 msgid "Податок на дивіденди"
 msgstr "Dividend tax"
 
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Щоб перемістити картку, натисніть пробіл, стрілками вліво і вправо виберіть стадію та натисніть пробіл ще раз. Escape скасовує переміщення."
+msgstr "To move a card, press Space, choose a stage with the left and right arrows, then press Space again. Escape cancels the move."
+
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Прив’язування…"
 msgstr "Linking…"
@@ -16214,6 +16249,10 @@ msgstr "Failed the check"
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Нові ({newCount})"
 msgstr "New ({newCount})"
+
+#: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
+msgid "Картка «{name}» над стадією «{stage}»."
+msgstr "Card “{name}” is over the “{stage}” stage."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx

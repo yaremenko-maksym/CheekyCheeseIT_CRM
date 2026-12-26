@@ -91,10 +91,6 @@ Root `pnpm.overrides` holds more entries than this file names. List them all wit
 `node -p "Object.keys(require('./package.json').pnpm.overrides).join('\n')"`. Recorded here (ranges live
 in `package.json`):
 
-- **`follow-redirects`:** GHSA-q3jh-wrc6-jgq8, GHSA-8r9p-f939-6h3c (high), ids at adoption (PR #1066);
-  the floor was raised later by PR #1195, whose body names no id. Production-reachable through `axios` in `apps/web`.
-  Drop it when `npm view axios@<locked version> dependencies.follow-redirects` shows a floor at or above
-  the override's floor.
 - **`vite`:** no override any more. The floor for GHSA-698v-4r3x-3vcv is the `^6.4.6` specifier of `apps/web`
   and `apps/landing`: never lower it, and raise both together. After any lockfile change,
   `grep '^  /vite/' pnpm-lock.yaml` must show 6.x at or above that floor only (`vitest` alone accepts

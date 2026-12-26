@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { InterviewDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { interviewCardId } from '../../focus-moved-card'
 import { formatInterviewWhen } from '../../interview-when'
 import { InterviewList, type InterviewListProps } from '../InterviewList'
 
@@ -57,6 +58,14 @@ beforeAll(async () => {
 }, 30_000)
 
 describe('InterviewList', () => {
+  it('marks the open button of a card, so a move can return the focus to it', () => {
+    renderList()
+    expect(screen.getByRole('button', { name: 'Northwind Pay' })).toHaveAttribute(
+      'id',
+      interviewCardId(card().id),
+    )
+  })
+
   it('renders one row per card with company, initial, senior, HR and the date', () => {
     // catches: a row missing its company, HR or date, or rows dropped from the list
     renderList({

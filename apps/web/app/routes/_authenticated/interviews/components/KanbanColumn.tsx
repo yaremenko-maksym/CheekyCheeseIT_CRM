@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { STAGE_BADGE_COLORS, STAGE_LABEL_MESSAGES, isResubmitted } from '../constants'
+import { interviewCardId } from '../focus-moved-card'
 import { formatInterviewWhen } from '../interview-when'
 
 // Stryker disable next-line StringLiteral: card surface only; no behaviour reads it.
@@ -231,6 +232,7 @@ export function InterviewCard({
       >
         <div
           ref={setActivatorNodeRef}
+          id={interviewCardId(interview.id)}
           {...(draggable ? attributes : { role: 'button', tabIndex: 0 })}
           aria-current={selected ? 'true' : undefined}
           onKeyDown={onKeyDown}

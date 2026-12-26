@@ -289,6 +289,12 @@ export const pt: Dictionary = {
   vacancyCard: {
     viewRole: 'Ver vaga',
   },
+  notFound: {
+    seoTitle: 'Página não encontrada — CheekyCheeseIT',
+    h1: 'Página não encontrada',
+    body: 'Esta página não existe ou foi movida.',
+    backHome: 'Voltar ao início',
+  },
   vacancy: {
     notFoundSeoTitle: 'Vaga não encontrada — CheekyCheeseIT Careers',
     notFoundSeoDescription: 'Esta vaga não está mais disponível.',
@@ -344,7 +350,7 @@ export const pt: Dictionary = {
       githubLabel: 'URL do GitHub',
       coverLetterLabel: 'Carta de apresentação',
       namePlaceholder: 'Ada Lovelace',
-      emailPlaceholder: 'you@domain.com',
+      emailPlaceholder: 'you@mail.com',
       telegramPlaceholder: '@handle',
       linkedinPlaceholder: 'https://…',
       githubPlaceholder: 'https://github.com/…',
@@ -373,6 +379,7 @@ export const pt: Dictionary = {
       successBodyBefore: '— recebemos sua candidatura para',
       successBodyAfter: '. Analisamos cada uma e respondemos em alguns dias úteis.',
       successBrowseMore: 'Ver mais vagas',
+      emailFallback: 'Você também pode enviar seu currículo para',
       apiErrorValidation:
         'Algo deu errado ao enviar sua candidatura. Verifique seus dados e tente novamente.',
       apiErrorTooLarge: 'Seu arquivo de CV é maior que 5 MB. Compacte-o e tente novamente.',
