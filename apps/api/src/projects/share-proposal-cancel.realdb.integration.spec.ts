@@ -694,6 +694,52 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
+    // Opened before the proposal ended with its ground, so it is still there to answer.
+    describe('an open proposal is not approved', () => {
+      it.each([
+        { why: 'the project is archived', on: P_OLD, code: 'PROJECT_ALREADY_ARCHIVED' },
+        {
+          why: 'the approver is archived',
+          on: P1,
+          patch: { archivedAt: new Date() },
+          code: 'ENTITLEMENT_TARGET_ARCHIVED',
+        },
+        {
+          why: 'the approver is no senior any more',
+          on: P1,
+          patch: { role: 'JUNIOR' as const },
+          code: 'USER_NOT_SENIOR_OR_ADMIN',
+        },
+      ])('$why: refused, nothing moves', async ({ on, patch, code }) => {
+        await db
+          .insert(projectFinanceSettings)
+          .values({ projectId: on, seniorSharePercentOverride: ACTIVE })
+        if (on === P_OLD) await stickOnArchived(on)
+        else await propose(on)
+        if (patch) await setUser(SENIOR_ID, patch)
+        const settings = () =>
+          db.select().from(projectFinanceSettings).where(eq(projectFinanceSettings.projectId, on))
+        const before = { project: await project(on), settings: await settings() }
+
+        // The session still says SENIOR.
+        expect(await captureRejection(() => approve(on))).toMatchObject({
+          status: 400,
+          response: { code },
+        })
+
+        await expectPending(on)
+        expect({ project: await project(on), settings: await settings() }).toEqual(before)
+        expect(before.settings).toHaveLength(1)
+      })
+
+      it('not for an ADMIN senior', async () => {
+        await propose(P_ADMIN)
+        await approve(P_ADMIN, session(ADMIN_SENIOR_ID, 'ADMIN'))
+        expect(await statuses(P_ADMIN)).toEqual(['APPROVED live'])
+        expect((await project(P_ADMIN)).seniorSharePercentOverride).toBe(PROPOSED)
+      })
+    })
+
     // ---------------------------------------------------------------------------------------------
     // Races: `first` queues for the held row before `second`; both have started by then.
     // ---------------------------------------------------------------------------------------------

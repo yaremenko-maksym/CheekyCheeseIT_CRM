@@ -16,16 +16,16 @@ const compile = (sql: unknown) => {
   return { text, params }
 }
 
-type Read = { table: unknown; where?: unknown; order?: unknown; lock?: string }
+type Read = { fields?: unknown; table: unknown; where?: unknown; order?: unknown; lock?: string }
 
 function harness(opts: { rows?: object[]; cancelled?: string[]; pending?: string[][] } = {}) {
   const steps: string[] = []
   const reads: Read[] = []
   const writes: Array<{ values: Record<string, unknown>; where: unknown }> = []
   const tx = {
-    select: () => ({
+    select: (fields?: unknown) => ({
       from: (table: unknown) => {
-        const read: Read = { table }
+        const read: Read = { fields, table }
         reads.push(read)
         const chain = Object.assign(Promise.resolve(opts.rows ?? []), {
           where: (where: unknown) => ((read.where = where), chain),
@@ -95,6 +95,7 @@ describe('ProjectShareChangeService.cancelPendingOfProjectsInTx', () => {
     expect(h.approvals.cancelPendingInTx).toHaveBeenCalledWith(h.tx, TYPE, ['p1'])
     expect(h.approvals.getPendingApproverIds).toHaveBeenCalledWith(TYPE, ['p1'], h.tx)
     const [teamRead, projectRead] = h.reads
+    expect(teamRead!.fields).toEqual({ id: teams.id })
     expect(compile(teamRead!.where)).toEqual(compile(eq(teams.id, 't1')))
     expect(compile(projectRead!.where)).toEqual(compile(inArray(projects.id, ['p1'])))
     expect(compile(projectRead!.order)).toEqual(compile(asc(projects.id)))
@@ -136,8 +137,8 @@ describe('ProjectShareChangeService.cancelPendingOfProjectsInTx', () => {
 
   it('a proposal that appeared while it waited: starts the transaction again', async () => {
     const h = harness({ rows: [P1], cancelled: ['p1'], pending: [['p1']] })
-    await expect(h.svc.cancelPendingOfProjectsInTx(h.tx, ['p1'], 'admin-1')).rejects.toBeInstanceOf(
-      RestartTransaction,
+    await expect(h.svc.cancelPendingOfProjectsInTx(h.tx, ['p1'], 'admin-1')).rejects.toThrow(
+      new RestartTransaction('a share was proposed while the cancel waited'),
     )
     expect(h.writes).toEqual([])
   })
@@ -150,6 +151,7 @@ describe('ProjectShareChangeService.cancelPendingOfSeniorInTx', () => {
     const team = { id: 't1', strength: 'update' as const }
     await h.svc.cancelPendingOfSeniorInTx(h.tx, 'senior-1', 'admin-1', team, ['p9'])
 
+    expect(h.reads[0]!.fields).toEqual({ id: projects.id })
     expect(compile(h.reads[0]!.where)).toEqual(compile(eq(projects.seniorId, 'senior-1')))
     expect(h.approvals.getPendingApproverIds.mock.calls).toEqual([[TYPE, ['p1', 'p2'], h.tx]])
     expect(cancel.mock.calls).toEqual([[h.tx, ['p2', 'p9'], 'admin-1', team]])

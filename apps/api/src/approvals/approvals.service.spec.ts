@@ -639,6 +639,14 @@ describe('ApprovalsService.cancelPendingInTx', () => {
     return { select, update, tx, service: makeService(tx) }
   }
 
+  it('cancel() reads the live rows of its own subject only', async () => {
+    const h = build([makeRow()])
+    await h.service.cancel(SUBJECT_TYPE, SUBJECT_ID)
+    const [where] = h.select.where.mock.calls[0] as unknown[]
+    const live = and(eq(approvals.subjectType, SUBJECT_TYPE), isNull(approvals.supersededAt))
+    expect(compile(where)).toEqual(compile(and(live, inArray(approvals.subjectId, [SUBJECT_ID]))))
+  })
+
   it('locks the live rows of every subject in ascending order', async () => {
     const h = build([])
     await h.service.cancelPendingInTx(h.tx as never, SUBJECT_TYPE, [SUBJECT_ID, OTHER_ID])

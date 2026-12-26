@@ -7,7 +7,7 @@ import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { lockUserRowFirst, lockUserRowsFirst } from '../common/lock-order'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
-import { projectFinanceSettings, projects, teams } from '../database/schema'
+import { projectFinanceSettings, projects, teams, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import type { SeniorCutSnapshot } from '../finance/income-share-snapshot.util'
 import { NotificationsService } from '../notifications/notifications.service'
@@ -30,6 +30,14 @@ import {
 
 /** The proposed share is already the active one: rolls the proposal back; the caller sees no error. */
 class ShareAlreadyActive extends Error {}
+
+/** Who may be asked for a project share, and may answer: read under the lock on the `users` row. */
+function assertMayBeProjectSenior(person: Pick<User, 'role' | 'archivedAt'> | undefined): void {
+  if (person?.archivedAt) throw apiError(ARCHIVED_ENTITLEMENT_CODE, HttpStatus.BAD_REQUEST)
+  if (person?.role !== 'SENIOR' && person?.role !== 'ADMIN') {
+    throw apiError('USER_NOT_SENIOR_OR_ADMIN', HttpStatus.BAD_REQUEST)
+  }
+}
 
 // task-pending-share (position 5). Pulled out of `notifyPendingSeniorShareProposed`'s
 // own signature so that method fits on one line — see that method's doc
@@ -174,10 +182,7 @@ export class ProjectShareChangeService {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
         const [approver] = await lockUserRowsFirst(tx, [[approverUserId, 'share']])
-        if (approver?.archivedAt) throw apiError(ARCHIVED_ENTITLEMENT_CODE, HttpStatus.BAD_REQUEST)
-        if (approver?.role !== 'SENIOR' && approver?.role !== 'ADMIN') {
-          throw apiError('USER_NOT_SENIOR_OR_ADMIN', HttpStatus.BAD_REQUEST)
-        }
+        assertMayBeProjectSenior(approver)
         const [approval] = await this.approvals
           .proposeInTx(tx, {
             subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
@@ -254,8 +259,8 @@ export class ProjectShareChangeService {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
         // PR #1623 fix round 3 (SR-M-3): global lock order — the actor's users row before the
-        // project row (see `lockUserRowFirst`).
-        await lockUserRowFirst(tx, currentUser.id)
+        // project row (see `lockUserRowFirst`). `FOR SHARE` as in propose: the role is read from it.
+        const [approver] = await lockUserRowsFirst(tx, [[currentUser.id, 'share']])
         await this.approvals.approveInTx(tx, {
           subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
           subjectId: id,
@@ -275,6 +280,9 @@ export class ProjectShareChangeService {
         // Owner decision 2026-12-03: re-checked under the row lock, so a project that became
         // manager-owned after the pre-check never takes a senior share; the throw rolls back approveInTx.
         assertSeniorShareSettable(row, currentUser)
+        // The same ground as in propose, for a proposal that is older than the change of it.
+        if (row.archivedAt) throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+        assertMayBeProjectSenior(approver)
         // `row.pendingSeniorSharePercentOverride` is read as-is (including
         // `null`, a legitimate "clear the override" outcome) — safe to trust
         // here because `approveInTx` above already threw for "no live PENDING

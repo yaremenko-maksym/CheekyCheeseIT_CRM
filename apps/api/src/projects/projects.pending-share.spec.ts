@@ -904,6 +904,57 @@ describe('ProjectsService.approveSeniorShareChange — guards + exact call shape
   })
 })
 
+describe('ProjectsService.approveSeniorShareChange — the ground is checked again on the locked rows', () => {
+  const approver = (row: { role: SessionUser['role']; archivedAt: Date | null } | undefined) =>
+    vi.mocked(lockUserRowsFirst).mockResolvedValue(row ? [{ id: 'senior-1', ...row }] : [])
+
+  const expectRefused = async (h: ReturnType<typeof buildHarness>, code: string) => {
+    await expect(h.service.approveSeniorShareChange('proj-1', seniorUser)).rejects.toMatchObject({
+      status: 400,
+      response: { code },
+    })
+    // Inside the transaction and after the approval, so the throw rolls that back.
+    expect(h.approvals.approveInTx).toHaveBeenCalledOnce()
+    expect(h.txUpdateCalls).toEqual([])
+    expect(h.auditRecord).not.toHaveBeenCalled()
+  }
+
+  it('an archived project', async () => {
+    await expectRefused(
+      buildHarness({ archivedAt: new Date('2026-01-01') }),
+      'PROJECT_ALREADY_ARCHIVED',
+    )
+  })
+
+  it.each(['SENIOR', 'ADMIN'] as const)('an archived approver (%s)', async (role) => {
+    const h = buildHarness()
+    approver({ role, archivedAt: new Date('2026-01-01') })
+    await expectRefused(h, 'ENTITLEMENT_TARGET_ARCHIVED')
+  })
+
+  it.each(['JUNIOR', 'HR', 'MANAGER', 'DROP'] as const)(
+    'an approver who is a %s by now, whatever the session says',
+    async (role) => {
+      const h = buildHarness()
+      approver({ role, archivedAt: null })
+      await expectRefused(h, 'USER_NOT_SENIOR_OR_ADMIN')
+    },
+  )
+
+  it('an approver who is gone', async () => {
+    const h = buildHarness()
+    approver(undefined)
+    await expectRefused(h, 'USER_NOT_SENIOR_OR_ADMIN')
+  })
+
+  it('an ADMIN approver passes', async () => {
+    const h = buildHarness()
+    approver({ role: 'ADMIN', archivedAt: null })
+    await h.service.approveSeniorShareChange('proj-1', seniorUser)
+    expect(h.projectRow.seniorSharePercentOverride).toBe(40)
+  })
+})
+
 describe('ProjectsService.rejectSeniorShareChange — impersonation guard', () => {
   it('refuses an impersonated session with the exact consent message', async () => {
     const h = buildHarness()
@@ -973,7 +1024,7 @@ describe('ProjectsService — SR-M-8: uniform lock order (approvals → projects
     })
     await h.service.approveSeniorShareChange('proj-1', seniorUser)
     expect(h.lockOrder).toEqual([
-      'users:key-share:senior-1',
+      'users:share:senior-1',
       'approvals:approveInTx',
       'projects:for-update',
       'projects:update',
