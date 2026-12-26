@@ -119,7 +119,9 @@ describe('deriveRecordAvailability', () => {
       ['no last-seen (null)', { lastSeenAt: null }],
       ['no last-seen (absent)', { lastSeenAt: undefined }],
     ])('%s => unchanged', (_n, over) => {
-      expect(deriveRecordAvailability({ ...win, ...over })).toEqual({ kind: 'unchanged' })
+      expect(deriveRecordAvailability({ ...win, ...over } as typeof win)).toEqual({
+        kind: 'unchanged',
+      })
     })
 
     it('present under WINDOW stays OPEN even when stale', () => {

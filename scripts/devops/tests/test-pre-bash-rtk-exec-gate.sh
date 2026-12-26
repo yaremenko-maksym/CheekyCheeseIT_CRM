@@ -241,4 +241,22 @@ assert_green "garbage stdin is allowed (fail-open)" \
   --not-contains '"decision"' \
   -- bash -c 'printf "%s" "not json" | bash "$0"' "$HOOK"
 
+# ── the prefilter: spellings with no plain `rtk` in the payload still reach the scan ──
+assert_red "rtk spelled with a JSON escape is still refused" \
+  --contains '"decision": "block"' \
+  -- bash -c 'printf "%s" "$1" | bash "$0"' "$HOOK" '{"tool_input":{"command":"r\u0074k bypass ls"}}'
+assert_red 'a $ between the letters (r$"tk") is still refused' \
+  --contains '"decision": "block"' \
+  -- run_hook 'r$"tk" bypass ls'
+assert_red "a backslash-newline between the letters is still refused" \
+  --contains '"decision": "block"' \
+  -- run_hook $'r\\\ntk bypass ls'
+FAIL_TR="$(mktemp -d)"
+printf '#!/bin/sh\nexit 1\n' >"$FAIL_TR/tr"
+chmod +x "$FAIL_TR/tr"
+assert_red "a tr that fails sends the command to the scan" \
+  --contains '"decision": "block"' \
+  -- env PATH="$FAIL_TR:$PATH" bash -c 'printf "%s" "$1" | bash "$0"' "$HOOK" '{"tool_input":{"command":"rtk bypass ls"}}'
+rm -rf "$FAIL_TR"
+
 guard_test_summary "test-pre-bash-rtk-exec-gate.sh"

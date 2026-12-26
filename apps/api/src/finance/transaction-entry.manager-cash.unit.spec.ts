@@ -67,11 +67,22 @@ function make(
   const partySelect = vi.fn((_fields: { allowed: SQL }) => ({
     from: () => ({ where: () => ({ limit: async () => opts.partyRows ?? [{ allowed: true }] }) }),
   }))
+  // `lockUserRowsFirst`: the only read on the write transaction that takes a row lock.
+  const lockParty = vi.fn(async (_party: SQL, _mode: string) => [])
   const dbtx = {
     insert: () => ({ values: insertChain }),
     query: { projects: { findFirst: projectsFindFirst } },
     select: (fields: { allowed: SQL }) =>
-      'allowed' in fields ? partySelect(fields) : receiverSelect(okInside),
+      'allowed' in fields
+        ? partySelect(fields)
+        : {
+            from: () => ({
+              where: (party: SQL) => ({
+                ...receiverSelect(okInside).from().where(),
+                for: (mode: string) => lockParty(party, mode),
+              }),
+            }),
+          },
   }
   const db = {
     db: {
@@ -93,7 +104,7 @@ function make(
   const svc = new TransactionEntryService(db as never, lifecycle as never)
   // Only the SALARY / EXPENSE rows; the salary month marker is the other insert.
   const rows = () => inserted.filter((r) => r['type'] !== undefined)
-  return { svc, rows, projectsFindFirst, lifecycle, partySelect }
+  return { svc, rows, projectsFindFirst, lifecycle, partySelect, lockParty }
 }
 
 /** The bound parameters of the allowed-party predicate the service asked about. */
@@ -245,6 +256,12 @@ describe('TransactionEntryService.createExpense — settlement and named payer (
     await h.svc.createExpense({ ...project, payerAdminId: 'admin-2' }, MANAGER)
     expect(h.partySelect).toHaveBeenCalledTimes(1)
     expect(partyParams(h)).toEqual(expect.arrayContaining([MANAGER.id, 'admin-2']))
+    // His row is held before the check reads it.
+    const [party, mode] = h.lockParty.mock.calls[0]!
+    expect([new PgDialect().sqlToQuery(party).params, mode]).toEqual([['admin-2'], 'share'])
+    expect(h.lockParty.mock.invocationCallOrder[0]).toBeLessThan(
+      h.partySelect.mock.invocationCallOrder[0]!,
+    )
     expect(h.rows()[0]).toMatchObject({ senderId: 'admin-2', createdBy: MANAGER.id })
   })
 

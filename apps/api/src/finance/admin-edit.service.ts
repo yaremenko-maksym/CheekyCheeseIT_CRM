@@ -42,7 +42,11 @@ import { isRegistryConflict } from './finance-predicates.util'
 import { receiptUnchanged } from './manager-cash-write.policy'
 import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
-import { assertReceiptDocumentBindable, assertReceiptDocumentLive } from './receipt.util'
+import {
+  assertReceiptDocumentBindable,
+  assertReceiptDocumentLive,
+  rethrowReceiptAlreadyBound,
+} from './receipt.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { formatTransactionBusinessDate } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
@@ -773,7 +777,7 @@ export class AdminEditService {
       if (isRegistryConflict(err)) {
         throw await this.onChainClaim.consumedRefusal(transition.claimHash, currentUser)
       }
-      throw err
+      return rethrowReceiptAlreadyBound(err)
     }
 
     this.onChainClaim.logReclaimAfterRelease(reclaimed)

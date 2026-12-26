@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus, Injectable, Optional } from '@nestjs/co
 import { and, desc, eq, isNull, ne } from 'drizzle-orm'
 import { extractOnChainTxHash, selfPayError, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import { uniqueViolationConstraint, withDeadlockRetry } from '../database/pg-errors'
@@ -376,6 +377,9 @@ export class PayoutConfirmationService {
       const confirm = async (dbtx: DrizzleTx): Promise<void> => {
         // D-PAYOUT: on the write transaction, before the claim, so nothing is written for a
         // party that is not allowed. ADMIN: no read.
+        if (currentUser.role === 'MANAGER') {
+          await lockUserRowsFirst(dbtx, [[recipientAdminId, 'share']])
+        }
         await assertManagerCashPartyAllowed(dbtx, currentUser, recipientAdminId)
         // BIZ-02 (HIGH): atomic claim — flip PAYOUT→PAID ONLY when the row is
         // still PENDING_PAYMENT (conditional UPDATE with WHERE status predicate).

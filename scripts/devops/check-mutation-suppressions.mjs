@@ -14,7 +14,7 @@
  *
  * But a suppression with no stated reason IS the disease, one level up: it is a
  * check switched off silently. StrykerJS makes the reason OPTIONAL — write
- * `// Stryker disable next-line ArrowFunction` with nothing after it and the
+ * `Stryker disable next-line ArrowFunction` with nothing after it and the
  * mutant is ignored, no complaint. Worse for anyone trying to detect that
  * afterwards: Stryker fills the empty reason in with its own placeholder string
  * `'Ignored using a comment'` (@stryker-mutator/instrumenter,
@@ -37,6 +37,7 @@
  *      Files that genuinely should not be mutated at all (generated code, DI
  *      wiring, the Drizzle schema) are excluded by path in mutation-gate.mjs,
  *      where the exclusion is visible in one list instead of scattered.
+ *   4. The directive binds to code (see `directiveBinding` below).
  *
  * `// Stryker restore …` needs no reason — it turns mutation back ON.
  *
@@ -71,14 +72,14 @@ const MIN_REASON_LENGTH = 12
 const STRYKER_DEFAULT_IGNORE_REASON = 'Ignored using a comment'
 
 /**
- * Mirrors @stryker-mutator/instrumenter's own directive regex, applied to a
- * whole source line rather than to a parsed comment body. Deliberately a
- * superset: it also matches a directive written inside a `/* *\/` block or after
- * code on the same line — forms Stryker itself may or may not honour. Flagging a
- * malformed directive that does nothing is a cheap false positive; missing a
+ * STRYKER_RE is the regex of @stryker-mutator/instrumenter 9.6.1 for a directive directly after
+ * `//` or `/*`. Like Stryker's, it has no `$`: text after the mutator names does not disarm it.
+ * LOOSE_RE takes the other places (a JSDoc line, the middle of a comment), which Stryker may not
+ * honour. Flagging a malformed directive that does nothing is a cheap false positive; missing a
  * real one is not.
  */
-const DIRECTIVE_RE = /Stryker\s+(disable|restore)(\s+next-line)?\s+([a-zA-Z, ]+?)\s*(?::(.*))?$/
+const STRYKER_RE = /^Stryker\s+disable(\s+next-line)?(?!\s+next-line)\s+([a-zA-Z, ]+)(?::(.*))?/
+const LOOSE_RE = /^Stryker\s+disable(\s+next-line)?\s+([a-zA-Z, ]+?)\s*(?::(.*))?$/
 
 function listFiles(root) {
   if (!USING_FIXTURE) {
@@ -108,32 +109,53 @@ function listFiles(root) {
 }
 
 /**
- * Backlog #123, REPORT-ONLY (never changes the exit code). StrykerJS 9.6.1
- * matches a `next-line` directive by a node's `loc.start.line`, and every call
- * node of a member chain (`foo()` then `  .bar()` then `  .baz()`) starts on
- * the chain's HEAD line. So the directive is wrong in either position:
- *   'head' — above the head line: it suppresses the method mutants of EVERY
- *            link below too (over-suppression); only nodes that start on a
- *            later line (arguments, callbacks) stay mutated.
- *   'link' — above a continuation line (any link, the last one included): no
- *            call node starts there, so it suppresses nothing it seems to.
- * Looks at the first non-blank, non-comment line after `index` (the target);
- * a line starting with `.` or `?.` is a link (a `...` spread does not count).
+ * What a `next-line` directive binds to. StrykerJS 9.6.1 attaches it to the AST
+ * node the comment leads and matches mutants by `loc.start.line`. Two bad cases:
+ *   'head'    — above the first line of a member chain. Every call node of the
+ *               chain starts there, so the method mutants of EVERY link below go
+ *               too. REPORT-ONLY (backlog 123).
+ *   'unbound' — no node starts on the target line, so Stryker ignores the
+ *               directive and the reason excuses nothing. An error (backlogs 315,
+ *               579): the next code line is a chain link, closes a block, list or
+ *               tag, or starts with `else`; there is no next code line; or the
+ *               directive is alone in JSX braces (`{/* … *\/}`), where it is a child.
+ * The target is the first code after the comment that is neither blank nor a `//`
+ * comment: after a block comment that can be the rest of its own last line. A `...`
+ * spread is not a chain link.
  */
 const CHAIN_LINK_RE = /^\s*\??\.(?!\.)/
-function chainedCallSuppression(lines, index) {
-  for (let j = index + 1; j < lines.length; j++) {
-    const code = lines[j].trim()
+const NO_NODE_RE = /^(?:[)\]}>]|\/>|else\b)/
+function directiveBinding(lines, index, at, inBlock) {
+  let start = index + 1
+  let rest = ''
+  if (inBlock) {
+    const closes = (i) => lines[i].indexOf('*/', i === index ? at : 0)
+    const end = lines.findIndex((_, i) => i >= index && closes(i) !== -1)
+    if (end === -1) return 'unbound'
+    start = end + 1
+    rest = lines[end].slice(closes(end) + 2)
+  }
+  for (let j = start - 1; j < lines.length; j++) {
+    const code = (j < start ? rest : lines[j]).trim()
     if (code === '' || code.startsWith('//')) continue
-    if (CHAIN_LINK_RE.test(lines[j])) return 'link'
+    if (CHAIN_LINK_RE.test(code) || NO_NODE_RE.test(code)) return 'unbound'
     return CHAIN_LINK_RE.test(lines[j + 1] ?? '') ? 'head' : null
   }
-  return null
+  return 'unbound'
 }
-const CHAIN_WARNING = {
-  head: 'above a chain head: it also suppresses the method mutants of every link below',
-  link: 'above a chain link: no call node starts on that line, so it suppresses nothing intended',
-}
+
+// Unbound directives that were on main when the check arrived: the file and how the comment
+// starts, one entry per comment. Each entry excuses one comment. Only ever shrinks.
+const DIALOGS = 'apps/web/app/routes/_authenticated/finance/components/dialogs'
+const KNOWN_UNBOUND = [
+  'apps/api/src/job-sourcing/runtime/job-run-worker.ts BlockStatement: defensive only, `execute` catches',
+  'apps/api/src/resumes/verification/contact-scan.ts ConditionalExpression: fallback only if index is out',
+  'apps/api/src/users/users-access.service.ts ObjectLiteral: the SELECTED-COLUMNS shape',
+  `${DIALOGS}/AdminEditTransactionDialog.tsx OptionalChaining: unreachable`,
+  `${DIALOGS}/PayoutPaymentForm.tsx StringLiteral: \`PayoutDetailDialog.test.tsx\``,
+  `${DIALOGS}/PayoutPaymentForm.tsx StringLiteral: \`PayoutDetailDialog.test.tsx\``,
+  'packages/shared/src/schemas/meeting-recorder.ts ObjectLiteral: this Zod shape is constructed once',
+]
 
 const problems = []
 const chainWarnings = []
@@ -151,17 +173,45 @@ for (const file of listFiles(SCAN_ROOT)) {
   fileCount++
 
   const lines = content.split('\n')
-  lines.forEach((line, index) => {
-    const match = DIRECTIVE_RE.exec(line)
+  const directives = lines.flatMap((line, index) =>
+    [...line.matchAll(/Stryker\s+disable\b/g)].map((m, nth) => ({ line, index, at: m.index, nth })),
+  )
+  directives.forEach(({ line, index, at, nth }) => {
+    const before = line.slice(0, at)
+    // Stryker allows one whitespace after the opener, and that can be the line break.
+    const openedAbove = before.trim() === '' && /\/\*+\s*$/.test(lines[index - 1] ?? '')
+    const opened = openedAbove || /\/[/*]\s*$/.test(before)
+    // A later directive on the line counts only with its own opener: else it is part of a reason.
+    if (nth > 0 && !opened) return
+    // Code after a block comment is not part of its reason. The comment is a block only when
+    // `/*` or a JSDoc `*` stands directly before the directive.
+    const inBlock = openedAbove || /(\/\*+|^\s*\*)\s*$/.test(before)
+    const text = inBlock ? line.slice(at).replace(/\*\/.*/, '') : line.slice(at)
+    const match = (opened ? STRYKER_RE : LOOSE_RE).exec(text)
     if (!match) return
-    const [, kind, nextLine, mutators, rawReason] = match
-    if (kind === 'restore') return
+    const [, nextLine, mutators, rawReason] = match
 
     directiveCount++
-    const where = `${path.relative(SCAN_ROOT, file)}:${index + 1}`
+    const rel = path.relative(SCAN_ROOT, file)
+    const where = `${rel}:${index + 1}`
     const reason = (rawReason ?? '').trim()
-    const chain = nextLine ? chainedCallSuppression(lines, index) : null
-    if (chain) chainWarnings.push(`${where} — ${CHAIN_WARNING[chain]}`)
+    const binding = nextLine ? directiveBinding(lines, index, at, inBlock) : null
+    if (binding === 'head') {
+      chainWarnings.push(
+        `${where} — above a chain head: it also suppresses the method mutants of every link below`,
+      )
+    }
+    if (binding === 'unbound') {
+      const id = `${rel} ${mutators}: ${reason}`
+      const known = KNOWN_UNBOUND.findIndex((k) => id.startsWith(k))
+      if (known !== -1) KNOWN_UNBOUND.splice(known, 1)
+      else {
+        problems.push({
+          where,
+          why: 'the directive binds to nothing: no node starts on the line it points at, so Stryker ignores it. Put it directly above the statement or expression it excuses',
+        })
+      }
+    }
 
     if (!nextLine) {
       problems.push({

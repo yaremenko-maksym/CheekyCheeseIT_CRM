@@ -107,7 +107,10 @@ export function allowedCashPartySql(actorId: string, partyId: string | SQL): SQL
 /**
  * D-ASSERT: role-agnostic. The party must be allowed for this actor (`allowedCashPartySql`), else
  * 403 `FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED`; an unknown party is refused the same way. Pass the
- * write transaction when one exists. Plain read, no row lock.
+ * write transaction when one exists. Plain read, no row lock: a write that does not repeat the
+ * predicate in its own `UPDATE` calls `lockUserRowsFirst` on the party before it, as the first lock
+ * of the transaction. That is a statement of its own on purpose: a check that waited inside the
+ * locking statement would still answer from the snapshot it took before the wait.
  */
 export async function assertCashPartyAllowed(
   conn: Pick<DrizzleTx, 'select'>,

@@ -1309,7 +1309,7 @@ describe("quota accounts: consistent units, and a limit that is the provider's, 
         ...d,
         requestsPerRun: 5,
         // No seeded cap: the provider limit is the figure the schedule must fit.
-        quota: { ...d.quota!, limit, seedMeter: undefined },
+        quota: { ...d.quota!, limit, seedMeter: undefined as never },
         entries: [
           {
             ...d.entries[0]!,
@@ -1414,7 +1414,8 @@ describe("quota accounts: consistent units, and a limit that is the provider's, 
           requestsPerRun,
           quota: {
             ...d.quota!,
-            seedMeter: seed === undefined ? undefined : { ...d.quota!.seedMeter!, ...seed },
+            seedMeter:
+              seed === undefined ? (undefined as never) : { ...d.quota!.seedMeter!, ...seed },
           },
           entries: [
             {
@@ -2033,7 +2034,7 @@ describe('exact behaviour: constants, markers and boundaries', () => {
     it('a zero limit on a daily window is valid; the schedule arithmetic is monthly only', () => {
       const m = withDefinition('JSEARCH_API', (d) => ({
         ...d,
-        quota: { ...d.quota!, window: 'DAY' as const, limit: 0, seedMeter: undefined },
+        quota: { ...d.quota!, window: 'DAY' as const, limit: 0, seedMeter: undefined as never },
       }))()
       expect(m.types.find((t) => t.type === 'JSEARCH_API')!.quota!.limit).toBe(0)
     })

@@ -29,7 +29,7 @@ import { describe, expect, it } from 'vitest'
 import * as schema from './schema'
 import { NON_DELETED_TRANSACTIONS_PREDICATE, transactions } from './schema'
 
-const MANUAL_DIR = join(import.meta.dirname, '../../drizzle/manual')
+const MANUAL_DIR = join(__dirname, '../../drizzle/manual')
 
 /** Every statement of the manual DDL that creates the view, comments removed. */
 const VIEW_STATEMENTS = readdirSync(MANUAL_DIR)

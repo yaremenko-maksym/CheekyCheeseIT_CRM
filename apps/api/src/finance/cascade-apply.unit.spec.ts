@@ -47,6 +47,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR_USER: SessionUser = { ...ADMIN, role: 'SENIOR' }
 
@@ -240,9 +241,9 @@ function thenable<T>(value: T, extra: Record<string, unknown> = {}) {
 }
 
 interface DbleConfig {
-  source?: Record<string, unknown>
-  derivatives?: Array<Record<string, unknown>>
-  obligations?: Array<Record<string, unknown>>
+  source?: Record<string, unknown> | undefined
+  derivatives?: Array<Record<string, unknown>> | undefined
+  obligations?: Array<Record<string, unknown>> | undefined
   signatures?: Array<{ transactionId: string }>
   /** Rows returned by the conditional revert UPDATE on pending_obligations. */
   revertClaimRows?: Array<{ id: string }>
@@ -369,9 +370,9 @@ function makeDouble(cfg: DbleConfig = {}) {
  * re-deriving a share by hand.
  */
 function snapshotFrom(cfg: {
-  source?: Record<string, unknown>
-  derivatives?: Array<Record<string, unknown>>
-  obligations?: Array<Record<string, unknown>>
+  source?: Record<string, unknown> | undefined
+  derivatives?: Array<Record<string, unknown>> | undefined
+  obligations?: Array<Record<string, unknown>> | undefined
 }): CascadeSnapshot {
   const source = cfg.source ?? sourceRow()
   const derivatives = cfg.derivatives ?? []
@@ -406,6 +407,7 @@ function snapshotFrom(cfg: {
       return {
         id: d.id as string,
         type: d.type as string,
+        receiverName: null,
         status: d.status as string,
         amount: Number(d.amount),
         currency: d.currency as 'USDT',
@@ -2499,15 +2501,14 @@ describe('AC11: invoice void+reissue wiring', () => {
     const invoicesService = makeInvoicesSpy()
     let insideTransaction = true
     const { db } = makeDouble({ derivatives: derivativeRows, obligations: obligationRows })
-    const realTransaction = (db as unknown as { db: { transaction: ReturnType<typeof vi.fn> } }).db
-      .transaction
-    ;(db as unknown as { db: { transaction: unknown } }).db.transaction = vi.fn(
-      async (cb: (tx: unknown) => Promise<unknown>) => {
-        const result = await realTransaction(cb)
-        insideTransaction = false
-        return result
-      },
-    )
+    type RunTransaction = (cb: (tx: unknown) => Promise<unknown>) => Promise<unknown>
+    const inner = (db as { db: { transaction: RunTransaction } }).db
+    const realTransaction = inner.transaction
+    inner.transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => {
+      const result = await realTransaction(cb)
+      insideTransaction = false
+      return result
+    })
     ;(
       invoicesService.voidAndReissueInvoiceForAmountEdit as unknown as ReturnType<typeof vi.fn>
     ).mockImplementation(async () => {
@@ -3546,11 +3547,12 @@ describe('SR-M-1: invoice void/re-issue failure is journalled and reported', () 
     // The audit insert is the LAST write of this path and the edit is already
     // committed — a throw here used to become a 500 that also swallowed the
     // flag telling the operator to save again.
-    const realInsert = db.db.insert
-    db.db.insert = vi.fn((table: unknown) => {
+    const inner = (db as { db: { insert: (table: unknown) => unknown } }).db
+    const realInsert = inner.insert
+    inner.insert = vi.fn((table: unknown) => {
       if (tableName(table) === 'transaction_audit_log') throw new Error('journal down')
-      return (realInsert as (t: unknown) => unknown)(table)
-    }) as never
+      return realInsert(table)
+    })
     const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
 
     const result = await svc.adminUpdateTransaction(SOURCE_ID, { notes: 'ещё раз' }, ADMIN)

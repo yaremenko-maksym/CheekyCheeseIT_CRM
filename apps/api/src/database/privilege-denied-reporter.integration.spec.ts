@@ -51,6 +51,10 @@ describe.skipIf(!hasDatabaseUrl())('the privilege-denied chokepoint (real Postgr
   let database: DatabaseService
   let errorSpy: ReturnType<typeof vi.spyOn>
 
+  /** drizzle's `$client`, which the type of `DatabaseService.db` leaves out. */
+  const poolOf = (service: DatabaseService): Pool =>
+    (service.db as typeof service.db & { $client: Pool }).$client
+
   /** Every `Logger.error` first argument that is the canonical line. */
   const canonicalLines = (): string[] =>
     errorSpy.mock.calls
@@ -97,7 +101,7 @@ describe.skipIf(!hasDatabaseUrl())('the privilege-denied chokepoint (real Postgr
     await moduleRef.init() // runs the lifecycle hooks: DatabaseService creates the pool, the reporter wraps it
     database = moduleRef.get(DatabaseService)
 
-    const who = await database.db.$client.query('SELECT current_user AS u')
+    const who = await poolOf(database).query('SELECT current_user AS u')
     if (who.rows[0].u !== ROLE) {
       throw new Error(`premise failed: connected as ${String(who.rows[0].u)}, expected ${ROLE}`)
     }
@@ -123,7 +127,7 @@ describe.skipIf(!hasDatabaseUrl())('the privilege-denied chokepoint (real Postgr
   })
 
   it('a raw pool.query 42501 emits the canonical line once, ctx=pool', async () => {
-    await expect(database.db.$client.query('SELECT * FROM document_access_log')).rejects.toThrow(
+    await expect(poolOf(database).query('SELECT * FROM document_access_log')).rejects.toThrow(
       'permission denied for table document_access_log',
     )
 
@@ -206,13 +210,13 @@ describe.skipIf(!hasDatabaseUrl())('the privilege-denied chokepoint (real Postgr
   })
 
   it('says nothing for a different database error', async () => {
-    await expect(database.db.$client.query('SELECT 1/0')).rejects.toThrow('division by zero')
+    await expect(poolOf(database).query('SELECT 1/0')).rejects.toThrow('division by zero')
 
     expect(canonicalLines()).toEqual([])
   })
 
   it('says nothing for a statement that succeeds', async () => {
-    await database.db.$client.query('SELECT 1')
+    await poolOf(database).query('SELECT 1')
 
     expect(canonicalLines()).toEqual([])
   })
