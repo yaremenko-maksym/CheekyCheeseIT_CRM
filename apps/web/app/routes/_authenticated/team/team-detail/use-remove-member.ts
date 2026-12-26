@@ -61,7 +61,10 @@ export function useRemoveMember(
       section.save({
         target: targetOf(teamId, userId),
         send: () => api.delete(`/teams/${teamId}/members/${userId}`),
-        undo: self ? undefined : () => api.post(`/teams/${teamId}/members`, { userId }),
+        // Brought back before the list came without them: it never will.
+        undo: self
+          ? undefined
+          : () => api.post(`/teams/${teamId}/members`, { userId }).finally(() => over(userId)),
         undone: msg`Учасника повернуто`,
         saved: self ? msg`Ви вийшли з команди` : msg`Учасника виключено`,
         refresh: [['team', teamId], ['teams']],

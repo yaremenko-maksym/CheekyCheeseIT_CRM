@@ -772,6 +772,7 @@ describe('the contract of the created user', () => {
     const view = open()
     await createJunior()
     await screen.findByTestId('user-create-result')
+    afterDoublePress()
     http.post.mockClear()
     press('user-create-add-contract')
     afterDoublePress()
@@ -779,11 +780,25 @@ describe('the contract of the created user', () => {
   }
 
   // DS-M-6: «Зберегти чернетку» comes under the pointer that pressed «Додати контракт».
+  it.each(['user-create-add-contract', 'user-create-done'])(
+    'the second press on «Створити користувача» does not press %s',
+    async (next) => {
+      pace.ms = 500
+      const { onClose } = open()
+      await createJunior()
+      await screen.findByTestId('user-create-result')
+      press(next)
+      expect(onClose).not.toHaveBeenCalled()
+      expect(screen.getByTestId('user-create-result')).toBeInTheDocument()
+    },
+  )
+
   it('a double press on «Додати контракт» only opens the step, with the focus on its title', async () => {
     pace.ms = 500
     const { onClose } = open()
     await createJunior()
     await screen.findByTestId('user-create-result')
+    afterDoublePress()
     http.post.mockClear()
     press('user-create-add-contract')
     press('wizard-save-draft-btn')

@@ -38,6 +38,7 @@ import {
   mockResumeAssets,
   resumeResponse,
 } from '../fixtures/senior-resume-mocks'
+import { answerable } from '../fixtures/question'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
 
 // task-i18n-stage3b (Task 1) — this file is otherwise PR3's (resume feature,
@@ -449,11 +450,14 @@ test.describe('Резюме — удаление', () => {
     // It names the file that goes with the record.
     await expect(dialog).toContainText('резюме.pdf')
 
+    await answerable(page)
     await page.getByTestId('resume-delete-cancel').click()
     await expect(dialog).toBeHidden()
     expect(del.calls).toHaveLength(0)
 
     await page.getByTestId('resume-delete').click()
+    await expect(dialog).toBeVisible()
+    await answerable(page)
     await page.getByTestId('resume-delete-confirm').click()
 
     await expect(page.getByTestId('resume-intake')).toBeVisible()

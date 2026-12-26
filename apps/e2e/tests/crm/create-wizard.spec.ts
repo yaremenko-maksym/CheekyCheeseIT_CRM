@@ -88,6 +88,8 @@ test.describe('Create user: three steps', () => {
 
     await expect(page.getByTestId('user-create-result')).toBeVisible()
     expect(asked).toEqual(['POST /users'])
+    await expect(page.getByTestId('user-create-done')).toBeVisible()
+    await answerable(page)
     await page.getByTestId('user-create-done').click()
     await expect(page.getByTestId('user-dialog')).toBeHidden()
     expect(asked).toEqual(['POST /users'])
@@ -121,6 +123,8 @@ test.describe('Create user: three steps', () => {
       await toStep(page, 3)
       await fillPayouts(page)
       await page.getByTestId('user-dialog-submit').click()
+      await expect(page.getByTestId('user-create-add-contract')).toBeVisible()
+      await answerable(page)
       await page.getByTestId('user-create-add-contract').click()
       const end = page.getByTestId(button)
       await expect(end).toBeEnabled()

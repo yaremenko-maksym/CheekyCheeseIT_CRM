@@ -44,6 +44,7 @@ import {
   useSubmitResume,
   useUploadResumeSource,
 } from '@/hooks/use-senior-resume'
+import { useQuestionGuard } from '@/hooks/use-double-press'
 import { PROGRESS_FOCUS_IDS, useFocusAfterRender } from './ResumeConfirmStep'
 import { ResumeFactsForm } from './ResumeFactsForm'
 import { ResumeIntake } from './ResumeIntake'
@@ -104,6 +105,7 @@ export function ResumeTab({
   /** Set when the user chooses to type the facts instead of uploading a resume. */
   const [manualMode, setManualMode] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const deleteGuard = useQuestionGuard(confirmDelete)
   /** "Back" from the empty manual form with typed facts: confirm before dropping them. */
   const [confirmBack, setConfirmBack] = useState(false)
   /** Set on the way back from the manual form, so focus lands on "Заповнити вручну", not <body>. */
@@ -211,7 +213,7 @@ export function ResumeTab({
 
   const deleteDialog = (
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-      <AlertDialogContent data-testid="resume-delete-confirm-dialog">
+      <AlertDialogContent data-testid="resume-delete-confirm-dialog" {...deleteGuard}>
         <AlertDialogHeader>
           <AlertDialogTitle>
             <Trans>Видалити резюме?</Trans>

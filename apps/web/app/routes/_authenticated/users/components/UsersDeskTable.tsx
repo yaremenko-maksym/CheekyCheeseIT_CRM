@@ -430,8 +430,11 @@ function DeskRow({
                   data-self={archiveRefused ? 'true' : undefined}
                   className="w-60 py-1 pointer-coarse:w-[280px] data-[self=true]:w-80"
                   onCloseAutoFocus={(e) => {
-                    if (opensForm.current) e.preventDefault()
+                    if (!opensForm.current) return
                     opensForm.current = false
+                    e.preventDefault()
+                    // Only now: a menu that is still closing takes the focus from a form beside it.
+                    onEdit(user, menuId)
                   }}
                 >
                   <DropdownMenuItem
@@ -446,7 +449,6 @@ function DeskRow({
                   <DropdownMenuItem
                     onSelect={() => {
                       opensForm.current = true
-                      onEdit(user, menuId)
                     }}
                     className="min-h-9 px-3 pointer-coarse:min-h-11 pointer-coarse:text-base"
                   >

@@ -35,7 +35,7 @@ import { ArchivePendingTransactionsList } from '@/components/archive/ArchivePend
 import { UserArchiveImpact, UserArchiveImpactSummary } from '@/components/archive/UserArchiveImpact'
 import { isPlainUserArchive, isUserArchiveImpact } from '@/hooks/use-archive'
 import { useDeviceClass } from '@/hooks/use-device-class'
-import { useQuestionGuard } from '@/hooks/use-double-press'
+import { useQuestion } from '@/hooks/use-double-press'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { NEVER_PARKED } from '@/lib/never-parked'
@@ -101,9 +101,9 @@ function ArchiveDialog({
   const phone = useDeviceClass() === 'mobile'
   const nameId = useId()
   const [typed, setTyped] = useState('')
-  const guard = useQuestionGuard(open)
+  const question = useQuestion(open)
   // Whoever typed the name has read the question.
-  const early = typed === '' ? guard : undefined
+  const unread = typed === ''
   // The name is being typed: on a phone the impact folds into one line above the keyboard.
   const [typing, setTyping] = useState(false)
   const folded = phone && typing
@@ -472,28 +472,31 @@ function ArchiveDialog({
   if (phone) {
     return (
       <>
-        <BottomSheet
-          role="alertdialog"
-          open={open}
-          onOpenChange={handleClose}
-          closeLabel={closeLabel}
-          title={<Trans>Архівувати</Trans>}
-          description={description}
-          footer={submitButton}
-        >
-          {body}
-          {/* Always there, two lines high, and in view over a scrolled impact. */}
-          <div
-            role="status"
-            className={cn(
-              // Stryker disable next-line StringLiteral: layout only, the E2E measures the sheet
-              'sticky -bottom-4 mt-1 -mb-4 min-h-12 pb-2 text-sm text-amber-300',
-              mutation.data === 'changed' ? 'bg-card' : 'pointer-events-none',
-            )}
+        {/* React hands the presses inside of the sheet to what it was rendered in. */}
+        <div className="contents" {...(unread ? question.presses : undefined)}>
+          <BottomSheet
+            role="alertdialog"
+            open={open}
+            onOpenChange={handleClose}
+            closeLabel={closeLabel}
+            title={<Trans>Архівувати</Trans>}
+            description={description}
+            footer={submitButton}
           >
-            {status}
-          </div>
-        </BottomSheet>
+            {body}
+            {/* Always there, two lines high, and in view over a scrolled impact. */}
+            <div
+              role="status"
+              className={cn(
+                // Stryker disable next-line StringLiteral: layout only, the E2E measures the sheet
+                'sticky -bottom-4 mt-1 -mb-4 min-h-12 pb-2 text-sm text-amber-300',
+                mutation.data === 'changed' ? 'bg-card' : 'pointer-events-none',
+              )}
+            >
+              {status}
+            </div>
+          </BottomSheet>
+        </div>
         {leaveConfirm}
       </>
     )
@@ -506,7 +509,7 @@ function ArchiveDialog({
           role="alertdialog"
           maxWidth="sm:max-w-[520px]"
           data-testid="archive-confirm-dialog"
-          {...early}
+          {...(unread ? question.guard : undefined)}
         >
           <CrmDialogHeader>
             <DialogTitle>

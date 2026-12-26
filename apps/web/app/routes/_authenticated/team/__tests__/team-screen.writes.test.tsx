@@ -626,6 +626,29 @@ describe('«Виключити з команди»', () => {
     expect(screen.getByTestId('team-members-status')).toBeEmptyDOMElement()
   })
 
+  it('a member who was brought back before the list came is not on the way out', async () => {
+    let held = false
+    server.answers['DELETE /teams/alpha/members/taras'] = () => {
+      held = true
+      return {}
+    }
+    const whenFree = (answer: () => unknown) => () =>
+      held ? new Promise(() => {}) : Promise.resolve(answer())
+    server.answers['GET /teams/alpha'] = whenFree(() => ALPHA)
+    server.answers['GET /teams'] = whenFree(() => server.teams)
+    server.answers['POST /teams/alpha/members'] = () => {
+      held = false
+      return {}
+    }
+    await openMember('taras')
+    await waitFor(() => expect(said()).toEqual(['Учасника виключено']))
+    const row = screen.getByTestId('team-member-taras')
+    expect(within(row).getByRole('button', { name: /^Виключаємо: / })).toBeVisible()
+    await undo()
+    expect(await within(row).findByRole('button', { name: /^Інші дії: / })).toBeVisible()
+    expect(screen.getByTestId('team-members-status')).toBeEmptyDOMElement()
+  })
+
   it('a member who was brought back can be removed again', async () => {
     const { user } = await openMember('taras')
     await waitFor(() => expect(said()).toEqual(['Учасника виключено']))

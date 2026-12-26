@@ -27,6 +27,13 @@ import {
 } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
+const pace = vi.hoisted(() => ({ ms: 0 }))
+vi.mock('@/lib/double-press', () => ({
+  get DOUBLE_PRESS_MS() {
+    return pace.ms
+  },
+}))
+
 function render(ui: ReactElement, options?: RenderOptions) {
   return rtlRender(ui, { wrapper: I18nTestProvider, ...options })
 }
@@ -754,6 +761,19 @@ describe('ResumeTab — deleting the resume', () => {
     fireEvent.click(screen.getByTestId('resume-delete'))
     expect(screen.getByTestId('resume-delete-confirm-dialog')).toBeInTheDocument()
     expect(deleteMock).not.toHaveBeenCalled()
+  })
+
+  it('a second press of the double one that asked erases nothing', () => {
+    pace.ms = 500
+    onTestFinished(() => {
+      pace.ms = 0
+    })
+    setData(FILLED)
+    render(tab())
+    fireEvent.click(screen.getByTestId('resume-delete'))
+    fireEvent.click(screen.getByTestId('resume-delete-confirm'))
+    expect(deleteMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('resume-delete-confirm-dialog')).toBeInTheDocument()
   })
 
   it('names the stored file that is about to go with it', () => {

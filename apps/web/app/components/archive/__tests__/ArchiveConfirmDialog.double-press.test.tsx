@@ -78,6 +78,7 @@ it('a press made too soon moves no focus, a later one does', () => {
   now += 499
   fireEvent.pointerDown(cancel)
   expect(fireEvent.mouseDown(cancel)).toBe(false)
+  expect(fireEvent.mouseDown(screen.getByTestId('archive-confirm-input'))).toBe(true)
   now += 1
   fireEvent.pointerDown(cancel)
   expect(fireEvent.mouseDown(cancel)).toBe(true)

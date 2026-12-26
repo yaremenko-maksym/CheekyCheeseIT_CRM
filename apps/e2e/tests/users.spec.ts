@@ -369,21 +369,24 @@ test.describe('Users management page', () => {
       await expect(nameInput).toHaveValue('Senior Dev')
     })
 
-    test('from the row menu: the name has the focus, and the menu button gets it back', async ({
-      asAdmin: page,
-    }) => {
-      const uk = await loadMessages('uk')
-      await page.goto('/users')
-      const menu = page.getByTestId(`user-row-menu-${USERS.junior.id}`)
-      await menu.click()
-      await page.getByRole('menuitem', { name: assertInCatalog(uk, 'Редагувати') }).click()
-      await expect(page.getByTestId('user-dialog-name')).toBeFocused()
-      // The menu is gone by now, and has taken nothing back.
-      await expect(page.getByRole('menu')).toHaveCount(0)
-      await expect(page.getByTestId('user-dialog-name')).toBeFocused()
-      await page.getByTestId('user-dialog-cancel').click()
-      await expect(menu).toBeFocused()
-    })
+    // From 1440 the form stands beside the list and holds no focus of its own.
+    for (const width of [1280, 1440])
+      test(`from the row menu at ${width}: the name has the focus, and the menu button gets it back`, async ({
+        asAdmin: page,
+      }) => {
+        const uk = await loadMessages('uk')
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto('/users')
+        const menu = page.getByTestId(`user-row-menu-${USERS.junior.id}`)
+        await menu.click()
+        await page.getByRole('menuitem', { name: assertInCatalog(uk, 'Редагувати') }).click()
+        await expect(page.getByTestId('user-dialog-name')).toBeFocused()
+        // The menu is gone by now, and has taken nothing back.
+        await expect(page.getByRole('menu')).toHaveCount(0)
+        await expect(page.getByTestId('user-dialog-name')).toBeFocused()
+        await page.getByTestId('user-dialog-cancel').click()
+        await expect(menu).toBeFocused()
+      })
 
     test('edit sends PATCH request with updated data', async ({ asAdmin: page }) => {
       await page.goto('/users')

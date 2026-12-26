@@ -2,7 +2,7 @@ import { useForm, useStore } from '@tanstack/react-form'
 import { useNavigate } from '@tanstack/react-router'
 import { Info } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
 import { HeldFieldset } from '@/components/users/HeldFieldset'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -480,6 +480,7 @@ export function UserForm({
   }
 
   const startWithOtherEmail = () => {
+    if (presses.tooSoon()) return
     createMutation.reset()
     form.setFieldValue('email', '')
     setCheckedStep(0)
@@ -572,6 +573,7 @@ export function UserForm({
             : 'create'
 
   const showInList = () => {
+    if (presses.tooSoon()) return
     dropWrite(id)
     onClose()
     void navigate({ to: '/users', search: { q: value.email, status: 'all' } })
@@ -580,6 +582,10 @@ export function UserForm({
   // ── Footer ────────────────────────────────────────────────────────────────
   const onContract = contractShown && !noTemplate
   const onResult = created !== null && !onContract
+  // What comes in the place of «Створити» is not for the second press of a double one.
+  useLayoutEffect(() => {
+    if (isCreate && (onResult || shownFailure)) presses.changed()
+  }, [isCreate, onResult, shownFailure, presses])
   const lastStep = isCreate && (managerViewer || step === 3)
   let primary: PanelAction
   let secondary: PanelAction | undefined
@@ -591,11 +597,18 @@ export function UserForm({
       pending: write.checking,
     }
   } else if (onResult) {
-    primary = { label: <Trans>Готово</Trans>, onClick: requestClose, testId: 'user-create-done' }
+    primary = {
+      label: <Trans>Готово</Trans>,
+      onClick: () => {
+        if (!presses.tooSoon()) requestClose()
+      },
+      testId: 'user-create-done',
+    }
     if (!noTemplate) {
       secondary = {
         label: <Trans>Додати контракт</Trans>,
         onClick: () => {
+          if (presses.tooSoon()) return
           presses.changed()
           setContractAsked(true)
           setContractShown(true)
@@ -697,152 +710,156 @@ export function UserForm({
         primary={primary}
       >
         <div ref={body}>
-          {/* Stryker disable next-line ConditionalExpression: equivalent, a result is there only for a created user; it narrows the type */}
-          {onResult && created ? (
-            <CreateResult
-              value={value}
-              created={created}
-              teams={data.dropTeamsForJoin}
-              noTemplate={noTemplate}
-            />
-          ) : onContract ? (
-            <>
-              {contractMutation.isError ? (
-                <ContractFailure
-                  key={String(checked)}
-                  error={contractMutation.error}
-                  checked={checked}
-                  checkFailed={write?.checkFailed}
-                  stillRunning={write?.stillRunning}
-                />
-              ) : null}
-              <ContractStep
-                body={typedContract ?? contract.data?.bodyMarkdown ?? null}
-                loadFailed={contract.isError}
-                onRetry={() => void contract.refetch()}
-                onBodyChange={setTypedContract}
-                readOnly={busy || unsure}
+          {
+            // Stryker disable next-line ConditionalExpression: equivalent, a result is there only for a created user; it narrows the type
+            onResult && created ? (
+              <CreateResult
+                value={value}
+                created={created}
+                teams={data.dropTeamsForJoin}
+                noTemplate={noTemplate}
               />
-            </>
-          ) : (
-            <FormIssuesContext value={issues}>
-              <FieldNotesContext value={notes ?? {}}>
-                {shownFailure && !refused?.all ? (
-                  <CreateFailureAlert
-                    key={createMutation.submittedAt}
-                    failure={shownFailure}
-                    error={createMutation.error}
-                    drop={value.role === 'DROP'}
-                    email={value.email}
-                    personalEmail={value.role === 'DROP' ? '' : value.personalEmail}
-                    holder={holder}
-                    onOtherEmail={startWithOtherEmail}
-                    onWithoutPersonal={createWithoutPersonal}
-                  />
-                ) : null}
-                {notes ? <ConflictNotice /> : null}
-                {held > 0 ? <HeldNotice key={held} /> : null}
-                {updateMutation.isError && !emailRefused && !refused?.all ? (
-                  <EditFailureAlert
-                    // What the check found is news of its own, and takes the focus.
+            ) : onContract ? (
+              <>
+                {contractMutation.isError ? (
+                  <ContractFailure
                     key={String(checked)}
-                    error={updateMutation.error}
+                    error={contractMutation.error}
                     checked={checked}
                     checkFailed={write?.checkFailed}
                     stillRunning={write?.stillRunning}
                   />
                 ) : null}
-                {emailRefused && holder ? <EmailHolderNotice holder={holder} /> : null}
-                {loadFailed ? (
-                  <FormAlert
-                    testId="user-edit-load-failed"
-                    title={<Trans>Не вдалося завантажити профіль</Trans>}
-                    actions={[
-                      {
-                        label: <Trans>Повторити</Trans>,
-                        onClick: retryLoad,
-                        testId: 'user-edit-retry-load',
-                      },
-                    ]}
-                  >
-                    <Trans>Показано лише дані зі списку. Зберегти можна після завантаження.</Trans>
-                  </FormAlert>
-                ) : null}
-                {isCreate && !managerViewer ? <CreateWizardStepper current={step} /> : null}
-                {/* Every step stays mounted, so what was typed and its messages survive «Назад». */}
-                <HeldFieldset held={busy} disabled={frozen && !busy} className={CONTROLS}>
-                  <div hidden={!on(1)} className="space-y-6">
-                    <IdentitySection
-                      {...sections}
-                      hideTitle={isCreate}
-                      managerViewer={managerViewer}
+                <ContractStep
+                  body={typedContract ?? contract.data?.bodyMarkdown ?? null}
+                  loadFailed={contract.isError}
+                  onRetry={() => void contract.refetch()}
+                  onBodyChange={setTypedContract}
+                  readOnly={busy || unsure}
+                />
+              </>
+            ) : (
+              <FormIssuesContext value={issues}>
+                <FieldNotesContext value={notes ?? {}}>
+                  {shownFailure && !refused?.all ? (
+                    <CreateFailureAlert
+                      key={createMutation.submittedAt}
+                      failure={shownFailure}
+                      error={createMutation.error}
+                      drop={value.role === 'DROP'}
+                      email={value.email}
+                      personalEmail={value.role === 'DROP' ? '' : value.personalEmail}
+                      holder={holder}
+                      onOtherEmail={startWithOtherEmail}
+                      onWithoutPersonal={createWithoutPersonal}
+                    />
+                  ) : null}
+                  {notes ? <ConflictNotice /> : null}
+                  {held > 0 ? <HeldNotice key={held} /> : null}
+                  {updateMutation.isError && !emailRefused && !refused?.all ? (
+                    <EditFailureAlert
+                      // What the check found is news of its own, and takes the focus.
+                      key={String(checked)}
+                      error={updateMutation.error}
+                      checked={checked}
+                      checkFailed={write?.checkFailed}
+                      stillRunning={write?.stillRunning}
+                    />
+                  ) : null}
+                  {emailRefused && holder ? <EmailHolderNotice holder={holder} /> : null}
+                  {loadFailed ? (
+                    <FormAlert
+                      testId="user-edit-load-failed"
+                      title={<Trans>Не вдалося завантажити профіль</Trans>}
+                      actions={[
+                        {
+                          label: <Trans>Повторити</Trans>,
+                          onClick: retryLoad,
+                          testId: 'user-edit-retry-load',
+                        },
+                      ]}
                     >
-                      {isEdit ? (
-                        <RoleField
-                          {...sections}
-                          editingUser={editingUser}
-                          isSelfAdminEdit={isSelfAdminEdit}
-                        />
-                      ) : null}
-                    </IdentitySection>
-                    <ContactsSection form={form} />
-                  </div>
-                  <div hidden={!on(2)} className="space-y-6">
-                    {isCreate ? (
-                      <RoleField {...sections} hrOnly={hrOnly} managerViewer={managerViewer} />
-                    ) : null}
-                    {isCreate && value.role === 'DROP' ? (
-                      <p
-                        data-testid="user-dialog-drop-note"
-                        className="flex gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm"
+                      <Trans>
+                        Показано лише дані зі списку. Зберегти можна після завантаження.
+                      </Trans>
+                    </FormAlert>
+                  ) : null}
+                  {isCreate && !managerViewer ? <CreateWizardStepper current={step} /> : null}
+                  {/* Every step stays mounted, so what was typed and its messages survive «Назад». */}
+                  <HeldFieldset held={busy} disabled={frozen && !busy} className={CONTROLS}>
+                    <div hidden={!on(1)} className="space-y-6">
+                      <IdentitySection
+                        {...sections}
+                        hideTitle={isCreate}
+                        managerViewer={managerViewer}
                       >
-                        <Info
-                          aria-hidden
-                          className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
-                        />
-                        <Trans>
-                          Для дропа не зберігаються особистий email і мова інтерфейсу з кроку
-                          «Особа». Якщо обрати іншу роль, вони повернуться.
-                        </Trans>
-                      </p>
-                    ) : null}
-                    <TeamSection {...sections} {...teamProps()} />
-                    <div data-group="work">
-                      <TechStackSection form={form} />
-                    </div>
-                  </div>
-                  {/* Last: what waits for the full profile pushes nothing down when it comes. */}
-                  <div hidden={!on(3)} className="space-y-6">
-                    {loaded ? (
-                      <>
-                        <ContractDataSection {...sections} />
-                        <div data-group="money">
-                          <FinanceSection
+                        {isEdit ? (
+                          <RoleField
                             {...sections}
-                            canSetManagerShare={isAdmin}
                             editingUser={editingUser}
-                            exchangeRates={data.exchangeRates}
-                            rateRetry={rateRetry}
+                            isSelfAdminEdit={isSelfAdminEdit}
                           />
-                        </div>
-                        {managerViewer ? null : (
-                          <div data-group="requisites">
-                            <PaymentRequisitesSection form={form} />
-                          </div>
-                        )}
-                      </>
-                    ) : loadFailed ? null : (
-                      <div className="space-y-4" data-testid="user-edit-loading">
-                        <Skeleton className="h-11 w-full" />
-                        <Skeleton className="h-11 w-full" />
-                        <Skeleton className="h-11 w-full" />
+                        ) : null}
+                      </IdentitySection>
+                      <ContactsSection form={form} />
+                    </div>
+                    <div hidden={!on(2)} className="space-y-6">
+                      {isCreate ? (
+                        <RoleField {...sections} hrOnly={hrOnly} managerViewer={managerViewer} />
+                      ) : null}
+                      {isCreate && value.role === 'DROP' ? (
+                        <p
+                          data-testid="user-dialog-drop-note"
+                          className="flex gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm"
+                        >
+                          <Info
+                            aria-hidden
+                            className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+                          />
+                          <Trans>
+                            Для дропа не зберігаються особистий email і мова інтерфейсу з кроку
+                            «Особа». Якщо обрати іншу роль, вони повернуться.
+                          </Trans>
+                        </p>
+                      ) : null}
+                      <TeamSection {...sections} {...teamProps()} />
+                      <div data-group="work">
+                        <TechStackSection form={form} />
                       </div>
-                    )}
-                  </div>
-                </HeldFieldset>
-              </FieldNotesContext>
-            </FormIssuesContext>
-          )}
+                    </div>
+                    {/* Last: what waits for the full profile pushes nothing down when it comes. */}
+                    <div hidden={!on(3)} className="space-y-6">
+                      {loaded ? (
+                        <>
+                          <ContractDataSection {...sections} />
+                          <div data-group="money">
+                            <FinanceSection
+                              {...sections}
+                              canSetManagerShare={isAdmin}
+                              editingUser={editingUser}
+                              exchangeRates={data.exchangeRates}
+                              rateRetry={rateRetry}
+                            />
+                          </div>
+                          {managerViewer ? null : (
+                            <div data-group="requisites">
+                              <PaymentRequisitesSection form={form} />
+                            </div>
+                          )}
+                        </>
+                      ) : loadFailed ? null : (
+                        <div className="space-y-4" data-testid="user-edit-loading">
+                          <Skeleton className="h-11 w-full" />
+                          <Skeleton className="h-11 w-full" />
+                          <Skeleton className="h-11 w-full" />
+                        </div>
+                      )}
+                    </div>
+                  </HeldFieldset>
+                </FieldNotesContext>
+              </FormIssuesContext>
+            )
+          }
         </div>
       </UserFormPanel>
 

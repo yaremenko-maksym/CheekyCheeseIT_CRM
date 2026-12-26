@@ -15,12 +15,18 @@ function startPresses() {
 /** A busy page hears a press later than it was made. */
 const lateness = (e: { timeStamp: number }) => Math.max(0, performance.now() - e.timeStamp)
 
+function startButtons() {
+  const { changed, tooSoon } = startPresses()
+  // `window.event` is the press that is being handled; outside of one there is none.
+  return { changed, tooSoon: () => tooSoon(window.event ? lateness(window.event) : 0) }
+}
+
 /**
  * For a button that comes under a pointer that has just pressed another one: `changed()` when the
  * controls change, `tooSoon()` before the new one acts.
  */
 export function useDoublePress() {
-  const [presses] = useState(startPresses)
+  const [presses] = useState(startButtons)
   return presses
 }
 
@@ -31,27 +37,31 @@ function startQuestion() {
   const begin = (e: SyntheticEvent) => {
     early = shown.tooSoon(lateness(e))
   }
+  const presses = {
+    onPointerDownCapture: begin,
+    // The browser moves the focus for a press that answers nothing, too. A field is no answer.
+    onMouseDownCapture: (e: SyntheticEvent) => {
+      if (early && !(e.target as Element).closest('input, textarea')) e.preventDefault()
+    },
+    onKeyDownCapture: (e: KeyboardEvent) => {
+      // A held key goes on pressing the button that has the focus.
+      if (e.repeat && /^(Enter| )$/.test(e.key) && (e.target as Element).closest('button'))
+        e.preventDefault()
+      else begin(e)
+    },
+    onClickCapture: (e: SyntheticEvent) => {
+      if (early ?? shown.tooSoon(lateness(e))) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+      early = null
+    },
+  }
   return {
     shown: shown.changed,
+    presses,
     guard: {
-      onPointerDownCapture: begin,
-      // The browser moves the focus for a press that answers nothing, too.
-      onMouseDownCapture: (e: SyntheticEvent) => {
-        if (early) e.preventDefault()
-      },
-      onKeyDownCapture: (e: KeyboardEvent) => {
-        // A held key goes on pressing the button that has the focus.
-        if (e.repeat && /^(Enter| )$/.test(e.key) && (e.target as Element).closest('button'))
-          e.preventDefault()
-        else begin(e)
-      },
-      onClickCapture: (e: SyntheticEvent) => {
-        if (early ?? shown.tooSoon(lateness(e))) {
-          e.preventDefault()
-          e.stopPropagation()
-        }
-        early = null
-      },
+      ...presses,
       // Radix reports a touch when the finger is up: the press itself is `originalEvent`.
       onInteractOutside: (e: CustomEvent<{ originalEvent: Event }>) => {
         if (shown.tooSoon(lateness(e.detail.originalEvent))) e.preventDefault()
@@ -60,14 +70,19 @@ function startQuestion() {
   }
 }
 
+/** `guard` goes on the content of a Radix dialog; `presses` on an element around another sheet. */
+export function useQuestion(open: boolean) {
+  const [question] = useState(startQuestion)
+  useLayoutEffect(() => {
+    if (open) question.shown()
+  }, [open, question])
+  return question
+}
+
 /**
  * For the content of a question: a press that begins or ends within half a second after the question
  * appeared answers nothing, and neither does a held key. It may be the rest of the press that asked.
  */
 export function useQuestionGuard(open: boolean) {
-  const [question] = useState(startQuestion)
-  useLayoutEffect(() => {
-    if (open) question.shown()
-  }, [open, question])
-  return question.guard
+  return useQuestion(open).guard
 }

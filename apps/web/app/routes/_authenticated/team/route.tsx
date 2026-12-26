@@ -14,6 +14,16 @@ export const Route = createFileRoute('/_authenticated/team')({
   component: TeamsRoute,
 })
 
+/**
+ * An old `?archived=true` is already read as `status=archived`; the address follows, without a
+ * history entry. The raw address is asked: the validated search has no `archived` any more.
+ */
+function followOldAddress(navigate: ReturnType<typeof useNavigate>) {
+  if (new URLSearchParams(window.location.search).has('archived')) {
+    void navigate({ to: '.', search: (prev) => prev, replace: true })
+  }
+}
+
 function TeamsRoute() {
   const search = Route.useSearch()
   const navigate = useNavigate()
@@ -22,14 +32,8 @@ function TeamsRoute() {
   const { button, ask, forms } = useTeamsCreate()
   const listShown = !teamId || kind !== 'page'
 
-  // An old `?archived=true` is already read as `status=archived`; the address follows, without a
-  // history entry. The raw address is asked: the validated search has no `archived` any more.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).has('archived')) {
-      void navigate({ to: '.', search: (prev) => prev, replace: true })
-    }
-    // Stryker disable next-line ArrayDeclaration: equivalent, the router keeps one navigate for the route
-  }, [navigate])
+  // Stryker disable next-line ArrayDeclaration: equivalent, the router keeps one navigate for the route
+  useEffect(() => followOldAddress(navigate), [navigate])
 
   // A team picked in the list takes the focus: the rest of the table is not between it and a
   // keyboard. The panel closes with the focus in it: it goes to the row it was opened from.

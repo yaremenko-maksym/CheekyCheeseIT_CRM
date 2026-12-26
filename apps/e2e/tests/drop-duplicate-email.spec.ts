@@ -26,6 +26,7 @@ import {
   cleanupDropViaAPI,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { answerable } from './fixtures/question'
 import { openCreateForm, pickRole, toStep } from './fixtures/user-form'
 
 function uniqueSuffix(): string {
@@ -100,6 +101,7 @@ test.describe('Drop create — duplicate email UI flow (AC3)', () => {
 
       // The refusal stands in the form, and everything typed is kept: only another email goes on.
       await expect(dialog.getByTestId('user-create-email-taken')).toBeVisible({ timeout: 8_000 })
+      await answerable(page)
       await dialog.getByTestId('user-create-other-email').click()
       await expect(dialog.getByTestId('user-dialog-email')).toBeFocused()
       await dialog
