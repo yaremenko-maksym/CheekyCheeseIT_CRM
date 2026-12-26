@@ -1,8 +1,9 @@
 /** A press that comes with the one that asked the question answers nothing. */
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { ConfirmCard } from '../ConfirmCard'
+import { useLatePress } from '../use-late-press'
 
 vi.unmock('@/components/recruiting/use-late-press')
 
@@ -141,6 +142,20 @@ describe('useLatePress', () => {
     wait(500)
     fireEvent.click(act$())
     expect(onAct).toHaveBeenCalledTimes(1)
+  })
+
+  it('a click alone is early too, and reaches nothing behind the button', () => {
+    show()
+    wait(200)
+    // `false`: the browser does not send the form of such a button either
+    expect(fireEvent.click(act$())).toBe(false)
+    expect(onAct).not.toHaveBeenCalled()
+  })
+
+  it('is never ready while the question is shut', () => {
+    const { result } = renderHook(() => useLatePress(false))
+    wait(1000)
+    expect(result.current['data-ready']).toBeUndefined()
   })
 
   it('a question that is shut does not count the time', () => {

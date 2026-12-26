@@ -177,8 +177,26 @@ describe('the focus of a panel that opens', () => {
       env.wide = wide
       show({ docked: true })
       await waitFor(() => expect(screen.getByText('Панель')).toHaveFocus())
+      // Tab does not stop on it
+      expect(screen.getByText('Панель')).toHaveAttribute('tabindex', '-1')
     },
   )
+
+  it('on a phone new content leaves the focus where the person put it', async () => {
+    env.device = 'mobile'
+    const sheet = (content: string) => (
+      <SidePanel open title="Панель" description="Опис" onClose={onClose}>
+        <button type="button">Дія</button>
+        <p>{content}</p>
+      </SidePanel>
+    )
+    const { rerender } = render(sheet('було'), { wrapper: I18nTestProvider })
+    await waitFor(() => expect(screen.getByText('Панель')).toHaveFocus())
+    screen.getByRole('button', { name: 'Дія' }).focus()
+    rerender(sheet('стало'))
+    expect(screen.getByText('стало')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Дія' })).toHaveFocus()
+  })
 })
 
 describe('what a docked panel takes', () => {

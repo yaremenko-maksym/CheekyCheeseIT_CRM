@@ -225,6 +225,13 @@ describe('JobQueueRow', () => {
       room = 100
       rerender({ matchedKeywords: ['n0', 'n1', 'n2', 'n3', 'n4'] })
       expect(shown()).toEqual(['n0'])
+      // a fifth name, not shown itself, still needs the room of «+N»
+      room = 178
+      rerender({ matchedKeywords: ['m0', 'm1', 'm2', 'm3'] })
+      expect(shown()).toHaveLength(4)
+      rerender({ matchedKeywords: ['m0', 'm1', 'm2', 'm3', 'm4'] })
+      expect(shown()).toHaveLength(3)
+      expect(more()).toHaveTextContent('+2')
       unmount()
       expect(stop).toHaveBeenCalled()
       vi.unstubAllGlobals()
