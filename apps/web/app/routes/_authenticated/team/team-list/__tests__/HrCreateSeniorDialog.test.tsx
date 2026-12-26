@@ -92,6 +92,7 @@ import { toast } from 'sonner'
 import { hrCreateSeniorSchema } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { HrCreateSeniorDialog } from '../components/HrCreateSeniorDialog'
+import { said } from '@/test/feedback'
 
 const mockedGet = vi.mocked(api.get)
 const mockedPost = vi.mocked(api.post)
@@ -363,7 +364,7 @@ describe('HrCreateSeniorDialog submit', () => {
       hrIds: [HR_ID],
     })
     await waitFor(() => expect(view.onClose).toHaveBeenCalledTimes(1))
-    expect(toast.success).toHaveBeenCalledWith('Сеньйора створено, команду сформовано')
+    expect(said()).toEqual(['Сеньйора створено, команду сформовано'])
     expect(view.invalidate).toHaveBeenCalledWith({ queryKey: ['teams'] })
     expect(view.invalidate).toHaveBeenCalledWith({ queryKey: ['users'] })
     expect(toast.error).not.toHaveBeenCalled()
@@ -381,7 +382,7 @@ describe('HrCreateSeniorDialog submit', () => {
     const submit = screen.getByRole('button', { name: 'Створити' })
     fireEvent.click(submit)
     fireEvent.click(submit)
-    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    await waitFor(() => expect(said()).toHaveLength(1))
     expect(mockedPost).toHaveBeenCalledOnce()
   })
 
@@ -448,7 +449,7 @@ describe('HrCreateSeniorDialog submit', () => {
       hrIds: [HR_ID],
     })
     await waitFor(() => expect(view.onClose).toHaveBeenCalledTimes(1))
-    expect(toast.success).toHaveBeenCalledWith('Сеньйора створено, команду сформовано')
+    expect(said()).toEqual(['Сеньйора створено, команду сформовано'])
     expect(toast.error).not.toHaveBeenCalled()
   })
 
@@ -487,7 +488,7 @@ describe('HrCreateSeniorDialog submit', () => {
     )
     expect(view.onClose).not.toHaveBeenCalled()
     expect(view.invalidate).not.toHaveBeenCalled()
-    expect(toast.success).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
     expect(toast.error).not.toHaveBeenCalled()
     expect((screen.getByPlaceholderText('senior@cheekycheese.dev') as HTMLInputElement).value).toBe(
       'sen@cheeky.dev',
@@ -708,7 +709,7 @@ describe('HrCreateSeniorDialog closing', () => {
       let release: (v: unknown) => void = () => undefined
       const { onClose, user } = await closeWhileRunning(new Promise((r) => (release = r)))
       await act(async () => release({ data: {} }))
-      expect(toast.success).toHaveBeenCalledWith('Сеньйора створено, команду сформовано')
+      expect(said()).toEqual(['Сеньйора створено, команду сформовано'])
       expect(onClose).toHaveBeenCalledTimes(1)
       const name = screen.getByPlaceholderText('Іван Іваненко') as HTMLInputElement
       await user.type(name, 'Олена')

@@ -3,7 +3,7 @@
  * failures, the contract on demand, and an edit that confirms a new email and new money.
  * React Query is real; only the HTTP client, the router and the editor are replaced.
  */
-import { feedback } from '@/test/feedback'
+import { feedback, said } from '@/test/feedback'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
@@ -23,17 +23,15 @@ import {
 } from '@/lib/user-writes'
 import { UserDialog, type UserDialogProps } from '../UserDialog'
 
-const { session, navigate, toastSuccess, http, reloadGuard, blocker, sameUser } = vi.hoisted(
-  () => ({
-    sameUser: vi.fn(),
-    blocker: vi.fn(),
-    session: { user: { id: 'admin-1', role: 'ADMIN' } as { id: string; role: string } | null },
-    reloadGuard: vi.fn(),
-    navigate: vi.fn(),
-    toastSuccess: vi.fn(),
-    http: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
-  }),
-)
+const { session, navigate, http, reloadGuard, blocker, sameUser } = vi.hoisted(() => ({
+  sameUser: vi.fn(),
+  blocker: vi.fn(),
+  session: { user: { id: 'admin-1', role: 'ADMIN' } as { id: string; role: string } | null },
+  reloadGuard: vi.fn(),
+  navigate: vi.fn(),
+
+  http: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
+}))
 vi.mock('@/context/auth', () => ({ useAuth: () => session, isStillSignedInAs: sameUser }))
 /** Off but for the tests of it: the others answer a question as soon as it is there. */
 const pace = vi.hoisted(() => ({ ms: -Infinity }))
@@ -44,7 +42,7 @@ vi.mock('@/lib/double-press', () => ({
 }))
 vi.mock('@/lib/axios', () => ({ api: http }))
 vi.mock('@/hooks/use-reload-guard', () => ({ useReloadGuard: reloadGuard }))
-vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
   Link: ({ children }: { children?: React.ReactNode }) => <a href="#projects">{children}</a>,
@@ -522,7 +520,7 @@ describe('the POST and its result', () => {
     press('user-dialog-submit')
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(http.post).toHaveBeenCalledWith('/users/drops', expect.objectContaining({ hrIds: [HR] }))
-    expect(toastSuccess).toHaveBeenCalledWith('Дропа створено', { duration: 4500 })
+    expect(said()).toEqual(['Дропа створено'])
     expect(navigate).toHaveBeenCalledWith({
       to: '/team/$teamId',
       params: { teamId: 't1' },
@@ -850,10 +848,7 @@ describe('the contract of the created user', () => {
     const path = `/users/${CONTRACT.userId}/contract`
     expect(http.patch).toHaveBeenCalledWith(path, { bodyMarkdown: 'Новий текст' })
     expect(http.post).toHaveBeenCalledWith(`${path}/ready`)
-    expect(toastSuccess).toHaveBeenCalledWith(
-      'Користувача створено, контракт готовий до підписання',
-      { duration: 4500 },
-    )
+    expect(said()).toEqual(['Користувача створено, контракт готовий до підписання'])
   })
 
   it('«Зберегти чернетку» with an untouched text sends nothing', async () => {
@@ -863,10 +858,7 @@ describe('the contract of the created user', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(http.patch).not.toHaveBeenCalled()
     expect(http.post).not.toHaveBeenCalled()
-    expect(toastSuccess).toHaveBeenCalledWith(
-      'Користувача створено, контракт збережено як чернетку',
-      { duration: 4500 },
-    )
+    expect(said()).toEqual(['Користувача створено, контракт збережено як чернетку'])
   })
 
   it('neither ending works before the text is there', async () => {
@@ -878,7 +870,7 @@ describe('the contract of the created user', () => {
     press('wizard-save-draft-btn')
     await settle()
     expect(http.post).not.toHaveBeenCalled()
-    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
   })
 
   it.each([
@@ -992,7 +984,7 @@ describe('the contract of the created user', () => {
     expect(screen.queryByTestId('user-create-add-contract')).toBeNull()
     press('user-create-done')
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
   })
 
   it('a draft has no such words', async () => {
@@ -1017,7 +1009,7 @@ describe('the contract of the created user', () => {
       ),
     )
     expect(onClose).not.toHaveBeenCalled()
-    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
     expect(screen.getByTestId('editor')).toHaveValue('Новий текст')
     expect(screen.getByText('Ваш незбережений текст')).toBeInTheDocument()
     expect(screen.getByText(FINAL)).toBeInTheDocument()
@@ -1814,7 +1806,7 @@ describe('edit', () => {
       '/users/u1',
       expect.objectContaining({ displayName: 'Олег Ткаченко' }),
     )
-    expect(toastSuccess).toHaveBeenCalledWith('Зміни збережено')
+    expect(said()).toEqual(['Зміни збережено'])
   })
 
   it('money: «Було» and «Стане» before the PATCH; the way back sends nothing', async () => {
@@ -2372,14 +2364,16 @@ describe('after the create', () => {
     expect(result.textContent?.replace(/\s/g, ' ')).toMatch(/40 ?000,00 UAH \(1 ?000,00 USD\)/)
   })
 
-  it('«Назад» from the contract keeps its text', async () => {
-    await onResult()
+  it('nor has the contract: a changed text is asked about by the way out', async () => {
+    const { onClose } = await onResult()
     press('user-create-add-contract')
     fireEvent.change(await screen.findByTestId('editor'), { target: { value: 'Новий текст' } })
-    press('wizard-back-btn')
-    expect(screen.getByTestId('user-create-result')).toBeInTheDocument()
+    expect(screen.queryByTestId('wizard-back-btn')).toBeNull()
     expect(guarded()).toEqual([true, 'dirty-form'])
-    press('user-create-add-contract')
+    afterDoublePress()
+    press('dialog-close')
+    fireEvent.click(await screen.findByTestId('user-dialog-leave-safe'))
+    expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByTestId('editor')).toHaveValue('Новий текст')
   })
 
@@ -2657,7 +2651,6 @@ describe('a form closed with an unsettled write', () => {
     await act(async () => ok({ data: { ...OLEH_FULL, displayName: 'Олег Ткаченко' } }))
     expect(writes()).toEqual([])
     expect(snack()).toMatchObject({ values: { displayName: 'Олег Ткаченко' } })
-    expect(toastSuccess).not.toHaveBeenCalled()
     expect(blocker).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }))
   })
 
@@ -2693,9 +2686,8 @@ describe('a form closed with an unsettled write', () => {
     }
     await act(async () => ok({ data: { ...OLEH_FULL, role: 'SENIOR', ...share } }))
     const proposal = ['Збережено. Сеньйору запропоновано 40% замість чинних 26%']
-    expect(toastSuccess.mock.calls).toEqual(told === 'proposal' ? [proposal] : [])
-    // A closed form says «saved» in the snackbar, by name.
-    expect(feedback()).toHaveLength(told === 'saved' ? 1 : 0)
+    // A closed form says «saved» by name.
+    expect(said()).toEqual(told === 'proposal' ? proposal : ['Зміни збережено: Олег Ткач'])
     expect(writes()).toEqual([])
   })
 

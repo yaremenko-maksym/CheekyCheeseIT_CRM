@@ -30,6 +30,31 @@ describe('undo-toast store', () => {
     store.clearSnackbars()
   })
 
+  it('the same words wait for their turn once; other words, values and actions wait too', async () => {
+    const store = await import('@/lib/undo-toast')
+    const { result } = renderHook(() => store.useVisibleFeedback())
+    const text = (name: string) => ({ ...msg`Збережено {name}`, values: { name } })
+    const run = () => {}
+    act(() => {
+      for (const name of ['А', 'А', 'А', 'Б', 'А']) store.snackbar({ message: text(name) })
+      store.snackbar({ message: text('А'), action: { label: msg`Відкрити`, run } })
+      store.snackbar({ message: msg`Готово` })
+    })
+    const told: unknown[] = []
+    while (result.current[0]) {
+      const { id, message, action } = result.current[0]
+      told.push([message.values?.name, action !== undefined])
+      act(() => store.dismissFeedback(id))
+    }
+    expect(told).toEqual([
+      ['А', false],
+      ['А', false],
+      ['Б', false],
+      ['А', true],
+      [undefined, false],
+    ])
+  })
+
   it('with globalThis.reportError undefined, a rejected undo() without onError does not throw and reaches the telemetry funnel', async () => {
     const telemetry = await import('@/lib/telemetry/errors')
     const spy = vi.spyOn(telemetry, 'reportCaughtError').mockImplementation(() => {})

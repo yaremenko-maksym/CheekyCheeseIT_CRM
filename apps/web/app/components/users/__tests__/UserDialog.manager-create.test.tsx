@@ -85,8 +85,7 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
   ContractActionBar: () => <div data-testid="contract-action-bar-mock" />,
 }))
 
-const { toastSuccess } = vi.hoisted(() => ({ toastSuccess: vi.fn() }))
-vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 // Exactly one HR exists -> create mode pre-selects it (see
 // `useTeamSelection`), so the SENIOR flow needs no picker clicks.
@@ -139,6 +138,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 import { UserDialog } from '../UserDialog'
 
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
+import { said } from '@/test/feedback'
 
 const createdUser = { data: { id: 'new-user-id-1', email: 'new@example.com', role: 'JUNIOR' } }
 
@@ -221,7 +221,7 @@ describe('UserDialog — MANAGER create', () => {
       monthlySalary: 1000,
     })
     for (const key of PRIVATE_KEYS) expect(key in body, key).toBe(false)
-    expect(toastSuccess).toHaveBeenCalledWith('Користувача створено', { duration: 4500 })
+    expect(said()).toEqual(['Користувача створено'])
     expect(screen.queryByTestId('contract-editor-mock')).toBeNull()
     expect(mockPatch).not.toHaveBeenCalled()
   })

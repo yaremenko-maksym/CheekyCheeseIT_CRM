@@ -13,11 +13,10 @@ import { onlineManager, QueryClient, QueryClientProvider, useMutation } from '@t
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
-const { toastSuccess, toastError } = vi.hoisted(() => ({
-  toastSuccess: vi.fn(),
+const { toastError } = vi.hoisted(() => ({
   toastError: vi.fn(),
 }))
-vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
 
 const mockPost = vi.fn()
 vi.mock('@/lib/axios', () => ({ api: { post: (...a: unknown[]) => mockPost(...a) } }))
@@ -28,6 +27,7 @@ import {
   PendingShareEditNotice,
   pendingShareAudience,
 } from '../cancel-pending-share'
+import { said } from '@/test/feedback'
 
 function renderWithClient(ui: React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -95,7 +95,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
     await withdraw(user, 'user')
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє 26%'))
+    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє 26%']))
   })
 
   it('names it from the PROJECT response shape, which carries a different field', async () => {
@@ -103,7 +103,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
     await withdraw(user, 'project')
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє 30%'))
+    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє 30%']))
   })
 
   it('falls back to a number-free sentence when the response carries no percent', async () => {
@@ -111,9 +111,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
     await withdraw(user, 'user')
-    await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток'),
-    )
+    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток']))
   })
 
   it('maps a 404 (already resolved elsewhere) to the shared friendly wording', async () => {
@@ -151,9 +149,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
     await withdraw(user, 'user')
-    await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток'),
-    )
+    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток']))
   })
 
   it('the same, on the project scope', async () => {
@@ -161,9 +157,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
     await withdraw(user, 'project')
-    await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток'),
-    )
+    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток']))
   })
 
   it('a NULL percent is treated as "no number", not printed as null', async () => {
@@ -173,9 +167,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
     await withdraw(user, 'project')
-    await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith('Пропозицію скасовано. Діє попередній відсоток'),
-    )
+    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток']))
   })
 
   it('invalidates EVERY user-scope query key the profile surfaces read', async () => {

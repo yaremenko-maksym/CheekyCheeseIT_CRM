@@ -29,6 +29,7 @@ vi.mock('sonner', () => ({
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { said } from '@/test/feedback'
 
 const mockGet = api.get as ReturnType<typeof vi.fn>
 const mockPut = api.put as ReturnType<typeof vi.fn>
@@ -112,7 +113,7 @@ describe('useUpdateNotificationPreference', () => {
 
     resolvePut()
     await waitFor(() => expect(mutationResult.current.isSuccess).toBe(true))
-    expect(toast.success).toHaveBeenCalledWith('Збережено')
+    expect(said()).toEqual(['Збережено'])
   })
 
   it('cancels the in-flight preferences query on mutate, and re-invalidates on settle', async () => {
@@ -384,6 +385,6 @@ describe('useUpdateNotificationPreference', () => {
       result.current.mutate({ type: 'TRANSACTION_ADDED', emailEnabled: true })
     })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
-    expect(toast.success).toHaveBeenCalledWith('Saved')
+    expect(said()).toEqual(['Saved'])
   })
 })

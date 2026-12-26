@@ -198,6 +198,8 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
     // always-false would make BOTH the skeleton and the warning absent,
     // which a negative-only assertion would not catch.
     expect(within(dialog).getByTestId('archive-impact-loading')).toBeInTheDocument()
+    // FID4-L-1: who it is about is said before the consequences are counted.
+    expect(dialog).toHaveTextContent('Користувач: Oleksiy Kovalenko')
     expect(within(dialog).queryByTestId('archive-warning-junior')).not.toBeInTheDocument()
     // Spec §2.2 (P6): no name field before the impact says whether a name is asked for at all.
     expect(within(dialog).queryByTestId('archive-confirm-name-input')).not.toBeInTheDocument()

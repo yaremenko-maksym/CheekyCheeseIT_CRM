@@ -36,6 +36,7 @@ import {
   useSubmitResume,
   useUploadResumeSource,
 } from '../use-senior-resume'
+import { said } from '@/test/feedback'
 
 const EMPTY_RESPONSE = { resume: null, canEdit: true, canConfirm: false }
 const mocked = (fn: unknown) => fn as ReturnType<typeof vi.fn>
@@ -185,7 +186,7 @@ describe('each write hook calls its endpoint, under its key, and toasts its text
     send.mockResolvedValue({ data: EMPTY_RESPONSE })
     const { invalidate, click } = fire(hook, arg)
     await click()
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(toastText))
+    await waitFor(() => expect(said()).toEqual([toastText]))
     expect(send).toHaveBeenCalledTimes(1)
     expect(send.mock.calls[0]?.[0]).toBe(url)
     expect(send.mock.calls[0]?.[1]).toEqual(body)
@@ -219,7 +220,7 @@ describe('each write hook calls its endpoint, under its key, and toasts its text
       'regenerate-senior-resume-staged',
       'u1',
     ])
-    expect(toast.success).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
   })
 
   it('a silent facts save skips the toast but still caches and refetches', async () => {
@@ -231,7 +232,7 @@ describe('each write hook calls its endpoint, under its key, and toasts its text
     await click()
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: resumeQueryKey('u1') }))
     expect(qc.getQueryData(resumeQueryKey('u1'))).toEqual(EMPTY_RESPONSE)
-    expect(toast.success).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
   })
 })
 

@@ -360,7 +360,14 @@ function ArchiveDialog({
     </p>
   )
   const body = (
-    <div className="space-y-3 text-sm break-words">
+    <div
+      className={cn(
+        'space-y-3 text-sm break-words',
+        // The sheet has its height before the numbers come: its head stays where it is.
+        // Stryker disable next-line StringLiteral: layout only, the E2E measures the sheet
+        phone && !folded && 'min-h-48',
+      )}
+    >
       {failure}
       {loading ? (
         <>

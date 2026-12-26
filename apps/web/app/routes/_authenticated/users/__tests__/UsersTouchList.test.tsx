@@ -178,15 +178,17 @@ describe('UsersTouchList: phone row', () => {
     const user = makeUser()
     const { onEdit, onArchive } = setup({ all: [user] })
     fireEvent.contextMenu(screen.getByRole('link', { name: /Олена Коваль/ }))
-    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем' })
+    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем Олена Коваль' })
     expect(within(sheet).getByRole('link', { name: 'Відкрити профіль' })).toHaveAttribute(
       'href',
       '/profile/u-1',
     )
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Архівувати користувача' }))
+    const archive = within(sheet).getByRole('button', { name: 'Архівувати користувача' })
+    expect(within(archive).getByText('Архівувати користувача')).toHaveClass('text-destructive')
+    await userEvent.click(archive)
     expect(onArchive).toHaveBeenCalledWith(user)
     fireEvent.contextMenu(screen.getByRole('link', { name: /Олена Коваль/ }))
-    const again = await screen.findByRole('dialog', { name: 'Дії з користувачем' })
+    const again = await screen.findByRole('dialog', { name: 'Дії з користувачем Олена Коваль' })
     await userEvent.click(within(again).getByRole('button', { name: 'Редагувати' }))
     expect(onEdit).toHaveBeenCalledWith(user)
   })
@@ -204,7 +206,9 @@ describe('UsersTouchList: phone row', () => {
       act(() => {
         vi.advanceTimersByTime(1)
       })
-      expect(screen.getByRole('dialog', { name: 'Дії з користувачем' })).toBeInTheDocument()
+      expect(
+        screen.getByRole('dialog', { name: 'Дії з користувачем Олена Коваль' }),
+      ).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
@@ -229,10 +233,11 @@ describe('UsersTouchList: phone row', () => {
   it('refuses to archive the own row and says why', async () => {
     const { onArchive } = setup({ all: [makeUser({ id: ME, role: 'ADMIN' })] })
     fireEvent.contextMenu(screen.getByRole('link', { name: /Олена Коваль/ }))
-    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем' })
+    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем Олена Коваль' })
     const archive = within(sheet).getByRole('button', { name: /Архівувати користувача/ })
     expect(archive).toHaveAttribute('aria-disabled', 'true')
     expect(within(sheet).getByText('Не можна архівувати себе')).toBeInTheDocument()
+    expect(within(archive).getByText('Архівувати користувача')).not.toHaveClass('text-destructive')
     await userEvent.click(archive)
     expect(onArchive).not.toHaveBeenCalled()
   })
@@ -248,7 +253,7 @@ describe('UsersTouchList: phone row', () => {
   it('offers only the restore on an archived row', async () => {
     setup({ all: [makeUser({ archivedAt: new Date('2026-03-05T10:00:00.000Z') })] })
     fireEvent.contextMenu(screen.getByRole('link', { name: /Олена Коваль/ }))
-    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем' })
+    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем Олена Коваль' })
     expect(within(sheet).queryByRole('button', { name: 'Редагувати' })).not.toBeInTheDocument()
     expect(within(sheet).queryByRole('button', { name: /Архівувати/ })).not.toBeInTheDocument()
     await userEvent.click(within(sheet).getByRole('button', { name: 'Відновити з архіву' }))
@@ -788,7 +793,7 @@ describe('UsersTouchList: exact contracts', () => {
   it('leaves the archive action enabled on another user', async () => {
     setup()
     fireEvent.contextMenu(screen.getByRole('link', { name: /Олена Коваль/ }))
-    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем' })
+    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем Олена Коваль' })
     expect(
       within(sheet).getByRole('button', { name: 'Архівувати користувача' }),
     ).not.toHaveAttribute('aria-disabled')
@@ -1023,19 +1028,21 @@ describe('UsersTouchList: review fixes', () => {
     restore.isPending = true
     setup({ all: [makeUser({ archivedAt: ARCHIVED_AT })] })
     fireEvent.contextMenu(link())
-    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем' })
+    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем Олена Коваль' })
     const button = within(sheet).getByRole('button', { name: 'Відновити з архіву' })
     expect(button).toHaveAttribute('aria-disabled', 'true')
     expect(button).toHaveAttribute('aria-busy', 'true')
     await userEvent.click(button)
     expect(restore.mutate).not.toHaveBeenCalled()
-    expect(screen.getByRole('dialog', { name: 'Дії з користувачем' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('dialog', { name: 'Дії з користувачем Олена Коваль' }),
+    ).toBeInTheDocument()
   })
 
   it('leaves the sheet restore enabled and quiet while idle', async () => {
     setup({ all: [makeUser({ archivedAt: ARCHIVED_AT })] })
     fireEvent.contextMenu(link())
-    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем' })
+    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем Олена Коваль' })
     const button = within(sheet).getByRole('button', { name: 'Відновити з архіву' })
     expect(button).not.toHaveAttribute('aria-disabled')
     expect(button).not.toHaveAttribute('aria-busy')
@@ -1121,7 +1128,9 @@ describe('UsersTouchList: review fixes', () => {
       el.parentElement?.addEventListener('click', (e) => e.preventDefault())
       hold(el, 100)
       fireEvent.contextMenu(el)
-      expect(screen.getByRole('dialog', { name: 'Дії з користувачем' })).toBeInTheDocument()
+      expect(
+        screen.getByRole('dialog', { name: 'Дії з користувачем Олена Коваль' }),
+      ).toBeInTheDocument()
       expect(clickPrevented(el)).toBe(2)
       act(() => {
         vi.advanceTimersByTime(1000)
@@ -1272,7 +1281,7 @@ describe('UsersTouchList: review fixes', () => {
     const icon = screen.getByRole('button', { name: 'Відновити з архіву Олена Коваль' })
     expect(icon).toHaveClass('h-11', 'w-11', ...FOCUS_RING)
     fireEvent.contextMenu(link())
-    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем' })
+    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем Олена Коваль' })
     for (const action of [
       within(sheet).getByRole('link', { name: 'Відкрити профіль' }),
       within(sheet).getByRole('button', { name: 'Відновити з архіву' }),
@@ -1385,7 +1394,9 @@ describe('UsersTouchList: review fixes', () => {
       touch('pointerMove', 2, 90)
       touch('pointerCancel', 2)
       tick(500)
-      expect(screen.getByRole('dialog', { name: 'Дії з користувачем' })).toBeInTheDocument()
+      expect(
+        screen.getByRole('dialog', { name: 'Дії з користувачем Олена Коваль' }),
+      ).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
@@ -1398,7 +1409,9 @@ describe('UsersTouchList: review fixes', () => {
       touch('pointerDown', 1)
       touch('pointerLeave', 2)
       tick(500)
-      expect(screen.getByRole('dialog', { name: 'Дії з користувачем' })).toBeInTheDocument()
+      expect(
+        screen.getByRole('dialog', { name: 'Дії з користувачем Олена Коваль' }),
+      ).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
@@ -1543,7 +1556,7 @@ describe('UsersTouchList: review fixes', () => {
     expect(screen.getByRole('button', { name: 'Роль' })).toHaveClass('active:bg-accent')
     expect(screen.getByRole('button', { name: /^Сортування:/ })).toHaveClass('active:bg-accent')
     fireEvent.contextMenu(link())
-    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем' })
+    const sheet = await screen.findByRole('dialog', { name: 'Дії з користувачем Олена Коваль' })
     expect(within(sheet).getByRole('link', { name: 'Відкрити профіль' })).toHaveClass(
       'active:bg-accent',
     )

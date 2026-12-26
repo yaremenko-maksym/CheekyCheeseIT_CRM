@@ -1074,6 +1074,23 @@ describe('/users on a wide tablet', () => {
     expect(profileCalls()).toEqual(['/users/h-1', '/users/u-1'])
   })
 
+  it.each([
+    [HR, ['Редагувати', 'Змінити реквізити']],
+    [ARCHIVED, []],
+  ])('an archived user is only read beside the list: $id offers %j', async (user, edits) => {
+    const permissions = { ...PERMISSIONS, actions: ['edit-profile', 'change-requisites'] }
+    profiles[user.id] = { user, permissions }
+    rows.push(ARCHIVED)
+    renderRoute(960)
+    await pick(user.id)
+    rows.pop()
+    expect(await within(pane()).findByText('Реквізити для виплат')).toBeInTheDocument()
+    const offered = within(pane()).queryAllByRole('button', { name: /Редагувати|Змінити/ })
+    expect(offered.map((one) => one.getAttribute('aria-label') ?? one.textContent)).toEqual(edits)
+    const back = within(pane()).queryByRole('button', { name: 'Відновити з архіву' })
+    expect(back !== null).toBe(user === ARCHIVED)
+  })
+
   it('a failed profile keeps the contacts and is asked again on request', async () => {
     profiles['h-1'] = new Error('down')
     renderRoute(960)

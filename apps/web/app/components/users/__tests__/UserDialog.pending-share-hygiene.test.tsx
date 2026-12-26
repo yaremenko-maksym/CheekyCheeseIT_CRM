@@ -92,11 +92,10 @@ vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
 
 // `vi.mock` factories are hoisted above module-scope consts — the spies have
 // to be created inside `vi.hoisted` to exist by the time the factory runs.
-const { toastSuccess, toastError } = vi.hoisted(() => ({
-  toastSuccess: vi.fn(),
+const { toastError } = vi.hoisted(() => ({
   toastError: vi.fn(),
 }))
-vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
 
 vi.mock('../user-dialog/useEditingUser', () => ({
   // The user in the prop is the full profile, already loaded.
@@ -146,6 +145,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 
 import { UserDialog } from '../UserDialog'
 import { saveEdit } from './form-actions'
+import { said } from '@/test/feedback'
 
 const seniorUser: UserProfileDto = {
   id: 'senior-1',
@@ -253,9 +253,9 @@ describe('UserDialog — COPY-H-6: saving a share change says the change is not 
     fireEvent.blur(shareInput)
 
     await saveEdit(user)
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalled())
+    await waitFor(() => expect(said()).toHaveLength(1))
 
-    const message = String(toastSuccess.mock.calls.at(-1)?.[0])
+    const message = said()[0]
     expect(message).toContain('40%')
     expect(message).toContain('26%')
     // task-648-fix-round-4 (COPY-L-15): this toast is where the fact is
@@ -283,9 +283,7 @@ describe('UserDialog — COPY-H-6: saving a share change says the change is not 
     fireEvent.blur(displayName)
 
     await saveEdit(user)
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalled())
-
-    expect(toastSuccess).toHaveBeenCalledWith('Зміни збережено')
+    await waitFor(() => expect(said()).toEqual(['Зміни збережено']))
   })
 })
 

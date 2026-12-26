@@ -189,6 +189,39 @@ for (const width of [320, 375, 768])
     expect((await box(field)).height).toBeGreaterThanOrEqual(44)
   })
 
+for (const width of [375, 960, 1440])
+  test(`${width} px: the archive question names the person while it counts, and nothing in it moves`, async ({
+    asAdmin: page,
+  }) => {
+    let count = () => {}
+    const counted = new Promise<void>((resolve) => (count = resolve))
+    await page.route(new RegExp(`/api/users/${JUNIOR.id}/archive-impact$`), async (route) => {
+      await counted
+      return route.fallback()
+    })
+    await page.setViewportSize({ width, height: 812 })
+    await page.goto(`/profile/${JUNIOR.id}`)
+    await page.getByTestId('admin-actions-trigger').click()
+    await page.getByRole('menuitem', { name: assertInCatalog(uk, 'Архівувати') }).click()
+    const question = page.getByRole('alertdialog')
+    await expect(question.getByText(JUNIOR.displayName, { exact: true })).toBeVisible()
+    const bars = await question
+      .getByTestId('archive-impact-loading')
+      .locator('> *')
+      .evaluateAll((all) =>
+        all.map((one) => one.getBoundingClientRect()).map((r) => [r.y, r.height]),
+      )
+    expect(bars).toHaveLength(4)
+    const gaps = bars.slice(1).map(([y], i) => Math.round(y! - bars[i]![0]! - bars[i]![1]!))
+    expect(gaps).toEqual([8, 8, 8])
+    await question.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+    const submit = question.getByTestId('archive-confirm-submit')
+    const before = [await box(question), await box(submit)]
+    count()
+    await expect(question.getByTestId('archive-impact-loading')).toHaveCount(0)
+    expect([await box(question), await box(submit)]).toEqual(before)
+  })
+
 for (const width of [375, 1440])
   test(`${width} px: payout details changed meanwhile are not written over`, async ({ page }) => {
     await mockAuthAs(page, USERS.senior)

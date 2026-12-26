@@ -210,11 +210,10 @@ export function useUserDialogMutations({
    * this save sent the share (the request has that key only when the share changed).
    */
   const saidProposal = (user: UserProfileDto, request: EditRequest) => {
-    const { pendingSeniorShare: pending } = user
-    const seniorSharePercent = user.seniorSharePercent ?? 0
+    const { pendingSeniorShare: pending, seniorSharePercent } = user
     if (!pending || request.seniorSharePercent === undefined) return false
     snackbar({
-      message: msg`Збережено. Сеньйору запропоновано ${pending.percent}% замість чинних ${seniorSharePercent}%`,
+      message: msg`Збережено. Сеньйору запропоновано ${pending.percent ?? pending.effectivePercentAfterApproval}% замість чинних ${seniorSharePercent}%`,
     })
     return true
   }

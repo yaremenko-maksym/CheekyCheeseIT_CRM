@@ -29,6 +29,7 @@ vi.mock('sonner', () => ({
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import { useChangePersonalEmail, useResendPersonalEmailInvite } from '../use-user-profile'
+import { said } from '@/test/feedback'
 
 /** Fires the given mutation once on click and exposes nothing else — the
  * hooks under test are pure side-effect (toast) machines, so a tiny probe
@@ -83,9 +84,7 @@ describe('useChangePersonalEmail — onSuccess toast branches', () => {
     renderProbe(() => useChangePersonalEmail('u-1'), null)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        'Особистий email видалено — увійти через нього більше не можна',
-      ),
+      expect(said()).toEqual(['Особистий email видалено — увійти через нього більше не можна']),
     )
   })
 
@@ -96,7 +95,7 @@ describe('useChangePersonalEmail — onSuccess toast branches', () => {
     renderProbe(() => useChangePersonalEmail('u-1'), 'new@example.com')
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Запрошення надіслано на особистий email'),
+      expect(said()).toEqual(['Запрошення надіслано на особистий email']),
     )
   })
 
@@ -111,7 +110,7 @@ describe('useChangePersonalEmail — onSuccess toast branches', () => {
         'Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин',
       ),
     )
-    expect(toast.success).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
   })
 
   it('a rejected request shows the backend error message', async () => {
@@ -174,7 +173,7 @@ describe('useResendPersonalEmailInvite — onSuccess toast branches', () => {
     renderProbe(() => useResendPersonalEmailInvite('u-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Запрошення надіслано на особистий email'),
+      expect(said()).toEqual(['Запрошення надіслано на особистий email']),
     )
   })
 
@@ -189,7 +188,7 @@ describe('useResendPersonalEmailInvite — onSuccess toast branches', () => {
         'Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин',
       ),
     )
-    expect(toast.success).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
   })
 
   it('POSTs the exact resend-invite endpoint for this user', async () => {

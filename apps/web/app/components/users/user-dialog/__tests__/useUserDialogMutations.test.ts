@@ -5,17 +5,17 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
-const { get, post, patch, toastSuccess, navigate, sameViewer } = vi.hoisted(() => ({
+const { get, post, patch, navigate, sameViewer } = vi.hoisted(() => ({
   sameViewer: vi.fn(),
   get: vi.fn(),
   post: vi.fn(),
   patch: vi.fn(),
-  toastSuccess: vi.fn(),
+
   navigate: vi.fn(),
 }))
 vi.mock('@/lib/axios', () => ({ api: { get, post, patch } }))
 vi.mock('@/context/auth', () => ({ isStillSignedInAs: sameViewer }))
-vi.mock('sonner', () => ({ toast: { success: toastSuccess } }))
+vi.mock('sonner', () => ({ toast: {} }))
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
 
 import {
@@ -31,6 +31,7 @@ import {
 } from '../useUserDialogMutations'
 import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
 import { checkWrite, dropWrite, findWrite, mayStillRun, sendRequest } from '@/lib/user-writes'
+import { said } from '@/test/feedback'
 
 const WRITE = 'form-1'
 
@@ -104,7 +105,7 @@ describe('create', () => {
       submit('user', { role: 'JUNIOR' }),
     )
     expect(args.onClose).not.toHaveBeenCalled()
-    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
     expect(refreshed()).toEqual([...LISTS, ['projects']])
   })
 
@@ -118,7 +119,7 @@ describe('create', () => {
       post.mockResolvedValue({ data: { id: 'u-9' } })
       const { result, args } = setup({ managerViewer })
       await act(() => result.current.createMutation.mutateAsync(submit('user', body)))
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(text, { duration: 4500 })
+      expect(said()).toEqual([text])
       expect(args.onClose).toHaveBeenCalledOnce()
       expect(args.onCreated).not.toHaveBeenCalled()
       expect(navigate).not.toHaveBeenCalled()
@@ -163,10 +164,7 @@ describe('contract', () => {
       bodyMarkdown: 'Текст',
     })
     expect(post).toHaveBeenCalledExactlyOnceWith('/users/created-1/contract/ready')
-    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
-      'Користувача створено, контракт готовий до підписання',
-      { duration: 4500 },
-    )
+    expect(said()).toEqual(['Користувача створено, контракт готовий до підписання'])
     expect(args.onClose).toHaveBeenCalledOnce()
     expect(refreshed()).toEqual([['users-admin'], ['users'], expect.arrayContaining(['created-1'])])
   })
@@ -176,10 +174,7 @@ describe('contract', () => {
     await act(() => result.current.contractMutation.mutateAsync(text(null, false)))
     expect(patch).not.toHaveBeenCalled()
     expect(post).not.toHaveBeenCalled()
-    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
-      'Користувача створено, контракт збережено як чернетку',
-      { duration: 4500 },
-    )
+    expect(said()).toEqual(['Користувача створено, контракт збережено як чернетку'])
   })
 
   it('a failed «ready» is not a failed save', async () => {
@@ -209,7 +204,7 @@ describe('edit', () => {
     await save(result, { displayName: 'Y' })
     expect(patch).toHaveBeenCalledExactlyOnceWith('/users/edit-1', { displayName: 'Y' })
     expect(refreshed()).toEqual([...LISTS, ['user-profile', 'edit-1']])
-    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
+    expect(said()).toEqual(['Зміни збережено'])
     expect(args.onClose).toHaveBeenCalledOnce()
   })
 
@@ -232,9 +227,7 @@ describe('edit', () => {
       await act(() =>
         result.current.updateMutation.mutateAsync(edit({ seniorSharePercent: sent }, over)),
       )
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
-        `Збережено. Сеньйору запропоновано ${sent}% замість чинних 30%`,
-      )
+      expect(said()).toEqual([`Збережено. Сеньйору запропоновано ${sent}% замість чинних 30%`])
       expect(args.onClose).toHaveBeenCalledOnce()
     })
 
@@ -244,7 +237,7 @@ describe('edit', () => {
       await act(() =>
         result.current.updateMutation.mutateAsync(edit({ displayName: 'Y' }, { before })),
       )
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
+      expect(said()).toEqual(['Зміни збережено'])
     })
   })
 
@@ -328,7 +321,7 @@ describe('who and when', () => {
     expect(post).not.toHaveBeenCalled()
     expect(patch).not.toHaveBeenCalled()
     expect(args.onClose).toHaveBeenCalledOnce()
-    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
   })
 
   it.each(FOLLOWING)('%s: no answer to the question, nothing is sent', async (name, write) => {
@@ -380,7 +373,7 @@ describe('who and when', () => {
     await act(() => write(result))
     expect(args.onClose).toHaveBeenCalledOnce()
     expect(args.onCreated).not.toHaveBeenCalled()
-    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
     expect(navigate).not.toHaveBeenCalled()
   })
 })
@@ -553,8 +546,7 @@ describe('the entry of a write', () => {
     )
     await check()
     const proposal = ['Збережено. Сеньйору запропоновано 40% замість чинних 30%']
-    expect(toastSuccess.mock.calls).toEqual(told ? [proposal] : [])
-    expect(Boolean(snack())).toBe(!told)
+    expect(said()).toEqual(told ? proposal : ['Зміни збережено: Y'])
     expect(view.args.onClose).toHaveBeenCalledOnce()
     expect(findWrite(WRITE)).toBeUndefined()
   })
@@ -607,7 +599,7 @@ describe('the entry of a write', () => {
       const before = { displayName: 'Y' } as never
       await save(view, edit({ displayName: undefined, managerSharePercent: 45 }, { before }))
       expect(patch.mock.calls).toEqual([share])
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
+      expect(said()).toEqual(['Зміни збережено'])
     })
 
     it('refused alone: what the form had before is still what the server has', async () => {
@@ -647,7 +639,6 @@ describe('the entry of a write', () => {
       )
       expect(view.args.onCreated).not.toHaveBeenCalled()
       expect(navigate).not.toHaveBeenCalled()
-      expect(toastSuccess).not.toHaveBeenCalled()
       const entry = snack()
       expect(entry?.message).toMatchObject({ values: { email: EMAIL } })
       act(() => entry?.action?.run())
@@ -658,7 +649,6 @@ describe('the entry of a write', () => {
   it('an edit saved behind a closed form names the person', async () => {
     patch.mockResolvedValue({ data: { displayName: 'Y' } })
     await run(setup(closed), KINDS[1]![2])
-    expect(toastSuccess).not.toHaveBeenCalled()
     expect(snack()?.message).toMatchObject({ values: { displayName: 'Y' } })
     expect(snack()?.action?.label.message).toBe('Відкрити профіль')
   })
@@ -790,7 +780,7 @@ describe('the entry of a write', () => {
         await check()
       }
       expect(view.args.onClose).toHaveBeenCalledTimes(saved ? 1 : 0)
-      expect(toastSuccess).toHaveBeenCalledTimes(saved ? 1 : 0)
+      expect(said()).toHaveLength(saved ? 1 : 0)
       expect(view.args.onUnchanged).toHaveBeenCalledTimes(saved ? 0 : 1)
       expect(findWrite(WRITE)?.state).toBe(saved ? undefined : 'unchanged')
     })
@@ -801,10 +791,7 @@ describe('the entry of a write', () => {
       const view = setup()
       await run(view, ({ result }) => result.current.contractMutation.mutateAsync(text('Т', false)))
       await check()
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
-        'Користувача створено, контракт готовий до підписання',
-        { duration: 4500 },
-      )
+      expect(said()).toEqual(['Користувача створено, контракт готовий до підписання'])
     })
 
     it('a contract checked too early is still a question', async () => {

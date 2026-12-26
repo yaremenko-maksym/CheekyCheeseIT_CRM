@@ -22,7 +22,7 @@ vi.mock('sonner', () => ({
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
-import { feedback } from '@/test/feedback'
+import { feedback, said } from '@/test/feedback'
 import { i18n } from '@/lib/i18n'
 import { clearSnackbars } from '@/lib/undo-toast'
 import { dismissUpload, useUploads, type UploadJob } from '@/lib/upload-queue'
@@ -87,7 +87,7 @@ describe('useSaveResumeLayout', () => {
       density: 'compact',
     })
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Оформлення оновлено'))
+    await waitFor(() => expect(said()).toEqual(['Оформлення оновлено']))
   })
 })
 
@@ -141,7 +141,6 @@ describe('useUploadResumeSource: through the upload queue', () => {
     await flush()
     expect(client.getQueryData(resumeQueryKey('user-1'))).toEqual(EMPTY_RESPONSE)
     expect(messages()).toEqual(['Файл завантажено, розпізнаємо резюме'])
-    expect(toast.success).not.toHaveBeenCalled()
     expect(jobs).toEqual([])
     expect(hook().upload.isPending).toBe(false)
   })
@@ -231,7 +230,7 @@ describe('useIngestResumeText', () => {
     renderProbe(() => useIngestResumeText('user-1'), 'resume text')
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Текст прийнято, розпізнаємо резюме'),
+      expect(said()).toEqual(['Текст прийнято, розпізнаємо резюме']),
     )
   })
 })
@@ -241,7 +240,7 @@ describe('useDeleteResume', () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: EMPTY_RESPONSE })
     renderProbe(() => useDeleteResume('user-1'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Резюме видалено'))
+    await waitFor(() => expect(said()).toEqual(['Резюме видалено']))
   })
 })
 
@@ -257,7 +256,7 @@ describe('a malformed response never reaches the cache (FR-W-3)', () => {
       renderProbe(hook as () => { mutate: (v: unknown) => void }, arg)
       await userEvent.click(screen.getByTestId('fire'))
       await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-      expect(toast.success).not.toHaveBeenCalled()
+      expect(said()).toEqual([])
       expect(probeClient.getQueryData(resumeQueryKey('user-1'))).toBeUndefined()
     },
   )

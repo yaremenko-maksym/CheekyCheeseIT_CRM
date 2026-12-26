@@ -182,6 +182,7 @@ export function TransactionsTable({
   onAttachReceipt,
   onDetail,
   onRestore,
+  onEditManagerAttribution,
   showDeleted,
   onToggleShowDeleted,
 }: {
@@ -239,6 +240,8 @@ export function TransactionsTable({
    * ADMIN + an already-deleted row).
    */
   onRestore?: (tx: TransactionDto) => void
+  /** ADMIN-only, passed straight to TransactionRow. */
+  onEditManagerAttribution?: (tx: TransactionDto) => void
   /**
    * task-soft-delete-and-money-audit (AC3). «Показать удалённые» toggle —
    * only rendered when the caller passes `onToggleShowDeleted` (i.e. the
@@ -488,6 +491,7 @@ export function TransactionsTable({
                     onConfirmPayout={onConfirmPayout}
                     {...(onAttachReceipt ? { onAttachReceipt } : {})}
                     {...(onRestore ? { onRestore } : {})}
+                    {...(onEditManagerAttribution ? { onEditManagerAttribution } : {})}
                     onClick={onDetail}
                   />
                 ))}

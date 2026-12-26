@@ -139,6 +139,41 @@ test.describe('Create user: three steps', () => {
   }
 })
 
+for (const width of [375, 1440])
+  test(`the contract step at ${width}: two buttons, the main one on one line`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockAuthAs(page, USERS.admin)
+    await mockWrites(page)
+    await page.goto('/users')
+    await openCreateForm(page)
+    await fillPerson(page)
+    await toStep(page, 3)
+    await fillPayouts(page)
+    await page.getByTestId('user-dialog-submit').click()
+    await expect(page.getByTestId('user-create-add-contract')).toBeVisible()
+    await answerable(page)
+    await page.getByTestId('user-create-add-contract').click()
+    const draft = page.getByTestId('wizard-save-draft-btn')
+    await expect(draft).toBeEnabled()
+    await expect(page.getByTestId('wizard-back-btn')).toHaveCount(0)
+    const label = page.getByTestId('wizard-mark-ready-btn').getByText('Позначити готовим')
+    const tops = await label.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+    })
+    expect(tops).toBe(1)
+    const main = await boxOf(page.getByTestId('wizard-mark-ready-btn'))
+    expect(main.height).toBe((await boxOf(draft)).height)
+    // The message stands in the corner, not over the title of the page.
+    await answerable(page)
+    await draft.click()
+    await expect(
+      page.locator('[data-feedback]').getByText('Користувача створено, контракт збережено'),
+    ).toBeVisible()
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
+  })
+
 test.describe('The user form: nothing jumps', () => {
   for (const width of [375, 768, 1024, 1440]) {
     test(`create at ${width}: the footer stays through the steps and a pending save`, async ({
@@ -157,6 +192,8 @@ test.describe('The user form: nothing jumps', () => {
       await openCreateForm(page)
       const dialog = page.getByTestId('user-dialog')
       await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      // A font that comes later makes the button a pixel wider.
+      await page.evaluate(() => document.fonts.ready.then(() => {}))
 
       const first = await boxOf(page.getByTestId('wizard-next-btn'))
       await page.getByTestId('wizard-next-btn').click()

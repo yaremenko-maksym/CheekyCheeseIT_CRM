@@ -22,6 +22,7 @@ import {
   type CreateSubmit,
   type EditSubmit,
 } from '../useUserDialogMutations'
+import { said } from '@/test/feedback'
 
 const WRITE = 'form-1'
 const LISTS = [['users-admin'], ['users'], ['teams']]
@@ -123,7 +124,7 @@ describe('edit with a changed manager share', () => {
     const all = setup()
     const { updateMutation } = all.result.current
     await act(() => updateMutation.mutateAsync(data).catch(() => {}))
-    expect(toast.success).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
     expect(all.args.onClose).not.toHaveBeenCalled()
     return { ...all, sent: vi.mocked(api.patch).mock.calls }
   }

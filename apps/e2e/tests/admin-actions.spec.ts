@@ -156,7 +156,9 @@ test.describe('Admin actions on user profile', () => {
     await dialog.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }).click()
 
     // Toast confirms mutation completed — «Зміни збережено» per updateMutation.onSuccess
-    await expect(page.getByText(assertInCatalog(uk, 'Зміни збережено'))).toBeVisible()
+    await expect(
+      page.locator('[data-feedback]').getByText(assertInCatalog(uk, 'Зміни збережено')),
+    ).toBeVisible()
     expect(patchCalled).toBe(true)
     // Dialog closes on success
     await expect(dialog).not.toBeVisible()

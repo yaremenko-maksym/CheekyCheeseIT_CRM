@@ -190,10 +190,9 @@ test.describe('Drop create — UI regressions', () => {
 
     await dialog.getByTestId('user-dialog-submit').click()
 
-    // Toast «Дропа створено» surfaces immediately. Sonner renders the toast
-    // in a region attached to body — scope is the page, not the dialog.
+    // «Дропа створено» stands in the corner of the page, not in the dialog.
     await expect(
-      page.getByText(assertInCatalog(uk, 'Дропа створено'), { exact: false }),
+      page.locator('[data-feedback]').getByText(assertInCatalog(uk, 'Дропа створено')),
     ).toBeVisible({
       timeout: 8_000,
     })

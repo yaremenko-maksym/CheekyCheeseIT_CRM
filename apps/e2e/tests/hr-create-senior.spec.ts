@@ -42,7 +42,9 @@ test.describe('HR create senior dialog', () => {
 
     // The dialog closes and a success toast confirms the creation.
     await expect(dialog).toBeHidden()
-    await expect(page.getByText('Сеньйора створено, команду сформовано')).toBeVisible()
+    await expect(
+      page.locator('[data-feedback]').getByText('Сеньйора створено, команду сформовано'),
+    ).toBeVisible()
 
     expect(posted).toHaveLength(1)
     const body = posted[0]!

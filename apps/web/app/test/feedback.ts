@@ -1,11 +1,15 @@
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach } from 'vitest'
 import { i18n } from '@/lib/i18n'
-import { useVisibleFeedback } from '@/lib/undo-toast'
+import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
 
 const mount = () => renderHook(() => useVisibleFeedback())
 let reader: ReturnType<typeof mount> | undefined
-afterEach(() => void (reader = undefined))
+afterEach(() => {
+  reader = undefined
+  // What one test said is not there for the next one.
+  act(clearSnackbars)
+})
 
 /**
  * What the snackbars say now. One reader per test: a mount changes the page, and inside `waitFor`

@@ -124,9 +124,9 @@ test.describe('Drop create — duplicate email UI flow (AC3)', () => {
       // Toast «Дропа створено» surfaces — also asserts that the dialog flow
       // closes cleanly (navigation to the new team detail happens but the
       // assertion runs against the body root, not the dialog).
-      await expect(page.getByText(assertInCatalog(uk, 'Дропа створено'))).toBeVisible({
-        timeout: 8_000,
-      })
+      await expect(
+        page.locator('[data-feedback]').getByText(assertInCatalog(uk, 'Дропа створено')),
+      ).toBeVisible({ timeout: 8_000 })
     } finally {
       await cleanupDropViaAPI(page, firstDropId)
       if (secondDropId) await cleanupDropViaAPI(page, secondDropId)
