@@ -206,6 +206,15 @@ it('a cell beyond the head is a cell', () => {
   expect(cells).toEqual(['c', 'd', 'e', 'f', 'g', '', '', ''])
 })
 
+it.each(['[a] https://a.com/_x_/y', '![a](https://a.com/_x_/y)'])(
+  'an address after a bracket is whole in %s',
+  (body) => {
+    render(<MarkdownText body={body} kind="terms" testId="text" />)
+    expect(screen.getByTestId('text')).toHaveTextContent(body)
+    expect(screen.getByRole('link')).toHaveAttribute('href', 'https://a.com/_x_/y')
+  },
+)
+
 it('what Markdown would take away stays the characters the author wrote', () => {
   const body = 'a [b](c "d") ![e](f) &copy; ~~g~~ [^1]\n\n- [x] h\n\nj\n===\n\n[^1]: i'
   render(<MarkdownText body={body} kind="terms" testId="text" />)

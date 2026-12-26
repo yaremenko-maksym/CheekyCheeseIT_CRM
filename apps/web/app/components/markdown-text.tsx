@@ -77,12 +77,13 @@ interface TextNode {
 /**
  * The parts of Markdown that take words off the page or move them: a link hides its address, a
  * definition and the word after a code fence are not drawn, a footnote goes to the end. Switched off
- * in the parser, they stay the characters the author wrote, as the PDF prints them. A link and an
- * image end in `labelEnd`, and a note is called only where one is defined.
+ * in the parser, they stay the characters the author wrote, as the PDF prints them. A bracket that
+ * opens nothing has no end to switch off, and a note that is not defined is not called.
  */
 const TAKES_WORDS = [
   'definition',
-  'labelEnd',
+  'labelStartLink',
+  'labelStartImage',
   'characterReference',
   'codeFenced',
   'setextUnderline',
