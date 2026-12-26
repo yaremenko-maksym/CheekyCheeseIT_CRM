@@ -124,23 +124,28 @@ only in it.
 **Implementation:**
 
 ```bash
-# 1. the directory from YOUR OWN identifier, not from the PR number.
-#    $SCRATCH — the session scratchpad the harness gives you personally;
-#    if you are in a worktree — `git rev-parse --show-toplevel` works too.
-CHECKOUT="$SCRATCH/checkout"
+# 1. a path under YOUR agent directory (`agent-isolation.md` rule 3): the scratchpad is shared
+#    with every sibling agent, so `$SCRATCH/checkout` is theirs too. Write it as a literal.
+CHECKOUT=/abs/scratchpad/<role>-<epoch>/co-pr<N>
 
 # 2. the real head commit of the PR, not the "latest main"
 SHA=$(gh pr view <N> --json headRefOid --jq .headRefOid)
 git worktree add --detach "$CHECKOUT" "$SHA"
+#    "already exists" → another agent made it. Take a new name; work only in a checkout whose
+#    `git worktree add` you ran yourself, however clean the found one looks.
 
 # 3. MANDATORY before any measurement: the tree == the reviewed commit and clean.
 #    One command — this exact step saved #493.
 git -C "$CHECKOUT" status --porcelain && git -C "$CHECKOUT" rev-parse HEAD
 #    empty + SHA matched → measuring is allowed. Non-empty → this is NOT the code in the PR:
 #    stop, rather than "probably unimportant".
+#    The PR's file list and diff come from `gh pr diff <N>`. A local diff takes three dots,
+#    `git diff origin/main...HEAD` (from the merge-base): `origin/main` moves between rounds, and
+#    two dots then show main's own changes as the PR's. Its file count must equal
+#    `gh pr view <N> --json changedFiles`.
 
-# 4. finished — clean up YOUR OWN checkout (do not touch others'):
-git worktree remove "$CHECKOUT"
+# 4. finished — clean up YOUR OWN checkout, by the literal path (a variable is refused):
+git worktree remove --force /abs/scratchpad/<role>-<epoch>/co-pr<N>
 
 # 5. nothing of yours survives the run: empty output = done. Own uid, own literal checkout
 #    path only: the scratchpad is shared, so a sibling's live process would match "$SCRATCH".
