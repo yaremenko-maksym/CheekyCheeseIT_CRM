@@ -107,7 +107,6 @@ function MonthGap({ month }: { month: string }) {
   const backfill = useOneAtATime(
     useMutation({
       mutationKey,
-      networkMode: 'always',
       mutationFn: () => financeApi.backfillSalaryMonth(month),
       onSuccess: (report) => {
         qc.setQueryData(queryKey, report)

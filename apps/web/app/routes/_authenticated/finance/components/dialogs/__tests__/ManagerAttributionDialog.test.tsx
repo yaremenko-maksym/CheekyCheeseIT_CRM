@@ -70,7 +70,7 @@ function renderDialog(tx: TransactionDto | null) {
     </QueryClientProvider>
   )
   const view = render(ui(tx), { wrapper: I18nTestProvider })
-  return { onClose, invalidate, show: (row: TransactionDto | null) => view.rerender(ui(row)) }
+  return { qc, onClose, invalidate, show: (row: TransactionDto | null) => view.rerender(ui(row)) }
 }
 
 async function choose(name: string) {
@@ -103,15 +103,39 @@ describe('ManagerAttributionDialog', () => {
   })
 
   it('names the row, says the stored values are not shown, and offers managers only', async () => {
-    renderDialog(SALARY)
+    const { qc } = renderDialog(SALARY)
     const dialog = screen.getByRole('dialog', { name: 'Змінити менеджера' })
     expect(dialog).toHaveTextContent(SALARY_SUBJECT.replace('\u00a0', ' '))
     expect(dialog).toHaveTextContent('Поточний менеджер і його відсоток тут не показані')
     const trigger = screen.getByTestId('manager-attribution-manager-trigger')
+    expect(trigger).toHaveTextContent('Завантаження…')
+    // An unanswered request is not an empty list.
+    expect(screen.queryByText('Активних менеджерів немає')).not.toBeInTheDocument()
     await waitFor(() => expect(trigger).toBeEnabled())
+    expect(trigger).toHaveTextContent('Виберіть менеджера')
+    expect(trigger).toHaveClass('max-lg:min-h-11')
+    expect(screen.queryByText('Активних менеджерів немає')).not.toBeInTheDocument()
     fireEvent.click(trigger)
     const options = await screen.findAllByRole('option')
     expect(options.map((o) => o.textContent)).toEqual(['Без менеджера', 'Kostya'])
+    // The key the other finance dialogs read the same list under.
+    expect(qc.getQueryData(['users-all'])).toEqual(USERS)
+  })
+
+  it('marks no field before the first press', async () => {
+    renderDialog(SALARY)
+    const trigger = screen.getByTestId('manager-attribution-manager-trigger')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(trigger).not.toHaveClass('border-destructive')
+    await choose('Kostya')
+    const percent = screen.getByTestId(PERCENT)
+    expect(percent).toHaveValue('')
+    expect(percent).toHaveAttribute('aria-invalid', 'false')
+    expect(screen.getByText('Ціле число від 0 до 100')).toHaveClass(
+      'text-xs',
+      'text-muted-foreground',
+    )
+    expect(save()).toHaveTextContent('Зберегти')
   })
 
   it('saves the manager with the percent, refreshes the lists and closes', async () => {
@@ -145,7 +169,8 @@ describe('ManagerAttributionDialog', () => {
 
   it('a settlement always keeps a manager, and its date names it', async () => {
     renderDialog(SETTLEMENT)
-    expect(screen.getByRole('dialog')).toHaveTextContent('09.12.2026')
+    // Nothing stands in for the receiver, the month and the project it does not have.
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('09.12.2026 · 800,00\u00a0USD')
     const trigger = screen.getByTestId('manager-attribution-manager-trigger')
     await waitFor(() => expect(trigger).toBeEnabled())
     fireEvent.click(trigger)
@@ -157,6 +182,9 @@ describe('ManagerAttributionDialog', () => {
     renderDialog(SALARY)
     fireEvent.click(save())
     expect(screen.getByRole('alert')).toHaveTextContent('Виберіть менеджера')
+    const trigger = screen.getByTestId('manager-attribution-manager-trigger')
+    expect(trigger).toHaveClass('border-destructive')
+    expect(trigger).toHaveAccessibleDescription('Виберіть менеджера')
     expect(setManagerAttribution).not.toHaveBeenCalled()
   })
 
@@ -178,11 +206,17 @@ describe('ManagerAttributionDialog', () => {
     await fill(percent)
     fireEvent.click(save())
     expect(screen.getByRole('alert')).toHaveTextContent('Ціле число від 0 до 100')
+    expect(screen.getByRole('alert')).toHaveClass('text-xs', 'text-destructive')
     expect(screen.getByTestId(PERCENT)).toHaveAttribute('aria-invalid', 'true')
     expect(setManagerAttribution).not.toHaveBeenCalled()
+
+    // The mark goes with the mistake, not with the next press.
+    fireEvent.change(screen.getByTestId(PERCENT), { target: { value: '26' } })
+    expect(screen.getByTestId(PERCENT)).toHaveAttribute('aria-invalid', 'false')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it.each(['0', '100'])('takes the percent %s', async (percent) => {
+  it.each(['0', '100', ' 26 '])('takes the percent %j', async (percent) => {
     renderDialog(SALARY)
     await fill(percent)
     fireEvent.click(save())
@@ -204,6 +238,7 @@ describe('ManagerAttributionDialog', () => {
       save().click()
     })
     await waitFor(() => expect(save()).toBeDisabled())
+    expect(save()).toHaveTextContent('Збереження…')
     expect(setManagerAttribution).toHaveBeenCalledTimes(1)
     await act(async () => answer.resolve({}))
     expect(toast.success).toHaveBeenCalledTimes(1)
@@ -230,6 +265,14 @@ describe('ManagerAttributionDialog', () => {
     expect(screen.getByTestId(PERCENT)).toHaveValue('26')
     // The button is disabled while saving, so the browser would leave the focus on the page body.
     expect(screen.getByRole('dialog')).toHaveFocus()
+  })
+
+  it('says what failed when the server gives no reason', async () => {
+    setManagerAttribution.mockRejectedValue({})
+    renderDialog(SALARY)
+    await fill('26')
+    fireEvent.click(save())
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося змінити менеджера'))
   })
 
   it('a late success for row A leaves the form of row B open and empty', async () => {

@@ -4,7 +4,7 @@
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const getSalaryMonthGap = vi.fn()
@@ -49,8 +49,8 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function renderDialog() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderDialog(retry: number | false = false) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry, retryDelay: 0 } } })
   const invalidate = vi.spyOn(qc, 'invalidateQueries')
   const onClose = vi.fn()
   render(
@@ -80,6 +80,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  onlineManager.setOnline(true)
   vi.useRealTimers()
 })
 
@@ -88,7 +89,10 @@ describe('SalaryMonthGapDialog — the list', () => {
     getSalaryMonthGap.mockReturnValue(new Promise(() => {}))
     renderDialog()
     expect(screen.getByRole('dialog', { name: 'Пропущені зарплати' })).toBeInTheDocument()
-    expect(screen.getByTestId('salary-gap-loading')).toBeInTheDocument()
+    expect(screen.getByTestId('salary-gap-loading')).not.toBeEmptyDOMElement()
+    expect(
+      screen.getByRole('button', { name: 'Закрити вікно пропущених зарплат' }),
+    ).toBeInTheDocument()
     expect(getSalaryMonthGap).toHaveBeenCalledWith('2026-11')
   })
 
@@ -97,16 +101,23 @@ describe('SalaryMonthGapDialog — the list', () => {
     const due = await screen.findByTestId('salary-gap-row-u-due')
     expect(due).toHaveTextContent('Junior Due')
     expect(due).toHaveTextContent('Джуніор')
-    expect(due).toHaveTextContent('Project Alpha')
-    expect(due).toHaveTextContent('800')
+    expect(within(due).getByText('Project Alpha')).toHaveClass('text-xs', 'text-muted-foreground')
+    expect(due).toHaveTextContent('800,00 USD')
     expect(due).not.toHaveTextContent('Не вказано місячну зарплату')
 
     expect(screen.getByTestId('salary-gap-row-u-hr')).toHaveTextContent('HR')
 
     const none = screen.getByTestId('salary-gap-row-u-none')
-    expect(none).toHaveTextContent('Junior Without Salary')
-    expect(none).toHaveTextContent('Не вказано місячну зарплату')
-    expect(none).not.toHaveTextContent('0')
+    // No amount and no stand-in for one.
+    expect(none).toHaveTextContent(/^Junior Without SalaryДжуніорНе вказано місячну зарплату$/)
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('everyone can be accrued: no hint about a missing salary', async () => {
+    getSalaryMonthGap.mockResolvedValue(report(DUE))
+    renderDialog()
+    expect(await backfillButton()).toHaveTextContent('Нарахувати зарплати (1)')
+    expect(screen.queryByTestId('salary-gap-no-salary-hint')).not.toBeInTheDocument()
   })
 
   it('nobody missing: says so and offers no accrual', async () => {
@@ -125,6 +136,22 @@ describe('SalaryMonthGapDialog — the list', () => {
     expect(screen.queryByTestId('salary-gap-empty')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
     expect(await screen.findByTestId('salary-gap-list')).toBeInTheDocument()
+  })
+
+  it('a failed load without a reason says what failed', async () => {
+    getSalaryMonthGap.mockRejectedValue({})
+    renderDialog()
+    expect(await screen.findByTestId('salary-gap-error')).toHaveTextContent(
+      'Не вдалося завантажити пропущені зарплати',
+    )
+  })
+
+  it('offline: the load fails instead of waiting for the connection', async () => {
+    onlineManager.setOnline(false)
+    getSalaryMonthGap.mockRejectedValue(new Error('offline'))
+    renderDialog(1)
+    expect(await screen.findByTestId('salary-gap-error')).toBeInTheDocument()
+    expect(getSalaryMonthGap).toHaveBeenCalledTimes(2)
   })
 
   it('a failed refresh keeps the list that already loaded', async () => {
@@ -155,7 +182,7 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     // Said in the window and again in the confirmation.
     const note = 'Суми беруться із зарплат, які діють сьогодні, а не в обраному місяці.'
     expect(screen.getByTestId('salary-gap-amounts-note')).toHaveTextContent(note)
-    expect(confirm).toHaveTextContent(note)
+    expect(confirm).toHaveTextContent(`списуються. ${note}`)
     expect(confirm).toHaveTextContent('Кожен отримає сповіщення.')
     // Only the people who get a salary, not the one without an amount.
     expect(within(confirm).getByTestId('salary-gap-confirm-names')).toHaveTextContent(
@@ -176,6 +203,7 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     fireEvent.click(await confirmButton())
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(toast.success).toHaveBeenCalledWith('Зарплати за листопад 2026 р. нараховано')
     expect(backfillSalaryMonth).toHaveBeenCalledWith('2026-11')
     await waitFor(() =>
       expect(screen.queryByTestId('salary-gap-row-u-due')).not.toBeInTheDocument(),
@@ -204,7 +232,7 @@ describe('SalaryMonthGapDialog — the accrual', () => {
   it('two presses in one tick send one request, and the button waits for the answer', async () => {
     const answer = deferred<object>()
     backfillSalaryMonth.mockReturnValue(answer.promise)
-    renderDialog()
+    const { qc } = renderDialog()
     fireEvent.click(await backfillButton())
     const confirm = await confirmButton()
     act(() => {
@@ -212,9 +240,36 @@ describe('SalaryMonthGapDialog — the accrual', () => {
       confirm.click()
     })
     await waitFor(() => expect(screen.getByTestId('salary-gap-backfill')).toBeDisabled())
+    expect(screen.getByTestId('salary-gap-backfill')).toHaveTextContent('Нараховуємо…')
+    // The key a reopened window finds this request by.
+    expect(qc.getMutationCache().getAll()[0]?.options.mutationKey).toEqual([
+      'salary-month-backfill',
+      '2026-11',
+    ])
     expect(backfillSalaryMonth).toHaveBeenCalledTimes(1)
     await act(async () => answer.resolve(report(NO_SALARY)))
     expect(toast.success).toHaveBeenCalledTimes(1)
+  })
+
+  it('another write on its way does not block the accrual', async () => {
+    const { qc } = renderDialog()
+    const button = await backfillButton()
+    const other = { mutationKey: ['another-write'], mutationFn: () => new Promise(() => {}) }
+    await act(async () => {
+      void qc.getMutationCache().build(qc, other).execute(undefined)
+    })
+    await waitFor(() => expect(qc.isMutating()).toBe(1))
+    // The cache tells the window about it a tick later.
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
+    expect(button).toBeEnabled()
+  })
+
+  it('says what failed when the server gives no reason', async () => {
+    backfillSalaryMonth.mockRejectedValue({})
+    renderDialog()
+    fireEvent.click(await backfillButton())
+    fireEvent.click(await confirmButton())
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося нарахувати зарплати'))
   })
 
   it('shows the reason the server gives and keeps the list', async () => {

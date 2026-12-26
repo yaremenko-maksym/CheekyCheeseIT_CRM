@@ -3,7 +3,7 @@
  * projects disagree, and the action that opens the manager attribution edit.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -75,8 +75,14 @@ function makeTx(overrides: Partial<TransactionDto> = {}): TransactionDto {
 const noop = () => {}
 const onEditManagerAttribution = vi.fn()
 
-function renderRow(tx: TransactionDto, role = 'ADMIN') {
+const USERS = [
+  { id: JUNIOR, displayName: 'Junior One', role: 'JUNIOR' },
+  { id: HR, displayName: 'HR One', role: 'HR' },
+]
+
+function renderRow(tx: TransactionDto, role = 'ADMIN', loadedUsers?: typeof USERS) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (loadedUsers) qc.setQueryData(['users-all'], loadedUsers)
   return render(
     <QueryClientProvider client={qc}>
       <table>
@@ -114,12 +120,7 @@ beforeAll(async () => {
 beforeEach(() => {
   onEditManagerAttribution.mockReset()
   get.mockReset()
-  get.mockResolvedValue({
-    data: [
-      { id: JUNIOR, displayName: 'Junior One', role: 'JUNIOR' },
-      { id: HR, displayName: 'HR One', role: 'HR' },
-    ],
-  })
+  get.mockResolvedValue({ data: USERS })
 })
 
 describe('TransactionRow — the mark of different project salaries', () => {
@@ -139,6 +140,12 @@ describe('TransactionRow — the mark of different project salaries', () => {
     expect(screen.queryByTestId(BADGE)).not.toBeInTheDocument()
   })
 
+  it('no mark on a row that is not a salary', () => {
+    renderRow(makeTx({ type: 'ADMIN_INCOME' }))
+    expect(screen.getByTestId(`tx-row-${TX_ID}`)).toBeInTheDocument()
+    expect(screen.queryByTestId(BADGE)).not.toBeInTheDocument()
+  })
+
   it.each(['MANAGER', 'SENIOR', 'JUNIOR', 'HR'])('%s never sees it', (role) => {
     renderRow(makeTx(), role)
     expect(screen.getByTestId(`tx-row-${TX_ID}`)).toBeInTheDocument()
@@ -151,6 +158,7 @@ describe('TransactionRow — the manager attribution action', () => {
     const tx = makeTx()
     renderRow(tx)
     const button = await screen.findByRole('button', { name: 'Змінити менеджера' })
+    expect(button).toHaveAttribute('title', 'Змінити менеджера')
     fireEvent.click(button)
     expect(onEditManagerAttribution).toHaveBeenCalledWith(tx)
   })
@@ -167,13 +175,20 @@ describe('TransactionRow — the manager attribution action', () => {
     expect(await screen.findByTestId(ACTION)).toBeInTheDocument()
   })
 
-  it('an HR salary has none', async () => {
-    renderRow(makeTx({ receiverId: HR }))
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/users'))
-    // The answer has reached the row.
-    await act(async () => {
-      await get.mock.results[0]!.value
-    })
+  // The list is there from the first render: a row that still waits for it has no action either.
+  it('an HR salary has none, a junior salary beside it does', () => {
+    const { unmount } = renderRow(makeTx({ receiverId: HR }), 'ADMIN', USERS)
+    expect(screen.getByTestId(`tx-row-${TX_ID}`)).toBeInTheDocument()
+    expect(screen.queryByTestId(ACTION)).not.toBeInTheDocument()
+    unmount()
+    renderRow(makeTx(), 'ADMIN', USERS)
+    expect(screen.getByTestId(ACTION)).toBeInTheDocument()
+  })
+
+  it('a salary has none until the users list has answered', () => {
+    get.mockReturnValue(new Promise(() => {}))
+    renderRow(makeTx())
+    expect(get).toHaveBeenCalledWith('/users')
     expect(screen.queryByTestId(ACTION)).not.toBeInTheDocument()
   })
 
@@ -181,6 +196,7 @@ describe('TransactionRow — the manager attribution action', () => {
     ['a paid salary', { status: 'PAID' }],
     ['a salary of the legacy months', { salaryMonth: '2026-11' }],
     ['a salary without a month', { salaryMonth: null }],
+    ['an income that carries a month', { type: 'ADMIN_INCOME' }],
     ['a company expense', { type: 'EXPENSE', expenseScope: 'GENERAL' }],
     ['a row of a former partner period', { adminPeriod: true }],
   ])('%s has none, and the users list is not asked for', (_name, overrides) => {

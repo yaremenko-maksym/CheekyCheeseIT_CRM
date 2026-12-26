@@ -69,6 +69,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
   const [submitted, setSubmitted] = useState(false)
 
   const users = useAllUsers()
+  // Stryker disable next-line ArrayDeclaration: a text put in the empty list has no role, so the filter drops it
   const managers = (users.data ?? []).filter((u) => u.role === 'MANAGER')
   // A settlement always keeps a manager; only a salary may be left without one.
   const canClear = tx.type === 'SALARY'
@@ -90,7 +91,6 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
 
   const save = useOneAtATime(
     useMutation({
-      networkMode: 'always',
       mutationFn: (body: TransactionManagerAttributionBody) =>
         financeApi.setManagerAttribution(tx.id, body),
       // On the mutation itself: the outcome is reported even if this form is gone by then.
@@ -117,6 +117,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
       {
         onSuccess: onClose,
         // The disabled button dropped the focus out of the window.
+        // Stryker disable next-line OptionalChaining: this runs only while the form is mounted, and the form is inside the window
         onError: () => document.querySelector<HTMLElement>('[role="dialog"]')?.focus(),
       },
     )

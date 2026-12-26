@@ -41,9 +41,9 @@ beforeEach(() => {
 
 describe('financeApi — manager attribution and the salary month gap', () => {
   it('sends the attribution to the row it is for', async () => {
-    patch.mockResolvedValue({ data: {} })
+    patch.mockResolvedValue({ data: { id: 'tx-1' } })
     const body = { managerId: '00000000-0000-4000-8000-000000000009', managerSharePercent: 26 }
-    await financeApi.setManagerAttribution('tx-1', body)
+    await expect(financeApi.setManagerAttribution('tx-1', body)).resolves.toEqual({ id: 'tx-1' })
     expect(patch).toHaveBeenCalledWith('/transactions/tx-1/manager-attribution', body)
   })
 

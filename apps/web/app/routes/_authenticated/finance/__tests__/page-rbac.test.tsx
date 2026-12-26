@@ -175,6 +175,7 @@ describe('/finance — «Пропущені зарплати» visibility', () =
     renderPage('ADMIN')
     const button = await screen.findByTestId(SALARY_GAP)
     expect(button).toHaveAccessibleName('Пропущені зарплати')
+    expect(button).toHaveTextContent('Пропущені зарплати')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     await user.click(button)
