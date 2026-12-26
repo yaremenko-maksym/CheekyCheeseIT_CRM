@@ -23,7 +23,8 @@ zero files, not a ghost entry.
 Also compares the `webkit-iphone` leg's `files:` with that project's `testMatch` in
 apps/e2e/playwright.config.ts: the leg runs what `testMatch` names, so a spec that is only in
 `files:` would look gated and run nowhere. The same holds for a spec that another leg lists and the
-`chromium` project's `testIgnore` excludes.
+`chromium` project's `testIgnore` excludes, and for a spec outside `**/landing/**` in the `landing` leg.
+What a leg's run step does (which projects and arguments it passes) stays outside this guard.
 
 Tests: scripts/devops/tests/test-check-e2e-shard-coverage.sh — positive AND
 negative cases, including the two ways a spec can LOOK covered without being run
@@ -165,9 +166,7 @@ def parse_sharded_from_ci(ci_yml_path):
     files_pattern = re.compile(r"^\s+files:\s+(.+)$", re.MULTILINE)
     sharded = set()
     for m in files_pattern.finditer(content):
-        tokens = m.group(1).strip().split()
-        for token in tokens:
-            sharded.add(token)
+        sharded.update(re.sub(r"(^|\s)#.*", "", m.group(1)).split())
     return sharded
 
 
@@ -221,12 +220,52 @@ def parse_legs():
     return legs
 
 
+# A string (kept) or a comment (dropped). Strings first: the `/*` of '**/cache/**' opens no comment.
+_STRING_OR_COMMENT = re.compile(
+    r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)|//[^\n]*|/\*.*?\*/""", re.DOTALL
+)
+# One item of a `testIgnore` array: blank or comma, quoted string, or the closing bracket.
+_ARRAY_ITEM = re.compile(r"""[\s,]+|'([^'\\\n]*)'(?=\s*[,\]])|(\])""")
+# What `glob_matches` reads the way Playwright does: no braces, extglobs, negation or character classes.
+_PLAIN_GLOB = re.compile(r"[\w.*?/-]+")
+
+
+def glob_matches(glob, path):
+    """The absolute `path` against a plain glob, the way Playwright's minimatch call reads it."""
+    glob = re.sub("/{2,}", "/", glob)  # minimatch reads `//` as `/`
+    regex = "".join(
+        "(?:[^/]*/)*" if part == "**" else re.escape(part).replace(r"\*", "[^/]*").replace(r"\?", "[^/]") + "/"
+        for part in glob.split("/")
+    )
+    return re.fullmatch(regex, path + "/", re.IGNORECASE) is not None
+
+
+def read_globs(array_source):
+    """(globs, None) for the text after `testIgnore: [`, or (None, the text that is not a plain glob)."""
+    globs, pos = [], 0
+    while item := _ARRAY_ITEM.match(array_source, pos):
+        glob, end = item.groups()
+        if end:
+            # `[...].concat(x)` and the like: the array is not the whole value
+            if not re.match(r"\s*[,}]", array_source[item.end() :]):
+                break
+            return globs, None
+        if glob is not None:
+            if not _PLAIN_GLOB.fullmatch(glob):
+                break
+            # Playwright matches a relative glob at any depth.
+            globs.append(glob if glob.startswith("**/") else "**/" + glob)
+        pos = item.end()
+    return None, array_source[pos:].split("\n", 1)[0].strip()
+
+
 def project_problems(all_specs):
     """Specs that a leg lists and its Playwright project does not run, one message per problem."""
     config = ""
     if os.path.isfile(PLAYWRIGHT_CONFIG):
         with open(PLAYWRIGHT_CONFIG, encoding="utf-8") as f:
-            config = f.read()
+            # without its comments, so that a commented-out line is never read
+            config = _STRING_OR_COMMENT.sub(lambda m: m.group(1) or " ", f.read())
     legs = parse_legs()
     problems = []
 
@@ -249,19 +288,45 @@ def project_problems(all_specs):
                 + "\nThe leg runs what `testMatch` names. Add the spec to both, or remove it from both."
             )
 
-    if re.search(r"^\s*name: 'chromium'", config, re.MULTILINE):
-        ignore = re.search(r"name: 'chromium',.*?testIgnore: \[(.*?)\]", config, re.DOTALL)
-        if not ignore:
-            problems.append("no `testIgnore: [...]` found in the `chromium` project of playwright.config.ts.")
-        globs = re.findall(r"'([^']+)'", ignore.group(1)) if ignore else []
-        for leg, tokens in legs.items():
-            other = OTHER_PROJECT_GLOB.get(leg, "")
-            for spec in sorted(resolve_sharded_specs(tokens, all_specs)):
-                if any(fnmatch(spec, g) for g in globs) and not fnmatch(spec, other):
-                    problems.append(
-                        "the leg {} lists {}, which the `chromium` project ignores\n"
-                        "(`testIgnore` in playwright.config.ts): the leg does not run it.".format(leg, spec)
-                    )
+    for spec in sorted(resolve_sharded_specs(legs.get("landing", []), all_specs)):
+        if not fnmatch(spec, OTHER_PROJECT_GLOB["landing"]):
+            problems.append(
+                "the leg landing lists {}, which the `landing` project does not run\n"
+                "(it matches `**/landing/**` only).".format(spec)
+            )
+
+    chromium = re.search(r"^\s*name: ['\"]chromium['\"]", config, re.MULTILINE)
+    if not chromium:
+        problems.append("no `chromium` project found in playwright.config.ts.")
+        return problems
+    # Up to the next project, so another project's `testIgnore` is never read as this one's.
+    block = re.split(r"^\s*name:", config[chromium.end() :], maxsplit=1, flags=re.MULTILINE)[0]
+    # of two equal keys the last one wins at run time, and only the first is read below
+    if len(re.findall(r"\btestIgnore\b", block)) > 1:
+        problems.append("the `chromium` project names `testIgnore` more than once: keep one key.")
+        return problems
+    ignore = re.search(r"testIgnore:\s*\[", block)
+    if not ignore:
+        problems.append("no `testIgnore: [...]` found in the `chromium` project of playwright.config.ts.")
+        return problems
+    globs, unreadable = read_globs(block[ignore.end() :])
+    if globs is None:
+        problems.append(
+            "the `chromium` project has a `testIgnore` entry the guard cannot read: {}\n"
+            "Write each entry as a single-quoted plain glob (letters, digits, `. - _ / * ?`), and only\n"
+            "`,` or `}}` after the closing bracket.".format(unreadable)
+        )
+        return problems
+    for leg, tokens in legs.items():
+        other = OTHER_PROJECT_GLOB.get(leg, "")
+        for spec in sorted(resolve_sharded_specs(tokens, all_specs)):
+            # Playwright matches the absolute path of the file
+            path = os.path.abspath(os.path.join(os.path.dirname(PLAYWRIGHT_CONFIG), spec)).replace(os.sep, "/")
+            if any(glob_matches(g, path) for g in globs) and not fnmatch(spec, other):
+                problems.append(
+                    "the leg {} lists {}, which the `chromium` project ignores\n"
+                    "(`testIgnore` in playwright.config.ts): the leg does not run it.".format(leg, spec)
+                )
     return problems
 
 
