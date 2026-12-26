@@ -708,6 +708,47 @@ step summary (shared 1949k, inference 1041k). The gate empties
 `GITHUB_STEP_SUMMARY` for the Stryker child only. Its own summary is unchanged,
 and the full report stays in the `mutation-report-<package>` artifact.
 
+## Web chunks (`MUTATION_CHUNK`)
+
+The PR gate runs `@crm/web` as 4 matrix legs, `MUTATION_CHUNK=1/4` to `4/4`. Each leg mutates its own part of
+the changed files, with its own initial run and its own budget. `chunkFiles` in `mutation-gate.mjs` makes the
+split; every leg computes the same split from the same merge commit, so each file is in exactly one chunk.
+
+The rule: files outside `components/` and `routes/` first, then by path, cut into 4 parts of about equal changed
+lines. Stryker's initial run executes every test that imports a mutated file, directly or through other files.
+The most widely imported files (`app/lib/axios-utils.ts`, `app/lib/utils.ts`) are outside those two directories,
+so they share a chunk and the other chunks stay light.
+
+Measured in CI on a PR of real size (wave 2, PR #1857, head `390770722`, base `a18ac8d25`: 129 files, 7605 mutants).
+"Initial run" is tests and minutes:seconds; "total" is the whole Stryker run, initial run included:
+
+| chunk | files | mutants | initial run        |  total | killed | survived | no coverage | ignored | errors |
+| ----- | ----: | ------: | ------------------ | -----: | -----: | -------: | ----------: | ------: | -----: |
+| 1/4   |    63 |    1860 | 11263 tests, 23:24 | 111:29 |   1714 |       49 |           3 |      92 |      2 |
+| 2/4   |    30 |    1737 | 1747 tests, 4:49   |  59:22 |   1636 |       22 |           7 |      72 |      0 |
+| 3/4   |    25 |    2359 | 2327 tests, 6:26   | 137:35 |   2257 |       19 |           0 |      83 |      0 |
+| 4/4   |    11 |    1649 | 729 tests, 2:24    |  38:24 |   1500 |       84 |           1 |      64 |      0 |
+
+- **30 minutes for the initial run is needed, and was enough:** chunk 1 took 23:24, so the limit of 20 would have stopped it.
+- **Chunk 3 has the smallest margin to the budget:** 137:35 of 180 minutes. The slowest chunk is not the one with the
+  most tests in its initial run; it is the one with the most mutants.
+
+**What chunks do not fix.** A PR that changes a file imported almost everywhere keeps one chunk with nearly the
+full initial run, and that chunk can still hit the initial-run limit. No split helps: one such file alone
+reached 87-97% of the whole run in four large PRs (#1856, #1857, #1859, #1871; static import graph). The limit of the web chunks is the
+`web_dry_run_minutes` line in the matrix of the `mutation` job; set it to 20 to go back to the limit of the other
+packages.
+
+**Nothing is green without having looked.** Each leg with changed web files prints its file count and the count of
+every chunk. An empty chunk prints `has 0 changed files` and skips install and build (`--plan-only` decides that). On
+a push to `main` and on a manual run there is no PR diff: each web leg prints `has no PR diff, so nothing is mutated`
+and skips them too. A chunk whose files have mutants and that leaves no report exits 2. A chunk whose changed lines have
+no mutants is green without a report, if Stryker itself exited 0. `Mutation Gate` is red unless every leg succeeded.
+
+**`Stryker produced no report` in a chunk whose files have mutants.** When no test imports any file of the chunk, the
+initial run finds 0 tests and Stryker writes no report. The red is correct: nothing checked this code. Add a test
+that imports the file.
+
 ## Nightly rotation (`MUTATION_ROTATION`, backlog 150)
 
 `MUTATION_ROTATION=k/N` (integers, `1 <= k <= N`) makes `--full` mutate only
@@ -771,7 +812,9 @@ medians sit under the E2E legs (3.5-6.8 min median), but the api and web
 maxima are more than twice the slowest E2E median: on a heavy diff the
 mutation leg is the critical path. Sharding the `api` leg by file (backlog
 135.1) is decided against while `web` is the slower leg: the gate would not end
-sooner. That wall time is the measured price of keeping the gate honest instead
+sooner. The `web` figures here are from before it ran in chunks ("Web chunks"
+above); the reason still holds with them: the slowest chunk took 137:35 on PR
+#1857, against the `api` maximum of 15.4 min. That wall time is the measured price of keeping the gate honest instead
 of fast.
 
 **What the prototype broke, verified by running `mutation-gate-vacuum-proof.sh`

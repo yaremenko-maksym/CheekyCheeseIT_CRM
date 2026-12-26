@@ -127,6 +127,19 @@ describe('openRouterCheck', () => {
       return { calls, result }
     }
 
+    it('the second call of a model carries the same provider restriction as the first', async () => {
+      const bodies: Record<string, unknown>[] = []
+      const fetchImpl: FetchLike = async (url, init) => {
+        if (url.includes('/models')) return reply(200, catalog)
+        bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
+        return reply(200, chat('{"records":"nope"}'))
+      }
+      await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: KEY })
+      expect(bodies).toHaveLength(2)
+      expect(bodies[0]!['provider']).toEqual({ data_collection: 'allow' })
+      expect(bodies[1]!['provider']).toEqual(bodies[0]!['provider'])
+    })
+
     it('carries data_collection allow, and otherwise the production body', async () => {
       const { calls, result } = await run()
       expect(result).toEqual({ outcome: 'ok', count: 1 })
@@ -183,17 +196,23 @@ describe('openRouterCheck', () => {
     })
   })
 
-  it('a reply the production schema rejects twice is schema_mismatch, in 2 chat calls', async () => {
+  it('a reply the production schema rejects twice is ok with a note: the provider answered, in 2 chat calls', async () => {
     const fetchImpl = vi.fn<FetchLike>(async (url) =>
       url.includes('/models') ? reply(200, catalog) : reply(200, chat('{"records":"nope"}')),
     )
-    expect(
-      await openRouterCheck({ fetchImpl: fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' }),
-    ).toEqual({
-      outcome: 'failed',
-      failure: 'schema_mismatch',
-      steps: [{ step: 'vendor/model:free', status: 200 }],
+    const result = await openRouterCheck({ fetchImpl: fetchImpl }).run({
+      OPENROUTER_API_KEY: 'fake',
     })
+    expect(result).toEqual({
+      outcome: 'ok',
+      count: 1,
+      outsideSchema: 1,
+      steps: [{ step: 'vendor/model:free', status: 200, failure: 'schema_mismatch' }],
+    })
+    expect(stepLines('openrouter', result)).toEqual([
+      'provider=openrouter step=vendor/model:free status=200 class=schema_mismatch',
+      'provider=openrouter note=no_model_matched_schema answered=1',
+    ])
     expect(fetchImpl).toHaveBeenCalledTimes(3)
   })
 
@@ -244,10 +263,10 @@ describe('openRouterCheck', () => {
         outcome: 'failed',
         failure: 'rate_limited',
         steps: [
-          { step: free('a'), status: 503 },
-          { step: free('b'), status: 503 },
-          { step: free('c'), status: 503 },
-          { step: free('d'), status: 429 },
+          { step: free('a'), status: 503, failure: 'provider_error' },
+          { step: free('b'), status: 503, failure: 'provider_error' },
+          { step: free('c'), status: 503, failure: 'provider_error' },
+          { step: free('d'), status: 429, failure: 'rate_limited' },
         ],
       })
       expect(asked).toEqual([free('a'), free('b'), free('c'), free('d')])
@@ -296,7 +315,7 @@ describe('openRouterCheck', () => {
             steps: 'abcdefghij'
               .slice(0, models)
               .split('')
-              .map((n) => ({ step: free(n), status: 503 })),
+              .map((n) => ({ step: free(n), status: 503, failure: 'provider_error' })),
           })
           expect(askedWhenReturned).toBe(models)
           await vi.runAllTimersAsync()
@@ -347,8 +366,8 @@ describe('openRouterCheck', () => {
         outcome: 'failed',
         failure: 'rejected',
         steps: [
-          { step: free('a'), status: 503 },
-          { step: free('b'), status: 401 },
+          { step: free('a'), status: 503, failure: 'provider_error' },
+          { step: free('b'), status: 401, failure: 'rejected' },
         ],
       })
       expect(asked).toEqual([free('a'), free('b')])
@@ -361,7 +380,11 @@ describe('openRouterCheck', () => {
       expect(result).toEqual({
         outcome: 'failed',
         failure: 'provider_error',
-        steps: ['a', 'b', 'c', 'd'].map((n) => ({ step: free(n), status: 0 })),
+        steps: ['a', 'b', 'c', 'd'].map((n) => ({
+          step: free(n),
+          status: 0,
+          failure: 'provider_error',
+        })),
       })
       expect(asked).toEqual(['a', 'b', 'c', 'd'].map(free))
     })
@@ -384,7 +407,7 @@ describe('openRouterCheck', () => {
         expect(result).toEqual({
           outcome: 'failed',
           failure,
-          steps: [{ step: free('a'), status }],
+          steps: [{ step: free('a'), status, failure: 'rejected' }],
         })
         expect(asked).toEqual(Array.from({ length: calls }, () => free('a')))
       },
@@ -392,13 +415,6 @@ describe('openRouterCheck', () => {
 
     it.each<[string, Reply, string, number, number]>([
       ['a 400 that does not name the model', reply(400, {}), 'provider_error', 1, 400],
-      [
-        'an answer outside the schema',
-        reply(200, chat('{"records":"nope"}')),
-        'schema_mismatch',
-        2,
-        200,
-      ],
     ])(
       '%s on every model is red with its class, after every model',
       async (_, answer, failure, calls, status) => {
@@ -406,11 +422,158 @@ describe('openRouterCheck', () => {
         expect(result).toEqual({
           outcome: 'failed',
           failure,
-          steps: ['a', 'b', 'c', 'd'].map((n) => ({ step: free(n), status })),
+          steps: ['a', 'b', 'c', 'd'].map((n) => ({ step: free(n), status, failure })),
         })
         expect(asked).toHaveLength(4 * calls)
       },
     )
+
+    describe('a completion outside the schema is a working provider', () => {
+      const outside = reply(200, chat('{"records":"nope"}'))
+
+      it('one 200 outside the schema among rate limits is ok, with a note and a line per model', async () => {
+        const { result } = await attempt((model) =>
+          model === free('b') ? outside : reply(429, {}),
+        )
+        expect(result).toEqual({
+          outcome: 'ok',
+          count: 1,
+          outsideSchema: 1,
+          steps: [
+            { step: free('a'), status: 429, failure: 'rate_limited' },
+            { step: free('b'), status: 200, failure: 'schema_mismatch' },
+            { step: free('c'), status: 429, failure: 'rate_limited' },
+            { step: free('d'), status: 429, failure: 'rate_limited' },
+          ],
+        })
+        expect(stepLines('openrouter', result)).toEqual([
+          `provider=openrouter step=${free('a')} status=429 class=rate_limited`,
+          `provider=openrouter step=${free('b')} status=200 class=schema_mismatch`,
+          `provider=openrouter step=${free('c')} status=429 class=rate_limited`,
+          `provider=openrouter step=${free('d')} status=429 class=rate_limited`,
+          'provider=openrouter note=no_model_matched_schema answered=1',
+        ])
+      })
+
+      it('every model outside the schema is ok, and the note counts them', async () => {
+        const { result } = await attempt(() => outside)
+        expect(result).toMatchObject({ outcome: 'ok', count: 4, outsideSchema: 4 })
+        expect(stepLines('openrouter', result).at(-1)).toBe(
+          'provider=openrouter note=no_model_matched_schema answered=4',
+        )
+      })
+
+      // The first reply is an object outside the schema, the correction call gets another answer.
+      const afterOutside = (second: Reply) => {
+        const calls = new Map<string, number>()
+        return (model: string) => {
+          const n = (calls.get(model) ?? 0) + 1
+          calls.set(model, n)
+          return n === 1 ? outside : second
+        }
+      }
+
+      it('a 429 on the correction call does not undo the first reply: ok, with the note', async () => {
+        const { result } = await attempt(afterOutside(reply(429, {})))
+        expect(result).toMatchObject({ outcome: 'ok', count: 4, outsideSchema: 4 })
+        expect(stepLines('openrouter', result)).toEqual([
+          ...['a', 'b', 'c', 'd'].map(
+            (n) => `provider=openrouter step=${free(n)} status=429 class=rate_limited`,
+          ),
+          'provider=openrouter note=no_model_matched_schema answered=4',
+        ])
+      })
+
+      it('a 401 on the correction call is a refused key: rejected, no note', async () => {
+        const { asked, result } = await attempt(afterOutside(reply(401, {})))
+        expect(result).toEqual({
+          outcome: 'failed',
+          failure: 'rejected',
+          steps: [{ step: free('a'), status: 401, failure: 'rejected' }],
+        })
+        expect(asked).toEqual([free('a'), free('a')])
+      })
+
+      it('every model rate limited stays red, with no note', async () => {
+        const { result } = await attempt(() => reply(429, {}))
+        expect(result).toMatchObject({ outcome: 'failed', failure: 'rate_limited' })
+        expect(stepLines('openrouter', result)).toHaveLength(4)
+      })
+
+      it.each([
+        ['after', (m: string) => (m === free('a') ? outside : reply(401, {}))],
+        ['before', (m: string) => (m === free('a') ? reply(403, {}) : outside)],
+      ])('a rejected key %s a 200 outside the schema is red: rejected', async (_, answer) => {
+        const { result } = await attempt(answer)
+        expect(result).toMatchObject({ outcome: 'failed', failure: 'rejected' })
+        expect(stepLines('openrouter', result).join('\n')).not.toContain('note=')
+      })
+
+      // The last column: chat calls a model takes (an unusable text is asked again once).
+      it.each<[string, Reply, string, number]>([
+        ['empty content', reply(200, chat('')), 'schema_mismatch', 2],
+        ['blank content', reply(200, chat('   ')), 'schema_mismatch', 2],
+        [
+          'a reply cut off at the length limit',
+          reply(200, {
+            choices: [{ message: { content: '{"records":' }, finish_reason: 'length' }],
+          }),
+          'schema_mismatch',
+          2,
+        ],
+        ['an envelope without choices', reply(200, {}), 'provider_error', 1],
+      ])(
+        '%s with 200 on every model is red, with no note: it is not an answer',
+        async (_, answer, failure, calls) => {
+          const { asked, result } = await attempt(() => answer)
+          expect(result).toMatchObject({ outcome: 'failed', failure })
+          expect(asked).toHaveLength(4 * calls)
+          expect(stepLines('openrouter', result)).toHaveLength(4)
+          expect(stepLines('openrouter', result).join('\n')).not.toContain('note=')
+        },
+      )
+
+      it('one empty 200 does not count next to a real completion outside the schema', async () => {
+        const { result } = await attempt((m) => (m === free('b') ? outside : reply(200, chat(''))))
+        expect(result).toMatchObject({ outcome: 'ok', count: 1, outsideSchema: 1 })
+      })
+
+      // The first model answers at once, seven slow ones follow, and the deadline stops the loop.
+      const withSlowModels = async (first: Reply) => {
+        vi.useFakeTimers()
+        try {
+          const fetchImpl: FetchLike = async (url, init) => {
+            if (url.includes('/models')) return reply(200, listOf('abcdefghij'.split('')))
+            const { model } = JSON.parse(init?.body ?? '{}') as { model: string }
+            if (model === free('a')) return first
+            await new Promise((resolve) => setTimeout(resolve, 50_000))
+            return reply(503, {})
+          }
+          const running = openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: KEY })
+          await vi.advanceTimersByTimeAsync(500_000)
+          return await running
+        } finally {
+          vi.useRealTimers()
+        }
+      }
+
+      it('the deadline after an answer outside the schema is ok with the note, not timeout', async () => {
+        const result = await withSlowModels(outside)
+        expect(result).toMatchObject({ outcome: 'ok', count: 1, outsideSchema: 1 })
+        expect(stepLines('openrouter', result)).toHaveLength(9)
+      })
+
+      it('the deadline with no answer before it stays timeout', async () => {
+        const result = await withSlowModels(reply(503, {}))
+        expect(result).toMatchObject({ outcome: 'failed', failure: 'timeout' })
+        expect(stepLines('openrouter', result)).toHaveLength(8)
+      })
+
+      it('a gone model (404) on every model stays red: only a completion outside the schema counts', async () => {
+        const { result } = await attempt(() => reply(404, {}))
+        expect(result.outcome).toBe('failed')
+      })
+    })
   })
 
   it('a rate-limited catalog read is rate_limited', async () => {
@@ -418,7 +581,7 @@ describe('openRouterCheck', () => {
     expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toEqual({
       outcome: 'failed',
       failure: 'rate_limited',
-      steps: [{ step: 'catalog', status: 429 }],
+      steps: [{ step: 'catalog', status: 429, failure: 'rate_limited' }],
     })
   })
 
@@ -429,13 +592,13 @@ describe('openRouterCheck', () => {
       expect(await openRouterCheck({ fetchImpl }).run({ OPENROUTER_API_KEY: 'fake' })).toEqual({
         outcome: 'failed',
         failure: 'rejected',
-        steps: [{ step: 'catalog', status }],
+        steps: [{ step: 'catalog', status, failure: 'rejected' }],
       })
       expect(fetchImpl).toHaveBeenCalledTimes(1)
     },
   )
 
-  describe('the log lines of a failed check (step and last HTTP status, nothing else)', () => {
+  describe('the log lines of a failed check (step, last HTTP status and class, nothing else)', () => {
     const modelsOf = (ids: string[]) => ({
       data: ids.map((id) => ({ id, context_length: 200_000, pricing: { prompt: '0' } })),
     })
@@ -458,23 +621,23 @@ describe('openRouterCheck', () => {
 
     it('a catalog 500 prints the catalog step with 500', async () => {
       expect(await linesOf(three, () => reply(200, {}), reply(500, {}))).toEqual([
-        'provider=openrouter step=catalog status=500',
+        'provider=openrouter step=catalog status=500 class=provider_error',
       ])
     })
 
     it('a 404 on all three models prints three lines', async () => {
       expect(await linesOf(three, () => reply(404, {}))).toEqual([
-        'provider=openrouter step=alpha/a:free status=404',
-        'provider=openrouter step=beta/b:free status=404',
-        'provider=openrouter step=gamma/c:free status=404',
+        'provider=openrouter step=alpha/a:free status=404 class=provider_error',
+        'provider=openrouter step=beta/b:free status=404 class=provider_error',
+        'provider=openrouter step=gamma/c:free status=404 class=provider_error',
       ])
     })
 
     it('a chat 400 on every model prints each model with 400', async () => {
       expect(await linesOf(three, () => reply(400, {}))).toEqual([
-        'provider=openrouter step=alpha/a:free status=400',
-        'provider=openrouter step=beta/b:free status=400',
-        'provider=openrouter step=gamma/c:free status=400',
+        'provider=openrouter step=alpha/a:free status=400 class=provider_error',
+        'provider=openrouter step=beta/b:free status=400 class=provider_error',
+        'provider=openrouter step=gamma/c:free status=400 class=provider_error',
       ])
     })
 
@@ -484,9 +647,9 @@ describe('openRouterCheck', () => {
           throw new TypeError('fetch failed')
         }),
       ).toEqual([
-        'provider=openrouter step=alpha/a:free status=0',
-        'provider=openrouter step=beta/b:free status=0',
-        'provider=openrouter step=gamma/c:free status=0',
+        'provider=openrouter step=alpha/a:free status=0 class=provider_error',
+        'provider=openrouter step=beta/b:free status=0 class=provider_error',
+        'provider=openrouter step=gamma/c:free status=0 class=provider_error',
       ])
     })
 
@@ -498,7 +661,7 @@ describe('openRouterCheck', () => {
     })
 
     it('a status of an earlier call is not printed for a later call that got no answer', async () => {
-      // The client asks again once when the first reply fails the schema; the second call throws.
+      // The client asks again once when the first reply fails the schema; the second call throws, which does not undo the first reply.
       let call = 0
       const fetchImpl: FetchLike = async (url) => {
         if (url.includes('/models')) return reply(200, modelsOf(['vendor/a:free']))
@@ -510,9 +673,10 @@ describe('openRouterCheck', () => {
       })
       expect(call).toBe(2)
       expect(result).toEqual({
-        outcome: 'failed',
-        failure: 'provider_error',
-        steps: [{ step: 'vendor/a:free', status: 0 }],
+        outcome: 'ok',
+        count: 1,
+        outsideSchema: 1,
+        steps: [{ step: 'vendor/a:free', status: 0, failure: 'provider_error' }],
       })
     })
 
@@ -525,7 +689,7 @@ describe('openRouterCheck', () => {
       ['more than 80 characters', `vendor/${'a'.repeat(80)}:free`],
     ])('a model id with %s is not printed', async (_, id) => {
       const lines = await linesOf(modelsOf([id]), () => reply(404, {}))
-      expect(lines).toEqual(['provider=openrouter step=invalid status=404'])
+      expect(lines).toEqual(['provider=openrouter step=invalid status=404 class=provider_error'])
     })
 
     it('the key never appears in the lines', async () => {
