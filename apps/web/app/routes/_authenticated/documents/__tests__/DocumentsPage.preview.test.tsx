@@ -1,5 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QUIET_MS } from '@/hooks/use-quiet-start'
+import { aDialogIsOpen } from '@/hooks/use-any-dialog-open'
 import { onlineManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SHELL_CONTENT_ID } from '@/components/shell/shell-ids'
@@ -267,7 +269,12 @@ describe('preview', () => {
     renderPage(DocumentsPage, 'ADMIN')
     await openRow('Резюме.pdf')
     await panel()
-    expect(screen.getByRole('dialog', { name: 'Резюме.pdf' })).toHaveClass('quiet-start')
+    const box = screen.getByRole('dialog', { name: 'Резюме.pdf' })
+    expect(box).toHaveClass('quiet-start')
+    // A held Enter of the row must not press the first control of the panel.
+    const close = within(box).getByRole('button', { name: 'Закрити' })
+    expect(fireEvent.keyDown(close, { key: 'Enter' })).toBe(false)
+    expect(fireEvent.keyDown(close, { key: 'Enter', repeat: true })).toBe(false)
   })
 
   it('reads the project once and never asks for a view link of a PDF', async () => {
@@ -432,9 +439,40 @@ describe('preview', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
     await user.click(screen.getByTestId('documents-search'))
     expect(screen.getByTestId('document-detail')).toBeInTheDocument()
+    await act(() => new Promise((resolve) => setTimeout(resolve, QUIET_MS)))
     await user.click(screen.getByRole('button', { name: 'Закрити' }))
     await waitFor(() => expect(screen.queryByTestId('document-detail')).toBeNull())
     expect(screen.getByRole('button', { name: 'Резюме.pdf' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('beside the list, it is no open dialog, and tells the corner how high its buttons stand', async () => {
+    let report = () => {}
+    const stop = vi.fn()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(told: () => void) {
+          report = told
+        }
+        observe = () => {}
+        disconnect = stop
+      },
+    )
+    const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(104)
+    screenState.wide = true
+    renderPage(DocumentsPage, 'ADMIN')
+    await openRow('Резюме.pdf')
+    await panel()
+    expect(aDialogIsOpen()).toBe(false)
+    const height = () => document.documentElement.style.getPropertyValue('--dock-footer')
+    report()
+    expect(height()).toBe('104px')
+    fireEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+    await waitFor(() => expect(screen.queryByTestId('document-detail')).toBeNull())
+    expect(height()).toBe('')
+    expect(stop).toHaveBeenCalled()
+    vi.unstubAllGlobals()
+    tall.mockRestore()
   })
 
   it('over the list, it hides the list from a screen reader', async () => {

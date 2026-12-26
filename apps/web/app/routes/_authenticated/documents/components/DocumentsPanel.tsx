@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import { useMediaQuery } from '@/hooks/use-device-class'
+import { QuietStart, useQuietStart } from '@/hooks/use-quiet-start'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 
 /** From here the panel stands beside the list instead of over it (spec §3.3). */
@@ -30,6 +31,7 @@ export function DocumentsPanel({
   const { t } = useLingui()
   const beside = useMediaQuery(DOCK_QUERY)
   const focus = useReturnFocus(undefined, undefined)
+  const quiet = useQuietStart(true, true)
 
   if (!beside) {
     return (
@@ -42,14 +44,16 @@ export function DocumentsPanel({
     <DialogPrimitive.Root open={open} onOpenChange={onClose} modal={false}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
+          data-docked=""
           aria-describedby={undefined}
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
           // A press on the list is a press on the list, not a way out of the panel.
           onInteractOutside={(event) => event.preventDefault()}
-          // The styles alone: the list beside it answers at once.
+          onKeyDownCapture={quiet.onKeyDownCapture}
           className="quiet-start fixed bottom-[var(--modal-bottom)] right-0 top-[calc(var(--safe-top)+3.5rem)] z-40 flex w-[480px] flex-col border-l border-border bg-card outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right motion-reduce:animate-none"
         >
+          <QuietStart onAppear={quiet.open} />
           <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-border py-2 pl-6 pr-4">
             <DialogPrimitive.Title className="min-w-0 flex-1 text-[17px] font-semibold leading-6 [overflow-wrap:anywhere]">
               {title}
@@ -64,9 +68,33 @@ export function DocumentsPanel({
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-4">
             {children}
           </div>
-          <div className="shrink-0 border-t border-border px-6 py-3">{footer}</div>
+          <DockFooter>{footer}</DockFooter>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  )
+}
+
+/** The messages of the corner stand above the buttons of the panel: they read the height here. */
+function tellHeight(box: HTMLElement) {
+  const { style } = document.documentElement
+  const observer = new ResizeObserver(() =>
+    style.setProperty('--dock-footer', `${box.offsetHeight}px`),
+  )
+  observer.observe(box)
+  return () => {
+    observer.disconnect()
+    style.removeProperty('--dock-footer')
+  }
+}
+
+function DockFooter({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  // Stryker disable next-line ArrayDeclaration: any constant list runs once
+  useLayoutEffect(() => tellHeight(box.current!), [])
+  return (
+    <div ref={box} className="shrink-0 border-t border-border px-6 py-3">
+      {children}
+    </div>
   )
 }

@@ -640,6 +640,123 @@ for (const { viewport, hasTouch } of HANDS)
     })
   })
 
+for (const { viewport, hasTouch } of HANDS.slice(1, 3))
+  test.describe(`${viewport.width}: a row pressed twice while the last preview leaves`, () => {
+    test.use({ viewport, hasTouch })
+    test('opens the next preview and deletes nothing', async ({ page }) => {
+      await mockAuthAs(page, USERS.admin)
+      await mockDocumentsList(page, ALL_DOCS)
+      const writes: string[] = []
+      page.on('request', (r) => {
+        if (r.method() !== 'GET' && r.url().includes('/documents/')) writes.push(r.method())
+      })
+      await page.goto('/documents')
+      const row = rowsOf(page).first().getByTestId('document-row-title')
+      await row.waitFor()
+      const place = await centre(row)
+      await press(page, hasTouch, place)
+      const remove = page.getByTestId('document-detail-delete')
+      await remove.waitFor()
+      await page.waitForTimeout(700)
+      const answer = await centre(remove)
+      await page.keyboard.press('Escape')
+      // The sheet is still on its way out; the shade over the list of a tablet leaves before it.
+      await page.waitForTimeout(viewport.width < 640 ? 60 : 180)
+      await press(page, hasTouch, place)
+      await expect(page.getByRole('dialog')).toHaveAttribute('data-state', 'open')
+      for (let i = 0; i < 3; i++) {
+        await page.waitForTimeout(100)
+        await press(page, hasTouch, answer)
+      }
+      await page.waitForTimeout(400)
+      expect(writes).toEqual([])
+      await expect(page.getByRole('dialog')).toHaveCount(1)
+    })
+  })
+
+test.describe('1440: the panel beside the list', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: true })
+  test('hears no finger that came down early and no second Enter, the list hears all', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await mockAuthAs(page, USERS.admin)
+    await mockDocumentsList(page, ALL_DOCS)
+    const writes: string[] = []
+    page.on('request', (r) => {
+      if (r.method() !== 'GET' && r.url().includes('/documents/')) writes.push(r.method())
+    })
+    await page.goto('/documents')
+    const titles = rowsOf(page).getByTestId('document-row-title')
+    const remove = page.getByTestId('document-detail-delete')
+    await titles.first().tap()
+    await remove.waitFor()
+    const point = await centre(remove)
+    const cdp = await page.context().newCDPSession(page)
+    await page.waitForTimeout(250)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    await page.waitForTimeout(400)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForTimeout(300)
+    expect(writes).toEqual([])
+
+    const panel = page.getByRole('dialog')
+    await panel.getByRole('button', { name: 'Закрити' }).tap()
+    await expect(panel).toHaveCount(0)
+    await page.waitForTimeout(600)
+    await titles.first().focus()
+    await page.keyboard.press('Enter')
+    await expect(panel).toBeVisible()
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(200)
+    await expect(panel).toBeVisible()
+
+    // Another row at once: the list has no quiet start.
+    const second = (await titles.nth(1).textContent())!
+    await titles.nth(1).tap()
+    await expect(page.getByRole('dialog', { name: second })).toBeVisible()
+    expect(writes).toEqual([])
+  })
+})
+
+test.describe('1440: the message about a deleted document', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+  test('stands clear of the buttons of the next document and leaves by itself', async ({
+    page,
+  }) => {
+    test.slow()
+    await mockAuthAs(page, USERS.admin)
+    await mockDocumentsList(page, ALL_DOCS)
+    await page.goto('/documents')
+    const titles = rowsOf(page).getByTestId('document-row-title')
+    const panel = page.getByRole('dialog')
+    await titles.first().click()
+    await page.waitForTimeout(600)
+    await page.getByTestId('document-detail-delete').click()
+    const message = page.getByRole('group', { name: 'Документ видалено' })
+    await message.waitFor()
+    await titles.nth(1).click()
+    await expect(panel).toBeVisible()
+    await page.waitForTimeout(500)
+    const box = (await message.boundingBox())!
+    const buttons = await panel.getByRole('button').all()
+    expect(buttons.length).toBeGreaterThan(3)
+    for (const button of buttons) {
+      const b = (await button.boundingBox())!
+      const isApart =
+        b.x + b.width <= box.x ||
+        box.x + box.width <= b.x ||
+        b.y + b.height <= box.y ||
+        box.y + box.height <= b.y
+      expect(isApart, (await button.textContent()) ?? '').toBe(true)
+    }
+    const dock = (await panel.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(dock.x)
+    await expect(message).toHaveCount(0, { timeout: 12_000 })
+    await expect(panel).toBeVisible()
+  })
+})
+
 test.describe('under a finger', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 800 } })
   test('the links of the preview are 44 px tall and do not cover each other', async ({

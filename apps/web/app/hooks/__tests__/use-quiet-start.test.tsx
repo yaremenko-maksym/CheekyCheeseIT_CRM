@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QUIET_MS, useQuietStart } from '../use-quiet-start'
+import { QUIET_MS, QuietStart, useQuietStart } from '../use-quiet-start'
 
 const pressed = vi.fn()
 let api: ReturnType<typeof useQuietStart>
@@ -43,6 +43,88 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   pressed.mockClear()
+})
+
+/** One event of a press at a moment of the page's own clock; whether the page let it through. */
+const press = (target: HTMLElement, type: string, at: number, detail = 1) => {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, detail })
+  Object.defineProperty(event, 'timeStamp', { value: at })
+  fireEvent(target, event)
+  return !event.defaultPrevented
+}
+
+describe('a box that stays in the page while it leaves the screen', () => {
+  function Box({ state }: { state: string }) {
+    const quiet = useQuietStart(true)
+    return (
+      <div className={quiet.className} data-state={state} onKeyDownCapture={quiet.onKeyDownCapture}>
+        <QuietStart onAppear={quiet.open} />
+        <button onKeyDown={() => pressed()}>так</button>
+      </div>
+    )
+  }
+
+  it('starts quiet again when it is opened again on its way out', async () => {
+    const view = render(<Box state="open" />)
+    const button = screen.getByRole('button')
+    // The time counts from the frame that shows the box.
+    await new Promise((shown) => requestAnimationFrame(shown))
+    now += 5_000
+    await act(async () => view.rerender(<Box state="closed" />))
+    now += 100
+    expect(key(button, now, { key: 'Enter' })).toBe(true)
+    await act(async () => view.rerender(<Box state="open" />))
+    expect(key(button, now + QUIET_MS - 1, { key: 'Enter' })).toBe(false)
+    press(button, 'pointerdown', now + QUIET_MS - 1)
+    expect(press(button, 'click', now + QUIET_MS)).toBe(false)
+    expect(key(button, now + QUIET_MS, { key: 'Enter' })).toBe(true)
+  })
+
+  it('is watched no longer than it is in the page', async () => {
+    const stop = vi.spyOn(MutationObserver.prototype, 'disconnect')
+    const view = render(<Box state="open" />)
+    stop.mockClear()
+    view.unmount()
+    expect(stop).toHaveBeenCalled()
+  })
+})
+
+describe('a panel beside a list', () => {
+  const open = () => {
+    function Page() {
+      const quiet = useQuietStart(true, true)
+      return (
+        <>
+          <button>рядок</button>
+          <div className={quiet.className}>
+            <QuietStart onAppear={quiet.open} />
+            <button>так</button>
+          </div>
+        </>
+      )
+    }
+    render(<Page />)
+    return {
+      row: screen.getByRole('button', { name: 'рядок' }),
+      answer: screen.getByRole('button', { name: 'так' }),
+    }
+  }
+
+  it('refuses an early press inside it, however late it is lifted', () => {
+    const { answer } = open()
+    expect(press(answer, 'mousedown', now)).toBe(false)
+    press(answer, 'pointerdown', now + QUIET_MS - 1)
+    expect(press(answer, 'mousedown', now + QUIET_MS)).toBe(false)
+    expect(press(answer, 'click', now + QUIET_MS)).toBe(false)
+  })
+
+  it('leaves the list to every press, and is still quiet after one', () => {
+    const { row, answer } = open()
+    for (const type of ['pointerdown', 'mousedown', 'click'])
+      expect(press(row, type, now + 100)).toBe(true)
+    press(answer, 'pointerdown', now + 200)
+    expect(press(answer, 'click', now + QUIET_MS)).toBe(false)
+  })
 })
 
 describe('a question about money keeps its first moments to itself', () => {
@@ -87,14 +169,6 @@ describe('a question about money keeps its first moments to itself', () => {
     expect(api.isTooEarly(outside(now + QUIET_MS - 1))).toBe(true)
     expect(api.isTooEarly(outside(now + QUIET_MS))).toBe(false)
   })
-
-  /** One event of a press at a moment of the page's own clock; whether the page let it through. */
-  const press = (target: HTMLElement, type: string, at: number, detail = 1) => {
-    const event = new MouseEvent(type, { bubbles: true, cancelable: true, detail })
-    Object.defineProperty(event, 'timeStamp', { value: at })
-    fireEvent(target, event)
-    return !event.defaultPrevented
-  }
 
   it('an early press, inside or outside, leaves the focus where it is', () => {
     const { button } = open()
