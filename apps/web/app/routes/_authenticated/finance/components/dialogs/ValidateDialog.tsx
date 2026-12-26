@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLingui, Plural } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
-import { formatDate } from '@crm/shared'
+import { formatTxOrCreated } from '../../utils/tx-date'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
@@ -215,12 +215,7 @@ export function ValidateDialog({
               <div className="flex justify-between">
                 <span className="text-muted-foreground">{t`Дата`}</span>
                 <span className="font-medium">
-                  {formatDate(
-                    tx.createdAt,
-                    locale,
-                    // Stryker disable next-line StringLiteral: an empty style falls back to Intl's defaults, which render the same local dd.mm.yyyy for both locales (see `shortYYYY` in format.ts)
-                    'shortYYYY',
-                  )}
+                  {formatTxOrCreated(tx.txDate, tx.createdAt, locale)}
                 </span>
               </div>
               {tx.notes && (

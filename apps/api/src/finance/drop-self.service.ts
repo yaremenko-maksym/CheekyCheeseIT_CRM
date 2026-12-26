@@ -266,7 +266,7 @@ export class DropSelfService {
       // field of the viewer's OWN row, and `createdAt` of that same row is
       // already returned, so no new information class is exposed. NULL for
       // every row that predates #809.
-      txDate: tx.txDate ? toIso(tx.txDate) : null,
+      txDate: toIso(tx.txDate),
       status: mappedStatusOf(tx),
       model: tx.type === 'DROP_INCOME' ? 'declared' : 'obligation',
     }))
@@ -307,7 +307,7 @@ export class DropSelfService {
       createdAt: toIso(tx.createdAt),
       // Same reasoning as the incomes feed above: ordered by the business date,
       // so the business date is readable. Self-scoped (`senderId = self.id`).
-      txDate: tx.txDate ? toIso(tx.txDate) : null,
+      txDate: toIso(tx.txDate),
     }))
   }
 }
