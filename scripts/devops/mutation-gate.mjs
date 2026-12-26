@@ -1713,7 +1713,7 @@ const _integrationCorpusCache = new Map()
 function integrationSpecCorpus(root = REPO_ROOT) {
   if (_integrationCorpusCache.has(root)) return _integrationCorpusCache.get(root)
   let text = ''
-  const res = spawnSyncCapture('git', ['-C', root, 'ls-files', '--', '*.integration.spec.ts'])
+  const res = git(['-C', root, 'ls-files', '--', '*.integration.spec.ts'], { allowFail: true })
   if (res.code === 0) {
     for (const rel of res.output.split('\n').filter(Boolean)) {
       try {
