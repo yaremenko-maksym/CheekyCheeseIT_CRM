@@ -49,6 +49,7 @@ export class ProjectFinanceSettingsService {
     data: {
       seniorSharePercentOverride?: number | null | undefined
       juniorSalaryOverride?: number | null | undefined
+      expectedUpdatedAt?: string | null | undefined
     },
     currentUser: SessionUser,
   ) {
@@ -74,6 +75,17 @@ export class ProjectFinanceSettingsService {
         await lockUserRowFirst(tx, currentUser.id) // `updated_by`
         const project = await lockProjectDecision(tx, projectId)
         if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+        const existing = await tx.query.projectFinanceSettings.findFirst({
+          where: eq(projectFinanceSettings.projectId, projectId),
+        })
+        // Whole milliseconds: the column keeps microseconds, the answer the form read does not.
+        if (
+          data.expectedUpdatedAt !== undefined &&
+          (existing?.updatedAt.getTime() ?? null) !==
+            (data.expectedUpdatedAt === null ? null : Date.parse(data.expectedUpdatedAt))
+        ) {
+          throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
+        }
         // SO-1: a field left out changes nothing, null puts the default back, a value is written.
         // A left-out share takes the projects row's value (what the senior income reads), so the
         // two rows never split, and a row split by an older call is repaired.
@@ -96,9 +108,6 @@ export class ProjectFinanceSettingsService {
           updatedBy: currentUser.id,
           updatedAt: new Date(),
         }
-        const existing = await tx.query.projectFinanceSettings.findFirst({
-          where: eq(projectFinanceSettings.projectId, projectId),
-        })
 
         if (existing) {
           await tx

@@ -213,34 +213,38 @@ set -u
 
 INPUT=$(cat)
 
-read_field() {
-  printf '%s' "$INPUT" | python3 -I -B -c "
+# One python run reads all five fields (it was one run per field, on every Bash call) and
+# prints them as single-quoted shell assignments for the eval below. NULs and trailing
+# newlines go, as `$(...)` drops them. A field that cannot be encoded gets rc 1 and stays
+# empty; a payload that does not parse prints nothing, so CMD_RC keeps its 1. The rc comes
+# first on its line: Windows python ends the line with CR, and `1<CR>` is no number to `[`.
+CMD='' CMD_RC=1 CWD='' CWD_RC=1 AGENT_ID='' AGENT_ID_RC=1 SESSION_ID='' TOOL_USE_ID=''
+FIELDS=$(printf '%s' "$INPUT" | python3 -I -B -c "
 import json, sys
 # UTF-8 both ways, as in the analyzer: on Windows the locale code page cannot even
 # decode some UTF-8 Cyrillic (the 0x98 of U+0418), and the command was refused unread.
 sys.stdin.reconfigure(encoding='utf-8', errors=sys.stdin.errors)
 sys.stdout.reconfigure(encoding='utf-8', errors=sys.stdout.errors)
 d = json.load(sys.stdin)
-cur = d
-for key in sys.argv[1].split('.'):
-    if not isinstance(cur, dict):
-        cur = ''
-        break
-    cur = cur.get(key, '')
-print(cur if isinstance(cur, str) else '')
-" "$1" 2>/dev/null
-}
-
-CMD=$(read_field 'tool_input.command')
-CMD_RC=$?
-CWD=$(read_field 'cwd')
-CWD_RC=$?
-AGENT_ID=$(read_field 'agent_id')
-AGENT_ID_RC=$?
-# Ownership keys of the worktree ledger (lib/worktree_ledger.py). Optional: an empty
-# value only means nothing is snapshotted or granted by session, never a wider grant.
-SESSION_ID=$(read_field 'session_id')
-TOOL_USE_ID=$(read_field 'tool_use_id')
+q = chr(39)
+# Ownership keys of the worktree ledger (lib/worktree_ledger.py) are the last two. Optional:
+# an empty value only means nothing is snapshotted or granted by session, never a wider grant.
+for var, path in (('CMD', 'tool_input.command'), ('CWD', 'cwd'), ('AGENT_ID', 'agent_id'),
+                  ('SESSION_ID', 'session_id'), ('TOOL_USE_ID', 'tool_use_id')):
+    cur = d
+    for key in path.split('.'):
+        if not isinstance(cur, dict):
+            cur = ''
+            break
+        cur = cur.get(key, '')
+    val = cur.replace(chr(0), '').rstrip(chr(10)) if isinstance(cur, str) else ''
+    try:
+        val.encode('utf-8', sys.stdout.errors)
+        rc = 0
+    except UnicodeEncodeError:
+        val, rc = '', 1
+    print(var + '_RC=' + str(rc) + ' ' + var + '=' + q + val.replace(q, q + chr(92) + q + q) + q)
+" 2>/dev/null) && eval "$FIELDS"
 CWD=${CWD//\\//} # Windows payloads use backslashes
 
 # A command that could not be read is not "no command" (#1297 SR-L-4): python3 did not
@@ -352,7 +356,7 @@ How to do the same thing safely:
     scripts/devops/sweep-orphan-worktrees.sh (docs/runbooks/human-only.md).
   • foreign tree — do not mutate it at all. Need a redness check? Make
     YOUR OWN checkout of the commit you need (path from YOUR identifier):
-        git worktree add --detach \\\"\$SCRATCH/checkout\\\" <sha>
+        git worktree add --detach /abs/scratchpad/<your agent dir>/co-pr<N> <sha>
     and mutate there. See .claude/skills/code-review-discipline/SKILL.md §6.
   • shared checkout — make every edit only inside your own worktree, with relative
     paths. An absolute path into the shared checkout = MAIN contamination.

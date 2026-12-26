@@ -106,9 +106,8 @@ git status   # we see untracked / unstaged
 
 **Layer 2 (cross-session, > 30 min or critical):** `mcp__scheduled-tasks__create_scheduled_task` — an external scheduler survives the session boundary.
 
-- Master runs `scripts/pm/pm-schedule.sh` to prepare the parameters (fireAt, taskId, materialized prompt).
-- Then calls the MCP tool.
-- Each wake-up creates a fresh Master session with a self-contained prompt from `scripts/pm/wakeup-prompts/<template>.md` — no context leak from the source session.
+- Master calls the MCP tool with the fire time, a task id and a self-contained prompt: repository, PR or run number, what to check, what to do on each outcome, when to stop.
+- Each wake-up creates a fresh Master session that knows only that prompt — no context leak from the source session.
 
 **Do NOT mix both layers on one wait** — this creates duplicate fires.
 
@@ -193,8 +192,6 @@ grep '\[P0\]' .claude/agents/memory/coder/lessons.md
   - `.claude/agents/memory/devops/lessons.md` — labels, macOS shims, pkill safety, worktree checkout
 - Project scripts:
   - `scripts/coder/coder-intent.sh` (intent marker)
-  - `scripts/pm/pm-schedule.sh` (Layer 2 scheduling)
-  - `scripts/pm/wakeup-prompts/*.md` (templates for fresh sessions)
 - Agent docs:
   - `.claude/agents/coder.md` §7 (chunking), §8 (sentinel), §"Zone-of-write"
   - `.claude/agents/contracts.md` §7 (continuation / catch-up)

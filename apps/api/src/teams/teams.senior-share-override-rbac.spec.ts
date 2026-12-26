@@ -36,6 +36,7 @@ const hrUser: SessionUser = {
   email: 'hr-override@test.spec',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -46,6 +47,7 @@ const adminUser: SessionUser = {
   email: 'admin-override@test.spec',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 

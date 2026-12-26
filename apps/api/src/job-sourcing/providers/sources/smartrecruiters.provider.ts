@@ -8,6 +8,7 @@ import {
 import { definePagedProvider, UNBUILT_REQUEST_URL } from '../api-json.provider'
 import { type OwnerDecision, SMARTRECRUITERS_OWNER_DECISION } from '../owner-decisions'
 import { DEFAULT_API_JSON_LIMITS } from '../api-json.limits'
+import { responseCacheKey } from '../api-json.credential-cache-key'
 import { parseBoundedJson } from '../bounded-json'
 import {
   buildCollectionBatch,
@@ -75,8 +76,8 @@ import { createMeteredFetch, type Failure } from './metered-fetch'
  *
  * - DETAILS ONLY FOR NEW OR CHANGED POSTINGS, with the response cache as the memory. The ports give
  *   an adapter no list of stored vacancies, so "new or changed" cannot be asked of the store. Each
- *   detail body is cached under `(namespace, id)` with a FINGERPRINT of the list item (its id, name,
- *   release date, location, department, function, type, level, custom fields) in the validator slot;
+ *   detail body is cached under `responseCacheKey` of its request with a FINGERPRINT of the list
+ *   item (its id, name, release date, location, department, function, type, level, custom fields) in the validator slot;
  *   an id whose list fingerprint equals the cached one is NOT fetched, its cached detail is
  *   re-used. The documentation says content is updated by re-posting, which moves `releasedDate`.
  *   A cache that forgets costs requests, never correctness.
@@ -101,6 +102,10 @@ import { createMeteredFetch, type Failure } from './metered-fetch'
  */
 
 export const SMARTRECRUITERS_ADAPTER_VERSION = 'smartrecruiters-1'
+const KEY_SPEC = {
+  type: 'SMARTRECRUITERS_ATS',
+  adapterVersion: SMARTRECRUITERS_ADAPTER_VERSION,
+} as const
 const HOST = 'api.smartrecruiters.com'
 
 export interface SmartRecruitersBounds {
@@ -247,9 +252,6 @@ function fingerprintOf(item: ListItem): string {
     )
     .digest('hex')
 }
-
-const detailCacheKey = (namespace: string, id: string) =>
-  JSON.stringify(['smartrecruiters-detail', namespace, id])
 
 function remoteOf(item: ListItem): boolean | null {
   const remote = item.location?.remote
@@ -460,7 +462,9 @@ async function collectSmartRecruiters(
     let aborted: StopReason | null = null
     for (const item of valid) {
       const fingerprint = fingerprintOf(item)
-      const key = detailCacheKey(config.namespace, item.id)
+      const detailUrl = `https://${HOST}/v1/companies/${config.board}/postings/${item.id}`
+      const detailRequest = { url: detailUrl, headers: { accept: 'application/json' } }
+      const key = responseCacheKey('detail', KEY_SPEC, detailRequest)
       const cached = await ctx.cache.get(key).catch(() => null)
       if (cached !== null && cached.etag === fingerprint) {
         const reused = detailOf(cached.bodyText, item.id)
@@ -469,14 +473,7 @@ async function collectSmartRecruiters(
           continue
         }
       }
-      const detailUrl = `https://${HOST}/v1/companies/${config.board}/postings/${item.id}`
-      const fetched = await metered(
-        page,
-        { url: detailUrl, headers: { accept: 'application/json' } },
-        true,
-        false,
-        true,
-      )
+      const fetched = await metered(page, detailRequest, true, false, true)
       if (!fetched.ok) {
         aborted = fetched.stop
         break

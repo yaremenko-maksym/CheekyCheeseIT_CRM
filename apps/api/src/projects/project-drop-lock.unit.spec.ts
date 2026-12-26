@@ -323,7 +323,10 @@ describe('writeProjectUpdate', () => {
     ])('DRAFT, %s: called once with the locked row', async (_l, next, locked, before) => {
       const h = harness(...before, [{ status: 'DRAFT', dropId: locked }])
       onDraft.mockImplementation(async () => void h.steps.push('onDraft'))
-      vi.mocked(markProjectEditDirty).mockImplementation(async () => void h.steps.push('dirty'))
+      vi.mocked(markProjectEditDirty).mockImplementation(async () => {
+        h.steps.push('dirty')
+        return true
+      })
       await writeProjectUpdate(h.db as never, project, { dropId: next }, next, ADMIN, onDraft)
       expect(onDraft.mock.calls).toEqual([[h.tx, { status: 'DRAFT', dropId: locked }]])
       expect(h.steps.slice(-5)).toEqual(['for no key update', ...WRITE, 'onDraft', 'dirty'])

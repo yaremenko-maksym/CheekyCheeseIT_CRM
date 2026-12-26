@@ -28,7 +28,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { FastifyRequest } from 'fastify'
-import type { SessionUser } from '@crm/shared'
+import { NOTIFICATION_TITLES, type SessionUser } from '@crm/shared'
 import { InvoicesService } from './invoices.service'
 import { sha256Hex } from '../common/pdf/pdf.utils'
 // security-review PR #456 round 2: autoCreateForSeniorPayout/autoCreateForPayout
@@ -492,12 +492,13 @@ function buildHarness(state: HarnessState) {
       // `dbtx` inside the callback behaves identically to `db.db` itself,
       // which is accurate here: this harness does not model transactional
       // isolation, only the call SHAPE `signInvoice` depends on.
-      transaction: async (cb: (dbtx: unknown) => Promise<unknown>) =>
+      transaction: vi.fn(async (cb: (dbtx: unknown) => Promise<unknown>) =>
         cb({
           select: (fields?: unknown) => buildSelectBuilder(fields),
           insert: insertHandler,
           update: (table: never) => db.db.update(table),
         }),
+      ),
     },
   } as unknown as ConstructorParameters<typeof InvoicesService>[0]
 
@@ -556,8 +557,16 @@ function buildHarness(state: HarnessState) {
     readAt: null,
     createdAt: new Date().toISOString(),
   }))
+  // The handle each savepoint of `emitInTx` was opened on.
+  const emittedOn: unknown[] = []
   const notificationsService = {
     create: notifCreate,
+    createInTx: (_sp: unknown, input: unknown) => notifCreate(input),
+    // Like the real one: a failure inside the savepoint is swallowed.
+    emitInTx: async (dbtx: unknown, produce: (sp: unknown) => Promise<void>) => {
+      emittedOn.push(dbtx)
+      await produce(dbtx).catch(() => undefined)
+    },
   } as unknown as ConstructorParameters<typeof InvoicesService>[4]
 
   const config = {
@@ -591,6 +600,8 @@ function buildHarness(state: HarnessState) {
     deleteObject,
     docRows,
     notifCreate,
+    emittedOn,
+    transaction: vi.mocked(db.db.transaction),
   }
 }
 
@@ -1653,6 +1664,36 @@ describe('InvoicesService', () => {
           response: { code: 'INVOICE_ALREADY_SIGNED', statusCode: 409 },
         })
         expectNothingWritten(h, 2)
+      })
+
+      it('the file is stored before the transaction opens, so no connection waits for the network', async () => {
+        const h = signable()
+
+        await h.svc.signInvoice(SENIOR, 'tx-race', mkReq())
+
+        expect(h.upload.mock.invocationCallOrder).toHaveLength(1)
+        expect(h.transaction.mock.invocationCallOrder).toHaveLength(1)
+        expect(h.upload.mock.invocationCallOrder[0]).toBeLessThan(
+          h.transaction.mock.invocationCallOrder[0]!,
+        )
+      })
+
+      it('the notification fails: the invoice is signed and the signer gets no error (backlog 186)', async () => {
+        const h = signable()
+        h.notifCreate.mockRejectedValueOnce(new Error('value too long'))
+
+        await expect(h.svc.signInvoice(SENIOR, 'tx-race', mkReq())).resolves.toMatchObject({
+          status: 'SIGNED',
+        })
+        expect(h.notifCreate).toHaveBeenCalledExactlyOnceWith({
+          userId: ADMIN.id,
+          type: 'INVOICE_SIGNED',
+          title: NOTIFICATION_TITLES.INVOICE_SIGNED,
+          data: { counterpartyName: SENIOR.displayName, amount: '1000', currency: 'USDT' },
+          link: '/documents?category=INVOICE&openTx=tx-race',
+        })
+        // On the signing transaction's own handle: no notification about a signature that rolled back.
+        expect(h.emittedOn).toEqual([expect.objectContaining({ update: expect.any(Function) })])
       })
 
       it('the database fails: the stored file stays, the commit may have gone through', async () => {
@@ -2965,9 +3006,7 @@ describe('InvoicesService', () => {
       await expect(h.svc.reissueInvoiceIfStillPaid('tx-salary')).resolves.toBeUndefined()
 
       expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'reissueInvoiceIfStillPaid: auto-create failed for tx=tx-salary: S3 outage',
-        ),
+        'reissueInvoiceIfStillPaid: auto-create failed for tx=tx-salary (Error)',
       )
     })
 

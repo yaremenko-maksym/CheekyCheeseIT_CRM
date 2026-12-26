@@ -65,6 +65,8 @@ test.describe('Senior teamless surfaces — AC5/AC7', () => {
     // Both team-mode options should surface.
     await expect(dialog.getByTestId('rejoin-team-mode-create-new')).toBeVisible()
     await expect(dialog.getByTestId('rejoin-team-mode-join-drop')).toBeVisible()
+    // Backlog 554: the HR list reaches a SENIOR, and the only HR is preselected.
+    await expect(dialog.getByText(USERS.hr.displayName)).toBeVisible()
   })
 
   test('/projects shows full-page empty state with rejoin CTA', async ({
