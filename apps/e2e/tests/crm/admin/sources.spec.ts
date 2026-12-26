@@ -6,6 +6,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { API_GLOB, mockAuthAs, test, USERS } from '../../fixtures'
 import { centre, expectQuietStart, HANDS, press, takesPress } from '../../../fixtures/double-press'
 import { jsonValid } from '../../fixtures/route-helpers'
+import { jobSource, mockJobQueue, mockJobSources } from '../../../fixtures/job-queue'
 import {
   expectNoAdminOverflow,
   heightsOnEveryWidth,
@@ -270,6 +271,38 @@ for (const width of [375, 1440]) {
     expect(sent).toEqual([{ note: 'Провайдер змінив формат' }])
   })
 }
+
+for (const path of ['/admin/sources', '/job-queue'])
+  test(`${path}: an Enter that is held down switches a source once`, async ({ asAdmin: page }) => {
+    const writes: string[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'PATCH') writes.push(request.url())
+    })
+    await mockJobQueue(page)
+    await mockJobSources(page, jobSource({ id: ID }))
+    await page.route(HEALTH_URL, (route) =>
+      jsonValid(route, jobSourceOperationalListSchema, {
+        items: [{ ...PLAIN, enabled: writes.length % 2 === 0 }],
+        sourcingNotice: null,
+      }),
+    )
+    await page.goto(path)
+    if (path === '/job-queue') await page.getByTestId('job-source-section-title').click()
+    const toggle = page.getByRole('switch')
+    await expect(toggle).toBeChecked()
+    await toggle.focus()
+    for (let ms = 0; ms < 800; ms += 50) {
+      await page.keyboard.down('Enter')
+      await page.waitForTimeout(50)
+    }
+    await page.keyboard.up('Enter')
+    await expect(toggle).not.toBeChecked()
+    expect(writes).toHaveLength(1)
+    // The next press counts.
+    await page.keyboard.press('Enter')
+    await expect(toggle).toBeChecked()
+    expect(writes).toHaveLength(2)
+  })
 
 test('a list that cannot be loaded says so and loads on request', async ({ asAdmin: page }) => {
   let down = true
