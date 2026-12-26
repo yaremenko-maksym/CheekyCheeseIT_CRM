@@ -2,7 +2,7 @@
  * Audit §K: the team page's two writes, the team PATCH and the rotate-senior POST, go to their
  * routes with the body the page builds.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -153,6 +153,24 @@ describe('team page — the team writes', () => {
       { userId: 'hr-2' },
       { userId: 'hr-2' },
     ])
+  })
+
+  it('two fast presses add everybody once and say so once', async () => {
+    mockTwoHrs()
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('add'))
+    await user.click(await screen.findByRole('button', { name: /Anna/ }))
+    await user.click(screen.getByRole('button', { name: /Boris/ }))
+    const submit = screen.getByRole('button', { name: 'Додати (2)' })
+    fireEvent.click(submit)
+    fireEvent.click(submit)
+    await waitFor(() => expect(submit).not.toBeInTheDocument())
+    expect(vi.mocked(api.post).mock.calls.map(([, body]) => body)).toEqual([
+      { userId: 'hr-1' },
+      { userId: 'hr-2' },
+    ])
+    expect(toast.success).toHaveBeenCalledTimes(1)
   })
 
   it('an answer after the dialog was closed neither selects the added person again nor closes the new dialog', async () => {

@@ -191,6 +191,8 @@ function TeamDetailPage() {
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set())
   // A new object after every close, so a finished request does not close a dialog that was opened again.
   const addDialogOpening = useRef({})
+  // Not `useOneAtATime`: one press adds several people, and two runs would also report twice.
+  const adding = useRef(false)
 
   const addMemberMutation = useMutation({
     mutationFn: (userId: string) => api.post(`/teams/${teamId}/members`, { userId }),
@@ -394,7 +396,13 @@ function TeamDetailPage() {
           candidateUsers={candidateUsers}
           selectedUserIds={userIdsToAdd}
           onToggle={toggleSelectedUser}
-          onSubmit={() => void handleAddMembers()}
+          onSubmit={() => {
+            if (adding.current) return
+            adding.current = true
+            void handleAddMembers().finally(() => {
+              adding.current = false
+            })
+          }}
           isPending={addMemberMutation.isPending}
         />
 
