@@ -3006,9 +3006,7 @@ describe('InvoicesService', () => {
       await expect(h.svc.reissueInvoiceIfStillPaid('tx-salary')).resolves.toBeUndefined()
 
       expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'reissueInvoiceIfStillPaid: auto-create failed for tx=tx-salary: S3 outage',
-        ),
+        'reissueInvoiceIfStillPaid: auto-create failed for tx=tx-salary (Error)',
       )
     })
 

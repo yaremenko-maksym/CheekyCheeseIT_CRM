@@ -143,7 +143,7 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
                 : 'update:other',
           )
           updates.push(set)
-          const rows = [{ id: TX_ID }]
+          const rows = [{ id: TX_ID, currency: 'USDT' }]
           return Object.assign(Promise.resolve(rows), { returning: () => Promise.resolve(rows) })
         },
       }),

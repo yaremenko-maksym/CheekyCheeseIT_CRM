@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import { NOTIFICATION_TITLES, notificationTextPreview } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
+import { errorName } from '../common/error-name'
 import { DatabaseService } from '../database/database.service'
 import { projects, transactionAuditLog, transactions } from '../database/schema'
 import { InvoicesService } from '../invoices/invoices.service'
@@ -173,7 +174,7 @@ export class TransactionLifecycleService {
       }
     } catch (err) {
       this.logger.warn(
-        `auto-create invoice failed for ${kind} tx=${transactionId}: ${(err as Error).message}`,
+        `auto-create invoice failed for ${kind} tx=${transactionId} (${errorName(err)})`,
       )
     }
   }
