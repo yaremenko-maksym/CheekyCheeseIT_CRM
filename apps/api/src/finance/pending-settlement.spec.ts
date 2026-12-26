@@ -23,6 +23,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { kyivToday } from '@crm/shared'
 import { pendingObligations, transactions } from '../database/schema'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 import { PendingSettlementService } from './pending-settlement.service'
 import { apiError } from '../common/api-error'
 import type { InvoicesService } from '../invoices/invoices.service'
@@ -317,7 +318,8 @@ function makeService(initial: Partial<MockState> = {}) {
 
   const mkDbtx = () => ({
     // S2: the settle tx no longer locks or reads the company-account ledger, so the
-    // tx stub has no `execute` / `select` — any such call would throw (tripwire).
+    // tx stub has no `execute` (any such call would throw); `select` answers the row lock only.
+    select: liveReceiptSelect,
     update: (table: unknown) => ({
       set: (patch: Record<string, unknown>) => {
         // task-settle-in-place (ADR 2026-07-14): the settle money-write is now an
@@ -879,8 +881,8 @@ describe('PendingSettlementService.settleByAdmin', () => {
   })
 
   it('S2: settles with no company-account gate — no lock, no ledger read, no balance refusal', async () => {
-    // The settle tx stub has no `execute` / `select`: the removed advisory lock or
-    // ledger-balance read would throw here instead of settling.
+    // The settle tx stub has no `execute`, and its `select` answers the row lock only: the removed
+    // advisory lock or ledger-balance read would throw here instead of settling.
     const { svc, getFlips } = makeService()
     await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
     expect(getFlips()).toHaveLength(1)

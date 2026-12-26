@@ -306,7 +306,7 @@ describe('SeniorAvailabilityService — MANAGER (issue #1615 group 2, owner 2026
     }
     vi.mocked(lockExclusiveForManager).mockImplementation(async (handle, actor, id) => {
       calls.push(
-        handle === tx && actor.id === MGR && actor.role === 'MANAGER' && id === SEN_A
+        (handle as unknown) === tx && actor.id === MGR && actor.role === 'MANAGER' && id === SEN_A
           ? 'lock'
           : 'lock:?',
       )

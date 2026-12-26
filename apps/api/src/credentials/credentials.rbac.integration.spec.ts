@@ -80,6 +80,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -90,6 +91,7 @@ const S1: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -100,6 +102,7 @@ const D1: SessionUser = {
   avatarUrl: null,
   role: 'DROP',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -111,6 +114,7 @@ const J1: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -122,6 +126,7 @@ const J2: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -132,6 +137,7 @@ const S2: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -143,6 +149,7 @@ const HR_X: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -154,6 +161,7 @@ const HR_Y: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -364,7 +372,7 @@ describe.skipIf(!hasDatabaseUrl())(
             seniorId: S1.id,
             dropId: D1.id,
             currency: 'USDT',
-            rate: '100',
+            rate: 100,
           },
           {
             id: PROJ_B_ID,
@@ -375,7 +383,7 @@ describe.skipIf(!hasDatabaseUrl())(
             seniorId: S2.id,
             dropId: null,
             currency: 'USDT',
-            rate: '100',
+            rate: 100,
           },
         ])
         .onConflictDoNothing()

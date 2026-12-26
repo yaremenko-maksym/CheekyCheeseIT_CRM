@@ -35,12 +35,8 @@ import { runDetectors } from './detectors'
 import { alertStateOf, type StateRef } from './health-alert-policy'
 import { cadenceMsOf, isAlertingNearCap } from './near-cap-alert'
 import { SourceHealthAlertService } from './source-health-alert.service'
-import {
-  declaredCapBytesFor,
-  freshnessMaxAgeMsFor,
-  isEmployerBoard,
-  policyDeadlineFor,
-} from './provider-facts'
+import { declaredCapBytesFor, freshnessMaxAgeMsFor, policyDeadlineFor } from './provider-facts'
+import { isEmployerBoard } from '../providers/employer-board'
 import { REPORTING_TYPES } from './reporting-types'
 import { buildEvidence, firstBadRunId, lastGoodRunId, type PassRun } from './run-provenance'
 import type { HealthSnapshot, HealthStateFacts } from './types'

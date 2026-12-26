@@ -433,6 +433,15 @@ describe('onSuccess', () => {
     expect(resetForm).toHaveBeenCalledTimes(1)
   })
 
+  it('DROP_INCOME also refreshes the queries of the DROP finance page', async () => {
+    await submit({ type: 'DROP_INCOME' })
+    expect(invalidate.mock.calls.map(([filter]) => filter)).toEqual([
+      { queryKey: ['transactions'] },
+      { queryKey: ['finance-summary'] },
+      { queryKey: ['drop'] },
+    ])
+  })
+
   it('DROP_INCOME confirms with a toast', async () => {
     await submit({ type: 'DROP_INCOME' })
     expect(toastSuccess).toHaveBeenCalledTimes(1)
@@ -625,6 +634,23 @@ describe('a failed create refreshes the lists when its row may exist', () => {
   ])('%s with a lost answer: the lists only', async (_what, send, args) => {
     const refreshed = await refreshedAfter(send, new Error('Network Error'), args)
     expect(refreshed).toEqual(LISTS)
+  })
+
+  it('a DROP income with a lost answer: the queries of the DROP finance page too', async () => {
+    const err = new Error('Network Error')
+    expect(await refreshedAfter(createDropIncome, err, { type: 'DROP_INCOME' })).toEqual([
+      ...LISTS,
+      { queryKey: ['drop'] },
+    ])
+  })
+
+  it('a salary key conflict: the list and the summary', async () => {
+    const err = failure(409, {
+      statusCode: 409,
+      code: 'FINANCE_SALARY_IDEMPOTENCY_CONFLICT',
+      message: 'Not saved',
+    })
+    expect(await refreshedAfter(createSalary, err, { type: 'SALARY' })).toEqual(LISTS)
   })
 
   it('a type without a create key (manager payout) with a lost answer: the lists too', async () => {

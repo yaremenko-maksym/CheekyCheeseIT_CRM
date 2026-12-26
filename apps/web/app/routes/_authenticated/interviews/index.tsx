@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -171,6 +171,23 @@ function InterviewsPage() {
   const liveSelected = interviews.find((i) => i.id === selectedId)
   const selected = liveSelected ?? opened
   const leaveDetail = useRef<LeaveInterviewDetail>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const lastOpenedId = useRef<string | null>(null)
+  // A deleted card takes the focus its sheet gave back to it down to <body>; the page heading takes it instead.
+  useEffect(() => {
+    if (opened) {
+      lastOpenedId.current = opened.id
+      return
+    }
+    if (!lastOpenedId.current || interviews.some((i) => i.id === lastOpenedId.current)) return
+    lastOpenedId.current = null
+    // the next task: the closing sheet returns the focus in a timer of its own
+    setTimeout(() => {
+      if (document.activeElement === document.body) {
+        headingRef.current?.focus({ preventScroll: true })
+      }
+    })
+  }, [opened, interviews])
   /** Beside the inline detail the board and the selector stay live: a dirty form asks before a switch. */
   const afterDetail = (next: () => void) =>
     leaveDetail.current ? leaveDetail.current(next) : next()
@@ -271,12 +288,14 @@ function InterviewsPage() {
   const heading = (
     // the desktop top bar draws the breadcrumb; the page keeps its own heading for assistive tech
     <h1
+      ref={headingRef}
+      tabIndex={-1}
       className={
         isDesktop
           ? // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
             'sr-only'
           : // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
-            'px-4 pb-2 pt-4 text-[28px] font-bold leading-tight tracking-tight sm:px-0'
+            'px-4 pb-2 pt-4 outline-none text-[28px] font-bold leading-tight tracking-tight sm:px-0'
       }
     >
       <Trans>Співбесіди</Trans>
