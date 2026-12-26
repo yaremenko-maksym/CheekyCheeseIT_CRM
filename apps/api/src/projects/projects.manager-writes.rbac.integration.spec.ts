@@ -415,12 +415,48 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
         )
       ).rows.map((r: { approver_user_id: string }) => r.approver_user_id)
 
-    it('ADMIN proposes; he may not approve, reject or withdraw it; ADMIN withdraws it', async () => {
-      const proposed = await app.call(app.admin, 'PATCH', `/api/projects/${PROJ_A_SENIOR}`, {
+    it('ADMIN proposing to him: 400 USER_NOT_SENIOR_OR_ADMIN, nothing written', async () => {
+      const res = await app.call(app.admin, 'PATCH', `/api/projects/${PROJ_A_SENIOR}`, {
         seniorSharePercentOverride: 30,
       })
-      expect(proposed.status, JSON.stringify(proposed.body)).toBe(200)
-      expect(await pending()).toBe(30)
+      expect(res.status, JSON.stringify(res.body)).toBe(400)
+      expect(codeOf(res.body)).toBe('USER_NOT_SENIOR_OR_ADMIN')
+      expect(await pending()).toBeNull()
+      expect(await col('projects', PROJ_A_SENIOR, 'senior_share_percent_override')).toBeNull()
+      for (const [table, key] of [
+        ['approvals', 'subject_id'],
+        ['notifications', 'subject_id'],
+        ['project_audit_log', 'target_id'],
+      ]) {
+        const rows = await q(`SELECT id FROM ${table} WHERE ${key} = $1`, [PROJ_A_SENIOR])
+        expect(rows.rows, table).toEqual([])
+      }
+    })
+
+    it.each([
+      ['left out', {}],
+      ['unchanged', { seniorSharePercentOverride: null }],
+    ])('ADMIN editing another field, the share %s: 200', async (label, share) => {
+      const companyName = `Writes Co, share ${label}`
+      const res = await app.call(app.admin, 'PATCH', `/api/projects/${PROJ_A_SENIOR}`, {
+        companyName,
+        ...share,
+      })
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      expect(await col('projects', PROJ_A_SENIOR, 'company_name')).toBe(companyName)
+      expect(await liveApprovers()).toEqual([])
+    })
+
+    it('an open proposal: he may not approve, reject or withdraw it; ADMIN withdraws it', async () => {
+      // Seeded: a person who is no SENIOR or ADMIN is not asked any more (the case above).
+      await q(`UPDATE projects SET pending_senior_share_percent_override = 30 WHERE id = $1`, [
+        PROJ_A_SENIOR,
+      ])
+      await q(
+        `INSERT INTO approvals (subject_type, subject_id, approver_user_id, proposed_by_user_id)
+         VALUES ('PROJECT_SENIOR_SHARE', $1, $2, $3)`,
+        [PROJ_A_SENIOR, mgrA.id, app.admin.id],
+      )
       expect(await liveApprovers()).toEqual([mgrA.id])
       for (const [action, payload, code] of [
         ['approve', undefined, 'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN'],

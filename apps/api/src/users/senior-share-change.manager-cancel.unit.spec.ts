@@ -31,7 +31,13 @@ function makeSvc() {
   })
   const db = { db: { transaction } }
   return {
-    svc: new SeniorShareChangeService(db as never, {} as never, {} as never, {} as never),
+    svc: new SeniorShareChangeService(
+      db as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    ),
     db,
     transaction,
   }

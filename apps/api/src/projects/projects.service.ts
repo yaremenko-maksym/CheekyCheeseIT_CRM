@@ -93,12 +93,18 @@ export class ProjectsService {
     this.read = read ?? new ProjectReadService(db, this.access, approvals)
     this.members = members ?? new ProjectMembersService(db, this.access, notifications)
     this.draft = draft ?? new ProjectDraftService(db, approvals, this.read, notifications)
-    this.archiveService =
-      archiveService ??
-      new ProjectArchiveService(db, projectAuditLogService, usersService, this.read)
     this.shareChange =
       shareChange ??
       new ProjectShareChangeService(db, approvals, this.read, projectAuditLogService, notifications)
+    this.archiveService =
+      archiveService ??
+      new ProjectArchiveService(
+        db,
+        projectAuditLogService,
+        usersService,
+        this.read,
+        this.shareChange,
+      )
     this.interviewSeed =
       interviewSeed ?? new ProjectInterviewSeedService(db, approvals, notifications)
     this.scopedRead = scopedRead ?? new ProjectScopedReadService(db, hrAccess, approvals)
