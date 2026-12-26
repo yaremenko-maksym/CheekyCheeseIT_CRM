@@ -742,7 +742,8 @@ packages.
 **Nothing is green without having looked.** Each leg with changed web files prints its file count and the count of
 every chunk. An empty chunk prints `has 0 changed files` and skips install and build (`--plan-only` decides that). On
 a push to `main` and on a manual run there is no PR diff: each web leg prints `has no PR diff, so nothing is mutated`
-and skips them too. A chunk with files and no report exits 2. `Mutation Gate` is red unless every leg succeeded.
+and skips them too. A chunk whose files have mutants and that leaves no report exits 2. A chunk whose changed lines have
+no mutants is green without a report, if Stryker itself exited 0. `Mutation Gate` is red unless every leg succeeded.
 
 **`Stryker produced no report` in a chunk whose files have mutants.** When no test imports any file of the chunk, the
 initial run finds 0 tests and Stryker writes no report. The red is correct: nothing checked this code. Add a test
