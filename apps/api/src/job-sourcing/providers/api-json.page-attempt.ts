@@ -26,6 +26,7 @@ import {
 import type { CheckpointDecision } from './reporting-checkpoint'
 import type { PageTarget, PageRequest, DecodedEnvelope, PagedSourceSpec } from './api-json.types'
 import type { PageCounts } from './api-json.observe'
+import { isEmployerBoard } from './employer-board'
 import { CacheSlotError, assertCacheSlot } from './api-json.credential-cache-key'
 
 /**
@@ -306,7 +307,7 @@ export function failureOfThrown(error: unknown, aborted: boolean): PageAttemptFa
 }
 
 /** HTTP status -> our typed code. Classified from the STATUS, never from the body text. */
-export function classifyStatus(status: number): CollectionErrorCode | null {
+export function classifyStatus(status: number, type: JobSourceType): CollectionErrorCode | null {
   if (status >= 200 && status < 300) return null
   if (status === 304) return null
   if (status === 401 || status === 403) return 'ACCESS_POLICY'
@@ -314,8 +315,9 @@ export function classifyStatus(status: number): CollectionErrorCode | null {
   // No separate 5xx branch: it returned exactly what the fall-through returns, so it was four
   // mutants no test could ever distinguish. A 5xx and a 4xx differ in RETRY policy, which is Task
   // 2.2's and reads the status from the report — not in how this seam classifies them.
-  // Every request of this loop is a LIST page, so a 410 says the source itself is gone (342b).
-  return listGoneCode(status) ?? 'UPSTREAM'
+  // Every request of this loop is a LIST page, so a 410 of an employer board says the board was
+  // removed (342b). The owner named boards only: a feed that answers 410 stays an UPSTREAM failure.
+  return (isEmployerBoard(type) ? listGoneCode(status) : null) ?? 'UPSTREAM'
 }
 
 export interface PageAttemptFailure {

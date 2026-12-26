@@ -572,7 +572,10 @@ SCRIPT_RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "source", ".", "exec"}
 
 
 def names_owner_sweep(word):
-    base = posixpath.basename(to_posix(word or ""))
+    # `\*` is a literal star (a regex cut at its `|` leaves `\* `); an escape that eval or
+    # bash -c removes is gone from the segments cmdscan read. `\\*` keeps its glob.
+    word = re.sub(r"\\(\\|[*?\[])", lambda m: m.group(0) if m.group(1) == "\\" else "[%s]" % m.group(1), word or "")
+    base = posixpath.basename(to_posix(word))
     return bool(base) and any(fnmatch.fnmatchcase(n, base) for n in OWNER_SWEEP)
 
 
@@ -584,7 +587,8 @@ for name, args in toks:
             "OWNER-SWEEP|scripts/devops/sweep-orphan-worktrees.sh removes the old scratch "
             "checkouts of EVERY session, live siblings included. It is the owner's, run from "
             "a plain terminal (docs/runbooks/human-only.md section 14). Report a stranded "
-            "checkout to your session main thread instead."
+            "checkout to your session main thread instead. Writing a file whose text matched? "
+            "Use the Edit or Write tool."
         )
         break
 

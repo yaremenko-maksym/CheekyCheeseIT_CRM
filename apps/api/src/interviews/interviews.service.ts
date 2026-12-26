@@ -10,6 +10,7 @@ import type {
   SessionUser,
   UpdateInterviewDto,
 } from '@crm/shared'
+import { businessMonthWindow, kyivToday } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
@@ -683,7 +684,7 @@ export class InterviewsService {
    *
    * KPI (all SQL-aggregated):
    *   - openInterviews  — active-stage cards scoped to accessible seniors.
-   *   - hiredThisMonth  — HIRED cards in the current calendar month (UTC),
+   *   - hiredThisMonth  — HIRED cards since the start of the current Kyiv month,
    *                       same scope.
    *   - activeProjects  — non-archived projects whose seniorId ∈ accessible
    *                       seniors (HR-scoped count; ADMIN sees all).
@@ -696,9 +697,8 @@ export class InterviewsService {
       throw apiError('INTERVIEW_HR_SUMMARY_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
 
-    // Current-month boundary (UTC), computed once.
-    const now = new Date()
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+    // `updated_at` is a real instant, so the bound is Kyiv midnight of the 1st.
+    const monthStart = businessMonthWindow(kyivToday().slice(0, 7)).instantStart
 
     // Terminal stages are excluded from openInterviews (anything not actively in
     // the pipeline). Active = every stage that is NOT one of these.

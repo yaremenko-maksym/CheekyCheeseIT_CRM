@@ -209,11 +209,18 @@ describe('PendingObligationsController.list — creditor filter', () => {
     })
   })
 
+  it.each(['PENDING', 'PAID', 'CANCELLED'])('status %s reaches the service', async (status) => {
+    const { controller, getPendingObligations } = build()
+    await controller.list(adminUser, { status })
+    expect(getPendingObligations).toHaveBeenCalledWith({ status })
+  })
+
   it('an ADMIN passes an explicit creditor through, and lists all of them without one', async () => {
     const { controller, getPendingObligations } = build()
     await controller.list(adminUser, { creditorUserId: seniorB.id })
     await controller.list(adminUser, {})
-    expect(getPendingObligations.mock.calls).toEqual([[{ creditorUserId: seniorB.id }], [{}]])
+    // Strict: an absent parameter must not become a key with `undefined`.
+    expect(getPendingObligations.mock.calls).toStrictEqual([[{ creditorUserId: seniorB.id }], [{}]])
   })
 
   // The role answers before the query is looked at: a refused role never learns what a filter may be.
@@ -236,6 +243,9 @@ describe('PendingObligationsController.list — creditor filter', () => {
     { 'creditorUserId[]': seniorB.id },
     { creditorUserId: 'not-a-uuid' },
     { status: ['PENDING', 'PAID'] },
+    { status: 'OPEN' },
+    { status: 'pending' },
+    { status: '' },
   ])('a query it cannot read is refused, never answered: %j', async (query) => {
     const { controller, getPendingObligations } = build()
     await expect(controller.list(adminUser, query)).rejects.toBeInstanceOf(ZodError)
@@ -257,7 +267,6 @@ describe('BalanceController: the currency parameter', () => {
     { currency: undefined, read: 'USD' },
     { currency: '', read: 'USD' },
     { currency: 'uah', read: 'UAH' },
-    { currency: 'GBP', read: 'USD' },
   ])('$currency is read as $read', async ({ currency, read }) => {
     const { controller, admin, senior, total } = build()
     await controller.getAdmin(adminUser.id, adminUser, currency)
@@ -268,20 +277,42 @@ describe('BalanceController: the currency parameter', () => {
     expect(total).toHaveBeenCalledWith(seniorA.id, read)
   })
 
-  it('repeated, it is refused (a 400), not a crash', async () => {
+  it.each([
+    { why: 'repeated', currency: ['USD', 'UAH'] },
+    { why: 'unknown', currency: 'GBP' },
+  ])('$why, it is refused (a 400), not a crash and not a USD answer', async ({ currency }) => {
     const { controller, admin, senior, total } = build()
-    const twice = ['USD', 'UAH']
-    await expect(controller.getAdmin(adminUser.id, adminUser, twice)).rejects.toBeInstanceOf(
+    await expect(controller.getAdmin(adminUser.id, adminUser, currency)).rejects.toBeInstanceOf(
       ZodError,
     )
-    await expect(controller.getSenior(seniorA.id, adminUser, twice)).rejects.toBeInstanceOf(
+    await expect(controller.getSenior(seniorA.id, adminUser, currency)).rejects.toBeInstanceOf(
       ZodError,
     )
-    await expect(controller.getTotalEarned(seniorA.id, adminUser, twice)).rejects.toBeInstanceOf(
+    await expect(controller.getTotalEarned(seniorA.id, adminUser, currency)).rejects.toBeInstanceOf(
       ZodError,
     )
     for (const read of [admin, senior, total]) expect(read).not.toHaveBeenCalled()
   })
+
+  // As for the obligations list: a refused role gets the 403, whatever the currency says.
+  it.each([seniorB, juniorUser, hrUser, dropUser])(
+    '$role is refused before the currency is parsed',
+    async (caller) => {
+      const { controller, admin, senior, total } = build()
+      const unreadable = ['USD', 'UAH']
+      const refused = (code: string) => ({ response: { statusCode: 403, code } })
+      await expect(controller.getAdmin(adminUser.id, caller, unreadable)).rejects.toMatchObject(
+        refused('FINANCE_ADMIN_BALANCE_FORBIDDEN'),
+      )
+      await expect(controller.getSenior(seniorA.id, caller, unreadable)).rejects.toMatchObject(
+        refused('FINANCE_SENIOR_BALANCE_FORBIDDEN'),
+      )
+      await expect(controller.getTotalEarned(seniorA.id, caller, unreadable)).rejects.toMatchObject(
+        refused('FINANCE_TOTAL_EARNED_FORBIDDEN'),
+      )
+      for (const read of [admin, senior, total]) expect(read).not.toHaveBeenCalled()
+    },
+  )
 })
 
 // ── Wire shape / filter contract ──────────────────────────────────────────
