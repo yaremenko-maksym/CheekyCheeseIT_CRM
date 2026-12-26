@@ -32,10 +32,11 @@ import { transactions, users, visibleProjects } from '../database/schema'
  *
  * «Приход внесён по проекту» (owner decision, task-file) = ≥1 income row of the
  * receiver's income type for the project with status VALIDATED|PAID and
- * `(txDate ?? createdAt)` inside the target month (UTC). PENDING does NOT count
- * (but flags the project as `pendingValidation` for the «на валидации» badge);
- * REJECTED is ignored. ADMIN_INCOME is written PAID immediately, so an admin-as-
- * senior's projects count as soon as the income row exists.
+ * `(txDate ?? createdAt)` inside the target month (by default the current Kyiv
+ * month). PENDING does NOT count (but flags the project as `pendingValidation`
+ * for the «на валидации» badge); REJECTED is ignored. ADMIN_INCOME is written
+ * PAID immediately, so an admin-as-senior's projects count as soon as the income
+ * row exists.
  *
  * task-compliance-overview-pending-types (2026-08-16). The criterion above was
  * written for the self-declare model and never learned the OBLIGATION model

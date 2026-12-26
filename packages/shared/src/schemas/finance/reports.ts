@@ -431,9 +431,10 @@ export type SeniorSummaryDto = z.infer<typeof seniorSummarySchema>
 // "Income reported for a project" (owner decision, task-file) = at least one
 // income row of the matching type (SENIOR_INCOME / ADMIN_INCOME / DROP_INCOME)
 // exists for the project with status VALIDATED|PAID and `(txDate ?? createdAt)`
-// within the target month (UTC). PENDING does NOT count as reported — but a
-// project whose only row this month is PENDING is flagged `pendingValidation: true`
-// (a small "pending validation" badge). REJECTED is ignored.
+// within the target month (by default the current Kyiv month). PENDING does NOT
+// count as reported — but a project whose only row this month is PENDING is
+// flagged `pendingValidation: true` (a small "pending validation" badge).
+// REJECTED is ignored.
 //
 // task-compliance-overview-pending-types (2026-08-16, owner decision — see the
 // task file's "live symptom from prod"). On the current USDT admin-declare path
