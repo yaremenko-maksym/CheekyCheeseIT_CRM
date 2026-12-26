@@ -219,7 +219,8 @@ describe('PendingObligationsController.list — creditor filter', () => {
     const { controller, getPendingObligations } = build()
     await controller.list(adminUser, { creditorUserId: seniorB.id })
     await controller.list(adminUser, {})
-    expect(getPendingObligations.mock.calls).toEqual([[{ creditorUserId: seniorB.id }], [{}]])
+    // Strict: an absent parameter must not become a key with `undefined`.
+    expect(getPendingObligations.mock.calls).toStrictEqual([[{ creditorUserId: seniorB.id }], [{}]])
   })
 
   // The role answers before the query is looked at: a refused role never learns what a filter may be.

@@ -168,9 +168,10 @@ describe('FundingSourceFields — cash-parties load error', () => {
     expect(screen.queryByTestId('fsf-payers-error')).not.toBeInTheDocument()
   })
 
-  it('ADMIN: a failed list shows the same payers error', async () => {
+  it('ADMIN: a failed list shows the same payers error and offers no payer', async () => {
     getCashPartiesMock.mockRejectedValueOnce(new Error('network'))
     renderFields({ account: '' })
     expect(await screen.findByTestId('fsf-payers-error')).toBeInTheDocument()
+    expect(screen.queryAllByTestId(/^fsf-account-admin-/)).toEqual([])
   })
 })
