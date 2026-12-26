@@ -360,7 +360,8 @@ export function TransactionFacts({
         <Fact
           label={
             tx.status === 'REJECTED'
-              ? t({ message: 'Перевірено', context: 'the day an income was rejected' })
+              ? // Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's t() macro must read this descriptor as a literal at compile time; an instrumented literal misses the en entry and the dry run fails before any mutant
+                t({ message: 'Перевірено', context: 'the day an income was rejected' })
               : t`Перевірено`
           }
           value={day(tx.validatedAt)}
