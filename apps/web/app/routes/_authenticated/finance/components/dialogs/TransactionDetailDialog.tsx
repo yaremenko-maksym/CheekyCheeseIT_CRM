@@ -122,7 +122,7 @@ export function TransactionDetailDialog({
             // Under the page lies the list, not a scrim. On a tablet the rail stays in view (§3.2).
             overlayClassName="bg-background backdrop-blur-none sm:left-20"
             // It leaves at once: an emptied record must not be seen sliding away.
-            className="w-full max-w-none gap-0 overflow-y-auto border-0 bg-background p-0 shadow-none [scrollbar-gutter:stable] data-[state=closed]:hidden data-[state=open]:duration-300 sm:w-[calc(100%-80px)] sm:max-w-none"
+            className="bottom-[var(--safe-bottom)] w-full max-w-none gap-0 overflow-y-auto border-0 bg-background p-0 shadow-none [scrollbar-gutter:stable] data-[state=closed]:hidden data-[state=open]:duration-300 sm:w-[calc(100%-80px)] sm:max-w-none"
           >
             <SheetTitle className="sr-only">{title}</SheetTitle>
             <SheetDescription className="sr-only">{description}</SheetDescription>
@@ -136,12 +136,12 @@ export function TransactionDetailDialog({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="mr-auto size-11"
+                  className="mr-auto size-11 [&_svg]:size-6"
                   onClick={onClose}
                   aria-label={t`Назад`}
                   data-testid="back-button"
                 >
-                  <ChevronLeft aria-hidden="true" className="size-6" />
+                  <ChevronLeft aria-hidden="true" />
                 </Button>
                 <DetailHeaderActions items={items} dense={false} />
               </header>
@@ -509,7 +509,7 @@ function DetailHead({
       : counterpartyTitle(tx, role, user?.id, t`Рахунок компанії`)
   const isConverted = tx.currency === 'EUR' || tx.currency === 'UAH'
   return (
-    <div data-testid="detail-head" className="mb-4 flex flex-col items-start gap-1">
+    <div data-testid="detail-head" className="mb-4 flex flex-col items-start">
       {title ? (
         <p
           data-testid="detail-title"
@@ -520,7 +520,7 @@ function DetailHead({
       ) : null}
       <p
         className={cn(
-          'leading-10 font-bold tracking-tight whitespace-nowrap tabular-nums',
+          'leading-9 font-bold tracking-tight whitespace-nowrap tabular-nums',
           // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: layout-only classes; jsdom computes no layout, finance-detail.spec.ts measures them
           figure.text.length > LONG_FIGURE ? 'text-[22px] min-[375px]:text-[26px]' : 'text-[32px]',
         )}
@@ -533,7 +533,7 @@ function DetailHead({
           {fmtAmount(tx.amount, tx.currency)}
         </p>
       ) : null}
-      <div className="flex max-w-full flex-wrap items-center gap-2">
+      <div className="mt-1.5 flex max-w-full flex-wrap items-center gap-2">
         <span
           data-testid={tx.deletedAt ? 'detail-deleted' : 'detail-status'}
           className={cn(

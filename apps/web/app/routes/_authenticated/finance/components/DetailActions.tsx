@@ -100,7 +100,7 @@ export function DetailHeaderActions({
               aria-label={t`Інші дії`}
               data-testid="row-action-more"
               // Stryker disable next-line StringLiteral,ConditionalExpression: layout-only classes; jsdom computes no layout, finance-detail.spec.ts measures them
-              className={dense ? 'size-8 pointer-coarse:size-11' : 'size-11'}
+              className={dense ? 'size-8 pointer-coarse:size-11' : 'size-11 [&_svg]:size-5'}
             >
               <MoreHorizontal aria-hidden="true" />
             </Button>

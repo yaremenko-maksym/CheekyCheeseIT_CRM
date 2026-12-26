@@ -139,12 +139,10 @@ test.describe('Flow E2 — Transaction receipt height capped at max-h-[520px]', 
     expect(box!.height).toBeGreaterThanOrEqual(150)
   })
 
-  test('receipt panel without attached receipt renders empty placeholder, NOT a 0-height frame', async ({
+  test('the receipt section without a receipt offers to attach one, NOT a 0-height frame', async ({
     asAdmin,
   }) => {
-    // Defensive: when no receipt is attached the dialog must still allocate
-    // the bounded frame for visual consistency. The frame uses min-h-[320px]
-    // → assert the empty state container has at least that height.
+    // Without a receipt its section holds one row: the way to attach it.
     const tx = {
       id: 'empty-receipt-tx',
       type: 'SENIOR_INCOME',
@@ -185,7 +183,9 @@ test.describe('Flow E2 — Transaction receipt height capped at max-h-[520px]', 
     await asAdmin.getByTestId(`tx-row-${tx.id}`).click()
     const dialog = asAdmin.getByRole('dialog')
     await expect(dialog).toBeVisible()
-    await expect(dialog.getByTestId('receipt-panel-empty')).toBeVisible()
+    const attach = dialog.getByTestId('row-action-receipt')
+    await expect(attach).toBeVisible()
+    expect((await attach.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   })
 })
 

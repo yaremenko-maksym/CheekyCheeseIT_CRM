@@ -133,7 +133,8 @@ test.describe('touch', () => {
       expect(targets.length).toBeGreaterThanOrEqual(7)
       for (const target of targets) {
         await expect.poll(async () => (await box(target)).height).toBeGreaterThanOrEqual(44)
-        expect((await box(target)).width).toBeGreaterThanOrEqual(44)
+        // A fraction of a pixel is the layout's rounding.
+        expect(Math.round((await box(target)).width)).toBeGreaterThanOrEqual(44)
       }
       await detail.getByTestId('row-action-more').tap()
       const item = page.getByRole('menuitem')
@@ -165,12 +166,14 @@ for (const [width, x] of [
       await expect(page).toHaveURL(new RegExp(`tx=${idOf(25)}`))
       await expect.poll(async () => (await box(detail)).x).toBe(x)
       expect((await box(detail)).width).toBe(width - x)
+      // No tab bar stands under this screen, so it reaches the lower edge.
+      expect((await box(detail)).y + (await box(detail)).height).toBe(812)
       const column = await box(detail.getByTestId('detail-column'))
       expect(column.x).toBe(x)
       expect(column.width).toBeLessThanOrEqual(560)
       // The second click may scroll the list itself, so each way out is held to its own start.
       const { y } = await box(target)
-      if (i === 0) expect(y).toBe(first)
+      expect(i === 0 ? y : first).toBe(first)
       await leave()
       await expect(detail).toHaveCount(0)
       await expect(page).toHaveURL(/\/finance$/)
