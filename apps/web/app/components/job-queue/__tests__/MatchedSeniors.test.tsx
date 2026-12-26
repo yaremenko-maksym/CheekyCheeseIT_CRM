@@ -913,7 +913,7 @@ describe('MatchedSeniors', () => {
     expect(onAccessLost).not.toHaveBeenCalled()
 
     seniorsHook.mockReturnValue(idleContinuation([], { isError: true, accessLost: true }) as never)
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(onAccessLost).toHaveBeenCalledTimes(1)
   })
 })

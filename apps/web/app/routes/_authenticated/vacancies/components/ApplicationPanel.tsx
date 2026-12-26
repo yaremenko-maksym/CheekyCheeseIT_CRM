@@ -105,7 +105,7 @@ function PanelUndo({ applicationId }: { applicationId: string }) {
   const { i18n } = useLingui()
   const messages = useVisibleFeedback()
   // The answer for another application may come while this one is open: that one waits in the corner.
-  const last = messages.findLast((m) => m.kind === 'undo' && m.subject === applicationId)
+  const last = messages.findLast(({ subject }) => subject === applicationId)
   return (
     <div
       data-testid="application-undo"

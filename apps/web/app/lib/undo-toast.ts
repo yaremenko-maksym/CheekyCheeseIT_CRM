@@ -28,7 +28,7 @@ export interface FeedbackEntry {
   kind: 'snackbar' | 'undo'
   message: MessageDescriptor
   /** The id of the object that was changed: a panel shows the messages of its own object only. */
-  subject?: string
+  subject?: string | undefined
   action?: { label: MessageDescriptor; run: () => void }
   durationMs: number
 }
@@ -92,7 +92,7 @@ export function undoToast(p: {
   push({
     kind: 'undo',
     message: p.message,
-    ...(p.subject === undefined ? {} : { subject: p.subject }),
+    subject: p.subject,
     action: { label: msg`Скасувати`, run: () => void p.undo().catch(onError) },
     durationMs: FEEDBACK_TIMING.undoWindowMs,
   })

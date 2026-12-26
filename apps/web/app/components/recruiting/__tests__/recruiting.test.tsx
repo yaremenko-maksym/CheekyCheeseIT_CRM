@@ -171,6 +171,9 @@ describe('ScreenStates', () => {
 
   it('a block is announced only when it reports a failure', () => {
     const { rerender } = show(<StateBlock icon={Icon} testId="b" title="Empty" />)
+    expect(screen.getByTestId('b')).not.toHaveAttribute('data-area')
+    rerender(<StateBlock area icon={Icon} testId="b" title="Empty" />)
+    expect(screen.getByTestId('b')).toHaveAttribute('data-area', 'true')
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByTestId('icon')).toHaveClass('text-muted-foreground')
     rerender(<StateBlock failed icon={Icon} testId="b" title="Broken" text="Why" />)
