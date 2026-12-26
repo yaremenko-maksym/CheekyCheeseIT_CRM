@@ -69,7 +69,8 @@ export function MoneyPill() {
   // The later of the two results is the news.
   const isRefusedLast =
     refused && (!latest || refused.sentAt >= (latest.settledAt ?? latest.sentAt))
-  const refusedText = isRefusedLast && Object.values(failureText(refused)).join(', ')
+  const said = isRefusedLast && failureText(refused)
+  const refusedText = said && `${said.title}, ${said.detail}. ${said.reason}`
   // The region is mounted empty, so each result is a change inside it and is announced.
   const announcement = (
     <span role="status" className="sr-only" data-testid="money-pill-live">

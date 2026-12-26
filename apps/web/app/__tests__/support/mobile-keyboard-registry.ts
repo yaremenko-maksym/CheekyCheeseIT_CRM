@@ -470,7 +470,7 @@ export const EXEMPT_FIELDS: Record<string, string> = {
 
   // ---- components/projects/ProjectApprovalActions.tsx (task-project-status-filter-ui) ----
   'testid:project-approval-reject-reason':
-    'Free-text rejection reason typed by a project approver (senior/drop) declining a draft — same shape as ValidateDialog#1 above.',
+    'Free-text rejection reason typed by a project approver (senior/drop) declining a draft — same shape as the rejection reason in ValidateDialog.tsx.',
 
   // ---- routes/_authenticated/finance/index.tsx ----
   'testid:delete-tx-reason-input':
@@ -509,7 +509,7 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     'Free-text description, shared by the admin edit and the senior-income edit forms.',
   'app/routes/_authenticated/finance/components/dialogs/create-transaction/DetailsCard.tsx#id:create-transaction-notes':
     'Free-text description of a new transaction (the details card of the add-transaction sheet).',
-  'app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx#id:validate-reason':
+  'app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx#id:validate-rejection-reason':
     'Free-text rejection reason typed by ADMIN when rejecting a transaction.',
 
   // ---- interviews — free-text company/notes fields ----

@@ -519,6 +519,66 @@ test.describe('375, by touch: the second tap does not reach the page under a win
     await page.getByTestId('finance-list-row').getByRole('button').first().tap()
     await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
   })
+
+  test('a double tap on the last button of a write does not undo an older save', async ({
+    page,
+  }) => {
+    await openRows(page)
+    const patches: unknown[] = []
+    const edited = rows[1]!
+    await page.route(new RegExp(`${API_RE}/transactions/${edited.id}/admin-edit$`), (r) => {
+      patches.push(r.request().postDataJSON())
+      return jsonValid(r, transactionSchema, {
+        ...edited,
+        notes: 'Новий опис',
+        updatedAt: new Date(Date.now() + patches.length).toISOString(),
+      })
+    })
+    await page.route(new RegExp(`${API_RE}/transactions/${edited.id}$`), (r) =>
+      jsonValid(r, transactionSchema, edited),
+    )
+    const undo = page.getByTestId('floating-stack').getByRole('button', { name: 'Скасувати' })
+    const ok = page.getByTestId('validate-confirm-ok')
+    const move = (dx: number, dy: number) =>
+      page.getByTestId('floating-stack').evaluate(
+        (el, by) => {
+          el.style.transform = `translate(${by[0]}px, ${by[1]}px)`
+        },
+        [dx, dy] as const,
+      )
+    for (const wait of [0, 120, 300]) {
+      patches.length = 0
+      await page.getByTestId('finance-list-row').getByRole('button').nth(1).tap()
+      await page.getByTestId('row-action-more').tap()
+      await page.waitForTimeout(600)
+      await page.getByTestId('row-action-admin-edit').tap()
+      await page.locator('#edit-notes').fill(`Новий опис ${wait}`)
+      await page.getByTestId('admin-edit-save').tap()
+      await expect(undo).toBeVisible()
+      await page.getByTestId('back-button').first().tap()
+      await expect(page.getByTestId('transaction-detail-page')).toHaveCount(0)
+      await (await tileOf(page, 2)).tap()
+      await page.waitForTimeout(600)
+      await page.getByTestId('validate-transaction-confirm').tap()
+      await expect(ok).toBeVisible()
+      await page.waitForTimeout(600)
+      // The message stands exactly under the button.
+      const at = await middle(ok)
+      const from = await middle(undo)
+      await move(at[0] - from[0], at[1] - from[1])
+      const pressed = Date.now()
+      await page.touchscreen.tap(...at)
+      await expect(page.getByTestId('validate-transaction-dialog')).toHaveCount(0)
+      await page.waitForTimeout(Math.max(0, pressed + wait - Date.now()))
+      await page.touchscreen.tap(...at)
+      await page.waitForTimeout(600)
+      expect(patches, `${wait} ms`).toHaveLength(1)
+      await move(0, 0)
+      // A press of its own counts.
+      if (await undo.isVisible()) await undo.tap()
+      await expect.poll(() => patches.length, `${wait} ms`).toBe(2)
+    }
+  })
 })
 
 for (const width of [1280, 1440])

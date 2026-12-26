@@ -140,8 +140,6 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_SALARY_ROLE_NOT_ELIGIBLE:
     'Salary can only be created for a junior, HR, a senior, or a drop',
   FINANCE_SALARY_RECEIVER_ARCHIVED: "The recipient is archived — a salary can't be created",
-  FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH:
-    "This employee's salary for the selected month already exists",
   FINANCE_SALARY_PAYOUT_RECEIVER_ARCHIVED: "The recipient is archived — the salary can't be paid",
   FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN:
     'The personal account the payment comes from must belong to an admin',

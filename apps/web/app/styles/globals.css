@@ -342,8 +342,9 @@ input[type='number'] {
   animation: quiet-start 500ms;
 }
 
-/* The page under a window that a press has just opened or closed (`holdPresses`). */
-html[data-presses-held] body {
+/* The page under a window that a press has just opened or closed, and the messages that stand there
+   already (`holdPresses`): they set `pointer-events` for themselves. */
+html[data-presses-held] :is(body, [data-testid='floating-stack'] > *, [data-sonner-toaster]) {
   pointer-events: none;
 }
 

@@ -2,10 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
-import { kyivToday, transactionBusinessDay, type ManualPayoutMethod } from '@crm/shared'
+import {
+  kyivToday,
+  transactionBusinessDay,
+  type ManualPayoutMethod,
+  type PayoutRequestDto,
+} from '@crm/shared'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
+import { fmtAmount } from '../constants'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, refreshRows, trackRowWrite } from '../row-writes'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from './useFormSession'
@@ -39,10 +45,14 @@ export type OnChainStatus = 'idle' | 'validating' | 'confirmed' | 'rejected'
 /** Manual-confirm methods the web offers (the whole shared enum: cash or the admin's USDT wallet). */
 export type ManualMethod = ManualPayoutMethod
 
-// Auto-close delay after a confirmed on-chain payout (design spec §3.5).
-export const rankOf = ({ type }: { type: string }) => (type === 'PAYOUT' ? 0 : 1)
+const payoutFirst = ({ type }: { type: string }) => (type === 'PAYOUT' ? 0 : 1)
 
+// Auto-close delay after a confirmed on-chain payout (design spec §3.5).
 const CONFIRMED_AUTOCLOSE_MS = 1500
+
+/** Names a payout in a message that comes when its own form is not on the screen. */
+export const payoutName = (payout: Pick<PayoutRequestDto, 'seniorName' | 'payableAmount'>) =>
+  `${payout.seniorName}, ${fmtAmount(payout.payableAmount, 'USDT')}`
 
 export function usePayoutPaymentForm(
   payoutId: string | null,
@@ -115,13 +125,18 @@ export function usePayoutPaymentForm(
   /** One submit, frozen: what is sent and whose it is, whatever the form shows when it ends. */
   type Attempt<P> = {
     id: string
+    /** Who and how much, for a message that comes after the form is gone. */
+    name: string | undefined
     rows: typeof linkedRows
     payload: P
     isCurrent: () => boolean
   }
 
   /** The payout names what is paid, before the incomes it covers. */
-  const named = (rows: typeof linkedRows) => rows.toSorted((a, b) => rankOf(a) - rankOf(b))
+  const named = (rows: typeof linkedRows) => rows.toSorted((a, b) => payoutFirst(a) - payoutFirst(b))
+
+  const refusalOf = (err: unknown, sent: Pick<Attempt<unknown>, 'name' | 'isCurrent'>) =>
+    [!sent.isCurrent() && sent.name, getApiErrorMessage(err)].filter(Boolean).join(': ')
 
   function invalidatePayoutQueries(id: string) {
     refreshRows(qc)
@@ -143,7 +158,9 @@ export function usePayoutPaymentForm(
     onSuccess: (_payout, sent) => {
       invalidatePayoutQueries(sent.id)
       toast.success(t`Оплату підтверджено`, {
-        description: t`Транзакції переведено в статус «Оплачено», рахунки згенеровано.`,
+        description: sent.isCurrent()
+          ? t`Транзакції переведено в статус «Оплачено», рахунки згенеровано.`
+          : sent.name,
       })
       if (!sent.isCurrent()) return
       setOnChainStatus('confirmed')
@@ -165,7 +182,7 @@ export function usePayoutPaymentForm(
       if (!current && sent.rows.length) return
       if (current) setOnChainStatus('rejected')
       toast.error(t`Не вдалося підтвердити оплату`, {
-        description: getApiErrorMessage(err),
+        description: refusalOf(err, sent),
       })
     },
   }))
@@ -179,7 +196,7 @@ export function usePayoutPaymentForm(
     onSuccess: (_payout, sent) => {
       invalidatePayoutQueries(sent.id)
       toast.success(t`Виплату підтверджено вручну`, {
-        description: t`Виплату переведено в статус «Оплачено».`,
+        description: sent.isCurrent() ? t`Виплату переведено в статус «Оплачено».` : sent.name,
       })
       if (sent.isCurrent()) onAutoCloseRef.current?.()
     },
@@ -191,7 +208,7 @@ export function usePayoutPaymentForm(
       refreshRows(qc)
       if (!sent.isCurrent() && sent.rows.length) return
       toast.error(t`Не вдалося підтвердити вручну`, {
-        description: getApiErrorMessage(err),
+        description: refusalOf(err, sent),
       })
     },
   }))
@@ -255,6 +272,7 @@ export function usePayoutPaymentForm(
     const hashField = trimmedHash ? { txHash: trimmedHash } : {}
     payMutation.mutate({
       id: payoutId,
+      name: payout && payoutName(payout),
       rows: linkedRows,
       payload: {
         ...hashField,
@@ -272,6 +290,7 @@ export function usePayoutPaymentForm(
     const trimmedHash = manualTxHash.trim()
     manualMutation.mutate({
       id: payoutId,
+      name: payout && payoutName(payout),
       rows: linkedRows,
       payload: {
         method: manualMethod,

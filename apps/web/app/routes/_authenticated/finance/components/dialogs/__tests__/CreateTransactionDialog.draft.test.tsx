@@ -416,6 +416,20 @@ describe('the next form', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('a refusal that comes over a new form is not shown in it', async () => {
+    await sendSalary()
+    act(() => setOpen(true))
+    type('7')
+    await server.fail(http(400, { message: 'late refusal' }))
+    expect(amount()).toHaveValue('7')
+    expect(screen.queryByText('late refusal')).toBeNull()
+    expect(onClose).toHaveBeenCalledTimes(1)
+    // It waits as a draft of its own, with its reason.
+    expect(getCreateDraft(draftId())).toMatchObject({ phase: 'failed', amount: 100 })
+    reopenDraft()
+    expect(screen.getByText('late refusal')).toBeInTheDocument()
+  })
+
   // Main keeps the submit disabled over a close and a type switch while a create is on its way.
   it.each([
     ['is saved', () => server.ok(), 'new'],
@@ -800,6 +814,22 @@ describe('a draft with an unknown result, opened', () => {
     })
     submit()
   }
+
+  it.each([
+    ['plain', 'FOP'],
+    ['usdt', 'USDT'],
+  ])(
+    'a saved project income sent as %s is named in the currency it was sent in',
+    async (route, payment) => {
+      await sendIncome(payment)
+      expect(write.mock.calls[0]![1]).toBe(route)
+      await server.ok(0, { id: 'tx-7' })
+      const [snack] = snackbar.mock.calls[0] as [Snack]
+      expect(plain(i18n._(snack.message))).toBe(
+        `Збережено +5,00 ${payment === 'USDT' ? 'USDT' : 'USD'}`,
+      )
+    },
+  )
 
   it.each([
     ['plain', 'FOP'],

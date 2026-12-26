@@ -52,13 +52,20 @@ function AttachReceiptForm({
   const receipt = form.receipt as ReceiptState | null
   const isPicked = !!(receipt?.uploadId || receipt?.documentId || receipt?.externalUrl)
   const common = useCommonErrors(base, form)
-  const errors = useEditErrors(form, {
-    receipt: isPicked ? common.receipt : t`Прикріпіть чек або вкажіть посилання на підтвердження`,
-  })
   const isReplace = hasStoredReceipt(base)
+  const request = receiptPatch(base, receipt)
+  // Nothing was chosen, or the link that is stored already: there is nothing to replace.
+  const waitsForChange = isReplace && !request && !receipt?.uploadId
+  const errors = useEditErrors(form, {
+    receipt: waitsForChange
+      ? null
+      : isPicked
+        ? common.receipt
+        : t`Прикріпіть чек або вкажіть посилання на підтвердження`,
+  })
 
-  const save = (request: AttachReceiptDto) =>
-    void state.send(request, () => financeApi.attachReceipt(base.id, request))
+  const save = (sent: AttachReceiptDto) =>
+    void state.send(sent, () => financeApi.attachReceipt(base.id, sent))
 
   return (
     <>
@@ -80,14 +87,13 @@ function AttachReceiptForm({
           label: isReplace ? <Trans>Замінити</Trans> : <Trans>Прикріпити</Trans>,
           testId: 'attach-receipt-sheet-submit',
         }}
+        held={waitsForChange ? { id: 'attach-receipt-hint' } : null}
         failure={write ? failureText(write.error) : null}
         errors={errors}
         onSubmit={() => {
-          const request = receiptPatch(base, receipt)
-          // The link that is stored already: there is nothing to replace.
-          if (!request) onClose()
-          else if (isReplace) setConfirming(request)
-          else save(request)
+          // The rules above let no form pass that has nothing to save.
+          if (isReplace) setConfirming(request)
+          else save(request!)
         }}
       >
         <div className="space-y-0.5 rounded-2xl border border-border p-3.5 text-sm">
@@ -107,6 +113,11 @@ function AttachReceiptForm({
           isRemovable={false}
           error={errors.of('receipt')}
         />
+        {waitsForChange && (
+          <p id="attach-receipt-hint" className="text-[13px] text-muted-foreground">
+            <Trans>Щоб замінити чек, виберіть інший файл або вкажіть інше посилання.</Trans>
+          </p>
+        )}
       </EditSheet>
       <ConfirmCard
         open={open && confirming !== null}

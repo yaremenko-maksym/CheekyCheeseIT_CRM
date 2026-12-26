@@ -24,6 +24,7 @@ export const BASE_ERROR_CODES = [
   'NOTIFICATION_PREFERENCES_IMPERSONATION',
   'SHARE_DECISION_IMPERSONATION',
   'PROJECT_DECISION_IMPERSONATION',
+  'PAYOUT_REQUEST_IMPERSONATION',
 ] as const
 export type BaseErrorCode = (typeof BASE_ERROR_CODES)[number]
 
@@ -36,6 +37,7 @@ export const BASE_ERROR_PARAMS = {
   NOTIFICATION_PREFERENCES_IMPERSONATION: [],
   SHARE_DECISION_IMPERSONATION: [],
   PROJECT_DECISION_IMPERSONATION: [],
+  PAYOUT_REQUEST_IMPERSONATION: [],
 } as const satisfies Record<BaseErrorCode, readonly string[]>
 
 export const BASE_ERROR_MESSAGES: Record<BaseErrorCode, MessageDescriptor> = {
@@ -77,6 +79,11 @@ export const BASE_ERROR_MESSAGES: Record<BaseErrorCode, MessageDescriptor> = {
     message:
       'Ви увійшли як інший співробітник — рішення щодо проєкту приймає лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
   },
+  PAYOUT_REQUEST_IMPERSONATION: /* i18n */ {
+    id: 'api-error.PAYOUT_REQUEST_IMPERSONATION',
+    message:
+      'Ви увійшли як інший співробітник. Створити заявку на виплату може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
+  },
 }
 
 export const BASE_ERROR_FALLBACK_EN: Record<BaseErrorCode, string> = {
@@ -94,4 +101,6 @@ export const BASE_ERROR_FALLBACK_EN: Record<BaseErrorCode, string> = {
     "You're signed in as another employee — only they can decide on their share. To act as yourself, click “Return to your profile”",
   PROJECT_DECISION_IMPERSONATION:
     "You're signed in as another employee — only they can decide on the project. To act as yourself, click “Return to your profile”",
+  PAYOUT_REQUEST_IMPERSONATION:
+    "You're signed in as another employee. Only they can create their payout request. To act as yourself, click “Return to your profile”",
 }

@@ -1,6 +1,7 @@
 import { AlertCircle } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { tValues } from '../constants'
@@ -24,13 +25,19 @@ const ACTION: Record<RowAction, ReturnType<typeof msg>> = {
 // A module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
 const INCOMES = msg`{n, plural, one {# дохід} few {# доходи} many {# доходів} other {# доходу}}`
 
-/** What was refused, in two parts: the money, and what it was for. */
-export function useFailureText(): (failure: RowFailure) => { title: string; detail: string } {
+interface FailureText {
+  title: string
+  detail: string
+  reason: string
+}
+
+/** What was refused: the money, what it was for, and why. */
+export function useFailureText(): (failure: RowFailure) => FailureText {
   const { t, i18n } = useLingui()
   const locale = useLocale()
   const viewer = useViewer()
   const company = t`Рахунок компанії`
-  return ({ action, rows, sentAt }) => {
+  return ({ action, rows, sentAt, error }) => {
     const [first] = rows
     // Stryker disable next-line ConditionalExpression: a write always covers a row.
     const isOne = first && !(action === 'payoutRequest' && rows.length > 1)
@@ -38,7 +45,11 @@ export function useFailureText(): (failure: RowFailure) => { title: string; deta
     const party = isOne ? counterpartyTitle(first, viewer.role ?? '', viewer.id, company) : ''
     const what = [i18n._(ACTION[action]), party].filter(Boolean).join(', ')
     const time = clock(sentAt, locale)
-    return { title: t`Не збережено: ${amount}`, detail: t`${what}, о ${time}` }
+    return {
+      title: t`Не збережено: ${amount}`,
+      detail: t`${what}, о ${time}`,
+      reason: getApiErrorMessage(error),
+    }
   }
 }
 
@@ -53,7 +64,7 @@ export function RowFailurePill({
   isWide: boolean
   onOpen: (open: () => void) => void
 }) {
-  const { title, detail } = useFailureText()(failure)
+  const { title, detail, reason } = useFailureText()(failure)
   const { rows, action, userId } = failure
   const open = () => {
     forgetRowFailures(rows.map((row) => row.id))
@@ -76,8 +87,11 @@ export function RowFailurePill({
       <AlertCircle aria-hidden className="h-6 w-6 shrink-0 text-destructive" />
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-medium leading-5 tabular-nums">{title}</span>
-        <span className="flex flex-wrap gap-x-2 text-[13px] leading-5 text-muted-foreground tabular-nums">
-          <span>{detail}</span>
+        <span className="block text-[13px] leading-5 text-muted-foreground tabular-nums">
+          {detail}
+        </span>
+        <span className="flex flex-wrap gap-x-2 text-[13px] leading-5 text-muted-foreground">
+          <span>{reason}</span>
           <span className="text-primary">
             <Trans>Відкрити</Trans>
           </span>

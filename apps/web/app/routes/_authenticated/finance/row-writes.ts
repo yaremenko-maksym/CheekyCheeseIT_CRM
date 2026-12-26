@@ -260,7 +260,7 @@ export async function trackRowWrite<T>(
     }
     mark(undefined)
     if (form && rows.length && userId && !form.isCurrent())
-      addRowFailure({ action: form.action, rows: form.rows, sentAt, userId })
+      addRowFailure({ action: form.action, rows: form.rows, sentAt, userId, error: err })
     throw err
   }
 }
@@ -353,7 +353,9 @@ export function afterFailedWrite(
   close: () => void,
 ): void {
   if (!isUnknownOutcome(error)) {
-    if (getAxiosStatus(error) !== undefined) refreshRows(client)
+    if (getAxiosStatus(error) === undefined) return
+    refreshRows(client)
+    void client.invalidateQueries({ queryKey: ['pending-obligations'] })
   } else if (isCurrent()) close()
 }
 

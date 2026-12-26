@@ -219,6 +219,9 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     expect(String(toastWarningMock.mock.calls[0]?.[0])).toBe(
       'Рахунок не перевипущено. Збережіть транзакцію ще раз.',
     )
+    expect(toastWarningMock.mock.calls[0]?.[1]).toEqual({
+      description: expect.stringMatching(/^Зарплата .*\d/),
+    })
   })
 
   it('PSE-15. a failure the re-save cannot fix asks for a manual check instead (COPY-M-6)', async () => {
@@ -230,6 +233,9 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     saveNote()
     await waitFor(() => expect(toastWarningMock).toHaveBeenCalledTimes(1))
     const said = String(toastWarningMock.mock.calls[0]?.[0])
+    expect(toastWarningMock.mock.calls[0]?.[1]).toEqual({
+      description: expect.stringMatching(/^Зарплата .*\d/),
+    })
     expect(said).toBe('Рахунок розійшовся із сумою. Потрібна ручна звірка.')
     // The advice that would do nothing here must not be given.
     expect(said).not.toContain('Збережіть транзакцію ще раз')

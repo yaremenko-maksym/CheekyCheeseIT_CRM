@@ -327,6 +327,10 @@ describe('a refused write on a row, whose form was closed (RF-M-3)', () => {
         rows: [{ ...PAID, id: 'row' } as TransactionDto],
         sentAt: new Date(2026, 11, 20, 14, minute).getTime(),
         userId: 'adm',
+        error: Object.assign(new Error('x'), {
+          isAxiosError: true,
+          response: { status: 400, data: { message: 'Дата раніше за дату транзакції' } },
+        }),
         ...over,
       }),
     )
@@ -337,16 +341,20 @@ describe('a refused write on a row, whose form was closed (RF-M-3)', () => {
     show()
     refused(32)
     expect(plain(failure()!)).toBe(
-      'Не збережено: −70,00 USDВиплата зарплати, Олег, о 14:32Відкрити',
+      'Не збережено: −70,00 USDВиплата зарплати, Олег, о 14:32Дата раніше за дату транзакціїВідкрити',
     )
-    expect(plain(live())).toBe('Не збережено: −70,00 USD, Виплата зарплати, Олег, о 14:32')
+    expect(plain(live())).toBe(
+      'Не збережено: −70,00 USD, Виплата зарплати, Олег, о 14:32. Дата раніше за дату транзакції',
+    )
   })
 
   it('several incomes of one request are counted', () => {
     show()
     const rows = ['a', 'b'].map((id) => ({ ...PAID, id }) as TransactionDto)
     refused(5, { action: 'payoutRequest', rows })
-    expect(plain(failure()!)).toBe('Не збережено: 2 доходиЗаявка на виплату, о 14:05Відкрити')
+    expect(plain(failure()!)).toBe(
+      'Не збережено: 2 доходиЗаявка на виплату, о 14:05Дата раніше за дату транзакціїВідкрити',
+    )
   })
 
   it('is told to the person who sent it only', () => {

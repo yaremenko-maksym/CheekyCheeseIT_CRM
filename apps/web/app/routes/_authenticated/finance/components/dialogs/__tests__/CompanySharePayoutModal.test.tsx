@@ -28,7 +28,12 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
-let currentUser: { id: string; role: string; seniorSharePercent: number } | null = {
+let currentUser: {
+  id: string
+  role: string
+  seniorSharePercent: number
+  impersonating?: boolean
+} | null = {
   id: 'senior-1',
   role: 'SENIOR',
   seniorSharePercent: 26,
@@ -581,6 +586,8 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     expect(screen.getByTestId(`company-share-income-date-${TX_A1.id}`)).toHaveTextContent(
       'Дохід від 01.07.2026',
     )
+    // On a 320 px screen the amount leaves too little room for one line: the date wraps, not cut.
+    expect(screen.getByTestId(`company-share-income-date-${TX_A1.id}`)).not.toHaveClass('truncate')
   })
 
   // task-i18n-stage3d-pr4 (mutation-gate). Pins the actual aria-label text
@@ -1022,6 +1029,30 @@ describe('CompanySharePayoutModal — create outcomes (mutation round 4)', () =>
     fireEvent.click(screen.getByTestId('company-share-create-payout'))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('under "log in as" the create button is disabled and described by the reason (backlog 216)', () => {
+    currentUser = {
+      id: 'senior-1',
+      role: 'SENIOR',
+      seniorSharePercent: 26,
+      impersonating: true,
+    }
+    renderModal({ validatedTxs: [TX_A1], preselectedTxIds: [TX_A1.id] })
+    const create = screen.getByTestId('company-share-create-payout')
+    expect(create).toBeDisabled()
+    expect(create).toHaveAccessibleDescription(
+      'Ви увійшли як інший співробітник. Створити заявку на виплату може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
+    )
+    expect(screen.getByRole('alert')).toBe(screen.getByTestId('company-share-impersonating-banner'))
+  })
+
+  it('a person signed in as themselves sees no such reason', () => {
+    renderModal({ validatedTxs: [TX_A1], preselectedTxIds: [TX_A1.id] })
+    const create = screen.getByTestId('company-share-create-payout')
+    expect(create).toBeEnabled()
+    expect(create).not.toHaveAttribute('aria-describedby')
+    expect(screen.queryByTestId('company-share-impersonating-banner')).toBeNull()
   })
 
   it('no alert before a failure; a definite failure shows its message', async () => {

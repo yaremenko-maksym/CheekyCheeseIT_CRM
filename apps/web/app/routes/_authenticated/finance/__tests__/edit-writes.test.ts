@@ -91,6 +91,22 @@ afterEach(() => vi.useRealTimers())
 
 const settle = () => vi.advanceTimersByTimeAsync(0)
 
+describe('the page takes no press while the form of a save closes', () => {
+  const isHeld = () => document.documentElement.hasAttribute('data-presses-held')
+  beforeEach(() => delete document.documentElement.dataset['pressesHeld'])
+
+  it.each([
+    ['its form is shown', 'a', true],
+    ['another form is shown', 'b', false],
+    ['no form is shown', undefined, false],
+  ])('%s', async (_, id, held) => {
+    const { unmount } = renderHook(() => useShownEdit(id))
+    await sendEdit('u1', content())
+    expect(isHeld()).toBe(held)
+    unmount()
+  })
+})
+
 describe('a send', () => {
   it('is on its way: the row is held and the page is not reloaded under it', async () => {
     let answer = (_: TransactionDto) => {}

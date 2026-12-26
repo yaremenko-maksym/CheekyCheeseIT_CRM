@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
+import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { ExpenseCategory, ExpenseScope, SessionUser } from '@crm/shared'
 import { receiptMandatoryError, SALARY_ELIGIBLE_ROLES, selfPayError } from '@crm/shared'
@@ -244,10 +244,6 @@ export class TransactionEntryService {
     // Owner 2026-12-20: a MANAGER records the salary of any active JUNIOR or HR but himself
     // (`assertManagerSalaryReceiver`: before the reads below, and again inside the write).
     assertCashWriterRole(currentUser)
-
-    if (!data.idempotencyKey) {
-      throw new BadRequestException('idempotencyKey is required for manual salary creation')
-    }
 
     const creationIntent = buildSalaryCreationIntent(data)
     // PR 7b, AC 6: resolved before any write so a refused date leaves nothing behind. The row is a

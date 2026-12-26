@@ -4,8 +4,9 @@ let timer: ReturnType<typeof setTimeout> | undefined
 
 /**
  * The second press of a double press must not land on the page where the first one has just opened or
- * closed a window: for the quiet time the page takes none (CSS, `data-presses-held`). An open window
- * and the messages keep taking theirs.
+ * closed a window, nor on a message that stands there already, such as the «Скасувати» of an older
+ * save: for the quiet time they take none (CSS, `data-presses-held`). An open window keeps taking its
+ * own.
  */
 export function holdPresses(): void {
   clearTimeout(timer)

@@ -13,10 +13,11 @@ export interface RowFailure {
   rows: readonly TransactionDto[]
   sentAt: number
   userId: string
+  /** Why the server refused. */
+  error: unknown
 }
 
 /** Newest first. Kept in memory only, each under the id of the person who sent it. */
-// Stryker disable next-line ArrayDeclaration: a non-failure has no user, so nobody ever sees it.
 let failures: readonly RowFailure[] = []
 const listeners = new Set<() => void>()
 

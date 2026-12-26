@@ -89,6 +89,26 @@ describe('trackRowWrite', () => {
     expect(getRowWrite('t1')).toMatchObject({ phase: 'unknown', prevKey: rowWriteKey(tx) })
   })
 
+  describe('the page takes no press while the form closes', () => {
+    const isHeld = () => document.documentElement.hasAttribute('data-presses-held')
+    beforeEach(() => delete document.documentElement.dataset['pressesHeld'])
+    const write = (run: () => Promise<unknown>, isOpen: boolean) =>
+      trackRowWrite(tx, run, {
+        form: { action: 'delete', rows: [], isCurrent: () => isOpen },
+      }).catch(() => undefined)
+
+    it.each([
+      ['a success', () => Promise.resolve(), true, true],
+      ['an unknown result', () => Promise.reject(axiosErr(504)), true, true],
+      ['a refusal, which leaves it open', () => Promise.reject(axiosErr(400)), true, false],
+      ['a success after it was closed', () => Promise.resolve(), false, false],
+      ['an unknown result after it was closed', () => Promise.reject(axiosErr(504)), false, false],
+    ])('%s', async (_, run, isOpen, held) => {
+      await write(run, isOpen)
+      expect(isHeld()).toBe(held)
+    })
+  })
+
   it('offline: never sends, rejects with the definite offline message', async () => {
     online = false
     const run = vi.fn(() => Promise.resolve('x'))

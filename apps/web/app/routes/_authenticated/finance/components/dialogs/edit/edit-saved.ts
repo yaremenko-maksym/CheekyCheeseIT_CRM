@@ -94,13 +94,18 @@ export function tellGone(
 
 /** Says that an edit is saved, with the way back where there is one. */
 export function tellSaved({ kind, before, request, now, viewer, refresh, locale }: Saved): void {
-  // The edit is saved, but its invoice is not in step with it: the server says which way out there is.
-  if (now.invoiceReissueIncomplete === 'SELF_REPAIRABLE')
-    toast.warning(i18n._(msg`Рахунок не перевипущено. Збережіть транзакцію ще раз.`))
-  else if (now.invoiceReissueIncomplete === 'MANUAL_CHECK')
-    toast.warning(i18n._(msg`Рахунок розійшовся із сумою. Потрібна ручна звірка.`))
-
   const what = nameOf(now, viewer, locale)
+  // The edit is saved, but its invoice is not in step with it: the server says which way out there is.
+  // Named: by the time it comes another transaction can be open.
+  if (now.invoiceReissueIncomplete === 'SELF_REPAIRABLE')
+    toast.warning(i18n._(msg`Рахунок не перевипущено. Збережіть транзакцію ще раз.`), {
+      description: what,
+    })
+  else if (now.invoiceReissueIncomplete === 'MANUAL_CHECK')
+    toast.warning(i18n._(msg`Рахунок розійшовся із сумою. Потрібна ручна звірка.`), {
+      description: what,
+    })
+
   const undo = kind === 'admin' ? undoRequest(before, request as AdminUpdateTransactionDto) : null
   if (undo) {
     const ours = asSent(now, request as AdminUpdateTransactionDto)

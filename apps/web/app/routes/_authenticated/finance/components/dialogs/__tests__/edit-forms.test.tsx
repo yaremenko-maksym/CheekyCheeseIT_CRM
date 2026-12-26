@@ -510,6 +510,17 @@ describe('the receipt in an edit form', () => {
     expect(kind.call).not.toHaveBeenCalled()
   })
 
+  it.each(ALL)('$name: a new http:// link is refused on its field', (kind) => {
+    open(kind, kind.tx)
+    typeLink('http://not-https.example/receipt.jpg')
+    press(kind.submit)
+    expect(link()).toHaveAttribute('aria-invalid', 'true')
+    expect(
+      screen.getByText('Введіть повне посилання, яке починається з https://'),
+    ).toBeInTheDocument()
+    expect(kind.call).not.toHaveBeenCalled()
+  })
+
   it('a stored http:// link never stops another change', async () => {
     open(ADMIN, row({ receiptExternalUrl: 'http://old.example/receipt' }))
     change(ADMIN)
@@ -598,11 +609,47 @@ describe('attach a receipt', () => {
     expect(link()).toHaveFocus()
   })
 
-  it('the stored link again is nothing to replace', () => {
+  it('a stored receipt waits for a change: nothing chosen, or the stored link again', () => {
     const { onClose } = open(RECEIPT, row({ receiptExternalUrl: LINK }))
+    const hint = 'Щоб замінити чек, виберіть інший файл або вкажіть інше посилання.'
+    const submit = screen.getByTestId('attach-receipt-sheet-submit')
+    const waits = () => {
+      expect(submit).toHaveAttribute('aria-disabled', 'true')
+      expect(submit).toHaveAccessibleDescription(hint)
+      press('attach-receipt-sheet-submit')
+      expect(screen.queryByTestId('attach-receipt-confirm')).toBeNull()
+      expect(screen.queryByText('Прикріпіть чек або вкажіть посилання на підтвердження')).toBeNull()
+    }
+    waits()
     typeLink(LINK)
+    waits()
+    fill(link(), OTHER_LINK)
+    expect(submit).toHaveAttribute('aria-disabled', 'false')
+    expect(screen.queryByText(hint)).toBeNull()
+    fill(link(), '')
+    waits()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(send.attachReceipt).not.toHaveBeenCalled()
+  })
+
+  it('a first receipt has nothing to change: no hint', () => {
+    open(RECEIPT, row())
+    expect(screen.queryByText(/^Щоб замінити чек/)).toBeNull()
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toHaveAttribute(
+      'aria-disabled',
+      'false',
+    )
+  })
+
+  it('a file that replaces the stored one is waited for, without the hint', () => {
+    upload.mockReturnValue(new Promise(() => {}))
+    open(RECEIPT, row({ receiptDocumentId: DOC }))
+    fireEvent.change(screen.getByTestId('receipt-input-file'), {
+      target: { files: [new File(['x'], 'чек.png', { type: 'image/png' })] },
+    })
+    expect(screen.queryByText(/^Щоб замінити чек/)).toBeNull()
     press('attach-receipt-sheet-submit')
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Чек ще завантажується')).toBeInTheDocument()
     expect(send.attachReceipt).not.toHaveBeenCalled()
   })
 })

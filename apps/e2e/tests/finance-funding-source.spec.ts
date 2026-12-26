@@ -127,6 +127,8 @@ test.describe('SALARY carries no funding source at creation', () => {
     expect(capturedBody!['fundingSource']).toBeUndefined()
     expect(capturedBody!['payerAdminId']).toBeUndefined()
     expect(capturedBody!['amount']).toBe(500)
+    // The server refuses a salary part without a key (it is what makes a retry safe).
+    expect(capturedBody!['idempotencyKey']).toMatch(/^[0-9a-f-]{36}$/)
   })
 })
 

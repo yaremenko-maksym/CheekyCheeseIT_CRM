@@ -284,11 +284,11 @@ export function ValidateDialog({
 
             <div className="space-y-1">
               <Label
-                htmlFor="validate-reason"
+                htmlFor="validate-rejection-reason"
                 className="text-xs"
               >{t`Причина відмови (у разі відмови)`}</Label>
               <Textarea
-                id="validate-reason"
+                id="validate-rejection-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder={t`Вкажіть причину у разі відмови`}

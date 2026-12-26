@@ -593,7 +593,10 @@ test.describe('Transaction receipts — attach/replace (RBAC + статусы)',
     await page.getByTestId(`tx-row-attach-receipt-${salaryTx.id}`).click()
     const sheet2 = page.getByTestId('attach-receipt-sheet')
     await expect(sheet2).toBeVisible()
-    await expect(sheet2.getByText(assertInCatalog(uk, 'Замінити чек'))).toBeVisible()
+    // The heading: the hint under the form names the same action in its text.
+    await expect(
+      sheet2.getByRole('heading', { name: assertInCatalog(uk, 'Замінити чек') }),
+    ).toBeVisible()
     await sheet2.getByTestId('receipt-input-mode-url').click()
     await sheet2
       .getByTestId('receipt-input-url-field')

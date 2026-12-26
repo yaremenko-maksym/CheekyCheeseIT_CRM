@@ -3,7 +3,7 @@
  * person closed A and opened B (or A again): the lists refresh, the form on screen stays as it is.
  */
 import { useState, type ReactNode } from 'react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
@@ -55,6 +55,7 @@ vi.mock('@/routes/_authenticated/finance/api', () => ({
     getPayoutRequest: (id: string) =>
       Promise.resolve({
         id,
+        seniorName: `Сеньйор ${id}`,
         payableAmount: '100',
         incomeAmount: '100',
         contractAddress: `0x${'a'.repeat(40)}`,
@@ -66,9 +67,11 @@ vi.mock('@/routes/_authenticated/finance/api', () => ({
 }))
 
 import { toast } from 'sonner'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 import { clearSnackbars } from '@/lib/undo-toast'
 import { toldNow } from '@/test/told'
-import { resetRowWrites } from '../../../row-writes'
+import { getRowWrite, resetRowWrites } from '../../../row-writes'
+import { resetRowFailures, useRowFailures } from '../../../row-failures'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { CompanySharePayoutModal } from '../CompanySharePayoutModal'
 import { DeleteTransactionDialog } from '../DeleteTransactionDialog'
@@ -265,6 +268,7 @@ beforeEach(async () => {
   clearSnackbars()
   await loadCatalog('uk')
   resetRowWrites()
+  resetRowFailures()
   answers.length = 0
   sent.length = 0
   vi.clearAllMocks()
@@ -308,6 +312,17 @@ describe.each(CASES)('$name: a late answer of an earlier session', (c) => {
     type(await c.field(), c.value)
     await settle(() => answers[0]!.reject(httpError(504)))
     expect(await c.field()).toHaveValue(c.value)
+  })
+
+  it('reopening A is a new session: the refusal of the first is not shown in it', async () => {
+    await sendA(c)
+    open(null)
+    open(row('a', c.over))
+    type(await c.field(), c.value)
+    await settle(() => answers[0]!.reject(httpError(403)))
+    expect(await c.field()).toHaveValue(c.value)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('Відмова рядка A')).toBeNull()
   })
 
   it('two presses in one tick send one request; the button waits and no error shows', async () => {
@@ -520,6 +535,65 @@ describe('CompanySharePayoutModal: the payout request', () => {
   })
 })
 
+// The payouts of this file have no linked rows: their late answers are named by a toast (below).
+describe.each(CASES.filter((c) => !c.name.startsWith('PayoutDetailDialog')))(
+  '$name: who is told of a late answer',
+  (c) => {
+    async function answerOverB(answer: (a: Answer) => void) {
+      await sendA(c)
+      open(null)
+      open(row('b', c.over))
+      await settle(() => answer(answers[0]!))
+      return renderHook(() => useRowFailures()).result.current
+    }
+
+    it('a success is told once and names the other side of A', async () => {
+      expect(await answerOverB((a) => a.resolve({ id: 'a', status: 'PAID' }))).toEqual([])
+      expect(toldNow()).toEqual([expect.stringMatching(/: .*Олег$/)])
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it('a refusal stays with row A', async () => {
+      const failures = await answerOverB((a) => a.reject(httpError(403)))
+      expect(failures.map((failure) => failure.rows.map((tx) => tx.id))).toEqual([['a']])
+      expect(getApiErrorMessage(failures[0]!.error)).toBe('Відмова рядка A')
+      expect(toldNow()).toEqual([])
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['pending-obligations'] })
+    })
+
+    it('no answer marks row A and is never told as a failure', async () => {
+      expect(await answerOverB((a) => a.reject(httpError(504)))).toEqual([])
+      expect(getRowWrite('a')?.phase).toBe('unknown')
+      expect(toldNow()).toEqual([])
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+  },
+)
+
+describe.each(CASES.filter((c) => c.name.startsWith('PayoutDetailDialog')))(
+  '$name: who is told of a late answer',
+  (c) => {
+    const NAME = 'Сеньйор a, 100,00\u00a0USDT'
+    it.each([
+      ['success', (a: Answer) => a.resolve({}), 'success', NAME],
+      ['refusal', (a: Answer) => a.reject(httpError(403)), 'error', `${NAME}: Відмова рядка A`],
+    ] as const)('a %s names the payout that was sent', async (_, answer, kind, description) => {
+      await sendA(c)
+      open(null)
+      open(row('b', c.over))
+      await settle(() => answer(answers[0]!))
+      expect(toast[kind]).toHaveBeenCalledExactlyOnceWith(expect.any(String), { description })
+    })
+
+    it('no answer is never told as a failure', async () => {
+      await sendA(c)
+      open(null)
+      await settle(() => answers[0]!.reject(httpError(504)))
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+  },
+)
+
 describe('what was sent for A is reported as A', () => {
   it('SettleSeniorPayoutDialog: the message names the amount of A', async () => {
     const c = CASES.find((x) => x.name === 'SettleSeniorPayoutDialog')!
@@ -571,11 +645,20 @@ describe('CompanySharePayoutModal: one opening is one session', () => {
   }
   it('success: the new opening stays on step 1 with its selection; the toast still tells', async () => {
     await sendFirst()
-    await settle(() => answers[0]!.resolve({ id: 'pr-1', transactions: [] }))
+    await settle(() =>
+      answers[0]!.resolve({
+        id: 'pr-1',
+        seniorName: 'Сеньйор',
+        payableAmount: '100',
+        transactions: [],
+      }),
+    )
     expect(screen.getByTestId('company-share-create-payout')).toBeInTheDocument()
     expect(screen.getByTestId('company-share-income-checkbox-a')).not.toBeChecked()
     expect(screen.getByTestId('company-share-income-checkbox-b')).toBeChecked()
-    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Заявку на виплату створено', {
+      description: 'Сеньйор, 100,00\u00a0USDT',
+    })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transactions'] })
   })
   it.each([403, 504])('%i: no error and no close', async (status) => {
@@ -583,6 +666,7 @@ describe('CompanySharePayoutModal: one opening is one session', () => {
     await settle(() => answers[0]!.reject(httpError(status)))
     expect(screen.getByTestId('company-share-income-checkbox-b')).toBeChecked()
     expect(screen.queryByText('Відмова рядка A')).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })
 

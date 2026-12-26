@@ -409,8 +409,6 @@ describe('reports.ts DTOs', () => {
       },
       seniorShareIncome: { total: 1, thisMonth: 2, currency: 'USD' },
       pendingPayouts: { count: 3, amount: 4 },
-      mySalaryStatus: null,
-      mySalaryState: { state: 'NOT_CONFIGURED' },
       earningsStats: {
         lastMonthIncome: 1,
         monthlyHistory: [],

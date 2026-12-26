@@ -2,7 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
-import { latestSettleBusinessDay, receiptMandatoryError, transactionBusinessDay } from '@crm/shared'
+import {
+  BACKDATE_LIMIT_DAYS,
+  latestSettleBusinessDay,
+  oldestBackdateDay,
+  receiptMandatoryError,
+  transactionBusinessDay,
+} from '@crm/shared'
+import { useAuth } from '@/context/auth'
 import { Button } from '@/components/ui/button'
 import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import {
@@ -111,6 +118,7 @@ export function SettleSeniorPayoutDialog({
   // ADMIN, owner decision 2026-12-16); any other viewer starts with '' and must pick.
   const selfPayer = useSelfPayer()
   const defaultPayerId = useDefaultPayerId()
+  const isManager = useAuth().user?.role === 'MANAGER'
   // Stryker disable next-line StringLiteral: this literal is unobservable — the per-row reset effect below (keyed on tx?.id) synchronously overwrites it to '' on EVERY mount before any render is visible to a consumer/test (the dialog never renders without a tx); same reasoning as the currency useState default below
   const [pickedAccount, setAccount] = useState<string>('')
   const account = pickedAccount || defaultPayerId
@@ -190,6 +198,11 @@ export function SettleSeniorPayoutDialog({
   // written here and again in the service — one rule, two copies, two separate
   // Stryker proofs. The proof now lives on the helper, once.
   const maxSettleDate = latestSettleBusinessDay(settleMinDate)
+  // A MANAGER may not go back further than the backdate window, whatever the row's day is (541).
+  const firstSettleDay = [
+    settleMinDate,
+    isManager ? oldestBackdateDay(BACKDATE_LIMIT_DAYS) : '',
+  ].sort()[1]!
 
   const rateDateParam = txDate.replace(/-/g, '')
   const { data: rates } = useQuery<ExchangeRates>({
@@ -291,12 +304,11 @@ export function SettleSeniorPayoutDialog({
   // task-drop-payout-currency (owner addendum): every time the dialog opens
   // for a NEW tx, the date picker starts at the OBLIGATION's own creation
   // date ("default: the creation date"), never a stale pick left over from a
-  // previously settled row. It is `settleMinDate` — the row's business day,
-  // computed by the same helper the server's lower-bound check uses
+  // previously settled row. It is `firstSettleDay` — the first day the server takes
   // (pending-settlement.service.ts), so an untouched picker always passes it.
-  // No `tx` guard: without a row `settleMinDate` is '' and nothing renders.
+  // No `tx` guard: without a row nothing renders.
   useEffect(() => {
-    setTxDate(settleMinDate)
+    setTxDate(firstSettleDay)
   }, [tx?.id])
 
   function selectAccount(value: string) {
@@ -582,7 +594,7 @@ export function SettleSeniorPayoutDialog({
               // obligation row just for this bound (a shape change to a
               // dialog that today only holds the transaction). Not worth
               // it for a coincidence window measured in milliseconds.
-              minDate={settleMinDate}
+              minDate={firstSettleDay}
               // security-review PR #578 review (MED-2) — SUPERSEDES the
               // round-3 "decided NOT to fix" note this used to carry. That
               // note reasoned UTC "today" was merely ANNOYING (more
