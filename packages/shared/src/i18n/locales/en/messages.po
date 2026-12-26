@@ -18,6 +18,10 @@ msgstr ""
 msgid "Хто оплатив"
 msgstr "Who paid"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Зарплати за {monthLabel} нараховано не всі. Ще без нарахування: {left}"
+msgstr "Not all salaries for {monthLabel} were accrued. Still missing: {left}"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Копіювати адресу"
 msgstr "Copy address"
@@ -12026,10 +12030,6 @@ msgstr "On a project with a drop, the senior’s default share is {dropSeniorPct
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExistingSalaryParts.tsx
 msgid "Внесено вручну"
 msgstr "Entered manually"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
-msgid "Нараховано не всі зарплати за {monthLabel}. Ще без нарахування: {left}"
-msgstr "Not all salaries for {monthLabel} were accrued. Still missing: {left}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
 msgid "Закрити вікно пропущених зарплат"

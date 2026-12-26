@@ -217,12 +217,19 @@ describe('ManagerAttributionDialog', () => {
     })
     const { onClose } = renderDialog(SALARY)
     await fill('26')
+    // The closing list gives the focus back to its trigger; only then does it stay on the button.
+    await waitFor(() =>
+      expect(screen.getByTestId('manager-attribution-manager-trigger')).toHaveFocus(),
+    )
+    save().focus()
     fireEvent.click(save())
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Обрана людина не є активним менеджером'),
     )
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByTestId(PERCENT)).toHaveValue('26')
+    // The button is disabled while saving, so the browser would leave the focus on the page body.
+    expect(screen.getByRole('dialog')).toHaveFocus()
   })
 
   it('a late success for row A leaves the form of row B open and empty', async () => {

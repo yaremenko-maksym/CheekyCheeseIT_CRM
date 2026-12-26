@@ -129,6 +129,8 @@ describe('TransactionRow — the mark of different project salaries', () => {
     expect(screen.getByTestId(BADGE)).toHaveTextContent(
       'під час нарахування взято місячну зарплату з профілю',
     )
+    // Without it the hidden text leaves the table's scroll box and the whole page scrolls sideways.
+    expect(screen.getByTestId(BADGE)).toHaveClass('relative')
   })
 
   it.each([false, null, undefined])('no mark when the value is %s', (salaryOverrideConflict) => {

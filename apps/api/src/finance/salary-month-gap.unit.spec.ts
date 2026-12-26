@@ -39,9 +39,10 @@
  *     projectId/projectName.
  *   - AC5 negative: HR with monthlySalary set but an EXISTING row
  *     → excluded.
- *   - AC5 negative ("law says they shouldn't be there"): no monthlySalary
- *     configured → excluded. Archived JUNIOR → excluded. Non-eligible role on
- *     a project membership (e.g. SENIOR) → excluded.
+ *   - No monthlySalary configured (HR or JUNIOR) → listed with a reason.
+ *   - AC5 negative ("law says they shouldn't be there"): archived JUNIOR →
+ *     excluded. Non-eligible role on a project membership (e.g. SENIOR) →
+ *     excluded.
  *   - The empty-population early return (nobody eligible at all this month).
  */
 import { describe, expect, it, vi } from 'vitest'
@@ -133,12 +134,20 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
     expect(report.missing).toHaveLength(0)
   })
 
-  it('an HR WITHOUT monthlySalary configured is NEVER missing (legitimately absent)', async () => {
+  // Backlog 504: flipped. Before, an HR without a salary was left out silently, unlike a junior.
+  it('an HR WITHOUT monthlySalary configured is missing with reason MISSING_MONTHLY_SALARY', async () => {
     const { svc } = makeService({
       hrAccountantEmployees: [hrEmployee({ id: 'hr-2', monthlySalary: null })],
     })
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
-    expect(report.missing).toHaveLength(0)
+    expect(report.missing).toEqual([
+      expect.objectContaining({
+        userId: 'hr-2',
+        role: 'HR',
+        expectedAmount: null,
+        reason: 'MISSING_MONTHLY_SALARY',
+      }),
+    ])
   })
 
   it('a JUNIOR on an active project with a resolved salary and no row is missing, with project context', async () => {

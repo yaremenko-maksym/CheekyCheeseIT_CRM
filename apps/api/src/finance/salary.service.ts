@@ -221,6 +221,15 @@ export class SalaryService {
       monthlySalary: string
     }>
   > {
+    return (await this.hrSalaryPopulation(month, one)).receivers
+  }
+
+  /**
+   * The HR population behind the resolver above, split like the junior one: `receivers` are the
+   * people the cron accrues, `withoutSalary` the ones with no `monthlySalary`, whom it must not
+   * accrue and only the ADMIN's gap report lists.
+   */
+  private async hrSalaryPopulation(month: string, one?: OneSalaryReceiver) {
     const employees = await (one?.dbtx ?? this.db.db).query.users.findMany({
       where: and(
         eq(users.role, 'HR'),
@@ -236,8 +245,13 @@ export class SalaryService {
       role: 'HR'
       monthlySalary: string
     }> = []
+    const withoutSalary: Array<{ id: string; displayName: string }> = []
     for (const emp of employees) {
-      if (!emp.monthlySalary || createdAfterMonth(emp, month)) continue
+      if (createdAfterMonth(emp, month)) continue
+      if (!emp.monthlySalary) {
+        withoutSalary.push({ id: emp.id, displayName: emp.displayName })
+        continue
+      }
       receivers.push({
         id: emp.id,
         email: emp.email,
@@ -246,7 +260,7 @@ export class SalaryService {
         monthlySalary: emp.monthlySalary,
       })
     }
-    return receivers
+    return { receivers, withoutSalary }
   }
 
   /**
@@ -399,23 +413,24 @@ export class SalaryService {
    * accrue this month, and didn't». Pure read: resolves the two populations
    * `createMonthlySalaries` reads (see the resolvers above), then subtracts
    * whoever already has an automatic/legacy salary component or a durable
-   * initialization marker for `month`. It also lists the juniors the cron never
-   * accrues (`MISSING_MONTHLY_SALARY`, PR 5c owner decision), so for them
+   * initialization marker for `month`. It also lists the juniors and HR the cron
+   * never accrues (`MISSING_MONTHLY_SALARY`, PR 5c owner decision), so for them
    * `missing` stays non-empty after a backfill until a salary is set.
    * No RBAC here — both public callers below gate first, this is shared,
    * unauthenticated-by-itself plumbing.
    *
    * CR-M-1: lists only people who worked in `month`, the same population an ADMIN backfill
-   * accrues. `everyone` is for the cron's own failure check: whoever the cron accrues.
+   * accrues. `everyone` is for the cron's own failure check: whoever the cron accrues
+   * (`resolveFailedSalaryReceiverIds` drops the entries with a reason).
    */
   async resolveSalaryMonthGap(month: string, everyone = false): Promise<SalaryMonthGapReportDto> {
-    const [hrAccountant, juniors] = await Promise.all([
-      this.resolveHrAccountantSalaryReceivers(month),
+    const [hr, juniors] = await Promise.all([
+      this.hrSalaryPopulation(month),
       this.resolveJuniorSalaryPopulation(month, undefined, !everyone),
     ])
 
     const expected: SalaryMonthGapReceiverDto[] = [
-      ...hrAccountant.map((r) => ({
+      ...hr.receivers.map((r) => ({
         userId: r.id,
         displayName: r.displayName,
         role: r.role,
@@ -423,6 +438,15 @@ export class SalaryService {
         projectId: null,
         projectName: null,
         reason: null,
+      })),
+      ...hr.withoutSalary.map((r) => ({
+        userId: r.id,
+        displayName: r.displayName,
+        role: 'HR' as const,
+        expectedAmount: null,
+        projectId: null,
+        projectName: null,
+        reason: 'MISSING_MONTHLY_SALARY' as const,
       })),
       ...juniors.receivers.map((r) => ({
         userId: r.id,

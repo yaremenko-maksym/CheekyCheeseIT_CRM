@@ -450,6 +450,48 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
     })
     expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({ month: '2026-12', missing: [] })
   })
+
+  const hrNoSalary = {
+    id: 'hr-9',
+    email: 'h',
+    displayName: 'H',
+    role: 'HR',
+    archivedAt: null,
+    monthlySalary: null,
+  }
+
+  it('an HR without a monthlySalary is listed with the reason, and never accrued or a cron failure', async () => {
+    const { svc } = makeService({ employees: [hrNoSalary] })
+    expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({
+      month: '2026-12',
+      missing: [
+        {
+          userId: 'hr-9',
+          displayName: 'H',
+          role: 'HR',
+          expectedAmount: null,
+          projectId: null,
+          projectName: null,
+          reason: 'MISSING_MONTHLY_SALARY',
+        },
+      ],
+    })
+    expect(await svc.resolveHrAccountantSalaryReceivers('2026-12')).toEqual([])
+    vi.spyOn(svc, 'movedSalaryReceiverIds').mockResolvedValue(new Set())
+    expect(await svc.resolveFailedSalaryReceiverIds('2026-12', new Date())).toEqual([])
+  })
+
+  it.each([
+    ['with a marker (a manual part this month)', {}, ['hr-9']],
+    [
+      'whose account is younger than the month',
+      { createdAt: new Date('2027-01-05T09:00:00Z') },
+      [],
+    ],
+  ])('a salary-less HR %s is not missing', async (_case, over, markerReceiverIds) => {
+    const { svc } = makeService({ employees: [{ ...hrNoSalary, ...over }], markerReceiverIds })
+    expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({ month: '2026-12', missing: [] })
+  })
 })
 
 describe('SalaryService.getSalaryMonthGapReport — RBAC guard', () => {

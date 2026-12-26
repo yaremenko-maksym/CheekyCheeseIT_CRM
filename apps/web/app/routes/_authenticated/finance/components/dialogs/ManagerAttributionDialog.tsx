@@ -114,7 +114,11 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
         ? { managerId: null, managerSharePercent: null }
         : { managerId: choice, managerSharePercent: percent },
       // Per call, so it runs only while the form that sent the request is still open.
-      { onSuccess: onClose },
+      {
+        onSuccess: onClose,
+        // The disabled button dropped the focus out of the window.
+        onError: () => document.querySelector<HTMLElement>('[role="dialog"]')?.focus(),
+      },
     )
   }
 

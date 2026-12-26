@@ -194,7 +194,9 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     fireEvent.click(await backfillButton())
     fireEvent.click(await confirmButton())
     await waitFor(() =>
-      expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('Ще без нарахування: 1')),
+      expect(toast.warning).toHaveBeenCalledWith(
+        'Зарплати за листопад 2026 р. нараховано не всі. Ще без нарахування: 1',
+      ),
     )
     expect(toast.success).not.toHaveBeenCalled()
   })

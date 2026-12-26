@@ -628,7 +628,7 @@ export class SalaryPaymentService {
    * guarantee (initialization marker + ON CONFLICT DO NOTHING) is inherited verbatim,
    * not re-implemented. Returns the POST-backfill gap so the caller sees
    * immediately whether anything is still missing (e.g. a per-employee DB
-   * error the cron's own try/catch already logged). A junior with reason
+   * error the cron's own try/catch already logged). A person with reason
    * `MISSING_MONTHLY_SALARY` stays in `missing` after a backfill: the cron
    * never accrues a row without an amount (PR 5c owner decision).
    */
