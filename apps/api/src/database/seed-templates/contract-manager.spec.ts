@@ -31,7 +31,7 @@ const RENDERER_KEYS = [
 ]
 
 const placeholders = (body: string) =>
-  [...new Set([...body.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]))].sort()
+  [...new Set([...body.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]!))].sort()
 
 describe('MANAGER_CONTRACT seed template', () => {
   it('every placeholder is a renderer variable or one of its custom variables', () => {

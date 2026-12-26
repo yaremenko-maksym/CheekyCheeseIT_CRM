@@ -33,6 +33,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 // ── Fake NBU rates (USD≡USDT, no cross-rate conversion needed) ───────────

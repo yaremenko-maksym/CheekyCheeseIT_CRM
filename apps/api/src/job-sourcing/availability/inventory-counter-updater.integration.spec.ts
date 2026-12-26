@@ -316,7 +316,7 @@ describe.skipIf(!hasDatabaseUrl())('inventory-miss counter updater (r5 Task 4.6 
     expect(state.evidence['kind']).toBe('INVENTORY_MISSING')
     const dirty = await dirtyForOpp(oppId)
     expect(dirty).toHaveLength(1)
-    expect(Number(dirty[0]['target_version'])).toBe(1)
+    expect(Number(dirty[0]!['target_version'])).toBe(1)
   })
 
   it('close atomicity: a failed record write rolls back the counter and the enqueue', async () => {

@@ -498,7 +498,7 @@ describe('ModelStructurer — LIMITS_EXHAUSTED latches for the cycle (H.2)', () 
   })
 
   it('onResult sees each port result once, in order; a latched run reports nothing', async () => {
-    const seen: { ok: boolean; code?: string }[] = []
+    const seen: { ok: boolean; code?: string | undefined }[] = []
     const fake = fakePort((_req, call) => (call === 1 ? ok() : limits()))
     const structurer = new ModelStructurer({
       port: fake.port,

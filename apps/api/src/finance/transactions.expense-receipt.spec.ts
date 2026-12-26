@@ -25,6 +25,7 @@ import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { DatabaseService } from '../database/database.service'
 import { InvoicesService } from '../invoices/invoices.service'
+import type { TransactionsService } from './transactions.service'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -32,7 +33,10 @@ const ADMIN: SessionUser = {
   id: 'a8f4d3b1-0000-0000-0000-000000000001',
   email: 'admin@example.com',
   displayName: 'Admin',
+  avatarUrl: null,
   role: 'ADMIN',
+  seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const OTHER_USER_ID = 'b9c5d2e1-0000-0000-0000-000000000002'

@@ -225,7 +225,10 @@ describe('TransactionEntryService.createAdminTransfer — MANAGER handover', () 
 
   it('keeps an ADMIN transfer PAID, an old date included', async () => {
     const h = make({ receiver: { id: 'admin-2', role: 'ADMIN', archivedAt: null } })
-    await h.svc.createAdminTransfer({ ...base, receiverId: 'admin-2', txDate: kyivDay(-40) }, ADMIN)
+    await h.svc.createAdminTransfer(
+      { ...base, receiverId: 'admin-2', txDate: kyivDay(-40), backdateReason: 'found late' },
+      ADMIN,
+    )
     expect(h.inserted[0]).toMatchObject({ status: 'PAID', senderId: ADMIN.id })
   })
 })

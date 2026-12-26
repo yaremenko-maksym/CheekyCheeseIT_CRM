@@ -5,14 +5,13 @@ import { ZodError } from 'zod'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RunFailure } from '../resumes/verification/content-gates'
 import { TAILORED_RENDER_DEADLINE_MS } from './tailored-run'
+import { applyEdit, renderEdit, editedPathsOf, EDIT_MAX_PAGES } from './tailored-edit'
 
 const renderAccepted = vi.fn()
 vi.mock('../resumes/verification/render-gates', async (orig) => ({
   ...(await orig<object>()),
   renderAccepted: (...a: unknown[]) => renderAccepted(...a),
 }))
-
-const { applyEdit, renderEdit, editedPathsOf, EDIT_MAX_PAGES } = await import('./tailored-edit')
 
 const dialect = new PgDialect()
 const ROW = '0b5e0000-0000-4000-8000-0000000000f1'
