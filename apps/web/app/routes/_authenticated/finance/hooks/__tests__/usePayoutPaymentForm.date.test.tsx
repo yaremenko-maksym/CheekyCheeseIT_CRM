@@ -29,7 +29,6 @@ vi.mock('../../api', () => ({
   financeApi: {
     getPayoutRequest: vi.fn(),
     payPayoutRequest: vi.fn(),
-    manualConfirmPayout: vi.fn(),
   },
 }))
 

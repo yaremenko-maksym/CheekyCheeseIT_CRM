@@ -500,7 +500,7 @@ describe('TransactionsTable', () => {
     const off = screen.getByTestId('finance-toggle-show-deleted')
     expect(off).toHaveAttribute('aria-pressed', 'false')
     expect(off).toHaveTextContent('Показати видалені')
-    expect(off).toHaveClass('rounded-md', 'h-8', 'border-border', 'text-muted-foreground')
+    expect(off).toHaveClass('rounded-md', 'h-8', 'border-input-border', 'text-muted-foreground')
     expect(off).not.toHaveClass('text-destructive')
 
     rerender(<TransactionsTable {...props} showDeleted />)

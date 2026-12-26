@@ -51,7 +51,6 @@ vi.mock('../../../api', () => ({
     createPayoutRequest: (...args: unknown[]) => createPayoutRequestMock(...args),
     getPayoutRequest: (...args: unknown[]) => getPayoutRequestMock(...args),
     payPayoutRequest: (...args: unknown[]) => payPayoutRequestMock(...args),
-    manualConfirmPayout: vi.fn().mockResolvedValue({}),
   },
 }))
 
@@ -656,17 +655,6 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
     // Crucially: onClose was never called — the modal did NOT close itself.
     expect(onClose).not.toHaveBeenCalled()
   })
-
-  // PR #1526 (ACCOUNTANT removal): the step-2 manual-confirm escape hatch is
-  // ADMIN-only; the paying SENIOR never sees it.
-  async function openStep2() {
-    const payout = makePayout()
-    createPayoutRequestMock.mockResolvedValue(payout)
-    getPayoutRequestMock.mockResolvedValue(payout)
-    renderModal({ onClose: vi.fn(), preselectedTxIds: [TX_A1.id] })
-    fireEvent.click(screen.getByTestId('company-share-create-payout'))
-    await screen.findByTestId('payout-detail-payable')
-  }
 
   // SOL-R2-M-1: a list refresh renders the modal again with a new array of the same ids.
   it('a re-render with the same preselection in a new array keeps step 2 and its payout', async () => {

@@ -197,3 +197,31 @@ test('a saved edit opened from the menu gives the focus to its row', async ({ pa
   await expect(sheet(page)).toHaveCount(0)
   await expect.poll(() => focusedRow(page)).toBe(id)
 })
+
+test('one click of the mouse on the button names the wrong hash and goes back to its field', async ({
+  page,
+}) => {
+  await openTable(page, [row(1, { type: 'PAYOUT', status: 'PENDING_PAYMENT' })])
+  let writes = 0
+  page.on('request', (r) => {
+    if (r.method() !== 'GET' && r.url().includes('/payout')) writes += 1
+  })
+  await page.getByTestId(/^tx-row-menu-/).click()
+  await page.getByTestId(/^confirm-payout-button-/).click()
+  const hash = page.getByTestId('confirm-payout-tx-hash')
+  await page.waitForTimeout(600)
+  await page.getByTestId('confirm-payout-admin-select').click()
+  await page.getByRole('option').first().click()
+  await page.waitForTimeout(300)
+  await hash.click()
+  await page.keyboard.type('0xabc')
+  const { x, y, width } = (await page.getByTestId('confirm-payout-submit').boundingBox())!
+  // Near its upper edge: the line of the error makes the window higher and moves the button.
+  await page.mouse.move(x + width / 2, y + 3)
+  await page.mouse.down()
+  await page.waitForTimeout(80)
+  await page.mouse.up()
+  await expect(hash).toHaveAttribute('aria-invalid', 'true')
+  await expect(hash).toBeFocused()
+  expect(writes).toBe(0)
+})

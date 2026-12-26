@@ -47,7 +47,8 @@ export function useFailureText(): (failure: RowFailure) => FailureText {
     const time = clock(sentAt, locale)
     return {
       title: t`Не збережено: ${amount}`,
-      detail: t`${what}, о ${time}`,
+      // A no-break space: the time never stands alone on the next line.
+      detail: t`${what}, о\u00a0${time}`,
       reason: getApiErrorMessage(error),
     }
   }
@@ -63,7 +64,7 @@ export function RowFailurePill({
   onOpen,
 }: {
   failure: RowFailure
-  /** Фінанси has no floating button on the phone, so the pill takes the whole width there. */
+  /** No floating button on the phone, so the pill takes the whole width there. */
   isWide: boolean
   onOpen: (open: () => void) => void
 }) {
@@ -84,7 +85,7 @@ export function RowFailurePill({
       onClick={() => (isDrop ? dismiss() : onOpen(open))}
       className={cn(
         // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
-        'flex min-h-14 w-full items-center gap-3 rounded-[26px] border border-destructive/60 bg-card px-4 py-1.5 text-left shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[52px] sm:w-80',
+        'flex min-h-14 w-full items-center gap-3 rounded-2xl border border-destructive/60 bg-card px-4 py-1.5 text-left shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[52px] sm:w-80',
         // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
         isWide && 'max-sm:w-[calc(100vw-24px)]',
       )}

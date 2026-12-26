@@ -543,7 +543,7 @@ export function PaySalaryDialog({
           )}
 
           <div className="space-y-1">
-            <Label htmlFor="pay-salary-notes" className="text-xs">
+            <Label htmlFor="pay-salary-notes" className="text-xs text-muted-foreground">
               <Trans>Примітки</Trans>
             </Label>
             <Textarea

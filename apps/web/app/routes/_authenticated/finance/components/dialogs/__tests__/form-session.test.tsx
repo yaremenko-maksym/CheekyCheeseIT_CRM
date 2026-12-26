@@ -50,7 +50,6 @@ vi.mock('@/routes/_authenticated/finance/api', () => ({
     confirmPayout: write,
     createPayoutRequest: write,
     payPayoutRequest: write,
-    manualConfirmPayout: write,
     getCashParties: () => Promise.resolve([ADMIN]),
     getPayoutRequest: (id: string) =>
       Promise.resolve({

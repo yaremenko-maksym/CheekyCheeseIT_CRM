@@ -2316,6 +2316,7 @@ msgstr "Open"
 
 #: apps/web/app/routes/_authenticated/finance/components/PinnedDrafts.tsx
 #: apps/web/app/routes/_authenticated/finance/components/RowStatusPill.tsx
+#: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 msgid "Не збережено"
 msgstr "Not saved"
 
@@ -7767,7 +7768,6 @@ msgstr "Could not reset to the template"
 #: apps/web/app/routes/_authenticated/finance/components/MoneyPill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/PinnedDrafts.tsx
 #: apps/web/app/routes/_authenticated/finance/components/RowStatusPill.tsx
-#: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 msgid "Результат невідомий"
 msgstr "Result unknown"
 
@@ -12970,6 +12970,10 @@ msgstr "My salary"
 msgid "Завантаження співбесід"
 msgstr "Loading interviews"
 
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
+msgid "{what}, о {time}"
+msgstr "{what}, at {time}"
+
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 msgid "Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у своєму профілі."
 msgstr "The account is already created, so the locked fields can’t be changed here. The user changes the language in their own profile."
@@ -13007,10 +13011,6 @@ msgstr "Already settled"
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 msgid "Усі статуси"
 msgstr "All statuses"
-
-#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
-msgid "{what}, о {time}"
-msgstr "{what}, at {time}"
 
 #: apps/web/app/components/user-profile/admin-actions/AdminNoteDialog.tsx
 msgid "Внутрішня нотатка, видна лише адміністраторам"
@@ -14086,7 +14086,6 @@ msgid "Транзакцій поки немає"
 msgstr "No transactions yet"
 
 #: apps/web/app/routes/_authenticated/finance/components/RowStatusPill.tsx
-#: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 #: apps/web/app/routes/_authenticated/finance/row-writes.ts
 msgid "Зберігається"
 msgstr "Saving"

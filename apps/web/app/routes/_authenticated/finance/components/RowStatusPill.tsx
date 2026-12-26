@@ -4,10 +4,27 @@ import type { TransactionDto } from '@crm/shared'
 import { cn } from '@/lib/utils'
 import { STATUS_COLORS, statusLabelMessage } from '../constants'
 import { draftIdOfRow } from '../draft-view'
-import { useEdit } from '../edit-writes'
+import { useEdit, type EditWrite } from '../edit-writes'
 import { useRowFailure } from '../row-failures'
-import { useRowWrite } from '../row-writes'
+import { useRowWrite, type RowWrite } from '../row-writes'
 import { useEditStateText } from './EditPill'
+
+/** What stands in place of the status while a write on the row is not settled; `undefined` = nothing. */
+export function useWriteStateText(): (
+  write: RowWrite | undefined,
+  edit: EditWrite | undefined,
+) => string | undefined {
+  const { t } = useLingui()
+  const editText = useEditStateText()
+  return (write, edit) => {
+    if (write?.phase === 'pending' || edit?.phase === 'saving') return t`Зберігається`
+    if (edit && edit.phase !== 'unknown') return editText(edit)
+    if (write?.phase !== 'unknown') return undefined
+    return write.isEdit && (!edit || edit.isCheckFailed)
+      ? t`Перевірте транзакцію`
+      : t`Результат невідомий`
+  }
+}
 
 /** The state of the row, and under it a write that was refused after its form was closed. */
 export function RowStatusPill({ tx }: { tx: TransactionDto }) {
@@ -34,7 +51,7 @@ function RowState({ tx }: { tx: TransactionDto }) {
   const { t, i18n } = useLingui()
   const write = useRowWrite(tx.id)
   const edit = useEdit(tx.id)
-  const editText = useEditStateText()
+  const text = useWriteStateText()(write, edit)
   // A create on its way: its row is shown before the server confirmed it.
   if (draftIdOfRow(tx.id))
     return <span className="text-xs leading-5 text-muted-foreground">{t`Зберігаємо`}</span>
@@ -47,7 +64,7 @@ function RowState({ tx }: { tx: TransactionDto }) {
         className="inline-flex items-center gap-1 text-xs leading-5 text-muted-foreground"
       >
         <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
-        {t`Зберігається`}
+        {text}
       </span>
     )
   if (edit && edit.phase !== 'unknown')
@@ -58,7 +75,7 @@ function RowState({ tx }: { tx: TransactionDto }) {
         className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
       >
         <AlertTriangle aria-hidden="true" className="size-3" />
-        {editText(edit)}
+        {text}
       </span>
     )
   if (write?.phase === 'unknown')
@@ -70,9 +87,7 @@ function RowState({ tx }: { tx: TransactionDto }) {
         className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
       >
         <AlertTriangle aria-hidden="true" className="size-3" />
-        {write.isEdit && (!edit || edit.isCheckFailed)
-          ? t`Перевірте транзакцію`
-          : t`Результат невідомий`}
+        {text}
         {edit?.isChecking && <span>{t`Перевіряємо`}</span>}
       </span>
     )

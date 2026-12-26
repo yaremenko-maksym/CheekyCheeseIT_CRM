@@ -12,6 +12,7 @@ import {
 import { useAuth } from '@/context/auth'
 import { Button } from '@/components/ui/button'
 import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
+import { FIELD } from '@/components/finance/write-dialog-styles'
 import {
   Dialog,
   CrmDialogContent,
@@ -624,7 +625,7 @@ export function SettleSeniorPayoutDialog({
               // `selected <= max(kyivToday(), sourceDate)`, and matches what
               // the payout / pay-salary / confirm dialogs already do.
               maxDate={maxSettleDate}
-              className="w-full"
+              className={FIELD}
               data-testid="settle-senior-txdate"
             />
             {isDropPayout && rateDateNote && (

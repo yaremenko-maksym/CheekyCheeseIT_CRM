@@ -68,7 +68,7 @@ export function EditPill({
   onOpen,
 }: {
   write: EditWrite
-  /** Фінанси has no floating button on the phone, so the pill takes the whole width there. */
+  /** No floating button on the phone, so the pill takes the whole width there. */
   isWide: boolean
   onOpen: (open: () => void) => void
 }) {

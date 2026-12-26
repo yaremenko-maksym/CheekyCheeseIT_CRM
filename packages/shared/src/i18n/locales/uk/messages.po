@@ -2316,6 +2316,7 @@ msgstr "Відкрити"
 
 #: apps/web/app/routes/_authenticated/finance/components/PinnedDrafts.tsx
 #: apps/web/app/routes/_authenticated/finance/components/RowStatusPill.tsx
+#: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 msgid "Не збережено"
 msgstr "Не збережено"
 
@@ -7767,7 +7768,6 @@ msgstr "Не вдалося скинути до шаблону"
 #: apps/web/app/routes/_authenticated/finance/components/MoneyPill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/PinnedDrafts.tsx
 #: apps/web/app/routes/_authenticated/finance/components/RowStatusPill.tsx
-#: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 msgid "Результат невідомий"
 msgstr "Результат невідомий"
 
@@ -12970,6 +12970,10 @@ msgstr "Моя зарплата"
 msgid "Завантаження співбесід"
 msgstr "Завантаження співбесід"
 
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
+msgid "{what}, о {time}"
+msgstr "{what}, о {time}"
+
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 msgid "Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у своєму профілі."
 msgstr "Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у своєму профілі."
@@ -13007,10 +13011,6 @@ msgstr "Вже розраховано"
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 msgid "Усі статуси"
 msgstr "Усі статуси"
-
-#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
-msgid "{what}, о {time}"
-msgstr "{what}, о {time}"
 
 #: apps/web/app/components/user-profile/admin-actions/AdminNoteDialog.tsx
 msgid "Внутрішня нотатка, видна лише адміністраторам"
@@ -14086,7 +14086,6 @@ msgid "Транзакцій поки немає"
 msgstr "Транзакцій поки немає"
 
 #: apps/web/app/routes/_authenticated/finance/components/RowStatusPill.tsx
-#: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 #: apps/web/app/routes/_authenticated/finance/row-writes.ts
 msgid "Зберігається"
 msgstr "Зберігається"

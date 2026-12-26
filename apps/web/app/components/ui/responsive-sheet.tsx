@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useDeviceClass, type DeviceClass } from '@/hooks/use-device-class'
 import { useMediaQuery } from '@/hooks/use-media-query'
+import { isPressHeld } from '@/lib/hold-presses'
 import { cn } from '@/lib/utils'
 import { BottomSheet, type SheetDetents } from './bottom-sheet'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog'
@@ -206,8 +207,12 @@ export function ResponsiveSheet({
           onCloseAutoFocus={focusOnClose}
           showCloseButton={dismissible && !lead}
           data-docked={isBeside || undefined}
-          // Beside the page a press on it is a press on the page, not a way out.
-          onInteractOutside={isBeside ? (event) => event.preventDefault() : undefined}
+          // Beside the page a press on it is a press on the page, not a way out; nor is the second
+          // press of a double press on the button that has opened the sheet.
+          onInteractOutside={(event) => {
+            if (isBeside || isPressHeld(event.detail.originalEvent.timeStamp))
+              event.preventDefault()
+          }}
           className={panel}
         >
           {lead ? (

@@ -37,7 +37,11 @@ export function MoneyPill() {
   const locale = useLocale()
   const role = useAuth().user?.role
   const navigate = useNavigate()
-  const isOnFinance = useRouterState({ select: (s) => s.location.pathname === FINANCE })
+  const path = useRouterState({ select: (s) => s.location.pathname })
+  const isOnFinance = path === FINANCE
+  // The only screen with a floating button on the phone; elsewhere the pill takes the whole width.
+  // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+  const isWide = path !== '/interviews'
   const savedRow = useSavedRowRequest()
   const drafts = useCreateDrafts()
     .filter((d) => d.phase !== 'saved')
@@ -102,7 +106,7 @@ export function MoneyPill() {
   if (isRefusedFirst)
     return (
       <>
-        <RowFailurePill failure={refused} isWide={isOnFinance} onOpen={(open) => void go(open)} />
+        <RowFailurePill failure={refused} isWide={isWide} onOpen={(open) => void go(open)} />
         {announcement}
       </>
     )
@@ -114,7 +118,7 @@ export function MoneyPill() {
   if (isEditFirst)
     return (
       <>
-        <EditPill write={topEdit} isWide={isOnFinance} onOpen={(open) => void go(open)} />
+        <EditPill write={topEdit} isWide={isWide} onOpen={(open) => void go(open)} />
         {announcement}
       </>
     )
@@ -169,9 +173,8 @@ export function MoneyPill() {
       className={cn(
         // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
         'flex min-h-14 w-full min-w-0 items-center gap-3 rounded-[26px] border border-border bg-card px-4 py-1.5 text-left shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[52px] sm:w-80',
-        // Фінанси has no floating button on the phone, so the pill takes the whole width there.
         // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
-        isOnFinance && more < 1 && 'max-sm:w-[calc(100vw-24px)]',
+        isWide && more < 1 && 'max-sm:w-[calc(100vw-24px)]',
         // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
         top.phase === 'failed' && 'border-destructive/60',
       )}
@@ -198,7 +201,7 @@ export function MoneyPill() {
             // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
             'flex w-full gap-2 sm:w-auto',
             // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
-            isOnFinance && 'max-sm:w-[calc(100vw-24px)]',
+            isWide && 'max-sm:w-[calc(100vw-24px)]',
           )}
         >
           {pill}

@@ -481,7 +481,7 @@ export function TransactionsTable({
                   'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8 pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center',
                   showDeleted
                     ? 'border-destructive/40 bg-destructive/10 text-destructive'
-                    : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60',
+                    : 'border-input-border bg-muted/30 text-muted-foreground hover:bg-muted/60',
                 )}
                 data-testid="finance-toggle-show-deleted"
                 aria-pressed={!!showDeleted}

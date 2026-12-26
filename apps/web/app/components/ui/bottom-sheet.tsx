@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Drawer } from '@base-ui/react/drawer'
 import { useLingui } from '@lingui/react/macro'
 import { X } from 'lucide-react'
+import { isPressHeld } from '@/lib/hold-presses'
 import { cn } from '@/lib/utils'
 
 type HeightDetent = 'half' | 'full'
@@ -160,13 +161,14 @@ export function BottomSheet({
     if (open) armOwnWatcher()
   })
   // Radix closes its layer on pointerdown, before Base UI reads the click as an outside press, so
-  // whether a layer was open is recorded when the gesture starts.
+  // whether a layer was open is recorded when the gesture starts. So is the second press of a double
+  // press on the button that has opened the sheet: neither closes it.
   // Stryker disable next-line BooleanLiteral: every outside press starts with a pointerdown, which overwrites the initial value first
-  const layerAtPointerDown = React.useRef(false)
+  const keptAtPointerDown = React.useRef(false)
   React.useEffect(
     () => {
-      const record = () => {
-        layerAtPointerDown.current = radixLayerOpen()
+      const record = (event: PointerEvent) => {
+        keptAtPointerDown.current = radixLayerOpen() || isPressHeld(event.timeStamp)
       }
       window.addEventListener('pointerdown', record, true)
       // Stryker disable next-line all: cleanup only; a leaked listener writes a ref of an unmounted sheet, nothing reads it
@@ -197,7 +199,7 @@ export function BottomSheet({
         const nestedLayerDismiss =
           // A Radix layer inside the sheet (date popover, select) dismissed itself on this Escape.
           (details.reason === 'escape-key' && details.event.defaultPrevented) ||
-          (details.reason === 'outside-press' && layerAtPointerDown.current)
+          (details.reason === 'outside-press' && keptAtPointerDown.current)
         if (!nestedLayerDismiss && (next || dismissible)) {
           onOpenChange(next)
           return

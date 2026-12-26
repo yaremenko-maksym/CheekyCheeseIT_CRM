@@ -2,15 +2,18 @@
  * Where an edit shows once its form is closed: the pill on every screen, the mark on its row and
  * the notice in the detail.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TransactionDto } from '@crm/shared'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { AdminActiveTransaction, TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const route = vi.hoisted(() => ({ path: '/finance', navigate: vi.fn(() => Promise.resolve()) }))
 const viewer = vi.hoisted(() => ({ current: { id: 'adm', role: 'ADMIN' } }))
 const getTransaction = vi.hoisted(() => vi.fn())
 vi.mock('@tanstack/react-router', () => ({
+  Link: 'a',
+  useBlocker: () => ({ status: 'idle' }),
   useNavigate: () => route.navigate,
   useRouterState: ({ select }: { select: (s: object) => unknown }) =>
     select({ location: { pathname: route.path } }),
@@ -24,9 +27,13 @@ import { resetCreateDrafts, sendCreate } from '../../create-drafts'
 import { clearSavedRow } from '../../open-saved-row'
 import { editFormOf, type EditRequest } from '../../edit-request'
 import { checkEdit, resetEdits, sendEdit, useEditRequest, useShownEdit } from '../../edit-writes'
+import { addRowFailure, resetRowFailures } from '../../row-failures'
 import { RowChangedError, SERVER_LIMIT_MS, resetRowWrites } from '../../row-writes'
 import { MoneyPill } from '../MoneyPill'
 import { RowStatusPill } from '../RowStatusPill'
+import { ActiveTransactionsTable } from '../ActiveTransactionsTable'
+import { TransactionList } from '../TransactionList'
+import { InProgressPanel } from '../../../routing/components/InProgressPanel'
 import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
 import { answers, content, http, noAnswer, tx } from '../../__tests__/draft-fixtures'
 
@@ -230,6 +237,93 @@ describe('the row of an edit', () => {
     await fail(lostAnswer)
     expect(screen.getByTestId('tx-row-write-unknown-tx-1')).toBeInTheDocument()
     expect(screen.queryByTestId('tx-edit-unknown-tx-1')).not.toBeInTheDocument()
+  })
+})
+
+describe('the row of an edit in the list of the phone, paid and without a receipt (R3-M-1)', () => {
+  const list = (row: TransactionDto) => {
+    render(
+      <TransactionList
+        transactions={[row]}
+        loading={false}
+        error={false}
+        onRetry={vi.fn()}
+        role="ADMIN"
+        rates={undefined}
+        currentUserId="adm"
+        search={{}}
+        onSearchChange={vi.fn()}
+        onDetail={vi.fn()}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    return within(screen.getByTestId('finance-list-row')).getByRole('button')
+  }
+
+  it('refused: the mark, and the state in the name of the row', async () => {
+    const { fail, row } = edit(5, { status: 'PAID' })
+    const line = list(row)
+    expect(line).toHaveAccessibleName(/, Зберігається$/)
+    await fail(http(400))
+    expect(screen.getByTestId('tx-edit-failed-tx-1')).toHaveTextContent('Зміни не збережено')
+    expect(line).toHaveAccessibleName(/, Зміни не збережено$/)
+  })
+
+  it('to be checked: the mark, and the state in the name of the row', async () => {
+    getTransaction.mockResolvedValue(
+      tx({ type: 'EXPENSE', notes: 'Чуже', updatedAt: '2026-12-20T12:06:00.000Z' }),
+    )
+    const { fail, row } = edit(5, { status: 'PAID' })
+    const line = list(row)
+    vi.setSystemTime(NOON + 5 * 60_000 + SERVER_LIMIT_MS + 1)
+    await fail(lostAnswer)
+    expect(screen.getByTestId('tx-edit-check-tx-1')).toHaveTextContent('Перевірте транзакцію')
+    expect(line).toHaveAccessibleName(/, Перевірте транзакцію$/)
+  })
+
+  it('another write that was refused is named after the status', () => {
+    const row = tx({ type: 'EXPENSE', status: 'PAID' })
+    const line = list(row)
+    act(() =>
+      addRowFailure({ action: 'delete', rows: [row], sentAt: NOON, error: null, userId: 'adm' }),
+    )
+    expect(line).toHaveAccessibleName(/, Оплачено, Не збережено$/)
+    act(() => resetRowFailures())
+    expect(line).toHaveAccessibleName(/, Оплачено$/)
+  })
+})
+
+describe('the row of a refused edit on the other pages (R3-M-1)', () => {
+  it.each([
+    [
+      'the active transactions of an ADMIN',
+      (row: TransactionDto) => (
+        <ActiveTransactionsTable
+          transactions={[row as unknown as AdminActiveTransaction]}
+          loading={false}
+        />
+      ),
+    ],
+    [
+      'what is under way for a SENIOR',
+      (row: TransactionDto) => (
+        <InProgressPanel
+          incomeTxs={[row]}
+          payoutTxs={[]}
+          validatedIncomes={[]}
+          onRefresh={vi.fn()}
+          testIdPrefix="senior"
+          onOpenPayout={vi.fn()}
+        />
+      ),
+    ],
+  ])('%s: says so in place of the status', async (_, page) => {
+    const { fail, row } = edit(5, { type: 'SENIOR_INCOME', status: 'PENDING' })
+    render(<QueryClientProvider client={new QueryClient()}>{page(row)}</QueryClientProvider>, {
+      wrapper: I18nTestProvider,
+    })
+    await fail(http(400))
+    expect(screen.getByTestId('tx-edit-failed-tx-1')).toHaveTextContent('Зміни не збережено')
   })
 })
 

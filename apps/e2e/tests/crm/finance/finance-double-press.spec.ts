@@ -453,7 +453,7 @@ test.describe('375, by touch: the second tap does not reach the page under a win
     expect(new URL(page.url()).searchParams.get('tx'), what).toBeNull()
   }
   /** Moves the row aside and gives the tile under it. */
-  const tileOf = async (page: Page, at: number) => {
+  const tileOf = async (page: Page, at: number, key = 'validate') => {
     const line = page.getByTestId('swipe-row').nth(at)
     const { x, y, width, height } = (await line.boundingBox())!
     const hand = await page.context().newCDPSession(page)
@@ -467,7 +467,7 @@ test.describe('375, by touch: the second tap does not reach the page under a win
     await send('touchEnd')
     await expect(line).toHaveAttribute('data-open', 'true')
     await page.waitForTimeout(300)
-    return line.getByTestId('swipe-tile-validate')
+    return line.getByTestId(`swipe-tile-${key}`)
   }
   const openRows = async (page: Page) => {
     await openFinance(page, rows[0]!)
@@ -496,6 +496,55 @@ test.describe('375, by touch: the second tap does not reach the page under a win
       await page.getByTestId('validate-transaction-cancel').tap()
       await expect(dialog).toHaveCount(0)
     }
+  })
+
+  for (const width of [375, 768])
+    test(`${width}: a double tap on the tile of the edit leaves its form open`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 720 })
+      await openRows(page)
+      const save = page.getByTestId('admin-edit-save')
+      for (const wait of [0, 60, 120, 200, 300, 450]) {
+        const at = await middle(await tileOf(page, 2, 'edit'))
+        const pressed = Date.now()
+        await page.touchscreen.tap(...at)
+        await page.waitForTimeout(Math.max(0, pressed + wait - Date.now()))
+        await page.touchscreen.tap(...at)
+        await page.waitForTimeout(600)
+        await expect(save, `${wait} ms`).toBeVisible()
+        await isAlone(page, `${wait} ms`)
+        // A press of its own beside the form closes it.
+        await page.touchscreen.tap(4, 4)
+        await expect(save).toHaveCount(0)
+        await page.waitForTimeout(300)
+      }
+    })
+
+  test('Enter held on the last button of a write opens nothing after it', async ({ page }) => {
+    await openRows(page)
+    for (let round = 0; round < 4; round++) {
+      await (await tileOf(page, 2)).tap()
+      await page.waitForTimeout(600)
+      await page.getByTestId('validate-transaction-confirm').tap()
+      await page.waitForTimeout(600)
+      await page.getByTestId('validate-confirm-ok').focus()
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.down('Enter')
+        await page.waitForTimeout(40)
+      }
+      await page.keyboard.up('Enter')
+      await expect(page.getByTestId('validate-transaction-dialog')).toHaveCount(0)
+      await page.waitForTimeout(400)
+      await expect(page.getByRole('dialog'), `round ${round}`).toHaveCount(0)
+      await isAlone(page, `round ${round}`)
+      await page.reload()
+      await expect(page.getByTestId('swipe-row')).toHaveCount(rows.length)
+    }
+    // Pressed anew, it works.
+    await page.getByTestId('finance-list-row').getByRole('button').first().focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
   })
 
   test('a double tap on the last button of a write opens no other row', async ({ page }) => {
@@ -565,10 +614,8 @@ test.describe('375, by touch: the second tap does not reach the page under a win
     await expect(sheet).toBeVisible()
   })
 
-  test('a double tap on the last button of a write does not undo an older save', async ({
-    page,
-  }) => {
-    await openRows(page)
+  /** Saves an edit of the second row, which leaves «Скасувати» in the corner, and counts the edits. */
+  const editFirst = async (page: Page) => {
     const patches: unknown[] = []
     let edited: Omit<(typeof rows)[number], 'notes'> & { notes: string | null } = rows[1]!
     await page.route(new RegExp(`${API_RE}/transactions/${edited.id}/admin-edit$`), (r) => {
@@ -584,50 +631,108 @@ test.describe('375, by touch: the second tap does not reach the page under a win
     const undo = page
       .getByTestId('floating-stack')
       .getByRole('button', { name: 'Скасувати', includeHidden: true })
+    return {
+      patches,
+      undo,
+      /** Puts the button of the message exactly here, wherever the newer messages have moved it. */
+      bring: (at: readonly [number, number]) =>
+        undo.evaluate((el, [x, y]) => {
+          const stack = el.closest<HTMLElement>('[data-testid="floating-stack"]')!
+          const { left, top, width, height } = el.getBoundingClientRect()
+          stack.style.transform = `translate(${x - left - width / 2}px, ${y - top - height / 2}px)`
+        }, at),
+      putBack: () => page.getByTestId('floating-stack').evaluate((el) => (el.style.transform = '')),
+      save: async (notes: string) => {
+        patches.length = 0
+        // No messages of the round before.
+        await page.reload()
+        await expect(page.getByTestId('swipe-row')).toHaveCount(rows.length)
+        await page.getByTestId('finance-list-row').getByRole('button').nth(1).tap()
+        const edit = page.getByTestId('row-action-edit')
+        await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
+        if (!(await edit.isVisible())) await page.getByTestId('row-action-more').tap()
+        await page.waitForTimeout(600)
+        await edit.tap()
+        await page.locator('#edit-notes').fill(notes)
+        await page.getByTestId('admin-edit-save').tap()
+        await expect(undo).toBeVisible()
+        await expect(page.getByTestId('transaction-detail-page')).toHaveCount(0)
+        await page.waitForTimeout(600)
+      },
+    }
+  }
+
+  test('a double tap on the last button of a write does not undo an older save', async ({
+    page,
+  }) => {
+    await openRows(page)
+    const { patches, undo, bring, putBack, save } = await editFirst(page)
     const ok = page.getByTestId('validate-confirm-ok')
-    const move = (dx: number, dy: number) =>
-      page.getByTestId('floating-stack').evaluate(
-        (el, by) => {
-          el.style.transform = `translate(${by[0]}px, ${by[1]}px)`
-        },
-        [dx, dy] as const,
-      )
     for (const wait of [0, 120, 300]) {
-      patches.length = 0
-      // No messages of the round before.
-      await page.reload()
-      await expect(page.getByTestId('swipe-row')).toHaveCount(rows.length)
-      await page.getByTestId('finance-list-row').getByRole('button').nth(1).tap()
-      const edit = page.getByTestId('row-action-edit')
-      await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
-      if (!(await edit.isVisible())) await page.getByTestId('row-action-more').tap()
-      await page.waitForTimeout(600)
-      await edit.tap()
-      await page.locator('#edit-notes').fill(`Новий опис ${wait}`)
-      await page.getByTestId('admin-edit-save').tap()
-      await expect(undo).toBeVisible()
-      await expect(page.getByTestId('transaction-detail-page')).toHaveCount(0)
-      await page.waitForTimeout(600)
+      await save(`Новий опис ${wait}`)
       await (await tileOf(page, 2)).tap()
       await page.waitForTimeout(600)
       await page.getByTestId('validate-transaction-confirm').tap()
       await expect(ok).toBeVisible()
       await page.waitForTimeout(600)
       const at = await middle(ok)
-      const from = await middle(undo)
       const pressed = Date.now()
       await page.touchscreen.tap(...at)
       // Now the message stands exactly under the finger; before, it would take the first tap.
-      await move(at[0] - from[0], at[1] - from[1])
+      await bring(at)
       await expect(page.getByTestId('validate-transaction-dialog')).toHaveCount(0)
       await page.waitForTimeout(Math.max(0, pressed + wait - Date.now()))
       await page.touchscreen.tap(...at)
       await page.waitForTimeout(600)
       expect(patches, `${wait} ms`).toHaveLength(1)
-      await move(0, 0)
+      await putBack()
       // A press of its own counts.
       await undo.tap()
       await expect.poll(() => patches.length, `${wait} ms`).toBe(2)
+    }
+  })
+
+  test('a double tap on the save button of a new transaction does not undo an older save', async ({
+    page,
+  }) => {
+    await openRows(page)
+    let requests = 0
+    await page.route(new RegExp(`${API_RE}/transactions/expense$`), async (r) => {
+      requests += 1
+      await new Promise((done) => setTimeout(done, 1500))
+      return jsonValid(r, transactionSchema, row({ amount: '70.00' }), 201)
+    })
+    const { patches, undo, bring, putBack, save } = await editFirst(page)
+    const sheet = page.getByTestId('create-transaction-dialog')
+    for (const wait of [150, 300, 420]) {
+      requests = 0
+      await save(`Новий опис ${wait}`)
+      await page.getByTestId('finance-create-transaction-button').tap()
+      await pickKind(sheet, 'expense')
+      await sheet.getByTestId('amount-currency-amount-input').fill('70')
+      await sheet.getByTestId('create-transaction-expense-category-input').fill('Хостинг')
+      await sheet.getByTestId('receipt-input-mode-url').tap()
+      await sheet
+        .getByTestId('receipt-input-url-field')
+        .fill('https://drive.example.com/receipt.pdf')
+      const at = await middle(sheet.getByTestId('create-transaction-submit'))
+      const answer = page.waitForResponse((a) => a.url().endsWith('/transactions/expense'))
+      const pressed = Date.now()
+      await page.touchscreen.tap(...at)
+      await expect(page.getByTestId('money-pill')).toBeVisible()
+      await bring(at)
+      await page.waitForTimeout(Math.max(0, pressed + wait - Date.now()))
+      await page.touchscreen.tap(...at)
+      await page.waitForTimeout(600)
+      expect(patches, `${wait} ms`).toHaveLength(1)
+      expect(requests, `${wait} ms`).toBe(1)
+      await putBack()
+      // A press of its own counts.
+      await undo.tap()
+      await expect.poll(() => patches.length, `${wait} ms`).toBe(2)
+      // Only the answer ends the draft: a page left before it asks about the transaction first.
+      await (await answer).finished()
+      await expect(page.getByTestId('floating-stack')).toContainText('70,00')
     }
   })
 })

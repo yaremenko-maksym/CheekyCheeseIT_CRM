@@ -38,7 +38,13 @@ export function PinnedDrafts({ className }: { className?: string }) {
   const isFolding = drafts.length > MAX_ROWS
   const shown = isFolding && !isExpanded ? drafts.slice(0, MAX_ROWS - 1) : drafts
   return (
-    <section aria-label={t`Чернетки`} className={className} data-testid="pinned-drafts">
+    <section
+      aria-label={t`Чернетки`}
+      // The heading brings its own 16 px: its text stands over the edge of the cards, as a day does.
+      // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+      className={cn('[&>[data-slot=section-header]]:-mx-4', className)}
+      data-testid="pinned-drafts"
+    >
       <SectionHeader>
         <Trans>Чернетки</Trans>
       </SectionHeader>

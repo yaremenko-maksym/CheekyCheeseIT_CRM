@@ -323,7 +323,7 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-function useEdits(): EditWrite[] {
+export function useEdits(): EditWrite[] {
   const { user } = useAuth()
   const all = useSyncExternalStore(subscribe, () => writes)
   // Stryker disable next-line OptionalChaining: every consumer renders for a signed-in user only.

@@ -27,6 +27,7 @@ import { useLocale } from '@/lib/i18n'
 import { draftIdOfRow } from '../draft-view'
 import { covers, useRowFailures } from '../row-failures'
 import { useRowWritesSnapshot } from '../row-writes'
+import { useEdits } from '../edit-writes'
 import { cn } from '@/lib/utils'
 import { statusLabelMessage, TYPE_LABEL_MESSAGES, type ExchangeRates, tValues } from '../constants'
 import {
@@ -38,7 +39,7 @@ import {
 } from '../finance-search'
 import { amountFigure, counterpartyTitle, rowPlace } from '../list-view'
 import { NoMatches } from './NoMatches'
-import { RowStatusPill } from './RowStatusPill'
+import { RowStatusPill, useWriteStateText } from './RowStatusPill'
 import { AdminPeriodBadge } from './TransactionRow'
 import { FinanceFilterSheet, SORT_OPTIONS, sortPatch, sortValueOf } from './FinanceFilterSheet'
 import { DayGroups, LIST_CARD } from './DayGroups'
@@ -159,7 +160,9 @@ export function TransactionList({
 }: TransactionListProps) {
   const { t, i18n } = useLingui()
   const writes = useRowWritesSnapshot()
+  const edits = useEdits()
   const failures = useRowFailures()
+  const writeStateText = useWriteStateText()
   const online = useOnline()
   const locale = useLocale()
   const company = t`Рахунок компанії`
@@ -274,6 +277,11 @@ export function TransactionList({
     const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
     const pill = <RowStatusPill tx={tx} />
     const write = writes.get(tx.id)
+    const writeState = writeStateText(
+      write,
+      edits.find((edit) => edit.tx.id === tx.id),
+    )
+    const isRefused = failures.some((failure) => covers(failure, tx.id))
     const items = actionHandlers
       ? buildRowActionItems(tx, role, currentUserId, actionHandlers, (d) => i18n._(d), write)
       : []
@@ -282,13 +290,8 @@ export function TransactionList({
     const isOptimistic = draftIdOfRow(tx.id) !== null
     const status = isOptimistic
       ? t`Зберігаємо`
-      : write
-        ? write.phase === 'pending'
-          ? t`Зберігається`
-          : t`Результат невідомий`
-        : tx.deletedAt
-          ? t`Видалено`
-          : i18n._(statusLabelMessage(tx.status, tx.type))
+      : (writeState ??
+        (tx.deletedAt ? t`Видалено` : i18n._(statusLabelMessage(tx.status, tx.type))))
     const title = counterpartyTitle(tx, role, currentUserId, company)
     const place = rowPlace(tx, locale)
     const viewer = { id: currentUserId, displayName: currentUserName, role }
@@ -302,6 +305,7 @@ export function TransactionList({
       // Stryker disable next-line Regex: «≈» only ever leads the figure and is followed by one space, so dropping the anchor or the `*` matches the same text
       figure.replace(/^≈\s*/, `${t`приблизно`} `),
       status,
+      isRefused ? t`Не збережено` : '',
       tx.adminPeriod ? t`Попередній період` : '',
     ]
       .filter(Boolean)
@@ -341,8 +345,8 @@ export function TransactionList({
                   tx.status !== 'PAID' ||
                   tx.adminPeriod ||
                   hasReceipt ||
-                  failures.some((failure) => covers(failure, tx.id)) ||
-                  write ? (
+                  isRefused ||
+                  writeState ? (
                     <>
                       {pill}
                       {tx.adminPeriod ? <AdminPeriodBadge /> : null}

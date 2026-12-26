@@ -7,6 +7,8 @@
 import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { Drawer } from '@base-ui/react/drawer'
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event'
+import { QUIET_MS } from '@/hooks/use-quiet-start'
+import { holdPresses } from '@/lib/hold-presses'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type { DeviceClass } from '@/hooks/use-device-class'
@@ -326,6 +328,23 @@ describe('ResponsiveSheet', () => {
 
     await user.click(document.body)
 
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it.each(CLASSES)('the second press of a double press leaves it open (%s)', async (cls) => {
+    deviceClass = cls
+    const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never })
+    const onOpenChange = vi.fn()
+    renderSheet({ onOpenChange })
+    await screen.findByRole('dialog')
+    holdPresses()
+
+    await user.click(document.body)
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    // A press of its own counts.
+    await new Promise((done) => setTimeout(done, QUIET_MS))
+    await user.click(document.body)
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 

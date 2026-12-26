@@ -6,6 +6,7 @@
 import { test, expect, API_RE, USERS, mockAuthAs } from '../../fixtures'
 import type { Locator, Page } from '@playwright/test'
 import { jsonValid } from '../../fixtures/route-helpers'
+import { pickKind } from '../../../fixtures/pick-kind'
 import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
 import { transactionSchema } from '../../../../../packages/shared/src/schemas/finance/transaction'
 
@@ -303,6 +304,15 @@ for (const width of [320, 375])
     const [message, button] = [await box(pill), await box(create)]
     expect(message.y + message.height).toBeLessThanOrEqual(button.y)
     expect(message.x + message.width).toBeLessThanOrEqual(width)
+    // Several lines of text: a card, whose curve no line touches.
+    await expect(pill).toHaveCSS('border-top-left-radius', '16px')
+    // Home has no floating button either: the message is as wide there.
+    // The tab bar has no link to it, and a load would forget the message.
+    await page.evaluate(() => history.pushState({}, '', '/'))
+    await expect(page.getByTestId('finance-create-transaction-button')).toHaveCount(0)
+    await expect.poll(async () => (await box(pill)).width).toBe(message.width)
+    await page.getByRole('link', { name: 'Фінанси' }).click()
+    await expect(page.getByTestId('finance-list-row').first()).toBeVisible()
     // The button takes a press while the message is there.
     await create.click()
     await expect(page.getByTestId('create-transaction-dialog')).toBeVisible()
@@ -313,6 +323,89 @@ for (const width of [320, 375])
     await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
     await expect(pill).toHaveCount(0)
   })
+
+/** The edit form of the only row: from the menu of the table, or from the detail. */
+async function openEditForm(page: Page) {
+  const menu = page.getByTestId(/^tx-row-menu-/)
+  if (await menu.isVisible()) {
+    await menu.click()
+    return page.getByTestId(/^tx-row-admin-edit-/).click()
+  }
+  await page.getByTestId('finance-list-row').getByRole('button').first().click()
+  const edit = page.getByTestId('row-action-edit')
+  const more = page.getByTestId('row-action-more')
+  await edit.or(more).first().waitFor()
+  if (!(await edit.isVisible())) await more.click()
+  return edit.click()
+}
+
+for (const width of [375, 768, 1440])
+  test(`${width}: a refused edit of a paid row without a receipt is marked on the row`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, [row(1, { type: 'EXPENSE', status: 'PAID', receiverLabel: 'Hosting' })])
+    await expect(page.getByText(/2\s150,00/).first()).toBeVisible()
+    let refuse = () => {}
+    const held = new Promise<void>((done) => (refuse = done))
+    await page.route(new RegExp(`${API_RE}/transactions/${idOf(1)}/admin-edit$`), async (r) => {
+      await held
+      await jsonValid(r, apiErrorEnvelopeSchema, REFUSED, 400)
+    })
+    await openEditForm(page)
+    await page.locator('#edit-notes').fill('Новий опис')
+    await page.getByTestId('admin-edit-save').click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('admin-edit-save')).toHaveCount(0)
+    refuse()
+    await expect(page.getByTestId('edit-pill')).toBeVisible()
+    await expect(page.getByTestId(`tx-edit-failed-${idOf(1)}`).first()).toBeVisible()
+    if (width === 1440) return
+    await expect(
+      page.getByTestId('finance-list-row').getByRole('button', { name: /, Зміни не збережено$/ }),
+    ).toBeVisible()
+  })
+
+for (const width of [320, 375])
+  test(`${width}: the heading of the drafts stands over the edge of the cards, as a day does`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, [row(1)])
+    await page.route(new RegExp(`${API_RE}/transactions/expense$`), (r) =>
+      jsonValid(r, apiErrorEnvelopeSchema, REFUSED, 400),
+    )
+    await page.getByTestId('finance-create-transaction-button').click()
+    const sheet = page.getByTestId('create-transaction-dialog')
+    await pickKind(sheet, 'expense')
+    await sheet.getByTestId('amount-currency-amount-input').fill('70')
+    await sheet.getByTestId('create-transaction-expense-category-input').fill('Хостинг')
+    await sheet.getByTestId('receipt-input-mode-url').click()
+    await sheet.getByTestId('receipt-input-url-field').fill('https://drive.example.com/r.pdf')
+    await sheet.getByTestId('create-transaction-submit').click()
+    const drafts = page.getByTestId('pinned-drafts')
+    const [heading, card, day] = [
+      await box(drafts.getByRole('heading')),
+      await box(page.getByTestId('draft-row')),
+      await box(page.locator('[data-slot=section-header] h2').last()),
+    ]
+    expect(heading.x).toBe(card.x)
+    expect(heading.x).toBe(day.x)
+  })
+
+test.describe('by touch: the date of a settlement', () => {
+  test.use({ hasTouch: true, isMobile: true })
+  for (const width of [375, 768])
+    test(`${width}: 44 px high, in the text size of the other fields`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await open(page, [row(1, { type: 'SENIOR_PENDING_PAYOUT', status: 'PENDING_PAYMENT' })])
+      await page.getByTestId('finance-list-row').getByRole('button').first().tap()
+      await page.getByTestId('row-action-settle').tap()
+      const date = page.locator('#settle-senior-date')
+      await expect.poll(async () => (await box(date)).height).toBe(44)
+      await expect(date).toHaveCSS('font-size', '16px')
+    })
+})
 
 test('375: an unknown payment can be checked, and the notice keeps its height', async ({
   page,
