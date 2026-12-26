@@ -842,7 +842,7 @@ describe('settleDeadAttemptReservations: the attempt id is checked before any qu
     }
     const tx = {
       selectDistinct: vi.fn(() => chain([{ runId: 'b-run' }, { runId: null }, { runId: 'a-run' }])),
-      execute: vi.fn(async (_query: unknown) => ({ rows: [] })),
+      execute: vi.fn(async () => ({ rows: [] })),
       select: vi.fn(() => chain([])),
     }
     await expect(settleDeadAttemptReservations(tx as never, 'run-1', new Map())).resolves.toEqual({
