@@ -578,7 +578,7 @@ export class BalanceService {
    */
   async getPendingObligations(filter: PendingObligationsFilter = {}) {
     // Filter conjuncts. drizzle's `and()` accepts an array; we build it
-    // dynamically so unfiltered callers (admin/accountant pages) get every
+    // dynamically so unfiltered callers (the ADMIN pages) get every
     // row in one query.
     const conjuncts: Array<ReturnType<typeof eq>> = []
     if (filter.creditorUserId) {

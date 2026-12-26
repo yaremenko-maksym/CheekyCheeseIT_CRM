@@ -4,7 +4,7 @@ import { apiError } from '../common/api-error'
 
 /**
  * RBAC for UPLOAD. Throws ForbiddenException if `role` cannot upload
- * `category` for the target `ownerId`. Matrix from pm-brief.md:
+ * `category` for the target `ownerId`. Matrix (also in `docs/business/modules/documents.md`):
  *
  *   RESUME / SCAN:
  *     ADMIN/HR/SENIOR — any ownerId

@@ -92,8 +92,7 @@ export class TosController {
       ip,
       userAgent,
       impersonatorId: user.impersonatorId ?? null,
-      openedByUserId: input?.userId,
-      tosVersionId: input?.tosVersionId,
+      input,
     })
   }
 

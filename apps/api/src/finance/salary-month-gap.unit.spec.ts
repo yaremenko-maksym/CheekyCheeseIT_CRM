@@ -97,7 +97,7 @@ describe('getSalaryMonthGapReport — RBAC guard', () => {
 describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, never who legitimately has none', () => {
   it('nobody eligible at all this month → { month, missing: [] } WITHOUT querying existing rows (the early-return branch)', async () => {
     const { svc, getSelectCallCount } = makeService({
-      hrAccountantEmployees: [],
+      hrEmployees: [],
       activeMembers: [],
     })
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
@@ -111,7 +111,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
   })
 
   it('an HR with monthlySalary set and no row this month is missing', async () => {
-    const { svc } = makeService({ hrAccountantEmployees: [hrEmployee()] })
+    const { svc } = makeService({ hrEmployees: [hrEmployee()] })
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
     expect(report.month).toBe(MONTH)
     expect(report.missing).toHaveLength(1)
@@ -127,7 +127,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
 
   it('an HR with monthlySalary set but an EXISTING row this month is NOT missing', async () => {
     const { svc } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       existingSalaryReceiverIds: ['hr-1'],
     })
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
@@ -137,7 +137,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
   // Backlog 504: flipped. Before, an HR without a salary was left out silently, unlike a junior.
   it('an HR WITHOUT monthlySalary configured is missing with reason MISSING_MONTHLY_SALARY', async () => {
     const { svc } = makeService({
-      hrAccountantEmployees: [hrEmployee({ id: 'hr-2', monthlySalary: null })],
+      hrEmployees: [hrEmployee({ id: 'hr-2', monthlySalary: null })],
     })
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
     expect(report.missing).toEqual([
@@ -320,7 +320,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
     try {
       // 2026-08-15 (any day in August) → the cron/report both target July.
       vi.setSystemTime(new Date(2026, 7, 15))
-      const { svc } = makeService({ hrAccountantEmployees: [hrEmployee()] })
+      const { svc } = makeService({ hrEmployees: [hrEmployee()] })
       const report = await svc.getSalaryMonthGapReport(user('ADMIN'))
       expect(report.month).toBe('2026-07')
     } finally {
@@ -332,7 +332,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
     vi.useFakeTimers()
     try {
       vi.setSystemTime(new Date(2026, 7, 15))
-      const { svc } = makeService({ hrAccountantEmployees: [hrEmployee()] })
+      const { svc } = makeService({ hrEmployees: [hrEmployee()] })
       const report = await svc.getSalaryMonthGapReport(user('ADMIN'))
       expect(report.month).not.toBe('2026-08')
       expect(report.month).toBe('2026-07')
@@ -382,7 +382,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
       getMarkerSelectColumns,
       getMarkerRowsWhere,
     } = makeService({
-      hrAccountantEmployees: [hrEmployee(), hrEmployee({ id: 'hr-2', displayName: 'HR Two' })],
+      hrEmployees: [hrEmployee(), hrEmployee({ id: 'hr-2', displayName: 'HR Two' })],
     })
     await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
 
@@ -410,7 +410,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
 
   it('a durable initialization marker by itself excludes that receiver from the gap', async () => {
     const { svc } = makeService({
-      hrAccountantEmployees: [hrEmployee()],
+      hrEmployees: [hrEmployee()],
       conflictReceiverIds: ['hr-1'],
     })
 

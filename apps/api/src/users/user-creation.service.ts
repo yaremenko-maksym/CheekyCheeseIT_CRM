@@ -191,7 +191,7 @@ export class UserCreationService {
     }
     assertSeniorRoleFloor(data.role, data.technicalRoles ?? null)
     assertSeniorOnlyRoles(data.role, data.technicalRoles)
-    // SR-M-1 (security-review #990): the CREATE_NEW team's HR/accountant members are
+    // SR-M-1 (security-review #990): the CREATE_NEW team's HR members are
     // validated BEFORE anything is written, so a rejection never leaves a
     // half-created senior behind.
     if (data.role === 'SENIOR' && data.teamMode !== 'JOIN_DROP_TEAM') {

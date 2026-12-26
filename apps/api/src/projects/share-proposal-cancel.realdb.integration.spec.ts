@@ -13,7 +13,7 @@ import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
-import { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { captureRejection } from '../common/testing/capture-rejection'
 import { DatabaseService } from '../database/database.service'
 import {
@@ -113,7 +113,7 @@ function build(pool: Pool) {
   const db = Object.create(DatabaseService.prototype) as DatabaseService
   Object.assign(db, { pool, db: drizzle(pool, { schema }) })
   const notify = new NotificationsService(db, { record: () => undefined } as never)
-  const approvalsService = new ApprovalsService(db, notify)
+  const approvalsService = buildApprovalsService(db, { notifications: notify })
   const projectAudit = new ProjectAuditLogService(db)
   const teamAudit = new TeamAuditLogService(db)
   const read = new ProjectReadService(

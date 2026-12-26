@@ -144,7 +144,7 @@ export const documentSchema = z.object({
   /**
    * Display name of the user who uploaded the document. Embedded by the API
    * via a LEFT JOIN on `users` so the UI does not need a second `/api/users`
-   * round-trip (and works for JUNIOR / SENIOR / ACCOUNTANT roles which do
+   * round-trip (and works for JUNIOR / SENIOR roles which do
    * not have access to that endpoint). Nullable for safety:
    *   - legacy rows where the uploader was hard-deleted from `users`
    *   - the field is computed at SELECT time; a missing user row leaves it

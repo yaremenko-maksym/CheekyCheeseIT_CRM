@@ -20,7 +20,7 @@ import { z } from 'zod'
 /**
  * What kind of object is being confirmed. Deliberately a free-form string,
  * not a closed Zod enum tied to this file: PROJECT/SHARE-style values are
- * owned and introduced by the modules that call `proposeApproval()` (task
+ * owned and introduced by the modules that call `ApprovalsService` (task
  * boundary — this foundation must not hardcode them). Same reasoning as
  * `consumedTxHashes.purpose` in the DB schema — a shared registry's "kind"
  * column is a caller-owned label, not a closed set this file enumerates.
@@ -35,9 +35,9 @@ export type ApprovalSubjectType = z.infer<typeof approvalSubjectTypeSchema>
 /**
  * `CANCELLED` — task-648-fix-round-1 (SR-H-1). Distinct from `REJECTED`:
  * REJECTED is the invited APPROVER declining, with a reason, on their own
- * row. CANCELLED is the proposal's OWNER (the ADMIN/ACCOUNTANT who opened
- * it) withdrawing it outright, before the approver has answered — no
- * reason required, and it is never the approver's own decision. Keeping
+ * row. CANCELLED is the proposal's OWNER (an ADMIN, or a
+ * MANAGER within their scope) withdrawing it outright, before the approver has
+ * answered — no reason required, and it is never the approver's own decision. Keeping
  * these as two distinct terminal values (rather than reusing REJECTED with
  * a system-authored reason string) is what lets the approval history say
  * WHO ended the generation and WHY, instead of making a cancelled proposal
