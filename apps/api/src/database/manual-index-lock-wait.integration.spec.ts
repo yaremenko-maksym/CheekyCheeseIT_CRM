@@ -141,6 +141,18 @@ const FILES: ManualFile[] = [
     indexes: ['uq_transactions_manager_payout_idempotency_key'],
     setup: 'ALTER TABLE transactions ADD COLUMN idempotency_key uuid',
   },
+  {
+    file: '2026-12-25_finance_read_indexes.sql',
+    table: 'transactions',
+    singleTransaction: true,
+    indexes: [
+      'idx_payout_requests_senior_id',
+      'idx_transactions_payout_request_id',
+      'idx_transactions_recipient_id',
+    ],
+    setup: `ALTER TABLE transactions ADD COLUMN recipient_id uuid, ADD COLUMN payout_request_id uuid;
+      CREATE TABLE payout_requests (senior_id uuid)`,
+  },
 ]
 
 let pool: Pool

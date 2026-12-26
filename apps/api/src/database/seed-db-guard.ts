@@ -78,6 +78,7 @@
  *     means: starts with `crm_`, and is not literally `crm_db`.
  */
 
+import { execFileSync } from 'node:child_process'
 import { loadEnvQuietly } from './load-env-quietly'
 
 // The disposable-name rule lives in a dependency-free module so runtime code (the dev live-DB
@@ -278,6 +279,23 @@ export function assertDbPushTargetIsDisposable(
 }
 
 /**
+ * Even a confirmed push onto a non-disposable database needs a checkout that holds everything on
+ * `origin/main`: `drizzle-kit push` drops every table this checkout's `schema.ts` does not know,
+ * and asks nothing when that table is empty. Throws when the checkout is behind, and also when git
+ * cannot answer. Disposable databases are not checked: a branch behind main is normal there.
+ */
+function assertCheckoutIsUpToDate(): void {
+  const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+  git('fetch', '--quiet', 'origin', 'main')
+  const behind = git('rev-list', '--count', 'HEAD..FETCH_HEAD')
+  if (behind !== '0') {
+    throw new Error(
+      `[seed-db-guard] REFUSED: this checkout is ${behind} commit(s) behind origin/main. db:push would drop every table its schema.ts does not know, empty ones without asking. Update the checkout first.`,
+    )
+  }
+}
+
+/**
  * CLI entry point body — closes the one path PR #576's security review
  * flagged as still open (see the file doc above): `db:push` / `db:migrate`
  * (`drizzle-kit push`) can alter or drop columns/tables on whatever
@@ -338,7 +356,10 @@ export function runDbPushGuardCli(
   }
 
   try {
+    const dbName = extractDbName(databaseUrl)
+    console.info(`[seed-db-guard] db:push target: database '${dbName}'`)
     assertDbPushTargetIsDisposable(databaseUrl, preDotenvEnv)
+    if (!looksDisposable(dbName)) assertCheckoutIsUpToDate()
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err))
     process.exit(1)

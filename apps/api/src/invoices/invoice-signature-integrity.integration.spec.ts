@@ -89,7 +89,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ConfigService } from '@nestjs/config'
@@ -1255,6 +1255,41 @@ describe.skipIf(!hasDatabaseUrl())(
       }
 
       expect(seenByOthers).toEqual([0, oldDocId, false])
+      await expectSignedOnce(txId)
+      expect(await archived(oldDocId)).toBe(true)
+    }, 30_000)
+
+    it('a notification the database refuses is skipped, the invoice stays signed (backlog 186)', async () => {
+      const { txId, oldDocId } = await signableSalary()
+      const spy = vi
+        .spyOn(NotificationsService.prototype, 'createInTx')
+        .mockImplementationOnce(async (sp) => {
+          await sp.execute(sql`select 1 / 0`)
+          return null
+        })
+      try {
+        await sign(txId)
+        expect(spy).toHaveBeenCalledTimes(1)
+      } finally {
+        spy.mockRestore()
+      }
+
+      await expectSignedOnce(txId)
+      expect(await archived(oldDocId)).toBe(true)
+    }, 30_000)
+
+    it('a deadlock at the notification runs the whole step again: signed once', async () => {
+      const { txId, oldDocId } = await signableSalary()
+      const spy = vi
+        .spyOn(NotificationsService.prototype, 'createInTx')
+        .mockRejectedValueOnce(Object.assign(new Error('deadlock detected'), { code: '40P01' }))
+      try {
+        await sign(txId)
+        expect(spy).toHaveBeenCalledTimes(2)
+      } finally {
+        spy.mockRestore()
+      }
+
       await expectSignedOnce(txId)
       expect(await archived(oldDocId)).toBe(true)
     }, 30_000)
