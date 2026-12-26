@@ -71,7 +71,7 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
   const goBack = () => {
     const parent = parentForPath(pathname, user?.role)
     // The history may hold the page that was opened from this section, or its editor.
-    if (section && !pushed) void router.navigate({ to: '/admin' })
+    if (section && !pushed) void router.navigate({ to: '/admin', replace: true })
     else if (canGoBack) router.history.back()
     else if (parent) void router.navigate({ to: parent })
   }

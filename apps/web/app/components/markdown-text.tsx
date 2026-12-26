@@ -70,10 +70,10 @@ interface TextNode {
   children?: TextNode[]
 }
 
-/** Of all HTML only a line break is drawn, as in the PDF; any other stays the characters it is. */
+/** Of all HTML only a line break is drawn, and none inside a list: the PDF prints one there as text. */
 function drawLineBreaks(node: TextNode): void {
-  if (node.type === 'html' && /^<br ?\/?>$/.test(node.value!)) node.type = 'break'
-  node.children?.forEach(drawLineBreaks)
+  if (node.type === 'html' && /^<br\s*\/?>$/i.test(node.value!)) node.type = 'break'
+  if (node.type !== 'list') node.children?.forEach(drawLineBreaks)
 }
 
 /** The document as a reader sees it, with every template variable marked. */
