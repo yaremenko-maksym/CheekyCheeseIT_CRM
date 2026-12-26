@@ -373,12 +373,15 @@ export function useUserDialogMutations({
     const early = mayStillRun(contractTarget)
     const { data } = await api.get<unknown>(`/users/${createdUserId}/contract`)
     const { status, bodyMarkdown } = employeeContractSchema.parse(data)
-    const saved = submit.ready ? status !== 'DRAFT' : bodyMarkdown === submit.body
+    const final = status !== 'DRAFT'
+    // Somebody else may have made it final with another text: then this one was not saved.
+    const saved = (submit.body === null || bodyMarkdown === submit.body) && (final || !submit.ready)
     return () => {
       if (saved) {
-        contractSaved(submit)
+        contractSaved({ ...submit, ready: final })
         return
       }
+      void queryClient.invalidateQueries({ queryKey: contractKeys.detail(String(createdUserId)) })
       if (early) {
         patchWrite(writeId, { stillRunning: true })
         return

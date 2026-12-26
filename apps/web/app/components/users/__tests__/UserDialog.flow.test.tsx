@@ -969,10 +969,52 @@ describe('the contract of the created user', () => {
     expect(screen.queryByTestId('wizard-back-btn')).toBeNull()
   })
 
-  it('a contract that is no draft any more is only read', async () => {
+  const FINAL =
+    'Контракт уже не чернетка, тому змінити його текст не можна. Щоб внести правки, поверніть контракт у чернетку в профілі.'
+
+  it('a contract that is no draft any more is only read, says why and has nothing to save', async () => {
     contractAnswer = async () => ({ data: { ...CONTRACT, status: 'READY_TO_SIGN' } })
-    await onContract()
+    const { onClose } = await onContract()
     expect(await screen.findByTestId('editor')).toHaveAttribute('readonly')
+    expect(screen.getByText(FINAL)).toBeInTheDocument()
+    expect(screen.getByText('Текст контракту')).toBeInTheDocument()
+    expect(screen.queryByText(/Чернетку можна доробити/)).toBeNull()
+    expect(screen.queryByTestId('wizard-save-draft-btn')).toBeNull()
+    expect(screen.queryByTestId('wizard-mark-ready-btn')).toBeNull()
+    expect(screen.queryByTestId('user-create-add-contract')).toBeNull()
+    press('user-create-done')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(toastSuccess).not.toHaveBeenCalled()
+  })
+
+  it('a draft has no such words', async () => {
+    await onContract()
+    await screen.findByTestId('editor')
+    expect(screen.queryByText(FINAL)).toBeNull()
+    expect(screen.getByText(/Чернетку можна доробити/)).toBeInTheDocument()
+  })
+
+  it('made ready by somebody else with another text: the check says so and keeps the typed one', async () => {
+    const { onClose } = await onContract()
+    fireEvent.change(await screen.findByTestId('editor'), { target: { value: 'Новий текст' } })
+    http.patch.mockRejectedValueOnce(NO_ANSWER)
+    press('wizard-mark-ready-btn')
+    await screen.findByTestId('user-contract-unknown')
+    contractAnswer = async () => ({ data: { ...CONTRACT, status: 'READY_TO_SIGN' } })
+    later()
+    press('user-dialog-check')
+    await waitFor(() =>
+      expect(screen.getByTestId('user-contract-save-failed')).toHaveTextContent(
+        'Не вдалося зберегти контрактКонтракт уже готовий з іншим текстом. Ваш текст залишився в редакторі.',
+      ),
+    )
+    expect(onClose).not.toHaveBeenCalled()
+    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(screen.getByTestId('editor')).toHaveValue('Новий текст')
+    expect(screen.getByText('Ваш незбережений текст')).toBeInTheDocument()
+    expect(screen.getByText(FINAL)).toBeInTheDocument()
+    press('user-create-done')
+    expect(await screen.findByTestId('user-dialog-leave')).toBeInTheDocument()
   })
 
   it('a contract that did not load can be asked for again', async () => {

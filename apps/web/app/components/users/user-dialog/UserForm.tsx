@@ -592,10 +592,12 @@ export function UserForm({
   // ── Footer ────────────────────────────────────────────────────────────────
   const onContract = contractShown && !noTemplate
   const onResult = created !== null && !onContract
+  // Somebody may have marked the contract ready meanwhile: then nothing in it is to change here.
+  const final = contract.data !== undefined && contract.data.status !== 'DRAFT' && !busy
   // What comes in the place of «Створити» is not for the second press of a double one.
   useLayoutEffect(() => {
-    if (isCreate && (onResult || shownFailure)) presses.changed()
-  }, [isCreate, onResult, shownFailure, presses])
+    if (isCreate && (onResult || shownFailure || final)) presses.changed()
+  }, [isCreate, onResult, shownFailure, final, presses])
   const lastStep = isCreate && (managerViewer || step === 3)
   let primary: PanelAction
   let secondary: PanelAction | undefined
@@ -606,7 +608,7 @@ export function UserForm({
       testId: 'user-dialog-check',
       pending: write.checking,
     }
-  } else if (onResult) {
+  } else if (onResult || final) {
     primary = {
       label: <Trans>Готово</Trans>,
       onClick: () => {
@@ -614,7 +616,7 @@ export function UserForm({
       },
       testId: 'user-create-done',
     }
-    if (!noTemplate) {
+    if (onResult && !noTemplate) {
       secondary = {
         label: <Trans>Додати контракт</Trans>,
         onClick: () => {
@@ -738,6 +740,7 @@ export function UserForm({
                     checked={checked}
                     checkFailed={write?.checkFailed}
                     stillRunning={write?.stillRunning}
+                    final={final && contractChanged}
                   />
                 ) : null}
                 <ContractStep
@@ -745,8 +748,9 @@ export function UserForm({
                   loadFailed={contract.isError}
                   onRetry={() => void contract.refetch()}
                   onBodyChange={setTypedContract}
-                  // Somebody may have marked it ready meanwhile: then its text is not to change.
-                  readOnly={busy || unsure || contract.data?.status !== 'DRAFT'}
+                  readOnly={busy || unsure || final}
+                  final={final}
+                  unsaved={contractChanged}
                 />
               </>
             ) : (

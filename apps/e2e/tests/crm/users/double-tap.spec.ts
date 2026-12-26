@@ -221,45 +221,83 @@ for (const [width, by] of [
   }
 }
 
+const TWO = [HR, USERS.junior]
+
+/** Two archives, so two messages with an undo stand in the corner: the newest one on top. */
+async function archiveTwo(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 812 })
+  await mockAuthAs(page, USERS.admin)
+  await page.route(new RegExp(`${API_RE}/users/[^/]+/archive-impact$`), (r) =>
+    jsonValid(r, archiveImpactSchema, {
+      type: 'user',
+      role: 'HR',
+      teamsCount: 0,
+      pendingTransactions: [],
+    }),
+  )
+  const undone: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/unarchive'))
+      undone.push(r.url().split('/').at(-2)!)
+  })
+  await page.goto('/users')
+  const undo = page.getByRole('button', { name: assertInCatalog(uk, 'Відновити'), exact: true })
+  for (const [at, { id }] of TWO.entries()) {
+    await page.getByTestId(`user-row-${id}`).getByRole('link').first().dispatchEvent('contextmenu')
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Архівувати користувача') }).tap()
+    await expect(page.getByTestId('archive-plain-confirm')).toBeVisible()
+    await page.waitForTimeout(600)
+    await page.getByTestId('archive-confirm-submit').tap()
+    await expect(undo).toHaveCount(at + 1)
+  }
+  await page.waitForTimeout(600)
+  return { undone, undo }
+}
+
 for (const width of [320, 375]) {
+  for (const contact of [80, 400]) {
+    test(`${width} px: a finger held ${contact} ms that goes up over a message that came down undoes nothing more`, async ({
+      page,
+    }) => {
+      const { undone, undo } = await archiveTwo(page, width)
+      const { x, y, width: w, height: h } = (await undo.last().boundingBox())!
+      const touch = await page.context().newCDPSession(page)
+      // The finger comes down while both messages stand.
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: x + w / 2, y: y + h / 2 }],
+      })
+      // The first tap of the double one is answered only now.
+      await undo.last().evaluate((el: HTMLElement) => el.click())
+      await expect(undo).toHaveCount(1)
+      const heard = page.evaluate(
+        () =>
+          new Promise<string>((resolve) =>
+            window.addEventListener(
+              'click',
+              (e) => resolve((e.target as Element).closest('button')?.textContent ?? ''),
+              { capture: true, once: true },
+            ),
+          ),
+      )
+      // The contact time is what the case is about.
+      await page.waitForTimeout(contact)
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      // The browser does give the click to the other message.
+      expect(await heard).toBe(assertInCatalog(uk, 'Відновити'))
+      await page.waitForTimeout(600)
+      expect(undone).toEqual([TWO[0]!.id])
+
+      await undo.tap()
+      await expect.poll(() => undone).toEqual(TWO.map(({ id }) => id))
+    })
+  }
+
   for (const gap of [0, 100, 250, 450]) {
     test(`${width} px: two taps ${gap} ms apart on the lower of two undo messages undo one archive`, async ({
       page,
     }) => {
-      const people = [HR, USERS.junior]
-      await page.setViewportSize({ width, height: 812 })
-      await mockAuthAs(page, USERS.admin)
-      await page.route(new RegExp(`${API_RE}/users/[^/]+/archive-impact$`), (r) =>
-        jsonValid(r, archiveImpactSchema, {
-          type: 'user',
-          role: 'HR',
-          teamsCount: 0,
-          pendingTransactions: [],
-        }),
-      )
-      const undone: string[] = []
-      page.on('request', (r) => {
-        if (r.method() === 'POST' && r.url().endsWith('/unarchive'))
-          undone.push(r.url().split('/').at(-2)!)
-      })
-      await page.goto('/users')
-      const undo = page.getByRole('button', { name: assertInCatalog(uk, 'Відновити'), exact: true })
-      for (const [at, { id }] of people.entries()) {
-        await page
-          .getByTestId(`user-row-${id}`)
-          .getByRole('link')
-          .first()
-          .dispatchEvent('contextmenu')
-        await page
-          .getByRole('button', { name: assertInCatalog(uk, 'Архівувати користувача') })
-          .tap()
-        const submit = page.getByTestId('archive-confirm-submit')
-        await expect(page.getByTestId('archive-plain-confirm')).toBeVisible()
-        await page.waitForTimeout(600)
-        await submit.tap()
-        await expect(undo).toHaveCount(at + 1)
-      }
-      await page.waitForTimeout(600)
+      const { undone, undo } = await archiveTwo(page, width)
 
       // The newest message is on top; the lower one is of the first archive.
       const lower = (await undo.last().boundingBox())!
@@ -270,10 +308,10 @@ for (const width of [320, 375]) {
       expect(came.y).toBeLessThanOrEqual(lower.y + lower.height / 2)
       expect(came.y + came.height).toBeGreaterThanOrEqual(lower.y + lower.height / 2)
       await page.waitForTimeout(600)
-      expect(undone).toEqual([people[0]!.id])
+      expect(undone).toEqual([TWO[0]!.id])
 
       await undo.tap()
-      await expect.poll(() => undone).toEqual(people.map(({ id }) => id))
+      await expect.poll(() => undone).toEqual(TWO.map(({ id }) => id))
     })
   }
 }

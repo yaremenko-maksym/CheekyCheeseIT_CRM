@@ -775,6 +775,8 @@ describe('the entry of a write', () => {
       ['the text is not there', text('Т', false), contract('DRAFT', 'старий'), false],
       ['marked ready', text(null, true), contract('READY_TO_SIGN', 'Т'), true],
       ['still a draft', text(null, true), contract('DRAFT', 'Т'), false],
+      ['ready with the text', text('Т', true), contract('READY_TO_SIGN', 'Т'), true],
+      ['ready with another text', text('Т', true), contract('READY_TO_SIGN', 'чужий'), false],
     ])('a contract: %s', async (_, sent, answer, saved) => {
       patch.mockRejectedValue(NETWORK)
       post.mockRejectedValue(NETWORK)
@@ -791,6 +793,18 @@ describe('the entry of a write', () => {
       expect(toastSuccess).toHaveBeenCalledTimes(saved ? 1 : 0)
       expect(view.args.onUnchanged).toHaveBeenCalledTimes(saved ? 0 : 1)
       expect(findWrite(WRITE)?.state).toBe(saved ? undefined : 'unchanged')
+    })
+
+    it('a saved text of a contract that is ready by now is not called a draft', async () => {
+      patch.mockRejectedValue(NETWORK)
+      get.mockResolvedValue(contract('READY_TO_SIGN', 'Т'))
+      const view = setup()
+      await run(view, ({ result }) => result.current.contractMutation.mutateAsync(text('Т', false)))
+      await check()
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
+        'Користувача створено, контракт готовий до підписання',
+        { duration: 4500 },
+      )
     })
 
     it('a contract checked too early is still a question', async () => {

@@ -13,6 +13,8 @@ it('takes the focus to its heading from code only, never as a stop of its own', 
       onRetry={vi.fn()}
       onBodyChange={vi.fn()}
       readOnly={false}
+      final={false}
+      unsaved={false}
     />,
     { wrapper: I18nTestProvider },
   )

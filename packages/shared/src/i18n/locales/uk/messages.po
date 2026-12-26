@@ -477,6 +477,10 @@ msgstr "Очікує валідації"
 msgid "{amount} / рік"
 msgstr "{amount} / рік"
 
+#: apps/web/app/components/users/user-dialog/ContractStep.tsx
+msgid "Ваш незбережений текст"
+msgstr "Ваш незбережений текст"
+
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Записів ще немає."
 msgstr "Записів ще немає."
@@ -5355,6 +5359,10 @@ msgstr "Виплату підтверджено вручну"
 #: apps/web/app/lib/nav-model.ts
 msgid "Адмін"
 msgstr "Адмін"
+
+#: apps/web/app/components/users/user-dialog/ContractStep.tsx
+msgid "Контракт уже не чернетка, тому змінити його текст не можна. Щоб внести правки, поверніть контракт у чернетку в профілі."
+msgstr "Контракт уже не чернетка, тому змінити його текст не можна. Щоб внести правки, поверніть контракт у чернетку в профілі."
 
 #: apps/web/app/components/admin/CompanyDetailsForm.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
@@ -12523,6 +12531,10 @@ msgstr "Вт"
 #: apps/web/app/routes/_authenticated/vacancies/components/CandidateCard.tsx
 msgid "Статус відгуку кандидата {0}"
 msgstr "Статус відгуку кандидата {0}"
+
+#: apps/web/app/components/users/user-dialog/FormFailures.tsx
+msgid "Контракт уже готовий з іншим текстом. Ваш текст залишився в редакторі."
+msgstr "Контракт уже готовий з іншим текстом. Ваш текст залишився в редакторі."
 
 #: apps/web/app/routes/login.tsx
 msgid "Посилання не працює. Відкрийте посилання з останнього листа, а якщо його немає — попросіть адміністратора надіслати запрошення ще раз."

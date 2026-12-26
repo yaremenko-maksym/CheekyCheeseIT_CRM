@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { FileText } from 'lucide-react'
-import { Trans } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
 import { ContractEditor } from '@/components/user-profile/contract/ContractEditor'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FormAlert } from './FormAlert'
@@ -15,6 +15,8 @@ export function ContractStep({
   onRetry,
   onBodyChange,
   readOnly,
+  final,
+  unsaved,
 }: {
   /** `null` while the draft loads. */
   body: string | null
@@ -22,7 +24,12 @@ export function ContractStep({
   onRetry: () => void
   onBodyChange: (body: string) => void
   readOnly: boolean
+  /** No draft any more: the text is only read, and a banner says why. */
+  final: boolean
+  /** `body` was typed here and is not what the contract has. */
+  unsaved: boolean
 }) {
+  const { t } = useLingui()
   const heading = useRef<HTMLHeadingElement>(null)
   // Stryker disable next-line OptionalChaining,ArrayDeclaration: equivalent, the heading is mounted when effects run, and a constant list runs them once
   useEffect(() => heading.current?.focus(), [])
@@ -49,19 +56,34 @@ export function ContractStep({
       ) : (
         <>
           <p className="pb-1.5 text-sm text-muted-foreground">
-            <Trans>Текст контракту</Trans>
+            {final && unsaved ? (
+              <Trans>Ваш незбережений текст</Trans>
+            ) : (
+              <Trans>Текст контракту</Trans>
+            )}
           </p>
           {body === null ? (
             <Skeleton className="h-[480px] w-full" data-testid="user-contract-loading" />
           ) : (
-            <ContractEditor value={body} onChange={onBodyChange} readOnly={readOnly} />
+            <ContractEditor
+              value={body}
+              onChange={onBodyChange}
+              readOnly={readOnly}
+              {...(final
+                ? {
+                    frozenBanner: t`Контракт уже не чернетка, тому змінити його текст не можна. Щоб внести правки, поверніть контракт у чернетку в профілі.`,
+                  }
+                : {})}
+            />
           )}
-          <p className="pt-3 text-xs text-muted-foreground">
-            <Trans>
-              Коли контракт готовий до підписання, він піде на підпис. Чернетку можна доробити
-              пізніше в профілі.
-            </Trans>
-          </p>
+          {final ? null : (
+            <p className="pt-3 text-xs text-muted-foreground">
+              <Trans>
+                Коли контракт готовий до підписання, він піде на підпис. Чернетку можна доробити
+                пізніше в профілі.
+              </Trans>
+            </p>
+          )}
         </>
       )}
     </div>

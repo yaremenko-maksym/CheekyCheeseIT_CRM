@@ -299,7 +299,16 @@ export function EditFailureAlert({
   )
 }
 
-export function ContractFailure({ error, checked, checkFailed, stillRunning }: CheckedProps) {
+export function ContractFailure({
+  error,
+  checked,
+  checkFailed,
+  stillRunning,
+  final,
+}: CheckedProps & {
+  /** The contract is no draft any more, so there is nothing to try again. */
+  final: boolean
+}) {
   const { t } = useLingui()
   const ready = error instanceof ContractNotReadyError
   const cause = ready ? error.original : error
@@ -320,7 +329,12 @@ export function ContractFailure({ error, checked, checkFailed, stillRunning }: C
       </FormAlert>
     )
   }
-  const said = (fallback: string) => (checked ? fallback : getApiErrorMessage(cause, fallback))
+  const said = (fallback: string) =>
+    final
+      ? t`Контракт уже готовий з іншим текстом. Ваш текст залишився в редакторі.`
+      : checked
+        ? fallback
+        : getApiErrorMessage(cause, fallback)
   return ready ? (
     <FormAlert
       testId="user-contract-ready-failed"
