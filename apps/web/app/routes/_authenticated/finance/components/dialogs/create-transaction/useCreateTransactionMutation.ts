@@ -245,6 +245,8 @@ export function useCreateTransactionMutation({
     void qc.invalidateQueries({ queryKey: ['finance-summary'] })
     // The DROP finance page reads its own queries, all under this prefix.
     if (type === 'DROP_INCOME') void qc.invalidateQueries({ queryKey: ['drop'] })
+    // A form that stays open after a conflict lists the parts already on record.
+    if (type === 'SALARY') void qc.invalidateQueries({ queryKey: ['finance', 'salary-parts'] })
   }
 
   const request = useMutation({

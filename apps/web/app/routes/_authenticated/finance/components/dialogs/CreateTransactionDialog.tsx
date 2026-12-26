@@ -8,7 +8,11 @@ import { useReloadGuard } from '@/hooks/use-reload-guard'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import { focusFirstInvalidInDialog, scrollToReceiptError } from '@/lib/focus-first-invalid'
+import {
+  focusFirstInvalidInDialog,
+  keepFieldFocus,
+  scrollToReceiptError,
+} from '@/lib/focus-first-invalid'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -728,7 +732,7 @@ export function CreateTransactionDialog({
           />
         )}
 
-        <CrmDialogFooter>
+        <CrmDialogFooter onMouseDown={keepFieldFocus}>
           <Button
             variant="outline"
             size="sm"
