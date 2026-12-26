@@ -7,6 +7,9 @@ import type { User } from '../database/schema'
 import { captureRejection } from '../common/testing/capture-rejection'
 import { profileResponseStubs } from '../test/__test-helpers__/profile-response-stubs'
 
+/** The proposal the person saw. */
+const SEEN = '7f000000-0000-4000-a000-000000000001'
+
 /**
  * Unit tests focused on the RBAC guard added to GET /users/:id/team
  * (CRITICAL #2 from PR #28 reviewer findings).
@@ -681,9 +684,13 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
     const usersService = { approveSeniorShareChange: vi.fn().mockResolvedValue(resolved) }
     const controller = makeController(usersService)
 
-    const result = await controller.approveSeniorShareChange('senior-1', senior)
+    const result = await controller.approveSeniorShareChange(
+      'senior-1',
+      { approvalId: SEEN },
+      senior,
+    )
 
-    expect(usersService.approveSeniorShareChange).toHaveBeenCalledWith('senior-1', senior)
+    expect(usersService.approveSeniorShareChange).toHaveBeenCalledWith('senior-1', senior, SEEN)
     expect(result).toEqual({ user: { seniorSharePercent: 55 }, permissions: {} })
   })
 
@@ -694,7 +701,7 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
 
     const result = await controller.rejectSeniorShareChange(
       'senior-1',
-      { reason: 'не согласовано' },
+      { reason: 'не согласовано', approvalId: SEEN },
       senior,
     )
 
@@ -702,6 +709,7 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
       'senior-1',
       'не согласовано',
       senior,
+      SEEN,
     )
     expect(result).toEqual({ user: { seniorSharePercent: 26 }, permissions: {} })
   })
@@ -721,9 +729,9 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
     const usersService = { cancelSeniorShareChange: vi.fn().mockResolvedValue(resolved) }
     const controller = makeController(usersService)
 
-    const result = await controller.cancelSeniorShareChange('senior-1', admin)
+    const result = await controller.cancelSeniorShareChange('senior-1', { approvalId: SEEN }, admin)
 
-    expect(usersService.cancelSeniorShareChange).toHaveBeenCalledWith('senior-1', admin)
+    expect(usersService.cancelSeniorShareChange).toHaveBeenCalledWith('senior-1', admin, SEEN)
     expect(result).toEqual({ user: { pendingSeniorShare: null }, permissions: {} })
   })
 

@@ -123,9 +123,9 @@ describe('UsersController user writes answer the read projection (audit §K)', (
 
   it('senior-share approve, reject and cancel keep the view and cut its user to the schema', async () => {
     const views = [
-      await controller.approveSeniorShareChange(T, JUNIOR),
+      await controller.approveSeniorShareChange(T, undefined, JUNIOR),
       await controller.rejectSeniorShareChange(T, { reason: 'no' }, JUNIOR),
-      await controller.cancelSeniorShareChange(T, ADMIN),
+      await controller.cancelSeniorShareChange(T, undefined, ADMIN),
     ]
     expect(views).toEqual(Array(3).fill({ ...VIEW, user: ANSWER }))
   })

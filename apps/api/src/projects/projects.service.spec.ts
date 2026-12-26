@@ -277,6 +277,7 @@ function buildHarness(initialProject: Partial<ProjectRow> = {}) {
   const approvals = {
     proposeInTx: makeProposeInTxStub(),
     getStatus: vi.fn(async (): Promise<ApprovalGroupStatus> => 'NONE'),
+    findOpenShare: vi.fn(async () => ({ approvalId: 'approval-1', percent: 30 })),
     // task-648-fix-round-2 (SR-H-2): `update()` no longer cancels anything —
     // withdrawing a proposal is explicit only. Kept on the mock (the
     // constructor's `ApprovalsService` shape is structural) and made to
@@ -611,6 +612,7 @@ describe('ProjectsService.update — DTO mapping', () => {
       effectivePercentAfterApproval: 30,
       approverId: 'senior-1',
       approverName: 'Senior One',
+      approvalId: 'approval-1',
     })
   })
 

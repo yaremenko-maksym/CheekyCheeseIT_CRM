@@ -25,6 +25,11 @@ import { approvalNotificationKind, approvalNotificationSubject } from './approva
 
 type ApprovalRow = typeof approvals.$inferSelect
 
+export interface OpenShareProposal {
+  approvalId: string
+  percent: number | null
+}
+
 /**
  * The proposer read under the lock must be one `lockPeopleFirst` locked. He is not when the approver
  * was withdrawn and asked again by somebody else in between: start again, never lock him now.
@@ -32,6 +37,13 @@ type ApprovalRow = typeof approvals.$inferSelect
 function assertProposerLocked(row: ApprovalRow, lockedUserIds?: ReadonlySet<string>): void {
   if (lockedUserIds && !lockedUserIds.has(row.proposedByUserId)) {
     throw new RestartTransaction('the proposer changed while the decision waited')
+  }
+}
+
+/** The open proposal is the one the person decided on; `approvalId` is what they saw, if they sent it. */
+function assertAnswersProposal(open: ApprovalRow[], approvalId: string | undefined): void {
+  if (approvalId !== undefined && !open.some((row) => row.id === approvalId)) {
+    throw apiError('APPROVAL_PROPOSAL_CHANGED', HttpStatus.CONFLICT)
   }
 }
 
@@ -165,6 +177,7 @@ export class ApprovalsService {
 
     const row = await this.loadLiveRowForUpdate(tx, input)
     this.assertRespondable(row)
+    assertAnswersProposal([row], input.approvalId)
     assertProposerLocked(row, lockedUserIds)
 
     const [updated] = await tx
@@ -235,6 +248,7 @@ export class ApprovalsService {
     const liveRows = await this.lockLiveRows(tx, input.subjectType, input.subjectId)
     const row = liveRows.find((r) => r.approverUserId === input.approverUserId) ?? null
     this.assertRespondable(row)
+    assertAnswersProposal([row], input.approvalId)
     assertProposerLocked(row, lockedUserIds)
 
     const [updated] = await tx
@@ -375,8 +389,8 @@ export class ApprovalsService {
    * Same 404 shape as approve()/reject() when there is nothing open to
    * cancel — "already resolved" is not a caller error to silently swallow.
    */
-  async cancel(subjectType: string, subjectId: string): Promise<void> {
-    return this.db.db.transaction((tx) => this.cancelInTx(tx, subjectType, subjectId))
+  async cancel(subjectType: string, subjectId: string, approvalId?: string): Promise<void> {
+    return this.db.db.transaction((tx) => this.cancelInTx(tx, subjectType, subjectId, approvalId))
   }
 
   /**
@@ -384,7 +398,20 @@ export class ApprovalsService {
    * opened: the cancel endpoints need it atomic with their own writes — clearing the pending column
    * and inserting the audit row that names who withdrew it.
    */
-  async cancelInTx(tx: DrizzleTx, subjectType: string, subjectId: string): Promise<void> {
+  async cancelInTx(
+    tx: DrizzleTx,
+    subjectType: string,
+    subjectId: string,
+    approvalId?: string,
+  ): Promise<void> {
+    if (approvalId !== undefined) {
+      const live = await this.lockLiveRows(tx, subjectType, subjectId)
+      const open = live.filter((row) => row.status === 'PENDING')
+      // The named proposal closed while this request waited for the lock. One opened since then is a
+      // different proposal, so the cancel below must not run.
+      if (open.length === 0) throw apiError('APPROVAL_NOT_FOUND_OR_CLOSED', HttpStatus.NOT_FOUND)
+      assertAnswersProposal(open, approvalId)
+    }
     // task-648-fix-round-1 (COPY-H-4): "подтверждение" is the ONE
     // user-facing name for this concept across the whole feature — never
     // "согласование" (internal/comment vocabulary only) or "погашено"
@@ -498,6 +525,36 @@ export class ApprovalsService {
   ): Promise<ApprovalGroupStatus> {
     const live = await this.listLive(subjectType, subjectId, tx)
     return aggregateStatus(live)
+  }
+
+  /**
+   * The open share proposal of a project or a person: its id and the percent it proposes. Both come
+   * from one statement, so the id always belongs to the percent the reader sees.
+   */
+  async findOpenShare(
+    subjectType: string,
+    subjectId: string,
+    db: DatabaseService['db'] | DrizzleTx = this.db.db,
+  ): Promise<OpenShareProposal | null> {
+    const [row] = await db
+      .select({
+        approvalId: approvals.id,
+        projectPercent: projects.pendingSeniorSharePercentOverride,
+        personPercent: users.pendingSeniorSharePercent,
+      })
+      .from(approvals)
+      .leftJoin(projects, eq(projects.id, approvals.subjectId))
+      .leftJoin(users, eq(users.id, approvals.subjectId))
+      .where(
+        and(
+          eq(approvals.subjectType, subjectType),
+          eq(approvals.subjectId, subjectId),
+          eq(approvals.status, 'PENDING'),
+          isNull(approvals.supersededAt),
+        ),
+      )
+    if (!row) return null
+    return { approvalId: row.approvalId, percent: row.projectPercent ?? row.personPercent }
   }
 
   /**

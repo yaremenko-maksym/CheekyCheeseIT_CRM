@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { approvalRefSchema } from './approvals'
 
 /**
  * Pending senior share — task-pending-share (position 5 of
@@ -10,7 +11,7 @@ import { z } from 'zod'
  * (`teams.seniorSharePercentOverride`) is deliberately excluded — it applies
  * immediately, per the owner's decision recorded in the task file.
  *
- * DELIBERATELY its own leaf file (no imports beyond `zod`) rather than living
+ * DELIBERATELY its own leaf file (imports only `zod` and the leaf `approvals.ts`) rather than living
  * in `finance.ts` alongside `seniorSharePercentSourceSchema` — it started
  * there, but `finance.ts` imports from `interviews.ts`, which imports
  * `itDomainSchema` FROM `projects.ts`, and `projects.ts` needs THIS schema:
@@ -58,6 +59,8 @@ export const pendingSeniorShareSchema = z.object({
   /** Who must confirm — the affected SENIOR (the person whose share this is). */
   approverId: z.string().uuid(),
   approverName: z.string(),
+  /** The id of this proposal: a decision or a cancel sends it back (`approvalRefSchema`). */
+  ...approvalRefSchema.shape,
 })
 export type PendingSeniorShare = z.infer<typeof pendingSeniorShareSchema>
 
@@ -75,5 +78,6 @@ export const rejectPendingShareSchema = z.object({
     .trim()
     .min(1, 'zod.REJECTION_REASON_REQUIRED')
     .max(500, 'zod.REJECTION_REASON_TOO_LONG'),
+  ...approvalRefSchema.shape,
 })
 export type RejectPendingShareDto = z.infer<typeof rejectPendingShareSchema>

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { rejectionReasonSchema } from './approvals'
+import { approvalRefSchema, rejectionReasonSchema } from './approvals'
 import { roleSchema } from './users'
 import { pendingSeniorShareSchema } from './pending-share'
 
@@ -650,6 +650,7 @@ export const updateProjectSchema = z
  */
 export const rejectProjectSchema = z.object({
   reason: rejectionReasonSchema,
+  ...approvalRefSchema.shape,
 })
 export type RejectProjectDto = z.infer<typeof rejectProjectSchema>
 

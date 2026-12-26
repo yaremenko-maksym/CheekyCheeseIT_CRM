@@ -64,7 +64,12 @@ describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => 
   it('his live project: reaches the withdrawal', async () => {
     const { svc, approvals } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
     await expect(svc.cancelSeniorShareChange('proj-1', user('MANAGER'))).rejects.toBe(REACHED)
-    expect(approvals.cancelInTx).toHaveBeenCalledWith({}, 'PROJECT_SENIOR_SHARE', 'proj-1')
+    expect(approvals.cancelInTx).toHaveBeenCalledWith(
+      {},
+      'PROJECT_SENIOR_SHARE',
+      'proj-1',
+      undefined,
+    )
   })
 
   it('reads only the scope columns of the project', async () => {

@@ -85,9 +85,13 @@ export class UserProfileService {
       ? await this.approvals.getStatus(SENIOR_SHARE_SUBJECT_TYPE, target.id)
       : // Stryker disable next-line StringLiteral: see the comment above this statement.
         'NONE'
+    const openShare =
+      pendingSeniorShareStatus === 'PENDING'
+        ? await this.approvals.findOpenShare(SENIOR_SHARE_SUBJECT_TYPE, target.id)
+        : null
     const pendingSeniorShare: PendingSeniorShare | null = computePendingSeniorShare(
       target,
-      pendingSeniorShareStatus,
+      openShare,
     )
 
     const filteredUser = projectProfileUser(

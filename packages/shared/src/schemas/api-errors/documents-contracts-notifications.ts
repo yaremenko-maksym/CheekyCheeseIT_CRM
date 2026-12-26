@@ -113,6 +113,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   // approvals
   'APPROVAL_NOT_FOUND_OR_CLOSED',
   'APPROVAL_ALREADY_DECIDED',
+  'APPROVAL_PROPOSAL_CHANGED',
   // interviews
   'INTERVIEW_NO_ACTIVE_TEAM',
   'INTERVIEW_SENIOR_ID_REQUIRED',
@@ -205,6 +206,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   LEGEND_NOT_FOUND: [],
   APPROVAL_NOT_FOUND_OR_CLOSED: [],
   APPROVAL_ALREADY_DECIDED: [],
+  APPROVAL_PROPOSAL_CHANGED: [],
   INTERVIEW_NO_ACTIVE_TEAM: [],
   INTERVIEW_SENIOR_ID_REQUIRED: [],
   INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS: [],
@@ -534,6 +536,10 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     id: 'api-error.APPROVAL_ALREADY_DECIDED',
     message: 'Рішення щодо цього підтвердження вже ухвалено',
   },
+  APPROVAL_PROPOSAL_CHANGED: /* i18n */ {
+    id: 'api-error.APPROVAL_PROPOSAL_CHANGED',
+    message: 'Не вдалося зберегти рішення: пропозицію змінено. Перегляньте нову',
+  },
   INTERVIEW_NO_ACTIVE_TEAM: /* i18n */ {
     id: 'api-error.INTERVIEW_NO_ACTIVE_TEAM',
     message: 'У вас немає активної команди',
@@ -677,6 +683,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   LEGEND_NOT_FOUND: 'This project has no legend yet — create one',
   APPROVAL_NOT_FOUND_OR_CLOSED: 'Approval not found or already closed',
   APPROVAL_ALREADY_DECIDED: 'This approval has already been decided',
+  APPROVAL_PROPOSAL_CHANGED:
+    'Could not save the decision: the proposal has changed. Review the new one',
   INTERVIEW_NO_ACTIVE_TEAM: "You don't have an active team",
   INTERVIEW_SENIOR_ID_REQUIRED: 'Choose a senior',
   INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS: "This senior isn't in your teams",

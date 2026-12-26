@@ -291,7 +291,7 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       expect(cancelInTx).toHaveBeenCalledOnce()
       const [handle, ...subject] = cancelInTx.mock.calls[0]!
       expect(handle).not.toBe(db)
-      expect(subject).toEqual(['USER_SENIOR_SHARE', SENIOR_ID])
+      expect(subject).toEqual(['USER_SENIOR_SHARE', SENIOR_ID, undefined])
       // The operator first, then the person.
       // The operator, the person, then the person again by the withdrawal of the own proposal.
       expect(lockModes).toEqual(['key share', 'update', 'update'])

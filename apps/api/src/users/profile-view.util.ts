@@ -1,4 +1,5 @@
 import { userProfileSchema, type PendingSeniorShare, type ViewPermissions } from '@crm/shared'
+import type { OpenShareProposal } from '../approvals/approvals.service'
 import type { User, UserEmail } from '../database/schema'
 
 /**
@@ -8,29 +9,28 @@ import type { User, UserEmail } from '../database/schema'
 
 /**
  * Builds the pending-senior-share DTO fragment from already-loaded target
- * fields. `status` is the approvals status already resolved under the
- * `fields.sharePending` gate; anything other than `'PENDING'` yields `null`.
+ * fields. `open` is the open proposal, already read under the `fields.sharePending` gate.
  */
 export function computePendingSeniorShare(
-  target: Pick<User, 'id' | 'displayName' | 'pendingSeniorSharePercent' | 'seniorSharePercent'>,
-  status: string,
+  target: Pick<User, 'id' | 'displayName' | 'seniorSharePercent'>,
+  open: OpenShareProposal | null,
 ): PendingSeniorShare | null {
-  return status === 'PENDING'
+  return open
     ? {
         // Guaranteed non-null in practice while PENDING — see
         // `proposeSeniorShareChangeInTx`'s doc (a base-share proposal is
         // always a concrete percent). `??` is a defensive fallback only.
-        percent: target.pendingSeniorSharePercent ?? target.seniorSharePercent,
+        percent: open.percent ?? target.seniorSharePercent,
         // task-648-fix-round-1 (COPY-H-2/COPY-H-3). A base-share (USER
         // level) proposal has nothing above it in the resolver hierarchy
         // that could override it, so the effective-after-approval value
         // always equals `percent` itself — unlike the PROJECT-level DTO
         // (`ProjectsService.loadPendingSeniorShare`), there is no
         // PROJECT/TEAM fallback to resolve here.
-        effectivePercentAfterApproval:
-          target.pendingSeniorSharePercent ?? target.seniorSharePercent,
+        effectivePercentAfterApproval: open.percent ?? target.seniorSharePercent,
         approverId: target.id,
         approverName: target.displayName,
+        approvalId: open.approvalId,
       }
     : null
 }

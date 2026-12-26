@@ -80,6 +80,7 @@ const makeTeamsService = () =>
 const makeApprovalsService = () =>
   ({
     getStatus: vi.fn().mockResolvedValue('NONE'),
+    findOpenShare: vi.fn().mockResolvedValue({ approvalId: 'approval-1', percent: 55 }),
     proposeInTx: makeProposeInTxStub(),
     approveInTx: vi.fn().mockResolvedValue(undefined),
     rejectInTx: vi.fn().mockResolvedValue(undefined),
@@ -3556,6 +3557,7 @@ describe('UsersService.buildProfileView — pendingSeniorShare', () => {
       effectivePercentAfterApproval: 55,
       approverId: 'target-id',
       approverName: 'Senior Dev',
+      approvalId: 'approval-1',
     })
   })
 

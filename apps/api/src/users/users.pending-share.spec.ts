@@ -171,6 +171,7 @@ function buildHarness(overrides: Partial<UserRow> = {}) {
       lockOrder.push('approvals:rejectInTx')
     }),
     getStatus: vi.fn(async () => 'PENDING' as const),
+    findOpenShare: vi.fn(async () => ({ approvalId: 'approval-1', percent: 40 })),
     cancelInTx: vi.fn(async () => {
       lockOrder.push('approvals:cancelInTx')
     }),
@@ -771,7 +772,12 @@ describe('UsersService.cancelSeniorShareChange — RBAC + actual effect', () => 
   it('ADMIN: calls approvals.cancelInTx with the exact subject, and clears pendingSeniorSharePercent on the user row', async () => {
     const h = buildHarness({ seniorSharePercent: 26, pendingSeniorSharePercent: 55 })
     await h.service.cancelSeniorShareChange('senior-1', adminUser)
-    expect(h.approvals.cancelInTx).toHaveBeenCalledWith(h.txHandle, 'USER_SENIOR_SHARE', 'senior-1')
+    expect(h.approvals.cancelInTx).toHaveBeenCalledWith(
+      h.txHandle,
+      'USER_SENIOR_SHARE',
+      'senior-1',
+      undefined,
+    )
     expect(h.userRow.pendingSeniorSharePercent).toBeNull()
     // The ACTIVE value is untouched — cancel withdraws the PROPOSAL, never
     // the percent that is already live.

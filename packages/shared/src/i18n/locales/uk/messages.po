@@ -2551,6 +2551,11 @@ msgid "api-error.APPROVAL_NOT_FOUND_OR_CLOSED"
 msgstr "Підтвердження не знайдено або вже закрито"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.APPROVAL_PROPOSAL_CHANGED"
+msgstr "Не вдалося зберегти рішення: пропозицію змінено. Перегляньте нову"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.ARCHIVED_USER_CANNOT_JOIN_PROJECT"
 msgstr "Користувача заархівовано — додати до проєкту не можна"
