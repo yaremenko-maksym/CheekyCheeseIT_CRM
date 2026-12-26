@@ -19,7 +19,7 @@ import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { TeamsService } from '../teams/teams.service'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { AuditLogService } from './audit-log.service'
-import type { SeniorShareChangeService } from './senior-share-change.service'
+import { SeniorShareChangeService } from './senior-share-change.service'
 import { loadUserById } from './user-read.util'
 import { managerSnapshotScope } from '../finance/manager-money-scope.util'
 import {

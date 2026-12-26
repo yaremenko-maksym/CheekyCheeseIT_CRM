@@ -399,9 +399,10 @@ export class AdminUserUpdateService {
 
   /**
    * Owner decisions 2026-12-25 and 2026-12-26: a write that takes the role SENIOR away cancels the
-   * pending share proposals, the person's own and those of their projects. Decided by the role read under the lock, not by `existing` (an ADMIN's can be
-   * stale). Before the users UPDATE: after it that read would see the new role, not the old one. A
-   * person known as a SENIOR is locked `FOR UPDATE` at once, as the cancel does: no lock upgrade.
+   * pending share proposals, the person's own and those of their projects. Decided by the role read
+   * under the lock, not by `existing` (an ADMIN's can be stale). Before the users UPDATE: after it
+   * that read would see the new role, not the old one. A person known as a SENIOR is locked
+   * `FOR UPDATE` at once, as the cancel does: no lock upgrade.
    */
   private async cancelShareProposalsOnLeavingSenior(
     tx: DrizzleTx,
