@@ -22,7 +22,7 @@ import {
   resolveCashWriteTxDate,
   sameReceiptState,
 } from './manager-cash-write.policy'
-import { managerPayableSalaryScope } from './manager-money-scope.util'
+import { managerPayableSalaryScope, managerReadScope } from './manager-money-scope.util'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { consumeTxHash, normalizeOnChainTxHash, txHashOrRefuse } from './onchain-tx'
 import {
@@ -110,10 +110,26 @@ export class SalaryPaymentService {
               payableSalaryInScope: sql<boolean>`(${managerPayableSalaryScope(currentUser.id)})`.as(
                 'payable_salary_in_scope',
               ),
+              inManagerReads: sql<boolean>`(${managerReadScope(currentUser.id, false)})`.as(
+                'in_manager_reads',
+              ),
             },
           }
         : {}),
     })
+    // A salary he paid leaves the pay scope but stays in his list with its status, so "not pending"
+    // tells him nothing new. One paid by someone else and without the manager's snapshot is in
+    // neither, and keeps the 403 below.
+    if (
+      tx &&
+      'inManagerReads' in tx &&
+      tx.inManagerReads === true &&
+      tx.type === 'SALARY' &&
+      tx.status !== 'PENDING' &&
+      tx.deletedAt === null
+    ) {
+      throw apiError('FINANCE_TRANSACTION_NOT_PENDING', HttpStatus.BAD_REQUEST)
+    }
     // SR-M-2: a MANAGER learns nothing about a row outside his scope, not even that it exists.
     assertManagerRowInScope(currentUser, tx)
     if (!tx) throw apiError('FINANCE_TRANSACTION_NOT_FOUND', HttpStatus.NOT_FOUND)
@@ -612,7 +628,7 @@ export class SalaryPaymentService {
    * guarantee (initialization marker + ON CONFLICT DO NOTHING) is inherited verbatim,
    * not re-implemented. Returns the POST-backfill gap so the caller sees
    * immediately whether anything is still missing (e.g. a per-employee DB
-   * error the cron's own try/catch already logged). A junior with reason
+   * error the cron's own try/catch already logged). A person with reason
    * `MISSING_MONTHLY_SALARY` stays in `missing` after a backfill: the cron
    * never accrues a row without an amount (PR 5c owner decision).
    */

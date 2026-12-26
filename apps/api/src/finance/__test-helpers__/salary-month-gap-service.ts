@@ -24,7 +24,9 @@ export function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`):
 
 type AnyRow = Record<string, unknown>
 
-interface StubData {
+const LONG_AGO = new Date('2020-01-01T00:00:00Z')
+
+export interface StubData {
   // Already correctly SQL-scoped (active, non-archived HR) — the
   // resolver's OWN archival/role SQL filter is pinned separately in
   // salary-archived-receiver.cron.unit.spec.ts (compiled WHERE inspection); this
@@ -32,6 +34,8 @@ interface StubData {
   hrAccountantEmployees?: AnyRow[]
   // Already correctly SQL-scoped (isNull(leftAt)) active project memberships.
   activeMembers?: AnyRow[]
+  // Every membership of those juniors, ended ones included. Default: joined long before.
+  memberships?: { userId: string; joinedAt: Date; leftAt: Date | null }[]
   // Existing non-deleted SALARY rows for the target month (receiverId only —
   // matches the `.select({ receiverId: ... })` projection).
   existingSalaryReceiverIds?: string[]
@@ -49,6 +53,7 @@ export function makeService(data: StubData = {}): {
   insertedValues: Record<string, unknown>[]
   auditValues: Record<string, unknown>[]
   getProjectMembersArgs: () => { where: unknown; with: unknown } | undefined
+  getMembershipDatesWhere: () => unknown
   getSelectColumns: () => Record<string, unknown> | undefined
   getExistingRowsWhere: () => unknown
   getMarkerSelectColumns: () => Record<string, unknown> | undefined
@@ -71,6 +76,14 @@ export function makeService(data: StubData = {}): {
   let automaticFindFirstArgs: { where: unknown; columns?: Record<string, unknown> } | undefined
   let transactionReturningProjection: Record<string, unknown> | undefined
 
+  const membershipDates = () =>
+    data.memberships ??
+    (data.activeMembers ?? []).map((m) => ({
+      userId: (m['user'] as { id: string } | null)?.id,
+      joinedAt: LONG_AGO,
+      leftAt: null,
+    }))
+
   const dbtx = {
     query: {
       transactions: {
@@ -88,10 +101,12 @@ export function makeService(data: StubData = {}): {
           (data.hrAccountantEmployees ?? []).filter((u) => u.id === claimedReceiverId),
       },
       projectMembers: {
-        findMany: async () =>
-          (data.activeMembers ?? []).filter(
-            (m) => (m['user'] as { id: string } | null)?.id === claimedReceiverId,
-          ),
+        findMany: async (args: { with?: unknown }) =>
+          args.with
+            ? (data.activeMembers ?? []).filter(
+                (m) => (m['user'] as { id: string } | null)?.id === claimedReceiverId,
+              )
+            : membershipDates().filter((m) => m.userId === claimedReceiverId),
       },
     },
     insert: (table: unknown) => ({
@@ -133,6 +148,7 @@ export function makeService(data: StubData = {}): {
   }
 
   let projectMembersArgs: { where: unknown; with: unknown } | undefined
+  let membershipDatesWhere: unknown
   let selectColumns: Record<string, unknown> | undefined
   let existingRowsWhere: unknown
   let markerSelectColumns: Record<string, unknown> | undefined
@@ -143,11 +159,18 @@ export function makeService(data: StubData = {}): {
     db: {
       query: {
         users: {
-          findMany: () => Promise.resolve(data.hrAccountantEmployees ?? []),
+          findMany: () =>
+            Promise.resolve(
+              (data.hrAccountantEmployees ?? []).map((e) => ({ createdAt: LONG_AGO, ...e })),
+            ),
           findFirst: () => Promise.resolve(data.admin ?? { id: 'admin-1', role: 'ADMIN' }),
         },
         projectMembers: {
           findMany: (args: { where: unknown; with: unknown }) => {
+            if (!args.with) {
+              membershipDatesWhere = args.where
+              return Promise.resolve(membershipDates())
+            }
             projectMembersArgs = args
             return Promise.resolve(data.activeMembers ?? [])
           },
@@ -191,6 +214,7 @@ export function makeService(data: StubData = {}): {
     insertedValues,
     auditValues,
     getProjectMembersArgs: () => projectMembersArgs,
+    getMembershipDatesWhere: () => membershipDatesWhere,
     getSelectCallCount: () => selectCallCount,
     getSelectColumns: () => selectColumns,
     getExistingRowsWhere: () => existingRowsWhere,
@@ -225,7 +249,11 @@ export function juniorMember(
   // defaulting `status` here (merged so an explicit caller override, e.g. a
   // future DRAFT/REJECTED-specific test, still wins) keeps all of them
   // meaning what they already say instead of editing 9 call sites.
-  return { leftAt: null, user, project: { status: 'ACTIVE', ...project } }
+  return {
+    leftAt: null,
+    user: { createdAt: LONG_AGO, ...user },
+    project: { status: 'ACTIVE', ...project },
+  }
 }
 
 export const MONTH = '2099-12'

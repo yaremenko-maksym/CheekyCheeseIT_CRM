@@ -9,7 +9,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { managerPayableSalaryScope } from './manager-money-scope.util'
+import { managerPayableSalaryScope, managerReadScope } from './manager-money-scope.util'
 import { SalaryPaymentService } from './salary-payment.service'
 
 const consumeTxHashMock = vi.hoisted(() =>
@@ -312,22 +312,31 @@ describe('paySalary — MANAGER pays any employee’s salary (owner 2026-12-20)'
     payableSalaryInScope: true,
     receiver: { role: 'JUNIOR' },
   }
+  // Paid, no snapshot of his, and still in his list: the salary he paid himself.
+  const paid = { ...employee, status: 'PAID', payableSalaryInScope: false, inManagerReads: true }
 
   it('reads the pay scope with the row for a MANAGER only, and the receiver’s role', async () => {
     const h = make(employee, me)
     await h.svc.paySalary('salary-1', personal, MANAGER)
     const arg = h.findTx.mock.calls[0]![0] as { extras?: Record<string, unknown>; with?: unknown }
     expect(arg.with).toEqual({ receiver: { columns: { role: true } } })
-    expect(Object.keys(arg.extras ?? {})).toEqual(['payableSalaryInScope'])
+    expect(Object.keys(arg.extras ?? {})).toEqual(['payableSalaryInScope', 'inManagerReads'])
     // The driver selects each extra under its SQL alias; an empty one is a zero-length identifier.
     expect(arg.extras).toMatchObject({
       payableSalaryInScope: { fieldAlias: 'payable_salary_in_scope' },
+      inManagerReads: { fieldAlias: 'in_manager_reads' },
     })
-    // Fix round 1, SR-M-1: the early gate reads the same predicate the claim uses.
-    const scope = claimParams((arg.extras!.payableSalaryInScope as { sql: unknown }).sql)
-    const rule = claimParams(managerPayableSalaryScope(MANAGER.id))
-    expect(scope.sql).toBe(`(${rule.sql})`)
-    expect(scope.params).toEqual(rule.params)
+    // Fix round 1, SR-M-1: the early gate reads the same predicate the claim uses. The not-pending
+    // answer reads the scope of his own list, never the former partner's wider one.
+    for (const [extra, predicate] of [
+      ['payableSalaryInScope', managerPayableSalaryScope(MANAGER.id)],
+      ['inManagerReads', managerReadScope(MANAGER.id, false)],
+    ] as const) {
+      const scope = claimParams((arg.extras![extra] as { sql: unknown }).sql)
+      const rule = claimParams(predicate)
+      expect(scope.sql).toBe(`(${rule.sql})`)
+      expect(scope.params).toEqual(rule.params)
+    }
     const a = make({}, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
     await a.svc.paySalary('salary-1', personal, ADMIN)
     expect((a.findTx.mock.calls[0]![0] as { extras?: unknown }).extras).toBeUndefined()
@@ -366,13 +375,26 @@ describe('paySalary — MANAGER pays any employee’s salary (owner 2026-12-20)'
     ['himself', { ...employee, receiverId: MANAGER.id }],
     ['a pre-cutoff junior salary', { ...employee, periodMonth: '2026-11' }],
     // Fix round 1, SR-M-1: outside the pay scope the 403 comes first, never the 400.
-    ['a row the ADMIN already paid', { ...employee, status: 'PAID', payableSalaryInScope: false }],
+    ['a row the ADMIN already paid', { ...paid, inManagerReads: false }],
+    ['a paid row whose read scope was not read', { ...paid, inManagerReads: undefined }],
+    ['a row he paid, deleted since', { ...paid, deletedAt: new Date() }],
+    ['a paid row that is no salary', { ...paid, type: 'EXPENSE' }],
+    ['a pending row he reads but may not pay', { ...paid, status: 'PENDING' }],
     ['a deleted row', { ...employee, deletedAt: new Date(), payableSalaryInScope: false }],
     ['a row whose receiver is archived', { ...employee, payableSalaryInScope: false }],
     ['a row whose scope was not read', { ...employee, payableSalaryInScope: undefined }],
   ])('refuses %s with the scope 403 and writes nothing', async (_label, over) => {
     const h = make(over, me)
     await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(OUT_OF_SCOPE)
+    expect(h.updateWheres).toHaveLength(0)
+  })
+
+  it('tells him that a salary he can still read is already paid, and writes nothing', async () => {
+    const h = make(paid, me)
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject({
+      response: { code: 'FINANCE_TRANSACTION_NOT_PENDING' },
+      status: 400,
+    })
     expect(h.updateWheres).toHaveLength(0)
   })
 

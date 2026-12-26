@@ -46,11 +46,15 @@ export class SalaryAccrualService {
    *   NOTHING` returns zero rows for those) is attributed to that real actor
    *   and gets a `transactionAuditLog` CREATE entry, exactly like every other
    *   user-facing creation entry point (`TransactionEntryService.createSalary` etc.).
+   *   CR-M-1: it also limits the run to people who worked in `month`, exactly whom the gap list
+   *   (`resolveSalaryMonthGap`) shows that ADMIN; the cron checks only that the account is not
+   *   younger than `month`.
    * @param cronDayStart passed by the CRON only: the start of the day whose ticks retry each
    *   other. A salary one of them created and an ADMIN then moved to another month is not
    *   created again. An ADMIN backfill omits it and may still fill the freed month.
    */
   async createMonthlySalaries(month: string, actor?: SessionUser, cronDayStart?: Date) {
+    const workedOnly = !!actor
     // Create PENDING salary for HR
     const hrAccountantReceivers = await this.salaryService.resolveHrAccountantSalaryReceivers(month)
 
@@ -206,10 +210,10 @@ export class SalaryAccrualService {
 
     // Create PENDING salary for JUNIORs on active projects.
     const { receivers: juniorReceivers, withoutSalary } =
-      await this.salaryService.resolveJuniorSalaryPopulation(month)
+      await this.salaryService.resolveJuniorSalaryPopulation(month, undefined, workedOnly)
     // SO2-1 / SR-L-3 (PR #1598): a junior with no resolvable amount gets no row (owner decision
-    // 2026-12-06). The gap report lists them, but no web screen reads it yet (backlog 504), so
-    // the skip is logged too. Ids only: logs are not a PII sink.
+    // 2026-12-06). The gap report lists them for an ADMIN who opens it; the skip is logged too.
+    // Ids only: logs are not a PII sink.
     // Repeats on every run (cron and each ADMIN backfill) by design: it reads no salary rows.
     for (const jr of withoutSalary) {
       this.logger.warn(
@@ -223,10 +227,11 @@ export class SalaryAccrualService {
         const created = await createAutomaticSalary(jr.id, async (dbtx) => {
           const {
             receivers: [now],
-          } = await this.salaryService.resolveJuniorSalaryPopulation(month, {
-            dbtx,
-            receiverId: jr.id,
-          })
+          } = await this.salaryService.resolveJuniorSalaryPopulation(
+            month,
+            { dbtx, receiverId: jr.id },
+            workedOnly,
+          )
           return now && { ...now, amount: now.monthlySalary }
         })
         if (created) {

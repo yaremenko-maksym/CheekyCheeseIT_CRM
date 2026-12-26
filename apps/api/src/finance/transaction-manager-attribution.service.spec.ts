@@ -333,11 +333,20 @@ describe('assertAttributionEditable', () => {
     expect(verdict(settlement, null)).toEqual(REFUSAL)
   })
 
+  it('a salary paid while the window was open says that the row changed', () => {
+    expect(verdict({ ...juniorSalary, status: 'PAID' })).toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+    })
+    // A PAID HR or legacy salary never took a manager, so nothing changed under the ADMIN.
+    expect(verdict({ ...juniorSalary, status: 'PAID', receiver: { role: 'HR' } })).toEqual(REFUSAL)
+    expect(verdict({ ...juniorSalary, status: 'PAID', periodMonth: '2026-11' })).toEqual(REFUSAL)
+  })
+
   it.each([
     ['an HR salary', { ...juniorSalary, receiver: { role: 'HR' } }],
     ['a salary with no receiver row', { ...juniorSalary, receiver: null }],
     ['a legacy-month salary', { ...juniorSalary, periodMonth: '2026-11' }],
-    ['a PAID salary', { ...juniorSalary, status: 'PAID' }],
     ['a GENERAL expense', { ...settlement, expenseScope: 'GENERAL' }],
     ['a PROJECT expense', { ...settlement, expenseScope: 'PROJECT' }],
     ['a legacy expense', { ...settlement, expenseScope: null }],

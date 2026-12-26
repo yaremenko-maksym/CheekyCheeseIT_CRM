@@ -37,12 +37,22 @@ const FIRST_SECOND_OF_JUNE = new Date('2026-05-31T21:00:00Z')
 function makeService(opts: {
   employees?: Row[]
   members?: Row[]
+  /** Every membership, ended ones included; `members` when a case does not care. */
+  memberships?: Row[]
   markerReceiverIds?: string[]
   automaticReceiverIds?: string[]
 }) {
   // First select() is the marker read, the second the automatic-rows read
   // (Promise.all order in resolveSalaryMonthGap).
   let call = 0
+  const employees = (opts.employees ?? []).map((e) => ({ ...HIRED, ...e }))
+  const members = (opts.members ?? []).map((m) => ({
+    userId: (m['user'] as Row | null)?.['id'],
+    joinedAt: HIRED.createdAt,
+    leftAt: null,
+    ...m,
+    user: m['user'] ? { ...HIRED, ...(m['user'] as Row) } : m['user'],
+  }))
   const select = vi.fn(() => {
     const ids = call++ === 0 ? opts.markerReceiverIds : opts.automaticReceiverIds
     return {
@@ -54,15 +64,15 @@ function makeService(opts: {
   const db = {
     db: {
       query: {
-        users: {
-          findMany: vi.fn(async () => (opts.employees ?? []).map((e) => ({ ...HIRED, ...e }))),
-        },
+        users: { findMany: vi.fn(async () => employees) },
         projectMembers: {
-          findMany: vi.fn(async () =>
-            (opts.members ?? []).map((m) => ({
-              ...m,
-              user: m.user ? { ...HIRED, ...(m.user as Row) } : m.user,
-            })),
+          // Returns only the columns asked for, as Drizzle does.
+          findMany: vi.fn(async ({ columns }: { columns?: Record<string, boolean> }) =>
+            columns
+              ? (opts.memberships ?? members).map((m) =>
+                  Object.fromEntries(Object.entries(m).filter(([key]) => columns[key])),
+                )
+              : members,
           ),
         },
       },
@@ -260,6 +270,31 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
     const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
     expect(out.map((r) => r.id)).toEqual(['jr-b', 'jr-a'])
   })
+
+  it('drops a junior who was between projects that month only when asked to', async () => {
+    const { svc, db } = makeService({
+      members: [
+        { user: junior({ id: 'jr-worked' }), project: project() },
+        { user: junior({ id: 'jr-between' }), project: project() },
+      ],
+      memberships: [
+        { userId: 'jr-worked', joinedAt: HIRED.createdAt, leftAt: null },
+        {
+          userId: 'jr-between',
+          joinedAt: HIRED.createdAt,
+          leftAt: new Date('2026-04-15T09:00:00Z'),
+        },
+        { userId: 'jr-between', joinedAt: FIRST_SECOND_OF_JUNE, leftAt: null },
+      ],
+    })
+    const ids = async (...args: Parameters<typeof svc.resolveJuniorSalaryPopulation>) =>
+      (await svc.resolveJuniorSalaryPopulation(...args)).receivers.map((r) => r.id)
+
+    expect(await ids('2026-05')).toEqual(['jr-worked', 'jr-between'])
+    // The membership history is not read for the default population.
+    expect(db.db.query.projectMembers.findMany).toHaveBeenCalledTimes(1)
+    expect(await ids('2026-05', undefined, true)).toEqual(['jr-worked'])
+  })
 })
 
 describe('SalaryService: one receiver, on the transaction that books the salary (backlog 505)', () => {
@@ -451,6 +486,48 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
     })
     expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({ month: '2026-12', missing: [] })
   })
+
+  const hrNoSalary = {
+    id: 'hr-9',
+    email: 'h',
+    displayName: 'H',
+    role: 'HR',
+    archivedAt: null,
+    monthlySalary: null,
+  }
+
+  it('an HR without a monthlySalary is listed with the reason, and never accrued or a cron failure', async () => {
+    const { svc } = makeService({ employees: [hrNoSalary] })
+    expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({
+      month: '2026-12',
+      missing: [
+        {
+          userId: 'hr-9',
+          displayName: 'H',
+          role: 'HR',
+          expectedAmount: null,
+          projectId: null,
+          projectName: null,
+          reason: 'MISSING_MONTHLY_SALARY',
+        },
+      ],
+    })
+    expect(await svc.resolveHrAccountantSalaryReceivers('2026-12')).toEqual([])
+    vi.spyOn(svc, 'movedSalaryReceiverIds').mockResolvedValue(new Set())
+    expect(await svc.resolveFailedSalaryReceiverIds('2026-12', new Date())).toEqual([])
+  })
+
+  it.each([
+    ['with a marker (a manual part this month)', {}, ['hr-9']],
+    [
+      'whose account is younger than the month',
+      { createdAt: new Date('2027-01-05T09:00:00Z') },
+      [],
+    ],
+  ])('a salary-less HR %s is not missing', async (_case, over, markerReceiverIds) => {
+    const { svc } = makeService({ employees: [{ ...hrNoSalary, ...over }], markerReceiverIds })
+    expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({ month: '2026-12', missing: [] })
+  })
 })
 
 describe('SalaryService.getSalaryMonthGapReport — RBAC guard', () => {
@@ -538,7 +615,8 @@ describe('SalaryService: who the salary cron left without a salary', () => {
     const moved = vi.spyOn(svc, 'movedSalaryReceiverIds').mockResolvedValue(new Set(['moved']))
 
     expect(await svc.resolveFailedSalaryReceiverIds('2026-12', SINCE)).toEqual(['failed'])
-    expect(gap).toHaveBeenCalledWith('2026-12')
+    // CR-M-1: the cron's own population, not the narrower one of the ADMIN gap list.
+    expect(gap).toHaveBeenCalledWith('2026-12', true)
     expect(moved).toHaveBeenCalledWith(db.db, '2026-12', SINCE)
   })
 })

@@ -388,10 +388,11 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
       dbtx: h.dbtx,
       receiverId: 'hr-1',
     })
-    expect(h.salary.resolveJuniorSalaryPopulation).toHaveBeenLastCalledWith('2026-10', {
-      dbtx: h.dbtx,
-      receiverId: 'jr-1',
-    })
+    expect(h.salary.resolveJuniorSalaryPopulation).toHaveBeenLastCalledWith(
+      '2026-10',
+      { dbtx: h.dbtx, receiverId: 'jr-1' },
+      false,
+    )
   })
 
   it('creates nothing and gives the month back for a person who left since the list was read', async () => {
