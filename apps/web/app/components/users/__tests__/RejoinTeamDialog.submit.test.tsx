@@ -156,7 +156,10 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
 
     answer(() => Promise.reject(new Error('down')))
     renderDialog()
-    expect(await screen.findByText('Не вдалося завантажити команди.')).toBeInTheDocument()
+    expect(await screen.findByText('Не вдалося завантажити команди.')).toHaveAttribute(
+      'role',
+      'alert',
+    )
     expect(screen.queryByText(EMPTY)).not.toBeInTheDocument()
 
     // The button names its own list: the HR list below can offer the same words.
@@ -166,6 +169,27 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     fireEvent.click(retry)
     expect(await screen.findByText(EMPTY)).toBeInTheDocument()
     expect(retry).not.toBeInTheDocument()
+  })
+
+  it('sends one request for two presses of the retry while an earlier list is still held', async () => {
+    const list = vi.fn().mockResolvedValueOnce({ data: [TEAM] })
+    answer(list)
+    const qc = renderDialog()
+    await waitFor(() => expect(screen.getByTestId('rejoin-team-mode-join-drop')).toBeEnabled())
+
+    list.mockRejectedValueOnce(new Error('down'))
+    await act(() => qc.refetchQueries({ queryKey: ['teams', 'rejoin-options'] }))
+    const retry = await screen.findByRole('button', { name: 'Спробувати ще раз' })
+    expect(qc.getQueryData(['teams', 'rejoin-options'])).toEqual([TEAM])
+    expect(list).toHaveBeenCalledTimes(2)
+
+    let finish!: (value: unknown) => void
+    list.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    fireEvent.click(retry)
+    fireEvent.click(retry)
+    await act(async () => finish({ data: [TEAM] }))
+    await waitFor(() => expect(retry).not.toBeInTheDocument())
+    expect(list).toHaveBeenCalledTimes(3)
   })
 })
 

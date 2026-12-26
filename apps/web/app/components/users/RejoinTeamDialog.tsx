@@ -216,7 +216,9 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                         {dropTeamsQuery.isPending ? (
                           <Trans>Завантаження…</Trans>
                         ) : dropTeamsQuery.isError ? (
-                          <Trans>Не вдалося завантажити команди.</Trans>
+                          <span role="alert">
+                            <Trans>Не вдалося завантажити команди.</Trans>
+                          </span>
                         ) : vacantDropTeams.length === 0 ? (
                           <Trans>Немає вільної команди дропа, у якій ви були сеньйором.</Trans>
                         ) : (
@@ -238,7 +240,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                     variant="outline"
                     className="min-h-11 justify-self-start lg:min-h-9"
                     aria-describedby="rejoin-drop-teams-status"
-                    onClick={() => void dropTeamsQuery.refetch()}
+                    // With a held list a plain refetch cancels the running read and sends another.
+                    onClick={() => void dropTeamsQuery.refetch({ cancelRefetch: false })}
                   >
                     <Trans>Спробувати ще раз</Trans>
                   </Button>
