@@ -26,6 +26,7 @@ import {
 import { userProfileSchema } from '../../../../packages/shared/src/schemas/users'
 import { profileUser } from '../fixtures/view-builders'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
+import { centre } from '../../fixtures/double-press'
 import { recordNetwork, expectNoDuplicates } from '../../fixtures/network-log'
 
 // ---------------------------------------------------------------------------
@@ -608,6 +609,28 @@ test.describe('under a finger', () => {
     boxes.sort((a, b) => a.y - b.y)
     for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44)
     expect(boxes[0]!.y + boxes[0]!.height).toBeLessThanOrEqual(boxes[1]!.y)
+  })
+
+  test('the second tap of a delete does not press the undo that appears, a later one does', async ({
+    page,
+  }) => {
+    await mockAuthAs(page, USERS.admin)
+    await mockDocumentsList(page, ALL_DOCS)
+    const writes: string[] = []
+    page.on('request', (r) => {
+      if (r.method() !== 'GET' && r.url().includes('/documents/')) writes.push(r.method())
+    })
+    await page.goto('/documents')
+    await page.getByRole('button', { name: 'Дії: Резюме Beta.pdf' }).tap()
+    await page.getByTestId('document-row-delete').tap()
+    const undo = page.getByRole('group', { name: 'Документ видалено' }).getByRole('button')
+    await undo.waitFor()
+    const { x, y } = await centre(undo)
+    await page.touchscreen.tap(x, y)
+    await page.waitForTimeout(600)
+    expect(writes).toEqual(['DELETE'])
+    await undo.tap()
+    await expect.poll(() => writes).toEqual(['DELETE', 'POST'])
   })
 
   test('the closed owner field shows the whole email of a namesake', async ({ page }) => {

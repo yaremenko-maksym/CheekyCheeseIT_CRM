@@ -336,6 +336,7 @@ input[type='number'] {
     pointer-events: none;
   }
 }
+[data-feedback] button,
 .quiet-start :is(button, a, input, textarea, label, [role='combobox']),
 [data-sonner-toast] :is(button, a) {
   animation: quiet-start 500ms;
