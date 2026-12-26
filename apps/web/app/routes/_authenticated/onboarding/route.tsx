@@ -9,6 +9,7 @@ import type { OnboardingStatusDto } from '@crm/shared'
 import { BrandMark } from '@/components/brand-mark'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { StateFrameContext } from '@/components/state-block'
 import { LogOut } from 'lucide-react'
 
 export const Route = createFileRoute('/_authenticated/onboarding')({
@@ -108,7 +109,9 @@ function OnboardingRoot() {
         className="w-full max-w-2xl rounded-2xl border border-border bg-card p-4 sm:p-8 shadow-lg outline-none"
       >
         {/* A step belongs to one account: ticks and answers of another one do not carry over */}
-        <Outlet key={user.id} />
+        <StateFrameContext.Provider value="card">
+          <Outlet key={user.id} />
+        </StateFrameContext.Provider>
       </main>
 
       {/* Footer */}

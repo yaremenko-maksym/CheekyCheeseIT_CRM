@@ -4,6 +4,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
+import { StateFrameContext } from '@/components/state-block'
 import { PageHeader } from '@/components/crm/StickyPageHeader'
 import { AnimatedTabs } from '@/components/ui/animated-tabs'
 import { useRoleLabel } from '@/components/ui/role-select'
@@ -113,7 +114,9 @@ function AdminTemplatesRoot() {
 
       {/* Child route content scrolls here */}
       <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6">
-        <Outlet />
+        <StateFrameContext.Provider value="page">
+          <Outlet />
+        </StateFrameContext.Provider>
       </div>
     </div>
   )

@@ -1,16 +1,19 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { m } from 'motion/react'
-import { AlertCircle, CheckCircle2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { AlertCircle, CheckCircle2, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { z } from 'zod'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { AuthProvider, useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { BrandMark } from '@/components/brand-mark'
+import { cn } from '@/lib/utils'
+import { PublicColumn } from '@/components/public-column'
+
+// One text for both codes on purpose: the page must not tell whether an account exists or was
+// closed (owner decision 2026-12-05).
+const NO_ACCESS = msg`Ця адреса не має доступу до CRM. Якщо це помилка, напишіть адміністратору.`
 
 // copy-review PR #623 round 4 (COPY-M-8): `ERROR_MESSAGES` is now the ONE
 // source of truth for which `?error=` codes this page understands —
@@ -34,10 +37,7 @@ import { BrandMark } from '@/components/brand-mark'
 // these exact strings end-to-end — see
 // `.claude/rules/common/mutation-gate-integration-specs.md`.
 export const ERROR_MESSAGES = {
-  // copy round 1 (COPY-M-2): aligned with `api-error.EMAIL_NOT_AUTHORIZED` —
-  // the ordinary-login and invite-accept paths throw for the SAME condition
-  // (no loginable row for this email), one text for both.
-  unauthorized: msg`Ця електронна адреса не має доступу. Зверніться до адміністратора.`,
+  unauthorized: NO_ACCESS,
   // copy round 1 (COPY-M-3): "OAuth" is jargon a new hire has no reason to
   // know, and the failure it names — Google credential exchange failed — is
   // already worded once for `api-error.GOOGLE_CREDENTIAL_INVALID`; reusing
@@ -66,37 +66,31 @@ export const ERROR_MESSAGES = {
   // inherited from an earlier Russian draft; also shortened by ~25 chars,
   // this was the longest banner on the screen (≈7 lines at 320px). The `en`
   // "choose the account it was sent to" was also wrong — the email was sent
-  // to an ADDRESS, not an account. "обліковий запис" — see COPY-M-1 below.
+  // to an ADDRESS, not an account. "обліковий запис" is the one uk word for a Google account here, never "акаунт".
   invite_email_mismatch: msg`Ви увійшли в інший обліковий запис Google. Відкрийте посилання з листа ще раз і виберіть адресу, на яку прийшов лист. Якщо ця адреса не має облікового запису Google, напишіть адміністратору.`,
   invite_expired: msg`Термін дії запрошення закінчився. Попросіть адміністратора надіслати його ще раз.`,
   // COPY-M-2: `usedAt` and `canLogin=true` are set in the SAME transaction
   // (UsersService.acceptPersonalEmailInvite) — "already used" always means
   // "already works as a login method", so the next action is the ordinary
   // Google button below, not a dead end.
-  invite_used: msg`Запрошення вже використано — особистий email підтверджено. Увійдіть через Google кнопкою нижче.`,
+  invite_used: msg`Запрошення вже використано, і особистий email підтверджено. Увійдіть через Google кнопкою нижче.`,
   // COPY-M-3: the most common real path to this code is a resend, which
   // OVERWRITES the old token hash (issuePersonalEmailInviteTx) — the old
   // link the person may still have open genuinely stops matching anything,
   // and the fix is the newer email, not retrying the same link.
-  invite_invalid: msg`Посилання не працює. Відкрийте посилання з останнього листа, а якщо його немає — попросіть адміністратора надіслати запрошення ще раз.`,
-  // LOW-1 (security-review PR #623 round 4): distinct from invite_used —
-  // this Google account is already the login method for a DIFFERENT
-  // address, not the one this link was for.
-  // copy round 1 (COPY-M-1): "обліковий запис Google", not "акаунт Google"
-  // — the catalog already says "обліковий запис" in 5 other entries,
-  // including `api-error.GOOGLE_ACCOUNT_MISMATCH`, and it's the term
-  // Google's own uk interface uses.
-  invite_account_taken: msg`Цей обліковий запис Google вже використовується для входу з іншої адреси. Зверніться до адміністратора.`,
+  invite_invalid: msg`Посилання не працює. Відкрийте посилання з останнього листа. Якщо листа немає, попросіть адміністратора надіслати запрошення ще раз.`,
+  // This Google account already signs in another address. The text does not say so: it would
+  // confirm that account to whoever holds the link.
+  invite_account_taken: msg`Цей обліковий запис Google не підходить для запрошення. Напишіть адміністратору.`,
   // COPY-M-8: both codes below are emitted by the ORDINARY (non-invite)
   // login path (`AuthController.googleCallback`) and previously had no
   // text at all — an unrecognised `error` value crashed `validateSearch`
   // the same way `?invited=1` once did (see the module doc above).
-  // copy round 1 (COPY-M-1): "обліковий запис Google" — see comment above.
-  account_mismatch: msg`Ця адреса вже прив’язана до іншого облікового запису Google. Увійдіть через той обліковий запис, яким входили раніше, або напишіть адміністратору.`,
+  account_mismatch: msg`Цей обліковий запис Google не підходить для входу. Виберіть інший або напишіть адміністратору.`,
   // LOW-2 (security-review PR #623 round 4): also reachable from the
   // invite-accept branch when the target was archived AFTER the invite was
   // issued — same code, same text, same "nothing to retry" framing.
-  account_disabled: msg`Доступ до CRM закрито. Якщо це помилка, напишіть адміністратору.`,
+  account_disabled: NO_ACCESS,
 } satisfies Record<string, MessageDescriptor>
 
 /** Non-empty tuple `z.enum` requires — derived from `ERROR_MESSAGES`'s own
@@ -261,6 +255,102 @@ function DevLoginSection({
   )
 }
 
+// How long the link may stay busy while this page is still here.
+const LEAVE_TIMEOUT_MS = 10_000
+
+/**
+ * The only way in, so its busy state must never lock a person out. A plain click only sets the
+ * flag, the browser follows the href by itself; a click that opens a tab does not set it.
+ */
+function GoogleLink() {
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!busy) return
+    const release = () => setBusy(false)
+    // The installed app opens Google in an overlay: this page stays alive under it.
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') release()
+    }
+    const timer = window.setTimeout(release, LEAVE_TIMEOUT_MS)
+    // Back restores the page from the back/forward cache together with its state.
+    window.addEventListener('pageshow', release)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pageshow', release)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [busy])
+
+  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0) return
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (busy) event.preventDefault()
+    else setBusy(true)
+  }
+
+  return (
+    <Button
+      asChild
+      variant="outline"
+      className="mt-6 h-13 w-full gap-3 rounded-[14px] border-border bg-card text-base font-semibold hover:bg-accent aria-disabled:text-muted-foreground aria-disabled:hover:bg-card [&_svg]:size-5"
+    >
+      <a
+        href={`${API_URL}/auth/google`}
+        data-testid="login-google-button"
+        aria-disabled={busy || undefined}
+        aria-busy={busy || undefined}
+        onClick={onClick}
+      >
+        {busy ? (
+          <span
+            className="size-5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        ) : (
+          <GoogleIcon />
+        )}
+        <Trans>Увійти через Google</Trans>
+      </a>
+    </Button>
+  )
+}
+
+function Note({
+  icon: Icon,
+  className,
+  iconClassName,
+  children,
+  ...rest
+}: {
+  icon: LucideIcon
+  className: string
+  iconClassName?: string
+  children: ReactNode
+  role: 'alert' | 'status'
+  'data-testid': string
+  'data-error-code'?: string
+}) {
+  return (
+    <div
+      className={cn(
+        // Stryker disable next-line StringLiteral: presentational classes, no browser check
+        'mt-6 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm leading-5',
+        className,
+      )}
+      {...rest}
+    >
+      <Icon
+        // Stryker disable next-line StringLiteral: presentational classes, no browser check
+        className={cn('mt-px size-[18px] shrink-0', iconClassName)}
+        aria-hidden="true"
+      />
+      <span className="min-w-0">{children}</span>
+    </div>
+  )
+}
+
 function LoginPage() {
   const { user, isLoading } = useAuth()
   const navigate = useNavigate()
@@ -279,109 +369,54 @@ function LoginPage() {
     }
   }, [user, isLoading, navigate])
 
-  // round-2 AC3: Google One Tap auto-prompt removed. It previously initialised
-  // GSI and called prompt() on mount, firing a FedCM credential request. With no
-  // signed-in Google account in the browser that request rejects and floods the
-  // console with noise:
-  //   [GSI_LOGGER] FedCM get() rejects with NetworkError
-  //   "Not signed in with the identity provider"
-  // The primary (and only tested) auth path is the server-side redirect button
-  // below (<a href=".../auth/google">), which does NOT depend on GSI at all.
-  // One Tap was purely supplementary, so dropping the auto-prompt removes the
-  // console noise with zero risk to the OAuth flow.
-
+  // No Google One Tap here: its auto-prompt floods the console with FedCM errors when the browser
+  // has no signed-in Google account, and the server-side link below does not depend on it.
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4">
-      {/* cubic-bezier(0.25, 0.1, 0.25, 1) is CSS `ease`, tw-animate's default easing. */}
-      <div className="w-full max-w-sm animate-in fade-in-0 slide-in-from-bottom-6 duration-500">
-        {/* Logo */}
-        <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <BrandMark className="h-14 w-14 text-primary drop-shadow-lg" />
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">CheekyCheeseIT CRM</h1>
-            {/* copy-review PR #623 round 4 (COPY-H-2): "корпоративный" is now
-                actively wrong on this page — a just-confirmed PERSONAL address
-                sits right below this subtitle (the `invited` banner) and is
-                also a valid way to sign in via the SAME button. "Только для
-                сотрудников" (badge below) already carries the access
-                restriction; repeating it here as "corporate" contradicted the
-                banner it stands directly above. */}
-            <p className="mt-1 text-sm text-muted-foreground">
-              <Trans>Увійдіть через Google</Trans>
-            </p>
-          </div>
-          <Badge variant="outline" className="border-primary/30 text-primary text-xs">
-            <Trans>Тільки для співробітників</Trans>
-          </Badge>
-        </div>
+    <PublicColumn className="animate-in fade-in-0 slide-in-from-bottom-1.5 duration-500 ease-[ease] motion-reduce:animate-none">
+      <h1 className="text-[28px] leading-[34px] font-bold tracking-[-0.02em]">
+        <Trans>Вхід</Trans>
+      </h1>
+      <p className="mt-2 text-base leading-[22px] text-muted-foreground">
+        <Trans>Увійдіть через Google. Тільки для співробітників.</Trans>
+      </p>
 
-        {/* Error */}
-        {error && (
-          <m.div
-            className="mb-4 flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-            initial={{ opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            data-testid="login-error-message"
-            data-error-code={error}
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{i18n._(ERROR_MESSAGES[error])}</span>
-          </m.div>
-        )}
-
-        {/* task-user-emails-invite (spec §2): invite accepted, but "Токен НЕ
-            выдаёт сессию" — this confirms the accept step worked, the person
-            still clicks the Google button below to actually sign in. */}
-        {invited && !error && (
-          <m.div
-            className="mb-4 flex items-start gap-2.5 rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-primary"
-            initial={{ opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            data-testid="login-invite-accepted-message"
-          >
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-            {/* COPY-M-7 (copy-review PR #623 round 4): "войти им" read badly;
-                "теперь вы можете" was three words of nothing. */}
-            <span>
-              <Trans>
-                Особистий email підтверджено. Увійдіть через Google — виберіть цю адресу.
-              </Trans>
-            </span>
-          </m.div>
-        )}
-
-        {/* Fallback OAuth button */}
-        <Button
-          asChild
-          variant="outline"
-          size="lg"
-          className="w-full gap-3 border-border/80 bg-card hover:bg-accent"
+      {error && (
+        <Note
+          icon={AlertCircle}
+          role="alert"
+          className="border-destructive/40 bg-destructive/15 text-[color-mix(in_oklch,var(--destructive)_30%,var(--foreground))]"
+          data-testid="login-error-message"
+          data-error-code={error}
         >
-          <a href={`${API_URL}/auth/google`} data-testid="login-google-button">
-            <GoogleIcon />
-            {/* copy round 1 (COPY-L-2): was "Увійти з Google" — a different
-                preposition from the subtitle above ("Увійдіть через Google")
-                and both banners that quote this label. Google's own uk
-                button copy says "через" too. */}
-            <Trans>Увійти через Google</Trans>
-          </a>
-        </Button>
+          {i18n._(ERROR_MESSAGES[error])}
+        </Note>
+      )}
 
-        {SHOW_DEV_LOGIN && (
-          // DevLoginSection is rendered (and its DEV_USERS array instantiated) only
-          // when SHOW_DEV_LOGIN is truthy — keeping the email literals inside this
-          // branch ensures they are tree-shaken out of production builds.
-          <DevLoginSection devLoading={devLoading} setDevLoading={setDevLoading} />
-        )}
+      {/* The accepted invitation does not open a session: the person still signs in below. */}
+      {invited && !error && (
+        <Note
+          icon={CheckCircle2}
+          role="status"
+          className="border-primary/30 bg-yellow-subtle"
+          iconClassName="text-primary"
+          data-testid="login-invite-accepted-message"
+        >
+          <Trans>Особистий email підтверджено. Увійдіть через Google і виберіть цю адресу.</Trans>
+        </Note>
+      )}
 
-        {/* copy round 1 (COPY-L-3): was two lines — the first repeated the
-            "Тільки для співробітників" badge above (in different words:
-            "лише"/"тільки"), the second was the only one carrying an
-            action. One line, the actionable one. */}
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          <Trans>Немає доступу? Зверніться до адміністратора.</Trans>
-        </p>
-      </div>
-    </div>
+      <GoogleLink />
+
+      {SHOW_DEV_LOGIN && (
+        // DevLoginSection is rendered (and its DEV_USERS array instantiated) only
+        // when SHOW_DEV_LOGIN is truthy — keeping the email literals inside this
+        // branch ensures they are tree-shaken out of production builds.
+        <DevLoginSection devLoading={devLoading} setDevLoading={setDevLoading} />
+      )}
+
+      <p className="mt-4 text-[13px] leading-[18px] text-muted-foreground">
+        <Trans>Немає доступу? Зверніться до адміністратора.</Trans>
+      </p>
+    </PublicColumn>
   )
 }
