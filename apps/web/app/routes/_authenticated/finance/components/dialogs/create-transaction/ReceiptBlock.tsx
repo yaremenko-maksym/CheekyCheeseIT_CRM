@@ -132,10 +132,11 @@ export function ReceiptBlock({
     </Button>
   )
   const errorText = <ErrorText id={errorId} text={shownError} />
-  // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
   const pickerSlot = cn(
     SLOT,
+    // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
     'border-dashed border-input-border',
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
     shownError && 'border-destructive',
   )
   const fileFrame = cn(
