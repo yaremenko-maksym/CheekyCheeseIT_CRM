@@ -114,14 +114,15 @@ export async function pressTwice(
 /**
  * Taps a button that closes its question or sheet, and the same place again `gap` ms after the
  * close, which may wait for an answer. `heard`: how many clicks of the second tap reached the page,
- * whatever stood there; `after`: when that tap really began. The page needs `hasTouch`.
+ * whatever stood there; `after`: when that tap really began; `due`: how many the page has to hear, by
+ * that real time and not by `gap`, which a slow machine may miss. The page needs `hasTouch`.
  */
 export async function tapAgainAfterClose(
   button: Locator,
   gap: number,
   /** So far from the middle of the button, px. */
   shift = 0,
-): Promise<{ heard: number; after: number }> {
+): Promise<{ heard: number; after: number; due: number }> {
   const page = button.page()
   await expect(button).toBeVisible()
   await page.waitForTimeout(READ_MS)
@@ -154,8 +155,8 @@ export async function tapAgainAfterClose(
   await page.waitForTimeout(300)
   const { closed, pressed, heard } = await page.evaluate(() => (window as unknown as Told).told)
   const after = pressed - closed
-  // A slow machine pressed too late: that says nothing about the half second.
+  // Pressed too late for the half second: the tap counts, and the short gap was not judged.
   if (gap < 500 && after >= 500)
     test.info().annotations.push({ type: 'not judged', description: `${gap} ms became ${after}` })
-  return { heard, after }
+  return { heard, after, due: Number(after >= 500) }
 }

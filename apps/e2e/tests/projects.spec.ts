@@ -1453,9 +1453,9 @@ test.describe('Project detail v2', () => {
             slow = wait
             await open(page)
             await expect(page.getByTestId('project-details')).toBeVisible()
-            const { heard, after } = await tapAgainAfterClose(await opener(page), gap)
+            const { heard, after, due } = await tapAgainAfterClose(await opener(page), gap)
             const what = `${gap} ms after the close (really ${Math.round(after)}), answer ${wait} ms`
-            if (gap === 600 || after < 500) expect.soft(heard, what).toBe(gap === 600 ? 1 : 0)
+            expect.soft(heard, what).toBe(due)
           }
         })
 
@@ -1496,9 +1496,9 @@ test.describe('Project detail v2', () => {
           await page.getByTestId('pending-share-reject-reason').fill('Домовлялися інакше')
           writes.length = 0
           const act = page.getByTestId('pending-share-reject-confirm')
-          const { heard, after } = await tapAgainAfterClose(act, gap!)
+          const { heard, after, due } = await tapAgainAfterClose(act, gap!)
           const what = `${gap} ms after the close (really ${Math.round(after)}), answer ${wait} ms`
-          if (after < 500) expect.soft(heard, what).toBe(0)
+          expect.soft(heard, what).toBe(due)
           expect.soft(writes, what).toEqual([`POST /projects/${DETAIL_ID}/senior-share/reject`])
         }
       })
@@ -2217,10 +2217,11 @@ test.describe('Decisions that move up', () => {
               { ...at, own: MANY[7]!.id },
             )
             expect(Math.abs(shift), 'an approval behind the button').toBeLessThan(room / 2 - 4)
-            const { heard, after } = await tapAgainAfterClose(submit, gap!, shift)
+            const { heard, after, due } = await tapAgainAfterClose(submit, gap!, shift)
             const what = `${gap} ms after the close (really ${Math.round(after)}), answer ${wait} ms`
-            if (gap === 600) expect(heard, what).toBe(1)
-            else if (after < 500) expect.soft(posts, what).toEqual(['reject'])
+            expect.soft(heard, what).toBe(due)
+            // A tap that counts may answer the other row; one that does not sends nothing.
+            expect.soft(due ? posts.slice(0, 1) : posts, what).toEqual(['reject'])
           }
         })
   })

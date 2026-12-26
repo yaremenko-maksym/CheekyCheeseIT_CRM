@@ -1067,9 +1067,9 @@ test.describe('Legend — the tap that closed a form', () => {
         ] as const) {
           slow = wait
           await page.goto('/legend')
-          const { heard, after } = await tapAgainAfterClose(await opener(page), gap)
+          const { heard, after, due } = await tapAgainAfterClose(await opener(page), gap)
           const what = `${gap} ms after the close (really ${Math.round(after)}), answer ${wait} ms`
-          if (gap === 600 || after < 500) expect.soft(heard, what).toBe(gap === 600 ? 1 : 0)
+          expect.soft(heard, what).toBe(due)
         }
       })
 
