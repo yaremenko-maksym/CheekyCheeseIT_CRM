@@ -3,10 +3,15 @@ import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { receiptMandatoryError } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
-import { isUniqueViolation, uniqueViolationConstraint } from '../database/pg-errors'
+import {
+  isUniqueViolation,
+  uniqueViolationConstraint,
+  withDeadlockRetry,
+} from '../database/pg-errors'
 import { projects, transactionAuditLog, transactions, users } from '../database/schema'
 import { assertProjectActive } from '../projects/project-status.util'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
@@ -166,7 +171,7 @@ export class AdminIncomeService {
   }
 
   /**
-   * #1622 Concurrency design: the binding receiver check, run FIRST inside the insert's own
+   * #1622 Concurrency design: the binding receiver check, run by `lockIncomeRows` inside the insert's own
    * transaction, before `resolveManagerShareSnapshot`. Lock order: the named receiver's `users`
    * row `FOR SHARE`, then the income's `projects` row `FOR SHARE` (users before projects, as the
    * other MANAGER write paths order them). Until commit, neither the receiver's role / archive
@@ -201,6 +206,44 @@ export class AdminIncomeService {
       )[0],
     )
     return namedIncomeReceiver(receiver, project.managerId, actorRole)
+  }
+
+  /**
+   * First statement of the insert's transaction: every `users` row the income references `FOR SHARE`,
+   * in one ascending id order, then the project (`lock-order.ts`; a person's archive takes them in the
+   * same order). The checks made before the transaction run again on the locked rows: the named
+   * receiver's rule, and `assertProjectActive` with or without one. A MANAGER who receives the money
+   * himself is among the locked people, so `assertManagerIncomeScope` reads his state under the lock.
+   */
+  private async lockIncomeRows(
+    dbtx: DrizzleTx,
+    project: Pick<typeof projects.$inferSelect, 'id' | 'seniorId' | 'dropId' | 'managerId'>,
+    receiverId: string,
+    namedReceiverId: string | null,
+    currentUser: SessionUser,
+  ): Promise<void> {
+    const people = [
+      receiverId,
+      currentUser.id,
+      currentUser.impersonatorId,
+      project.seniorId,
+      project.dropId,
+      project.managerId,
+    ]
+    await lockUserRowsFirst(
+      dbtx,
+      people.flatMap((id) => (id ? [[id, 'share'] as const] : [])),
+    )
+    if (namedReceiverId) {
+      await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id, currentUser.role)
+      return
+    }
+    const [locked] = await dbtx
+      .select({ status: projects.status })
+      .from(projects)
+      .where(eq(projects.id, project.id))
+      .for('share')
+    assertProjectActive(locked)
   }
 
   async createAdminIncome(
@@ -369,9 +412,8 @@ export class AdminIncomeService {
     let tx: typeof transactions.$inferSelect
     let reclaimed: ReclaimRecord | null = null
     try {
-      tx = await this.db.db.transaction(async (dbtx) => {
-        if (namedReceiverId)
-          await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id, currentUser.role)
+      const book = async (dbtx: DrizzleTx) => {
+        await this.lockIncomeRows(dbtx, project, receiverId, namedReceiverId, currentUser)
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         await this.assertManagerIncomeScope(
@@ -438,7 +480,10 @@ export class AdminIncomeService {
         }
 
         return inserted!
-      })
+      }
+      // `book` locks the people before the project, as their archives do. The retry covers a manager
+      // assigned since the project was read above: a foreign key locks them after the project.
+      tx = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
@@ -643,9 +688,8 @@ export class AdminIncomeService {
     let txId: string
     let reclaimed: ReclaimRecord | null = null
     try {
-      txId = await this.db.db.transaction(async (dbtx) => {
-        if (namedReceiverId)
-          await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id, currentUser.role)
+      const book = async (dbtx: DrizzleTx) => {
+        await this.lockIncomeRows(dbtx, project, receiverId, namedReceiverId, currentUser)
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         await this.assertManagerIncomeScope(
@@ -739,7 +783,11 @@ export class AdminIncomeService {
         })
 
         return tx!.id
-      })
+      }
+      // `book` locks the people before the project, as their archives do. The retry covers those locked
+      // after it: a manager assigned since the project was read above, and the sole ADMIN who owes the
+      // obligations (`resolveSoleAdmin`) when a MANAGER declares.
+      txId = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       // PR #367 (MED-1 race): two concurrent submits with the SAME key both miss
       // the early-SELECT (it runs outside any lock); A commits, B's insert hits

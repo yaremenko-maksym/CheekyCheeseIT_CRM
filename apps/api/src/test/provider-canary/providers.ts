@@ -42,7 +42,8 @@ export const DAILY_JOB_SOURCES: readonly JobSourceCanary[] = [
     type: 'WEB3CAREER_API',
     provider: 'web3career',
     build: createWeb3CareerProvider,
-    smallest: { limit: 1 },
+    // 10, not 1: our adapter may filter the single record out, and that would read as `empty`.
+    smallest: { limit: 10 },
   },
   {
     id: 'findwork',

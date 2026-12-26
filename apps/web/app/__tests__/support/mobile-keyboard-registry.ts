@@ -257,6 +257,8 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
 
   // ---- routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx ----
   'testid:check-hash-input': 'WALLET_HASH',
+  // ---- routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx ----
+  'testid:manager-attribution-percent-input': 'INTEGER_TEXT',
 
   // ---- routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx ----
   // (its dividend amount field left with the company account; no classified field remains)
