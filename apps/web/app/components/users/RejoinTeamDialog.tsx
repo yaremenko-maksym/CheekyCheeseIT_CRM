@@ -303,7 +303,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                             type="button"
                             variant="outline"
                             className="min-h-11 lg:min-h-9"
-                            onClick={() => void hrQuery.refetch()}
+                            // As above: an empty list can be held too.
+                            onClick={() => void hrQuery.refetch({ cancelRefetch: false })}
                           >
                             <Trans>Спробувати ще раз</Trans>
                           </Button>

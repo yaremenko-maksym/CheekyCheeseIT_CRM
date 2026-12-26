@@ -235,6 +235,27 @@ describe('RejoinTeamDialog: the HR list (review of #1942)', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('sends one request for two presses of the retry while an empty list is still held', async () => {
+    const list = vi.fn().mockResolvedValueOnce({ data: [] })
+    hrList = list
+    const qc = renderDialog()
+    expect(await screen.findByText(NO_HR)).toBeInTheDocument()
+
+    list.mockRejectedValueOnce(new Error('down'))
+    await act(() => qc.refetchQueries({ queryKey: ['teams', 'hr-options'] }))
+    const retry = await screen.findByRole('button', { name: 'Спробувати ще раз' })
+    expect(qc.getQueryData(['teams', 'hr-options'])).toEqual([])
+    expect(list).toHaveBeenCalledTimes(2)
+
+    let finish!: (value: unknown) => void
+    list.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    fireEvent.click(retry)
+    fireEvent.click(retry)
+    await act(async () => finish({ data: [A] }))
+    expect(await screen.findByText('Olena HR')).toBeInTheDocument()
+    expect(list).toHaveBeenCalledTimes(3)
+  })
+
   it('keeps the choice when the number of HRs changes, and drops an HR who has left', async () => {
     hrList = () => Promise.resolve({ data: [A, B] })
     const qc = renderDialog()
