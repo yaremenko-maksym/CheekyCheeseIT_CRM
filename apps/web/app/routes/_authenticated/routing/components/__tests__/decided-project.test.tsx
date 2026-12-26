@@ -14,7 +14,13 @@ interface Options {
 }
 const approve = vi.hoisted(() => vi.fn<(id: string, options: Options) => void>())
 const reject = vi.hoisted(() => vi.fn<(input: unknown, options: Options) => void>())
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
+const toast = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+  info: vi.fn(),
+}))
+vi.mock('sonner', () => ({ toast }))
 vi.mock('@/hooks/use-project-approvals', async (original) => ({
   ...(await original<typeof import('@/hooks/use-project-approvals')>()),
   useApproveProjectDraft: () => ({ mutate: approve, isPending: false, isError: false }),
@@ -55,9 +61,11 @@ const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms))
 /** A press as the browser sends it: with the time on the clock of the page. */
 const press = (name: 'approve' | 'reject', id: string) => {
   const button = screen.getByTestId(`project-approval-${name}-${id}`)
-  const event = createEvent.click(button)
-  Object.defineProperty(event, 'timeStamp', { value: performance.now() })
-  fireEvent(button, event)
+  for (const type of ['pointerDown', 'pointerUp', 'click'] as const) {
+    const event = createEvent[type](button)
+    Object.defineProperty(event, 'timeStamp', { value: performance.now() })
+    fireEvent(button, event)
+  }
 }
 const confirm = (id: string) => {
   press('approve', id)
@@ -68,6 +76,7 @@ const asked = () => approve.mock.calls.map(([id]) => id)
 beforeEach(async () => {
   await loadCatalog('uk')
   approve.mockReset()
+  for (const spy of Object.values(toast)) spy.mockReset()
   reject.mockReset()
   vi.useFakeTimers()
   // React takes the time 0 of an event for none.
@@ -79,6 +88,8 @@ describe('a decided project', () => {
   it('keeps its place with the result and no buttons, then goes', () => {
     show('1', '2')
     confirm('1')
+    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(toast.info).not.toHaveBeenCalled()
     expect(cards()).toEqual(['1', '2'])
     expect(card('1')).toHaveTextContent('Підтверджено')
     expect(within(card('1')).queryAllByRole('button')).toEqual([])
@@ -149,6 +160,8 @@ describe('a decided project', () => {
     const taken = { isAxiosError: true, response: { status: 409, data } }
     act(() => approve.mock.lastCall![1].onError(taken))
     expect(card('1')).toHaveTextContent('Рішення вже ухвалено')
+    // for a screen reader, as the other two are
+    expect(toast.info.mock.calls).toEqual([['Рішення вже ухвалено']])
   })
 
   it('reads in English', async () => {
@@ -175,6 +188,19 @@ describe('the quiet of the list', () => {
     list('1')
     press('approve', '1')
     expect(asked()).toEqual(['1'])
+  })
+
+  it('does not reach the form of a rejection that is open when a card leaves', () => {
+    show('1', '2')
+    confirm('1')
+    press('reject', '2')
+    fireEvent.change(screen.getByTestId('project-approval-reject-reason'), {
+      target: { value: 'No' },
+    })
+    pass(DECIDED_MS)
+    expect(cards()).toEqual(['2'])
+    fireEvent.click(screen.getByTestId('project-approval-reject-submit'), { detail: 1 })
+    expect(reject).toHaveBeenCalledTimes(1)
   })
 
   it('starts when the form of a rejection closes over the buttons', () => {

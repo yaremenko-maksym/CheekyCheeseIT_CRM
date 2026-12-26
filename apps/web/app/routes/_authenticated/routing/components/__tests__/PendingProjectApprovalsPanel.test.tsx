@@ -26,7 +26,12 @@ import type { PendingItem, PendingTitleKind, PendingTitleParams } from '@crm/sha
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { usePendingItems } from '@/hooks/use-pending-items'
 
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }))
+const toast = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+  info: vi.fn(),
+}))
 vi.mock('sonner', () => ({ toast }))
 
 import { PendingProjectApprovalsPanel } from '../PendingProjectApprovalsPanel'
@@ -366,6 +371,21 @@ describe('PendingProjectApprovalsPanel: a proposal replaced while its rejection 
         `Пропозиція щодо проєкту «${projectName}» більше не чекає на ваше рішення. Форму відхилення закрито.`,
       ],
     ])
+  })
+
+  it('a card that leaves by itself hands the focus inside it to the page', async () => {
+    const other = pendingItem({ subjectId: 'p2' })
+    const rerender = show([first, other])
+    act(() => screen.getByTestId('project-approval-approve-p1').focus())
+    show([other], rerender)
+    await waitFor(() => expect(screen.getByTestId('content')).toHaveFocus())
+  })
+
+  it('a card that leaves without the focus moves none', async () => {
+    const rerender = show([first, pendingItem({ subjectId: 'p2' })])
+    show([first], rerender)
+    await act(async () => {})
+    expect(document.body).toHaveFocus()
   })
 
   it('a page just opened keeps its focus where it was', () => {

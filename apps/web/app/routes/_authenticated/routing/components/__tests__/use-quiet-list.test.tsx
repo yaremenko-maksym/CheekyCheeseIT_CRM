@@ -1,5 +1,7 @@
 import { createEvent, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPortal } from 'react-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AFTER_RELEASE_MS } from '@/lib/press-start'
 import { QUIET_MS, useQuietList } from '../use-quiet-list'
 
 const answer = vi.fn()
@@ -15,81 +17,118 @@ function List() {
         <button type="button" onClick={answer}>
           Go
         </button>
+        {createPortal(<button type="button">Form</button>, document.body)}
       </div>
     </>
   )
 }
 
+type Type = 'pointerDown' | 'pointerUp' | 'mouseDown' | 'mouseUp' | 'keyDown' | 'keyUp' | 'click'
 /** Sends one event of the browser with its own time; true when nothing prevented it. */
-function send(type: 'pointerDown' | 'mouseDown' | 'keyDown' | 'click', at: number) {
-  const button = screen.getByRole('button', { name: 'Go' })
+function send(type: Type, at: number, name = 'Go') {
+  const button = screen.getByRole('button', { name })
   const event = createEvent[type](button, { key: 'Enter' })
   Object.defineProperty(event, 'timeStamp', { value: at })
   return fireEvent(button, event)
 }
 
-const MOVED = 1000
-const EARLY = MOVED + QUIET_MS - 1
-const LATE = MOVED + QUIET_MS
+// The list moves here; every case is far from the press of the one before.
+let base = 0
+let early = 0
+let late = 0
 
-function moved() {
-  render(<List />)
-  vi.spyOn(performance, 'now').mockReturnValue(MOVED)
+function move() {
+  vi.spyOn(performance, 'now').mockReturnValue(base)
   fireEvent.click(screen.getByRole('button', { name: 'Move' }))
 }
 
+beforeEach(() => {
+  base += 100_000
+  early = base + QUIET_MS - 1
+  late = base + QUIET_MS
+  render(<List />)
+})
 afterEach(() => {
+  send('pointerUp', base + 10_000)
   vi.restoreAllMocks()
   answer.mockReset()
 })
 
 describe('useQuietList', () => {
   it('takes every press until something moves', () => {
-    render(<List />)
-    expect(send('mouseDown', 1)).toBe(true)
-    send('click', 1)
+    send('pointerDown', base)
+    expect(send('mouseDown', base)).toBe(true)
+    send('click', base)
     expect(answer).toHaveBeenCalledTimes(1)
   })
 
   it('an early press does nothing and moves no focus; one after it works', () => {
-    moved()
-    send('pointerDown', EARLY)
-    expect(send('mouseDown', EARLY)).toBe(false)
-    expect(send('click', EARLY)).toBe(false)
+    move()
+    send('pointerDown', early)
+    expect(send('mouseDown', early)).toBe(false)
+    expect(send('click', late)).toBe(false)
     expect(answer).not.toHaveBeenCalled()
-    send('pointerDown', LATE)
-    expect(send('mouseDown', LATE)).toBe(true)
-    expect(send('click', LATE)).toBe(true)
+    send('pointerDown', late)
+    expect(send('mouseDown', late)).toBe(true)
+    expect(send('click', late)).toBe(true)
     expect(answer).toHaveBeenCalledTimes(1)
   })
 
-  it('a press that came down early and is lifted late does nothing', () => {
-    moved()
-    send('pointerDown', EARLY)
-    expect(send('mouseDown', LATE)).toBe(false)
-    send('click', LATE)
-    expect(answer).not.toHaveBeenCalled()
-    // The next one is judged by itself.
-    send('click', LATE)
+  it.each(['Go', 'Move'])(
+    'a press on «%s» that lies there since before the move does nothing, however late it is lifted',
+    (name) => {
+      send('pointerDown', base - 1, name)
+      move()
+      send('pointerUp', late + 1000)
+      expect(send('mouseDown', late + 1001)).toBe(false)
+      expect(send('click', late + 1001)).toBe(false)
+      expect(answer).not.toHaveBeenCalled()
+    },
+  )
+
+  it('a click alone counts, as a screen reader may send it', () => {
+    move()
+    send('click', early)
     expect(answer).toHaveBeenCalledTimes(1)
   })
 
-  it('a press without a pointer is judged by its own time', () => {
-    moved()
-    expect(send('mouseDown', EARLY)).toBe(false)
-    send('click', EARLY)
+  it('it counts also after an early press was let go', () => {
+    move()
+    send('pointerDown', early)
+    send('pointerUp', early)
+    send('click', early)
     expect(answer).not.toHaveBeenCalled()
+    send('click', early + AFTER_RELEASE_MS)
+    expect(answer).toHaveBeenCalledTimes(1)
+  })
+
+  it('mouse events without a pointer are a press: refused early, taken later', () => {
+    move()
+    expect(send('mouseDown', early)).toBe(false)
+    send('mouseUp', early)
+    send('click', early)
+    expect(answer).not.toHaveBeenCalled()
+    const again = early + AFTER_RELEASE_MS
+    expect(send('mouseDown', again)).toBe(true)
+    send('mouseUp', again)
+    send('click', again)
+    expect(answer).toHaveBeenCalledTimes(1)
   })
 
   it('a key is judged as a press is', () => {
-    moved()
-    send('keyDown', EARLY)
-    send('click', LATE)
+    move()
+    send('keyDown', early)
+    send('click', late)
     expect(answer).not.toHaveBeenCalled()
-    // A finger that slid off the button leaves no press behind for the key after it.
-    send('pointerDown', EARLY)
-    send('keyDown', LATE)
-    send('click', LATE)
+    send('keyDown', late)
+    send('click', late)
     expect(answer).toHaveBeenCalledTimes(1)
+  })
+
+  it('a form that a row opened elsewhere takes every press', () => {
+    move()
+    send('pointerDown', early, 'Form')
+    expect(send('mouseDown', early, 'Form')).toBe(true)
+    expect(send('click', early, 'Form')).toBe(true)
   })
 })

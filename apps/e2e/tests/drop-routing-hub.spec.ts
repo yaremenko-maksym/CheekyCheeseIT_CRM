@@ -991,66 +991,147 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
 })
 
 // Three projects wait for a decision: the next card moves up to where the decided one stood.
-test.describe('Home: a second press on «Підтвердити»', () => {
-  const ids = [1, 2, 3].map((n) => PROJ1_ID.replace(/1$/, String(n)))
-  for (const [role, user] of [
-    ['SENIOR', USERS.senior],
-    ['DROP', USERS.drop],
-  ] as const)
-    for (const width of [320, 375, 1440]) {
-      const touch = width < 640
-      test.describe(`${role}, ${width}px`, () => {
-        test.use({ viewport: { width, height: 900 }, hasTouch: touch, isMobile: touch })
-        for (const gap of [100, 250, 450])
-          test(`${gap} ms later decides nothing else; a press after that does`, async ({
-            page,
-          }) => {
-            await mockAuthAs(page, user)
-            let waiting = ids
-            const sent: string[] = []
-            await page.route(new RegExp(`${API_RE}/pending$`), (r) =>
-              jsonValid(r, pendingResponseSchema, {
-                mine: waiting.map((id) => decision(id)),
-                proposedByMe: [],
-              }),
-            )
-            await page.route(new RegExp(`${API_RE}/projects/[^/]+/approve$`), (r) => {
-              const id = r.request().url().split('/').at(-2)!
-              sent.push(id)
-              waiting = waiting.filter((other) => other !== id)
-              return jsonValid(r, projectSchema, { ...PROJECTS[0], id })
-            })
-            await page.goto('/')
-            const approve = (id: string) => page.getByTestId(`project-approval-approve-${id}`)
-            await expect(approve(ids[2]!)).toBeVisible()
-            await page.evaluate(() => document.fonts.ready)
-            await approve(ids[0]!).scrollIntoViewIfNeeded()
-            const box = (await approve(ids[0]!).boundingBox())!
-            const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
-            const press = () => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
-            const started = Date.now()
-            await press()
-            // The gap of a hand, not a wait for the page.
-            await new Promise((done) => setTimeout(done, gap - (Date.now() - started)))
-            await press()
+const WAITING = [1, 2, 3].map((n) => PROJ1_ID.replace(/1$/, String(n)))
 
-            await expect(approve(ids[0]!)).toHaveCount(0)
-            expect(sent).toEqual([ids[0]])
-            const card = page.getByTestId(`pending-project-approval-${ids[0]}`)
-            await expect(card).toContainText('Підтверджено')
-            await expect(card).toHaveCount(0)
-            expect(sent).toEqual([ids[0]])
-            const focused = await page.evaluate(() =>
-              document.activeElement?.getAttribute('data-testid'),
-            )
-            expect(focused ?? '').not.toContain('project-approval')
-            await expect(async () => {
-              await approve(ids[1]!).click({ timeout: 1000 })
-              await expect.poll(() => sent, { timeout: 500 }).toEqual([ids[0], ids[1]])
-            }).toPass()
-          })
-      })
-    }
+/** Home with the three projects; `sent` is every decision, and a decided one waits no more. */
+async function openDecisions(page: Page, user: Parameters<typeof mockAuthAs>[1], lost = false) {
+  await mockAuthAs(page, user)
+  let waiting = WAITING
+  const sent: string[] = []
+  await page.route(new RegExp(`${API_RE}/pending$`), (r) =>
+    jsonValid(r, pendingResponseSchema, {
+      mine: waiting.map((id) => decision(id)),
+      proposedByMe: [],
+    }),
+  )
+  await page.route(new RegExp(`${API_RE}/projects/[^/]+/(approve|reject)$`), (r) => {
+    const [id, answer] = r.request().url().split('/').slice(-2)
+    sent.push(`${answer} ${WAITING.indexOf(id!) + 1}`)
+    waiting = waiting.filter((other) => other !== id)
+    return lost ? r.abort() : jsonValid(r, projectSchema, { ...PROJECTS[0], id })
+  })
+  await page.goto('/')
+  await expect(button(page, 'approve', 3)).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  return sent
+}
+const button = (page: Page, answer: 'approve' | 'reject', nth: number) =>
+  page.getByTestId(`project-approval-${answer}-${WAITING[nth - 1]}`)
+const decisionCard = (page: Page, nth: number) =>
+  page.getByTestId(`pending-project-approval-${WAITING[nth - 1]}`)
+async function centre(target: Locator) {
+  await target.scrollIntoViewIfNeeded()
+  const box = (await target.boundingBox())!
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+const REASON = 'project-approval-reject-reason'
+const SUBMIT = 'project-approval-reject-submit'
+
+for (const [role, user] of [
+  ['SENIOR', USERS.senior],
+  ['DROP', USERS.drop],
+] as const)
+  for (const width of [320, 375, 1440]) {
+    const touch = width < 640
+    test.describe(`Home: a second press, ${role}, ${width}px`, () => {
+      test.use({ viewport: { width, height: 900 }, hasTouch: touch, isMobile: touch })
+
+      /** Two presses at one place, with the gap of a hand between them. */
+      async function pressTwice(page: Page, target: Locator, gap: number) {
+        const { x, y } = await centre(target)
+        const press = () => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+        const started = Date.now()
+        await press()
+        await new Promise((done) => setTimeout(done, gap - (Date.now() - started)))
+        await press()
+      }
+
+      for (const gap of [100, 250, 450]) {
+        test(`on «Підтвердити», ${gap} ms later, decides nothing else; one after that does`, async ({
+          page,
+        }) => {
+          const sent = await openDecisions(page, user)
+          await pressTwice(page, button(page, 'approve', 1), gap)
+          await expect(button(page, 'approve', 1)).toHaveCount(0)
+          expect(sent).toEqual(['approve 1'])
+          await expect(decisionCard(page, 1)).toContainText('Підтверджено')
+          await expect(decisionCard(page, 1)).toHaveCount(0)
+          expect(sent).toEqual(['approve 1'])
+          const focused = await page.evaluate(() =>
+            document.activeElement?.getAttribute('data-testid'),
+          )
+          expect(focused ?? '').not.toContain('project-approval')
+          await expect(async () => {
+            await button(page, 'approve', 2).click({ timeout: 1000 })
+            await expect.poll(() => sent, { timeout: 500 }).toEqual(['approve 1', 'approve 2'])
+          }).toPass()
+        })
+
+        test(`on «Відхилити» and on its form, ${gap} ms later, decides nothing else`, async ({
+          page,
+        }) => {
+          const sent = await openDecisions(page, user)
+          await pressTwice(page, button(page, 'reject', 1), gap)
+          await settled(page)
+          expect(sent).toEqual([])
+          // The second press lands beside the open form, and may close it.
+          const reason = page.getByTestId(REASON)
+          await expect(async () => {
+            if (!(await reason.isVisible()))
+              await button(page, 'reject', 1).click({ timeout: 1000 })
+            await expect(reason).toBeVisible({ timeout: 500 })
+          }).toPass()
+          await reason.fill('Invented reason')
+          await settled(page)
+          await pressTwice(page, page.getByTestId(SUBMIT), gap)
+          await expect(decisionCard(page, 1)).toContainText('Відхилено')
+          await expect(decisionCard(page, 1)).toHaveCount(0)
+          await expect(page.getByRole('dialog')).toHaveCount(0)
+          expect(sent).toEqual(['reject 1'])
+        })
+      }
+
+      if (touch)
+        for (const answer of ['approve', 'reject'] as const)
+          for (const late of [600, 900])
+            test(`a finger down before the list moves, lifted ${late} ms after it, presses no «${answer}»`, async ({
+              page,
+            }) => {
+              const sent = await openDecisions(page, user)
+              const at = await centre(button(page, answer, 1))
+              await button(page, 'approve', 1).tap()
+              await expect(decisionCard(page, 1)).toContainText('Підтверджено')
+              const finger = await page.context().newCDPSession(page)
+              const touches = (type: 'touchStart' | 'touchEnd', touchPoints: (typeof at)[]) =>
+                finger.send('Input.dispatchTouchEvent', { type, touchPoints })
+              await touches('touchStart', [at])
+              await expect(decisionCard(page, 1)).toHaveCount(0)
+              // The next card lies under the finger now.
+              const under = await centre(button(page, answer, 2))
+              expect(Math.abs(under.y - at.y)).toBeLessThan(10)
+              await page.evaluate((ms) => new Promise((done) => setTimeout(done, ms)), late)
+              await touches('touchEnd', [])
+              // A round trip after the release: a request or a form would be there by now.
+              await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
+              expect(sent).toEqual(['approve 1'])
+              await expect(page.getByRole('dialog')).toHaveCount(0)
+              await expect(async () => {
+                await button(page, 'approve', 2).tap({ timeout: 1000 })
+                await expect.poll(() => sent, { timeout: 500 }).toEqual(['approve 1', 'approve 2'])
+              }).toPass()
+            })
+    })
+  }
+
+test('Home: a card that leaves after a lost answer hands its focus to the page', async ({
+  page,
+}) => {
+  const sent = await openDecisions(page, USERS.senior, true)
+  await button(page, 'approve', 1).focus()
+  await page.keyboard.press('Enter')
+  await expect(decisionCard(page, 1)).toHaveCount(0)
+  expect(sent).toEqual(['approve 1'])
+  await expect(page.locator('#app-content')).toBeFocused()
 })
 
 test.describe('Home: the other blocks', () => {

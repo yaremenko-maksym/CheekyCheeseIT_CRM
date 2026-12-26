@@ -46,6 +46,12 @@ const TRACKS = {
   },
 }
 
+/** A card can leave by itself, after a lost answer: the focus inside it goes on from the page. */
+const keepItsFocus = (card: HTMLLIElement) => () => {
+  // The card is still in the document here: ask once it is gone.
+  if (card.contains(document.activeElement)) queueMicrotask(keepFocusOnPage)
+}
+
 /** The result stands where the buttons were, as high as they: the card does not change its height. */
 function Decided({ decision, className }: { decision: ProjectDecision; className: string }) {
   const { t } = useLingui()
@@ -58,7 +64,8 @@ function Decided({ decision, className }: { decision: ProjectDecision; className
       )}
     >
       {decision === 'approved'
-        ? t({ message: 'Підтверджено', context: 'the answer of a viewer to a project' })
+        ? // Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's t() macro must read this descriptor as a literal at compile time; an instrumented literal misses the en entry.
+          t({ message: 'Підтверджено', context: 'the answer of a viewer to a project' })
         : decision === 'rejected'
           ? t`Відхилено`
           : t`Рішення вже ухвалено`}
@@ -137,6 +144,8 @@ export function PendingProjectApprovalsPanel({
   })
 
   const decide = (item: Row['item'], decision: ProjectDecision) => {
+    // The other two say it in a message of their own.
+    if (decision === 'closed') toast.info(t`Рішення вже ухвалено`)
     const at = shownIds.current.indexOf(item.approvalId)
     setDismissedIds((prev) => new Set(prev).add(item.approvalId))
     setDecided((prev) => [...prev, { item, decision, at }].sort((a, b) => a.at - b.at))
@@ -188,6 +197,7 @@ export function PendingProjectApprovalsPanel({
           return (
             <li
               key={item.approvalId}
+              ref={keepItsFocus}
               className={cn(
                 HOME_BOX,
                 // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
