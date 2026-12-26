@@ -64,7 +64,7 @@ describe('contacts', () => {
     expect(link('oleh.tkach@example.com')).toHaveAttribute('href', 'mailto:oleh.tkach@example.com')
     expect(link('oleh@example.org')).toHaveAttribute('href', 'mailto:oleh@example.org')
     expect(link('+380670000011')).toHaveAttribute('href', 'tel:+380670000011')
-    expect(link('@oleh_tkach')).toHaveAttribute('href', 'https://t.me/oleh_tkach')
+    expect(link('@oleh_ tkach')).toHaveAttribute('href', 'https://t.me/oleh_tkach')
     expect(screen.queryByText('не підтверджено')).toBeNull()
   })
 

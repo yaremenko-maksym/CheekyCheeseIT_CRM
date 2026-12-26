@@ -761,7 +761,7 @@ describe('«Відновити з архіву»', () => {
   it('restores with one request', async () => {
     server.teams = [ARCHIVED]
     await open('/team/alpha', 'team-unarchive-button')
-    await waitFor(() => expect(toast.success).toHaveBeenCalledOnce())
+    await waitFor(() => expect(said()).toEqual(['Команду та сеньйора відновлено']))
     expect(writes()).toEqual([{ method: 'POST', url: '/teams/alpha/unarchive' }])
     await waitFor(() =>
       expect(within(screen.getByTestId('team-status')).getByText('Активна')).toBeTruthy(),

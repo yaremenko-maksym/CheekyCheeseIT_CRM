@@ -280,6 +280,10 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     expect(list).toHaveBeenCalledTimes(2)
 
     // The refused team is not chosen any more: a second Save asks for a team and posts nothing.
+    // While the first one ends, the button takes no press.
+    await waitFor(() =>
+      expect(screen.getByTestId('rejoin-team-submit')).not.toHaveAttribute('aria-busy'),
+    )
     fireEvent.click(screen.getByTestId('rejoin-team-submit'))
     await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith('Оберіть команду дропа'))
     expect(api.post).toHaveBeenCalledTimes(1)

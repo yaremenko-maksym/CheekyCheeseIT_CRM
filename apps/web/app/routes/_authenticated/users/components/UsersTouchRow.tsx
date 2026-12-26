@@ -502,6 +502,7 @@ export function UsersTouchRow({
   const swipeActions: SwipeAction[] = []
   if (actions.edit)
     swipeActions.push({
+      // Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's t() macro must read this descriptor as a literal at compile time; an instrumented literal misses the en entry and the dry run fails before any mutant
       label: t({ context: 'user row action', message: 'Змінити' }),
       icon: Pencil,
       run: () => onEdit(user),
