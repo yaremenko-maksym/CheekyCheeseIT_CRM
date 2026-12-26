@@ -115,6 +115,7 @@ describe.skipIf(!hasDatabaseUrl())(
         // sibling comment in archived-entitlement.realdb.integration.spec.ts.
         { getStatus: async () => 'NONE' as const } as never,
         makeNotificationsStub(),
+        {} as never,
       )
       ;(teamsService as unknown as { usersService: UsersService }).usersService = usersService
 

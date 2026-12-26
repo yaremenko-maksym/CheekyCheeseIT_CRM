@@ -11,6 +11,7 @@ import type { SessionUser } from '@crm/shared'
 import { asc, type SQL } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
+import { RestartTransaction } from '../database/pg-errors'
 import { users } from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { assertArchiveCascadeInScope } from '../users/manager-user-writes'
@@ -29,11 +30,11 @@ const admin = { id: 'a-1', role: 'ADMIN' } as unknown as SessionUser
 const dropTeam = { id: 't1', type: 'DROP', archivedAt: null }
 
 /**
- * Scripted tx; `log` records row locks, the cascade gate and writes in call order. Select results,
- * in the order `archiveDropTeam` reads: locked drops, team, active drop rows, active senior,
- * drop projects.
+ * Scripted tx; `log` records row locks, the share cancel, the cascade gate and writes in call order.
+ * Select results, in the order `archiveDropTeam` reads: locked drops, live projects of each locked
+ * drop, team, active drop rows, active senior. `archived`: the projects its UPDATE returns.
  */
-function harness(selects: unknown[][]) {
+function harness(selects: unknown[][], archived: string[] = []) {
   const log: string[] = []
   const orders: SQL[][] = []
   const queue = [...selects]
@@ -56,20 +57,32 @@ function harness(selects: unknown[][]) {
     }),
     update: vi.fn(() => {
       log.push('write')
-      return { set: () => ({ where: () => Promise.resolve() }) }
+      const returning = () => Promise.resolve(archived.map((id) => ({ id })))
+      return { set: () => ({ where: () => Object.assign(Promise.resolve(), { returning }) }) }
     }),
   }
   cascadeGate.mockImplementation(async () => {
     log.push('gate')
   })
+  const cancelShare = vi.fn(async (..._args: unknown[]) => {
+    log.push('cancel')
+  })
   const service = new TeamsService(
     { db: {} } as never,
-    {} as never,
+    { cancelShareProposalsInTx: cancelShare } as never,
     { record: vi.fn().mockResolvedValue(undefined) } as never,
     makeNotificationsStub(),
   )
-  return { service, tx, log, orders }
+  return { service, tx, log, orders, cancelShare }
 }
+
+const withLiveProjects = (...ids: string[]) => [
+  [{ id: 'drop-1' }],
+  ids.map((id) => ({ id })),
+  [dropTeam],
+  [{ userId: 'drop-1' }],
+  [],
+]
 
 const OUT = apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403)
 
@@ -79,28 +92,28 @@ beforeEach(() => {
 
 describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
   it('checks the drop cascade after the drop and team FOR UPDATE, before any write', async () => {
-    const h = harness([[{ id: 'drop-1' }], [dropTeam], [{ userId: 'drop-1' }], [], []])
+    const h = harness([[{ id: 'drop-1' }], [], [dropTeam], [{ userId: 'drop-1' }], []])
     await h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', mgr)
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'm-1', 'drop-1')
-    expect(h.log.slice(0, 4)).toEqual(['lock:update', 'lock:update', 'gate', 'write'])
+    expect(h.log.slice(0, 5)).toEqual(['lock:update', 'cancel', 'lock:update', 'gate', 'write'])
     // PR #1798, CR-L-4: the drops are locked in the id order of `lockDropOfTeam`.
     expect(h.orders).toEqual([[asc(users.id)]])
   })
 
   it('a drop added since the early check is checked under the lock; out of scope archives nothing', async () => {
-    const h = harness([[{ id: 'drop-9' }], [dropTeam], [{ userId: 'drop-9' }]])
+    const h = harness([[{ id: 'drop-9' }], [], [dropTeam], [{ userId: 'drop-9' }]])
     cascadeGate.mockImplementation(async () => {
       h.log.push('gate')
       throw OUT
     })
     await expect(h.service.archiveDropTeam('t1', h.tx as never, undefined, mgr)).rejects.toBe(OUT)
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'm-1', 'drop-9')
-    expect(h.log).toEqual(['lock:update', 'lock:update', 'gate'])
+    expect(h.log).toEqual(['lock:update', 'cancel', 'lock:update', 'gate'])
     expect(h.tx.update).not.toHaveBeenCalled()
   })
 
   it('a drop replaced since the early check answers 409 and archives nothing', async () => {
-    const h = harness([[{ id: 'drop-2' }], [dropTeam], [{ userId: 'drop-2' }]])
+    const h = harness([[{ id: 'drop-2' }], [], [dropTeam], [{ userId: 'drop-2' }]])
     await expect(
       h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', mgr),
     ).rejects.toMatchObject({ status: 409 })
@@ -117,11 +130,51 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
 
   it('an ADMIN actor, or none (the user-archive callers), skips the gate', async () => {
     for (const actor of [admin, undefined]) {
-      const h = harness([[{ id: 'drop-1' }], [dropTeam], [{ userId: 'drop-1' }], [], []])
+      const h = harness([[{ id: 'drop-1' }], [], [dropTeam], [{ userId: 'drop-1' }], []])
       await h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', actor)
       expect(cascadeGate).not.toHaveBeenCalled()
-      // the drop user row, then the team row
-      expect(h.tx.update).toHaveBeenCalledTimes(2)
+      // the projects, the drop user row, then the team row
+      expect(h.tx.update).toHaveBeenCalledTimes(3)
     }
+  })
+
+  // The pending shares of the drop's live projects end with the archive, named after the real operator.
+  it.each([
+    ['the actor', [mgr], 'm-1'],
+    ['the real operator behind the actor', [{ ...admin, impersonatorId: 'real-1' }], 'real-1'],
+    ['nobody without an actor', [], null],
+    ['the operator a user archive names', [undefined, 'op-1'], 'op-1'],
+    ['nobody when a user archive names none', [admin, null], null],
+  ])('cancels the pending shares as %s', async (_l, rest, operatorId) => {
+    const h = harness(withLiveProjects('p-1', 'p-2'), ['p-1', 'p-2'])
+    await h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', ...(rest as [SessionUser]))
+    expect(h.cancelShare.mock.calls).toEqual([
+      [h.tx, 'drop-1', operatorId, { id: 't1', strength: 'update' }, ['p-1', 'p-2']],
+    ])
+  })
+
+  it('archives the projects whose shares it cancelled, in whatever order the rows come back', async () => {
+    const h = harness(withLiveProjects('p-1', 'p-2'), ['p-2', 'p-1'])
+    await expect(h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', admin)).resolves.toEqual({
+      archivedProjects: 2,
+    })
+  })
+
+  it.each([
+    ['one more', ['p-1', 'p-2', 'p-3']],
+    ['one less', ['p-1']],
+    ['another one', ['p-1', 'p-3']],
+  ])('starts again when the archived projects are not the cancelled ones: %s', async (_l, ids) => {
+    const h = harness(withLiveProjects('p-1', 'p-2'), ids)
+    const run = h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', admin)
+    await expect(run).rejects.toBeInstanceOf(RestartTransaction)
+    await expect(run).rejects.toThrow('the projects of the drop changed while the archive waited')
+    expect(h.tx.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('a team with no active drop cancels nothing', async () => {
+    const h = harness([[], [dropTeam], [], []])
+    await h.service.archiveDropTeam('t1', h.tx as never, undefined, admin)
+    expect(h.cancelShare).not.toHaveBeenCalled()
   })
 })

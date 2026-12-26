@@ -1,6 +1,6 @@
 import { HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
 import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
-import type { ArchiveImpact, SessionUser } from '@crm/shared'
+import type { ArchiveImpact, Locale, SessionUser, TechnicalRole } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import {
@@ -21,9 +21,9 @@ import { assertAvatarDocument } from './user-avatar.util'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { TeamsService } from '../teams/teams.service'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
+import { ProjectShareChangeService } from '../projects/project-share-change.service'
 import { TosService } from '../tos/tos.service'
 import { ApprovalsService } from '../approvals/approvals.service'
-import type { Locale, TechnicalRole } from '@crm/shared'
 import { NotificationsService } from '../notifications/notifications.service'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
@@ -142,16 +142,18 @@ export class UsersService {
     // решения: новая доля» для БАЗОВОЙ доли — половина, симметричная
     // `ProjectsService`.
     private readonly notifications: NotificationsService,
+    @Inject(forwardRef(() => ProjectShareChangeService))
+    private readonly projectShare: ProjectShareChangeService,
   ) {}
 
-  // Built lazily from the deps this service already holds, so it works for every construction
-  // style (Nest DI, positional `new`, and prototype-based spec factories that skip the constructor).
+  // This and every collaborator below: built lazily from the deps this service already holds, so it
+  // works for every construction style (Nest DI, positional `new`, and prototype-based spec factories
+  // that skip the constructor).
   private _invites?: PersonalEmailInviteService
   private get invites(): PersonalEmailInviteService {
     return (this._invites ??= new PersonalEmailInviteService(this.db, this.auditLogService))
   }
 
-  // Built lazily (same reason as `invites`): spec factories skip the constructor.
   private _profile?: UserProfileService
   private get profile(): UserProfileService {
     return (this._profile ??= new UserProfileService(
@@ -163,7 +165,6 @@ export class UsersService {
     ))
   }
 
-  // Built lazily (same reason as `invites`): spec factories skip the constructor.
   private _seniorShare?: SeniorShareChangeService
   private get seniorShare(): SeniorShareChangeService {
     return (this._seniorShare ??= new SeniorShareChangeService(
@@ -171,10 +172,10 @@ export class UsersService {
       this.approvals,
       this.profile,
       this.notifications,
+      this.projectShare,
     ))
   }
 
-  // Built lazily (same reason as `invites`): spec factories skip the constructor.
   private _archiveSvc?: UserArchiveService
   private get archiveSvc(): UserArchiveService {
     return (this._archiveSvc ??= new UserArchiveService(
@@ -183,10 +184,10 @@ export class UsersService {
       this.projectAuditLogService,
       this.auditLogService,
       this.teamsService,
+      this.seniorShare,
     ))
   }
 
-  // Built lazily (same reason as `invites`): spec factories skip the constructor.
   private _teamReconcile?: TeamReconcileService
   private get teamReconcile(): TeamReconcileService {
     return (this._teamReconcile ??= new TeamReconcileService(this.teamAuditLogService))
@@ -236,8 +237,7 @@ export class UsersService {
       findByEmail: (...a) => this.findByEmail(...a),
       findById: (...a) => this.findById(...a),
       proposeSeniorShareChangeInTx: (...a) => this.seniorShare.proposeSeniorShareChangeInTx(...a),
-      cancelPendingSeniorShareChangeInTx: (...a) =>
-        this.seniorShare.cancelPendingSeniorShareChangeInTx(...a),
+      cancelShareProposalsInTx: (...a) => this.seniorShare.cancelShareProposalsInTx(...a),
       reconcileSeniorTeamTx: (...a) => this.teamReconcile.reconcileSeniorTeamTx(...a),
     }))
   }
@@ -261,7 +261,6 @@ export class UsersService {
     }))
   }
 
-  // Built lazily (same reason as `invites`): spec factories skip the constructor.
   private _teamMembersPreview?: TeamMembersPreviewService
   private get teamMembersPreview(): TeamMembersPreviewService {
     return (this._teamMembersPreview ??= new TeamMembersPreviewService(this.db))
@@ -630,6 +629,13 @@ export class UsersService {
     return this.archiveSvc.unarchivePairTx(tx, id, actorId, actor, expectedTeamId)
   }
 
+  /** The drop-team archive ends the drop's proposals too. Delegates to {@link SeniorShareChangeService}. */
+  cancelShareProposalsInTx(
+    ...args: Parameters<SeniorShareChangeService['cancelShareProposalsInTx']>
+  ): Promise<void> {
+    return this.seniorShare.cancelShareProposalsInTx(...args)
+  }
+
   getArchiveImpact(id: string, currentUser: SessionUser): Promise<ArchiveImpact> {
     return this.archiveSvc.getArchiveImpact(id, currentUser)
   }
@@ -694,14 +700,6 @@ export class UsersService {
   ): Promise<void> {
     return this.invites.acceptPersonalEmailInvite(rawToken, googleEmail, googleId)
   }
-
-  // ──────────────────────────────────────────────────────────────────────────
-  // Drop role - phase 1: createDrop + archiveDrop
-  //
-  // These methods are aditional to the existing `createUser`/`archive`
-  // contract. Existing senior/HR/junior/accountant/admin flows are
-  // unchanged — only new entry points are added.
-  // ──────────────────────────────────────────────────────────────────────────
 
   /**
    * Create a DROP user atomically with its mandatory drop-team.

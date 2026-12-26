@@ -156,6 +156,7 @@ function createJunior(
     inviteMailer as never,
     unused,
     unused,
+    {} as never,
   )
   return service.createUser({
     email: work(name),
