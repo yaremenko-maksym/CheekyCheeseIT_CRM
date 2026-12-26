@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn() } }))
+
+import { api } from '@/lib/axios'
+import { ProfileCredentialsSection } from '@/components/user-profile/ProfileCredentialsSection'
+import { ProjectCredentialsSection } from '../ProjectCredentialsSection'
+
+const ID = '11111111-1111-4111-8111-111111111111'
+
+const SECTIONS = [
+  ['project', () => <ProjectCredentialsSection projectId="proj-1" canEdit />],
+  ['profile', () => <ProfileCredentialsSection userId="user-1" />],
+] as const
+
+function renderRow(section: () => React.ReactNode, url: string | null) {
+  vi.mocked(api.get).mockImplementation((path) =>
+    Promise.resolve({
+      data: path.endsWith('/reveal')
+        ? { password: 'plain-text' }
+        : [
+            {
+              id: ID,
+              projectId: '22222222-2222-4222-8222-222222222222',
+              label: 'GitHub',
+              login: null,
+              url,
+              notes: null,
+              createdAt: '2026-01-01T00:00:00.000Z',
+              updatedAt: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+    }),
+  )
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <I18nTestProvider>
+      <QueryClientProvider client={client}>{section()}</QueryClientProvider>
+    </I18nTestProvider>,
+  )
+  return client
+}
+
+beforeEach(() => loadCatalog('uk'))
+
+describe.each(SECTIONS)('credential row (%s)', (_name, section) => {
+  it.each(['https://example.com/a', 'http://example.com/a'])('%s is a link', async (url) => {
+    renderRow(section, url)
+    expect(await screen.findByRole('link')).toHaveAttribute('href', url)
+    expect(screen.getByTestId('credential-link-icon')).toBeInTheDocument()
+    expect(screen.queryByTitle(url)).not.toBeInTheDocument()
+  })
+
+  it.each(['mailto:a@example.com', 'ftp://example.com', 'example.com'])(
+    '%s is plain text: no link, no icon of an outside link',
+    async (url) => {
+      renderRow(section, url)
+      const text = await screen.findByText(url)
+      expect(text).toHaveAttribute('title', url)
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('credential-link-icon')).not.toBeInTheDocument()
+    },
+  )
+})

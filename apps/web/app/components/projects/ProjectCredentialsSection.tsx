@@ -62,6 +62,7 @@ import {
 } from '@/hooks/use-credentials'
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
+import { safeHttpUrl } from '@/lib/safe-http-url'
 import { stripProtocol } from '@/lib/strip-protocol'
 
 interface ProjectCredentialsSectionProps {
@@ -230,6 +231,7 @@ function CredentialRow({
   onEdit: (cred: ProjectCredential) => void
 }) {
   const { t } = useLingui()
+  const href = credential.url && safeHttpUrl(credential.url)
   const reveal = useRevealCredential(projectId)
   const del = useDeleteCredential(projectId)
 
@@ -348,16 +350,21 @@ function CredentialRow({
               </span>
             )}
             {credential.login && credential.url && <span aria-hidden>·</span>}
-            {credential.url && (
+            {href && (
               <a
-                href={credential.url}
+                href={href}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 truncate max-w-[120px] sm:max-w-[180px] hover:text-foreground transition-colors"
               >
-                <span className="truncate">{stripProtocol(credential.url)}</span>
-                <ExternalLink className="h-3 w-3 shrink-0" />
+                <span className="truncate">{stripProtocol(href)}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" data-testid="credential-link-icon" />
               </a>
+            )}
+            {credential.url && !href && (
+              <span className="truncate max-w-[120px] sm:max-w-[180px]" title={credential.url}>
+                {credential.url}
+              </span>
             )}
           </div>
           {/* Static mask — NOT an input, never carries plaintext */}
