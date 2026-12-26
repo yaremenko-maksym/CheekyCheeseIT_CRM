@@ -271,6 +271,7 @@ describe('RejoinTeamDialog: the HR list (review of #1942)', () => {
     hrList = () => new Promise((resolve) => (answer = resolve))
     renderDialog()
     expect(await screen.findByText('Завантаження…')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Спробувати ще раз' })).not.toBeInTheDocument()
     expect(screen.queryByText(NO_HR)).not.toBeInTheDocument()
 
     answer({ data: [] })

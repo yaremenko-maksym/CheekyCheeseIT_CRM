@@ -260,7 +260,7 @@ describe('TosService', () => {
           impersonatorId: null,
           input: own,
         }),
-      ).rejects.toMatchObject({ status: 404 })
+      ).rejects.toMatchObject({ status: 404, message: 'No active ToS version' })
       expect(mockDb.db.transaction).not.toHaveBeenCalled()
     })
 
