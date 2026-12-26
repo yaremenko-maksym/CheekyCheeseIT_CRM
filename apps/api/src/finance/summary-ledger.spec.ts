@@ -5,7 +5,7 @@ import { readSummaryLedger } from './summary-ledger'
 
 /**
  * The query text and the row mapping of the folding read, over a client that answers one row.
- * That its figures equal the row-by-row ones is proved on a real database by
+ * Its figures are checked against hand-computed ones on a real database by
  * `ledger-reads-parity.integration.spec.ts`.
  */
 async function run() {

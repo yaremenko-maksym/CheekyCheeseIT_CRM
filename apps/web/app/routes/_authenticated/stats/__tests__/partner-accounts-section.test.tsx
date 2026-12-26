@@ -135,6 +135,9 @@ describe('PartnerAccountsSection — rows no figure counts (backlog 509)', () =>
     renderSection()
     const block = await screen.findByTestId('partner-accounts-uncounted-rows')
     expect(block).toHaveTextContent('Not counted in the figures (3 entries)')
+    expect(block).toHaveTextContent(
+      'A share is missing on these entries, so “Earned” and “Balance” may be inaccurate.',
+    )
     const items = within(block).getAllByRole('listitem')
     // `\s` also matches the no-break space of the formatted amount.
     expect(items.map((i) => i.textContent?.replace(/\s/g, ' '))).toEqual([
@@ -170,6 +173,8 @@ describe('PartnerAccountsSection — rows no figure counts (backlog 509)', () =>
     expect(within(block).getAllByRole('listitem')).toHaveLength(5)
     const toggle = within(block).getByRole('button', { name: 'Show all (6)' })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    // QA1947-L-1: 44 px on a touch screen (below 1024 px).
+    expect(toggle).toHaveClass('min-h-11', 'lg:min-h-8')
     fireEvent.click(toggle)
     expect(within(block).getAllByRole('listitem')).toHaveLength(6)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
