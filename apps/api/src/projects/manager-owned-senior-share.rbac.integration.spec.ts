@@ -181,7 +181,12 @@ describe.skipIf(!hasDatabaseUrl())(
     let dbSvc: DatabaseService
 
     const as = (user: SessionUser, method: 'PATCH' | 'POST', url: string, payload?: object) =>
-      app.inject({ method, url, payload, cookies: { jwt: tokenFor(jwt, user) } })
+      app.inject({
+        method,
+        url,
+        ...(payload && { payload }),
+        cookies: { jwt: tokenFor(jwt, user) },
+      })
 
     const storedOverrides = async () => {
       const [row] = await dbSvc.db

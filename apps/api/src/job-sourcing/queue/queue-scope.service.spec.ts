@@ -714,8 +714,9 @@ describe('JobQueueScopeService.dismissalOwner (task-hr-queue-all-teams)', () => 
 })
 
 describe('firstTeam / firstHolding (task-hr-queue-all-teams, review round 1)', () => {
-  const a = { kind: 'TEAM', teamId: TEAM_A, seniorIds: [], versions: [] } as TeamScope
-  const b = { kind: 'TEAM', teamId: TEAM_B, seniorIds: [], versions: [] } as TeamScope
+  const empty = { seniorIds: [], versions: [], inputsVersion: '', previousInputsVersion: '' }
+  const a: TeamScope = { kind: 'TEAM', teamId: TEAM_A, ...empty }
+  const b: TeamScope = { kind: 'TEAM', teamId: TEAM_B, ...empty }
 
   it('firstTeam is the union’s first team; an empty union is a bug, never a team', () => {
     expect(firstTeam([b, a])).toBe(b)

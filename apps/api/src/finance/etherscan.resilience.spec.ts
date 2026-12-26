@@ -130,7 +130,6 @@ function mockDirectLookup(opts: {
   ]
 
   let idx = 0
-  // @ts-expect-error — test stub for global fetch
   globalThis.fetch = vi.fn().mockImplementation(() => {
     const body = responses[idx++] ?? { jsonrpc: '2.0', result: null }
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
@@ -259,7 +258,6 @@ describe('AC1: verifyDeposit — direct txHash lookup (no 10k-window dependency)
   })
 
   it('AbortController timeout — fetch times out → graceful found=false', async () => {
-    // @ts-expect-error — test stub
     globalThis.fetch = vi
       .fn()
       .mockRejectedValue(new DOMException('The operation was aborted.', 'AbortError'))

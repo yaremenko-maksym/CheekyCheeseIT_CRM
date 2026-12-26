@@ -47,6 +47,7 @@ const ADMIN: SessionUser = {
   email: 'admin@x.com',
   avatarUrl: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 const SENIOR: SessionUser = { ...ADMIN, id: 'senior-actor', role: 'SENIOR' }
 const JUNIOR: SessionUser = { ...ADMIN, id: 'junior-actor', role: 'JUNIOR' }

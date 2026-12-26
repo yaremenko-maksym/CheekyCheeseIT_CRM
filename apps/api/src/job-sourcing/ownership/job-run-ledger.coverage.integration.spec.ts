@@ -99,7 +99,10 @@ async function presentIn(runId: string): Promise<string[]> {
   return rows.map((r) => shortOf(r.identity_key as string))
 }
 
-const ok = (coverage: RunEnding['coverage'], present?: RunEnding['present']): RunEnding => ({
+const ok = (
+  coverage: NonNullable<RunEnding['coverage']>,
+  present?: NonNullable<RunEnding['present']>,
+): RunEnding => ({
   outcome: 'SUCCEEDED',
   errorCode: null,
   coverage,

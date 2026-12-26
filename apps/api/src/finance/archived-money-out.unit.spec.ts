@@ -27,6 +27,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const RECEIVER_ID = '11111111-0000-4000-aa00-000000000002'
 const RECEIPT = 'https://etherscan.io/tx/0xarchivedmoneyoutunitspec'

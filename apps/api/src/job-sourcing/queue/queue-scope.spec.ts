@@ -192,11 +192,11 @@ describe('visibleOpportunityPredicate', () => {
     )
     expect(text).toContain("WHERE d->>'semantics' = 'EXPIRY' AND d->>'status' = 'OK'")
     expect(text).toContain("(d->>'value')::timestamptz <= clock_timestamp() ELSE false END)")
-    // the clause sits in the grant branch only, before its live-team check
+    // once in the grant branch, before its live-team check, and once in the subscription's (573)
     const expiry = text.indexOf("'EXPIRY'")
     expect(expiry).toBeGreaterThan(text.indexOf('job_opportunity_team_triage g'))
     expect(expiry).toBeLessThan(text.indexOf('teams gt WHERE gt.id = $8::uuid'))
-    expect(text.split("'EXPIRY'").length).toBe(2)
+    expect(text.split("'EXPIRY'").length).toBe(3)
     expect(q.params).toHaveLength(14)
   })
 
@@ -231,7 +231,10 @@ describe('visibleOpportunityPredicate', () => {
   it('TEAM subscription branch (r5 Task 6.4c): live subscription of the team, same role family, source filter, verified employer, OPEN at live inputs, live team', () => {
     const text = flat(render(visibleOpportunityPredicate(teamA, id)).sql)
     expect(text).toContain(
-      "OR EXISTS (SELECT 1 FROM job_opportunities sop JOIN job_team_triage_subscriptions s ON s.role_family = sop.role_family WHERE sop.id = 'x'::uuid AND s.team_id = $9::uuid AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp() AND (cardinality(s.source_types) = 0 OR EXISTS (SELECT 1 FROM job_opportunity_sources sl JOIN job_source_records sr ON sr.id = sl.source_record_id WHERE sl.opportunity_id = sop.id AND sl.unlinked_at IS NULL AND sr.source_type = ANY (s.source_types))) AND sop.employer_verified = true AND sop.availability NOT IN ('CLOSED', 'EXPIRED') AND sop.evaluated_revision = sop.revision AND sop.evaluation_verdict = 'OPEN' AND sop.evaluated_inputs_version IN ($10, $11) AND EXISTS (SELECT 1 FROM teams st WHERE st.id = $12::uuid AND st.archived_at IS NULL)))",
+      "OR EXISTS (SELECT 1 FROM job_opportunities sop JOIN job_team_triage_subscriptions s ON s.role_family = sop.role_family WHERE sop.id = 'x'::uuid AND s.team_id = $9::uuid AND s.revoked_at IS NULL AND s.expires_at > clock_timestamp() AND (cardinality(s.source_types) = 0 OR EXISTS (SELECT 1 FROM job_opportunity_sources sl JOIN job_source_records sr ON sr.id = sl.source_record_id WHERE sl.opportunity_id = sop.id AND sl.unlinked_at IS NULL AND sr.source_type = ANY (s.source_types))) AND sop.employer_verified = true AND sop.availability NOT IN ('CLOSED', 'EXPIRED') AND sop.evaluated_revision = sop.revision AND sop.evaluation_verdict = 'OPEN' AND sop.evaluated_inputs_version IN ($10, $11) AND NOT EXISTS (SELECT 1 FROM job_opportunities o WHERE o.id = sop.id AND EXISTS ( SELECT 1 FROM (",
+    )
+    expect(text).toContain(
+      'ELSE false END)) AND EXISTS (SELECT 1 FROM teams st WHERE st.id = $12::uuid AND st.archived_at IS NULL)))',
     )
   })
 

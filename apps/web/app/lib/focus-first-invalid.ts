@@ -14,6 +14,11 @@ export function focusFirstInvalid(root: ParentNode | null | undefined): boolean 
   return true
 }
 
+/** The same for the open dialog, in the next frame: an error set by this press is not rendered yet. */
+export function focusFirstInvalidInDialog(): void {
+  requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
+}
+
 /**
  * Bring the error text of `ReceiptInput` into view: on a short screen it can be under the footer
  * of the dialog. Call it from the press on the submit button, when the receipt is the first field

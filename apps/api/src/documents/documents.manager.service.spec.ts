@@ -42,7 +42,7 @@ describe('buildVisibilityClause — MANAGER', () => {
 
   it('adds his clauses to the shared own-row clauses', async () => {
     access.managerVisibilityClauses.mockReturnValue([MARK])
-    const r = await buildVisibilityClause(db, {} as never, manager, {})
+    const r = await buildVisibilityClause(db, {} as never, manager, { includeDeleted: false })
     expect(access.getManagerDocumentScope).toHaveBeenCalledWith(db, manager.id)
     expect(access.managerVisibilityClauses).toHaveBeenCalledWith(SCOPE, undefined)
     expect(r).not.toBe('NONE')
@@ -52,16 +52,19 @@ describe('buildVisibilityClause — MANAGER', () => {
 
   it('passes the category through; no clause of his and none shared is NONE', async () => {
     access.managerVisibilityClauses.mockReturnValue([])
-    expect(await buildVisibilityClause(db, {} as never, manager, { category: 'RECEIPT' })).toBe(
-      'NONE',
-    )
+    expect(
+      await buildVisibilityClause(db, {} as never, manager, {
+        category: 'RECEIPT',
+        includeDeleted: false,
+      }),
+    ).toBe('NONE')
     expect(access.managerVisibilityClauses).toHaveBeenCalledWith(SCOPE, 'RECEIPT')
   })
 
   it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP'] as const)(
     '%s never asks the manager scope',
     async (role) => {
-      await buildVisibilityClause(db, {} as never, actor(role), {})
+      await buildVisibilityClause(db, {} as never, actor(role), { includeDeleted: false })
       expect(access.getManagerDocumentScope).not.toHaveBeenCalled()
     },
   )

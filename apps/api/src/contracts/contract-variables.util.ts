@@ -23,7 +23,10 @@ import { companyDetailsForContract } from './company-details.store'
 import { HARD_LINE_BREAK, buildContractVariableMap } from './contract-rendering'
 import { contractUserFor } from './manager-contract-access'
 
-/** `viewer` decides which requisites and company values are shown, `viewerLocale` the labels. */
+/**
+ * `viewer` decides which requisites and company values are shown, `viewerLocale` the labels.
+ * It does not decide whether `viewer` may read the contract: the caller checks that first.
+ */
 export async function readContractVariables(
   db: DatabaseService['db'],
   contract: EmployeeContract,
@@ -108,12 +111,10 @@ export async function readContractVariables(
         return !user.salaryCurrency
       case 'sharePercent':
       case 'companySharePercent':
-        // For SENIOR/DROP: empty only when the share value is missing.
-        // For other roles (HR, JUNIOR): sharePercent is not
-        // applicable — it should never block the "mark ready" gate even if
-        // the token was accidentally inserted in a template for that role.
-        // Stryker disable next-line ConditionalExpression,StringLiteral: without this line a SENIOR gets the same false from the last return
-        if (user.role === 'SENIOR') return false
+        // DROP: empty only when the share value is missing. A SENIOR always has
+        // a share. For the other roles (HR, JUNIOR) it is not applicable — it
+        // should never block the "mark ready" gate even if the token was
+        // accidentally inserted in a template for that role.
         if (user.role === 'DROP') return user.dropSharePercent == null
         return false
       case 'rnokpp':
@@ -175,33 +176,27 @@ export async function readContractVariables(
           )
         : (templateCustomVars.find((cv) => cv.key === key)?.label ?? key)
 
-    // Stryker disable next-line StringLiteral: every source below assigns the value
-    let value = ''
-    // Stryker disable next-line BooleanLiteral: every source below assigns the flag
-    let isEmpty = false
+    let value: string
+    let isEmpty: boolean
 
     if (source === 'user') {
       isEmpty = resolveUserFieldEmpty(key)
       // Use the real resolved value from the shared map (same as PDF).
       // Empty when the source profile field is not filled.
-      // Stryker disable next-line StringLiteral: the map holds every user key, so the fallback never runs
-      value = isEmpty ? '' : (resolvedMap[key as keyof typeof resolvedMap] ?? '')
+      value = isEmpty
+        ? ''
+        : // Stryker disable next-line StringLiteral: the map holds every user key, so the fallback never runs
+          (resolvedMap[key as keyof typeof resolvedMap] ?? '')
     } else if (source === 'company') {
       const resolved = resolvedMap[key as keyof typeof resolvedMap] ?? ''
       isEmpty = !resolved.trim()
       // Only ADMIN gets the values; other readers learn filled or not filled.
       value = viewer.role === 'ADMIN' ? resolved.replaceAll(HARD_LINE_BREAK, '\n') : ''
     } else if (source === 'auto') {
-      // Auto-computed values (e.g. onboardingDate) from the shared map.
-      // Stryker disable next-line LogicalOperator,MethodExpression: the map holds this key with today's date, so the fallback never runs
-      value = resolvedMap[key as keyof typeof resolvedMap] ?? new Date().toISOString().slice(0, 10)
+      // `onboardingDate`, the only auto key, from the shared map.
+      value = resolvedMap.onboardingDate
       isEmpty = false
-    } else if (
-      // Stryker disable next-line ConditionalExpression: these two are the only sources left here
-      source === 'custom' ||
-      // Stryker disable next-line ConditionalExpression: a source that is not 'custom' is 'unknown' here
-      source === 'unknown'
-    ) {
+    } else {
       const saved = savedCustomValues[key] ?? ''
       value = saved
       isEmpty = !saved.trim()

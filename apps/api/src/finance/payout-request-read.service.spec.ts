@@ -48,7 +48,7 @@ function makeService(rows: ReturnType<typeof row>[]) {
   const findMany = vi.fn(async (arg: { where?: SQL; orderBy: unknown[]; with: unknown }) =>
     arg.where ? rows.filter((r) => r.seniorId === compiled(arg.where!).params[0]) : rows,
   )
-  const findFirst = vi.fn(async () => rows[0] ?? null)
+  const findFirst = vi.fn(async (_arg: { where: unknown; with: unknown }) => rows[0] ?? null)
   const pendingFindMany = vi.fn(async () => [])
   const db = {
     db: {
@@ -150,7 +150,7 @@ describe('PayoutRequestReadService query shape', () => {
   it('detail: loads only the columns the masking layer needs', async () => {
     const { svc, findFirst } = makeService([row('r1', 'owner')])
     await svc.findPayoutRequest('r1', user('ADMIN'))
-    const arg = findFirst.mock.calls[0]![0] as { where: unknown; with: unknown }
+    const arg = findFirst.mock.calls[0]![0]
     expect(arg.where).toBeDefined()
     expect(arg.with).toEqual({
       senior: { columns: { displayName: true } },

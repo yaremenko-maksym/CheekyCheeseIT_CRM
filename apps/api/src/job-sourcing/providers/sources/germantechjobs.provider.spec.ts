@@ -133,7 +133,7 @@ describe('mapping the authentic capture', () => {
 
   it('carries no description: the light feed has none, so none is invented', async () => {
     const { batch } = await run(feed())
-    expect(batch.observations[0]?.normalized.description ?? null).toBeNull()
+    expect(batch.observations[0]?.normalized.descriptionMd).toBe('')
   })
 })
 

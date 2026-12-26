@@ -111,6 +111,7 @@ const makeUsersService = (
     makeInviteMailer(),
     (approvalsService ?? makeApprovalsService()) as never,
     makeNotificationsStub(),
+    {} as never,
   )
 
 // ---------------------------------------------------------------------------
@@ -185,9 +186,12 @@ interface MakeDbOptions {
   deletedRows?: ReturnType<typeof makeUser>[]
   /** SR-M-1: rows returned by the team-staff role probe, which now runs FIRST in createUser. */
   staffRoles?: Array<{ id: string; role: string }>
+  /** The role `lockUserRowsFirst` reads under the row lock. */
+  lockedRole?: string
 }
 
 function makeDb({
+  lockedRole = 'HR',
   existingUser = undefined,
   createdUser = makeUser(),
   insertedTeam = { id: 'team-1', name: 'Команда Senior Dev' },
@@ -215,9 +219,9 @@ function makeDb({
   selectChain.where.mockImplementation(() => {
     const keys = Object.keys(lastProjection ?? {}).sort()
     if (staffRoles !== undefined && keys.join() === 'id,role') return Promise.resolve(staffRoles)
-    // `lockUserRowsFirst`: the joining HRs' rows, none of them archived.
+    // `lockUserRowsFirst`: the joining HRs' rows (or the edited user's), none of them archived.
     if (keys.join() === 'archivedAt,role')
-      return { for: async () => [{ role: 'HR', archivedAt: null }] }
+      return { for: async () => [{ role: lockedRole, archivedAt: null }] }
     selectCallCount++
     if (selectCallCount === 1) return Promise.resolve(existingUser ? [existingUser] : [])
     return Promise.resolve(createdUser ? [createdUser] : [])
@@ -837,6 +841,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       inviteMailer as never,
       makeApprovalsService() as never,
       makeNotificationsStub(),
+      {} as never,
     )
 
     const before = Date.now()
@@ -913,6 +918,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         inviteMailer as never,
         makeApprovalsService() as never,
         makeNotificationsStub(),
+        {} as never,
       )
       await service.createUser({
         email: junior.email,
@@ -1078,6 +1084,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       inviteMailer as never,
       makeApprovalsService() as never,
       makeNotificationsStub(),
+      {} as never,
     )
 
     // 1st `.returning()` call (inside makeDb) already resolves [createdUser]
@@ -1172,8 +1179,8 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
   }
 
   function makeResendDb(opts: {
-    target?: { id: string; displayName: string; locale?: string | null }
-    row?: EmailRow
+    target?: { id: string; displayName: string; locale?: string | null } | undefined
+    row?: EmailRow | undefined
   }) {
     const selectWhere = vi.fn().mockResolvedValue(opts.target ? [opts.target] : [])
     const selectChain = {
@@ -1340,8 +1347,8 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
   }
 
   function makeChangeDb(opts: {
-    target?: { id: string; email: string; displayName: string; locale?: string | null }
-    existingRow?: ExistingRow
+    target?: { id: string; email: string; displayName: string; locale?: string | null } | undefined
+    existingRow?: ExistingRow | undefined
     assertConflict?: boolean
   }) {
     const selectWhere = vi.fn().mockResolvedValue(opts.target ? [opts.target] : [])
@@ -1627,8 +1634,8 @@ describe('UsersService.acceptPersonalEmailInvite (spec §2, unit doubles for the
    * and this UPDATE.
    */
   function makeAcceptDb(opts: {
-    invite?: InviteRow
-    row?: EmailRow
+    invite?: InviteRow | undefined
+    row?: EmailRow | undefined
     owner?: { archivedAt: Date | null } | null
     googleIdConflict?: boolean
     /** Same shape as googleIdConflict but an UNRECOGNISED constraint name —
@@ -2171,7 +2178,7 @@ describe('UsersService.createUser — HR', () => {
 
 describe('UsersService.createUser — profile fields', () => {
   it('stores techStack when provided for any role', async () => {
-    const junior = makeJunior({ techStack: 'JavaScript FE' })
+    const junior = makeJunior({ techStack: ['JavaScript FE'] })
     const db = makeDb({ existingUser: undefined, createdUser: junior })
     const service = makeUsersService(db)
 
@@ -2182,10 +2189,10 @@ describe('UsersService.createUser — profile fields', () => {
       displayName: junior.displayName,
       role: 'JUNIOR',
       monthlySalary: 1000,
-      techStack: 'JavaScript FE',
+      techStack: ['JavaScript FE'],
     })
 
-    expect(result.techStack).toBe('JavaScript FE')
+    expect(result.techStack).toEqual(['JavaScript FE'])
   })
 
   it('stores custom seniorSharePercent for SENIOR', async () => {
@@ -2735,20 +2742,20 @@ describe('UsersService.adminUpdateUser', () => {
 
   it('updates techStack', async () => {
     const existing = makeUser()
-    const updated = makeUser({ techStack: 'Kotlin' })
+    const updated = makeUser({ techStack: ['Kotlin'] })
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
     const result = await service.adminUpdateUser(
       'user-1',
-      { techStack: 'Kotlin' },
+      { techStack: ['Kotlin'] },
       null,
       ADMIN_ACTOR,
     )
-    expect(result.techStack).toBe('Kotlin')
+    expect(result.techStack).toEqual(['Kotlin'])
   })
 
   it('clears techStack when set to null', async () => {
-    const existing = makeUser({ techStack: 'Kotlin' })
+    const existing = makeUser({ techStack: ['Kotlin'] })
     const updated = makeUser({ techStack: null })
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
@@ -2762,7 +2769,7 @@ describe('UsersService.adminUpdateUser', () => {
     // the mock's canned `updatedUser` return represents that: `updateUserRow`
     // is never handed `seniorSharePercent` in its `set`, so what actually
     // comes back is the row as it stood, not 80.
-    const db = makeDb({ existingUser: existing, updatedUser: existing })
+    const db = makeDb({ existingUser: existing, updatedUser: existing, lockedRole: 'SENIOR' })
     const approvals = makeApprovalsService() as {
       proposeInTx: ReturnType<typeof vi.fn>
       getStatus: ReturnType<typeof vi.fn>
@@ -3440,6 +3447,7 @@ function makeServiceForProfileViewWithAudit(
     undefined as never,
     (approvalsService ?? makeApprovalsService()) as never,
     makeNotificationsStub(),
+    {} as never,
   )
   return { service, auditRecord }
 }
@@ -3648,6 +3656,7 @@ describe('UsersService.buildProfileView — ForbiddenException on empty tabs', (
       undefined as never,
       makeApprovalsService(),
       makeNotificationsStub(),
+      {} as never,
     )
   }
 
@@ -3812,6 +3821,7 @@ describe('UsersService.buildProfileView — PII field masking matrix (RBAC A01)'
       undefined as never,
       makeApprovalsService(),
       makeNotificationsStub(),
+      {} as never,
     )
   }
 
@@ -4196,6 +4206,7 @@ describe('UsersService.buildProfileView — ToS hidden from JUNIOR self (data-pr
       undefined as never,
       makeApprovalsService(),
       makeNotificationsStub(),
+      {} as never,
     )
   }
 

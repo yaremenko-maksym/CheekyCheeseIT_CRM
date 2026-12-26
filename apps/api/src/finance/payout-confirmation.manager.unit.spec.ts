@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SQL } from 'drizzle-orm'
-import { transactions } from '../database/schema'
+import { transactions, users } from '../database/schema'
 import { compiled, makeHarness, payoutRow, user } from '../test/payout-confirmation-harness'
 
 // OD-HASH: the CRYPTO claim is unit-tested in payout-confirmation.service.spec.ts; stubbed here.
@@ -56,16 +56,25 @@ const harness = (
   const partySelect = vi.fn((_fields: { allowed: SQL }) => ({
     from: () => ({ where: () => ({ limit: async () => partyRows }) }),
   }))
+  const lockParty = vi.fn(async (_party: SQL, _mode: string) => [])
   const run = h.transaction.getMockImplementation()!
   h.transaction.mockImplementation(async (cb: (tx: object) => Promise<unknown>) =>
     run(async (tx: object) =>
       cb({
         ...tx,
-        // The party check is the only read here that selects `allowed`; the rest is the settlement.
-        select: (fields: { allowed: SQL }) =>
-          'allowed' in fields
-            ? partySelect(fields)
-            : (tx as { select: (f: unknown) => unknown }).select(fields),
+        // The party check is the only read here that selects `allowed`, and the lock before it the
+        // only one of `users.archivedAt` (`lockUserRowsFirst`); the rest is the settlement.
+        select: (fields: { allowed: SQL } | { archivedAt?: unknown }) => {
+          if ('allowed' in fields) return partySelect(fields)
+          if (fields.archivedAt === users.archivedAt) {
+            return {
+              from: () => ({
+                where: (party: SQL) => ({ for: (mode: string) => lockParty(party, mode) }),
+              }),
+            }
+          }
+          return (tx as { select: (f: unknown) => unknown }).select(fields)
+        },
       }),
     ),
   )
@@ -78,7 +87,7 @@ const harness = (
     fields && 'allowed' in fields
       ? preSelect(fields as { allowed: SQL })
       : (batchSelect as () => unknown)()) as never)
-  return { ...h, partySelect, preSelect }
+  return { ...h, partySelect, preSelect, lockParty }
 }
 
 /** An income of the payout's request whose project is archived. */
@@ -121,6 +130,12 @@ describe('confirmPayout — MANAGER (PR 7b)', () => {
     expect(h.partySelect).toHaveBeenCalledTimes(1)
     expect(compiled(h.partySelect.mock.calls[0]![0].allowed).params).toEqual(
       expect.arrayContaining([MANAGER.id, ADMIN.id]),
+    )
+    // His row is held before the check on the write transaction reads it.
+    const [party, mode] = h.lockParty.mock.calls[0]!
+    expect([compiled(party).params, mode]).toEqual([[ADMIN.id], 'share'])
+    expect(h.lockParty.mock.invocationCallOrder[0]).toBeLessThan(
+      h.partySelect.mock.invocationCallOrder[0]!,
     )
     const credit = h.inserts.find((i) => i.values['type'] === 'PAYOUT_CONFIRMED')
     expect(credit?.values['receiverId']).toBe(ADMIN.id)
@@ -218,6 +233,7 @@ describe('confirmPayout — ADMIN keeps his rules (PR 7b)', () => {
     expect(compiled(claim.where).params).toEqual(['payout-1', 'PENDING_PAYMENT'])
     expect(h.select).not.toHaveBeenCalled()
     expect(h.partySelect).not.toHaveBeenCalled()
+    expect(h.lockParty).not.toHaveBeenCalled()
   })
 
   it('still answers 404 for an unknown id', async () => {

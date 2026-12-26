@@ -41,6 +41,7 @@ const admin: SessionUser = {
   email: 'admin@cc.com',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 interface HarnessOpts {

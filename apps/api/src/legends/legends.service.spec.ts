@@ -80,6 +80,9 @@ const makeUser = (id: string, role: SessionUser['role']): SessionUser => ({
   role,
   email: `${role}@test.com`,
   displayName: role,
+  avatarUrl: null,
+  seniorSharePercent: 26,
+  locale: 'uk',
 })
 
 const admin = makeUser(ADMIN_ID, 'ADMIN')
@@ -268,10 +271,10 @@ describe('LegendsService.getLegend', () => {
     // entries query terminates with orderBy — return mapped entry
     chain.orderBy.mockResolvedValueOnce([mockEntryDbRow])
     const result = await service.getLegend(admin, PROJECT_ID)
-    expect(result.projectId).toBe(PROJECT_ID)
-    expect(result.fullName).toBe('Іванов Іван')
-    expect(result.entries).toHaveLength(1)
-    expect(result.entries[0]!.text).toBe('Entry text')
+    expect(result!.projectId).toBe(PROJECT_ID)
+    expect(result!.fullName).toBe('Іванов Іван')
+    expect(result!.entries).toHaveLength(1)
+    expect(result!.entries[0]!.text).toBe('Entry text')
   })
 
   it('returns legend for JUNIOR who is active member', async () => {
@@ -282,7 +285,7 @@ describe('LegendsService.getLegend', () => {
       .mockResolvedValueOnce([mockLegendRow]) // legend
     chain.orderBy.mockResolvedValueOnce([])
     const result = await service.getLegend(junior, PROJECT_ID)
-    expect(result.projectId).toBe(PROJECT_ID)
+    expect(result!.projectId).toBe(PROJECT_ID)
   })
 })
 
@@ -515,9 +518,9 @@ describe('LegendsService.canReceiveDefaults — defaults RBAC (AC8)', () => {
     chain.orderBy.mockResolvedValueOnce([]) // loadEntries
 
     const legend = await service.getLegend(admin, PROJECT_ID)
-    expect(legend.defaults).not.toBeNull()
-    expect(legend.defaults?.fullName).toBe('Справжнє ФІО')
-    expect(legend.defaults?.address).toBe('Київ')
+    expect(legend!.defaults).not.toBeNull()
+    expect(legend!.defaults?.fullName).toBe('Справжнє ФІО')
+    expect(legend!.defaults?.address).toBe('Київ')
   })
 
   it('getLegend for JUNIOR returns defaults = null (no identity leak)', async () => {
@@ -530,7 +533,7 @@ describe('LegendsService.canReceiveDefaults — defaults RBAC (AC8)', () => {
 
     const legend = await service.getLegend(junior, PROJECT_ID)
     // defaults must be null — JUNIOR must never receive real identity data
-    expect(legend.defaults).toBeNull()
+    expect(legend!.defaults).toBeNull()
   })
 })
 
@@ -569,11 +572,11 @@ describe('LegendsService.loadEntries — eventDate sort (AC9)', () => {
     chain.orderBy.mockResolvedValueOnce([entryEarlier, entryLater])
 
     const legend = await service.getLegend(admin, PROJECT_ID)
-    expect(legend.entries).toHaveLength(2)
-    expect(legend.entries[0].id).toBe('b0000001-0000-4000-a000-000000000001')
-    expect(legend.entries[0].eventDate).toBe('2024-01-10')
-    expect(legend.entries[1].id).toBe('b0000001-0000-4000-a000-000000000002')
-    expect(legend.entries[1].eventDate).toBe('2024-03-20')
+    expect(legend!.entries).toHaveLength(2)
+    expect(legend!.entries[0]!.id).toBe('b0000001-0000-4000-a000-000000000001')
+    expect(legend!.entries[0]!.eventDate).toBe('2024-01-10')
+    expect(legend!.entries[1]!.id).toBe('b0000001-0000-4000-a000-000000000002')
+    expect(legend!.entries[1]!.eventDate).toBe('2024-03-20')
   })
 
   it('entry with null eventDate falls back to createdAt for display', async () => {
@@ -596,10 +599,10 @@ describe('LegendsService.loadEntries — eventDate sort (AC9)', () => {
     chain.orderBy.mockResolvedValueOnce([entryNoEventDate])
 
     const legend = await service.getLegend(admin, PROJECT_ID)
-    expect(legend.entries).toHaveLength(1)
-    expect(legend.entries[0].eventDate).toBeNull()
+    expect(legend!.entries).toHaveLength(1)
+    expect(legend!.entries[0]!.eventDate).toBeNull()
     // createdAt is preserved as ISO string
-    expect(legend.entries[0].createdAt).toBe('2024-02-01T00:00:00.000Z')
+    expect(legend!.entries[0]!.createdAt).toBe('2024-02-01T00:00:00.000Z')
   })
 
   it('entry whose author row is gone returns authorName null, not a placeholder string', async () => {
@@ -631,8 +634,8 @@ describe('LegendsService.loadEntries — eventDate sort (AC9)', () => {
     ])
 
     const legend = await service.getLegend(admin, PROJECT_ID)
-    expect(legend.entries[0].authorName).toBeNull()
-    expect(legend.entries[1].authorName).toBe('Real Author')
+    expect(legend!.entries[0]!.authorName).toBeNull()
+    expect(legend!.entries[1]!.authorName).toBe('Real Author')
   })
 
   it('addEntry saves eventDate to the DB row', async () => {
@@ -663,7 +666,7 @@ describe('LegendsService.loadEntries — eventDate sort (AC9)', () => {
     // Verify the insert was called (db.insert → chain.values was invoked)
     expect(chain.values).toHaveBeenCalled()
     // Result should include the entry with the eventDate
-    expect(legend.entries[0].eventDate).toBe('2024-05-15')
+    expect(legend.entries[0]!.eventDate).toBe('2024-05-15')
   })
 })
 

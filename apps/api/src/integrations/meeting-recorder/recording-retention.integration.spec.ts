@@ -51,6 +51,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const READY_FIXTURE = meetingRecorderWebhookEventSchema.parse(
@@ -182,7 +183,8 @@ describe.skipIf(!hasDatabaseUrl())(
         ],
       )
 
-      const interviewsService = new InterviewsService(dbService, {} as ProjectsService)
+      // An ADMIN removes a card without the board access policy, so the third argument stays empty.
+      const interviewsService = new InterviewsService(dbService, {} as ProjectsService, {} as never)
       await interviewsService.remove(INTERVIEW_ID, ADMIN)
 
       const interview = await pool.query('SELECT 1 FROM interviews WHERE id = $1', [INTERVIEW_ID])

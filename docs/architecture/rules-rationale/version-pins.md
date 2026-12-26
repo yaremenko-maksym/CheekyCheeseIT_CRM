@@ -135,6 +135,14 @@ unblocking the advisory gate for every open PR, and a specifier bump changes wha
 The override is still the less honest shape, because a root override hides from whoever reads an app
 manifest, so the specifier bump is the recorded end state.
 
+**2026-12-26 — root `vite` override dropped (PR #1953).** The specifier bump above is now in place:
+`apps/web` and `apps/landing` both declare `vite ^6.4.6`, and the lockfile resolves only `6.4.6`, so the
+root override no longer applies and was removed. The text above is kept as history of how the advisory
+was closed.
+
+**2026-12-26: root `follow-redirects` override dropped (backlog 581).** Its drop condition is met: the locked
+`axios` 1.22.0, its only parent, asks for `^1.16.2` itself. The resolved version stays 1.16.2.
+
 ## Sources
 
 - CLAUDE.md "Key version constraints" + "Key technical notes".

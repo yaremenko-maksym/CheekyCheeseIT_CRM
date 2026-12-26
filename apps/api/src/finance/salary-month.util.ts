@@ -1,3 +1,5 @@
+import { kyivPeriodMonth } from './period-month.util'
+
 /**
  * previousSalaryMonthKey — the SINGLE definition of "which month does the
  * monthly SALARY cron currently target".
@@ -32,4 +34,12 @@
 export function previousSalaryMonthKey(now: Date = new Date()): string {
   const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1)
   return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`
+}
+
+/**
+ * Whether the person's account was created after `month` (Kyiv, `YYYY-MM`) ended. The automatic
+ * accrual skips them: `membershipCoversMonth` applies the same rule to the manager's side.
+ */
+export function createdAfterMonth(person: { createdAt: Date }, month: string): boolean {
+  return kyivPeriodMonth(person.createdAt) > month
 }

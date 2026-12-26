@@ -3,6 +3,7 @@ import { EMPTY_RESUME_CONTENT, type SessionUser } from '@crm/shared'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { detailDto, pdfAnswer, rowDto, TailoredResumesService } from './tailored-resumes.service'
 
 const authorizeSenior = vi.fn()
 const visibleSeniors = vi.fn()
@@ -33,9 +34,6 @@ vi.mock('../job-sourcing/runtime/recompute-inputs', async (orig) => ({
   ...(await orig<object>()),
   loadOpportunity: (...a: unknown[]) => loadOpportunity(...a),
 }))
-
-const { TailoredResumesService, rowDto, detailDto, pdfAnswer } =
-  await import('./tailored-resumes.service')
 
 const OPP = '0b5e0000-0000-4000-8000-0000000000a1'
 const S1 = '0b5e0000-0000-4000-8000-000000000001'
@@ -112,7 +110,7 @@ function make(a: Answers = {}, cap?: number) {
     assertVisible: vi.fn(async () => undefined),
     policy: vi.fn(<T>(fn: () => Promise<T>) => fn()),
   }
-  const audit = { record: vi.fn(async () => undefined) }
+  const audit = { record: vi.fn(async (_entry?: unknown) => undefined) }
   const s3 = { getObject: vi.fn(async () => Buffer.from('%PDF')) }
   const runner = { enqueue: vi.fn(), renderEdit: vi.fn() }
   const config = cap === undefined ? undefined : { get: vi.fn(() => cap) }
@@ -128,12 +126,13 @@ function make(a: Answers = {}, cap?: number) {
   return { svc, db, scopes, audit, s3, runner, config }
 }
 
-const codeOf = (e: unknown) =>
+const codeOf = (e: unknown): { status: number; body: Record<string, unknown> } =>
   e instanceof HttpException
     ? { status: e.getStatus(), body: e.getResponse() as Record<string, unknown> }
     : { status: -1, body: { err: String(e) } }
 
-const fail = (p: Promise<unknown>) => p.then(() => ({ status: 0, body: {} }), codeOf)
+const fail = (p: Promise<unknown>) =>
+  p.then(() => ({ status: 0, body: {} as Record<string, unknown> }), codeOf)
 
 beforeEach(() => {
   vi.clearAllMocks()

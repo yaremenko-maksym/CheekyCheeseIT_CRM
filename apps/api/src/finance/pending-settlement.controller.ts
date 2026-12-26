@@ -40,7 +40,16 @@
  * removes/updates them in the next commit on this branch (frontend/e2e are
  * already sequenced as follow-up commits per the task's own plan).
  */
-import { Body, Controller, Get, Inject, Param, Post, UseGuards } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common'
 import {
   managerSettleSeniorPayoutSchema,
   settleBySourceTransactionParamSchema,
@@ -104,7 +113,7 @@ export class PendingSettlementController {
   // PR 7b: a MANAGER settles an IOU of his own snapshot from his own pocket (service-scoped).
   @Roles('ADMIN', 'MANAGER')
   settleAdminBySourceTransaction(
-    @Param('sourceTransactionId') sourceTransactionId: string,
+    @Param('sourceTransactionId', ParseUUIDPipe) sourceTransactionId: string,
     @Body() body: unknown,
     @CurrentUser() user: SessionUser,
   ) {

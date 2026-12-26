@@ -40,6 +40,7 @@ const INT_STAGE = nsId(NS, 44)
 const INT_ADMIN = nsId(NS, 45)
 const INT_ARCH = nsId(NS, 46)
 const SCAN_DOC = nsId(NS, 50)
+const LOGO_DOC = nsId(NS, 51)
 const DOMAIN = '@hired-move.spec'
 
 const hr: Session = { id: HR_A, email: `${HR_A}${DOMAIN}`, role: 'HR' }
@@ -107,7 +108,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — the hire creates one project 
     await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [ids])
     await q(`DELETE FROM notifications WHERE user_id = ANY($1::uuid[])`, [USERS])
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [ids])
-    await q(`DELETE FROM documents WHERE id = $1`, [SCAN_DOC])
+    await q(`DELETE FROM documents WHERE id = ANY($1::uuid[])`, [[SCAN_DOC, LOGO_DOC]])
     await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [USERS])
@@ -167,8 +168,9 @@ describe.skipIf(!hasDatabaseUrl())('interviews — the hire creates one project 
     }
     await q(
       `INSERT INTO documents (id, owner_id, category, name, s3_key, size_bytes, mime_type, uploaded_by)
-       VALUES ($1, $2, 'SCAN', 'scan.png', 'spec/scan.png', 1, 'image/png', $2)`,
-      [SCAN_DOC, HR_A],
+       VALUES ($1, $3, 'SCAN', 'scan.png', 'spec/scan.png', 1, 'image/png', $3),
+              ($2, $3, 'LOGO', 'logo.png', 'spec/hired-logo.png', 1, 'image/png', $3)`,
+      [SCAN_DOC, LOGO_DOC, HR_A],
     )
   }, 120_000)
 
@@ -288,5 +290,18 @@ describe.skipIf(!hasDatabaseUrl())('interviews — the hire creates one project 
       (p) => p.id === (res.body as { createdProjectId: string }).createdProjectId,
     )
     expect(created?.currency).toBe('EUR')
+  })
+
+  it('backlog 570: the uploaded logo goes to the hired project; a second hire cannot take it', async () => {
+    const withLogo = { ...PROJECT, logoDocumentId: LOGO_DOC }
+    const res = await move(hr, INT_LOGO, 'HIRED', withLogo)
+    expect(res.status).toBe(200)
+    const { rows } = await q(`SELECT project_id FROM documents WHERE id = $1`, [LOGO_DOC])
+    expect(rows).toEqual([
+      { project_id: (res.body as { createdProjectId: string }).createdProjectId },
+    ])
+    const again = await move(hr, INT_STAGE, 'HIRED', withLogo)
+    expect([again.status, codeOf(again.body)]).toEqual([400, 'LOGO_DOCUMENT_WRONG_PROJECT'])
+    expect(await cardOf(INT_STAGE)).toEqual({ stage: 'HR_SCREEN', project: null })
   })
 })

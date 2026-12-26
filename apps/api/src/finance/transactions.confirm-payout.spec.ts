@@ -62,6 +62,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const settlerAdmin: SessionUser = {
   id: 'settler-1',
@@ -71,6 +72,7 @@ const settlerAdmin: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const seniorUser: SessionUser = {
   id: 'senior-1',
@@ -80,6 +82,7 @@ const seniorUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const dropUser: SessionUser = {
   id: 'drop-1',
@@ -89,6 +92,7 @@ const dropUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const juniorUser: SessionUser = {
   id: 'junior-1',
@@ -98,6 +102,7 @@ const juniorUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const hrUser: SessionUser = {
   id: 'hr-1',
@@ -107,6 +112,7 @@ const hrUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 // Minimal PAYOUT row shape — only fields confirmPayout reads.
@@ -475,11 +481,13 @@ describe('TransactionsService.confirmPayout (Drop role - phase 3, spec §8.4)', 
         const allowed = makeService({
           payoutRow: makePayoutRow({ txDate: new Date('2026-01-01T00:00:00.000Z') }),
         })
-        await allowed.svc.confirmPayout('payout-tx-1', MAKSYM_USER.id, settlerAdmin, {
-          method: 'CASH',
+        // A variable, as in the controller: the facade's options type does not name `backdateReason`.
+        const options = {
+          method: 'CASH' as const,
           txDate: '2026-01-02',
           backdateReason: '  cash handed over in January  ',
-        })
+        }
+        await allowed.svc.confirmPayout('payout-tx-1', MAKSYM_USER.id, settlerAdmin, options)
         // The settlement row first, then the searchable backdate row (AC 2).
         expect(allowed.state.auditInserts.map((row) => row['action'])).toEqual([
           'PAYOUT_SETTLED',

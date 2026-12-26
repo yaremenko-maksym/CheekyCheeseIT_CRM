@@ -29,6 +29,7 @@ const dropUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 function q(overrides: Partial<DropIncomesQuery> = {}): DropIncomesQuery {
@@ -48,7 +49,7 @@ function makeService(
   const db = { db: { query: { transactions: { findMany }, users: { findFirst } } } }
   const nbu = {
     getRates: vi.fn(() => Promise.resolve(LIVE)),
-    getRatesForDays: vi.fn((days: readonly string[]) =>
+    getRatesForDays: vi.fn((days: readonly string[], _live?: unknown) =>
       Promise.resolve(
         new Map(days.map((d) => [d, { stale: false, ...(ratesByDay[d] ?? LIVE), date: d }])),
       ),

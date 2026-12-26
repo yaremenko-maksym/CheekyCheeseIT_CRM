@@ -14,6 +14,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 function userOfRole(role: SessionUser['role'], id = 'user-1'): SessionUser {
@@ -24,6 +25,7 @@ function userOfRole(role: SessionUser['role'], id = 'user-1'): SessionUser {
     avatarUrl: null,
     role,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 

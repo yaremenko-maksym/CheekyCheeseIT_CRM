@@ -26,5 +26,5 @@
     "types": ["node", "vitest/globals"]
   },
   "exclude": ["node_modules", "dist"],
-  "include": ["src/**/*.spec.ts", "src/**/*.test.ts"]
+  "include": ["src/**/*.spec.ts", "src/**/*.test.ts", "src/**/*.d.ts"]
 }

@@ -173,10 +173,10 @@ describe.skipIf(!hasDatabaseUrl())('partner account across the cutoff (PR 9a, re
       domain: 'Other',
       startDate: new Date('2026-01-01T00:00:00Z'),
       seniorId: SENIOR,
-      rate: '1000',
+      rate: 1000,
       status: 'ACTIVE',
       managerId: PARTNER,
-    } as typeof projects.$inferInsert)
+    })
     await db.insert(transactions).values(ROWS)
   })
 

@@ -308,7 +308,7 @@ describe('formerPartnerReadsReceipt', () => {
     expect(Object.keys(cols)).toEqual(['id'])
     // A view column is a fresh proxy per access: compare its name, not its identity.
     expect((cols.id as { name?: string }).name).toBe('id')
-    const { sql, params } = render(wheres[0])
+    const { sql, params } = render(wheres[0]!)
     expect(sql).toBe(
       '("non_deleted_transactions"."receipt_document_id" = $1 and "non_deleted_transactions"."period_month" <= $2)',
     )

@@ -199,7 +199,7 @@ describe('computeContentHash: fields that MUST move the hash', () => {
     ['no application URL', { applicationUrl: null }],
     [
       'the PUBLISHED instant',
-      { dates: [{ ...base.dates[0]!, value: new Date('2026-10-02T00:00:00Z') }] },
+      { dates: [{ ...base.dates[0]!, status: 'OK', value: new Date('2026-10-02T00:00:00Z') }] },
     ],
     [
       'an EXPIRY date appearing',
@@ -374,7 +374,10 @@ describe('computeContentHash: version and date status', () => {
   })
 
   it('the same instant with a different status hashes differently', () => {
-    const flagged = { ...base.dates[0]!, status: 'FUTURE' as const }
+    const flagged = {
+      ...base.dates[0]!,
+      status: 'FUTURE',
+    } as unknown as HashableFields['dates'][number]
     expect(hash({ dates: [flagged] })).not.toBe(hash())
   })
 

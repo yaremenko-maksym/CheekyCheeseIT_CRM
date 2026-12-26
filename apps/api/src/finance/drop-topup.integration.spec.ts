@@ -71,6 +71,7 @@ const SENIOR: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 20,
+  locale: 'uk',
   legalFullName: null,
 }
 const DROP: SessionUser = {

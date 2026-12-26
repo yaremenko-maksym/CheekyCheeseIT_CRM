@@ -9,7 +9,7 @@ import { inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { adminSummarySchema } from '@crm/shared'
+import { adminSummarySchema, kyivToday } from '@crm/shared'
 
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { RolesGuard } from '../common/guards/roles.guard'
@@ -54,6 +54,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 const SENIOR: SessionUser = {
@@ -63,6 +64,7 @@ const SENIOR: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 const HR: SessionUser = {
@@ -72,6 +74,7 @@ const HR: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 const JUNIOR: SessionUser = {
@@ -81,6 +84,7 @@ const JUNIOR: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 const DROP: SessionUser = {
@@ -90,6 +94,7 @@ const DROP: SessionUser = {
   avatarUrl: null,
   role: 'DROP',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -130,7 +135,7 @@ const TX_ON_DRAFT_PROJECT = 'ad111111-0000-4000-8c00-00000000000b'
 const INT_ACTIVE = 'ad111111-0000-4000-8d00-000000000001' // TECH_INTERVIEW → active
 const INT_HIRED = 'ad111111-0000-4000-8d00-000000000002' // HIRED → terminal, excluded
 
-const TEST_USER_IDS = [ADMIN.id, SENIOR.id, HR.id, ADMIN.id, JUNIOR.id, DROP.id]
+const TEST_USER_IDS = [ADMIN.id, SENIOR.id, HR.id, JUNIOR.id, DROP.id]
 const TEST_PROJ_IDS = [PROJ_ACTIVE, PROJ_ARCHIVED, PROJ_DRAFT]
 const TEST_TX_IDS = [
   TX_PENDING,
@@ -218,8 +223,7 @@ describe.skipIf(!hasDatabaseUrl())(
     let jwt: JwtService
     let dbSvc: DatabaseService
 
-    const now = new Date()
-    const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15))
+    const thisMonth = new Date(`${kyivToday().slice(0, 7)}-15T00:00:00.000Z`)
 
     beforeAll(async () => {
       try {

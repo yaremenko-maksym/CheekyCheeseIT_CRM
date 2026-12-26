@@ -184,7 +184,10 @@ export function ResumeIntake({
                 <Trans>Завантажити, щоб заповнити</Trans>
               </h4>
               <p className="text-sm text-muted-foreground">
-                <Trans>PDF або DOCX, до {MAX_MB} МБ. Файл бачите тільки ви і команда найму.</Trans>
+                <Trans>
+                  PDF або DOCX, до {MAX_MB} МБ. Файл бачать сеньйор, HR, адміністратори та менеджер
+                  сеньйора.
+                </Trans>
               </p>
               <div className="mt-auto flex flex-col gap-2">{uploadButtons}</div>
             </div>
@@ -234,7 +237,10 @@ export function ResumeIntake({
             підтвердження HR.
           </Trans>
         ) : (
-          <Trans>PDF або DOCX, до {MAX_MB} МБ. Файл бачите тільки ви і команда найму.</Trans>
+          <Trans>
+            PDF або DOCX, до {MAX_MB} МБ. Файл бачать сеньйор, HR, адміністратори та менеджер
+            сеньйора.
+          </Trans>
         )}
       </p>
     </div>

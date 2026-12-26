@@ -2,7 +2,10 @@ import { Injectable, Logger } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import { NOTIFICATION_TITLES, notificationTextPreview } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
+import { activeAdminIds } from '../common/active-admins'
+import { errorName } from '../common/error-name'
 import { DatabaseService } from '../database/database.service'
+import { dbErrorLogSuffix, safeErrorStack } from '../database/pg-errors'
 import { projects, transactionAuditLog, transactions } from '../database/schema'
 import { InvoicesService } from '../invoices/invoices.service'
 import { NotificationsService } from '../notifications/notifications.service'
@@ -77,6 +80,36 @@ export class TransactionLifecycleService {
   }
 
   /**
+   * Tells every active ADMIN that the monthly cron left people without a salary: once per month and
+   * ADMIN, with the number and no names. Best-effort like the rest: the cron has logged the ids.
+   */
+  async notifySalaryAccrualFailed(month: string, count: number): Promise<void> {
+    const logFailure = (notifyErr: unknown) =>
+      this.logger.error(
+        `notifySalaryAccrualFailed: failed for month=${month}${dbErrorLogSuffix(notifyErr)}`,
+        safeErrorStack(notifyErr),
+      )
+    try {
+      for (const userId of await activeAdminIds(this.db.db)) {
+        try {
+          await this.notifications.create({
+            userId,
+            type: 'SALARY_ACCRUAL_FAILED',
+            title: NOTIFICATION_TITLES.SALARY_ACCRUAL_FAILED,
+            data: { month, count },
+            dedupeKey: `SALARY_ACCRUAL_FAILED:${month}`,
+            link: '/finance',
+          })
+        } catch (notifyErr) {
+          logFailure(notifyErr) // The next ADMIN is still told.
+        }
+      }
+    } catch (notifyErr) {
+      logFailure(notifyErr)
+    }
+  }
+
+  /**
    * «Статус транзакции изменился» — тому, чьи это деньги. Проверка и отклонение
    * (`validateTransaction`) — единственный переход статуса, которого сотрудник
    * ЖДЁТ: он внёс доход и не знает, приняли его или нет, а причину отказа иначе
@@ -87,6 +120,7 @@ export class TransactionLifecycleService {
     status: 'VALIDATED' | 'REJECTED',
     rejectionReason: string | null,
     currentUser: SessionUser,
+    decidedAt: Date,
   ): Promise<void> {
     try {
       const row = await this.db.db.query.transactions.findFirst({
@@ -115,7 +149,9 @@ export class TransactionLifecycleService {
         },
         // Статус входит в ключ: проверка и последующее отклонение — два разных
         // события об одной строке, и второе обязано доехать.
-        dedupeKey: `TRANSACTION_STATUS_CHANGED:${row.id}:${status}`,
+        // The time of the decision too: a resubmitted income can be rejected again. Taken from the
+        // write, because by now a resubmit may have cleared it on the row.
+        dedupeKey: `TRANSACTION_STATUS_CHANGED:${row.id}:${status}:${decidedAt.toISOString()}`,
       })
     } catch (notifyErr) {
       this.logger.error(
@@ -173,7 +209,7 @@ export class TransactionLifecycleService {
       }
     } catch (err) {
       this.logger.warn(
-        `auto-create invoice failed for ${kind} tx=${transactionId}: ${(err as Error).message}`,
+        `auto-create invoice failed for ${kind} tx=${transactionId} (${errorName(err)})`,
       )
     }
   }

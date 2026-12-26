@@ -27,7 +27,11 @@ let errors: string[]
 function sweep(results: unknown[][]) {
   const db = fakeRunDb(results)
   const service = new ResumeVerificationService(db.service, s3 as never, runner as never)
-  return { swept: () => service.sweepStalledVerifications(NOW), log: db.log, db: db.service.db }
+  return {
+    swept: () => service.sweepStalledVerifications(NOW),
+    log: db.log,
+    db: (db.service as { db: { transaction: () => Promise<unknown> } }).db,
+  }
 }
 
 /** The run-failed warn line a swept row writes (FR-A-2): the same shape as `failRun`'s. */

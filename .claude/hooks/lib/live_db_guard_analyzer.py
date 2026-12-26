@@ -295,7 +295,9 @@ def judge(seg):
     # of the pnpm launch).
     LAUNCHER_FORMS = ("`node --inspect apps/api/dist/main` (api, built), "
                       "`NODE_OPTIONS=--inspect pnpm --filter @crm/api dev` (api, dev), "
-                      "`vite --port 3010` (web) - each with the DATABASE_URL / PGDATABASE / port prefix")
+                      "`vite --port 3010` (web) - each with the DATABASE_URL / PGDATABASE / port prefix, "
+                      "and `scripts/devops/dev-ttl.sh --` right before `node` / `pnpm` / `vite` "
+                      "(the TTL gate refuses the launch without it)")
     DEVTTL_TTL = re.compile(r"^--ttl=[0-9]+$")
     PINNED = ("DATABASE_URL", "PGDATABASE", "PGUSER", "PGHOST", "PGSERVICE", "PGSERVICEFILE",
               "API_PORT", "PORT", "WEB_PORT")

@@ -79,6 +79,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -89,6 +90,7 @@ const S1: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -100,6 +102,7 @@ const J1: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -111,6 +114,7 @@ const J2: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -121,6 +125,7 @@ const S2: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -131,6 +136,7 @@ const HR_X: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -142,6 +148,7 @@ const DROP1: SessionUser = {
   avatarUrl: null,
   role: 'DROP',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -366,7 +373,7 @@ describe.skipIf(!hasDatabaseUrl())(
             seniorId: S1.id,
             dropId: DROP1.id,
             currency: 'USDT',
-            rate: String(REAL_RATE),
+            rate: REAL_RATE,
             techStack: 'TypeScript, React',
             paymentType: REAL_PAYMENT_TYPE,
             salaryReview: REAL_SALARY_REVIEW,
@@ -380,7 +387,7 @@ describe.skipIf(!hasDatabaseUrl())(
             startDate: new Date('2025-03-01'),
             seniorId: S2.id,
             currency: 'USD',
-            rate: '5000',
+            rate: 5000,
           },
         ])
         .onConflictDoNothing()
@@ -716,6 +723,7 @@ const LEGEND_S1: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -726,6 +734,7 @@ const LEGEND_J1: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -736,6 +745,7 @@ const LEGEND_J2: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -746,6 +756,7 @@ const LEGEND_S2: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -756,6 +767,7 @@ const LEGEND_DROP1: SessionUser = {
   avatarUrl: null,
   role: 'DROP',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -860,7 +872,7 @@ describe.skipIf(!hasDatabaseUrl())(
             startDate: new Date('2025-04-01'),
             seniorId: LEGEND_S1.id,
             currency: 'USDT',
-            rate: '4000',
+            rate: 4000,
           },
           {
             id: LEGEND_PROJ_B,
@@ -870,7 +882,7 @@ describe.skipIf(!hasDatabaseUrl())(
             startDate: new Date('2025-04-01'),
             seniorId: LEGEND_S2.id,
             currency: 'USD',
-            rate: '3000',
+            rate: 3000,
           },
         ])
         .onConflictDoNothing()

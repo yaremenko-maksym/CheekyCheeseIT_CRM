@@ -107,7 +107,8 @@ function makeCtx(
       set: (set: Record<string, unknown>) => ({
         where: (where: unknown) => {
           updates.push({ table: tableOf(t), set, where })
-          const rows = [{ id: TX_ID }]
+          // The default row is an EXPENSE: no open obligation stands behind it.
+          const rows = tableOf(t) === 'pending_obligations' ? [] : [{ id: TX_ID }]
           return Object.assign(Promise.resolve(rows), {
             returning: () => Promise.resolve(rows),
           })
@@ -242,6 +243,26 @@ describe('AdminEditService.adminUpdateTransaction — written columns', () => {
     expect(set.notes).toBe('hello')
   })
 
+  it('an amount below the settled part is raised to what was paid', async () => {
+    const ctx = makeCtx({ row: { settledAmount: '60.000000', settledCurrency: 'USDT' } })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { amount: 50 }, ADMIN)
+    expect(Number(txUpdate(ctx).set.amount)).toBe(60)
+  })
+
+  it('a new currency alone raises a stored amount below the part settled in that currency', async () => {
+    const ctx = makeCtx({
+      row: {
+        amount: '50.000000',
+        currency: 'EUR',
+        settledAmount: '60.000000',
+        settledCurrency: 'USDT',
+      },
+    })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { currency: 'USDT' }, ADMIN)
+    expect(Number(txUpdate(ctx).set.amount)).toBe(60)
+    expect(txUpdate(ctx).set.currency).toBe('USDT')
+  })
+
   it('writes currency, category and salaryMonth under their column names', async () => {
     const ctx = makeCtx()
     await ctx.svc.adminUpdateTransaction(
@@ -259,6 +280,12 @@ describe('AdminEditService.adminUpdateTransaction — written columns', () => {
     expect(set.currency).toBe('EUR')
     expect(set.receiverLabel).toBe('Beta')
     expect(set.salaryMonth).toBe('2026-09')
+  })
+
+  it('does not write a currency that was sent unchanged: it may have moved since the read', async () => {
+    const ctx = makeCtx()
+    await ctx.svc.adminUpdateTransaction(TX_ID, { currency: 'USDT', notes: 'x' }, ADMIN)
+    expect(Object.keys(txUpdate(ctx).set).sort()).toEqual(['notes', 'updatedAt'])
   })
 
   it('writes an explicit null note', async () => {
@@ -537,6 +564,27 @@ describe('AdminEditService.adminUpdateTransaction — on-chain claim', () => {
     expect(ctx.onChainClaim.logReclaimAfterRelease).not.toHaveBeenCalled()
   })
 
+  it('a receipt bound to another transaction is a 409, not a raw database error', async () => {
+    const ctx = makeCtx()
+    ctx.onChainClaim.resolveReceiptHashTransition.mockResolvedValue({
+      txHashPatch: {},
+      claimHash: null,
+      staleClaim: true,
+    })
+    ctx.onChainClaim.recordReceiptClaimDivergence.mockRejectedValue(
+      Object.assign(new Error('duplicate key'), {
+        code: '23505',
+        constraint: 'uq_transactions_receipt_document_id',
+      }),
+    )
+    await expect(
+      ctx.svc.adminUpdateTransaction(TX_ID, { receiptExternalUrl: 'u' }, ADMIN),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND' },
+    })
+  })
+
   it('records a stale-claim divergence against the actor', async () => {
     const ctx = makeCtx()
     ctx.onChainClaim.resolveReceiptHashTransition.mockResolvedValue({
@@ -765,12 +813,44 @@ describe('AdminEditService.adminUpdateTransaction — business date', () => {
     expect(query.params).toContain('COMPANY_ACCOUNT')
   })
 
+  it.each([
+    { data: { currency: 'EUR' as const }, bound: true },
+    { data: { amount: 77 }, bound: true },
+    { data: { notes: 'x' }, bound: false },
+  ])('the write of $data holds the amount and the currency as read: $bound', async (c) => {
+    const ctx = makeCtx({ row: { amount: '100.000000' } })
+    await ctx.svc.adminUpdateTransaction(TX_ID, c.data, ADMIN)
+    const { sql, params } = dialect.sqlToQuery(txUpdate(ctx).where as never)
+    expect([sql.includes('."amount" = '), params.includes('100.000000')]).toEqual([
+      c.bound,
+      c.bound,
+    ])
+    expect([sql.includes('."currency" = '), params.includes('USDT')]).toEqual([c.bound, c.bound])
+  })
+
   it('does not add the date-lock predicates to an edit that keeps the day', async () => {
     const ctx = makeCtx()
     await ctx.svc.adminUpdateTransaction(TX_ID, { notes: 'x', txDate: '2026-10-20' }, ADMIN)
     const query = dialect.sqlToQuery(txUpdate(ctx).where as never)
     expect(query.sql).not.toContain('"tx_hash" is null')
     expect(query.params).not.toContain('COMPANY_ACCOUNT')
+  })
+
+  it.each([{ receiptExternalUrl: 'https://x/new' }, { receiptDocumentId: null }])(
+    'binds a receipt change %j to the receipt it read',
+    async (edit) => {
+      const ctx = makeCtx({ row: { receiptDocumentId: 'd0', receiptExternalUrl: null } })
+      await ctx.svc.adminUpdateTransaction(TX_ID, edit, ADMIN)
+      const query = dialect.sqlToQuery(txUpdate(ctx).where as never)
+      expect(query.sql).toContain('"receipt_external_url" is null')
+      expect(query.params).toContain('d0')
+    },
+  )
+
+  it('leaves the receipt out of the WHERE of an edit that does not touch it', async () => {
+    const ctx = makeCtx({ row: { receiptDocumentId: 'd0', receiptExternalUrl: null } })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { notes: 'x' }, ADMIN)
+    expect(paramsOf(txUpdate(ctx).where)).not.toContain('d0')
   })
 
   it('voids and reissues the invoice after a date move', async () => {

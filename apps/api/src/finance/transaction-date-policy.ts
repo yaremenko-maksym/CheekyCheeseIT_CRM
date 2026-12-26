@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common'
-import { BACKDATE_LIMIT_DAYS, kyivDayOf } from '@crm/shared'
+import { BACKDATE_LIMIT_DAYS, kyivDayOf, oldestUnexplainedDay } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { resolveTransactionDate } from './transaction-date.util'
@@ -17,19 +17,14 @@ import { resolveTransactionDate } from './transaction-date.util'
  * stamps onto the invoice — a legal document — with no check against the
  * on-chain transfer time the flow had already verified.
  *
- * Owner decision D-2 (RESOLVED 2026-10-22). Three of its four clauses are
- * implemented here; the fourth is NOT implemented anywhere yet:
- *   - future dates only for PENDING/planned rows — implemented;
- *   - SENIOR/DROP may backdate at most 31 days — implemented;
+ * Owner decision D-2 (RESOLVED 2026-10-22), four clauses:
+ *   - future dates only for PENDING/planned rows;
+ *   - SENIOR/DROP may backdate at most 31 days;
  *   - ADMIN may go beyond 31 days only with a mandatory reason,
- *     which is written to the audit log — implemented;
- *   - on-chain-verified flows take the date from the block timestamp —
- *     **NOT implemented**. `submitDeposit` and the payout cascade both pass the
- *     CLIENT's date to this function and persist what it returns. They are
- *     bounded by the rules above, which is strictly better than the unbounded
- *     value #809 shipped, but a bounded client value is still a client value:
- *     on a verified transfer it can misstate the real on-chain settlement day,
- *     and that day is printed on an invoice. See the on-chain section below.
+ *     which is written to the audit log;
+ *   - on-chain-verified flows take the date from the block timestamp. That one
+ *     is not here: `payPayoutRequest` reads the day of the verified block and
+ *     never asks this function about it.
  *
  * ── WHY HERE AND NOT IN THE ZOD SCHEMA ──────────────────────────────────────
  * Two of the three rules depend on the CALLER (which role) and on the FLOW
@@ -49,32 +44,11 @@ import { resolveTransactionDate } from './transaction-date.util'
  */
 
 /**
- * ⚠ THIS POLICY IS NOT YET UNIVERSAL. Read this before assuming a transaction's
- * business date is bounded.
- *
- * Adding a writer? Call this function. Four existing writers still call the
- * unguarded `resolveTransactionDate` directly, so their dates are bounded by
- * nothing but the shared calendar/year schema:
- *
- *   - `transaction-entry.service.ts` — `createExpense`, `createSalary`,
- *     `createAdminTransfer`
- *   - `salary-payment.service.ts`    — `paySalary`
- *
- * Why they are not wired yet (a seam problem, not a design one): both specs mock
- * the `transaction-date.util` MODULE (`vi.mock('./transaction-date.util')`), so
- * moving the seam to this module means rewriting them — including replacing
- * time-relative fixtures with pinned clocks. `createSalary` is additionally the
- * only `PLANNED` flow in the codebase and needs its own future-date case.
- * Tracked as a follow-up task; do not infer from this module's existence that
- * every writer is covered.
- *
- * Covered today (9 call sites): `createSeniorIncome`, `createDropIncome`,
- * `createAdminIncome`, `declareUsdtProjectIncome`, `createPayoutRequest`,
- * `confirmPayout`, `applyPayoutPaidCascade` (both `payPayoutRequest` and
- * `manualConfirmPayout`), `submitDeposit`, `createDividend`.
+ * Every writer of an operator-chosen business date calls this function (the cash writers through
+ * `resolveCashWriteTxDate`), with one exception. Adding a writer? Call it too.
  *
  * ── THE ONE WRITER THAT DELIBERATELY DOES NOT CALL THIS (CR-M-4) ────────────
- * `PendingSettlementService.settleByAdmin` is a 14th writer of
+ * `PendingSettlementService.settleByAdmin` is another writer of
  * `transactions.tx_date` and does NOT route through this function, because its
  * rule is a different rule: a settlement is bounded RELATIVE TO THE ROW IT
  * SETTLES (`sourceDate <= selected <= max(kyivToday(), sourceDate)`), which
@@ -88,23 +62,13 @@ import { resolveTransactionDate } from './transaction-date.util'
  * duplicated-predicate defect (CR-795-M-7) reappearing inside the change meant
  * to end it.
  *
- * Its residual gap is narrower than the four above: it has no backdating window
+ * Its residual gap: it has no backdating window
  * and no audit reason, so an ADMIN can date a settlement anywhere
  * between the source day and today without stating why.
- *
- * ── THE ON-CHAIN CLAUSE OF D-2 IS NOT MET ───────────────────────────────────
- * D-2 says an on-chain-verified flow should take its date FROM the verified
- * block timestamp, not merely have a client-supplied date bounded.
- * `payPayoutRequest` and `submitDeposit` are BOUNDED here but still persist the
- * client's value: `DepositVerification` exposes no timestamp and the Etherscan
- * adapter makes no `eth_getBlockByNumber` call. The bound is the floor, not the
- * finished article.
  */
 
 // Owner decision D-2 — the window lives in `@crm/shared` so UI hints cannot drift from it.
 export { BACKDATE_LIMIT_DAYS }
-
-const MS_PER_DAY = 86_400_000
 
 type ActorRole = SessionUser['role']
 
@@ -180,17 +144,8 @@ export function resolveTransactionDateWithPolicy(
     throw apiError('FINANCE_TX_DATE_IN_FUTURE', HttpStatus.BAD_REQUEST)
   }
 
-  // Anchored at NOON, not midnight, deliberately: subtracting whole days from a
-  // midnight instant lands within an hour of the day boundary, so a DST shift in
-  // the subtracted span can resolve to the neighbouring Kyiv day and move the
-  // window edge by one. Noon leaves ~12 hours of slack, which no DST transition
-  // approaches. `kyivDayOf` then reads the day off the shifted instant through
-  // the IANA database, so the edge is a real calendar day either way.
-  const oldestAllowed = kyivDayOf(
-    new Date(Date.parse(`${today}T12:00:00.000Z`) - BACKDATE_LIMIT_DAYS * MS_PER_DAY),
-  )
-  // Inclusive: the oldest day IN the window is allowed.
-  if (rawTxDate >= oldestAllowed) return { txDate, backdateReason: null }
+  // The same calendar arithmetic the forms use, so a form asks for a reason exactly when this does.
+  if (rawTxDate >= oldestUnexplainedDay(today)) return { txDate, backdateReason: null }
 
   if (!BACKDATE_EXEMPT_ROLES.has(policy.role)) {
     throw apiError('FINANCE_TX_DATE_TOO_OLD', HttpStatus.BAD_REQUEST)

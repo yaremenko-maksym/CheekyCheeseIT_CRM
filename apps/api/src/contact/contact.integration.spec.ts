@@ -38,6 +38,7 @@ import { ConfigService } from '@nestjs/config'
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify'
 import { Test } from '@nestjs/testing'
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler'
+import type { Env } from '../config/env'
 import cookie from '@fastify/cookie'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { inArray } from 'drizzle-orm'
@@ -72,7 +73,7 @@ const VALID_TURNSTILE_TOKEN = 'any-token-accepted-by-dummy-secret'
 const TURNSTILE_LIVE = process.env['TURNSTILE_LIVE_SPECS'] === '1'
 
 /** Same `verify` shape as TurnstileService; mirrors Cloudflare's dummy secrets without the network. */
-function stubTurnstile(c: ConfigService): TurnstileService {
+function stubTurnstile(c: ConfigService<Env, true>): TurnstileService {
   const secret = String(c.get('TURNSTILE_SECRET_KEY'))
   return { verify: async () => secret.startsWith('1x') } as unknown as TurnstileService
 }
@@ -156,7 +157,7 @@ function buildContactTestModule(
       { provide: ResendMailerService, useValue: mailer },
       {
         provide: TurnstileService,
-        useFactory: (c: ConfigService) =>
+        useFactory: (c: ConfigService<Env, true>) =>
           TURNSTILE_LIVE ? new TurnstileService(c) : stubTurnstile(c),
         inject: [ConfigService],
       },
@@ -172,15 +173,8 @@ function buildContactTestModule(
           turnstile: TurnstileService,
           resendMailer: ResendMailerService,
           telemetry: TelemetryErrorsService,
-          c: ConfigService,
-        ) =>
-          new ContactService(
-            db,
-            turnstile,
-            resendMailer,
-            telemetry,
-            c as ConfigService<never, true>,
-          ),
+          c: ConfigService<Env, true>,
+        ) => new ContactService(db, turnstile, resendMailer, telemetry, c),
         inject: [
           DatabaseService,
           TurnstileService,

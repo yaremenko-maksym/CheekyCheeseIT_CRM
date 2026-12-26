@@ -160,10 +160,10 @@ function makeHarness(opts: HarnessOpts = {}) {
     log.push({ op: 'addToDrop', args })
   })
 
-  const service = Object.assign(Object.create(UsersService.prototype) as UsersService, {
+  const service = Object.assign(Object.create(UsersService.prototype) as object, {
     db: { db },
     teamsService: { wasFormerMemberOfTeam, addSeniorToDropTeam },
-  })
+  }) as unknown as UsersService
   return { service, log, probes, db, tx, wasFormerMemberOfTeam, addSeniorToDropTeam }
 }
 

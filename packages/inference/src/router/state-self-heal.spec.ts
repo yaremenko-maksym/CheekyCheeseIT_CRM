@@ -3,7 +3,7 @@ import { fakeFs } from './__test-helpers__/fake-fs'
 import {
   BUSY_DEAD_DAYS,
   BUSY_DEAD_REPROBE_DAYS,
-  clearAuth,
+  clearByProof,
   clearRetired,
   createFileRouteStatePort,
   EMPTY_ROUTE_STATE,
@@ -111,7 +111,6 @@ describe('self-heal records in the route-state file (SR-M-6, SR-M-9)', () => {
     ['a Groq probation record', { probation: [probation({ provider: 'groq' })] }],
     ['a provider outside the allowlist', { probation: [probation({ provider: 'openrouter' })] }],
     ['an invalid probation id', { probation: [probation({ model: '../secret' })] }],
-    ['a bad probe day', { probation: [probation({ lastProbeDay: 'today' })] }],
     ['an unknown probation field', { probation: [probation({ promoted: true })] }],
     ['too many probation entries', { probation: many(probation(), MAX_MODEL_RECORDS + 1) }],
     ['busy days above the rule', { busy: [busy({ busyDays: BUSY_DEAD_DAYS + 1 })] }],
@@ -119,12 +118,10 @@ describe('self-heal records in the route-state file (SR-M-6, SR-M-9)', () => {
     ['fractional busy days', { busy: [busy({ busyDays: 0.5 })] }],
     ['a Groq busy record', { busy: [busy({ provider: 'groq' })] }],
     ['an invalid busy id', { busy: [busy({ model: 'https://evil.example/x' })] }],
-    ['a bad busy day', { busy: [busy({ lastProbeDay: 'today' })] }],
     ['an unknown busy field', { busy: [busy({ extra: 1 })] }],
     ['too many busy entries', { busy: many(busy(), MAX_MODEL_RECORDS + 1) }],
     ['a Groq busy-dead verdict', { busyDead: [held({ provider: 'groq' })] }],
     ['an invalid busy-dead id', { busyDead: [held({ model: '../secret' })] }],
-    ['a bad busy-dead day', { busyDead: [held({ day: 'today' })] }],
     ['an unknown busy-dead field', { busyDead: [held({ extra: 1 })] }],
     ['too many busy-dead verdicts', { busyDead: many(held(), MAX_BUSY_DEAD_ENTRIES + 1) }],
     ['a stale provider outside the allowlist', { modelListStale: [stale({ provider: 'x' })] }],
@@ -158,7 +155,7 @@ describe('self-heal records in the route-state file (SR-M-6, SR-M-9)', () => {
       ownCap: { day, requests: 3, tokens: 4 },
     })
 
-    it.each(['9999-99-99', FAR, '2026-02-30', '2026-11-06'])(
+    it.each(['9999-99-99', FAR, '2026-02-30', '2026-11-06', 'x', '', '2026-11-04T00:00:00Z'])(
       '%s drops only the records that carry it',
       async (day) => {
         const { port, events } = await load(
@@ -198,8 +195,8 @@ describe('self-heal records in the route-state file (SR-M-6, SR-M-9)', () => {
       expect(events).toEqual([])
     })
 
-    it('a provider bit keeps blocking, for today instead of for ever', async () => {
-      const { port, events } = await load(doc({ providers: [openrouter(FAR)] }))
+    it.each([FAR, 'x'])('a provider bit stamped %s keeps blocking, for today', async (day) => {
+      const { port, events } = await load(doc({ providers: [openrouter(day)] }))
       expect(port.snapshot().providers).toEqual([openrouter(DAY)])
       expect(events).toEqual(dropped(3))
     })
@@ -302,9 +299,9 @@ describe('the write ceiling (ADR §3.2, SR-M-2)', () => {
 })
 
 describe('self-heal state changes', () => {
-  it('clearAuth lifts only the named provider, and only the bit', () => {
+  it('clearByProof lifts AUTH of the named provider only', () => {
     const s = markAuth('gemini')(markAuth('groq')(EMPTY_ROUTE_STATE))
-    expect(clearAuth('groq')(s).providers).toEqual([
+    expect(clearByProof('groq', 'openai/gpt-oss-20b', undefined)(s).providers).toEqual([
       { provider: 'gemini', auth: true },
       { provider: 'groq', auth: false },
     ])

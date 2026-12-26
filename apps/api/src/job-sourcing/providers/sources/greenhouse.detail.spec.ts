@@ -167,11 +167,11 @@ describe('parseGreenhouseDetail', () => {
     expect(r.fields.tags).toEqual(['Software Engineering'])
   })
 
-  it('404 is GONE, an answer and not a failure', () => {
-    expect(parse(404, '')).toEqual({ kind: 'GONE' })
+  it.each([404, 410])('%s is GONE, an answer and not a failure', (status) => {
+    expect(parse(status, '')).toEqual({ kind: 'GONE' })
   })
 
-  it.each([100, 199, 300, 301, 304, 400, 410, 500, 502, 503])(
+  it.each([100, 199, 300, 301, 304, 400, 409, 411, 500, 502, 503])(
     '%s is FAILED UPSTREAM carrying the status',
     (status) => {
       expect(parse(status, body())).toEqual({

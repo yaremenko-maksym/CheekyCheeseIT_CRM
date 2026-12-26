@@ -29,7 +29,7 @@
  * too, same as anyone else who is not ADMIN.
  */
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { ProjectStatus, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { ProjectAccessService } from './project-access.service'
@@ -90,7 +90,7 @@ function baseProjectFields() {
 }
 
 function rejectedProject() {
-  return { ...baseProjectFields(), id: PROJECT_ID, status: 'REJECTED' as const }
+  return { ...baseProjectFields(), id: PROJECT_ID, status: 'REJECTED' as ProjectStatus }
 }
 
 function activeProject() {
@@ -113,11 +113,14 @@ function sessionFor(id: string, role: SessionUser['role']): SessionUser {
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 
 describe('ProjectsService — rejectionReason on findAll/findOne (task-project-status-filter-ui)', () => {
-  function buildService(projectRows: ReturnType<typeof rejectedProject>[]) {
+  function buildService(
+    projectRows: (ReturnType<typeof rejectedProject> | ReturnType<typeof activeProject>)[],
+  ) {
     const db = {
       db: {
         query: {

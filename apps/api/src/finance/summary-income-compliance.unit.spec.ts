@@ -461,12 +461,15 @@ describe('getIncomeComplianceOverview — sort & month', () => {
     expect(r.totals).toMatchObject({ laggingReceivers: 2, completeReceivers: 2 })
   })
 
-  it('zero-pads the month key for a January/September request and defaults to the frozen UTC month', async () => {
+  it('zero-pads the month key for a January/September request and defaults to the current Kyiv month', async () => {
     const { svc } = makeSvc()
     expect((await svc.getIncomeComplianceOverview(user('ADMIN'), '2026-01')).month).toBe('2026-01')
     expect((await svc.getIncomeComplianceOverview(user('ADMIN'), '2026-09')).month).toBe('2026-09')
     vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-07-31T23:59:59.999Z'))
+    vi.setSystemTime(new Date('2026-07-31T20:59:59.999Z'))
     expect((await svc.getIncomeComplianceOverview(user('ADMIN'))).month).toBe('2026-07')
+    // Kyiv midnight of 1 August, still 31 July in UTC.
+    vi.setSystemTime(new Date('2026-07-31T21:00:00.000Z'))
+    expect((await svc.getIncomeComplianceOverview(user('ADMIN'))).month).toBe('2026-08')
   })
 })

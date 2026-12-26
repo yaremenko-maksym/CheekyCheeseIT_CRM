@@ -193,7 +193,6 @@ describe('mapTx — every other field identical for both viewer classes', () => 
         project: null,
         payoutRequest: undefined,
         validatedAt: null,
-        txDate: null,
         deletedAt: null,
         deletedBy: undefined,
         deletionReason: undefined,
@@ -207,7 +206,6 @@ describe('mapTx — every other field identical for both viewer classes', () => 
     expect(dto.projectName).toBeNull()
     expect(dto.payoutRequest).toBeNull()
     expect(dto.validatedAt).toBeNull()
-    expect(dto.txDate).toBeNull()
     expect(dto.deletedAt).toBeNull()
     expect(dto.deletedBy).toBeNull()
     expect(dto.deletionReason).toBeNull()

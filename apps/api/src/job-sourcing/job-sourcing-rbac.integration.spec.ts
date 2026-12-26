@@ -54,6 +54,7 @@ const persona = (suffix: string, role: SessionUser['role']): SessionUser => ({
   role,
   seniorSharePercent: role === 'SENIOR' ? 26 : 0,
   legalFullName: null,
+  locale: 'uk',
 })
 
 const ADMIN = persona('01', 'ADMIN')
@@ -146,9 +147,9 @@ describe.skipIf(!hasDatabaseUrl())(
         method,
         url,
         cookies: { jwt: signFor(as) },
-        // A body only where the verb carries one. `undefined` on DELETE/GET, so an
+        // A body only where the verb carries one. Left out on DELETE/GET, so an
         // empty object is never mistaken for a payload the route must validate.
-        payload: method === 'GET' || method === 'DELETE' ? undefined : (body ?? {}),
+        ...(method === 'GET' || method === 'DELETE' ? {} : { payload: body ?? {} }),
       })
       const parsed = res.body ? (JSON.parse(res.body) as { code?: string }) : {}
       return { status: res.statusCode, code: parsed.code ?? '' }
@@ -178,7 +179,7 @@ describe.skipIf(!hasDatabaseUrl())(
      * the test pins the CODE, not a Russian sentence.
      */
     const GUARD_REFUSAL_CODE = 'FORBIDDEN_INSUFFICIENT_ROLE'
-    const SERVICE_REFUSAL = 'Источники подбора вакансий настраивает ADMIN'
+    const SERVICE_REFUSAL = 'Only ADMIN may configure job sources'
 
     beforeAll(async () => {
       try {
@@ -510,7 +511,7 @@ describe.skipIf(!hasDatabaseUrl())(
           const res = await app.inject({
             method: verb,
             url,
-            payload: verb === 'GET' || verb === 'DELETE' ? undefined : {},
+            ...(verb === 'GET' || verb === 'DELETE' ? {} : { payload: {} }),
           })
           expect(res.statusCode, `${verb} ${url}`).toBe(401)
         }
@@ -610,12 +611,12 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(got).toEqual([
             NO_SENIOR,
             `403 ${SENIOR_REFUSAL}`,
-            '404 Предложение не найдено',
+            '404 Suggestion not found',
             '404 External vacancy not found',
             NO_SENIOR,
             `403 ${SENIOR_REFUSAL}`,
-            '403 Общий список исключений редактируют ADMIN и HR',
-            '404 Исключение не найдено',
+            '403 Only ADMIN and HR may edit the global exclusion list',
+            '404 Exclusion not found',
             `403 ${SERVICE_REFUSAL}`,
             `403 ${SERVICE_REFUSAL}`,
           ])

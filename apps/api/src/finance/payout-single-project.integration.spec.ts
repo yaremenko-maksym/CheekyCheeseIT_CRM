@@ -55,6 +55,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   ...SENIOR,

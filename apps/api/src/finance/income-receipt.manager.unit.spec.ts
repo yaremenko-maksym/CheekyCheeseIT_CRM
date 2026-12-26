@@ -41,6 +41,8 @@ function make(
     missing?: boolean
     inScope?: boolean
     updated?: unknown[]
+    // What his scope read finds when the UPDATE matched nothing; default: the row he read.
+    fresh?: unknown[]
     // What `findFirst` sees when a write committed after the scope facts read (SR-H-1).
     second?: Partial<typeof baseRow>
   } = {},
@@ -66,8 +68,13 @@ function make(
   const update: { where?: unknown } = {}
   const deleteDoc = vi.fn(() => ({ where: async () => undefined }))
   const audit: unknown[] = []
+  const freshChain = {
+    from: () => freshChain,
+    leftJoin: () => freshChain,
+    where: () => Object.assign(Promise.resolve([]), { limit: async () => opts.fresh ?? [facts] }),
+  }
   const dbtx = {
-    select: liveReceiptSelect,
+    select: opts.updated?.length === 0 ? () => freshChain : liveReceiptSelect,
     delete: deleteDoc,
     insert: () => ({ values: async (v: unknown) => void audit.push(v) }),
     update: () => ({
@@ -219,6 +226,19 @@ describe('attachOrReplaceReceipt — MANAGER replace (fix round 5, SO-2 / SO-4 /
     const where = compileWhere(h.update.where)
     expect(where.sql).toContain('"transactions"."receipt_external_url" is null')
     expect(where.sql).not.toContain('"transactions"."status" <> ')
+  })
+
+  it.each([
+    ['paid', [{ status: 'PAID', deletedAt: null }], 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'],
+    ['given another receipt', [{ status: 'PENDING', deletedAt: null }], OUT],
+    ['paid and deleted', [{ status: 'PAID', deletedAt: new Date() }], OUT],
+    ['paid and moved out of his scope', [], OUT],
+  ])('a salary %s after his read', async (_label, fresh, code) => {
+    const h = make(
+      { type: 'SALARY', status: 'PENDING', managerId: MANAGER.id, receiverId: 'hr-1' },
+      { updated: [], fresh },
+    )
+    expect(await outcome(h.svc.attachOrReplaceReceipt('tx-1', URL, MANAGER))).toBe(code)
   })
 
   // SO-5 = SPEC-M-4: the attach path and the RECEIPT upload gate answer from one predicate.

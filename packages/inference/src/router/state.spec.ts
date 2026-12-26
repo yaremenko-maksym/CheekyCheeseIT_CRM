@@ -2,7 +2,7 @@ import { constants } from 'node:fs'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fakeFs } from './__test-helpers__/fake-fs'
 import type { HostedProvider } from './config'
 import {
@@ -10,7 +10,7 @@ import {
   createMemoryRouteStatePort,
   createOwnCapPort,
   EMPTY_ROUTE_STATE,
-  isProviderBlocked,
+  providerBlock,
   isRetired,
   isSpent,
   markAuth,
@@ -53,6 +53,19 @@ describe('providerDay (§5.1 resets)', () => {
     expect(providerDay('groq', instant)).toBe('2026-11-04')
     expect(providerDay('gemini', instant)).toBe('2026-11-03')
     expect(providerDay('gemini', Date.parse('2026-11-04T08:00:00Z'))).toBe('2026-11-04')
+  })
+
+  it('builds a formatter once per time zone, not once per call', () => {
+    providerDay('groq', NOON)
+    providerDay('gemini', NOON)
+    const construct = vi.spyOn(Intl, 'DateTimeFormat')
+    try {
+      expect(providerDay('groq', NOON)).toBe('2026-11-04')
+      expect(providerDay('gemini', NOON)).toBe('2026-11-04')
+      expect(construct).not.toHaveBeenCalled()
+    } finally {
+      construct.mockRestore()
+    }
   })
 })
 
@@ -417,7 +430,7 @@ describe('file RouteStatePort: writing', () => {
       expect(fs.files.get(PATH)).toBe(before)
       expect([...fs.files.keys()]).toEqual([PATH]) // no temp file left behind
       expect(events).toEqual([{ type: 'STATE_WRITE_FAILED', store: 'route-state' }])
-      expect(isProviderBlocked(port.snapshot(), 'groq', '2026-11-04')).toBe(true)
+      expect(providerBlock(port.snapshot(), 'groq', '2026-11-04')).not.toBeNull()
       fs.failAt = undefined
       expect(await port.update(markAuth('groq'))).toBe(true)
     },
@@ -480,13 +493,13 @@ describe('pure state changes', () => {
 
   it('CREDIT blocks a provider until its day turns; AUTH until its proof', () => {
     const credit = markCredit('groq', '2026-11-04')(EMPTY_ROUTE_STATE)
-    expect(isProviderBlocked(credit, 'groq', '2026-11-04')).toBe(true)
-    expect(isProviderBlocked(credit, 'groq', '2026-11-05')).toBe(false)
-    expect(isProviderBlocked(credit, 'gemini', '2026-11-04')).toBe(false)
+    expect(providerBlock(credit, 'groq', '2026-11-04')).not.toBeNull()
+    expect(providerBlock(credit, 'groq', '2026-11-05')).toBeNull()
+    expect(providerBlock(credit, 'gemini', '2026-11-04')).toBeNull()
     const auth = markAuth('gemini')(credit)
-    expect(isProviderBlocked(auth, 'gemini', '2099-01-01')).toBe(true)
+    expect(providerBlock(auth, 'gemini', '2099-01-01')).not.toBeNull()
     expect(auth.providers).toHaveLength(2)
-    expect(isProviderBlocked(EMPTY_ROUTE_STATE, 'groq', '2026-11-04')).toBe(false)
+    expect(providerBlock(EMPTY_ROUTE_STATE, 'groq', '2026-11-04')).toBeNull()
   })
 
   it('lists are capped by dropping the oldest entries', () => {
@@ -605,7 +618,7 @@ describe('OwnCapPort over the state (§3.1, §5.1 units, D5)', () => {
     const reloaded = await createFileRouteStatePort(opts)
     expect(events).toEqual([])
     expect(ownCap(reloaded.snapshot())?.tokens).toBe(Number.MAX_SAFE_INTEGER)
-    expect(isProviderBlocked(reloaded.snapshot(), 'groq', '2026-11-04')).toBe(true)
+    expect(providerBlock(reloaded.snapshot(), 'groq', '2026-11-04')).not.toBeNull()
   })
 
   it('the count resets on the provider day rollover', async () => {

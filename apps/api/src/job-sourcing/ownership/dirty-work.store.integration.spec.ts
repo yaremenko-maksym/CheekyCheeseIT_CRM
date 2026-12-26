@@ -42,7 +42,7 @@ const REASON = `s3spec-${TAG}`
 const PAST = '2000-01-01T00:00:00Z'
 
 let session: CrmAppSession
-let app: SqlExecutor
+let app: ReturnType<typeof drizzle>
 let cycleId: string
 
 interface SeedOptions {

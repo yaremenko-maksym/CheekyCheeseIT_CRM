@@ -121,16 +121,23 @@ assert_green "a superseded run with a really failed job -> failure, the job name
 assert_green "annotations are read with per_page=100" --contains "check-runs/5/annotations?per_page=100" -- \
   cat "$CASE/calls.log"
 # A run replaced while it waited has no jobs (run 51761818303 shape): only a newer run proves it.
-waited() { # waited <case> <run_started_at of the other run>; run 42 waited 10:00 to 10:05
+waited() { # waited <case> <run_started_at of the other run> [its id]; run 42 waited 10:00 to 10:05
   new_case "$1" "[]"
   printf '{"id":42,"workflow_id":7,"run_started_at":"2026-12-25T10:00:00Z","updated_at":"2026-12-25T10:05:00Z"}' >"$CASE/run.json"
-  printf '{"workflow_runs":[{"id":42,"run_started_at":"2026-12-25T10:00:00Z"},{"id":43,"run_started_at":"%s"}]}' "$2" >"$CASE/runs.json"
+  printf '{"workflow_runs":[{"id":42,"run_started_at":"2026-12-25T10:00:00Z"},{"id":%s,"run_started_at":"%s"}]}' "${3:-43}" "$2" >"$CASE/runs.json"
 }
 waited zero-jobs 2026-12-25T09:59:00Z
 assert_green "cancelled with zero jobs, no newer run -> failure (supersession unproven)" \
   --contains "result=failure" --contains "not superseded by a newer run" --not-contains "::warning::" -- decide cancelled
 waited zero-jobs-later 2026-12-25T10:20:00Z
 assert_green "cancelled with zero jobs, the newer run came after the cancel -> failure" \
+  --contains "result=failure" --not-contains "::warning::" -- decide cancelled
+# Runs 38318369847 and 38318370325 started in the same second: the id says which one is newer.
+waited zero-jobs-same-second 2026-12-25T10:00:00Z
+assert_green "cancelled with zero jobs, a newer run started in the same second -> skip" \
+  --contains "result=skip" --not-contains "result=failure" -- decide cancelled
+waited zero-jobs-same-second-older 2026-12-25T10:00:00Z 41
+assert_green "cancelled with zero jobs, an OLDER run started in the same second -> failure" \
   --contains "result=failure" --not-contains "::warning::" -- decide cancelled
 waited zero-jobs-replaced 2026-12-25T10:04:58Z
 assert_green "cancelled with zero jobs, a newer run started while it waited -> skip" \

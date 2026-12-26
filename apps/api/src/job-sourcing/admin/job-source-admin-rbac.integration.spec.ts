@@ -48,6 +48,7 @@ const persona = (role: SessionUser['role']): SessionUser => ({
   role,
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 })
 
 const ADMIN = persona('ADMIN')
@@ -131,9 +132,14 @@ describe.skipIf(!hasDatabaseUrl())('T9 admin endpoints — real-controller RBAC'
     method: 'GET' | 'POST' | 'PATCH',
     url: string,
     as: SessionUser,
-    payload?: unknown,
+    payload?: object,
   ) => {
-    const res = await app.inject({ method, url, cookies: { jwt: signFor(as) }, payload })
+    const res = await app.inject({
+      method,
+      url,
+      cookies: { jwt: signFor(as) },
+      ...(payload ? { payload } : {}),
+    })
     const body = res.body ? (JSON.parse(res.body) as { code?: string }) : {}
     return { status: res.statusCode, code: body.code ?? '' }
   }

@@ -9,7 +9,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_RESUME_LAYOUT, encodeResumeMessage, type SessionUser } from '@crm/shared'
 import { ResumeRenderError } from './resume-typst.service'
 import { markSeniorResumeDirty } from '../job-sourcing/dirty-producers'
-import { SeniorResumesService, STUCK_RENDER_TIMEOUT_MS } from './resumes.service'
+import {
+  SeniorResumesService,
+  STUCK_RENDER_CLAIM_TIMEOUT_MS,
+  STUCK_RENDER_TIMEOUT_MS,
+} from './resumes.service'
 
 // Senior roles PR 4: the roster dirty mark is covered by resume-dirty.integration.spec.ts.
 vi.mock('../job-sourcing/dirty-producers')
@@ -106,12 +110,12 @@ function build(overrides: Record<string, unknown> = {}) {
       objects: [...objects.keys()]
         .filter((key) => key.startsWith(prefix))
         .map((key) => ({ key, sizeBytes: 1, lastModified: new Date(0) })),
-      nextContinuationToken: undefined,
+      nextContinuationToken: undefined as string | undefined,
     })),
   }
   const typst = {
-    fingerprint: vi.fn(() => FP),
-    render: vi.fn(async (_input: unknown, onStart: () => void) => {
+    fingerprint: vi.fn((_input: unknown) => FP),
+    render: vi.fn(async (_input: unknown, onStart: () => void): Promise<Buffer> => {
       onStart()
       return Buffer.from('%PDF re-rendered')
     }),
@@ -189,14 +193,17 @@ describe('getRenderedPdf — the current PDF object is missing (backlog 447)', (
     })
 
     it.each([
-      ['claimed at the cutoff, still waiting for a slot', at(STUCK_RENDER_TIMEOUT_MS), null],
-      ['claimed long ago, started just now', at(STUCK_RENDER_TIMEOUT_MS * 5), at(0)],
-    ])('%s: reported RUNNING, not re-queued (backlog 459)', async (_name, claimedAt, startedAt) => {
+      ['claimed 3 minutes ago, waiting for a slot', at(3 * 60_000), null, at(0)],
+      ['claimed at the claim cutoff', at(STUCK_RENDER_CLAIM_TIMEOUT_MS), null, at(0)],
+      ['no claim time, saved at the claim cutoff', null, null, at(STUCK_RENDER_CLAIM_TIMEOUT_MS)],
+      ['claimed long ago, started just now', at(STUCK_RENDER_CLAIM_TIMEOUT_MS * 2), at(0), at(0)],
+    ])('%s: reported RUNNING, not re-queued', async (_name, claimedAt, startedAt, updatedAt) => {
       vi.useFakeTimers({ toFake: ['Date'], now: NOW })
       const { svc, updates } = build({
         pdfRenderStatus: 'RUNNING',
         pdfRenderClaimedAt: claimedAt,
         pdfRenderStartedAt: startedAt,
+        updatedAt,
       })
       expect(await svc.getRenderedPdf(viewer, OWNER_ID)).toEqual({
         ready: false,
@@ -207,19 +214,16 @@ describe('getRenderedPdf — the current PDF object is missing (backlog 447)', (
     })
 
     it.each([
-      ['started a millisecond past the cutoff', at(0), at(STUCK_RENDER_TIMEOUT_MS + 1)],
-      [
-        'claimed a millisecond past the cutoff, never started',
-        at(STUCK_RENDER_TIMEOUT_MS + 1),
-        null,
-      ],
-      ['claimed by an API that records no claim time', null, null],
-    ])('%s: re-queued', async (_name, claimedAt, startedAt) => {
+      ['started a millisecond past the cutoff', at(0), at(STUCK_RENDER_TIMEOUT_MS + 1), at(0)],
+      ['claimed past the claim cutoff', at(STUCK_RENDER_CLAIM_TIMEOUT_MS + 1), null, at(0)],
+      ['no claim time, saved past it', null, null, at(STUCK_RENDER_CLAIM_TIMEOUT_MS + 1)],
+    ])('%s: re-queued', async (_name, claimedAt, startedAt, updatedAt) => {
       vi.useFakeTimers({ toFake: ['Date'], now: NOW })
       const { svc, updates } = build({
         pdfRenderStatus: 'RUNNING',
         pdfRenderClaimedAt: claimedAt,
         pdfRenderStartedAt: startedAt,
+        updatedAt,
       })
       expect(await svc.getRenderedPdf(viewer, OWNER_ID)).toEqual({
         ready: false,

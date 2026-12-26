@@ -103,7 +103,7 @@ describe.skipIf(!hasDatabaseUrl())(`MP-13 at ${OPPORTUNITIES} opportunities`, ()
         WHERE g.team_id = $1 AND g.status = 'PUBLISHED' AND e.order_key = 0`,
       [ctx.teamId],
     )
-    const opportunity = rows[0].opportunity_id as string
+    const opportunity = rows[0]!.opportunity_id as string
     const { nodes } = await ctx.explain(cardRow(scope, versions, opportunity))
     const scans = nodes.filter((n) => n['Relation Name'] === 'job_opportunities')
     expect(scans.length).toBeGreaterThan(0)

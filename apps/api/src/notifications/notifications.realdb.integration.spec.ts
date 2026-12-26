@@ -237,7 +237,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
         data: { amount: '1234.56', currency: 'USDT', projectName: 'Живой проект' },
       })
 
-      const mine = await service.listForUser(DROP_ID, { limit: 10 })
+      const mine = await service.listForUser(DROP_ID, { unreadOnly: false, limit: 10 })
       expect(mine.items).toHaveLength(1)
       expect(mine.items[0]?.data).toMatchObject({ amount: '1234.56' })
 
@@ -245,7 +245,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
       // `WHERE user_id = $1`, и это единственное, что стоит между чужой
       // суммой и чужим колокольчиком.
       for (const otherId of [SENIOR_ID, ADMIN_ID, NEWCOMER_ID]) {
-        const theirs = await service.listForUser(otherId, { limit: 10 })
+        const theirs = await service.listForUser(otherId, { unreadOnly: false, limit: 10 })
         expect(theirs.items).toEqual([])
         expect(JSON.stringify(theirs)).not.toContain('1234.56')
       }
@@ -266,11 +266,11 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
         },
       })
 
-      const adminList = await service.listForUser(ADMIN_ID, { limit: 10 })
+      const adminList = await service.listForUser(ADMIN_ID, { unreadOnly: false, limit: 10 })
       expect(adminList.items.some((n) => n.type === 'APPROVAL_REJECTED')).toBe(true)
 
       for (const otherId of [SENIOR_ID, DROP_ID, NEWCOMER_ID]) {
-        const theirs = await service.listForUser(otherId, { limit: 10 })
+        const theirs = await service.listForUser(otherId, { unreadOnly: false, limit: 10 })
         expect(theirs.items.some((n) => n.type === 'APPROVAL_REJECTED')).toBe(false)
         expect(JSON.stringify(theirs)).not.toContain('Процент ниже договорённого')
       }
@@ -321,7 +321,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
         data: { projectName: 'Проект, который удалят', approvalId: doomedApproval.id },
       })
 
-      const before = await service.listForUser(SENIOR_ID, { limit: 10 })
+      const before = await service.listForUser(SENIOR_ID, { unreadOnly: false, limit: 10 })
       const liveItem = before.items.find((n) => n.type === 'PROJECT_CONFIRM_REQUIRED')
       expect(liveItem?.subjectMissing).toBe(false)
       expect(renderNotification(liveItem as RenderableNotification, UK).actions[0]).toMatchObject({
@@ -331,7 +331,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
 
       await db.delete(projects).where(eq(projects.id, DOOMED_PROJECT_ID))
 
-      const after = await service.listForUser(SENIOR_ID, { limit: 10 })
+      const after = await service.listForUser(SENIOR_ID, { unreadOnly: false, limit: 10 })
       const deadItem = after.items.find((n) => n.type === 'PROJECT_CONFIRM_REQUIRED')
       // Сама запись НЕ исчезает — исчезает только её кнопка.
       expect(deadItem).toBeDefined()
@@ -377,7 +377,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
         },
       })
 
-      const live = await service.listForUser(SENIOR_ID, { limit: 10 })
+      const live = await service.listForUser(SENIOR_ID, { unreadOnly: false, limit: 10 })
       const liveItem = live.items.find((n) => n.type === 'SHARE_CONFIRM_REQUIRED')
       expect(liveItem?.subjectMissing).toBe(false)
       expect(liveItem?.approvalSuperseded).toBe(false)
@@ -389,7 +389,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
         .set({ supersededAt: new Date() })
         .where(and(eq(approvals.subjectId, PROJECT_ID), isNull(approvals.supersededAt)))
 
-      const dead = await service.listForUser(SENIOR_ID, { limit: 10 })
+      const dead = await service.listForUser(SENIOR_ID, { unreadOnly: false, limit: 10 })
       const item = dead.items.find((n) => n.type === 'SHARE_CONFIRM_REQUIRED')
       // Объект (проект) жив — это НЕ то же самое, что «объект удалён».
       expect(item?.subjectMissing).toBe(false)
@@ -454,7 +454,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
         .set({ status: 'APPROVED', decidedAt: new Date() })
         .where(and(eq(approvals.subjectId, PROJECT_ID), isNull(approvals.supersededAt)))
 
-      const list = await service.listForUser(SENIOR_ID, { limit: 10 })
+      const list = await service.listForUser(SENIOR_ID, { unreadOnly: false, limit: 10 })
       const item = list.items.find((n) => n.type === 'SHARE_CONFIRM_REQUIRED')
       expect(item?.subjectMissing).toBe(false)
       expect(item?.approvalSuperseded).toBe(false)
@@ -526,7 +526,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
       expect(second.id).not.toBe(first.id)
       await notifyShare(second.id, 35)
 
-      const list = await service.listForUser(SENIOR_ID, { limit: 10 })
+      const list = await service.listForUser(SENIOR_ID, { unreadOnly: false, limit: 10 })
       const shareItems = list.items.filter((n) => n.type === 'SHARE_CONFIRM_REQUIRED')
       expect(shareItems).toHaveLength(2)
       const percentOf = (n: (typeof shareItems)[number]) =>
@@ -588,7 +588,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
         data: { documentTitle: 'Ваш контракт' },
       })
 
-      const beforeSigning = await service.listForUser(NEWCOMER_ID, { limit: 10 })
+      const beforeSigning = await service.listForUser(NEWCOMER_ID, { unreadOnly: false, limit: 10 })
       const pending = beforeSigning.items.find((n) => n.type === 'DOCUMENT_SIGN_REQUIRED')
       expect(pending?.subjectMissing).toBe(false)
       expect(renderNotification(pending as RenderableNotification, UK).actions).toEqual([
@@ -606,7 +606,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
         .set({ status: 'SIGNED' })
         .where(eq(employeeContracts.id, CONTRACT_ID))
 
-      const afterSigning = await service.listForUser(NEWCOMER_ID, { limit: 10 })
+      const afterSigning = await service.listForUser(NEWCOMER_ID, { unreadOnly: false, limit: 10 })
       const signed = afterSigning.items.find((n) => n.type === 'DOCUMENT_SIGN_REQUIRED')
       // Сама запись НЕ исчезает и НЕ переименовывается — деградирует только
       // её кнопка, как и у остальных девяти типов.
@@ -656,7 +656,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
         data: { projectName: 'Проект, который заархивируют' },
       })
 
-      const beforeArchive = await service.listForUser(NEWCOMER_ID, { limit: 10 })
+      const beforeArchive = await service.listForUser(NEWCOMER_ID, { unreadOnly: false, limit: 10 })
       const live = beforeArchive.items.find((n) => n.subjectId === ARCHIVED_PROJECT_ID)
       expect([live?.subjectMissing, live?.subjectArchived]).toEqual([false, false])
       expect(renderNotification(live as RenderableNotification, UK).actions).toEqual([
@@ -670,7 +670,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
         .set({ archivedAt: new Date() })
         .where(eq(projects.id, ARCHIVED_PROJECT_ID))
 
-      const afterArchive = await service.listForUser(NEWCOMER_ID, { limit: 10 })
+      const afterArchive = await service.listForUser(NEWCOMER_ID, { unreadOnly: false, limit: 10 })
       const archived = afterArchive.items.find((n) => n.subjectId === ARCHIVED_PROJECT_ID)
       expect(archived).toBeDefined()
       expect(archived?.subjectArchived).toBe(true)
@@ -716,7 +716,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
 
       await db.update(teams).set({ archivedAt: new Date() }).where(eq(teams.id, ARCHIVED_TEAM_ID))
 
-      const list = await service.listForUser(NEWCOMER_ID, { limit: 10 })
+      const list = await service.listForUser(NEWCOMER_ID, { unreadOnly: false, limit: 10 })
       const item = list.items.find((n) => n.subjectId === ARCHIVED_TEAM_ID)
       expect([item?.subjectMissing, item?.subjectArchived]).toEqual([false, true])
       expect(renderNotification(item as RenderableNotification, UK).actions).toEqual([
@@ -740,7 +740,7 @@ describe.skipIf(!hasDatabaseUrl())('уведомления на живой ба�
 
       await db.update(users).set({ archivedAt: new Date() }).where(eq(users.id, DROP_ID))
 
-      const list = await service.listForUser(ADMIN_ID, { limit: 10 })
+      const list = await service.listForUser(ADMIN_ID, { unreadOnly: false, limit: 10 })
       const item = list.items.find((n) => n.subjectId === DROP_ID)
       expect([item?.subjectMissing, item?.subjectArchived]).toEqual([false, true])
       expect(renderNotification(item as RenderableNotification, UK).actions).toEqual([

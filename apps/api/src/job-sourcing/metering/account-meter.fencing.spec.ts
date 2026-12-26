@@ -143,7 +143,9 @@ describe('the binding carries ownership exactly when it is bound to a run', () =
   it('a run-bound binding without a token or an epoch is refused before any query', () => {
     const { db, script } = fakeDb(OWNED)
     for (const over of [{ ownerToken: null }, { fencingEpoch: null }, { ownerToken: undefined }]) {
-      expect(() => createAccountMeter(db, runBound(over))).toThrow(AccountMeterError)
+      expect(() => createAccountMeter(db, runBound(over as Partial<AccountMeterBinding>))).toThrow(
+        AccountMeterError,
+      )
     }
     expect(script.log).toEqual([])
   })

@@ -1564,15 +1564,61 @@ describe('applyPayoutPaidCascade — payment date', () => {
     expect(today.find('update transactions')[1]!.set!['txDate']).toEqual(NOW)
   })
 
-  it('txDate is recorded in the audit metadata and flows through payPayoutRequest too', async () => {
+  it('a simulated payment keeps the date of the client, also in the audit metadata', async () => {
     const h = build()
-    await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR, undefined, '2026-06-12')
+    await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR, 'success', '2026-06-12')
     expect((h.one('insert transaction_audit_log').values!['metadata'] as Row)['txDate']).toBe(
       '2026-06-12',
     )
     expect((h.find('update transactions')[1]!.set!['txDate'] as Date).toISOString()).toBe(
       '2026-06-12T00:00:00.000Z',
     )
+  })
+})
+
+// Backlog 329: the chain knows the day of a verified transfer, so the block dates the row.
+describe('payPayoutRequest — the block dates a verified transfer', () => {
+  const mined = (at: string) => ({ ...defaultWorld().verification, minedAt: new Date(at) })
+  const payoutDates = (h: ReturnType<typeof build>) =>
+    h.find('update transactions').map((e) => (e.set!['txDate'] as Date | undefined)?.toISOString())
+
+  it('writes the Kyiv day of the block and ignores the date of the payer', async () => {
+    // 21:30 UTC on 12 June is 13 June in Kyiv.
+    const h = build({ verification: mined('2026-06-12T21:30:00.000Z') })
+    await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR, undefined, '2026-06-02')
+    expect(payoutDates(h)[1]).toBe('2026-06-13T00:00:00.000Z')
+    const metadata = h.one('insert transaction_audit_log').values!['metadata'] as Row
+    expect(metadata['txDateAfter']).toBe('2026-06-13')
+    expect(metadata).not.toHaveProperty('txDate')
+  })
+
+  it('accepts a hash given late: no window, no reason and no lower bound for a block date', async () => {
+    const h = build({
+      verification: mined('2026-03-10T10:00:00.000Z'),
+      payoutSource: [
+        {
+          id: PAYOUT_ROW_ID,
+          txDate: new Date('2026-06-14T00:00:00.000Z'),
+          createdAt: new Date('2026-03-01T00:00:00.000Z'),
+        },
+      ],
+    })
+    await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR)
+    expect(payoutDates(h)[1]).toBe('2026-03-10T00:00:00.000Z')
+    const metadata = h.one('insert transaction_audit_log').values!['metadata'] as Row
+    expect(metadata['txDateBefore']).toBe('2026-06-14')
+    expect(metadata).not.toHaveProperty('backdateReason')
+  })
+
+  it('a request without a PAYOUT row stays payable', async () => {
+    const h = build({ verification: mined('2026-06-12T10:00:00.000Z'), payoutSource: [] })
+    await expect(h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR)).resolves.toBeDefined()
+  })
+
+  it('without a block time the row keeps its own date', async () => {
+    const h = build()
+    await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR, undefined, '2026-06-12')
+    expect(payoutDates(h)[1]).toBeUndefined()
   })
 })
 
@@ -1721,7 +1767,7 @@ describe('applyPayoutPaidCascade — ledger rows', () => {
 
   it('fallback also carries a backdated txDate and omits notes when there is no audit note', async () => {
     const h = build({ payoutUpdateRows: [], existingPayout: [{ id: 'recovered-tx' }] })
-    await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR, undefined, '2026-06-10')
+    await h.svc.payPayoutRequest(REQUEST_ID, HASH, SENIOR, 'success', '2026-06-10')
     const patch = h.find('update transactions')[2]!
     expect((patch.set!['txDate'] as Date).toISOString()).toBe('2026-06-10T00:00:00.000Z')
     expect(patch.set).not.toHaveProperty('notes')

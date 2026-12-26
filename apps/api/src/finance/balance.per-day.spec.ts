@@ -48,12 +48,12 @@ function makeService(
   const db = {
     db: {
       query: { users: { findFirst: () => Promise.resolve(target) } },
-      select: () => ({ from: () => Promise.resolve(rows) }),
+      select: () => ({ from: () => ({ where: async () => rows }) }),
     },
   }
   const nbu = {
     getRates: vi.fn().mockResolvedValue(live),
-    getRatesForDays: vi.fn((days: readonly string[]) =>
+    getRatesForDays: vi.fn((days: readonly string[], _live?: unknown) =>
       Promise.resolve(
         new Map(
           days.map((d) => [d, { stale: staleDays.includes(d), ...(BY_DAY[d] ?? LIVE), date: d }]),

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { AlertCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { PAID_ROW_LOCKED_FIELD_ERROR_CODES, type TransactionDto } from '@crm/shared'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { amountFieldText, cn, parseStrictAmount } from '@/lib/utils'
 import { getAxiosStatus, translateApiError } from '@/lib/axios-utils'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
@@ -36,6 +37,7 @@ import {
   cascadeBlockedReasonMessage,
   fmtAmount,
 } from '../../constants'
+import { lateNote } from '../../utils/late-answer'
 import { CascadeImpactPanel } from './CascadeImpactPanel'
 import { changedSalaryMonth } from './changed-salary-month'
 import { changedTxDatePayload, storedTxDate } from './changed-tx-date'
@@ -124,12 +126,7 @@ export function AdminEditTransactionDialog({
   // rate. Same classifier the server asks (`paidRowAmountLockReason`).
   const amountLockReason = paidRowAmountLockReason(tx)
 
-  // QA-LOW-1 — set synchronously before `mutate`: two clicks in one tick never see the disabled button.
-  const submittingRef = useRef(false)
-  const mutation = useMutation({
-    onSettled: () => {
-      submittingRef.current = false
-    },
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: () => {
       const nextReceiptDocId = receipt.mode === 'file' ? receipt.documentId : null
       const nextReceiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -172,7 +169,11 @@ export function AdminEditTransactionDialog({
         ...changedTxDatePayload(tx!, txDate, backdateReason),
       })
     },
-    onError: (err) => {
+    onError: (err, row) => {
+      if (row !== 'open') {
+        toast.error(cascadeSaveErrorMessage(err), ...lateNote(row, tx))
+        return
+      }
       // 409 is not an ordinary failure: the plan below is still on screen and
       // still readable, it is merely no longer true. Surfacing it INSIDE the
       // panel (with a re-fetch button) rather than as a generic red line keeps
@@ -191,7 +192,7 @@ export function AdminEditTransactionDialog({
       // see its own doc.
       setStaleMessage(getAxiosStatus(err) === 409 ? cascadeStaleMessage(err) : null)
     },
-    onSuccess: (saved: TransactionDto) => {
+    onSuccess: (saved, row) => {
       // SR-M-1 — the edit committed, but the invoice is not in step with it.
       // Not a silent success: the operator hears it.
       //
@@ -204,28 +205,21 @@ export function AdminEditTransactionDialog({
       // No `?.`: the endpoint always answers with the row (`findOne`), and an
       // optional chain here was a branch no response can take.
       if (saved.invoiceReissueIncomplete === 'SELF_REPAIRABLE') {
-        toast.warning(t`Рахунок не перевипущено — збережіть транзакцію ще раз`)
+        toast.warning(
+          t`Рахунок не перевипущено — збережіть транзакцію ще раз`,
+          ...lateNote(row, tx),
+        )
       } else if (saved.invoiceReissueIncomplete === 'MANUAL_CHECK') {
-        toast.warning(t`Рахунок розійшовся із сумою — потрібна ручна звірка`)
+        toast.warning(t`Рахунок розійшовся із сумою — потрібна ручна звірка`, ...lateNote(row, tx))
       }
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       void qc.invalidateQueries({ queryKey: ['transaction', tx?.id] })
       void qc.invalidateQueries({ queryKey: ['invoices'] })
       void qc.invalidateQueries({ queryKey: ['documents'] })
-      onClose()
+      if (row === 'open') onClose()
     },
   })
-
-  // QA-M-1 — a failed save belongs to the row it was attempted on. This cannot
-  // fold into the field-reset effect near the top: that effect runs before
-  // `mutation` exists (it needs `tx`), so the same intent lives in two places.
-  // Without it `mutation.error` outlived the switch and greeted the NEXT
-  // transaction with a red banner about the previous one. Same family as UX-2.
-  const resetMutation = mutation.reset
-  useEffect(() => {
-    resetMutation()
-  }, [tx, resetMutation])
 
   // COPY-M-10 (copy-review, MED, PR #613 round 3): `cascadeSaveErrorMessage`
   // (`cascade-preview.ts`), not the project's general `getApiErrorMessage` —
@@ -580,7 +574,6 @@ export function AdminEditTransactionDialog({
             <Button
               size="sm"
               onClick={() => {
-                if (submittingRef.current) return
                 // A wrong amount comes first: its field is the first invalid one of the dialog.
                 if (amountCheck.check()) {
                   requestAnimationFrame(() =>
@@ -592,7 +585,6 @@ export function AdminEditTransactionDialog({
                   scrollToReceiptError()
                   return
                 }
-                submittingRef.current = true
                 mutation.mutate()
               }}
               disabled={mutation.isPending || cascadeSaveBlocked || !!staleMessage}

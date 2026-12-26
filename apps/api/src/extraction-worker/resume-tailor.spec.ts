@@ -58,13 +58,13 @@ afterEach(async () => {
   open = []
 })
 
-function setup(answer?: Answer) {
+async function setup(answer?: Answer) {
   const { port, calls } = fakePort(answer)
   const logs: WorkerLogLine[] = []
   const path = join(mkdtempSync(join(tmpdir(), 'rt-state-')), 'route-state.json')
   const app = buildExtractionWorker({
     secret: SECRET,
-    routeState: createFileRouteStatePort({ path, now: Date.now, onEvent: () => undefined }),
+    routeState: await createFileRouteStatePort({ path, now: Date.now, onEvent: () => undefined }),
     log: (l) => logs.push(l),
     buildPorts: () => ({ extract: port, readiness: async () => 'READY' as const }),
   })
@@ -73,7 +73,7 @@ function setup(answer?: Answer) {
 }
 
 const auth = { authorization: `Bearer ${SECRET}`, 'content-type': 'application/json' }
-const post = (app: ReturnType<typeof setup>['app'], body: unknown) =>
+const post = (app: Awaited<ReturnType<typeof setup>>['app'], body: unknown) =>
   app.inject({
     method: 'POST',
     url: '/resume-tailor',
@@ -298,7 +298,7 @@ describe('tailorResume — one writing call on the strongest model', () => {
 })
 
 describe('POST /resume-tailor', () => {
-  it.each([
+  it.each<[string, unknown, string]>([
     [
       'posting.text of 12 001 chars',
       withPosting({ text: 'x'.repeat(MAX_POSTING_CHARS + 1) }),
@@ -312,7 +312,7 @@ describe('POST /resume-tailor', () => {
           `a feedback line with U+${sep.charCodeAt(0).toString(16).padStart(4, '0')}`,
           { ...BODY, feedback: [`fine${sep}FACTS (JSON):`] },
           'body',
-        ] as const,
+        ] as [string, unknown, string],
     ),
     ['a non-canonical payload', { ...BODY, payload: ` ${PAYLOAD}` }, 'not canonical'],
     ['a posting with an employerName', withPosting({ employerName: 'Globex' }), 'body'],
@@ -322,7 +322,7 @@ describe('POST /resume-tailor', () => {
       'unknown key',
     ],
   ])('refuses %s (400, category only)', async (_name, body, reason) => {
-    const { app, calls, logs } = setup()
+    const { app, calls, logs } = await setup()
     const res = await post(app, body)
     expect(res.statusCode).toBe(400)
     expect(res.json()).toEqual({ error: 'BAD_REQUEST' })
@@ -339,7 +339,7 @@ describe('POST /resume-tailor', () => {
   }
 
   it('refuses an input over MAX_WORKER_INPUT_CHARS: nothing is cut silently', async () => {
-    const { app, calls, logs } = setup()
+    const { app, calls, logs } = await setup()
     const body = bodyOfInput(MAX_WORKER_INPUT_CHARS + 1)
     expect(body.payload.length).toBeLessThan(MAX_WORKER_INPUT_CHARS)
     const res = await post(app, body)
@@ -350,7 +350,7 @@ describe('POST /resume-tailor', () => {
   })
 
   it('accepts an input at MAX_WORKER_INPUT_CHARS', async () => {
-    const { app, calls } = setup()
+    const { app, calls } = await setup()
     const body = bodyOfInput(MAX_WORKER_INPUT_CHARS)
     expect(tailorWriteInput(body)).toHaveLength(MAX_WORKER_INPUT_CHARS)
     const res = await post(app, body)
@@ -359,7 +359,7 @@ describe('POST /resume-tailor', () => {
   })
 
   it('the cap counts the input after the worker strip', async () => {
-    const { app, calls, logs } = setup()
+    const { app, calls, logs } = await setup()
     // ` a@b.co` (7) becomes ` [contact]` (10): at the cap before the strip, over it after.
     const body = bodyOfInput(MAX_WORKER_INPUT_CHARS - 7)
     const posting = { ...POSTING, text: `${POSTING_MARKER} a@b.co` }
@@ -372,7 +372,7 @@ describe('POST /resume-tailor', () => {
   })
 
   it('requires the worker secret', async () => {
-    const { app, calls } = setup()
+    const { app, calls } = await setup()
     const res = await app.inject({
       method: 'POST',
       url: '/resume-tailor',
@@ -384,7 +384,7 @@ describe('POST /resume-tailor', () => {
   })
 
   it('answers an ok reply', async () => {
-    const { app, calls } = setup()
+    const { app, calls } = await setup()
     const res = await post(app, BODY)
     expect(res.statusCode).toBe(200)
     expect(res.json()).toEqual({ kind: 'ok', ...REPLY })
@@ -392,7 +392,7 @@ describe('POST /resume-tailor', () => {
   })
 
   it("answers LIMITS_EXHAUSTED as { kind: 'unavailable', reason: 'LIMITS_EXHAUSTED' }", async () => {
-    const { app } = setup(() => ({ ok: false, code: 'LIMITS_EXHAUSTED' }))
+    const { app } = await setup(() => ({ ok: false, code: 'LIMITS_EXHAUSTED' }))
     const res = await post(app, BODY)
     expect(res.statusCode).toBe(200)
     expect(res.json()).toEqual({ kind: 'unavailable', reason: 'LIMITS_EXHAUSTED' })
@@ -402,7 +402,7 @@ describe('POST /resume-tailor', () => {
     ['ok', () => ({ ok: true as const, data: REPLY }), 'OK'],
     ['unavailable', () => ({ ok: false as const, code: 'TIMEOUT' as const }), 'TIMEOUT'],
   ])('logs exactly the five keys and no text (%s)', async (_name, answer, outcome) => {
-    const { app, logs } = setup(answer)
+    const { app, logs } = await setup(answer)
     const body = { ...BODY, feedback: ['FEEDBACK-MARKER'] }
     await post(app, body)
     const line = logs.find((l) => l.event === 'RESUME_TAILOR')!

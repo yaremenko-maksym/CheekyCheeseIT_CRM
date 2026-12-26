@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { Trans } from '@lingui/react/macro'
 import type { UserProfileDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -80,6 +80,70 @@ describe('HrChipsField', () => {
     expect(screen.getByTestId('user-dialog-hr-chip-hr-a')).toHaveTextContent('Алла HR')
     expect(screen.getByTestId('user-dialog-hr-chip-hr-c')).toHaveTextContent('Віра HR')
     expect(screen.queryByTestId('user-dialog-hr-chip-hr-b')).not.toBeInTheDocument()
+  })
+
+  it('backlog 554: an option without an email (a SENIOR reader) shows the name only', async () => {
+    await loadCatalog('uk')
+    const onChange = vi.fn()
+    render(
+      <HrChipsField
+        hrUsers={[{ id: 'hr-d', displayName: 'Дарина HR' }, HR_B]}
+        selectedIds={[]}
+        onChange={onChange}
+        required={false}
+        onlyHr={false}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    fireEvent.click(screen.getByTestId('user-dialog-hr-add-trigger'))
+    const [plain, full] = await screen.findAllByRole('option')
+    expect(plain).toHaveTextContent(/Дарина HR$/)
+    expect(full).toHaveTextContent('hr-b@example.com')
+    fireEvent.click(plain!)
+    expect(onChange).toHaveBeenCalledWith(['hr-d'])
+  })
+
+  it('the search matches the name and the email, never the id', async () => {
+    await loadCatalog('uk')
+    render(
+      <HrChipsField
+        hrUsers={[{ id: 'cafe-01', displayName: 'Дарина HR' }, HR_B]}
+        selectedIds={[]}
+        onChange={vi.fn()}
+        required={false}
+        onlyHr={false}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    fireEvent.click(screen.getByTestId('user-dialog-hr-add-trigger'))
+    const input = screen.getByPlaceholderText('Пошук за ім’ям або email…')
+    const found = (text: string) => {
+      fireEvent.change(input, { target: { value: text } })
+      return screen.queryAllByRole('option').map((o) => o.dataset['testid'])
+    }
+    expect(found('Дарина')).toEqual(['user-dialog-hr-option-cafe-01'])
+    expect(found('hr-b@example')).toEqual(['user-dialog-hr-option-hr-b'])
+    expect(found('cafe')).toEqual([])
+    expect(found('Богдан HR hr-b@')).toEqual(['user-dialog-hr-option-hr-b'])
+  })
+
+  it('the search text names the email only when the list has emails', async () => {
+    await loadCatalog('uk')
+    render(
+      <HrChipsField
+        hrUsers={[
+          { id: 'hr-d', displayName: 'Дарина HR' },
+          { id: 'hr-e', displayName: 'Єва HR' },
+        ]}
+        selectedIds={[]}
+        onChange={vi.fn()}
+        required={false}
+        onlyHr={false}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    fireEvent.click(screen.getByTestId('user-dialog-hr-add-trigger'))
+    expect(screen.getByPlaceholderText('Пошук за ім’ям…')).toBeInTheDocument()
   })
 
   it('CR-H-2: the remove-chip button carries the "Прибрати {name}" aria-label', async () => {

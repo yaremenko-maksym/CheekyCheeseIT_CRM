@@ -76,6 +76,13 @@ describe('txLinkError', () => {
   ])('refuses %s', (_name, value) => {
     expect(txLinkError(value)).toBe(LINK_TEXT)
   })
+
+  it.each(['javascript:alert(1)', 'http://drive.example.com/receipt', 'receipt'])(
+    'names the format of any other link the API refuses: %s',
+    (value) => {
+      expect(txLinkError(value)).toBe('Введіть повне посилання, яке починається з https://')
+    },
+  )
 })
 
 describe('useCheckedError', () => {

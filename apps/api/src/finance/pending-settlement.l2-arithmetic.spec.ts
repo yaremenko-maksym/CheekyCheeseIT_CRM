@@ -29,6 +29,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Logger } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { transactions } from '../database/schema'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 import { PendingSettlementService } from './pending-settlement.service'
 import type { InvoicesService } from '../invoices/invoices.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
@@ -51,6 +52,7 @@ const settlerAdmin: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 const adminAUser: SessionUser = { ...settlerAdmin, id: ADMIN_A_ID, role: 'ADMIN' }
 
@@ -203,10 +205,11 @@ function makeService(initial: Partial<World> = {}) {
     return acc
   }
 
-  // S2: no `select` — a company-ledger read would throw. `execute` stays as a spy
+  // S2: `select` answers the row lock only, no company-ledger read. `execute` stays as a spy
   // so tests can assert the removed company advisory lock is never taken.
   const mkDbtx = () => ({
     execute: lock,
+    select: liveReceiptSelect,
     update: (table: unknown) => ({
       set: (patch: Record<string, unknown>) => ({
         where: (predicate: unknown) => {

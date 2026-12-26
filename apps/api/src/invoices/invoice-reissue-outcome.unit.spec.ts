@@ -130,13 +130,13 @@ describe('reissueSalaryInvoiceIfVoided — «повторное сохранен
     const { svc, reissue } = makeService({
       states: [PAID_SALARY_NO_INVOICE, { ...PAID_SALARY_NO_INVOICE, invoiceDocumentId: 'doc-4' }],
     })
-    await expect(svc.reissueSalaryInvoiceIfVoided('tx')).resolves.toBe('REISSUED')
+    await expect(svc.reissueSalaryInvoiceIfVoided('tx', 'actor')).resolves.toBe('REISSUED')
     expect(reissue).toHaveBeenCalledWith('tx')
   })
 
   it('reports a repair that did not land', async () => {
     const { svc } = makeService({ states: [PAID_SALARY_NO_INVOICE, PAID_SALARY_NO_INVOICE] })
-    await expect(svc.reissueSalaryInvoiceIfVoided('tx')).resolves.toBe('REISSUE_FAILED')
+    await expect(svc.reissueSalaryInvoiceIfVoided('tx', 'actor')).resolves.toBe('REISSUE_FAILED')
   })
 
   it.each<[string, Partial<State>]>([
@@ -147,13 +147,13 @@ describe('reissueSalaryInvoiceIfVoided — «повторное сохранен
     ['it is linked to a payout', { payoutRequestId: 'pr' }],
   ])('leaves the row alone when %s', async (_label, patch) => {
     const { svc, reissue } = makeService({ states: [{ ...PAID_SALARY_NO_INVOICE, ...patch }] })
-    await expect(svc.reissueSalaryInvoiceIfVoided('tx')).resolves.toBe('NOT_NEEDED')
+    await expect(svc.reissueSalaryInvoiceIfVoided('tx', 'actor')).resolves.toBe('NOT_NEEDED')
     expect(reissue).not.toHaveBeenCalled()
   })
 
   it('a row that vanished is left alone', async () => {
     const { svc, reissue } = makeService({ states: [null] })
-    await expect(svc.reissueSalaryInvoiceIfVoided('tx')).resolves.toBe('NOT_NEEDED')
+    await expect(svc.reissueSalaryInvoiceIfVoided('tx', 'actor')).resolves.toBe('NOT_NEEDED')
     expect(reissue).not.toHaveBeenCalled()
   })
 })

@@ -1,5 +1,5 @@
 import type { I18n, MessageDescriptor } from '@lingui/core'
-import { formatMoney, type Locale } from '../../i18n'
+import { formatMoney, formatMonthLabel, type Locale } from '../../i18n'
 import { dataSchemas, isNewNotificationType, type NotificationDataByType } from './data'
 import { notificationExistenceRule } from './existence'
 import {
@@ -283,6 +283,13 @@ export function describeNotification<T extends NewNotificationType>(
         weekStart: formatDay(d.weekStart, locale),
         total: d.sources.length,
         changed: d.sources.filter((s) => s.transitions > 0).length,
+      })
+    }
+    case 'SALARY_ACCRUAL_FAILED': {
+      const d = data as NotificationDataByType['SALARY_ACCRUAL_FAILED']
+      return renderMessage(i18n, DETAIL_MESSAGES.SALARY_ACCRUAL_FAILED, {
+        month: formatMonthLabel(d.month, locale),
+        count: d.count,
       })
     }
     default: {

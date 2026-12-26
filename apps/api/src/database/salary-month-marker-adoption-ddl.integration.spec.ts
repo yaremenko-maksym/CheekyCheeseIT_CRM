@@ -32,7 +32,7 @@ import { splitSqlStatements } from './manual-sql-statements'
 import { resolveTransactionDate } from '../finance/transaction-date.util'
 
 const PREPARE_SQL = join(
-  import.meta.dirname,
+  __dirname,
   '../../drizzle/manual/2026-10-04_multiple_salary_transactions_prepare.sql',
 )
 

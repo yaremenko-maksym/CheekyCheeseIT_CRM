@@ -133,7 +133,7 @@ describe('insertBackdatedJobQueueActionAsTableOwner', () => {
   })
 
   it('asks the catalog about the one guard it disabled, bound by name', async () => {
-    const calls: { sql: string; params?: unknown[] }[] = []
+    const calls: { sql: string; params?: unknown[] | undefined }[] = []
     const client = {
       query: async (text: string, params?: unknown[]) => {
         calls.push({ sql: String(text), params })
@@ -215,7 +215,7 @@ describe('insertBackdatedJobQueueActionAsTableOwner', () => {
   })
 
   it('passes the age through as an interval and the reason through verbatim', async () => {
-    const calls: { sql: string; params?: unknown[] }[] = []
+    const calls: { sql: string; params?: unknown[] | undefined }[] = []
     const client = {
       query: async (text: string, params?: unknown[]) => {
         calls.push({ sql: String(text), params })

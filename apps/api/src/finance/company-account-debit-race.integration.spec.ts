@@ -48,6 +48,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR_A: SessionUser = {
   ...ADMIN,
@@ -279,7 +280,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     const STALE_COMPANY_PAY = {
       fundingSource: 'COMPANY_ACCOUNT' as never,
-      currency: 'USDT',
+      currency: 'USDT' as const,
       // task-receipts-backend (review round 1): mandatory explorer receipt.
       receiptExternalUrl: 'https://etherscan.io/address/0xcompanydebitracespec',
     }
@@ -326,26 +327,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const salary = await seedPendingSalary(JUNIOR_A.id, 100)
 
       const [first, second] = await Promise.allSettled([
-        svc.paySalary(
-          salary,
-          {
-            fundingSource: 'COMPANY_ACCOUNT',
-            currency: 'USDT',
-            // task-receipts-backend (review round 1): mandatory explorer receipt.
-            receiptExternalUrl: 'https://etherscan.io/address/0xcompanydebitracespec',
-          },
-          ADMIN,
-        ),
-        svc.paySalary(
-          salary,
-          {
-            fundingSource: 'COMPANY_ACCOUNT',
-            currency: 'USDT',
-            // task-receipts-backend (review round 1): mandatory explorer receipt.
-            receiptExternalUrl: 'https://etherscan.io/address/0xcompanydebitracespec',
-          },
-          ADMIN,
-        ),
+        svc.paySalary(salary, STALE_COMPANY_PAY, ADMIN),
+        svc.paySalary(salary, STALE_COMPANY_PAY, ADMIN),
       ])
 
       const fulfilled = [first, second].filter((r) => r.status === 'fulfilled')
@@ -391,8 +374,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const company = svc.paySalary(
         salary,
         {
-          fundingSource: 'COMPANY_ACCOUNT',
-          currency: 'USDT',
+          ...STALE_COMPANY_PAY,
           receiptExternalUrl: 'https://etherscan.io/address/0xmixedsourcecompany',
         },
         ADMIN,

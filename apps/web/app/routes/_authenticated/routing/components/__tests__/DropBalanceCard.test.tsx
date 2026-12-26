@@ -237,7 +237,7 @@ describe('DropBalanceCard (self-view)', () => {
   })
 
   describe('existing metrics still render', () => {
-    it('renders share %, У роботі, and the "pay the company" debt label', () => {
+    it('renders share %, the pending incomes and their caption, and the "pay the company" debt label', () => {
       renderCard({
         summary: makeSummary({
           dropSharePercent: 7,
@@ -250,6 +250,7 @@ describe('DropBalanceCard (self-view)', () => {
       })
       expect(screen.getByTestId('drop-balance-share-percent')).toHaveTextContent('7%')
       expect(screen.getByTestId('drop-balance-pending-count')).toHaveTextContent('3')
+      expect(screen.getByText('Очікують валідації або виплати')).toBeInTheDocument()
       expect(screen.getByTestId('drop-balance-debt')).toHaveTextContent('42,50 USD')
     })
   })

@@ -264,7 +264,7 @@ export function greenhouseDetailRequest(board: string, id: number): FetchRequest
 
 export type GreenhouseDetail =
   | { kind: 'FOUND'; fields: ReturnType<typeof mapGreenhouseItem> }
-  /** 404: the posting is gone. An answer, recorded as availability evidence, never retried. */
+  /** 404 or 410: the posting is gone. An answer, recorded as availability evidence, never retried. */
   | { kind: 'GONE' }
   | {
       kind: 'FAILED'
@@ -290,7 +290,7 @@ export function parseGreenhouseDetail(
   response: { status: number; bodyText: string },
 ): GreenhouseDetail {
   const { status, bodyText } = response
-  if (status === 404) return { kind: 'GONE' }
+  if (status === 404 || status === 410) return { kind: 'GONE' }
   if (status < 200 || status >= 300) {
     return failed('UPSTREAM', `provider answered HTTP ${status}`, status)
   }

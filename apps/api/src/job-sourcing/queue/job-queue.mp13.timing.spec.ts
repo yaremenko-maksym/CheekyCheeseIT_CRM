@@ -97,7 +97,7 @@ describe.skipIf(!hasDatabaseUrl())(`MP-13 timing at ${OPPORTUNITIES} opportuniti
         WHERE g.team_id = $1 AND g.status = 'PUBLISHED' AND e.order_key = 0`,
       [ctx.teamId],
     )
-    const opportunity = rows[0].opportunity_id as string
+    const opportunity = rows[0]!.opportunity_id as string
     const { nodes, ms } = await ctx.explain(cardRow(scope, versions, opportunity))
     console.log(`MP-13 card row: ${ms} ms, plan ${nodes.map((n) => n['Node Type']).join(' > ')}`)
     expect(ms).toBeLessThan(BUDGET_MS.card)

@@ -46,7 +46,7 @@ const DETAIL_BODY = JSON.stringify(captured[0])
 const CAP = 10 * 1024 * 1024
 
 const config = greenhouseProvider.parseConfig({ configVersion: 1, board: 'airbnb' })
-const HOSTS = REPORTING_WIRING.GREENHOUSE_ATS!.allowedHosts
+const HOSTS = REPORTING_WIRING.GREENHOUSE_ATS!.allowedHosts as readonly string[]
 
 let fixture: FixtureServer
 let restoreFetch: () => void
@@ -60,7 +60,7 @@ function context() {
     sourceId: '00000000-0000-4000-8000-0000000000bb',
     cycleId: '00000000-0000-4000-8000-0000000000cc',
     attemptId: 'run-x',
-    accountKey: null,
+    accountKey: '#source:00000000-0000-4000-8000-0000000000bb',
     sourceType: 'GREENHOUSE_ATS',
     checkpoint: null,
   }

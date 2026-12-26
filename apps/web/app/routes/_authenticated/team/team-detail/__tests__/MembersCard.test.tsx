@@ -78,7 +78,7 @@ function renderCard(
 /** Whether the row of `userId` shows a remove button. */
 function hasRemove(userId: string): boolean {
   const row = screen.getByText(`Name ${userId}`).closest('div.rounded-lg') as HTMLElement
-  return within(row).queryByTitle('Виключити') !== null
+  return within(row).queryByTitle('Прибрати') !== null
 }
 
 beforeEach(async () => {
@@ -235,12 +235,12 @@ describe('MembersCard visibleMembers filter (RBAC)', () => {
 describe('MembersCard removal matrix (canRemove)', () => {
   it('shows no remove button at all when canManage is false', () => {
     renderCard([member('h1', 'HR'), member('h2', 'HR')], { canManage: false })
-    expect(screen.queryByTitle('Виключити')).toBeNull()
+    expect(screen.queryByTitle('Прибрати')).toBeNull()
   })
 
   it('shows no remove button when canManage is undefined', () => {
     renderCard([member('h1', 'HR'), member('h2', 'HR')], { canManage: undefined })
-    expect(screen.queryByTitle('Виключити')).toBeNull()
+    expect(screen.queryByTitle('Прибрати')).toBeNull()
   })
 
   describe('ADMIN viewer', () => {
@@ -309,7 +309,7 @@ describe('MembersCard removal matrix (canRemove)', () => {
         viewerRole: 'HR',
         viewerId: undefined,
       })
-      expect(screen.queryByTitle('Виключити')).toBeNull()
+      expect(screen.queryByTitle('Прибрати')).toBeNull()
     })
   })
 
@@ -317,7 +317,7 @@ describe('MembersCard removal matrix (canRemove)', () => {
     const onRemove = vi.fn()
     renderCard([member('d1', 'DROP'), member('d2', 'DROP')], { onRemove })
     const row = screen.getByText('Name d2').closest('div.rounded-lg') as HTMLElement
-    fireEvent.click(within(row).getByTitle('Виключити'))
+    fireEvent.click(within(row).getByTitle('Прибрати'))
     expect(onRemove).toHaveBeenCalledTimes(1)
     expect(onRemove).toHaveBeenCalledWith('d2')
   })

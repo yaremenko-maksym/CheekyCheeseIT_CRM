@@ -71,6 +71,7 @@ function usersService(db: unknown): UsersService {
     {} as never,
     { getStatus: async () => 'NONE' as const } as never,
     makeNotificationsStub(),
+    {} as never,
   )
 }
 
@@ -321,6 +322,7 @@ describe('UserArchiveService: the cascade gate runs inside the transaction, afte
     const db = { db: { transaction: (cb: (t: unknown) => unknown) => cb(tx) } }
     const svc = new UserArchiveService(
       db as never,
+      {} as never,
       {} as never,
       {} as never,
       {} as never,

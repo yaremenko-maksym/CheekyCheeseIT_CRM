@@ -43,7 +43,12 @@ describe('buildAdminUserUpdateSet', () => {
     })
     expect(
       buildAdminUserUpdateSet(
-        { email: undefined, displayName: undefined, role: undefined, salaryCurrency: undefined },
+        {
+          email: undefined,
+          displayName: undefined,
+          role: undefined,
+          salaryCurrency: undefined,
+        } as unknown as Parameters<typeof buildAdminUserUpdateSet>[0],
         'JUNIOR',
       ).set,
     ).toStrictEqual({ updatedAt: NOW })

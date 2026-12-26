@@ -1,10 +1,21 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Real dotenv side effects would make this file's behaviour depend on
 // whether the machine running it happens to have an apps/api/.env — mocked
 // out so runDbPushGuardCli()'s tests below are hermetic regardless (task-
 // ci-db-rename-and-dbpush-guard).
 vi.mock('./load-env-quietly', () => ({ loadEnvQuietly: vi.fn() }))
+
+const git = vi.hoisted(() =>
+  vi.fn<(file: string, args: string[], options?: { encoding?: string }) => string | Buffer>(),
+)
+vi.mock('node:child_process', () => ({ execFileSync: git }))
+/** What `git rev-list --count` answers; the fetch before it prints nothing. As in Node, text only with an encoding. */
+const behindMain = (count: string) =>
+  git.mockImplementation((_file, args, options) => {
+    const out = args[0] === 'rev-list' ? `${count}\n` : ''
+    return options?.encoding === 'utf8' ? out : Buffer.from(out)
+  })
 
 import {
   DISPOSABLE_NAME_PREFIX,
@@ -338,8 +349,63 @@ describe('assertDbPushTargetIsDisposable (task-ci-db-rename-and-dbpush-guard, AC
 })
 
 describe('runDbPushGuardCli (task-ci-db-rename-and-dbpush-guard, AC5 — the actual db:push CLI entry-point logic, extracted out of the untestable require.main gate so it has real mutation coverage)', () => {
+  beforeEach(() => {
+    behindMain('0')
+    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+  })
+
   afterEach(() => {
     vi.restoreAllMocks()
+    git.mockReset()
+  })
+
+  describe('a confirmed push onto the live database from a checkout behind origin/main', () => {
+    const confirmed = { [SEED_LIVE_DB_CONFIRM_ENV]: 'crm_db' }
+
+    it('refuses and names the distance', () => {
+      const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      behindMain('40')
+
+      runDbPushGuardCli(confirmed, { DATABASE_URL: urlFor(LIVE_DB_NAME) })
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('this checkout is 40 commit(s) behind origin/main'),
+      )
+      expect(exitSpy).toHaveBeenCalledWith(1)
+      // The distance is measured against a fresh origin/main, not a stale local ref.
+      expect(git.mock.calls.map(([file, args]) => [file, ...args].join(' '))).toEqual([
+        'git fetch --quiet origin main',
+        'git rev-list --count HEAD..FETCH_HEAD',
+      ])
+    })
+
+    it('refuses when git cannot answer', () => {
+      const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      git.mockImplementation(() => {
+        throw new Error('no remote')
+      })
+
+      runDbPushGuardCli(confirmed, { DATABASE_URL: urlFor(LIVE_DB_NAME) })
+
+      expect(exitSpy).toHaveBeenCalledWith(1)
+    })
+
+    it('does not ask git for a disposable database, and prints the resolved name', () => {
+      const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
+      behindMain('40')
+
+      runDbPushGuardCli({}, { DATABASE_URL: urlFor('crm_scratch') })
+
+      expect(git).not.toHaveBeenCalled()
+      expect(exitSpy).not.toHaveBeenCalled()
+      expect(console.info).toHaveBeenCalledWith(
+        "[seed-db-guard] db:push target: database 'crm_scratch'",
+      )
+    })
   })
 
   it('DATABASE_URL unset — refuses loudly, exits 1, and never reaches the name check', () => {

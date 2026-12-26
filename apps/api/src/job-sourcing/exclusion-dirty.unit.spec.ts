@@ -23,7 +23,7 @@ const row = {
   createdAt: new Date('2026-10-31T00:00:00Z'),
 }
 
-function harness(inserted: unknown[]) {
+function harness(inserted: unknown[], stored: unknown[] = [row]) {
   const deleted: unknown[] = []
   const values: unknown[] = []
   const tx = {
@@ -40,7 +40,7 @@ function harness(inserted: unknown[]) {
     }),
   }
   const select = () => ({
-    from: () => ({ where: () => ({ limit: () => Promise.resolve([row]) }) }),
+    from: () => ({ where: () => ({ limit: () => Promise.resolve(stored) }) }),
   })
   const db = {
     db: {
@@ -78,6 +78,13 @@ describe('JobSourcingService exclusion producers (S5)', () => {
       svc.createExclusion({ scope: 'GLOBAL', kind: 'COMPANY', value: 'Acme' } as never, admin),
     ).resolves.toMatchObject({ id: ID })
     expect(markExclusionDirty).not.toHaveBeenCalled()
+  })
+
+  it('a duplicate that was deleted before it could be read back is a 404', async () => {
+    const { svc } = harness([], [])
+    await expect(
+      svc.createExclusion({ scope: 'GLOBAL', kind: 'COMPANY', value: 'Acme' } as never, admin),
+    ).rejects.toMatchObject({ status: 404, message: 'Exclusion not found' })
   })
 
   it('a value without a letter or a digit is refused with a code', async () => {

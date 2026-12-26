@@ -20,13 +20,51 @@ explicit argv list, never ``shell=True``.
 from __future__ import annotations
 
 import json
+import logging
 import re
+import shutil
 import subprocess
+import time
 from dataclasses import dataclass
+from pathlib import Path
 
 from signal_plus.config import Config, mask_secret
 
 DEFAULT_TIMEOUT_SECONDS = 60.0
+
+logger = logging.getLogger("signal_plus")
+
+# What the binary unpacks into java.io.tmpdir on every run and never removes: libsignal's
+# directory, and sqlite-jdbc's library with its lock file. (SQLite's own temp files are `etilqs_*`.)
+_LIBSIGNAL_DIR = re.compile(r"libsignal\d+")
+_SQLITE_FILE = re.compile(r"sqlite-.+-libsqlitejdbc\.so(\.lck)?")
+# Never the library of a signal-cli that still runs. The service calls signal-cli one at a time,
+# waits for it and kills it at the timeout above, so none of ours is this old. One started by hand
+# (`link` waits for a scan) loads its library in its first seconds; on Linux a loaded library
+# stays usable after its file is deleted.
+_LEFTOVER_MIN_AGE_SECONDS = 3600.0
+
+
+def remove_stale_leftovers(tmpdir: Path) -> None:
+    """Delete old unpacked libraries directly inside ``tmpdir``. Never raises."""
+    try:
+        entries = list(tmpdir.iterdir())
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        logger.warning("leftover cleanup: cannot read %s: %s", tmpdir, exc)
+        return
+    oldest_kept = time.time() - _LEFTOVER_MIN_AGE_SECONDS
+    for entry in entries:
+        try:
+            if entry.is_symlink() or entry.lstat().st_mtime > oldest_kept:
+                continue
+            if _LIBSIGNAL_DIR.fullmatch(entry.name) and entry.is_dir():
+                shutil.rmtree(entry)  # does not follow symlinks inside
+            elif _SQLITE_FILE.fullmatch(entry.name) and entry.is_file():
+                entry.unlink()
+        except OSError as exc:
+            logger.warning("leftover cleanup: cannot remove %s: %s", entry, exc)
 
 # E.164-shaped phone number: '+' followed by 7-15 digits (ITU E.164's max is
 # 15 digits after the leading '+'). Used by _sanitize_cli_text below to
@@ -155,6 +193,7 @@ def _run_signal_cli(
         config.signal_account,
         *args,
     ]
+    remove_stale_leftovers(config.signal_tmpdir)
     try:
         completed = run(argv, capture_output=True, text=True, timeout=timeout)
     except (subprocess.SubprocessError, OSError) as exc:

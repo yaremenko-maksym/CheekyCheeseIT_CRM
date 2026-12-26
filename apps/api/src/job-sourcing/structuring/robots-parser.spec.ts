@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   isPathAllowed,
@@ -8,7 +9,7 @@ import {
   type ResolvedRobots,
 } from './robots-parser'
 
-const CAPTURES = new URL('../providers/sources/__raw-captures__/3.2/', import.meta.url)
+const CAPTURES = new URL('../providers/sources/__raw-captures__/3.2/', pathToFileURL(__filename))
 const capture = (name: string) => readFileSync(new URL(name, CAPTURES), 'utf8')
 
 const TOKEN = 'cheekybot'

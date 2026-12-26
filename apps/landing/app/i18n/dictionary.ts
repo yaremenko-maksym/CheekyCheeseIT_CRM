@@ -80,6 +80,8 @@ export interface Dictionary {
     close: string
   }
   nav: {
+    /** Breadcrumb JSON-LD only — no visible nav item. */
+    home: string
     services: string
     work: string
     careers: string
@@ -223,6 +225,13 @@ export interface Dictionary {
   vacancyCard: {
     viewRole: string
   }
+  /** Site-wide 404. `body` is the meta description too. */
+  notFound: {
+    seoTitle: string
+    h1: string
+    body: string
+    backHome: string
+  }
   vacancy: {
     notFoundSeoTitle: string
     notFoundSeoDescription: string
@@ -292,6 +301,8 @@ export interface Dictionary {
       successBodyBefore: string
       successBodyAfter: string
       successBrowseMore: string
+      /** Followed by the `mailto:` link when the application could not be sent. */
+      emailFallback: string
       apiErrorValidation: string
       apiErrorTooLarge: string
       apiErrorUnsupportedMedia: string

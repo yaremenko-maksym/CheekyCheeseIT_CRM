@@ -80,8 +80,8 @@ export const API_COLLECTION_TYPES: readonly JobSourceType[] = jobSourceTypeSchem
 export const DEFAULT_WINDOW_INTERVAL_MS = 30_000
 
 /**
- * Scheduled collection — task-job-sourcing-slice1 §2 ("Периодичность — по
- * существующему механизму заданий, не изобретать свой"), r5 Task 2.5 T5.
+ * Scheduled collection — task-job-sourcing-slice1 §2 ("the schedule uses
+ * the existing job mechanism, do not invent another"), r5 Task 2.5 T5.
  *
  * Uses the SAME `@nestjs/schedule` `@Cron` mechanism as SalaryCronService /
  * VacanciesRetentionCronService / TelemetryRetentionCronService, including

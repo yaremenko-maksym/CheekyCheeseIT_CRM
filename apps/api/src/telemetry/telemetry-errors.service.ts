@@ -5,7 +5,7 @@ import { DatabaseService } from '../database/database.service'
 import { telemetryErrors } from '../database/schema'
 import { computeFingerprint } from './fingerprint'
 import { toPathname } from './route'
-import { sanitizeAndTruncate } from './sanitize'
+import { sanitizeAndTruncate, sanitizeText } from './sanitize'
 
 /** Contract: `message text (≤500)` / `stack text (≤4000, санитизированный)`. */
 export const MESSAGE_MAX_LENGTH = 500
@@ -195,7 +195,8 @@ export class TelemetryErrorsService {
   async recordError(input: RecordErrorInput): Promise<void> {
     const fingerprint = computeFingerprint({
       source: input.source,
-      message: input.message,
+      // Without the redacted values: one failure must not become a row per value.
+      message: sanitizeText(input.message),
       stack: input.stack,
     })
     const message = sanitizeAndTruncate(input.message, MESSAGE_MAX_LENGTH)

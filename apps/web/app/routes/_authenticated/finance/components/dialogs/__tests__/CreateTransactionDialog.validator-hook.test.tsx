@@ -34,6 +34,7 @@ function validate(over: Partial<Args> = {}): Record<string, string> {
     receiverId: 'rcv-1',
     expenseScope: 'GENERAL',
     category: 'Банк',
+    lacksBackdateReason: false,
     ...over,
   }
   const { result } = renderHook(() => useCreateTransactionValidator(args), {

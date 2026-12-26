@@ -36,6 +36,7 @@ function harness(opts: {
   withAlerts?: boolean
   manifestId?: string | null
   type?: string
+  lastErrorCode?: string | null
   runs?: unknown[]
   /** A second source after the first, with no event in the log yet. */
   second?: boolean
@@ -49,6 +50,7 @@ function harness(opts: {
     consecutiveFailures: opts.failures,
     hostKey: null,
     manifestId: opts.manifestId === undefined ? 'remotive_api' : opts.manifestId,
+    lastErrorCode: opts.lastErrorCode ?? null,
   }
   const latest = opts.latest === undefined ? { toState: 'FAILING', reasonCode: null } : opts.latest
   const selects = [
@@ -161,6 +163,23 @@ describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch',
     await expect(h.service.runDetectorPass(NOW)).rejects.toBe(reason)
     expect(h.db.transaction).toHaveBeenCalledTimes(1)
   })
+
+  it.each([
+    ['UPSTREAM_GONE', ['BOARD_GONE']],
+    ['UPSTREAM', []],
+    [null, []],
+  ])(
+    'with no run in the window, a source whose last error is %s has the reasons %j (backlog 573)',
+    async (lastErrorCode, reasons) => {
+      const h = harness({
+        failures: 1,
+        verdict: { state: 'FAILING', reasonCode: null },
+        lastErrorCode,
+      })
+      await h.service.runDetectorPass(NOW)
+      expect(vi.mocked(classifyHealth).mock.calls[0]![0].reasons).toEqual(reasons)
+    },
+  )
 
   // GermanTechJobs declares a 10 MiB cap; one request, so the run's bytes are its page.
   const gtjRun = (bytesRead: number) => ({

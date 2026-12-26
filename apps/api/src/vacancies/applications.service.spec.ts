@@ -625,10 +625,10 @@ describe('ApplicationsService.apply()', () => {
     const [call] = h.notifications.create.mock.calls as [
       { title: string; data: { vacancyTitle: string } },
     ][]
-    expect(call[0].title).toBe('Новий відгук на вакансію')
-    expect(call[0].title).not.toContain('Ivan Petrenko')
-    expect(call[0].data.vacancyTitle).toBe('Senior Frontend Engineer')
-    expect(call[0].title).not.toContain(VALID_FIELDS.email)
+    expect(call![0].title).toBe('Новий відгук на вакансію')
+    expect(call![0].title).not.toContain('Ivan Petrenko')
+    expect(call![0].data.vacancyTitle).toBe('Senior Frontend Engineer')
+    expect(call![0].title).not.toContain(VALID_FIELDS.email)
   })
 
   // F6 (code MED) — notifyAdminsAndHr fans out via Promise.allSettled: one

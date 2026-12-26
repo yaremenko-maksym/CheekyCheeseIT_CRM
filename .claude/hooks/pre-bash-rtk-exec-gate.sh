@@ -46,6 +46,22 @@
 # Rationale: docs/architecture/rules-rationale/token-economy.md
 
 INPUT=$(cat)
+
+# Hot path, before any python. The scan below can only find `rtk` if the letters r, t, k meet once
+# quotes, backslashes and `$` are gone, so drop those from the raw payload and look. The three
+# spellings that dropping cannot rejoin go to the scan: an ANSI-C string ($'\x72tk'), a
+# backslash-newline (`\\\n` in JSON) and a JSON \u00xx escape. A failed `tr` goes to the scan too.
+case "$INPUT" in
+*"\$'"* | *'\\\n'* | *'\u00'*) ;;
+*)
+  FLAT=$(printf '%s' "$INPUT" | LC_ALL=C tr -d "'\"\\\\\$") || FLAT=rtk
+  case "$FLAT" in
+  *rtk*) ;;
+  *) exit 0 ;;
+  esac
+  ;;
+esac
+
 HIT=$(printf '%s' "$INPUT" | python3 -I -c '
 import json, re, sys
 try:

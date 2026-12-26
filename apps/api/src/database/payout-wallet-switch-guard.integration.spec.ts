@@ -62,7 +62,7 @@ describe.skipIf(!hasDatabaseUrl())('S2 payout wallet-switch guard file (2026-12-
   }> {
     const client = await pool.connect()
     const notices: string[] = []
-    const onNotice = (m: { message?: string }) => notices.push(m.message ?? '')
+    const onNotice = (m: { message?: string | undefined }) => void notices.push(m.message ?? '')
     client.on('notice', onNotice)
     try {
       await client.query('BEGIN')

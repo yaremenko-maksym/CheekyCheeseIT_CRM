@@ -95,6 +95,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** SENIOR sharing NO team/project with SENIOR — the negative-case owner. */
@@ -106,6 +107,7 @@ const SENIOR_OUTSIDE: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** SENIOR sharing a TEAM with SENIOR (peer, not a project relationship). */
@@ -117,6 +119,7 @@ const SENIOR_TEAMMATE: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** JUNIOR on SENIOR's project — never a team_members row (system invariant). */
@@ -128,6 +131,7 @@ const JUNIOR_ON_PROJECT: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** JUNIOR NOT on SENIOR's project (different project, different senior). */
@@ -139,6 +143,7 @@ const JUNIOR_ELSEWHERE: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** HR sharing SENIOR's team. */
@@ -150,6 +155,7 @@ const HR_TEAMMATE: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** HR with no team overlap with SENIOR at all. */
@@ -161,6 +167,7 @@ const HR_OUTSIDE: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /**
@@ -177,6 +184,7 @@ const SCAN_OWNER_NO_TRANSACTIONS: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** SENIOR with an active project but NO team membership at all (LOW-1). */
@@ -188,6 +196,7 @@ const SENIOR_NO_TEAM: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** JUNIOR on SENIOR_NO_TEAM's project — reachable purely via the project step. */
@@ -199,6 +208,7 @@ const JUNIOR_NO_TEAM_PROJECT: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** JUNIOR who WAS on SENIOR's project but left (leftAt set) — LOW-1 "former member". */
@@ -210,6 +220,7 @@ const JUNIOR_FORMER_MEMBER: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** SENIOR who owns an ARCHIVED project — MED archived-project fix. */
@@ -221,6 +232,7 @@ const SENIOR_ARCHIVED_PROJECT: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /**
@@ -240,6 +252,7 @@ const JUNIOR_ON_ARCHIVED_PROJECT: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** DROP actor — LOW-1: verify the team/project scoping never applies to DROP. */
@@ -251,6 +264,7 @@ const DROP_ACTOR: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const TEST_USER_IDS = [
@@ -326,6 +340,7 @@ class SentinelDocumentsController {
   list(@Query() query: Record<string, string>, @CurrentUser() user: SessionUser) {
     const filters: DocumentListFilters = {
       category: (query['category'] as DocumentListFilters['category']) || undefined,
+      includeDeleted: false,
     }
     return this.svc.list(user, filters)
   }
@@ -491,7 +506,7 @@ describe.skipIf(!hasDatabaseUrl())(
             startDate: new Date('2025-01-01'),
             seniorId: SENIOR.id,
             currency: 'USDT',
-            rate: '100',
+            rate: 100,
           },
           {
             id: PROJ_ELSEWHERE_ID,
@@ -501,7 +516,7 @@ describe.skipIf(!hasDatabaseUrl())(
             startDate: new Date('2025-01-01'),
             seniorId: SENIOR_OUTSIDE.id,
             currency: 'USDT',
-            rate: '100',
+            rate: 100,
           },
           {
             id: PROJ_NO_TEAM_ID,
@@ -511,7 +526,7 @@ describe.skipIf(!hasDatabaseUrl())(
             startDate: new Date('2025-01-01'),
             seniorId: SENIOR_NO_TEAM.id,
             currency: 'USDT',
-            rate: '100',
+            rate: 100,
           },
           {
             id: PROJ_ARCHIVED_ID,
@@ -521,7 +536,7 @@ describe.skipIf(!hasDatabaseUrl())(
             startDate: new Date('2025-01-01'),
             seniorId: SENIOR_ARCHIVED_PROJECT.id,
             currency: 'USDT',
-            rate: '100',
+            rate: 100,
             archivedAt: new Date('2025-06-01'),
           },
         ])

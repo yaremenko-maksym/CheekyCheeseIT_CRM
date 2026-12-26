@@ -674,7 +674,9 @@ describe('job_dirty_work (AC5)', () => {
     expect(col(jobDirtyWork, 'id').hasDefault).toBe(true)
     // An identity/serial column would need a sequence — a side channel the
     // producer's transaction must not depend on (r5).
-    expect(getTableConfig(jobDirtyWork).columns.some((c) => c.identity !== undefined)).toBe(false)
+    // The column object names it `generatedIdentity`; `identity` was always undefined here.
+    const { columns } = getTableConfig(jobDirtyWork)
+    expect(columns.some((c) => c.generatedIdentity !== undefined)).toBe(false)
   })
 
   it('is one row per (entity, target version, reason)', () => {

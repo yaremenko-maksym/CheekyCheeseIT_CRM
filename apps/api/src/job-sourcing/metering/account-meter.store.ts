@@ -12,7 +12,6 @@ import type {
 } from '../providers/reporting-provider'
 import { rollWindow } from './meter-window'
 import {
-  deadAttemptResolution,
   incurredFault,
   isInCurrentWindow,
   planMarkSent,
@@ -25,7 +24,6 @@ import { assertOwned } from '../ownership/run-ownership'
 import {
   AccountMeterError,
   MAX_RESERVATION_AMOUNT,
-  attemptIdSchema,
   bindingSchema,
   type AccountMeterBinding,
 } from './account-meter.binding'
@@ -124,10 +122,9 @@ import {
  * - Ownership. A binding settles only reservations it could have taken: same meter row (account +
  *   unit), and a key under its own attempt. Anything else is `FOREIGN_RESERVATION`.
  * - Dead attempts. A worker that dies between reserving and settling strands its rows (the
- *   settlement runs in a `finally` a crash never reaches). A run's rows are settled by the ledger
- *   at run end (`settleRunReservations`); `settleDeadAttemptReservations` is the entry point keyed
- *   by ATTEMPT, which also reaches runless rows, and it holds as UNCERTAIN anything it cannot
- *   prove unsent.
+ *   settlement runs in a `finally` a crash never reaches). Every production binding belongs to a
+ *   run (`JobRunLedger.meterFor`), and the ledger settles a run's rows when the run ends, a lease
+ *   recovery included (`settleRunReservations`).
  *
  * The clock is the DATABASE's `now()`, the same clock `reserved_at` defaults to, so the window a
  * reservation belongs to is decided by one clock.
@@ -676,122 +673,4 @@ export async function settleRunReservations(
     await applySettlement(tx, meter.id, row, plan, resolution, undefined)
   }
   return open.length
-}
-
-// ---------------------------------------------------------------------------
-// Dead-attempt settlement (BACKLOG-followups 308: "a crashed worker strands a reservation")
-// ---------------------------------------------------------------------------
-
-export interface DeadAttemptSettlement {
-  /** RESERVED rows proven unsent, whose hold was given back. */
-  released: number
-  /** RESERVED / SENT rows moved into the `uncertain` hold (counted as spent). */
-  held: number
-}
-
-/**
- * `settleDeadAttemptReservations(tx, attemptId, meters)`: the recovery entry point for an attempt
- * whose worker died between reserving and settling. It enumerates the attempt's OPEN reservations
- * (keys `<attemptId>#…`; the `#` is what stops `run-1` matching `run-10`) and settles each by
- * `deadAttemptResolution`, under meter locks the caller already holds (`lockAccountMeters`), in the
- * lock order meter -> run -> reservation.
- *
- * PROVABLY UNSENT, the only case released: the row was never marked sent AND its run never
- * transmitted (no reservation of that run carries `sent_at`) AND the run is dead (ended, or its
- * lease expired, which fences its executor out of `markSent`). Everything else is HELD as
- * UNCERTAIN: a SENT row, a RESERVED row of a run that sent anything, and every row with no run,
- * because nothing fences a runless binding and a crash strands RESERVED rows whose request may
- * already be in flight. The error is toward over-counting spent units, never under.
- *
- * A run that is still STARTED with a live lease is not dead: the call throws `ILLEGAL_TRANSITION`
- * and writes nothing. A runless UNCERTAIN hold has no end-of-run settlement to convert it; it stays
- * counted until a later reconcile, by design (fail-safe).
- *
- * Idempotent: a second call finds only UNCERTAIN rows, which it leaves, and reports 0 / 0.
- */
-export async function settleDeadAttemptReservations(
-  tx: DrizzleTx,
-  attemptId: string,
-  meters: ReadonlyMap<string, MeterRow>,
-): Promise<DeadAttemptSettlement> {
-  const parsed = attemptIdSchema.safeParse(attemptId)
-  if (!parsed.success) {
-    throw new AccountMeterError('INVALID_BINDING', 'the dead attempt id is invalid')
-  }
-  const ofAttempt = and(
-    // Stryker disable next-line StringLiteral: SQL predicate, evaluated only by Postgres
-    sql`starts_with(${jobAccountMeterReservations.attemptId}, ${`${attemptId}#`})`,
-    inArray(jobAccountMeterReservations.status, ['RESERVED', 'SENT', 'UNCERTAIN']),
-  )
-
-  // Run step of the lock order: the attempt's runs, locked, before any reservation row.
-  const runIds = (
-    await tx
-      .selectDistinct({ runId: jobAccountMeterReservations.runId })
-      .from(jobAccountMeterReservations)
-      .where(ofAttempt)
-  )
-    .map((r) => r.runId)
-    .filter((id): id is string => id !== null)
-    .sort()
-  const unsentRuns = new Set<string>()
-  if (runIds.length > 0) {
-    const { rows } = await tx.execute<{ id: string; live: boolean; transmitted: boolean }>(
-      sql`SELECT r.id,
-                 (r.outcome = 'STARTED' AND r.lease_expires_at > clock_timestamp()) AS live,
-                 EXISTS (SELECT 1 FROM job_account_meter_reservations x
-                          WHERE x.run_id = r.id AND x.sent_at IS NOT NULL) AS transmitted
-            FROM job_collection_runs r
-           WHERE r.id IN (${sql.join(
-             runIds.map((id) => sql`${id}::uuid`),
-             sql`, `,
-           )})
-           ORDER BY r.id
-             FOR UPDATE OF r`,
-    )
-    for (const run of rows) {
-      if (run.live) {
-        throw new AccountMeterError(
-          'ILLEGAL_TRANSITION',
-          `attempt ${attemptId} still has a live run; it is not dead`,
-        )
-      }
-      if (!run.transmitted) unsentRuns.add(run.id)
-    }
-  }
-
-  const open = await tx
-    .select()
-    .from(jobAccountMeterReservations)
-    .where(ofAttempt)
-    .orderBy(jobAccountMeterReservations.id)
-    .for('update')
-  const result: DeadAttemptSettlement = { released: 0, held: 0 }
-  for (const row of open) {
-    const meter = meters.get(row.meterId)
-    if (meter === undefined) {
-      throw new Error(
-        `settleDeadAttemptReservations: reservation ${row.id} is on a meter that is not locked`,
-      )
-    }
-    // A run not locked above (a row that appeared since) is not provable, so it is held.
-    const provablyUnsent = row.sentAt === null && row.runId !== null && unsentRuns.has(row.runId)
-    const resolution = deadAttemptResolution(
-      row.status as 'RESERVED' | 'SENT' | 'UNCERTAIN',
-      provablyUnsent,
-    )
-    if (resolution === null) continue
-    const plan = planSettlement(
-      row.status,
-      resolution,
-      isInCurrentWindow(meter.windowStartedAt, row.reservedAt),
-    )
-    if (plan.kind !== 'apply') {
-      throw new Error(`settleDeadAttemptReservations: ${row.status} cannot become ${resolution}`)
-    }
-    await applySettlement(tx, meter.id, row, plan, resolution, undefined)
-    if (resolution === 'RELEASED') result.released += 1
-    else result.held += 1
-  }
-  return result
 }

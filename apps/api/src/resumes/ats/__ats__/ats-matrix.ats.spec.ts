@@ -23,7 +23,6 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   DEFAULT_RESUME_LAYOUT,
@@ -40,7 +39,7 @@ import { checkResumeAts, type AtsReport } from '../resume-ats-checker'
 import { ATS_FIXTURES, type AtsFixture } from './fixtures'
 import { parseExtracted, type ParsedResume } from './parse-extracted'
 
-const HERE = fileURLToPath(new URL('.', import.meta.url))
+const HERE = __dirname
 const GOLDEN_DIR = join(HERE, 'golden')
 const UPDATE_GOLDEN = process.env['ATS_UPDATE_GOLDEN'] === '1'
 const MATRIX_OUT = process.env['ATS_MATRIX_OUT']

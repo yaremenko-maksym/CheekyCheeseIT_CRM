@@ -637,7 +637,7 @@ describe('SmartRecruiters and Workable carry their decisions', () => {
       responses: [{ bodyText: '{"content":[],"totalFound":0}' }],
     })
     const provider = createSmartRecruitersProvider(SMARTRECRUITERS_BOUNDS, {
-      ownerDecision: attached,
+      ownerDecision: attached!,
     })
     await provider.collectReport(provider.parseConfig({ configVersion: 1, board: 'acme' }), w.ctx)
     expect(w.sent).toHaveLength(1)

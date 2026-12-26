@@ -9,6 +9,7 @@
  * roles" empty state instead.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { PublicVacancy } from '@crm/shared'
 import {
   fetchVacancies,
   fetchVacancyHreflangExcludes,
@@ -83,6 +84,7 @@ describe('fetchVacancies', () => {
  */
 describe('fetchVacancyHreflangExcludes', () => {
   const SLUG = 'senior-ml-engineer'
+  const EN_LIST = Promise.resolve([])
 
   function vacancyEntry(isFallback: boolean) {
     return {
@@ -119,24 +121,38 @@ describe('fetchVacancyHreflangExcludes', () => {
 
   it('excludes nothing when every non-en locale has a real translation (isFallback: false everywhere)', async () => {
     stubFetchByLocale({ uk: false, ru: false, es: false, pt: false })
-    await expect(fetchVacancyHreflangExcludes(SLUG)).resolves.toEqual([])
+    await expect(fetchVacancyHreflangExcludes(SLUG, 'en', EN_LIST)).resolves.toEqual([])
   })
 
   it('excludes exactly the locales where isFallback is true, keeps the rest', async () => {
     stubFetchByLocale({ uk: true, ru: false, es: true, pt: false })
-    await expect(fetchVacancyHreflangExcludes(SLUG)).resolves.toEqual(['uk', 'es'])
+    await expect(fetchVacancyHreflangExcludes(SLUG, 'en', EN_LIST)).resolves.toEqual(['uk', 'es'])
   })
 
   it('excludes every non-en locale when none have a translation', async () => {
     stubFetchByLocale({ uk: true, ru: true, es: true, pt: true })
-    await expect(fetchVacancyHreflangExcludes(SLUG)).resolves.toEqual(['uk', 'ru', 'es', 'pt'])
+    await expect(fetchVacancyHreflangExcludes(SLUG, 'en', EN_LIST)).resolves.toEqual([
+      'uk',
+      'ru',
+      'es',
+      'pt',
+    ])
+  })
+
+  it("reuses the page's own list instead of requesting that locale again", async () => {
+    stubFetchByLocale({ ru: true, es: false, pt: false })
+    const ukList = Promise.resolve([vacancyEntry(false)] as PublicVacancy[])
+    await expect(fetchVacancyHreflangExcludes(SLUG, 'uk', ukList)).resolves.toEqual(['ru'])
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url))
+    expect(urls).toHaveLength(3)
+    expect(urls.join()).not.toContain('locale=uk')
   })
 
   it('conservatively excludes a locale whose list does not contain this slug at all', async () => {
     // ru's list is missing the slug entirely (e.g. not yet propagated) —
     // treated the same as isFallback: true, never silently assumed translated.
     stubFetchByLocale({ uk: false, es: false, pt: false })
-    await expect(fetchVacancyHreflangExcludes(SLUG)).resolves.toEqual(['ru'])
+    await expect(fetchVacancyHreflangExcludes(SLUG, 'en', EN_LIST)).resolves.toEqual(['ru'])
   })
 
   it('conservatively excludes a locale whose list fetch fails outright (network error)', async () => {
@@ -149,7 +165,7 @@ describe('fetchVacancyHreflangExcludes', () => {
         return Promise.resolve(new Response(JSON.stringify([vacancyEntry(false)]), { status: 200 }))
       }),
     )
-    await expect(fetchVacancyHreflangExcludes(SLUG)).resolves.toEqual(['ru'])
+    await expect(fetchVacancyHreflangExcludes(SLUG, 'en', EN_LIST)).resolves.toEqual(['ru'])
   })
 })
 

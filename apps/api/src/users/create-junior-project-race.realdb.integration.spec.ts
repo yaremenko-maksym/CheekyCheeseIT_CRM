@@ -156,6 +156,7 @@ function createJunior(
     inviteMailer as never,
     unused,
     unused,
+    {} as never,
   )
   return service.createUser({
     email: work(name),
@@ -294,7 +295,7 @@ describe.skipIf(!hasDatabaseUrl())('creating a JUNIOR on a project (real DB)', (
       managerId: MANAGER_ID,
       status: 'ACTIVE',
       startDate: new Date('2026-01-01'),
-      rate: '1000',
+      rate: 1000,
     })
   })
 

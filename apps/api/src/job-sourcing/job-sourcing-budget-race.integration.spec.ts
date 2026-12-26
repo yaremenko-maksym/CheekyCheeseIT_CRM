@@ -33,7 +33,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  * compare-and-set on `source.budgetUsed` AS READ. Two callers that read the
  * SAME stale, pre-rollover row both correctly conclude "I have quota" — but
  * only the FIRST write can match that stale predicate. The second used to be
- * refused outright with "бюджет исчерпан", even though the source is nowhere
+ * refused outright with "budget exhausted", even though the source is nowhere
  * near its limit in the fresh window. This spec reproduces that deterministically:
  * two calls sharing one stale `source` snapshot, no real concurrency/timing
  * needed — `collectSource` #1 changes the ROW, `collectSource` #2 still holds
@@ -392,10 +392,10 @@ describe.skipIf(!hasDatabaseUrl()).each(BRIDGE_FLAG_VALUES)(
       await dbSvc.db.delete(jobSources).where(eq(jobSources.id, SOURCE_C_ID))
 
       // Both flags REFUSE and never reach the provider — the MED-1 intent. The refusal POINT differs:
-      // flag-off `collectLegacy` hits it in `chargeBudget`'s `!fresh` branch (/удалён/); flag-on
+      // flag-off `collectLegacy` hits it in `chargeBudget`'s `!fresh` branch (/was deleted/); flag-on
       // `collectViaBridge` claims BEFORE charge, so a gone source is refused at the claim (NOT_FOUND).
       await expect(service.collectSource({ ...staleSnapshot })).rejects.toThrow(
-        flagOn ? /not claimed/ : /удалён/,
+        flagOn ? /not claimed/ : /was deleted/,
       )
 
       // The assertion that names the actual risk MED-1 is about: not merely

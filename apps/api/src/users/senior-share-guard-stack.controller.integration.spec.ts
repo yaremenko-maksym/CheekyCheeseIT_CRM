@@ -60,6 +60,7 @@ function makeSession(id: string, role: SessionUser['role']): SessionUser {
     avatarDocumentId: null,
     role,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 
@@ -275,7 +276,11 @@ describe('Senior-share approve/reject/cancel — guard-stack integration (SR-M-4
   it.each(ROUTES)(
     '$label: 401 without a cookie — JwtAuthGuard blocks before the service is ever called',
     async (route) => {
-      const res = await app.inject({ method: route.method, url: route.path, payload: route.body })
+      const res = await app.inject({
+        method: route.method,
+        url: route.path,
+        ...(route.body && { payload: route.body }),
+      })
       expect(res.statusCode).toBe(401)
       expect(route.mock).not.toHaveBeenCalled()
     },
@@ -294,7 +299,7 @@ describe('Senior-share approve/reject/cancel — guard-stack integration (SR-M-4
       const res = await app.inject({
         method: route.method,
         url: route.path,
-        payload: route.body,
+        ...(route.body && { payload: route.body }),
         cookies: { jwt: sign(USERS.senior) },
       })
       expect(res.statusCode).toBe(403)
@@ -311,7 +316,7 @@ describe('Senior-share approve/reject/cancel — guard-stack integration (SR-M-4
       const res = await app.inject({
         method: route.method,
         url: route.path,
-        payload: route.body,
+        ...(route.body && { payload: route.body }),
         cookies: { jwt: sign(USERS.admin) },
       })
       expect(res.statusCode).not.toBe(403)
@@ -337,7 +342,7 @@ describe('Senior-share approve/reject/cancel — guard-stack integration (SR-M-4
       const res = await app.inject({
         method: route.method,
         url: route.path,
-        payload: route.body,
+        ...(route.body && { payload: route.body }),
         cookies: { jwt: sign(USERS.senior) },
       })
       expect(res.statusCode).toBe(404)
@@ -357,7 +362,7 @@ describe('Senior-share approve/reject/cancel — guard-stack integration (SR-M-4
       const res = await app.inject({
         method: route.method,
         url: route.path,
-        payload: route.body,
+        ...(route.body && { payload: route.body }),
         cookies: { jwt: sign(USERS.senior) },
       })
       expect(res.statusCode).toBe(409)

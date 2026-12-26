@@ -419,24 +419,33 @@ export class SeniorResumesService {
       this.extraction.extract(file.buffer, detected),
     )
 
-    // Replacing the source must not leave the previous object orphaned in R2. The new source is
-    // already committed: a failed delete leaves an orphan to log, never a 500 for a stored upload.
-    if (previousKey) {
-      try {
-        await this.s3.delete(previousKey)
-      } catch {
-        this.logger.warn(`Superseded resume source not deleted: ${previousKey}`)
-      }
-      // A source whose delete failed, now or at an earlier replacement, goes too (backlog 459).
-      await this.erasure.deleteUnder(
+    // Detached: the new source is committed, so the answer does not wait for the clean-up.
+    if (previousKey)
+      void this.dropOlderSources(
+        previousKey,
         row.id,
         `senior-resumes/${targetUserId}/${row.id}-`,
         // Epoch 0 is a missing LastModified: unknown age, keep it.
         (o) => o.key !== key && o.lastModified.getTime() > 0 && o.lastModified.getTime() < cutoff,
       )
-    }
 
     return this.toResponse(queued, viewer, scope)
+  }
+
+  /**
+   * The replaced source, then every older one whose delete failed at an earlier replacement
+   * (backlog 459). Never throws: a failed delete leaves an orphan to log for the daily sweep.
+   */
+  private async dropOlderSources(
+    previousKey: string,
+    ...older: Parameters<ResumeErasure['deleteUnder']>
+  ): Promise<void> {
+    try {
+      await this.s3.delete(previousKey)
+    } catch {
+      this.logger.warn(`Superseded resume source not deleted: ${previousKey}`)
+    }
+    await this.erasure.deleteUnder(...older)
   }
 
   /**

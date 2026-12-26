@@ -656,7 +656,7 @@ describe.skipIf(!hasDatabaseUrl())('the run ledger against Postgres, as crm_app 
         [s],
       )
       const before = await fx.sourceRow(s)
-      expect([before.cooling, before.next_in_s > 23 * 3600]).toEqual([true, true])
+      expect([before.cooling, before.next_in_s! > 23 * 3600]).toEqual([true, true])
       expect(await ledger.resetFailures({ sourceId: s, actor, reason: 'provider fixed' })).toBe(
         true,
       )

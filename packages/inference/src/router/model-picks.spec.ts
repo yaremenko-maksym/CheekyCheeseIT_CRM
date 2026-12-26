@@ -276,7 +276,7 @@ describe('applyProbeDay', () => {
     expect(r.promotedNow.size).toBe(0)
   })
 
-  it('a held pinned model that answers alive comes back with no probation record', () => {
+  it('a held pinned model that answers alive keeps a zero streak until its next probe day', () => {
     const r = applyProbeDay({
       ...base,
       answers: [{ model: 'pinned', verdict: 'alive', busy429: false }],
@@ -284,7 +284,13 @@ describe('applyProbeDay', () => {
     })
     expect(r.verdicts.get('pinned')).toBe('alive')
     expect(r.held).toEqual([])
-    expect(r.probation).toEqual([])
+    expect(r.probation).toEqual([probation('pinned', 0, DAY2)])
+    const next = applyProbeDay({
+      ...base,
+      answers: [{ model: 'pinned', verdict: 'alive', busy429: false }],
+      probation: r.probation,
+    })
+    expect(next.probation).toEqual([])
   })
 
   it.each<[string, 'transient' | 'unknown' | 'dead', boolean]>([
@@ -375,14 +381,17 @@ describe('restNonAlive: the next-day retry', () => {
     verdict,
     busy429: false,
   })
-  const rest = (list: string[]) =>
+  const rest = (list: string[], over: Partial<Parameters<typeof restNonAlive>[0]> = {}) =>
     restNonAlive({
       answers: [answer('gone', 'dead'), answer('odd', 'unknown'), answer('served', 'dead')],
       before: ['gone', 'odd', 'served'],
       list,
       held: [],
       probation: [],
+      probationBefore: [],
+      pinnedOnly: false,
       today: '2026-11-10',
+      ...over,
     })
 
   it('only a dead entry that left the list falls due tomorrow and is marked as a retry', () => {
@@ -396,6 +405,24 @@ describe('restNonAlive: the next-day retry', () => {
         { provider: 'gemini', model: 'gone', aliveStreak: 0, lastProbeDay: '2026-11-10' },
       ],
     })
+  })
+
+  it.each([
+    [0, '2026-11-10', 0],
+    [1, '2026-11-04', 1],
+  ])('a dead entry with a streak of %i before the run', (aliveStreak, day, retries) => {
+    const r = rest(['served', 'odd'], {
+      probationBefore: [
+        { provider: 'gemini', model: 'gone', aliveStreak, lastProbeDay: '2026-11-09' },
+      ],
+    })
+    expect(r.held).toEqual([{ provider: 'gemini', model: 'gone', day }])
+    expect(r.probation).toHaveLength(retries)
+  })
+
+  it('from the pinned list only a dead answer holds a model', () => {
+    const r = rest(['served'], { pinnedOnly: true })
+    expect(r.held.map((h) => h.model)).toEqual(['gone'])
   })
 })
 

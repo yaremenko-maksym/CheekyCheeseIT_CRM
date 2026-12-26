@@ -72,6 +72,7 @@ const DMYTRO: SessionUser = {
   role: 'SENIOR',
   legalFullName: 'Марченко Дмитро Олексійович',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 /** SENIOR with DRAFT-only contract (no READY_TO_SIGN, no ToS acceptance) */
@@ -83,6 +84,7 @@ const QA_FIX3: SessionUser = {
   role: 'SENIOR',
   legalFullName: 'QA Fix3 Seed UUID Testovyi',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 /** ADMIN for cleanup revert */
@@ -93,6 +95,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 

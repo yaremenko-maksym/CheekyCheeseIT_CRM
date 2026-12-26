@@ -145,7 +145,7 @@ describe('signatureMethodLine', () => {
   })
 
   it('nests the click method label for any other method', () => {
-    expect(signatureMethodLine('CLICK_COUNTERPARTY', t)).toBe(
+    expect(signatureMethodLine('MANUAL_CLICK', t)).toBe(
       'invoicePdf.method.line(method=invoicePdf.signature.methodClick)',
     )
   })
@@ -309,7 +309,7 @@ describe('drawCounterpartySignature', () => {
     role: 'COUNTERPARTY',
     signerName: 'Jane Doe',
     signedAt: new Date('2026-05-26T15:30:00.000Z'),
-    method: 'CLICK_COUNTERPARTY',
+    method: 'MANUAL_CLICK',
     pdfHashFull: 'abcdef0123456789'.repeat(4),
     ipLastOctet: '42',
   }
@@ -365,17 +365,8 @@ describe('drawCounterpartySignature', () => {
 
   it('without a hash: skips the hash row and does not advance for it', () => {
     const { calls, drawer } = recorder()
-    const y = drawCounterpartySignature(
-      drawer,
-      page,
-      500,
-      layout,
-      BOLD,
-      REG,
-      { ...sig, pdfHashFull: undefined },
-      'x',
-      t,
-    )
+    const { pdfHashFull: _hash, ...noHash } = sig
+    const y = drawCounterpartySignature(drawer, page, 500, layout, BOLD, REG, noHash, 'x', t)
     expect(calls.map((c) => c.text)).toEqual([
       'invoicePdf.signature.client',
       '   Jane Doe',

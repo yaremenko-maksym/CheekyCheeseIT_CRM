@@ -3,6 +3,7 @@ import { fakeCollectionContext } from '../../../test/fake-collection-context'
 import type { FeedEntry } from '../../feed/read-feed'
 import { ORIGINAL_LIMITS } from '../../normalize/observation'
 import { collectFeedPages, type RssSourceSpec } from '../rss.provider'
+import type { SourceConfigFields } from '../reporting-provider'
 import {
   BERLIN_IT_CATEGORY,
   berlinStartupJobsProvider,
@@ -47,7 +48,10 @@ function entry(over: Partial<FeedEntry> = {}): FeedEntry {
   }
 }
 
-async function windowOf<C>(spec: RssSourceSpec<C>, config: C): Promise<unknown> {
+async function windowOf<C extends SourceConfigFields>(
+  spec: RssSourceSpec<C>,
+  config: C,
+): Promise<unknown> {
   const f = fakeCollectionContext({ responses: [{ bodyText: EMPTY_RSS }], now: NOW })
   return (await collectFeedPages(spec, config, f.ctx)).scope.window
 }

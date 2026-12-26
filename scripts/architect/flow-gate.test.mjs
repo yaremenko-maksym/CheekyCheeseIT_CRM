@@ -2964,11 +2964,20 @@ test('backlog 584b: role checks, contact redaction and provider requests require
       'telemetry/session-hash.ts',
       'telemetry/telemetry-errors.service.ts',
       'telemetry/telemetry-exception.filter.ts',
+      // SR-L-1 of #1914
+      'job-sourcing/safe-failure-message.ts',
+      'contact/contact.service.ts',
+      'csp-reports/csp-reports.service.ts',
+      'csp-reports/origin-check.ts',
+      'resumes/resume-header-extraction.ts',
+      'resumes/verification/resume-verification.service.ts',
+      'tailored-resumes/tailor-writer.client.ts',
       // provider requests, signing and encryption
       'job-sourcing/http/bounded-fetch.ts',
       'job-sourcing/queue/queue-cursor.ts',
       'common/crypto/aes-256-gcm-hkdf.ts',
     ].map(api),
+    'services/signal-plus/docker-entrypoint.sh',
     'packages/shared/src/utils/normalize-unicode.ts',
   ]) {
     // a renamed file would leave its entry matching nothing

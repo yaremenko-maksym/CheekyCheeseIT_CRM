@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNotNull, isNull, ne, type SQL } from 'drizzle-orm'
 import type { ScopeDb } from '../common/manager-scope'
-import { teamMembers, teams } from '../database/schema'
+import { teamMembers, teams, type users } from '../database/schema'
 
 /**
  * Review round 3 on PR #1559 (SO-R2-3..6): a SENIOR or a DROP can hold an active row on a regular
@@ -62,4 +62,27 @@ export function seniorEditTeamId(db: Db, seniorId: string): Promise<string | nul
  */
 export function dropTeamIdOf(db: Db, dropId: string): Promise<string | null> {
   return firstTeamOf(db, dropId, eq(teams.type, 'DROP'), [desc(teams.archivedAt)])
+}
+
+/**
+ * The team the pair-unarchive (`UserArchiveService.unarchivePairTx`) acts on: the archived regular
+ * team of a SENIOR, the drop team of a DROP; nobody else has one. The project restore asks here too
+ * before it names a team, so its question, its scope check and the restore mean the same team.
+ */
+export async function pairRestoreTeam(
+  db: Db,
+  user: Pick<typeof users.$inferSelect, 'id' | 'role'>,
+): Promise<typeof teams.$inferSelect | undefined> {
+  const teamId =
+    user.role === 'SENIOR'
+      ? await seniorRegularTeamId(db, user.id, true)
+      : user.role === 'DROP'
+        ? await dropTeamIdOf(db, user.id)
+        : null
+  if (!teamId) return undefined
+  return db
+    .select()
+    .from(teams)
+    .where(eq(teams.id, teamId))
+    .then((rows) => rows[0])
 }

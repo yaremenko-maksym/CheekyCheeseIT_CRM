@@ -180,6 +180,7 @@ describe('the opportunity-level verdict with an empty roster (SR-M-2)', () => {
     expect(opportunityVerdict(r)).toBe('OPEN')
     // A subscription keys on it, and this verdict is OPEN for a team.
     expect(r.roleFamily).toBe('SOFTWARE')
+    expect(r.seniority).toBe('SENIOR')
   })
 
   it('an opportunity-level exclusion still carries the layer-1 role family', () => {

@@ -54,6 +54,7 @@ import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
+import type { TransactionsService } from './transactions.service'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -67,6 +68,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const ARTEM: SessionUser = {
@@ -77,6 +79,7 @@ const ARTEM: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const DMYTRO: SessionUser = {
@@ -87,6 +90,7 @@ const DMYTRO: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: 'Марченко Дмитро Олексійович',
+  locale: 'uk',
 }
 
 // ---------------------------------------------------------------------------
@@ -152,7 +156,7 @@ const stubCompression: Partial<CompressionService> = {
 //   DocumentsService ← DatabaseService, S3Service (spy-stub), CompressionService (stub)
 // ---------------------------------------------------------------------------
 
-let db: ReturnType<typeof drizzle>
+let db: ReturnType<typeof drizzle<typeof schema>>
 let transactionsService: TransactionsService
 let documentsService: DocumentsService
 

@@ -30,10 +30,10 @@ export abstract class JobSourceDeliberateStopError extends Error {
  * in a log line, and the collector treats them differently: a broken feed is an
  * incident, an exhausted budget is the mechanism working. `collectAll` reads the
  * flag off this type to mark the failure `budgetExhausted: true`, which is what
- * lets the UI say "лимит исчерпан, обновится 1 сентября" instead of dressing a
+ * lets the UI say "limit exhausted, renews on 1 September" instead of dressing a
  * routine stop up as an outage.
  *
- * The message names the numbers on purpose. "Бюджет исчерпан" alone sends an
+ * The message names the numbers on purpose. "Budget exhausted" alone sends an
  * operator to the database to find out how much of what; naming the limit, the
  * window and the reset instant answers it in the notification itself.
  */
@@ -62,7 +62,7 @@ export class JobSourceBudgetExhaustedError extends JobSourceDeliberateStopError 
  * Deliberately a DIFFERENT type from {@link JobSourceBudgetExhaustedError}.
  * The tail of the retry loop used to throw the exhausted error unconditionally
  * whenever attempts ran out, whether or not a fresh re-read actually showed the
- * budget spent. That told the operator "лимит исчерпан" when the real cause
+ * budget spent. That told the operator "limit exhausted" when the real cause
  * was several writers hammering the SAME row faster than the bounded retry
  * could win a compare-and-set — a fact that sends whoever reads the log
  * looking at the wrong number (the budget) instead of the right one
@@ -72,8 +72,8 @@ export class JobSourceBudgetExhaustedError extends JobSourceDeliberateStopError 
  *
  * Still extends {@link JobSourceDeliberateStopError}, NOT
  * `JobSourceBudgetExhaustedError` — contention and exhaustion must keep
- * different `budgetExhausted` values (this one is `false`; the UI's "лимит
- * исчерпан, обновится …" copy would be a lie for contention). The shared base
+ * different `budgetExhausted` values (this one is `false`; the UI's "limit
+ * exhausted, renews …" copy would be a lie for contention). The shared base
  * is what lets `collectAll` treat both as the same non-incident LOG level
  * without collapsing that DTO distinction — see the base class's doc comment.
  */

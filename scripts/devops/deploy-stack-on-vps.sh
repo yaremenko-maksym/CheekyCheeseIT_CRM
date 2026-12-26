@@ -120,6 +120,29 @@ case "${DEPLOY_IS_ROLLBACK:-}" in
     ;;
 esac
 
+# Disk space, before the pull. A full disk stops Postgres, not only this deploy (2026-12-25: 291
+# images, a week of deploys, filled it, and the database was down for about two hours). The prune
+# used to be the last step of this script, so a deploy that failed on a full disk never reached it.
+#
+# `-a --filter until=48h` removes the images that no container uses and that were built more than
+# two days ago. If that leaves too little room, all but the last hour go too. Volumes and the
+# images of existing containers are never touched. A rollback to a removed image downloads it from
+# GHCR again.
+# A failed prune only warns: what counts is the free space below.
+MIN_FREE_MB=5120 # three pulls of api + nginx
+for AGE in 48h 1h; do
+  echo "==> Removing unused images older than ${AGE}"
+  docker image prune -af --filter "until=${AGE}" || echo "::warning::This image prune failed."
+  FREE_MB="$(df -Pm / | awk 'NR == 2 { print $4 }')" || FREE_MB=""
+  echo "==> Free disk space: ${FREE_MB:-unknown} MB"
+  # Unreadable is not "too little": the images of the last two days stay.
+  if ! [ "${FREE_MB:-$MIN_FREE_MB}" -lt "$MIN_FREE_MB" ]; then break; fi
+done
+if ! [ "${FREE_MB:-0}" -ge "$MIN_FREE_MB" ]; then
+  echo "::error::A deploy needs ${MIN_FREE_MB} MB free on the server, found: ${FREE_MB:-unknown}. Nothing was pulled and the running stack was not changed. Check the image prune output above, free space (docs/runbooks/vps-disk-hygiene.md), then re-run this deploy."
+  exit 1
+fi
+
 echo "==> Logging in to GHCR"
 echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
 
@@ -3189,6 +3212,30 @@ docker compose \
   < "$FINANCE_CREATE_IDEMPOTENCY_FILE"
 echo "==> finance create idempotency indexes applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-25_finance_read_indexes.sql
+# Read indexes on payout_requests.senior_id and transactions.payout_request_id / recipient_id (backlog
+# 369), and what the older replays skip: a disabled salary trigger, a hand-edited view, an index with
+# another definition (backlog 562). Runs after every file that adds a column to `transactions`, and
+# before the grants, because it can replace a view. No API depends on it. One transaction, ten lock
+# attempts of 2s: a blocked build fails the deploy here, with the old API still serving; re-run it.
+FINANCE_READ_INDEXES_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-25_finance_read_indexes.sql"
+
+if [ ! -f "$FINANCE_READ_INDEXES_FILE" ]; then
+  echo "ERROR: DDL file not found at $FINANCE_READ_INDEXES_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying finance read indexes (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$FINANCE_READ_INDEXES_FILE"
+echo "==> finance read indexes applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql
 # S2 payout wallet-switch guard (company-account removal plan §5 S2, gate 1). MUST precede the
 # container swap: the S2 API pays payout requests to the sole ADMIN's personal USDT wallet, and every
@@ -3927,8 +3974,8 @@ fi
 # fail the deploy (REPORT-ONLY, decided in the PR #1041 review): a log line is not a
 # channel a stranger cannot write to, and a gate a stranger can trip blocks releases on
 # demand and teaches people to disable it. The owner is reached by the standing watch
-# (api-permission-denied-watch.yml). Gating comes back when the signal moves to a
-# channel a request cannot write (the planned journal, see the runbook).
+# (api-permission-denied-watch.yml). What gates is the journal read at the end of this
+# block: a channel a request cannot write (see the runbook).
 # What STAYS fatal is our own tooling failing to LOOK: an unreadable log, no python3, a
 # filter that fails its canary. "Could not look" must not read as "nothing there", and
 # no request can cause any of them.
@@ -4056,7 +4103,7 @@ API_LOGS_FILTERED="$(printf '%s\n' "$API_LOGS_FILTERED_ALL" | grep -vxF "$LOGSCA
 if [ "$LOGSCAN_UNPARSED" -gt 0 ]; then
   echo "::warning::${LOGSCAN_UNPARSED} pino-looking api log record(s) could not be parsed and were dropped from the 42501 scan (not shown)"
 fi
-# NOTHING BELOW FAILS THE DEPLOY (SR-H-10). Both the unanchored text patterns and the
+# NO LOG LINE BELOW FAILS THE DEPLOY (SR-H-10). Both the unanchored text patterns and the
 # contract line are forgeable by an anonymous request: a Nest text log line is NOT filtered
 # and carries decoded request data (Drizzle puts the query `params:` into its error message,
 # and Nest logs that message as a text line). The contract's `[DatabasePrivilege]` anchor
@@ -4073,7 +4120,35 @@ fi
 if [ "${PERMISSION_DENIED_HITS:-0}" -gt 0 ]; then
   echo "::warning::[DatabasePrivilege] db_privilege_denied sqlstate=42501 appeared ${PERMISSION_DENIED_HITS} time(s) in the api logs during this deploy: reported, NOT gating (a log line can be forged by a request; the standing watch reports it to the owner). If it is real, a grant is missing or a table is misclassified: read the container logs on the VPS (docker compose logs api); this log deliberately does not repeat them."
 fi
-echo "No permission denied / 42501 gate: this scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
+# THE JOURNAL GATES (backlog 245). The API appends every 42501 its pool sees to a file inside its
+# own container (privilege-denied-reporter.ts). A request can write a log line but not a file, so
+# an entry is genuine and fails the deploy. The time filter covers a container this deploy did not
+# recreate. No file = an image older than the journal (a rollback), or the API could not create it:
+# said out loud, not fatal, so a rollback cannot go red on it. A failed read IS fatal: "could not look" is not "nothing there".
+if ! PRIVILEGE_JOURNAL="$(docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T api \
+  sh -c 'if [ -e /tmp/crm-db-privilege-denied.jsonl ]; then echo present; cat /tmp/crm-db-privilege-denied.jsonl; else echo absent; fi' </dev/null)"; then
+  echo "ERROR: could not read the api container's privilege journal; refusing to pass the 42501 check unread"
+  exit 1
+fi
+case "$PRIVILEGE_JOURNAL" in
+  present*) ;;
+  absent) echo "::warning::the api container has no privilege journal (an image older than the journal, or the file could not be created: see "privilege journal not writable" in the api logs): the 42501 gate did not run" ;;
+  *)
+    echo "ERROR: unexpected answer while reading the privilege journal; refusing to pass the 42501 check unread"
+    exit 1 ;;
+esac
+# A line is {"ts":"<ISO time>",...}: characters 8-26 are the time to the second. Only a line with that
+# start and an older time is skipped; any other line, an empty or cut-off one too, counts.
+PRIVILEGE_JOURNAL_HITS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="${DEPLOY_STARTED_AT%Z}" 'NR > 1 && !(/^[{]"ts":"[0-9-]+T[0-9:.]+Z"/ && substr($0, 8, 19) < since) { n++ } END { print n + 0 }')"
+if [ "$PRIVILEGE_JOURNAL_HITS" -gt 0 ]; then
+  echo "::error::the API was refused by Postgres (sqlstate 42501) ${PRIVILEGE_JOURNAL_HITS} time(s) since this deploy started, per its privilege journal. A grant is missing or a table is misclassified. The new containers are already running; read /tmp/crm-db-privilege-denied.jsonl in the api container for the tables."
+  exit 1
+fi
+echo "No permission denied / 42501 gate passed: no journal entry since the deploy started (unless a warning above says there is no journal). The log scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
 
 # task-infra-locale-edge (security-review round 1, HIGH-2 follow-up;
 # hardened in round 2, LOW-3): unlike the CRM API check above (kept
@@ -4388,8 +4463,7 @@ fi
 # NON-FATAL (round 4 review, SR-L-1). The script runs under `set -euo pipefail`,
 # so without the `||` tail below an unreachable postgres or a docker hiccup here
 # would abort an already-successful deploy — and everything after this line
-# would be skipped: the final privileges catalog check (the CHECK-LAST gate) and
-# the disk-hygiene image prune added after the 2026-10-04 incident. The visible
+# would be skipped: the final privileges catalog check (the CHECK-LAST gate). The visible
 # outcome would be a red deploy job over a green, healthy production stack. The
 # tail is an annotation and NOT a bare `|| true`: the failure stays in the log
 # and on the run page, which is what verification-integrity.md asks for.
@@ -4433,23 +4507,7 @@ echo "==> database privileges catalog check (final) passed"
 # scripts/devops/drop-share-pending-parity-backfill-runbook.md for the historical
 # record of why this step existed and what it would have done.
 
-# Disk hygiene (incident 2026-10-04: 696 accumulated images = 60 GB, disk 93%).
-# Every deploy pulls a fresh api+nginx image tagged by git SHA and nothing ever
-# removed the old ones — plain `docker image prune -f` only drops DANGLING
-# (untagged) images, and SHA-tagged ones are never dangling.
-#
-# `-a --filter until=168h` removes every image NOT used by any container
-# (running or stopped) whose CREATION time is older than 7 days. Consequences:
-#   - active images (crm api/nginx/postgres, signal-plus) are never touched —
-#     Docker refuses to remove an image that a container references;
-#   - volumes are untouched (`image prune` never deletes volumes);
-#   - the last 7 days of SHA-tagged images stay for a fast rollback; older ones
-#     are re-pullable from GHCR (rollback dispatch with `image_tag` re-pulls).
-# Reached only when every FATAL check above passed (this is the last step of the
-# script). `|| true`: a prune failure must not fail an already-successful deploy.
-echo "==> Pruning unused images older than 7 days (keeps rollback window)"
-docker image prune -af --filter "until=168h" || true
-echo "==> Disk after prune"
+echo "==> Disk after deploy"
 df -h / | tail -n 1 || true
 docker system df || true
 

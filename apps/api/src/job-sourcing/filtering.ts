@@ -2,8 +2,8 @@ import type { JobExclusionDto } from '@crm/shared'
 import { companyNamesMatch, normalizeCompanyName, textMatchesKeyword } from '@crm/shared'
 
 /**
- * Exclusion matching — task-job-sourcing-slice1 §3, "главная содержательная
- * часть".
+ * Exclusion matching — task-job-sourcing-slice1 §3, "the main part of the
+ * substance".
  *
  * Kept PURE and separate from the service so the rules can be tested exhaustively
  * without a database. The service only supplies the inputs (manual rows +
@@ -87,8 +87,8 @@ export interface SeniorProjectRow {
 
 /**
  * Build the DERIVED exclusions for a senior from the projects the CRM already
- * knows about (task §3 "Автозаполнение из того, что CRM уже знает — проекты и
- * клиенты синьора").
+ * knows about (task §3 "fill in from what the CRM already knows: the senior's
+ * projects and clients").
  *
  * Two deliberate decisions:
  *
@@ -134,8 +134,8 @@ export function deriveProjectExclusions(
  * The FIRST exclusion that matches this posting, or `null` when nothing does.
  *
  * Returning the matching entry rather than a boolean is what lets the API log
- * (and the UI show) WHY a posting was hidden — "скрыто: ваш клиент «EPAM»" is
- * debuggable, "0 вакансий" is not.
+ * (and the UI show) WHY a posting was hidden — "hidden: your client EPAM" is
+ * debuggable, "0 vacancies" is not.
  *
  * `COMPANY` entries are matched against the posting's company with the full
  * normalization pipeline (case / legal form / alphabet / spacing).

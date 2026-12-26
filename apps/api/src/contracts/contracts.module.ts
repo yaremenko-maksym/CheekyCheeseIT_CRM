@@ -1,5 +1,4 @@
-import { Module, forwardRef } from '@nestjs/common'
-import { AuthModule } from '../auth/auth.module'
+import { Module } from '@nestjs/common'
 import { DatabaseModule } from '../database/database.module'
 import { PdfModule } from '../common/pdf/pdf.module'
 import { NotificationsModule } from '../notifications/notifications.module'
@@ -26,13 +25,7 @@ import { ContractPdfService } from './contract-pdf.service'
   // task-notification-types-producers (позиция 6): EmployeeContractsService —
   // производитель «ждёт решения: документ на подпись».
   // UsersModule exports AuditLogService, which CompanyDetailsService writes its audit row through.
-  imports: [
-    DatabaseModule,
-    forwardRef(() => AuthModule),
-    PdfModule,
-    NotificationsModule,
-    UsersModule,
-  ],
+  imports: [DatabaseModule, PdfModule, NotificationsModule, UsersModule],
   controllers: [
     ContractTemplatesController,
     SignedContractsController,

@@ -84,8 +84,9 @@ const source = (over: Row = {}): Row => ({
   ...over,
 })
 
-const updates = (s: { sql: string }[]) => s.filter((x) => /^\s*UPDATE job_sources/.test(x.sql))
-const runUpdates = (s: { sql: string }[]) =>
+const updates = (s: { sql: string; params: unknown[] }[]) =>
+  s.filter((x) => /^\s*UPDATE job_sources/.test(x.sql))
+const runUpdates = (s: { sql: string; params: unknown[] }[]) =>
   s.filter((x) => /^\s*UPDATE job_collection_runs/.test(x.sql))
 
 beforeEach(() => {

@@ -399,7 +399,7 @@ describe('the run row is ended before the summary is built (AC 5)', () => {
   it('a batch summarises its counts', async () => {
     const w = world()
     const [r] = await w.worker.runDue({ cycleId: uuid(1) })
-    expect(r?.counts).toEqual({ received: 0, invalid: 0, normalized: 0 })
+    expect(r?.counts).toEqual({ received: 0, invalid: 0, quarantined: 0, normalized: 0 })
   })
 
   /**

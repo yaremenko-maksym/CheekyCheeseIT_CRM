@@ -1,18 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { PgDialect } from 'drizzle-orm/pg-core'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   AccountMeterError,
   MAX_METERED_ATTEMPT_ID,
   MAX_RESERVATION_AMOUNT,
   type AccountMeterBinding,
 } from './account-meter.binding'
-import {
-  createAccountMeter,
-  settleDeadAttemptReservations,
-  type MeterDb,
-} from './account-meter.store'
-import { jobAccountMeterReservations } from '../../database/schema'
+import { createAccountMeter, type MeterDb } from './account-meter.store'
 
 /**
  * The guards that run BEFORE the database (r5 Task 3.5a). The database itself is a stub that
@@ -802,81 +797,5 @@ describe('reconcile - the statement that converts the cost', () => {
       sql: '"job_account_meters"."used" + $1',
       params: [12],
     })
-  })
-})
-
-describe('settleDeadAttemptReservations: the attempt id is checked before any query (308)', () => {
-  it.each([
-    ['blank', '   '],
-    ['empty', ''],
-    ['containing #', 'run-1#REQUEST'],
-    ['too long', 'a'.repeat(MAX_METERED_ATTEMPT_ID + 1)],
-  ])('refuses an attempt id that is %s', async (_label, id) => {
-    const { db, touched } = untouchableDb()
-    const err = await settleDeadAttemptReservations(db as never, id, new Map()).catch(
-      (e: unknown) => e,
-    )
-    expect(err).toBeInstanceOf(AccountMeterError)
-    expect((err as AccountMeterError).code).toBe('INVALID_BINDING')
-    // The message names what was refused (an operator reads it in the recovery log).
-    expect((err as AccountMeterError).message).toMatch(/attempt id is invalid/)
-    expect(touched).toEqual([])
-  })
-
-  // The SQL itself runs in account-meter.dead-attempt.integration.spec.ts; this double pins what
-  // the store hands the driver, so the mutation gate (unit suite only) can see it.
-  it('a valid attempt id passes the check: open rows of the attempt, its runs locked sorted and non-null', async () => {
-    const render = (fragment: unknown) =>
-      new PgDialect().sqlToQuery(fragment as Parameters<PgDialect['sqlToQuery']>[0])
-    const calls: { method: string; arg: unknown }[] = []
-    const chain = (rows: unknown[]): unknown => {
-      const q: Record<string, unknown> = {}
-      for (const m of ['from', 'where', 'orderBy', 'for']) {
-        q[m] = (arg: unknown) => {
-          calls.push({ method: m, arg })
-          return q
-        }
-      }
-      q['then'] = (resolve: (v: unknown[]) => unknown) => resolve(rows)
-      return q
-    }
-    const tx = {
-      selectDistinct: vi.fn(() => chain([{ runId: 'b-run' }, { runId: null }, { runId: 'a-run' }])),
-      execute: vi.fn(async () => ({ rows: [] })),
-      select: vi.fn(() => chain([])),
-    }
-    await expect(settleDeadAttemptReservations(tx as never, 'run-1', new Map())).resolves.toEqual({
-      released: 0,
-      held: 0,
-    })
-    expect(tx.selectDistinct).toHaveBeenCalledWith({ runId: jobAccountMeterReservations.runId })
-    // Both reads are scoped to the attempt's keys and to the open statuses only.
-    const wheres = calls.filter((c) => c.method === 'where').map((c) => render(c.arg).params)
-    expect(wheres).toEqual([
-      ['run-1#', 'RESERVED', 'SENT', 'UNCERTAIN'],
-      ['run-1#', 'RESERVED', 'SENT', 'UNCERTAIN'],
-    ])
-    // Runs are locked in id order (the lock order), a runless row adds no run.
-    expect(tx.execute).toHaveBeenCalledTimes(1)
-    const lock = render(tx.execute.mock.calls[0]![0])
-    expect(lock.params).toEqual(['a-run', 'b-run'])
-    expect(lock.sql).toContain('WHERE r.id IN ($1::uuid, $2::uuid)')
-    expect(calls.filter((c) => c.method === 'for').map((c) => c.arg)).toEqual(['update'])
-  })
-
-  it('an attempt whose open rows carry no run locks no run', async () => {
-    const chain = (rows: unknown[]): unknown => {
-      const q: Record<string, unknown> = {}
-      for (const m of ['from', 'where', 'orderBy', 'for']) q[m] = () => q
-      q['then'] = (resolve: (v: unknown[]) => unknown) => resolve(rows)
-      return q
-    }
-    const tx = {
-      selectDistinct: vi.fn(() => chain([{ runId: null }])),
-      execute: vi.fn(async () => ({ rows: [] })),
-      select: vi.fn(() => chain([])),
-    }
-    await settleDeadAttemptReservations(tx as never, 'run-1', new Map())
-    expect(tx.execute).not.toHaveBeenCalled()
   })
 })

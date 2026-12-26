@@ -293,6 +293,7 @@ describe.skipIf(!hasDatabaseUrl())('a document owned by a transaction (real DB)'
 
       await raw.query('UPDATE documents SET deleted_at = now() WHERE id = $1', [DOC_ID])
       await expect(service.hardDelete(admin, DOC_ID)).rejects.toMatchObject(refused)
+      await expect(service.hardDelete(admin, DOC_ID.toUpperCase())).rejects.toMatchObject(refused)
       expect(s3.deleteOrThrow).not.toHaveBeenCalled()
     })
 

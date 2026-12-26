@@ -124,9 +124,9 @@ function buildCspReportsTestModule(throttlerLimit: number, env: Record<string, u
         provide: CspReportsService,
         useFactory: (
           db: DatabaseService,
-          c: ConfigService,
+          c: ConfigService<Env, true>,
           telemetryErrors: TelemetryErrorsService,
-        ) => new CspReportsService(db, c as ConfigService<Env, true>, telemetryErrors),
+        ) => new CspReportsService(db, c, telemetryErrors),
         inject: [DatabaseService, ConfigService, TelemetryErrorsService],
       },
       {

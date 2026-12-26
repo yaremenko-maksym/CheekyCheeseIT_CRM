@@ -84,6 +84,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -95,6 +96,7 @@ const SENIOR1: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -106,6 +108,7 @@ const JUNIOR1: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -117,6 +120,7 @@ const DROP1: SessionUser = {
   avatarUrl: null,
   role: 'DROP',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -128,6 +132,7 @@ const DROP2_ARCHIVED: SessionUser = {
   avatarUrl: null,
   role: 'DROP',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -139,6 +144,7 @@ const HR_OWN: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -150,6 +156,7 @@ const HR_FOREIGN: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 

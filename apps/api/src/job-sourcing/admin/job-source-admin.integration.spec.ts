@@ -67,6 +67,7 @@ describe.skipIf(!hasDatabaseUrl())('T9 ADMIN reset + excluded listing, as crm_ap
       role: 'ADMIN',
       seniorSharePercent: 0,
       legalFullName: null,
+      locale: 'uk',
     }
     kit = new LedgerKit(ledger, fx, catalog, admin.id)
   }, 120_000)

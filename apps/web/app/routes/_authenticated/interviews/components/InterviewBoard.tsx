@@ -8,12 +8,15 @@ import {
   closestCenter,
   useSensor,
   useSensors,
+  type Announcements,
   type DragEndEvent,
   type DragStartEvent,
   type KeyboardCoordinateGetter,
+  type UniqueIdentifier,
 } from '@dnd-kit/core'
+import { useLingui } from '@lingui/react/macro'
 import type { InterviewDto, InterviewStage } from '@crm/shared'
-import { ALL_STAGES } from '../constants'
+import { ALL_STAGES, STAGE_LABEL_MESSAGES } from '../constants'
 import { InterviewCardStatic, KanbanBoard, KanbanColumn } from './KanbanColumn'
 
 // coordinateGetter for KeyboardSensor on the Kanban board.
@@ -105,6 +108,7 @@ export function InterviewBoard({
   onMove,
   onDrop,
 }: InterviewBoardProps): React.JSX.Element {
+  const { t } = useLingui()
   const [activeId, setActiveId] = useState<string | null>(null)
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -134,8 +138,44 @@ export function InterviewBoard({
     if (overCard) onDrop(card, overCard.stage, overId)
   }
 
+  // What a screen reader hears during a drag: dnd-kit's own texts are English and read out raw ids.
+  const company = (id: UniqueIdentifier) => byId.get(String(id))?.companyName ?? ''
+  /** The label of a stage column, or of the column that holds a card. */
+  const stageLabel = (id: UniqueIdentifier) => {
+    const stage = byId.get(String(id))?.stage ?? (id as InterviewStage)
+    return t(STAGE_LABEL_MESSAGES[stage])
+  }
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => {
+      const [name, stage] = [company(active.id), stageLabel(active.id)]
+      return t`Картку «${name}» взято зі стадії «${stage}».`
+    },
+    onDragOver: ({ active, over }) => {
+      const name = company(active.id)
+      if (!over) return t`Картка «${name}» поза стадіями.`
+      const stage = stageLabel(over.id)
+      return t`Картка «${name}» над стадією «${stage}».`
+    },
+    onDragEnd: ({ active, over }) => {
+      const name = company(active.id)
+      if (!over) return t`Картку «${name}» відпущено поза стадіями, її не переміщено.`
+      const stage = stageLabel(over.id)
+      return t`Картку «${name}» відпущено на стадії «${stage}».`
+    },
+    onDragCancel: ({ active }) => {
+      const name = company(active.id)
+      return t`Переміщення скасовано, картка «${name}» лишилася на місці.`
+    },
+  }
+
   return (
     <DndContext
+      accessibility={{
+        announcements,
+        screenReaderInstructions: {
+          draggable: t`Щоб перемістити картку, натисніть пробіл, стрілками вліво і вправо виберіть стадію та натисніть пробіл ще раз. Escape скасовує переміщення.`,
+        },
+      }}
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragStart={handleDragStart}

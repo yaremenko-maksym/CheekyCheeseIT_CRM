@@ -4,7 +4,7 @@ import { BrandMark } from '@/components/brand-mark'
 import { Button } from '@/components/ui/button'
 import { LanguageSwitcher } from '@/components/marketing/language-switcher'
 import { hashLinkProps } from '@/lib/hash-link-props'
-import { cn, focusRing } from '@/lib/utils'
+import { cn, focusRing, marketingLinkClass } from '@/lib/utils'
 import { DEFAULT_LOCALE, type Locale } from '@/i18n/locale'
 import type { Dictionary } from '@/i18n/dictionary'
 import { careersRoutePath, homeRoutePath } from '@/i18n/routes'
@@ -21,24 +21,14 @@ import { careersRoutePath, homeRoutePath } from '@/i18n/routes'
  *
  * Mobile disclosure animates via a plain CSS `grid-template-rows` transition
  * (task-landing-seo-prerender.md §3), not framer-motion — this component is
- * rendered on EVERY route (via each route's own `<MarketingNav>`), and
- * `/careers` + `/careers/:slug` otherwise have zero framer-motion usage at
- * all; a top-level `import ... from 'framer-motion'` here pulled its ~40 KB
- * gzip vendor chunk into their critical path for a once-per-visit,
- * user-triggered disclosure animation that a CSS transition does just as
- * well. `/` keeps framer-motion regardless (routes/index.tsx's `ScrollReveal`
- * uses it directly). Trade-off: the panel opens with a smooth transition but
+ * rendered on EVERY route (via each route's own `<MarketingNav>`) and the
+ * disclosure is a once-per-visit, user-triggered animation that a CSS
+ * transition does just as well. Trade-off: the panel opens with a smooth transition but
  * closes instantly (no exit animation) — conditional mount (`{open && ...}`)
  * can't run a CSS "closing" transition without either staying always-mounted
  * (an a11y footgun: clipped-but-focusable content behind `overflow-hidden`)
  * or extra JS to delay unmount, neither of which is worth it for a mobile
  * burger menu.
- *
- * Hover underline-draw (§M.2, NEW) — an `::after` hairline that scales in
- * from 0 on hover/focus-visible, shared by every text link here AND
- * `footer.tsx` (same class, same "text link" semantics — one hover
- * language, not two). Decorative-noop on touch (no `:hover` there) —
- * harmless, per §M.2 "Nav mobile-меню ссылки".
  *
  * `locale` (task-landing-i18n.md, default `en`) — every route file passes
  * its OWN hardcoded locale (see `i18n/locale.ts` module doc); nothing here
@@ -63,12 +53,6 @@ import { careersRoutePath, homeRoutePath } from '@/i18n/routes'
  * документ в другой локали"), not always the home page. Previously
  * hardcoded to `"/"` on every call — the bug this fixes.
  */
-const NAV_LINK_CLASS = cn(
-  'relative text-[0.94rem] font-normal text-foreground/72 transition-colors duration-200 ease-out hover:text-foreground',
-  'after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-primary after:transition-transform after:duration-200 after:ease-out hover:after:scale-x-100 focus-visible:after:scale-x-100',
-  focusRing,
-)
-
 interface MarketingNavProps {
   active?: 'careers'
   locale?: Locale
@@ -89,7 +73,8 @@ export function MarketingNav({
   const t = dict
   const homePath = homeRoutePath(locale)
   const careersPath = careersRoutePath(locale)
-  const isHome = useLocation({ select: (location) => location.pathname === homePath })
+  const pathname = useLocation({ select: (location) => location.pathname })
+  const isHome = pathname === homePath
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8)
@@ -98,10 +83,11 @@ export function MarketingNav({
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  // Close the mobile menu on route change (careers -> vacancy, etc).
+  // Close the mobile menu on navigation. The pathname, not `active`: a related
+  // role opens another vacancy in the same mounted nav with `active` unchanged.
   useEffect(() => {
     setOpen(false)
-  }, [active])
+  }, [pathname])
 
   // a11y §9 — Escape closes the disclosure and returns focus to the burger
   // (not present in the Claude Design export; added here as a must-have).
@@ -154,20 +140,20 @@ export function MarketingNav({
           aria-label={t.nav.primaryNav}
           className="hidden min-[900px]:flex min-[900px]:items-center min-[900px]:gap-6"
         >
-          <Link to={homePath} {...hashLinkProps('services', isHome)} className={NAV_LINK_CLASS}>
+          <Link to={homePath} {...hashLinkProps('services', isHome)} className={marketingLinkClass}>
             {t.nav.services}
           </Link>
-          <Link to={homePath} {...hashLinkProps('work', isHome)} className={NAV_LINK_CLASS}>
+          <Link to={homePath} {...hashLinkProps('work', isHome)} className={marketingLinkClass}>
             {t.nav.work}
           </Link>
           <Link
             to={careersPath}
             aria-current={active === 'careers' ? 'page' : undefined}
-            className={cn(NAV_LINK_CLASS, active === 'careers' && 'text-foreground')}
+            className={cn(marketingLinkClass, active === 'careers' && 'text-foreground')}
           >
             {t.nav.careers}
           </Link>
-          <Link to={homePath} {...hashLinkProps('contact', isHome)} className={NAV_LINK_CLASS}>
+          <Link to={homePath} {...hashLinkProps('contact', isHome)} className={marketingLinkClass}>
             {t.nav.contact}
           </Link>
           <LanguageSwitcher locale={locale} path={path} t={t.languageSwitcher} variant="nav" />
@@ -267,14 +253,14 @@ function MobileNavDisclosure({
         <Link
           to={homePath}
           {...hashLinkProps('services', isHome)}
-          className={cn(NAV_LINK_CLASS, 'px-1 py-3.5 text-[1.05rem]')}
+          className={cn(marketingLinkClass, 'px-1 py-3.5 text-[1.05rem]')}
         >
           {t.nav.services}
         </Link>
         <Link
           to={homePath}
           {...hashLinkProps('work', isHome)}
-          className={cn(NAV_LINK_CLASS, 'px-1 py-3.5 text-[1.05rem]')}
+          className={cn(marketingLinkClass, 'px-1 py-3.5 text-[1.05rem]')}
         >
           {t.nav.work}
         </Link>
@@ -282,7 +268,7 @@ function MobileNavDisclosure({
           to={careersPath}
           aria-current={active === 'careers' ? 'page' : undefined}
           className={cn(
-            NAV_LINK_CLASS,
+            marketingLinkClass,
             'px-1 py-3.5 text-[1.05rem]',
             active === 'careers' && 'text-foreground',
           )}
@@ -292,7 +278,7 @@ function MobileNavDisclosure({
         <Link
           to={homePath}
           {...hashLinkProps('contact', isHome)}
-          className={cn(NAV_LINK_CLASS, 'px-1 py-3.5 text-[1.05rem]')}
+          className={cn(marketingLinkClass, 'px-1 py-3.5 text-[1.05rem]')}
         >
           {t.nav.contact}
         </Link>

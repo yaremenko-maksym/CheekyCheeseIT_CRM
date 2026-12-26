@@ -51,6 +51,7 @@ function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): Sessio
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 
@@ -65,6 +66,7 @@ type IncomeRow = {
   senderLabel: string | null
   receiverId: string | null
   txHash?: string | null
+  txDate: Date
   createdAt: Date
   project?: { companyName: string } | null
   // task-drop-sees-own-obligations (security-review PR #523 round 1, MED-4).
@@ -172,6 +174,7 @@ function income(overrides: Partial<IncomeRow> = {}): IncomeRow {
     currency: 'USDT',
     senderLabel: 'TechCorp',
     receiverId: DROP_ID,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     createdAt: new Date('2026-06-12T10:00:00.000Z'),
     project: { companyName: 'TechCorp Project' },
     ...overrides,
@@ -238,6 +241,7 @@ function obligationRow(overrides: Partial<IncomeRow> = {}): IncomeRow {
     currency: 'USDT',
     senderLabel: 'COMPANY',
     receiverId: DROP_ID,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     createdAt: new Date('2026-08-12T09:00:00.000Z'),
     project: { companyName: 'GamingTec' },
     companyNameSnapshot: 'GamingTec',
@@ -437,6 +441,7 @@ type PaymentRow = {
   currency: string
   senderId: string | null
   txHash: string | null
+  txDate: Date
   createdAt: Date
 }
 
@@ -449,6 +454,7 @@ function payment(overrides: Partial<PaymentRow> = {}): PaymentRow {
     currency: 'USDT',
     senderId: DROP_ID,
     txHash: null,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     createdAt: new Date('2026-06-12T10:00:00.000Z'),
     ...overrides,
   }

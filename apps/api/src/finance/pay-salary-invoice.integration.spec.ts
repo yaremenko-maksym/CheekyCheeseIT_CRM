@@ -47,6 +47,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const ADMIN2: SessionUser = {
   ...ADMIN,
@@ -274,7 +275,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const paid = await svc.paySalary(
         pending.id,
         {
-          fundingSource: 'COMPANY_ACCOUNT',
+          // A stale client still sends the removed source; the service books it as personal.
+          fundingSource: 'COMPANY_ACCOUNT' as never,
           currency: 'USDT',
           receiptExternalUrl: 'https://etherscan.io/address/0xpaysalaryinvoicespec',
         },

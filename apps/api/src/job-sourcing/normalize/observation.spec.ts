@@ -70,7 +70,7 @@ describe('buildSourceObservation: shape', () => {
       location: base.location,
       description: base.description,
       tags: base.tags,
-    })!
+    } as Parameters<typeof buildNormalizedPosting>[1])!
     const n = ok().normalized
     expect({
       title: n.title,

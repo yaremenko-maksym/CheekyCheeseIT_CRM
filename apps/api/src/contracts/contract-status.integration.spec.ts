@@ -35,6 +35,7 @@ const juniorUser: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const adminUser: SessionUser = {
@@ -44,6 +45,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 // ---------------------------------------------------------------------------

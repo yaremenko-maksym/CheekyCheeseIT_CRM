@@ -1,4 +1,4 @@
-import type { PublicVacancy, VacancyDomain } from '@crm/shared'
+import type { PublicVacancy, VacancyDomain, VacancyEmploymentType } from '@crm/shared'
 import type { TagVariant } from '@/components/ui/tag'
 import type { Dictionary } from '@/i18n/dictionary'
 
@@ -38,9 +38,11 @@ export function domainLabel(domain: VacancyDomain, dict: Dictionary['vacancy']):
   return dict.domainLabels[domain]
 }
 
-export function employmentTypeLabel(type: string, dict: Dictionary['vacancy']): string {
-  const labels = dict.employmentTypeLabels as Record<string, string>
-  return labels[type] ?? type
+export function employmentTypeLabel(
+  type: VacancyEmploymentType,
+  dict: Dictionary['vacancy'],
+): string {
+  return dict.employmentTypeLabels[type]
 }
 
 /**

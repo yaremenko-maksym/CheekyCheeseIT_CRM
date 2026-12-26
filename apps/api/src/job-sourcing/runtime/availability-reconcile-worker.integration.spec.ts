@@ -200,8 +200,8 @@ function mySteps(): RecomputeSteps {
   const real = createAvailabilityReconcileSteps(db)
   return {
     ...real,
-    async claim(owner, batchSize) {
-      const claimed = await real.claim(owner, batchSize)
+    async claim(owner, batchSize, freshOnly) {
+      const claimed = await real.claim(owner, batchSize, freshOnly)
       const ids = new Set((await pending()).map((w) => w.id))
       for (const c of claimed) expect(ids.has(c.id)).toBe(true)
       return claimed

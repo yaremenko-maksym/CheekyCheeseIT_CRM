@@ -24,6 +24,7 @@ const adminUser: SessionUser = {
   email: 'admin@cc.com',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const seniorActor: SessionUser = { ...adminUser, id: 'sn-1', role: 'SENIOR' }
@@ -86,6 +87,7 @@ function makeService(opts: { existingEmail?: boolean } = {}) {
     // sibling comment in archived-entitlement.realdb.integration.spec.ts.
     { getStatus: async () => 'NONE' as const } as never,
     makeNotificationsStub(),
+    {} as never,
   )
   return { service, createDropTeam, insertMock: txHandle.insert, insertValuesSpy }
 }
@@ -105,7 +107,7 @@ describe('UsersService.createDrop — validation/RBAC', () => {
           paymentMethod: 'USDT_ERC20',
           walletUsdtErc20: '0x1111111111111111111111111111111111111111',
           hrIds: ['hr-1'],
-          accountantId: 'acc-1',
+          ...{ accountantId: 'acc-1' },
         },
         hrActor,
       ),
@@ -124,7 +126,7 @@ describe('UsersService.createDrop — validation/RBAC', () => {
           paymentMethod: 'USDT_ERC20',
           walletUsdtErc20: '0x1111111111111111111111111111111111111111',
           hrIds: ['hr-1'],
-          accountantId: 'acc-1',
+          ...{ accountantId: 'acc-1' },
         },
         seniorActor,
       ),
@@ -143,7 +145,7 @@ describe('UsersService.createDrop — validation/RBAC', () => {
           paymentMethod: 'USDT_ERC20',
           walletUsdtErc20: '0x1111111111111111111111111111111111111111',
           hrIds: [],
-          accountantId: 'acc-1',
+          ...{ accountantId: 'acc-1' },
         },
         adminUser,
       ),
@@ -162,7 +164,7 @@ describe('UsersService.createDrop — validation/RBAC', () => {
           paymentMethod: 'USDT_ERC20',
           walletUsdtErc20: '0x1111111111111111111111111111111111111111',
           hrIds: ['hr-1'],
-          accountantId: 'acc-1',
+          ...{ accountantId: 'acc-1' },
         },
         adminUser,
       ),
@@ -182,7 +184,7 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        accountantId: 'acc-1',
+        ...{ accountantId: 'acc-1' },
       },
       adminUser,
     )
@@ -202,7 +204,7 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        accountantId: 'acc-1',
+        ...{ accountantId: 'acc-1' },
       },
       adminUser,
     )
@@ -225,7 +227,7 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        accountantId: 'acc-1',
+        ...{ accountantId: 'acc-1' },
         legalFullName: 'Дропенко Дроп Дропович',
         registrationAddress: 'м. Київ, вул. Хрещатик, 1',
       },
@@ -249,7 +251,7 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        accountantId: 'acc-1',
+        ...{ accountantId: 'acc-1' },
         legalFullName: '  Дропенко Дроп Дропович  ',
         registrationAddress: '  м. Київ, вул. Хрещатик, 1  ',
       },
@@ -272,7 +274,7 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        accountantId: 'acc-1',
+        ...{ accountantId: 'acc-1' },
         legalFullName: 'Дропенко Дроп Дропович',
         // registrationAddress omitted — a workspace may not have it.
       },
@@ -295,7 +297,7 @@ describe('UsersService.createDrop — validation/RBAC', () => {
         paymentMethod: 'USDT_ERC20',
         walletUsdtErc20: '0x1111111111111111111111111111111111111111',
         hrIds: ['hr-1'],
-        accountantId: 'acc-1',
+        ...{ accountantId: 'acc-1' },
       },
       adminUser,
     )

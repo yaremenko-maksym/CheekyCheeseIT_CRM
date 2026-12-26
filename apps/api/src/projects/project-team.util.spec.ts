@@ -228,9 +228,9 @@ describe('buildEffectiveTeam — juniors (RBAC #1)', () => {
       user: { role: 'JUNIOR', displayName: 'J' },
     })
     const t = buildEffectiveTeam(project({ members: [j] }), as('ADMIN'), [])
-    expect(t.juniors[0].email).toBe('')
-    expect(t.juniors[0].avatarUrl).toBeNull()
-    expect(t.juniors[0].avatarDocumentId).toBeNull()
+    expect(t.juniors[0]!.email).toBe('')
+    expect(t.juniors[0]!.avatarUrl).toBeNull()
+    expect(t.juniors[0]!.avatarDocumentId).toBeNull()
   })
 })
 

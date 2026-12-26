@@ -43,7 +43,7 @@
 #     `git fetch` of origin/main and origin/main again;
 #     still unresolvable                        -> BLOCK (NO-DIFF-BASE)
 #   - No merge-base (orphan branch, shallow clone) -> BLOCK (NO-MERGE-BASE)
-#   - No changed ts/tsx/js/jsx/json/md/yml files -> allow
+#   - No changed file of a type CI formats        -> allow
 #   - prettier binary not resolvable            -> BLOCK (install instruction)
 #   - prettier --version fails                  -> BLOCK (PRETTIER-UNRUNNABLE)
 #   - HEAD's pnpm-lock.yaml pins no prettier    -> BLOCK (LOCKFILE-PRETTIER-UNKNOWN)
@@ -60,7 +60,15 @@ block() {
   exit 2
 }
 
-CMD=$(python3 -I -B -c "import json,sys; d=json.load(sys.stdin); print(d.get('tool_input',{}).get('command',''))" 2>/dev/null || true)
+# Hot path, before any python: no `push` in the raw payload = no push in the command. JSON can
+# only hide an ASCII letter as \u00xx, so that spelling goes on to the real check.
+INPUT=$(cat)
+case "$INPUT" in
+*push* | *\\u00*) ;;
+*) exit 0 ;;
+esac
+
+CMD=$(printf '%s' "$INPUT" | python3 -I -B -c "import json,sys; d=json.load(sys.stdin); print(d.get('tool_input',{}).get('command',''))" 2>/dev/null || true)
 
 # Fast exit: no `git` word or no `push` word anywhere in the command.
 [ -z "$CMD" ] && exit 0
@@ -238,7 +246,7 @@ CHANGED_FILES=()
 while IFS= read -r f; do
   [ -n "$f" ] && [ -f "$f" ] && CHANGED_FILES+=("$f")
 done < <(git diff --name-only --diff-filter=ACMR "$MERGE_BASE...HEAD" 2>/dev/null \
-  | grep -E '\.(ts|tsx|js|jsx|json|md|yml|yaml)$' || true)
+  | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|json|md|yml|yaml)$' || true)
 
 # Nothing formattable changed — allow.
 if [ "${#CHANGED_FILES[@]}" -eq 0 ]; then

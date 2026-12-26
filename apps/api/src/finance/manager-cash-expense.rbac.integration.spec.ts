@@ -343,8 +343,36 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER expense write path over HT
     expect((await rowsByNote(other.notes))[0]).toMatchObject({ manager_id: app.otherManager.id })
   })
 
-  it('ADMIN unchanged: an old date with no reason still passes the legacy resolver', async () => {
-    const body = expense({ txDate: kyivDay(-40) })
-    expect((await post(app.admin, body)).status).toBe(201)
+  // Owner decision D-2 (backlog 329).
+  it('an ADMIN gives a reason for a date outside the window, and the reason is in the journal', async () => {
+    expect(await post(app.admin, expense({ txDate: kyivDay(-40) }))).toMatchObject({
+      status: 400,
+      body: { code: 'FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED' },
+    })
+    const res = await post(
+      app.admin,
+      expense({ txDate: kyivDay(-40), backdateReason: 'late statement' }),
+    )
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    const journal = await q(
+      `SELECT actor_id, metadata FROM transaction_audit_log
+       WHERE target_id = $1 AND action = 'TX_DATE_BACKDATED'`,
+      [(res.body as { id: string }).id],
+    )
+    expect(journal).toEqual([
+      {
+        actor_id: app.admin.id,
+        metadata: { txDate: kyivDay(-40), backdateReason: 'late statement' },
+      },
+    ])
+  })
+
+  it('an ADMIN cannot date an expense in the future', async () => {
+    const body = expense({ txDate: kyivDay(1) })
+    expect(await post(app.admin, body)).toMatchObject({
+      status: 400,
+      body: { code: 'FINANCE_TX_DATE_IN_FUTURE' },
+    })
+    expect(await rowsByNote(body.notes)).toEqual([])
   })
 })

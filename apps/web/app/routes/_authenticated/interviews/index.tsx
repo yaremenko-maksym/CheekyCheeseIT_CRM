@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -20,6 +20,7 @@ import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { ALL_STAGES } from './constants'
 import { currentPosition, dropPosition } from './drop-position'
+import { focusMovedCard } from './focus-moved-card'
 import { pickDefaultStage } from './pick-default-stage'
 import { useBoardSeniors } from './use-board-seniors'
 import { useInterviewMove } from './use-interview-move'
@@ -108,9 +109,10 @@ function InterviewsPage() {
   const canMoveCard = (card: InterviewDto) => canWriteSenior(card.seniorId)
   const canDragCard = (card: InterviewDto) => !isSenior && canWriteSenior(card.seniorId)
 
+  const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
   // only a known role asks: no stray `seniorId=all` before the user (or the DROP redirect) is known
   // Stryker disable next-line OptionalChaining: isSenior is true only when a user is known, so user is never undefined here
-  const asksInterviews = isSenior ? !!user?.id : asksSeniors
+  const asksInterviews = isSenior ? !!user?.id && !isTeamlessSenior : asksSeniors
   const interviewsQuery = useQuery<InterviewDto[]>({
     queryKey: boardQueryKey,
     queryFn: () =>
@@ -121,7 +123,6 @@ function InterviewsPage() {
   })
   // Stryker disable next-line ArrayDeclaration: an entry without a stage lands in no column
   const { data: interviews = [] } = interviewsQuery
-  const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
   const unmatchedQuery = useUnmatchedInterviewRecordings(isAdmin)
 
   // A MANAGER's write rights come from the seniors list: his board waits for it too, or his cards would
@@ -171,6 +172,23 @@ function InterviewsPage() {
   const liveSelected = interviews.find((i) => i.id === selectedId)
   const selected = liveSelected ?? opened
   const leaveDetail = useRef<LeaveInterviewDetail>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const lastOpenedId = useRef<string | null>(null)
+  // A deleted card takes the focus its sheet gave back to it down to <body>; the page heading takes it instead.
+  useEffect(() => {
+    if (opened) {
+      lastOpenedId.current = opened.id
+      return
+    }
+    if (!lastOpenedId.current || interviews.some((i) => i.id === lastOpenedId.current)) return
+    lastOpenedId.current = null
+    // the next task: the closing sheet returns the focus in a timer of its own
+    setTimeout(() => {
+      if (document.activeElement === document.body) {
+        headingRef.current?.focus({ preventScroll: true })
+      }
+    })
+  }, [opened, interviews])
   /** Beside the inline detail the board and the selector stay live: a dirty form asks before a switch. */
   const afterDetail = (next: () => void) =>
     leaveDetail.current ? leaveDetail.current(next) : next()
@@ -202,6 +220,7 @@ function InterviewsPage() {
     const at = position !== undefined ? { position } : {}
     const result = move({ interview: card, stage: target, ...at })
     if (result.status === 'needs-hire') setHireState({ id: card.id, snapshot: card, ...at })
+    if (result.status === 'sent') focusMovedCard(card.id, () => headingRef.current)
     return result
   }
 
@@ -271,12 +290,14 @@ function InterviewsPage() {
   const heading = (
     // the desktop top bar draws the breadcrumb; the page keeps its own heading for assistive tech
     <h1
+      ref={headingRef}
+      tabIndex={-1}
       className={
         isDesktop
           ? // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
             'sr-only'
           : // Stryker disable next-line StringLiteral: style classes only — no unit test can observe a look; manual-qa checks it
-            'px-4 pb-2 pt-4 text-[28px] font-bold leading-tight tracking-tight sm:px-0'
+            'px-4 pb-2 pt-4 outline-none text-[28px] font-bold leading-tight tracking-tight sm:px-0'
       }
     >
       <Trans>Співбесіди</Trans>

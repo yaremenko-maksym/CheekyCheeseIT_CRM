@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 import { Logger } from '@nestjs/common'
 import { kyivToday } from '@crm/shared'
 import { NbuCurrencyService } from './nbu-currency.service'
@@ -105,7 +105,6 @@ const requestedUrls: string[] = []
  *              endpoint. Defaults to all three.
  */
 function mockNbu(data: Record<string, Row[]>, up: SourceId[] = ALL_SOURCES): void {
-  // @ts-expect-error — test stub for global fetch
   globalThis.fetch = vi.fn().mockImplementation((url: string) => {
     requestedUrls.push(url)
     const source = sourceOf(url)
@@ -123,7 +122,6 @@ function mockNbu(data: Record<string, Row[]>, up: SourceId[] = ALL_SOURCES): voi
 
 /** Every source fails outright — a whole-host outage (DNS, TLS, network). */
 function mockTotalOutage(): void {
-  // @ts-expect-error — test stub
   globalThis.fetch = vi.fn().mockImplementation((url: string) => {
     requestedUrls.push(url)
     return Promise.reject(new Error('ECONNREFUSED'))
@@ -142,7 +140,7 @@ function pinDay(isoDay: string): void {
 
 describe('MED-6: last-known-good cache freshness gate', () => {
   let svc: NbuCurrencyService
-  let warnSpy: ReturnType<typeof vi.spyOn>
+  let warnSpy: MockInstance<Logger['warn']>
 
   beforeEach(() => {
     requestedUrls.length = 0
@@ -432,7 +430,6 @@ describe('Part 2: multiple NBU paths, tried in a fixed order', () => {
   it('a source answering without USD/EUR is passed over for one that has them', async () => {
     // A partial body is not a usable rate: converting EUR with a missing EUR
     // row would silently substitute a cached or invented number.
-    // @ts-expect-error — test stub
     globalThis.fetch = vi.fn().mockImplementation((url: string) => {
       requestedUrls.push(url)
       const source = sourceOf(url)
@@ -625,7 +622,7 @@ describe('previous-day arithmetic survives DST transitions', () => {
  */
 describe('backlog 148: the operational day is Europe/Kyiv, not UTC', () => {
   let svc: NbuCurrencyService
-  let errorSpy: ReturnType<typeof vi.spyOn>
+  let errorSpy: MockInstance<Logger['error']>
 
   beforeEach(() => {
     requestedUrls.length = 0
@@ -916,7 +913,7 @@ describe('backlog 148: the operational day is Europe/Kyiv, not UTC', () => {
 
 describe('Part 3: provenance of the applied rate is recoverable from the log', () => {
   let svc: NbuCurrencyService
-  let logSpy: ReturnType<typeof vi.spyOn>
+  let logSpy: MockInstance<Logger['log']>
 
   beforeEach(() => {
     requestedUrls.length = 0
@@ -990,9 +987,9 @@ describe('Part 3: provenance of the applied rate is recoverable from the log', (
 
 describe('Part 2: degraded source responses fall through, they do not poison the rate', () => {
   let svc: NbuCurrencyService
-  let errorSpy: ReturnType<typeof vi.spyOn>
-  let warnSpy: ReturnType<typeof vi.spyOn>
-  let logSpy: ReturnType<typeof vi.spyOn>
+  let errorSpy: MockInstance<Logger['error']>
+  let warnSpy: MockInstance<Logger['warn']>
+  let logSpy: MockInstance<Logger['log']>
 
   beforeEach(() => {
     requestedUrls.length = 0
@@ -1011,7 +1008,6 @@ describe('Part 2: degraded source responses fall through, they do not poison the
 
   /** Lets each source answer with an arbitrary body for the pinned day. */
   function mockBodies(bodyBySource: Record<SourceId, unknown>): void {
-    // @ts-expect-error — test stub
     globalThis.fetch = vi.fn().mockImplementation((url: string) => {
       requestedUrls.push(url)
       const source = sourceOf(url)
@@ -1139,7 +1135,6 @@ describe('Part 2: degraded source responses fall through, they do not poison the
 
   it('a plain network error is reported as such — not as a timeout, not as a bad body', async () => {
     // Each of these three diagnoses sends an operator somewhere different.
-    // @ts-expect-error — test stub
     globalThis.fetch = vi.fn().mockRejectedValue(new Error('ECONNREFUSED'))
 
     const result = await svc.getRates()
@@ -1158,7 +1153,6 @@ describe('Part 2: degraded source responses fall through, they do not poison the
     // reported as a network error, and an ordinary Error merely NAMED
     // "AbortError" must not be promoted into one either. Both halves of the
     // `instanceof && name` check carry weight.
-    // @ts-expect-error — test stub
     globalThis.fetch = vi.fn().mockRejectedValue(new DOMException('boom', 'InvalidStateError'))
     await svc.getRates()
     let logged = errorSpy.mock.calls.map((c) => String(c[0])).join('\n')
@@ -1168,7 +1162,6 @@ describe('Part 2: degraded source responses fall through, they do not poison the
     errorSpy.mockClear()
     const impostor = new Error('not really an abort')
     impostor.name = 'AbortError'
-    // @ts-expect-error — test stub
     globalThis.fetch = vi.fn().mockRejectedValue(impostor)
     await svc.getRates()
     logged = errorSpy.mock.calls.map((c) => String(c[0])).join('\n')
@@ -1181,7 +1174,6 @@ describe('Part 2: degraded source responses fall through, they do not poison the
     // publication date is the one that describes the applied number. Here EUR
     // comes first and carries a DIFFERENT calcdate — reporting that one would
     // attribute the USD figure to a publication it did not come from.
-    // @ts-expect-error — test stub
     globalThis.fetch = vi.fn().mockImplementation((url: string) => {
       requestedUrls.push(url)
       if (sourceOf(url) !== 'exchange_site') return Promise.reject(new Error('down'))
@@ -1208,9 +1200,9 @@ describe('operator diagnostics: the log says WHY a payout was refused', () => {
   // With no provenance columns in `payout_requests` yet, these lines are the
   // only durable record of which rate was applied and why one was rejected.
   let svc: NbuCurrencyService
-  let errorSpy: ReturnType<typeof vi.spyOn>
-  let warnSpy: ReturnType<typeof vi.spyOn>
-  let logSpy: ReturnType<typeof vi.spyOn>
+  let errorSpy: MockInstance<Logger['error']>
+  let warnSpy: MockInstance<Logger['warn']>
+  let logSpy: MockInstance<Logger['log']>
 
   beforeEach(() => {
     requestedUrls.length = 0
@@ -1292,7 +1284,6 @@ describe('operator diagnostics: the log says WHY a payout was refused', () => {
   it('distinguishes a timeout from a plain network error in the log', async () => {
     // Operators triage these differently: a timeout means NBU is slow/hanging,
     // a network error means it is unreachable.
-    // @ts-expect-error — test stub
     globalThis.fetch = vi
       .fn()
       .mockRejectedValue(new DOMException('The operation was aborted.', 'AbortError'))
@@ -1311,7 +1302,6 @@ describe('operator diagnostics: the log says WHY a payout was refused', () => {
     // dialect (verified live 2026-08-18). Decoding must fail softly into
     // "try the next source", never bubble out of getRates.
     pinDay('2026-07-07') // the fallback answers for 20260707; today is date-checked too
-    // @ts-expect-error — test stub
     globalThis.fetch = vi.fn().mockImplementation((url: string) => {
       requestedUrls.push(url)
       if (sourceOf(url) === 'statdirectory') {
@@ -1336,7 +1326,6 @@ describe('operator diagnostics: the log says WHY a payout was refused', () => {
   })
 
   it('reports a non-OK HTTP status rather than silently treating it as no data', async () => {
-    // @ts-expect-error — test stub
     globalThis.fetch = vi.fn().mockImplementation((url: string) => {
       requestedUrls.push(url)
       return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve([]) })

@@ -270,4 +270,12 @@ assert_green "legal/ is exempt (same clause, same origin)" \
   --not-contains "BLOCK" \
   -- run_hook "$(make_repo x-legal legal/contract-draft "$NO_MARKER")"
 
+# ── the prefilter: a letter written as a JSON \u00xx still reaches the real check ──
+run_hook_escaped() { # $1 = repo; the command decodes to `git push`
+  (cd "$1" && printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git p\u0075sh"}}' | bash "$HOOK")
+}
+assert_red "a push spelled with a JSON escape is still gated" \
+  --contains '"decision": "block"' \
+  -- run_hook_escaped "$(make_repo b-escaped feature/escaped "$NO_MARKER")"
+
 guard_test_summary "test-pre-bash-coder-push-gate.sh"

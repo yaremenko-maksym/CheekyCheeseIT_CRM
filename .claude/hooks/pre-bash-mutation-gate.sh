@@ -137,7 +137,15 @@
 
 set -u
 
-CMD=$(python3 -I -B -c "import json,sys; d=json.load(sys.stdin); print(d.get('tool_input',{}).get('command',''))" 2>/dev/null || true)
+# Hot path, before any python: no `push` in the raw payload = no push in the command. JSON can
+# only hide an ASCII letter as \u00xx, so that spelling goes on to the real check.
+INPUT=$(cat)
+case "$INPUT" in
+*push* | *\\u00*) ;;
+*) exit 0 ;;
+esac
+
+CMD=$(printf '%s' "$INPUT" | python3 -I -B -c "import json,sys; d=json.load(sys.stdin); print(d.get('tool_input',{}).get('command',''))" 2>/dev/null || true)
 
 # Fast exit: not a `git push` invocation at all.
 [ -z "$CMD" ] && exit 0
@@ -333,6 +341,6 @@ case "$RC" in
     # suite was already red, or the local budget was exceeded. None of those
     # are a finding; see the header for why this is a SKIP, not a BLOCK.
     skip "mutation gate could not complete locally (exit $RC) — see its own output above for the reason." \
-      "Manual full check: MUTATION_BUDGET_SECONDS=900 node scripts/devops/mutation-gate.mjs --changed   |   narrow while iterating: MUTATION_ONLY_FILES=<path[:from-to]> node scripts/devops/mutation-gate.mjs --changed"
+      "Manual full check: node scripts/devops/mutation-gate.mjs --changed   |   narrow while iterating: MUTATION_ONLY_FILES=<path[:from-to]> node scripts/devops/mutation-gate.mjs --changed"
     ;;
 esac

@@ -2,7 +2,7 @@ import { ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import { desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { SessionUser, AdminSummary } from '@crm/shared'
-import { adminSummarySchema } from '@crm/shared'
+import { adminSummarySchema, businessMonthWindow, kyivToday } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
 // security-review PR #456 round 2: `nonDeletedTransactions` (VIEW), never the
 // raw `transactions` table — this module is outside `finance/**` and the
@@ -56,7 +56,7 @@ export class AdminSummaryService {
    *   - employees                — ALL users (every role, incl. DROP).
    *   - projectsUnpaidThisMonth  — non-archived projects with NO incoming
    *                                (ADMIN_INCOME / TOV_INCOME / DROP_INCOME) tx
-   *                                whose `tx_date` is in the current month.
+   *                                whose `tx_date` is in the current Kyiv month.
    *   - activeInterviews         — interviews NOT in a terminal stage
    *                                (HIRED / REJECTED / ARCHIVED).
    *
@@ -72,16 +72,14 @@ export class AdminSummaryService {
       throw new ForbiddenException('Access denied: admin summary requires ADMIN role')
     }
 
-    const now = new Date()
-    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
-    const nextMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
+    const month = businessMonthWindow(kyivToday().slice(0, 7))
 
     const db = this.db.db
 
     // ── KPI: one aggregating pass per source table (counts only) ───────────────
     // activeProjects + projectsUnpaidThisMonth share a single scan over projects.
     // projectsUnpaidThisMonth uses a NOT EXISTS correlated subquery against the
-    // income types whose tx_date falls in [monthStart, nextMonthStart).
+    // income types whose tx_date falls in the current Kyiv month.
     //
     // BUG FIX (found as a byproduct of task-soft-delete-and-money-audit's AC4
     // regression test — pre-existing, unrelated to soft-delete): the
@@ -139,8 +137,8 @@ export class AdminSummaryService {
           select 1 from ${nonDeletedTransactions}
           where ${eq(nonDeletedTransactions.projectId, visibleProjects.id)}
             and ${inArray(nonDeletedTransactions.type, ['ADMIN_INCOME', 'TOV_INCOME', 'DROP_INCOME'])}
-            and ${gte(nonDeletedTransactions.txDate, monthStart)}
-            and ${lt(nonDeletedTransactions.txDate, nextMonthStart)}
+            and ${gte(nonDeletedTransactions.txDate, month.dateStart)}
+            and ${lt(nonDeletedTransactions.txDate, month.dateEnd)}
         ))`.mapWith(Number),
       })
       .from(visibleProjects)

@@ -170,7 +170,9 @@ describe('ownHeaderOverrides — a value equal to the profile one follows the pr
   it('an email equal to the profile one but for letter case follows the profile', () => {
     const header = { ...EMPTY_RESUME_HEADER, email: 'Ivan@Unit.Spec' }
     expect(ownHeaderOverrides(header, PROFILE)).toEqual(EMPTY_RESUME_HEADER)
-    expect(ownHeaderOverrides(header, { ...PROFILE, email: null })).toEqual(header)
+    expect(ownHeaderOverrides(header, { ...PROFILE, email: null as unknown as string })).toEqual(
+      header,
+    )
   })
 
   it('different values stay; only a leading @ is ignored', () => {

@@ -21,7 +21,7 @@ const MODEL_MARKER = 'MODEL-MARKER-reply'
 
 type Answer = (req: ExtractionRequest<unknown>) => ExtractionResult<unknown>
 
-function setup(
+async function setup(
   answer: Answer = () => ({ ok: true, data: { roles: ['BACKEND_ENGINEER'], confidence: 0.9 } }),
 ) {
   const calls: ExtractionRequest<unknown>[] = []
@@ -35,9 +35,9 @@ function setup(
   const path = join(mkdtempSync(join(tmpdir(), 'cr-state-')), 'route-state.json')
   const app = buildExtractionWorker({
     secret: SECRET,
-    routeState: createFileRouteStatePort({ path, now: Date.now, onEvent: () => undefined }),
+    routeState: await createFileRouteStatePort({ path, now: Date.now, onEvent: () => undefined }),
     log: (l) => logs.push(l),
-    buildPorts: () => ({ extract, preflight: extract }),
+    buildPorts: () => ({ extract, readiness: async () => 'READY' as const }),
   })
   open.push(app)
   return { app, calls, logs }
@@ -57,7 +57,7 @@ const body = (extra: Record<string, unknown> = {}) =>
     categories: ['backend'],
     ...extra,
   })
-const post = (app: ReturnType<typeof setup>['app'], payload: string, headers = auth) =>
+const post = (app: Awaited<ReturnType<typeof setup>>['app'], payload: string, headers = auth) =>
   app.inject({ method: 'POST', url: '/classify-roles', headers, payload })
 
 describe('classify-roles — the instruction', () => {
@@ -99,7 +99,7 @@ describe('classify-roles — the instruction', () => {
 
 describe('classify-roles — the route', () => {
   it('returns enum roles and confidence from a valid model reply', async () => {
-    const { app, calls } = setup(() => ({
+    const { app, calls } = await setup(() => ({
       ok: true,
       data: {
         roles: ['FRONTEND_ENGINEER', 'BACKEND_ENGINEER', 'FRONTEND_ENGINEER'],
@@ -124,7 +124,7 @@ describe('classify-roles — the route', () => {
   })
 
   it('is a background call: it leaves the interactive reserve to HR clicks', async () => {
-    const { app, calls } = setup(() => ({
+    const { app, calls } = await setup(() => ({
       ok: true,
       data: { roles: ['BACKEND_ENGINEER'], confidence: 0.5 },
     }))
@@ -133,7 +133,7 @@ describe('classify-roles — the route', () => {
   })
 
   it('a model reply with an unknown id is INVALID_OUTPUT, never a partial list', async () => {
-    const { app } = setup(() => ({
+    const { app } = await setup(() => ({
       ok: true,
       data: { roles: ['BACKEND_ENGINEER', 'WIZARD'], confidence: 0.95 },
     }))
@@ -142,7 +142,7 @@ describe('classify-roles — the route', () => {
   })
 
   it('a reply with extra keys or more than 4 roles is INVALID_OUTPUT', async () => {
-    const extra = setup(() => ({
+    const extra = await setup(() => ({
       ok: true,
       data: { roles: ['BACKEND_ENGINEER'], confidence: 0.9, note: MODEL_MARKER },
     }))
@@ -150,7 +150,7 @@ describe('classify-roles — the route', () => {
       kind: 'unavailable',
       reason: 'INVALID_OUTPUT',
     })
-    const many = setup(() => ({
+    const many = await setup(() => ({
       ok: true,
       data: { roles: TECHNICAL_ROLES.slice(0, 5), confidence: 0.9 },
     }))
@@ -161,7 +161,7 @@ describe('classify-roles — the route', () => {
   })
 
   it('a port failure passes its code through', async () => {
-    const { app } = setup(() => ({ ok: false, code: 'RATE_LIMITED' }))
+    const { app } = await setup(() => ({ ok: false, code: 'RATE_LIMITED' }))
     expect((await post(app, body())).json()).toEqual({
       kind: 'unavailable',
       reason: 'RATE_LIMITED',
@@ -169,7 +169,7 @@ describe('classify-roles — the route', () => {
   })
 
   it('a body over MAX_WORKER_INPUT_CHARS -> 400, never cut', async () => {
-    const { app, calls } = setup()
+    const { app, calls } = await setup()
     const room =
       MAX_WORKER_INPUT_CHARS -
       classifyRolesWorkerInput(JSON.parse(body({ description: '' }))).length
@@ -188,7 +188,7 @@ describe('classify-roles — the route', () => {
     ['21 categories', { categories: Array.from({ length: 21 }, () => 'c') }],
     ['a category over 100 chars', { categories: ['x'.repeat(101)] }],
   ])('%s -> 400 and no model call', async (_label, extra) => {
-    const { app, calls } = setup()
+    const { app, calls } = await setup()
     const res = await post(app, body(extra))
     expect(res.statusCode).toBe(400)
     expect(res.json()).toEqual({ error: 'BAD_REQUEST' })
@@ -196,7 +196,7 @@ describe('classify-roles — the route', () => {
   })
 
   it('strips contacts from the vacancy before the model sees it (second strip)', async () => {
-    const { app, calls } = setup()
+    const { app, calls } = await setup()
     await post(
       app,
       body({
@@ -209,12 +209,15 @@ describe('classify-roles — the route', () => {
   })
 
   it('logs lengths and outcome, never title or description text', async () => {
-    const { app, logs } = setup(() => ({
+    const { app, logs } = await setup(() => ({
       ok: true,
       data: { roles: ['BACKEND_ENGINEER'], confidence: 0.9 },
     }))
     await post(app, body())
-    const failing = setup(() => ({ ok: true, data: { roles: [MODEL_MARKER], confidence: 1 } }))
+    const failing = await setup(() => ({
+      ok: true,
+      data: { roles: [MODEL_MARKER], confidence: 1 },
+    }))
     await post(failing.app, body())
     expect(logs).toContainEqual({
       event: 'CLASSIFY_ROLES',
@@ -235,7 +238,7 @@ describe('classify-roles — the route', () => {
   })
 
   it('requires the worker secret', async () => {
-    const { app, calls } = setup()
+    const { app, calls } = await setup()
     const res = await post(app, body(), { ...auth, authorization: 'Bearer wrong' })
     expect(res.statusCode).toBe(401)
     expect(calls).toHaveLength(0)

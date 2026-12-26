@@ -16,6 +16,7 @@ import {
   CASCADE_LEDGER_FACT_ERROR_CODES,
   PAID_ROW_LOCKED_FIELD_ERROR_CODES,
   floorAmountAtAccumulator,
+  floorAmountInCurrency,
   isCascadeAmountEdit,
   recomputeObligationAtRecordedRate,
   resolveSalaryPaymentFactEdit,
@@ -48,6 +49,7 @@ function makeSource(overrides: Partial<CascadeSnapshot['source']> = {}): Cascade
     originalCurrency: null,
     exchangeRate: null,
     settledAmount: null,
+    settledCurrency: null,
     hasClosedObligation: false,
     ...overrides,
   }
@@ -76,7 +78,7 @@ function makePendingDerivative(
     exchangeRate: null,
     receiptDocumentId: null,
     receiptExternalUrl: null,
-    txDate: null,
+    txDate: '2026-08-01T00:00:00.000Z',
     hasSignedInvoice: false,
     obligation: {
       id: 'obl-1',
@@ -112,7 +114,7 @@ function makePaidDerivative(
     exchangeRate: null,
     receiptDocumentId: null,
     receiptExternalUrl: null,
-    txDate: null,
+    txDate: '2026-08-01T00:00:00.000Z',
     hasSignedInvoice: false,
     obligation: {
       id: 'obl-1',
@@ -161,6 +163,25 @@ describe('floorAmountAtAccumulator — the floor, stated once (SR-M-6 / SR-M-2)'
     // `0` is a settle that happened and paid nothing; `null` is "never
     // settled". A truthiness check would collapse the two.
     expect(floorAmountAtAccumulator(0, -100)).toBe(0)
+  })
+})
+
+describe('floorAmountInCurrency — the floor counts only in the currency of the settle', () => {
+  it.each([
+    ['the same currency', '260.000000', 'USDT', 260],
+    ['another currency', '260.000000', 'UAH', 50],
+    ['a currency that was not recorded', '260.000000', null, 50],
+    ['never settled', null, null, 50],
+  ] as const)('%s', (_label, settledAmount, settledCurrency, expected) => {
+    expect(floorAmountInCurrency({ settledAmount, settledCurrency }, 'USDT', 50)).toBe(expected)
+  })
+
+  it.each([
+    ['USDT', 260],
+    ['UAH', 50],
+  ] as const)('the plan of an open row settled in %s shows %d', (settledCurrency, expected) => {
+    const open = { status: 'PENDING_PAYMENT', amount: 100, settledAmount: 260, settledCurrency }
+    expect(resolveEditCascade(snapshot(open, []), { amount: 50 }).newSourceAmount).toBe(expected)
   })
 })
 
@@ -1110,7 +1131,7 @@ describe('resolveEditCascade — AC7 property test', () => {
         exchangeRate: rand() < 0.5 ? null : (rand() * 50).toFixed(8),
         receiptDocumentId: null,
         receiptExternalUrl: rand() < 0.5 ? null : 'https://etherscan.io/tx/0xproperty',
-        txDate: rand() < 0.5 ? null : '2026-08-02T00:00:00.000Z',
+        txDate: '2026-08-02T00:00:00.000Z',
         hasSignedInvoice: false,
         obligation: {
           id: 'obl-1',

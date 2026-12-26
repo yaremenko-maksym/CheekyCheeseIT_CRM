@@ -64,7 +64,7 @@ describe('periodMonthAtInsert', () => {
 
 describe('withPeriodMonth', () => {
   it('keeps every value and adds the insert period', () => {
-    const row = { type: 'EXPENSE', amount: '5', txDate: new Date('2026-11-30T22:30:00Z') }
+    const row = { type: 'EXPENSE' as const, amount: '5', txDate: new Date('2026-11-30T22:30:00Z') }
     expect(withPeriodMonth(row)).toEqual({ ...row, periodMonth: '2026-12' })
     expect(
       withPeriodMonth({

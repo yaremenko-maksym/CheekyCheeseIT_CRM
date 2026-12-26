@@ -73,7 +73,7 @@ function companyPaidRow(
     rejectionReason: null,
     notes: null,
     salaryMonth: null,
-    txDate: null,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     fundingSource: null,
     createdBy: ADMIN_ID,
     createdAt: new Date('2026-08-01T00:00:00.000Z'),

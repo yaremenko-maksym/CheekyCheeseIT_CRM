@@ -152,7 +152,7 @@ describe('createUser team staff — HR actor self-only', () => {
     },
   )
 
-  it.each([[undefined], [[]], [['hr-9']], [['hr-9', 'hr-9']]])(
+  it.each([[undefined], [[]], [['hr-9']], [['hr-9', 'hr-9']], [['HR-9']]])(
     'hrIds %j -> the team gets exactly the acting HR',
     async (hrIds) => {
       const h = withStaff()

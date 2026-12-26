@@ -866,7 +866,7 @@ describe('layer1: seniority and leadership', () => {
       LEAD: 'Lead',
       EXECUTIVE: 'Director',
       UNKNOWN: 'Dev',
-    }[level]
+    }[level]!
     expect(run({ title }).seniority.verdict).toBe(verdict)
   })
 

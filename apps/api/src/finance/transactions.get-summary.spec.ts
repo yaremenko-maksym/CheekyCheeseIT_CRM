@@ -17,9 +17,15 @@
  * The service is instantiated with a minimal stub for DatabaseService that
  * returns controlled data — no real Postgres connection required.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { adminSummary } from './__test-helpers__/admin-summary'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+
+// The folding read is covered by summary-ledger.spec.ts and ledger-reads-parity.integration.spec.ts.
+vi.mock('./summary-ledger', () => ({
+  readSummaryLedger: (db: { summaryLedger: () => unknown }) => db.summaryLedger(),
+}))
 
 // ── Session user factory ────────────────────────────────────────────────────
 
@@ -32,6 +38,7 @@ function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): Sessio
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 
@@ -61,7 +68,7 @@ function makeStub(
   adminUsers: UserStub[] = [],
   // task-drop-share-override-and-receiver (C4): ids of SENIOR_INCOME rows that
   // are settlements (they close a pending_obligation) and must be excluded from
-  // income. getSummary reads these via db.select({id}).from(pendingObligations).
+  // income. The ledger read marks them with `closesObligation`.
   closingTxIds: string[] = [],
 ) {
   // getSummary calls users.findMany twice, in this order:
@@ -73,17 +80,6 @@ function makeStub(
   const dbStub = {
     db: {
       query: {
-        transactions: {
-          findMany: () =>
-            Promise.resolve(
-              txs.map((tx) => ({
-                ...tx,
-                sender: tx.senderId ? { displayName: `sender-${tx.senderId}` } : null,
-                receiver: tx.receiverId ? { displayName: `receiver-${tx.receiverId}` } : null,
-                project: null,
-              })),
-            ),
-        },
         users: {
           findMany: (_args: unknown) => {
             callCount += 1
@@ -92,13 +88,10 @@ function makeStub(
           },
         },
       },
-      // C4 closing-transaction lookup: db.select({id}).from(pendingObligations)
-      //   .where(isNotNull(closingTransactionId)) → [{ id }].
-      select: () => ({
-        from: () => ({
-          where: () => Promise.resolve(closingTxIds.map((id) => ({ id }))),
-        }),
-      }),
+      summaryLedger: () =>
+        Promise.resolve(
+          txs.map((tx) => ({ ...tx, closesObligation: closingTxIds.includes(tx.id) })),
+        ),
     },
   }
   return makeTransactionsService({ db: dbStub as never })
@@ -198,7 +191,7 @@ describe('getSummary — HIGH#1: RBAC guard', () => {
 describe('getSummary — dropBalances for ADMIN', () => {
   it('ADMIN: dropBalances is still NON-EMPTY (no regression on the untouched half)', async () => {
     const svc = makeStub([makePaidDropIncome(DROP_ID)], [dropUserStub], [])
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     expect(result.dropBalances.length).toBeGreaterThan(0)
   })
 })
@@ -207,7 +200,7 @@ describe('getSummary — HIGH#2: pendingCount correctness', () => {
   it('counts PENDING DROP_INCOME where receiverId = drop.id (senderId = null)', async () => {
     const tx = makePendingDropIncome(DROP_ID, null)
     const svc = makeStub([tx], [dropUserStub])
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     const dropEntry = result.dropBalances.find((d) => d.userId === DROP_ID)
     expect(dropEntry).toBeDefined()
     expect(dropEntry!.pendingCount).toBe(1)
@@ -220,7 +213,7 @@ describe('getSummary — HIGH#2: pendingCount correctness', () => {
       id: 'tx-validated-1',
     }
     const svc = makeStub([tx], [dropUserStub])
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     const dropEntry = result.dropBalances.find((d) => d.userId === DROP_ID)
     expect(dropEntry!.pendingCount).toBe(1)
   })
@@ -230,7 +223,7 @@ describe('getSummary — HIGH#2: pendingCount correctness', () => {
     // With the fix, only receiverId matters — this row belongs to another user.
     const tx = makePendingDropIncome(OTHER_ID, DROP_ID)
     const svc = makeStub([tx], [dropUserStub])
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     const dropEntry = result.dropBalances.find((d) => d.userId === DROP_ID)
     // Drop has no matching receiverId rows → pendingCount = 0
     expect(dropEntry!.pendingCount).toBe(0)
@@ -239,7 +232,7 @@ describe('getSummary — HIGH#2: pendingCount correctness', () => {
   it('PAID DROP_INCOME does NOT increment pendingCount', async () => {
     const tx = makePaidDropIncome(DROP_ID)
     const svc = makeStub([tx], [dropUserStub])
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     const dropEntry = result.dropBalances.find((d) => d.userId === DROP_ID)
     expect(dropEntry!.pendingCount).toBe(0)
   })
@@ -267,7 +260,7 @@ describe('getSummary — C4: settlement SENIOR_INCOME not double-counted', () =>
       [],
       ['settle-senior-1'],
     )
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     // 1000 gross only — the 260 settlement slice is excluded.
     expect(result.totalIncome).toBeCloseTo(1000, 6)
   })
@@ -290,7 +283,7 @@ describe('getSummary — C4: settlement SENIOR_INCOME not double-counted', () =>
       [],
       ['settle-senior-2'],
     )
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     expect(result.totalIncome).toBeCloseTo(1000, 6)
   })
 
@@ -298,7 +291,7 @@ describe('getSummary — C4: settlement SENIOR_INCOME not double-counted', () =>
     const svc = makeStub([
       tx({ type: 'SENIOR_INCOME', amount: '740', fundingSource: null, receiverId: 'sr' }),
     ])
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     expect(result.totalIncome).toBeCloseTo(740, 6)
   })
 
@@ -318,7 +311,7 @@ describe('getSummary — C4: settlement SENIOR_INCOME not double-counted', () =>
       [],
       ['settle-senior-3'],
     )
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     const month = result.monthly.find((m) => m.month === '2026-06')
     expect(month!.income).toBeCloseTo(1000, 6)
   })
@@ -336,7 +329,7 @@ describe('getSummary — #9: monthly buckets by txDate', () => {
         receiverId: 'admin-x',
       }),
     ])
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     expect(result.monthly.find((m) => m.month === '2026-03')?.income).toBeCloseTo(500, 6)
     expect(result.monthly.find((m) => m.month === '2026-06')).toBeUndefined()
   })
@@ -384,7 +377,7 @@ describe('getSummary — #4: currency conversion + USDT/USD regression gate', ()
       [],
       [adminUser(MAKSYM, 'Максим'), adminUser(KOSTYA, 'Константин')],
     )
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     const m = result.adminBalances.find((b) => b.userId === MAKSYM)!
     const k = result.adminBalances.find((b) => b.userId === KOSTYA)!
     // EXACT equality on the partner balances — not toBeCloseTo. Any sub-cent
@@ -414,7 +407,7 @@ describe('getSummary — #4: currency conversion + USDT/USD regression gate', ()
     )
     // Swap in the odd-rate NBU stub.
     ;(svc as unknown as { nbuCurrency: typeof oddRates }).nbuCurrency = oddRates
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     expect(result.adminBalances.find((b) => b.userId === MAKSYM)!.balance).toBe(78238.34)
     expect(result.adminBalances.find((b) => b.userId === KOSTYA)!.balance).toBe(93205.82)
   })
@@ -424,7 +417,7 @@ describe('getSummary — #4: currency conversion + USDT/USD regression gate', ()
     const svc = makeStub([
       tx({ type: 'ADMIN_INCOME', amount: '4150', currency: 'UAH', receiverId: 'a' }),
     ])
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     expect(result.totalIncome).toBeCloseTo(100, 4)
   })
 
@@ -436,7 +429,7 @@ describe('getSummary — #4: currency conversion + USDT/USD regression gate', ()
       ],
       [dropUserStub],
     )
-    const result = await svc.getSummary(user('ADMIN'))
+    const result = await adminSummary(svc.getSummary(user('ADMIN')))
     expect(result.dropBalances.find((d) => d.userId === DROP_ID)!.balance).toBeCloseTo(80, 6)
   })
 })

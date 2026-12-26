@@ -84,9 +84,8 @@ export function createModelHealth(deps: { store: ModelHealthStore; log: ModelHea
 
   const safely = async <T>(op: string, write: () => Promise<T>): Promise<T | undefined> => {
     try {
-      // A write still queued for a pool connection when the wait ends can run later, so the line
-      // below means "not confirmed"; a stale flag is repaired by that flag's next write. A late
-      // claim marks flags emitted with no log line: that cycle's emission is lost, the next re-emits.
+      // The store refuses a write that waited too long for a connection, so none commits long after
+      // this wait. The line below still means "not confirmed": a commit can cross its last moment.
       return await boundedWrite(write(), MODEL_HEALTH_WRITE_TIMEOUT_MS)
     } catch {
       log.error(`MODEL_HEALTH_WRITE_FAILED op=${op}`)

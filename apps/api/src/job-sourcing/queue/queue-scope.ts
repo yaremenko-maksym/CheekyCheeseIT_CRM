@@ -168,7 +168,7 @@ const liveTeam = (alias: string, teamId: string) =>
  *          on the live link, and source or record activity upstream is deliberately not part of
  *          it); on an opportunity whose employer is VERIFIED (an unverifiable item
  *          reaches a team only through an explicit grant, r5 Task 1.2 SR-L-2) and that passes the
- *          grant branch's availability and OPEN-at-current-revision-and-live-inputs rule. The
+ *          grant branch's availability, OPEN-at-current-revision-and-live-inputs and expiry rule. The
  *          role family is written with that evaluation record, so it is the current revision's.
  *   MANUAL a card an HR / ADMIN created by hand for this team (`manual_team_id`, r5 Phase 6),
  *          while the team is live. A manual card is its team's ONLY: the three branches above never
@@ -237,6 +237,8 @@ export function visibleOpportunityPredicate(scope: JobQueueViewScope, opportunit
                          AND sop.evaluated_revision = sop.revision
                          AND sop.evaluation_verdict = 'OPEN'
                          AND sop.evaluated_inputs_version IN (${scope.inputsVersion}, ${scope.previousInputsVersion})
+                         AND NOT EXISTS (SELECT 1 FROM job_opportunities o
+                                          WHERE o.id = sop.id AND ${REPRESENTATIVE_EXPIRY_PASSED})
                          AND ${liveTeam('st', scope.teamId)}))
              AND NOT EXISTS (SELECT 1 FROM job_opportunities mn
                               WHERE mn.id = ${opportunityId}

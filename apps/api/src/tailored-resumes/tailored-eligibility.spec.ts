@@ -52,14 +52,14 @@ describe('eligibilityOf', () => {
     ).toBe('NON_LATIN_NAME')
   })
 
-  it.each([
+  it.each<[string, Partial<ResumeContent>]>([
     ['summary', { summary: 'Інженер.' }],
     ['skill', { skills: ['TypeScript', 'Розробка'] }],
     ['bullet', { experience: [{ ...item, bullets: ['Built APIs', 'Розробив API'] }] }],
     ['role', { experience: [{ ...item, role: 'Розробник' }] }],
     ['company', { experience: [{ ...item, company: 'Рога' }] }],
     ['period', { experience: [{ ...item, period: '2020 — наст. время' }] }],
-  ] as const)('Cyrillic %s → NON_ENGLISH', (_, over) => {
+  ])('Cyrillic %s → NON_ENGLISH', (_, over) => {
     expect(eligibilityOf(withContent(over))).toBe('NON_ENGLISH')
   })
 

@@ -19,6 +19,7 @@ import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { TeamsService } from '../teams/teams.service'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { AuditLogService } from './audit-log.service'
+import { SeniorShareChangeService } from './senior-share-change.service'
 import { loadUserById } from './user-read.util'
 import { managerSnapshotScope } from '../finance/manager-money-scope.util'
 import {
@@ -26,7 +27,7 @@ import {
   assertUnarchiveCascadeInScope,
   type WriteActor,
 } from './manager-user-writes'
-import { dropTeamIdOf, seniorRegularTeamId } from './team-lookup.util'
+import { dropTeamIdOf, pairRestoreTeam, seniorRegularTeamId } from './team-lookup.util'
 import { withDeadlockRetry } from '../database/pg-errors'
 
 @Injectable()
@@ -40,6 +41,7 @@ export class UserArchiveService {
     private auditLogService: AuditLogService,
     @Inject(forwardRef(() => TeamsService))
     private teamsService: TeamsService,
+    private seniorShare: SeniorShareChangeService,
   ) {}
 
   /**
@@ -51,6 +53,8 @@ export class UserArchiveService {
    *  - HR / MANAGER: closes (leftAt) their own team memberships.
    *  - JUNIOR: closes (leftAt) their own project memberships; JUNIORs have no team_members rows.
    *  - ADMIN: just the user row.
+   * Whatever the role, the pending share proposals end: the person's own and those of every project
+   * they are the senior of.
    * Audit log entries written to user_audit_log + team_audit_log + project_audit_log.
    * All mutations in one transaction — any throw rolls back the whole cascade.
    *
@@ -63,7 +67,11 @@ export class UserArchiveService {
         // PR #1623 fix round 3: the cascade's audit rows reference the actor, who can be the senior
         // of a DROP project locked below. Global lock order: the actor's users row first. Not for a
         // self-archive: that row is locked FOR UPDATE next (no KEY SHARE -> FOR UPDATE upgrade).
-        if (actorId !== null && actorId !== id) await lockUserRowFirst(tx, actorId)
+        // Under impersonation the cancelled proposals name the real operator, so that row too.
+        const operatorId = actor.impersonatorId ?? actorId
+        for (const userId of new Set([operatorId, actorId])) {
+          if (userId !== null && userId !== id.toLowerCase()) await lockUserRowFirst(tx, userId)
+        }
         // security-review PR #584 round 2 (MED-4): SELECT ... FOR UPDATE locks
         // this row for the lifetime of the transaction. Without it, two
         // concurrent archive requests for the same user both read
@@ -93,6 +101,10 @@ export class UserArchiveService {
         const now = new Date()
 
         await tx.update(users).set({ archivedAt: now, updatedAt: now }).where(eq(users.id, id))
+        // A SENIOR's team and a DROP's cascade are locked together with theirs, in the branches below.
+        if (user.role !== 'SENIOR' && user.role !== 'DROP') {
+          await this.seniorShare.cancelShareProposalsInTx(tx, id, operatorId)
+        }
 
         if (user.role === 'SENIOR') {
           // Pair-archive: senior's team + projects. SENIOR's own team_member row is NOT touched.
@@ -111,6 +123,12 @@ export class UserArchiveService {
           // was a deliberate removal, not a regression.
           // Review round 3 on PR #1559 (SO-R2-3): his live regular team, never a drop team he is on.
           const teamId = await seniorRegularTeamId(tx, id, false)
+          await this.seniorShare.cancelShareProposalsInTx(
+            tx,
+            id,
+            operatorId,
+            teamId ? { id: teamId, strength: 'no key update' } : undefined,
+          )
           if (teamId) {
             await tx
               .update(teams)
@@ -229,7 +247,7 @@ export class UserArchiveService {
           // TeamsService.archiveDropTeam inside the same transaction.
           const dropTeamId = await this.leaveOtherTeamsOfDrop(tx, id, actorId, now)
           if (dropTeamId) {
-            await this.teamsService.archiveDropTeam(dropTeamId, tx, id)
+            await this.teamsService.archiveDropTeam(dropTeamId, tx, id, undefined, operatorId)
             await this.teamAuditLogService.record(
               {
                 actorId,
@@ -239,6 +257,8 @@ export class UserArchiveService {
               },
               tx,
             )
+          } else {
+            await this.seniorShare.cancelShareProposalsInTx(tx, id, operatorId)
           }
         }
         // ADMIN: no dependencies.
@@ -332,14 +352,15 @@ export class UserArchiveService {
    * its last row write (R9-M-1), so the advisory lock is never taken before a project row.
    *
    * With `expectedTeamId`, a pair whose team is another one is refused (PR #1798, CR-L-3): a restore
-   * of an older archived team must not answer success and bring a different team back.
+   * of an older archived team must not answer success and bring a different team back. `null` expects
+   * a user without a team to restore.
    */
   async unarchivePairTx(
     tx: DrizzleTx,
     id: string,
     actorId: string | null = null,
     actor: WriteActor | null = null,
-    expectedTeamId?: string,
+    expectedTeamId?: string | null,
   ): Promise<void> {
     // Review round 3 on PR #1559 (SO-R3-1): the row lock `archive()` takes, so two concurrent
     // unarchives of one user serialise and the second meets `archivedAt` already cleared.
@@ -357,19 +378,7 @@ export class UserArchiveService {
     // active while he is archived; a row with `leftAt` is stale). SENIOR: his archived regular team,
     // never a drop team (review round 3 on PR #1559, SO-R2-3). DROP: his drop team, and
     // `dropTeamIdOf` answers a live one first, so he never ends up on two live ones.
-    const teamId =
-      user.role === 'SENIOR'
-        ? await seniorRegularTeamId(tx, id, true)
-        : user.role === 'DROP'
-          ? await dropTeamIdOf(tx, id)
-          : null
-    const team = teamId
-      ? await tx
-          .select()
-          .from(teams)
-          .where(eq(teams.id, teamId))
-          .then((rows) => rows[0])
-      : undefined
+    const team = await pairRestoreTeam(tx, user)
     const userArchivedAt = user.archivedAt
     const teamArchivedAt = team?.archivedAt
     // A drop restored before his team followed him is active on an archived team, and his archive
@@ -377,7 +386,7 @@ export class UserArchiveService {
     if (!userArchivedAt && !(user.role === 'DROP' && teamArchivedAt)) {
       throw apiError('USER_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
     }
-    if (expectedTeamId !== undefined && teamId !== expectedTeamId) {
+    if (expectedTeamId !== undefined && (team?.id ?? null) !== expectedTeamId) {
       throw apiError('TEAM_RESTORES_ANOTHER_TEAM', HttpStatus.CONFLICT)
     }
 
@@ -648,7 +657,15 @@ export class UserArchiveService {
 
         let result = { archivedProjects: 0 }
         if (dropTeamId) {
-          result = await this.teamsService.archiveDropTeam(dropTeamId, tx, dropId)
+          result = await this.teamsService.archiveDropTeam(
+            dropTeamId,
+            tx,
+            dropId,
+            undefined,
+            effectiveActorId,
+          )
+        } else {
+          await this.seniorShare.cancelShareProposalsInTx(tx, dropId, effectiveActorId)
         }
 
         await tx.update(users).set({ archivedAt: now, updatedAt: now }).where(eq(users.id, dropId))

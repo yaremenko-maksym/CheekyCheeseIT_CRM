@@ -169,7 +169,9 @@ describe('buildTeamMemberAddedNotifications', () => {
       ]),
     })
     expect(told(out)).toEqual(['s', 'h', 'a'])
-    const names = out.filter((n) => n.type === 'TEAM_NEW_MEMBER').map((n) => n.data?.memberName)
+    const names = out
+      .filter((n) => n.type === 'TEAM_NEW_MEMBER')
+      .map((n) => (n.data as { memberName?: string } | undefined)?.memberName)
     expect(names).toEqual(['New Person', 'New Person', 'New Person'])
   })
 

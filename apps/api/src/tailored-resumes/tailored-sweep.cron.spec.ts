@@ -45,7 +45,11 @@ class FakeBucket {
 
 let warn: ReturnType<typeof vi.spyOn>
 let info: ReturnType<typeof vi.spyOn>
+const recordError = vi.fn(async (_input: { message: string; meta: object }) => undefined)
+const telemetry = { recordError }
+const alerts = () => recordError.mock.calls.map(([input]) => [input.message, input.meta])
 beforeEach(() => {
+  recordError.mockClear()
   warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
   info = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined)
 })
@@ -57,7 +61,7 @@ const sweep = (rows: unknown[][], bucket = new FakeBucket(), runner = IDLE) => {
   return {
     log,
     bucket,
-    cron: new TailoredSweepCron(service, bucket as never, runner as never),
+    cron: new TailoredSweepCron(service, bucket as never, runner as never, telemetry as never),
     service,
   }
 }
@@ -85,6 +89,7 @@ describe('deleteOrphans', () => {
     expect(log[0]?.columns).toEqual(['key'])
     expect(log[0]?.where?.sql).toBe('"tailored_resumes"."pdf_s3_key" in ($1, $2)')
     expect(log[0]?.where?.params).toEqual([key('a', 'run-1'), key('b', 'run-2')])
+    expect(alerts()).toEqual([])
     expect(info).toHaveBeenCalledWith(
       'Tailored orphan sweep: deleted=1 failed=0 referenced=1 young=1 gone=0 complete=true',
     )
@@ -172,6 +177,7 @@ describe('deleteOrphans', () => {
     expect(warn).toHaveBeenCalledWith(
       `Tailored orphan not deleted: key=${key('a', 'run-1')} reason="Error"`,
     )
+    expect(alerts()).toEqual([['Tailored orphan sweep left objects undeleted', { failed: 1 }]])
   })
 
   it('a listing failure stops the run without throwing', async () => {
@@ -183,6 +189,7 @@ describe('deleteOrphans', () => {
 
     expect(r.complete).toBe(false)
     expect(warn).toHaveBeenCalledWith('Tailored orphan sweep stopped: reason="Error"')
+    expect(alerts()).toEqual([['Tailored orphan sweep stopped', { reason: 'Error' }]])
   })
 
   it(`stops at ${MAX_ORPHAN_DELETES_PER_RUN} delete attempts and reports the run incomplete`, async () => {
@@ -355,6 +362,7 @@ describe('reapRuns', () => {
 
     expect(await cron.reapRuns(NOW, new Set())).toEqual({ runs: 0, renders: 1 })
     expect(warn).toHaveBeenCalledWith('Tailored run sweep skipped row=row-1 reason="Error"')
+    expect(alerts()).toEqual([['Tailored run sweep skipped a row', { reason: 'Error' }]])
   })
 
   it('a non-database error logs its class only, never its message (SR-L-1)', async () => {
@@ -368,7 +376,12 @@ describe('reapRuns', () => {
         },
       },
     }
-    const cron = new TailoredSweepCron(db as never, new FakeBucket() as never, IDLE as never)
+    const cron = new TailoredSweepCron(
+      db as never,
+      new FakeBucket() as never,
+      IDLE as never,
+      telemetry as never,
+    )
     await cron.reapRuns(NOW, new Set())
     expect(warn).toHaveBeenCalledWith('Tailored run sweep stopped: reason="S3ServiceException"')
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/jane|380501234567/)
@@ -382,7 +395,12 @@ describe('reapRuns', () => {
         },
       },
     }
-    const cron = new TailoredSweepCron(db as never, new FakeBucket() as never, IDLE as never)
+    const cron = new TailoredSweepCron(
+      db as never,
+      new FakeBucket() as never,
+      IDLE as never,
+      telemetry as never,
+    )
     expect(await cron.reapRuns(NOW, new Set())).toEqual({ runs: 0, renders: 0 })
     expect(warn).toHaveBeenCalledWith('Tailored run sweep stopped: reason="Error"')
   })
@@ -405,11 +423,48 @@ describe('reapRuns', () => {
         },
       },
     }
-    const cron = new TailoredSweepCron(db as never, new FakeBucket() as never, IDLE as never)
+    const cron = new TailoredSweepCron(
+      db as never,
+      new FakeBucket() as never,
+      IDLE as never,
+      telemetry as never,
+    )
     await cron.reapRuns(NOW, new Set())
     const line = String(warn.mock.calls[0]?.[0])
     expect(line).toContain('db_state=42501')
     expect(line).not.toContain('SECRET-1')
+  })
+
+  it('a failure reaches the error digest by its class, and a failed record stops nothing', async () => {
+    const db = {
+      db: {
+        select: () => {
+          throw new TypeError('jane.doe@example.test')
+        },
+      },
+    }
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    recordError.mockRejectedValueOnce(new Error('jane.doe@example.test'))
+    const cron = new TailoredSweepCron(
+      db as never,
+      new FakeBucket() as never,
+      IDLE as never,
+      telemetry as never,
+    )
+    expect(await cron.reapRuns(NOW, new Set())).toEqual({ runs: 0, renders: 0 })
+    expect(recordError.mock.calls).toEqual([
+      [
+        {
+          source: 'API',
+          message: 'Tailored run sweep stopped',
+          route: '/api/tailored-resumes',
+          meta: { reason: 'TypeError' },
+        },
+      ],
+    ])
+    await vi.waitFor(() =>
+      expect(error).toHaveBeenCalledWith('Telemetry rejected a sweep failure: Error'),
+    )
   })
 
   it('C4: the scheduler entry takes no argument and passes the runner’s waiting run ids', async () => {

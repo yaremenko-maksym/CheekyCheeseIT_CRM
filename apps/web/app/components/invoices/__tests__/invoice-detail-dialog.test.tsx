@@ -233,6 +233,15 @@ describe('InvoiceDetailDialog', () => {
     expect(await screen.findByTestId('invoice-detail-title')).toHaveTextContent(/^Рахунок$/)
   })
 
+  it('names the salary month, and shows no month on an invoice without one', async () => {
+    const { unmount } = renderDialog({ invoice: pendingInvoice })
+    expect(await screen.findByText('травень 2026 р.')).toBeInTheDocument()
+    unmount()
+    renderDialog({ invoice: { ...pendingInvoice, salaryMonth: null } })
+    await screen.findByTestId('invoice-detail-title')
+    expect(screen.queryByText('—')).not.toBeInTheDocument()
+  })
+
   it('QA-L-5: the header text gives way and wraps, so the type badge keeps clear of the close button', async () => {
     renderDialog({ invoice: pendingInvoice })
     const title = await screen.findByTestId('invoice-detail-title')

@@ -128,12 +128,13 @@ function splitNameRuns(parts: readonly string[], inText: (part: string) => boole
 /**
  * Between the parts of a gate run: whitespace as in `CONTACT_NAME_GAP`, and any number of joiners
  * (`Li-Yu`, `Li, Yu`, `Li / Yu`, `Li -- Yu`, `Li ... Yu`; backlog 453a, 456). The dashes are
- * U+2010-U+2015, U+2212 and the four NFKC does not fold: U+058A, U+2E3A, U+2E3B, U+301C. One class
+ * U+2010-U+2015, U+2212 and the four NFKC does not fold: U+058A, U+2E3A, U+2E3B, U+301C. The
+ * bullet, `&`, `*`, a backslash and the ideographic comma U+3001 are from backlog 578. One class
  * under one star, so it stays linear. Each joiner was measured for false positives (PR body); the
  * colon stays out, because `label: value` is ordinary prose (`CI: a`).
  * In the one capture group, so an empty match still has to sit on a gap.
  */
-const RUN_GAP = String.raw`((?:[\s\-‐-―−\u058A\u2E3A\u2E3B\u301C,._·\/;|+~]|\\[nrt])*)`
+const RUN_GAP = String.raw`((?:[\s\-‐-―−\u058A\u2E3A\u2E3B\u301C,._·\/;|+~\u2022&*\\\u3001]|\\[nrt])*)`
 
 /**
  * Letters a gate source needs before a digit next to it is an edge (backlog 457). Shorter surnames

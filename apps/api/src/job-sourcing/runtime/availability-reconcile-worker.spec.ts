@@ -108,7 +108,7 @@ describe('resolveInventoryInput', () => {
     expect(sqls[0]).toContain('FROM job_source_records')
     expect(sqls[0]).toContain('JOIN job_sources')
     expect(sqls[0]).toContain('s.id = r.source_id')
-    expect(sqls[0].toLowerCase()).not.toContain('order by')
+    expect(sqls[0]!.toLowerCase()).not.toContain('order by')
   })
 
   it('is null when the record has no source (orphan / NULL source_id — fail closed)', async () => {
@@ -403,10 +403,13 @@ describe('reconcileOpportunityAvailability', () => {
   })
 })
 
+/** The availability steps ignore the batch; the port requires one. */
+const BATCH = { evaluationTime: new Date(0) }
+
 describe('createAvailabilityReconcileSteps', () => {
   it('claims only the two availability kinds, of the availability partition (S-P1)', async () => {
     const { db } = dbOf()
-    await createAvailabilityReconcileSteps(db as never).claim('owner', 50)
+    await createAvailabilityReconcileSteps(db as never).claim('owner', 50, false)
     expect(claim).toHaveBeenCalledWith(db, {
       owner: 'owner',
       batchSize: 50,
@@ -420,13 +423,13 @@ describe('createAvailabilityReconcileSteps', () => {
     const { db } = dbOf([
       { source_id: 's', source_type: 'GREENHOUSE_ATS', namespace: 'n', config_version: 1 },
     ])
-    await createAvailabilityReconcileSteps(db as never).process(work('SOURCE_RECORD', REC))
+    await createAvailabilityReconcileSteps(db as never).process(work('SOURCE_RECORD', REC), BATCH)
     expect(updateInventory).toHaveBeenCalledTimes(1)
   })
 
   it('routes OPPORTUNITY to re-derivation', async () => {
     const { db, sqls } = dbOf([{ revision: 3, availability: 'OPEN' }], [{ availability: 'OPEN' }])
-    await createAvailabilityReconcileSteps(db as never).process(work('OPPORTUNITY', OPP, 3))
+    await createAvailabilityReconcileSteps(db as never).process(work('OPPORTUNITY', OPP, 3), BATCH)
     expect(sqls.some((s) => s.includes('FROM job_opportunities'))).toBe(true)
     expect(updateInventory).not.toHaveBeenCalled()
   })
@@ -434,7 +437,7 @@ describe('createAvailabilityReconcileSteps', () => {
   it('completes any other kind untouched (claim never hands them out)', async () => {
     const { db } = dbOf()
     const w = work('SENIOR', OPP)
-    await createAvailabilityReconcileSteps(db as never).process(w)
+    await createAvailabilityReconcileSteps(db as never).process(w, BATCH)
     expect(complete).toHaveBeenCalledWith(db, w)
     expect(updateInventory).not.toHaveBeenCalled()
   })

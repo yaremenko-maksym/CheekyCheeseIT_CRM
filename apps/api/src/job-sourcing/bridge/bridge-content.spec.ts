@@ -5,7 +5,9 @@ import { contentVersion } from './content-version'
 import { DOU_NAMESPACE, douPostingToRawObservation } from './dou-observation'
 
 /** A DOU posting as the provider returns it (already normalized). */
-function douPosting(overrides: Partial<NormalizedPosting> = {}): NormalizedPosting {
+function douPosting(
+  overrides: { [K in keyof NormalizedPosting]?: NormalizedPosting[K] | undefined } = {},
+): NormalizedPosting {
   return {
     sourceType: 'DOU_RSS',
     externalId: 'https://jobs.dou.ua/companies/acme/vacancies/42/',
@@ -22,7 +24,7 @@ function douPosting(overrides: Partial<NormalizedPosting> = {}): NormalizedPosti
     seniorityHint: 'SENIOR',
     tags: ['typescript', 'node'],
     ...overrides,
-  }
+  } as NormalizedPosting
 }
 
 describe('contentVersion', () => {

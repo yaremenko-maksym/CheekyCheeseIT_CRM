@@ -14,7 +14,7 @@
  * `Map<string, string>`).
  */
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { ProjectStatus, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
@@ -87,7 +87,7 @@ function baseProjectFields() {
 }
 
 function draftProject() {
-  return { ...baseProjectFields(), id: PROJECT_ID, status: 'DRAFT' as const }
+  return { ...baseProjectFields(), id: PROJECT_ID, status: 'DRAFT' as ProjectStatus }
 }
 
 function sessionFor(id: string, role: SessionUser['role']): SessionUser {
@@ -99,6 +99,7 @@ function sessionFor(id: string, role: SessionUser['role']): SessionUser {
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 

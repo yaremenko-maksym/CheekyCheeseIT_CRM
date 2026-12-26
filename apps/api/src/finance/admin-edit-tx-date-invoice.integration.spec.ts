@@ -72,6 +72,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 function dayAgo(n: number): string {
@@ -189,7 +190,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const result = await svc.adminUpdateTransaction(id, { txDate: NEW_DAY }, ADMIN)
 
-      expect(result.invoiceReissueIncomplete).toBeUndefined()
+      expect(result).not.toHaveProperty('invoiceReissueIncomplete')
       const after = await row(id)
       expect(after.txDate!.toISOString().slice(0, 10)).toBe(NEW_DAY)
       expect(after.invoiceDocumentId).not.toBeNull()
@@ -211,7 +212,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const result = await svc.adminUpdateTransaction(id, { txDate: NEW_DAY }, ADMIN)
 
-      expect(result.invoiceReissueIncomplete).toBe('SELF_REPAIRABLE')
+      expect(result).toHaveProperty('invoiceReissueIncomplete', 'SELF_REPAIRABLE')
       const after = await row(id)
       expect(after.txDate!.toISOString().slice(0, 10)).toBe(NEW_DAY)
       expect(after.invoiceDocumentId).toBeNull()
@@ -222,7 +223,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       fakeS3.failUploads = false
       const repaired = await svc.adminUpdateTransaction(id, { notes: 'save again' }, ADMIN)
-      expect(repaired.invoiceReissueIncomplete).toBeUndefined()
+      expect(repaired).not.toHaveProperty('invoiceReissueIncomplete')
       expect((await row(id)).invoiceDocumentId).not.toBeNull()
       expect(await failureJournal(id)).toHaveLength(1)
     })

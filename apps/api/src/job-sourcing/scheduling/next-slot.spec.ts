@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   fetchProfileSchema,
@@ -848,7 +849,7 @@ describe('AC 9: seeded property checks (1,000 random instants across 2027, three
 
 describe('purity', () => {
   it('does not read the clock or randomness', () => {
-    const src = readFileSync(new URL('./next-slot.ts', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('./next-slot.ts', pathToFileURL(__filename)), 'utf8')
     expect(src).not.toMatch(/Date\.now\(|new Date\(\)|Math\.random|performance\.now/)
   })
 

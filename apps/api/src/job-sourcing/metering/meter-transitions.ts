@@ -78,28 +78,6 @@ export function incurredFault(
   return null
 }
 
-/**
- * BACKLOG-followups 308 — what an OPEN reservation of a DEAD attempt becomes. `null` = leave it.
- *
- *   UNCERTAIN                     -> (unchanged)  already held; it stays counted
- *   SENT                          -> UNCERTAIN    left the process; its cost is unknown, so held
- *   RESERVED, provably unsent     -> RELEASED     the one case the hold may be given back
- *   RESERVED, anything else       -> UNCERTAIN    a crash strands RESERVED rows whose request may
- *                                                 already be in flight, so the safe reading holds
- *
- * Deliberately not `endOfRunResolution`: that one settles SENT as USED at the full reservation and
- * releases every RESERVED row, which is sound only for a run ended under its own row lock. A dead
- * attempt's evidence is weaker, so the decision errs toward a hold (counted as spent).
- */
-export function deadAttemptResolution(
-  status: 'RESERVED' | 'SENT' | 'UNCERTAIN',
-  provablyUnsent: boolean,
-): ReservationResolution | null {
-  if (status === 'UNCERTAIN') return null
-  if (status === 'RESERVED' && provablyUnsent) return 'RELEASED'
-  return 'UNCERTAIN'
-}
-
 export function planMarkSent(from: JobMeterReservationStatus): 'apply' | 'noop' | 'illegal' {
   if (from === 'RESERVED') return 'apply'
   if (from === 'SENT') return 'noop'

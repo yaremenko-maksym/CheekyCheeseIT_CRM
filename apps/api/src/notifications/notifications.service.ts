@@ -30,7 +30,7 @@ import { isNewNotificationType, notificationDataSchemaFor } from '@crm/shared'
 import { safeNotificationLinkSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
-import { isTransactionConflict } from '../database/pg-errors'
+import { describeDbError, isTransactionConflict, safeErrorStack } from '../database/pg-errors'
 import { notificationEmails, notifications, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
@@ -271,7 +271,7 @@ export class NotificationsService {
       if (isTransactionConflict(err)) throw err
       this.logger.error(
         `Failed to enqueue notification email (the event is NOT rolled back; after a database error its notification is): ${
-          err instanceof Error ? err.message : String(err)
+          describeDbError(err) ?? (err instanceof Error ? err.message : String(err))
         } [type=${type}]`,
       )
       this.report({
@@ -369,9 +369,15 @@ export class NotificationsService {
         // A trace, not only the text: the throw may happen BEFORE the payload is
         // assembled, when there is not yet a type or a recipient, and then
         // the only thing that names the broken producer is the stack.
+        // The text of a database error holds the bound values (names, amounts): describe it instead.
+        const dbError = describeDbError(err)
         this.logger.error(
           `Notification producer path failed (event not rolled back): ${
-            err instanceof Error ? (err.stack ?? err.message) : String(err)
+            dbError !== null
+              ? `${dbError} ${safeErrorStack(err)}`
+              : err instanceof Error
+                ? (err.stack ?? err.message)
+                : String(err)
           }`,
         )
         this.report({
@@ -379,7 +385,7 @@ export class NotificationsService {
           // To telemetry — the short form: the digest goes into a separate
           // repository, and the stack is not needed there, while `fingerprint` is computed from the
           // message.
-          message: `Notification producer failed — ${String(err)}`,
+          message: `Notification producer failed — ${dbError ?? String(err)}`,
           route: '/api/notifications',
         })
       } catch (handlerErr) {

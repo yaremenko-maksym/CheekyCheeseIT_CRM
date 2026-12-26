@@ -21,6 +21,12 @@ Names below exist only where the server is registered. A name your session does 
 the rule above (`Grep` for code search, `pnpm exec eslint` for lint, `gh` for GitHub). No substitute → say so
 in the report.
 
+## An MCP call that does not answer
+
+An error, or no answer within about 60 s: one attempt is enough. Take the next step of the rule above for the
+rest of the task and name the server in the report. A hung call is silence, and the watchdog cuts on silence
+(`stream-watchdog.md`), so push your work before a long stretch of MCP calls.
+
 ## MCP catalog (what, when)
 
 - Find a function / class / import / pattern in code (AST) → `mcp__ast-grep__find_code`, `find_code_by_rule`

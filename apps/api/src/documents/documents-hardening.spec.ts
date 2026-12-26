@@ -146,7 +146,7 @@ describe('RBAC guards — restore and hardDelete controller endpoints', () => {
   })
 
   // JwtAuthGuard reads the JWT from the `jwt` cookie (not Authorization header).
-  function jwtCookie(role: string) {
+  function jwtCookie(role: SessionUser['role']) {
     const token = makeToken(
       {
         id: 'd0c00000-0000-4000-a000-000000000001',
@@ -396,7 +396,8 @@ const ADMIN_USER: SessionUser = {
   role: 'ADMIN',
   displayName: 'Admin',
   email: 'admin@test.com',
-  avatar: null,
+  avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 26,
 }
 

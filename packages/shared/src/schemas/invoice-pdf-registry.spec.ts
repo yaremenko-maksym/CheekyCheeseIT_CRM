@@ -85,6 +85,6 @@ describe('INVOICE_PDF_MESSAGES / INVOICE_PDF_MONTH_MESSAGES', () => {
         amount: '50 432.10',
         rateDate: '26.05.2026',
       }),
-    ).toBe('≈ 50 432.10 UAH (курс НБУ 26.05.2026)')
+    ).toBe('≈ 50 432.10 UAH (за курсом НБУ на 26.05.2026)')
   })
 })

@@ -360,6 +360,7 @@ describe('prepareTailoring (unit double: the DB reads mocked)', () => {
     vi.mocked(loadOwnerContacts).mockResolvedValue({
       ...owner,
       legalFullName: null,
+      profile: { displayName: owner.displayName, email: owner.email, telegram: null },
       telegram: null,
     })
     vi.mocked(loadOpportunity).mockResolvedValue({

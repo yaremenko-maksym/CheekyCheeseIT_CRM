@@ -35,8 +35,11 @@ set -u
 INPUT=$(cat)
 
 # Hot path: almost no Bash call mentions a worktree, and those skip python entirely.
+# `[!s]`: the payload also holds the cwd, and that of most agents has `/worktrees/` in it.
+# A letter of the word can be a JSON \u00xx. A split spelling (`work""tree`) is missed: its
+# tree is not recorded, so its creator cannot remove it later (stricter, never wider).
 case "$INPUT" in
-*worktree*) ;;
+*worktree[!s]* | *\\u00[67]*) ;;
 *) exit 0 ;;
 esac
 

@@ -11,7 +11,8 @@ import { CashPartiesService } from './cash-parties.service'
 const ID_A1 = '00000000-0000-4000-8000-0000000000c1'
 const ID_A2 = '00000000-0000-4000-8000-0000000000c2'
 
-function viewer(role: SessionUser['role']): SessionUser {
+/** `ACCOUNTANT` is a removed role: a token issued before its removal can still name it. */
+function viewer(role: SessionUser['role'] | 'ACCOUNTANT'): SessionUser {
   return { id: ID_A1, role } as SessionUser
 }
 
@@ -68,7 +69,7 @@ describe('CashPartiesService.list', () => {
     expect(where.sql).toContain('"archived_at" is null')
     expect(where.sql).toContain('"admin_until" is null')
     expect(selections[0]).toEqual({ id: users.id, displayName: users.displayName })
-    expect(compileWhere(orders[0][0]).sql).toContain('"display_name" asc')
+    expect(compileWhere(orders[0]![0]).sql).toContain('"display_name" asc')
   })
 
   it('parses the response: a row that is not a cash party fails loudly', async () => {

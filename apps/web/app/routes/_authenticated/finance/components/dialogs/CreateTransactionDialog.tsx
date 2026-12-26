@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { SALARY_ELIGIBLE_ROLES, formatNumber, kyivToday } from '@crm/shared'
+import { SALARY_ELIGIBLE_ROLES, formatNumber, kyivToday, oldestUnexplainedDay } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { useReloadGuard } from '@/hooks/use-reload-guard'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import { focusFirstInvalid, scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,7 @@ import { DatePickerField } from '@/components/ui/date-picker'
 import { financeApi } from '../../api'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 import { emptyReceiptState, type ReceiptState } from '../ReceiptInput'
+import { BackdateReasonField } from './BackdateReasonField'
 import {
   newCreateKey,
   type CreateKeys,
@@ -144,6 +145,9 @@ export function CreateTransactionDialog({
   )
   const [salaryIdempotencyKey, setSalaryIdempotencyKey] = useState(() => crypto.randomUUID())
   const [txDate, setTxDate] = useState(kyivToday)
+  const [backdateReason, setBackdateReason] = useState('')
+  // Only an ADMIN may date a row this far back; anybody else gets the server's refusal.
+  const needsBackdateReason = isAdmin && txDate < oldestUnexplainedDay(kyivToday())
   // AC4: per-field validation errors keyed by field name. Populated on submit
   // so the user sees EVERY missing/invalid field at once (project, receipt,
   // amount, …) inline next to the field, instead of only the first failure in
@@ -342,6 +346,7 @@ export function CreateTransactionDialog({
     receiverId,
     expenseScope: expense.expenseScope,
     category,
+    lacksBackdateReason: needsBackdateReason && !backdateReason.trim(),
   })
 
   const mutation = useCreateTransactionMutation({
@@ -355,6 +360,7 @@ export function CreateTransactionDialog({
     createKeys,
     notes,
     txDate,
+    backdateReason: needsBackdateReason ? backdateReason.trim() : '',
     isUsdtLocked,
     currency,
     isAdmin,
@@ -381,10 +387,7 @@ export function CreateTransactionDialog({
     const wrongFields = Object.keys(errors)
     // The receipt stands below every other field. With no receipt error this does nothing.
     if (wrongFields.length === 1) scrollToReceiptError()
-    // In the next frame: the error of this press is not rendered yet.
-    if (errors.amount) {
-      requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
-    }
+    if (errors.amount || errors.backdateReason) focusFirstInvalidInDialog()
     if (wrongFields.length > 0) return
     mutation.mutate()
   }
@@ -401,6 +404,7 @@ export function CreateTransactionDialog({
     setNotes('')
     setFieldErrors({})
     setTxDate(kyivToday())
+    setBackdateReason('')
     if (mutation.isError) mutation.reset()
     // A create that got no answer may have written its row: the kept key makes the same data
     // replay it, and other data answer 409, instead of booking a second row after a reopen.
@@ -640,8 +644,28 @@ export function CreateTransactionDialog({
             <Label className="text-xs text-muted-foreground">
               <Trans>Дата транзакції</Trans>
             </Label>
-            <DatePickerField value={txDate} onChange={setTxDate} className="h-9 text-sm" />
+            <DatePickerField
+              value={txDate}
+              onChange={(day) => {
+                setTxDate(day)
+                clearFieldError('backdateReason')
+                // The server may have refused the old day.
+                if (mutation.isError) mutation.reset()
+              }}
+              className="h-9 text-sm"
+            />
           </div>
+          {needsBackdateReason && (
+            <BackdateReasonField
+              idPrefix="create-transaction"
+              value={backdateReason}
+              onChange={(reason) => {
+                setBackdateReason(reason)
+                clearFieldError('backdateReason')
+              }}
+              error={fieldErrors.backdateReason}
+            />
+          )}
 
           {showReceipt && (
             <ReceiptField

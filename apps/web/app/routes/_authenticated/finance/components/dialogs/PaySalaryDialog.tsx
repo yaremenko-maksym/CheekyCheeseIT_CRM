@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { AlertTriangle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import {
   kyivToday,
   latestSettleBusinessDay,
+  oldestUnexplainedDay,
   receiptMandatoryError,
   salaryPaidAmountDeviation,
   transactionAmountError,
   transactionBusinessDay,
   formatDate,
+  formatMonthLabel,
 } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
-import { translateZodMessage } from '@/lib/axios-utils'
-import { scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { getApiErrorMessage, translateZodMessage } from '@/lib/axios-utils'
+import { focusFirstInvalidInDialog, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import {
   Dialog,
@@ -35,6 +38,7 @@ import { api } from '@/lib/axios'
 import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
 import { formatTxOrCreated } from '../../utils/tx-date'
+import { lateNote } from '../../utils/late-answer'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
 import {
   FundingSourceFields,
@@ -44,6 +48,7 @@ import {
 } from './FundingSourceFields'
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
+import { BackdateReasonField } from './BackdateReasonField'
 
 export function PaySalaryDialog({
   tx,
@@ -80,6 +85,10 @@ export function PaySalaryDialog({
   const [receiptError, setReceiptError] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
+  const [backdateReason, setBackdateReason] = useState('')
+  const [backdateReasonError, setBackdateReasonError] = useState<string | null>(null)
+  // `selfPayer` = a MANAGER: the server refuses that far a day from them, reason or not.
+  const needsBackdateReason = !selfPayer && payoutDate < oldestUnexplainedDay(kyivToday())
 
   // Fix round 7 (owner decision 2026-12-08): the server marks a MANAGER's row whose pay keeps the
   // receipt already on it; then there is no receipt input, no receipt rule and none is sent.
@@ -167,11 +176,11 @@ export function PaySalaryDialog({
     setReceiptError(null)
     setNotes('')
     setPayoutDate(kyivToday())
-    // QA-LOW-4 (PR 7b fix round 5): the next row must not open with this row's server error.
-    mutation.reset()
+    setBackdateReason('')
+    setBackdateReasonError(null)
   }
 
-  const request = useMutation({
+  const mutation = useRowMutation(tx?.id, {
     mutationFn: () => {
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -186,18 +195,23 @@ export function PaySalaryDialog({
         currency,
         paidAmount: parsedPaidAmount,
         txDate: payoutDate,
+        ...(needsBackdateReason && { backdateReason: backdateReason.trim() }),
         ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
         notes: notes || null,
       })
     },
-    onSuccess: () => {
+    onSuccess: (_data, row) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+      if (row !== 'open') return
       onClose()
       resetState()
     },
+    // The form that sent it shows its refusal itself, under the fields.
+    onError: (err, row) => {
+      if (row !== 'open') toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
+    },
   })
-  const mutation = useOneAtATime(request)
 
   function handleClose() {
     onClose()
@@ -252,7 +266,12 @@ export function PaySalaryDialog({
     }
     // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
-    if (!account || !hasAmountInput || liveAmountError) return
+    const lacksReason = needsBackdateReason && !backdateReason.trim()
+    if (lacksReason) {
+      setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+      focusFirstInvalidInDialog()
+    }
+    if (!account || !hasAmountInput || liveAmountError || lacksReason) return
     if (receiptErr) {
       scrollToReceiptError()
       return
@@ -320,7 +339,9 @@ export function PaySalaryDialog({
                 <span className="text-muted-foreground shrink-0">
                   <Trans>Місяць</Trans>
                 </span>
-                <span className="font-medium text-right">{tx.salaryMonth}</span>
+                <span className="font-medium text-right">
+                  {formatMonthLabel(tx.salaryMonth, locale)}
+                </span>
               </div>
             )}
             <div className="flex justify-between gap-3">
@@ -340,7 +361,12 @@ export function PaySalaryDialog({
             <DatePickerField
               id="pay-salary-date"
               value={payoutDate}
-              onChange={setPayoutDate}
+              onChange={(day) => {
+                setPayoutDate(day)
+                setBackdateReasonError(null)
+                // The server may have refused the old day.
+                if (mutation.isError) mutation.reset()
+              }}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
               {...(sourceDateKey ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}
               className="w-full h-9 text-sm max-sm:min-h-11"
@@ -354,6 +380,17 @@ export function PaySalaryDialog({
               </p>
             )}
           </div>
+          {needsBackdateReason && (
+            <BackdateReasonField
+              idPrefix="pay-salary"
+              value={backdateReason}
+              onChange={(reason) => {
+                setBackdateReason(reason)
+                setBackdateReasonError(null)
+              }}
+              error={backdateReasonError}
+            />
+          )}
 
           {/* task-senior-settle-owner: account selection is the shared
           FundingSourceFields (same UI as SettleSeniorPayoutDialog). The parent

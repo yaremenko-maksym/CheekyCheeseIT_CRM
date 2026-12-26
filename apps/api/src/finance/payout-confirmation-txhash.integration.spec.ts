@@ -47,6 +47,7 @@ const persona = (n: number, role: SessionUser['role']): SessionUser => ({
   role,
   seniorSharePercent: role === 'SENIOR' ? 26 : 0,
   legalFullName: null,
+  locale: 'uk',
 })
 const ADMIN = persona(1, 'ADMIN')
 const ADMIN2 = persona(2, 'ADMIN')

@@ -32,6 +32,13 @@ export const MAX_TRANSACTION_BUSINESS_YEAR = 2100
  */
 export const BACKDATE_LIMIT_DAYS = 31
 
+/** The oldest business day that needs no reason, for a `today` in Kyiv (`YYYY-MM-DD`). Inclusive. */
+export function oldestUnexplainedDay(today: string): string {
+  const day = new Date(`${today}T00:00:00.000Z`)
+  day.setUTCDate(day.getUTCDate() - BACKDATE_LIMIT_DAYS)
+  return day.toISOString().slice(0, 10)
+}
+
 function isWithinBusinessYearWindow(value: string): boolean {
   const year = Number(value.slice(0, 4))
   return year >= MIN_TRANSACTION_BUSINESS_YEAR && year <= MAX_TRANSACTION_BUSINESS_YEAR

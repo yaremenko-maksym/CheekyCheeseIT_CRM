@@ -85,7 +85,7 @@ function makeDb({
       },
       transaction: vi
         .fn()
-        .mockImplementation(async (fn: (tx: typeof tx) => Promise<unknown>) => fn(tx)),
+        .mockImplementation(async (fn: (handle: typeof tx) => Promise<unknown>) => fn(tx)),
       insert: txInsert,
       update: txUpdate,
     },

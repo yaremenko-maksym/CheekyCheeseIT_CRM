@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  deadAttemptResolution,
   incurredFault,
   isInCurrentWindow,
   planMarkSent,
@@ -106,29 +105,6 @@ describe('planSettlement', () => {
     expect(planSettlement('USED', 'RELEASED', true)).toEqual({ kind: 'illegal' })
     expect(planSettlement('RELEASED', 'USED', true)).toEqual({ kind: 'illegal' })
     expect(planSettlement('RELEASED', 'UNCERTAIN', true)).toEqual({ kind: 'illegal' })
-  })
-})
-
-describe('deadAttemptResolution (BACKLOG-followups 308)', () => {
-  it.each([
-    ['UNCERTAIN', true, null],
-    ['UNCERTAIN', false, null],
-    ['SENT', true, 'UNCERTAIN'],
-    ['SENT', false, 'UNCERTAIN'],
-    ['RESERVED', true, 'RELEASED'],
-    ['RESERVED', false, 'UNCERTAIN'],
-  ] as const)('%s with provablyUnsent=%s -> %s', (status, provablyUnsent, expected) => {
-    expect(deadAttemptResolution(status, provablyUnsent)).toBe(expected)
-  })
-
-  it('every resolution it returns is a legal settlement from that state', () => {
-    for (const status of ['RESERVED', 'SENT'] as const) {
-      for (const unsent of [true, false]) {
-        const to = deadAttemptResolution(status, unsent)
-        expect(to).not.toBeNull()
-        expect(planSettlement(status, to!, true).kind).toBe('apply')
-      }
-    }
   })
 })
 

@@ -15,6 +15,7 @@ import { ForbiddenException } from '@nestjs/common'
 import { describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import type { TransactionsService } from './transactions.service'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -27,6 +28,7 @@ function user(role: SessionUser['role'], id = `${role.toLowerCase()}-id`): Sessi
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 
@@ -39,6 +41,7 @@ type TxStub = {
   senderId: string | null
   receiverId: string | null
   projectId: string | null
+  txDate: Date
   createdAt: Date
   updatedAt: Date
   [k: string]: unknown
@@ -54,6 +57,7 @@ function makeTx(overrides: Partial<TxStub>): TxStub {
     senderId: null,
     receiverId: null,
     projectId: null,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FIXTURE_ROOT } from '../../test/fixture-provenance'
+import type { FetchProfile } from '../scheduling/next-slot'
 import { buildManifest, ManifestError, readinessAt } from './manifest'
 import { MANIFEST_VALIDATION_ADAPTERS } from './manifest.adapters'
 import { boardEntries } from './manifest.boards'
@@ -12,7 +13,7 @@ import { buildLedgerCatalogSnapshot } from './manifest.ledger-catalog'
  * refusal has a twin that builds the same line when it is valid.
  */
 
-const PROFILE = (timeZone: string) => ({
+const PROFILE = (timeZone: string): FetchProfile => ({
   intervalMinutes: 60,
   offIntervalMinutes: 180,
   window: { timeZone, days: ['MON', 'TUE', 'WED', 'THU', 'FRI'], from: '08:00', to: '19:00' },

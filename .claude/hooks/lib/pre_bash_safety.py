@@ -626,7 +626,19 @@ def targets(name, args):
     return list(opt_value(args, {"printf": "v", "wait": "p"}[name]))
 
 
-def shell_opts_dynamic(args):
+def quoted_script_path(program, raw):
+    # Backlog 582: `bash "$H/run.sh"`, the whole word in double quotes. It stays one word, and
+    # with a `/` in it that word is a path or an option bash rejects (`-o/run.sh`), whatever
+    # `$H` holds. Unquoted it may split into options: refused. Only the shell and its options
+    # may stand before it, so this word is the operand itself and not a twin of it given to a
+    # wrapper (`flock "$H/run.sh" bash $H/run.sh`) or standing later (`$H""/run.sh`).
+    return (re.fullmatch(r"\$(\w+|\{\w+\})/[\w./-]+", program) is not None
+            and re.match(r"\s*(?:(?:if|then|elif|else|while|until|do|!|\{)\s+)*(?:\w+=[\w./:-]*\s+)*"
+                         r"(?:[\w./-]*/)?(?:ba|z|da|k)?sh\s+(?:-[\w-]+\s+)*\x22"
+                         + re.escape(program) + r"\x22(?=[\s;|&)]|$)", raw) is not None)
+
+
+def shell_opts_dynamic(args, raw=""):
     # AUTO-SR-20: a dynamic word up to the first operand (included), and a dynamic word after
     # an `-o` / `-O` cluster anywhere in the argv, past `-c` too (`bash -c -o "$m" x`).
     # CR-M-9 / SO-H-6 / SR-H-9 (#1294): cmdscan.shell_program finds the program string the
@@ -637,7 +649,8 @@ def shell_opts_dynamic(args):
     # #1304 follow-up: a script operand that starts with a literal path character
     # (`bash scripts/tests/$t`) is the script path whatever `$t` holds; any words it
     # splits into are the script's arguments, never bash options.
-    script = not is_code and program is not None and re.match(r"[\w./]", program)
+    script = not is_code and program is not None and (
+        re.match(r"[\w./]", program) or quoted_script_path(program, raw))
     words = flags + values + ([] if is_code or program is None or script else [program])
     return any(dynamic_word(w) for w in words)
 
@@ -872,6 +885,12 @@ def alias_route(cand, own):
     # #1304: ENV set by a builtin that reads the value at run time (`read ENV`, `printf -v ENV`).
     if name in TARGET_READERS and "ENV" in targets(name, args):
         return True
+    # Backlog 582: `printf` assigns only through `-v`, an option it reads before the format. A
+    # literal first word that is no option is the format, so a printf that starts with one
+    # assigns nothing, whatever the reading (`awk \x27{printf "%s", $1}\x27`). A redirect may
+    # stand before the options (`printf >f -v "$x"`), so a word that can be one exempts nothing.
+    if name == "printf" and args and not re.match(r"-|.*[<>&]", args[0], re.S) and not dynamic_word(args[0]):
+        return False
     if own is not None and name in DECLARERS + ("read", "mapfile", "readarray", "getopts",
                                                 "printf", "wait"):
         if not own:
@@ -889,7 +908,7 @@ def alias_route(cand, own):
         return any(dynamic_word(a) or OPTION_GLOB.search(a) for a in before)
     if name in ("bash", "sh"):
         flags, values = cmdscan.shell_program(args)[2:]
-        return shell_opts_dynamic(args) or any(OPTION_GLOB.search(w) for w in flags + values)
+        return shell_opts_dynamic(args, cand.raw) or any(OPTION_GLOB.search(w) for w in flags + values)
     if name == "git":
         return git_alias_write(args)
     return False
@@ -917,8 +936,13 @@ for seg in scan.segments:
             or any("ENV" in env for env in [seg.env] + [c.env for c in cands])
             or (loop_var is not None and loop_var.group(1) == "ENV")
             or any(alias_route(c, o) for c, o in zip(cands, own))):
+        # Backlog 582: name the words that were read, or a false refusal cannot be rewritten.
+        routes = [" ".join([c.name] + list(c.argv)[:3]) for c, o in zip(cands, own) if alias_route(c, o)]
+        note = " (read as `%s`)" % routes[0][:80] if routes else ""
+        if routes and routes[0].startswith(("bash ", "sh ")):
+            note += "; a script path held in a variable passes as one quoted word: `bash \"$DIR/x.sh\"`"
         blocked.append("defining an alias, or enabling alias expansion, hides a command "
-                       "body no gate reads")
+                       "body no gate reads" + note)
 
 # predicate 9: a variable that makes a later shell run code (#1304)
 # A prompt string (PS0-PS4) is expanded like a double-quoted word at every prompt and at every

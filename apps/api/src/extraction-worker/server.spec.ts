@@ -15,7 +15,7 @@ import {
   type RouterEvent,
   type RouterReadiness,
 } from '@crm/inference'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stripContacts } from '../job-sourcing/structuring/contact-strip'
 import { EXTRACTION_SYSTEM_PROMPT } from '../job-sourcing/structuring/prompt-envelope'
 import { modelReplySchema } from '../job-sourcing/structuring/extraction-result-guard'
@@ -25,6 +25,7 @@ import { BLOCK_PICK_INSTRUCTION } from './pick-blocks'
 import { MAX_WORKER_INPUT_CHARS } from './schema'
 import {
   buildExtractionWorker,
+  MAX_WORKER_REQUESTS_IN_FLIGHT,
   WORKER_CONNECTION_TIMEOUT_MS,
   WORKER_REQUEST_TIMEOUT_MS,
   type WorkerLogLine,
@@ -627,6 +628,42 @@ describe('extraction worker — no secret, input or model text in any log or eve
       expect(r.body).not.toContain(SECRET)
       expect(JSON.stringify(r.json().events ?? [])).not.toContain(INPUT_MARKER)
     }
+  })
+})
+
+describe('extraction worker — requests in flight (backlog 354)', () => {
+  it('refuses one over the cap with 503 without a model call, and serves again once one ends', async () => {
+    const waiting: (() => void)[] = []
+    const extract = fakePort(
+      () => new Promise((resolve) => waiting.push(() => resolve({ ok: false, code: 'TIMEOUT' }))),
+    )
+    const { app } = await setup({ extract })
+    track(app)
+    await app.listen({ host: '127.0.0.1', port: 0 })
+    const { port } = app.server.address() as AddressInfo
+    const url = `http://127.0.0.1:${port}/extract`
+    const post = (headers: Record<string, string> = auth) =>
+      fetch(url, { method: 'POST', headers, body: body() })
+    const held = Array.from({ length: MAX_WORKER_REQUESTS_IN_FLIGHT }, () => post())
+    await vi.waitFor(() => expect(waiting).toHaveLength(MAX_WORKER_REQUESTS_IN_FLIGHT))
+
+    const refused = await post()
+    expect(refused.status).toBe(503)
+    expect(await refused.json()).toEqual({ error: 'BUSY' })
+    expect(waiting).toHaveLength(MAX_WORKER_REQUESTS_IN_FLIGHT)
+    // The secret is checked first: a caller without it learns nothing about the load.
+    expect((await post({ 'content-type': 'application/json' })).status).toBe(401)
+
+    waiting[0]!()
+    await Promise.race(held)
+    await vi.waitFor(async () =>
+      expect(
+        (await fetch(url.replace('extract', 'preflight'), { method: 'POST', headers: auth }))
+          .status,
+      ).toBe(200),
+    )
+    for (const end of waiting) end()
+    await Promise.all(held)
   })
 })
 

@@ -34,11 +34,6 @@ import { WWR_MAX_FEED_BYTES } from '../providers/sources/wwr.provider'
 
 const HOUR_MS = 60 * 60 * 1000
 
-/** An employer-board ATS (Greenhouse/Lever/Ashby/Recruitee/…): the `_ATS` provider family. */
-export function isEmployerBoard(type: JobSourceType): boolean {
-  return type.endsWith('_ATS')
-}
-
 /**
  * The provider's own freshness allowance — how old the newest item may be before the feed is
  * STALE. ADR section 10: Remotive 24 h, Jobicy 3 h. Providers not listed here declare no allowance

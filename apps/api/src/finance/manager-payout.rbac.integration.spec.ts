@@ -196,6 +196,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b part 3 — MANAGER_PAYOUT over HTTP', 
       amount: 10,
       currency: 'USD',
       txDate: '2026-11-30',
+      backdateReason: 'late statement',
       ...RECEIPT,
       idempotencyKey: randomUUID(),
     })

@@ -1,11 +1,12 @@
-import type { MutableRefObject } from 'react'
+import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import { useMutation, type QueryClient } from '@tanstack/react-query'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
 import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../../api'
-import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
+import { txName } from '../../../utils/late-answer'
+import { getApiErrorCode, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
 import type { ReceiptState } from '../../ReceiptInput'
 import type { ExpenseCategory, ExpenseScope } from '@crm/shared'
 import { expenseScopeFields, newCreateKey } from './shared'
@@ -22,6 +23,8 @@ type CreateTransactionMutationArgs = {
   createKeys: MutableRefObject<CreateKeys>
   notes: string
   txDate: string
+  /** Why the day is older than the backdating window; '' when it is not. */
+  backdateReason: string
   isUsdtLocked: boolean
   currency: Currency
   isAdmin: boolean
@@ -53,6 +56,7 @@ export function useCreateTransactionMutation({
   createKeys,
   notes,
   txDate,
+  backdateReason,
   isUsdtLocked,
   currency,
   isAdmin,
@@ -70,8 +74,17 @@ export function useCreateTransactionMutation({
 }: CreateTransactionMutationArgs) {
   const { t } = useLingui()
   /**
-   * One submit, frozen: react-query re-reads the options while a request is pending or paused
-   * offline, so everything that depends on what was sent travels as the mutation's variables.
+   * Names the form on the screen: `resetForm` renews the key whatever type was chosen, and
+   * another type is another form, although it keeps the amount.
+   */
+  const form = `${type}:${salaryIdempotencyKey}`
+  const formOnScreen = useRef(form)
+  useLayoutEffect(() => {
+    formOnScreen.current = form
+  })
+  /**
+   * One submit, frozen: react-query re-reads the options while a request is pending, so
+   * everything that depends on what was sent travels as the mutation's variables.
    */
   const freezeAttempt = () => {
     const keyType =
@@ -79,6 +92,7 @@ export function useCreateTransactionMutation({
     const createKey = keyType && createKeys.current[keyType]
     const send = async () => {
       const amt = parseStrictAmount(amount)
+      const date = { txDate: txDate || null, ...(backdateReason && { backdateReason }) }
       // Build XOR receipt fields: exactly one populated, or both null.
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -110,7 +124,7 @@ export function useCreateTransactionMutation({
           // meets the row the first route wrote, never a second income.
           idempotencyKey: createKey!.key,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       if (type === 'ADMIN_INCOME') {
@@ -122,7 +136,7 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
           // task-admin-income-unified (§2): `receiverId` REPLACES the old
           // `fundingSource` toggle. ADMIN always sends an explicit receiver uuid
           // (validate() enforces it). Manager finance parity (D-INCOME): a MANAGER sends a
@@ -144,7 +158,7 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       // Drop role - phase 2. Same payload shape as senior income — mirror
@@ -160,7 +174,7 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       if (type === 'EXPENSE') {
@@ -172,7 +186,7 @@ export function useCreateTransactionMutation({
           notes: notes || null,
           receiptDocumentId,
           receiptExternalUrl,
-          txDate: txDate || null,
+          ...date,
           // The company account is gone: every expense is paid from an admin's own funds.
           fundingSource: 'ADMIN_PERSONAL',
           // The settlement manager reuses the dialog's `receiverId` slot.
@@ -191,7 +205,7 @@ export function useCreateTransactionMutation({
           salaryMonth,
           idempotencyKey: salaryIdempotencyKey,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       if (type === 'MANAGER_PAYOUT') {
@@ -204,13 +218,18 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
           idempotencyKey: createKey!.key,
         })
       }
       throw new Error('Unknown type')
     }
-    return { type, keyType, createKey, send }
+    const name = txName({
+      type,
+      amount: String(parseStrictAmount(amount)),
+      currency: isUsdtLocked ? 'USDT' : currency,
+    })
+    return { type, keyType, createKey, send, form, name }
   }
   type Attempt = ReturnType<typeof freezeAttempt>
 
@@ -220,10 +239,12 @@ export function useCreateTransactionMutation({
     if (createKeys.current[keyType!] === createKey) createKeys.current[keyType!] = newCreateKey()
   }
 
-  function refreshLists() {
+  function refreshLists({ type }: Attempt) {
     void qc.invalidateQueries({ queryKey: ['transactions'] })
     // Also refreshes the partner accounts: their key sits under this prefix.
     void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+    // The DROP finance page reads its own queries, all under this prefix.
+    if (type === 'DROP_INCOME') void qc.invalidateQueries({ queryKey: ['drop'] })
   }
 
   const request = useMutation({
@@ -234,11 +255,15 @@ export function useCreateTransactionMutation({
     mutationFn: ({ send }: Attempt) => send(),
     // Any other failure keeps the key: a resubmit after a lost answer must replay, not duplicate.
     onError: (err, attempt) => {
-      const isConflict = getApiErrorCode(err) === 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT'
+      const code = getApiErrorCode(err)
+      const isConflict = code === 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT'
+      // The salary row exists too, but its key stays: with a new one the same form would add a
+      // second salary. A reopened form gets its own key.
+      const isSalaryConflict = code === 'FINANCE_SALARY_IDEMPOTENCY_CONFLICT'
       // After a 5xx or no response (NaN) the row may exist.
       const isRefused = Number(getAxiosStatus(err)) < 500
       // The form stays open, and the person must find that row before sending again.
-      if (isConflict || !isRefused) refreshLists()
+      if (isConflict || isSalaryConflict || !isRefused) refreshLists(attempt)
       if (isConflict) {
         // The renewed key makes the next submit a new operation.
         renewCreateKey(attempt)
@@ -246,16 +271,29 @@ export function useCreateTransactionMutation({
         // Only a refusal settles the attempt; otherwise it stays unanswered.
         attempt.createKey.unanswered -= 1
       }
+      if (attempt.form !== formOnScreen.current) {
+        // The form that sent it is gone: tell the refusal, but not inside the form of today.
+        toast.error(getApiErrorMessage(err), { description: attempt.name })
+        request.reset()
+      }
     },
     onSuccess: (_data, attempt) => {
       renewCreateKey(attempt)
-      refreshLists()
+      refreshLists(attempt)
+      const said =
+        attempt.type === 'DROP_INCOME'
+          ? t`Дохід зареєстровано, очікує валідації`
+          : t`Транзакцію створено`
+      // A late answer must not close or empty the form opened since. It is told, because that
+      // form can still show the amount and be sent a second time.
+      if (attempt.form !== formOnScreen.current) {
+        toast.success(said, { description: attempt.name })
+        return
+      }
       // Drop role - phase 2. Confirm the new flow loudly so the DROP user
       // knows their tx is registered + queued for validation. Other types
       // already surface via the table refresh so a toast would be noise.
-      if (attempt.type === 'DROP_INCOME') {
-        toast.success(t`Дохід зареєстровано, очікує валідації`)
-      }
+      if (attempt.type === 'DROP_INCOME') toast.success(said)
       onClose()
       resetForm()
     },

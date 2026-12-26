@@ -14,6 +14,7 @@ import { lockExclusiveForManager } from '../common/manager-write-lock'
 import { lockSeniorBoard } from './senior-board-lock'
 import { purgeInterviewRecordingsInTx } from '../integrations/meeting-recorder/media/recording-media-purge.service'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
+import { recordingDb } from '../test/__test-helpers__/recording-db'
 
 vi.mock('../common/manager-write-lock', () => ({ lockExclusiveForManager: vi.fn() }))
 const lockMock = vi.mocked(lockExclusiveForManager)
@@ -325,6 +326,24 @@ describe('InterviewsService.getHrSummary — role gate and scope', () => {
     const projects = compileWhere(wheres[1])
     expect(projects.sql).toContain('"manager_id"')
     expect(projects.params).toEqual([VIEWER_ID])
+  })
+
+  // Real drizzle over a recorder: the double above never sees the select list.
+  it.each([
+    ['one second before Kyiv midnight', '2026-12-31T21:59:59.000Z', '2026-11-30T22:00:00.000Z'],
+    ['at Kyiv midnight', '2026-12-31T22:00:00.000Z', '2026-12-31T22:00:00.000Z'],
+  ])('counts the hires since the start of the Kyiv month: %s', async (_case, now, monthStart) => {
+    vi.useFakeTimers({ now: new Date(now) })
+    try {
+      const { db, statements } = recordingDb((s) => (s.includes('"interviews"') ? [[2, 1]] : [[3]]))
+      const svc = new InterviewsService({ db } as never, {} as never, {} as never)
+      expect(await svc.getHrSummary(viewer('ADMIN'))).toMatchObject({ hiredThisMonth: 1 })
+      expect(statements[0]).toContain(
+        `filter (where "stage" = 'HIRED' and "updated_at" >= '${monthStart}')`,
+      )
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

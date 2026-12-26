@@ -22,14 +22,14 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 | Drop-project create via UI                                                                                    | `drop-project-create.spec.ts`                                                                                                         | ✅                                      |
 | End-to-end smoke (HR creates drop-team → DROP logs in → posts income → ADMIN validates → cash flow → archive) | _gap_                                                                                                                                 | ❌ → **`drop-role-end-to-end.spec.ts`** |
 
-## B. Phase 2 auto-50/50 cascade
+## B. Phase 2 payout cascade
 
 | Sub-area                                                       | Spec                                                                                          | Status                                         |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Drop distribution math ($1000 → 950 / 50 / 345 / 345)          | `drop-distribution.spec.ts`                                                                   | ✅                                             |
+| Drop distribution math ($1000 → 950 / 50, no admin split)      | `drop-distribution.spec.ts`                                                                   | ✅                                             |
 | Drop distribution edge cases                                   | `drop-distribution-edge.spec.ts`                                                              | ✅                                             |
 | Phase 2 cascade still works post-Phase 3                       | `phase2-auto-distribution-regression.spec.ts`                                                 | ✅                                             |
-| Senior-project cascade — PAYOUT_ADMIN.projectId set            | `payout-admin-projectid-regression.spec.ts`, `senior-project-distribution-regression.spec.ts` | ✅                                             |
+| Payout cascade writes no PAYOUT_ADMIN rows                     | `payout-admin-projectid-regression.spec.ts`, `senior-project-distribution-regression.spec.ts` | ✅                                             |
 | SENIOR_INCOME → PAID → exactly 1 aggregated invoice per PAYOUT | _gap_                                                                                         | ❌ → **`payout-auto-cascade-invoice.spec.ts`** |
 
 ## C. Phase 3 manual confirmPayout
@@ -126,9 +126,21 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 | iPhone (WebKit): every shell destination of each role opens with its content, without sideways scroll or an uncaught error                                                          | `role-flows-phone.spec.ts` (mock)     | ✅            |
 | iPhone (WebKit): the main write of each role — ADMIN expense, MANAGER salary payment, SENIOR and DROP payout, HR job submission, JUNIOR invoice signature                           | same                                  | ⚠️ mock-based |
 
-The pages come from `fixtures/shell-destinations.ts`, checked against the menu that the app renders. After an accessibility fix, rewrite the baseline with `pnpm --filter @crm/e2e a11y:baseline` (it refuses to run in CI). The command refuses to raise a count or add a rule unless it gets `--allow-growth`; no check stops that flag or an edit by hand, so the reader of the diff looks for numbers that went up.
+The pages come from `fixtures/shell-destinations.ts`, checked against the menu that the app renders. The axe spec also walks five pages that no shell menu entry points at (`UNLINKED` in `tests/a11y-pages.spec.ts`), as ADMIN, at 1440 and 375: `/admin/integrations`, `/admin/login-as`, `/interviews/unmatched`, `/profile/$userId` (a SENIOR's) and `/projects/$projectId`. After an accessibility fix, rewrite the baseline with `pnpm --filter @crm/e2e a11y:baseline` (it refuses to run in CI). The command refuses to raise a count or add a rule unless it gets `--allow-growth`; no check stops that flag or an edit by hand, so the reader of the diff looks for numbers that went up.
 
-Not walked: the admin sections other than the contract list (company, terms, sign in as, integrations, sources), the contract editor (`/admin/contracts/$role`), the detail pages of a project, a profile and a vacancy, `/interviews/unmatched`, `/onboarding`, and `/team/$teamId` for the roles that get a list.
+Page routes that the axe spec does not open are listed with their reasons in `NOT_WALKED` in `tests/a11y-pages.spec.ts`. A test there reads the generated route tree and fails for a page route that is neither walked nor listed.
+
+---
+
+## N. Screenshot comparison
+
+`tests/visual-pages.spec.ts` compares six pages at 1440 and 375 with committed images (CI leg `misc`, mocked API). The images are made by the CI browser, so outside CI the spec skips on a system that is not Linux; in CI it always runs.
+
+After a deliberate UI change the leg fails and uploads the new pictures. Copy them over the old ones with the run id of that leg. Take only a run of your own branch, then look at each picture and check `git status` before you commit:
+
+```bash
+d=$(mktemp -d) && gh run download <run-id> -n visual-baselines-misc -D "$d" && cp "$d"/*.png apps/e2e/tests/visual-pages.spec.ts-snapshots/
+```
 
 ---
 

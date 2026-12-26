@@ -91,6 +91,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -101,6 +102,7 @@ const S1: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -111,6 +113,7 @@ const J1: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -121,6 +124,7 @@ const D1: SessionUser = {
   avatarUrl: null,
   role: 'DROP',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -132,6 +136,7 @@ const HR1: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -348,7 +353,7 @@ describe.skipIf(!hasDatabaseUrl())('SENIOR drop-identity masking — real DB int
           seniorId: S1.id,
           dropId: D1.id,
           currency: 'USDT',
-          rate: '5500',
+          rate: 5500,
         },
       ])
       .onConflictDoNothing()
@@ -386,7 +391,7 @@ describe.skipIf(!hasDatabaseUrl())('SENIOR drop-identity masking — real DB int
           startDate: new Date('2026-01-01'),
           seniorId: S1.id,
           currency: 'USDT',
-          rate: '3000',
+          rate: 3000,
           status: 'REJECTED',
         },
       ])

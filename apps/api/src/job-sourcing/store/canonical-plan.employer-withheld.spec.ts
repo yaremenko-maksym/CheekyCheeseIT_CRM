@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalFields, unknownFieldRevision, type MemberSnapshot } from './canonical-plan'
+import {
+  canonicalFields,
+  type FieldRevision,
+  type MemberSnapshot,
+  unknownFieldRevision,
+} from './canonical-plan'
 
 /**
  * What the canonical employer is when one member's source withholds it.
@@ -44,7 +49,7 @@ const withheld = (over: Partial<MemberSnapshot> = {}) =>
 
 describe('unknownFieldRevision: a named value is not an unknown', () => {
   it('returns the record for an UNKNOWN revision and undefined for a named revision', () => {
-    const unknown = { status: 'UNKNOWN', reason: 'NO_CLAIMS', candidates: [] } as const
+    const unknown: FieldRevision = { status: 'UNKNOWN', reason: 'NO_CLAIMS', candidates: [] }
     expect(unknownFieldRevision(unknown)).toBe(unknown)
     expect(unknownFieldRevision('v2')).toBeUndefined()
     expect(unknownFieldRevision(undefined)).toBeUndefined()

@@ -40,6 +40,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 const PROJECT_ID = '22222222-0000-4000-dd00-000000000001'

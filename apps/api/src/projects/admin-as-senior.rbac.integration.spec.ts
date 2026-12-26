@@ -87,6 +87,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -98,6 +99,7 @@ const JUNIOR1: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -109,6 +111,7 @@ const SENIOR1: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -120,6 +123,7 @@ const HR1: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -368,7 +372,7 @@ describe.skipIf(!hasDatabaseUrl())('Admin-as-Senior RBAC — real DB integration
           startDate: new Date('2026-01-01'),
           seniorId: ADMIN.id,
           currency: 'USDT',
-          rate: '6000',
+          rate: 6000,
           techStack: 'Python, FastAPI, TensorFlow',
         },
       ])
@@ -619,6 +623,9 @@ describe.skipIf(!hasDatabaseUrl())('Admin-as-Senior RBAC — real DB integration
       id: ADMIN_PROJ_ID,
       seniorId: ADMIN.id,
       dropId: null,
+      status: 'ACTIVE',
+      managerId: null,
+      archivedAt: null,
     })
     expect(result, 'ADMIN (as subject) must be able to access own project legend').toBe(true)
   })
@@ -634,6 +641,9 @@ describe.skipIf(!hasDatabaseUrl())('Admin-as-Senior RBAC — real DB integration
       id: ADMIN_PROJ_ID, // doesn't matter for this check
       seniorId: SENIOR1.id,
       dropId: null,
+      status: 'ACTIVE',
+      managerId: null,
+      archivedAt: null,
     })
     expect(result, 'SENIOR as subject of own project must still be excluded (false)').toBe(false)
   })
@@ -716,14 +726,28 @@ describe.skipIf(!hasDatabaseUrl())(
       // ADMIN as subject (viewer.id === project.seniorId) → must return true
       const resultAdminSelf = await legendsSvc.canAccess(
         { ...ADMIN },
-        { id: 'any-project-id', seniorId: ADMIN.id, dropId: null },
+        {
+          id: 'any-project-id',
+          seniorId: ADMIN.id,
+          dropId: null,
+          status: 'ACTIVE',
+          managerId: null,
+          archivedAt: null,
+        },
       )
       expect(resultAdminSelf, 'ADMIN as subject → canAccess must be true').toBe(true)
 
       // ADMIN as non-subject (normal project) → must also be true
       const resultAdminOther = await legendsSvc.canAccess(
         { ...ADMIN },
-        { id: 'any-project-id', seniorId: SENIOR1.id, dropId: null },
+        {
+          id: 'any-project-id',
+          seniorId: SENIOR1.id,
+          dropId: null,
+          status: 'ACTIVE',
+          managerId: null,
+          archivedAt: null,
+        },
       )
       expect(resultAdminOther, 'ADMIN as non-subject → canAccess must also be true').toBe(true)
 

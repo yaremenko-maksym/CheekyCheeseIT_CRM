@@ -145,7 +145,7 @@ test.describe('Meeting Recorder CRM UI', () => {
     await createDialog.getByRole('button', { name: 'Створити' }).click()
 
     await expect(page.getByText('Recruiting recorder')).toBeVisible()
-    await expect(page.getByText('Секрет налаштовано')).toBeVisible()
+    await expect(page.getByText('Signing secret налаштовано')).toBeVisible()
     await expect(page.getByLabel('Signing secret')).toHaveCount(0)
   })
 

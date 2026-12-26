@@ -152,6 +152,21 @@ describe('deleteS3Keys', () => {
     )
   })
 
+  it('names the file and the thumbnail by the id, and deletes both by the full key', async () => {
+    const id = 'documents/SCAN/u-1/0e0b6c1a-1111-4222-8333-444455556666'
+    const h = makeHarness()
+    vi.mocked(h.s3.delete).mockRejectedValue(new Error('R2 unreachable'))
+    await deleteS3Keys(h.s3, h.logger, `${id}-Jane_Doe.png`, `${id}-Jane_Doe.thumb.jpg`)
+    expect(vi.mocked(h.s3.delete).mock.calls).toEqual([
+      [`${id}-Jane_Doe.png`],
+      [`${id}-Jane_Doe.thumb.jpg`],
+    ])
+    expect(vi.mocked(h.logger.warn).mock.calls).toEqual([
+      [`deleteS3Keys: failed to delete main key="${id}": R2 unreachable`],
+      [`deleteS3Keys: failed to delete thumb key="${id}": R2 unreachable`],
+    ])
+  })
+
   it('warns for both when both fail', async () => {
     const h = makeHarness({ s3Reject: () => true })
     await deleteS3Keys(h.s3, h.logger, 'm', 't')

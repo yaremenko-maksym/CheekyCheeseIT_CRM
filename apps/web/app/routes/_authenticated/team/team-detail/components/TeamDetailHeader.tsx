@@ -54,8 +54,8 @@ export function TeamDetailHeader({
   const canArchive = viewerRole === 'ADMIN' || viewerRole === 'MANAGER'
 
   return (
-    <m.div variants={item} className="flex items-start justify-between gap-4">
-      <div className="flex items-center gap-3">
+    <m.div variants={item} className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
         {/* Back button hidden for SENIOR, JUNIOR, and DROP.
               SENIOR/JUNIOR: they don't see the team list (no "Team" nav item).
               DROP: redirected to their one team — nowhere to go back to, the
@@ -73,9 +73,9 @@ export function TeamDetailHeader({
             </Link>
           </Button>
         )}
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-2xl font-bold tracking-tight">{team.name}</h1>
+            <h1 className="min-w-0 text-2xl font-bold tracking-tight break-words">{team.name}</h1>
             {/* Drop role - phase 1 (AC5): DROP badge + "drop's team"
                   caption surface the team type. Senior-teams render no
                   extra badge, header rendering 1:1 as before. */}
@@ -141,7 +141,7 @@ export function TeamDetailHeader({
       {/* ut-39b: "Actions" dropdown replaced with explicit Archive /
             Unarchive buttons (matches ut-28 project detail pattern).
             Add / Edit remain side-by-side; archive controls are admin-only. */}
-      <div className="flex shrink-0 gap-2 flex-wrap justify-end">
+      <div className="flex gap-2 flex-wrap">
         {/* Drop role - phase 1 (AC5): rotate-senior is the headline
               action for drop-teams. Senior-teams never see this button. */}
         {canRotateSenior && (

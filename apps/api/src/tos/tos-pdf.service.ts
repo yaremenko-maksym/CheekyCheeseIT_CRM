@@ -18,6 +18,7 @@ import { rgb, type PDFDocument, type PDFFont, type PDFPage, type Color } from 'p
 
 import { PdfGenerationService } from '../common/pdf/pdf-generation.service'
 import { PDF_COLORS, PDF_LAYOUT, PDF_BRAND } from '../common/pdf/pdf.constants'
+import { parseInlineBold, type Run } from '../contracts/contract-pdf-render.util'
 
 // ---------------------------------------------------------------------------
 // Text sizing
@@ -38,28 +39,6 @@ const BOTTOM_LIMIT = PDF_LAYOUT.pageMargin + 40
 interface Cursor {
   page: PDFPage
   y: number
-}
-
-/** A styled text run produced by inline-bold parsing. */
-interface Run {
-  text: string
-  bold: boolean
-}
-
-// ---------------------------------------------------------------------------
-// Helpers (module-level, mirroring contract-pdf.service.ts)
-// ---------------------------------------------------------------------------
-
-/** Split a line into alternating regular / bold runs on `**` markers. */
-function parseInlineBold(line: string): Run[] {
-  const stripped = line.replace(/`/g, '')
-  const segments = stripped.split('**')
-  const runs: Run[] = []
-  segments.forEach((segment, index) => {
-    if (segment.length === 0) return
-    runs.push({ text: segment, bold: index % 2 === 1 })
-  })
-  return runs.length > 0 ? runs : [{ text: '', bold: false }]
 }
 
 // ---------------------------------------------------------------------------

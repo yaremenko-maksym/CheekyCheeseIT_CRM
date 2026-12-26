@@ -185,8 +185,8 @@ export function SourceResetFailures({ source }: { source: JobSourceOperationalRo
             </DialogTitle>
             <DialogDescription>
               <Trans>
-                Лічильник помилок і охолодження буде скинуто. Збір піде за розкладом. Вкажіть
-                причину: вона записується в журнал.
+                Лічильник помилок і паузу після них буде скинуто. Спосіб запуску збору (за розкладом
+                або кнопкою) не зміниться. Вкажіть причину: вона записується в журнал.
               </Trans>
             </DialogDescription>
           </DialogHeader>

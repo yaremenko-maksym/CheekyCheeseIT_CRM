@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TransactionsService } from './transactions.service'
 import type { SalaryService } from './salary.service'
 import { SalaryCronService } from './salary-cron.service'
+import type { TransactionLifecycleService } from './transaction-lifecycle.service'
+
+/** The regular ticks never tell an ADMIN anything: a call here is a TypeError. */
+const neverNotified = {} as TransactionLifecycleService
 
 const noFailures = {
   resolveFailedSalaryReceiverIds: vi.fn().mockResolvedValue([]),
@@ -40,7 +44,7 @@ describe('SalaryCronService — error handling (AC1)', () => {
       createMonthlySalaries: vi.fn().mockRejectedValue(error),
     } as unknown as TransactionsService
 
-    const cron = new SalaryCronService(txService, noFailures)
+    const cron = new SalaryCronService(txService, noFailures, neverNotified)
 
     // Must resolve (not reject) — cron must not propagate the error.
     await expect(cron.handleMonthlySalaries()).resolves.toBeUndefined()
@@ -56,7 +60,7 @@ describe('SalaryCronService — error handling (AC1)', () => {
       createMonthlySalaries: vi.fn().mockResolvedValue(undefined),
     } as unknown as TransactionsService
 
-    const cron = new SalaryCronService(txService, noFailures)
+    const cron = new SalaryCronService(txService, noFailures, neverNotified)
 
     await expect(cron.handleMonthlySalaries()).resolves.toBeUndefined()
 
@@ -78,7 +82,7 @@ describe('SalaryCronService — error handling (AC1)', () => {
       }),
     } as unknown as TransactionsService
 
-    const cron = new SalaryCronService(txService, noFailures)
+    const cron = new SalaryCronService(txService, noFailures, neverNotified)
 
     // Must resolve even though internal errors were logged.
     await expect(cron.handleMonthlySalaries()).resolves.toBeUndefined()
@@ -136,7 +140,7 @@ describe('SalaryCronService — handleMonthlySalaries computes the previous mont
       }),
     } as unknown as TransactionsService
 
-    const cron = new SalaryCronService(txService, noFailures)
+    const cron = new SalaryCronService(txService, noFailures, neverNotified)
     await cron.handleMonthlySalaries()
 
     expect(capturedMonth).toBe('2026-07')
@@ -155,7 +159,7 @@ describe('SalaryCronService — handleMonthlySalaries computes the previous mont
       }),
     } as unknown as TransactionsService
 
-    const cron = new SalaryCronService(txService, noFailures)
+    const cron = new SalaryCronService(txService, noFailures, neverNotified)
     await cron.handleMonthlySalaries()
 
     expect(capturedMonth).toBe('2026-12')
@@ -193,12 +197,26 @@ describe('SalaryCronService: the retry ticks of the 1st', () => {
         order.push('check')
         return failed
       })
+      const notifySalaryAccrualFailed = vi.fn(async () => undefined)
       const cron = new SalaryCronService(
         { createMonthlySalaries } as unknown as TransactionsService,
         { resolveFailedSalaryReceiverIds } as unknown as SalaryService,
+        { notifySalaryAccrualFailed } as unknown as TransactionLifecycleService,
       )
-      return { cron, order, createMonthlySalaries, resolveFailedSalaryReceiverIds }
+      return {
+        cron,
+        order,
+        createMonthlySalaries,
+        resolveFailedSalaryReceiverIds,
+        notifySalaryAccrualFailed,
+      }
     }
+
+    it('tells the ADMINs the month and how many people have no salary, once', async () => {
+      const h = make(['u-1', 'u-2'])
+      await h.cron.handleLastAttempt()
+      expect(h.notifySalaryAccrualFailed.mock.calls).toEqual([['2026-12', 2]])
+    })
 
     it('creates first, then logs the ids that are still missing, once', async () => {
       const h = make(['u-1', 'u-2'])
@@ -215,9 +233,11 @@ describe('SalaryCronService: the retry ticks of the 1st', () => {
       ])
     })
 
-    it('logs no error when nobody is missing', async () => {
-      await make([]).cron.handleLastAttempt()
+    it('logs no error and tells nobody when nobody is missing', async () => {
+      const h = make([])
+      await h.cron.handleLastAttempt()
       expect(errorSpy).not.toHaveBeenCalled()
+      expect(h.notifySalaryAccrualFailed).not.toHaveBeenCalled()
     })
 
     it('a failed check is logged and does not escape the handler', async () => {

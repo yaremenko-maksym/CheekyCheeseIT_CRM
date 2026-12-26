@@ -499,7 +499,7 @@ describe('detectSlowdownGrowth', () => {
 
     // Without declaredCapBytes (null or undefined): 7,500 bytes does not trigger nearCap
     expect(detectSlowdownGrowth(snap(at75, { declaredCapBytes: null }))).toEqual([])
-    expect(detectSlowdownGrowth(snap(at75, { declaredCapBytes: undefined }))).toEqual([])
+    expect(detectSlowdownGrowth(snap(at75, { declaredCapBytes: undefined as never }))).toEqual([])
     expect(isNearCap(snap(at75, { declaredCapBytes: null }))).toBe(false)
     expect(isNearCap(snap([], { declaredCapBytes: cap }))).toBe(false)
 

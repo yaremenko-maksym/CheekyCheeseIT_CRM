@@ -61,6 +61,7 @@ const makeUsersService = (db: DrizzleDb): UsersService =>
     // `buildProfileView` still needs `this.approvals` to exist.
     { getStatus: async () => 'NONE' as const } as never,
     makeNotificationsStub(),
+    {} as never,
   )
 
 /** Full user DB row */

@@ -75,6 +75,17 @@ run_hook() {
 WS_BIG=$(make_ws big 231)
 WS_SMALL=$(make_ws small 42)
 WS_COMMITTED=$(make_ws committed 231 own-commit)
+WS_CADENCE=$(make_ws cadence 42 own-commit)
+WS_MERGE=$(make_ws merge 0 own-commit)
+(
+  cd "$WS_MERGE" || exit 1
+  git checkout -q main
+  seq 231 >theirs.txt
+  git add theirs.txt
+  git commit -q -m theirs
+  git checkout -q agent/merge
+  git merge -q --no-commit --no-ff main
+) >/dev/null 2>&1
 
 OUTSIDE="$TMP_ROOT/plain-checkout"
 mkdir -p "$OUTSIDE"
@@ -114,15 +125,23 @@ assert_red "threshold is a threshold: UNDURABLE_LINES=10 fires on 42 lines too" 
   --contains "UNDURABLE WORK" \
   -- env UNDURABLE_LINES=10 bash -c 'printf "{\"cwd\":\"$1\"}" | bash "$0"' "$HOOK" "$WS_SMALL"
 
+assert_red "a commit of its own does not silence it: 231 new uncommitted lines (backlog 133)" \
+  --contains "UNDURABLE WORK: 231 uncommitted lines" \
+  -- run_hook "$WS_COMMITTED"
+
 # ── the silences (each one is a false positive this hook must not produce) ────
 
 assert_green "42 uncommitted lines is under the threshold -> silent" \
   --not-contains "UNDURABLE WORK" \
   -- run_hook "$WS_SMALL"
 
-assert_green "a commit of its own already exists -> silent for the rest of the session" \
+assert_green "own commits, 42 uncommitted lines -> silent" \
   --not-contains "UNDURABLE WORK" \
-  -- run_hook "$WS_COMMITTED"
+  -- run_hook "$WS_CADENCE"
+
+assert_green "a merge in progress: the lines are the other branch's -> silent" \
+  --not-contains "UNDURABLE WORK" \
+  -- run_hook "$WS_MERGE"
 
 assert_green "a checkout outside .claude/worktrees (orchestrator / owner) -> never fires" \
   --not-contains "UNDURABLE WORK" \

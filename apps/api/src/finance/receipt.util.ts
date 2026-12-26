@@ -4,7 +4,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { apiError } from '../common/api-error'
 import { uniqueViolationConstraint } from '../database/pg-errors'
 import * as schema from '../database/schema'
-import { documents } from '../database/schema'
+import { documents, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
 type Db = NodePgDatabase<typeof schema>
@@ -60,6 +60,34 @@ export async function assertReceiptDocumentLive(
     .where(and(eq(documents.id, docId), isNull(documents.deletedAt)))
     .for('share')
   if (!doc) throw apiError('FINANCE_RECEIPT_DOCUMENT_NOT_FOUND', HttpStatus.NOT_FOUND)
+}
+
+type ReceiptRef = { receiptDocumentId: string | null; receiptExternalUrl: string | null }
+
+/**
+ * The receipt on the row a pay is about to write. The lock (the one the write takes itself) makes
+ * it the receipt the write finds, so one attached after the checks of the pay is seen too.
+ */
+export async function lockStoredReceipt(
+  tx: Pick<DrizzleTx, 'select'>,
+  transactionId: string,
+): Promise<ReceiptRef | undefined> {
+  const [row] = await tx
+    .select({
+      receiptDocumentId: transactions.receiptDocumentId,
+      receiptExternalUrl: transactions.receiptExternalUrl,
+    })
+    .from(transactions)
+    .where(eq(transactions.id, transactionId))
+    .for('no key update')
+  return row
+}
+
+/** The receipt a pay replaced, for its journal entry. `written` null: the pay kept the row's own. */
+export function replacedReceipt(stored: ReceiptRef | undefined, written: ReceiptRef | null) {
+  const replaced = (key: keyof ReceiptRef) =>
+    written && stored?.[key] && stored[key] !== written[key] ? stored[key] : null
+  return { oldDocId: replaced('receiptDocumentId'), oldExtUrl: replaced('receiptExternalUrl') }
 }
 
 /**

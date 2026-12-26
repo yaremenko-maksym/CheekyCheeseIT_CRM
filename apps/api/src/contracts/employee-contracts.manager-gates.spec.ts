@@ -28,6 +28,9 @@ const user = (id: string, role: SessionUser['role']): SessionUser => ({
   role,
   displayName: role,
   email: `${role}@test.com`,
+  avatarUrl: null,
+  seniorSharePercent: 26,
+  locale: 'uk',
 })
 const manager = user('mgr-1', 'MANAGER')
 const admin = user('admin-1', 'ADMIN')

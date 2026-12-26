@@ -1,7 +1,4 @@
-import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Trans } from '@lingui/react/macro'
-import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
 import { cn } from '@/lib/utils'
 import { Label } from '@/components/ui/label'
@@ -16,7 +13,6 @@ import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 
 export type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'
-type UserOption = { id: string; displayName: string; role: string }
 
 export const CURRENCIES: Currency[] = ['USDT', 'USD', 'EUR', 'UAH']
 
@@ -33,38 +29,20 @@ export function useSelfPayer(): SelfPayer | undefined {
 }
 
 /**
- * The ADMIN payer cards of every viewer except a MANAGER: `/users` filtered to ADMIN. Same query
- * key as CreateTransactionDialog, so all readers share one request.
- */
-function useAdminPayers(enabled: boolean) {
-  const query = useQuery<UserOption[]>({
-    queryKey: ['users-all'],
-    queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
-    enabled,
-  })
-  const admins = useMemo(
-    // Stryker disable next-line ArrayDeclaration: equivalent — a filler element has no `role`, so the ADMIN filter drops it and the list is [] either way
-    () => (query.data ?? []).filter((u) => u.role === 'ADMIN'),
-    [query.data],
-  )
-  return { admins, query }
-}
-
-/**
  * The payer id a pay-time dialog starts with: the viewer himself for a MANAGER (PR 7b) and for an
  * ADMIN (there is exactly one ADMIN, owner decision 2026-12-16), '' (nothing picked) for every
  * other viewer. A hand pick always wins. Only the default moves: an ADMIN's payer list stays the
- * `/users` ADMIN list (`useSelfPayer` stays MANAGER-only). An ADMIN's default applies only once
+ * active ADMINs (`useSelfPayer` stays MANAGER-only). An ADMIN's default applies only once
  * his own card is in that list: a failed, loading or foreign list must not submit a payer the UI
  * never showed. It only reads the list `FundingSourceFields` loads (same query key) and never
  * fetches itself, so a closed dialog asks for nothing.
  */
 export function useDefaultPayerId(): string {
   const { user } = useAuth()
-  // Observer disabled: never fetches, so '' unless a mounted picker keeps ['users-all'] loaded.
-  const { admins } = useAdminPayers(false)
+  // Observer disabled: never fetches, so '' unless a mounted picker keeps the list loaded.
+  const { data: admins } = useCashParties(false)
   if (user?.role === 'MANAGER') return user.id
-  return user?.role === 'ADMIN' && admins.some((u) => u.id === user.id) ? user.id : ''
+  return user?.role === 'ADMIN' && admins?.some((u) => u.id === user.id) ? user.id : ''
 }
 
 /**
@@ -114,26 +92,18 @@ export function FundingSourceFields({
   hideCurrency?: boolean
   /**
    * Manager-role plan PR 7b: when set, the payer list is himself first, then the active ADMINs
-   * from `/finance/cash-parties` (manager finance parity, D-WEB); `/users` is not requested
-   * (he cannot read it).
+   * (manager finance parity, D-WEB).
    */
   selfPayer?: SelfPayer | undefined
 }) {
   const { user } = useAuth()
-  // Admin partners for the ADMIN_PERSONAL options. Same source as CreateTransactionDialog —
-  // /users filtered by role === ADMIN.
-  const { admins: adminUsers, query: adminQuery } = useAdminPayers(enabled && !selfPayer)
-  // One gate for both hooks: they observe one query key, so whichever is enabled fetches for
-  // both, and a separate gate on each could not be told apart by any test.
-  const partiesEnabled = enabled && !!selfPayer
-  const managerParties = useManagerPartyOptions(partiesEnabled)
-  // Same query key as `useManagerPartyOptions` (one request): its state drives the load error.
-  const cashParties = useCashParties(partiesEnabled)
+  // `/finance/cash-parties` for every viewer: active ADMINs only, so no card the server refuses.
+  const payersQuery = useCashParties(enabled)
+  // Same query key (one request), with the MANAGER himself put first.
+  const managerParties = useManagerPartyOptions(enabled)
   const payers = selfPayer
     ? managerParties
-    : adminUsers.map((u) => ({ id: u.id, displayName: u.displayName, isSelf: u.id === user?.id }))
-  // A failed payer list (cash parties for a MANAGER, /users for everyone else) gets one alert.
-  const payersQuery = selfPayer ? cashParties : adminQuery
+    : (payersQuery.data ?? []).map((u) => ({ ...u, isSelf: u.id === user?.id }))
 
   return (
     <>

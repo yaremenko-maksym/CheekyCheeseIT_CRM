@@ -9,7 +9,8 @@
  * via the sidebar triggered a logout + redirect to the landing page.
  */
 
-import { test, expect, API_GLOB } from './fixtures'
+import { test, expect, API_GLOB, mockAuthAs, USERS } from './fixtures'
+import type { MockUser } from './fixtures/mock-data'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 // ---------------------------------------------------------------------------
@@ -400,3 +401,32 @@ test.describe('Unauthenticated redirect', () => {
     })
   }
 })
+
+// ---------------------------------------------------------------------------
+// Backlog 197: a request that `mockAuthAs` does not answer goes to the real API without a cookie,
+// gets 401 and sends the user to /login in the middle of an unrelated spec.
+// ---------------------------------------------------------------------------
+for (const user of [
+  USERS.admin,
+  USERS.senior,
+  USERS.hr,
+  USERS.junior,
+  USERS.drop,
+  { ...USERS.hr, role: 'MANAGER' } as unknown as MockUser,
+]) {
+  test(`mockAuthAs answers every request the layout sends for ${user.role}`, async ({ page }) => {
+    const unmocked = new Set<string>()
+    // Registered first, so it runs last: only what no mock has answered gets here.
+    await page.route(`${API_GLOB}/**`, (r) => {
+      unmocked.add(`${r.request().method()} ${new URL(r.request().url()).pathname}`)
+      return r.abort()
+    })
+    await mockAuthAs(page, user)
+
+    await page.goto('/profile')
+    await expect(page.getByTestId('desktop-sidebar')).toBeVisible()
+    await page.waitForLoadState('networkidle')
+
+    expect([...unmocked]).toEqual([])
+  })
+}

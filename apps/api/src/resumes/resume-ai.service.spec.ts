@@ -6,7 +6,7 @@
  * `fetch` is stubbed throughout: no live Cloudflare call ever happens in tests
  * and no credential is needed (task §Границы).
  */
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 import { createServer, type AddressInfo } from 'node:net'
 import { Logger } from '@nestjs/common'
 import { decodeResumeMessage, encodeResumeMessage } from '@crm/shared'
@@ -85,7 +85,7 @@ const VALID_JSON = JSON.stringify({
 })
 
 describe('ResumeAiService', () => {
-  let fetchSpy: ReturnType<typeof vi.spyOn>
+  let fetchSpy: MockInstance<typeof fetch>
 
   beforeEach(() => {
     fetchSpy = vi.spyOn(globalThis, 'fetch')

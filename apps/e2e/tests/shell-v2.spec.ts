@@ -95,7 +95,13 @@ function named(label: string): RegExp {
 }
 
 test.describe('shell v2 — phone (375)', () => {
-  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true })
+  // Reduced motion: WebKit can call a row «stable» while the «Ще» sheet still slides in, and the
+  // click then lands where the row no longer is, so nothing navigates and the sheet stays open.
+  test.use({
+    viewport: { width: 375, height: 812 },
+    hasTouch: true,
+    contextOptions: { reducedMotion: 'reduce' },
+  })
 
   for (const role of ROLES) {
     test(`${role.name}: tab bar + «Ще» reach exactly the role's destinations`, async ({ page }) => {

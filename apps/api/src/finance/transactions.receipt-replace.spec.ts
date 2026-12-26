@@ -32,8 +32,9 @@ const s = (id: string, role: SessionUser['role'] = 'SENIOR'): SessionUser => ({
   role,
   displayName: id,
   email: `${id}@x.com`,
-  avatar: null,
+  avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 })
 
 const SENIOR = s('senior-1')
@@ -181,7 +182,7 @@ function makeHarness(opts: HarnessOpts = {}) {
   })
 
   // Stub findOne so updateSeniorIncome can complete
-  vi.spyOn(service, 'findOne' as never).mockResolvedValue({
+  vi.spyOn(service, 'findOne').mockResolvedValue({
     id: 'tx-1',
     status: 'PENDING',
     receiptDocumentId: 'new-doc-id',
@@ -421,7 +422,7 @@ function makeIdorHarnessV2(opts: {
     db: db as never,
     documentsService: { deleteS3Keys } as never as DocumentsService,
   })
-  vi.spyOn(service, 'findOne' as never).mockResolvedValue({
+  vi.spyOn(service, 'findOne').mockResolvedValue({
     id: 'tx-idor',
     status: 'PENDING',
   } as never)

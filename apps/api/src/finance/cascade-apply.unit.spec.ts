@@ -47,6 +47,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR_USER: SessionUser = { ...ADMIN, role: 'SENIOR' }
 
@@ -87,6 +88,7 @@ function sourceRow(overrides: Record<string, unknown> = {}) {
     salaryMonth: null,
     notes: null,
     settledAmount: null,
+    settledCurrency: null,
     ...overrides,
   }
 }
@@ -114,7 +116,7 @@ function pendingDerivativeRow(overrides: Record<string, unknown> = {}) {
     exchangeRate: null,
     receiptDocumentId: null,
     receiptExternalUrl: null,
-    txDate: null,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     deletedAt: null,
     sourceIncomeTransactionId: SOURCE_ID,
     ...overrides,
@@ -239,12 +241,14 @@ function thenable<T>(value: T, extra: Record<string, unknown> = {}) {
 }
 
 interface DbleConfig {
-  source?: Record<string, unknown>
-  derivatives?: Array<Record<string, unknown>>
-  obligations?: Array<Record<string, unknown>>
+  source?: Record<string, unknown> | undefined
+  derivatives?: Array<Record<string, unknown>> | undefined
+  obligations?: Array<Record<string, unknown>> | undefined
   signatures?: Array<{ transactionId: string }>
   /** Rows returned by the conditional revert UPDATE on pending_obligations. */
   revertClaimRows?: Array<{ id: string }>
+  /** What the source row's own open obligation UPDATE returns. */
+  openObligationRows?: Array<{ id: string; currency: string }>
   /** Rows returned by the main transactions UPDATE (empty ⇒ "row was deleted"). */
   mainUpdateRows?: Array<{ id: string }>
   /**
@@ -328,7 +332,9 @@ function makeDouble(cfg: DbleConfig = {}) {
                   whereBinds.includes(SOURCE_ID)
                   ? (cfg.mainUpdateRows ?? [{ id: SOURCE_ID }])
                   : (cfg.derivativeUpdateRows ?? [{ id: 'affected' }])
-                : [{ id: 'affected' }]
+                : tableName(t) === 'pending_obligations' && whereBinds.includes(SOURCE_ID)
+                  ? (cfg.openObligationRows ?? [{ id: 'affected', currency: 'USDT' }])
+                  : [{ id: 'affected' }]
           return thenable(rows, {
             returning: (proj: unknown) => {
               ops.push({ kind: 'returning', table: tableName(t), projection: proj })
@@ -364,9 +370,9 @@ function makeDouble(cfg: DbleConfig = {}) {
  * re-deriving a share by hand.
  */
 function snapshotFrom(cfg: {
-  source?: Record<string, unknown>
-  derivatives?: Array<Record<string, unknown>>
-  obligations?: Array<Record<string, unknown>>
+  source?: Record<string, unknown> | undefined
+  derivatives?: Array<Record<string, unknown>> | undefined
+  obligations?: Array<Record<string, unknown>> | undefined
 }): CascadeSnapshot {
   const source = cfg.source ?? sourceRow()
   const derivatives = cfg.derivatives ?? []
@@ -389,6 +395,7 @@ function snapshotFrom(cfg: {
         source.settledAmount === null || source.settledAmount === undefined
           ? null
           : Number(source.settledAmount),
+      settledCurrency: (source.settledCurrency ?? null) as 'USDT' | null,
       hasClosedObligation: (cfg.obligations ?? []).some(
         (o) =>
           o.status === 'PAID' &&
@@ -400,6 +407,7 @@ function snapshotFrom(cfg: {
       return {
         id: d.id as string,
         type: d.type as string,
+        receiverName: null,
         status: d.status as string,
         amount: Number(d.amount),
         currency: d.currency as 'USDT',
@@ -414,7 +422,7 @@ function snapshotFrom(cfg: {
         exchangeRate: d.exchangeRate as string | null,
         receiptDocumentId: d.receiptDocumentId as string | null,
         receiptExternalUrl: d.receiptExternalUrl as string | null,
-        txDate: d.txDate === null ? null : (d.txDate as Date).toISOString(),
+        txDate: (d.txDate as Date).toISOString(),
         hasSignedInvoice: false,
         obligation: o
           ? {
@@ -1184,6 +1192,7 @@ describe('SR-M-1: the floor, the second copy and the journal share one condition
       status: 'PENDING_PAYMENT',
       amount: '100.000000',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
       ...overrides,
     })
   }
@@ -1245,12 +1254,14 @@ describe('SR-M-1: the floor, the second copy and the journal share one condition
 })
 
 describe('SR-M-2: the preview shows the number the write will store', () => {
-  function belowAccumulatorRow() {
+  function belowAccumulatorRow(overrides: Record<string, unknown> = {}) {
     return sourceRow({
       type: 'SENIOR_PENDING_PAYOUT',
       status: 'PENDING_PAYMENT',
       amount: '100.000000',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
+      ...overrides,
     })
   }
 
@@ -1262,7 +1273,7 @@ describe('SR-M-2: the preview shows the number the write will store', () => {
     expect(preview.plan!.newSourceAmount).toBe(260)
   })
 
-  it('the shown figure equals the stored figure — compared as numbers, not as flags', async () => {
+  it('the shown figure equals the stored figure', async () => {
     const source = belowAccumulatorRow()
     const previewDouble = makeDouble({ source })
     const previewSvc = makeTransactionsService({ db: previewDouble.db })
@@ -1277,7 +1288,91 @@ describe('SR-M-2: the preview shows the number the write will store', () => {
         o.kind === 'update' && o.table === 'transactions',
     )!.set['amount']
 
+    expect(stored).toBe('260')
     expect(String(preview.plan!.newSourceAmount)).toBe(stored)
+  })
+
+  it.each([
+    {
+      why: 'paid in another currency',
+      row: { settledCurrency: 'UAH' },
+      debt: 'USDT',
+      code: 'FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE',
+      params: { settledCurrency: 'UAH', currency: 'USDT' },
+    },
+    {
+      why: 'paid in a currency nobody recorded',
+      row: { settledCurrency: null },
+      debt: 'USDT',
+      code: 'FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE',
+      params: { settledCurrency: 'UNKNOWN', currency: 'USDT' },
+    },
+    {
+      why: 'owed in another currency',
+      row: {},
+      debt: 'UAH',
+      code: 'FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH',
+      params: undefined,
+    },
+  ])('the preview refuses what the save refuses: $why', async ({ row, debt, code, params }) => {
+    const { db } = makeDouble({
+      source: belowAccumulatorRow(row),
+      obligations: [{ sourceTransactionId: SOURCE_ID, status: 'PENDING', currency: debt }],
+      openObligationRows: [{ id: 'affected', currency: debt }],
+    })
+    const svc = makeTransactionsService({ db })
+    stubFindOne(svc)
+    const refusal = { status: 400, response: { code, ...(params && { params }) } }
+
+    await expect(svc.getEditCascadePreview(SOURCE_ID, 300, ADMIN)).rejects.toMatchObject(refusal)
+    await expect(
+      svc.adminUpdateTransaction(SOURCE_ID, { amount: 300 }, ADMIN),
+    ).rejects.toMatchObject(refusal)
+  })
+
+  it('a changed amount with the open debt in the currency of the row: the preview shows the plan', async () => {
+    const { db } = makeDouble({
+      source: belowAccumulatorRow({ currency: 'USDT' }),
+      obligations: [{ sourceTransactionId: SOURCE_ID, status: 'PENDING', currency: 'USDT' }],
+    })
+    const preview = await makeTransactionsService({ db }).getEditCascadePreview(
+      SOURCE_ID,
+      300,
+      ADMIN,
+    )
+    expect(preview).toMatchObject({
+      editable: true,
+      blockedReason: null,
+      plan: { sourceAmountChanged: true, newSourceAmount: 300 },
+      version: expect.any(String),
+    })
+  })
+
+  it('neither refuses the stored amount sent back, paid in another currency', async () => {
+    const { db } = makeDouble({ source: belowAccumulatorRow({ settledCurrency: 'UAH' }) })
+    const svc = makeTransactionsService({ db })
+    stubFindOne(svc)
+    const preview = await svc.getEditCascadePreview(SOURCE_ID, 100, ADMIN)
+    expect(preview.plan).toMatchObject({ sourceAmountChanged: false, newSourceAmount: 100 })
+    await expect(
+      svc.adminUpdateTransaction(SOURCE_ID, { amount: 100, notes: 'n' }, ADMIN),
+    ).resolves.toBeDefined()
+  })
+
+  it('a debt of another row and a cancelled one are not this debt: the preview shows the plan', async () => {
+    const { db } = makeDouble({
+      source: belowAccumulatorRow(),
+      obligations: [
+        { sourceTransactionId: SENIOR_DERIV_ID, status: 'PENDING', currency: 'EUR' },
+        { sourceTransactionId: SOURCE_ID, status: 'CANCELLED', currency: 'EUR' },
+      ],
+    })
+    const preview = await makeTransactionsService({ db }).getEditCascadePreview(
+      SOURCE_ID,
+      300,
+      ADMIN,
+    )
+    expect(preview.plan!.newSourceAmount).toBe(300)
   })
 
   it('is the identity when nothing is floored — the ordinary case is untouched', async () => {
@@ -1417,6 +1512,7 @@ describe('SR-H-1: the write re-asserts the state its decisions were made on', ()
       type: 'SENIOR_PENDING_PAYOUT',
       status: 'PENDING_PAYMENT',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
     })
     const { db, ops } = makeDouble({ source })
     const svc = makeTransactionsService({ db })
@@ -1624,6 +1720,7 @@ describe('CR-M-1: edit-preview refuses exactly where the write refuses', () => {
       type: 'SENIOR_PENDING_PAYOUT',
       status: 'PENDING_PAYMENT',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
     })
     const { db } = makeDouble({ source })
     const svc = makeTransactionsService({ db })
@@ -1671,6 +1768,7 @@ describe('SR-M-6: the accumulator floor holds on the direct edit path too', () =
       status: 'PENDING_PAYMENT',
       amount: '520.000000',
       settledAmount: '260.000000',
+      settledCurrency: 'USDT',
       ...overrides,
     })
   }
@@ -2421,15 +2519,14 @@ describe('AC11: invoice void+reissue wiring', () => {
     const invoicesService = makeInvoicesSpy()
     let insideTransaction = true
     const { db } = makeDouble({ derivatives: derivativeRows, obligations: obligationRows })
-    const realTransaction = (db as unknown as { db: { transaction: ReturnType<typeof vi.fn> } }).db
-      .transaction
-    ;(db as unknown as { db: { transaction: unknown } }).db.transaction = vi.fn(
-      async (cb: (tx: unknown) => Promise<unknown>) => {
-        const result = await realTransaction(cb)
-        insideTransaction = false
-        return result
-      },
-    )
+    type RunTransaction = (cb: (tx: unknown) => Promise<unknown>) => Promise<unknown>
+    const inner = (db as { db: { transaction: RunTransaction } }).db
+    const realTransaction = inner.transaction
+    inner.transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => {
+      const result = await realTransaction(cb)
+      insideTransaction = false
+      return result
+    })
     ;(
       invoicesService.voidAndReissueInvoiceForAmountEdit as unknown as ReturnType<typeof vi.fn>
     ).mockImplementation(async () => {
@@ -3189,7 +3286,8 @@ describe('paid salary: amount edit recomputes the obligation at the recorded rat
 
   async function editSalary(overrides: Record<string, unknown>, amount: number) {
     const source = sourceRow({ ...PAID_SALARY, ...overrides })
-    const { db, ops } = makeDouble({ source })
+    // A PAID salary's obligation is PAID too: no open one matches.
+    const { db, ops } = makeDouble({ source, openObligationRows: [] })
     const invoicesService = makeInvoicesSpy()
     const svc = makeTransactionsService({ db, invoicesService })
     stubFindOne(svc)
@@ -3340,7 +3438,7 @@ describe('SR-M-1: invoice void/re-issue failure is journalled and reported', () 
 
   async function editSalaryAmount(invoicesOverride: Record<string, unknown>) {
     const source = sourceRow(PAID_SALARY)
-    const { db, ops } = makeDouble({ source })
+    const { db, ops } = makeDouble({ source, openObligationRows: [] })
     const invoicesService = Object.assign(makeInvoicesSpy(), invoicesOverride) as InvoicesService
     const svc = makeTransactionsService({ db, invoicesService })
     stubFindOne(svc)
@@ -3467,11 +3565,12 @@ describe('SR-M-1: invoice void/re-issue failure is journalled and reported', () 
     // The audit insert is the LAST write of this path and the edit is already
     // committed — a throw here used to become a 500 that also swallowed the
     // flag telling the operator to save again.
-    const realInsert = db.db.insert
-    db.db.insert = vi.fn((table: unknown) => {
+    const inner = (db as { db: { insert: (table: unknown) => unknown } }).db
+    const realInsert = inner.insert
+    inner.insert = vi.fn((table: unknown) => {
       if (tableName(table) === 'transaction_audit_log') throw new Error('journal down')
-      return (realInsert as (t: unknown) => unknown)(table)
-    }) as never
+      return realInsert(table)
+    })
     const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
 
     const result = await svc.adminUpdateTransaction(SOURCE_ID, { notes: 'ещё раз' }, ADMIN)

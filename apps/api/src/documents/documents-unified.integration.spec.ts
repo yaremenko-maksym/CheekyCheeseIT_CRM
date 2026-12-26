@@ -86,6 +86,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** SENIOR with SIGNED contract */
@@ -97,6 +98,7 @@ const ARTEM: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** SENIOR with READY_TO_SIGN contract */
@@ -108,6 +110,7 @@ const DMYTRO: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: 'Марченко Дмитро Олексійович',
+  locale: 'uk',
 }
 
 // ---------------------------------------------------------------------------
@@ -266,6 +269,7 @@ const QA_SENIOR_WITH_DRAFT: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 // ---------------------------------------------------------------------------
@@ -719,6 +723,7 @@ const DROP_ACTOR: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /**

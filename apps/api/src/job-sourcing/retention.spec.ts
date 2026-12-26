@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLOSED_TICK_CYCLE_PURGE_SQL,
   TICK_CYCLE_RETENTION_DAYS,
+  UNCLAIMED_AVAILABILITY_PURGE_BATCH,
   UNCLAIMED_AVAILABILITY_PURGE_SQL,
   UNCLAIMED_AVAILABILITY_RETENTION_DAYS,
   purgeClosedTickCycles,
@@ -303,5 +304,16 @@ describe('housekeeping retention (owner 2026-12-15)', () => {
     expect(execute).not.toHaveBeenCalled()
     await expect(purgeUnclaimedAvailabilityWork({ execute }, false)).resolves.toBe(1)
     expect(rawText(execute.mock.calls[0]?.[0])).toBe(UNCLAIMED_AVAILABILITY_PURGE_SQL)
+  })
+
+  it('purgeUnclaimedAvailabilityWork: a full batch asks for the next, a short one ends it (573)', async () => {
+    const full = { rows: Array.from({ length: UNCLAIMED_AVAILABILITY_PURGE_BATCH }, () => ({})) }
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce(full)
+      .mockResolvedValueOnce({ rows: [{}, {}] })
+    await expect(purgeUnclaimedAvailabilityWork({ execute }, false)).resolves.toBe(1002)
+    expect(execute).toHaveBeenCalledTimes(2)
+    expect(UNCLAIMED_AVAILABILITY_PURGE_SQL).toContain('LIMIT 1000')
   })
 })

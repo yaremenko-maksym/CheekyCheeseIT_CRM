@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MAX_TRANSACTION_BUSINESS_YEAR,
   MIN_TRANSACTION_BUSINESS_YEAR,
+  oldestUnexplainedDay,
   transactionBusinessDateFields,
   transactionBusinessDateSchema,
 } from './finance/validation'
@@ -95,5 +96,13 @@ describe('transactionBusinessDateFields.backdateReason', () => {
 
   it('accepts an ordinary short reason — the bound is a ceiling, not a floor', () => {
     expect(schema.safeParse('late invoice').success).toBe(true)
+  })
+})
+
+describe('oldestUnexplainedDay', () => {
+  it('is the 31st day before today, over a month, a year and a leap-day edge', () => {
+    expect(oldestUnexplainedDay('2026-12-25')).toBe('2026-11-24')
+    expect(oldestUnexplainedDay('2027-01-15')).toBe('2026-12-15')
+    expect(oldestUnexplainedDay('2028-03-15')).toBe('2028-02-13')
   })
 })

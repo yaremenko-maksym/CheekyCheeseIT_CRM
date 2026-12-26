@@ -20,7 +20,7 @@ function setup(enabled?: boolean | string) {
   const config = { get: vi.fn(() => enabled) }
   const svc = new JobRelevanceCronService(database as never, jev as never, config as never)
   const error = vi
-    .spyOn((svc as unknown as { logger: { error: () => void } }).logger, 'error')
+    .spyOn((svc as unknown as { logger: { error: (entry: unknown) => void } }).logger, 'error')
     .mockImplementation(() => undefined)
   const warn = vi
     .spyOn((svc as unknown as { logger: { warn: () => void } }).logger, 'warn')

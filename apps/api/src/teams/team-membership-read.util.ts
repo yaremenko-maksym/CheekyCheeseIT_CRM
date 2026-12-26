@@ -1,8 +1,9 @@
 import { HttpStatus } from '@nestjs/common'
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, isNull, notExists, sql } from 'drizzle-orm'
+import type { TeamRejoinOptionDto } from '@crm/shared'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { apiError } from '../common/api-error'
-import { teamAuditLog, teamMembers, users } from '../database/schema'
+import { teamAuditLog, teamMembers, teams, users } from '../database/schema'
 import type * as schema from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import type { ProjectWithMembers } from './team-mapping.util'
@@ -103,18 +104,67 @@ export async function wasFormerMemberOfTeam(
   const row = await db
     .select({ id: teamAuditLog.id })
     .from(teamAuditLog)
-    .where(
-      and(
-        eq(teamAuditLog.targetId, teamId),
-        eq(teamAuditLog.action, 'team_member_removed'),
-        sql`${teamAuditLog.changes} -> 'userId' ->> 'before' = ${userId}`,
-        sql`${teamAuditLog.changes} -> 'role' ->> 'before' = 'SENIOR'`,
-      ),
-    )
+    .where(detachedAsSenior(teamId, userId))
     .limit(1)
     .then((rows) => rows[0])
 
   return row !== undefined
+}
+
+/** The positive evidence of `wasFormerMemberOfTeam`: the audit row of a detach as SENIOR. */
+const detachedAsSenior = (teamId: string | typeof teams.id, userId: string) =>
+  and(
+    eq(teamAuditLog.targetId, teamId),
+    eq(teamAuditLog.action, 'team_member_removed'),
+    sql`${teamAuditLog.changes} -> 'userId' ->> 'before' = ${userId}`,
+    sql`${teamAuditLog.changes} -> 'role' ->> 'before' = 'SENIOR'`,
+  )
+
+/**
+ * The teams `POST /users/me/rejoin-team` accepts from this SENIOR in JOIN_DROP_TEAM mode: a live drop
+ * team they were detached from as SENIOR (`wasFormerMemberOfTeam`), with no SENIOR on it now
+ * (`assertTeamHasNoActiveSenior`), and only while they are on no team (`assertNoActiveTeam`).
+ * A condition added to that write belongs here too.
+ */
+export async function findRejoinOptions(
+  db: TeamsDb,
+  seniorId: string,
+): Promise<TeamRejoinOptionDto[]> {
+  return db
+    .select({ id: teams.id, name: teams.name })
+    .from(teams)
+    .where(
+      and(
+        eq(teams.type, 'DROP'),
+        isNull(teams.archivedAt),
+        exists(
+          db
+            .select({ id: teamAuditLog.id })
+            .from(teamAuditLog)
+            .where(detachedAsSenior(teams.id, seniorId)),
+        ),
+        notExists(
+          db
+            .select({ id: teamMembers.id })
+            .from(teamMembers)
+            .innerJoin(users, eq(users.id, teamMembers.userId))
+            .where(
+              and(
+                eq(teamMembers.teamId, teams.id),
+                eq(users.role, 'SENIOR'),
+                isNull(teamMembers.leftAt),
+              ),
+            ),
+        ),
+        notExists(
+          db
+            .select({ id: teamMembers.id })
+            .from(teamMembers)
+            .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt))),
+        ),
+      ),
+    )
+    .orderBy(asc(teams.name), asc(teams.id))
 }
 
 export async function fetchAllProjects(db: TeamsDb): Promise<ProjectWithMembers[]> {

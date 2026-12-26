@@ -52,6 +52,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const ARTEM: SessionUser = {
   id: 'd8f9e0b1-c2d3-4e4f-9a6b-7c8d9e0f1acc',
@@ -61,6 +62,7 @@ const ARTEM: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const DMYTRO: SessionUser = {
   id: 'd2f3e4b5-c6d7-4e8f-9a0b-1c2d3e4f5a66',
@@ -70,6 +72,7 @@ const DMYTRO: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 // ── Namespaced fixtures ──────────────────────────────────────────────────────

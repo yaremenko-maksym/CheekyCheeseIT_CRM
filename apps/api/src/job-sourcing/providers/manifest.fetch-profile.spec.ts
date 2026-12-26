@@ -38,7 +38,7 @@ const withProfile = (type: string, p: unknown) =>
   build(type, (d) => ({
     ...d,
     fetchProfile: p as FetchProfile,
-    entries: d.entries.map((e) => ({ ...e, fetchProfile: undefined })),
+    entries: d.entries.map((e) => ({ ...e, fetchProfile: undefined as never })),
   }))
 
 const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI']
@@ -457,7 +457,11 @@ describe('the build refuses each profile section 1 forbids', () => {
     const def = MANIFEST_DEFINITIONS.find((d) => d.type === 'JSEARCH_API')!
     const edit = () => ({
       ...def,
-      entries: def.entries.map((e) => ({ ...e, budget: undefined, fetchProfile: daily(240) })),
+      entries: def.entries.map((e) => ({
+        ...e,
+        budget: undefined as never,
+        fetchProfile: daily(240),
+      })),
     })
     expect(codeOf(() => build('JSEARCH_API', edit))).toBe('QUOTA_INCONSISTENT')
   })

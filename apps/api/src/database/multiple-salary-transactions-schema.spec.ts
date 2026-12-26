@@ -7,18 +7,15 @@ import { salaryOriginSchema } from '@crm/shared'
 import { salaryMonthInitializations, transactions, users } from './schema'
 
 const LEGACY_AUDIT_DDL = readFileSync(
-  join(import.meta.dirname, '../../drizzle/manual/2026-07-04_audit_hardening_constraints.sql'),
+  join(__dirname, '../../drizzle/manual/2026-07-04_audit_hardening_constraints.sql'),
   'utf8',
 )
 const SALARY_CREATION_INTENT_DDL = readFileSync(
-  join(import.meta.dirname, '../../drizzle/manual/2026-10-10_salary_creation_intent.sql'),
+  join(__dirname, '../../drizzle/manual/2026-10-10_salary_creation_intent.sql'),
   'utf8',
 )
 const MULTIPART_SALARY_PREPARE_DDL = readFileSync(
-  join(
-    import.meta.dirname,
-    '../../drizzle/manual/2026-10-04_multiple_salary_transactions_prepare.sql',
-  ),
+  join(__dirname, '../../drizzle/manual/2026-10-04_multiple_salary_transactions_prepare.sql'),
   'utf8',
 )
 

@@ -113,6 +113,9 @@ export const updateProjectFinanceSettingsSchema = z.object({
   juniorSalaryOverride: withSalaryFloor(z.number().nonnegative().max(500_000))
     .nullable()
     .optional(),
+  // The `updatedAt` the form was opened with, null when the project had no settings. Sent: a change
+  // made since then answers 409. Left out: no check.
+  expectedUpdatedAt: z.string().datetime().nullable().optional(),
 })
 export type UpdateProjectFinanceSettingsDto = z.infer<typeof updateProjectFinanceSettingsSchema>
 

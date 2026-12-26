@@ -160,6 +160,7 @@ Acceptance criteria:
    only if it is letters, digits and `._:/-` (at most 80 characters, no `::`, no `://`), otherwise the
    fixed word `invalid`, which also keeps a workflow command out of the log.
 3. No change to when the check passes or fails, nor to its result class, result line or result file.
+   Superseded on 2026-12-26 by the section that asks every free vendor.
 4. Unit specs next to the code: catalog 500, chat 404 on three models, chat 400, a network error (status 0),
    a successful check, a model id with a newline, `::` or `://`, the key, a 200 followed by a call with no
    answer, the retry merge and `main`; each assertion proven red by a named mutation.
@@ -287,7 +288,29 @@ I1. `axe` on the CRM pages by role; new violations fail, existing ones go to a r
 10. Three runs in a row give the same counts.
 11. The spec sits in the chromium leg with the least measured spec time and adds at most 3 minutes to it.
 
-- I2. Screenshot comparison for a small set of stable pages in the pinned CI browser.
+I2. Screenshot comparison for a small set of stable pages in the pinned CI browser, with the leftovers of
+I1 and I3.
+
+1. `apps/e2e/tests/visual-pages.spec.ts` uses Playwright's `toHaveScreenshot`, adds no dependency, and runs in
+   the `chromium` project on a mocked API, with no database.
+2. Six pages at 1440 and 375: login, the user list, the new-transaction dialog, a project page, the empty
+   "waiting for you" page, and the shell (the sidebar at 1440, the "more" sheet at 375). The app is dark
+   only; other roles and pages are out of scope.
+3. Clock, time zone, locale, data, motion, font and caret are fixed. The page's own content is asserted, and
+   nothing is loading, before a picture is taken.
+4. The images are made by the CI browser on Linux. On another system the spec skips with a message. In CI a
+   missing image fails and is never written into the repository folder; the leg uploads the failed pictures.
+5. The tolerance is the smallest that three CI runs on one commit allow.
+6. A negative control moves one button's label by 2px and the comparison fails, with no extra committed image.
+7. The images hold mock names only.
+8. `apps/e2e/COVERAGE.md` gives one command that puts the new images of a CI run into the repository.
+9. The spec is in the `files` list of the chromium leg with the least spec time and adds at most 2 minutes.
+10. A test fails for a page route that the axe spec neither walks nor lists in `NOT_WALKED` with a reason.
+11. The shard guard fails, with a test each, for: a spec after `#` on a `files:` line, a `landing` leg spec
+    outside `**/landing/**`, no `chromium` project, a `testIgnore` entry it cannot read.
+12. `a11y:baseline` removes its temporary directory when it fails, and the `ShellRole` cast is gone.
+13. The DROP tab-bar test of `shell-v2.spec.ts` that failed once in WebKit has a found cause and a fix, or a
+    report to the owner of the product code, or a stated repeat count that did not reproduce it.
 
 I3. The `webkit-iphone` project covers the main flows of each role, not three specs.
 
@@ -738,7 +761,8 @@ built after the write by the same read the caller would issue next.
 - A1 (F2): Only keyed job sources are checked: keyless feeds have no credential to rot and no Actions secret to gate on.
 - A1 (F2): The canary's job-source requests are not metered (`meter: null`): 1 request a day, 2 when retried, against each 50/day own budget, invisible to the production quota meter.
 - A1 (F2): Etherscan is checked by `EtherscanService.verifyDeposit` against one fixed public USDT transaction (block 18,000,000). Only its recipient and amount are compared; no company address is used. Up to 3 calls an attempt. Etherscan proves the Actions key and the answer shape of the API, which the payout check uses when a key is set. `deploy.yml` writes the same secret into the production env when it is not empty; the canary does not read what the running server holds.
-- A1 (F2): OpenRouter goes through the API's extraction client path (production `selectModel` over the listed catalog), restricted to ids ending `:free` with a zero prompt price: one catalogue read, then up to 2 chat calls a model. A model that is gone, answers 5xx or is rate limited gives way to the next, three models at most; any other failure, a refused key included, is final. All of them failing is red, with the last class. The worker's free router needs VPS-only config and is not exercised. OpenRouter proves the key, the catalogue and the free path only: that one of the first three free models answers, not the model production resolves. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
+- A1 (F2): OpenRouter goes through the API's extraction client path (production `selectModel` over the listed catalog), restricted to ids ending `:free` with a zero prompt price: one catalogue read, then up to 2 chat calls a model. Any failure of a model except a refused key (401, 402, 403) gives way to the next one, one model per vendor over the whole catalogue (owner decision 2026-12-26); a refused key is final. All of them failing is red, with the last class. The worker's free router needs VPS-only config and is not exercised. OpenRouter proves the key, the catalogue and the free path only: that one of the free models answers (one per vendor, every vendor in the catalogue), not the model production resolves. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
+- A1 (F2), 2026-12-26: supersedes any earlier criterion that the canary sends `data_collection: deny` or asks the models of OpenRouter's zero-retention list first: the canary reads no such list and sends `data_collection: allow` on every chat call (the text is invented); production keeps `deny`. Whether `deny` caused the 404s on `main` is a guess, not shown.
 - A1 (F2): Cloudflare Workers AI is checked through `ResumeAiService`, up to 3 calls an attempt. Whether they are free depends on the account's plan, and they bypass production's daily Cloudflare counter.
 - A1 (F2): `banScope` is left unset, so a 401/403 always surfaces as a host ban, and the canary reports it as `rejected`. A 429 ban is reported as `rate_limited`.
 - A1 (F2): Each seeded config is parsed as `manifest.ts` parses it (`configVersion ?? 1`), with only the page and result counts reduced to 1.
@@ -746,7 +770,7 @@ built after the write by the same read the caller would issue next.
 - A1 (F2, Master 2026-12-23): A missing secret fails the verdict. It is still printed as `NOT CHECKED` and not counted as a failure of the provider. All 15 secrets exist today, so this is not red by default.
 - A1 (F2, Master 2026-12-23): A check that ends `unreachable`, `timeout` or `provider_error` is tried once more after 20 s, and the second result is final. No other class is retried: it would only repeat, or spend quota.
 - A1 (F2, Master 2026-12-23): A model check counts its one schema-valid answer, not the items extracted, so an empty extraction is `ok`. For a job source an empty result stays a failure.
-- A1 (F2): One attempt may take 200 s on Cloudflare (up to three 60 s calls of its production client) and 440 s on OpenRouter (the catalogue read and up to six 60 s chat calls). The step and job limits hold two attempts and the wait, computed by a spec.
+- A1 (F2): One attempt may take 200 s on Cloudflare (up to three 60 s calls of its production client) and 440 s on OpenRouter (the whole attempt: the catalogue read and as many 60 s chat calls as fit; before each model the loop stops as `timeout`, with its step lines, once two calls no longer fit). The step and job limits hold two attempts and the wait, computed by a spec.
 - A1 (F9): the env reader closes the lock fd in its subshell rather than reading the file before the lock, so the lock order stays as it is and a busy drill still reports `busy` first.
 - A1 (F9): a value that spans more than one line is `not_configured` with its own message, in both the drill and `check-backup-freshness.sh`; the freshness script keeps exporting the key pair, because its only child processes are `aws` and `python3`.
 - A1 (F9): the drill's interpreter answers `not_run` with "STATUS lines differ" when the SSH output holds STATUS lines that are not equal; equal repeats count as one, because the pinned SSH action returns the output twice (seen in the first real run after #1833). Zero keeps the "no STATUS line" message. `interpret-backup-freshness.sh` is unchanged (not in this item).
@@ -867,6 +891,10 @@ built after the write by the same read the caller would issue next.
 - A1 (I3): SENIOR and DROP do not confirm a payout; only ADMIN and MANAGER can. SENIOR pays a payout request
   with a transaction hash, and DROP requests its payout from the home page, so those are the writes tested.
 - A1 (I3): `role-flows-phone.spec.ts` is excluded from the `chromium` project, whose desktop device has no touch.
+- A1 (I2): a call that no mock answers is aborted, so no picture depends on the seeded API of the CI leg.
+- A1 (I2): with updates off Playwright writes nothing for a missing image, so the spec writes each failed
+  picture into `test-results/visual-new/` under the name of the committed one, and the leg uploads it.
+- A1 (I2): the pages that no shell menu entry points at are walked by the axe spec as ADMIN.
 
 ## Follow-up #1862
 

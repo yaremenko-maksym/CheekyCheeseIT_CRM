@@ -61,9 +61,9 @@ describe('toPublicInvoiceType', () => {
 describe('toInvoiceListItem', () => {
   const row = {
     id: 'tx-1',
-    type: 'PAYOUT',
+    type: 'PAYOUT' as const,
     amount: '42.00',
-    currency: 'USDT',
+    currency: 'USDT' as const,
     counterpartyName: 'Bob',
     signedFlag: true,
     createdAt: new Date('2026-02-01T00:00:00.000Z'),

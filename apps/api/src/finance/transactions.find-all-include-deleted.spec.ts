@@ -50,19 +50,19 @@ async function findManyArgs(
 describe('TransactionsService.findAll — includeDeleted widens the query only for ADMIN', () => {
   it('ADMIN with includeDeleted: true → no deleted_at filter', async () => {
     const args = await findManyArgs('ADMIN', { includeDeleted: true })
-    expect(args).not.toHaveProperty('where')
+    expect(args.where).toBeUndefined()
   })
 
   it('ADMIN without includeDeleted → deleted_at filter stays', async () => {
     const args = await findManyArgs('ADMIN')
-    expect(args).toHaveProperty('where')
+    expect(args.where).toBeDefined()
   })
 
   it.each(['SENIOR', 'JUNIOR', 'HR', 'DROP', 'ACCOUNTANT', 'GUEST'])(
     '%s with includeDeleted: true → deleted_at filter stays',
     async (role) => {
       const args = await findManyArgs(role, { includeDeleted: true })
-      expect(args).toHaveProperty('where')
+      expect(args.where).toBeDefined()
     },
   )
 })

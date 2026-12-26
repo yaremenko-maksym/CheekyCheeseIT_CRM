@@ -55,7 +55,7 @@ describe('user_emails writer inventory — every `.insert(users)` pairs with a u
       'fixture data, not a request path — inserts a matching user_emails WORK row for every SEED_USERS entry immediately after (see that file)',
   }
 
-  const SRC_ROOT = path.resolve(import.meta.dirname, '..')
+  const SRC_ROOT = path.resolve(__dirname, '..')
 
   /**
    * Two SEPARATE, non-overlapping patterns rather than one combined regex

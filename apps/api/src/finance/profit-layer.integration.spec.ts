@@ -9,7 +9,12 @@ import { pendingObligations, projects, transactions, users } from '../database/s
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { classifyRow, type TransactionType } from './profit-layer'
-import { PROFIT_CLASS_SQL, readManagerEarned, readProjectNetProfit } from './profit-layer-sql'
+import {
+  PROFIT_CLASS_SQL,
+  readManagerEarned,
+  readProjectNetProfit,
+  readUncountedProfitRows,
+} from './profit-layer-sql'
 
 /**
  * Manager-role plan PR 6 — real-DB integration: the profit layer summed by Postgres (AC 3, AC 6).
@@ -318,5 +323,43 @@ describe.skipIf(!hasDatabaseUrl())('Profit layer read (real DB, PR 6)', () => {
       { projectId: P1, periodMonth: '2026-12', currency: 'EUR', netProfit: '7.40000074' },
       { projectId: P1, periodMonth: '2027-01', currency: 'USD', netProfit: '-426' },
     ])
+  })
+
+  // Backlog 509: every other row above is counted, is no profit row, or has no manager on purpose.
+  it('lists the rows a missing snapshot leaves out, and only those', async () => {
+    const noShare = row('48', { type: 'EXPENSE', amount: '30', expenseScope: 'PROJECT' })
+    await db.insert(transactions).values({ ...noShare, managerSharePercent: null })
+    try {
+      const own = new Set([...ALL_ROWS.map((r) => r.id), noShare.id])
+      const rows = (await readUncountedProfitRows(db)).filter((r) => own.has(r.transactionId))
+      const common = {
+        managerId: MANAGER,
+        projectName: `PL ${P1.slice(-2)}`,
+        periodMonth: '2026-12',
+        currency: 'USD',
+      }
+      expect(rows).toEqual([
+        {
+          ...common,
+          transactionId: id('41'),
+          type: 'DROP_INCOME',
+          amount: '100.000000',
+          reason: 'NO_SHARES',
+        },
+        {
+          ...common,
+          transactionId: id('48'),
+          type: 'EXPENSE',
+          amount: '30.000000',
+          reason: 'NO_MANAGER_SHARE',
+        },
+      ])
+      const december = (await readManagerEarned(db, { managerId: MANAGER })).find(
+        (r) => r.periodMonth === '2026-12' && r.currency === 'USD',
+      )
+      expect(december?.earned).toBe('427')
+    } finally {
+      await db.delete(transactions).where(inArray(transactions.id, [id('48')]))
+    }
   })
 })

@@ -31,6 +31,7 @@ function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): Sessio
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 

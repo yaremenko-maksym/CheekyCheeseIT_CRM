@@ -163,8 +163,8 @@ export class SeniorResumesController {
    *
    * Personal data has to be removable, and blanking the fields is not removal:
    * the uploaded PDF/DOCX would stay in object storage. Guarded by the same
-   * per-target write rule as every other mutation here (a SENIOR may erase
-   * their own resume and nobody else's).
+   * per-target write rule as every other mutation here, so a SENIOR is refused,
+   * for their own resume too.
    */
   @Delete()
   remove(@Param('userId', ParseUUIDPipe) userId: string, @CurrentUser() user: SessionUser) {

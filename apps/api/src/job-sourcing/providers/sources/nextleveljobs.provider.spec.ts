@@ -912,9 +912,9 @@ describe('mapPosting, field by field', () => {
 
   it('a missing date is left out, the other one kept', () => {
     const noPosted = mapPosting({ ...base(), datePosted: null }, job, SECURITY)
-    expect(noPosted.dates.map((d) => d.semantics)).toEqual(['EXPIRY'])
+    expect(noPosted.dates!.map((d) => d.semantics)).toEqual(['EXPIRY'])
     const noExpiry = mapPosting({ ...base(), validThrough: null }, job, SECURITY)
-    expect(noExpiry.dates.map((d) => d.semantics)).toEqual(['PUBLISHED'])
+    expect(noExpiry.dates!.map((d) => d.semantics)).toEqual(['PUBLISHED'])
   })
 })
 
@@ -956,7 +956,7 @@ describe('a run, request by request', () => {
       responses: [ROBOTS_OK, { bodyText: SITEMAP }, { bodyText: SECURITY }],
     })
     f.ctx.heldIdentityKeys = async () => heldOthers()
-    const pages: { ids: string[]; page: unknown }[] = []
+    const pages: { ids: (string | null)[]; page: unknown }[] = []
     f.ctx.checkpoints.savePage = async ({ observations, checkpoint }) => {
       pages.push({ ids: observations.map((o) => o.identity.nativeId), page: checkpoint.position })
     }

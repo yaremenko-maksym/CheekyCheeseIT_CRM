@@ -101,11 +101,13 @@ const FIXED_PAYOUT = {
 } as const
 
 let createCalls = 0
+let lastCreateUser: SessionUser | undefined
 let payCalls = 0
 let findOneCalls = 0
 const stubTransactionsService = {
-  createPayoutRequest: () => {
+  createPayoutRequest: (_transactionIds: string[], user: SessionUser) => {
     createCalls++
+    lastCreateUser = user
     return Promise.resolve(FIXED_PAYOUT)
   },
   payPayoutRequest: () => {
@@ -165,6 +167,7 @@ describe('PayoutRequestsController — @Roles guard layer (stub service, never t
 
   beforeEach(() => {
     createCalls = 0
+    lastCreateUser = undefined
     payCalls = 0
     findOneCalls = 0
   })
@@ -229,6 +232,11 @@ describe('PayoutRequestsController — @Roles guard layer (stub service, never t
         expect(createCalls).toBe(1)
       })
     }
+
+    it('hands the impersonator of a "log in as" session to the service (backlog 216)', async () => {
+      await createPayout({ ...SENIOR, impersonatorId: ADMIN.id })
+      expect(lastCreateUser).toMatchObject({ id: SENIOR.id, impersonatorId: ADMIN.id })
+    })
   })
 
   describe('PATCH /api/payout-requests/:id/pay', () => {

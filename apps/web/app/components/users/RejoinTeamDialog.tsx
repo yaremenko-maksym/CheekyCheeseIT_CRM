@@ -1,8 +1,8 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Sparkles, Users } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import type { TeamDto, TeamMode, UserProfileDto } from '@crm/shared'
+import { useState } from 'react'
+import type { TeamHrOptionDto, TeamMode, TeamRejoinOptionDto } from '@crm/shared'
 import { rejoinTeamSchema } from '@crm/shared'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
@@ -29,6 +29,7 @@ import { Field } from './section'
 import { HrChipsField } from './HrChipsField'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 
 /**
  * Drop role - phase 1 (AC7) — «Создать/выбрать команду» dialog for a
@@ -43,41 +44,33 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
   const { t } = useLingui()
   const queryClient = useQueryClient()
 
-  const { data: allUsers } = useQuery({
-    queryKey: ['users-admin'],
-    queryFn: () => api.get<UserProfileDto[]>('/users').then((r) => r.data),
+  // `GET /users` is closed to a SENIOR; this read returns the active HR users, id and name only.
+  const hrQuery = useQuery({
+    queryKey: ['teams', 'hr-options'],
+    queryFn: () => api.get<TeamHrOptionDto[]>('/teams/hr-options').then((r) => r.data),
     enabled: open,
   })
-  const hrUsers = useMemo(
-    () => allUsers?.filter((u) => u.role === 'HR' && !u.archivedAt) ?? [],
-    [allUsers],
-  )
+  const hrUsers = hrQuery.data ?? []
 
-  const { data: dropTeams } = useQuery({
-    queryKey: ['teams', { type: 'DROP', vacant: true }],
-    queryFn: () => api.get<TeamDto[]>('/teams').then((r) => r.data),
+  // `GET /teams` holds only the teams the SENIOR is on now; this read returns the drop teams the
+  // rejoin accepts from them, id and name only.
+  const dropTeamsQuery = useQuery({
+    queryKey: ['teams', 'rejoin-options'],
+    queryFn: () => api.get<TeamRejoinOptionDto[]>('/teams/rejoin-options').then((r) => r.data),
     enabled: open,
-    staleTime: 30_000,
+    // A team may have been restored a moment ago: every opening asks again.
+    staleTime: 0,
   })
-  const vacantDropTeams = useMemo(() => {
-    if (!dropTeams) return []
-    return dropTeams.filter(
-      (t) =>
-        t.type === 'DROP' &&
-        !t.archivedAt &&
-        !t.members.some((m) => m.role === 'SENIOR' && !m.leftAt),
-    )
-  }, [dropTeams])
+  const vacantDropTeams = dropTeamsQuery.data ?? []
 
-  const [selectedHrIds, setSelectedHrIds] = useState<string[]>([])
+  // Stryker disable next-line ArrayDeclaration: an id that is not in the HR list is filtered out below.
+  const [chosenHrIds, setSelectedHrIds] = useState<string[]>([])
+  // The only HR is always the choice; a chosen HR who has left the list is not one any more.
+  const selectedHrIds = hrUsers
+    .map((u) => u.id)
+    .filter((id) => hrUsers.length === 1 || chosenHrIds.includes(id))
 
-  useEffect(() => {
-    if (!open) return
-    const initialHr = hrUsers.length === 1 && hrUsers[0] ? [hrUsers[0].id] : []
-    setSelectedHrIds(initialHr)
-  }, [open, hrUsers.length])
-
-  const mutation = useMutation({
+  const rejoin = useMutation({
     mutationFn: (data: { teamMode: TeamMode; dropTeamId?: string; hrIds?: string[] }) =>
       api.post('/users/me/rejoin-team', data),
     onSuccess: () => {
@@ -93,8 +86,15 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     },
     onError: (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося приєднатися до команди — спробуйте ще раз`))
+      // The refusal may mean that a chosen HR has just been archived.
+      void hrQuery.refetch()
+      // The team may have been taken or archived since the list was read: choose from the new list.
+      form.setFieldValue('dropTeamId', '')
+      void dropTeamsQuery.refetch()
     },
   })
+
+  const mutation = useOneAtATime(rejoin)
 
   const form = useForm({
     defaultValues: {
@@ -102,6 +102,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
       dropTeamId: '' as string,
     },
     onSubmit: async ({ value }) => {
+      // The button can still be pressed while the dialog closes.
+      if (!open) return
       const isJoin = value.teamMode === 'JOIN_DROP_TEAM'
 
       if (isJoin && !value.dropTeamId) {
@@ -195,8 +197,9 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                       field.state.value === 'JOIN_DROP_TEAM'
                         ? 'border-primary/50 bg-primary/5'
                         : 'border-input hover:bg-muted/40',
-                      vacantDropTeams.length === 0 && 'opacity-60',
+                      dropTeamsQuery.isSuccess && vacantDropTeams.length === 0 && 'opacity-60',
                     )}
+                    data-testid="rejoin-join-drop-choice"
                   >
                     <RadioGroupItem
                       value="JOIN_DROP_TEAM"
@@ -209,9 +212,15 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                         <Users className="h-3 w-3" />
                         <Trans>Приєднатися до команди дропа</Trans>
                       </div>
-                      <p className="text-muted-foreground mt-0.5">
-                        {vacantDropTeams.length === 0 ? (
-                          <Trans>Немає команд дропа без активного сеньйора.</Trans>
+                      <p id="rejoin-drop-teams-status" className="text-muted-foreground mt-0.5">
+                        {dropTeamsQuery.isPending ? (
+                          <Trans>Завантаження…</Trans>
+                        ) : dropTeamsQuery.isError ? (
+                          <span role="alert">
+                            <Trans>Не вдалося завантажити команди.</Trans>
+                          </span>
+                        ) : vacantDropTeams.length === 0 ? (
+                          <Trans>Немає вільної команди дропа, у якій ви були сеньйором.</Trans>
                         ) : (
                           <Plural
                             value={vacantDropTeams.length}
@@ -225,6 +234,18 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                     </div>
                   </label>
                 </RadioGroup>
+                {dropTeamsQuery.isError && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 justify-self-start lg:min-h-9"
+                    aria-describedby="rejoin-drop-teams-status"
+                    // With a held list a plain refetch cancels the running read and sends another.
+                    onClick={() => void dropTeamsQuery.refetch({ cancelRefetch: false })}
+                  >
+                    <Trans>Спробувати ще раз</Trans>
+                  </Button>
+                )}
               </Field>
             )}
           </form.Field>
@@ -248,21 +269,11 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                             <SelectValue placeholder={t`— оберіть команду —`} />
                           </SelectTrigger>
                           <SelectContent>
-                            {vacantDropTeams.map((dropTeam) => {
-                              const drop = dropTeam.members.find(
-                                (m) => m.role === 'DROP' && !m.leftAt,
-                              )
-                              return (
-                                <SelectItem key={dropTeam.id} value={dropTeam.id}>
-                                  <div className="flex flex-col items-start">
-                                    <span className="font-medium">{dropTeam.name}</span>
-                                    <span className="text-[10px] text-muted-foreground">
-                                      {drop?.displayName ?? t`Дропа не призначено`}
-                                    </span>
-                                  </div>
-                                </SelectItem>
-                              )
-                            })}
+                            {vacantDropTeams.map((dropTeam) => (
+                              <SelectItem key={dropTeam.id} value={dropTeam.id}>
+                                {dropTeam.name}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       )}
@@ -280,7 +291,28 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                     // COPY-M-10: this dialog is SENIOR-facing — only ADMIN
                     // can create users, so the empty state must not tell
                     // the SENIOR reader to add one themselves.
-                    emptyStateText={<Trans>HR ще немає — зверніться до адміністратора</Trans>}
+                    emptyStateText={
+                      hrQuery.isPending ? (
+                        <Trans>Завантаження…</Trans>
+                      ) : hrQuery.isError ? (
+                        <>
+                          <span role="alert">
+                            <Trans>Не вдалося завантажити список HR.</Trans>
+                          </span>{' '}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-11 lg:min-h-9"
+                            // As above: an empty list can be held too.
+                            onClick={() => void hrQuery.refetch({ cancelRefetch: false })}
+                          >
+                            <Trans>Спробувати ще раз</Trans>
+                          </Button>
+                        </>
+                      ) : (
+                        <Trans>HR ще немає — зверніться до адміністратора</Trans>
+                      )
+                    }
                   />
                 </>
               )

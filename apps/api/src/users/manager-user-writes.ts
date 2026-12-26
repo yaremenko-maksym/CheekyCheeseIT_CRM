@@ -127,7 +127,7 @@ export function isCascadeInScope(
 }
 
 /** The writing actor as a service sees it (review round 1 on PR #1559, CR-M-2). */
-export type WriteActor = { id: string; role: Role }
+export type WriteActor = { id: string; role: Role; impersonatorId?: string | undefined }
 
 /**
  * Review round 1 on PR #1559 (CR-M-2, design §5 "Two gates"): the service re-runs the controller's

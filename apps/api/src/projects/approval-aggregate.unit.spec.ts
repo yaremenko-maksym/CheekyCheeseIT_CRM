@@ -51,6 +51,7 @@ const CURRENT_SENIOR: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const CURRENT_DROP: SessionUser = {
@@ -61,6 +62,7 @@ const CURRENT_DROP: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 // SR-H-5: an ADMIN who called `POST /auth/impersonate` and is now playing

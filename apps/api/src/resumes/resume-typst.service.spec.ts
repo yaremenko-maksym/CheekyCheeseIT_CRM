@@ -817,9 +817,9 @@ describe('the sandbox', () => {
    */
   it('ships the template to dist — the build copies it, not just the fonts', async () => {
     const { readFile } = await import('node:fs/promises')
-    const config = JSON.parse(
-      await readFile(new URL('../../nest-cli.json', import.meta.url), 'utf8'),
-    ) as { compilerOptions: { assets: Array<{ include: string }> } }
+    const config = JSON.parse(await readFile(join(__dirname, '../../nest-cli.json'), 'utf8')) as {
+      compilerOptions: { assets: Array<{ include: string }> }
+    }
 
     const globs = config.compilerOptions.assets.map((asset) => asset.include)
     expect(globs).toContain('assets/typst/**/*.typ')

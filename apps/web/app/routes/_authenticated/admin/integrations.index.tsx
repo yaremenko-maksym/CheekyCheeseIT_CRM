@@ -1,3 +1,4 @@
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { useEffect, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
@@ -86,7 +87,7 @@ function MeetingRecorderIntegrationsPage() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
       setResetConnection(null)
-      toast.success(t`Прив’язку скинуто. Налаштуйте новий секрет.`)
+      toast.success(t`Прив’язку скинуто. Налаштуйте новий signing secret.`)
     },
     onError: () => toast.error(t`Не вдалося скинути прив’язку`),
   })
@@ -101,7 +102,8 @@ function MeetingRecorderIntegrationsPage() {
 
   function connectionStatus(connection: MeetingRecorderConnectionDto) {
     if (!connection.enabled) return { variant: 'secondary' as const, label: t`Вимкнено` }
-    if (!connection.secretSet) return { variant: 'pending' as const, label: t`Потрібен секрет` }
+    if (!connection.secretSet)
+      return { variant: 'pending' as const, label: t`Потрібен signing secret` }
     if (!connection.lastVerifiedAt)
       return { variant: 'pending' as const, label: t`Очікує перевірки` }
     return { variant: 'status-active' as const, label: t`Підключено` }
@@ -228,7 +230,9 @@ function MeetingRecorderIntegrationsPage() {
                           {connection.enabled ? t`Вимкнути` : t`Увімкнути`}
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setSecretConnection(connection)}>
-                          {connection.secretSet ? t`Замінити секрет` : t`Налаштувати секрет`}
+                          {connection.secretSet
+                            ? t`Замінити signing secret`
+                            : t`Налаштувати signing secret`}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onSelect={() => {
@@ -279,10 +283,12 @@ function MeetingRecorderIntegrationsPage() {
                   <div className="grid gap-3 text-xs sm:grid-cols-2">
                     <div>
                       <p className="text-muted-foreground">
-                        <Trans>Секрет</Trans>
+                        <Trans>Signing secret</Trans>
                       </p>
                       <p className="mt-0.5">
-                        {connection.secretSet ? t`Секрет налаштовано` : t`Секрет не налаштовано`}
+                        {connection.secretSet
+                          ? t`Signing secret налаштовано`
+                          : t`Signing secret не налаштовано`}
                       </p>
                       {connection.signingSecretUpdatedAt && (
                         <p className="mt-0.5 text-muted-foreground">
@@ -433,8 +439,8 @@ function MeetingRecorderIntegrationsPage() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               <Trans>
-                Закріплену ідентичність рекордера буде очищено. Перед підключенням нового джерела
-                потрібно буде налаштувати новий signing secret.
+                Підключення більше не буде прив’язане до поточного рекордера. Перш ніж підключати
+                новий, налаштуйте новий signing secret.
               </Trans>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -489,7 +495,7 @@ function CreateConnectionDialog({
         await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
         closeDialog()
         if (secretSaved) toast.success(t`Підключення створено`)
-        else toast.error(t`Підключення створено, але секрет не вдалося зберегти`)
+        else toast.error(t`Підключення створено, але signing secret не вдалося зберегти`)
       } catch {
         toast.error(t`Не вдалося створити підключення`)
       }
@@ -564,7 +570,7 @@ function CreateConnectionDialog({
               onSubmit: ({ value }) =>
                 meetingRecorderSigningSecretSchema.safeParse(value).success
                   ? undefined
-                  : t`Секрет має починатися з whsec_ і містити 24–64 байти Base64`,
+                  : t`Signing secret має починатися з whsec_ і містити 24–64 байти Base64`,
             }}
           >
             {(field) => {
@@ -623,16 +629,18 @@ function RenameConnectionDialog({
 }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
-  const renameMutation = useMutation({
-    mutationFn: ({ id, nextName }: { id: string; nextName: string }) =>
-      meetingRecorderApi.updateConnection(id, { name: nextName }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
-      onOpenChange(null)
-      toast.success(t`Підключення перейменовано`)
-    },
-    onError: () => toast.error(t`Не вдалося перейменувати підключення`),
-  })
+  const renameMutation = useOneAtATime(
+    useMutation({
+      mutationFn: ({ id, nextName }: { id: string; nextName: string }) =>
+        meetingRecorderApi.updateConnection(id, { name: nextName }),
+      onSuccess: async () => {
+        await queryClient.invalidateQueries({ queryKey: MEETING_RECORDER_CONNECTIONS_QUERY_KEY })
+        onOpenChange(null)
+        toast.success(t`Підключення перейменовано`)
+      },
+      onError: () => toast.error(t`Не вдалося перейменувати підключення`),
+    }),
+  )
 
   const form = useForm({
     // Stryker disable next-line StringLiteral: without a connection the dialog is closed, so nothing shows this text.
@@ -770,7 +778,7 @@ function SecretConnectionDialog({
             {connection?.secretSet ? t`Замінити signing secret` : t`Налаштувати signing secret`}
           </DialogTitle>
           <DialogDescription>
-            <Trans>Після збереження значення секрету більше не відображається в CRM.</Trans>
+            <Trans>Після збереження signing secret більше не відображається в CRM.</Trans>
           </DialogDescription>
         </CrmDialogHeader>
         <CrmDialogBody className="space-y-1.5 pb-4">
@@ -780,7 +788,7 @@ function SecretConnectionDialog({
               onSubmit: ({ value }) =>
                 meetingRecorderSigningSecretSchema.safeParse(value).success
                   ? undefined
-                  : t`Секрет має починатися з whsec_ і містити 24–64 байти Base64`,
+                  : t`Signing secret має починатися з whsec_ і містити 24–64 байти Base64`,
             }}
           >
             {(field) => {

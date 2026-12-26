@@ -199,7 +199,7 @@ describe('mapping the capture', () => {
       body([job('  pad-id\n'), job(`${'j'.repeat(300)}`), job(` ${'j'.repeat(300)} `)]),
     ])
     expect(byId(batch, 'pad-id')?.identity.nativeId).toBe('pad-id')
-    const hashed = batch.observations.filter((o) => o.identity.nativeId.startsWith('sha256:'))
+    const hashed = batch.observations.filter((o) => o.identity.nativeId!.startsWith('sha256:'))
     expect(hashed).toHaveLength(2)
     expect(hashed[0]?.identity.nativeId).toBe(hashed[1]?.identity.nativeId)
   })

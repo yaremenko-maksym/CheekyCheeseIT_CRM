@@ -15,7 +15,7 @@
  *   5. drawText / drawSeparator — produce a valid, non-empty single-page PDF
  */
 import { describe, it, expect, beforeEach } from 'vitest'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, rgb } from 'pdf-lib'
 import { PdfGenerationService } from './pdf-generation.service'
 import { loadFontBuffer, _clearFontCacheForTesting } from './pdf.utils'
 
@@ -214,7 +214,7 @@ describe('PdfGenerationService', () => {
             y: 700,
             font: regularFont,
             size: 12,
-            color: { type: 'RGB', red: 0.1, green: 0.1, blue: 0.12 },
+            color: rgb(0.1, 0.1, 0.12),
           })
         }).not.toThrow()
 
@@ -231,12 +231,7 @@ describe('PdfGenerationService', () => {
         const page = pdfDoc.addPage([595, 842])
 
         const initialY = 700
-        const newY = service.drawSeparator(page, 50, 545, initialY, {
-          type: 'RGB',
-          red: 0.85,
-          green: 0.85,
-          blue: 0.88,
-        })
+        const newY = service.drawSeparator(page, 50, 545, initialY, rgb(0.85, 0.85, 0.88))
 
         // Must return y advanced by 14pt downward.
         expect(newY).toBe(initialY - 14)

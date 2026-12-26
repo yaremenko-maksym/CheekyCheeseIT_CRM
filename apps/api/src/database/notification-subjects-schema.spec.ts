@@ -26,10 +26,7 @@ import { describe, expect, it } from 'vitest'
 
 import { notifications } from './schema'
 
-const MIGRATION_FILE = join(
-  import.meta.dirname,
-  '../../drizzle/manual/2026-09-07_notification_subjects.sql',
-)
+const MIGRATION_FILE = join(__dirname, '../../drizzle/manual/2026-09-07_notification_subjects.sql')
 
 /** Снимает различия кавычек, квалификации и пробелов — как в соседних спеках. */
 function normalize(sqlFragment: string): string {

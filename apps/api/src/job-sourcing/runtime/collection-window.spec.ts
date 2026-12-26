@@ -17,13 +17,15 @@ function deps(over: {
   recoverExpired?: () => Promise<number>
   closeCycle?: () => Promise<boolean>
   countDue?: () => Promise<number>
-  startDue?: WindowDeps['worker']['startDue']
+  startDue?: (
+    ...args: Parameters<WindowDeps['worker']['startDue']>
+  ) => Promise<Omit<Awaited<ReturnType<WindowDeps['worker']['startDue']>>, 'refused'>>
   active?: () => number
 }) {
   const ledger = {
     recoverExpired: vi.fn(over.recoverExpired ?? (() => Promise.resolve(0))),
     closeCycle: vi.fn(over.closeCycle ?? (() => Promise.resolve(true))),
-    countDue: vi.fn(over.countDue ?? (() => Promise.resolve(0))),
+    countDue: vi.fn<WindowDeps['ledger']['countDue']>(over.countDue ?? (() => Promise.resolve(0))),
   }
   const worker = {
     startDue: vi.fn(

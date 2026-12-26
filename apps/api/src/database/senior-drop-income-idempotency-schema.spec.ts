@@ -30,7 +30,7 @@ import * as schema from './schema'
 import { transactions } from './schema'
 
 const MIGRATION_FILE = join(
-  import.meta.dirname,
+  __dirname,
   '../../drizzle/manual/2026-08-19_senior_drop_income_idempotency_index.sql',
 )
 

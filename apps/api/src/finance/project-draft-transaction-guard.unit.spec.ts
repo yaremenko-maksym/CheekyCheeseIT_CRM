@@ -36,6 +36,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const SENIOR: SessionUser = {
   id: 'senior-1',
@@ -45,6 +46,7 @@ const SENIOR: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   id: 'drop-1',
@@ -54,6 +56,7 @@ const DROP: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 /**

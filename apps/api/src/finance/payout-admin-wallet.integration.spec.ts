@@ -59,6 +59,7 @@ const SENIOR: SessionUser = {
   email: 'la-senior@test.spec',
   displayName: 'LA Senior',
   role: 'SENIOR',
+  locale: 'uk',
 }
 const ADMIN: SessionUser = {
   ...base,
@@ -67,6 +68,7 @@ const ADMIN: SessionUser = {
   displayName: 'LA Admin',
   role: 'ADMIN',
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 const MANAGER: SessionUser = {
   ...base,
@@ -75,13 +77,14 @@ const MANAGER: SessionUser = {
   displayName: 'LA Manager',
   role: 'MANAGER',
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 const ALL = [SENIOR, ADMIN, MANAGER]
 const USER_IDS = ALL.map((u) => u.id)
 const PROJECT_ID = 'a5200000-0000-4000-bb00-000000000001'
 
 const verifyScript = new Map<string, ScriptedVerification>()
-const verifyCalls: Array<{ txHash: string; to: string; notBefore?: Date }> = []
+const verifyCalls: Array<{ txHash: string; to: string | null; notBefore?: Date | undefined }> = []
 const fakeEtherscan: Pick<EtherscanService, 'verifyDeposit'> = {
   verifyDeposit: (txHash, to, _threshold, opts): Promise<DepositVerification> => {
     verifyCalls.push({ txHash, to, notBefore: opts?.notBefore })
@@ -384,7 +387,7 @@ describe.skipIf(!hasDatabaseUrl())('S2 — payouts land with the sole admin (rea
     const s = await seedPayout()
     await svc.payPayoutRequest(s.requestId, scriptValid(s.payable), SENIOR)
     expect(verifyCalls).toHaveLength(1)
-    expect(verifyCalls[0]!.to.toLowerCase()).toBe(A_WALLET.toLowerCase())
+    expect(verifyCalls[0]!.to!.toLowerCase()).toBe(A_WALLET.toLowerCase())
     expect(verifyCalls[0]!.notBefore).toEqual((await requestOf(s)).createdAt)
   })
 

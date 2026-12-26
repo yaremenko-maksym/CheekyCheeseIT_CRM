@@ -2,21 +2,10 @@ import { Link, useLocation } from '@tanstack/react-router'
 import { BrandMark } from '@/components/brand-mark'
 import { LanguageSwitcher } from '@/components/marketing/language-switcher'
 import { hashLinkProps } from '@/lib/hash-link-props'
-import { cn, focusRing } from '@/lib/utils'
+import { cn, focusRing, marketingLinkClass } from '@/lib/utils'
 import { DEFAULT_LOCALE, type Locale } from '@/i18n/locale'
 import type { Dictionary } from '@/i18n/dictionary'
 import { careersRoutePath, homeRoutePath } from '@/i18n/routes'
-
-/**
- * Hover underline-draw (§M.2) — same `::after` hairline pattern as
- * `nav.tsx`'s `NAV_LINK_CLASS`: one hover language for "text link" semantics
- * across the whole marketing surface, not two.
- */
-const FOOTER_LINK_CLASS = cn(
-  'relative text-[0.94rem] font-normal text-foreground/72 transition-colors duration-200 ease-out hover:text-foreground',
-  'after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-primary after:transition-transform after:duration-200 after:ease-out hover:after:scale-x-100 focus-visible:after:scale-x-100',
-  focusRing,
-)
 
 /**
  * 4-column marketing footer (landing-redesign.md §2.4 `MarketingFooter`).
@@ -73,17 +62,17 @@ export function MarketingFooter({
               <Link
                 to={homePath}
                 {...hashLinkProps('services', isHome)}
-                className={FOOTER_LINK_CLASS}
+                className={marketingLinkClass}
               >
                 {t.nav.services}
               </Link>
-              <Link to={homePath} {...hashLinkProps('work', isHome)} className={FOOTER_LINK_CLASS}>
+              <Link to={homePath} {...hashLinkProps('work', isHome)} className={marketingLinkClass}>
                 {t.footer.selectedWork}
               </Link>
               <Link
                 to={homePath}
                 {...hashLinkProps('process', isHome)}
-                className={FOOTER_LINK_CLASS}
+                className={marketingLinkClass}
               >
                 {t.footer.howWeWork}
               </Link>
@@ -95,10 +84,14 @@ export function MarketingFooter({
               {t.footer.companyHeading}
             </div>
             <div className="flex flex-col gap-2.5">
-              <Link to={careersPath} className={FOOTER_LINK_CLASS}>
+              <Link to={careersPath} className={marketingLinkClass}>
                 {t.footer.careers}
               </Link>
-              <Link to={homePath} {...hashLinkProps('about', isHome)} className={FOOTER_LINK_CLASS}>
+              <Link
+                to={homePath}
+                {...hashLinkProps('about', isHome)}
+                className={marketingLinkClass}
+              >
                 {t.footer.aboutUs}
               </Link>
               {/* task-landing-contact-and-hiring-strip.md AC1 — no more
@@ -108,7 +101,7 @@ export function MarketingFooter({
               <Link
                 to={homePath}
                 {...hashLinkProps('contact', isHome)}
-                className={FOOTER_LINK_CLASS}
+                className={marketingLinkClass}
               >
                 {t.footer.contact}
               </Link>

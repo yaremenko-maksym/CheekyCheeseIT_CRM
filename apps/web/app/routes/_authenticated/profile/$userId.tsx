@@ -34,7 +34,9 @@ const searchSchema = z.object({
       // actual "→ Обзор" redirect — no new logic needed on this side.
       'notifications',
     ])
-    .default('overview'),
+    .default('overview')
+    // an unknown tab opens the overview, not the error page
+    .catch('overview'),
 })
 
 export const Route = createFileRoute('/_authenticated/profile/$userId')({

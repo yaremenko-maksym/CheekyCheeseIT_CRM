@@ -98,7 +98,8 @@ export const JOB_SOURCING_ERROR_MESSAGES: Record<JobSourcingErrorCode, MessageDe
   },
   JOB_TRIAGE_ASSIGNMENT_NOT_ALLOWED: /* i18n */ {
     id: 'api-error.JOB_TRIAGE_ASSIGNMENT_NOT_ALLOWED',
-    message: 'Не можна призначити цю вакансію на розгляд команді',
+    message:
+      'Цій команді не можна призначати вакансії на розгляд. Оновіть сторінку й виберіть іншу команду',
   },
   JOB_QUEUE_POSSIBLE_DUPLICATE_CLAIMED: /* i18n */ {
     id: 'api-error.JOB_QUEUE_POSSIBLE_DUPLICATE_CLAIMED',
@@ -192,7 +193,8 @@ export const JOB_SOURCING_ERROR_FALLBACK_EN: Record<JobSourcingErrorCode, string
   JOB_OPPORTUNITY_NOT_FOUND: 'External vacancy not found',
   JOB_SOURCE_RECORD_NOT_FOUND: 'Source record not found',
   JOB_SOURCE_RECORD_ALREADY_LINKED: 'This source record is already linked to a vacancy',
-  JOB_TRIAGE_ASSIGNMENT_NOT_ALLOWED: 'This vacancy cannot be assigned to the team for triage',
+  JOB_TRIAGE_ASSIGNMENT_NOT_ALLOWED:
+    'Vacancies cannot be assigned to this team for review. Refresh the page and choose another team',
   JOB_QUEUE_POSSIBLE_DUPLICATE_CLAIMED:
     'This senior has already been submitted to a similar vacancy. Review it and confirm to log the submission.',
   JOB_QUEUE_REFRESH_REQUIRED: 'The list is out of date. Refresh it.',

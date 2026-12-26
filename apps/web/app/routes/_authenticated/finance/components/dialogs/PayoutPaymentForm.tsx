@@ -358,7 +358,9 @@ export function PayoutPaymentForm({
             )
           })()}
 
-          {!isPaid && (
+          {/* The block dates a verified transfer; a typed date counts only for a manual confirmation
+              (ADMIN) and for the dev simulation. */}
+          {!isPaid && (canManualConfirm || simulateMode !== 'real') && (
             <div className="space-y-1.5">
               <Label htmlFor="payout-payment-date" className="text-xs text-muted-foreground">
                 <Trans>Дата виплати</Trans>

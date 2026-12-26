@@ -49,9 +49,16 @@ function makeSeed(
     findManyArgs.push(args)
     return findManyArgs.length === 1 ? (opts.memberships ?? []) : (opts.teammates ?? [])
   })
+  const bound: Record<string, unknown>[] = []
   const db = {
     db: {
       query: { teamMembers: { findMany } },
+      update: () => ({
+        set: (vals: Record<string, unknown>) => {
+          bound.push(vals)
+          return { where: () => ({ returning: () => Promise.resolve([{ id: 'doc-1' }]) }) }
+        },
+      }),
       insert: vi.fn((table: unknown) => ({
         values: (vals: Record<string, unknown>) => {
           if (table === projects) inserted.push(vals)
@@ -70,7 +77,7 @@ function makeSeed(
     { proposeInTx } as never,
     makeNotificationsStub(),
   )
-  return { seed, inserted, seated, proposeInTx, findManyArgs }
+  return { seed, inserted, seated, bound, proposeInTx, findManyArgs }
 }
 
 describe('ProjectInterviewSeedService', () => {
@@ -176,6 +183,21 @@ describe('ProjectInterviewSeedService', () => {
       startDate: new Date('2026-12-01T00:00:00.000Z'),
       status: 'DRAFT',
     })
+  })
+
+  it('backlog 570: the logo of the hire dialog goes to the new project', async () => {
+    const { seed, bound } = makeSeed()
+    await seed.createFromInterview(interview, ACTOR, undefined, {
+      name: 'Dialog name',
+      companyName: 'Dialog client',
+      domain: 'AI / ML',
+      logoDocumentId: 'doc-1',
+      logoExternalUrl: null,
+      rate: 1500,
+      currency: 'USD',
+      startDate: '2026-12-01T00:00:00.000Z',
+    })
+    expect(bound).toEqual([{ projectId: 'p-1' }])
   })
 
   it('without dialog values the project starts today from the interview', async () => {

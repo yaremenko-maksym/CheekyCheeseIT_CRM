@@ -106,7 +106,7 @@ describe('the five engineering records', () => {
   it('tolerates a record with no tools key, and one with extra keys it does not read', async () => {
     const { batch } = await run([{ ...page(), has_more: false }])
     // observations[4] has no `tools` key; its skills still come through.
-    expect(batch.observations[4]?.normalized.tags.length).toBeGreaterThan(0)
+    expect(batch.observations[4]?.normalized.tags!.length).toBeGreaterThan(0)
     expect(batch.observations[4]?.normalized.title).toBe('Construction Manager - Tunnels')
   })
 })

@@ -83,6 +83,7 @@ const MAKSYM: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const KOSTYA: SessionUser = {
   id: 'b9e5c4d2-d3f6-4b2e-ac4e-9d8f7a6b5c32',
@@ -92,6 +93,7 @@ const KOSTYA: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const SENIOR: SessionUser = {
@@ -102,6 +104,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR: SessionUser = {
   id: 'd2d2e3f4-0000-4000-cc00-000000000002',
@@ -111,6 +114,7 @@ const JUNIOR: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const HR: SessionUser = {
   id: 'd2d2e3f4-0000-4000-cc00-000000000003',
@@ -120,6 +124,7 @@ const HR: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** Drop A — the acting persona in every "own vs foreign" assertion. */
@@ -131,6 +136,7 @@ const DROP_A: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 /** Drop B — the victim whose resources Drop A must never reach. */
 const DROP_B: SessionUser = {
@@ -141,6 +147,7 @@ const DROP_B: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const TEAM_A_ID = 'd2d2e3f4-0000-4000-dd00-00000000000a'

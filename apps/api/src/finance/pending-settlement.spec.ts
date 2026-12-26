@@ -23,6 +23,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { kyivToday } from '@crm/shared'
 import { pendingObligations, transactions } from '../database/schema'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 import { PendingSettlementService } from './pending-settlement.service'
 import { apiError } from '../common/api-error'
 import type { InvoicesService } from '../invoices/invoices.service'
@@ -54,6 +55,7 @@ const dropUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const seniorUser: SessionUser = {
   id: SENIOR_ID,
@@ -63,6 +65,7 @@ const seniorUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const settlerAdmin: SessionUser = {
   id: 'settler-1',
@@ -72,6 +75,7 @@ const settlerAdmin: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const adminUser: SessionUser = {
   id: 'adm-1',
@@ -81,6 +85,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const juniorUser: SessionUser = {
   id: 'jun-1',
@@ -90,6 +95,7 @@ const juniorUser: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 function makeObligation(overrides: Record<string, unknown> = {}) {
@@ -116,7 +122,7 @@ function makeSourceTx(overrides: Record<string, unknown> = {}) {
     projectId: PROJECT_ID,
     amount: '560',
     currency: 'USDT' as const,
-    senderId: null,
+    senderId: null as string | null,
     receiverId: SENIOR_ID,
     recipientId: SENIOR_ID,
     senderLabel: 'COMPANY',
@@ -137,7 +143,7 @@ function makeSourceTx(overrides: Record<string, unknown> = {}) {
     settledAmount: null as string | null,
     settledCurrency: null as string | null,
     settledSharePercent: null as number | null,
-    fundingSource: null,
+    fundingSource: null as string | null,
     txHash: null,
     validatedBy: null,
     validatedAt: null,
@@ -317,7 +323,8 @@ function makeService(initial: Partial<MockState> = {}) {
 
   const mkDbtx = () => ({
     // S2: the settle tx no longer locks or reads the company-account ledger, so the
-    // tx stub has no `execute` / `select` — any such call would throw (tripwire).
+    // tx stub has no `execute` (any such call would throw); `select` answers the row lock only.
+    select: liveReceiptSelect,
     update: (table: unknown) => ({
       set: (patch: Record<string, unknown>) => {
         // task-settle-in-place (ADR 2026-07-14): the settle money-write is now an
@@ -409,18 +416,11 @@ function makeService(initial: Partial<MockState> = {}) {
           // Route by target table: the source-IOU flip vs the obligation writes.
           if (table === transactions) {
             const rows = applyTransactionFlip(predicate)
-            const result = Promise.resolve(rows) as Promise<Array<Record<string, unknown>>> & {
-              returning: (..._args: unknown[]) => Promise<Array<Record<string, unknown>>>
-            }
-            result.returning = async () => rows
-            return result
+            return Object.assign(Promise.resolve(rows), { returning: async () => rows })
           }
           const rows = applyObligationUpdate(predicate)
           // Awaitable (plain `.where(...)` backfill) AND chainable with
           // `.returning(...)` (conditional status flip).
-          const result = Promise.resolve(rows) as Promise<Array<{ id: string }>> & {
-            returning: (..._args: unknown[]) => Promise<Array<{ id: string }>>
-          }
           // MED-1 (mutation-gate): capture the COLUMN-SELECTION argument the
           // real code passes to `.returning({ id, amount })` — a mock that
           // only returns a canned row regardless of what `.returning(...)`
@@ -428,11 +428,12 @@ function makeService(initial: Partial<MockState> = {}) {
           // `.returning({})` (Stryker's ObjectLiteral mutant), because
           // nothing ever reads the argument. `getLastObligationReturningArg`
           // below lets a test assert on it directly.
-          result.returning = async (arg: unknown) => {
-            state.lastObligationReturningArg = arg
-            return rows
-          }
-          return result
+          return Object.assign(Promise.resolve(rows), {
+            returning: async (arg: unknown) => {
+              state.lastObligationReturningArg = arg
+              return rows
+            },
+          })
         }
         return { where }
       },
@@ -879,8 +880,8 @@ describe('PendingSettlementService.settleByAdmin', () => {
   })
 
   it('S2: settles with no company-account gate — no lock, no ledger read, no balance refusal', async () => {
-    // The settle tx stub has no `execute` / `select`: the removed advisory lock or
-    // ledger-balance read would throw here instead of settling.
+    // The settle tx stub has no `execute`, and its `select` answers the row lock only: the removed
+    // advisory lock or ledger-balance read would throw here instead of settling.
     const { svc, getFlips } = makeService()
     await expect(svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)).resolves.toBeDefined()
     expect(getFlips()).toHaveLength(1)
@@ -1170,7 +1171,7 @@ describe('PendingSettlementService.settleByAdmin', () => {
           fundingSource: 'ADMIN_PERSONAL',
           senderId: ADMIN_PAYER_ID,
           senderLabel: 'Admin',
-        } as ReturnType<typeof makeSourceTx>)
+        })
         state.obligations.set(
           OBLIGATION_COMPANY,
           makeObligation({ amount: newAmount, status: 'PENDING', closingTransactionId: null }),

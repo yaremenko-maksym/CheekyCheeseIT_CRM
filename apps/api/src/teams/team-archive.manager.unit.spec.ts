@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
 import { teamMembers, users } from '../database/schema'
+import { assertArchiveCascadeInScope } from '../users/manager-user-writes'
 import {
   archiveTeam,
   getTeamArchiveImpact,
@@ -16,12 +17,13 @@ import {
   type TeamArchiveDeps,
 } from './team-archive.util'
 
+vi.mock('../common/lock-order')
 vi.mock('../users/manager-user-writes', () => ({ assertArchiveCascadeInScope: vi.fn() }))
 vi.mock('drizzle-orm', async (importOriginal) => {
   const actual = await importOriginal<typeof import('drizzle-orm')>()
   return { ...actual, eq: vi.fn(actual.eq) }
 })
-const { assertArchiveCascadeInScope } = await import('../users/manager-user-writes')
+
 const cascadeGate = vi.mocked(assertArchiveCascadeInScope)
 
 const mgr = { id: 'm-1', role: 'MANAGER' } as unknown as SessionUser

@@ -69,6 +69,7 @@ const ADMIN_SESSION: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const PROJECT_ID = '1d800001-0000-4000-bb00-000000000010'
@@ -91,6 +92,7 @@ const JUNIOR_SESSION: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 const HR_SESSION: SessionUser = {
@@ -100,6 +102,7 @@ const HR_SESSION: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 // ---------------------------------------------------------------------------
@@ -180,7 +183,7 @@ describe.skipIf(!hasDatabaseUrl())(
             seniorId: SUBJECT_SENIOR_ID,
             dropId: null,
             currency: 'USDT',
-            rate: '100',
+            rate: 100,
           },
         ])
         .onConflictDoNothing()
@@ -255,20 +258,20 @@ describe.skipIf(!hasDatabaseUrl())(
        * defaults field must be null for JUNIOR viewers.
        */
       const legend = await legendsSvc.getLegend(JUNIOR_SESSION, PROJECT_ID)
-      expect(legend.defaults).toBeNull()
+      expect(legend!.defaults).toBeNull()
     })
 
     it('AC8b: ADMIN viewer → defaults.fullName = subject legal_full_name', async () => {
       const legend = await legendsSvc.getLegend(ADMIN_SESSION, PROJECT_ID)
-      expect(legend.defaults).not.toBeNull()
-      expect(legend.defaults!.fullName).toBe(SUBJECT_SENIOR_LEGAL_NAME)
-      expect(legend.defaults!.address).toBe(SUBJECT_SENIOR_ADDRESS)
+      expect(legend!.defaults).not.toBeNull()
+      expect(legend!.defaults!.fullName).toBe(SUBJECT_SENIOR_LEGAL_NAME)
+      expect(legend!.defaults!.address).toBe(SUBJECT_SENIOR_ADDRESS)
     })
 
     it('AC8c: HR viewer (same-team scoped) → defaults.fullName non-null (same as ADMIN)', async () => {
       const legend = await legendsSvc.getLegend(HR_SESSION, PROJECT_ID)
-      expect(legend.defaults).not.toBeNull()
-      expect(legend.defaults!.fullName).toBe(SUBJECT_SENIOR_LEGAL_NAME)
+      expect(legend!.defaults).not.toBeNull()
+      expect(legend!.defaults!.fullName).toBe(SUBJECT_SENIOR_LEGAL_NAME)
     })
 
     it('AC8d: subject (SENIOR = seniorId) → getLegend throws 403 (subject excluded)', async () => {
@@ -279,6 +282,7 @@ describe.skipIf(!hasDatabaseUrl())(
         avatarUrl: null,
         role: 'SENIOR',
         seniorSharePercent: 26,
+        locale: 'uk',
       }
       await expect(legendsSvc.getLegend(subjectSession, PROJECT_ID)).rejects.toThrow()
     })

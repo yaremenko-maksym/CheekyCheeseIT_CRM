@@ -11,6 +11,7 @@ import { MAKSYM_ID, KOSTYA_ID, COMPANY_ACCOUNT_RECEIVER, createUsdtIncomeSchema 
 import { DatabaseService } from '../database/database.service'
 import { PendingSettlementService } from './pending-settlement.service'
 import { TransactionsService } from './transactions.service'
+import { adminSummary } from './__test-helpers__/admin-summary'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
@@ -54,6 +55,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   ...SENIOR,
@@ -312,7 +314,7 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   }
 
   async function txsOfType(
-    type: string,
+    type: typeof transactions.$inferSelect.type,
   ): Promise<{ amount: string; fundingSource: string | null }[]> {
     const rows = await dbSvc.db
       .select({ amount: transactions.amount, fundingSource: transactions.fundingSource })
@@ -1110,14 +1112,14 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
       { projectId: USDT_DROP_PROJECT, amount: 1000, receiverId: MAKSYM_ID },
       ADMIN_MAKSYM,
     )
-    const before = (await svc.getSummary(ADMIN_MAKSYM)).totalIncome
+    const before = (await adminSummary(svc.getSummary(ADMIN_MAKSYM))).totalIncome
     const [seniorObl] = await obligationsFor(SENIOR.id)
     await settle(seniorObl!.id, ADMIN_MAKSYM, {
       fundingSource: 'ADMIN_PERSONAL',
       payerAdminId: MAKSYM_ID,
       currency: 'USDT',
     })
-    const after = (await svc.getSummary(ADMIN_MAKSYM)).totalIncome
+    const after = (await adminSummary(svc.getSummary(ADMIN_MAKSYM))).totalIncome
     // The ADMIN_PERSONAL settlement SENIOR_INCOME (funding=null) must NOT add to
     // totalIncome — its gross was already counted as the ADMIN_INCOME.
     expect(after).toBeCloseTo(before, 6)

@@ -429,7 +429,7 @@ describe('исчезнувший объект вычисляется на чте
   it('объект на месте — кнопка ведёт, «исчез» не выставляется', async () => {
     const h = makeHarness([makeRow()], { projects: ['p-1'] })
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect(list.items[0]?.subjectMissing).toBe(false)
   })
@@ -437,7 +437,7 @@ describe('исчезнувший объект вычисляется на чте
   it('объекта нет — строка честно говорит об этом, и только этим', async () => {
     const h = makeHarness([makeRow()], { projects: [] })
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     // Гейт мутаций круга 6: четыре флага DTO выводятся из ОДНОГО состояния
     // (`SUBJECT_FLAGS`) — проверка одного `subjectMissing` оставляла
@@ -464,7 +464,7 @@ describe('исчезнувший объект вычисляется на чте
       { projects: ['p-1'] },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect(list.items.map((i) => [i.id, i.subjectMissing])).toEqual([
       ['n-live', false],
@@ -486,7 +486,7 @@ describe('исчезнувший объект вычисляется на чте
       { projects: [] },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect(list.items[0]?.subjectMissing).toBe(false)
     // И спрашивать о ней базу не о чем: вид объекта — это и есть таблица.
@@ -507,7 +507,7 @@ describe('исчезнувший объект вычисляется на чте
       { projects: ['p-1'], approvals: [] },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     // ORCH-2 (fix-раунд 6, #664): раньше это была ложь «объект удалён» —
     // проект жив, отозвано было только предложение по нему. Все четыре поля
@@ -538,7 +538,7 @@ describe('исчезнувший объект вычисляется на чте
       },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect(list.items[0]?.subjectMissing).toBe(false)
     expect(list.items[0]?.approvalSuperseded).toBe(false)
@@ -566,7 +566,7 @@ describe('исчезнувший объект вычисляется на чте
       },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     // Гейт мутаций круга 6: запись `approvalDecided` в `SUBJECT_FLAGS` несёт
     // и `subjectArchived: false` — без отдельной проверки подмена на `true`
@@ -594,7 +594,7 @@ describe('исчезнувший объект вычисляется на чте
       },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect(list.items[0]?.approvalDecided).toBe(true)
   })
@@ -620,7 +620,7 @@ describe('исчезнувший объект вычисляется на чте
       },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect(list.items[0]?.approvalSuperseded).toBe(true)
     expect(list.items[0]?.approvalDecided).toBe(false)
@@ -641,7 +641,7 @@ describe('исчезнувший объект вычисляется на чте
       },
     )
 
-    await h.svc.listForUser('u-1', { limit: 10 })
+    await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     // Запрос «про что угодно» вернул бы ЧУЖИЕ живые согласования, и кнопка
     // повела бы к объекту, решение по которому ждут не от этого человека.
@@ -659,7 +659,7 @@ describe('исчезнувший объект вычисляется на чте
   it('информирующей строке согласования не нужны — лишнего запроса нет', async () => {
     const h = makeHarness([makeRow()], { projects: ['p-1'] })
 
-    await h.svc.listForUser('u-1', { limit: 10 })
+    await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     // Список читают на каждое открытие колокольчика: запрос «на всякий
     // случай» здесь — постоянная цена ни за что.
@@ -694,7 +694,7 @@ describe('исчезнувший объект вычисляется на чте
       { contracts: ['c-1'] },
     )
 
-    await h.svc.listForUser('u-1', { limit: 10 })
+    await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     const contractsWhere = h.whereClauses.find((w) => w.table === 'contracts')
     expect(contractsWhere, 'запрос к контрактам обязан нести условие').toBeDefined()
@@ -725,7 +725,7 @@ describe('исчезнувший объект вычисляется на чте
       { contracts: ['c-1'] },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     // Оба поля, а не одно: «живой» — это и не исчез, И не в архиве. Гейт
     // мутаций круга 5 показал цену половинчатой проверки — подмена литерала
@@ -757,7 +757,7 @@ describe('исчезнувший объект вычисляется на чте
       { teams: ['t-1'] },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect(list.items[0]?.subjectMissing).toBe(false)
   })
@@ -775,7 +775,7 @@ describe('исчезнувший объект вычисляется на чте
       { users: ['usr-1'] },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect(list.items[0]?.subjectMissing).toBe(false)
   })
@@ -793,7 +793,7 @@ describe('исчезнувший объект вычисляется на чте
       { transactions: ['tx-1'] },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect([list.items[0]?.subjectMissing, list.items[0]?.subjectArchived]).toEqual([false, false])
   })
@@ -823,7 +823,7 @@ describe('архив читается колонкой, а не отсекает
       { projects: ['p-1'], teams: ['t-1'], users: ['u-9'] },
     )
 
-    return h.svc.listForUser('u-1', { limit: 10 }).then(() => {
+    return h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 }).then(() => {
       for (const table of ['projects', 'teams', 'users']) {
         const asked = h.askedColumns.find((c) => c.table === table)
         expect(asked?.columns).toEqual(['id', 'archivedAt'])
@@ -834,7 +834,7 @@ describe('архив читается колонкой, а не отсекает
   it('условие отбора архив НЕ фильтрует — иначе он стал бы неотличим от удаления', async () => {
     const h = makeHarness([makeRow({ subjectId: 'p-1' })], { projects: ['p-1'] })
 
-    await h.svc.listForUser('u-1', { limit: 10 })
+    await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     const where = h.whereClauses.find((w) => w.table === 'projects')
     expect(where).toBeDefined()
@@ -844,7 +844,7 @@ describe('архив читается колонкой, а не отсекает
   it('архивный проект: кнопки нет, но и «удалён» про него не говорят, и не про согласование', async () => {
     const h = makeHarness([makeRow({ subjectId: 'p-1' })], { projects: [archivedRow('p-1')] })
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     // Гейт мутаций круга 6: запись `archived` в `SUBJECT_FLAGS` несёт четыре
     // поля — двух явных (`archived`/`missing`) недостаточно, чтобы заметить
@@ -863,7 +863,7 @@ describe('архив читается колонкой, а не отсекает
       { teams: [archivedRow('t-1')] },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect([list.items[0]?.subjectMissing, list.items[0]?.subjectArchived]).toEqual([false, true])
   })
@@ -874,7 +874,7 @@ describe('архив читается колонкой, а не отсекает
       { users: [archivedRow('u-9')] },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect([list.items[0]?.subjectMissing, list.items[0]?.subjectArchived]).toEqual([false, true])
   })
@@ -882,7 +882,7 @@ describe('архив читается колонкой, а не отсекает
   it('живой объект остаётся живым — оба поля ложны', async () => {
     const h = makeHarness([makeRow({ subjectId: 'p-1' })], { projects: ['p-1'] })
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect([list.items[0]?.subjectMissing, list.items[0]?.subjectArchived]).toEqual([false, false])
   })
@@ -890,7 +890,7 @@ describe('архив читается колонкой, а не отсекает
   it('удалённый объект остаётся удалённым — архив его не подменяет', async () => {
     const h = makeHarness([makeRow({ subjectId: 'p-2' })], { projects: [archivedRow('p-1')] })
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect([list.items[0]?.subjectMissing, list.items[0]?.subjectArchived]).toEqual([true, false])
   })
@@ -908,7 +908,7 @@ describe('архив читается колонкой, а не отсекает
       { projects: ['p-1', archivedRow('p-2')] },
     )
 
-    const list = await h.svc.listForUser('u-1', { limit: 10 })
+    const list = await h.svc.listForUser('u-1', { unreadOnly: false, limit: 10 })
 
     expect(list.items.map((i) => [i.id, i.subjectMissing, i.subjectArchived])).toEqual([
       ['n-live', false, false],

@@ -161,6 +161,30 @@ describe.skipIf(!hasDatabaseUrl())('the ADMIN source switch against Postgres, as
       ])
     })
 
+    it('a source that is gone stays refused after a disable and an enable, until a reset (573)', async () => {
+      const s = await kit.reporting({ enabled: false })
+      await session.admin.query(
+        `UPDATE job_sources SET last_error_code = 'UPSTREAM_GONE' WHERE id = $1`,
+        [s],
+      )
+      expect(await ledger.setEnabled({ sourceId: s, actor, enabled: true })).toMatchObject({
+        kind: 'SWITCHED',
+      })
+      // What the ADMIN enable starts on a stale source.
+      const catchUp = async () =>
+        ledger.claimSource({
+          cycleId: await kit.manualCycle(),
+          owner: 'spec-worker',
+          sourceId: s,
+          actor,
+          purpose: 'ENABLE_CATCH_UP',
+        })
+      expect(await catchUp()).toEqual({ kind: 'REFUSED', reason: 'SOURCE_GONE' })
+
+      expect(await ledger.resetFailures({ sourceId: s, actor, reason: 'board is back' })).toBe(true)
+      expect(await catchUp()).toMatchObject({ kind: 'CLAIMED' })
+    })
+
     it('pauseLegacyAccess writes the SAME pause by hand-written SQL, and the reset clears it', async () => {
       // The legacy collection loop's only DB write (PR #1427): `account()` returns early on a
       // LEGACY run, so this is how a refused legacy source reaches `AUTH_PAUSED` at all. The

@@ -47,6 +47,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const JUNIOR: SessionUser = { ...ADMIN, id: '11110000-0000-4000-8000-000000000002', role: 'JUNIOR' }

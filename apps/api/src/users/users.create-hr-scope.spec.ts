@@ -36,6 +36,7 @@ const hrActor: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 const adminActor: SessionUser = {
@@ -45,6 +46,7 @@ const adminActor: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 /** Full, maximal payload — every finance/PII field populated with attacker-controlled values. */
@@ -75,7 +77,7 @@ function makeController(usersService: { createUser: ReturnType<typeof vi.fn> }):
     { ...profileResponseStubs(), ...usersService } as never,
     { list: vi.fn() } as never,
     {} as never,
-    undefined,
+    {} as never,
   )
 }
 

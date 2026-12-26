@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRowMutation } from '@/hooks/use-row-mutation'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 import { toast } from 'sonner'
-import { CheckCircle2, Loader2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import type { TransactionDto } from '@crm/shared'
 import { formatDate, kyivToday, transactionBusinessDay } from '@crm/shared'
 import { useAuth } from '@/context/auth'
+import { translateApiError } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -22,6 +25,7 @@ import {
   DialogTitle,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
+import { payoutName } from '../../utils/late-answer'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES } from '../../constants'
 import {
@@ -35,6 +39,8 @@ import { PayoutPaymentForm } from './PayoutPaymentForm'
 import { SubmitErrorBanner } from './SubmitErrorBanner'
 
 type Step = 'select' | 'pay'
+
+const IMPERSONATION_EXPLANATION_ID = 'company-share-explain-impersonating'
 
 // Backlog 338: the income's business day — the floor `PayoutRequestService`
 // enforces (`txDate` day, or the KYIV day of `createdAt`). '' for an
@@ -141,7 +147,7 @@ function ProjectRow({
           />
           <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
             <span
-              className="min-w-0 truncate text-xs text-muted-foreground"
+              className="min-w-0 text-xs text-muted-foreground"
               data-testid={`company-share-income-date-${tx.id}`}
             >
               <Trans>Дохід від {formatTxOrCreated(tx.txDate, tx.createdAt, locale)}</Trans>
@@ -197,11 +203,15 @@ export function CompanySharePayoutModal({
   const { user } = useAuth()
   const locale = useLocale()
   const canManualConfirm = user?.role === 'ADMIN'
+  // Backlog 216: POST /payout-requests answers 403 under "log in as".
+  const impersonating = Boolean(user?.impersonating)
 
   const [step, setStep] = useState<Step>('select')
   const [selected, setSelected] = useState<Set<string>>(() => new Set(preselectedTxIds ?? []))
   const [payoutId, setPayoutId] = useState<string | null>(null)
   const [payoutDate, setPayoutDate] = useState(kyivToday)
+  /** A new number for every opening: the answer to a request sent by an earlier one must not change it. */
+  const [opening, setOpening] = useState(0)
 
   const step2Ref = useRef<HTMLDivElement>(null)
 
@@ -235,7 +245,8 @@ export function CompanySharePayoutModal({
 
   function handleClose() {
     paymentState.resetLocal()
-    createMutation.reset()
+    // Stryker disable next-line ArithmeticOperator: equivalent — openings are only compared for equality, so counting down tells them apart as well.
+    setOpening((n) => n + 1)
     onClose()
     setStep('select')
     setSelected(new Set())
@@ -246,10 +257,10 @@ export function CompanySharePayoutModal({
     onAutoClose: handleClose,
   })
 
-  const createMutation = useMutation({
+  const createMutation = useRowMutation(open ? `opening-${opening}` : undefined, {
     mutationFn: () =>
       financeApi.createPayoutRequest({ transactionIds: [...selected], txDate: payoutDate }),
-    onSuccess: (payout) => {
+    onSuccess: (payout, row) => {
       // Seed the cache with the mutation response so step 2 renders
       // instantly (no skeleton flash) while staying independently
       // refetch-able (design spec §7.1).
@@ -257,9 +268,16 @@ export function CompanySharePayoutModal({
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['payout-requests'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+      if (row !== 'open') {
+        toast.success(t`Заявку на виплату створено`, { description: payoutName(payout) })
+        return
+      }
       toast.success(t`Заявку на виплату створено`)
       setPayoutId(payout.id)
       setStep('pay') // NOT onClose() — the modal stays open (owner's requirement).
+    },
+    onError: (err, row) => {
+      if (row !== 'open') toast.error(getApiErrorMessage(err), { description: selectedProjects })
     },
   })
 
@@ -267,6 +285,9 @@ export function CompanySharePayoutModal({
 
   const seniorDefault = user?.seniorSharePercent ?? 26
   const selectedTxs = validatedTxs.filter((tx) => selected.has(tx.id))
+  const selectedProjects = [
+    ...new Set(selectedTxs.map((tx) => tx.projectName).filter(Boolean)),
+  ].join(', ')
   const minPayoutDate = selectedTxs.reduce((latest, tx) => {
     const date = transactionDateKey(tx)
     return [latest, date].sort()[1]!
@@ -320,7 +341,7 @@ export function CompanySharePayoutModal({
     })
   }
 
-  const createError = createMutation.error instanceof Error ? createMutation.error.message : null
+  const createError = createMutation.error ? getApiErrorMessage(createMutation.error) : null
 
   const isPaid = paymentState.isPaid
   // `PayoutRequestDto.status` is its OWN 'PENDING' | 'PAID' enum — distinct
@@ -629,6 +650,18 @@ export function CompanySharePayoutModal({
                   ))}
 
                 {createError && <SubmitErrorBanner message={createError} />}
+
+                {impersonating && (
+                  <div
+                    id={IMPERSONATION_EXPLANATION_ID}
+                    role="alert"
+                    data-testid="company-share-impersonating-banner"
+                    className="rounded-md border border-amber-300/30 bg-amber-300/5 p-4 text-sm text-amber-300"
+                  >
+                    <AlertTriangle className="mr-2 inline h-4 w-4" aria-hidden="true" />
+                    {translateApiError('PAYOUT_REQUEST_IMPERSONATION', undefined)}
+                  </div>
+                )}
               </div>
             </CrmDialogBody>
 
@@ -643,7 +676,8 @@ export function CompanySharePayoutModal({
               <Button
                 data-testid="company-share-create-payout"
                 onClick={() => createMutation.mutate()}
-                disabled={selected.size === 0 || createMutation.isPending}
+                disabled={selected.size === 0 || createMutation.isPending || impersonating}
+                aria-describedby={impersonating ? IMPERSONATION_EXPLANATION_ID : undefined}
                 className="max-sm:min-h-11"
               >
                 {createMutation.isPending ? (

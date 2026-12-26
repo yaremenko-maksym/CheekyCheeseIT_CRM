@@ -41,8 +41,9 @@ beforeEach(() => {
 
 describe('partnerAccountsApi.list', () => {
   it('reads the company-wide list and returns the parsed body', async () => {
-    get.mockResolvedValue({ data: { accounts: [ACCOUNT], owners: [] } })
-    await expect(partnerAccountsApi.list()).resolves.toEqual({ accounts: [ACCOUNT], owners: [] })
+    const body = { accounts: [ACCOUNT], owners: [], uncountedRows: [] }
+    get.mockResolvedValue({ data: body })
+    await expect(partnerAccountsApi.list()).resolves.toEqual(body)
     expect(get).toHaveBeenCalledWith('/finance/partner-accounts')
   })
 

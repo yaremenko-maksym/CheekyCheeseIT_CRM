@@ -141,6 +141,18 @@ const FILES: ManualFile[] = [
     indexes: ['uq_transactions_manager_payout_idempotency_key'],
     setup: 'ALTER TABLE transactions ADD COLUMN idempotency_key uuid',
   },
+  {
+    file: '2026-12-25_finance_read_indexes.sql',
+    table: 'transactions',
+    singleTransaction: true,
+    indexes: [
+      'idx_payout_requests_senior_id',
+      'idx_transactions_payout_request_id',
+      'idx_transactions_recipient_id',
+    ],
+    setup: `ALTER TABLE transactions ADD COLUMN recipient_id uuid, ADD COLUMN payout_request_id uuid;
+      CREATE TABLE payout_requests (senior_id uuid)`,
+  },
 ]
 
 let pool: Pool
@@ -405,6 +417,27 @@ describe.skipIf(!hasDatabaseUrl())('manual index files: the lock wait is bounded
       expect(notices).toHaveLength(1)
     } finally {
       deploy.off('notice', onNotice)
+      deploy.release()
+    }
+  })
+
+  it('the closing check of the interviews file judges its own schema, not a right table later in the path', async () => {
+    const manual = FILES.find(({ file }) => file.endsWith('_interviews_job_opportunity.sql'))!
+    const [index] = manual.indexes
+    await pool.query(`
+      ALTER TABLE interviews ADD COLUMN job_opportunity_id uuid NOT NULL;
+      CREATE INDEX ${index} ON interviews (senior_id);
+      DROP INDEX ${DECOY_SCHEMA}.${index};
+      CREATE TABLE ${DECOY_SCHEMA}.interviews (job_opportunity_id uuid, senior_id uuid);
+      CREATE UNIQUE INDEX ${index} ON ${DECOY_SCHEMA}.interviews (job_opportunity_id, senior_id)
+        WHERE job_opportunity_id IS NOT NULL;
+    `)
+    const deploy = await pool.connect()
+    try {
+      await expect(applyFile(deploy, manual)).rejects.toThrow(
+        /column job_opportunity_id is missing or not nullable.*partial UNIQUE index .* is missing/,
+      )
+    } finally {
       deploy.release()
     }
   })

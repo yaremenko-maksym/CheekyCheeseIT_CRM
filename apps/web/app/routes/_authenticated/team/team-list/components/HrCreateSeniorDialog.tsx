@@ -169,7 +169,9 @@ export function HrCreateSeniorDialog({
             <Trans>Створіть сеньйора та сформуйте команду.</Trans>
           </DialogDescription>
           <p className="text-xs text-muted-foreground mt-1">
-            <Trans>Буде створено акаунт сеньйора та сформовано команду з вами в ролі HR.</Trans>
+            <Trans>
+              Буде створено обліковий запис сеньйора та сформовано команду з вами в ролі HR.
+            </Trans>
           </p>
         </CrmDialogHeader>
         <CrmDialogBody>
@@ -199,6 +201,7 @@ export function HrCreateSeniorDialog({
                       value={field.state.value}
                       onChange={(e) => field.handleChange(e.target.value)}
                       onBlur={field.handleBlur}
+                      aria-invalid={Boolean(err)}
                       className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                       autoComplete="off"
                     />
@@ -230,6 +233,7 @@ export function HrCreateSeniorDialog({
                       onBlur={field.handleBlur}
                       autoCapitalize="words"
                       autoComplete="off"
+                      aria-invalid={Boolean(err)}
                       className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                     />
                   </Field>
@@ -282,6 +286,7 @@ export function HrCreateSeniorDialog({
                       onBlur={field.handleBlur}
                       autoCapitalize="off"
                       autoCorrect="off"
+                      aria-invalid={Boolean(err)}
                       className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                     />
                   </Field>

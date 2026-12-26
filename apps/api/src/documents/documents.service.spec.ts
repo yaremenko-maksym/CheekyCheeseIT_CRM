@@ -72,8 +72,9 @@ const u = (id: string, role: SessionUser['role'], name = id): SessionUser => ({
   role,
   displayName: name,
   email: `${id}@x.com`,
-  avatar: null,
+  avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 })
 
 const ADMIN = u('admin-1', 'ADMIN')
@@ -205,7 +206,8 @@ function makeHarness(opts: HarnessOptions = {}) {
           // to the restored row. The test harness has no users seeded —
           // returning `undefined` produces `uploadedByDisplayName: null`,
           // which mirrors a hard-deleted uploader and is a valid DTO shape.
-          findFirst: async (_args: unknown) => undefined,
+          findFirst: async (_args: unknown): Promise<{ displayName: string } | undefined> =>
+            undefined,
         },
       },
 
@@ -953,9 +955,9 @@ describe('DocumentsService.restore', () => {
     // findFirst still sees the row, but the UPDATE's own .returning() comes
     // back empty — the defensive branch this pins, distinct from the
     // "row never existed" case above.
-    h.db.db.update = () => ({
+    h.db.db.update = (() => ({
       set: () => ({ where: () => ({ returning: async () => [] }) }),
-    })
+    })) as unknown as typeof h.db.db.update
     await expect(h.service.restore(ADMIN, 'd1')).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'DOCUMENT_NOT_FOUND', statusCode: 404 }),
     })
@@ -1625,7 +1627,7 @@ describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
     const h = makeExtendedHarness({
       docs: [{ id: 'd1', ownerId: SENIOR.id, category: 'RESUME' }],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const row = result.find((r) => r.id === 'd1')
     expect(row).toBeDefined()
     expect(row?.statusBadge ?? null).toBeNull()
@@ -1635,7 +1637,7 @@ describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
     const h = makeExtendedHarness({
       docs: [{ id: 'd1', ownerId: SENIOR.id, category: 'SCAN' }],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const row = result.find((r) => r.id === 'd1')
     expect(row?.statusBadge ?? null).toBeNull()
   })
@@ -1660,7 +1662,7 @@ describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
         { transactionId: TX_ID, signerRole: 'COUNTERPARTY' },
       ],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const row = result.find((r) => r.id === DOC_ID)
     expect(row?.statusBadge).toEqual({ kind: 'invoice', state: 'signed' })
   })
@@ -1682,7 +1684,7 @@ describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
       ],
       invoiceSigs: [{ transactionId: TX_ID, signerRole: 'COMPANY' }],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const row = result.find((r) => r.id === DOC_ID)
     expect(row?.statusBadge).toEqual({ kind: 'invoice', state: 'ready' })
   })
@@ -1703,7 +1705,7 @@ describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
         },
       ],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const row = result.find((r) => r.id === DOC_ID)
     expect(row?.statusBadge).toEqual({ kind: 'receipt', state: 'validated' })
   })
@@ -1724,7 +1726,7 @@ describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
         },
       ],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const row = result.find((r) => r.id === DOC_ID)
     expect(row?.statusBadge).toEqual({ kind: 'receipt', state: 'pending' })
   })
@@ -1745,7 +1747,7 @@ describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
         },
       ],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const row = result.find((r) => r.id === DOC_ID)
     expect(row?.statusBadge).toEqual({ kind: 'receipt', state: 'pending' })
   })
@@ -1769,7 +1771,7 @@ describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
         },
       ],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const row = result.find((r) => r.id === DOC_ID)
     expect(row?.statusBadge).toEqual({ kind: 'receipt', state: 'validated' })
   })
@@ -1790,7 +1792,7 @@ describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
         },
       ],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const row = result.find((r) => r.id === DOC_ID)
     expect(row?.statusBadge).toEqual({ kind: 'receipt', state: 'validated' })
   })
@@ -1801,7 +1803,7 @@ describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
       docs: [{ id: DOC_ID, ownerId: SENIOR.id, category: 'RECEIPT' }],
       txRows: [], // no tx linked to this doc
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const row = result.find((r) => r.id === DOC_ID)
     expect(row?.statusBadge).toBeNull()
   })
@@ -1821,7 +1823,7 @@ describe('DocumentsService.list — PR-2 employee_contract virtual entries (Task
         },
       ],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const virtual = result.find((r) => r.source === 'employee_contract')
     expect(virtual).toBeDefined()
     expect(virtual?.id).toBe(CONTRACT_ID)
@@ -1835,13 +1837,13 @@ describe('DocumentsService.list — PR-2 employee_contract virtual entries (Task
       docs: [],
       contractRows: [{ id: 'c1', userId: SENIOR.id, status: 'DRAFT' }],
     })
-    const resultAdmin = await h.service.list(ADMIN, {})
+    const resultAdmin = await h.service.list(ADMIN, { includeDeleted: false })
     const virtualAdmin = resultAdmin.find((r) => r.source === 'employee_contract')
     // ADMIN sees DRAFT with correct badge
     expect(virtualAdmin?.statusBadge).toEqual({ kind: 'contract', state: 'draft' })
 
     // SENIOR (non-ADMIN) does NOT see DRAFT contract at all
-    const resultSenior = await h.service.list(SENIOR, {})
+    const resultSenior = await h.service.list(SENIOR, { includeDeleted: false })
     const virtualSenior = resultSenior.find((r) => r.source === 'employee_contract')
     expect(virtualSenior).toBeUndefined()
   })
@@ -1851,7 +1853,7 @@ describe('DocumentsService.list — PR-2 employee_contract virtual entries (Task
       docs: [],
       contractRows: [{ id: 'c1', userId: SENIOR.id, status: 'SIGNED' }],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const virtual = result.find((r) => r.source === 'employee_contract')
     expect(virtual?.statusBadge).toEqual({ kind: 'contract', state: 'signed' })
   })
@@ -1861,7 +1863,7 @@ describe('DocumentsService.list — PR-2 employee_contract virtual entries (Task
       docs: [],
       contractRows: [{ id: 'c1', userId: SENIOR.id, status: 'CANCELLED' }],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const virtual = result.filter((r) => r.source === 'employee_contract')
     expect(virtual).toHaveLength(0)
   })
@@ -1874,7 +1876,7 @@ describe('DocumentsService.list — PR-2 employee_contract virtual entries (Task
       docs: [{ id: CONTRACT_FILE_ID, ownerId: SENIOR.id, category: 'CONTRACT' }],
       contractRows: [{ id: CONTRACT_ROW_ID, userId: SENIOR.id, status: 'SIGNED' }],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const fileEntry = result.find((r) => r.id === CONTRACT_FILE_ID)
     const virtualEntry = result.find((r) => r.source === 'employee_contract')
     // Both present — no merging or deduplication
@@ -1892,7 +1894,7 @@ describe('DocumentsService.list — PR-2 employee_contract virtual entries (Task
         { id: 'c2', userId: JUNIOR.id, status: 'DRAFT' },
       ],
     })
-    const result = await h.service.list(ADMIN, {})
+    const result = await h.service.list(ADMIN, { includeDeleted: false })
     const virtuals = result.filter((r) => r.source === 'employee_contract')
     expect(virtuals).toHaveLength(2)
   })
@@ -1905,7 +1907,7 @@ describe('DocumentsService.list — PR-2 employee_contract virtual entries (Task
         { id: 'c2', userId: SENIOR2.id, status: 'DRAFT' },
       ],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const virtuals = result.filter((r) => r.source === 'employee_contract')
     expect(virtuals).toHaveLength(1)
     expect(virtuals[0]?.id).toBe('c1')
@@ -1922,7 +1924,7 @@ describe('DocumentsService.list — DRAFT contract visibility per role', () => {
       docs: [],
       contractRows: [{ id: 'draft-1', userId: SENIOR.id, status: 'DRAFT' }],
     })
-    const result = await h.service.list(ADMIN, {})
+    const result = await h.service.list(ADMIN, { includeDeleted: false })
     const virtuals = result.filter((r) => r.source === 'employee_contract')
     expect(virtuals).toHaveLength(1)
     expect(virtuals[0]?.id).toBe('draft-1')
@@ -1934,7 +1936,7 @@ describe('DocumentsService.list — DRAFT contract visibility per role', () => {
       docs: [],
       contractRows: [{ id: 'draft-1', userId: SENIOR.id, status: 'DRAFT' }],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const virtuals = result.filter((r) => r.source === 'employee_contract')
     expect(virtuals).toHaveLength(0)
   })
@@ -1944,7 +1946,7 @@ describe('DocumentsService.list — DRAFT contract visibility per role', () => {
       docs: [],
       contractRows: [{ id: 'ready-1', userId: SENIOR.id, status: 'READY_TO_SIGN' }],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const virtuals = result.filter((r) => r.source === 'employee_contract')
     expect(virtuals).toHaveLength(1)
     expect(virtuals[0]?.statusBadge).toEqual({ kind: 'contract', state: 'ready' })
@@ -1955,7 +1957,7 @@ describe('DocumentsService.list — DRAFT contract visibility per role', () => {
       docs: [],
       contractRows: [{ id: 'signed-1', userId: SENIOR.id, status: 'SIGNED' }],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const virtuals = result.filter((r) => r.source === 'employee_contract')
     expect(virtuals).toHaveLength(1)
     expect(virtuals[0]?.statusBadge).toEqual({ kind: 'contract', state: 'signed' })
@@ -1970,7 +1972,7 @@ describe('DocumentsService.list — DRAFT contract visibility per role', () => {
         { id: 'signed-2', userId: JUNIOR.id, status: 'SIGNED' },
       ],
     })
-    const result = await h.service.list(ADMIN, {})
+    const result = await h.service.list(ADMIN, { includeDeleted: false })
     const virtuals = result.filter((r) => r.source === 'employee_contract')
     expect(virtuals).toHaveLength(3)
     const states = virtuals.map((v) => v.statusBadge?.state).sort()
@@ -1986,7 +1988,7 @@ describe('DocumentsService.list — DRAFT contract visibility per role', () => {
         { id: 'ready-3', userId: SENIOR.id, status: 'READY_TO_SIGN' },
       ],
     })
-    const result = await h.service.list(SENIOR, {})
+    const result = await h.service.list(SENIOR, { includeDeleted: false })
     const virtuals = result.filter((r) => r.source === 'employee_contract')
     // Only READY_TO_SIGN is visible; DRAFT is hidden from non-ADMIN
     expect(virtuals).toHaveLength(1)

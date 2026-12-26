@@ -426,7 +426,11 @@ describe('bookAdminObligations — retained share (owner decision 2026-12-05)', 
       (sum, m) => sum + toUsdt(m) - toUsdt(Math.round((m * (100 - share)) / 100)),
       0,
     ) / MONEY_SCALE
-  const senior26 = { id: 's', role: 'SENIOR', shareSnapshot: { value: 26, source: 'USER_DEFAULT' } }
+  const senior26 = {
+    id: 's',
+    role: 'SENIOR',
+    shareSnapshot: { value: 26, source: 'USER_DEFAULT' as 'USER_DEFAULT' | 'TEAM' },
+  }
 
   async function bookPayerSenior(incomeAmount: number, payerKeptAmount: number, share = senior26) {
     const { tx, inserted } = stubTx()

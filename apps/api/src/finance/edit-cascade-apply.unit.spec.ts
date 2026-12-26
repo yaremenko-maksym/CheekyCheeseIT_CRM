@@ -582,8 +582,8 @@ describe('applyEditCascade — AC6: closed and underpaid → revert to awaiting 
     expect(rewrite.set).not.toHaveProperty('seniorSharePercent')
     expect(rewrite.params).toEqual([D2])
     const [j] = audits(ops, 'CASCADE_REOPEN')
-    expect(j.values.targetId).toBe(D2)
-    expect(j.values.metadata).toMatchObject({
+    expect(j!.values.targetId).toBe(D2)
+    expect(j!.values.metadata).toMatchObject({
       obligationId: OBL2,
       sharePercent: 10,
       before: {
@@ -692,7 +692,7 @@ describe('applyEditCascade — audit H: a reopened share with nothing left to pa
       sql: '("pending_obligations"."id" = $1 and "pending_obligations"."status" = $2)',
       params: [OBL1, 'PENDING'],
     })
-    expect((claim as { set: { updatedAt: unknown } }).set.updatedAt).toBeInstanceOf(Date)
+    expect((claim as Extract<Op, { kind: 'update' }>).set.updatedAt).toBeInstanceOf(Date)
 
     const r = rewrite as Extract<Op, { kind: 'update' }>
     expect(r.table).toBe('transactions')
@@ -886,7 +886,7 @@ describe('applyEditCascade — AC5: still-open obligation', () => {
 
   it('journals obligationId null when the row has no obligation', async () => {
     const { ops } = await apply(snapshotOf(snapDeriv({ obligation: null })), planOf(planDeriv()))
-    expect(audits(ops, 'CASCADE_AMOUNT_UPDATE')[0].values.metadata).toMatchObject({
+    expect(audits(ops, 'CASCADE_AMOUNT_UPDATE')[0]!.values.metadata).toMatchObject({
       obligationId: null,
     })
   })
@@ -947,11 +947,11 @@ describe('applyEditCascade — AC5: still-open obligation', () => {
         'CASCADE_AMOUNT_UPDATE',
         'CASCADE_OVERPAYMENT',
       ])
-      expect(inserts[0].values.metadata).toMatchObject({
+      expect(inserts[0]!.values.metadata).toMatchObject({
         settledAmount: 150,
         amount: { before: 150, after: 150 },
       })
-      expect(inserts[1].values).toEqual({
+      expect(inserts[1]!.values).toEqual({
         actorId: ACTOR,
         targetId: D1,
         action: 'CASCADE_OVERPAYMENT',

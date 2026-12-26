@@ -62,7 +62,13 @@ const oppIds: string[] = []
  */
 async function opportunity(nativeId: string, title?: string): Promise<string> {
   seq += 1
-  const obs = observation({ namespace: NAMESPACE, nativeId, version: 'v1', tag: TAG, title })
+  const obs = observation({
+    namespace: NAMESPACE,
+    nativeId,
+    version: 'v1',
+    tag: TAG,
+    ...(title !== undefined && { title }),
+  })
   const [saved] = await saveObservationPage(db, run, {
     observations: [obs],
     checkpoint: specCheckpoint(seq),

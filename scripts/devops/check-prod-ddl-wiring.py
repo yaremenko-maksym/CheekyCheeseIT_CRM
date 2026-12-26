@@ -1405,6 +1405,7 @@ PINNED_SINGLE_TX_FILES = {
     "2026-12-22_senior_resumes_pdf_render_claimed_at.sql",
     "2026-12-22_senior_resumes_verified_text_latin.sql",
     "2026-12-23_manager_payout_idempotency.sql",
+    "2026-12-25_finance_read_indexes.sql",
 }
 
 

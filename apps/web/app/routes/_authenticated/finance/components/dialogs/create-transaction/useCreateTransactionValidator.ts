@@ -18,6 +18,8 @@ type CreateTransactionValidatorArgs = {
   receiverId: string
   expenseScope: ExpenseScope
   category: string
+  /** The day is older than the backdating window and nothing says why. */
+  lacksBackdateReason: boolean
 }
 
 // AC4: collect ALL validation errors up front (keyed by field) so the user
@@ -34,6 +36,7 @@ export function useCreateTransactionValidator({
   receiverId,
   expenseScope,
   category,
+  lacksBackdateReason,
 }: CreateTransactionValidatorArgs) {
   const { t } = useLingui()
   return function validate(): Record<string, string> {
@@ -83,6 +86,7 @@ export function useCreateTransactionValidator({
     }
     // Manager-role plan PR 9: the MANAGER_PAYOUT receiver is always picked explicitly.
     if (type === 'MANAGER_PAYOUT' && !receiverId) errors.receiver = t`Виберіть менеджера`
+    if (lacksBackdateReason) errors.backdateReason = t`Вкажіть, чому дата така давня`
     return errors
   }
 }

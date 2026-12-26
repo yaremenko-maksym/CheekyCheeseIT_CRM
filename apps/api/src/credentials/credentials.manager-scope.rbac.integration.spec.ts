@@ -119,7 +119,7 @@ describe.skipIf(!hasDatabaseUrl())('credentials — MANAGER in scope over HTTP (
 
     it("another manager's ACTIVE project: every handler 403, nothing written", async () => {
       const cid = cred[PROJ_A]
-      const calls: [string, string, unknown?][] = [
+      const calls: [Parameters<ManagerDenyApp['call']>[1], string, unknown?][] = [
         ['GET', base(PROJ_A)],
         ['GET', `${base(PROJ_A)}/${cid}/reveal`],
         ['POST', base(PROJ_A), { label: 'evil', password: 'x' }],

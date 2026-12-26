@@ -230,6 +230,7 @@ describe.skipIf(!hasDatabaseUrl())('tailored run lifecycle — real DB', () => {
       dbSvc,
       s3 as never,
       { waitingRunIds: () => new Set<string>() } as never,
+      {} as never,
     )
 
     expect(await cron.reapRuns(new Date(), new Set())).toEqual({ runs: 1, renders: 0 })
@@ -251,6 +252,7 @@ describe.skipIf(!hasDatabaseUrl())('tailored run lifecycle — real DB', () => {
       dbSvc,
       s3 as never,
       { waitingRunIds: () => new Set<string>() } as never,
+      {} as never,
     )
     expect(await cron.reapRuns(new Date(), new Set())).toEqual({ runs: 0, renders: 0 })
     expect((await row()).runStatus).toBe('RUNNING')
@@ -271,6 +273,7 @@ describe.skipIf(!hasDatabaseUrl())('tailored run lifecycle — real DB', () => {
       dbSvc,
       s3 as never,
       { waitingRunIds: () => new Set<string>() } as never,
+      {} as never,
     )
 
     expect(await cron.reapRuns(new Date(), new Set())).toEqual({ runs: 0, renders: 1 })
@@ -305,7 +308,7 @@ describe.skipIf(!hasDatabaseUrl())('tailored run lifecycle — real DB', () => {
       headLastModified: vi.fn(async (key: string) => listed.get(key) ?? null),
       deleteOrThrow: vi.fn(async (_key: string) => undefined),
     }
-    const cron = new TailoredSweepCron(dbSvc, bucket as never)
+    const cron = new TailoredSweepCron(dbSvc, bucket as never, {} as never, {} as never)
 
     const r = await cron.deleteOrphans(new Date())
 

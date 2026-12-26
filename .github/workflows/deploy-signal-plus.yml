@@ -80,6 +80,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Docker Buildx
+        id: buildx
+        continue-on-error: true
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         # Docker Hub mirror, same settings as ci.yml (backlog 581).
         with:
@@ -87,6 +89,9 @@ jobs:
           buildkitd-config-inline: |
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
+      - name: Set up Docker Buildx (default image, when the mirror is down)
+        if: steps.buildx.outcome == 'failure'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       # push:false, load:true — this build's whole point is to gate PRs
       # (and re-confirm push:main) cheaply; it never needs to reach GHCR.
@@ -273,6 +278,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
+        id: buildx
+        continue-on-error: true
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         # Docker Hub mirror, same settings as ci.yml (backlog 581).
         with:
@@ -280,6 +287,9 @@ jobs:
           buildkitd-config-inline: |
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
+      - name: Set up Docker Buildx (default image, when the mirror is down)
+        if: steps.buildx.outcome == 'failure'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       # Tags: sha (immutable, matches this run's commit — usable for a
       # manual rollback via `docker compose ... pull` after editing .env's

@@ -1,4 +1,3 @@
-import { ForbiddenException } from '@nestjs/common'
 /**
  * Manager-role plan PR 7b (AC 4, 7) at the AdminIncomeService seam: a MANAGER records an income
  * (FOP/GIG `createAdminIncome`, USDT `declareUsdtProjectIncome`) with himself or an active partner
@@ -7,6 +6,7 @@ import { ForbiddenException } from '@nestjs/common'
  * The real-DB proof is `manager-cash-income.rbac.integration.spec.ts`; this file is what the
  * mutation gate sees. The ADMIN paths are pinned in `admin-income.service.spec.ts`.
  */
+import { ForbiddenException } from '@nestjs/common'
 import { getTableName } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'

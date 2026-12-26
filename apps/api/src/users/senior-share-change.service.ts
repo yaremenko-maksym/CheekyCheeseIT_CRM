@@ -3,12 +3,17 @@ import { eq } from 'drizzle-orm'
 import { NOTIFICATION_TITLES, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { denyUnderImpersonation } from '../common/impersonation-denial'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 import { users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { NotificationsService } from '../notifications/notifications.service'
+import {
+  ProjectShareChangeService,
+  type TeamToLock,
+} from '../projects/project-share-change.service'
 import { ARCHIVED_ENTITLEMENT_CODE, changedEntitlementFields } from './archived-entitlement'
 import { assertManagerMayWriteUser } from './manager-user-writes'
 import { readAfterUserWrite } from './saved-view.util'
@@ -51,6 +56,7 @@ export class SeniorShareChangeService {
     private readonly approvals: ApprovalsService,
     private readonly profile: UserProfileService,
     private readonly notifications: NotificationsService,
+    private readonly projectShare: ProjectShareChangeService,
   ) {}
 
   /**
@@ -149,6 +155,14 @@ export class SeniorShareChangeService {
     if (existing.archivedAt) {
       throw apiError(ARCHIVED_ENTITLEMENT_CODE, HttpStatus.BAD_REQUEST)
     }
+    // `existing` was read before the lock: a role change committed since then has already cancelled
+    // what was pending, so a proposal opened now would stay on a person who is no longer a SENIOR.
+    // An archive committed since then is refused like the one above.
+    const [locked] = await lockUserRowsFirst(tx, [[existing.id, 'no key update']])
+    if (locked?.archivedAt) throw apiError(ARCHIVED_ENTITLEMENT_CODE, HttpStatus.BAD_REQUEST)
+    if (locked?.role !== 'SENIOR') {
+      throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
+    }
     const [approval] = await this.approvals.proposeInTx(tx, {
       subjectType: SENIOR_SHARE_SUBJECT_TYPE,
       subjectId: existing.id,
@@ -205,6 +219,35 @@ export class SeniorShareChangeService {
       .update(users)
       .set({ pendingSeniorSharePercent: null, updatedAt: new Date() })
       .where(eq(users.id, userId))
+  }
+
+  /**
+   * Owner decision 2026-12-25: a pending proposal is cancelled when the person stops being a senior.
+   * A no-op when nothing is pending (`cancelInTx` throws then). The status read is binding: the
+   * caller holds the `users` row lock, which every other writer of the proposal takes first.
+   *
+   * No RBAC of its own: assumes the caller has already authorized the role change.
+   */
+  async cancelPendingSeniorShareChangeInTx(tx: DrizzleTx, userId: string): Promise<void> {
+    const status = await this.approvals.getStatusInTx(tx, SENIOR_SHARE_SUBJECT_TYPE, userId)
+    if (status === 'PENDING') await this.cancelSeniorShareChangeCore(tx, userId)
+  }
+
+  /**
+   * Owner decision 2026-12-26: a person who stops being a senior, or is archived, leaves no pending
+   * proposal: neither the personal one nor one on a project they are the senior of. The caller holds
+   * the person's `users` row `FOR UPDATE` and the operator's `FOR KEY SHARE`, and no team or project.
+   * `team` and `alsoProjectIds`: see `ProjectShareChangeService.cancelPendingOfSeniorInTx`.
+   */
+  async cancelShareProposalsInTx(
+    tx: DrizzleTx,
+    userId: string,
+    operatorId: string | null,
+    team?: TeamToLock,
+    alsoProjectIds?: string[],
+  ): Promise<void> {
+    await this.cancelPendingSeniorShareChangeInTx(tx, userId)
+    await this.projectShare.cancelPendingOfSeniorInTx(tx, userId, operatorId, team, alsoProjectIds)
   }
 
   async cancelSeniorShareChange(id: string, currentUser: SessionUser) {
@@ -276,6 +319,11 @@ export class SeniorShareChangeService {
           subjectId: id,
           approverUserId: currentUser.id,
         })
+        // Second line of defence for a proposal left on a person who is no longer a SENIOR. After
+        // `approveInTx` (the throw rolls it back), so a caller with nothing to approve still gets 404.
+        if (row.role !== 'SENIOR') {
+          throw apiError('USER_NOT_SENIOR_OR_ADMIN', HttpStatus.BAD_REQUEST)
+        }
         // `row.pendingSeniorSharePercent` is guaranteed non-null here: it is
         // only ever read after `approveInTx` above has already thrown for
         // "no live PENDING row" — reaching this line means a real proposal

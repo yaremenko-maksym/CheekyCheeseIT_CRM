@@ -92,6 +92,7 @@ describe('createManagerPayout: a file receipt bound elsewhere', () => {
     currency: 'USD',
     receiptDocumentId: DOC,
     txDate: '2026-12-05',
+    backdateReason: 'late statement',
   }
 
   it('answers 409 ALREADY_BOUND and books nothing', async () => {

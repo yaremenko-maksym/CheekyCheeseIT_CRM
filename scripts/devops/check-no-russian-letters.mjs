@@ -44,8 +44,9 @@
  *
  * EXCLUDED apps/api/src paths (unmigrated / data-by-design, handled separately)
  * -----------------------------------------------------------------------------
- * contracts/, job-sourcing/, assets/, test/,
+ * assets/, test/,
  * database/seed* (files) , database/seed-templates/, database/seed-fixtures/,
+ * the vacancy word list that has to match Russian vacancies (EXCLUDED_FILES), every __fixtures__/,
  * and every *.spec.ts (incl. *.integration.spec.ts).
  *
  * USAGE
@@ -99,14 +100,18 @@ const CATALOGS = ['uk', 'en'].map((l) =>
   join(ROOT, 'packages', 'shared', 'src', 'i18n', 'locales', l, 'messages.po'),
 )
 
-const EXCLUDED_DIRS = new Set(['contracts', 'job-sourcing', 'assets', 'test'])
+const EXCLUDED_DIRS = new Set(['assets', 'test'])
+
+/** Input data, never shown to a user: the words the funnel looks for in Russian vacancies. */
+const EXCLUDED_FILES = new Set(['job-sourcing/funnel/layer1.lexicon.ts'])
 
 const AGENT_ROOT = join(ROOT, '.claude', 'hooks')
 
 /** @param {string} relPath path relative to apps/api/src, '/'-separated */
 function isExcluded(relPath) {
   const parts = relPath.split('/')
-  if (EXCLUDED_DIRS.has(parts[0])) return true
+  if (EXCLUDED_DIRS.has(parts[0]) || EXCLUDED_FILES.has(relPath)) return true
+  if (parts.includes('__fixtures__')) return true
   if (parts[0] === 'database') {
     const next = parts[1] ?? ''
     if (next.startsWith('seed')) return true // seed*.ts files, seed-templates/, seed-fixtures/

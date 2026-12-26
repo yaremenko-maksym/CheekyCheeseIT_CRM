@@ -31,7 +31,14 @@ const SEN_CD2 = nsId(NS, 18) // the senior a concurrent write moves project CD2 
 const SEN_SH = nsId(NS, 19) // senior of projects SH / SHR, approver of their share changes (SR-M-3)
 const ADM_X = nsId(NS, 70) // two extra ADMINs for the deadlock-retry races (SR-M-6 / 7 / 8)
 const ADM_Y = nsId(NS, 71)
+// SO7-4: each left an older archived team; the first two are archived with the team they joined.
+const SEN_TO_A = nsId(NS, 72) // left B's team for A's
+const SEN_TO_B = nsId(NS, 73) // left A's team for B's
+const SEN_LIVE = nsId(NS, 74) // active, still on an archived team of A
 const USERS = [
+  SEN_TO_A,
+  SEN_TO_B,
+  SEN_LIVE,
   SEN_A1,
   J_A1,
   SEN_A2,
@@ -51,7 +58,18 @@ const TEAM_B = nsId(NS, 22)
 const TEAM_AC = nsId(NS, 23)
 const TEAM_BX = nsId(NS, 24)
 const TEAM_DROP_A = nsId(NS, 25)
-const TEAMS = [TEAM_A1, TEAM_A2, TEAM_B, TEAM_AC, TEAM_BX, TEAM_DROP_A]
+const TEAM_LEFT_B = nsId(NS, 26)
+const TEAM_JOINED_A = nsId(NS, 27)
+const TEAM_LEFT_A = nsId(NS, 28)
+const TEAM_JOINED_B = nsId(NS, 29)
+const TEAM_OLD_A = nsId(NS, 44)
+const TEAMS = [
+  ...[TEAM_A1, TEAM_A2, TEAM_B, TEAM_AC, TEAM_BX, TEAM_DROP_A],
+  ...[TEAM_LEFT_B, TEAM_JOINED_A, TEAM_LEFT_A, TEAM_JOINED_B, TEAM_OLD_A],
+]
+const PROJ_TO_A = nsId(NS, 75) // archived projects of A, one per SO7-4 senior
+const PROJ_TO_B = nsId(NS, 76)
+const PROJ_LIVE = nsId(NS, 77)
 const PROJ_A1 = nsId(NS, 30)
 const PROJ_B = nsId(NS, 31)
 const PROJ_B2 = nsId(NS, 32)
@@ -70,6 +88,9 @@ const PROJ_UX = nsId(NS, 65) // archived project of ADMIN X (SR-M-7)
 const PROJ_UY = nsId(NS, 66) // archived project of ADMIN Y (SR-M-7)
 const PROJ_MS = nsId(NS, 67) // archived project of ADMIN X, manager share set while it unarchives (SR-M-8)
 const PROJECTS = [
+  PROJ_TO_A,
+  PROJ_TO_B,
+  PROJ_LIVE,
   PROJ_A1,
   PROJ_B,
   PROJ_B2,
@@ -145,6 +166,9 @@ describe.skipIf(!hasDatabaseUrl())(
         [SEN_SH, 'SENIOR'],
         [ADM_X, 'ADMIN'],
         [ADM_Y, 'ADMIN'],
+        [SEN_TO_A, 'SENIOR'],
+        [SEN_TO_B, 'SENIOR'],
+        [SEN_LIVE, 'SENIOR'],
       ]
       for (const [id, role] of roles) {
         await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
@@ -154,7 +178,9 @@ describe.skipIf(!hasDatabaseUrl())(
           role,
         ])
       }
-      await q(`UPDATE users SET archived_at = now() WHERE id = ANY($1::uuid[])`, [[SEN_AC, SEN_BX]])
+      await q(`UPDATE users SET archived_at = now() WHERE id = ANY($1::uuid[])`, [
+        [SEN_AC, SEN_BX, SEN_TO_A, SEN_TO_B],
+      ])
       const team = (
         id: string,
         name: string,
@@ -183,6 +209,24 @@ describe.skipIf(!hasDatabaseUrl())(
       ]) {
         await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [teamId, userId])
       }
+      await team(TEAM_LEFT_B, 'Archive left B', mgrB, true)
+      await team(TEAM_JOINED_A, 'Archive joined A', mgrA, true)
+      await team(TEAM_LEFT_A, 'Archive left A', mgrA, true)
+      await team(TEAM_JOINED_B, 'Archive joined B', mgrB, true)
+      await team(TEAM_OLD_A, 'Archive old A', mgrA, true)
+      // The team he left comes first, where an unordered first-row lookup lands.
+      for (const [teamId, userId, left] of [
+        [TEAM_LEFT_B, SEN_TO_A, true],
+        [TEAM_JOINED_A, SEN_TO_A, false],
+        [TEAM_LEFT_A, SEN_TO_B, true],
+        [TEAM_JOINED_B, SEN_TO_B, false],
+        [TEAM_OLD_A, SEN_LIVE, false],
+      ]) {
+        await q(
+          `INSERT INTO team_members (team_id, user_id, left_at) VALUES ($1, $2, CASE WHEN $3 THEN now() END)`,
+          [teamId, userId, left],
+        )
+      }
       const project = (id: string, seniorId: string, managerId: string, archived = false) =>
         q(
           `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id, archived_at)
@@ -194,6 +238,9 @@ describe.skipIf(!hasDatabaseUrl())(
       await project(PROJ_B2, SEN_A2, mgrB)
       await project(PROJ_AC, SEN_AC, mgrA, true)
       await project(PROJ_AX, SEN_BX, mgrA, true)
+      await project(PROJ_TO_A, SEN_TO_A, mgrA, true)
+      await project(PROJ_TO_B, SEN_TO_B, mgrA, true)
+      await project(PROJ_LIVE, SEN_LIVE, mgrA, true)
       await project(PROJ_CD, SEN_CD, mgrA, true)
       await project(PROJ_CD2, SEN_CD, mgrA, true)
       await project(PROJ_SH, SEN_SH, mgrA)
@@ -336,6 +383,53 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(
         reachedReason(await app.call(app.admin, 'POST', `/api/projects/${PROJ_AX}/unarchive`), 409),
       ).toBeNull()
+    })
+
+    it('SO7-4: the question names the team the restore brings back, not one the senior left', async () => {
+      const url = `/api/projects/${PROJ_TO_A}/unarchive`
+      // The left team is of manager B: it neither refuses manager A nor is named to anybody.
+      for (const actor of [app.admin, app.manager]) {
+        const ask = await app.call(actor, 'POST', url)
+        expect(ask.status, JSON.stringify(ask.body)).toBe(409)
+        expect(ask.body).toMatchObject({
+          requiresCascade: true,
+          entities: [
+            { type: 'user', id: SEN_TO_A },
+            { type: 'team', id: TEAM_JOINED_A, name: 'Archive joined A' },
+          ],
+        })
+      }
+      const done = await app.call(app.manager, 'POST', `${url}?cascade=true`)
+      expect(is2xx(done), JSON.stringify(done.body)).toBe(true)
+      expect(await archivedAt('projects', PROJ_TO_A)).toBeNull()
+      expect(await archivedAt('users', SEN_TO_A)).toBeNull()
+      expect(await archivedAt('teams', TEAM_JOINED_A)).toBeNull()
+      expect(await archivedAt('teams', TEAM_LEFT_B)).not.toBeNull()
+    })
+
+    it("SO7-4: a manager is refused when the team to restore is another's, though the senior left his", async () => {
+      const url = `/api/projects/${PROJ_TO_B}/unarchive`
+      for (const u of [url, `${url}?cascade=true`]) {
+        const res = await app.call(app.manager, 'POST', u)
+        expect(deniedReason(res)).toBeNull()
+        expect(JSON.stringify(res.body)).not.toContain('Archive ')
+      }
+      expect(await archivedAt('projects', PROJ_TO_B)).not.toBeNull()
+      expect(await archivedAt('users', SEN_TO_B)).not.toBeNull()
+      const ask = await app.call(app.admin, 'POST', url)
+      expect(ask.body).toMatchObject({
+        entities: [
+          { type: 'user', id: SEN_TO_B },
+          { type: 'team', id: TEAM_JOINED_B },
+        ],
+      })
+    })
+
+    it('SO7-4: an active senior on an archived team: no question, the team stays archived', async () => {
+      const res = await app.call(app.manager, 'POST', `/api/projects/${PROJ_LIVE}/unarchive`)
+      expect(is2xx(res), JSON.stringify(res.body)).toBe(true)
+      expect(await archivedAt('projects', PROJ_LIVE)).toBeNull()
+      expect(await archivedAt('teams', TEAM_OLD_A)).not.toBeNull()
     })
 
     /**

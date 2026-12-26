@@ -13,6 +13,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const seniorUser: SessionUser = {
@@ -22,12 +23,13 @@ const seniorUser: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 function makeContext({
   url = '/api/teams',
   user,
-}: { url?: string; user?: SessionUser } = {}): ExecutionContext {
+}: { url?: string; user?: SessionUser | undefined } = {}): ExecutionContext {
   return {
     switchToHttp: () => ({
       getRequest: () => ({ url, user }),

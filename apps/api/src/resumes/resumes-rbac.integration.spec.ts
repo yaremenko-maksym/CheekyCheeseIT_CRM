@@ -37,7 +37,17 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { createHash, randomUUID } from 'node:crypto'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest'
 import {
   DEFAULT_RESUME_LAYOUT,
   EMPTY_RESUME_CONTENT,
@@ -177,10 +187,12 @@ describe.skipIf(!hasDatabaseUrl())(
     let pool: Pool
     let dbSvc: DatabaseService
     let service: SeniorResumesService
+    type KeyMock = Mock<(key: string) => Promise<unknown>>
     let s3: {
       upload: ReturnType<typeof vi.fn>
-      delete: ReturnType<typeof vi.fn>
-      deleteOrThrow: ReturnType<typeof vi.fn>
+      delete: KeyMock
+      deleteOrThrow: KeyMock
+      listObjects: ReturnType<typeof vi.fn>
       getObject: ReturnType<typeof vi.fn>
       getPresignedDownloadUrl: ReturnType<typeof vi.fn>
     }
@@ -190,7 +202,7 @@ describe.skipIf(!hasDatabaseUrl())(
      * fail (or watches what was erased) here, never on one method, so R-INT-12g proves which
      * method the erase really uses.
      */
-    let objectDelete: ReturnType<typeof vi.fn>
+    let objectDelete: KeyMock
     let ai: { extractStructure: ReturnType<typeof vi.fn> }
     let typst: { fingerprint: ReturnType<typeof vi.fn>; render: ReturnType<typeof vi.fn> }
     /** The check run is Task 14's own spec: here a submit only queues it. */
@@ -1135,7 +1147,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
         await service.deleteResume(session(ADMIN_USER), SENIOR_B.id)
 
-        const erased = objectDelete.mock.calls.map(([key]: [string]) => key)
+        const erased = objectDelete.mock.calls.map(([key]) => key)
         expect(erased).toContain(sourceKey)
         expect(erased).toContain(pdfKey)
       })
@@ -1411,7 +1423,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
         // Not erased here: a newer run of the same input writes the same key, so a delete could
         // remove the live PDF. An object no row cites is the orphan sweep's (24 h grace).
-        const erased = s3.delete.mock.calls.map(([key]: [string]) => key)
+        const erased = s3.delete.mock.calls.map(([key]) => key)
         expect(erased).toEqual([])
         const after = await dbSvc.db
           .select()

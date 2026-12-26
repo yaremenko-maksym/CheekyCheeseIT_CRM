@@ -185,7 +185,7 @@ describe('the readiness preflight: one attempt, no backoff (H.3)', () => {
   })
 
   it("an H1 worker's { ok } reply is not reached", async () => {
-    const s = setUp({ preflight: [{ ok: true, readiness: undefined } as Reply] })
+    const s = setUp({ preflight: [{ ok: true, readiness: undefined as never } as Reply] })
     expect((await s.wiring.prepareCycle(CYCLE_A)).kind).toBe('MODEL_UNREACHABLE')
     expect(s.preflightCalls()).toBe(1)
   })

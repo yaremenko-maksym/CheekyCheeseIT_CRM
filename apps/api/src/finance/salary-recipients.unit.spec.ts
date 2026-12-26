@@ -101,7 +101,7 @@ describe('FinanceSummaryController.listSalaryRecipients', () => {
     )
     expect(roles).toEqual(['ADMIN', 'MANAGER'])
     const listSalaryRecipients = vi.fn().mockResolvedValue([])
-    const controller = new FinanceSummaryController({ listSalaryRecipients } as never)
+    const controller = new FinanceSummaryController({ listSalaryRecipients } as never, {} as never)
     const user = viewer('MANAGER')
     await controller.listSalaryRecipients(user)
     expect(listSalaryRecipients).toHaveBeenCalledWith(user)

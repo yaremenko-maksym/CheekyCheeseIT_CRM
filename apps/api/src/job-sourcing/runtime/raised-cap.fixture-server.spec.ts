@@ -82,7 +82,7 @@ async function runOnce(type: JobSourceType): Promise<CollectionBatch> {
     sourceId: '00000000-0000-4000-8000-0000000000bb',
     cycleId: '00000000-0000-4000-8000-0000000000cc',
     attemptId: 'run-x',
-    accountKey: null,
+    accountKey: '#source:00000000-0000-4000-8000-0000000000bb',
     sourceType: type,
     checkpoint: null,
   }

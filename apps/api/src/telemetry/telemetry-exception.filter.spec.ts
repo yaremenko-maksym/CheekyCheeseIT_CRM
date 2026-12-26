@@ -1,6 +1,7 @@
 import { ArgumentsHost, HttpException, HttpStatus, Logger } from '@nestjs/common'
 import type { HttpAdapterHost } from '@nestjs/core'
 import { describe, expect, it, vi } from 'vitest'
+import { computeFingerprint } from './fingerprint'
 import { isTelemetryInternalRoute, TelemetryExceptionFilter } from './telemetry-exception.filter'
 import type { TelemetryErrorsService } from './telemetry-errors.service'
 
@@ -250,6 +251,39 @@ describe('TelemetryExceptionFilter — database errors never record parameter va
     logged.mockRestore()
   })
 
+  it('keeps the digest grouping: one statement is one fingerprint, another statement or code is not', async () => {
+    const recordError = vi.fn().mockResolvedValue(undefined)
+    const filter = withHttpAdapter(
+      new TelemetryExceptionFilter({ recordError } as unknown as TelemetryErrorsService),
+    )
+    const failure = (query: string, code: string, value: string): Error => {
+      const err = Object.assign(new Error(`Failed query: ${query}\nparams: ${value}`), {
+        query,
+        params: [value],
+        cause: Object.assign(new Error('x'), { severity: 'ERROR', code }),
+      })
+      err.stack = `Error: ${err.message}\n    at save (/app/a.ts:1:1)`
+      err.name = 'DrizzleQueryError'
+      return err
+    }
+    const insert = 'insert into "a" ("title") values ($1)'
+    for (const error of [
+      failure(insert, '22P05', 'first text'),
+      failure(insert, '22P05', 'second, longer text'),
+      failure(insert, '23505', 'first text'),
+      failure('update "a" set "title" = $1', '22P05', 'first text'),
+    ]) {
+      filter.catch(error, makeHost('/api/interviews'))
+    }
+    await flushMicrotasks()
+
+    const prints = recordError.mock.calls.map(([input]) =>
+      computeFingerprint(input as Parameters<typeof computeFingerprint>[0]),
+    )
+    expect(prints[1]).toBe(prints[0])
+    expect(new Set(prints).size).toBe(3)
+  })
+
   it('leaves a 5xx HttpException with a database cause untouched', async () => {
     const recordError = vi.fn().mockResolvedValue(undefined)
     const telemetryErrors = { recordError } as unknown as TelemetryErrorsService
@@ -325,7 +359,7 @@ describe('TelemetryExceptionFilter — database errors never record parameter va
     // A drizzle error whose `.stack` is absent: `safeErrorStack` returns undefined, so the
     // `?? ''` fallback is what builds the (frame-less) stack instead of throwing.
     const stackless = drizzleFailure()
-    stackless.stack = undefined
+    Object.assign(stackless, { stack: undefined })
 
     filter.catch(stackless, makeHost('/api/interviews'))
     await flushMicrotasks()

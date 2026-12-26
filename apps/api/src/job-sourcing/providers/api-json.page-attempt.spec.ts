@@ -285,8 +285,15 @@ describe('cost and failure', () => {
     [401, 'ACCESS_POLICY'],
     [403, 'ACCESS_POLICY'],
     [429, 'RATE_LIMIT'],
+    [410, 'UPSTREAM'],
     [500, 'UPSTREAM'],
-  ])('classifies status %d as %s', (status, code) => {
-    expect(classifyStatus(status)).toBe(code)
+  ])('classifies status %d of a feed as %s', (status, code) => {
+    expect(classifyStatus(status, 'WWR_RSS')).toBe(code)
+  })
+
+  // backlog 573: the owner decision (342b) names employer boards, not feeds or job sites.
+  it('a 410 is a source that is gone for an employer board only', () => {
+    expect(classifyStatus(410, 'GREENHOUSE_ATS')).toBe('UPSTREAM_GONE')
+    expect(classifyStatus(500, 'GREENHOUSE_ATS')).toBe('UPSTREAM')
   })
 })

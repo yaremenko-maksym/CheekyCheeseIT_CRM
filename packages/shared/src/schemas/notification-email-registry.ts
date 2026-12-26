@@ -224,6 +224,16 @@ export const EMAIL_NOTIFICATION_MESSAGES = {
       'запусків — {runs}; ' +
       'свіжість не вимірюється; запитів — {requests}; отримано — {megabytes} МБ.',
   },
+  salaryAccrualFailedSubject: /* i18n */ {
+    id: 'email.notification.SALARY_ACCRUAL_FAILED.subject',
+    message: 'Зарплати не нараховано',
+  },
+  salaryAccrualFailedLine: /* i18n */ {
+    id: 'email.notification.SALARY_ACCRUAL_FAILED.line',
+    message:
+      'Після останньої автоматичної спроби частина людей залишилася без зарплати. ' +
+      'Місяць і кількість — у CRM. Додайте ці зарплати вручну.',
+  },
   sharedAmountAndDetailsLine: /* i18n */ {
     id: 'email.notification.shared.amountAndDetails',
     message: 'Сума й деталі — у CRM.',

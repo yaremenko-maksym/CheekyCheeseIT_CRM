@@ -204,6 +204,7 @@ describe.skipIf(!hasDatabaseUrl())('the daily collection handlers against Postgr
       role: 'ADMIN',
       seniorSharePercent: 0,
       legalFullName: null,
+      locale: 'uk',
     }
   }, 120_000)
 

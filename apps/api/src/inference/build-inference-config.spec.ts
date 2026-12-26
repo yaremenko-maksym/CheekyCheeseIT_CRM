@@ -430,7 +430,7 @@ describe('buildRouterConfig', () => {
   it('the API inference config never carries the router: no extraction block for it', () => {
     expect(
       buildInferenceConfig({
-        INFERENCE_EXTRACTION_PROVIDER: 'router',
+        INFERENCE_EXTRACTION_PROVIDER: 'router' as unknown as 'local',
         LOCAL_MODEL_URL: 'http://localhost:11434',
         LOCAL_MODEL_NAME: 'qwen3:8b',
         OPENROUTER_API_KEY: 'or-key',

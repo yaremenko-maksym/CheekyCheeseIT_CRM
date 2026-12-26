@@ -1032,6 +1032,57 @@ describe('NotificationsService', () => {
       expect(logged[0]).toContain('строкой тоже бросают')
     })
 
+    it.each([
+      [
+        'emitInTx',
+        (svc: NotificationsService, h: ReturnType<typeof makeHarness>, err: Error) =>
+          svc.emitInTx(h.db.db as never, async () => {
+            throw err
+          }),
+      ],
+      [
+        'enqueueEmailInTx',
+        (svc: NotificationsService, _h: ReturnType<typeof makeHarness>, err: Error) =>
+          (
+            svc as unknown as {
+              enqueueEmailInTx: (...args: unknown[]) => Promise<void>
+            }
+          ).enqueueEmailInTx(
+            {
+              select: () => {
+                throw err
+              },
+            },
+            'n-1',
+            'u-1',
+            'INVOICE_SIGNED',
+          ),
+      ],
+    ])('%s: a database error is logged without the values it was bound with', async (_n, run) => {
+      const h = makeHarness()
+      const svc = new NotificationsService(h.db, h.telemetry)
+      const logged = spyOnLoggerErrors(svc)
+      const driver = Object.assign(new Error('null value in column "title"'), {
+        severity: 'ERROR',
+        code: '23502',
+      })
+      const query = 'insert into "notifications" ("body") values ($1)'
+      const err = Object.assign(new Error(`Failed query: ${query}\nparams: Jane Secret,4321.99`), {
+        name: 'DrizzleQueryError',
+        query,
+        params: ['Jane Secret', '4321.99'],
+        cause: driver,
+      })
+
+      await run(svc, h, err)
+
+      const seen = JSON.stringify([logged, vi.mocked(h.telemetry.recordError).mock.calls])
+      expect(logged).toHaveLength(1)
+      expect(logged[0]).toContain('23502')
+      expect(seen).not.toContain('Jane Secret')
+      expect(seen).not.toContain('4321.99')
+    })
+
     it('пропуск уходит в телеметрию — короткой формой, без стека', async () => {
       const h = makeHarness()
       const svc = new NotificationsService(h.db, h.telemetry)

@@ -59,6 +59,7 @@ const DROP_USER: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 // ── Income fixtures ─────────────────────────────────────────────────────────

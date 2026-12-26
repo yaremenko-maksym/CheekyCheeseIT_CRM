@@ -10,12 +10,17 @@ const m = vi.hoisted(() => ({
   partnerAccountDeps: vi.fn(),
   readPartnerAccount: vi.fn(),
   computeInHand: vi.fn(),
+  readUncountedProfitRows: vi.fn(),
 }))
 vi.mock('./partner-account', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./partner-account')>()),
   buildPartnerAccount: m.buildPartnerAccount,
   partnerAccountDeps: m.partnerAccountDeps,
   readPartnerAccount: m.readPartnerAccount,
+}))
+vi.mock('./profit-layer-sql', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./profit-layer-sql')>()),
+  readUncountedProfitRows: m.readUncountedProfitRows,
 }))
 vi.mock('./holding', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./holding')>()),
@@ -28,6 +33,16 @@ const LIVE = { usdUah: '40', usdtUah: '40', eurUah: '50', date: '2026-12-09' }
 const ID_M1 = '00000000-0000-4000-8000-0000000000a1'
 const ID_M2 = '00000000-0000-4000-8000-0000000000a2'
 const ID_OWNER = '00000000-0000-4000-8000-0000000000b1'
+const UNCOUNTED = {
+  transactionId: '00000000-0000-4000-8000-0000000000c1',
+  type: 'DROP_INCOME',
+  managerId: ID_M1,
+  projectName: null,
+  periodMonth: '2026-12',
+  amount: '100.000000',
+  currency: 'USD',
+  reason: 'NO_SHARES' as const,
+}
 
 function account(userId: string, extra: Record<string, unknown> = {}) {
   return {
@@ -75,6 +90,7 @@ function build(selects: unknown[][] = []) {
 beforeEach(() => {
   vi.clearAllMocks()
   m.partnerAccountDeps.mockReturnValue('DEPS')
+  m.readUncountedProfitRows.mockResolvedValue([])
 })
 
 describe('PartnerAccountsService.getOne — who reads whose account', () => {
@@ -139,6 +155,7 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
       .mockResolvedValueOnce(account(ID_M1, { lateLegacyRows: [] }))
       .mockResolvedValueOnce(account(ID_M2, { lateLegacyRows: [] }))
     m.computeInHand.mockResolvedValueOnce({ usd: -42.5, stale: true })
+    m.readUncountedProfitRows.mockResolvedValueOnce([UNCOUNTED])
     const { svc, db, nbu, wheres, selections } = build([
       managers,
       [{ id: ID_OWNER, displayName: 'Owner' }],
@@ -149,7 +166,9 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
     expect(r).toEqual({
       accounts: [account(ID_M1, { lateLegacyRows: [] }), account(ID_M2, { lateLegacyRows: [] })],
       owners: [{ userId: ID_OWNER, displayName: 'Owner', holdingAfterCutoff: -42.5, stale: true }],
+      uncountedRows: [UNCOUNTED],
     })
+    expect(m.readUncountedProfitRows).toHaveBeenCalledWith(db)
     expect(m.partnerAccountDeps).toHaveBeenCalledWith(db, { nbu, live: LIVE })
     expect(m.buildPartnerAccount.mock.calls).toEqual([
       [managers[0], 'DEPS', { includeLateRows: true }],
@@ -223,6 +242,7 @@ describe('PartnerAccountsService.list — ADMIN only', () => {
     await expect(svc.list(viewer('ADMIN', ID_OWNER))).resolves.toEqual({
       accounts: [],
       owners: [],
+      uncountedRows: [],
     })
   })
 })

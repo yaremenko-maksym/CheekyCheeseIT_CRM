@@ -120,6 +120,7 @@ function makeService(db: never): UsersService {
     // sibling comment in archived-entitlement.realdb.integration.spec.ts.
     { getStatus: async () => 'NONE' as const } as never,
     makeNotificationsStub(),
+    {} as never,
   )
 }
 
@@ -286,6 +287,8 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     const { db, update } = makeDb({
       selects: [
         [{ ...active, id: 'u1' }], // findById — looks active
+        [], // the operator's row lock
+        [{ role: active.role }], // the role read under the row lock
         [{ archivedAt: ARCHIVED_AT }], // re-read after 0 rows — actually archived
       ],
       updateReturns: [], // the predicate matched nothing
@@ -305,7 +308,9 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     const { db } = makeDb({
       selects: [
         [{ ...active, id: 'u1' }], // findById
-        [], // re-read: the row is gone
+        [], // the operator's row lock
+        [], // the row lock: the row is gone
+        [], // re-read: still gone
       ],
       updateReturns: [],
     })
@@ -322,7 +327,13 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
 
   it('the re-read asks for `archivedAt` — an empty projection could only ever answer "not archived"', async () => {
     const { db, select } = makeDb({
-      selects: [[{ ...active, id: 'u1' }], [{ archivedAt: ARCHIVED_AT }]],
+      // findById, the operator's row lock, the role read under the row lock, the re-read.
+      selects: [
+        [{ ...active, id: 'u1' }],
+        [],
+        [{ role: active.role }],
+        [{ archivedAt: ARCHIVED_AT }],
+      ],
       updateReturns: [],
     })
     const svc = makeService(db)
@@ -545,7 +556,7 @@ describe('archived-entitlement — the inventory of everything that writes `user
       'pending_senior_share_percent only — ADMIN withdraws the proposal, active column untouched',
   }
 
-  const SRC_ROOT = path.resolve(import.meta.dirname, '..')
+  const SRC_ROOT = path.resolve(__dirname, '..')
 
   /**
    * `<relative path>::<method>` → `<path>:<line>` for every `db.update(users)`

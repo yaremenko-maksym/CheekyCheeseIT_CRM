@@ -160,11 +160,20 @@ EOF
 
 # Re-run shape (CR-M-3): the NEWER-created run deployed good code, but an OLD
 # run (stale sha) was re-run afterwards — its createdAt stays old, its
-# updatedAt is the latest. The re-run is what is live.
+# startedAt is the latest. The re-run is what is live.
 cat >"$WS/signal-runs-rerun-old.json" <<'EOF'
 [
-  {"databaseId":45122402895,"conclusion":"success","createdAt":"2026-11-23T06:10:57Z","updatedAt":"2026-11-23T06:20:00Z","event":"workflow_dispatch","headSha":"24cba85c04a068f274b7475a199ff46043817384","url":"https://example.invalid/runs/45122402895"},
-  {"databaseId":36453127249,"conclusion":"success","createdAt":"2026-09-28T16:43:47Z","updatedAt":"2026-11-23T07:00:00Z","event":"workflow_dispatch","headSha":"f2b5cd97014e5c8153639e7233177055d6e28612","url":"https://example.invalid/runs/36453127249"}
+  {"databaseId":45122402895,"conclusion":"success","createdAt":"2026-11-23T06:10:57Z","startedAt":"2026-11-23T06:10:57Z","event":"workflow_dispatch","headSha":"24cba85c04a068f274b7475a199ff46043817384","url":"https://example.invalid/runs/45122402895"},
+  {"databaseId":36453127249,"conclusion":"success","createdAt":"2026-09-28T16:43:47Z","startedAt":"2026-11-23T07:00:00Z","event":"workflow_dispatch","headSha":"f2b5cd97014e5c8153639e7233177055d6e28612","url":"https://example.invalid/runs/36453127249"}
+]
+EOF
+
+# Seen on 2026-12-26: GitHub moved updatedAt of a run about three months old.
+# Nothing was re-run, so the newer run is still what is live.
+cat >"$WS/signal-runs-aged.json" <<'EOF'
+[
+  {"databaseId":45122402895,"conclusion":"success","createdAt":"2026-11-23T06:10:57Z","startedAt":"2026-11-23T06:10:57Z","updatedAt":"2026-11-23T06:15:00Z","event":"workflow_dispatch","headSha":"24cba85c04a068f274b7475a199ff46043817384","url":"https://example.invalid/runs/45122402895"},
+  {"databaseId":36453127249,"conclusion":"success","createdAt":"2026-09-28T16:43:47Z","startedAt":"2026-09-28T16:43:47Z","updatedAt":"2026-11-23T07:00:00Z","event":"workflow_dispatch","headSha":"f2b5cd97014e5c8153639e7233177055d6e28612","url":"https://example.invalid/runs/36453127249"}
 ]
 EOF
 
@@ -244,10 +253,14 @@ assert_red "drift: newer run that does not contain the commit fails (ancestry, n
   --contains "DEPLOY DRIFT" --contains "ec7b79015198f9591fc2460b1ed682c867d61e66" -- \
   run_drift_guard "$WS/signal-runs-updated.json" "$WS/signal-commit.json" "1795420000" diverged
 
-# CR-M-3: the re-run of an old deploy (latest updatedAt) is what is live.
-assert_red "drift: re-run of an old deploy is picked by updatedAt and fails" \
+# CR-M-3: the re-run of an old deploy (latest startedAt) is what is live.
+assert_red "drift: re-run of an old deploy is picked by startedAt and fails" \
   --contains "DEPLOY DRIFT" --contains "f2b5cd97014e5c8153639e7233177055d6e28612" -- \
   run_drift_guard "$WS/signal-runs-rerun-old.json" "$WS/signal-commit.json" "1795420000" behind
+
+assert_green "drift: an old run whose updatedAt moved is not taken for a re-run" \
+  --contains "up-to-date" --contains "24cba85c04" -- \
+  run_drift_guard "$WS/signal-runs-aged.json" "$WS/signal-commit.json" "1795420000" ahead
 
 # Fail CLOSED on a compare result the script does not understand (API error shape).
 assert_exit_code "drift: unexpected compare status exits 2" 2 \

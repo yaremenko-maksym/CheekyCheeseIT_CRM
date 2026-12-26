@@ -11,13 +11,15 @@ import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { lockUserRowFirst } from '../common/lock-order'
 import { DatabaseService } from '../database/database.service'
-import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
+import { projectMembers, projects, users } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { assertUnarchiveCascadeInScope } from '../users/manager-user-writes'
+import { pairRestoreTeam } from '../users/team-lookup.util'
 import { UsersService } from '../users/users.service'
 import { isManagersProject } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectReadService } from './project-read.service'
+import { ProjectShareChangeService } from './project-share-change.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 
 /**
@@ -33,6 +35,7 @@ export class ProjectArchiveService {
     @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
     private readonly read: ProjectReadService,
+    private readonly shareChange: ProjectShareChangeService,
   ) {}
 
   /**
@@ -46,7 +49,10 @@ export class ProjectArchiveService {
         // PR #1623 fix round 3 (SR-M-4): the audit actor can be this project's senior (an ADMIN
         // senior), and project unarchive locks the senior before the project. Global lock order:
         // the actor's users row first.
-        await lockUserRowFirst(tx, currentUser.impersonatorId ?? currentUser.id)
+        const operatorId = currentUser.impersonatorId ?? currentUser.id
+        await lockUserRowFirst(tx, operatorId)
+        // Before the project row: approvals come first. A refusal below rolls it back.
+        await this.shareChange.cancelPendingOfProjectsInTx(tx, [id], operatorId)
         // #1626 lock order: project row before its project_members rows. JUNIOR user archive
         // (`UserArchiveService.archive`) takes KEY SHARE on the projects first, so it waits here.
         const project = await tx
@@ -115,8 +121,8 @@ export class ProjectArchiveService {
 
   /**
    * Unarchive a project.
-   *  - If senior or team is also archived → 409 with { requiresCascade: true, entities }.
-   *    Client retries with `cascade=true` to pair-unarchive.
+   *  - If the senior is archived too → 409 with { requiresCascade: true, entities }: him, and the
+   *    team that comes back with him. Client retries with `cascade=true` to pair-unarchive.
    *  - On success: projects.archivedAt = NULL; project_members.leftAt NOT restored
    *    (admin re-adds juniors via Projects page).
    */
@@ -156,48 +162,31 @@ export class ProjectArchiveService {
         }
         assertManagerArchiveScope(project, currentUser)
         if (!project.archivedAt) throw apiError('PROJECT_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)
-        // Senior's team via team_members lookup.
-        let team: typeof teams.$inferSelect | undefined
-        if (senior) {
-          const seniorMembership = await tx
-            .select()
-            .from(teamMembers)
-            .where(eq(teamMembers.userId, senior.id))
-            .then((rows) => rows[0])
-          if (seniorMembership) {
-            team = await tx
-              .select()
-              .from(teams)
-              .where(eq(teams.id, seniorMembership.teamId))
-              .then((rows) => rows[0])
+        // SO7-4: only an archived senior is restored with the project, and his team only with him: the
+        // team `unarchivePairTx` brings back, by the same lookup. An archived team of an active senior
+        // is not restored here, so it is not named either.
+        const team = senior?.archivedAt ? await pairRestoreTeam(tx, senior) : undefined
+
+        if (senior?.archivedAt) {
+          // #1615 g3: a MANAGER learns of a cascade only when it stays in his scope. Every active
+          // membership of the senior is on a team of his, `team` among them, so the 409 names nothing
+          // of another's.
+          if (currentUser.role === 'MANAGER') {
+            await assertUnarchiveCascadeInScope({ db: tx }, currentUser.id, senior.id)
           }
-        }
-
-        const entitiesToCascade: { type: 'user' | 'team'; id: string; name: string }[] = []
-        if (senior?.archivedAt)
-          entitiesToCascade.push({ type: 'user', id: senior.id, name: senior.displayName })
-        if (team?.archivedAt) entitiesToCascade.push({ type: 'team', id: team.id, name: team.name })
-
-        // #1615 g3: a MANAGER learns of a cascade only when it stays in his scope — the senior's
-        // teams and the team named in the 409 are all his — so the 409 names nothing of another's.
-        if (currentUser.role === 'MANAGER' && entitiesToCascade.length > 0 && senior) {
-          if (team && team.managerId !== currentUser.id) {
-            throw apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+          if (!cascade) {
+            const entities: { type: 'user' | 'team'; id: string; name: string }[] = [
+              { type: 'user', id: senior.id, name: senior.displayName },
+            ]
+            if (team?.archivedAt) entities.push({ type: 'team', id: team.id, name: team.name })
+            throw new ConflictException({ requiresCascade: true, entities })
           }
-          await assertUnarchiveCascadeInScope({ db: tx }, currentUser.id, senior.id)
-        }
-
-        if (entitiesToCascade.length > 0 && !cascade) {
-          throw new ConflictException({
-            requiresCascade: true,
-            entities: entitiesToCascade,
-          })
         }
 
         const now = new Date()
         const previousArchivedAt = project.archivedAt
 
-        if (cascade && senior?.archivedAt) {
+        if (senior?.archivedAt) {
           // Pair-unarchive senior + team via the SAME outer transaction (`tx`).
           // We deliberately DO NOT call `this.usersService.unarchive(...)` because
           // that opens its own `db.transaction()` — making it impossible to roll
@@ -209,6 +198,7 @@ export class ProjectArchiveService {
             senior.id,
             currentUser.impersonatorId ?? currentUser.id,
             currentUser,
+            team?.id ?? null,
           )
         }
 
@@ -228,7 +218,7 @@ export class ProjectArchiveService {
         )
 
         // R9-M-1: the senior's dirty mark (advisory lock) after the project row and audit writes above.
-        if (cascade && senior?.archivedAt) {
+        if (senior?.archivedAt) {
           await markSeniorDirty(tx, senior.id, 'senior.unarchive')
         }
 

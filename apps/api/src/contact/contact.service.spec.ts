@@ -154,7 +154,7 @@ describe('ContactService.submit()', () => {
         statusCode: 422,
         code: 'APPLICATION_TURNSTILE_FAILED',
         params: undefined,
-        message: 'Turnstile check failed',
+        message: 'We could not confirm you are not a robot. Refresh the page and try again',
       },
     })
     expect(h.mailer.send).not.toHaveBeenCalled()

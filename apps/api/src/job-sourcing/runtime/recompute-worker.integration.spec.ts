@@ -53,7 +53,15 @@ let seq = 0
 async function record(nativeId: string, version = 'v1', title?: string): Promise<string> {
   seq += 1
   const [saved] = await saveObservationPage(db, run, {
-    observations: [observation({ namespace: NAMESPACE, nativeId, version, tag: TAG, title })],
+    observations: [
+      observation({
+        namespace: NAMESPACE,
+        nativeId,
+        version,
+        tag: TAG,
+        ...(title !== undefined && { title }),
+      }),
+    ],
     checkpoint: specCheckpoint(seq),
   })
   return saved?.recordId as string
@@ -132,8 +140,8 @@ function mySteps(
 ): RecomputeSteps {
   return {
     ...real,
-    async claim(owner, batchSize) {
-      const claimed = await real.claim(owner, batchSize)
+    async claim(owner, batchSize, freshOnly) {
+      const claimed = await real.claim(owner, batchSize, freshOnly)
       const ids = new Set((await work()).map((w) => w.id))
       for (const c of claimed) expect(ids.has(c.id)).toBe(true)
       await wrap(claimed)

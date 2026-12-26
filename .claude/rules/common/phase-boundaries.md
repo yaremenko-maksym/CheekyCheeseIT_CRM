@@ -39,7 +39,7 @@ Narrow enough to go without steering? Then a **subagent** — its own window, a 
 session untouched. An automatic review is the canonical case.
 
 **5. Are we waiting for an external event longer than 30 minutes?**
-Then an **external scheduler** (`mcp__scheduled-tasks` via `scripts/pm/pm-schedule.sh`): it survives
+Then an **external scheduler** (`mcp__scheduled-tasks`): it survives
 the session boundary, `ScheduleWakeup` does not. Do not combine two layers on one wait.
 
 **6. Otherwise — compact.**

@@ -39,7 +39,7 @@ export function CareersPageContent({
     alternates: buildHreflangAlternates(PATH),
     // ItemList only when there's something to list — an empty one has
     // nothing useful to tell a crawler (owner decision 2026-07-24).
-    jsonLd: vacancies.length > 0 ? buildItemListJsonLd(vacancies) : undefined,
+    jsonLd: vacancies.length > 0 ? buildItemListJsonLd(vacancies, locale) : undefined,
   })
 
   return (

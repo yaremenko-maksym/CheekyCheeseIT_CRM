@@ -731,7 +731,7 @@ function retryFixture(total: number, isFailing: (index: number) => boolean) {
     { db } as unknown as DatabaseService,
     { delete: deleteObject } as never,
   )
-  return { service, rows, scans, deleteObject }
+  return { service, db, rows, scans, deleteObject }
 }
 
 describe('retryPendingPurges reaches every pending artifact', () => {
@@ -789,6 +789,16 @@ describe('retryPendingPurges reaches every pending artifact', () => {
 
     await retryFixture(99, () => true).service.retryPendingPurges()
     expect(log).not.toHaveBeenCalled()
+  })
+
+  it('purges its batch also when the count of the rest fails (backlog 571)', async () => {
+    const { service, db, deleteObject } = retryFixture(102, () => false)
+    db.$count = () => Promise.reject(new Error('count failed'))
+    await expect(service.retryPendingPurges()).rejects.toThrow('count failed')
+    expect(deleteObject).toHaveBeenCalledTimes(100)
+    expect(log).toHaveBeenCalledWith(
+      'Meeting Recorder media purge retry: completed 100 artifact(s)',
+    )
   })
 
   it('starts over after a full batch that was also the last one', async () => {

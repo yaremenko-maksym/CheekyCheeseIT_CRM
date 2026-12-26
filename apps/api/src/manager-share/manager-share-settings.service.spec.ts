@@ -21,7 +21,7 @@ function setup(row: Row) {
   const events: string[] = []
   // The user level reads `role` too; a target is a MANAGER unless the case says otherwise.
   const stored = row && { role: 'MANAGER', ...row }
-  const findFirst = vi.fn(async () => {
+  const findFirst = vi.fn(async (_query: unknown) => {
     events.push('reread')
     return stored
   })
@@ -54,7 +54,11 @@ function setup(row: Row) {
   }
   const transaction = vi.fn(async (cb: (t: typeof tx) => unknown) => cb(tx))
   const db = { db: { transaction } } as unknown as DatabaseService
-  const record = () => vi.fn(async () => void events.push('audit'))
+  const record = () =>
+    vi.fn(
+      async (_entry: { actorId: string; changes: unknown }, _tx: unknown) =>
+        void events.push('audit'),
+    )
   const userAudit = { record: record() }
   const teamAudit = { record: record() }
   const projectAudit = { record: record() }
@@ -82,7 +86,8 @@ function setup(row: Row) {
   }
 }
 
-const actor = (role: SessionUser['role'], over: Partial<SessionUser> = {}) =>
+// `ACCOUNTANT` is a removed role an old session may still carry.
+const actor = (role: SessionUser['role'] | 'ACCOUNTANT', over: Partial<SessionUser> = {}) =>
   ({ id: ADMIN_ID, role, ...over }) as SessionUser
 
 type Setter = 'setUserDefault' | 'setTeamOverride' | 'setProjectOverride'
@@ -293,7 +298,7 @@ describe('ManagerShareSettingsService.setUserDefault — the target must be a MA
   it.each([
     ['setTeamOverride', 'teams'],
     ['setProjectOverride', 'projects'],
-  ] as const)('%s has no role rule: a row without a role is written', async (setter) => {
+  ] as const)('%s has no role rule: a row without a role is written', async (setter, _query) => {
     const s = setup({ managerSharePercentOverride: 10, role: undefined })
     await expect(
       s.service[setter](actor('ADMIN'), TARGET_ID, { managerSharePercent: 20 }),

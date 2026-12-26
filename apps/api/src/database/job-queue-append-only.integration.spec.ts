@@ -556,7 +556,7 @@ describe.skipIf(!hasDatabaseUrl())('job queue append-only triggers + R-B retenti
       // meets it on the first run. node-postgres surfaces it as a `notice` event.
       const client = await pool.connect()
       const notices: string[] = []
-      const collect = (n: { message?: string }) => notices.push(n.message ?? '')
+      const collect = (n: { message?: string | undefined }) => void notices.push(n.message ?? '')
       client.on('notice', collect)
       try {
         await client.query(

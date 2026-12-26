@@ -5,7 +5,7 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it } from 'vitest'
 import type { Evaluated, Excluded, ScopeProjection } from '../funnel/evaluate'
-import type { RoleFamily } from '../funnel/layer1'
+import type { RoleFamily, Seniority } from '../funnel/layer1'
 import type { SqlExecutor } from '../scheduling/host-state'
 import {
   EVALUATION_RECORD_VERSION,
@@ -22,6 +22,7 @@ import {
   matchRows,
   opportunityInputsVersion,
   opportunityRoleFamily,
+  opportunitySeniority,
   opportunityVerdict,
   profileVersion,
   resumeSkills,
@@ -96,6 +97,7 @@ const evaluated = (
   projections: ScopeProjection[],
   excluded: Evaluated['audit']['excluded'] = [],
   roleFamily: RoleFamily = 'SOFTWARE',
+  seniority: Seniority = 'SENIOR',
 ): Evaluated =>
   ({
     kind: 'EVALUATED',
@@ -104,7 +106,7 @@ const evaluated = (
     revisionId: '1',
     evaluatedAt: '2026-10-26T10:00:00.000Z',
     status: 'LEAD',
-    layer1: { roleFamily: { value: roleFamily } },
+    layer1: { roleFamily: { value: roleFamily }, seniority: { value: seniority } },
     projections,
     trace: [],
     audit: { excluded, noTeamAccess: [], ignoredExclusionIds: [] },
@@ -114,6 +116,7 @@ const excludedBy = (
   subject: string,
   stage: Excluded['audit']['excluded'][number]['stage'],
   roleFamily: RoleFamily = 'DATA',
+  seniority: Seniority = 'LEAD',
 ): Excluded => ({
   kind: 'EXCLUDED',
   recordKey: 'k',
@@ -121,6 +124,7 @@ const excludedBy = (
   revisionId: '1',
   evaluatedAt: '2026-10-26T10:00:00.000Z',
   roleFamily,
+  seniority,
   reasons: [reason],
   trace: [],
   audit: {
@@ -340,6 +344,7 @@ describe('matchRows', () => {
       revisionId: '1',
       evaluatedAt: '2026-10-26T10:00:00.000Z',
       roleFamily: 'SOFTWARE',
+      seniority: 'SENIOR',
       reasons: [reason],
       trace: [],
       audit: {
@@ -937,6 +942,7 @@ describe('installMatches', () => {
       'OPEN',
       '7850cf3cfd49ee91e5610f2d8bdfc886',
       'SOFTWARE',
+      'SENIOR',
       OPP,
       4,
     ])
@@ -997,6 +1003,7 @@ describe('installMatches', () => {
       'OPEN',
       '8d25602abfde59cdab3f14e7374ffb9b',
       'SOFTWARE',
+      'SENIOR',
       OPP,
       1,
     ])
@@ -1006,13 +1013,14 @@ describe('installMatches', () => {
     const { tx, statements } = recording()
     await installMatches(tx, OPP, 7, evaluated([]), roster)
     expect(statements[1]?.sql.replace(/\s+/g, ' ')).toBe(
-      'UPDATE job_opportunities SET evaluated_revision = $1, evaluation_verdict = $2::job_opportunity_verdict, evaluated_inputs_version = $3, role_family = $4 WHERE id = $5::uuid AND revision = $6',
+      'UPDATE job_opportunities SET evaluated_revision = $1, evaluation_verdict = $2::job_opportunity_verdict, evaluated_inputs_version = $3, role_family = $4, seniority = $5::job_seniority WHERE id = $6::uuid AND revision = $7',
     )
     expect(statements[1]?.params).toEqual([
       7,
       'OPEN',
       '8d25602abfde59cdab3f14e7374ffb9b',
       'SOFTWARE',
+      'SENIOR',
       OPP,
       7,
     ])
@@ -1040,6 +1048,7 @@ describe('installMatches', () => {
       'EXCLUDED',
       '8d25602abfde59cdab3f14e7374ffb9b',
       'DATA',
+      'LEAD',
       OPP,
       2,
     ])
@@ -1053,6 +1062,7 @@ describe('installMatches', () => {
       'OPEN',
       '8d25602abfde59cdab3f14e7374ffb9b',
       null,
+      'SENIOR',
       OPP,
       3,
     ])
@@ -1089,6 +1099,27 @@ describe('opportunityRoleFamily (r5 Task 6.4c)', () => {
   it('keeps OTHER, a classified family', () => {
     expect(opportunityRoleFamily(evaluated([], [], 'OTHER'))).toBe('OTHER')
   })
+})
+
+describe('opportunitySeniority (backlog 383)', () => {
+  it.each(['MIDDLE', 'SENIOR', 'LEAD'] as const)(
+    'stores %s from either kind of verdict',
+    (level) => {
+      expect(opportunitySeniority(evaluated([], [], 'SOFTWARE', level))).toBe(level)
+      expect(
+        opportunitySeniority(excludedBy('OPPORTUNITY', 'CLASSIFICATION', 'SOFTWARE', level)),
+      ).toBe(level)
+    },
+  )
+
+  it.each(['INTERN', 'JUNIOR', 'EXECUTIVE', 'UNKNOWN'] as const)(
+    '%s, a level the column does not have, is UNKNOWN',
+    (level) => {
+      expect(
+        opportunitySeniority(excludedBy('OPPORTUNITY', 'CLASSIFICATION', 'SOFTWARE', level)),
+      ).toBe('UNKNOWN')
+    },
+  )
 })
 
 describe('resumeSkills (senior roles PR 4)', () => {

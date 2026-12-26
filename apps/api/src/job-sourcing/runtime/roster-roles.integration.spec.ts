@@ -44,6 +44,7 @@ const excluded: Excluded = {
   kind: 'EXCLUDED',
   reasons: [],
   roleFamily: 'SOFTWARE',
+  seniority: 'UNKNOWN',
   audit: {
     noTeamAccess: [],
     ignoredExclusionIds: [],

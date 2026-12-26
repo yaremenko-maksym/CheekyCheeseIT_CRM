@@ -21,10 +21,11 @@ export const Route = createFileRoute('/careers_/$slug')({
     // PUBLISHED count for `<HiringStrip>`, same blocking-loader convention
     // as `hreflangExcludes` (not a client-only effect — see that prop's doc
     // on `VacancyDetailPageContent`).
+    const pageList = fetchVacancies('en')
     const [vacancy, hreflangExcludes, vacancies] = await Promise.all([
       fetchVacancy(params.slug, 'en'),
-      fetchVacancyHreflangExcludes(params.slug),
-      fetchVacancies('en'),
+      fetchVacancyHreflangExcludes(params.slug, 'en', pageList),
+      pageList,
     ])
     return { vacancy, hreflangExcludes, vacancyCount: vacancies.length }
   },

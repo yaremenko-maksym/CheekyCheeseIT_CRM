@@ -113,10 +113,19 @@ export async function fetchVacancy(
  * A locale whose list fetch itself fails, or that doesn't (yet) list this
  * slug at all, is conservatively treated as a fallback (excluded) — same
  * "safe default" the pre-Block-C mock used.
+ *
+ * `pageLocale`/`pageList` are the page's own locale and its already started
+ * list request, reused here so a localized page does not ask for it twice.
  */
-export async function fetchVacancyHreflangExcludes(slug: string): Promise<Locale[]> {
+export async function fetchVacancyHreflangExcludes(
+  slug: string,
+  pageLocale: Locale,
+  pageList: Promise<PublicVacancy[]>,
+): Promise<Locale[]> {
   const perLocaleLists = await Promise.all(
-    NON_DEFAULT_LOCALES.map((locale) => fetchVacancies(locale)),
+    NON_DEFAULT_LOCALES.map((locale) =>
+      locale === pageLocale ? pageList : fetchVacancies(locale),
+    ),
   )
   return NON_DEFAULT_LOCALES.filter((locale, i) => {
     const entry = perLocaleLists[i]?.find((v) => v.slug === slug)

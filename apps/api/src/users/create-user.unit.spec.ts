@@ -29,6 +29,7 @@ import {
 import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { joinJuniorProject } from './junior-project.util'
+import type { AppRole } from './users.service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 // Proven in junior-project.util.unit.spec.ts; here only who calls it, and when.
@@ -213,7 +214,7 @@ describe('UsersService.createUser — email pre-flight', () => {
     'personalEmail=%j triggers no personal probe, no PERSONAL row, no invite',
     async (personalEmail) => {
       const h = makeHarness()
-      await h.service.createUser(baseInput({ personalEmail }))
+      await h.service.createUser(baseInput({ personalEmail } as Parameters<typeof baseInput>[0]))
       expect(h.db.query.userEmails.findFirst).toHaveBeenCalledTimes(1)
       expect(inserts(h.log, 'user_emails')).toHaveLength(1)
       expect(h.issuePersonalEmailInviteTx).not.toHaveBeenCalled()
@@ -355,7 +356,11 @@ describe('UsersService.createUser — users insert payload', () => {
     const h = makeHarness()
     // ACCOUNTANT: a JUNIOR / HR may not be created with a zero salary (MONTHLY_SALARY_REQUIRED).
     await h.service.createUser(
-      baseInput({ role: 'ACCOUNTANT', seniorSharePercent: 0, monthlySalary: 0 }),
+      baseInput({
+        role: 'ACCOUNTANT' as unknown as AppRole,
+        seniorSharePercent: 0,
+        monthlySalary: 0,
+      }),
     )
     const v = usersInsertValues(h.log)
     expect(v.seniorSharePercent).toBe(0)
@@ -364,7 +369,9 @@ describe('UsersService.createUser — users insert payload', () => {
 
   it('monthlySalary null / salaryCurrency omitted -> columns absent; seniorSharePercent omitted -> app default 40', async () => {
     const h = makeHarness()
-    await h.service.createUser(baseInput({ role: 'ACCOUNTANT', monthlySalary: null }))
+    await h.service.createUser(
+      baseInput({ role: 'ACCOUNTANT' as unknown as AppRole, monthlySalary: null }),
+    )
     const v = usersInsertValues(h.log)
     expect(v).not.toHaveProperty('monthlySalary')
     expect(v).not.toHaveProperty('salaryCurrency')
@@ -761,7 +768,9 @@ describe('UsersService.createUser — team linkage (in the creation transaction)
 
   it.each([undefined, null, ''])('JUNIOR with projectId=%j joins no project', async (projectId) => {
     const h = makeHarness()
-    await h.service.createUser(baseInput({ role: 'JUNIOR', projectId }))
+    await h.service.createUser(
+      baseInput({ role: 'JUNIOR', projectId } as Parameters<typeof baseInput>[0]),
+    )
     expect(joinProject).not.toHaveBeenCalled()
   })
 

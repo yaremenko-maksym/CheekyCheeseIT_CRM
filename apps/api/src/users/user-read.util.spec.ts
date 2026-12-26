@@ -26,7 +26,7 @@ describe('loadUserById', () => {
     const { db, where } = stubDb([])
     await loadUserById(db, 'u-42')
     const dialect = new PgDialect()
-    const actual = dialect.sqlToQuery(where.mock.calls[0][0])
+    const actual = dialect.sqlToQuery(where.mock.calls[0]![0])
     expect(actual).toEqual(dialect.sqlToQuery(eq(users.id, 'u-42')))
     expect(actual.params).toEqual(['u-42'])
   })

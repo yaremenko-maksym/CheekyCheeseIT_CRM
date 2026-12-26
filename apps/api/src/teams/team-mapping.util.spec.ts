@@ -181,7 +181,7 @@ describe('mapTeam — senior-team envelope', () => {
       telegram: null,
       displayName: 'name-s',
     })
-    expect(senior.avatarUrl).toBe('av-s')
+    expect(senior!.avatarUrl).toBe('av-s')
     expect(hr).toMatchObject({ email: 'h@x.test', phone: '+1h', telegram: '@h' })
     expect(me).toMatchObject({ email: 'me@x.test', phone: '+1me', telegram: '@me' })
   })
@@ -191,7 +191,7 @@ describe('mapTeam — senior-team envelope', () => {
     const projects = [project('s', [pm('j', user('j', 'JUNIOR'))])]
     const out = mapTeam(t, projects, viewer('s', 'SENIOR'))
     expect(out.members.map((m) => m.userId)).toEqual(['s'])
-    expect(out.members[0].email).toBe('s@x.test')
+    expect(out.members[0]!.email).toBe('s@x.test')
   })
 
   // A drop may sit on a regular team too (`findAll` lists every team he is an active member of).
@@ -204,13 +204,14 @@ describe('mapTeam — senior-team envelope', () => {
   it('non-JUNIOR viewers never mask contacts (ADMIN, HR)', () => {
     const t = team('SENIOR', [member('s', user('s', 'SENIOR'))])
     for (const role of ['ADMIN', 'HR']) {
-      expect(mapTeam(t, [], viewer('v', role)).members[0].email).toBe('s@x.test')
+      expect(mapTeam(t, [], viewer('v', role)).members[0]!.email).toBe('s@x.test')
     }
   })
 
   it('serialises leftAt of an active-filter-passing row as null', () => {
     const t = team('SENIOR', [member('s', user('s', 'SENIOR'))])
-    expect(mapTeam(t, [], viewer('a', 'ADMIN')).members[0].leftAt).toBeNull()
+    const row = mapTeam(t, [], viewer('a', 'ADMIN')).members[0] as { leftAt?: unknown }
+    expect(row.leftAt).toBeNull()
   })
 })
 
@@ -378,7 +379,7 @@ describe('mapTeam — DROP branch', () => {
     const byId = Object.fromEntries(out.members.map((m) => [m.userId, m]))
     for (const id of ['d', 's']) {
       expect(byId[id]).toMatchObject({ email: null, phone: null, telegram: null })
-      expect(byId[id].displayName).toBe(`name-${id}`)
+      expect(byId[id]!.displayName).toBe(`name-${id}`)
     }
     for (const id of ['h']) {
       expect(byId[id]).toMatchObject({ email: `${id}@x.test`, phone: `+1${id}` })

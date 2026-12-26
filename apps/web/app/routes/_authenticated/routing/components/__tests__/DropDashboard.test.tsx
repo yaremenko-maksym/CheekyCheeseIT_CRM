@@ -330,8 +330,8 @@ describe('DropDashboard', () => {
       expect(card).toHaveTextContent('2')
       expect(card).toHaveTextContent('Доходи в роботі')
       // MUT-1 (fix-round 2): the card's `sub` — a SEPARATE `t\`...\`` call
-      // site from its `title`, above.
-      expect(card).toHaveTextContent('Очікують валідації')
+      // site from its `title`, above. The count holds PENDING and VALIDATED incomes, so it names both.
+      expect(card).toHaveTextContent('Очікують валідації або виплати')
     })
   })
 

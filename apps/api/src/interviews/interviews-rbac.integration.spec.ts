@@ -183,6 +183,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** SENIOR_A — has an active team shared with HR_A. Owns the seeded cards. */
@@ -194,6 +195,7 @@ const SENIOR_A: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** SENIOR_B — different team, used for cross-team checks. */
@@ -205,6 +207,7 @@ const SENIOR_B: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** HR_A — in TEAM_A together with SENIOR_A (accessible). NOT in TEAM_B. */
@@ -216,6 +219,7 @@ const HR_A: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /**
@@ -231,6 +235,7 @@ const HR_LEFT: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 /** SENIOR_C — has NO active team membership (teamless) → blocked by assertSeniorHasActiveTeam. */
@@ -242,6 +247,7 @@ const SENIOR_C: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const JUNIOR: SessionUser = {
@@ -252,6 +258,7 @@ const JUNIOR: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const DROP: SessionUser = {
@@ -262,6 +269,7 @@ const DROP: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const TEAM_A_ID = 'c1d2e3f4-0a1b-4c2d-bb00-000000000010'

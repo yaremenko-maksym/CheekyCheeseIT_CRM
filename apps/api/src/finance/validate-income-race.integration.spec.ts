@@ -134,7 +134,7 @@ describe.skipIf(!hasDatabaseUrl())('two decisions on one income (real DB)', () =
     const { status, reason, journal: action } = RESULT[first]
     expect(await income()).toEqual({ status, reason })
     expect(await journal()).toEqual([action])
-    expect(notify).toHaveBeenCalledExactlyOnceWith(TX_ID, status, reason, admin)
+    expect(notify).toHaveBeenCalledExactlyOnceWith(TX_ID, status, reason, admin, expect.any(Date))
   })
 
   it.each<Action>(['validate', 'reject'])(

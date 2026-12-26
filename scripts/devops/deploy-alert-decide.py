@@ -70,8 +70,9 @@ def replaced_while_waiting(repo, run_id):
     try:
         me = gh_api(f"repos/{repo}/actions/runs/{run_id}")
         runs = gh_api(f"repos/{repo}/actions/workflows/{me['workflow_id']}/runs?per_page=100")["workflow_runs"]
-        # UTC ISO timestamps: string order is time order.
-        return any(r["id"] != me["id"] and me["run_started_at"] < r["run_started_at"] <= me["updated_at"] for r in runs)
+        # UTC ISO timestamps: string order is time order. They have one-second steps, so the id breaks a tie.
+        start = (me["run_started_at"], me["id"])
+        return any(start < (r["run_started_at"], r["id"]) and r["run_started_at"] <= me["updated_at"] for r in runs)
     except (RuntimeError, ValueError, KeyError, TypeError, AttributeError) as e:
         return str(e)
 

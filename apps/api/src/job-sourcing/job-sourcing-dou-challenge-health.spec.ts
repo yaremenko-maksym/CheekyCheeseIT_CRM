@@ -122,8 +122,9 @@ describe('JobSourcingService legacy loop: a refused source is paused and skipped
       .mockRejectedValueOnce(new SourceBlockedError('jobs.dou.ua', 403))
       .mockResolvedValueOnce({
         sourceType: 'REMOTEOK_API',
-        received: 1,
+        fetched: 1,
         created: 1,
+        duplicates: 0,
         invalid: 0,
         merged: 0,
         filtered: 0,
@@ -227,8 +228,9 @@ describe('JobSourcingService legacy loop: a refused source is paused and skipped
     const service = serviceWith(dbWith([makeRow('DOU_RSS', { lastErrorCode: null })]))
     const collect = vi.spyOn(service, 'collectSource').mockResolvedValue({
       sourceType: 'DOU_RSS',
-      received: 2,
+      fetched: 2,
       created: 2,
+      duplicates: 0,
       invalid: 0,
       merged: 0,
       filtered: 0,
@@ -246,8 +248,9 @@ describe('JobSourcingService legacy loop: a refused source is paused and skipped
     const service = serviceWith(dbWith([makeRow('DOU_RSS', { lastErrorCode: 'UPSTREAM' })]))
     const collect = vi.spyOn(service, 'collectSource').mockResolvedValue({
       sourceType: 'DOU_RSS',
-      received: 1,
+      fetched: 1,
       created: 1,
+      duplicates: 0,
       invalid: 0,
       merged: 0,
       filtered: 0,

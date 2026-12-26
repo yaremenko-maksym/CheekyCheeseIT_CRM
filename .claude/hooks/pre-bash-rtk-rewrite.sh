@@ -28,6 +28,9 @@ RTK_BIN="${RTK_INSTALL_DIR:-$HOME/.local/share/rtk/bin}/rtk"
 INPUT=$(cat)
 OUT=$(printf '%s' "$INPUT" | "$RTK_BIN" hook claude 2>/dev/null) || exit 0
 [ -n "$OUT" ] || exit 0
+# The check below discards an answer with a permission decision; do it here, without python. In a
+# command text a quote is escaped (`\"`), so `":` after the name is only ever a real key.
+case "$OUT" in *'"permissionDecision":'*) exit 0 ;; esac
 
 # Pass the rewrite through only when it is a pure prefixing of the original command, and pin the
 # executed binary: every `rtk ` token is replaced by the absolute path validated above, so the Bash tool

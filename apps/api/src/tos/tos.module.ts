@@ -1,5 +1,4 @@
-import { Module, forwardRef } from '@nestjs/common'
-import { AuthModule } from '../auth/auth.module'
+import { Module } from '@nestjs/common'
 import { DatabaseModule } from '../database/database.module'
 import { PdfModule } from '../common/pdf/pdf.module'
 import { TosController } from './tos.controller'
@@ -15,7 +14,7 @@ import { TosPdfService } from './tos-pdf.service'
  * Imports `PdfModule` to provide `PdfGenerationService` for `TosPdfService`.
  */
 @Module({
-  imports: [DatabaseModule, forwardRef(() => AuthModule), PdfModule],
+  imports: [DatabaseModule, PdfModule],
   controllers: [TosController],
   providers: [TosService, TosPdfService],
   exports: [TosService],

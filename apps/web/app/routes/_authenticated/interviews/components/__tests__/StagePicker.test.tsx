@@ -18,7 +18,7 @@ vi.mock('@/hooks/use-device-class', async (importOriginal) => {
 import { StagePicker } from '../StagePicker'
 
 const UK_LABELS = [
-  'Надіслано',
+  'Подано',
   'HR-скринінг',
   'Англійська',
   'Технічна',

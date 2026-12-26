@@ -83,6 +83,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR: SessionUser = {
   id: 'f1000000-0000-4000-aa00-000000000003',
@@ -92,6 +93,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // HR_MISSING — monthlySalary set, no SALARY row for the target month → the gap.
 const HR_MISSING: SessionUser = {
@@ -102,6 +104,7 @@ const HR_MISSING: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // HR_COVERED — monthlySalary set, an EXISTING row already covers the month.
 const HR_COVERED: SessionUser = {
@@ -112,6 +115,7 @@ const HR_COVERED: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // HR_UNCONFIGURED — no monthlySalary at all → legitimately never in the gap.
 const HR_UNCONFIGURED: SessionUser = {
@@ -122,6 +126,7 @@ const HR_UNCONFIGURED: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR_MISSING: SessionUser = {
   id: 'f1000000-0000-4000-aa00-000000000007',
@@ -131,6 +136,7 @@ const JUNIOR_MISSING: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // security-review MED-1 — monthlySalary set; a SALARY row for TARGET_MONTH
 // will be created then SOFT-DELETED, proving the report never re-advertises
@@ -144,6 +150,7 @@ const HR_SOFT_DELETED: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // security-review MED-2 — on TWO active projects at once, each with a
 // DIFFERENT resolved amount (project override), proving the report counts
@@ -156,6 +163,7 @@ const JUNIOR_MULTI_PROJECT: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 // security-review HIGH-1 — dedicated persona for the actor-attribution +
 // audit-log proof, kept ISOLATED from the other backfill test so it doesn't
@@ -168,6 +176,7 @@ const HR_AUDIT_PROOF: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const TEST_USER_IDS = [

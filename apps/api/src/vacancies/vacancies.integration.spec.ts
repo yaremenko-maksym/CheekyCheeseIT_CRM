@@ -50,6 +50,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler'
 import cookie from '@fastify/cookie'
 import multipart from '@fastify/multipart'
 import { ConfigService } from '@nestjs/config'
+import type { Env } from '../config/env'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
@@ -119,6 +120,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const NS = 'a9b8c7d6-e5f4-4001' // dedicated namespace for THIS spec — no collision
@@ -130,6 +132,7 @@ const HR: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR: SessionUser = {
   id: `${NS}-aa00-000000000002`,
@@ -139,6 +142,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR: SessionUser = {
   id: `${NS}-aa00-000000000003`,
@@ -148,6 +152,7 @@ const JUNIOR: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   id: `${NS}-aa00-000000000005`,
@@ -157,6 +162,7 @@ const DROP: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 // manager-role plan PR 2: an active MANAGER is no applications recipient (`role IN ('ADMIN','HR')`)
@@ -327,7 +333,7 @@ class TestDatabaseModule {}
     },
     {
       provide: TurnstileService,
-      useFactory: (c: ConfigService) => new TurnstileService(c),
+      useFactory: (c: ConfigService<Env, true>) => new TurnstileService(c),
       inject: [ConfigService],
     },
     {
@@ -335,12 +341,12 @@ class TestDatabaseModule {}
       // no-op mode (logs one warning, never calls fetch) — safe for this
       // Postgres-only CI job.
       provide: GoogleIndexingService,
-      useFactory: (c: ConfigService) => new GoogleIndexingService(c),
+      useFactory: (c: ConfigService<Env, true>) => new GoogleIndexingService(c),
       inject: [ConfigService],
     },
     {
       provide: VacanciesService,
-      useFactory: (db: DatabaseService, gi: GoogleIndexingService, c: ConfigService) =>
+      useFactory: (db: DatabaseService, gi: GoogleIndexingService, c: ConfigService<Env, true>) =>
         new VacanciesService(db, gi, c),
       inject: [DatabaseService, GoogleIndexingService, ConfigService],
     },
@@ -369,7 +375,7 @@ class TestDatabaseModule {}
         db: DatabaseService,
         s3: S3Service,
         gi: GoogleIndexingService,
-        c: ConfigService,
+        c: ConfigService<Env, true>,
       ) => new VacanciesRetentionCronService(db, s3, gi, c),
       inject: [DatabaseService, S3Service, GoogleIndexingService, ConfigService],
     },
@@ -553,7 +559,7 @@ describe.skipIf(!hasDatabaseUrl())('Vacancies — real backend integration', () 
         })
         const s3 = app.get(S3Service)
         for (const row of appRows) {
-          await s3.delete(row.resumeS3Key)
+          await s3.delete(row.resumeS3Key!)
         }
         await db
           .delete(vacancyApplications)
@@ -1496,7 +1502,7 @@ describe.skipIf(!hasDatabaseUrl())('Vacancies — real backend integration', () 
       // S3Service.upload() with the right key/bytes (F1: real R2 behavioral
       // coverage lives in local/manual-qa, not this CI-run spec).
       const s3 = app.get(S3Service)
-      const objectBuf = await s3.getObject(appRow.resumeS3Key)
+      const objectBuf = await s3.getObject(appRow.resumeS3Key!)
       expect(objectBuf.length).toBeGreaterThan(0)
 
       // Notifications created for ADMIN + HR (at least — other seed ADMINs
@@ -1609,7 +1615,7 @@ describe.skipIf(!hasDatabaseUrl())('Vacancies — real backend integration', () 
       })
       expect(rowsAfterFirst).toHaveLength(1)
       const firstRow = rowsAfterFirst[0]!
-      const oldKey = firstRow.resumeS3Key
+      const oldKey = firstRow.resumeS3Key!
       expect(s3Store.has(oldKey)).toBe(true)
 
       // ---- Resubmission: SAME email, corrected resume + cover letter ----
@@ -1650,7 +1656,7 @@ describe.skipIf(!hasDatabaseUrl())('Vacancies — real backend integration', () 
       const secondRow = rowsAfterSecond[0]!
       expect(secondRow.id).toBe(firstRow.id) // same row, not a fresh insert
       expect(secondRow.coverLetter).toBe('corrected cover letter')
-      const newKey = secondRow.resumeS3Key
+      const newKey = secondRow.resumeS3Key!
       expect(newKey).not.toBe(oldKey)
 
       // NEW file really present in storage, with the NEW bytes — size
@@ -1721,7 +1727,7 @@ describe.skipIf(!hasDatabaseUrl())('Vacancies — real backend integration', () 
         where: (a, { eq }) => eq(a.vacancyId, vacancyId),
       })
       const firstRow = rowsAfterFirst[0]!
-      const oldKey = firstRow.resumeS3Key
+      const oldKey = firstRow.resumeS3Key!
 
       // Arrange the OLD key's deleteOrThrow to fail on the resubmission.
       deleteOrThrowFailureKeys.add(oldKey)
@@ -1847,7 +1853,7 @@ describe.skipIf(!hasDatabaseUrl())('Vacancies — real backend integration', () 
 
       // Object is really there before delete.
       const s3 = app.get(S3Service)
-      await expect(s3.getObject(appRow!.resumeS3Key)).resolves.toBeInstanceOf(Buffer)
+      await expect(s3.getObject(appRow!.resumeS3Key!)).resolves.toBeInstanceOf(Buffer)
 
       const deleteRes = await app.inject({
         method: 'DELETE',
@@ -1864,7 +1870,7 @@ describe.skipIf(!hasDatabaseUrl())('Vacancies — real backend integration', () 
 
       // Stub-S3 object gone — ApplicationsController's DELETE handler really
       // called S3Service.delete(), which removed the key from the store.
-      await expect(s3.getObject(appRow!.resumeS3Key)).rejects.toThrow()
+      await expect(s3.getObject(appRow!.resumeS3Key!)).rejects.toThrow()
     })
   })
 

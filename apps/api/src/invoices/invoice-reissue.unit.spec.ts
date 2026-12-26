@@ -36,7 +36,7 @@ const compile = (s: SQL | undefined) => {
 
 interface Call {
   kind: 'select' | 'update' | 'softDelete'
-  cols?: Record<string, unknown>
+  cols?: Record<string, unknown> | undefined
   table?: unknown
   where?: SQL
   lock?: unknown
@@ -284,18 +284,18 @@ describe('reissueInvoiceIfStillPaid — the row read', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('a failure is logged as a warning that names the row and the cause, and never thrown', async () => {
+  it('a failure is logged as a warning that names the row and the error, never its text, and is not thrown', async () => {
     const { svc, internals } = makeService([
       [{ id: 'tx-9', type: 'SALARY', status: 'PAID', payoutRequestId: null }],
     ])
     internals['triggers'] = {
-      autoCreateForSalary: vi.fn(() => Promise.reject(new Error('pdf down'))),
+      autoCreateForSalary: vi.fn(() => Promise.reject(new TypeError('text that may quote a row'))),
       autoCreateForSeniorPayout: vi.fn(),
     }
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
     await expect(svc.reissueInvoiceIfStillPaid('tx-9')).resolves.toBeUndefined()
     expect(warn).toHaveBeenCalledExactlyOnceWith(
-      'reissueInvoiceIfStillPaid: auto-create failed for tx=tx-9: pdf down',
+      'reissueInvoiceIfStillPaid: auto-create failed for tx=tx-9 (TypeError)',
     )
   })
 })

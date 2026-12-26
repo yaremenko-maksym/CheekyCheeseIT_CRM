@@ -69,6 +69,12 @@ run_install() {
   # ends in a visible "WATCHDOG KILLED" line plus rc 124 instead of hanging
   # the suite. `env` is the direct child and execs bash in the same pid, so
   # the lib's kill reaches the spinning script itself.
+  #
+  # RUN_INSTALL_ORPHAN_ENDS_ON_WAIT: a pidfile. The orphan recorded there is
+  # ended when the step SAYS it is waiting, not after a fixed lifetime: on a
+  # slow runner a 6s orphan was gone before the step first looked at it, so
+  # there was no wait to assert (CI run 51781458393). A step that never waits
+  # leaves the orphan holding the lock, and the case goes red.
   local rc_seq="$1" counter="$2"
   shift 2
   local extra_env=("$@")
@@ -106,6 +112,16 @@ run_install() {
       echo "WATCHDOG KILLED the step after ${RUN_INSTALL_WATCHDOG_SECONDS}s — it never returned on its own."
     fi
     return "$_TIMEOUT_RC"
+  fi
+  if [ -n "${RUN_INSTALL_ORPHAN_ENDS_ON_WAIT:-}" ]; then
+    local line
+    "${argv[@]}" | while IFS= read -r line; do
+      printf '%s\n' "$line"
+      case "$line" in
+        "Waiting up to "*) kill "$(cat "$RUN_INSTALL_ORPHAN_ENDS_ON_WAIT")" ;;
+      esac
+    done
+    return "${PIPESTATUS[0]}"
   fi
   "${argv[@]}"
 }
@@ -354,6 +370,7 @@ fi
 ORPHAN_PIDFILE="$WS/orphan-pid"
 COUNTER10="$WS/counter-orphan"
 START10=$(date +%s)
+RUN_INSTALL_ORPHAN_ENDS_ON_WAIT="$ORPHAN_PIDFILE" \
 assert_green "(round 3) a timed-out attempt's own orphaned installer is WAITED OUT, not raced — the step recovers instead of degrading" \
   --contains "did not respond within 2s" \
   --contains "apt/dpkg lock held by another process" \
@@ -365,7 +382,7 @@ assert_green "(round 3) a timed-out attempt's own orphaned installer is WAITED O
   --not-contains "continuing WITHOUT installing system deps" \
   -- run_install "0" "$COUNTER10" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=6 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        HOLDER_WAIT_MAX_SECONDS=40 \
        HOLDER_POLL_INTERVAL_SECONDS=1
@@ -380,7 +397,7 @@ else
   printf 'FAIL  [green] (round 3) orphan case made %s calls, expected 3\n' "$CALLS10"
 fi
 # The wait must be bounded by the holder's actual exit, not by the budget:
-# 40s of budget for a 6s orphan must cost ~6s, not 40.
+# 40s of budget for an orphan that ends as the wait starts must not cost 40s.
 if [ "$DURATION10" -le 25 ]; then
   GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
   printf 'PASS  [green] (round 3) orphan case finished in %ss — the wait ends when the holder exits, it does not burn its whole 40s budget\n' "$DURATION10"
@@ -393,6 +410,7 @@ if [ -n "$ORPHAN_PID_SEEN" ] && ! ps -p "$ORPHAN_PID_SEEN" >/dev/null 2>&1; then
   GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
   printf 'PASS  [green] (round 3) the orphan (pid %s) really did outlive the attempt that spawned it and is gone by the end — the fixture models the grandchild, not a killable child\n' "$ORPHAN_PID_SEEN"
 else
+  [ -n "$ORPHAN_PID_SEEN" ] && kill "$ORPHAN_PID_SEEN" 2>/dev/null
   GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
   printf 'FAIL  [green] (round 3) orphan fixture did not behave as modelled (pid=%s)\n' "${ORPHAN_PID_SEEN:-none}"
 fi
@@ -707,7 +725,7 @@ assert_green "(round 3 review) a holder that OUTLIVES a positive wait budget deg
   --not-contains "wall-clock budget was spent first" \
   -- run_install "0" "$COUNTER21" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_B" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=45 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        HOLDER_WAIT_MAX_SECONDS=4 \
        HOLDER_POLL_INTERVAL_SECONDS=1
@@ -769,7 +787,7 @@ fi
 # DEPS_RECHECK_WAIT_FLOOR_SECONDS=0 below (round 4 review, SR-H-1): this case
 # predates the post-tier wait floor and its subject is the IN-TIER clamp/veto,
 # which the floor deliberately does not touch (in-tier callers pass no floor).
-# Left at its production 60s the floor rescues this fixture's 45s orphan through
+# Left at its production 60s the floor rescues this fixture's orphan through
 # the post-tier re-check, and the case stops exercising what it exists for. The
 # floor's own path is case 28.
 ORPHAN_PIDFILE_C="$WS/orphan-pid-clamped"
@@ -781,7 +799,7 @@ assert_green "(round 3 review) the holder wait is clamped by the step's remainin
   --contains "::warning::" \
   -- run_install "0" "$COUNTER22" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_C" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=45 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        HOLDER_WAIT_MAX_SECONDS=180 \
        HOLDER_WAIT_RESERVE_SECONDS=5 \
@@ -832,7 +850,7 @@ fi
 # DEPS_RECHECK_WAIT_FLOOR_SECONDS=0 below (round 4 review, SR-H-1): this case
 # predates the post-tier wait floor and its subject is the IN-TIER clamp/veto,
 # which the floor deliberately does not touch (in-tier callers pass no floor).
-# Left at its production 60s the floor rescues this fixture's 45s orphan through
+# Left at its production 60s the floor rescues this fixture's orphan through
 # the post-tier re-check, and the case stops exercising what it exists for. The
 # floor's own path is case 28.
 ORPHAN_PIDFILE_D="$WS/orphan-pid-reserve"
@@ -843,7 +861,7 @@ assert_green "(round 3 review) the wait refuses to start when the remaining budg
   --not-contains "Waiting up to" \
   -- run_install "0" "$COUNTER24" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_D" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=45 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        DEPS_STEP_DEADLINE_SECONDS=12 \
        HOLDER_WAIT_MAX_SECONDS=180 \
@@ -891,7 +909,7 @@ assert_green "(round 3 review) HOLDER_POLL_INTERVAL_SECONDS=0 is clamped to a po
   --not-contains "WATCHDOG KILLED" \
   -- run_install_bounded 40 "0" "$COUNTER25" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_E" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=45 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=2 \
        LOCK_MAX_ATTEMPTS=1 \
@@ -922,15 +940,16 @@ fi
 # Shape: 1 fast attempt (times out, leaves the orphan holding the lock, names
 # no pid) + 1 lock attempt (apt's refusal, NAMES the orphan — and is the
 # tier's last, so no in-tier pause follows) + the post-tier re-check, which
-# waits ~4s for the 6s orphan and then gets the no-op success. 3 calls, ~7s.
+# waits for the orphan to end and then gets the no-op success. 3 calls.
 # The one assertion that distinguishes round 4 from main is the SUCCESS: on
 # main this exact case ends in ::warning:: + "continuing WITHOUT".
 ORPHAN_PIDFILE_F="$WS/orphan-pid-last-attempt"
 COUNTER26="$WS/counter-recheck-after-holder"
 START26=$(date +%s)
+RUN_INSTALL_ORPHAN_ENDS_ON_WAIT="$ORPHAN_PIDFILE_F" \
 assert_green "(round 4) a holder named by a tier's LAST attempt is waited out by the post-tier re-check — the step SUCCEEDS instead of warning on deps its own orphan installed" \
   --contains "Both retry tiers are done" \
-  --contains "Waiting up to 20s" \
+  --contains "Waiting up to 45s" \
   --contains "NOT starting a competing install" \
   --contains "exited after" \
   --contains "Lock holder is gone — re-checking the install once" \
@@ -940,13 +959,13 @@ assert_green "(round 4) a holder named by a tier's LAST attempt is waited out by
   --not-contains "continuing WITHOUT installing system deps" \
   -- run_install "0" "$COUNTER26" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_F" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=6 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=1 \
        LOCK_MAX_ATTEMPTS=1 \
-       HOLDER_WAIT_MAX_SECONDS=20 \
+       HOLDER_WAIT_MAX_SECONDS=45 \
        HOLDER_WAIT_RESERVE_SECONDS=1 \
-       DEPS_STEP_DEADLINE_SECONDS=60 \
+       DEPS_STEP_DEADLINE_SECONDS=120 \
        HOLDER_POLL_INTERVAL_SECONDS=1
 END26=$(date +%s)
 DURATION26=$((END26 - START26))
@@ -963,14 +982,14 @@ else
   GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
   printf 'FAIL  [green] (round 4) last-attempt-holder case made %s calls, expected 3\n' "$CALLS26"
 fi
-# The wait ends on the holder's exit (~6s from the first call), not on its 20s
-# budget: a case that burned the budget would land near 22s.
-if [ "$DURATION26" -le 15 ]; then
+# The wait ends on the holder's exit (right after it starts), not on its 45s
+# budget: a case that burned the budget would land near 47s.
+if [ "$DURATION26" -le 35 ]; then
   GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
-  printf 'PASS  [green] (round 4) last-attempt-holder case finished in %ss — the re-check waits for the holder'"'"'s exit, not for its whole 20s budget\n' "$DURATION26"
+  printf 'PASS  [green] (round 4) last-attempt-holder case finished in %ss — the re-check waits for the holder'"'"'s exit, not for its whole 45s budget\n' "$DURATION26"
 else
   GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
-  printf 'FAIL  [green] (round 4) last-attempt-holder case took %ss — expected under 15s\n' "$DURATION26"
+  printf 'FAIL  [green] (round 4) last-attempt-holder case took %ss — expected under 35s\n' "$DURATION26"
 fi
 
 # ── 27: ROUND 4 — THE RE-CHECK HAS A FLOOR, NOT A CLAMP TO ZERO ──────────
@@ -983,11 +1002,13 @@ fi
 # would have walked away from the same outcome entirely.
 #
 # Shape: the holder is named by the lock tier's last attempt and exits during
-# the post-tier wait, which leaves 2-3s of budget — less than the no-op
-# install's 4s. Only DEPS_RECHECK_FLOOR_SECONDS makes that call survivable.
+# the post-tier wait, at least 3s into the 8s budget (2s call timeout + one 1s
+# poll), so 5s or less remain — less than the no-op install's 8s. Only
+# DEPS_RECHECK_FLOOR_SECONDS makes that call survivable.
 # Without the floor this case ends in ::warning:: + rc-124 output.
 ORPHAN_PIDFILE_G="$WS/orphan-pid-recheck-floor"
 COUNTER27="$WS/counter-recheck-floor"
+RUN_INSTALL_ORPHAN_ENDS_ON_WAIT="$ORPHAN_PIDFILE_G" \
 assert_green "(round 4) the post-tier re-check gets its floor when the retries ate the budget — a holder that exits in the last seconds still ends in a success, not a warning" \
   --contains "exited after" \
   --contains "re-checking the install once (timeout 20s)" \
@@ -996,8 +1017,8 @@ assert_green "(round 4) the post-tier re-check gets its floor when the retries a
   --not-contains "::error::" \
   -- run_install "0" "$COUNTER27" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_G" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=5 \
-       FAKE_PW_DEPS_ORPHAN_SUCCESS_DELAY_SECONDS=4 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
+       FAKE_PW_DEPS_ORPHAN_SUCCESS_DELAY_SECONDS=8 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=1 \
        LOCK_MAX_ATTEMPTS=1 \
@@ -1029,10 +1050,10 @@ fi
 # `|| return 0` exits before the install.
 #
 # This case leaves the reserve UNSET (so the default 60 applies) and gives the
-# step a 4s budget, i.e. `usable` is ~-58 when the re-check starts: exactly the
+# step a 15s budget, i.e. `usable` is ~-48 when the re-check starts: exactly the
 # veto. DEPS_RECHECK_WAIT_FLOOR_SECONDS is what makes the wait happen anyway.
 # The two numbers in the assertions are the proof the floor — not a surviving
-# budget — is what granted them: "Waiting up to 20s" with a 4s step budget and
+# budget — is what granted them: "Waiting up to 20s" with a 15s step budget and
 # a 60s reserve can only come from the wait floor, and the re-check's own
 # "timeout 20s" from DEPS_RECHECK_FLOOR_SECONDS.
 #
@@ -1040,6 +1061,7 @@ fi
 # with 2 calls instead of 3.
 ORPHAN_PIDFILE_H="$WS/orphan-pid-reserve-default"
 COUNTER28="$WS/counter-recheck-wait-floor"
+RUN_INSTALL_ORPHAN_ENDS_ON_WAIT="$ORPHAN_PIDFILE_H" \
 assert_green "(round 4 review, SR-H-1) the post-tier wait survives HOLDER_WAIT_RESERVE_SECONDS at its production default — the re-check runs and the step SUCCEEDS instead of degrading on a spent budget" \
   --contains "Both retry tiers are done" \
   --contains "Waiting up to 20s" \
@@ -1052,12 +1074,12 @@ assert_green "(round 4 review, SR-H-1) the post-tier wait survives HOLDER_WAIT_R
   --not-contains "continuing WITHOUT installing system deps" \
   -- run_install "0" "$COUNTER28" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_H" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=6 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=1 \
        LOCK_MAX_ATTEMPTS=1 \
        HOLDER_WAIT_MAX_SECONDS=20 \
-       DEPS_STEP_DEADLINE_SECONDS=4 \
+       DEPS_STEP_DEADLINE_SECONDS=15 \
        DEPS_RECHECK_WAIT_FLOOR_SECONDS=20 \
        DEPS_RECHECK_FLOOR_SECONDS=20 \
        HOLDER_POLL_INTERVAL_SECONDS=1
@@ -1099,7 +1121,7 @@ assert_green "(round 4 review, SR-L-2) a remembered holder pid that is no longer
   --contains "::warning::" \
   -- run_install "0" "$COUNTER29" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_I" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=30 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=1 \
        LOCK_MAX_ATTEMPTS=1 \
@@ -1112,7 +1134,7 @@ END29=$(date +%s)
 DURATION29=$((END29 - START29))
 ORPHAN_PID_I="$(cat "$ORPHAN_PIDFILE_I" 2>/dev/null || echo '')"
 [ -n "$ORPHAN_PID_I" ] && kill "$ORPHAN_PID_I" 2>/dev/null
-# The holder stand-in lives 30s and the wait budget is 20s, so a step that
+# The holder stand-in outlives the step and the wait budget is 20s, so a step that
 # trusted the pid would take at least 20s. Under 15s is the measurement that
 # proves no wait happened — the message alone is not proof.
 if [ "$DURATION29" -le 15 ]; then
@@ -1149,7 +1171,7 @@ assert_green "(round 4 review, item 13) the TIER-BOUNDARY wait refuses a reused 
   --not-contains "Waiting up to" \
   -- run_install "0" "$COUNTER30" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_J" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=30 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=2 \
        LOCK_MAX_ATTEMPTS=1 \
@@ -1202,6 +1224,7 @@ chmod +x "$FAKE_PS_DIR/ps"
 ORPHAN_PIDFILE_K="$WS/orphan-pid-unattended"
 COUNTER31="$WS/counter-unattended"
 RUN_INSTALL_PRODUCTION_COMM_REGEX=1 \
+RUN_INSTALL_ORPHAN_ENDS_ON_WAIT="$ORPHAN_PIDFILE_K" \
 assert_green "(round 4 review, SR-L-7) a holder whose comm is truncated to 'unattended-upgr' IS accepted by the production regex and waited for" \
   --contains "Waiting up to" \
   --contains "NOT starting a competing install" \
@@ -1210,7 +1233,7 @@ assert_green "(round 4 review, SR-L-7) a holder whose comm is truncated to 'unat
   -- run_install "0" "$COUNTER31" \
        PATH="$FAKE_PS_DIR:$PATH" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_K" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=12 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=2 \
        LOCK_MAX_ATTEMPTS=1 \
@@ -1261,7 +1284,7 @@ assert_green "(round 4 review, item 13) a wait the floor refuses is NOT announce
   --contains "::warning::" \
   -- run_install "0" "$COUNTER32" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_L" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=30 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=1 \
        LOCK_MAX_ATTEMPTS=1 \
@@ -1377,7 +1400,7 @@ assert_green "(round 4 review, SR-L-10) an unreadable \`ps\` is reported as UNKN
   -- run_install "0" "$COUNTER35" \
        PATH="$FAKE_PS_ERR_DIR:$PATH" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_L" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=12 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=1 \
        LOCK_MAX_ATTEMPTS=1 \
@@ -1416,7 +1439,7 @@ assert_green "(round 5 review, CR-M-6) the TIER-BOUNDARY wait reports an unreada
   -- run_install "0" "$COUNTER36" \
        PATH="$FAKE_PS_ERR_DIR:$PATH" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_M" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=12 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=2 \
        LOCK_MAX_ATTEMPTS=1 \
@@ -1489,7 +1512,7 @@ assert_green "(round 5 review, CR-M-8) a \`ps\` that dies MID-WAIT stops the pol
   -- run_install "0" "$COUNTER37" \
        PATH="$FAKE_PS_COUNT_DIR:$PATH" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_N" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=12 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=2 \
        LOCK_MAX_ATTEMPTS=1 \
@@ -1551,7 +1574,7 @@ assert_green "(round 5 review, SR-L-17) a \`ps\` that fails with NO output is UN
   -- run_install "0" "$COUNTER38" \
        PATH="$FAKE_PS_SILENT_DIR:$PATH" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_O" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=12 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=1 \
        LOCK_MAX_ATTEMPTS=1 \
@@ -1587,7 +1610,7 @@ assert_green "(round 7 review, SR-L-22) a CR in \`ps\` stderr is flattened to a 
   -- run_install "0" "$COUNTER39" \
        PATH="$FAKE_PS_CR_DIR:$PATH" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_P" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=12 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=1 \
        LOCK_MAX_ATTEMPTS=1 \
@@ -1629,7 +1652,7 @@ assert_green "(round 8 review, SPEC-L-8) a CR in the holder's comm is flattened 
   -- run_install "0" "$COUNTER40" \
        PATH="$FAKE_PS_CRCOMM_DIR:$PATH" \
        FAKE_PW_DEPS_ORPHAN_PIDFILE="$ORPHAN_PIDFILE_Q" \
-       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=30 \
+       FAKE_PW_DEPS_ORPHAN_LIFETIME_SECONDS=300 \
        CALL_TIMEOUT_SECONDS=2 \
        FAST_MAX_ATTEMPTS=1 \
        LOCK_MAX_ATTEMPTS=1 \

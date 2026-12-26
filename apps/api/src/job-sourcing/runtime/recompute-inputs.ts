@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import {
   type JobExclusionDto,
   type JobQueueSkillOverlap,
+  type JobSeniorityLevel,
   type JobSourceType,
   type SeniorSelectableRole,
   type SkillOverlap,
@@ -547,6 +548,16 @@ export function opportunityRoleFamily(result: Evaluated | Excluded): string | nu
 }
 
 /**
+ * The seniority the evaluation record persists (backlog 383), from layer 1. The column knows only
+ * the levels the studio hires for; INTERN, JUNIOR and EXECUTIVE are rejected by layer 1 and are
+ * stored as UNKNOWN, which shows no badge.
+ */
+export function opportunitySeniority(result: Evaluated | Excluded): JobSeniorityLevel {
+  const level = result.kind === 'EVALUATED' ? result.layer1.seniority.value : result.seniority
+  return level === 'MIDDLE' || level === 'SENIOR' || level === 'LEAD' ? level : 'UNKNOWN'
+}
+
+/**
  * The record-format part of `opportunityInputsVersion`'s default rule version. Bumping it makes
  * every stored `evaluated_inputs_version` stale at once, so the reconciliation sweep
  * re-evaluates every OPEN / UNKNOWN opportunity under a fresh `RECONCILE:EVAL:` lineage and
@@ -675,7 +686,8 @@ export function rosterVersions(
  * transaction (which holds the opportunity and has checked `revision` is current), and record on
  * the opportunity that `revision` was evaluated, against which inputs (`opportunityInputsVersion`
  * of this roster's exclusions, SR-M-1), with what opportunity-level result and with which layer-1
- * role family (`opportunityRoleFamily`, read by the subscription branch). That record
+ * role family (`opportunityRoleFamily`, read by the subscription branch) and seniority
+ * (`opportunitySeniority`, the badge). That record
  * is written even when there are no rows (a plain mismatch, an empty roster): it is what the queue's
  * grant branch reads (SR-M-2). Neither the upsert nor the delete ever touches a NEWER revision, and
  * the record is written only for the opportunity's current revision: under the caller's row lock
@@ -719,7 +731,8 @@ export async function installMatches(
            SET evaluated_revision = ${revision},
                evaluation_verdict = ${opportunityVerdict(result)}::job_opportunity_verdict,
                evaluated_inputs_version = ${opportunityInputsVersion(roster.exclusions)},
-               role_family = ${opportunityRoleFamily(result)}
+               role_family = ${opportunityRoleFamily(result)},
+               seniority = ${opportunitySeniority(result)}::job_seniority
          WHERE id = ${opportunityId}::uuid AND revision = ${revision}`,
   )
   if (rows.length === 0) return 0

@@ -73,6 +73,7 @@ import { NOTIFICATION_TITLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { denyUnderImpersonation } from '../common/impersonation-denial'
 import { DatabaseService } from '../database/database.service'
+import { withDeadlockRetry } from '../database/pg-errors'
 import {
   contractTemplates,
   documents,
@@ -521,72 +522,91 @@ export class InvoicesService {
     // document this call rendered from, and is refused with nothing written.
     // Lock order (transactions, then documents) is that of the void.
     try {
-      await this.db.db.transaction(async (dbtx) => {
-        // The row-lock mode for the SELECT below — extracted to a named,
-        // `as const`-asserted constant rather than inlined into the
-        // `.for(...)` chain call. Empirically (not just stylistically)
-        // deliberate: a bare string literal inlined into a `.method()` chain
-        // continuation on its own line generates a StringLiteral mutant this
-        // repo's Stryker version does not reliably attach a `next-line`
-        // suppression comment to (unlike a comma-separated argument position,
-        // e.g. the `inArray(...)` suppression a few hundred lines up, which
-        // DOES attach correctly) — no unit mock models row locking, so no
-        // assertion could kill that mutant either; only the integration spec
-        // (real Postgres) can observe a wrong lock-mode string. `as const`
-        // sidesteps the whole problem: Stryker does not mutate a literal in a
-        // const-asserted position at all, so there is no unkillable mutant
-        // left needing a suppression comment in the first place.
-        const LOCK_MODE_UPDATE = 'update' as const
-        const [locked] = await dbtx
-          .select({ invoiceDocumentId: transactions.invoiceDocumentId })
-          .from(transactions)
-          .where(and(eq(transactions.id, tx.id), isNull(transactions.deletedAt)))
-          .for(LOCK_MODE_UPDATE)
-          .limit(1)
-        if (locked?.invoiceDocumentId !== doc.id) {
-          throw apiError(
-            (await this.hasActiveCounterpartySignature(dbtx, tx.id))
-              ? 'INVOICE_ALREADY_SIGNED'
-              : 'INVOICE_VOIDED',
-            HttpStatus.CONFLICT,
-          )
-        }
-        // AC3 + security-review round 2 (PR #600, MED-3): amountSnapshot /
-        // currencySnapshot are frozen HERE, in the same INSERT, from `txInfo`
-        // — what the FINAL re-rendered PDF actually contains — never
-        // recomputed on read. This is what the public /verify endpoint reads
-        // instead of the live tx.amount, so a LATER amount edit (or any write
-        // that bypasses the AC2 void path) can never surface as "confirmed"
-        // by a signature that never attested to it.
-        await dbtx.insert(invoiceSignatures).values({
-          transactionId: tx.id,
-          signerRole: 'COUNTERPARTY',
-          signerId: viewer.id,
-          pdfHash: currentHash,
-          method,
-          ipAddress: ip,
-          userAgent,
-          signedAt,
-          amountSnapshot: txInfo.amount,
-          currencySnapshot: txInfo.currency,
-        })
-        await dbtx.insert(documents).values({
-          id: newDocId,
-          ownerId: counterpartyRow.id,
-          category: 'INVOICE',
-          name: newDocName,
-          originalName: newDocName,
-          s3Key: newDocKey,
-          sizeBytes: newPdf.length,
-          mimeType: 'application/pdf',
-          uploadedBy: adminId,
-        })
-        await dbtx
-          .update(transactions)
-          .set({ invoiceDocumentId: newDocId, updatedAt: new Date() })
-          .where(eq(transactions.id, tx.id))
-        await this.documentsService.softDeleteInternal(doc.id, adminId, dbtx)
-      })
+      // `emitInTx` below lets a deadlock through: the whole step then runs again.
+      await withDeadlockRetry(() =>
+        this.db.db.transaction(async (dbtx) => {
+          // The row-lock mode for the SELECT below — extracted to a named,
+          // `as const`-asserted constant rather than inlined into the
+          // `.for(...)` chain call. Empirically (not just stylistically)
+          // deliberate: a bare string literal inlined into a `.method()` chain
+          // continuation on its own line generates a StringLiteral mutant this
+          // repo's Stryker version does not reliably attach a `next-line`
+          // suppression comment to (unlike a comma-separated argument position,
+          // e.g. the `inArray(...)` suppression a few hundred lines up, which
+          // DOES attach correctly) — no unit mock models row locking, so no
+          // assertion could kill that mutant either; only the integration spec
+          // (real Postgres) can observe a wrong lock-mode string. `as const`
+          // sidesteps the whole problem: Stryker does not mutate a literal in a
+          // const-asserted position at all, so there is no unkillable mutant
+          // left needing a suppression comment in the first place.
+          const LOCK_MODE_UPDATE = 'update' as const
+          const [locked] = await dbtx
+            .select({ invoiceDocumentId: transactions.invoiceDocumentId })
+            .from(transactions)
+            .where(and(eq(transactions.id, tx.id), isNull(transactions.deletedAt)))
+            .for(LOCK_MODE_UPDATE)
+            .limit(1)
+          if (locked?.invoiceDocumentId !== doc.id) {
+            throw apiError(
+              (await this.hasActiveCounterpartySignature(dbtx, tx.id))
+                ? 'INVOICE_ALREADY_SIGNED'
+                : 'INVOICE_VOIDED',
+              HttpStatus.CONFLICT,
+            )
+          }
+          // AC3 + security-review round 2 (PR #600, MED-3): amountSnapshot /
+          // currencySnapshot are frozen HERE, in the same INSERT, from `txInfo`
+          // — what the FINAL re-rendered PDF actually contains — never
+          // recomputed on read. This is what the public /verify endpoint reads
+          // instead of the live tx.amount, so a LATER amount edit (or any write
+          // that bypasses the AC2 void path) can never surface as "confirmed"
+          // by a signature that never attested to it.
+          await dbtx.insert(invoiceSignatures).values({
+            transactionId: tx.id,
+            signerRole: 'COUNTERPARTY',
+            signerId: viewer.id,
+            pdfHash: currentHash,
+            method,
+            ipAddress: ip,
+            userAgent,
+            signedAt,
+            amountSnapshot: txInfo.amount,
+            currencySnapshot: txInfo.currency,
+          })
+          await dbtx.insert(documents).values({
+            id: newDocId,
+            ownerId: counterpartyRow.id,
+            category: 'INVOICE',
+            name: newDocName,
+            originalName: newDocName,
+            s3Key: newDocKey,
+            sizeBytes: newPdf.length,
+            mimeType: 'application/pdf',
+            uploadedBy: adminId,
+          })
+          await dbtx
+            .update(transactions)
+            .set({ invoiceDocumentId: newDocId, updatedAt: new Date() })
+            .where(eq(transactions.id, tx.id))
+          await this.documentsService.softDeleteInternal(doc.id, adminId, dbtx)
+          // In a savepoint of its own: a notification that cannot be written is logged and skipped.
+          // The invoice is signed, so the signer must not get an error (backlog 186). The amount in
+          // `data` tells the admin which invoice of a counterparty with several was signed.
+          await this.notificationsService.emitInTx(dbtx, async (sp) => {
+            await this.notificationsService.createInTx(sp, {
+              userId: adminId,
+              type: 'INVOICE_SIGNED',
+              title: NOTIFICATION_TITLES.INVOICE_SIGNED,
+              data: {
+                counterpartyName: counterpartyRow.displayName,
+                amount: txInfo.amount,
+                currency: txInfo.currency,
+              },
+              link: `/documents?category=INVOICE&openTx=${tx.id}`,
+            })
+          })
+        }),
+      )
     } catch (err) {
       // Our own refusal means the transaction was rolled back, so nothing refers to the file. After
       // any other error the commit may have reached the database: the file stays, because an unused
@@ -594,27 +614,6 @@ export class InvoicesService {
       if (err instanceof HttpException) await this.s3.delete(newDocKey)
       throw err
     }
-
-    // ---- Notify ADMIN ----
-    // task-i18n-stage4-task6, Step 5: counterparty name moves into `data`
-    // (§10 — the popup shows it once, via `describeNotification`; the
-    // neutral title no longer interpolates it).
-    //
-    // COPY-M-4 (copy-review круг 1, PR #714): `...moneyFields` from `txInfo`
-    // (the SAME amount/currency the re-rendered PDF and signature snapshot
-    // use, just above) — without it the admin could not tell which invoice
-    // of a multi-invoice counterparty had just been signed.
-    await this.notificationsService.create({
-      userId: adminId,
-      type: 'INVOICE_SIGNED',
-      title: NOTIFICATION_TITLES.INVOICE_SIGNED,
-      data: {
-        counterpartyName: counterpartyRow.displayName,
-        amount: txInfo.amount,
-        currency: txInfo.currency,
-      },
-      link: `/documents?category=INVOICE&openTx=${tx.id}`,
-    })
 
     this.logger.log(
       `signInvoice: tx=${tx.id} signed by counterparty=${viewer.id} hash=${currentHash.slice(0, 8)}`,

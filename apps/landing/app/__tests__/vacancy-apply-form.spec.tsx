@@ -6,7 +6,7 @@
  * network/widget itself (those are covered by manual verification + the
  * backend's own integration specs).
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -16,6 +16,7 @@ import {
   createRouter,
 } from '@tanstack/react-router'
 import { VacancyApplyForm } from '@/components/marketing/vacancy-apply-form'
+import { CONTACT_EMAIL } from '@/content/home'
 import * as api from '@/lib/api'
 import { getDictionary } from '@/i18n/dictionaries'
 
@@ -141,6 +142,7 @@ describe('VacancyApplyForm', () => {
     ['unsupported-media', 'valid PDF'],
     ['turnstile', 'not a robot'],
     ['closed', "This role isn't open anymore"],
+    ['rate-limited', 'Too many attempts'],
     ['unavailable', 'an error on our side'],
     ['network', 'We could not reach the server'],
   ] as const)('names the cause of a failed submit: %s', async (errorKind, text) => {
@@ -153,7 +155,52 @@ describe('VacancyApplyForm', () => {
     await user.upload(screen.getByLabelText(/CV/), makePdfFile())
     await user.click(screen.getByRole('button', { name: 'Submit application' }))
 
-    expect((await screen.findByRole('alert')).textContent?.replace(/[“”"]/g, '')).toContain(text)
+    const banner = await screen.findByRole('alert')
+    expect(banner.textContent?.replace(/[“”"]/g, '')).toContain(text)
+    // Backlog 576: a failure the visitor cannot fix in the form offers the email address.
+    const link = within(banner).queryByRole('link', { name: CONTACT_EMAIL })
+    const offered = ['turnstile', 'rate-limited', 'unavailable', 'network'].includes(errorKind)
+    expect(link?.getAttribute('href')).toBe(offered ? `mailto:${CONTACT_EMAIL}` : undefined)
+  })
+
+  it('a refused submit moves focus to the first wrong field, the CV input included (backlog 576)', async () => {
+    const user = userEvent.setup()
+    await renderForm()
+    const submit = screen.getByRole('button', { name: 'Submit application' })
+
+    await user.click(submit)
+    expect(screen.getByLabelText(/Full name/)).toHaveFocus()
+
+    await user.type(screen.getByLabelText(/Full name/), 'Ada Lovelace')
+    await user.click(submit)
+    expect(screen.getByLabelText(/Email/)).toHaveFocus()
+
+    await user.type(screen.getByLabelText(/Email/), 'ada@example.com')
+    await user.click(submit)
+    expect(screen.getByLabelText(/CV/)).toHaveFocus()
+  })
+
+  it('checks the values it sends: spaces around them are neither an error nor an answer (backlog 576)', async () => {
+    const submitSpy = vi.spyOn(api, 'submitApplication').mockResolvedValue({ ok: true })
+    const user = userEvent.setup()
+    await renderForm()
+    const submit = screen.getByRole('button', { name: 'Submit application' })
+
+    await user.type(screen.getByLabelText(/Full name/), '   ')
+    fireEvent.change(screen.getByLabelText(/Email/), { target: { value: ' ada@example.com ' } })
+    await user.type(screen.getByLabelText('LinkedIn URL'), '   ')
+    await user.upload(screen.getByLabelText(/CV/), makePdfFile())
+    await user.click(submit)
+    expect(screen.getByText('Please enter your name.')).toBeTruthy()
+    expect(submitSpy).not.toHaveBeenCalled()
+
+    await user.type(screen.getByLabelText(/Full name/), 'Ada Lovelace')
+    await user.click(submit)
+    await waitFor(() => expect(submitSpy).toHaveBeenCalledTimes(1))
+    const sent = submitSpy.mock.calls[0]?.find((arg) => arg instanceof FormData) as FormData
+    expect(sent.get('fullName')).toBe('Ada Lovelace')
+    expect(sent.get('email')).toBe('ada@example.com')
+    expect(sent.has('linkedinUrl')).toBe(false)
   })
 
   it('a cover letter over the limit is named at its field and is not sent', async () => {
@@ -175,6 +222,40 @@ describe('VacancyApplyForm', () => {
 
     fireEvent.change(cover, { target: { value: 'short' } })
     expect(screen.queryByText(/at most 2000 characters/)).toBeNull()
+  })
+
+  it('validates the trimmed values: whitespace alone does not pass', async () => {
+    const submitSpy = vi.spyOn(api, 'submitApplication')
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.type(screen.getByLabelText(/Full name/), '   ')
+    await user.type(screen.getByLabelText(/Email/), 'ada@example.com')
+    await user.upload(screen.getByLabelText(/CV/), makePdfFile())
+    await user.click(screen.getByRole('button', { name: 'Submit application' }))
+
+    expect(await screen.findByText('Please enter your name.')).toBeTruthy()
+    expect(submitSpy).not.toHaveBeenCalled()
+  })
+
+  it('sends the values it validated: optional fields trimmed, blank ones left out', async () => {
+    const submitSpy = vi.spyOn(api, 'submitApplication').mockResolvedValue({ ok: true })
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.type(screen.getByLabelText(/Full name/), ' Ada Lovelace ')
+    await user.type(screen.getByLabelText(/Email/), 'ada@example.com')
+    await user.type(screen.getByLabelText('LinkedIn URL'), ' https://linkedin.com/in/ada ')
+    await user.type(screen.getByLabelText('GitHub URL'), '  ')
+    await user.upload(screen.getByLabelText(/CV/), makePdfFile())
+    await user.click(screen.getByRole('button', { name: 'Submit application' }))
+
+    await screen.findByRole('status')
+    const sent = submitSpy.mock.calls[0]?.[1]
+    expect(sent?.get('fullName')).toBe('Ada Lovelace')
+    expect(sent?.get('linkedinUrl')).toBe('https://linkedin.com/in/ada')
+    expect(sent?.has('githubUrl')).toBe(false)
+    expect(sent?.has('telegram')).toBe(false)
   })
 
   it('невалидный LinkedIn URL — блокирует submit с понятной ошибкой', async () => {

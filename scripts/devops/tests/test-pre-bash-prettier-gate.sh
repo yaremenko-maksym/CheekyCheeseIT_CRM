@@ -245,6 +245,18 @@ assert_red "markdown counts as formattable too -> BLOCK" \
   --contains '"decision": "block"' \
   -- run_hook "$DIRTY_MD"
 
+# Backlog 582: CI formats these two types, so the local mirror must too.
+for ext in mjs cjs; do
+  DIRTY_EXT="$(make_repo "dirty-$ext" feat/x "scripts/a.$ext")"
+  install_prettier_shim "$DIRTY_EXT" 1
+  assert_red ".$ext counts as formattable, as in CI -> BLOCK" \
+    --contains '"decision": "block"' \
+    -- run_hook "$DIRTY_EXT"
+done
+HOOK_TYPES="$(grep -oE '\\\.\([a-z|]+\)\$' "$HOOK")"
+assert_green "the CI gate names the same file types as the hook" \
+  -- grep -qF -- "${HOOK_TYPES:-the hook names no types}" "$REPO_ROOT/.github/workflows/check-no-skip-hooks.yml"
+
 # ── THE ONE THAT MATTERS: cannot check => refuse, never silent-skip ───────────
 
 NO_FORMATTER="$(make_repo no-formatter feat/x apps/web/x.ts)"
@@ -464,5 +476,13 @@ assert_green "control: a formatted top-level push passes and prettier really ran
   --not-contains "BLOCK" \
   --contains "[shim prettier] --check apps/web/x.ts" \
   -- run_hook "$CLEAN"
+
+# ── the prefilter: a letter written as a JSON \u00xx still reaches the real check ──
+run_hook_escaped() { # $1 = repo; the command decodes to `git push`
+  (cd "$1" && printf '%s' '{"tool_name":"Bash","tool_input":{"command":"git p\u0075sh"}}' | bash "$HOOK")
+}
+assert_red "a push spelled with a JSON escape is still gated" \
+  --contains '"decision": "block"' \
+  -- run_hook_escaped "$DIRTY"
 
 guard_test_summary "test-pre-bash-prettier-gate.sh"

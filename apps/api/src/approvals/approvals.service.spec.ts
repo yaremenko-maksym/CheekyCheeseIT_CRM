@@ -95,14 +95,16 @@ function makeUpdateChain(returningRows: unknown[]) {
       Promise.resolve(returningRows).then(resolve, reject),
   }
   const chain = {
-    set: vi.fn(() => chain),
-    where: vi.fn(() => whereResult),
+    set: vi.fn((_values: unknown) => chain),
+    where: vi.fn((_condition: unknown) => whereResult),
   }
   return chain
 }
 
 function makeInsertChain(returningRows: unknown[]) {
-  const valuesFn = vi.fn(() => ({ returning: vi.fn().mockResolvedValue(returningRows) }))
+  const valuesFn = vi.fn((_rows: unknown) => ({
+    returning: vi.fn().mockResolvedValue(returningRows),
+  }))
   return { values: valuesFn }
 }
 
@@ -624,6 +626,63 @@ describe('ApprovalsService.cancel', () => {
   })
 })
 
+describe('ApprovalsService.cancelPendingInTx', () => {
+  const OTHER_ID = 'b1000000-0000-4000-a000-000000000009'
+  const compile = (sql: unknown) => {
+    const { sql: text, params } = new PgDialect().sqlToQuery(sql as never)
+    return { text, params }
+  }
+  const build = (rows: unknown[]) => {
+    const select = makeSelectAllForUpdateChain(rows)
+    const update = makeUpdateChain([])
+    const tx = { select: vi.fn(() => select), update: vi.fn(() => update) }
+    return { select, update, tx, service: makeService(tx) }
+  }
+
+  it('cancel() reads the live rows of its own subject only', async () => {
+    const h = build([makeRow()])
+    await h.service.cancel(SUBJECT_TYPE, SUBJECT_ID)
+    const [where] = h.select.where.mock.calls[0] as unknown[]
+    const live = and(eq(approvals.subjectType, SUBJECT_TYPE), isNull(approvals.supersededAt))
+    expect(compile(where)).toEqual(compile(and(live, inArray(approvals.subjectId, [SUBJECT_ID]))))
+  })
+
+  it('locks the live rows of every subject in ascending order', async () => {
+    const h = build([])
+    await h.service.cancelPendingInTx(h.tx as never, SUBJECT_TYPE, [SUBJECT_ID, OTHER_ID])
+    const live = and(eq(approvals.subjectType, SUBJECT_TYPE), isNull(approvals.supersededAt))
+    const calls = (fn: unknown) => (fn as { mock: { calls: unknown[][] } }).mock.calls[0]!
+    expect(compile(calls(h.select.where)[0])).toEqual(
+      compile(and(live, inArray(approvals.subjectId, [SUBJECT_ID, OTHER_ID]))),
+    )
+    expect(calls(h.select.orderBy).map(compile)).toEqual(
+      [asc(approvals.subjectId), asc(approvals.id)].map(compile),
+    )
+    expect(calls(h.select.for)).toEqual(['update'])
+  })
+
+  it('nothing open: no write, no subject', async () => {
+    const h = build([makeRow({ status: 'APPROVED', decidedAt: new Date() })])
+    await expect(
+      h.service.cancelPendingInTx(h.tx as never, SUBJECT_TYPE, [SUBJECT_ID]),
+    ).resolves.toEqual([])
+    expect(h.tx.update).not.toHaveBeenCalled()
+  })
+
+  it('names each subject with an open ask once, and writes those alone', async () => {
+    const h = build([
+      makeRow(),
+      makeRow({ id: 'b1000000-0000-4000-a000-000000000102', approverUserId: DROP_ID }),
+      makeRow({ subjectId: OTHER_ID, status: 'APPROVED', decidedAt: new Date() }),
+    ])
+    await expect(
+      h.service.cancelPendingInTx(h.tx as never, SUBJECT_TYPE, [SUBJECT_ID, OTHER_ID]),
+    ).resolves.toEqual([SUBJECT_ID])
+    const { params } = compile(h.update.where.mock.calls[0]![0])
+    expect(params).toEqual([SUBJECT_TYPE, SUBJECT_ID, SUBJECT_ID, 'PENDING'])
+  })
+})
+
 // ---------------------------------------------------------------------------
 // getStatus() — pure aggregation logic, listLive() stubbed
 // ---------------------------------------------------------------------------
@@ -796,7 +855,7 @@ describe('ApprovalsService.getRejectionReasons', () => {
     ]
     const chain = {
       from: vi.fn(() => chain),
-      where: vi.fn(() => Promise.resolve(rows)),
+      where: vi.fn((_condition: unknown) => Promise.resolve(rows)),
     }
     const select = vi.fn(() => chain)
     const service = buildApprovalsService({ db: { select } } as unknown as DatabaseService)
@@ -874,7 +933,7 @@ describe('ApprovalsService.getPendingApproverIds', () => {
     ]
     const chain = {
       from: vi.fn(() => chain),
-      where: vi.fn(() => Promise.resolve(rows)),
+      where: vi.fn((_condition: unknown) => Promise.resolve(rows)),
     }
     const select = vi.fn(() => chain)
     const service = buildApprovalsService({ db: { select } } as unknown as DatabaseService)
@@ -933,7 +992,7 @@ describe('ApprovalsService.getPendingApproverIds', () => {
 function makeSelectOrderedChain(rows: unknown[]) {
   const chain = {
     from: vi.fn(() => chain),
-    where: vi.fn(() => chain),
+    where: vi.fn((_condition: unknown) => chain),
     orderBy: vi.fn().mockResolvedValue(rows),
   }
   return chain

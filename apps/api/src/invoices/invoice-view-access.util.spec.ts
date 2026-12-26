@@ -3,7 +3,8 @@ import type { SessionUser } from '@crm/shared'
 import type { Transaction } from '../database/schema'
 import { assertCanViewInvoice } from './invoice-view-access.util'
 
-const viewer = (role: SessionUser['role'], id = 'viewer-1'): SessionUser =>
+// `ACCOUNTANT` is a removed role an old session may still carry.
+const viewer = (role: SessionUser['role'] | 'ACCOUNTANT', id = 'viewer-1'): SessionUser =>
   ({ id, role }) as SessionUser
 
 const tx = (over: Partial<Transaction>): Transaction =>

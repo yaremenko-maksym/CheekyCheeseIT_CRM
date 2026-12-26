@@ -269,7 +269,7 @@ function assertPremise(ok: boolean, what: string, c: ExpensiveDocxCalibration): 
  *
  * It costs one CPU-second where the limit holds, five where it does not.
  */
-const cpuRlimitProbe = await sandboxedProcess.runSandboxed({
+const cpuRlimitRun = sandboxedProcess.runSandboxed({
   bin: process.execPath,
   args: [
     '-e',
@@ -293,27 +293,6 @@ const cpuRlimitProbe = await sandboxedProcess.runSandboxed({
   maxStdoutBytes: 0,
   maxStderrBytes: 256,
 })
-
-/**
- * A SIGNAL exit (`code === null`) that is NOT the deadline (`timedOut`) is the
- * kernel ending the process — the same shape `runWorker` reads in production.
- * A process that ran its five seconds out and exited 0 means the limit was
- * accepted and ignored.
- */
-const CPU_RLIMIT_ENFORCED = cpuRlimitProbe.code === null && !cpuRlimitProbe.timedOut
-
-if (!CPU_RLIMIT_ENFORCED) {
-  // Loud on purpose, and specific about WHICH mechanism is missing and what
-  // that costs in coverage — a quiet skip is how a suite starts reporting
-  // green for work it never did.
-  console.warn(
-    '[resume-text-extraction.spec] пропущено: эта платформа не применяет ' +
-      'ограничение CPU (`ulimit -t`) — процесс с бюджетом в одну секунду ' +
-      `вернулся как code=${String(cpuRlimitProbe.code)}, timedOut=${String(cpuRlimitProbe.timedOut)} ` +
-      'вместо смерти от сигнала. Ветка «воркер убит, а не истёк по времени» ' +
-      'здесь непроверяема; на Linux она выполняется.',
-  )
-}
 
 describe('detectResumeSourceMime (AC2 — bytes decide, not the filename)', () => {
   it('detects a real PDF', async () => {
@@ -345,7 +324,30 @@ describe('detectResumeSourceMime (AC2 — bytes decide, not the filename)', () =
   })
 })
 
-describe('inspectDocxZip (zip-bomb guard)', () => {
+describe('inspectDocxZip (zip-bomb guard)', async () => {
+  const cpuRlimitProbe = await cpuRlimitRun
+
+  /**
+   * A SIGNAL exit (`code === null`) that is NOT the deadline (`timedOut`) is the
+   * kernel ending the process — the same shape `runWorker` reads in production.
+   * A process that ran its five seconds out and exited 0 means the limit was
+   * accepted and ignored.
+   */
+  const CPU_RLIMIT_ENFORCED = cpuRlimitProbe.code === null && !cpuRlimitProbe.timedOut
+
+  if (!CPU_RLIMIT_ENFORCED) {
+    // Loud on purpose, and specific about WHICH mechanism is missing and what
+    // that costs in coverage — a quiet skip is how a suite starts reporting
+    // green for work it never did.
+    console.warn(
+      '[resume-text-extraction.spec] пропущено: эта платформа не применяет ' +
+        'ограничение CPU (`ulimit -t`) — процесс с бюджетом в одну секунду ' +
+        `вернулся как code=${String(cpuRlimitProbe.code)}, timedOut=${String(cpuRlimitProbe.timedOut)} ` +
+        'вместо смерти от сигнала. Ветка «воркер убит, а не истёк по времени» ' +
+        'здесь непроверяема; на Linux она выполняется.',
+    )
+  }
+
   it('accepts a normal DOCX and reports declared AND measured expansion', async () => {
     const info = await inspectDocxZip(buildDocx(['hello']))
     expect(info.entries).toBe(3)

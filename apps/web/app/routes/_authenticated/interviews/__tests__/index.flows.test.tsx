@@ -345,7 +345,7 @@ describe('/interviews — the stage picker and the detail', () => {
   }
 
   it('opens for the card whose menu was used, marks its stage and moves that card', async () => {
-    // catches: the picker bound to another card, or marking «Надіслано» for every card
+    // catches: the picker bound to another card, or marking «Подано» for every card
     await twoCards()
     await userEvent.setup().click(screen.getByTestId('move-i-2'))
 
@@ -358,6 +358,24 @@ describe('/interviews — the stage picker and the detail', () => {
         position: 0,
       }),
     )
+  })
+
+  it('a sent move takes a lost focus to the heading when the card is not on the screen', async () => {
+    await twoCards()
+    await userEvent.setup().click(screen.getByTestId('move-i-2'))
+    act(() => screen.getByTestId('move-i-2').blur())
+    act(() => seen.picker?.onPick('OFFER_RECEIVED'))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
+  })
+
+  it('a move that is not sent leaves the focus alone', async () => {
+    await twoCards()
+    await userEvent.setup().click(screen.getByTestId('move-i-2'))
+    act(() => screen.getByTestId('move-i-2').blur())
+    // HIRED without a project opens a dialog first
+    act(() => seen.picker?.onPick('HIRED'))
+    await act(() => new Promise((done) => setTimeout(done, 120)))
+    expect(document.body).toHaveFocus()
   })
 
   it('stays open on an open request and closes on a close request', async () => {
@@ -560,11 +578,11 @@ describe('/interviews — the phone layout', () => {
     layout.device = 'mobile'
   })
 
-  it('marks «Надіслано» while the board has no answer yet', async () => {
+  it('marks «Подано» while the board has no answer yet', async () => {
     // catches: no chip marked until the board answers
     vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
     renderPage()
-    expect(await screen.findByRole('radio', { name: /Надіслано/ })).toHaveAttribute(
+    expect(await screen.findByRole('radio', { name: /Подано/ })).toHaveAttribute(
       'aria-checked',
       'true',
     )

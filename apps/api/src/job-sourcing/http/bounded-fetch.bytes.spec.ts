@@ -9,7 +9,10 @@ const url = 'https://api.example.test/feed'
 // "Привіт" in windows-1251: bytes a UTF-8 read cannot represent.
 const CP1251 = Uint8Array.of(0xcf, 0xf0, 0xe8, 0xe2, 0xb3, 0xf2)
 
-const respond = (body: BodyInit | null, headers: Record<string, string> = {}) => {
+const respond = (
+  body: ConstructorParameters<typeof Response>[0],
+  headers: Record<string, string> = {},
+) => {
   const response = new Response(body, { status: 200, headers })
   Object.defineProperty(response, 'url', { value: url })
   return response

@@ -39,6 +39,22 @@ LIVE=postgresql://crm_user:password@localhost:5432/crm_db
 
 run() { env PATH="$TMP/bin:$PATH" "$@"; }
 
+# Backlog 246: three agent prompts start a stack with one line each. Every such line must pass the
+# gates that will judge it, or the agent that follows its prompt is refused.
+. "$SELF_DIR/lib/hook-harness.sh"
+for agent in coder manual-qa ui-ux-designer; do
+  line="$(grep -E '^[^#`]*start-scratch-stack\.sh' "$REPO_ROOT/.claude/agents/$agent.md")"
+  assert_green "$agent.md starts the stack with exactly one line" \
+    -- test "$(printf '%s\n' "$line" | grep -c 'start-scratch-stack')" = 1
+  for gate in live-db-guard devserver-ttl-gate safety; do
+    assert_green "$agent.md: pre-bash-$gate passes that line" \
+      -- hook_at "$REPO_ROOT/.claude/hooks/pre-bash-$gate.sh" "$line"
+  done
+done
+assert_red "control: the live-db guard refuses a dev server on crm_db" --contains "crm_db" \
+  -- hook_at "$REPO_ROOT/.claude/hooks/pre-bash-live-db-guard.sh" \
+  "DATABASE_URL=$LIVE scripts/devops/dev-ttl.sh -- pnpm --filter @crm/api dev"
+
 assert_red "refuses the live crm_db" --contains "crm_db is the live database" \
   -- run DATABASE_URL="$LIVE" bash "$SCRIPT" --dry-run
 assert_red "refuses crm_db with a query string" --contains "crm_db is the live database" \

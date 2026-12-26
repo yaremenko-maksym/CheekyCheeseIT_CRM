@@ -157,7 +157,7 @@ describe('the write gate (T3 AC 7)', () => {
     expect(
       scanForForeignWrites(
         SEED,
-        `\`${writes[0].replace(' DO NOTHING', ' DO UPDATE SET used = 0')}\``,
+        `\`${writes[0]!.replace(' DO NOTHING', ' DO UPDATE SET used = 0')}\``,
       ),
     ).toEqual([{ file: SEED, what: 'job_account_meters' }])
   })

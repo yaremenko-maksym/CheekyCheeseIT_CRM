@@ -29,12 +29,12 @@
  *      the count in the report.
  *
  * Endpoint: POST /api/documents/reconcile-orphans (ADMIN only).
- * There is intentionally no cron / scheduled job in this PR — the destr-
- * uctive mode is only reachable via an explicit ADMIN API call.
+ * The weekly job (`documents-reconciliation.cron.ts`) only reports: the destructive
+ * mode is only reachable via an explicit ADMIN API call.
  */
 import { Injectable, Logger } from '@nestjs/common'
 import { isNotNull } from 'drizzle-orm'
-import { S3Service } from './s3.service'
+import { keyWithoutName, S3Service } from './s3.service'
 import { DatabaseService } from '../database/database.service'
 import { documents, vacancyApplications } from '../database/schema'
 
@@ -170,7 +170,7 @@ export class DocumentsReconciliationService {
     if (!dryRun) {
       for (const orphan of orphans) {
         this.logger.warn(
-          `[reconcile-orphans] Deleting orphan: key="${orphan.key}" ` +
+          `[reconcile-orphans] Deleting orphan: key="${keyWithoutName(orphan.key)}" ` +
             `size=${orphan.sizeBytes} lastModified=${orphan.lastModified.toISOString()}`,
         )
         await this.s3.delete(orphan.key)
@@ -181,7 +181,7 @@ export class DocumentsReconciliationService {
       if (orphans.length > 0) {
         this.logger.log(`[reconcile-orphans] Dry run — would delete ${orphans.length} orphan(s):`)
         for (const orphan of orphans) {
-          this.logger.log(`  • ${orphan.key} (${orphan.sizeBytes} bytes)`)
+          this.logger.log(`  • ${keyWithoutName(orphan.key)} (${orphan.sizeBytes} bytes)`)
         }
       }
     }

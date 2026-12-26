@@ -707,6 +707,9 @@ describe.skipIf(!hasDatabaseUrl())(
         {} as never,
         {} as never,
         mailer,
+        {} as never,
+        {} as never,
+        {} as never,
       )
 
       await db

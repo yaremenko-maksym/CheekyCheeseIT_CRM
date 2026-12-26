@@ -22,7 +22,7 @@ const extracted = (perRecordIssues: RecordIssue[] = []): StructurerOutcome => ({
   perRecordIssues,
 })
 const stop = (over: object, remainingIds: string[], perRecordIssues: RecordIssue[] = []) =>
-  ({ ...over, remainingIds, perRecordIssues }) as StructurerOutcome
+  ({ ...over, remainingIds, perRecordIssues }) as unknown as StructurerOutcome
 const partial = (stoppedBy: object, remainingIds: string[], perRecordIssues: RecordIssue[] = []) =>
   ({
     kind: 'PARTIAL',

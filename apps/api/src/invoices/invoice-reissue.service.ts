@@ -11,6 +11,7 @@
 import { Logger } from '@nestjs/common'
 import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { amountsDiffer } from '@crm/shared'
+import { errorName } from '../common/error-name'
 import { DatabaseService } from '../database/database.service'
 import {
   invoiceSignatures,
@@ -328,7 +329,7 @@ export class InvoiceReissueService {
       // falling through is a defensive no-op, not a silent gap.
     } catch (err) {
       this.logger.warn(
-        `reissueInvoiceIfStillPaid: auto-create failed for tx=${tx.id}: ${(err as Error).message}`,
+        `reissueInvoiceIfStillPaid: auto-create failed for tx=${tx.id} (${errorName(err)})`,
       )
     }
   }

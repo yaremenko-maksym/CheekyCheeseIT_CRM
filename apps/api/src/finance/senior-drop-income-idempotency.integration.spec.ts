@@ -73,6 +73,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   ...SENIOR,
@@ -407,9 +408,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       expect(results[0]!.status).toBe('fulfilled')
       expect(results[1]!.status).toBe('fulfilled')
-      const ids = results
-        .filter((r): r is PromiseFulfilledResult<{ id: string }> => r.status === 'fulfilled')
-        .map((r) => r.value.id)
+      const ids = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value.id] : []))
       expect(ids[0]).toBe(ids[1])
       expect(await countTxType('SENIOR_INCOME', SENIOR_PROJECT)).toBe(1)
     }, 30_000)
@@ -493,9 +492,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       expect(results[0]!.status).toBe('fulfilled')
       expect(results[1]!.status).toBe('fulfilled')
-      const ids = results
-        .filter((r): r is PromiseFulfilledResult<{ id: string }> => r.status === 'fulfilled')
-        .map((r) => r.value.id)
+      const ids = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value.id] : []))
       expect(ids[0]).toBe(ids[1])
       expect(await countTxType('DROP_INCOME', DROP_PROJECT)).toBe(1)
     }, 30_000)

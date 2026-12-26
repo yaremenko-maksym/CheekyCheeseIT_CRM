@@ -1,5 +1,4 @@
 import { Module, forwardRef } from '@nestjs/common'
-import { AuthModule } from '../auth/auth.module'
 import { ContractsModule } from '../contracts/contracts.module'
 import { DatabaseModule } from '../database/database.module'
 import { TosModule } from '../tos/tos.module'
@@ -14,12 +13,7 @@ import { OnboardingService } from './onboarding.service'
  * APP_GUARD in AppModule) can call `getStatus` to enforce the gate.
  */
 @Module({
-  imports: [
-    DatabaseModule,
-    forwardRef(() => AuthModule),
-    forwardRef(() => ContractsModule),
-    forwardRef(() => TosModule),
-  ],
+  imports: [DatabaseModule, forwardRef(() => ContractsModule), forwardRef(() => TosModule)],
   controllers: [OnboardingController],
   providers: [OnboardingService],
   exports: [OnboardingService],

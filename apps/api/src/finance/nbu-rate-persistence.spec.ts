@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { Logger } from '@nestjs/common'
 import { NbuCurrencyService } from './nbu-currency.service'
 import type { NbuRateStore, PersistedNbuRate } from './nbu-rate-store'
@@ -55,7 +55,6 @@ function dayOf(url: string): string {
 }
 
 function installFeed(): void {
-  // @ts-expect-error — test stub for global fetch
   globalThis.fetch = vi.fn().mockImplementation((url: string) => {
     const day = dayOf(url)
     const rate = PUBLISHED[day]
@@ -337,8 +336,7 @@ describe('AC2 — batch prefetch, never per row', () => {
 })
 
 describe('SR-M-2 — one deadline bounds the whole prefetch', () => {
-  const fetchMock = (): ReturnType<typeof vi.fn> =>
-    globalThis.fetch as unknown as ReturnType<typeof vi.fn>
+  const fetchMock = () => globalThis.fetch as unknown as Mock<(url: string) => unknown>
 
   it('stops fetching at 30 s; later days are stale stand-ins, unstored, and fetched on the next read', async () => {
     const answer = fetchMock().getMockImplementation()!

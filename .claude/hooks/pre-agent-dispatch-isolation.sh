@@ -140,7 +140,7 @@ back in the shared tree. The only point where this is solved is the dispatch its
 
 How to do it:
   • writing agent (coder / autotest / devops / ui-ux-designer / manual-qa /
-    legal / pm / architect):
+    legal / architect):
         Agent(isolation=\\\"worktree\\\", subagent_type=\\\"coder\\\", ...)
   • you need a specific existing directory instead of a new worktree:
         Agent(cwd=\\\"/abs/path\\\", ...)   # mutually exclusive with isolation
@@ -153,8 +153,7 @@ How to do it:
   • the working directory is NEVER set in the prompt as a shared absolute path
     like /tmp/rev<PR> — it is derived from the identifier of the agent itself.
 
-Rule: .claude/rules/common/agent-isolation.md
-Dispatch snippets: .claude/agents/pm-snippets.md'''
+Rule: .claude/rules/common/agent-isolation.md'''
 print(json.dumps({'decision': 'block', 'reason': msg}))
 " "$REASONS" 2>/dev/null
 

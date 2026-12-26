@@ -564,24 +564,31 @@ for name, args in toks:
 # script from a plain terminal. Decided on the NAME, as BROADCAST-KILL: the script in
 # command position, or as an argument of a shell that runs it; a glob that matches the
 # name counts. A path held in a variable is not read (the script's own check remains).
+# A command name made only of `*` runs the first file of its directory, which is not this
+# script: it is not refused (backlog 582), since every doc-comment line of a program in a
+# heredoc starts with one. `bash *` stays refused.
 OWNER_SWEEP = ("sweep-orphan-worktrees.sh", "sweep-orphan-worktrees")
 SCRIPT_RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "source", ".", "exec"}
 
 
 def names_owner_sweep(word):
-    base = posixpath.basename(to_posix(word or ""))
+    # `\*` is a literal star (a regex cut at its `|` leaves `\* `); an escape that eval or
+    # bash -c removes is gone from the segments cmdscan read. `\\*` keeps its glob.
+    word = re.sub(r"\\(\\|[*?\[])", lambda m: m.group(0) if m.group(1) == "\\" else "[%s]" % m.group(1), word or "")
+    base = posixpath.basename(to_posix(word))
     return bool(base) and any(fnmatch.fnmatchcase(n, base) for n in OWNER_SWEEP)
 
 
 for name, args in toks:
-    if names_owner_sweep(name) or (
+    if (names_owner_sweep(name) and posixpath.basename(name).strip("*")) or (
         name in SCRIPT_RUNNERS and any(names_owner_sweep(a) for a in args)
     ):
         reasons.append(
             "OWNER-SWEEP|scripts/devops/sweep-orphan-worktrees.sh removes the old scratch "
             "checkouts of EVERY session, live siblings included. It is the owner's, run from "
             "a plain terminal (docs/runbooks/human-only.md section 14). Report a stranded "
-            "checkout to your session main thread instead."
+            "checkout to your session main thread instead. Writing a file whose text matched? "
+            "Use the Edit or Write tool."
         )
         break
 
@@ -795,6 +802,47 @@ def is_mutating(name, args):
     return False
 
 
+def sed_programs(name, args):
+    """Indexes of the words of a `sed` that are its program, not a file (backlog 582): the
+    word after `-e`, or the first operand when no option before it could carry a program.
+    Only a word that is a program in GNU and in BSD sed. They differ in two ways: BSD takes the
+    word after a bare `-i` as its suffix (`-i -e FILE`), and reads no option after an operand
+    (`p a -e FILE`). Any option shape not listed ends the reading. An unquoted glob or expansion
+    anywhere in the command exempts nothing: it may put a file in the program's place."""
+    if name != "sed" or re.search(r"[*?\[{(~$`<]", unquoted(cmd)):
+        return set()
+    found, first, suffix_empty = set(), None, False
+    for i, a in enumerate(args):
+        suffix = i > 0 and args[i - 1] == "-i" and i - 1 not in found
+        if i in found:
+            continue
+        if re.fullmatch(r"-[nErsuz]*e", a) and not suffix:
+            found.add(i + 1)
+        elif a.startswith("-") and not re.fullmatch(r"-[nErsuz]+|-i.*", a):
+            break
+        elif a and not a.startswith("-"):
+            # After a bare `-i` it is GNU's program and BSD's suffix, a file in neither. After
+            # `-i ''` it is BSD's program but GNU's first file: exempt only when it is no path out.
+            if not suffix_empty or not re.search(r"^[/.~]|\.\.", a):
+                first = i
+            break
+        elif not a:
+            if not suffix:
+                break
+            suffix_empty = True
+    if first is not None and all(re.fullmatch(r"-[nErsuz]+|-i.*", a) for a in args if a.startswith("-")):
+        found.add(first)
+    return {i for i in found if i < len(args) and not args[i].startswith("-")}
+
+
+def path_words(name, args):
+    """The words of a mutator that may name a path. A sed program may write a file itself
+    (`w <file>`, `s/a/b/w <file>`): the text after each `w` of it is judged as that file."""
+    skip = sed_programs(name, args)
+    return [x for i, x in enumerate(args) if i not in skip and not x.startswith("-")] + [
+        m for x in args if name == "sed" for m in re.findall(r"(?=[wW][ \t]*(\S*\w[^\n]*))", x)]
+
+
 mutating = any(is_mutating(n, a) for n, a in toks)
 # a redirect into a path is a mutation regardless of the command doing it. A quoted
 # word is data unless it is the target itself (`sed "s|a|b 2>\&1|"` redirects nothing),
@@ -984,7 +1032,9 @@ ledger_hits = [t.strip("\x22\x27") for t in redirect_targets + raw_targets
                if names_ledger(t, bases_for(t))]
 for n, a in toks:
     if is_mutating(n, a):
-        ledger_hits += [x for x in a if names_ledger(x, bases_for(x))]
+        # a sed program may write a file itself (`w <file>`): one that names the ledger stays
+        skip = {i for i in sed_programs(n, a) if "cross-agent" not in a[i].lower()}
+        ledger_hits += [x for i, x in enumerate(a) if i not in skip and names_ledger(x, bases_for(x))]
 if ledger_hits:
     reasons.append(
         "LEDGER-WRITE|the command writes to the worktree ownership ledger (%s). Only the "
@@ -1012,7 +1062,7 @@ if mutating or redirect_targets:
         cand = [t.strip("\x22\x27") for t in redirect_targets]
         for n, a in toks:
             if is_mutating(n, a):
-                cand += [x for x in a if not x.startswith("-")]
+                cand += path_words(n, a)
         hits = []
         for c in map(to_posix, cand):
             if not c.startswith("/"):
@@ -1033,7 +1083,7 @@ if mutating or redirect_targets:
         cand = [t.strip("\x22\x27") for t in redirect_targets]
         for n, a in toks:
             if is_mutating(n, a):
-                cand += [x for x in a if not x.startswith("-")]
+                cand += path_words(n, a)
         def braces(s):
             # bash brace expansion, so `{..,x}/t3-y` and `..{/t3-y,}` are judged as each word it makes.
             m = re.search(r"\{([^{}]*,[^{}]*)\}", s)

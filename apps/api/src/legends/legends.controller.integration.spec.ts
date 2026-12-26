@@ -53,6 +53,7 @@ function makeSession(id: string, role: SessionUser['role']): SessionUser {
     avatarUrl: null,
     role,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 

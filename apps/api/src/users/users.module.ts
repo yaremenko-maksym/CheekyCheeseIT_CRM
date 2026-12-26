@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common'
 import { ApprovalsModule } from '../approvals/approvals.module'
-import { AuthModule } from '../auth/auth.module'
 import { ContactModule } from '../contact/contact.module'
 import { DatabaseModule } from '../database/database.module'
 import { FinanceModule } from '../finance/finance.module'
@@ -17,7 +16,6 @@ import { UsersAccessService } from './users-access.service'
 import { AuditLogService } from './audit-log.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import { UsersService } from './users.service'
-import { UserArchiveService } from './user-archive.service'
 import { TeamReconcileService } from './team-reconcile.service'
 
 @Module({
@@ -35,7 +33,6 @@ import { TeamReconcileService } from './team-reconcile.service'
     // графа, он зависит только от DatabaseModule (см. его собственный
     // комментарий о том, почему из него убран AuthModule).
     NotificationsModule,
-    forwardRef(() => AuthModule),
     forwardRef(() => FinanceModule),
     forwardRef(() => TeamsModule),
     forwardRef(() => ProjectsModule),
@@ -50,7 +47,6 @@ import { TeamReconcileService } from './team-reconcile.service'
   controllers: [UsersController, SeniorAvailabilityController],
   providers: [
     UsersService,
-    UserArchiveService,
     TeamReconcileService,
     UsersAccessService,
     AuditLogService,

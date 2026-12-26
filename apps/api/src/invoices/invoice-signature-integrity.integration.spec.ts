@@ -89,7 +89,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ConfigService } from '@nestjs/config'
@@ -1234,6 +1234,51 @@ describe.skipIf(!hasDatabaseUrl())(
       30_000,
     )
 
+    it('the COMPANY signature fails after the link: neither is kept, and the next try makes the invoice (backlog 555)', async () => {
+      const txId = randomUUID()
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: txId,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '500',
+          currency: 'USD',
+          receiverId: JUNIOR_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
+      let failed = 0
+      const transaction = db.transaction.bind(db)
+      const spy = vi.spyOn(db, 'transaction').mockImplementation((work) =>
+        transaction((dbtx) =>
+          work(
+            new Proxy(dbtx, {
+              get: (target, key) => {
+                if (key !== 'insert') return Reflect.get(target, key, target)
+                return (table: Parameters<typeof target.insert>[0]) => {
+                  if (table !== invoiceSignatures) return target.insert(table)
+                  failed++
+                  throw new Error('connection lost')
+                }
+              },
+            }),
+          ),
+        ),
+      )
+      try {
+        await expect(invoices.autoCreateForSalary(txId)).rejects.toThrow('connection lost')
+      } finally {
+        spy.mockRestore()
+      }
+      expect(failed).toBe(1)
+      expect([await linkOf(txId), await activeSignatures(txId)]).toEqual([null, []])
+
+      await invoices.autoCreateForSalary(txId)
+      expect(await linkOf(txId)).not.toBeNull()
+      expect((await activeSignatures(txId)).map((s) => s.signerRole)).toEqual(['COMPANY'])
+    }, 30_000)
+
     it('signature, link and archive are one step: nobody sees half of it', async () => {
       const { txId, oldDocId } = await signableSalary()
       const seenByOthers: unknown[] = []
@@ -1255,6 +1300,41 @@ describe.skipIf(!hasDatabaseUrl())(
       }
 
       expect(seenByOthers).toEqual([0, oldDocId, false])
+      await expectSignedOnce(txId)
+      expect(await archived(oldDocId)).toBe(true)
+    }, 30_000)
+
+    it('a notification the database refuses is skipped, the invoice stays signed (backlog 186)', async () => {
+      const { txId, oldDocId } = await signableSalary()
+      const spy = vi
+        .spyOn(NotificationsService.prototype, 'createInTx')
+        .mockImplementationOnce(async (sp) => {
+          await sp.execute(sql`select 1 / 0`)
+          return null
+        })
+      try {
+        await sign(txId)
+        expect(spy).toHaveBeenCalledTimes(1)
+      } finally {
+        spy.mockRestore()
+      }
+
+      await expectSignedOnce(txId)
+      expect(await archived(oldDocId)).toBe(true)
+    }, 30_000)
+
+    it('a deadlock at the notification runs the whole step again: signed once', async () => {
+      const { txId, oldDocId } = await signableSalary()
+      const spy = vi
+        .spyOn(NotificationsService.prototype, 'createInTx')
+        .mockRejectedValueOnce(Object.assign(new Error('deadlock detected'), { code: '40P01' }))
+      try {
+        await sign(txId)
+        expect(spy).toHaveBeenCalledTimes(2)
+      } finally {
+        spy.mockRestore()
+      }
+
       await expectSignedOnce(txId)
       expect(await archived(oldDocId)).toBe(true)
     }, 30_000)

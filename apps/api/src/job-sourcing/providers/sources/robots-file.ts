@@ -15,6 +15,22 @@ export const ROBOTS_MAX_BYTES = 500 * 1024
 /** Two detail pages in a row answering a redirect end the run as a block (SR2-L-2, PR #1445). */
 export const MAX_REDIRECTED_DETAILS = 2
 
+/** Detail pages in a row the host failed to serve (a 5xx or no answer) before the tiebreaker. */
+export const MAX_FAILED_DETAILS = 3
+
+/**
+ * Whether the run goes on after `failedInRow` failed detail pages. A page that keeps failing is
+ * never held, so stopping on the same newest few would keep every older one unread on every run: at
+ * the limit the far end of `due` moves to the front as a tiebreaker, and only its failure (or
+ * nothing left to ask) ends the run as a host failure.
+ */
+export function goesOnAfterFailure<T>(failedInRow: number, due: T[]): boolean {
+  if (failedInRow < MAX_FAILED_DETAILS) return true
+  if (failedInRow > MAX_FAILED_DETAILS || due.length === 0) return false
+  due.unshift(due.pop()!)
+  return true
+}
+
 /** A line robots.txt is made of (RFC 9309 records, plus the common extensions). */
 const ROBOTS_DIRECTIVE = /^[ \t]*(?:user-agent|disallow|allow|sitemap|crawl-delay)[ \t]*:/im
 

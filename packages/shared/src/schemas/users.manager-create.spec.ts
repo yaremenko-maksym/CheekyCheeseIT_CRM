@@ -137,4 +137,11 @@ describe('managerCreateDropSchema', () => {
   it('at least one HR, as on the ADMIN path', () => {
     expect(managerCreateDropSchema.safeParse({ ...drop, hrIds: [] }).success).toBe(false)
   })
+
+  it('a null language is refused: the column is NOT NULL, a missing one takes its default', () => {
+    expect(managerCreateDropSchema.safeParse({ ...drop, locale: null }).error?.issues).toEqual([
+      expect.objectContaining({ path: ['locale'] }),
+    ])
+    expect(managerCreateDropSchema.safeParse(drop).success).toBe(true)
+  })
 })

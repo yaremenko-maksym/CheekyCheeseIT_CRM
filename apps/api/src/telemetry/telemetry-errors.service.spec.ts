@@ -98,6 +98,23 @@ describe('TelemetryErrorsService.recordError', () => {
     })
   })
 
+  it('groups one failure under one fingerprint whatever value its message quotes', async () => {
+    const { db, calls } = makeDb()
+    const svc = new TelemetryErrorsService(db)
+    const stack = 'at parse (a.js:1:1)'
+    for (const message of [
+      `Unexpected token 'P', "{"name":Petro K"... is not valid JSON`,
+      `Unexpected token 'P', "{"name":Pavlo S"... is not valid JSON`,
+      'Unexpected end of JSON input',
+    ]) {
+      await svc.recordError({ source: 'API', message, stack })
+    }
+
+    const [first, second, other] = calls.map((call) => call.values as { fingerprint: string })
+    expect(second!.fingerprint).toBe(first!.fingerprint)
+    expect(other!.fingerprint).not.toBe(first!.fingerprint)
+  })
+
   it('sanitizes AND truncates message/stack before storing', async () => {
     const { db, calls } = makeDb()
     const svc = new TelemetryErrorsService(db)

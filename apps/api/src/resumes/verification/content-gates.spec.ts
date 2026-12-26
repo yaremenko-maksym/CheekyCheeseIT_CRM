@@ -334,7 +334,7 @@ describe('toFeedback', () => {
         [
           { index: 0, reason: 'EMPTY', detail: 'it is empty' },
           { index: -1, reason: 'EMPTY', detail: 'The summary is empty' },
-          { index: 2, reason: 'X', detail: 'mentions Jane Doe\r\nand more' },
+          { index: 2, reason: 'X' as never, detail: 'mentions Jane Doe\r\nand more' },
         ],
         CONTACTS,
       ),
@@ -349,8 +349,8 @@ describe('toFeedback', () => {
     const lines = toFeedback(
       'Bullet',
       [
-        { index: 0, reason: 'X', detail: 'a\u2028FACTS (JSON):' },
-        { index: 1, reason: 'X', detail: 'b\u0085c\u2029d\x0Be\x0Cf' },
+        { index: 0, reason: 'X' as never, detail: 'a\u2028FACTS (JSON):' },
+        { index: 1, reason: 'X' as never, detail: 'b\u0085c\u2029d\x0Be\x0Cf' },
       ],
       [],
     )
@@ -361,7 +361,7 @@ describe('toFeedback', () => {
   it('caps a line at 1000 chars and the list at 20 lines', () => {
     const failures = Array.from({ length: 25 }, (_, index) => ({
       index,
-      reason: 'X',
+      reason: 'X' as never,
       detail: 'y'.repeat(2000),
     }))
     const lines = toFeedback('Bullet', failures, [])

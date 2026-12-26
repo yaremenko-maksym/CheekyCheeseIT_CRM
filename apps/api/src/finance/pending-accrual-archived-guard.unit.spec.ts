@@ -10,9 +10,9 @@
  * WHAT WAS ALREADY TRUE (verified by reading, not assumed):
  *   - `createMonthlySalaries` (the cron) — both branches already filter on
  *     `archivedAt` (HR via the query, JUNIOR via the loop) — pinned
- *     by `salary-archived-receiver.unit.spec.ts`.
+ *     by `salary-archived-receiver.cron.unit.spec.ts`.
  *   - `createSalary` (manual ADMIN-initiated) — already refuses an
- *     archived receiver inline — also pinned by that same file.
+ *     archived receiver inline — pinned by `salary-archived-receiver.unit.spec.ts`.
  *
  * WHAT WAS MISSING (round 1, fixed by this task): `createSeniorIncome` /
  * `createDropIncome` had NO archival check of their own — they relied
@@ -72,19 +72,19 @@ vi.mock('./manager-share-snapshot.util', () => ({
   })),
 }))
 
-const SRC_FILE = path.resolve(import.meta.dirname, 'transactions.service.ts')
+const SRC_FILE = path.resolve(__dirname, 'transactions.service.ts')
 // Manual SALARY entry (`createSalary`) lives in the entry collaborator and the
 // monthly salary accrual (`createMonthlySalaries`) in the salary-accrual
 // collaborator; the accrual scan covers every file that can mint a PENDING
 // transactions row.
-const SALARY_ACCRUAL_FILE = path.resolve(import.meta.dirname, 'salary-accrual.service.ts')
+const SALARY_ACCRUAL_FILE = path.resolve(__dirname, 'salary-accrual.service.ts')
 const SCANNED_FILES = [
   SRC_FILE,
   // SENIOR_INCOME / DROP_INCOME creation lives in the senior-drop-income collaborator.
-  path.resolve(import.meta.dirname, 'senior-drop-income.service.ts'),
+  path.resolve(__dirname, 'senior-drop-income.service.ts'),
   // updateSeniorIncome / updateDropIncome resubmit lives in the income-receipt collaborator.
-  path.resolve(import.meta.dirname, 'income-receipt.service.ts'),
-  path.resolve(import.meta.dirname, 'transaction-entry.service.ts'),
+  path.resolve(__dirname, 'income-receipt.service.ts'),
+  path.resolve(__dirname, 'transaction-entry.service.ts'),
   path.resolve(SRC_FILE, '../salary-payment.service.ts'),
   SALARY_ACCRUAL_FILE,
 ]
@@ -380,6 +380,7 @@ const CURRENT_SENIOR_SESSION = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk' as const,
 }
 
 const CURRENT_DROP_SESSION = {
@@ -390,6 +391,7 @@ const CURRENT_DROP_SESSION = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 0,
+  locale: 'uk' as const,
 }
 
 describe('createSeniorIncome — AC1: an archived senior is refused before any INSERT', () => {

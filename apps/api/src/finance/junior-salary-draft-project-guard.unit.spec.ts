@@ -14,7 +14,7 @@
  * obligation would accrue indefinitely.
  *
  * Same fix location as the precedent this file's sibling
- * (`salary-archived-receiver.unit.spec.ts`) already established for the
+ * (`salary-archived-receiver.cron.unit.spec.ts`) already established for the
  * archived-junior case: the check belongs in `resolveJuniorSalaryPopulation`'s
  * LOOP (Drizzle's relational query API cannot filter `project_members` parent
  * rows by the related `project.status` column), not in `addMember` — see that
@@ -43,11 +43,19 @@ vi.mock('./junior-salary-attribution.util', async (importOriginal) => ({
 function makeCronService(members: unknown[]) {
   const insertedValues: Record<string, unknown>[] = []
   let txId = 0
+  let claimed: unknown
   const dbtx = {
-    query: { transactions: { findFirst: vi.fn().mockResolvedValue(undefined) } },
+    query: {
+      transactions: { findFirst: vi.fn().mockResolvedValue(undefined) },
+      projectMembers: {
+        findMany: async () =>
+          members.filter((m) => (m as { user: { id: string } | null }).user?.id === claimed),
+      },
+    },
     insert: vi.fn((table: unknown) => ({
       values: vi.fn((values: Record<string, unknown>) => {
         if (table === salaryMonthInitializations) {
+          claimed = values.receiverId
           return {
             onConflictDoNothing: () => ({ returning: async () => [{ id: 'marker-1' }] }),
           }

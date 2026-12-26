@@ -219,13 +219,20 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER salary write paths over HT
       expect(idOf(again.res)).toBe(idOf(mine.res))
     })
 
-    it('ADMIN unchanged: a legacy month for any junior, an old date with no reason', async () => {
-      const { res } = await createSalary(app.admin, {
-        receiverId: JUNIOR_OTHER,
-        salaryMonth: LEGACY,
-        txDate: kyivDay(-40),
-      })
-      expect(res.status, JSON.stringify(res.body)).toBe(201)
+    it('an ADMIN books a legacy month for any junior; an old date needs a reason, a planned day does not', async () => {
+      const legacy = (extra: Record<string, unknown>) =>
+        createSalary(app.admin, { receiverId: JUNIOR_OTHER, salaryMonth: LEGACY, ...extra })
+      const refused = await legacy({ txDate: kyivDay(-40) })
+      expect(`${refused.res.status} ${codeOf(refused.res)}`).toBe(
+        '400 FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED',
+      )
+      for (const extra of [
+        { txDate: kyivDay(-40), backdateReason: 'late statement' },
+        { txDate: kyivDay(5) },
+      ]) {
+        const { res } = await legacy(extra)
+        expect(res.status, JSON.stringify(res.body)).toBe(201)
+      }
     })
   })
 

@@ -39,6 +39,9 @@ export async function captureRejection(
   )
 }
 
+/** What a test reads from a caught HttpException: the status and the error code of the body. */
+export type Refusal = { response?: { code?: string }; status?: number } | undefined
+
 function safeDescribe(value: unknown): string {
   try {
     return typeof value === 'string' ? value : JSON.stringify(value)

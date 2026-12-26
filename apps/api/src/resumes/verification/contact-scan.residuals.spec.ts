@@ -213,6 +213,22 @@ describe('the gate refuses split parts joined by punctuation (453a, 456, 457)', 
     expect(scanContacts(`by ${text} today`, liYu).map((hit) => hit.kind)).toEqual(['name'])
   })
 
+  // backlog 578
+  it.each([
+    'Li \u{2022} Yu',
+    'Li\u{2022}Yu',
+    'Li & Yu',
+    'Li&Yu',
+    'Li * Yu',
+    'Li*Yu',
+    'Li \\ Yu',
+    'Li\\Yu',
+    'Li\u{3001}Yu',
+    'Yu \u{2022} Li',
+  ])('refuses %j: joiner added by 578', (text) => {
+    expect(scanContacts(`by ${text} today`, liYu).map((hit) => hit.kind)).toEqual(['name'])
+  })
+
   // `label: value` is ordinary prose (`CI: a`), so the colon stays out
   it.each(['Li: Yu', 'Li and Yu', 'Li (Yu)', 'Li, but Yu'])(
     'passes %j: not a joiner the gate takes',

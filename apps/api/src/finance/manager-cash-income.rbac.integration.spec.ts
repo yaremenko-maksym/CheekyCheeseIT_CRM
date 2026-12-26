@@ -1,5 +1,15 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from 'vitest'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
@@ -453,7 +463,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER income write paths over HT
         'base64',
       ),
     }
-    let s3Upload: ReturnType<typeof vi.fn>
+    let s3Upload: Mock<(...args: unknown[]) => Promise<void>>
 
     beforeAll(() => {
       const { S3Service } = requireCompiled<{

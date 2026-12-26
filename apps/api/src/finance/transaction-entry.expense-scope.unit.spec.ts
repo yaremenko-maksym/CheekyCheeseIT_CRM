@@ -22,6 +22,7 @@ const ADMIN: SessionUser = {
   email: 'admin@x.com',
   avatarUrl: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 const base = {
   idempotencyKey: 'a0000000-0000-4000-8000-000000000001',

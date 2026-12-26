@@ -19,6 +19,7 @@ import {
   buildRequestReport,
   type CollectionContext,
   type CollectionCounts,
+  type CollectionErrorCode,
   type InvalidSample,
   type RequestReport,
   type StopReason,
@@ -27,9 +28,10 @@ import {
 import { decodeXmlBody } from '../xml-source.provider'
 import { RobotsPolicy } from '../../structuring/robots-policy'
 import { jsonLdDates } from './listing-detail.collector'
-import { createMeteredFetch, type Failure } from './metered-fetch'
+import { createMeteredFetch, isHostFailure, type Failure } from './metered-fetch'
 import {
   hasDeclaredSitemap,
+  goesOnAfterFailure,
   isNotRobotsFile,
   MAX_REDIRECTED_DETAILS,
   ROBOTS_MAX_BYTES,
@@ -41,6 +43,7 @@ import {
   detailsToReadOf,
   countsTowardDrift,
   isDetailDrift,
+  isHostDown,
 } from './sitemap-choice'
 import type { SitemapJob, SitemapResult, SitemapJsonLdSite } from './sitemap-choice'
 
@@ -54,6 +57,7 @@ export {
   turningSelectionOf,
   countsTowardDrift,
   isDetailDrift,
+  isHostDown,
   canonicalUrlOf,
   selectByCanonical,
 } from './sitemap-choice'
@@ -69,10 +73,10 @@ export type { SitemapJob, SitemapResult, SitemapJsonLdSite } from './sitemap-cho
  * (`ctx.heldIdentityKeys`), and fetches the detail page of at most `maxDetails` of the rest, in the
  * site's own newest-first order. A held posting is never re-fetched.
  *
- * COVERAGE IS NEVER FULL. The run reads the sitemap whole but the details of only the unseen part,
- * so it ends `PAGE_CAP` with no query: SUCCEEDED, PARTIAL coverage. It must never claim
- * FULL_INVENTORY or WINDOW, because the postings it did not re-read would then be closed or
- * expired by the availability reconcilers.
+ * COVERAGE. The sitemap is the inventory once every allowed part of it was read: a held posting it
+ * lists is present although its page is not re-read, so such a run is FULL_INVENTORY and a posting
+ * the sitemap no longer lists is closed (`presence.listingComplete`, backlog 470). Any other run is
+ * PARTIAL.
  */
 
 /** The most child sitemaps a sitemap index may name, each one request. */
@@ -612,8 +616,13 @@ export async function collectSitemapJsonLd(
   // Bad pages that count toward drift: only those of postings created within DRIFT_WINDOW_MS.
   let recentInvalid = 0
   let redirects = 0
+  let failed = 0
+  let lastFailure: CollectionErrorCode | null = null
+  // Stryker disable next-line ArrayDeclaration: a seeded string is no time, so `countsTowardDrift` never counts it.
+  const failedCreatedAtMs: (number | null)[] = []
   const nowMs = ctx.now().getTime()
-  for (const job of detailsToReadOf(site, allowed, held, bounds.maxDetails, turn)) {
+  const due = detailsToReadOf(site, allowed, held, bounds.maxDetails, turn)
+  for (let job = due.shift(); job !== undefined; job = due.shift()) {
     page += 1
     if (!(await beforeRequest(job.url))) break
     // A 404 or a 410 (gone, H-4) and an unfollowed 3xx (H-2) come back as answers.
@@ -624,12 +633,17 @@ export async function collectSitemapJsonLd(
       true,
       true,
     )
-    // shortcut: a lasting 5xx ends the run here (shared metered fetch), so a newest job that keeps
-    // answering one blocks every page after it, every run; upgrade with the backlog item.
     if (!fetched.ok) {
+      // Already reported. One page the host cannot serve must not hide every page after it.
+      if (isHostFailure(fetched) && goesOnAfterFailure(++failed, due)) {
+        lastFailure = fetched.code
+        failedCreatedAtMs.push(site.createdAtMs(job))
+        continue
+      }
       stop = fetched.stop
       break
     }
+    failed = 0
     // H-5: exactly ONE request report per fetch, carrying the error the page ended with.
     const fetchedAt = ctx.now()
     const reportPage = (error: Failure | null) =>
@@ -710,6 +724,22 @@ export async function collectSitemapJsonLd(
     if (site.hasApplyButton?.(fetched.bodyText) === false) {
       samples.push(buildInvalidSample(page, 'apply-button: none', { url: job.url }, ctx.secrets))
     }
+  }
+  // Pages were stepped over and none was read: a host that is down, not a clean run. A 404 between
+  // them is an answer, but no page read. A page read without a usable posting is the drift rule's.
+  if (
+    stop === 'PAGE_CAP' &&
+    // Stryker disable next-line ConditionalExpression: only narrows the type; `isHostDown` is false without a failure.
+    lastFailure !== null &&
+    counts.raw === 0 &&
+    isHostDown(failedCreatedAtMs, nowMs)
+  ) {
+    report(page, sitemapUrl, null, ctx.now(), null, {
+      code: lastFailure,
+      message: 'no job page could be read: the host failed to serve them',
+      status: null,
+    })
+    stop = 'ERROR'
   }
   // Drift, not bad luck: most pages read had no usable posting. Fails the run so health sees it.
   // CR-L-1 (PR #1443), the choice: a bad page counts only while its posting is under a day old. A

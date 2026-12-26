@@ -25,6 +25,9 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   displayName: 'Admin',
   email: 'admin@example.com',
+  avatarUrl: null,
+  seniorSharePercent: 40,
+  locale: 'uk',
 }
 
 const SENIOR: SessionUser = {
@@ -32,6 +35,9 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   displayName: 'Senior',
   email: 'senior@example.com',
+  avatarUrl: null,
+  seniorSharePercent: 40,
+  locale: 'uk',
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -111,7 +117,7 @@ describe('DocumentsService — contract virtual entry structured name (PR2)', ()
     ]
     const svc = makeService(rows)
 
-    const result = await svc.list(SENIOR, { category: 'CONTRACT' })
+    const result = await svc.list(SENIOR, { category: 'CONTRACT', includeDeleted: false })
 
     expect(result).toHaveLength(1)
     expect(result[0]!.nameKind).toBe('CONTRACT_SIGNED')
@@ -123,7 +129,7 @@ describe('DocumentsService — contract virtual entry structured name (PR2)', ()
     const rows = [makeContractRow({ status: 'READY_TO_SIGN', userId: SENIOR.id })]
     const svc = makeService(rows)
 
-    const result = await svc.list(SENIOR, { category: 'CONTRACT' })
+    const result = await svc.list(SENIOR, { category: 'CONTRACT', includeDeleted: false })
 
     expect(result).toHaveLength(1)
     expect(result[0]!.nameKind).toBe('CONTRACT_TO_SIGN')
@@ -134,7 +140,7 @@ describe('DocumentsService — contract virtual entry structured name (PR2)', ()
     const rows = [makeContractRow({ status: 'DRAFT', userId: SENIOR.id })]
     const svc = makeService(rows)
 
-    const result = await svc.list(ADMIN, { category: 'CONTRACT' })
+    const result = await svc.list(ADMIN, { category: 'CONTRACT', includeDeleted: false })
 
     expect(result).toHaveLength(1)
     expect(result[0]!.nameKind).toBe('CONTRACT_DRAFT')
@@ -156,7 +162,7 @@ describe('DocumentsService — contract virtual entry structured name (PR2)', ()
     ]
     const svc = makeService(rows)
 
-    const result = await svc.list(ADMIN, { category: 'CONTRACT' })
+    const result = await svc.list(ADMIN, { category: 'CONTRACT', includeDeleted: false })
 
     // Falls back to the neutral kind — nothing exposes the raw uuid
     expect(result[0]!.nameKind).toBe('CONTRACT')
@@ -167,7 +173,7 @@ describe('DocumentsService — contract virtual entry structured name (PR2)', ()
   it('the wire `name` is exactly the fixed ASCII marker (client ignores it when nameKind is set)', async () => {
     const svc = makeService([makeContractRow({ status: 'READY_TO_SIGN', userId: SENIOR.id })])
 
-    const result = await svc.list(SENIOR, { category: 'CONTRACT' })
+    const result = await svc.list(SENIOR, { category: 'CONTRACT', includeDeleted: false })
 
     expect(result[0]!.name).toBe('employee-contract')
   })
@@ -185,7 +191,7 @@ describe('DocumentsService — contract virtual entry structured name (PR2)', ()
     ]
     const svc = makeService(rows as never)
 
-    const result = await svc.list(SENIOR, { category: 'CONTRACT' })
+    const result = await svc.list(SENIOR, { category: 'CONTRACT', includeDeleted: false })
 
     expect(result[0]!.nameKind).toBe('CONTRACT_TO_SIGN')
     expect(result[0]!.contractNumber).toBeNull()
@@ -197,7 +203,7 @@ describe('DocumentsService — contract virtual entry structured name (PR2)', ()
     ]
     const svc = makeService(rows)
 
-    const result = await svc.list(SENIOR, { category: 'CONTRACT' })
+    const result = await svc.list(SENIOR, { category: 'CONTRACT', includeDeleted: false })
 
     // s3Key intentionally omitted from the public document DTO; must not be present
     expect(result[0]).not.toHaveProperty('s3Key')
@@ -212,7 +218,7 @@ describe('DocumentsService — contract virtual entry structured name (PR2)', ()
     const svc = makeService(rows)
 
     // ADMIN sees all three
-    const result = await svc.list(ADMIN, { category: 'CONTRACT' })
+    const result = await svc.list(ADMIN, { category: 'CONTRACT', includeDeleted: false })
 
     expect(result.map((r) => r.nameKind)).toEqual([
       'CONTRACT_SIGNED',
@@ -227,7 +233,7 @@ describe('DocumentsService — contract virtual entry structured name (PR2)', ()
     const rows = [makeContractRow({ id: contractId, status: 'READY_TO_SIGN', userId: SENIOR.id })]
     const svc = makeService(rows)
 
-    const result = await svc.list(SENIOR, { category: 'CONTRACT' })
+    const result = await svc.list(SENIOR, { category: 'CONTRACT', includeDeleted: false })
 
     expect(result[0]!.name).not.toContain(contractId)
   })
@@ -246,7 +252,7 @@ describe('DocumentsService — contract virtual entry PDF size (§7)', () => {
     ]
     const svc = makeService(rows)
 
-    const result = await svc.list(SENIOR, { category: 'CONTRACT' })
+    const result = await svc.list(SENIOR, { category: 'CONTRACT', includeDeleted: false })
 
     expect(result[0]!.sizeBytes).toBe(48213)
   })
@@ -262,7 +268,7 @@ describe('DocumentsService — contract virtual entry PDF size (§7)', () => {
     ]
     const svc = makeService(rows)
 
-    const result = await svc.list(SENIOR, { category: 'CONTRACT' })
+    const result = await svc.list(SENIOR, { category: 'CONTRACT', includeDeleted: false })
 
     expect(result[0]!.sizeBytes).toBe(0)
   })
@@ -274,7 +280,7 @@ describe('DocumentsService — contract virtual entry PDF size (§7)', () => {
     ]
     const svc = makeService(rows)
 
-    const result = await svc.list(ADMIN, { category: 'CONTRACT' })
+    const result = await svc.list(ADMIN, { category: 'CONTRACT', includeDeleted: false })
 
     expect(result[0]!.sizeBytes).toBe(0)
     expect(result[1]!.sizeBytes).toBe(0)
@@ -296,7 +302,7 @@ describe('DocumentsService — contract virtual entries follow ?ownerId (ADMIN)'
   }
   async function adminWhere(filters: { ownerId?: string }): Promise<unknown> {
     const svc = makeService([])
-    await svc.list(ADMIN, filters)
+    await svc.list(ADMIN, { ...filters, includeDeleted: false })
     const db = (
       svc as unknown as {
         db: { db: { query: { employeeContracts: { findMany: ReturnType<typeof vi.fn> } } } }
@@ -324,12 +330,14 @@ describe('DocumentsService — contract virtual entries follow ?ownerId (ADMIN)'
 // documents-unified.integration.spec.ts prove it against Postgres.
 describe('DocumentsService — non-ADMIN contract entry vs ?ownerId', () => {
   const MANAGER: SessionUser = {
+    ...ADMIN,
     id: 'manager-uuid-0001',
     role: 'MANAGER',
     displayName: 'Manager',
     email: 'manager@example.com',
   }
   const HR: SessionUser = {
+    ...ADMIN,
     id: 'hr-uuid-0001',
     role: 'HR',
     displayName: 'Hr',

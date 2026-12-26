@@ -72,6 +72,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -82,6 +83,7 @@ const S1: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -92,6 +94,7 @@ const D1: SessionUser = {
   avatarUrl: null,
   role: 'DROP',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -103,6 +106,7 @@ const J1: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -114,6 +118,7 @@ const HR_X: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -125,6 +130,7 @@ const HR_Y: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -136,6 +142,7 @@ const S2: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -147,6 +154,7 @@ const J2: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -331,7 +339,7 @@ describe.skipIf(!hasDatabaseUrl())(
             seniorId: S1.id,
             dropId: D1.id,
             currency: 'USDT',
-            rate: '100',
+            rate: 100,
           },
           {
             // Project B: senior S2 (separate team Z, NOT shared with HR_X).
@@ -344,7 +352,7 @@ describe.skipIf(!hasDatabaseUrl())(
             seniorId: S2.id,
             dropId: null,
             currency: 'USDT',
-            rate: '100',
+            rate: 100,
           },
         ])
         .onConflictDoNothing()
@@ -461,7 +469,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // Cross-user IDOR probe: target = J1 (in URL), but credentialId belongs to
     // Project B (CRED_B), which J1 is NOT a member of. The viewer-allowed scope
     // for J1 is [Project A] only, so this credential is out of scope.
-    function patchIdorReq(user: SessionUser, payload: unknown = { label: 'IDOR attempt' }) {
+    function patchIdorReq(user: SessionUser, payload: object = { label: 'IDOR attempt' }) {
       return app.inject({
         method: 'PATCH',
         url: `/api/users/${J1.id}/credentials/${CRED_B_ID}`,

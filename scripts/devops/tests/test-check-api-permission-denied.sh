@@ -408,6 +408,11 @@ assert_red "pattern: the Drizzle wrapper message alone does NOT fire (why the AP
 
 guard_test_shim "$WS" docker '#!/usr/bin/env bash
 case " $* " in
+  # The deploy reads the privilege journal: run its REAL command, on the file the case supplies.
+  *" exec "*)
+    cmd="${!#}"
+    sh -c "${cmd//\/tmp\/crm-db-privilege-denied.jsonl/${FAKE_JOURNAL:-/dev/null}}"
+    exit $? ;;
   *" ps "*)
     [ "${FAKE_DOCKER_MODE:-}" = "psnoise" ] && echo "Welcome to the VPS stray line on docker stdout"
     [ "${FAKE_DOCKER_MODE:-}" = "nocontainer" ] || echo "crm-api-1"
@@ -523,6 +528,36 @@ assert_green "CONTRACT: the diagnostic fragment ALONE is not matched (the contra
   --contains "OK: read" --not-contains "HIT" -- pipeline diag_alone
 assert_green "CONTRACT: in the deploy the contract line is REPORTED (warning, counted once) and NOT gating: the deploy continues" \
   --contains "::warning::[DatabasePrivilege] db_privilege_denied" --contains "appeared 1 time(s)" --contains "NOT gating" --contains "DEPLOY-CONTINUED" -- deploy_step contract
+# ── THE JOURNAL (backlog 245): the channel a request cannot write, so the deploy gates on it ──
+journal_deploy() { ( export FAKE_JOURNAL="$1"; deploy_step "$2" ); }
+journal_line() { printf '{"ts":"%s","line":"db_privilege_denied sqlstate=42501 table=%s ctx=pool"}\n' "$1" "$2"; }
+journal_line 2026-10-19T03:00:02.123Z users >"$WS/journal-genuine"
+journal_line 2026-10-19T02:59:59.999Z users >"$WS/journal-old"
+cat "$WS/journal-old" "$WS/journal-genuine" >"$WS/journal-both"
+printf 'not a journal line\n' >"$WS/journal-odd"
+# Empty, cut off inside the time, and a space at character 8: each sorts BEFORE the deploy start.
+{ printf '\n{"ts":"20\n1234567 x\n'; journal_line 2026-10-19T02:59:59.999Z users; } >"$WS/journal-odd-low"
+: >"$WS/journal-empty"
+mkdir "$WS/journal-unreadable"
+assert_red "JOURNAL: a genuine 42501 in the journal FAILS the deploy, with a clean log" \
+  --contains "::error::the API was refused by Postgres (sqlstate 42501) 1 time(s)" --not-contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-genuine" clean
+assert_green "JOURNAL: a FORGED contract line in the log with an empty journal does not fail the deploy" \
+  --contains "NOT gating" --contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-empty" realfastify_flood_contract
+assert_green "JOURNAL: an entry from before this deploy (a container it did not recreate) does not fail it" \
+  --contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-old" clean
+assert_red "JOURNAL: ...and the old entry is not counted next to a new one" \
+  --contains "(sqlstate 42501) 1 time(s)" -- journal_deploy "$WS/journal-both" clean
+assert_red "JOURNAL: a line of an unknown shape counts, it is not skipped" \
+  --contains "(sqlstate 42501) 1 time(s)" -- journal_deploy "$WS/journal-odd" clean
+assert_red "JOURNAL: an empty line, a cut-off line and a line with a space at character 8 all count" \
+  --contains "(sqlstate 42501) 3 time(s)" -- journal_deploy "$WS/journal-odd-low" clean
+assert_red "JOURNAL: a journal that cannot be read fails the deploy instead of passing unread" \
+  --contains "could not read the api container's privilege journal" --not-contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-unreadable" clean
+assert_green "JOURNAL: no journal (a rollback to an older image) is said out loud and does not fail the deploy" \
+  --contains "::warning::the api container has no privilege journal" --contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-absent" clean
+assert_green "JOURNAL: the API writes the file the deploy reads" -- \
+  grep -F "PRIVILEGE_JOURNAL_PATH = '/tmp/crm-db-privilege-denied.jsonl'" "$SELF_DIR/../../../apps/api/src/database/privilege-denied-reporter.ts"
+
 assert_red "PIPELINE: upper-case message is matched and its object extracted" \
   --contains "object=table:vacancy_applications" -- pipeline upper
 assert_red "PIPELINE: must-be-owner (42501 without the phrase) fires" \

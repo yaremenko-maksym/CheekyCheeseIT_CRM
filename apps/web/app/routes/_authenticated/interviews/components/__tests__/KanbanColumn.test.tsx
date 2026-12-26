@@ -33,6 +33,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { InterviewDto } from '@crm/shared'
+import { interviewCardId } from '../../focus-moved-card'
 import { InterviewCardStatic, KanbanBoard, KanbanColumn } from '../KanbanColumn'
 
 /** The board's keyboard drag, without its pointer sensor. */
@@ -119,6 +120,14 @@ function cardEl(company = 'Acme') {
 function surfaceOf(company: string) {
   return within(cardEl(company).closest<HTMLElement>('[role="listitem"]')!)
 }
+
+describe('KanbanColumn — the card is findable after a move', () => {
+  it('puts the id of the card on its button', async () => {
+    await loadCatalog('uk')
+    renderColumn()
+    expect(cardEl()).toHaveAttribute('id', interviewCardId(card(null, null).id))
+  })
+})
 
 describe('KanbanColumn — call URL scheme allow-list (SR-M-1)', () => {
   it('renders no link at all for javascript:/data: URLs', async () => {

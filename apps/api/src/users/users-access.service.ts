@@ -114,8 +114,8 @@ export class UsersAccessService {
           'change-personal-email',
         )
       }
-      // ADMIN viewing self: hide own salary/share/payment-method/registration-date KPIs (own
-      // share is 50/50 with partner — not surfaced as user data). Otherwise full visibility.
+      // ADMIN viewing self: hide own salary/share/payment-method/registration-date KPIs (an
+      // ADMIN's own share is not surfaced as user data). Otherwise full visibility.
       fields.salary = !isSelf && targetIsSalaryRole
       fields.share = !isSelf && targetIsShareRole
       // task-648-fix-round-1 (QA-HIGH-1/QA-MED-2). A PENDING (unconfirmed)

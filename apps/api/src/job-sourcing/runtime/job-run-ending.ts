@@ -33,7 +33,7 @@ export interface RunReport {
   readonly errorCode: CollectionErrorCode | null
   readonly finished: boolean
   /** The batch's counts, or null when there was no batch or its summary could not be built. */
-  readonly counts: { received: number; invalid: number; normalized: number } | null
+  readonly counts: ReturnType<typeof toStoredReportCounts> | null
 }
 
 /**

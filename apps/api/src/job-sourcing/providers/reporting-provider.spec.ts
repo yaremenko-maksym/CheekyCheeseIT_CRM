@@ -588,18 +588,19 @@ describe('assertCountsBalanced', () => {
 })
 
 describe('toStoredReportCounts', () => {
-  it('maps raw to received and folds ALL non-kept buckets into the store`s single invalid', () => {
+  it('maps raw to received and keeps quarantined apart from invalid, as the stored row does', () => {
     expect(
       toStoredReportCounts({ raw: 10, normalized: 6, invalid: 3, quarantined: 1, discarded: 0 }),
     ).toEqual({
       received: 10,
-      invalid: 4,
+      invalid: 3,
+      quarantined: 1,
       normalized: 6,
     })
   })
 
   it('folds discarded items into the store`s invalid, keeping received whole', () => {
-    // The store has ONE column for "received a row for nothing", and a page we read and then
+    // The store's `invalid` holds an item with no row, and a page we read and then
     // threw away belongs in it. `received` still accounts for every item, because the store's
     // refine is "exactly one disposition per received item" — a received item with no disposition
     // is a report the store refuses, which is what `normalized: 2` with no rows produced (CR-M-5).
@@ -607,7 +608,8 @@ describe('toStoredReportCounts', () => {
       toStoredReportCounts({ raw: 10, normalized: 4, invalid: 2, quarantined: 1, discarded: 3 }),
     ).toEqual({
       received: 10,
-      invalid: 6,
+      invalid: 5,
+      quarantined: 1,
       normalized: 4,
     })
   })

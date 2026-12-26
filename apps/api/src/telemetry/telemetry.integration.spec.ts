@@ -81,6 +81,7 @@ const EMPLOYEE: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const TEST_USER_IDS = [EMPLOYEE.id]
 
@@ -175,7 +176,8 @@ class TestDatabaseModule {}
     },
     {
       provide: TelemetryEventsService,
-      useFactory: (db: DatabaseService, c: ConfigService) => new TelemetryEventsService(db, c),
+      useFactory: (db: DatabaseService, c: ConfigService<Env, true>) =>
+        new TelemetryEventsService(db, c),
       inject: [DatabaseService, ConfigService],
     },
     {
@@ -185,7 +187,7 @@ class TestDatabaseModule {}
     },
     {
       provide: TelemetryDigestTokenGuard,
-      useFactory: (c: ConfigService) => new TelemetryDigestTokenGuard(c),
+      useFactory: (c: ConfigService<Env, true>) => new TelemetryDigestTokenGuard(c),
       inject: [ConfigService],
     },
     // Bare-class registration (NOT useFactory) — TelemetryExceptionFilter
@@ -419,7 +421,7 @@ describe.skipIf(!hasDatabaseUrl())('Telemetry — real backend integration', () 
     it('an artificial error INSIDE /api/telemetry/* does NOT create a telemetry_errors row, and still returns a normal 5xx response', async () => {
       const [{ count: before }] = await dbSvc.db
         .execute<{ count: string }>('SELECT count(*)::text AS count FROM telemetry_errors')
-        .then((r) => r.rows as { count: string }[])
+        .then((r) => r.rows as [{ count: string }])
 
       const res = await app.inject({
         method: 'GET',
@@ -437,7 +439,7 @@ describe.skipIf(!hasDatabaseUrl())('Telemetry — real backend integration', () 
 
       const [{ count: after }] = await dbSvc.db
         .execute<{ count: string }>('SELECT count(*)::text AS count FROM telemetry_errors')
-        .then((r) => r.rows as { count: string }[])
+        .then((r) => r.rows as [{ count: string }])
       expect(after).toBe(before)
     })
 

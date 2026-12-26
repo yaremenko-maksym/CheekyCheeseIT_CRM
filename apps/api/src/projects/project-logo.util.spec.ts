@@ -1,7 +1,10 @@
 import { HttpStatus } from '@nestjs/common'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import type { DatabaseService } from '../database/database.service'
-import { assertLogoDocument } from './project-logo.util'
+import type { DrizzleTx } from '../database/types'
+import { assertLogoDocument, bindLogoDocument } from './project-logo.util'
 
 type Row = {
   id: string
@@ -82,5 +85,39 @@ describe('assertLogoDocument', () => {
     await expectRejects(assertLogoDocument(db, 'doc-1', 'proj-1'), 'LOGO_DOCUMENT_WRONG_CATEGORY')
     const { db: db2 } = stubDb({ ...okRow, deletedAt: new Date(), projectId: 'p2' })
     await expectRejects(assertLogoDocument(db2, 'doc-1', 'proj-1'), 'LOGO_DOCUMENT_DELETED')
+  })
+})
+
+describe('bindLogoDocument', () => {
+  function stubTx(rows: { id: string }[]) {
+    const returning = vi.fn().mockResolvedValue(rows)
+    const where = vi.fn((_condition: SQL) => ({ returning }))
+    const set = vi.fn(() => ({ where }))
+    const update = vi.fn(() => ({ set }))
+    return { tx: { update } as unknown as Pick<DrizzleTx, 'update'>, update, set, where }
+  }
+
+  it('does nothing without a logo', async () => {
+    const { tx, update } = stubTx([])
+    await bindLogoDocument(tx, null, 'proj-1')
+    await bindLogoDocument(tx, undefined, 'proj-1')
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('gives a document that no project owns or shows to the project', async () => {
+    const { tx, set, where } = stubTx([{ id: 'doc-1' }])
+    await bindLogoDocument(tx, 'doc-1', 'proj-1')
+    expect(set).toHaveBeenCalledWith({ projectId: 'proj-1' })
+    const { sql, params } = new PgDialect().sqlToQuery(where.mock.calls[0]![0])
+    expect(sql).toContain(
+      '"documents"."id" = $1 and "documents"."project_id" is null and not exists',
+    )
+    expect(sql).toContain('("projects"."logo_document_id" = $2 and "projects"."id" <> $3)')
+    expect(params).toEqual(['doc-1', 'doc-1', 'proj-1'])
+  })
+
+  it('refuses a document another project took first', async () => {
+    const { tx } = stubTx([])
+    await expectRejects(bindLogoDocument(tx, 'doc-1', 'proj-1'), 'LOGO_DOCUMENT_WRONG_PROJECT')
   })
 })

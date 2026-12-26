@@ -23,6 +23,7 @@ import { tailoredResumes } from '../database/schema'
 import { S3Service } from '../documents/s3.service'
 import { MAX_ORPHAN_DELETES_PER_RUN } from '../resumes/resume-orphan-sweep.cron'
 import { isTailoredPdfKey, TAILORED_RESUMES_PREFIX } from './tailored-keys'
+import { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
 import { ACTIVE_RUN_STATUSES, failRun, isRenderStalled, isStalled } from './tailored-run'
 import { TailoredRunner } from './tailored-runner'
 
@@ -48,6 +49,7 @@ export class TailoredSweepCron {
     private readonly db: DatabaseService,
     private readonly s3: S3Service,
     private readonly runner: TailoredRunner,
+    private readonly telemetry: TelemetryErrorsService,
   ) {}
 
   /** Zero-argument on purpose: `cron` calls `onTick(onComplete)` and the scheduler forwards it. */
@@ -90,6 +92,7 @@ export class TailoredSweepCron {
         )
     } catch (err: unknown) {
       this.logger.warn(`Tailored run sweep stopped: reason="${reason(err)}"`)
+      this.alert('Tailored run sweep stopped', { reason: reason(err) })
       return ended
     }
     for (const row of rows) {
@@ -105,6 +108,7 @@ export class TailoredSweepCron {
           ended.renders += 1
       } catch (err: unknown) {
         this.logger.warn(`Tailored run sweep skipped row=${row.id} reason="${reason(err)}"`)
+        this.alert('Tailored run sweep skipped a row', { reason: reason(err) })
       }
     }
     return ended
@@ -190,6 +194,7 @@ export class TailoredSweepCron {
       } while (token)
     } catch (err: unknown) {
       this.logger.warn(`Tailored orphan sweep stopped: reason="${reason(err)}"`)
+      this.alert('Tailored orphan sweep stopped', { reason: reason(err) })
       this.summary(r)
       return r
     }
@@ -207,7 +212,18 @@ export class TailoredSweepCron {
     return new Set(rows.map((row) => row.key))
   }
 
+  /** To the error digest, in the background: a failed record must not stop a sweep. */
+  private alert(message: string, meta: Record<string, unknown>): void {
+    void this.telemetry
+      .recordError({ source: 'API', message, route: '/api/tailored-resumes', meta })
+      .catch((err: unknown) => {
+        this.logger.error(`Telemetry rejected a sweep failure: ${reason(err)}`)
+      })
+  }
+
   private summary(r: TailoredOrphanSweepResult): void {
+    if (r.failed > 0)
+      this.alert('Tailored orphan sweep left objects undeleted', { failed: r.failed })
     this.logger.log(
       `Tailored orphan sweep: deleted=${r.deleted} failed=${r.failed} referenced=${r.referenced} young=${r.young} gone=${r.gone} complete=${r.complete}`,
     )

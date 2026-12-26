@@ -414,7 +414,7 @@ describe('addTeamMember', () => {
         // Exclusive when asked before the transaction, no longer when asked under the locks.
         vi.mocked(isExclusivelyMine)
           .mockReset()
-          .mockImplementation(async (h) => h.db !== m.tx)
+          .mockImplementation(async (h) => (h.db as unknown) !== m.tx)
         await expect(addTeamMember(m.deps, 'T1', 'u1', manager)).rejects.toMatchObject(
           refusal(403, 'MANAGER_USER_NOT_EXCLUSIVE'),
         )
@@ -537,6 +537,16 @@ describe('addTeamMember', () => {
     })
     await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
       refusal(400, 'TEAM_ALREADY_HAS_SENIOR'),
+    )
+  })
+
+  it('the team SENIOR added again is told he is already a member (backlog 568)', async () => {
+    const m = makeDeps({
+      team: team([{ userId: 'u1', role: 'SENIOR' }]),
+      user: { role: 'SENIOR' },
+    })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(400, 'TEAM_USER_ALREADY_MEMBER'),
     )
   })
 

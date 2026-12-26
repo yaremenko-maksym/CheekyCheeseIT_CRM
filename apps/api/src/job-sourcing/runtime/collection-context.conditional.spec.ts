@@ -25,8 +25,8 @@ const RUN: ClaimedRun = {
   sourceId: '00000000-0000-4000-8000-0000000000bb',
   cycleId: '00000000-0000-4000-8000-0000000000cc',
   attemptId: 'run-x',
-  accountKey: null,
-  sourceType: 'SMARTRECRUITERS_API',
+  accountKey: '#source:00000000-0000-4000-8000-0000000000bb',
+  sourceType: 'SMARTRECRUITERS_ATS',
   checkpoint: null,
 }
 

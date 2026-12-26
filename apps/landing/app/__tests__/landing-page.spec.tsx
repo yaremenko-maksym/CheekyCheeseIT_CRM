@@ -1,9 +1,6 @@
 /**
  * UI primitive smoke tests (task-landing-redesign.md — updated for the
- * redesign's component set). `Badge` is kept for potential future use but is
- * no longer used on the redesigned marketing surface (superseded by `Tag`/
- * `Chip`/`SectionEyebrow` — docs/design/landing-redesign.md §2.3); its test
- * stays as a plain component-level check.
+ * redesign's component set).
  *
  * Queries go through `screen`, not through `container` or destructured
  * `render()` results (task-lint-teeth). `screen` is bound to `document.body`,
@@ -16,7 +13,6 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { BrandMark } from '@/components/brand-mark'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Tag } from '@/components/ui/tag'
@@ -33,22 +29,6 @@ describe('BrandMark', () => {
   it('renders flat variant svg', () => {
     render(<BrandMark variant="flat" className="h-6 w-6" />)
     expect(screen.getByRole('img', { name: 'CheekyCheeseIT' })).toBeTruthy()
-  })
-})
-
-describe('Badge', () => {
-  it('renders children text', () => {
-    render(<Badge>Outsource · Outstaffing</Badge>)
-    expect(screen.getByText('Outsource · Outstaffing')).toBeTruthy()
-  })
-
-  it('renders outline variant', () => {
-    render(
-      <Badge variant="outline" className="border-primary/30 text-primary">
-        We&apos;re hiring
-      </Badge>,
-    )
-    expect(screen.getByText("We're hiring")).toBeTruthy()
   })
 })
 

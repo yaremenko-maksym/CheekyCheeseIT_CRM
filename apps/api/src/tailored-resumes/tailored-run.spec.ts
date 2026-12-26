@@ -144,6 +144,7 @@ describe('TailoredRunFailure', () => {
       | 'RATE_LIMITED'
       | 'TIMEOUT'
       | 'LIMITS_EXHAUSTED'
+      | 'RESERVED_FOR_INTERACTIVE'
       | 'INVALID_INPUT'
       | 'SWEPT'
     >()

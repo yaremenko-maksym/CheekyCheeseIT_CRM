@@ -11,7 +11,7 @@ export const transactionTypeSchema = z.enum([
   'SALARY', // Salary; `SALARY_ELIGIBLE_ROLES` lists who may receive one
   'ADMIN_TRANSFER', // Balance equalization between Maksym and Kostya
   'PAYOUT', // Senior pays CheekyCheeseIT (linked to payout_request)
-  'PAYOUT_ADMIN', // Auto-created 50/50 split to each admin after payout
+  'PAYOUT_ADMIN', // Past rows only: the removed automatic split between two admins
   // Drop role - phase 2. DROP receives project income through their account
   // and is the financial pass-through for the senior. These mirror
   // SENIOR_INCOME/PAYOUT but live in their own type so the senior path stays
@@ -20,9 +20,8 @@ export const transactionTypeSchema = z.enum([
   'PAYOUT_DROP', // Auto-created drop share after payPayoutRequest on a drop-project
   // Drop role - phase 3. Manual payout confirmation (spec §8.4): ADMIN/MANAGER
   // confirms that an off-platform PAYOUT actually landed on a specific admin
-  // partner. Distinct from PAYOUT_ADMIN (which is the automated 50/50 split
-  // from payPayoutRequest) so the manual safety-net flow stays separable from
-  // the auto-distribution in reports / filters / balance attribution. See
+  // partner. It replaced the PAYOUT_ADMIN split: payPayoutRequest now
+  // books the same single credit row. See
   // drop-role-and-finance-spec.md §8.4 and migration 0022.
   'PAYOUT_CONFIRMED',
   // Drop role - phase 4-A (spec). New balance infrastructure types — used by

@@ -1,4 +1,7 @@
 import type { SessionUser } from '@crm/shared'
+import { transactionAuditLog } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
+import type { ResolvedTransactionDate } from './transaction-date-policy'
 import { formatTransactionBusinessDate } from './transaction-date.util'
 
 /**
@@ -46,4 +49,20 @@ export function backdateAuditRow(params: {
       backdateReason: params.backdateReason,
     },
   }
+}
+
+/**
+ * Writes the row above when the policy used a reason, and nothing for an ordinary date. Call it on
+ * the transaction that writes the row it describes.
+ */
+export async function recordBackdate(
+  dbtx: Pick<DrizzleTx, 'insert'>,
+  targetId: string,
+  actor: SessionUser,
+  { txDate, backdateReason }: ResolvedTransactionDate,
+): Promise<void> {
+  if (!backdateReason) return
+  await dbtx
+    .insert(transactionAuditLog)
+    .values(backdateAuditRow({ targetId, actor, txDate, backdateReason }))
 }

@@ -150,6 +150,7 @@ function validate(over: Partial<Args>): Record<string, string> {
     receiverId: '',
     expenseScope: 'GENERAL',
     category: 'Банк',
+    lacksBackdateReason: false,
     ...over,
   }
   const { result } = renderHook(() => useCreateTransactionValidator(args), {

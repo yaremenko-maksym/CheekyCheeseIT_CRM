@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowFirst } from '../common/lock-order'
 import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { assertArchiveCascadeInScope, type WriteActor } from '../users/manager-user-writes'
@@ -21,7 +22,7 @@ export interface TeamArchiveDeps {
   usersService: Pick<UsersService, 'archive' | 'unarchive' | 'getArchiveImpact'>
   archiveDropTeam: (
     teamId: string,
-    tx?: DrizzleTx,
+    tx: DrizzleTx,
     expectedDropId?: string,
     actor?: WriteActor,
   ) => Promise<{ archivedProjects: number }>
@@ -58,6 +59,8 @@ export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, current
   if (team.type === 'DROP') {
     await withDeadlockRetry(() =>
       deps.db.transaction(async (tx) => {
+        // The audit actor's users row before the drop, the team and the projects (global lock order).
+        await lockUserRowFirst(tx, currentUser.impersonatorId ?? currentUser.id)
         // #1615 g3: the drop cascade (the drop, his projects) stays in a MANAGER's scope. This early
         // check is only the fast answer; the binding one runs inside `archiveDropTeam` under the drop
         // + team locks (CR-H-2), and a drop changed since this read answers 409 via `expectedDropId`.

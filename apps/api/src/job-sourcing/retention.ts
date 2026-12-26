@@ -109,17 +109,24 @@ export const NEW_STORE_CLEANUP_DISABLED: RetentionPolicy = { newStoreCleanupEnab
 /** Backlog 347 item 2 (owner 2026-12-15): unclaimed availability work older than this is dropped. */
 export const UNCLAIMED_AVAILABILITY_RETENTION_DAYS = 14
 
+/** Rows one purge statement removes at most, so none holds its locks for long (backlog 573). */
+export const UNCLAIMED_AVAILABILITY_PURGE_BATCH = 1000
+
 /**
  * The ONLY deletion from `job_dirty_work` in the repository; the retention-guard spec compares it
  * with its own literal copy. Static SQL: the horizon is the database clock, like every other
  * retention statement here. Run only while the availability flag is off (`purgeUnclaimedAvailabilityWork`).
  */
 export const UNCLAIMED_AVAILABILITY_PURGE_SQL = `DELETE FROM job_dirty_work
- WHERE status = 'PENDING'
-   AND claim_owner IS NULL
-   AND starts_with(reason, 'AVAILABILITY:')
-   AND entity_kind IN ('SOURCE_RECORD', 'OPPORTUNITY')
-   AND created_at < now() - interval '${UNCLAIMED_AVAILABILITY_RETENTION_DAYS} days'
+ WHERE id IN (
+   SELECT id FROM job_dirty_work
+    WHERE status = 'PENDING'
+      AND claim_owner IS NULL
+      AND starts_with(reason, 'AVAILABILITY:')
+      AND entity_kind IN ('SOURCE_RECORD', 'OPPORTUNITY')
+      AND created_at < now() - interval '${UNCLAIMED_AVAILABILITY_RETENTION_DAYS} days'
+    LIMIT ${UNCLAIMED_AVAILABILITY_PURGE_BATCH}
+      FOR UPDATE SKIP LOCKED)
 RETURNING id`
 
 /** Backlog 343(ii) (owner 2026-12-15): closed tick cycles older than this are dropped. */
@@ -150,16 +157,21 @@ export async function purgeClosedTickCycles(db: SqlExecutor): Promise<number> {
 }
 
 /**
- * Runs `UNCLAIMED_AVAILABILITY_PURGE_SQL` unless the availability consumer is on; returns how many
- * rows were removed (0 when skipped). With the flag on the worker drains the partition itself.
+ * Runs `UNCLAIMED_AVAILABILITY_PURGE_SQL`, batch after batch until one comes back short, unless the
+ * availability consumer is on; returns how many rows were removed (0 when skipped). With the flag
+ * on the worker drains the partition itself.
  */
 export async function purgeUnclaimedAvailabilityWork(
   db: SqlExecutor,
   availabilityReconcileEnabled: boolean,
 ): Promise<number> {
   if (availabilityReconcileEnabled) return 0
-  const { rows } = await db.execute(sql.raw(UNCLAIMED_AVAILABILITY_PURGE_SQL))
-  return rows.length
+  let removed = 0
+  for (;;) {
+    const { rows } = await db.execute(sql.raw(UNCLAIMED_AVAILABILITY_PURGE_SQL))
+    removed += rows.length
+    if (rows.length < UNCLAIMED_AVAILABILITY_PURGE_BATCH) return removed
+  }
 }
 
 export interface RetentionRow {
@@ -266,7 +278,7 @@ export async function purgeStalePostings(db: DatabaseService, now: Date): Promis
   // A REJECTED suggestion cascades away with its posting (`ON DELETE
   // CASCADE`), so after 90 days the vacancy could be collected again, find no
   // suggestion row, and be offered to the same senior a second time — the
-  // exact "уже отклонённое не показывать повторно" promise, broken by the
+  // exact "never show a rejected one again" promise, broken by the
   // retention job rather than by the filter. Anything the senior has ANSWERED
   // (applied or rejected) is a decision we must not forget.
   //

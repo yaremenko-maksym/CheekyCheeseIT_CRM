@@ -1,16 +1,17 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import { eq } from 'drizzle-orm'
+import { asc, eq, inArray } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { denyUnderImpersonation } from '../common/impersonation-denial'
-import { lockUserRowFirst } from '../common/lock-order'
+import { lockUserRowFirst, lockUserRowsFirst } from '../common/lock-order'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
-import { projectFinanceSettings, projects } from '../database/schema'
+import { projectFinanceSettings, projects, teams, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import type { SeniorCutSnapshot } from '../finance/income-share-snapshot.util'
 import { NotificationsService } from '../notifications/notifications.service'
+import { ARCHIVED_ENTITLEMENT_CODE } from '../users/archived-entitlement'
 import {
   PROJECT_SENIOR_SHARE_SUBJECT_TYPE,
   assertNotOwnSeniorShare,
@@ -29,6 +30,14 @@ import {
 
 /** The proposed share is already the active one: rolls the proposal back; the caller sees no error. */
 class ShareAlreadyActive extends Error {}
+
+/** Who may be asked for a project share, and may answer: read under the lock on the `users` row. */
+function assertMayBeProjectSenior(person: Pick<User, 'role' | 'archivedAt'> | undefined): void {
+  if (person?.archivedAt) throw apiError(ARCHIVED_ENTITLEMENT_CODE, HttpStatus.BAD_REQUEST)
+  if (person?.role !== 'SENIOR' && person?.role !== 'ADMIN') {
+    throw apiError('USER_NOT_SENIOR_OR_ADMIN', HttpStatus.BAD_REQUEST)
+  }
+}
 
 // task-pending-share (position 5). Pulled out of `notifyPendingSeniorShareProposed`'s
 // own signature so that method fits on one line — see that method's doc
@@ -62,6 +71,9 @@ type NotifyPendingShareInput = {
    */
   approvalId: string
 }
+
+/** A team the caller writes after the projects are locked, with the strength of its own team lock. */
+export type TeamToLock = { id: string; strength: 'no key update' | 'update' }
 
 /**
  * Project-level senior-share-override change: propose / approve / reject /
@@ -152,6 +164,10 @@ export class ProjectShareChangeService {
    * Two proposals at one time (CR-M-1 of #1719): neither sees the other's live approval row, so the
    * second breaks the unique index. It runs again and replaces the first, as it would one after the
    * other.
+   *
+   * The approver's row comes first and is held until COMMIT: a role change or an archive of the person
+   * either finds this proposal and cancels it, or refuses it here. The project row does the same for
+   * an archive of the project.
    */
   async proposeSeniorShareChange(
     projectId: string,
@@ -165,6 +181,8 @@ export class ProjectShareChangeService {
   ): Promise<void> {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
+        const [approver] = await lockUserRowsFirst(tx, [[approverUserId, 'share']])
+        assertMayBeProjectSenior(approver)
         const [approval] = await this.approvals
           .proposeInTx(tx, {
             subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
@@ -183,6 +201,7 @@ export class ProjectShareChangeService {
         const project = await lockProjectDecision(tx, projectId)
         if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
         await assertStillInScope(tx, project, actor)
+        if (project.archivedAt) throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
         if (!isSeniorOverrideChange(proposedValue, project.seniorSharePercentOverride)) {
           throw new ShareAlreadyActive()
         }
@@ -240,8 +259,8 @@ export class ProjectShareChangeService {
     await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
         // PR #1623 fix round 3 (SR-M-3): global lock order — the actor's users row before the
-        // project row (see `lockUserRowFirst`).
-        await lockUserRowFirst(tx, currentUser.id)
+        // project row (see `lockUserRowFirst`). `FOR SHARE` as in propose: the role is read from it.
+        const [approver] = await lockUserRowsFirst(tx, [[currentUser.id, 'share']])
         await this.approvals.approveInTx(tx, {
           subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
           subjectId: id,
@@ -261,6 +280,9 @@ export class ProjectShareChangeService {
         // Owner decision 2026-12-03: re-checked under the row lock, so a project that became
         // manager-owned after the pre-check never takes a senior share; the throw rolls back approveInTx.
         assertSeniorShareSettable(row, currentUser)
+        // The same ground as in propose, for a proposal that is older than the change of it.
+        if (row.archivedAt) throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+        assertMayBeProjectSenior(approver)
         // `row.pendingSeniorSharePercentOverride` is read as-is (including
         // `null`, a legitimate "clear the override" outcome) — safe to trust
         // here because `approveInTx` above already threw for "no live PENDING
@@ -439,33 +461,105 @@ export class ProjectShareChangeService {
         // Reaching this line means `cancelInTx` found a real PENDING proposal
         // for `id` (it throws otherwise) — same "no separate existence check
         // needed" reasoning `approveSeniorShareChange` documents above.
-        await tx
-          .update(projects)
-          .set({ pendingSeniorSharePercentOverride: null, updatedAt: new Date() })
-          .where(eq(projects.id, id))
-        // task-648-fix-round-2 (SR-M-7 / CR-M-2): a withdrawal is an
-        // administrative act on a money field and now names its actor, exactly
-        // like `approveSeniorShareChange` above already did. Same transaction
-        // as the write it describes, so the log can never claim a withdrawal
-        // that rolled back. `impersonatorId ?? id` — the REAL operator, the
-        // convention every other audit call on this service follows.
-        await this.projectAuditLogService.record(
-          {
-            actorId: currentUser.impersonatorId ?? currentUser.id,
-            targetId: id,
-            action: 'project_edited',
-            changes: {
-              pendingSeniorSharePercentOverride: {
-                before: row.pendingSeniorSharePercentOverride ?? null,
-                after: null,
-              },
-            },
-          },
-          tx,
-        )
+        await this.clearPending(tx, row, currentUser.impersonatorId ?? currentUser.id)
       }),
     )
     return this.read.loadForResponse(id, currentUser)
+  }
+
+  /** What a cancelled proposal leaves on its locked project: no pending value and an audit entry. */
+  private async clearPending(
+    tx: DrizzleTx,
+    row: typeof projects.$inferSelect,
+    actorId: string | null,
+  ): Promise<void> {
+    await tx
+      .update(projects)
+      .set({ pendingSeniorSharePercentOverride: null, updatedAt: new Date() })
+      .where(eq(projects.id, row.id))
+    // task-648-fix-round-2 (SR-M-7 / CR-M-2): a withdrawal is an
+    // administrative act on a money field and names its actor (the REAL operator), exactly
+    // like `approveSeniorShareChange` above. Same transaction
+    // as the write it describes, so the log can never claim a withdrawal
+    // that rolled back.
+    await this.projectAuditLogService.record(
+      {
+        actorId,
+        targetId: row.id,
+        action: 'project_edited',
+        changes: {
+          pendingSeniorSharePercentOverride: {
+            before: row.pendingSeniorSharePercentOverride ?? null,
+            after: null,
+          },
+        },
+      },
+      tx,
+    )
+  }
+
+  /**
+   * Owner decision 2026-12-26: a pending proposal ends with its ground (the project is archived, or its
+   * senior is archived or no longer a SENIOR). Nothing pending: no write. The projects stay locked for
+   * the caller, who already holds the `users` rows and names in `team` the team it writes next.
+   *
+   * A proposal that got its project before us is not in the first read: the second one, on the locked
+   * projects, starts the transaction again. The caller runs under `withDeadlockRetry`.
+   *
+   * No RBAC of its own: assumes the caller has already authorized the action.
+   */
+  async cancelPendingOfProjectsInTx(
+    tx: DrizzleTx,
+    projectIds: string[],
+    actorId: string | null,
+    team?: TeamToLock,
+  ): Promise<void> {
+    if (projectIds.length === 0) return
+    const subjectType = ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE
+    const cancelled = await this.approvals.cancelPendingInTx(tx, subjectType, projectIds)
+    if (team) {
+      await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, team.id)).for(team.strength)
+    }
+    const rows = await tx
+      .select()
+      .from(projects)
+      .where(inArray(projects.id, projectIds))
+      .orderBy(asc(projects.id))
+      .for('update')
+    const late = await this.approvals.getPendingApproverIds(subjectType, projectIds, tx)
+    if (late.size > 0) throw new RestartTransaction('a share was proposed while the cancel waited')
+    for (const row of rows) {
+      if (cancelled.includes(row.id)) await this.clearPending(tx, row, actorId)
+    }
+  }
+
+  /**
+   * The same for every project the person is the senior of, archived ones too, plus `alsoProjectIds`.
+   * The caller holds the person's `users` row `FOR UPDATE`: a propose waits for it, so the ids read
+   * here are all there are.
+   */
+  async cancelPendingOfSeniorInTx(
+    tx: DrizzleTx,
+    seniorId: string,
+    actorId: string | null,
+    team?: TeamToLock,
+    alsoProjectIds: string[] = [],
+  ): Promise<void> {
+    const own = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(eq(projects.seniorId, seniorId))
+    const pending = await this.approvals.getPendingApproverIds(
+      ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
+      own.map((p) => p.id),
+      tx,
+    )
+    await this.cancelPendingOfProjectsInTx(
+      tx,
+      [...pending.keys(), ...alsoProjectIds],
+      actorId,
+      team,
+    )
   }
 
   /**

@@ -77,7 +77,8 @@ print(json.dumps(d))' "$@"
 # step <agent_id> <session_id> <cwd> <command> [<sibling command run between the two hooks>]
 # The whole tool call: pre hook (a refusal stops it, as the harness would), the command
 # itself, the optional concurrent sibling action, then the post hook on the event the
-# harness picks from the exit code (PostToolUse / PostToolUseFailure).
+# harness picks from the exit code (PostToolUse / PostToolUseFailure). POST_SED rewrites
+# the raw JSON the post hook gets.
 step() {
   local agent="$1" sid="$2" cwd="$3" cmd="$4" sibling="${5:-}" tid rc ev
   N=$((N + 1))
@@ -91,7 +92,7 @@ step() {
   [ -n "$sibling" ] && (cd "$REPO" && bash -c "$sibling") >/dev/null 2>&1
   ev=PostToolUse
   [ "$rc" -ne 0 ] && ev=PostToolUseFailure
-  payload "$ev" "$agent" "$sid" "$cwd" "$tid" "$cmd" | bash "$POST"
+  payload "$ev" "$agent" "$sid" "$cwd" "$tid" "$cmd" | sed "${POST_SED:-}" | bash "$POST"
 }
 
 # judge <agent_id> <session_id> <cwd> <command> — the pre hook's verdict only
@@ -334,5 +335,10 @@ if ! git -C "$FAKE" worktree list --porcelain | grep -qF "orphan-A"; then
 fi
 assert_red "a tree my own repo's forged metadata lists, but whose .git points elsewhere, is not recorded" \
   -- path_in_ledger "$SCR/orphan-A"
+
+# ── the prefilter: a letter written as a JSON \u00xx still reaches python ──
+POST_SED='s/worktree add/work\\u0074ree add/' step agent-A "$SID" "$REPO" "git worktree add --detach $SCR/co-esc HEAD"
+assert_green "an add spelled with a JSON escape is recorded" \
+  -- line_in_ledger "agent-A${T}${SID}${T}$SCR/co-esc"
 
 guard_test_summary "test-post-bash-worktree-ledger.sh"

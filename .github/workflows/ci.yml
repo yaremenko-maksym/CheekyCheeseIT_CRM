@@ -338,6 +338,12 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: python3 scripts/devops/check-e2e-shard-coverage.py
 
+      # Also here, not only in guard_tests: that job skips a PR that touches just apps/api/src,
+      # and such a PR is the one that can import a `__test-helpers__` file into product code.
+      - name: Mutation gate scope guard
+        if: steps.scope.outputs.code == 'true'
+        run: bash scripts/devops/tests/test-mutation-gate-scope.sh
+
       # Incident guard (task-infra-vacancy-i18n-ddl, 2026-07-25): PR #422 shipped
       # apps/api/drizzle/manual/2026-07-25_vacancy_i18n_seo.sql, but deploy.yml was
       # never updated to copy/apply it — the DDL and its deploy-time application live
@@ -1206,7 +1212,10 @@ jobs:
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
           echo "Production images scope: event=$EVENT run=$RUN"
 
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Set up Docker Buildx
+        id: buildx
+        continue-on-error: true
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         if: steps.scope.outputs.run == 'true'
         # Docker Hub times out now and then (backlog 581): the builder image comes from its
         # mirror, and base images are asked there first, with Docker Hub as the fallback.
@@ -1215,6 +1224,9 @@ jobs:
           buildkitd-config-inline: |
             [registry."docker.io"]
               mirrors = ["mirror.gcr.io"]
+      - name: Set up Docker Buildx (default image, when the mirror is down)
+        if: steps.buildx.outcome == 'failure'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Build API image (apps/api/Dockerfile)
         if: steps.scope.outputs.run == 'true'
@@ -2358,7 +2370,8 @@ jobs:
             # admin-templates + onboarding-flow + polish-regressions to cache-docs-money (~97 s in all).
             # Predicted leg specs ~159 s, from ~256 s.
             # tests/admin-company-details.spec.ts: real API, one shared settings row, ~10 s.
-            files: tests/admin-company-details.spec.ts tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/crm/ tests/senior-archive-regression.spec.ts
+            # tests/visual-pages.spec.ts (audit I2): screenshot comparison, mocked API; the leg with the least spec time when added.
+            files: tests/admin-company-details.spec.ts tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/crm/ tests/senior-archive-regression.spec.ts tests/visual-pages.spec.ts
           - name: drop-finance
             # tests/drop-payout-currency.spec.ts (PR #521, feat/drop-payout-currency,
             # not yet merged as of this line landing): drop obligation payout in
@@ -3030,6 +3043,17 @@ jobs:
         with:
           name: playwright-report-${{ matrix.shard.name }}-${{ github.sha }}
           path: apps/e2e/playwright-report/
+          retention-days: 3
+
+      # The pictures that failed the comparison in visual-pages.spec.ts, named like the committed ones.
+      - name: Upload new screenshot images
+        if: failure() && steps.scope.outputs.code == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: visual-baselines-${{ matrix.shard.name }}
+          path: apps/e2e/test-results/visual-new/
+          if-no-files-found: ignore
+          overwrite: true
           retention-days: 3
 
       - name: Print logs on failure

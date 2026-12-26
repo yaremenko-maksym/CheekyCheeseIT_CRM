@@ -20,7 +20,6 @@ function makeService(): NbuCurrencyService {
 }
 
 function mockNbuResponse(rates: Array<{ cc: string; rate: number }>, ok = true, status = 200) {
-  // @ts-expect-error — test stub for global fetch
   globalThis.fetch = vi.fn().mockImplementation((url: string) =>
     Promise.resolve({
       ok,
@@ -42,7 +41,6 @@ function mockNbuResponse(rates: Array<{ cc: string; rate: number }>, ok = true, 
 
 function mockNbuEmpty() {
   // 200-OK with empty body → per-currency ?? fallback triggers
-  // @ts-expect-error — test stub
   globalThis.fetch = vi.fn().mockResolvedValue({
     ok: true,
     status: 200,
@@ -51,12 +49,10 @@ function mockNbuEmpty() {
 }
 
 function mockNbuNetworkError() {
-  // @ts-expect-error — test stub
   globalThis.fetch = vi.fn().mockRejectedValue(new Error('ECONNREFUSED'))
 }
 
 function mockNbuTimeout() {
-  // @ts-expect-error — test stub
   globalThis.fetch = vi
     .fn()
     .mockRejectedValue(new DOMException('The operation was aborted.', 'AbortError'))
@@ -102,7 +98,6 @@ function ymdToDotted(ymd: string): string {
 function mockNbuByDate(
   byDate: Record<string, Array<{ cc: string; rate: number }> | 'network-error'>,
 ): void {
-  // @ts-expect-error — test stub
   globalThis.fetch = vi.fn().mockImplementation((url: string) => {
     const day = requestedDateOf(url)
     const entry = day === null ? undefined : byDate[day]
@@ -271,7 +266,6 @@ describe('AC3: NbuCurrencyService.getRates — stale detection & logging', () =>
     expect(parseFloat(todayResult.usdUah)).toBeCloseTo(42.3, 4)
 
     // A HISTORICAL request succeeds with WILDLY different rates (e.g. March).
-    // @ts-expect-error — test stub
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -415,10 +409,9 @@ describe('AC3: AbortController timeout on NBU fetch', () => {
   })
 
   it('fetch carries an AbortController signal (10s timeout)', async () => {
-    let capturedSignal: AbortSignal | null = null
-    // @ts-expect-error — test stub
+    const captured: { signal: AbortSignal | null } = { signal: null }
     globalThis.fetch = vi.fn().mockImplementation((_url: string, opts?: RequestInit) => {
-      capturedSignal = opts?.signal ?? null
+      captured.signal = opts?.signal ?? null
       // Simulate slow response that resolves
       return Promise.resolve({
         ok: true,
@@ -434,7 +427,7 @@ describe('AC3: AbortController timeout on NBU fetch', () => {
     await svc.getRates()
 
     // The fetch call must carry an AbortSignal (timeout guard)
-    expect(capturedSignal).not.toBeNull()
-    expect(capturedSignal instanceof AbortSignal).toBe(true)
+    expect(captured.signal).not.toBeNull()
+    expect(captured.signal instanceof AbortSignal).toBe(true)
   })
 })

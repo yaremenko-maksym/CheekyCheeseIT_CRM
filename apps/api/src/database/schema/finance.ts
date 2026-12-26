@@ -74,6 +74,8 @@ export const payoutRequests = pgTable(
     uniqueIndex('uq_payout_requests_txhash_paid')
       .on(t.txHash)
       .where(sql`${t.status} = 'PAID' AND ${t.txHash} IS NOT NULL`),
+    // Backlog 369: the owner filter of the payout list.
+    index('idx_payout_requests_senior_id').on(t.seniorId),
   ],
 )
 

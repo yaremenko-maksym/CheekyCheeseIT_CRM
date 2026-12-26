@@ -5,12 +5,12 @@
 # session, a young process, a path outside the scratchpad root, a session dir
 # without the harness marker, a file at session depth, an unreadable session or
 # a non-allowlisted program is not. Rule (c) is dry-run unless
-# REAPER_SCRATCH_ENFORCE=1.
+# REAPER_SCRATCH_ENFORCE=1. The last block covers rule (a), the orphan check.
 #
 # Backlog 149 (16 `zsh -c` busy-loops outliving a reviewer by 22 h) motivated
 # rule (c); after review round 1 shells are NOT candidates (allowlist). Cases run against a scratch
 # root under $TMP with rules (a)/(b) switched off (REAPER_MARKER matches
-# nothing), so no real process on this machine is a candidate.
+# nothing, or only $TMP/rule-a/), so no real process on this machine is a candidate.
 set -u
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
@@ -145,5 +145,24 @@ assert_green "early-exit WOULD-REAP path runs on an over-cap log" \
 assert_green "early-exit path caps log at 1000 lines" -- log_at_most_1000_lines
 assert_green "early-exit cap keeps the newest WOULD-REAP line" \
   --contains "WOULD-REAP (rule c dry-run" -- cat "$TMP/reaper.log"
+
+# Rule (a): `node <dir>/dist/main` runs main.js, so the path in argv does not exist by itself.
+# The marker is a directory of this test, and every run is a dry run.
+APPS="$TMP/rule-a"
+mkdir -p "$APPS/live/dist" "$APPS/gone/dist"
+touch "$APPS/live/dist/main.js" "$APPS/gone/dist/main.js"
+spawn "$APPS/live/dist/main"
+P_API_LIVE=$!
+spawn "$APPS/gone/dist/main"
+P_API_GONE=$!
+rm -rf "$APPS/gone"
+run_rule_a() { reaper_env REAPER_DRY_RUN=1 REAPER_MARKER="$APPS/" "$@" bash "$REAPER"; }
+assert_red_signal "rule (a): a server whose script is really gone is reaped" \
+  --contains "pid=$P_API_GONE orphan (path gone: $APPS/gone/dist/main)" -- run_rule_a
+assert_green "rule (a): a live server started without the .js extension is NOT an orphan" \
+  --not-contains "pid=$P_API_LIVE " -- run_rule_a
+sleep 2
+assert_red_signal "rule (b): the same live server is still reaped by age" \
+  --contains "pid=$P_API_LIVE age " -- run_rule_a REAPER_MAX_AGE_SECONDS=1
 
 guard_test_summary "test-reap-zombie-devservers.sh"

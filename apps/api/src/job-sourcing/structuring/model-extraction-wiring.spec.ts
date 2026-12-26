@@ -318,7 +318,7 @@ describe('the readiness preflight: one attempt, no backoff (H.3)', () => {
   const answering = (status: number) => () =>
     Promise.resolve(new Response('a body that stays out', { status }))
 
-  function wired(fetchImpl: Parameters<typeof buildModelExtraction>[1]['fetchImpl']) {
+  function wired(fetchImpl: NonNullable<Parameters<typeof buildModelExtraction>[1]['fetchImpl']>) {
     const errors: string[] = []
     const r = buildModelExtraction(ENV, {
       ...OPTS,

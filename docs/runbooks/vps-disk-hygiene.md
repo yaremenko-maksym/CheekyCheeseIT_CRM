@@ -2,6 +2,8 @@
 
 **For:** the owner / DevOps, when the VPS (`ssh crm-vps`) runs out of space.
 **Source:** 2026-10-04 incident — 696 Docker images took up ~60 GB, the disk reached 93%; a manual cleanup freed ~50.9 GB.
+2026-12-25 incident — a week of deploys left 291 images and a full disk; Postgres could not write and was down for
+about two hours. Removing the unused images older than 48 hours by hand left 31 GB free.
 
 ## Cause
 
@@ -10,10 +12,15 @@ Every deploy pulls fresh `api` and `nginx` images tagged by git SHA. Nobody remo
 
 ## What is now automatic
 
-- **Deploy** (`.github/workflows/deploy.yml`, the last step of the SSH script, only after all
-  checks have passed): `docker image prune -af --filter "until=168h"` — removes unused images
-  older than 7 days. The last week's images stay around for a fast rollback. Active images and
-  volumes are not touched. The `until` filter counts by image **creation** time.
+- **Deploy** (`scripts/devops/deploy-stack-on-vps.sh`, before the images are pulled):
+  `docker image prune -af --filter "until=48h"` — removes unused images older than 2 days. Active images
+  and volumes are not touched. The `until` filter counts by image **creation** time.
+- **Free space check:** with less than 5 GB free after that, the deploy also removes the unused images
+  older than 1 hour. If that is not enough, or the free space cannot be read, it stops: nothing is
+  pulled and the running stack is not changed. Look at the prune output in the deploy log first. If the
+  prune worked, old images are not the cause: find it with **Diagnostics**, free space, re-run the deploy.
+- After a `docker compose down` no container uses `postgres:16-alpine`, so the next deploy removes that
+  image and downloads it from Docker Hub again.
 - **Container logs:** `docker-compose.prod.yml` (postgres, api, nginx) and
   `services/signal-plus/docker-compose.yml` — `json-file`, `max-size: 10m`, `max-file: 5`
   (up to 50 MB per service). Applied when a container is recreated on deploy, without restarting the daemon.
@@ -21,7 +28,7 @@ Every deploy pulls fresh `api` and `nginx` images tagged by git SHA. Nobody remo
 
 ## Symptom
 
-Disk > 85% (`df -h /`), or a deploy fails on image pull/unpack with `no space left on device`.
+Disk > 85% (`df -h /`), a deploy stops on the free space check, or Postgres logs `No space left on device`.
 
 ## Diagnostics
 
@@ -37,11 +44,25 @@ du -xhd1 /var/lib/docker 2>/dev/null | sort -h | tail
 
 ```bash
 docker image prune -af --filter until=48h   # unused images older than 2 days
+docker image prune -af --filter until=1h    # if that is not enough: all but the last hour
 docker builder prune -af --filter until=48h # build cache, if it is large (usually empty on the VPS)
 journalctl --vacuum-size=200M               # if the system journal has grown
 ```
 
 Check the result: `df -h /` and `docker system df`.
+
+## The other cause: signal-cli leftovers
+
+signal-cli unpacks its native libraries into `SIGNAL_TMPDIR` (`/data/tmp` in the `signal_data` volume)
+on every run and never removes them: a `libsignal<digits>` directory and `sqlite-*-libsqlitejdbc.so`
+files with their `.lck`. No image prune touches a volume. Before each signal-cli call the service now
+removes the ones older than one hour, directly inside that directory. So after a deploy or a restart the
+first cleanup runs at the next signal-cli call, not at container start. A failure is a `leftover cleanup`
+warning in its log and the roll call goes on.
+
+```bash
+docker compose -p signal-plus exec signal-plus du -sh /data/tmp   # grows from day to day = the cleanup does not work
+```
 
 ## What NOT to touch
 
@@ -55,7 +76,7 @@ Check the result: `df -h /` and `docker system df`.
   for the whole stack. Log limits are set in compose, not in the daemon — intentionally.
 - `docker system prune -a` without `--filter` — would wipe everything unused, including rollback images.
 
-## Rollback to an image older than 7 days
+## Rollback to an image older than 2 days
 
-The image may have been removed by cleanup. That is not a blocker: a rollback is a `workflow_dispatch`
+The image may have been removed by cleanup (after 1 hour already, if the disk was nearly full). That is not a blocker: a rollback is a `workflow_dispatch`
 deploy with `image_tag`, and the image is downloaded again from GHCR (see `docs/runbooks/deployment.md` §9).

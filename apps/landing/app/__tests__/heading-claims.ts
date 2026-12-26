@@ -120,6 +120,7 @@ export const CLAIMLESS_HEADING_KEYS: ReadonlySet<string> = new Set([
   'hiringStrip.close',
 
   // Navigation
+  'nav.home',
   'nav.services',
   'nav.work',
   'nav.careers',
@@ -203,6 +204,9 @@ export const CLAIMLESS_HEADING_KEYS: ReadonlySet<string> = new Set([
 
   // Vacancy card + detail chrome
   'vacancyCard.viewRole',
+  'notFound.seoTitle',
+  'notFound.h1',
+  'notFound.backHome',
   'vacancy.notFoundSeoTitle',
   'vacancy.notFoundH1',
   'vacancy.backToCareers',
@@ -298,6 +302,8 @@ export const CLAIMLESS_PROSE_KEYS: ReadonlySet<string> = new Set([
   // Vacancy detail — chrome, apply-form hints and errors
   'vacancy.notFoundSeoDescription',
   'vacancy.notFoundBody',
+  'notFound.body',
+  'vacancy.apply.emailFallback',
   'vacancy.apply.subheading',
   'vacancy.apply.coverPlaceholder',
   'vacancy.apply.protectedBy',

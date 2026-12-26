@@ -167,11 +167,9 @@ describe.skipIf(!hasDatabaseUrl())(
           actor: { id: ADMIN_ID },
           funding: undefined,
           isDropObligation: true,
-          debitsCompanyAccount: false,
           currency: 'USDT',
           senderId: ADMIN_ID,
           senderLabel: 'riou-spec',
-          priorSettledAmount: 0,
           settledAmountThisSettle: Number(amount),
           sourceSettledAmount: null,
           sourceSeniorSharePercent: null,
@@ -180,6 +178,7 @@ describe.skipIf(!hasDatabaseUrl())(
           originalCurrency: undefined,
           exchangeRate: undefined,
           txDateToWrite: undefined,
+          sourceTxDate: null,
         }),
       )
     }
@@ -211,7 +210,7 @@ describe.skipIf(!hasDatabaseUrl())(
     async function apply(sqlText: string): Promise<{ notices: string[]; results: unknown }> {
       const client = await pool.connect()
       const notices: string[] = []
-      const onNotice = (m: { message?: string }) => notices.push(m.message ?? '')
+      const onNotice = (m: { message?: string | undefined }) => void notices.push(m.message ?? '')
       client.on('notice', onNotice)
       try {
         const results = await client.query(sqlText)
@@ -686,7 +685,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('a later run counts a newly closable IOU (closable_now=1) and writes nothing', async () => {
       const client = await pool.connect()
       const notices: string[] = []
-      const onNotice = (m: { message?: string }) => notices.push(m.message ?? '')
+      const onNotice = (m: { message?: string | undefined }) => void notices.push(m.message ?? '')
       client.on('notice', onNotice)
       try {
         await client.query('BEGIN')
@@ -732,7 +731,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('marks the run even when nothing is closed, so a later run never closes rows', async () => {
       const client = await pool.connect()
       const notices: string[] = []
-      const onNotice = (m: { message?: string }) => notices.push(m.message ?? '')
+      const onNotice = (m: { message?: string | undefined }) => void notices.push(m.message ?? '')
       client.on('notice', onNotice)
       try {
         await client.query('BEGIN')

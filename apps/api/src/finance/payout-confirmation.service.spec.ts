@@ -151,7 +151,12 @@ describe('validateTransaction — validate', () => {
     const q = compiled(upd?.where)
     expect(q.params).toEqual(['inc-1', 'PENDING'])
     expect(q.sql).toContain('is null')
-    expect(upd?.returning).toEqual({ receiptExternalUrl: transactions.receiptExternalUrl })
+    expect(upd?.returning).toEqual({
+      type: transactions.type,
+      amount: transactions.amount,
+      currency: transactions.currency,
+      receiptExternalUrl: transactions.receiptExternalUrl,
+    })
     // No on-chain link: the claim registry is not read.
     expect(findConsumedMock).not.toHaveBeenCalled()
 
@@ -164,7 +169,7 @@ describe('validateTransaction — validate', () => {
       metadata: { type: 'SENIOR_INCOME', amount: '1000', currency: 'USD' },
     })
     expect(h.notify).toHaveBeenCalledTimes(1)
-    expect(h.notify).toHaveBeenCalledWith('inc-1', 'VALIDATED', null, ADMIN)
+    expect(h.notify).toHaveBeenCalledWith('inc-1', 'VALIDATED', null, ADMIN, NOW)
   })
 
   it('stamps the REAL operator (impersonator) on validatedBy and the journal', async () => {
@@ -181,6 +186,7 @@ describe.each(['validate', 'reject'] as const)(
   (action) => {
     it.each([
       ['deleted', { deletedAt: NOW }, 'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST'],
+      ['gone', null, 'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST'],
       ['validated', { status: 'VALIDATED' }, 'FINANCE_TRANSACTION_NOT_PENDING'],
       ['rejected', { status: 'REJECTED' }, 'FINANCE_TRANSACTION_NOT_PENDING'],
     ])('%s: 400, no journal, no notification', async (_, committedMeanwhile, code) => {
@@ -190,6 +196,12 @@ describe.each(['validate', 'reject'] as const)(
       ).rejects.toMatchObject({ status: 400, response: { code } })
       expect(h.inserts).toHaveLength(0)
       expect(h.notify).not.toHaveBeenCalled()
+    })
+
+    it('journals the amount the UPDATE found, not the one read before', async () => {
+      const h = makeHarness({ txRows: [INCOME], committedMeanwhile: { amount: '200' } })
+      await h.svc.validateTransaction('inc-1', action, 'blurry', ADMIN)
+      expect(h.inserts[0]?.values).toMatchObject({ metadata: { amount: '200' } })
     })
   },
 )
@@ -263,7 +275,11 @@ describe('validateTransaction — reject', () => {
     const q = compiled(upd?.where)
     expect(q.params).toEqual(['inc-1', 'PENDING'])
     expect(q.sql).toContain('is null')
-    expect(upd?.returning).toHaveProperty('id')
+    expect(upd?.returning).toEqual({
+      type: transactions.type,
+      amount: transactions.amount,
+      currency: transactions.currency,
+    })
 
     expect(h.inserts).toHaveLength(1)
     expect(h.inserts[0]?.table).toBe(transactionAuditLog)
@@ -278,7 +294,7 @@ describe('validateTransaction — reject', () => {
         rejectionReason: 'blurry receipt',
       },
     })
-    expect(h.notify).toHaveBeenCalledWith('inc-1', 'REJECTED', 'blurry receipt', ADMIN)
+    expect(h.notify).toHaveBeenCalledWith('inc-1', 'REJECTED', 'blurry receipt', ADMIN, NOW)
   })
 
   it('stamps the REAL operator (impersonator) on a reject', async () => {

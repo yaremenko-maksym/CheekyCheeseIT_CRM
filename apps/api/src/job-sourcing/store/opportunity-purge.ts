@@ -247,7 +247,8 @@ async function tombstone(tx: SqlExecutor, id: SQL): Promise<void> {
                availability = CASE WHEN availability IN ('CLOSED', 'EXPIRED') THEN availability
                                    ELSE 'EXPIRED'::job_availability END,
                revision = revision + 1, evaluated_revision = NULL, evaluation_verdict = NULL,
-               evaluated_inputs_version = NULL, role_family = NULL, technical_roles = '{}',
+               evaluated_inputs_version = NULL, role_family = NULL, seniority = 'UNKNOWN',
+               technical_roles = '{}',
                role_status = NULL, role_classifier_version = NULL, salary_min = NULL,
                salary_max = NULL, salary_currency = NULL, salary_period = NULL,
                salary_monthly_top = NULL, updated_at = clock_timestamp()

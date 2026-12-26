@@ -86,6 +86,7 @@ const ADMIN_ACTOR: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const stubInvoices = {

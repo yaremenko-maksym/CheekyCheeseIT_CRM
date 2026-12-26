@@ -22,11 +22,12 @@ import { ROLE_VARIANT } from './constants'
  * drop-role-and-finance-spec.md — example income $1000:
  *   Доля синьора 26%   $260
  *   Доля дропа 5%      $50
- *   Партнёрам 50/50    $345 / $345
+ *   Left after shares  $690
  *
  * Senior share comes from `seniorShareInForce`, like the «Override» badge
- * widget. Drop share is read from the project DTO. The remainder is split 50/50
- * between partners. Component is mounted only when the project is a
+ * widget. Drop share is read from the project DTO. The remainder is one sum: how it
+ * is divided depends on the manager's share, which the DTO does not carry and the
+ * senior and the drop may not see. Component is mounted only when the project is a
  * drop-project (`project.dropId != null`); the caller enforces the RBAC
  * (ADMIN/SENIOR/DROP — same audience that sees the Финансы tab).
  */
@@ -43,7 +44,6 @@ export function ProjectDropDistribution({ project }: { project: ProjectDetailDto
   const seniorShare = (exampleIncome * seniorPct) / 100
   const dropShare = (exampleIncome * dropPct) / 100
   const remainder = exampleIncome - seniorShare - dropShare
-  const partnerEach = remainder / 2
   const fmt = (n: number) =>
     `$${n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
   return (
@@ -68,9 +68,9 @@ export function ProjectDropDistribution({ project }: { project: ProjectDetailDto
         </div>
         <div className="h-px bg-border/60 my-1" />
         <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">{t`Партнерам (50 / 50)`}</span>
-          <span className="font-semibold tabular-nums" data-testid="dist-partner-share">
-            {fmt(partnerEach)} / {fmt(partnerEach)}
+          <span className="text-muted-foreground">{t`Залишок після часток`}</span>
+          <span className="font-semibold tabular-nums" data-testid="dist-remainder">
+            {fmt(remainder)}
           </span>
         </div>
       </CardContent>
@@ -244,7 +244,7 @@ export function ProjectEffectiveTeamCard({
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
             <Trans>
-              Ефективний склад
+              Поточний склад
               <span className="ml-2 text-[10px] font-normal normal-case text-muted-foreground/60">
                 (HR — з поточної команди сеньйора)
               </span>

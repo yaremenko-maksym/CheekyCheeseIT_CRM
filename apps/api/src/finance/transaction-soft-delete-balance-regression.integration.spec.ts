@@ -30,10 +30,6 @@
  *                                                 projectsUnpaidThisMonth)
  *   - TransactionsService.getIncomeComplianceOverview (submittedProjects)
  *   - ProjectsService.findDropOwnProjects       (incomesCount)
- *   - getOwnSalaryStatus                        (helper — MED-5, security-review
- *                                                 PR #456: filtered in code since
- *                                                 the original PR, but had no
- *                                                 dedicated regression proof)
  *
  * DB-SKIP-GUARD:
  *   describe.skipIf(!hasDatabaseUrl()) when DATABASE_URL is unset (reports
@@ -49,7 +45,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import { kyivToday, type SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
@@ -60,7 +56,6 @@ import { BalanceService } from './balance.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
 import { AdminSummaryService } from '../admin/admin-summary.service'
-import { getOwnSalaryStatus } from './salary-status.helper'
 import { ProjectsService } from '../projects/projects.service'
 import { HrAccessService } from '../common/hr-access.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
@@ -119,7 +114,6 @@ const ALL_EXTRA_TX_IDS = [
   'bd5e0002-0000-4000-a000-00000000000a', // AdminSummaryService — activeTransactions feed
   'bd5e0002-0000-4000-a000-00000000000b', // getIncomeComplianceOverview
   'bd5e0002-0000-4000-a000-00000000000c', // ProjectsService.findDropOwnProjects.incomesCount
-  'bd5e0002-0000-4000-a000-00000000000d', // getOwnSalaryStatus
 ]
 
 const fakeNbu = {
@@ -429,7 +423,6 @@ describe.skipIf(!hasDatabaseUrl())(
       const baselineUnpaid = before.kpis.projectsUnpaidThisMonth
 
       const db = drizzle(_pool!, { schema })
-      const now = new Date()
       await db.insert(transactions).values(
         withPeriodMonth({
           id: ALL_EXTRA_TX_IDS[8]!,
@@ -440,7 +433,7 @@ describe.skipIf(!hasDatabaseUrl())(
           senderLabel: 'Client Co',
           receiverId: ADMIN_1.id,
           projectId: PROJECT_1,
-          txDate: now,
+          txDate: new Date(`${kyivToday()}T00:00:00.000Z`),
           createdBy: ADMIN_1.id,
         }),
       )
@@ -485,11 +478,11 @@ describe.skipIf(!hasDatabaseUrl())(
       ).toBeUndefined()
     })
 
-    // ── MED-5 (security-review PR #456): the three read-paths the review flagged
+    // ── MED-5 (security-review PR #456): the two read-paths the review flagged
     // as filtered-in-code-but-untested — getIncomeComplianceOverview,
-    // ProjectsService.findDropOwnProjects.incomesCount, getOwnSalaryStatus.
+    // ProjectsService.findDropOwnProjects.incomesCount.
     // Same insert → assert → soft-delete → assert methodology as every test
-    // above; these three simply never got a dedicated regression proof before.
+    // above; these two simply never got a dedicated regression proof before.
 
     it('getIncomeComplianceOverview.totals.submittedProjects — insert + soft-delete a VALIDATED SENIOR_INCOME nets to baseline', async () => {
       const before = await svc.getIncomeComplianceOverview(ADMIN_1)
@@ -506,7 +499,7 @@ describe.skipIf(!hasDatabaseUrl())(
           senderLabel: 'Client Co',
           receiverId: SENIOR_1.id,
           projectId: PROJECT_1,
-          txDate: new Date(),
+          txDate: new Date(`${kyivToday()}T00:00:00.000Z`),
           createdBy: SENIOR_1.id,
         }),
       )
@@ -551,48 +544,6 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const afterDelete = await projectsSvc.findDropOwnProjects(DROP_1)
       expect(afterDelete.find((p) => p.id === PROJECT_1)?.incomesCount).toBe(baselineCount)
-    })
-
-    it('getOwnSalaryStatus — a soft-deleted SALARY reads back as "no salary yet"', async () => {
-      const salaryMonth = '2099-01' // far-future month this spec namespace never otherwise touches
-      // `{ hasMonthlySalary: true, isCronEligibleRole: true }` throughout —
-      // this test is about the ROW's soft-delete visibility
-      // (nonDeletedTransactions view), orthogonal to the E-6
-      // configured/eligible/awaiting branching (covered separately in
-      // salary-status.helper.spec.ts) — pinning both flags `true` collapses
-      // that branching to the same AWAITING_CREATION/EXISTS pair it always had.
-      const salaryConfig = { hasMonthlySalary: true, isCronEligibleRole: true }
-      const before = await getOwnSalaryStatus(dbSvc.db, SENIOR_1.id, salaryMonth, salaryConfig)
-      expect(before).toEqual({ state: 'AWAITING_CREATION' })
-
-      const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values(
-        withPeriodMonth({
-          id: ALL_EXTRA_TX_IDS[12]!,
-          type: 'SALARY',
-          status: 'PENDING',
-          amount: '444',
-          currency: 'USDT',
-          senderLabel: 'COMPANY',
-          receiverId: SENIOR_1.id,
-          salaryMonth,
-          createdBy: ADMIN_1.id,
-          txDate: resolveTransactionDate(null),
-        }),
-      )
-
-      const afterInsert = await getOwnSalaryStatus(dbSvc.db, SENIOR_1.id, salaryMonth, salaryConfig)
-      expect(afterInsert.state).toBe('EXISTS')
-      if (afterInsert.state !== 'EXISTS') throw new Error('unreachable')
-      expect(afterInsert.amount).toBeCloseTo(444, 6)
-
-      await svc.adminDeleteTransaction(ALL_EXTRA_TX_IDS[12]!, 'regression test cleanup', ADMIN_1)
-
-      // Deleted → must read back exactly as "no salary yet" (AWAITING_CREATION,
-      // since salaryConfig is configured+cron-eligible here), not resurface a
-      // mistakenly-booked reminder.
-      const afterDelete = await getOwnSalaryStatus(dbSvc.db, SENIOR_1.id, salaryMonth, salaryConfig)
-      expect(afterDelete).toEqual({ state: 'AWAITING_CREATION' })
     })
   },
 )

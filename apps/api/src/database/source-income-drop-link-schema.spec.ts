@@ -41,7 +41,7 @@ import * as schema from './schema'
 import { transactions } from './schema'
 
 const COLUMN_MIGRATION_FILE = join(
-  import.meta.dirname,
+  __dirname,
   '../../drizzle/manual/2026-08-12_admin_income_drop_backfill_column.sql',
 )
 

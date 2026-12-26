@@ -68,16 +68,16 @@ function upsertLink(rel: string, href: string): void {
 
 const JSON_LD_ELEMENT_ID = 'seo-json-ld'
 
-function upsertJsonLd(data: object | object[] | undefined): void {
+function upsertJsonLd(json: string | undefined): void {
   const existing = document.getElementById(JSON_LD_ELEMENT_ID)
-  if (data === undefined) {
+  if (json === undefined) {
     existing?.remove()
     return
   }
   const el = existing ?? document.createElement('script')
   el.id = JSON_LD_ELEMENT_ID
   el.setAttribute('type', 'application/ld+json')
-  el.textContent = JSON.stringify(data)
+  el.textContent = json
   if (!existing) document.head.appendChild(el)
 }
 
@@ -116,6 +116,12 @@ export function useDocumentHead({
   htmlLang = DEFAULT_LOCALE,
   alternates,
 }: DocumentHeadOptions): void {
+  // Compared as text: callers build both values anew on every render, and by
+  // reference every re-render would rewrite the whole head.
+  // `<` is escaped (still the same JSON): prerender writes the script's text
+  // raw into static HTML, where a title holding `</script>` would end the tag.
+  const jsonLdText = jsonLd && JSON.stringify(jsonLd).replace(/</g, '\\u003c')
+  const alternatesText = alternates && JSON.stringify(alternates)
   useEffect(() => {
     document.title = title
     document.documentElement.lang = htmlLang
@@ -129,7 +135,9 @@ export function useDocumentHead({
     upsertMeta('name', 'twitter:title', title)
     upsertMeta('name', 'twitter:description', description)
     upsertLink('canonical', canonical)
-    upsertAlternateLinks(alternates)
-    upsertJsonLd(jsonLd)
-  }, [title, description, canonical, jsonLd, noindex, htmlLang, alternates])
+    upsertAlternateLinks(
+      alternatesText ? (JSON.parse(alternatesText) as HreflangAlternate[]) : undefined,
+    )
+    upsertJsonLd(jsonLdText)
+  }, [title, description, canonical, jsonLdText, noindex, htmlLang, alternatesText])
 }

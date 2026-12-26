@@ -622,6 +622,8 @@ describe('EtherscanService.verifyDeposit — notBefore (H3 transfer age)', () =>
     expect(result.predatesNotBefore).toBeUndefined()
     expect(result.error).toBeUndefined()
     expect(result.amountUsdtMinor).toBe('500000000')
+    // Backlog 329: the caller dates the settled row by this block.
+    expect(result.minedAt).toEqual(new Date(BLOCK_TS_SECONDS * 1000))
   })
 
   it('accepts a transfer mined AFTER notBefore', async () => {
@@ -639,6 +641,7 @@ describe('EtherscanService.verifyDeposit — notBefore (H3 transfer age)', () =>
     expect(vi.mocked(globalThis.fetch).mock.calls).toHaveLength(3)
     expect(result.confirmed).toBe(true)
     expect(result.predatesNotBefore).toBeUndefined()
+    expect(result.minedAt).toBeUndefined()
   })
 
   it('makes no block call when no log credits the wallet (already refused)', async () => {

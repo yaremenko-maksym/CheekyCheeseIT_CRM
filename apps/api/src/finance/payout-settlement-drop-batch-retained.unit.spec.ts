@@ -34,6 +34,9 @@ function income(over: Partial<PaidIncomeTx>): PaidIncomeTx {
     dropSharePercent: 10,
     dropSharePercentSource: 'PROJECT',
     periodMonth: '2026-12',
+    managerId: null,
+    managerSharePercent: null,
+    managerSharePercentSource: null,
     ...over,
   }
 }
