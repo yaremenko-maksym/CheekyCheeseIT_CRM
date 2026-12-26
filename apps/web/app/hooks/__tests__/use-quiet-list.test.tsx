@@ -105,6 +105,14 @@ describe('useQuietList', () => {
     expect(answer).toHaveBeenCalledTimes(1)
   })
 
+  it('so it does after a key whose end went to another window', () => {
+    send('keyDown', base - 10)
+    fireEvent.blur(window)
+    move()
+    send('click', early)
+    expect(answer).toHaveBeenCalledTimes(1)
+  })
+
   it('mouse events without a pointer are a press: refused early, taken later', () => {
     move()
     expect(send('mouseDown', early)).toBe(false)

@@ -38,6 +38,8 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => clearSnackbars())
+  // The clock starts anew in every case: a press of this one must not stand in the next.
+  fireEvent.blur(window)
   vi.useRealTimers()
 })
 
@@ -225,6 +227,22 @@ describe('feedback a11y and timing (CR #1548)', () => {
     expect(older).not.toHaveBeenCalled()
     expect(archived('Ігор Мельник')).not.toBeInTheDocument()
     expect(archived('Олена Коваль')).toBeInTheDocument()
+  })
+
+  it('a held shortcut takes back one change; pressed again, the next one', () => {
+    renderIndicator()
+    const [older, newer] = [vi.fn(() => Promise.resolve()), vi.fn(() => Promise.resolve())]
+    act(() => undoToast({ message: msg`Архівовано: Олена Коваль`, undo: older }))
+    act(() => undoToast({ message: msg`Архівовано: Ігор Мельник`, undo: newer }))
+    const keys = { key: 'z', metaKey: true }
+    fireEvent.keyDown(document.body, keys)
+    for (let i = 0; i < 3; i++)
+      // Still ours: the browser must not undo in a field either.
+      expect(fireEvent.keyDown(document.body, { ...keys, repeat: true })).toBe(false)
+    expect(newer).toHaveBeenCalledTimes(1)
+    expect(older).not.toHaveBeenCalled()
+    fireEvent.keyDown(document.body, keys)
+    expect(older).toHaveBeenCalledTimes(1)
   })
 
   it('stacked undo toasts each keep their full window', () => {
@@ -517,9 +535,6 @@ describe('a message that leaves the corner', () => {
     }
   }
   const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms))
-  // The clock starts anew in every case: keep each far from the press of the one before.
-  let far = 0
-  beforeEach(() => pass((far += 100_000)))
   const message = (name: string) => {
     const undo = vi.fn(() => Promise.resolve())
     act(() => undoToast({ message: msg`Архівовано: ${name}`, undo }))
@@ -566,6 +581,18 @@ describe('a message that leaves the corner', () => {
     act(() => dismissUpload(handle.id))
     press('Олена')
     expect(undo).not.toHaveBeenCalled()
+  })
+
+  it('a file that starts to upload lifts them: no press for a moment either', () => {
+    renderIndicator()
+    const undo = message('Олена')
+    pass(1000)
+    upload('a.jpg')
+    press('Олена')
+    expect(undo).not.toHaveBeenCalled()
+    pass(QUIET_MS)
+    press('Олена')
+    expect(undo).toHaveBeenCalledTimes(1)
   })
 
   it('a new message moves none of them: they take a press at once', () => {

@@ -41,13 +41,15 @@ export function UploadIndicator() {
   useUndoShortcut(toasts)
   const [live, announce] = useAnnouncer()
 
-  // What leaves lets the rest move, maybe under the finger that pressed it. A new message stands on
-  // top and the pill at the base: neither moves anything.
+  // What leaves lets the rest move, maybe under the finger that pressed it, and a new upload at the
+  // base lifts the messages. A new message stands on top and moves nothing.
   const { hush, guard } = useQuietList()
-  const ids = [...toasts, ...useUploads()].map((entry) => entry.id)
+  const uploadIds = useUploads().map((entry) => entry.id)
+  const ids = [...toasts.map((entry) => entry.id), ...uploadIds]
   const shownIds = useRef(ids)
   useLayoutEffect(() => {
-    if (shownIds.current.some((id) => !ids.includes(id))) hush()
+    const left = shownIds.current.some((id) => !ids.includes(id))
+    if (left || uploadIds.some((id) => !shownIds.current.includes(id))) hush()
     shownIds.current = ids
   })
 
@@ -126,6 +128,8 @@ function useUndoShortcut(toasts: FeedbackEntry[]): void {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
       if (isEditable(e.target)) return
       e.preventDefault()
+      // A held shortcut is one press, not one for each message.
+      if (e.repeat) return
       dismissFeedback(id)
       action.run()
     }
