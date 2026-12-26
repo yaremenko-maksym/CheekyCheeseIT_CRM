@@ -18,8 +18,9 @@ const admin: SessionUser = {
   role: 'ADMIN',
   displayName: 'Admin',
   email: 'a@x.com',
-  avatar: null,
+  avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const impersonated: SessionUser = { ...admin, id: 'target-9', impersonatorId: 'real-admin' }
 const hr: SessionUser = { ...admin, id: 'hr-1', role: 'HR' }

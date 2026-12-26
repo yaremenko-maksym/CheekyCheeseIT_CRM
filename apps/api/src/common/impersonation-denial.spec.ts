@@ -43,6 +43,7 @@ const impersonated: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   impersonatorId: ADMIN_ID,
+  locale: 'uk',
 }
 
 async function catchHttp(p: Promise<unknown>): Promise<HttpException> {
@@ -184,7 +185,7 @@ const SITES: Site[] = [
     code: 'PROJECT_DECISION_IMPERSONATION',
     path: 'POST /projects/:id/approve',
     call: (db) =>
-      new ProjectDraftService(db as never, {} as never, {} as never).approveDraft(
+      new ProjectDraftService(db as never, {} as never, {} as never, {} as never).approveDraft(
         'p-1',
         impersonated,
       ),
@@ -194,7 +195,7 @@ const SITES: Site[] = [
     code: 'PROJECT_DECISION_IMPERSONATION',
     path: 'POST /projects/:id/reject',
     call: (db) =>
-      new ProjectDraftService(db as never, {} as never, {} as never).rejectDraft(
+      new ProjectDraftService(db as never, {} as never, {} as never, {} as never).rejectDraft(
         'p-1',
         'reason',
         impersonated,

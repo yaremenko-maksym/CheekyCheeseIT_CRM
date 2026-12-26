@@ -73,9 +73,9 @@ export function focusHashTarget(id: string): boolean {
 /**
  * JS-driven in-page smooth scroll to an anchor id (§M.4) — owns the
  * "hash-link on the same page" case exclusively (see `nav.tsx`/`footer.tsx`
- * callers). Uses the shared `EASE_SOFT` curve (HOTFIX 2026-07-24 — was
- * `EASE_STANDARD`, now the single default for every time-based JS animation
- * on the landing) instead of the browser's un-customizable native
+ * callers). Uses the shared `EASE_SOFT` curve (HOTFIX 2026-07-24 — the
+ * single default for every time-based JS animation on the landing) instead
+ * of the browser's un-customizable native
  * smooth-scroll easing, and explicitly bypasses the animation entirely
  * under `prefers-reduced-motion: reduce` — checked via `matchMedia` (not
  * `useReducedMotion()`) because this module runs outside any component's

@@ -13,14 +13,14 @@ const NOW = new Date('2026-11-03T00:00:00Z')
 const fixture = (name: string): string =>
   readFileSync(join(__dirname, '__fixtures__', 'json-ld', name), 'utf8')
 const run = (html: string, limits?: Partial<JsonLdLimits>) =>
-  extractJobPostings(html, { now: NOW, limits })
+  extractJobPostings(html, { now: NOW, ...(limits !== undefined && { limits }) })
 const ld = (json: string): string => `<script type="application/ld+json">${json}</script>`
 const posting = (extra: Record<string, unknown> = {}): string =>
   JSON.stringify({ '@type': 'JobPosting', ...extra })
 const one = (html: string, limits?: Partial<JsonLdLimits>): JsonLdJobPosting => {
   const r = run(html, limits)
   expect(r.postings).toHaveLength(1)
-  return r.postings[0]
+  return r.postings[0]!
 }
 
 describe('extractJobPostings: structure', () => {
@@ -35,7 +35,7 @@ describe('extractJobPostings: structure', () => {
   })
 
   it('surfaces every field of a full posting', () => {
-    const p = r.postings[0]
+    const p = r.postings[0]!
     expect(p).toMatchObject({
       identifier: 'J-1',
       url: 'https://example.invalid/jobs/1',
@@ -58,7 +58,7 @@ describe('extractJobPostings: structure', () => {
   })
 
   it('reads employer from a plain string, and flags an expired posting', () => {
-    const p = r.postings[1]
+    const p = r.postings[1]!
     expect(p.hiringOrganization).toBe('Plain String Co')
     expect(p.expired).toBe(true)
     expect(p.jobLocations).toEqual([])
@@ -319,7 +319,7 @@ describe('extractJobPostings: conflicts and failures', () => {
   it('escaped terminators are decoded after the parse', () => {
     const r = run(fixture('escaped-terminator.html'))
     expect(r.failures).toEqual({})
-    expect(r.postings[0].title).toBe('a</script>b <script>')
+    expect(r.postings[0]!.title).toBe('a</script>b <script>')
   })
 
   it('the \\u003c escape form of a terminator is decoded after the parse', () => {
@@ -647,8 +647,8 @@ describe('extractJobPostings: conflicts and failures', () => {
     const r = run(ld(posting({ title: 'x'.repeat(11), hiringOrganization: 'y'.repeat(11) })), {
       maxFieldChars: 10,
     })
-    expect(r.postings[0].title).toBeNull()
-    expect(r.postings[0].hiringOrganization).toBeNull()
+    expect(r.postings[0]!.title).toBeNull()
+    expect(r.postings[0]!.hiringOrganization).toBeNull()
     expect(r.failures).toEqual({ FIELD_TOO_LONG: 2 })
   })
 
@@ -656,7 +656,7 @@ describe('extractJobPostings: conflicts and failures', () => {
     const lim = { maxFieldChars: 5, maxDescriptionChars: 20 }
     expect(one(ld(posting({ description: 'd'.repeat(20) })), lim).description).toHaveLength(20)
     const r = run(ld(posting({ description: 'd'.repeat(21) })), lim)
-    expect(r.postings[0].description).toBeNull()
+    expect(r.postings[0]!.description).toBeNull()
     expect(r.failures).toEqual({ FIELD_TOO_LONG: 1 })
   })
 

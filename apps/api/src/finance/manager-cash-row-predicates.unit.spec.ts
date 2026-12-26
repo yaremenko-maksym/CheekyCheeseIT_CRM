@@ -182,7 +182,7 @@ describe('isManagerSalaryRow / isManagerSalaryPayable — any employee', () => {
 
 describe('isManagerOwnReceipt (SO-1)', () => {
   const link = 'https://explorer/tx'
-  it.each([
+  it.each<readonly [string, Parameters<typeof isManagerOwnReceipt>[0]]>([
     ['a file he uploaded', { ...salary, receiptDocumentId: 'd-1', receiptUploadedBy: ME }],
     ['a link on a row he authored', { ...authored, receiptExternalUrl: link }],
     [

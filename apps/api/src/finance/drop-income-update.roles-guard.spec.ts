@@ -60,6 +60,7 @@ function persona(role: SessionUser['role'], suffix: string): SessionUser {
     role,
     seniorSharePercent: 0,
     legalFullName: null,
+    locale: 'uk',
   }
 }
 

@@ -27,11 +27,11 @@
       href="/fonts/inter-variable-latin.woff2"
       crossorigin
     />
-    <!-- Cloudflare Turnstile (public vacancy-apply form spam guard) is
+    <!-- Cloudflare Turnstile (spam guard of the public forms) is
          injected lazily by app/lib/use-turnstile.ts on mount — see that
-         file's module doc (task-landing-seo-prerender.md §3). Every page
-         (`/`, `/careers`) used to pay for this ~24 KB script + widget
-         fetch eagerly even though only `/careers/:slug` renders the form. -->
+         file's module doc (task-landing-seo-prerender.md §3), so a page pays
+         for this ~24 KB script + widget only near a form (`/` and
+         `/careers/:slug`). -->
   </head>
   <body>
     <div id="root"></div>

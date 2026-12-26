@@ -51,6 +51,19 @@ journalctl --vacuum-size=200M               # if the system journal has grown
 
 Check the result: `df -h /` and `docker system df`.
 
+## The other cause: signal-cli leftovers
+
+signal-cli unpacks its native libraries into `SIGNAL_TMPDIR` (`/data/tmp` in the `signal_data` volume)
+on every run and never removes them: a `libsignal<digits>` directory and `sqlite-*-libsqlitejdbc.so`
+files with their `.lck`. No image prune touches a volume. Before each signal-cli call the service now
+removes the ones older than one hour, directly inside that directory. So after a deploy or a restart the
+first cleanup runs at the next signal-cli call, not at container start. A failure is a `leftover cleanup`
+warning in its log and the roll call goes on.
+
+```bash
+docker compose -p signal-plus exec signal-plus du -sh /data/tmp   # grows from day to day = the cleanup does not work
+```
+
 ## What NOT to touch
 
 - **Volumes.** `postgres_data` is Postgres data, `signal_data` is the signal-cli binding.

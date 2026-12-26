@@ -35,6 +35,7 @@ const impersonatedSenior: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   impersonatorId: ADMIN_ID,
+  locale: 'uk',
 }
 
 describe.skipIf(!hasDatabaseUrl())('impersonation denial audit row persists (backlog 215)', () => {
@@ -57,7 +58,7 @@ describe.skipIf(!hasDatabaseUrl())('impersonation denial audit row persists (bac
     db = drizzle(pool, { schema })
     const dbService = { db } as unknown as DatabaseService
     // The guard is the first statement: the other collaborators are never reached.
-    drafts = new ProjectDraftService(dbService, {} as never, {} as never)
+    drafts = new ProjectDraftService(dbService, {} as never, {} as never, {} as never)
     shares = new SeniorShareChangeService(dbService, {} as never, {} as never, {} as never)
 
     await db.delete(userAuditLog).where(inArray(userAuditLog.targetId, ALL_IDS))
