@@ -35,6 +35,7 @@ function callSeam(input: {
     {} as never,
     {} as never,
     notifications,
+    {} as never,
   )
   const seam = (
     service as unknown as {

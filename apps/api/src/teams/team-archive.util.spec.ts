@@ -3,6 +3,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { lockUserRowFirst } from '../common/lock-order'
 import { projects, teamMembers, users } from '../database/schema'
 import {
   archiveTeam,
@@ -10,6 +11,8 @@ import {
   unarchiveTeam,
   type TeamArchiveDeps,
 } from './team-archive.util'
+
+vi.mock('../common/lock-order')
 
 const dialect = new PgDialect()
 const render = (cond: SQL) => dialect.sqlToQuery(cond)
@@ -131,6 +134,21 @@ describe('archiveTeam', () => {
     expect(usersService.archive).not.toHaveBeenCalled()
     expect(findOne).toHaveBeenCalledWith('t1', admin)
     expect(res).toEqual({ id: 'found' })
+  })
+
+  // The `users` row of the audit actor comes before the rows the drop archive locks.
+  it.each([
+    ['the signed-in ADMIN', admin, 'admin-1'],
+    ['the real operator under impersonation', { ...admin, impersonatorId: 'real-1' }, 'real-1'],
+  ])('DROP team: locks the row of %s before the drop archive', async (_l, viewer, locked) => {
+    const lock = vi.mocked(lockUserRowFirst)
+    lock.mockClear()
+    const { deps, archiveDropTeam, tx } = makeDeps({ type: 'DROP', archivedAt: null, members: [] })
+    await archiveTeam(deps, 't1', viewer as SessionUser)
+    expect(lock.mock.calls).toEqual([[tx, locked]])
+    expect(lock.mock.invocationCallOrder[0]!).toBeLessThan(
+      archiveDropTeam.mock.invocationCallOrder[0]!,
+    )
   })
 
   it('SENIOR team: archives the ACTIVE senior (skips non-seniors, detached seniors, user-less rows)', async () => {
