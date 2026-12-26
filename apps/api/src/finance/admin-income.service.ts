@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, Optional } from '@nestjs/common'
+import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { receiptMandatoryError } from '@crm/shared'
@@ -76,6 +76,10 @@ function namedIncomeReceiver(
   }
   throw apiError('FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN', HttpStatus.BAD_REQUEST)
 }
+
+const isShareSumRefusal = (err: unknown): boolean =>
+  err instanceof HttpException &&
+  (err.getResponse() as { code?: unknown }).code === 'FINANCE_SHARES_SUM_EXCEEDS_100'
 
 /**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
@@ -508,6 +512,39 @@ export class AdminIncomeService {
   }
 
   /**
+   * The project's senior and drop with the cuts the company owes them from a USDT income, read on `db`;
+   * 400 when the two shares pass 100. `seniorCut` is null when it owes none: an ADMIN senior, or a
+   * manager-owned project (PR 5b, owner decision 2026-12-03).
+   */
+  private async readIncomeCuts(
+    db: DatabaseService['db'] | DrizzleTx,
+    project: typeof projects.$inferSelect,
+  ) {
+    const senior = project.seniorId
+      ? await db.query.users.findFirst({ where: eq(users.id, project.seniorId) })
+      : null
+    const drop = project.dropId
+      ? await db.query.users.findFirst({ where: eq(users.id, project.dropId) })
+      : null
+    const seniorCut =
+      senior && owesSeniorCut(project, senior)
+        ? await resolveSeniorShareSnapshot(
+            db,
+            { seniorSharePercentOverride: project.seniorSharePercentOverride },
+            { id: senior.id, seniorSharePercent: senior.seniorSharePercent },
+          )
+        : null
+    const dropSnapshot = drop
+      ? resolveDropShare(
+          { dropSharePercentOverride: project.dropSharePercentOverride },
+          { dropSharePercent: drop.dropSharePercent },
+        )
+      : null
+    assertShareSumWithin100(seniorCut?.value ?? 0, dropSnapshot?.value ?? 0)
+    return { senior, seniorCut, drop, dropSnapshot }
+  }
+
+  /**
    * task-drop-share-override-and-receiver (D3). An ADMIN declares USDT project
    * income on a USDT-payment project. The gross amount lands on the chosen
    * receiver (a person's personal balance; company-account removal S2: no shared pool); the
@@ -623,34 +660,6 @@ export class AdminIncomeService {
       namedReceiverId = receiverId
     }
 
-    // Load senior + drop and resolve their effective shares BEFORE opening the
-    // transaction (resolveSeniorShareSnapshot reads team memberships on the base
-    // connection — committed data, safe pre-txn). Snapshots are stamped onto the
-    // IOU rows so the obligation is deterministic.
-    const senior = project.seniorId
-      ? await this.db.db.query.users.findFirst({ where: eq(users.id, project.seniorId) })
-      : null
-    const drop = project.dropId
-      ? await this.db.db.query.users.findFirst({ where: eq(users.id, project.dropId) })
-      : null
-
-    // PR 5b: the senior cut the company owes (null when it owes none — an ADMIN senior, or a
-    // manager-owned project, owner decision 2026-12-03).
-    const seniorCut =
-      senior && owesSeniorCut(project, senior)
-        ? await resolveSeniorShareSnapshot(
-            this.db.db,
-            { seniorSharePercentOverride: project.seniorSharePercentOverride },
-            { id: senior.id, seniorSharePercent: senior.seniorSharePercent },
-          )
-        : null
-    const dropSnapshot = drop
-      ? resolveDropShare(
-          { dropSharePercentOverride: project.dropSharePercentOverride },
-          { dropSharePercent: drop.dropSharePercent },
-        )
-      : null
-
     // SR-809-H-1 / owner decision D-2: ONE server-side policy decides whether
     // this business date is allowed at all, BEFORE a transaction is opened —
     // EXECUTED, because an income records money already received, so it may be
@@ -669,7 +678,7 @@ export class AdminIncomeService {
     // Audit H (F2): the same share rule as the drop payout path, before any write. A replay of a
     // row that already committed under this key still answers with that row.
     try {
-      assertShareSumWithin100(seniorCut?.value ?? 0, dropSnapshot?.value ?? 0)
+      await this.readIncomeCuts(this.db.db, project)
     } catch (err) {
       const committed = await findReplay()
       if (committed) return { id: committed.id }
@@ -698,6 +707,12 @@ export class AdminIncomeService {
           project.id,
           managerShare,
           dateDecision.txDate,
+        )
+        // #1982: the cuts are read again behind the locks, on every attempt; the locked project exists.
+        const live = await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })
+        const { senior, seniorCut, drop, dropSnapshot } = await this.readIncomeCuts(
+          dbtx,
+          live ?? project,
         )
         // PR 5b (AC 1): the cuts this income books, snapshotted on the income itself.
         const shareSnapshots = await shareSnapshotColumns(
@@ -803,6 +818,11 @@ export class AdminIncomeService {
         // receipt link points at a transfer already spent elsewhere (a payout, a
         // deposit or another income). Clean 400, never a 500.
         throw await this.onChainClaim.consumedRefusal(onChainTxHash, currentUser)
+      }
+      // The shares passed 100 since the check above: a replay answers here as it does there.
+      if (isShareSumRefusal(err)) {
+        const committed = await findReplay()
+        if (committed) return { id: committed.id }
       }
       throw err
     }

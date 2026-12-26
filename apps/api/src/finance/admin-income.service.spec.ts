@@ -147,6 +147,16 @@ function make(
   const auditInserts: Array<Record<string, unknown>> = []
   const userQueue = [...(opts.users ?? [])]
   const dbtx = {
+    // The transaction reads the project and its people again: each person by its id.
+    query: {
+      projects: { findFirst: async () => projectRowOpt },
+      users: {
+        findFirst: async ({ where }: { where: unknown }) => {
+          const [id] = dialect.sqlToQuery(where as never).params
+          return opts.users?.find((user) => user?.['id'] === id)
+        },
+      },
+    },
     select: (fields: Record<string, unknown>) => ({
       from: (table: unknown) => ({
         where: (where: unknown) => ({

@@ -12,10 +12,9 @@ import type { DrizzleTx } from '../database/types'
 import { assertProjectActive } from '../projects/project-status.util'
 import { OnChainClaimService } from './onchain-claim.service'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
-import { resolveSeniorShare } from './senior-share-resolver'
+import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { resolveDropShare } from './drop-share-resolver'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
-import { findActiveTeamsForUser } from './active-teams.util'
 import {
   assertReceiptDocumentBindable,
   assertReceiptDocumentLive,
@@ -160,24 +159,6 @@ export class SeniorDropIncomeService {
       throw apiError('FINANCE_INCOME_RECEIVER_ARCHIVED', HttpStatus.FORBIDDEN)
     }
 
-    // task-team-senior-share-override. Hierarchy resolution:
-    //   project.seniorSharePercentOverride
-    //     ↓  (null)
-    //   exactly-one active team.seniorSharePercentOverride for this senior
-    //     ↓  (null / ambiguous)
-    //   users.seniorSharePercent (fallback 40)
-    //
-    // The legacy `projectFinanceSettings.seniorSharePercentOverride` mirror
-    // is preserved for back-compat — the projects module keeps both columns
-    // in sync, so consulting `projects.seniorSharePercentOverride` (which
-    // the resolver does) is equivalent to the previous mirror lookup.
-    const applicableTeams = await findActiveTeamsForUser(this.db.db, currentUser.id)
-    const resolved = resolveSeniorShare(
-      { seniorSharePercentOverride: project.seniorSharePercentOverride },
-      { seniorSharePercent: senior.seniorSharePercent },
-      applicableTeams,
-    )
-
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller boundary.
     const seniorIncomeReceiptErr = receiptMandatoryError(
@@ -204,6 +185,29 @@ export class SeniorDropIncomeService {
           role: currentUser.role,
           flow: 'EXECUTED',
         })
+        // #1982: the shares are read here, behind the lock and on every attempt. A project deleted
+        // since still fails on the insert's foreign key.
+        const live =
+          (await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })) ?? project
+        const declarer = await dbtx.query.users.findFirst({
+          where: eq(users.id, currentUser.id),
+          columns: { seniorSharePercent: true },
+        })
+        // task-team-senior-share-override. Hierarchy resolution:
+        //   project.seniorSharePercentOverride
+        //     ↓  (null)
+        //   exactly-one active team.seniorSharePercentOverride for this senior
+        //     ↓  (null / ambiguous)
+        //   users.seniorSharePercent (fallback 40)
+        //
+        // The legacy `projectFinanceSettings.seniorSharePercentOverride` mirror
+        // is preserved for back-compat — the projects module keeps both columns
+        // in sync, so consulting `projects.seniorSharePercentOverride` (which
+        // the resolver does) is equivalent to the previous mirror lookup.
+        const resolved = await resolveSeniorShareSnapshot(dbtx, live, {
+          id: currentUser.id,
+          seniorSharePercent: declarer?.seniorSharePercent,
+        })
         // Manager-role plan PR 5b (AC 1): a new-period income also snapshots the drop%
         // (0 without a drop). Senior% is 0 on a manager-owned project (owner decision
         // 2026-12-03); a legacy period keeps writing only the senior%.
@@ -211,8 +215,8 @@ export class SeniorDropIncomeService {
           kyivPeriodMonth(txDate),
           { seniorSharePercent: resolved.value, seniorSharePercentSource: resolved.source },
           async () => ({
-            senior: isManagerOwnedProject(project) ? NO_SENIOR_CUT : resolved,
-            drop: await readDropCutSnapshot(this.db.db, project),
+            senior: isManagerOwnedProject(live) ? NO_SENIOR_CUT : resolved,
+            drop: await readDropCutSnapshot(dbtx, live),
           }),
         )
         const rows = await dbtx
@@ -371,10 +375,6 @@ export class SeniorDropIncomeService {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
 
-    // task-drop-share-override-and-receiver (Part A). Snapshot the effective drop
-    // share % (project override → drop user default → 5) so the distribution is
-    // deterministic — a later change to users.dropSharePercent does not re-price
-    // this income. Same resolver mapProject exposes as effectiveDropSharePercent.
     const dropUser = await this.db.db.query.users.findFirst({
       where: eq(users.id, currentUser.id),
     })
@@ -384,10 +384,6 @@ export class SeniorDropIncomeService {
     if (dropUser?.archivedAt) {
       throw apiError('FINANCE_INCOME_RECEIVER_ARCHIVED', HttpStatus.FORBIDDEN)
     }
-    const resolvedDrop = resolveDropShare(
-      { dropSharePercentOverride: project.dropSharePercentOverride },
-      { dropSharePercent: dropUser?.dropSharePercent },
-    )
 
     let tx: typeof transactions.$inferSelect | undefined
     try {
@@ -401,15 +397,29 @@ export class SeniorDropIncomeService {
           role: currentUser.role,
           flow: 'EXECUTED',
         })
+        // #1982: the shares are read here, behind the lock and on every attempt. A project deleted
+        // since still fails on the insert's foreign key.
+        const live =
+          (await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })) ?? project
+        const declarer = await dbtx.query.users.findFirst({
+          where: eq(users.id, currentUser.id),
+          columns: { dropSharePercent: true },
+        })
+        // task-drop-share-override-and-receiver (Part A). Snapshot the effective drop
+        // share % (project override → drop user default → 5) so the distribution is
+        // deterministic — a later change to users.dropSharePercent does not re-price
+        // this income. Same resolver mapProject exposes as effectiveDropSharePercent.
+        const resolvedDrop = resolveDropShare(live, {
+          dropSharePercent: declarer?.dropSharePercent,
+        })
         // Manager-role plan PR 5b (AC 1): a new-period income also snapshots the senior%
         // the company owes the project's senior — 0 for an ADMIN senior or a manager-owned
-        // project (owner decision 2026-12-03). Read on the base connection, like the senior
-        // share everywhere else (team memberships are committed data).
+        // project (owner decision 2026-12-03).
         const shareSnapshots = await shareSnapshotColumns(
           kyivPeriodMonth(txDate),
           { dropSharePercent: resolvedDrop.value, dropSharePercentSource: resolvedDrop.source },
           async () => ({
-            senior: await readSeniorCutSnapshot(this.db.db, project),
+            senior: await readSeniorCutSnapshot(dbtx, live),
             drop: resolvedDrop,
           }),
         )

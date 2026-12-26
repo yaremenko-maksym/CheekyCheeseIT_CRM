@@ -300,9 +300,9 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
 
     await call(h, k, payload())
 
-    // Twice: the guard read, then the manager share snapshot's own read inside the insert's
-    // transaction (#1578).
-    expect(h.projectsFindFirst).toHaveBeenCalledTimes(2)
+    // The guard read, then two inside the insert's transaction: the manager share snapshot's own
+    // (#1578) and the one the senior and drop shares come from (#1982).
+    expect(h.projectsFindFirst).toHaveBeenCalledTimes(3)
     expect(h.insert).toHaveBeenCalledTimes(1)
   })
 
@@ -827,7 +827,9 @@ describe('createSeniorIncome — specifics', () => {
     const { h, done } = run({})
     await done
 
-    expect(h.usersFindFirst).toHaveBeenCalledTimes(1)
+    // The archived check before the transaction, then the share read inside it (#1982).
+    expect(h.usersFindFirst).toHaveBeenCalledTimes(2)
+    expect(compileWhere(h.usersFindFirst.mock.calls[1]![0].where).params).toEqual([SENIOR_ID])
     const compiled = compileWhere(h.usersFindFirst.mock.calls[0]![0].where)
     expect(compiled.params).toEqual([SENIOR_ID])
     expect(compiled.sql).toMatch(/"id" = \$1/)
@@ -1070,7 +1072,9 @@ describe('createDropIncome — specifics', () => {
     const { h, done } = run({})
     await done
 
-    expect(h.usersFindFirst).toHaveBeenCalledTimes(1)
+    // The archived check before the transaction, then the share read inside it (#1982).
+    expect(h.usersFindFirst).toHaveBeenCalledTimes(2)
+    expect(compileWhere(h.usersFindFirst.mock.calls[1]![0].where).params).toEqual([DROP_ID])
     const compiled = compileWhere(h.usersFindFirst.mock.calls[0]![0].where)
     expect(compiled.params).toEqual([DROP_ID])
     expect(compiled.sql).toContain(`"${users.id.name}" = $1`)

@@ -103,7 +103,7 @@ function makeDb(
       insert,
       transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
         // A distinct executor per transaction, so the spec can tell which one the resolver got.
-        lastTx = { insert, select }
+        lastTx = { insert, select, query: db.db.query }
         return cb(lastTx)
       },
       query: {
