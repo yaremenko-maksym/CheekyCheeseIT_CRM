@@ -91,6 +91,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   heard.mockClear()
+  // The next test starts with a page nobody has pressed.
+  fireEvent.keyDown(document.body, { key: 'Shift' })
 })
 
 describe.each(['dialog', 'alertdialog'])('after a press closed a %s', (role) => {
@@ -196,15 +198,126 @@ it('another change of the page is not the close of the box', async () => {
   expect(press(button('behind'))).toEqual([...PARTS])
 })
 
-it('a press beside the box, or in a popover of it, closes nothing of ours', async () => {
+it('the second press beside a box that closed presses nothing behind it', async () => {
   const { close } = open()
-  press(button('behind'))
-  await close()
   expect(press(button('behind'))).toEqual([...PARTS])
+  await close()
+  expect(press(button('behind'))).toEqual([])
+  now += QUIET_MS
+  expect(press(button('behind'))).toEqual([...PARTS])
+})
+
+it('beside a box that asks before it closes, or a second one, only the top box counts', async () => {
+  const page = (states: (string | undefined)[]) => (
+    <div {...listen}>
+      <button>behind</button>
+      {states.map((state, i) => state && <div key={i} role="dialog" data-state={state} />)}
+    </div>
+  )
+  const { rerender } = render(page(['open', undefined]))
+  press(button('behind'))
+  // It asks: nothing has closed.
+  rerender(page(['open', 'open']))
+  await settle()
+  expect(press(button('behind'))).toEqual([...PARTS])
+  rerender(page(['open', 'closed']))
+  await settle()
+  expect(press(button('behind'))).toEqual([])
+  now += QUIET_MS
+  // The one on its way out is no box any more: it leaves, and the other still stands.
+  press(button('behind'))
+  rerender(page(['open', undefined]))
+  await settle()
+  expect(press(button('behind'))).toEqual([...PARTS])
+  rerender(page([undefined, undefined]))
+  await settle()
+  expect(press(button('behind'))).toEqual([])
+})
+
+it('a press on a page that stays in use beside the box, or in a popover, closes nothing', async () => {
+  const root = document.createElement('div')
+  root.id = 'root'
+  document.body.append(root)
+  const view = render(<Page state="open" />, { container: root })
+  press(button('behind'))
+  view.rerender(<Page />)
+  await settle()
+  expect(press(button('behind'))).toEqual([...PARTS])
+  view.unmount()
+  root.remove()
   const second = open()
   press(button('day'))
   await second.close()
-  expect(press(screen.getAllByRole('button', { name: 'behind' })[1]!)).toEqual([...PARTS])
+  expect(press(button('behind'))).toEqual([...PARTS])
+})
+
+it('a popover alone is no box that a press beside it closes', async () => {
+  const page = (isOpen: boolean) => (
+    <div {...listen}>
+      <button>behind</button>
+      {isOpen ? (
+        <div data-radix-popper-content-wrapper="">
+          <div role="dialog" />
+        </div>
+      ) : null}
+    </div>
+  )
+  const { rerender } = render(page(true))
+  press(button('behind'))
+  rerender(page(false))
+  await settle()
+  expect(press(button('behind'))).toEqual([...PARTS])
+})
+
+describe('a finger that is down while the box closes', () => {
+  const UP = PARTS.slice(1)
+  it.each(['answer', 'beside'])(
+    'presses nothing behind, however long it is held (%s)',
+    async (on) => {
+      const { close } = open()
+      press(on === 'beside' ? button('behind') : button('answer'), HERE, ['pointerdown'])
+      await close()
+      now += 5_000
+      // Another place too: the page may have moved under it.
+      expect(press(button('behind'), { x: 300, y: 500 }, UP)).toEqual(['pointerup'])
+      // The next press is a new one.
+      expect(press(button('behind'), { x: 300, y: 500 })).toEqual([...PARTS])
+    },
+  )
+
+  it('that closed it has pressed what it closed', async () => {
+    const { close } = open()
+    expect(press(button('answer'))).toEqual([...PARTS])
+    await close()
+    now += 200
+    // A screen reader sends a click alone.
+    expect(press(button('behind'), { x: 300, y: 500 }, ['click'])).toEqual(['click'])
+  })
+
+  it('and scrolls the page is no press any more', async () => {
+    const { close } = open()
+    press(button('answer'), HERE, ['pointerdown'])
+    fireEvent.pointerCancel(document.body)
+    await close()
+    expect(press(button('behind'), HERE, ['click'])).toEqual(['click'])
+  })
+
+  it('that came down on the page behind is a press of its own', async () => {
+    const { close } = open()
+    press(button('answer'), HERE, ['pointerdown'])
+    await close()
+    now += QUIET_MS
+    press(button('behind'), HERE, ['pointerdown'])
+    expect(press(button('behind'), HERE, UP)).toEqual([...UP])
+  })
+
+  it('leaves the key that clicks behind alone', async () => {
+    const { close } = open()
+    press(button('answer'), HERE, ['pointerdown'])
+    await close()
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    expect(send(button('behind'), click)).toBe(true)
+  })
 })
 
 /** What a screen reader may send: a press without its start, or a click alone. */

@@ -82,8 +82,8 @@ export function useQuietStart(
     open: () => {
       openedAt.current = performance.now()
       // A busy page shows the box later than it builds it; the styles count from that frame too.
-      requestAnimationFrame(() => {
-        openedAt.current = performance.now()
+      requestAnimationFrame((frame) => {
+        openedAt.current = frame
       })
       if (isQuiet) watchPresses()
     },
@@ -146,12 +146,26 @@ function markPresses(options: { capture: true; signal?: AbortSignal }) {
 /** So far from its first one, px, a second press is still a press on the same place. */
 const SAME_PLACE = 40
 
+const BOXES = '[role=dialog], [role=alertdialog]'
+const POPPER = '[data-radix-popper-content-wrapper]'
+
 /** The dialog, the sheet or the menu a press is in; a popover, also one of a dialog, is none. */
 const boxOf = (target: EventTarget | null) => {
   if (!(target instanceof Element)) return null
-  const isPopover = target.closest('[data-radix-popper-content-wrapper]')
-  return target.closest<HTMLElement>(isPopover ? '[role=menu]' : '[role=dialog], [role=alertdialog]')
+  const isPopover = target.closest(POPPER)
+  return target.closest<HTMLElement>(isPopover ? '[role=menu]' : BOXES)
 }
+
+/**
+ * The open box a press beside it may close: the top one. A box beside a page that stays in use closes
+ * by no press on that page, so a press in the page itself (`#root`) is none, nor one in a popover.
+ */
+const boxBeside = (target: EventTarget | null) =>
+  target instanceof Element && !target.closest(`#root, ${POPPER}`)
+    ? [...document.querySelectorAll<HTMLElement>(BOXES)]
+        .filter((box) => box.dataset['state'] !== 'closed' && !box.closest(POPPER))
+        .at(-1)
+    : undefined
 
 /**
  * A message with a button starts quiet by the styles alone, so an early press falls through its
@@ -160,18 +174,23 @@ const boxOf = (target: EventTarget | null) => {
 const isOnQuietMessage = (target: EventTarget | null) =>
   target instanceof Element &&
   [
-    ...(target.closest('[data-feedback], [data-sonner-toast]')?.querySelectorAll('button, a') ?? []),
+    ...(target.closest('[data-feedback], [data-sonner-toast]')?.querySelectorAll('button, a') ??
+      []),
   ].some((button) => getComputedStyle(button).pointerEvents === 'none')
 
 /**
  * The other end of the same rule, for every dialog, sheet and menu: the press that closed one is over with
  * it, so its second tap, or the key that is still held, must not press what stood behind. Counted
- * from the close, which may come later than the press; a press on another place counts at once.
+ * from the close, which may come later than the press; a press on another place counts at once. A
+ * finger that came down on a box and goes up after its close presses nothing at all.
  */
 function watchClosedBoxes() {
   let last: { box: HTMLElement; key?: string; x: number; y: number } | undefined
   let closedAt: number | undefined
   const refused = markPresses({ capture: true })
+  const seen = markPresses({ capture: true })
+  /** The box of this very press has closed before its end. */
+  const isLate = (event: Event) => closedAt !== undefined && seen.has(event)
   const observer = new MutationObserver(() => {
     if (last!.box.isConnected && last!.box.dataset['state'] !== 'closed') return
     observer.disconnect()
@@ -207,14 +226,23 @@ function watchClosedBoxes() {
         isJustClosed(event.timeStamp)
       const isRefused = isSecond || isOnQuietMessage(event.target)
       refused.start(isRefused)
-      if (isRefused) stop(event)
-      else remember(boxOf(event.target), { x, y })
+      if (isRefused) return stop(event)
+      seen.start(true)
+      remember(boxOf(event.target) ?? boxBeside(event.target) ?? null, { x, y })
     },
     true,
   )
   // All that the browser makes of one press; a key clicks with `detail` 0.
   for (const type of ['mousedown', 'pointerup', 'mouseup', 'click'] as const)
-    document.addEventListener(type, (event) => (type !== 'click' || event.detail !== 0) && refused.has(event) && stop(event), true)
+    document.addEventListener(
+      type,
+      (event) => {
+        if (type === 'click' && event.detail === 0) return
+        // What drags a sheet has to hear its finger go up, also when the sheet is closed by then.
+        if (refused.has(event) || (type !== 'pointerup' && isLate(event))) stop(event)
+      },
+      true,
+    )
   document.addEventListener(
     'keydown',
     (event) => {
