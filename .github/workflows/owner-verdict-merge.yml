@@ -247,22 +247,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: gh workflow run ci.yml --repo "$REPO" --ref main
-
-      - name: Dispatch Signal Plus deploy
-        if: always() && steps.squash.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          D: ${{ runner.temp }}/owner-verdict
-        run: |
-          # Mirrors auto-merge-on-label.yml (deploy-signal-plus.yml `push.paths`). An unreadable
-          # files.json fails the step (it used to read as "no signal-plus paths"); rc 0 = match,
-          # 1 = none, a grep error (rc 2) dispatches (fail toward deploying).
-          FILES=$(jq -r '.[] | .filename, (.previous_filename // empty)' "$D/files.json")
-          rc=0
-          grep -qE '^(services/signal-plus/|\.github/workflows/deploy-signal-plus\.yml$)' <<<"$FILES" || rc=$?
-          if [ "$rc" -ne 1 ]; then
-            gh workflow run deploy-signal-plus.yml --repo "$REPO" --ref main
-          else
-            echo "no signal-plus paths — no signal-plus deploy dispatched"
-          fi

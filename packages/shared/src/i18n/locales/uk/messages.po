@@ -706,10 +706,6 @@ msgstr "Частка сеньйора на рівні команди"
 msgid "Запуски"
 msgstr "Запуски"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
-msgid "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» і чистий прибуток проєктів можуть бути неточними."
-msgstr "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» і чистий прибуток проєктів можуть бути неточними."
-
 #. placeholder {0}: filtered.length
 #. placeholder {1}: users?.length ?? 0
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
@@ -10626,6 +10622,10 @@ msgstr "Закр. ({0})"
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "JPG, PNG, PDF — до 10 МБ"
 msgstr "JPG, PNG, PDF — до 10 МБ"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "У цих записах бракує частки, тому «Зароблено» і «Баланс» можуть бути неточними."
+msgstr "У цих записах бракує частки, тому «Зароблено» і «Баланс» можуть бути неточними."
 
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Остання спроба: {lastAttempt}"

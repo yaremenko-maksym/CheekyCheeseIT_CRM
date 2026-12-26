@@ -158,6 +158,24 @@ describe('DocumentsReconciliationService — dry-run', () => {
     expect(log.mock.calls.join()).not.toContain('Jane')
   })
 
+  it('names a deleted orphan by its id too, and deletes it by the full key', async () => {
+    const id = '0e0b6c1a-1111-4222-8333-444455556666'
+    const key = `documents/SCAN/u-1/${id}-Jane_Doe.pdf`
+    const s3Mock = makeS3Mock([[makeS3Object(key, 72, 10)]])
+    const warn = vi.mocked(Logger.prototype.warn)
+    warn.mockClear()
+
+    await new DocumentsReconciliationService(
+      s3Mock as unknown as import('./s3.service').S3Service,
+      makeDbMock([]) as unknown as import('../database/database.service').DatabaseService,
+    ).reconcileOrphans({ dryRun: false })
+
+    expect(s3Mock.delete).toHaveBeenCalledWith(key)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls.join()).toContain(`key="documents/SCAN/u-1/${id}"`)
+    expect(warn.mock.calls.join()).not.toContain('Jane')
+  })
+
   it('returns empty orphans when all S3 keys are in DB', async () => {
     const key1 = 'documents/RESUME/a.pdf'
     const key2 = 'documents/SCAN/b.pdf'

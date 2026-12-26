@@ -10,7 +10,7 @@ import { eq } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
 import { documents } from '../database/schema'
 import { apiError } from '../common/api-error'
-import type { S3Service } from './s3.service'
+import { keyWithoutName, type S3Service } from './s3.service'
 
 type HardDeletableDoc = Pick<typeof documents.$inferSelect, 'id' | 's3Key' | 'thumbnailS3Key'>
 
@@ -79,14 +79,16 @@ export async function deleteS3Keys(
   try {
     await s3.delete(mainKey)
   } catch (err) {
-    logger.warn(`deleteS3Keys: failed to delete main key="${mainKey}": ${(err as Error).message}`)
+    logger.warn(
+      `deleteS3Keys: failed to delete main key="${keyWithoutName(mainKey)}": ${(err as Error).message}`,
+    )
   }
   if (thumbKey) {
     try {
       await s3.delete(thumbKey)
     } catch (err) {
       logger.warn(
-        `deleteS3Keys: failed to delete thumb key="${thumbKey}": ${(err as Error).message}`,
+        `deleteS3Keys: failed to delete thumb key="${keyWithoutName(thumbKey)}": ${(err as Error).message}`,
       )
     }
   }
