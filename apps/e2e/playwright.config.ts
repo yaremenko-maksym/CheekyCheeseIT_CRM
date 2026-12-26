@@ -25,6 +25,8 @@ export default defineConfig({
     : 'html',
   timeout: 30_000,
   expect: { timeout: 8_000 },
+  // a missing screenshot image fails in CI and is never written there by the comparison itself
+  updateSnapshots: process.env['CI'] ? 'none' : 'missing',
   use: {
     // Allow overriding via env so a developer can point the suite at a
     // throw-away dev server (e.g. when port 3000 is occupied by a User

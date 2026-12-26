@@ -39,6 +39,7 @@ type TxStub = {
   senderId: string | null
   receiverId: string | null
   projectId: string | null
+  txDate: Date
   createdAt: Date
   updatedAt: Date
   [k: string]: unknown
@@ -54,6 +55,7 @@ function makeTx(overrides: Partial<TxStub>): TxStub {
     senderId: null,
     receiverId: null,
     projectId: null,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,

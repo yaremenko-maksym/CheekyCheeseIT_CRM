@@ -31,9 +31,10 @@ const session = (role: SessionUser['role']): SessionUser => ({
   avatarUrl: null,
   role,
   seniorSharePercent: 0,
+  locale: 'uk',
 })
 
-const contextFor = (handler: () => unknown, user: SessionUser) =>
+const contextFor = (handler: unknown, user: SessionUser) =>
   ({
     getHandler: () => handler,
     getClass: () => UsersController,

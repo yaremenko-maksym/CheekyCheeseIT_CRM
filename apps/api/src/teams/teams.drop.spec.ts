@@ -29,6 +29,7 @@ const adminUser: SessionUser = {
   email: 'admin@cc.com',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 interface FakeUser {
@@ -911,6 +912,7 @@ const dropViewer: SessionUser = {
   email: 'dropa@cc.com',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 // Build a DROP-team row in the shape `mapDropTeam` + the findAll filter expect:

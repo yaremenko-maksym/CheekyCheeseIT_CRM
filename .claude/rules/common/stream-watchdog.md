@@ -51,13 +51,12 @@ For a **swarm leaf worker** (`Mode: swarm-leaf`, `contracts.md` §2.4), the leaf
   (one `curl --max-time 5`, one `gh pr checks`, re-issued later), never a polling loop —
   `pre:bash:unbounded-wait` refuses one anyway (`light-track.md`).
 - **Read a large file by window** (`offset` / `limit`, or `codegraph_node`), not whole.
-- **Experimental, unverified: `scripts/devops/with-heartbeat.sh <command>`** prints a stderr line every 60 s while the command runs. It helps only if the harness streams a foreground call's stderr, which nobody has measured (backlog 239 stays open). It does not prevent the cut and is no exception to the table below.
 
 ## How we know it is violated
 
 | What is reconciled                                                                                                                                                                                     | Who                                  |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
-| `post:edit-write:undurable-work` — tells an agent that has accumulated substantial work in a worktree with **no commit of its own** to commit and push before producing more                           | the hook, at the moment of the write |
+| `post:edit-write:undurable-work` — tells an agent whose worktree holds substantial **uncommitted** work (120 lines, earlier commits or not) to commit and push before producing more                   | the hook, at the moment of the write |
 | The report line `Pushed: <branch> @ <sha>` — the agent's own claim that its work is outside its worktree, checkable in one command (`git ls-remote origin <branch>`). Its absence is a missing verdict | Master at acceptance                 |
 | `scripts/devops/check-stream-silence.sh` — gaps ≥ 480 s between consecutive tool calls of one agent workspace, read from `.claude/agent-heartbeat.log` (written by `post:any:heartbeat`)               | Master at acceptance                 |
 | An agent whose last heartbeat is minutes before its report, with nothing pushed on its branch                                                                                                          | Master at acceptance                 |
