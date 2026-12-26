@@ -396,6 +396,33 @@ describe('the optional hash of a manual confirmation', () => {
     expect(writes[0]?.body).toMatchObject({ txDate: '2026-06-21', backdateReason: 'paid in June' })
   })
 
+  it('a reason of spaces only is refused and nothing is sent', async () => {
+    renderDialog()
+    await manualField()
+    type(screen.getByTestId('payout-detail-txdate'), '2026-06-21')
+    const reason = screen.getByTestId('payout-payment-backdate-reason')
+    type(reason, '   ')
+    submitManual()
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    await waitFor(() => expect(reason).toHaveFocus())
+    expect(writes).toEqual([])
+  })
+
+  it('a malformed hash does not put an error on a reason that is given', async () => {
+    renderDialog()
+    const field = await manualField()
+    type(screen.getByTestId('payout-detail-txdate'), '2026-06-21')
+    const reason = screen.getByTestId('payout-payment-backdate-reason')
+    type(reason, 'paid in June')
+    type(field, SHORT_HASH)
+    submitManual()
+    expectFieldError(field)
+    await waitFor(() => expect(field).toHaveFocus())
+    expect(reason).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+    expect(writes).toEqual([])
+  })
+
   it('another old day drops the error of the missing reason', async () => {
     renderDialog()
     await manualField()
