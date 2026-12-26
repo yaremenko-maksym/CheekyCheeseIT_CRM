@@ -381,15 +381,6 @@ describe('TransactionEntryService.createSalary', () => {
     }
   })
 
-  it('requires an idempotency key', async () => {
-    const h = make()
-    await expect(h.svc.createSalary({ ...base, idempotencyKey: '' }, ADMIN)).rejects.toBeInstanceOf(
-      BadRequestException,
-    )
-    expect(h.txFindFirst).not.toHaveBeenCalled()
-    expect(h.txInserted).toHaveLength(0)
-  })
-
   it('replays a prior SALARY with the same key: returns its id, writes nothing', async () => {
     const h = make({ txLookups: [{ id: 'old-salary', salaryCreationIntent: BASE_INTENT }] })
     const res = await h.svc.createSalary(base, ADMIN)

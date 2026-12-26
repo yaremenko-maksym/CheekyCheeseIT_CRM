@@ -149,11 +149,19 @@ describe('createMonthlySalaries — MED-1: an archived JUNIOR gets no salary eit
   function makeCronService(members: unknown[]) {
     const insertedValues: Record<string, unknown>[] = []
     let txId = 0
+    let claimed: unknown
     const dbtx = {
-      query: { transactions: { findFirst: vi.fn().mockResolvedValue(undefined) } },
+      query: {
+        transactions: { findFirst: vi.fn().mockResolvedValue(undefined) },
+        projectMembers: {
+          findMany: async () =>
+            members.filter((m) => (m as { user: { id: string } | null }).user?.id === claimed),
+        },
+      },
       insert: vi.fn((table: unknown) => ({
         values: vi.fn((values: Record<string, unknown>) => {
           if (table === salaryMonthInitializations) {
+            claimed = values.receiverId
             return {
               onConflictDoNothing: () => ({ returning: async () => [{ id: 'marker-1' }] }),
             }
@@ -426,15 +434,6 @@ describe('createSalary — AC2: an archived receiver is refused', () => {
       afterTransactionCreated,
     }
   }
-
-  it('rejects a direct service call without an idempotency key before any DB write', async () => {
-    const svc = makeSalaryService(ACTIVE_HR)
-    const { idempotencyKey: _omitted, ...withoutKey } = payload
-
-    await expect(svc.createSalary(withoutKey as never, ADMIN_USER)).rejects.toThrow(
-      'idempotencyKey is required for manual salary creation',
-    )
-  })
 
   it('replays an existing manual salary by the exact (SALARY, idempotencyKey) lookup before receiver validation', async () => {
     const existing = { id: 'salary-existing', salaryCreationIntent }

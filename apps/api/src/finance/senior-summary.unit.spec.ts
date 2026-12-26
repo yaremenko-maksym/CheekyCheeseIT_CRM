@@ -1,6 +1,6 @@
 /**
  * Unit tests for TransactionsService.getSeniorSummary — RBAC guard + the pure
- * aggregation math (senior-share computation, salary-status mapping).
+ * aggregation math (senior-share computation).
  *
  * The KPI math here is deterministic JS over rows the service reads via the
  * Drizzle relational-query API (`db.query.<entity>.findMany/findFirst`), so it
@@ -16,14 +16,11 @@
  *     over PAID SENIOR_INCOME, split total vs this-month by txDate ?? createdAt.
  *   - pendingPayouts = Σ payableAmount of own PENDING payout_requests.
  *   - activeProjects share% resolution (project override wins; else user default).
- *   - mySalaryState mapping (4-state: NOT_CONFIGURED / NOT_CRON_ELIGIBLE /
- *     AWAITING_CREATION / EXISTS) + the DEPRECATED mySalaryStatus field
- *     derived from it (security-review MED-3, task-salary-month-gap-and-status).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import { seniorSummarySchema, type SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import { CRON_ELIGIBLE_SALARY_ROLES } from './transactions.service'
+import { FinanceSummaryController } from './transactions.controller'
 import { visibleProjects } from '../database/schema'
 
 function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): SessionUser {
@@ -45,7 +42,6 @@ interface StubData {
   selfUser?: AnyRow | undefined
   paidIncome?: AnyRow[]
   payoutRequests?: AnyRow[]
-  salaryRows?: AnyRow[]
   teamMembers?: AnyRow[]
 }
 
@@ -66,30 +62,14 @@ function makeService(data: StubData = {}): TransactionsService {
         payoutRequests: { findMany: () => Promise.resolve(data.payoutRequests ?? []) },
         teamMembers: { findMany: () => Promise.resolve(data.teamMembers ?? []) },
       },
-      // security-review PR #456 round 2: mySalaryStatus now comes from
-      // getOwnSalaryStatus, which reads the `nonDeletedTransactions` VIEW via
-      // `.select().from(...).where(...)` — not the relational-query
-      // `transactions.findFirst` this stub used to provide.
-      //
-      // task-project-draft-status: `getSeniorSummary`'s own "active own
-      // projects" read now goes through `visibleProjects` (VIEW, not the
-      // relational-query API — see that read's own comment for why) via
-      // `.select().from(visibleProjects).where(...).orderBy(...)`. Routed by
-      // TABLE IDENTITY (mirrors documents.service.spec.ts's own fix for the
-      // same class of change) so the salary-status chain
-      // and the projects chain (ends in `.orderBy()`) don't collide.
+      // task-project-draft-status: the "active own projects" read goes through
+      // the `visibleProjects` VIEW, not the relational-query API.
       select: () => ({
         from: (table: unknown) => {
           if (table === visibleProjects) {
             return { where: () => ({ orderBy: () => Promise.resolve(data.projects ?? []) }) }
           }
-          // SR-795-L-3: the salary-status read now ends in `.orderBy()` too
-          // (the legacy single-part projection takes the first row, so the
-          // query has to impose an order). Both chains therefore look alike —
-          // the table identity above is what still keeps them apart.
-          return {
-            where: () => ({ orderBy: () => Promise.resolve(data.salaryRows ?? []) }),
-          }
+          throw new Error('getSeniorSummary reads only visibleProjects through select()')
         },
       }),
     },
@@ -159,13 +139,6 @@ describe('getSeniorSummary — empty state maps to zero KPI', () => {
     expect(r.activeProjects).toEqual({ count: 0, items: [] })
     expect(r.seniorShareIncome).toEqual({ total: 0, thisMonth: 0, currency: 'USD' })
     expect(r.pendingPayouts).toEqual({ count: 0, amount: 0 })
-    // task-salary-month-gap-and-status (E-6): no `monthlySalary` on the stub
-    // selfUser → NOT_CONFIGURED on the new `mySalaryState` field (not a bare
-    // null — see mySalaryStateSchema). `mySalaryStatus` is the DEPRECATED
-    // field kept byte-identical to the pre-E-6 shape (security-review MED-3)
-    // — null whenever state !== EXISTS, exactly as before this task.
-    expect(r.mySalaryState).toEqual({ state: 'NOT_CONFIGURED' })
-    expect(r.mySalaryStatus).toBeNull()
     expect(r.earningsStats.lastMonthIncome).toBe(0)
     expect(r.earningsStats.monthlyHistory).toHaveLength(8)
     expect(r.earningsStats.monthlyHistory.every((p) => p.amount === 0)).toBe(true)
@@ -570,164 +543,24 @@ describe('getSeniorSummary — activeProjects share% resolution (AC1)', () => {
   })
 })
 
-describe('getSeniorSummary — mySalaryState / mySalaryStatus mapping', () => {
-  it('maps a current-month SALARY row to EXISTS on mySalaryState, and the legacy shape on mySalaryStatus', async () => {
-    const svc = makeService({
-      selfUser: { seniorSharePercent: 26 },
-      salaryRows: [{ amount: '1500', status: 'PENDING', currency: 'USD' }],
-    })
-    const r = await svc.getSeniorSummary(user('SENIOR'))
-    expect(r.mySalaryState).toEqual({
-      state: 'EXISTS',
-      amount: 1500,
-      status: 'PENDING',
-      currency: 'USD',
-    })
-    expect(r.mySalaryAggregateState).toEqual({
-      state: 'EXISTS',
-      amount: 1500,
-      status: 'PENDING',
-      currency: 'USD',
-      transactionCount: 1,
-      totals: [
-        {
-          currency: 'USD',
-          amount: 1500,
-          paidAmount: 0,
-          pendingAmount: 1500,
-          lockedAmount: 0,
-        },
-      ],
-    })
-    // security-review MED-3: the DEPRECATED field is DERIVED from the SAME
-    // EXISTS row, not a second independent computation.
-    expect(r.mySalaryStatus).toEqual({ amount: 1500, status: 'PENDING', currency: 'USD' })
-  })
+describe('GET /finance/senior-summary — keys a tab opened before the release still requires', () => {
+  it('sends both dead salary keys and a body the current client accepts', async () => {
+    const controller = new FinanceSummaryController(
+      makeService({ selfUser: { seniorSharePercent: 26 } }),
+      {} as never,
+    )
 
-  it('maps multipart partial payment to PARTIALLY_PAID while keeping the deprecated enum compatible', async () => {
-    const svc = makeService({
-      selfUser: { seniorSharePercent: 26 },
-      salaryRows: [
-        { amount: '500', status: 'PAID', currency: 'USD' },
-        { amount: '500', status: 'PENDING', currency: 'USD' },
-      ],
-    })
-    const r = await svc.getSeniorSummary(user('SENIOR'))
+    const body = await controller.getSeniorSummary(user('SENIOR'))
 
-    expect(r.mySalaryState).toEqual({
-      state: 'EXISTS',
-      amount: 500,
-      currency: 'USD',
-      status: 'PAID',
+    expect(body).toMatchObject({
+      mySalaryStatus: null,
+      mySalaryState: { state: 'NOT_CONFIGURED' },
     })
-    expect(r.mySalaryAggregateState).toMatchObject({
-      state: 'EXISTS',
-      amount: 1000,
-      currency: 'USD',
-      status: 'PARTIALLY_PAID',
-      transactionCount: 2,
-    })
-    expect(r.mySalaryStatus).toEqual({ amount: 500, currency: 'USD', status: 'PAID' })
-  })
-
-  it('keeps mixed-currency aggregates only on mySalaryState because the legacy field cannot represent them', async () => {
-    const svc = makeService({
-      selfUser: { seniorSharePercent: 26 },
-      salaryRows: [
-        { amount: '500', status: 'PAID', currency: 'USD' },
-        { amount: '450', status: 'PENDING', currency: 'EUR' },
-      ],
-    })
-    const r = await svc.getSeniorSummary(user('SENIOR'))
-
-    expect(r.mySalaryState).toEqual({
-      state: 'EXISTS',
-      amount: 500,
-      currency: 'USD',
-      status: 'PAID',
-    })
-    expect(r.mySalaryAggregateState).toMatchObject({
-      state: 'EXISTS',
-      amount: null,
-      currency: null,
-      status: 'PARTIALLY_PAID',
-      transactionCount: 2,
-    })
-    expect(r.mySalaryStatus).toEqual({ amount: 500, currency: 'USD', status: 'PAID' })
-  })
-
-  it('maps an invalid salary status to NOT_CONFIGURED when monthlySalary is unset (defensive)', async () => {
-    const svc = makeService({
-      selfUser: { seniorSharePercent: 26 },
-      salaryRows: [{ amount: '1500', status: 'REJECTED', currency: 'USD' }],
-    })
-    const r = await svc.getSeniorSummary(user('SENIOR'))
-    expect(r.mySalaryState).toEqual({ state: 'NOT_CONFIGURED' })
-    expect(r.mySalaryAggregateState).toEqual({ state: 'NOT_CONFIGURED' })
-    expect(r.mySalaryStatus).toBeNull()
-  })
-
-  // task-salary-month-gap-and-status security-review MED-3: `getSeniorSummary`
-  // is reached ONLY by SENIOR/ADMIN (the RBAC gate at the top of the method),
-  // and the monthly cron NEVER processes either role (only HR/
-  // JUNIOR are cron-eligible — see CRON_ELIGIBLE_SALARY_ROLES). A SENIOR with
-  // `monthlySalary` configured and no row yet must NOT read as
-  // AWAITING_CREATION (that would falsely imply an automatic accrual is
-  // coming) — it reads as NOT_CRON_ELIGIBLE, the same distinction E-5 already
-  // draws for the gap report's own population.
-  it('maps "monthlySalary configured, no row yet" to NOT_CRON_ELIGIBLE for a SENIOR — the cron will never fill this in on its own', async () => {
-    const svc = makeService({
-      selfUser: { seniorSharePercent: 26, monthlySalary: '2000' },
-      salaryRows: [],
-    })
-    const r = await svc.getSeniorSummary(user('SENIOR'))
-    expect(r.mySalaryState).toEqual({ state: 'NOT_CRON_ELIGIBLE' })
-    expect(r.mySalaryAggregateState).toEqual({ state: 'NOT_CRON_ELIGIBLE' })
-    expect(r.mySalaryStatus).toBeNull()
-  })
-
-  // mutation-gate: `selfUser` genuinely CAN be undefined here (the `users`
-  // row lookup by `selfId` has no guarantee of a hit) — `Boolean(selfUser?.
-  // monthlySalary)` must not throw when it's missing entirely. Without this
-  // test, `selfUser?.monthlySalary` → `selfUser.monthlySalary` survived: every
-  // other fixture always supplies a `selfUser` object, so nothing exercised
-  // the `undefined` branch the `?.` guards.
-  it('does not throw when selfUser is undefined (users lookup miss) — resolves to NOT_CONFIGURED', async () => {
-    const svc = makeService({ selfUser: undefined, salaryRows: [] })
-    await expect(svc.getSeniorSummary(user('SENIOR'))).resolves.toBeDefined()
-    const r = await svc.getSeniorSummary(user('SENIOR'))
-    expect(r.mySalaryState).toEqual({ state: 'NOT_CONFIGURED' })
-    expect(r.mySalaryStatus).toBeNull()
-  })
-
-  it('an ADMIN caller (debugging as themselves) is also never cron-eligible', async () => {
-    const svc = makeService({
-      selfUser: { seniorSharePercent: 26, monthlySalary: '5000' },
-      salaryRows: [],
-    })
-    const r = await svc.getSeniorSummary(user('ADMIN'))
-    expect(r.mySalaryState).toEqual({ state: 'NOT_CRON_ELIGIBLE' })
-  })
-})
-
-// security-review round 3 (mutation gate on origin/main): CRON_ELIGIBLE_SALARY_ROLES's
-// only current runtime call site is getSeniorSummary above, whose RBAC guard
-// restricts callers to SENIOR/ADMIN — NEITHER of which is ever a member of
-// this set, so `.has(currentUser.role)` is FALSE for every real caller no
-// matter what the set actually contains. Emptying it, or blanking any one
-// of its 3 literals, changed nothing the tests above could observe (all 4
-// mutants survived). Pinned directly here instead — the exact membership
-// the const's own docblock claims ("mirrors exactly what
-// resolveHrAccountantSalaryReceivers / resolveJuniorSalaryPopulation
-// target").
-describe('CRON_ELIGIBLE_SALARY_ROLES — exact membership (pinned directly, not through a caller)', () => {
-  it('contains exactly HR, JUNIOR — the roles createMonthlySalaries actually accrues to', () => {
-    expect([...CRON_ELIGIBLE_SALARY_ROLES].sort()).toEqual(['HR', 'JUNIOR'])
-  })
-
-  it('does NOT contain SENIOR, DROP, or ADMIN — they can only ever get a MANUALLY created salary', () => {
-    expect(CRON_ELIGIBLE_SALARY_ROLES.has('SENIOR')).toBe(false)
-    expect(CRON_ELIGIBLE_SALARY_ROLES.has('DROP')).toBe(false)
-    expect(CRON_ELIGIBLE_SALARY_ROLES.has('ADMIN')).toBe(false)
+    expect(Object.keys(seniorSummarySchema.parse(body)).sort()).toEqual([
+      'activeProjects',
+      'earningsStats',
+      'pendingPayouts',
+      'seniorShareIncome',
+    ])
   })
 })

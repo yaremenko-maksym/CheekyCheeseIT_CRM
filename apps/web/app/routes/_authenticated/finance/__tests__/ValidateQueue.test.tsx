@@ -11,14 +11,22 @@
  *   - clicking «Отклонить» (with reason) calls mutation and advances/closes
  *   - dialog renders null (unmounted) when tx is null
  *
- * Heavy deps (financeApi, useQuery exchange rate) are mocked.
- * useMutation is mocked to capture mutationFn and call it synchronously.
+ * The network (financeApi, the exchange rate) is mocked; react-query is real.
  */
 import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
-import { render as rtlRender, screen, fireEvent, type RenderResult } from '@testing-library/react'
+import {
+  act,
+  render as rtlRender,
+  screen,
+  fireEvent,
+  waitFor,
+  type RenderResult,
+} from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { createQueryClient } from '@/lib/query-client'
 
 beforeAll(async () => {
   await loadCatalog('uk')
@@ -32,28 +40,9 @@ function render(ui: ReactElement): RenderResult {
 
 // ─── mocks ───────────────────────────────────────────────────────────────────
 
-const mutateMock = vi.fn()
-const invalidateQueriesMock = vi.fn()
-let onSuccessCallback: (() => void) | undefined
+const { validateTransaction } = vi.hoisted(() => ({ validateTransaction: vi.fn() }))
 
-vi.mock('@tanstack/react-query', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@tanstack/react-query')>()
-  return {
-    ...actual,
-    useQuery: () => ({ data: undefined }),
-    useQueryClient: () => ({ invalidateQueries: invalidateQueriesMock }),
-    useMutation: ({ onSuccess }: { onSuccess?: () => void }) => {
-      onSuccessCallback = onSuccess
-      return { mutate: mutateMock, isPending: false, error: null }
-    },
-  }
-})
-
-vi.mock('@/routes/_authenticated/finance/api', () => ({
-  financeApi: {
-    validateTransaction: vi.fn().mockResolvedValue({}),
-  },
-}))
+vi.mock('@/routes/_authenticated/finance/api', () => ({ financeApi: { validateTransaction } }))
 
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn().mockResolvedValue({ data: {} }) },
@@ -95,19 +84,33 @@ function renderDialog(props: {
 }) {
   const onClose = props.onClose ?? vi.fn()
   const onAdvance = props.onAdvance ?? vi.fn()
+  const client = createQueryClient()
   return {
     ...render(
-      <ValidateDialog tx={props.tx} queue={props.queue} onClose={onClose} onAdvance={onAdvance} />,
+      <QueryClientProvider client={client}>
+        <ValidateDialog tx={props.tx} queue={props.queue} onClose={onClose} onAdvance={onAdvance} />
+      </QueryClientProvider>,
     ),
     onClose,
     onAdvance,
+    invalidate: vi.spyOn(client, 'invalidateQueries'),
   }
 }
 
+function confirm() {
+  fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
+  fireEvent.click(screen.getByTestId('validate-confirm-ok'))
+}
+
+function reject(reason: string) {
+  fireEvent.change(screen.getByPlaceholderText('Вкажіть причину у разі відмови…'), {
+    target: { value: reason },
+  })
+  fireEvent.click(screen.getByTestId('validate-transaction-reject'))
+}
+
 beforeEach(() => {
-  mutateMock.mockReset()
-  invalidateQueriesMock.mockReset()
-  onSuccessCallback = undefined
+  validateTransaction.mockReset().mockResolvedValue({})
 })
 
 // ─── tests ───────────────────────────────────────────────────────────────────
@@ -171,44 +174,49 @@ describe('ValidateDialog — queue behaviour (AC2)', () => {
     expect(screen.getByTestId('validate-confirm-alert')).toBeInTheDocument()
   })
 
-  it('calls mutation with action=validate when AlertDialog «Подтвердить» clicked', () => {
+  it('sends action=validate when AlertDialog «Подтвердить» clicked', async () => {
     const tx = makeTx('tx-1')
     renderDialog({ tx, queue: [tx] })
-    fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
-    fireEvent.click(screen.getByTestId('validate-confirm-ok'))
-    expect(mutateMock).toHaveBeenCalledWith({ action: 'validate' })
+    confirm()
+    await waitFor(() =>
+      expect(validateTransaction).toHaveBeenCalledWith('tx-1', {
+        action: 'validate',
+        rejectionReason: null,
+      }),
+    )
   })
 
-  it('calls onAdvance with next tx after successful validate (not last in queue)', () => {
+  it('two presses before the next render send one request', async () => {
+    const tx = makeTx('tx-1')
+    const { onClose } = renderDialog({ tx, queue: [tx] })
+    fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
+    const ok = screen.getByTestId('validate-confirm-ok')
+    act(() => {
+      ok.click()
+      ok.click()
+    })
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    expect(validateTransaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('calls onAdvance with next tx after successful validate (not last in queue)', async () => {
     const tx1 = makeTx('tx-1')
     const tx2 = makeTx('tx-2')
-    const onAdvance = vi.fn()
-    const onClose = vi.fn()
-    renderDialog({ tx: tx1, queue: [tx1, tx2], onAdvance, onClose })
+    const { onAdvance, onClose } = renderDialog({ tx: tx1, queue: [tx1, tx2] })
 
-    fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
-    fireEvent.click(screen.getByTestId('validate-confirm-ok'))
+    confirm()
 
-    // Simulate mutation success
-    onSuccessCallback?.()
-
-    expect(onAdvance).toHaveBeenCalledWith(tx2)
+    await waitFor(() => expect(onAdvance).toHaveBeenCalledWith(tx2))
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('calls onClose after successful validate when last in queue', () => {
+  it('calls onClose after successful validate when last in queue', async () => {
     const tx = makeTx('tx-1')
-    const onAdvance = vi.fn()
-    const onClose = vi.fn()
-    renderDialog({ tx, queue: [tx], onAdvance, onClose })
+    const { onAdvance, onClose } = renderDialog({ tx, queue: [tx] })
 
-    fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
-    fireEvent.click(screen.getByTestId('validate-confirm-ok'))
+    confirm()
 
-    // Simulate mutation success
-    onSuccessCallback?.()
-
-    expect(onClose).toHaveBeenCalled()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(onAdvance).not.toHaveBeenCalled()
   })
 
@@ -216,6 +224,17 @@ describe('ValidateDialog — queue behaviour (AC2)', () => {
     const tx = makeTx('tx-1')
     renderDialog({ tx, queue: [tx] })
     expect(screen.getByTestId('validate-transaction-reject')).toBeDisabled()
+  })
+
+  it('the reason field has its label, and a refusal of the server is announced', async () => {
+    validateTransaction.mockRejectedValue(new Error('Refused'))
+    const tx = makeTx('tx-1')
+    renderDialog({ tx, queue: [tx] })
+    expect(screen.getByLabelText('Причина відмови (у разі відмови)')).toBe(
+      screen.getByPlaceholderText('Вкажіть причину у разі відмови…'),
+    )
+    reject('Невірна сума')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Refused')
   })
 
   it('enables «Отклонить» when reason is entered', () => {
@@ -226,61 +245,48 @@ describe('ValidateDialog — queue behaviour (AC2)', () => {
     expect(screen.getByTestId('validate-transaction-reject')).not.toBeDisabled()
   })
 
-  it('calls mutation with action=reject and reason on «Отклонить» click', () => {
+  it('sends action=reject and the reason on «Отклонить» click', async () => {
     const tx = makeTx('tx-1')
     renderDialog({ tx, queue: [tx] })
-    const textarea = screen.getByPlaceholderText('Вкажіть причину у разі відмови…')
-    fireEvent.change(textarea, { target: { value: 'Неверная сумма' } })
-    fireEvent.click(screen.getByTestId('validate-transaction-reject'))
-    expect(mutateMock).toHaveBeenCalledWith({ action: 'reject' })
+    reject('Неверная сумма')
+    await waitFor(() =>
+      expect(validateTransaction).toHaveBeenCalledWith('tx-1', {
+        action: 'reject',
+        rejectionReason: 'Неверная сумма',
+      }),
+    )
   })
 
-  it('calls onAdvance after reject when next tx exists', () => {
+  it('calls onAdvance after reject when next tx exists', async () => {
     const tx1 = makeTx('tx-1')
     const tx2 = makeTx('tx-2')
-    const onAdvance = vi.fn()
-    const onClose = vi.fn()
-    renderDialog({ tx: tx1, queue: [tx1, tx2], onAdvance, onClose })
+    const { onAdvance } = renderDialog({ tx: tx1, queue: [tx1, tx2] })
 
-    const textarea = screen.getByPlaceholderText('Вкажіть причину у разі відмови…')
-    fireEvent.change(textarea, { target: { value: 'Причина' } })
-    fireEvent.click(screen.getByTestId('validate-transaction-reject'))
+    reject('Причина')
 
-    // Simulate success
-    onSuccessCallback?.()
-
-    expect(onAdvance).toHaveBeenCalledWith(tx2)
+    await waitFor(() => expect(onAdvance).toHaveBeenCalledWith(tx2))
   })
 
-  it('calls onClose after reject when last in queue', () => {
+  it('calls onClose after reject when last in queue', async () => {
     const tx = makeTx('tx-1')
-    const onAdvance = vi.fn()
-    const onClose = vi.fn()
-    renderDialog({ tx, queue: [tx], onAdvance, onClose })
+    const { onAdvance, onClose } = renderDialog({ tx, queue: [tx] })
 
-    const textarea = screen.getByPlaceholderText('Вкажіть причину у разі відмови…')
-    fireEvent.change(textarea, { target: { value: 'Причина' } })
-    fireEvent.click(screen.getByTestId('validate-transaction-reject'))
+    reject('Причина')
 
-    // Simulate success
-    onSuccessCallback?.()
-
-    expect(onClose).toHaveBeenCalled()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(onAdvance).not.toHaveBeenCalled()
   })
 
-  it('invalidates queries on success', () => {
+  it('invalidates queries on success', async () => {
     const tx = makeTx('tx-1')
-    renderDialog({ tx, queue: [tx] })
+    const { invalidate, onClose } = renderDialog({ tx, queue: [tx] })
 
-    fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
-    fireEvent.click(screen.getByTestId('validate-confirm-ok'))
+    confirm()
 
-    onSuccessCallback?.()
-
-    expect(invalidateQueriesMock).toHaveBeenCalledWith({ queryKey: ['transactions'] })
-    expect(invalidateQueriesMock).toHaveBeenCalledWith({ queryKey: ['finance-summary'] })
-    expect(invalidateQueriesMock).not.toHaveBeenCalledWith({ queryKey: ['accountant', 'summary'] })
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transactions'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['finance-summary'] })
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['accountant', 'summary'] })
   })
 })
 

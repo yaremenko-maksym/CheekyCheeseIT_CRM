@@ -13,6 +13,9 @@ export function createQueryClient() {
       },
       mutations: {
         retry: 0,
+        // The default 'online' holds a write pressed offline and sends it when the connection is
+        // back, maybe minutes later. It must fail at once instead.
+        networkMode: 'always',
       },
     },
   })

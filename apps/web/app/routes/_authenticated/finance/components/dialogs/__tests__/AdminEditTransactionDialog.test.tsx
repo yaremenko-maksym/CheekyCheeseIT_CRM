@@ -114,20 +114,17 @@ describe('AdminEditTransactionDialog — MED-2: unchanged legacy http:// receipt
     expect(payload).not.toHaveProperty('receiptExternalUrl')
   })
 
-  it('typing a NEW http:// receipt value includes it in the payload (server rejects it — schema coverage elsewhere)', async () => {
+  it('a NEW http:// receipt is refused at its field and not sent', () => {
     renderDialog(LEGACY_HTTP_TX)
-
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'http://still-not-https.example/new-receipt.jpg' },
-    })
+    const link = screen.getByTestId('receipt-input-url-field')
+    fireEvent.change(link, { target: { value: 'http://still-not-https.example/new-receipt.jpg' } })
     fireEvent.click(screen.getByTestId('admin-edit-save'))
 
-    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
-    const [, payload] = adminUpdateTransactionMock.mock.calls[0] as [
-      string,
-      Record<string, unknown>,
-    ]
-    expect(payload.receiptExternalUrl).toBe('http://still-not-https.example/new-receipt.jpg')
+    expect(link).toHaveAttribute('aria-invalid', 'true')
+    expect(
+      screen.getByText('Введіть повне посилання, яке починається з https://'),
+    ).toBeInTheDocument()
+    expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
   })
 
   it('invalidates every finance cache affected by a successful admin edit', async () => {
