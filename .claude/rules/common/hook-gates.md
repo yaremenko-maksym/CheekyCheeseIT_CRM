@@ -46,6 +46,9 @@ What the harness does **not** stop on its own: `cd <foreign worktree> && ls`, `g
 worktree, `pkill -f <pattern>`. `pre:bash:cross-agent-blast` closes those three. (Command-by-command table:
 rationale file.)
 
+Accepted gap (backlog 582): `pre:edit-write:zone-of-write` sees only the edit tools, so no hook refuses a shell
+redirect or `sed -i` that writes to `apps/**` / `packages/**` in a clone.
+
 ### Checking the gates
 
 ```bash
@@ -92,10 +95,10 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   expands to them, in any letter case. An unquoted glob on a line with one command (plus literal `cd`s, resolved
   in order) is expanded against the filesystem, so `rm -rf ./.c*` outside a scratch root passes; in a scratch root
   (also through a link) the ledger names count as present even before they exist. Every other glob that could
-  match a ledger name is refused: a quoted pattern (`find -name '.cross-agent-w*'`, also `sed 's/.*/X/'`), `**`,
+  match a ledger name is refused: a quoted pattern (`find -name '.cross-agent-w*'`), `**`,
   a variable, `cd -`, or a second command on the line. Any redirect operator counts (`<>` too). A heredoc body is data and is not read. Fail closed:
   a segment the parser cannot read that mentions `cross-agent`, too many brace alternatives, or a brace left over
-  next to `cross-agent`. A word made only of `*` is not refused (dotglob is a stated gap). Also stated gaps: writes from an
+  next to `cross-agent`. A sed program is not a path, unless it names `cross-agent` (`w <file>`) or the command holds an unquoted glob or expansion. A word made only of `*` is not refused (dotglob is a stated gap). Also stated gaps: writes from an
   interpreter, a path held in a variable, and the Write/Edit tools.
 - **Windows scratchpad (422).** A scratch root is `/tmp/claude-<x>/<slug>/<session>`, its Git Bash spelling
   `/tmp/claude/<slug>/<session>`, or `/<drive>/…/AppData/Local/Temp/claude/<slug>/<session>`. The `/tmp/claude`
@@ -107,7 +110,7 @@ Shared code: `.claude/hooks/lib/worktree_ledger.py`.
   and the ledger section of `test-pre-bash-cross-agent-blast.sh`. The owner removes what nobody can:
   `scripts/devops/sweep-orphan-worktrees.sh` (`docs/runbooks/human-only.md` §14). The script refuses when any
   agent marker is set (`AGENT_MARKERS` in the script), and **`OWNER-SWEEP`** refuses running it from an agent's
-  Bash tool (in command position, as a shell's script argument, or by a glob), because `env -i` clears every
+  Bash tool (in command position, as a shell's script argument, or by a glob; a lone `*` in command position is a doc-comment line and passes), because `env -i` clears every
   marker. Reading, linting or staging the script stays allowed.
 
 ### Shared refs, shared directories, junctions (backlog 143, 312, 400)
@@ -171,7 +174,7 @@ Test: `scripts/devops/tests/test-pre-bash-coder-push-gate.sh` (28 cases, by exec
 ### Prettier pre-push gate (catch formatting BEFORE push)
 
 Claude PreToolUse:Bash hook `.claude/hooks/pre-bash-prettier-gate.sh` (id `pre:bash:prettier-gate`)
-blocks `git push` if the files changed vs `origin/main` (`ts/tsx/js/jsx/json/md/yml`) did not pass
+blocks `git push` if the files changed vs `origin/main` (`ts/tsx/js/jsx/mjs/cjs/json/md/yml/yaml`) did not pass
 `prettier --check` — a local mirror of the CI gate `check-no-skip-hooks.yml`.
 
 It resolves prettier worktree-safe (local `.bin` → MAIN-repo `.bin` via git-common-dir → `pnpm exec`);

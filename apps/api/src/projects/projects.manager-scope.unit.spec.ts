@@ -32,6 +32,7 @@ const session = (role: SessionUser['role'], id: string): SessionUser => ({
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 })
 
 function accessService() {
@@ -77,7 +78,9 @@ describe('ProjectAccessService.assertHrCanManageProject — MANAGER', () => {
     const { svc } = accessService()
     await expect(
       svc.assertHrCanManageProject(
-        { seniorId: SENIOR_ID, dropId: null, managerId },
+        { seniorId: SENIOR_ID, dropId: null, managerId } as Parameters<
+          typeof svc.assertHrCanManageProject
+        >[0],
         session('MANAGER', MGR),
       ),
     ).rejects.toMatchObject({ status: 403, response: { code: 'MANAGER_PROJECT_OUT_OF_SCOPE' } })
@@ -585,7 +588,9 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
     'a %s cannot create',
     async (role) => {
       const { service, values } = buildProjects()
-      await expect(service.create(DTO, session(role, 'x-1'))).rejects.toMatchObject({ status: 403 })
+      await expect(
+        service.create(DTO, session(role as SessionUser['role'], 'x-1')),
+      ).rejects.toMatchObject({ status: 403 })
       expect(values()).toBeUndefined()
     },
   )

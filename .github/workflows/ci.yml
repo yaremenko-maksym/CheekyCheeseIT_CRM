@@ -2364,7 +2364,8 @@ jobs:
             # admin-templates + onboarding-flow + polish-regressions to cache-docs-money (~97 s in all).
             # Predicted leg specs ~159 s, from ~256 s.
             # tests/admin-company-details.spec.ts: real API, one shared settings row, ~10 s.
-            files: tests/admin-company-details.spec.ts tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/crm/ tests/senior-archive-regression.spec.ts
+            # tests/visual-pages.spec.ts (audit I2): screenshot comparison, mocked API; the leg with the least spec time when added.
+            files: tests/admin-company-details.spec.ts tests/onboarding-logout.spec.ts tests/documents-pdf-preview.spec.ts tests/persist-query.spec.ts tests/crm/ tests/senior-archive-regression.spec.ts tests/visual-pages.spec.ts
           - name: drop-finance
             # tests/drop-payout-currency.spec.ts (PR #521, feat/drop-payout-currency,
             # not yet merged as of this line landing): drop obligation payout in
@@ -3036,6 +3037,17 @@ jobs:
         with:
           name: playwright-report-${{ matrix.shard.name }}-${{ github.sha }}
           path: apps/e2e/playwright-report/
+          retention-days: 3
+
+      # The pictures that failed the comparison in visual-pages.spec.ts, named like the committed ones.
+      - name: Upload new screenshot images
+        if: failure() && steps.scope.outputs.code == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: visual-baselines-${{ matrix.shard.name }}
+          path: apps/e2e/test-results/visual-new/
+          if-no-files-found: ignore
+          overwrite: true
           retention-days: 3
 
       - name: Print logs on failure

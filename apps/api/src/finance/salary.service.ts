@@ -587,7 +587,7 @@ export class SalaryService {
           salaryOrigin: row.salaryOrigin ?? null,
           // Same wire shape `mapTx` gives `txDate` everywhere else: an ISO
           // string, never a Date instance.
-          txDate: row.txDate ? row.txDate.toISOString() : null,
+          txDate: row.txDate.toISOString(),
           // SR-M-6 (fix round 4): free text, blanked for a MANAGER as his list and detail blank it.
           notes: currentUser.role === 'MANAGER' ? null : (row.notes ?? null),
         })),

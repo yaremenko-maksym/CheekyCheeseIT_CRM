@@ -46,7 +46,7 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
           currency: 'USD',
           status: 'PENDING',
           salaryOrigin: 'MANUAL',
-          txDate: null,
+          txDate: new Date('2026-08-01T00:00:00.000Z'),
           notes: null,
         },
       ]
@@ -146,7 +146,7 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
         currency: 'USD',
         status: 'PENDING',
         salaryOrigin: null,
-        txDate: null,
+        txDate: new Date('2026-08-01T00:00:00.000Z'),
         notes: null,
       },
     ]
@@ -155,7 +155,11 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
     }
     const svc = makeTransactionsService({ db: db as never })
     const result = await svc.getSalaryParts(user('ADMIN'), QUERY)
-    expect(result.parts[0]).toMatchObject({ salaryOrigin: null, notes: null, txDate: null })
+    expect(result.parts[0]).toMatchObject({
+      salaryOrigin: null,
+      notes: null,
+      txDate: '2026-08-01T00:00:00.000Z',
+    })
   })
 
   it('drops a part whose status is not an obligation an operator weighs', async () => {
@@ -166,7 +170,7 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
         currency: 'USD',
         status: 'PENDING',
         salaryOrigin: 'MANUAL',
-        txDate: null,
+        txDate: new Date('2026-08-01T00:00:00.000Z'),
         notes: null,
       },
       {
@@ -175,7 +179,7 @@ describe('getSalaryParts — RBAC lives in the service body too (SR-M-3)', () =>
         currency: 'USD',
         status: 'CANCELLED',
         salaryOrigin: 'MANUAL',
-        txDate: null,
+        txDate: new Date('2026-08-01T00:00:00.000Z'),
         notes: null,
       },
     ]
