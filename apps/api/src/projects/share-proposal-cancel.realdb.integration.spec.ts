@@ -7,7 +7,7 @@
  * DB-SKIP-GUARD: `describe.skipIf(!hasDatabaseUrl())`; a set-but-unusable DATABASE_URL fails
  * `beforeAll` loudly.
  */
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -22,6 +22,7 @@ import {
   notifications,
   projectAuditLog,
   projectFinanceSettings,
+  projectMembers,
   projects,
   teamAuditLog,
   teamMembers,
@@ -61,7 +62,20 @@ const SENIOR_ID = id(3)
 const OTHER_ID = id(4)
 const DROP_ID = id(5)
 const ADMIN_SENIOR_ID = id(6)
-const USER_IDS = [ADMIN_ID, OPERATOR_ID, SENIOR_ID, OTHER_ID, DROP_ID, ADMIN_SENIOR_ID]
+const MANAGER_ID = id(7)
+const OTHER_MANAGER_ID = id(8)
+const JUNIOR_ID = id(9)
+const USER_IDS = [
+  ADMIN_ID,
+  OPERATOR_ID,
+  SENIOR_ID,
+  OTHER_ID,
+  DROP_ID,
+  ADMIN_SENIOR_ID,
+  MANAGER_ID,
+  OTHER_MANAGER_ID,
+  JUNIOR_ID,
+]
 
 const P1 = id(11)
 const P2 = id(12)
@@ -268,6 +282,9 @@ describe.skipIf(!hasDatabaseUrl())(
           user(OTHER_ID, 'SENIOR'),
           user(DROP_ID, 'DROP'),
           user(ADMIN_SENIOR_ID, 'ADMIN'),
+          user(MANAGER_ID, 'MANAGER'),
+          user(OTHER_MANAGER_ID, 'MANAGER'),
+          user(JUNIOR_ID, 'JUNIOR'),
         ])
       await db.insert(teams).values([
         { id: TEAM_ID, name: 'SPC senior team', type: 'SENIOR' },
@@ -752,7 +769,7 @@ describe.skipIf(!hasDatabaseUrl())(
             e.response?.code ?? e.code ?? String(e),
         )
       async function race(
-        held: { table: 'users' | 'projects' | 'approvals'; id: string },
+        held: { table: 'users' | 'projects' | 'approvals' | 'teams'; id: string },
         first: () => Promise<unknown>,
         second: () => Promise<unknown>,
       ): Promise<string[]> {
@@ -775,15 +792,16 @@ describe.skipIf(!hasDatabaseUrl())(
       }
       /** `first` queues for the held row; `meanwhile` commits before it goes on. */
       async function overtake(
-        projectId: string,
+        heldId: string,
         first: () => Promise<unknown>,
         meanwhile: () => Promise<unknown>,
+        table: 'projects' | 'teams' = 'projects',
       ): Promise<string> {
         const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
         let started: Promise<string> | undefined
         await whileHolding(
-          'SELECT id FROM projects WHERE id = $1 FOR UPDATE',
-          [projectId],
+          `SELECT id FROM ${table} WHERE id = $1 FOR UPDATE`,
+          [heldId],
           async (release) => {
             started = settle(first())
             await untilQueued(1)
@@ -1025,6 +1043,261 @@ describe.skipIf(!hasDatabaseUrl())(
             await expectPending(P_DROP2)
           },
         )
+      })
+
+      describe('drop archive by a MANAGER: the scope is checked again on the locked rows', () => {
+        const manager = session(MANAGER_ID, 'MANAGER')
+        const mine = { managerId: MANAGER_ID }
+
+        beforeEach(async () => {
+          await db
+            .update(teams)
+            .set(mine)
+            .where(inArray(teams.id, [TEAM_ID, DROP_TEAM_ID]))
+          await db.update(projects).set(mine).where(eq(projects.dropId, DROP_ID))
+          // A regular team of the same manager: archiving the person ends this membership.
+          await db.insert(teamMembers).values({ teamId: TEAM_ID, userId: DROP_ID })
+          await propose(P_DROP)
+        })
+
+        const expectNothingWritten = async () => {
+          expect((await person(DROP_ID)).archivedAt).toBeNull()
+          expect((await project(P_DROP)).archivedAt).toBeNull()
+          expect((await project(P_DROP2)).archivedAt).toBeNull()
+          await expectPending(P_DROP)
+          const liveTeams = await db
+            .select({ id: teams.id })
+            .from(teams)
+            .innerJoin(teamMembers, eq(teamMembers.teamId, teams.id))
+            .where(
+              and(
+                eq(teamMembers.userId, DROP_ID),
+                isNull(teamMembers.leftAt),
+                isNull(teams.archivedAt),
+              ),
+            )
+            .orderBy(asc(teams.id))
+          expect(liveTeams).toEqual([{ id: TEAM_ID }, { id: DROP_TEAM_ID }])
+          expect(
+            await db.select().from(userAuditLog).where(eq(userAuditLog.targetId, DROP_ID)),
+          ).toEqual([])
+          expect(
+            await db
+              .select()
+              .from(teamAuditLog)
+              .where(inArray(teamAuditLog.targetId, [TEAM_ID, DROP_TEAM_ID])),
+          ).toEqual([])
+        }
+
+        it.each(DROP_DOORS)(
+          '$door, a project given to another manager meanwhile: refused, nothing written',
+          async ({ archive: fire }) => {
+            const result = await overtake(
+              P_DROP,
+              () => fire(manager),
+              () => svc.projectsService.update(P_DROP2, { managerId: OTHER_MANAGER_ID }, admin),
+            )
+
+            expect(result).toBe('MANAGER_ARCHIVE_OUT_OF_SCOPE')
+            expect((await project(P_DROP2)).managerId).toBe(OTHER_MANAGER_ID)
+            await expectNothingWritten()
+          },
+        )
+
+        // Held on the regular team, which the archive leaves before it reads the projects of the drop.
+        it.each(DROP_DOORS.slice(0, 2))(
+          '$door, a project of another manager restored meanwhile: refused, nothing written',
+          async ({ archive: fire }) => {
+            await setProject(P_OLD, { dropId: DROP_ID, managerId: OTHER_MANAGER_ID })
+
+            const result = await overtake(
+              TEAM_ID,
+              () => fire(manager),
+              () => svc.archive.unarchive(P_OLD, admin),
+              'teams',
+            )
+
+            expect(result).toBe('MANAGER_ARCHIVE_OUT_OF_SCOPE')
+            expect((await project(P_OLD)).archivedAt).toBeNull()
+            await expectNothingWritten()
+          },
+        )
+
+        it.each(DROP_DOORS)('$door, the scope unchanged: archived', async ({ archive: fire }) => {
+          await fire(manager)
+
+          expect((await person(DROP_ID)).archivedAt).not.toBeNull()
+          expect((await project(P_DROP2)).archivedAt).not.toBeNull()
+          await expectCancelled([P_DROP], MANAGER_ID)
+        })
+      })
+
+      describe('DELETE /users/:id by a MANAGER: the scope is checked again on the locked rows', () => {
+        const manager = session(MANAGER_ID, 'MANAGER')
+        const mine = { managerId: MANAGER_ID }
+        const give = (projectId: string) =>
+          svc.projectsService.update(projectId, { managerId: OTHER_MANAGER_ID }, admin)
+
+        beforeEach(async () => {
+          await db.update(teams).set(mine).where(eq(teams.id, TEAM_ID))
+          await db
+            .update(projects)
+            .set(mine)
+            .where(inArray(projects.id, [P1, P2]))
+        })
+
+        describe('a SENIOR', () => {
+          const fire = (as: SessionUser) => svc.usersService.archive(SENIOR_ID, as.id, as)
+          const team = async () =>
+            (await db.query.teams.findFirst({ where: eq(teams.id, TEAM_ID) }))!
+          const expectNothingWritten = async () => {
+            expect((await person(SENIOR_ID)).archivedAt).toBeNull()
+            expect((await team()).archivedAt).toBeNull()
+            expect((await project(P1)).archivedAt).toBeNull()
+            expect((await project(P2)).archivedAt).toBeNull()
+            expect(
+              await db.select().from(userAuditLog).where(eq(userAuditLog.targetId, SENIOR_ID)),
+            ).toEqual([])
+            expect(
+              await db
+                .select()
+                .from(teamAuditLog)
+                .where(
+                  and(eq(teamAuditLog.targetId, TEAM_ID), eq(teamAuditLog.action, 'team_archived')),
+                ),
+            ).toEqual([])
+          }
+          const expectAllArchived = async () => {
+            expect((await person(SENIOR_ID)).archivedAt).not.toBeNull()
+            expect((await team()).archivedAt).not.toBeNull()
+            expect((await project(P1)).archivedAt).not.toBeNull()
+            expect((await project(P2)).archivedAt).not.toBeNull()
+          }
+
+          it('a project given to another manager meanwhile: refused, nothing written', async () => {
+            await propose(P1)
+
+            const result = await overtake(
+              P1,
+              () => fire(manager),
+              () => give(P2),
+            )
+
+            expect(result).toBe('MANAGER_ARCHIVE_OUT_OF_SCOPE')
+            expect((await project(P2)).managerId).toBe(OTHER_MANAGER_ID)
+            await expectNothingWritten()
+            await expectPending(P1)
+          })
+
+          // A direct write: the restore route waits for the senior's row, which the archive holds.
+          it('a project of another manager live again meanwhile: refused, nothing written', async () => {
+            await propose(P1)
+            await setProject(P_OLD, { managerId: OTHER_MANAGER_ID })
+
+            const result = await overtake(
+              P1,
+              () => fire(manager),
+              () => setProject(P_OLD, { archivedAt: null }),
+            )
+
+            expect(result).toBe('MANAGER_ARCHIVE_OUT_OF_SCOPE')
+            expect((await project(P_OLD)).archivedAt).toBeNull()
+            await expectNothingWritten()
+            await expectPending(P1)
+          })
+
+          it('without projects, the team given to another manager meanwhile: refused, nothing written', async () => {
+            await db
+              .update(projects)
+              .set({ seniorId: OTHER_ID })
+              .where(inArray(projects.id, [P1, P2]))
+
+            const result = await race(
+              { table: 'teams', id: TEAM_ID },
+              () =>
+                svc.teamsService.update(TEAM_ID, 'SPC senior team', undefined, admin, {
+                  managerId: OTHER_MANAGER_ID,
+                }),
+              () => fire(manager),
+            )
+
+            expect(result).toEqual(['ok', 'MANAGER_ARCHIVE_OUT_OF_SCOPE'])
+            expect((await team()).managerId).toBe(OTHER_MANAGER_ID)
+            await expectNothingWritten()
+          })
+
+          it('a project archived meanwhile: the archive starts again and takes the rest', async () => {
+            await propose(P1)
+
+            const result = await overtake(
+              P1,
+              () => fire(manager),
+              () => svc.archive.archive(P2, admin),
+            )
+
+            expect(result).toBe('ok')
+            await expectAllArchived()
+            const archivedBy = await db
+              .select({ actorId: projectAuditLog.actorId })
+              .from(projectAuditLog)
+              .where(
+                and(
+                  eq(projectAuditLog.targetId, P2),
+                  eq(projectAuditLog.action, 'project_archived'),
+                ),
+              )
+            expect(archivedBy).toEqual([{ actorId: ADMIN_ID }])
+            await expectCancelled([P1], MANAGER_ID)
+          })
+
+          it('the scope unchanged: archived', async () => {
+            await propose(P1)
+            await fire(manager)
+            await expectAllArchived()
+            await expectCancelled([P1], MANAGER_ID)
+          })
+
+          it('an ADMIN archives him whoever manages his projects', async () => {
+            await propose(P1)
+
+            const result = await overtake(
+              P1,
+              () => fire(admin),
+              () => give(P2),
+            )
+
+            expect(result).toBe('ok')
+            await expectAllArchived()
+          })
+        })
+
+        describe('a JUNIOR', () => {
+          const fire = () => svc.usersService.archive(JUNIOR_ID, MANAGER_ID, manager)
+          const memberships = () =>
+            db
+              .select({ leftAt: projectMembers.leftAt })
+              .from(projectMembers)
+              .where(eq(projectMembers.userId, JUNIOR_ID))
+
+          beforeEach(async () => {
+            await db.insert(projectMembers).values({ projectId: P1, userId: JUNIOR_ID })
+          })
+
+          it('his project given to another manager meanwhile: refused, nothing written', async () => {
+            expect(await race({ table: 'projects', id: P1 }, () => give(P1), fire)).toEqual([
+              'ok',
+              'MANAGER_ARCHIVE_OUT_OF_SCOPE',
+            ])
+            expect((await person(JUNIOR_ID)).archivedAt).toBeNull()
+            expect(await memberships()).toEqual([{ leftAt: null }])
+          })
+
+          it('the scope unchanged: archived', async () => {
+            await fire()
+            expect((await person(JUNIOR_ID)).archivedAt).not.toBeNull()
+            expect(await memberships()).toEqual([{ leftAt: expect.any(Date) }])
+          })
+        })
       })
     })
   },

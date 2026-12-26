@@ -128,7 +128,7 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
     expect(h.tx.update).toHaveBeenCalledTimes(1)
   })
 
-  it('an ADMIN actor, or none (the user-archive callers), skips the gate', async () => {
+  it('an ADMIN actor, or none, skips the gate', async () => {
     for (const actor of [admin, undefined]) {
       const h = harness([[{ id: 'drop-1' }], [], [dropTeam], [{ userId: 'drop-1' }], []])
       await h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', actor)
