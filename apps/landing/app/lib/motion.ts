@@ -8,16 +8,6 @@
  */
 
 /**
- * Signature easing curve (§5.1 `Reveal`) — reserved for scroll-POSITION-
- * driven §M.1 effects (`ScrollReveal`'s own 3-point `useTransform` curve
- * embodies this shape directly; it isn't consumed as a literal `ease:`
- * param anywhere, since `useTransform` interpolates against scroll
- * progress, not time). NOT used for any time-based (duration+ease) JS
- * animation — see `EASE_SOFT` below for those.
- */
-export const EASE_STANDARD = [0.2, 0.6, 0.2, 1] as const
-
-/**
  * HOTFIX 2026-07-24 (owner: the since-removed page-transition "very fast,
  * hits the eyes, epilepsy risk for some — make sure ALL animations are
  * smooth"): the single default easing for EVERY time-based (duration+ease)

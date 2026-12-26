@@ -174,6 +174,28 @@ function VacancyDetailContent({
   // decision 2026-07-24 — was a hand-synthesized sentence; title-bearing
   // search queries rank better against a snippet of the actual posting.
   const metaDescription = truncateForMetaDescription(markdownToPlainText(descriptionMd))
+  // A locale this vacancy has no translation for serves the default-locale
+  // fallback content: canonical points at the default-locale URL (== the
+  // hreflang x-default below) so Google consolidates instead of reporting
+  // a duplicate with a different canonical. Consistent with the hreflang
+  // exclusion; page stays index,follow (not noindex).
+  const canonical = buildVacancyCanonical(locale, path, hreflangExcludes)
+  // Memoized: `validThrough` is `Date.now()`-based, so a rebuild on every
+  // render would never compare equal in `useDocumentHead`. FAQPage JSON-LD
+  // (task-vacancy-i18n-jobposting C6) is generic per-locale content, not
+  // vacancy-specific — see `lib/seo.ts` `buildFAQPageJsonLd`.
+  const jsonLd = useMemo(
+    () => [
+      buildJobPostingJsonLd(vacancy, descriptionHtml, canonical),
+      buildBreadcrumbListJsonLd(vacancy, {
+        locale,
+        careersLabel: t.nav.careers,
+        pageUrl: canonical,
+      }),
+      buildFAQPageJsonLd(locale),
+    ],
+    [vacancy, descriptionHtml, canonical, locale, t],
+  )
 
   useDocumentHead({
     // "<Job Title> — <location> | CheekyCheeseIT Careers" (owner decision
@@ -181,12 +203,7 @@ function VacancyDetailContent({
     // becomes the OG title via useDocumentHead's shared `title` prop.
     title: `${title} — ${vacancy.location} | ${t.vacancy.titleSuffix}`,
     description: metaDescription,
-    // A locale this vacancy has no translation for serves the default-locale
-    // fallback content: canonical points at the default-locale URL (== the
-    // hreflang x-default below) so Google consolidates instead of reporting
-    // a duplicate with a different canonical. Consistent with the hreflang
-    // exclusion; page stays index,follow (not noindex).
-    canonical: buildVacancyCanonical(locale, path, hreflangExcludes),
+    canonical,
     htmlLang: locale,
     // plan §3/A10, round-4 — locales with no real translation never
     // advertise this vacancy's URL as an hreflang alternate (avoids
@@ -194,15 +211,7 @@ function VacancyDetailContent({
     // `hreflangExcludes` is the route loader's own resolved result (see
     // this component's module doc), not computed here.
     alternates: buildHreflangAlternates(path, hreflangExcludes),
-    // task-vacancy-i18n-jobposting C6 — FAQPage JSON-LD, localized to this
-    // page's own locale (round-4 "дорезка"; generic per-locale content, not
-    // vacancy-specific, so it takes no `vacancy` argument — see `lib/seo.ts`
-    // `buildFAQPageJsonLd`).
-    jsonLd: [
-      buildJobPostingJsonLd(vacancy, descriptionHtml),
-      buildBreadcrumbListJsonLd(vacancy),
-      buildFAQPageJsonLd(locale),
-    ],
+    jsonLd,
   })
 
   return (
