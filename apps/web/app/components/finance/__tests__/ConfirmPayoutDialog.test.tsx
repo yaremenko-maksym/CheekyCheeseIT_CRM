@@ -472,6 +472,8 @@ describe('ConfirmPayoutDialog', () => {
       fireEvent.change(screen.getByTestId('confirm-payout-tx-hash'), {
         target: { value: MALFORMED },
       })
+      // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+      expect(fireEvent.mouseDown(screen.getByTestId('confirm-payout-submit'))).toBe(false)
       await act(async () => {
         fireEvent.click(screen.getByTestId('confirm-payout-submit'))
       })

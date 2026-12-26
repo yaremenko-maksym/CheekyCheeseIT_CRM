@@ -698,23 +698,6 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
     expect(screen.getByTestId(`company-share-income-checkbox-${TX_A2.id}`)).not.toBeChecked()
   })
 
-  it('ADMIN sees the manual-confirm section on step 2', async () => {
-    currentUser = { id: 'admin-1', role: 'ADMIN', seniorSharePercent: 26 }
-    await openStep2()
-    expect(screen.getByTestId('payout-detail-manual-section')).toBeInTheDocument()
-  })
-
-  it('SENIOR does not see the manual-confirm section on step 2', async () => {
-    await openStep2()
-    expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
-  })
-
-  it('no session yet: step 2 renders without the manual-confirm section', async () => {
-    currentUser = null
-    await openStep2()
-    expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
-  })
-
   describe('step 2 payout-id/project/income summary line — VALUE assertions (fidelity-review regression)', () => {
     // Regression context: `payout.transactions` (as the real backend
     // returns it) is NOT homogeneous — it includes the PAYOUT ledger row
@@ -999,6 +982,8 @@ describe('CompanySharePayoutModal — a malformed hash on step 2', () => {
   it('shows the error under the field and sends nothing', async () => {
     const field = await openPayment()
     fireEvent.change(field, { target: { value: '0xabc123' } })
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId('company-share-submit-payment'))).toBe(false)
     fireEvent.click(screen.getByTestId('company-share-submit-payment'))
     expect(field).toHaveAccessibleDescription(/Некоректний хеш транзакції/)
     expect(payPayoutRequestMock).not.toHaveBeenCalled()

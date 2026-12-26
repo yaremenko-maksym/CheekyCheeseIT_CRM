@@ -1,5 +1,4 @@
 import { useLingui } from '@lingui/react/macro'
-import { useAuth } from '@/context/auth'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
@@ -25,14 +24,13 @@ import { PayoutPaymentForm } from './PayoutPaymentForm'
  * /payout-requests/:id/pay where the backend verifies on-chain (stub
  * auto-confirms in dev) and flips the payout to PAID.
  *
- * ADMIN additionally get a secondary «Ручное подтверждение» section
- * (escape hatch) that calls the NEW /payout-requests/:id/manual-confirm
- * endpoint — for payouts settled off the on-chain happy path.
+ * Only the payer opens it. An ADMIN confirms a payout settled off the on-chain
+ * path in `ConfirmPayoutDialog`.
  *
  * Read-only when the payout is already PAID — preserves the audit trail.
  *
  * task-company-share-cta: the body (instruction card / tx list / hash input /
- * dev-simulate / on-chain status / manual-confirm) and all mutation logic now
+ * dev-simulate / on-chain status) and all mutation logic now
  * live in `usePayoutPaymentForm` + `PayoutPaymentForm` — shared, unchanged,
  * with `CompanySharePayoutModal` step 2. This component is now a thin wrapper
  * that owns the `<Dialog>` + header + footer for the standalone entry point
@@ -48,8 +46,6 @@ export function PayoutDetailDialog({
   payoutId: string | null
 }) {
   const { t } = useLingui()
-  const { user } = useAuth()
-  const canManualConfirm = user?.role === 'ADMIN'
 
   function handleClose() {
     state.resetLocal()
@@ -80,7 +76,7 @@ export function PayoutDetailDialog({
         </CrmDialogHeader>
 
         <CrmDialogBody className="pb-4">
-          <PayoutPaymentForm state={state} canManualConfirm={canManualConfirm} />
+          <PayoutPaymentForm state={state} />
         </CrmDialogBody>
 
         <WriteDialogFooter>

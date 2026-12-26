@@ -1,5 +1,4 @@
 import {
-  Banknote,
   Check,
   CheckCircle2,
   Copy,
@@ -7,62 +6,39 @@ import {
   Link2,
   Loader2,
   Settings2,
-  Wallet,
   XCircle,
 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
-import type { MessageDescriptor } from '@lingui/core'
-import { msg } from '@lingui/core/macro'
 import { extractOnChainTxHash, formatDate } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { getApiErrorCode } from '@/lib/axios-utils'
+import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { FIELD, FIELD_MONO, ICON_BUTTON, NOTES } from '@/components/finance/write-dialog-styles'
 import { WriteButton } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
+import { BackdateReasonField } from './BackdateReasonField'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Textarea } from '@/components/ui/textarea'
 import { fmtAmount, STATUS_COLORS, statusLabelMessage } from '../../constants'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import {
   isBundledIncomeTransaction,
   isPayoutObligationTransaction,
 } from '../../utils/company-share'
-import {
-  SHOW_DEV_SIMULATE,
-  type ManualMethod,
-  type PayoutPaymentFormState,
-} from '../../hooks/usePayoutPaymentForm'
-
-/**
- * task-i18n-stage3d-pr4 (template G-fin, COPY-M-fin-10). Manual-confirm
- * payment methods — `satisfies` WITHOUT `as const` (урок #707: `as const
- * satisfies` disables Stryker for the whole block).
- */
-const MANUAL_METHOD_MESSAGES = {
-  CASH: msg`Готівка`, // en: Cash
-  ADMIN_USDT: msg`USDT партнера`, // en: Partner's USDT
-} satisfies Record<ManualMethod, MessageDescriptor>
-
-const MANUAL_METHOD_ICONS: Record<ManualMethod, React.ReactNode> = {
-  CASH: <Banknote className="h-3.5 w-3.5" />,
-  ADMIN_USDT: <Wallet className="h-3.5 w-3.5" />,
-}
-
-const MANUAL_METHODS: ManualMethod[] = ['CASH', 'ADMIN_USDT']
+import { SHOW_DEV_SIMULATE, type PayoutPaymentFormState } from '../../hooks/usePayoutPaymentForm'
 
 /**
  * PayoutPaymentForm — the BODY of "step 2" of the payout flow, extracted
  * unchanged from `PayoutDetailDialog.tsx` (task-company-share-cta §7.3 of the
  * design spec). Instruction card / transactions-in-payout list / tx-hash
- * input / dev-simulate radiogroup / on-chain status block / manual-confirm
- * section (ADMIN) — same JSX, same logic, now reading from the
- * shared `usePayoutPaymentForm` hook state instead of local closures.
+ * input / dev-simulate radiogroup / on-chain status block — same JSX, same
+ * logic, now reading from the shared `usePayoutPaymentForm` hook state
+ * instead of local closures. An ADMIN confirms a payout in `ConfirmPayoutDialog`.
  *
  * Purely presentational — does NOT own a `<Dialog>`/`<CrmDialogContent>` or a
  * footer. Callers:
@@ -71,13 +47,7 @@ const MANUAL_METHODS: ManualMethod[] = ['CASH', 'ADMIN_USDT']
  *   - `CompanySharePayoutModal` step 2 renders this directly inside its
  *     already-open dialog shell, with its own header/footer.
  */
-export function PayoutPaymentForm({
-  state,
-  canManualConfirm,
-}: {
-  state: PayoutPaymentFormState
-  canManualConfirm: boolean
-}) {
+export function PayoutPaymentForm({ state }: { state: PayoutPaymentFormState }) {
   const { t } = useLingui()
   const locale = useLocale()
   const {
@@ -92,22 +62,12 @@ export function PayoutPaymentForm({
     onChainStatus,
     simulateMode,
     setSimulateMode,
-    manualMethod,
-    setManualMethod,
-    manualNote,
-    setManualNote,
-    manualTxHash,
-    setManualTxHash,
-    manualTxHashError,
-    checkManualTxHash,
     payoutDate,
     setPayoutDate,
     payoutMinDate,
     payMutation,
     payError,
-    manualMutation,
     isPaid,
-    submitManual,
   } = state
   // The field takes a bare hash or a pasted explorer link; the link below needs the hash alone.
   const onChainHash = extractOnChainTxHash(txHash)
@@ -367,9 +327,8 @@ export function PayoutPaymentForm({
             )
           })()}
 
-          {/* The block dates a verified transfer; a typed date counts only for a manual confirmation
-              (ADMIN) and for the dev simulation. */}
-          {!isPaid && (canManualConfirm || simulateMode !== 'real') && (
+          {/* The block dates a verified transfer; a typed date counts only for the dev simulation. */}
+          {!isPaid && simulateMode !== 'real' && (
             <div className="space-y-1.5">
               <Label htmlFor="payout-payment-date" className="text-xs text-muted-foreground">
                 <Trans>Дата виплати</Trans>
@@ -603,131 +562,13 @@ export function PayoutPaymentForm({
                   <p className="text-[11px] text-muted-foreground pl-6">
                     {payError ?? t`Не вдалося підтвердити оплату.`}
                   </p>
-                  {(canManualConfirm || askToCheckHash) && (
+                  {askToCheckHash && (
                     <p className="text-[11px] text-muted-foreground/60 pl-6">
-                      {!askToCheckHash ? (
-                        <Trans>Або скористайтеся ручним підтвердженням.</Trans>
-                      ) : canManualConfirm ? (
-                        <Trans>
-                          Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням.
-                        </Trans>
-                      ) : (
-                        <Trans>Перевірте хеш і спробуйте знову.</Trans>
-                      )}
+                      <Trans>Перевірте хеш і спробуйте знову.</Trans>
                     </p>
                   )}
                 </div>
               )}
-            </div>
-          )}
-
-          {/* Manual override section — ADMIN only, hidden once the
-              payout is PAID (design spec §3.7). */}
-          {canManualConfirm && !isPaid && (
-            <div className="space-y-3" data-testid="payout-detail-manual-section">
-              <div className="relative my-1">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-border/50" />
-                </div>
-                <div className="relative flex justify-center">
-                  <span className="bg-card px-2 text-[10px] text-muted-foreground uppercase tracking-wider">
-                    <Trans>Ручне підтвердження</Trans>
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">
-                  <Trans>Спосіб виплати</Trans>
-                </Label>
-                <div
-                  role="radiogroup"
-                  aria-label={t`Метод ручного підтвердження`}
-                  className="grid grid-cols-2 gap-2 max-sm:grid-cols-1"
-                >
-                  {MANUAL_METHODS.map((m) => {
-                    const active = manualMethod === m
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => setManualMethod(m)}
-                        data-testid={`payout-detail-manual-method-${m.toLowerCase()}`}
-                        className={cn(
-                          'flex flex-col items-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-medium transition-colors cursor-pointer',
-                          active
-                            ? 'border-primary bg-primary/10 text-foreground'
-                            : 'border-border bg-muted/20 text-muted-foreground hover:bg-muted/40',
-                        )}
-                      >
-                        {MANUAL_METHOD_ICONS[m]}
-                        <span>{i18n._(MANUAL_METHOD_MESSAGES[m])}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs" htmlFor="payout-manual-note">
-                  <Trans>
-                    Примітка <span className="text-muted-foreground">(необов’язково)</span>
-                  </Trans>
-                </Label>
-                <Textarea
-                  id="payout-manual-note"
-                  data-testid="payout-detail-manual-note"
-                  rows={2}
-                  value={manualNote}
-                  onChange={(e) => setManualNote(e.target.value)}
-                  placeholder={t`Вкажіть деталі ручного підтвердження`}
-                  className={NOTES}
-                />
-              </div>
-
-              {manualMethod !== 'CASH' && (
-                <div className="space-y-1">
-                  <Label className="text-xs" htmlFor="payout-manual-tx-hash">
-                    <Trans>
-                      Хеш транзакції <span className="text-muted-foreground">(необов’язково)</span>
-                    </Trans>
-                  </Label>
-                  <Input
-                    id="payout-manual-tx-hash"
-                    data-testid="payout-detail-manual-tx-hash"
-                    value={manualTxHash}
-                    onChange={(e) => setManualTxHash(e.target.value)}
-                    onBlur={checkManualTxHash}
-                    aria-invalid={manualTxHashError ? true : undefined}
-                    aria-describedby={manualTxHashError ? 'payout-manual-tx-hash-error' : undefined}
-                    placeholder="0x..."
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    autoComplete="off"
-                    className={FIELD_MONO}
-                  />
-                  {manualTxHashError && (
-                    <p id="payout-manual-tx-hash-error" className="text-[11px] text-destructive">
-                      {manualTxHashError}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <WriteButton
-                variant="outline"
-                size="sm"
-                onClick={submitManual}
-                isPending={manualMutation.isPending}
-                disabled={payMutation.isPending}
-                className="w-full mt-1 pointer-coarse:h-11"
-                data-testid="payout-detail-manual-submit"
-              >
-                <Trans>Підтвердити вручну</Trans>
-              </WriteButton>
             </div>
           )}
 

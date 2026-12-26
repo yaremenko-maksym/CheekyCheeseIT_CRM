@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AlertCircle, HelpCircle, Loader2, RotateCw, Send, Trash2 } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { Button } from '@/components/ui/button'
 import { isBusy, isDeletedSince, isRefusedForGood, type CreateDraft } from '../../../create-drafts'
 import { OfflineWriteError, SessionUncheckedError } from '../../../row-writes'
@@ -33,7 +34,7 @@ export function SubmitBar({
   const Icon = look && (isUnknown ? Send : RotateCw)
 
   return (
-    <div className="w-full space-y-3">
+    <div className="w-full space-y-3" onMouseDown={keepFieldFocus}>
       {isWaiting && <p className="text-sm text-muted-foreground">{waits}</p>}
       {!(look && isRefusedForGood(look)) && (
         <Button

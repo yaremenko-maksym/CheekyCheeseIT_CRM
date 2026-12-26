@@ -273,6 +273,25 @@ describe('a create', () => {
       ['transactions'],
       ['finance-summary'],
       ['admin', 'summary'],
+      ['finance', 'salary-parts'],
+    ])
+  })
+
+  it('a salary key conflict: the lists and the parts on record for the month are read again', async () => {
+    await sendSalary()
+    invalidated = []
+    await server.fail(
+      http(409, {
+        statusCode: 409,
+        code: 'FINANCE_SALARY_IDEMPOTENCY_CONFLICT',
+        message: 'Not saved',
+      }),
+    )
+    expect(invalidated).toEqual([
+      ['transactions'],
+      ['finance-summary'],
+      ['admin', 'summary'],
+      ['finance', 'salary-parts'],
     ])
   })
 

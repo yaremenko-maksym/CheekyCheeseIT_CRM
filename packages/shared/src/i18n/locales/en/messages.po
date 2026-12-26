@@ -61,10 +61,6 @@ msgstr "Could not load the settings"
 msgid "Попередній місяць"
 msgstr "Previous month"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Ручне підтвердження"
-msgstr "Manual confirmation"
-
 #: apps/web/app/routes/_authenticated/projects/ProjectEditDialog.tsx
 msgid "Редагування параметрів проєкту: ставка, валюта, домен і налаштування частки."
 msgstr "Edit project settings: rate, currency, domain, and share settings."
@@ -296,7 +292,6 @@ msgid "Журнал подій"
 msgstr "Event journal"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Готівка"
 msgstr "Cash"
 
@@ -391,10 +386,6 @@ msgstr "Enable"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/MoneyEditConfirm.tsx
 msgid "Було"
 msgstr "Before"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Вкажіть деталі ручного підтвердження"
-msgstr "Provide the manual-confirmation details"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectDropDialogs.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
@@ -1544,6 +1535,7 @@ msgstr "Member / Project"
 msgid "Новий користувач"
 msgstr "New user"
 
+#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Доходи в роботі"
 msgstr "Income in progress"
@@ -2283,10 +2275,6 @@ msgstr "logo"
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Змінити факти"
 msgstr "Change the facts"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Підтвердити вручну"
-msgstr "Confirm manually"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/detail-facts.tsx
 msgid "Сплачено"
@@ -5031,10 +5019,6 @@ msgstr "Choose a file"
 msgid "{pendingObligationCount, plural, one {# зобов’язання} few {# зобов’язання} many {# зобов’язань} other {# зобов’язання}}"
 msgstr "{pendingObligationCount, plural, one {# obligation} other {# obligations}}"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Метод ручного підтвердження"
-msgstr "Manual-confirmation method"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 msgid "Після збереження"
 msgstr "After saving"
@@ -5372,10 +5356,6 @@ msgstr "Step 1 of 2: select income entries for the payout"
 msgid "Вид витрати"
 msgstr "Expense type"
 
-#: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
-msgid "Виплату підтверджено вручну"
-msgstr "The payout has been confirmed manually"
-
 #: apps/web/app/lib/nav-model.ts
 msgid "Адмін"
 msgstr "Admin"
@@ -5685,10 +5665,6 @@ msgstr "No new vacancies"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Повторити"
 msgstr "Retry"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням."
-msgstr "Check the hash and try again, or use manual confirmation."
 
 #. placeholder {0}: formatDate(connection.mediaTokenUpdatedAt)
 #. placeholder {0}: formatDate(connection.signingSecretUpdatedAt)
@@ -6155,7 +6131,6 @@ msgstr "No custom variables added"
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/detail-facts.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Спосіб виплати"
 msgstr "Payout method"
 
@@ -8242,6 +8217,10 @@ msgstr "The application from {0} will be deleted. The uploaded resume file will 
 msgid "Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз."
 msgstr "No connection to the server. Check your internet connection and try again."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx
+msgid "Завантажуємо платників"
+msgstr "Loading payers"
+
 #: apps/web/app/components/user-profile/resume/ResumeTab.tsx
 msgid "Видаляємо…"
 msgstr "Deleting…"
@@ -9551,10 +9530,6 @@ msgstr "+{moreKeywords}"
 #: apps/web/app/routes/_authenticated/admin/contracts.index.tsx
 msgid "Шаблони договорів для кожної ролі. Натисніть «Редагувати», щоб змінити текст."
 msgstr "Contract templates for each role. Click “Edit” to change the text."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Або скористайтеся ручним підтвердженням."
-msgstr "Or use manual confirmation."
 
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Попросіть адміністратора створити шаблон договору для цієї ролі"
@@ -10967,10 +10942,6 @@ msgstr "The list has changed"
 msgid "— оберіть команду —"
 msgstr "— select a team —"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Хеш транзакції <0>(необов’язково)</0>"
-msgstr "Transaction hash <0>(optional)</0>"
-
 #: apps/web/app/routes/_authenticated/routing/components/EarningsStatsBlock.tsx
 msgid "Цей місяць"
 msgstr "This month"
@@ -11841,10 +11812,6 @@ msgstr "Salaries"
 msgid "Проєкт: {0}"
 msgstr "Project: {0}"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Примітка <0>(необов’язково)</0>"
-msgstr "Note <0>(optional)</0>"
-
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Ще немає рахунків"
 msgstr "No invoices yet"
@@ -11921,10 +11888,6 @@ msgstr "Vacancies where your team has submitted seniors will show up here."
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Мінімум на місяць"
 msgstr "Minimum per month"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "USDT партнера"
-msgstr "Partner's USDT"
 
 #: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
 msgid "Збережіть — і вхід за поточною адресою закриється одразу, навіть якщо співробітник уже підтвердив її — на нову адресу піде запрошення"
@@ -12486,7 +12449,6 @@ msgstr "Target role"
 msgid "остання сторінка майже порожня"
 msgstr "the last page is almost empty"
 
-#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Очікують валідації або виплати"
 msgstr "Awaiting validation or payout"
@@ -13329,10 +13291,6 @@ msgstr "Loading transactions"
 msgid "Особистий email видалено — увійти через нього більше не можна"
 msgstr "Personal email removed — it can no longer be used to sign in"
 
-#: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
-msgid "Виплату переведено в статус «Оплачено»."
-msgstr "The payout has been moved to “Paid” status."
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AttachReceiptSheet.tsx
 msgid "Старий файл або посилання буде видалено без можливості відновлення."
 msgstr "The old file or link will be deleted for good."
@@ -13689,10 +13647,6 @@ msgstr "Choose the event date"
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Контракти"
 msgstr "Contracts"
-
-#: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
-msgid "Не вдалося підтвердити вручну"
-msgstr "Could not confirm manually"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx

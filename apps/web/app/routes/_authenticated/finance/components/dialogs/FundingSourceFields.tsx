@@ -151,6 +151,11 @@ export function FundingSourceFields({
             </button>
           ))}
           {/* The two partners hold their place, so nothing below moves when the list comes. */}
+          {payersQuery.isLoading && (
+            <span role="status" className="sr-only">
+              <Trans>Завантажуємо платників</Trans>
+            </span>
+          )}
           {payersQuery.isLoading &&
             ['first', 'second'].map((place) => (
               <div

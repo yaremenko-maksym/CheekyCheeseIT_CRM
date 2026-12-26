@@ -18,7 +18,12 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
-import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
+import {
+  ENTERED_AMOUNTS,
+  enterAmount,
+  expectAmountSent,
+  expectHalfTypedAmountRefused,
+} from '@/test/enter-amount'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { i18n } from '@/lib/i18n'
 
@@ -281,6 +286,11 @@ describe('the heading', () => {
 })
 
 describe.each(EDITS)('the amount in the $name edit', (kind) => {
+  it('one mouse click names a half-typed amount', async () => {
+    open(kind, kind.tx)
+    await expectHalfTypedAmountRefused(amount(), screen.getByTestId(kind.submit), kind.call)
+  })
+
   it.each(ENTERED_AMOUNTS)('%s, %s: sends %s', async (text, how, sent) => {
     open(kind, kind.tx)
     await enterAmount(amount(), text, how)
@@ -501,9 +511,11 @@ describe('the receipt in an edit form', () => {
     )
   })
 
-  it.each(EDITS)('$name: a wrong link is refused on its field', (kind) => {
+  it.each(ALL)('$name: a wrong link is refused on its field by the first click', (kind) => {
     open(kind, kind.tx)
     typeLink(BAD_LINK)
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId(kind.submit))).toBe(false)
     press(kind.submit)
     expect(link()).toHaveAttribute('aria-invalid', 'true')
     expect(link()).toHaveFocus()

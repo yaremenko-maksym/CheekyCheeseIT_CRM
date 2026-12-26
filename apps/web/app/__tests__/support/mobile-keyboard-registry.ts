@@ -254,7 +254,6 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
 
   // ---- routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx ----
   'testid:payout-detail-tx-hash-input': 'WALLET_HASH',
-  'testid:payout-detail-manual-tx-hash': 'WALLET_HASH',
 
   // ---- routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx ----
   'testid:check-hash-input': 'WALLET_HASH',
@@ -502,7 +501,6 @@ export const EXEMPT_FIELDS: Record<string, string> = {
 
   // ---- finance dialogs — free-text notes ----
   'testid:pay-salary-notes': 'Free-text "Заметки" field on the pay-salary dialog.',
-  'testid:payout-detail-manual-note': 'Free-text note describing a manual payout confirmation.',
   'app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseCategoryField.tsx#1':
     'i18n-3d-pr3 owner override (2026-09-28): the expense category is free text — prod `receiver_label` carries 16 distinct operator-authored values, not a closed set — so autocapitalize/autocorrect must not fight arbitrary operator wording. Shared by the add and the admin edit forms.',
   'app/routes/_authenticated/finance/components/dialogs/edit/EditNotes.tsx#id:edit-notes':

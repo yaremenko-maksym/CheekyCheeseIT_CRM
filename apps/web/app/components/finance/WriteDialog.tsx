@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { Button } from '@/components/ui/button'
 import { CrmDialogFooter } from '@/components/ui/crm-dialog'
+import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 
 const FOOTER =
@@ -16,7 +17,11 @@ const SPINNER = 'absolute -left-4 top-1/2 -mt-1.5 size-3! animate-spin'
 
 /** Two buttons share the footer in halves from the tablet up; the phone stacks them. */
 export function WriteDialogFooter({ children }: { children: ReactNode }) {
-  return <CrmDialogFooter className={FOOTER}>{children}</CrmDialogFooter>
+  return (
+    <CrmDialogFooter className={FOOTER} onMouseDown={keepFieldFocus}>
+      {children}
+    </CrmDialogFooter>
+  )
 }
 
 /**

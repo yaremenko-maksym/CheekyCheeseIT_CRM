@@ -7,7 +7,7 @@
  * and text it cannot read is explained under the field.
  */
 import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -298,6 +298,28 @@ describe('AmountCurrencyInput — a thousands group still being typed (CR-L-2)',
     expect(screen.getByRole('alert')).toHaveTextContent(NOT_A_NUMBER)
     await user.type(input, '0')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a click elsewhere that leaves the focus in the field makes an unfinished group an error', async () => {
+    const user = userEvent.setup()
+    renderInput(() => {})
+    const input = screen.getByTestId('amount-currency-amount-input')
+    await user.type(input, '1 0')
+    // A click in the field moves the cursor: the person is still typing.
+    await user.click(input)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // No press before it, so no blur: the way a button with `keepFieldFocus` clicks.
+    fireEvent.click(document.body)
+    expect(input).toHaveFocus()
+    expect(screen.getByRole('alert')).toHaveTextContent(NOT_A_NUMBER)
+  })
+
+  it('stops listening for clicks when it is gone', () => {
+    const removed = vi.spyOn(document, 'removeEventListener')
+    renderInput(() => {})
+    cleanup()
+    expect(removed.mock.calls.filter(([type]) => type === 'click')).toHaveLength(1)
+    removed.mockRestore()
   })
 
   it('a space before an unfinished group does not make it an error', async () => {

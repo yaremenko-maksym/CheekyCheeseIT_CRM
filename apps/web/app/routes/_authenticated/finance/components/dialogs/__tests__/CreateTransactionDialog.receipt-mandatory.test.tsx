@@ -145,6 +145,8 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
       target: { value: '120' },
     })
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId('create-transaction-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
     expect(createExpenseMock).not.toHaveBeenCalled()

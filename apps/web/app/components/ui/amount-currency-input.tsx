@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -182,8 +182,20 @@ export function AmountCurrencyInput({
   const textError = wholeNumber
     ? undefined
     : amountTextError(String(amount), maxDecimals, maxAmount)
-  // A half-typed group is not an error yet: neither message shows until blur or Enter.
+  // A half-typed group is not an error yet: neither message shows until blur, Enter or a click elsewhere.
   const [typing, setTyping] = useState(false)
+  useEffect(
+    () => {
+      // A dialog's submit button can leave the focus here (`keepFieldFocus`), so there is no blur.
+      const stopTyping = (event: globalThis.MouseEvent) => {
+        if ((event.target as Element).id !== amountId) setTyping(false)
+      }
+      document.addEventListener('click', stopTyping)
+      return () => document.removeEventListener('click', stopTyping)
+    },
+    // Stryker disable next-line ArrayDeclaration: equivalent, `useId` never changes.
+    [amountId],
+  )
   const unfinished = typing && textError && UNFINISHED_GROUP.test(String(amount).trim())
   const error = unfinished ? undefined : textError ? i18n._(textError) : callerError
   const amountNum = (wholeNumber ? parseWholeNumber : parseStrictAmount)(String(amount))

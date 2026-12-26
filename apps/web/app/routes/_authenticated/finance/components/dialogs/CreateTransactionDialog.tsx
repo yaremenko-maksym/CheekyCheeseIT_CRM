@@ -553,6 +553,8 @@ function CreateTransactionForm({
             ['transactions'],
             ['finance-summary'],
             ...(isDrop ? [['drop']] : [[isSenior ? 'senior' : 'admin', 'summary']]),
+            // A form opened again before the answer lists the parts already on record.
+            ...(type === 'SALARY' ? [['finance', 'salary-parts']] : []),
           ].map((queryKey) => qc.invalidateQueries({ queryKey })),
         ),
       onSaved: (savedId) => {

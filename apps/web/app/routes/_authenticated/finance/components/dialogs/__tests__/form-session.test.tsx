@@ -204,16 +204,6 @@ const CASES: Case[] = [
     },
   },
   {
-    name: 'PayoutDetailDialog, manual confirmation',
-    over: {},
-    dialog: (tx, close) => (
-      <PayoutDetailDialog open={!!tx} onClose={close} payoutId={tx?.id ?? null} />
-    ),
-    field: () => screen.findByTestId('payout-detail-manual-note'),
-    value: 'нотатка',
-    submitId: 'payout-detail-manual-submit',
-  },
-  {
     name: 'PayoutDetailDialog, on-chain payment',
     over: {},
     dialog: (tx, close) => (
@@ -452,30 +442,6 @@ it('ValidateDialog: a second press on the question, while it closes, sends nothi
   expect(screen.queryByText('Зберігається')).toBeNull()
 })
 
-describe('PayoutDetailDialog: two ways to settle one payout', () => {
-  const [manual, chain] = ['manual confirmation', 'on-chain payment'].map((way) =>
-    CASES.find((c) => c.name.endsWith(way))!,
-  ) as [Case, Case]
-
-  it.each([
-    ['the payment runs: the manual confirmation waits', chain, manual],
-    ['the manual confirmation runs: the payment waits', manual, chain],
-  ])('%s', async (_, first, second) => {
-    mount(first)
-    open(row('a'))
-    // Both parts are filled, so only the running request holds the second one.
-    type(await second.field(), second.value)
-    await second.prepare?.()
-    type(await first.field(), first.value)
-    await first.prepare?.()
-    click(first.submitId)
-    await waitFor(() => expect(sent).toHaveLength(1))
-    expect(screen.getByTestId(second.submitId)).toBeDisabled()
-    await settle(() => answers[0]!.reject(httpError(403)))
-    await waitFor(() => expect(screen.getByTestId(second.submitId)).toBeEnabled())
-  })
-})
-
 describe('CompanySharePayoutModal: the payout request', () => {
   const modal: Case = {
     name: 'CompanySharePayoutModal',
@@ -541,16 +507,20 @@ describe('CompanySharePayoutModal: the payout request', () => {
 describe.each(CASES.filter((c) => !c.name.startsWith('PayoutDetailDialog')))(
   '$name: who is told of a late answer',
   (c) => {
-    async function answerOverB(answer: (a: Answer) => void) {
+    async function answerOverB(answer: (a: Answer) => void, isClosed = false) {
       await sendA(c)
       open(null)
-      open(row('b', c.over))
+      if (!isClosed) open(row('b', c.over))
       await settle(() => answer(answers[0]!))
       return renderHook(() => useRowFailures()).result.current
     }
 
-    it('a success is told once and names the other side of A', async () => {
-      expect(await answerOverB((a) => a.resolve({ id: 'a', status: 'PAID' }))).toEqual([])
+    it.each([
+      ['over the form of B', false],
+      ['after the form was closed', true],
+    ])('a success %s is told once and names the other side of A', async (_when, isClosed) => {
+      const success = (a: Answer) => a.resolve({ id: 'a', status: 'PAID' })
+      expect(await answerOverB(success, isClosed)).toEqual([])
       expect(toldNow()).toEqual([expect.stringMatching(/: .*Олег$/)])
       expect(toast.error).not.toHaveBeenCalled()
     })

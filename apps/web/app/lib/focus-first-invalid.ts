@@ -16,6 +16,15 @@ export function focusFirstInvalid(root: ParentNode | null | undefined): boolean 
 }
 
 /**
+ * `onMouseDown` for the buttons of a form whose field is checked on blur. The field keeps the focus
+ * until the click: an error line that appears on blur moves the button away between the press and
+ * the release, and the click is lost.
+ */
+export function keepFieldFocus(event: { preventDefault: () => void }): void {
+  event.preventDefault()
+}
+
+/**
  * The same for the open dialog, from the press on its submit button. Never on blur: the scroll
  * between the press and the release of a button loses the click.
  */

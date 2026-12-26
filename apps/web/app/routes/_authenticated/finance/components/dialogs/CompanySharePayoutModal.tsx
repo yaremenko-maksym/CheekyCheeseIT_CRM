@@ -222,7 +222,6 @@ export function CompanySharePayoutModal({
   const qc = useQueryClient()
   const { user } = useAuth()
   const locale = useLocale()
-  const canManualConfirm = user?.role === 'ADMIN'
   // Backlog 216: POST /payout-requests answers 403 under "log in as".
   const impersonating = Boolean(user?.impersonating)
 
@@ -730,7 +729,7 @@ export function CompanySharePayoutModal({
                     </div>
                   </div>
                 )}
-                <PayoutPaymentForm state={paymentState} canManualConfirm={canManualConfirm} />
+                <PayoutPaymentForm state={paymentState} />
               </div>
             </CrmDialogBody>
 

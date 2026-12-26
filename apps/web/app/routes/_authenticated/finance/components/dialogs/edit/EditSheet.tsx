@@ -11,7 +11,7 @@ import { Loader2 } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-media-query'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
-import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { focusFirstInvalid, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { Button } from '@/components/ui/button'
 import { ResponsiveSheet, useSheetDevice } from '@/components/ui/responsive-sheet'
 import type { LeaveSheet } from '../CreateTransactionDialog'
@@ -150,7 +150,7 @@ export function EditSheet({
         returnFocus={() => txRowControl(state.base.id)}
         footer={
           submit && (
-            <div className="w-full">
+            <div className="w-full" onMouseDown={keepFieldFocus}>
               <Button
                 onClick={press}
                 aria-disabled={isLocked || !!held}

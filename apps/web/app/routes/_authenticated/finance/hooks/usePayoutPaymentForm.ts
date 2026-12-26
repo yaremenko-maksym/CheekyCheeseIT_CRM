@@ -5,10 +5,10 @@ import { useLingui } from '@lingui/react/macro'
 import {
   kyivToday,
   transactionBusinessDay,
-  type ManualPayoutMethod,
   type PayoutRequestDto,
 } from '@crm/shared'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { focusRefusedField } from '@/lib/focus-first-invalid'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
 import { fmtAmount } from '../constants'
@@ -19,8 +19,7 @@ import { useFormSession } from './useFormSession'
 /**
  * usePayoutPaymentForm — extracted from `PayoutDetailDialog.tsx`
  * (task-company-share-cta). ALL state/mutation logic for "step 2" of the
- * payout flow (submit the on-chain txHash, or an ADMIN manual
- * override) lives here so it can be shared, unchanged, between:
+ * payout flow (submit the on-chain txHash) lives here so it can be shared, unchanged, between:
  *   - `PayoutDetailDialog` — the existing standalone dialog, opened from the
  *     inline «Оплатить» pill on an already-created payout row.
  *   - `CompanySharePayoutModal` — step 2 (embedded, no own <Dialog>), reached
@@ -41,9 +40,6 @@ export type SimulateMode = 'success' | 'error' | 'real'
 
 // On-chain submit state machine (Phase 8 v2 design spec §3.5).
 export type OnChainStatus = 'idle' | 'validating' | 'confirmed' | 'rejected'
-
-/** Manual-confirm methods the web offers (the whole shared enum: cash or the admin's USDT wallet). */
-export type ManualMethod = ManualPayoutMethod
 
 const payoutFirst = ({ type }: { type: string }) => (type === 'PAYOUT' ? 0 : 1)
 
@@ -69,14 +65,8 @@ export function usePayoutPaymentForm(
   // conscious dev-mode choice instead of accidentally submitting a stub.
   const [simulateMode, setSimulateMode] = useState<SimulateMode>('real')
 
-  // Manual-override (ADMIN) local state.
-  // Owner decision: manual payouts default to the single ADMIN's personal USDT wallet.
-  const [manualMethod, setManualMethod] = useState<ManualMethod>('ADMIN_USDT')
-  const [manualNote, setManualNote] = useState('')
-  const [manualTxHash, setManualTxHash] = useState('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
   const payHash = useCheckedError(txHash, txHashError)
-  const manualHash = useCheckedError(manualTxHash, txHashError)
 
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -106,9 +96,6 @@ export function usePayoutPaymentForm(
       setCopied(false)
       setOnChainStatus('idle')
       setSimulateMode('real')
-      setManualMethod('ADMIN_USDT')
-      setManualNote('')
-      setManualTxHash('')
       setPayoutDate(kyivToday())
     }
   }, [active, payoutId])
@@ -187,37 +174,10 @@ export function usePayoutPaymentForm(
     },
   }))
 
-  const manualMutation = useOneAtATime(useMutation({
-    networkMode: ROW_WRITE_NETWORK_MODE,
-    mutationFn: (sent: Attempt<Parameters<typeof financeApi.manualConfirmPayout>[1]>) =>
-      trackRowWrite(sent.rows, () => financeApi.manualConfirmPayout(sent.id, sent.payload), {
-        form: { action: 'confirm', rows: named(sent.rows), isCurrent: sent.isCurrent },
-      }),
-    onSuccess: (_payout, sent) => {
-      invalidatePayoutQueries(sent.id)
-      toast.success(t`Виплату підтверджено вручну`, {
-        description: sent.isCurrent() ? t`Виплату переведено в статус «Оплачено».` : sent.name,
-      })
-      if (sent.isCurrent()) onAutoCloseRef.current?.()
-    },
-    onError: (err, sent) => {
-      if (isUnknownOutcome(err)) {
-        if (sent.isCurrent()) onAutoCloseRef.current?.()
-        return
-      }
-      refreshRows(qc)
-      if (!sent.isCurrent() && sent.rows.length) return
-      toast.error(t`Не вдалося підтвердити вручну`, {
-        description: refusalOf(err, sent),
-      })
-    },
-  }))
-
   // The refusal of one payout must not greet the person in the dialog of the next one.
   // Nor may the timer of a confirmed payment close the payout that is shown now.
   const startWrite = useFormSession(active ? payoutId : null, () => {
     payMutation.reset()
-    manualMutation.reset()
     clearTimeout(autoCloseRef.current ?? undefined)
     clearTimeout(copiedTimerRef.current)
   })
@@ -252,20 +212,19 @@ export function usePayoutPaymentForm(
       ? getApiErrorMessage(payMutation.error)
       : null
   const isPaid = payout?.status === 'PAID'
-  // The payment and the manual confirmation settle the same payout: one at a time, also when it has
-  // no linked rows for `trackRowWrite` to hold.
-  const isBusy = payMutation.isPending || manualMutation.isPending
-
   // Submit gate (PR #56 logic preserved) — shared so callers' footer buttons
   // never re-derive/duplicate this condition (design spec §7.6).
   const isSimulate = SHOW_DEV_SIMULATE && (simulateMode === 'success' || simulateMode === 'error')
   const realModeBlocked = SHOW_DEV_SIMULATE && simulateMode === 'real'
   // A malformed hash keeps the button enabled: the attempt to submit shows the error.
-  const submitDisabled =
-    realModeBlocked || manualMutation.isPending || (!isSimulate && !txHash.trim())
+  const submitDisabled = realModeBlocked || (!isSimulate && !txHash.trim())
 
   function submitPayment() {
-    if (!payoutId || isBusy || payHash.check()) return
+    if (!payoutId || payMutation.isPending) return
+    if (payHash.check()) {
+      focusRefusedField()
+      return
+    }
     const simulateResult = SHOW_DEV_SIMULATE && simulateMode !== 'real' ? simulateMode : undefined
     const trimmedHash = txHash.trim()
     // Only a simulated payment can be submitted without a hash (`submitDisabled`).
@@ -277,25 +236,6 @@ export function usePayoutPaymentForm(
       payload: {
         ...hashField,
         ...(simulateResult !== undefined && { simulateResult }),
-        txDate: payoutDate,
-      },
-      isCurrent: startWrite(),
-    })
-  }
-
-  function submitManual() {
-    // A cash confirmation sends no hash.
-    if (!payoutId || isBusy || (manualMethod !== 'CASH' && manualHash.check())) return
-    const trimmedNote = manualNote.trim()
-    const trimmedHash = manualTxHash.trim()
-    manualMutation.mutate({
-      id: payoutId,
-      name: payout && payoutName(payout),
-      rows: linkedRows,
-      payload: {
-        method: manualMethod,
-        ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}),
-        ...(manualMethod !== 'CASH' && trimmedHash.length > 0 ? { txHash: trimmedHash } : {}),
         txDate: payoutDate,
       },
       isCurrent: startWrite(),
@@ -314,24 +254,14 @@ export function usePayoutPaymentForm(
     onChainStatus,
     simulateMode,
     setSimulateMode,
-    manualMethod,
-    setManualMethod,
-    manualNote,
-    setManualNote,
-    manualTxHash,
-    setManualTxHash,
-    manualTxHashError: manualHash.error,
-    checkManualTxHash: manualHash.check,
     payoutDate,
     setPayoutDate,
     payoutMinDate,
     payMutation,
     payError,
-    manualMutation,
     isPaid,
     submitDisabled,
     submitPayment,
-    submitManual,
     resetLocal,
   }
 }
