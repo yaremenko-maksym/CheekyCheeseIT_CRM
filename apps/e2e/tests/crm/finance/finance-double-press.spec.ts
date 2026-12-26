@@ -525,19 +525,20 @@ test.describe('375, by touch: the second tap does not reach the page under a win
   }) => {
     await openRows(page)
     const patches: unknown[] = []
-    const edited = rows[1]!
+    let edited: Omit<(typeof rows)[number], 'notes'> & { notes: string | null } = rows[1]!
     await page.route(new RegExp(`${API_RE}/transactions/${edited.id}/admin-edit$`), (r) => {
-      patches.push(r.request().postDataJSON())
-      return jsonValid(r, transactionSchema, {
-        ...edited,
-        notes: 'Новий опис',
-        updatedAt: new Date(Date.now() + patches.length).toISOString(),
-      })
+      const sent = r.request().postDataJSON() as { notes: string | null }
+      patches.push(sent)
+      edited = { ...edited, notes: sent.notes, updatedAt: new Date().toISOString() }
+      return jsonValid(r, transactionSchema, edited)
     })
     await page.route(new RegExp(`${API_RE}/transactions/${edited.id}$`), (r) =>
       jsonValid(r, transactionSchema, edited),
     )
-    const undo = page.getByTestId('floating-stack').getByRole('button', { name: 'Скасувати' })
+    // An open dialog hides the message from assistive technology, not from a finger.
+    const undo = page
+      .getByTestId('floating-stack')
+      .getByRole('button', { name: 'Скасувати', includeHidden: true })
     const ok = page.getByTestId('validate-confirm-ok')
     const move = (dx: number, dy: number) =>
       page.getByTestId('floating-stack').evaluate(
@@ -548,6 +549,9 @@ test.describe('375, by touch: the second tap does not reach the page under a win
       )
     for (const wait of [0, 120, 300]) {
       patches.length = 0
+      // No messages of the round before.
+      await page.reload()
+      await expect(page.getByTestId('swipe-row')).toHaveCount(rows.length)
       await page.getByTestId('finance-list-row').getByRole('button').nth(1).tap()
       const edit = page.getByTestId('row-action-edit')
       await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
@@ -558,17 +562,18 @@ test.describe('375, by touch: the second tap does not reach the page under a win
       await page.getByTestId('admin-edit-save').tap()
       await expect(undo).toBeVisible()
       await expect(page.getByTestId('transaction-detail-page')).toHaveCount(0)
+      await page.waitForTimeout(600)
       await (await tileOf(page, 2)).tap()
       await page.waitForTimeout(600)
       await page.getByTestId('validate-transaction-confirm').tap()
       await expect(ok).toBeVisible()
       await page.waitForTimeout(600)
-      // The message stands exactly under the button.
       const at = await middle(ok)
       const from = await middle(undo)
-      await move(at[0] - from[0], at[1] - from[1])
       const pressed = Date.now()
       await page.touchscreen.tap(...at)
+      // Now the message stands exactly under the finger; before, it would take the first tap.
+      await move(at[0] - from[0], at[1] - from[1])
       await expect(page.getByTestId('validate-transaction-dialog')).toHaveCount(0)
       await page.waitForTimeout(Math.max(0, pressed + wait - Date.now()))
       await page.touchscreen.tap(...at)
@@ -576,7 +581,7 @@ test.describe('375, by touch: the second tap does not reach the page under a win
       expect(patches, `${wait} ms`).toHaveLength(1)
       await move(0, 0)
       // A press of its own counts.
-      if (await undo.isVisible()) await undo.tap()
+      await undo.tap()
       await expect.poll(() => patches.length, `${wait} ms`).toBe(2)
     }
   })
