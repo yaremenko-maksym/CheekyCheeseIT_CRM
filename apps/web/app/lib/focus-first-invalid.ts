@@ -21,5 +21,9 @@ export function focusFirstInvalid(root: ParentNode | null | undefined): boolean 
  */
 export function focusRefusedField(): void {
   // In the next frame: an error set by this press is not rendered yet.
-  requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
+  requestAnimationFrame(() => {
+    // The one opened last: beside a docked form a question stands over it.
+    const open = document.querySelectorAll('[role="dialog"][data-state="open"]')
+    focusFirstInvalid([...open].at(-1) ?? null)
+  })
 }

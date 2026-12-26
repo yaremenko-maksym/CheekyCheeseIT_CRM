@@ -1,6 +1,7 @@
 import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { holdPresses } from '@/lib/hold-presses'
 import { cn } from '@/lib/utils'
 
 export type SwipeTileTone = 'primary' | 'edit' | 'del'
@@ -116,6 +117,7 @@ export function SwipeRow({ tiles, children }: { tiles: SwipeTile[]; children: Re
                   return
                 }
                 setOpen(false)
+                holdPresses()
                 t.run()
               }}
             >

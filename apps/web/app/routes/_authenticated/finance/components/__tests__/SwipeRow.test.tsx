@@ -75,6 +75,8 @@ describe('SwipeRow', () => {
     expect(del).toHaveBeenCalledTimes(1)
     expect(content).toHaveStyle({ transform: 'translateX(-0px)' })
     expect(onRow).not.toHaveBeenCalled()
+    // The second tap of a double tap finds a page that takes no press (RC-L-1).
+    expect(document.documentElement).toHaveAttribute('data-presses-held')
   })
 
   it('SOL3-L-1: a held money tile shows it is held, keeps the tray open and runs nothing', () => {

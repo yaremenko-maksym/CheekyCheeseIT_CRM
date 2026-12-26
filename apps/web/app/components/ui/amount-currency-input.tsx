@@ -238,10 +238,11 @@ export function AmountCurrencyInput({
               }}
               onMouseDown={takeWhole}
               onFocus={() => setFocused(true)}
-              onBlur={() => {
+              onBlur={(e) => {
                 onAmountBlur?.()
                 setTyping(false)
-                setFocused(false)
+                // The window lost the focus, not the field: coming back must not select the amount.
+                if (document.activeElement !== e.currentTarget) setFocused(false)
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') setTyping(false)

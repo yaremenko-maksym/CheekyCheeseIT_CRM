@@ -57,11 +57,20 @@ describe('focusRefusedField', () => {
     mount('<input aria-invalid="true" id="page" />')
     focusRefusedField()
     mount(
-      '<div role="dialog"><input id="ok" /><button data-invalid="true" id="wrong"></button></div>',
+      '<div role="dialog" data-state="open"><input id="ok" /><button data-invalid="true" id="wrong"></button></div>',
     )
     const wrong = document.querySelector('#wrong')
     expect(await scrolled()).toEqual([[wrong, { block: 'center' }]])
     expect(document.activeElement).toBe(wrong)
+  })
+
+  it('takes the dialog opened last: a docked form stays open beside the page', async () => {
+    const scrolled = spyOnScroll()
+    mount('<div role="dialog" data-state="open"><input aria-invalid="true" id="docked" /></div>')
+    mount('<div role="dialog" data-state="open"><input aria-invalid="true" id="asked" /></div>')
+    mount('<div role="dialog" data-state="closed"><input aria-invalid="true" id="left" /></div>')
+    focusRefusedField()
+    expect(await scrolled()).toEqual([[document.querySelector('#asked'), { block: 'center' }]])
   })
 
   it('does nothing when the dialog has nothing to correct, or is closed by then', async () => {

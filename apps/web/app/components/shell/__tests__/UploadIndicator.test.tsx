@@ -463,7 +463,7 @@ describe('floating corner placement and order', () => {
       'gap-2',
       'left-3',
       'right-20',
-      'bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)]',
+      'bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+var(--docked-action-height,0px)+16px)]',
       'sm:left-auto',
       'sm:right-6',
       'sm:bottom-[calc(24px+var(--safe-bottom))]',

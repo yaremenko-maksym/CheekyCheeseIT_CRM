@@ -69,6 +69,18 @@ describe('hero amount', () => {
     }
   })
 
+  it('back in the window the amount is not selected anew: only the window lost the focus', () => {
+    hero({ amount: '1060.5' })
+    act(() => field().focus())
+    ;(field() as HTMLInputElement).setSelectionRange(6, 6)
+    // The browser blurs the field of a window that is left, and it stays the active element.
+    fireEvent.blur(field())
+    expect(field()).toHaveValue('1060.5')
+    fireEvent.focus(field())
+    const { selectionStart, selectionEnd } = field() as HTMLInputElement
+    expect([selectionStart, selectionEnd]).toEqual([6, 6])
+  })
+
   it.each(['1,5', '1.5', '1,000', '-5', ' 12 '])('hands «%s» over as it was entered', (text) => {
     const { onAmountChange } = hero()
     expect(fireEvent.keyDown(field(), { key: '-' })).toBe(true)
