@@ -247,14 +247,14 @@ describe('another project while the first one is on its way', () => {
       expect(urls[0]).toContain('/projects/A/')
       expect(urls[1]).toContain('/projects/B/')
 
-      const told = () => refreshed.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey))
+      const told = () => refreshed.mock.calls.map(([filters]) => filters?.queryKey)
       const answer = part === 'legend' ? LEGEND : CREDENTIAL
       await act(async () => answers[0]!({ data: answer }))
       await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
-      expect(told().every((key) => key?.includes('"A"') && !key.includes('"B"'))).toBe(true)
+      for (const key of told()) expect(key).toEqual([part, 'A'])
       await act(async () => answers[1]!({ data: answer }))
       await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2))
-      expect(told().at(-1)).toContain('"B"')
+      expect(told().at(-1)).toEqual([part, 'B'])
     },
   )
 

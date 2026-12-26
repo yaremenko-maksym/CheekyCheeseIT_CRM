@@ -92,14 +92,13 @@ export function MyProjectPage({
 }) {
   const { t } = useLingui()
   const online = useOnline()
-  const query = useJuniorProjects()
+  const query = useJuniorProjects(wanted)
   const projects = query.data
   const project = wanted === undefined ? projects?.[0] : projects?.find((p) => p.id === wanted)
   // Another try after a failed first load keeps the failure on the screen, with its button busy.
   // A list from before may not know the project of the address yet: the page waits for the new one.
   const { pending, showSkeleton } = useRoutePending(
-    query.errorUpdateCount === 0 &&
-      (query.isLoading || (!project && query.isFetching && !query.isFetchedAfterMount)),
+    !project && query.isFetching && !query.isFetchedAfterMount,
   )
   const retry = () => void query.refetch()
 

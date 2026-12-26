@@ -298,13 +298,73 @@ describe('/legend: what it shows', () => {
 
       cleanup()
       projects(later)
-      await act(async () => void client.invalidateQueries({ refetchType: 'none' }))
       renderPage(client)
       expect(screen.queryByTestId('my-project-unavailable')).toBeNull()
       expect(screen.getByTestId('legend-page')).toHaveAttribute('aria-busy', 'true')
       await act(async () => answer([project('Alpha'), project('Gamma')]))
       expect(await screen.findByTestId('legend-persona-block')).toBeInTheDocument()
       expect(openedLegends()).toEqual(['/projects/Gamma/legend'])
+    })
+
+    it('does not wait where nothing can change what is on the screen', async () => {
+      const never = () => new Promise(() => {})
+      route.search = { project: 'Alpha' }
+      const { client } = renderPage()
+      await screen.findByTestId('legend-persona-block')
+
+      // A known project shows at once, though the list is being read again.
+      cleanup()
+      projects(never)
+      await act(async () => void client.invalidateQueries({ refetchType: 'none' }))
+      renderPage(client)
+      expect(screen.getByTestId('legend-persona-block')).toBeInTheDocument()
+
+      // Without a connection no newer list comes.
+      cleanup()
+      await act(() => client.cancelQueries())
+      onlineManager.setOnline(false)
+      route.search = { project: 'Foreign' }
+      renderPage(client)
+      expect(screen.getByTestId('my-project-unavailable')).toBeInTheDocument()
+    })
+
+    it('stays on the screen while the list is read once more', async () => {
+      route.search = { project: 'Foreign' }
+      const { client } = renderPage()
+      await screen.findByTestId('my-project-unavailable')
+      projects(() => new Promise(() => {}))
+      // react-query tells the page a tick later.
+      await act(async () => {
+        void client.invalidateQueries()
+        await new Promise((done) => setTimeout(done, 20))
+      })
+      expect(client.isFetching()).toBe(1)
+      expect(screen.getByTestId('my-project-unavailable')).toBeInTheDocument()
+      expect(screen.getByTestId('legend-page')).not.toHaveAttribute('aria-busy', 'true')
+    })
+
+    it('takes no press under a form that is still open', async () => {
+      route.search = { project: 'Beta' }
+      const { client } = renderPage()
+      await openForm('Редагувати персону')
+      projects(async () => [project('Alpha')])
+      await act(() => client.invalidateQueries())
+      const block = await screen.findByTestId('my-project-unavailable')
+      expect(block.matches('[inert] *')).toBe(true)
+    })
+
+    it('a known project of a fresh list is not read again', async () => {
+      route.search = { project: 'Alpha' }
+      const { client } = renderPage()
+      await screen.findByTestId('legend-persona-block')
+      cleanup()
+      get.mockClear()
+      renderPage(client)
+      expect(get).not.toHaveBeenCalledWith('/projects')
+      route.search = {}
+      cleanup()
+      renderPage(client)
+      expect(get).not.toHaveBeenCalledWith('/projects')
     })
 
     it('without any own project it says that there is none yet', async () => {
