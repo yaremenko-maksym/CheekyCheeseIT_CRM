@@ -378,6 +378,9 @@ test('on a phone the bar names the section, the page does not say it again', asy
 }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await serveConnections(page)
+  await serveCompany(page)
+  // The heading stands whether the list comes or not.
+  await page.route(`${API_GLOB}/job-sourcing/admin/sources/health`, (route) => route.abort())
   for (const [path, name] of [
     ['integrations', 'Інтеграції'],
     ['company', 'Реквізити компанії'],
