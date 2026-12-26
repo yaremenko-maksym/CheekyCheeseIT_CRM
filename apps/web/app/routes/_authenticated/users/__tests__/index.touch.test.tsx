@@ -1162,7 +1162,8 @@ describe('/users on a wide tablet', () => {
   it.each([
     ['BANK_UAH', ['requisites'], true],
     ['BANK_UAH', ['overview'], false],
-    [null, ['requisites'], false],
+    // «Не вказано», as the profile says it.
+    [null, ['requisites'], true],
   ])('paid by %s, tabs %s: payout details %s', async (paymentMethod, tabs, shown) => {
     profiles['h-1'] = { user: { ...HR, paymentMethod }, permissions: { ...PERMISSIONS, tabs } }
     renderRoute(960)

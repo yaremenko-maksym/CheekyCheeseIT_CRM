@@ -1,9 +1,10 @@
 import type { Locator, Page } from '@playwright/test'
-import { test, expect, TEAMS, USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import { test, expect, DROP_TEAM, TEAMS, USERS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { settled } from '../fixtures/settled'
 import { jsonValid } from './fixtures/route-helpers'
 import { stickingOut } from './fixtures/screen-check'
+import { SECOND_HR } from './fixtures/user-form'
 import { teamSchema } from '../../../packages/shared/src/schemas/teams'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
@@ -275,9 +276,7 @@ test.describe('Team page', () => {
       )
 
       await page.goto('/team/non-existent-id')
-      await expect(
-        page.getByTestId('team-not-found').getByText(assertInCatalog(uk, 'Команду не знайдено')),
-      ).toBeVisible()
+      await expect(page.getByText(assertInCatalog(uk, 'Команду не знайдено'))).toBeVisible()
       await expect(page.getByText(assertInCatalog(uk, 'До списку команд'))).toBeVisible()
     })
   })
@@ -609,6 +608,29 @@ test.describe('Team page', () => {
       await expect(page.getByText(firstTeamName)).toBeVisible()
     })
 
+    test('the search keeps every letter of a fast typist, and the caret in the middle', async ({
+      asAdmin: page,
+    }) => {
+      await page.goto('/team')
+      const search = page.getByRole('searchbox', { name: assertInCatalog(uk, 'Пошук команд') })
+      await search.click()
+      await page.keyboard.type('kolenko')
+      await expect(search).toHaveValue('kolenko')
+      await expect(page).toHaveURL(/q=kolenko$/)
+
+      // After «ko».
+      await search.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2))
+      await page.keyboard.type('va')
+      await expect(search).toHaveValue('kovalenko')
+      await expect(page).toHaveURL(/q=kovalenko$/)
+
+      // Another width keeps the field, and the way out of the empty list empties it.
+      await page.setViewportSize({ width: 375, height: 900 })
+      await expect(search).toHaveValue('kovalenko')
+      await page.goto('/team?q=Alpha')
+      await expect(search).toHaveValue('Alpha')
+    })
+
     test('a load asks once, search and a breakpoint change ask nothing', async ({
       asAdmin: page,
     }) => {
@@ -713,8 +735,7 @@ test.describe('Team page', () => {
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto('/team?q=Alpha')
       await row(page).getByTestId('team-name').click()
-      // Beside the table the panel takes no focus by itself: whoever works in it closes it.
-      await page.getByTestId('team-close').focus()
+      await expect(frame(page)).toBeFocused()
       await page.keyboard.press('Escape')
       await expect(page).toHaveURL('/team?q=Alpha')
       await expect(row(page).getByTestId('team-name')).toBeFocused()
@@ -748,6 +769,84 @@ test.describe('Team page', () => {
       await expect(page.getByTestId('team-edit-dialog')).toHaveCount(0)
       expect(asked.filter((one) => one.startsWith('PATCH'))).toEqual([`PATCH /teams/${TEAM.id}`])
     })
+
+    test('a double press removes a member once and brings them back once; the focus stays in the team', async ({
+      asAdmin: page,
+    }) => {
+      const second = { ...TEAM.members[0]!, id: SECOND_HR.id, userId: SECOND_HR.id }
+      const full = { ...TEAM, members: [...TEAM.members, second] }
+      let now = full
+      const writes: string[] = []
+      await page.route(new RegExp(`${API_RE}/teams/${TEAM.id}$`), (r) =>
+        jsonValid(r, teamSchema, now),
+      )
+      await page.route(new RegExp(`${API_RE}/teams/${TEAM.id}/members(/.*)?$`), async (r) => {
+        const method = r.request().method()
+        writes.push(method)
+        await new Promise((done) => setTimeout(done, 1500))
+        now = method === 'DELETE' ? TEAM : full
+        await r.fulfill({ status: 204 })
+      })
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto(`/team/${TEAM.id}`)
+      const gone = page.getByTestId(`team-member-${SECOND_HR.id}`)
+      await gone.getByRole('button').click()
+      const item = (await page.getByTestId('team-remove-member').boundingBox())!
+      await page.mouse.dblclick(item.x + 20, item.y + item.height / 2, { delay: 20 })
+      await expect(gone.getByRole('button')).toHaveAttribute('aria-disabled', 'true')
+      await expect(gone).toHaveCount(0)
+      await expect(frame(page)).toBeFocused()
+      await expect(page.getByText(assertInCatalog(uk, 'Учасника виключено')).last()).toBeVisible()
+
+      await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).dblclick()
+      await expect(gone).toBeVisible()
+      expect(writes).toEqual(['DELETE', 'POST'])
+      await expect(page.getByText(/^Невідомо, чи/)).toHaveCount(0)
+    })
+
+    test('«Змінити сеньйора» opens on the select', async ({ asAdmin: page }) => {
+      await page.route(new RegExp(`${API_RE}/teams/${DROP_TEAM.id}$`), (r) =>
+        jsonValid(r, teamSchema, DROP_TEAM),
+      )
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await page.goto(`/team/${DROP_TEAM.id}`)
+      await page.getByTestId('team-actions').click()
+      await page.getByTestId('team-rotate-senior-button').click()
+      await expect(page.getByTestId('team-rotate-senior-select')).toBeFocused()
+    })
+
+    for (const width of [375, 1440]) {
+      test(`${width} px, two HR and the notes: the members do not move when the team comes`, async ({
+        asAdmin: page,
+      }) => {
+        const second = { ...TEAM.members[0]!, id: SECOND_HR.id, userId: SECOND_HR.id }
+        const full = { ...TEAM, notes: 'Щопонеділка', members: [...TEAM.members, second] }
+        let land = () => {}
+        const held = new Promise<void>((resolve) => {
+          land = resolve
+        })
+        await page.route(new RegExp(`${API_RE}/teams(\\?.*)?$`), (r) =>
+          jsonValid(r, teamSchema.array(), [full]),
+        )
+        await page.route(new RegExp(`${API_RE}/teams/${TEAM.id}$`), async (r) => {
+          await held
+          await jsonValid(r, teamSchema, full)
+        })
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto('/team')
+        await row(page).getByRole('link').click()
+        const topOf = async (root: Locator) => {
+          const title = root.locator('h2', { hasText: assertInCatalog(uk, 'Учасники') })
+          await expect(title).toBeVisible()
+          await settled(page)
+          return (await title.boundingBox())!.y
+        }
+        const waiting = await topOf(page.getByTestId('team-loading'))
+        land()
+        const there = await topOf(page.getByTestId('team-members'))
+        expect(Math.abs(there - waiting)).toBeLessThanOrEqual(1)
+      })
+    }
 
     for (const width of [375, 960, 1280, 1440]) {
       test(`the loading sections and rows stand where the loaded ones do at ${width}`, async ({
@@ -1343,9 +1442,7 @@ test.describe('Team page', () => {
       await page.goto('/team/non-existent-id')
 
       // Even with early return (error state), hooks should be compliant
-      await expect(
-        page.getByTestId('team-not-found').getByText(assertInCatalog(uk, 'Команду не знайдено')),
-      ).toBeVisible()
+      await expect(page.getByText(assertInCatalog(uk, 'Команду не знайдено'))).toBeVisible()
       await expect(page.getByText(assertInCatalog(uk, 'До списку команд'))).toBeVisible()
 
       await settled(page)

@@ -192,6 +192,29 @@ test.describe('Users management page', () => {
       await expect(page.getByTestId(`user-row-${USERS.senior.id}`)).toBeVisible()
     })
 
+    for (const width of [375, 1440]) {
+      test(`${width} px: the search keeps every letter of a fast typist, and the caret in the middle`, async ({
+        asAdmin: page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto('/users')
+        const search = page.getByRole('searchbox')
+        await search.click()
+        await page.keyboard.type('kolenko')
+        await expect(search).toHaveValue('kolenko')
+        await expect(page).toHaveURL(/q=kolenko$/)
+        // After «ko».
+        await search.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2))
+        await page.keyboard.type('va')
+        await expect(search).toHaveValue('kovalenko')
+        await expect(page).toHaveURL(/q=kovalenko$/)
+
+        // The other layout has a field of its own: the text goes with the address.
+        await page.setViewportSize({ width: width === 375 ? 1440 : 375, height: 900 })
+        await expect(search).toHaveValue('kovalenko')
+      })
+    }
+
     test('no results shows reduced count', async ({ asAdmin: page }) => {
       await page.goto('/users')
       await page.getByTestId('users-desk-search').fill('zzznomatch')
@@ -344,6 +367,22 @@ test.describe('Users management page', () => {
       // Name is pre-filled
       const nameInput = page.getByTestId('user-dialog-name')
       await expect(nameInput).toHaveValue('Senior Dev')
+    })
+
+    test('from the row menu: the name has the focus, and the menu button gets it back', async ({
+      asAdmin: page,
+    }) => {
+      const uk = await loadMessages('uk')
+      await page.goto('/users')
+      const menu = page.getByTestId(`user-row-menu-${USERS.junior.id}`)
+      await menu.click()
+      await page.getByRole('menuitem', { name: assertInCatalog(uk, 'Редагувати') }).click()
+      await expect(page.getByTestId('user-dialog-name')).toBeFocused()
+      // The menu is gone by now, and has taken nothing back.
+      await expect(page.getByRole('menu')).toHaveCount(0)
+      await expect(page.getByTestId('user-dialog-name')).toBeFocused()
+      await page.getByTestId('user-dialog-cancel').click()
+      await expect(menu).toBeFocused()
     })
 
     test('edit sends PATCH request with updated data', async ({ asAdmin: page }) => {

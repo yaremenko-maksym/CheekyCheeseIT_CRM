@@ -10,6 +10,7 @@ import { test, expect, USERS, mockAuthAs, buildSelfView, API_GLOB } from './fixt
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { jsonValid } from './fixtures/route-helpers'
 import { documentSchema } from '../../../packages/shared/src/schemas/documents'
+import { employeeContractSchema } from '../../../packages/shared/src/schemas/employee-contracts'
 
 let uk: Record<string, string>
 test.beforeAll(async () => {
@@ -200,6 +201,43 @@ test.describe('Profile self-edit: one section at a time', () => {
     expect((await patched).postDataJSON()).toEqual({ avatarDocumentId: DOC_ID })
     await expect(page.getByText(assertInCatalog(uk, 'Аватар оновлено')).last()).toBeVisible()
     await expect(page.getByTestId('upload-pill')).toHaveCount(0)
+  })
+
+  test('the contract of another person: the page never scrolls sideways', async ({ page }) => {
+    await mockAuthAs(page, USERS.admin)
+    await page.route(new RegExp(`/api/users/${USERS.junior.id}/contract$`), (r) =>
+      jsonValid(r, employeeContractSchema, {
+        id: 'ac000001-0000-4000-8000-000000000001',
+        userId: USERS.junior.id,
+        sourceTemplateId: 'ac000001-0000-4000-8000-000000000002',
+        bodyMarkdown: `# Договір\n\n${'дуже довгий рядок '.repeat(20)}\n\n${'безпробілів'.repeat(30)}`,
+        status: 'DRAFT',
+        signedContractId: null,
+        createdByUserId: USERS.admin.id,
+        customValues: {},
+        createdAt: '2026-06-05T00:00:00.000Z',
+        updatedAt: '2026-06-05T00:00:00.000Z',
+      }),
+    )
+    await page.setViewportSize({ width: 320, height: 900 })
+    await page.goto(`/profile/${USERS.junior.id}?tab=contract`)
+    await expect(page.locator('.cm-content')).toBeVisible()
+    for (const width of [320, 375, 640, 768, 900, 1024, 1100, 1200, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() =>
+              Math.max(
+                ...[document.documentElement, document.querySelector('main')!].map(
+                  (el) => el.scrollWidth - el.clientWidth,
+                ),
+              ),
+            ),
+          { message: `sideways at ${width}` },
+        )
+        .toBe(0)
+    }
   })
 
   // Plan level: the page asks for each thing once, a save sends one write, a breakpoint asks nothing.

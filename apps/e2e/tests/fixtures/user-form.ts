@@ -52,8 +52,8 @@ export async function toStep(page: Page, step: CreateStep): Promise<void> {
     if (now === step) return
     await page.getByTestId(now < step ? 'wizard-next-btn' : 'wizard-back-btn').click()
     await expect(stepper).toHaveAttribute('data-step', String(now < step ? now + 1 : now - 1))
-    // «Створити» stands where «Далі» was: for half a second a press is the rest of a double one.
-    if (now === 2 && step === 3) await page.waitForTimeout(500)
+    // The next button stands where «Далі» was: for half a second a press is the rest of a double one.
+    if (now < step) await page.waitForTimeout(500)
   }
 }
 

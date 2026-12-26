@@ -1589,6 +1589,11 @@ msgstr "The data has changed, and the card refreshes itself. Check it and try ag
 msgid "Дані залишилися у формі, спробуйте ще раз."
 msgstr "Your input is still in the form, try again."
 
+#. placeholder {0}: member.displayName
+#: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
+msgid "Виключаємо: {0}"
+msgstr "Removing: {0}"
+
 #: apps/web/app/lib/nav-model.ts
 msgid "Найм"
 msgstr "Hiring"
@@ -2281,10 +2286,6 @@ msgstr "Archived"
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Як працює закладка «До CRM»"
 msgstr "How the “To CRM” bookmark works"
-
-#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
-msgid "{name} більше не зможе увійти в CRM. Профіль можна відновити з архіву."
-msgstr "{name} will no longer be able to sign in to the CRM. The profile can be restored from the archive."
 
 #: apps/web/app/components/pending/PendingItemRow.tsx
 #: apps/web/app/components/users/user-dialog/WaitingEdit.tsx
@@ -7544,6 +7545,7 @@ msgstr "Draft ({0})"
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AboutTeam.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamLoadingSkeleton.tsx
 msgid "Нотатки"
 msgstr "Notes"
 
@@ -9450,6 +9452,10 @@ msgstr "No logos"
 msgid "Заміна…"
 msgstr "Replacing…"
 
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "{name} більше не зможе увійти в CRM."
+msgstr "{name} will no longer be able to sign in to the CRM."
+
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Нотатки за часом"
 msgstr "Timestamped notes"
@@ -9980,7 +9986,6 @@ msgstr "Only an admin can change this."
 msgid "Витрата без проєкту ділиться з CheekyCheeseIT за вашою часткою."
 msgstr "An expense without a project is split with CheekyCheeseIT in proportion to your share."
 
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Команду не знайдено"
 msgstr "Team not found"
@@ -13237,6 +13242,10 @@ msgstr "Nothing was changed. The name you typed is still there."
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Особистий email видалено — увійти через нього більше не можна"
 msgstr "Personal email removed — it can no longer be used to sign in"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
+msgid "Виходимо з команди"
+msgstr "Leaving the team"
 
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Виплату переведено в статус «Оплачено»."

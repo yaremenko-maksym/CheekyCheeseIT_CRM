@@ -204,7 +204,7 @@ export function UserPane({
         <ContactFields user={user} />
         {profile ? (
           <>
-            {user.paymentMethod && profile.permissions.tabs.includes('requisites') ? (
+            {profile.permissions.tabs.includes('requisites') ? (
               <RequisitesTab user={user} mode="view" permissions={profile.permissions} />
             ) : null}
             <WorkFields user={user} permissions={profile.permissions} />

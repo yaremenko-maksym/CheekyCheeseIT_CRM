@@ -1589,6 +1589,11 @@ msgstr "Дані змінилися, картка оновлюється сам�
 msgid "Дані залишилися у формі, спробуйте ще раз."
 msgstr "Дані залишилися у формі, спробуйте ще раз."
 
+#. placeholder {0}: member.displayName
+#: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
+msgid "Виключаємо: {0}"
+msgstr "Виключаємо: {0}"
+
 #: apps/web/app/lib/nav-model.ts
 msgid "Найм"
 msgstr "Найм"
@@ -2281,10 +2286,6 @@ msgstr "Архів"
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Як працює закладка «До CRM»"
 msgstr "Як працює закладка «До CRM»"
-
-#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
-msgid "{name} більше не зможе увійти в CRM. Профіль можна відновити з архіву."
-msgstr "{name} більше не зможе увійти в CRM. Профіль можна відновити з архіву."
 
 #: apps/web/app/components/pending/PendingItemRow.tsx
 #: apps/web/app/components/users/user-dialog/WaitingEdit.tsx
@@ -7544,6 +7545,7 @@ msgstr "Черн. ({0})"
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AboutTeam.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+#: apps/web/app/routes/_authenticated/team/team-detail/components/TeamLoadingSkeleton.tsx
 msgid "Нотатки"
 msgstr "Нотатки"
 
@@ -9450,6 +9452,10 @@ msgstr "Немає логотипів"
 msgid "Заміна…"
 msgstr "Заміна…"
 
+#: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+msgid "{name} більше не зможе увійти в CRM."
+msgstr "{name} більше не зможе увійти в CRM."
+
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Нотатки за часом"
 msgstr "Нотатки за часом"
@@ -9980,7 +9986,6 @@ msgstr "Змінювати може лише адміністратор."
 msgid "Витрата без проєкту ділиться з CheekyCheeseIT за вашою часткою."
 msgstr "Витрата без проєкту ділиться з CheekyCheeseIT за вашою часткою."
 
-#: apps/web/app/routes/_authenticated/team/$teamId.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Команду не знайдено"
 msgstr "Команду не знайдено"
@@ -13237,6 +13242,10 @@ msgstr "Нічого не змінено. Введене ім’я залиши�
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Особистий email видалено — увійти через нього більше не можна"
 msgstr "Особистий email видалено — увійти через нього більше не можна"
+
+#: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
+msgid "Виходимо з команди"
+msgstr "Виходимо з команди"
 
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Виплату переведено в статус «Оплачено»."
