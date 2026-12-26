@@ -93,6 +93,23 @@ it('the text under a lone line break is a text of its own', () => {
   expect(screen.getByText('One').tagName).toBe('STRONG')
 })
 
+it.each([
+  ['a numbered step', '1. <br>\n   One two'],
+  ['a step with a bracket', '1) <br>\n   One two'],
+  ['a point', '- <br>\n  One two'],
+  ['a point with a plus', '+ <br>\n  One two'],
+  ['a point inside a point', '- Zero\n  - <br>\n    One two'],
+  ['a quote', '> <br>\n> One two'],
+  ['an indented quote', '  > <br>\n  > One two'],
+  ['a line that ends as on an old Mac', '<br>\rOne two'],
+])('nothing of the text under a line break is lost in %s', (_where, body) => {
+  for (const kind of ['contract', 'terms'] as const) {
+    const { unmount } = render(<MarkdownText body={body} kind={kind} testId="text" />)
+    expect(screen.getByTestId('text')).toHaveTextContent('One two')
+    unmount()
+  }
+})
+
 it('a variable after a line break is marked', () => {
   render(<MarkdownText body="# One<br>{{city}} two" kind="contract" testId="text" />)
   expect(screen.getByText('{{city}}').tagName).toBe('MARK')

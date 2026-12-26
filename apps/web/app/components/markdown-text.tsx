@@ -83,12 +83,15 @@ const PRINTS_BREAK = {
 /** Markdown takes the text right under a lone `<br>` for HTML too; an empty line ends that. */
 const LONE_BREAK = /^([ \t]*<br\s*\/?>[ \t\r]*)\n(?=.)/gim
 
-/** Of all HTML only a line break is drawn, where the PDF has one. */
+/**
+ * Of all HTML only a line break is drawn, where the PDF has one. A tag with more text in its node
+ * stays the characters it is: a reader must never miss a word of what is signed.
+ */
 function drawLineBreaks(lines: string[], printsBreak: RegExp) {
   const visit = (node: TextNode): void => {
     if (
       node.type === 'html' &&
-      /^\s*<br\s*\/?>/i.test(node.value!) &&
+      /^\s*<br\s*\/?>\s*$/i.test(node.value!) &&
       !printsBreak.test(lines[node.position!.start.line - 1]!)
     )
       node.type = 'break'
