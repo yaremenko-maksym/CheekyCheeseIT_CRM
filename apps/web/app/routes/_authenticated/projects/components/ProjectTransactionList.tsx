@@ -117,8 +117,8 @@ export function ProjectTransactionList({
                 ) : null}
               </div>
             </div>
-            {/* The names stay links above the button that covers the row. */}
-            <div className="mt-1 text-[13px] leading-[18px] [&_a]:relative [&_a]:z-[1]">
+            {/* The names stay links above the button that covers the row; a finger gets 44 px of them. */}
+            <div className="mt-1 text-[13px] leading-[18px] [&_a]:relative [&_a]:z-[1] max-lg:[&_a]:-my-[13px] max-lg:[&_a]:min-w-11 max-lg:[&_a]:py-[13px]">
               <Parties tx={tx} viewer={viewer} />
               {tx.salaryMonth ? (
                 <p data-testid={`tx-row-month-${tx.id}`} className="text-muted-foreground">

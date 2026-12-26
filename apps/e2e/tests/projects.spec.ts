@@ -1089,6 +1089,9 @@ test.describe('Project detail v2', () => {
         ),
       )
       expect(hidden, `columns out of sight at ${width}`).toBeLessThanOrEqual(0)
+      if (width >= 1024) continue
+      for (const name of await block.getByRole('link').all())
+        expect((await name.boundingBox())!.height, `a name at ${width}`).toBeGreaterThanOrEqual(44)
     }
   })
 
@@ -1134,6 +1137,21 @@ test.describe('Project detail v2', () => {
       await expect
         .poll(async () => (await name.boundingBox())?.width, { message: `name at ${width}` })
         .toBeGreaterThan(150)
+    }
+  })
+
+  test('detail: the company in the facts keeps its words whole on the narrowest phones', async ({
+    asAdmin: page,
+  }) => {
+    const companyName = 'Довгоназванська Міжрегіональна Компанія'
+    await serve(page, (r) => giveDetail(r, { companyName }))
+    await open(page)
+    const value = page.getByTestId('project-details').getByRole('definition').first()
+    await expect(value).toHaveText(companyName)
+    for (const width of [320, 360, 375]) {
+      await page.setViewportSize({ width, height: 900 })
+      await settled(page)
+      expect(await brokenWords(value), `at ${width}`).toEqual([])
     }
   })
 
@@ -1404,6 +1422,10 @@ test.describe('Project detail v2', () => {
       const question = page.getByTestId('project-money-confirm')
       await expect(question).toBeVisible()
       expect(writes).toEqual([])
+      // The further presses landed on the card or beside it: the focus is still on the way back.
+      await expect(question.getByRole('button', { name: 'Скасувати' })).toBeFocused()
+      await page.mouse.click(4, 4)
+      await expect(question.getByRole('button', { name: 'Скасувати' })).toBeFocused()
       // Each sum stands on one line, with its currency.
       const cells = await question
         .getByTestId('becomes-rate')
@@ -1529,13 +1551,46 @@ test.describe('Project detail v2', () => {
     await expect(page.getByTestId('project-edit-button')).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
 
-    await page.getByTestId('project-edit-button').click()
+    await pressOnceRead(page.getByTestId('project-edit-button'))
     await page.getByRole('dialog').getByPlaceholder('5000').fill('2700')
     await page.getByTestId('project-form-submit').click()
     await pressOnceRead(page.getByTestId('project-money-confirm-act'))
     await expect(page.getByTestId('project-form')).toHaveCount(0)
     await expect.poll(focusIsLost).toBe(false)
   })
+
+  for (const slow of [0, 400]) {
+    test(`a second press on «Відновити» opens nothing and sends nothing (list ${slow} ms)`, async ({
+      asAdmin: page,
+    }) => {
+      let archivedAt: string | null = '2026-05-10T00:00:00.000Z'
+      await serve(page, async (r) => {
+        await new Promise((done) => setTimeout(done, archivedAt ? 0 : slow))
+        return giveDetail(r, { archivedAt })
+      })
+      const restores: string[] = []
+      await page.route(`${API_GLOB}/projects/${DETAIL_ID}/unarchive`, (r) => {
+        restores.push(r.request().url())
+        archivedAt = null
+        return giveDetail(r)
+      })
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await open(page)
+      const button = page.getByTestId('project-unarchive-button')
+      const box = (await button.boundingBox())!
+      const early = pressEarly(page, 'project-archive-button')
+      await button.click()
+      for (const pause of [0, 100, 150, 200]) {
+        await page.waitForTimeout(pause)
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      }
+      await early
+      expect(restores).toHaveLength(1)
+      await expect(page.getByTestId('project-archive-dialog')).toHaveCount(0)
+      await pressOnceRead(page.getByTestId('project-archive-button'))
+      await expect(page.getByTestId('project-archive-dialog')).toBeVisible()
+    })
+  }
 
   test('the question about a proposal names the project on one line from a tablet up', async ({
     asAdmin: page,
@@ -1571,6 +1626,32 @@ test.describe('Decisions that move up', () => {
     })
     return { left, posts }
   }
+
+  for (const width of [375, 1440]) {
+    test(`${width}px: a decision is sent once, however long its row stays`, async ({
+      asSenior: page,
+    }) => {
+      const { left, posts } = await approvals(page)
+      await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), async (r) => {
+        if (r.request().method() !== 'GET') return r.fallback()
+        const rows = [...left]
+        await new Promise((done) => setTimeout(done, posts.length ? 600 : 0))
+        return giveList(r, rows)
+      })
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/projects?status=PENDING')
+      const first = page.getByTestId(answers(FIRST.id))
+      await expect(first).toBeVisible()
+      const box = (await first.boundingBox())!
+      for (const pause of [0, 60, 40, 150, 200]) {
+        await page.waitForTimeout(pause)
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      }
+      await expect(first).toHaveCount(0)
+      expect(posts).toEqual([FIRST.id])
+    })
+  }
+
   const pendingItem = (row: { id: string }) => ({
     kind: 'PROJECT_APPROVAL',
     subjectType: 'PROJECT',

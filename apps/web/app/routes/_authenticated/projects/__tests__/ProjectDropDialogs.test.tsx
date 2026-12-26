@@ -3,11 +3,12 @@
  * extracted from `$projectId.tsx` into `ProjectDropDialogs.tsx`. Expected values
  * are hand-written literals (labels, URLs, testids), not derived from the code.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { keepClosing } from '@/test/slow-exit'
 import type { PickerPerson } from '../components/PersonPicker'
 import { ProjectDropDialogs } from '../ProjectDropDialogs'
 import { checkWrite, clearWrites, writeKey } from '../project-writes'
@@ -45,13 +46,14 @@ beforeEach(async () => {
 function setup(props: Partial<React.ComponentProps<typeof ProjectDropDialogs>> = {}): {
   onCloseDropPicker: ReturnType<typeof vi.fn>
   onCloseDetachDropConfirm: ReturnType<typeof vi.fn>
+  close: () => void
 } {
   const onCloseDropPicker = vi.fn()
   const onCloseDetachDropConfirm = vi.fn()
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  render(
+  const page = (over: typeof props) => (
     <QueryClientProvider client={qc}>
       <ProjectDropDialogs
         projectId="proj-1"
@@ -61,12 +63,16 @@ function setup(props: Partial<React.ComponentProps<typeof ProjectDropDialogs>> =
         onCloseDropPicker={onCloseDropPicker}
         detachDropConfirmOpen={false}
         onCloseDetachDropConfirm={onCloseDetachDropConfirm}
-        {...props}
+        {...over}
       />
-    </QueryClientProvider>,
-    { wrapper: I18nTestProvider },
+    </QueryClientProvider>
   )
-  return { onCloseDropPicker, onCloseDetachDropConfirm }
+  const { rerender } = render(page(props), { wrapper: I18nTestProvider })
+  return {
+    onCloseDropPicker,
+    onCloseDetachDropConfirm,
+    close: () => rerender(page({ ...props, dropPickerOpen: false })),
+  }
 }
 
 describe('ProjectDropDialogs — picker', () => {
@@ -117,6 +123,14 @@ describe('ProjectDropDialogs — picker', () => {
     expect(api.patch).toHaveBeenCalledWith('/projects/proj-1', { dropId: 'd2' })
     expect(toast.success).toHaveBeenCalledExactlyOnceWith('Дропа прив’язано')
     expect(onCloseDetachDropConfirm).toHaveBeenCalled()
+  })
+
+  it('a list that is closing takes no second choice', () => {
+    keepClosing()
+    const { close } = setup({ dropPickerOpen: true })
+    close()
+    fireEvent.click(screen.getByTestId('assign-drop-btn-d1'))
+    expect(api.patch).not.toHaveBeenCalled()
   })
 
   it('while one is being assigned every button waits and only the pressed one is busy', async () => {

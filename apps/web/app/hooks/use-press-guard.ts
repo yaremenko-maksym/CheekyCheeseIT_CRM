@@ -15,7 +15,7 @@ const isEarly = (event: { timeStamp: number }, since: number) =>
 
 /**
  * Handlers for the element around the buttons. A press that begins or ends within `PRESS_GUARD.ms`
- * after `since` does nothing, and neither does a key that is still held down from before. The look
+ * after `since` does nothing and moves no focus, and neither does a key that is still held down from before. The look
  * of the buttons does not change. `since` is on the clock of `performance.now()`.
  */
 export function usePressGuard(since: RefObject<number>) {
@@ -23,6 +23,10 @@ export function usePressGuard(since: RefObject<number>) {
   return {
     onPointerDownCapture: (event: PointerEvent) => {
       beganEarly.current = isEarly(event, since.current)
+    },
+    // The browser moves the focus for a press here: a later Enter would press what it landed on.
+    onMouseDownCapture: (event: MouseEvent) => {
+      if (beganEarly.current || isEarly(event, since.current)) event.preventDefault()
     },
     onKeyDownCapture: (event: KeyboardEvent) => {
       if (event.key !== 'Enter' && event.key !== ' ') return

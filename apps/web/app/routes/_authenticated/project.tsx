@@ -50,7 +50,9 @@ const SKELETON = (
     <div className={TWO_COLUMNS} data-testid="project-blocks-loading">
       <div className={COLUMN}>
         <BarCard testId="bar-facts">
-          {[0, 1, 2, 3].map((row) => (
+          {/* The company: under its label on the narrowest phones. */}
+          <BarRow className="h-[41.5px] max-[375px]:h-[65.5px]" />
+          {[1, 2, 3].map((row) => (
             <BarRow key={row} className="h-[41.5px]" />
           ))}
         </BarCard>

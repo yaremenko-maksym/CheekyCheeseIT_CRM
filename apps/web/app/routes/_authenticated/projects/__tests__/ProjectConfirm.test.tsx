@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { PRESS_GUARD } from '@/lib/press-guard'
+import { keepClosing } from '@/test/slow-exit'
 import { ProjectConfirm, WasBecomes } from '../components/ProjectConfirm'
 
 let width = 1440
@@ -123,10 +124,41 @@ it('the numbers stand under what was and what will be', () => {
   expect(screen.getByRole('columnheader', { name: 'Стане' })).toBeInTheDocument()
 })
 
+it('an answered question that is still fading takes no second answer', () => {
+  keepClosing()
+  const onAct = vi.fn()
+  const card = (open: boolean) => (
+    <ProjectConfirm
+      open={open}
+      title="Прибрати?"
+      description="Одне"
+      act="Так"
+      onBack={vi.fn()}
+      onAct={onAct}
+      testId="question"
+    />
+  )
+  const { rerender } = render(card(true), { wrapper: I18nTestProvider })
+  rerender(card(false))
+  fireEvent.click(screen.getByTestId('question-act'))
+  expect(onAct).not.toHaveBeenCalled()
+})
+
 it.each([true, false])('only a loss has a red button: %s', (destructive) => {
   ask({ destructive })
   const act = screen.getByRole('button', { name: 'Так' })
   expect(act.classList.contains('bg-red-700')).toBe(destructive)
+})
+
+it('a press beside the question leaves the focus in it, and a gone question holds nothing', () => {
+  render(<p>сторінка</p>)
+  const view = ask()
+  expect(screen.getByRole('button', { name: 'Скасувати' })).toHaveFocus()
+  // `fireEvent` says whether the browser would still move the focus.
+  expect(fireEvent.mouseDown(screen.getByText('сторінка'))).toBe(false)
+  expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'Скасувати' }))).toBe(true)
+  view.unmount()
+  expect(fireEvent.mouseDown(screen.getByText('сторінка'))).toBe(true)
 })
 
 it('a question that has just appeared takes no press, and a moment later it does', async () => {

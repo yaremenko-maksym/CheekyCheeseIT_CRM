@@ -87,7 +87,9 @@ export function ProjectFacts({ project }: { project: ProjectDto }) {
   return (
     <Section title={<Trans>Проєкт</Trans>} testId="project-info-card">
       <dl>
-        <InfoRow label={<Trans>Компанія</Trans>}>{project.companyName}</InfoRow>
+        <InfoRow wide label={<Trans>Компанія</Trans>}>
+          {project.companyName}
+        </InfoRow>
         <InfoRow label={<Trans>Домен</Trans>}>{project.domain || <NotSet />}</InfoRow>
         <InfoRow label={<Trans>Старт</Trans>}>{formatDate(project.startDate, locale)}</InfoRow>
         <InfoRow label={<Trans>Статус</Trans>}>

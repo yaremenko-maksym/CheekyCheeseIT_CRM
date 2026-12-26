@@ -932,6 +932,41 @@ test.describe('Legend — presses that come at once', () => {
     })
   }
 
+  for (const width of [375, 768, 1440]) {
+    for (const [edit, name, field] of [
+      ['Редагувати персону', 'Персона', 'Адреса'],
+      ['Редагувати кавер-сторі', 'Кавер-сторі', 'Посада для клієнта'],
+    ] as const) {
+      for (const delay of [0, 100, 250, 450]) {
+        test(`${width}px, ${name}: a second press after ${delay} ms saves nothing and asks nothing`, async ({
+          asJunior: page,
+        }) => {
+          await mockJuniorProjectsAndLegend(page)
+          const puts: string[] = []
+          page.on('request', (r) => {
+            if (r.method() === 'PUT' && r.url().endsWith('/legend')) puts.push(r.url())
+          })
+          await page.setViewportSize({ width, height: 900 })
+          await page.goto('/legend')
+          await page.getByRole('button', { name: edit }).click()
+          const form = page.getByRole('dialog', { name })
+          await form.getByLabel(field).fill('Тестове значення')
+          const save = form.getByTestId('project-form-submit')
+          // A trial press waits for the sheet to stand still.
+          await save.click({ trial: true })
+          const box = (await save.boundingBox())!
+          const at = [box.x + box.width / 2, box.y + box.height / 2] as const
+          await page.mouse.click(...at)
+          await page.waitForTimeout(delay)
+          await page.mouse.click(...at)
+          await expect(form).toHaveCount(0)
+          await expect(page.getByTestId('project-form-discard')).toHaveCount(0)
+          expect(puts).toHaveLength(1)
+        })
+      }
+    }
+  }
+
   for (const width of [320, 375, 768, 1024, 1280, 1440]) {
     test(`${width}px: the message of a saved persona is not under the press, and its way back waits`, async ({
       asJunior: page,

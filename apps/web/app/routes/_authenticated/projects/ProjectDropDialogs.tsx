@@ -66,7 +66,8 @@ export function ProjectDropDialogs({
           <PendingButton
             pending={attaching === person.id}
             blocked={writer.blocked}
-            onClick={() => void setDrop(person.id)}
+            // The list is still on the screen for a moment after the choice.
+            onClick={() => dropPickerOpen && void setDrop(person.id)}
             aria-label={t`Призначити ${person.displayName} дропом`}
             data-testid={`assign-drop-btn-${person.id}`}
           >

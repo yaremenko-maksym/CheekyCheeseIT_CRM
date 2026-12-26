@@ -43,11 +43,14 @@ const TWO_COLUMNS = 'grid-cols-[112px_minmax(0,1fr)] min-[375px]:grid-cols-[136p
 export function InfoRow({
   label,
   stacked,
+  wide,
   children,
 }: {
   label: ReactNode
   /** On a phone the value stands under its label: it holds a button as wide as its place. */
   stacked?: boolean
+  /** Below 375 px the value stands under its label: a long name keeps its words whole. */
+  wide?: boolean
   children: ReactNode
 }) {
   return (
@@ -56,7 +59,11 @@ export function InfoRow({
       className={cn(
         // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
         'grid gap-x-4 gap-y-1 border-t border-border/60 py-2.5 text-[15px] leading-5',
-        stacked ? 'sm:grid-cols-[136px_minmax(0,1fr)]' : TWO_COLUMNS,
+        stacked
+          ? 'sm:grid-cols-[136px_minmax(0,1fr)]'
+          : wide
+            ? 'min-[375px]:grid-cols-[136px_minmax(0,1fr)]'
+            : TWO_COLUMNS,
       )}
     >
       <dt className="text-muted-foreground wrap-anywhere">{label}</dt>

@@ -48,6 +48,9 @@ export function ProjectApprovalActions({
       ? projectDecisionErrorMessage(m.error)
       : null
 
+  /** The answer is in, but the row stays until the list is read again: it takes no other one. */
+  const answered = [approve, reject].some((m) => m.isSuccess || isAlreadyRespondedError(m.error))
+
   return (
     <DecisionActions
       testIds={{
@@ -58,7 +61,7 @@ export function ProjectApprovalActions({
         reason: 'project-approval-reject-reason',
         discard: 'project-approval-reject-discard',
       }}
-      busy={approve.isPending || reject.isPending}
+      busy={approve.isPending || reject.isPending || answered}
       labelOnly={labelOnly}
       className={className}
       onRejectStateChange={onRejectStateChange}

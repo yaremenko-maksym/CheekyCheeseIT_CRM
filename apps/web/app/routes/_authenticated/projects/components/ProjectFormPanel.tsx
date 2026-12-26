@@ -72,13 +72,14 @@ export function ProjectFormPanel({
   const leave = useLeaveGuard(open && dirty)
   const pending = busy || writer.state === 'pending'
 
+  // A panel that is closing is still on the screen for a moment: a press on it means nothing any more.
   const requestClose = () => {
-    if (pending) return
+    if (pending || !open) return
     if (dirty) setAsking(true)
     else onClose()
   }
   const submit = () => {
-    if (!writer.blocked && !busy) onSubmit()
+    if (open && !writer.blocked && !busy) onSubmit()
   }
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' || !(IS_APPLE ? event.metaKey : event.ctrlKey)) return

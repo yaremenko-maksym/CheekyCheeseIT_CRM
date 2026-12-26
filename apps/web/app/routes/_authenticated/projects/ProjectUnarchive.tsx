@@ -49,9 +49,15 @@ export function ProjectUnarchiveHeaderButton({
   const { writer, unarchive } = useUnarchive(projectId)
   const place = useRef<HTMLDivElement>(null)
   useFocusOnLeave(place, PROJECT_HEADING_ID)
+  /** The button stays until the project is read again, and it has nothing more to restore. */
+  const done = useRef(false)
   const press = async () => {
+    if (done.current) return
     const result = await unarchive('')
-    if (result.kind === 'saved') writer.saved(t`Проєкт відновлено`)
+    if (result.kind === 'saved') {
+      done.current = true
+      writer.saved(t`Проєкт відновлено`)
+    }
     const entities = result.kind === 'refused' ? cascadeEntitiesOf(result.error) : undefined
     if (entities) onCascadeRequired(entities)
   }

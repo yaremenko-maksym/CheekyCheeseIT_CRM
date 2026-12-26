@@ -4,7 +4,8 @@
  * testids), not derived from the component. Every RBAC-gated element is asserted on BOTH
  * branches of its gate.
  */
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
+import { PRESS_GUARD } from '@/lib/press-guard'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectDetailDto, Role } from '@crm/shared'
@@ -225,6 +226,53 @@ describe('ProjectHero — header action buttons', () => {
     cleanup()
     setup({ canArchive: true })
     expect(screen.getByTestId('project-hero-actions')).not.toHaveClass('max-lg:row-start-3')
+  })
+
+  it('the buttons that take the place of the pressed one take no press at once', () => {
+    PRESS_GUARD.ms = 500
+    const now = vi.spyOn(performance, 'now').mockReturnValue(9000)
+    const onArchive = vi.fn()
+    const page = (archivedAt: string | null) => (
+      <ProjectHero
+        project={makeProject({ archivedAt })}
+        viewerId={undefined}
+        viewerRole={undefined}
+        rates={undefined}
+        canArchive
+        canOpenEdit
+        onEdit={vi.fn()}
+        onArchive={onArchive}
+        onCascadeRequired={vi.fn()}
+      />
+    )
+    const pressAt = (ms: number) => {
+      const button = screen.getByTestId('project-archive-button')
+      const click = createEvent.click(button)
+      Object.defineProperty(click, 'timeStamp', { value: ms })
+      fireEvent(button, click)
+    }
+    // A page that has just come with the button takes a press at once.
+    const first = render(page(null), { wrapper: I18nTestProvider })
+    pressAt(1)
+    expect(onArchive).toHaveBeenCalledTimes(1)
+    first.unmount()
+
+    const { rerender } = render(page('2026-05-10T00:00:00.000Z'), { wrapper: I18nTestProvider })
+    rerender(page(null))
+    pressAt(9499)
+    expect(onArchive).toHaveBeenCalledTimes(1)
+    pressAt(9500)
+    expect(onArchive).toHaveBeenCalledTimes(2)
+
+    // Archived again: the way back comes to the same place.
+    now.mockReturnValue(20000)
+    rerender(page('2026-05-10T00:00:00.000Z'))
+    const restore = screen.getByTestId('project-unarchive-button')
+    const click = createEvent.click(restore)
+    Object.defineProperty(click, 'timeStamp', { value: 20100 })
+    expect(fireEvent(restore, click)).toBe(false)
+    now.mockRestore()
+    PRESS_GUARD.ms = 0
   })
 
   it('unarchive: hidden without canArchive on an archived project', () => {

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { keepClosing } from '@/test/slow-exit'
 
 const { leave } = vi.hoisted(() => ({
   leave: {
@@ -42,11 +43,11 @@ const thrown = vi.fn()
 let width = 1440
 
 function panel({ children, ...over }: Partial<PanelProps> = {}) {
+  let open = over.open ?? true
   const page = () => (
     <>
       <button>beside the form</button>
       <ProjectFormPanel
-        open
         title="Форма"
         description="Опис"
         dirty={false}
@@ -56,6 +57,7 @@ function panel({ children, ...over }: Partial<PanelProps> = {}) {
         onClose={onClose}
         onSettled={vi.fn()}
         {...over}
+        open={open}
       >
         {children ?? <input aria-label="Назва" />}
       </ProjectFormPanel>
@@ -63,6 +65,10 @@ function panel({ children, ...over }: Partial<PanelProps> = {}) {
   )
   const view = render(page(), { wrapper: I18nTestProvider })
   return {
+    close: () => {
+      open = false
+      view.rerender(page())
+    },
     /** The router holds a way out of the page. */
     hold: (answer: typeof leave.answer) => {
       leave.answer = answer
@@ -269,6 +275,17 @@ describe('a write that got no answer', () => {
     )
     expect(check()).not.toHaveAttribute('aria-busy')
     expect(check()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it.each([375, 1440])('at %i px a panel that is closing takes no press', async (at) => {
+    width = at
+    keepClosing()
+    const { close } = panel({ dirty: true, docked: true })
+    close()
+    fireEvent.click(screen.getByTestId('project-form-submit'))
+    fireEvent.click(screen.getByTestId('project-form-cancel'))
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('project-form-discard')).toBeNull()
   })
 
   it('while something is looked up a press sends nothing', async () => {

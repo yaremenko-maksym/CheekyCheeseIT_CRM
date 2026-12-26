@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Archive, Ellipsis, Pencil } from 'lucide-react'
 import type { ProjectDetailDto, Role } from '@crm/shared'
@@ -7,6 +7,7 @@ import { type ExchangeRates, fmtUsd } from '@/routes/_authenticated/finance/cons
 import { cn } from '@/lib/utils'
 import { PROJECT_HEADING_ID } from './constants'
 import { useDeviceClass } from '@/hooks/use-device-class'
+import { usePressGuard } from '@/hooks/use-press-guard'
 import { type UnarchiveCascadeEntity } from '@/hooks/use-archive'
 import { useLocale } from '@/lib/i18n'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
@@ -145,6 +146,15 @@ export function ProjectHero({
 }: ProjectHeroProps) {
   const locale = useLocale()
   const { rate, currency } = project
+  const archived = Boolean(project.archivedAt)
+  const shown = useRef(archived)
+  /** The buttons of the other state come to the place of the pressed one. */
+  const changedAt = useRef(-Infinity)
+  useLayoutEffect(() => {
+    if (shown.current !== archived) changedAt.current = performance.now()
+    shown.current = archived
+  }, [archived])
+  const guard = usePressGuard(changedAt)
   return (
     <header
       data-testid="project-identity"
@@ -194,15 +204,16 @@ export function ProjectHero({
       </div>
       {/* «Відновити» is wide: below the desktop it takes a line of its own, not the room of the name. */}
       <div
+        {...guard}
         data-testid="project-hero-actions"
         className={cn(
           // Stryker disable next-line StringLiteral: presentational classes; the E2E measures the row
           'col-start-3 row-start-2 flex items-center gap-2 sm:row-span-2 sm:row-start-1',
-          project.archivedAt &&
+          archived &&
             'max-lg:col-span-3 max-lg:col-start-1 max-lg:row-start-3 max-lg:pt-3 empty:hidden',
         )}
       >
-        {project.archivedAt ? (
+        {archived ? (
           canArchive ? (
             <ProjectUnarchiveHeaderButton
               projectId={project.id}

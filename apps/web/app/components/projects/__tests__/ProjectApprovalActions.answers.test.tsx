@@ -68,6 +68,43 @@ async function sendReject() {
   await userEvent.click(submit())
 }
 
+describe('a row that stays until the list is read again', () => {
+  it.each([
+    ['confirmed', approve, 201, {}],
+    [
+      'decided before',
+      approve,
+      409,
+      { code: 'APPROVAL_ALREADY_DECIDED', message: 'x', statusCode: 409 },
+    ],
+  ])('%s: sends no second answer', async (_, button, status, data) => {
+    show()
+    await userEvent.click(button())
+    await act(async () => answer(status, data))
+    await waitFor(() => expect(onActed).toHaveBeenCalledTimes(1))
+    expect(approve()).toHaveAttribute('aria-disabled', 'true')
+    expect(reject()).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(approve())
+    expect(requests).toHaveLength(1)
+  })
+
+  it('refused: sends no second answer', async () => {
+    show()
+    await sendReject()
+    await act(async () => answer(201))
+    await waitFor(() => expect(onActed).toHaveBeenCalledTimes(1))
+    await userEvent.click(approve())
+    expect(requests).toHaveLength(1)
+  })
+
+  it('any other refusal leaves the buttons free', async () => {
+    show()
+    await userEvent.click(approve())
+    await act(async () => answer(403))
+    await waitFor(() => expect(approve()).not.toHaveAttribute('aria-disabled'))
+  })
+})
+
 describe('confirm', () => {
   it('«Підтвердити» stands left of «Відхилити»', () => {
     show()

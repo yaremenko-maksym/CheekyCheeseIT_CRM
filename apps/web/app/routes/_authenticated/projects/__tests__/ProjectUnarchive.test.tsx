@@ -78,6 +78,12 @@ describe('ProjectUnarchiveHeaderButton', () => {
     expect(api.post).toHaveBeenCalledTimes(1)
     expect(api.post).toHaveBeenCalledWith(`/projects/${PROJECT_ID}/unarchive`)
     expect(onCascade).not.toHaveBeenCalled()
+    // The button is there until the project is read again: a second press restores nothing more.
+    await waitFor(() =>
+      expect(screen.getByTestId('project-unarchive-button')).not.toHaveAttribute('aria-busy'),
+    )
+    await userEvent.click(screen.getByTestId('project-unarchive-button'))
+    expect(api.post).toHaveBeenCalledTimes(1)
   })
 
   it('the focus goes to the heading when the pressed button leaves', async () => {

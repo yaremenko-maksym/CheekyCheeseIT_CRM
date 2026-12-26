@@ -16,6 +16,11 @@ import { cn } from '@/lib/utils'
 /** From here the create form stands beside the list instead of over it (spec §3.3). */
 export const DOCK_QUERY = '(min-width: 1440px)'
 
+/** A press beside the card, such as the second one of a double press, would take the focus out of it. */
+const keepFocus = (event: MouseEvent) => {
+  if (!(event.target as Element).closest('[role="alertdialog"]')) event.preventDefault()
+}
+
 const BUTTON =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'relative mt-0 h-auto min-h-11 w-full whitespace-normal px-7 sm:mt-0 lg:pointer-fine:min-h-9'
@@ -92,6 +97,8 @@ export function ProjectConfirm({
   const markShown = useCallback(
     () => {
       shownAt.current = performance.now()
+      document.addEventListener('mousedown', keepFocus)
+      return () => document.removeEventListener('mousedown', keepFocus)
     },
     // Stryker disable next-line ArrayDeclaration: any constant list keeps the callback the same
     [],
@@ -146,7 +153,8 @@ export function ProjectConfirm({
               onClick={(event) => {
                 // Radix would close the card here; the caller does, once there is an answer.
                 event.preventDefault()
-                if (!stopped) onAct()
+                // An answered card is still on the screen while it fades.
+                if (open && !stopped) onAct()
               }}
               className={cn(
                 BUTTON,

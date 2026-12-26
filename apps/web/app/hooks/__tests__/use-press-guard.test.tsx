@@ -31,7 +31,7 @@ function Question() {
 const button = () => screen.getByRole('button', { name: 'Так' })
 
 /** Dispatches the event as the browser stamps it; says whether its default action still runs. */
-function at(ms: number, type: 'pointerDown' | 'keyDown' | 'click', init = {}, on = button()) {
+function at(ms: number, type: 'pointerDown' | 'mouseDown' | 'keyDown' | 'click', init = {}, on = button()) {
   const event = createEvent[type](on, init)
   Object.defineProperty(event, 'timeStamp', { value: ms })
   return fireEvent(on, event)
@@ -52,6 +52,22 @@ describe('usePressGuard', () => {
     at(down, 'pointerDown')
     expect(at(up, 'click')).toBe(times === 1)
     expect(onPress).toHaveBeenCalledTimes(times)
+  })
+
+  it.each([
+    ['at once', 1100, 1100, false],
+    ['by a finger that is lifted late', 1450, 1900, false],
+    ['that a busy page hears first', 800, 1499, false],
+    ['later', 1500, 1500, true],
+  ])('a press %s: the focus moves to it, down at %i, mouse at %i: %s', (_, down, mouse, moves) => {
+    render(<Question />)
+    at(down, 'pointerDown')
+    expect(at(mouse, 'mouseDown')).toBe(moves)
+  })
+
+  it('a finger that was down before the question came moves no focus to it', () => {
+    render(<Question />)
+    expect(at(1100, 'mouseDown')).toBe(false)
   })
 
   it('a normal press after a swallowed one works', () => {

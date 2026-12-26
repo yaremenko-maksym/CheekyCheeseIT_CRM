@@ -469,12 +469,18 @@ it('a value that holds a wide button stands under its label on a phone', () => {
       <InfoRow label="Wide" stacked>
         2
       </InfoRow>
+      <InfoRow label="Name" wide>
+        3
+      </InfoRow>
     </dl>,
   )
-  const [plain, wide] = screen.getAllByTestId('project-info-row')
+  const [plain, wide, name] = screen.getAllByTestId('project-info-row')
   expect(plain).toHaveClass('grid-cols-[112px_minmax(0,1fr)]')
   expect(wide).toHaveClass('sm:grid-cols-[136px_minmax(0,1fr)]')
   expect(wide).not.toHaveClass('grid-cols-[112px_minmax(0,1fr)]')
+  // Two columns from 375 px, and one below.
+  expect(name).toHaveClass('min-[375px]:grid-cols-[136px_minmax(0,1fr)]')
+  expect(name).not.toHaveClass('grid-cols-[112px_minmax(0,1fr)]')
 })
 
 it('the heading of a section takes the focus only from the page, never from Tab', () => {

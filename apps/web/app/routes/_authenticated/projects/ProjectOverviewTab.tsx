@@ -37,7 +37,9 @@ export function ProjectOverviewTab({
     <>
       <Section testId="project-details" title={<Trans>Деталі проєкту</Trans>}>
         <dl>
-          <InfoRow label={<Trans>Компанія</Trans>}>{project.companyName}</InfoRow>
+          <InfoRow wide label={<Trans>Компанія</Trans>}>
+            {project.companyName}
+          </InfoRow>
           {project.rate !== null && project.currency !== null ? (
             <InfoRow label={<Trans>Ставка</Trans>}>
               <span className="tabular-nums">
