@@ -5,11 +5,13 @@
  * this file pins the extracted seams directly, with expected values taken from
  * literal rosters (never recomputed by the code under test).
  */
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, type Mock } from 'vitest'
+import type { SQL } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { DatabaseService } from '../database/database.service'
 import { transactions } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { SalaryService } from './salary.service'
 
 type Row = Record<string, unknown>
@@ -25,6 +27,12 @@ function sessionUser(role: SessionUser['role']): SessionUser {
     seniorSharePercent: 26,
   }
 }
+
+/** Everyone in these rosters joined long ago unless a case says otherwise. */
+const HIRED = { createdAt: new Date('2025-01-10T09:00:00Z') }
+/** 23:59:59 on May 31 in Kyiv, and one second later: June there, still May in UTC. */
+const LAST_SECOND_OF_MAY = new Date('2026-05-31T20:59:59Z')
+const FIRST_SECOND_OF_JUNE = new Date('2026-05-31T21:00:00Z')
 
 function makeService(opts: {
   employees?: Row[]
@@ -46,8 +54,17 @@ function makeService(opts: {
   const db = {
     db: {
       query: {
-        users: { findMany: vi.fn(async () => opts.employees ?? []) },
-        projectMembers: { findMany: vi.fn(async () => opts.members ?? []) },
+        users: {
+          findMany: vi.fn(async () => (opts.employees ?? []).map((e) => ({ ...HIRED, ...e }))),
+        },
+        projectMembers: {
+          findMany: vi.fn(async () =>
+            (opts.members ?? []).map((m) => ({
+              ...m,
+              user: m.user ? { ...HIRED, ...(m.user as Row) } : m.user,
+            })),
+          ),
+        },
       },
       select,
     },
@@ -70,7 +87,7 @@ describe('SalaryService.resolveHrAccountantSalaryReceivers', () => {
         { id: 'hr-2', email: 'nosal@x.io', displayName: 'Nina', role: 'HR', monthlySalary: null },
       ],
     })
-    expect(await svc.resolveHrAccountantSalaryReceivers()).toEqual([
+    expect(await svc.resolveHrAccountantSalaryReceivers('2026-05')).toEqual([
       { id: 'hr-1', email: 'hr@x.io', displayName: 'Hana', role: 'HR', monthlySalary: '1000.00' },
       {
         id: 'ac-1',
@@ -80,6 +97,37 @@ describe('SalaryService.resolveHrAccountantSalaryReceivers', () => {
         monthlySalary: '1500.00',
       },
     ])
+  })
+})
+
+describe('SalaryService: a month before the account existed', () => {
+  it('HR: created in the month is paid, created after it is not', async () => {
+    const hr = { email: 'hr@x.io', displayName: 'Hana', role: 'HR', monthlySalary: '1000.00' }
+    const { svc } = makeService({
+      employees: [
+        { ...hr, id: 'hr-may', createdAt: LAST_SECOND_OF_MAY },
+        { ...hr, id: 'hr-june', createdAt: FIRST_SECOND_OF_JUNE },
+      ],
+    })
+    const ids = async (month: string) =>
+      (await svc.resolveHrAccountantSalaryReceivers(month)).map((r) => r.id)
+    expect(await ids('2026-05')).toEqual(['hr-may'])
+    expect(await ids('2026-06')).toEqual(['hr-may', 'hr-june'])
+  })
+
+  it('JUNIOR: created in the month is paid, created after it is not', async () => {
+    const user = { email: 'j@x.io', displayName: 'Jun', role: 'JUNIOR', monthlySalary: '300.00' }
+    const project = { id: 'p-1', name: 'Alpha', status: 'ACTIVE', financeSettings: null }
+    const { svc } = makeService({
+      members: [
+        { user: { ...user, id: 'jr-may', createdAt: LAST_SECOND_OF_MAY }, project },
+        { user: { ...user, id: 'jr-june', createdAt: FIRST_SECOND_OF_JUNE }, project },
+      ],
+    })
+    const ids = async (month: string) =>
+      (await svc.resolveJuniorSalaryPopulation(month)).receivers.map((r) => r.id)
+    expect(await ids('2026-05')).toEqual(['jr-may'])
+    expect(await ids('2026-06')).toEqual(['jr-may', 'jr-june'])
   })
 })
 
@@ -110,7 +158,7 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
         },
       ],
     })
-    expect((await svc.resolveJuniorSalaryPopulation()).receivers).toEqual([
+    expect((await svc.resolveJuniorSalaryPopulation('2026-05')).receivers).toEqual([
       {
         id: 'jr-1',
         email: 'jr@x.io',
@@ -134,7 +182,7 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
         { user: junior({ id: 'jr-4' }), project: null },
       ],
     })
-    expect((await svc.resolveJuniorSalaryPopulation()).receivers).toEqual([])
+    expect((await svc.resolveJuniorSalaryPopulation('2026-05')).receivers).toEqual([])
   })
 
   it('counts a junior on two projects once — the first membership wins', async () => {
@@ -144,7 +192,7 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
         { user: junior(), project: project({ id: 'p-2', name: 'Beta' }) },
       ],
     })
-    const out = (await svc.resolveJuniorSalaryPopulation()).receivers
+    const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
     expect(out.map((r) => r.projectId)).toEqual(['p-1'])
   })
 
@@ -160,7 +208,7 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
         { user: junior(), project: project({ id: 'p-2', ...override('450') }) },
       ],
     })
-    const out = (await svc.resolveJuniorSalaryPopulation()).receivers
+    const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
     expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict])).toEqual([['450.00', false]])
   })
 
@@ -171,7 +219,7 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
         { user: junior(), project: project({ id: 'p-2', ...override(null) }) },
       ],
     })
-    const out = (await svc.resolveJuniorSalaryPopulation()).receivers
+    const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
     expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict, r.projectId])).toEqual([
       ['300.00', true, 'p-1'],
     ])
@@ -184,7 +232,7 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
         { user: junior(), project: project({ id: 'p-2', status: 'DRAFT', ...override('9') }) },
       ],
     })
-    const out = (await svc.resolveJuniorSalaryPopulation()).receivers
+    const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
     expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict])).toEqual([['450.00', false]])
   })
 
@@ -198,7 +246,7 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
         },
       ],
     })
-    expect((await svc.resolveJuniorSalaryPopulation()).receivers).toEqual([])
+    expect((await svc.resolveJuniorSalaryPopulation('2026-05')).receivers).toEqual([])
   })
 
   it('keeps the order of first appearance across juniors', async () => {
@@ -209,8 +257,27 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
         { user: junior({ id: 'jr-b' }), project: project({ id: 'p-2' }) },
       ],
     })
-    const out = (await svc.resolveJuniorSalaryPopulation()).receivers
+    const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
     expect(out.map((r) => r.id)).toEqual(['jr-b', 'jr-a'])
+  })
+})
+
+describe('SalaryService: one receiver, on the transaction that books the salary (backlog 505)', () => {
+  it('reads that person only, and on that transaction', async () => {
+    const pool = makeService({})
+    const tx = makeService({}).db.db as unknown as DrizzleTx
+    const one = { dbtx: tx, receiverId: 'person-1' }
+    await pool.svc.resolveHrAccountantSalaryReceivers('2026-05', one)
+    await pool.svc.resolveJuniorSalaryPopulation('2026-05', one)
+
+    const paramsOf = (findMany: unknown) =>
+      new PgDialect().sqlToQuery(
+        (vi.mocked(findMany as Mock).mock.calls[0]![0] as Row).where as SQL,
+      ).params
+    expect(paramsOf(tx.query.users.findMany)).toEqual(['HR', 'person-1'])
+    expect(paramsOf(tx.query.projectMembers.findMany)).toEqual(['person-1'])
+    expect(pool.db.db.query.users.findMany).not.toHaveBeenCalled()
+    expect(pool.db.db.query.projectMembers.findMany).not.toHaveBeenCalled()
   })
 })
 
@@ -353,7 +420,7 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
           { user: jrNoSalary, project: activeProject('p-b', second) },
         ],
       })
-      expect((await svc.resolveJuniorSalaryPopulation()).receivers).toEqual([])
+      expect((await svc.resolveJuniorSalaryPopulation('2026-05')).receivers).toEqual([])
       expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({
         month: '2026-12',
         missing: [missingSalaryEntry],
@@ -369,7 +436,7 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
       ],
     })
     expect(
-      (await svc.resolveJuniorSalaryPopulation()).receivers.map((r) => r.monthlySalary),
+      (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers.map((r) => r.monthlySalary),
     ).toEqual(['800.00'])
     expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({
       month: '2026-12',

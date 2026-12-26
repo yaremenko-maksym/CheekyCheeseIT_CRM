@@ -54,7 +54,8 @@ export function AcceptTosStep() {
   })
 
   const acceptMutation = useMutation<void, Error, string>({
-    // The version comes with the click: offline the request leaves later, and the tick can be gone.
+    // The version comes with the click: react-query would otherwise read it from the newest
+    // render, where the tick can be gone.
     mutationFn: async (tosVersionId) => {
       await api.post('/tos/accept', { userId: openedByUserId, tosVersionId })
     },

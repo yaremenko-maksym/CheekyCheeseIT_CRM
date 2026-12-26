@@ -93,12 +93,13 @@ describe('чтение настроек', () => {
     expect(() => notificationPreferencesResponseSchema.parse(result)).not.toThrow()
   })
 
-  it('the operational source-health types are never listed, for any user', async () => {
+  it('the operational types are never listed, for any user', async () => {
     const { service } = makeService()
     const types = (await service.listForUser('u-1')).items.map((i) => i.type)
     expect(types).toHaveLength(13)
     expect(types).not.toContain('SOURCE_HEALTH_ALERT')
     expect(types).not.toContain('SOURCE_HEALTH_WEEKLY_REPORT')
+    expect(types).not.toContain('SALARY_ACCRUAL_FAILED')
   })
 
   it('без записей всё включено', async () => {

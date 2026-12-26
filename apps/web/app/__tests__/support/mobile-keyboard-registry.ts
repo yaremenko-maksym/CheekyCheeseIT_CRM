@@ -469,7 +469,7 @@ export const EXEMPT_FIELDS: Record<string, string> = {
 
   // ---- components/projects/ProjectApprovalActions.tsx (task-project-status-filter-ui) ----
   'testid:project-approval-reject-reason':
-    'Free-text rejection reason typed by a project approver (senior/drop) declining a draft — same shape as ValidateDialog#1 above.',
+    'Free-text rejection reason typed by a project approver (senior/drop) declining a draft — same shape as the rejection reason in ValidateDialog.tsx.',
 
   // ---- routes/_authenticated/finance/index.tsx ----
   'testid:delete-tx-reason-input':
@@ -510,7 +510,7 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     'i18n-3d-pr3 owner override (2026-09-28): same free-text expense category as CreateTransactionDialog — see that entry.',
   'app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx#1':
     'Free-text "Заметки" field on the create-transaction dialog (non-dividend types).',
-  'app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx#1':
+  'app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx#id:validate-rejection-reason':
     'Free-text rejection reason typed by ADMIN when rejecting a transaction.',
   'app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx#2':
     'Salary month typed as a raw "2025-03" string — no existing date-picker component is used here, and the task explicitly says not to invent a new one for this PR.',
