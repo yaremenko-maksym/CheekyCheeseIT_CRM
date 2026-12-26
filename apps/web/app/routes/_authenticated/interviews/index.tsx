@@ -20,6 +20,7 @@ import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { ALL_STAGES } from './constants'
 import { currentPosition, dropPosition } from './drop-position'
+import { focusMovedCard } from './focus-moved-card'
 import { pickDefaultStage } from './pick-default-stage'
 import { useBoardSeniors } from './use-board-seniors'
 import { useInterviewMove } from './use-interview-move'
@@ -108,9 +109,10 @@ function InterviewsPage() {
   const canMoveCard = (card: InterviewDto) => canWriteSenior(card.seniorId)
   const canDragCard = (card: InterviewDto) => !isSenior && canWriteSenior(card.seniorId)
 
+  const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
   // only a known role asks: no stray `seniorId=all` before the user (or the DROP redirect) is known
   // Stryker disable next-line OptionalChaining: isSenior is true only when a user is known, so user is never undefined here
-  const asksInterviews = isSenior ? !!user?.id : asksSeniors
+  const asksInterviews = isSenior ? !!user?.id && !isTeamlessSenior : asksSeniors
   const interviewsQuery = useQuery<InterviewDto[]>({
     queryKey: boardQueryKey,
     queryFn: () =>
@@ -121,7 +123,6 @@ function InterviewsPage() {
   })
   // Stryker disable next-line ArrayDeclaration: an entry without a stage lands in no column
   const { data: interviews = [] } = interviewsQuery
-  const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
   const unmatchedQuery = useUnmatchedInterviewRecordings(isAdmin)
 
   // A MANAGER's write rights come from the seniors list: his board waits for it too, or his cards would
@@ -219,6 +220,7 @@ function InterviewsPage() {
     const at = position !== undefined ? { position } : {}
     const result = move({ interview: card, stage: target, ...at })
     if (result.status === 'needs-hire') setHireState({ id: card.id, snapshot: card, ...at })
+    if (result.status === 'sent') focusMovedCard(card.id, () => headingRef.current)
     return result
   }
 

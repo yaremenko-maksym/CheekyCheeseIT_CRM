@@ -593,6 +593,21 @@ describe('/interviews — one board query', () => {
     expect(api.get).not.toHaveBeenCalledWith('/interviews/seniors')
   })
 
+  it('a SENIOR known to have no team asks for no board; once he has a team he does', async () => {
+    // the API answers 403 to a SENIOR without a team
+    asRole('SENIOR', 'senior-uuid-1')
+    serve([card('i-1', { seniorId: 'senior-uuid-1' })])
+    team.isTeamless = true
+    const { rerenderPage } = renderPage()
+    await screen.findByTestId('interviews-teamless-empty-state')
+    expect(boardCalls()).toEqual([])
+
+    team.isTeamless = false
+    rerenderPage()
+    await screen.findByTestId('open-i-1')
+    expect(boardCalls()).toEqual(['/interviews?seniorId=senior-uuid-1'])
+  })
+
   it('no board is asked for before the user is known', async () => {
     vi.mocked(useAuth).mockReturnValue({ user: null, isLoading: false } as ReturnType<
       typeof useAuth

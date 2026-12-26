@@ -286,6 +286,12 @@ export const uk: Dictionary = {
   vacancyCard: {
     viewRole: 'Дивитись вакансію',
   },
+  notFound: {
+    seoTitle: 'Сторінку не знайдено — CheekyCheeseIT',
+    h1: 'Сторінку не знайдено',
+    body: 'Такої сторінки немає, або її перенесли.',
+    backHome: 'На головну',
+  },
   vacancy: {
     notFoundSeoTitle: 'Вакансію не знайдено — CheekyCheeseIT Careers',
     notFoundSeoDescription: 'Ця вакансія більше недоступна.',
@@ -344,7 +350,7 @@ export const uk: Dictionary = {
       githubLabel: 'Посилання на GitHub',
       coverLetterLabel: 'Супровідний лист',
       namePlaceholder: 'Ada Lovelace',
-      emailPlaceholder: 'you@domain.com',
+      emailPlaceholder: 'you@mail.com',
       telegramPlaceholder: '@handle',
       linkedinPlaceholder: 'https://…',
       githubPlaceholder: 'https://github.com/…',
@@ -373,6 +379,7 @@ export const uk: Dictionary = {
       successBodyBefore: '— ми отримали ваш відгук на вакансію',
       successBodyAfter: '. Розглядаємо кожен відгук і відповімо протягом кількох робочих днів.',
       successBrowseMore: 'Переглянути інші вакансії',
+      emailFallback: 'Резюме також можна надіслати на',
       apiErrorValidation:
         'Не вдалося надіслати відгук. Перевірте введені дані та спробуйте ще раз.',
       apiErrorTooLarge: 'Файл резюме більший за 5 МБ. Стисніть його і спробуйте ще раз.',

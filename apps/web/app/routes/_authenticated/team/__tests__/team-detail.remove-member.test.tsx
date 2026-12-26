@@ -47,6 +47,7 @@ vi.mock('../team-detail/api', () => ({
 import { toast } from 'sonner'
 import { API_ERROR_MESSAGES } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { fetchTeam } from '../team-detail/api'
 import { Route } from '../$teamId'
 
 beforeEach(async () => {
@@ -85,6 +86,20 @@ describe('team page — a refused removal of a member', () => {
       expect(vi.mocked(toast.error).mock.calls).toEqual([[API_ERROR_MESSAGES[code].message]]),
     )
     expect(screen.getByText('Name hr-1')).toBeInTheDocument()
+  })
+
+  it('a member who is already gone leaves the page: the team is read again (backlog 567)', async () => {
+    const team = await fetchTeam('team-1')
+    vi.mocked(fetchTeam)
+      .mockClear()
+      .mockResolvedValueOnce(team)
+      .mockResolvedValueOnce({ ...team, members: team.members.slice(1) })
+    vi.mocked(api.delete).mockRejectedValueOnce({
+      response: { status: 404, data: { statusCode: 404, code: 'TEAM_MEMBER_NOT_FOUND' } },
+    })
+    await removeFirstMember()
+    await waitFor(() => expect(screen.queryByText('Name hr-1')).toBeNull())
+    expect(screen.getByText('Name hr-2')).toBeInTheDocument()
   })
 
   it('a failure without a reason gets a text of its own', async () => {

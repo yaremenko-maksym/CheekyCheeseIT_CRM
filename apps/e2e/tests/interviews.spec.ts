@@ -938,31 +938,21 @@ test.describe('Interviews (Kanban) page', () => {
       //   the previous column, re-issue the press (bounded to 4 attempts) until
       //   the column advances. We never drop until HIRED is confirmed, so the
       //   outcome is independent of execution speed.
-      // Over a column that holds cards, dnd-kit names the card under the pointer, not the column:
-      // a card id stands for its stage.
-      const stageOfCard = new Map<string, string>(INTERVIEWS.map((i) => [i.id, i.stage]))
-      const columnOf = async () => {
-        const over =
-          ((await liveRegion.textContent()) ?? '').match(/droppable area ([A-Za-z0-9_-]+)/)?.[1] ??
-          null
-        return over && over !== INTERVIEWS[0]!.id ? (stageOfCard.get(over) ?? over) : over
-      }
+      // The announcement names the stage, over a card and over an empty column alike.
+      const announcedStage = async () =>
+        ((await liveRegion.textContent()) ?? '').match(/над стадією «([^»]+)»/)?.[1] ?? null
       // HR_SCREEN → ENGLISH_CHECK → TECH → FINAL → CLIENT → HIRED (the redesigned board has no
       // OFFER_RECEIVED column).
-      const stageSequence = [
-        'ENGLISH_CHECK',
-        'TECH_INTERVIEW',
-        'FINAL_INTERVIEW',
-        'CLIENT_INTERVIEW',
-        'HIRED',
-      ] as const
+      const stageSequence = ['Англійська', 'Технічна', 'Фінальна', 'З клієнтом', 'Найнято'].map(
+        (label) => assertInCatalog(uk, label),
+      )
       for (const targetStage of stageSequence) {
         let landed = false
         for (let attempt = 0; attempt < 4 && !landed; attempt++) {
           await page.keyboard.press('ArrowRight')
           try {
             await expect
-              .poll(columnOf, { timeout: 2000, intervals: [100, 150, 200, 300] })
+              .poll(announcedStage, { timeout: 2000, intervals: [100, 150, 200, 300] })
               .toBe(targetStage)
             landed = true
           } catch {
@@ -973,6 +963,9 @@ test.describe('Interviews (Kanban) page', () => {
         }
         expect(landed, `keyboard DnD should advance to ${targetStage}`).toBe(true)
       }
+      // a screen reader hears the company, not dnd-kit's English text with the raw id
+      await expect(liveRegion).toContainText('Acme Corp')
+      await expect(liveRegion).not.toContainText(INTERVIEWS[0]!.id)
 
       // Space — drop into HIRED. QA-M-40: the dialog opens first; no move is sent yet.
       await page.keyboard.press('Space')

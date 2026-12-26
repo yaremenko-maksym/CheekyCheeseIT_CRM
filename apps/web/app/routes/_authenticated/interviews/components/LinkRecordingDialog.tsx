@@ -178,7 +178,7 @@ export function LinkRecordingDialog({
             ) : (
               <select
                 id="recording-link-senior"
-                className="h-9 min-h-11 w-full rounded-md border border-border bg-input lg:min-h-9 px-3 text-base md:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-9 min-h-11 w-full rounded-md border border-input-border bg-input lg:min-h-9 px-3 text-base md:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 value={seniorId}
                 onChange={(event) => {
                   form.setFieldValue('seniorId', event.target.value)

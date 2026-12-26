@@ -312,8 +312,8 @@ function QueueBody({
     setDraftSearch(search.search ?? '')
   }
 
-  const go = (next: Partial<QueueSearch>) =>
-    void navigate({ to: '/job-queue', search: compact(next) })
+  const go = (next: Partial<QueueSearch>, options?: { replace: boolean }) =>
+    void navigate({ to: '/job-queue', search: compact(next), ...options })
 
   // the bookmarklet's payload, stashed at boot (client.tsx); taken once, so a reload does not reopen
   // it. StrictMode calls this initializer twice and keeps the first result (the second take is null).
@@ -595,7 +595,7 @@ function QueueBody({
           key={search.card}
           scope={scope}
           opportunityId={search.card}
-          onClose={() => go({ ...search, card: undefined })}
+          onClose={(options) => go({ ...search, card: undefined }, options)}
           focusFallback={focusPark}
         />
       )}

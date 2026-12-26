@@ -86,6 +86,14 @@ it('touch: a row is 68 px high, its name wraps, the title is for a reader only',
   expect(screen.getByRole('heading', { level: 1 })).toHaveClass('sr-only')
 })
 
+it('touch: the search and the filters have the outline of a field', async () => {
+  screenState.device = 'tablet'
+  renderPage(DocumentsPage, 'ADMIN')
+  await row('Договір.pdf')
+  for (const name of ['search', 'category-filter', 'archive', 'sort'])
+    expect(screen.getByTestId(`documents-${name}`)).toHaveClass('border-input-border')
+})
+
 it('every item of the row menu is 44 px under a finger', async () => {
   renderPage(DocumentsPage, 'ADMIN')
   const { line } = await row('Резюме.pdf')
