@@ -300,11 +300,10 @@ jobs:
 
       # One step for every post-merge dispatch (backlog 262). Its name says the merge already
       # succeeded, so a red run here is never read as "the merge failed". GITHUB_TOKEN squash
-      # merges raise no push event (GitHub anti-recursion), so deploy.yml, ci.yml and
-      # deploy-signal-plus.yml must be dispatched explicitly (workflow_dispatch is the documented
-      # exception). On #1063 the ci.yml dispatch got HTTP 500 once; each call now retries
-      # 3 times (sleep 10 s, then 30 s). The dispatches stay independent: one failing does not
-      # skip the others (review PR #441, HIGH), and the step fails only after all were tried.
+      # merges raise no push event (GitHub anti-recursion), so deploy.yml and ci.yml must
+      # be dispatched explicitly (workflow_dispatch is the documented exception). On #1063
+      # the ci.yml dispatch got HTTP 500 once; each call now retries 3 times (sleep 10 s, then 30 s). The dispatches stay independent: one failing does not
+      # skip the other (review PR #441, HIGH), and the step fails only after both were tried.
       # For ci.yml a successful API call is not enough: the step polls (bounded, 6 x 10 s) until
       # a workflow_dispatch run on main created at or after the dispatch time exists.
       # Gated on the squash outcome explicitly, not on success() of every earlier step.
@@ -342,7 +341,7 @@ jobs:
           MERGE_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeCommit -q .mergeCommit.oid) || MERGE_SHA=unknown
           [[ "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]] || MERGE_SHA=unknown
           FAILED=""
-          # Read once; reused by the deploy and signal-plus decisions below. Empty on a read error.
+          # Feeds the docs-only decision below. Empty on a read error.
           # The pulls/files API, not `gh pr diff --name-only`: the latter lists only the new name
           # of a renamed file, so `apps/x.ts -> docs/x.md` read as docs-only. Old names count too.
           FILES=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
@@ -388,27 +387,11 @@ jobs:
             echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; post-merge CI did not start — run: gh workflow run ci.yml --ref main"
           fi
 
-          # task-signal-plus-deploy-gap (2026-11-23, incident PR #1231): mirrors deploy-signal-plus.yml
-          # `push.paths` (both entries) and the drift PATHS in deploy-freshness.yml.
-          if [ -n "$FILES" ]; then
-            # rc 0 = match, 1 = none; a grep error (rc 2) dispatches too (fail toward deploying).
-            rc=0
-            grep -qE '^(services/signal-plus/|\.github/workflows/deploy-signal-plus\.yml$)' <<<"$FILES" || rc=$?
-            if [ "$rc" -ne 1 ]; then
-              dispatch deploy-signal-plus.yml gh workflow run deploy-signal-plus.yml --repo "$REPO" --ref main ||
-                FAILED="$FAILED deploy-signal-plus.yml"
-            else
-              echo "PR #$PR_NUMBER does not touch signal-plus deploy paths — no signal-plus deploy dispatched"
-            fi
-          else
-            FAILED="$FAILED deploy-signal-plus.yml(diff)"
-          fi
-
           if [ -n "$FAILED" ]; then
             for wf in $FAILED; do
               case "$wf" in
                 ci.yml) ;; # already reported above with its own fix command
-                *) echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; $wf was not dispatched — run: gh workflow run ${wf%(diff)} --ref main" ;;
+                *) echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; $wf was not dispatched — run: gh workflow run $wf --ref main" ;;
               esac
             done
             exit 1
