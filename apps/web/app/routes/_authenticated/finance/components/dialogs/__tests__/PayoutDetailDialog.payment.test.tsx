@@ -5,6 +5,7 @@
  * payment of the dev build is in `usePayoutPaymentForm.hash.test.tsx`.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import settle from 'axios/unsafe/core/settle.js'
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
@@ -143,7 +144,58 @@ function expectNoFieldError(field: HTMLElement) {
   expect(field).not.toHaveAttribute('aria-describedby')
 }
 
+/**
+ * A press of the mouse, step by step: while the button is held, the field keeps the focus and no
+ * error line moves the button from under the mouse (the browser would drop the click). The release
+ * then reports the malformed hash and nothing is sent.
+ */
+async function expectClickReports(field: HTMLElement, button: HTMLElement) {
+  const user = userEvent.setup()
+  await user.click(field)
+  await user.pointer({ keys: '[MouseLeft>]', target: button })
+  expect(field).toHaveFocus()
+  expectNoFieldError(field)
+
+  await user.pointer({ keys: '[/MouseLeft]', target: button })
+  expectFieldError(field)
+  await waitFor(() => expect(field).toHaveFocus())
+  expect(writes).toEqual([])
+}
+
 describe('the hash of the payment', () => {
+  it('one mouse click on the button reports a malformed hash', async () => {
+    renderDialog()
+    const field = await hashField()
+    type(field, SHORT_HASH)
+    await expectClickReports(field, screen.getByTestId('payout-detail-submit'))
+  })
+
+  it('one mouse click from the field sends a valid hash', async () => {
+    renderDialog()
+    const field = await hashField()
+    const user = userEvent.setup()
+    await user.click(field)
+    await user.paste(HASH)
+    await user.click(screen.getByTestId('payout-detail-submit'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+  })
+
+  it('leaving the field with the keyboard still shows the error, and Enter on the button returns to the field', async () => {
+    renderDialog()
+    const field = await hashField()
+    const user = userEvent.setup()
+    await user.click(field)
+    await user.paste(SHORT_HASH)
+    await user.tab()
+    expect(field).not.toHaveFocus()
+    expectFieldError(field)
+
+    screen.getByTestId('payout-detail-submit').focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(field).toHaveFocus())
+    expect(writes).toEqual([])
+  })
+
   it('a malformed hash is refused on submit and nothing is sent', async () => {
     renderDialog()
     const field = await hashField()
@@ -238,6 +290,40 @@ describe('the optional hash of a manual confirmation', () => {
     expectFieldError(field)
     await waitFor(() => expect(field).toHaveFocus())
     expect(writes).toEqual([])
+  })
+
+  it('one mouse click on the button reports a malformed hash', async () => {
+    renderDialog()
+    const field = await manualField()
+    type(field, SHORT_HASH)
+    await expectClickReports(field, screen.getByTestId('payout-detail-manual-submit'))
+  })
+
+  it('goes to its own malformed hash, not to an error of the payment above it', async () => {
+    renderDialog()
+    const field = await manualField()
+    const paymentField = screen.getByTestId('payout-detail-tx-hash-input')
+    type(paymentField, '0xabc')
+    fireEvent.blur(paymentField)
+    type(field, '0xabc')
+    submitManual()
+    await waitFor(() => expect(field).toHaveFocus())
+    expect(paymentField).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('the payment goes to its own hash, not to the reason that only the confirmation needs', async () => {
+    renderDialog()
+    await manualField()
+    const paymentField = screen.getByTestId('payout-detail-tx-hash-input')
+    type(screen.getByTestId('payout-detail-txdate'), '2026-06-21')
+    submitManual()
+    const reason = screen.getByTestId('payout-payment-backdate-reason')
+    await waitFor(() => expect(reason).toHaveFocus())
+
+    type(paymentField, SHORT_HASH)
+    submit()
+    await waitFor(() => expect(paymentField).toHaveFocus())
+    expect(reason).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('a malformed hash shows its error when the person leaves the field', async () => {

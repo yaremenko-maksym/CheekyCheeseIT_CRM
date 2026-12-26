@@ -8,7 +8,7 @@ import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import { focusFirstInvalid, scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusFirstInvalid, keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -181,7 +181,7 @@ export function EditSeniorIncomeDialog({
           {error && <p className="text-xs text-destructive">{error}</p>}
         </CrmDialogBody>
 
-        <CrmDialogFooter>
+        <CrmDialogFooter onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={onClose} data-testid="edit-senior-income-cancel">
             {t`Скасувати`}
           </Button>

@@ -17,6 +17,7 @@ import { msg } from '@lingui/core/macro'
 import { extractOnChainTxHash, formatDate } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { getApiErrorCode } from '@/lib/axios-utils'
+import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
@@ -724,6 +725,7 @@ export function PayoutPaymentForm({
               <Button
                 variant="outline"
                 size="sm"
+                onMouseDown={keepFieldFocus}
                 onClick={submitManual}
                 disabled={manualMutation.isPending}
                 className="w-full mt-1"

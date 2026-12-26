@@ -259,7 +259,7 @@ export function usePayoutPaymentForm(
     payMutation.isPending || realModeBlocked || (!isSimulate && !txHash.trim())
 
   function submitPayment() {
-    if (payHash.check()) focusFirstInvalidInDialog()
+    if (payHash.check()) focusFirstInvalidInDialog('#payout-tx-hash-input')
     else payMutation.mutate()
   }
 
@@ -268,8 +268,9 @@ export function usePayoutPaymentForm(
     const hashRefused = manualMethod !== 'CASH' && manualHash.check()
     const lacksReason = needsBackdateReason && !backdateReason.trim()
     if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
-    if (hashRefused || lacksReason) focusFirstInvalidInDialog()
-    else manualMutation.mutate()
+    if (hashRefused || lacksReason) {
+      focusFirstInvalidInDialog('#payout-payment-backdate-reason, #payout-manual-tx-hash')
+    } else manualMutation.mutate()
   }
 
   return {

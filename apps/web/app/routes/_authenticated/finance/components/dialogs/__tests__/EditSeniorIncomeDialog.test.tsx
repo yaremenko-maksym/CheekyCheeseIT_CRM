@@ -133,6 +133,8 @@ describe('EditSeniorIncomeDialog — MED-2: unchanged legacy http:// receipt doe
       renderDialog(LEGACY_HTTP_TX)
       const field = screen.getByTestId('receipt-input-url-field')
       fireEvent.change(field, { target: { value } })
+      // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+      expect(fireEvent.mouseDown(screen.getByTestId('edit-senior-income-resubmit'))).toBe(false)
       fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
       expect(field).toHaveAccessibleDescription(
         /Введіть повне посилання, яке починається з https:\/\//,

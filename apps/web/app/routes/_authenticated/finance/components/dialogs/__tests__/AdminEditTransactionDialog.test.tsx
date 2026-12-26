@@ -118,6 +118,8 @@ describe('AdminEditTransactionDialog — MED-2: unchanged legacy http:// receipt
     renderDialog(LEGACY_HTTP_TX)
     const link = screen.getByTestId('receipt-input-url-field')
     fireEvent.change(link, { target: { value: 'http://still-not-https.example/new-receipt.jpg' } })
+    // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
+    expect(fireEvent.mouseDown(screen.getByTestId('admin-edit-save'))).toBe(false)
     fireEvent.click(screen.getByTestId('admin-edit-save'))
 
     expect(link).toHaveAttribute('aria-invalid', 'true')
