@@ -69,7 +69,7 @@ export class JobSourcingController {
 
   private assertUuidOrUndefined(value: string | undefined, field: string): void {
     if (value !== undefined && !UUID_RE.test(value)) {
-      throw new BadRequestException(`${field} должен быть корректным UUID`)
+      throw new BadRequestException(`${field} must be a valid UUID`)
     }
   }
 
@@ -84,7 +84,7 @@ export class JobSourcingController {
     return jobSuggestionListSchema.parse(await this.service.listSuggestions(seniorId, user))
   }
 
-  /** «Откликнулись» / «Не подходит». */
+  /** "Applied" / "Not a fit". */
   @Patch('suggestions/:id/status')
   @Roles('ADMIN', 'HR', 'MANAGER')
   async updateStatus(
