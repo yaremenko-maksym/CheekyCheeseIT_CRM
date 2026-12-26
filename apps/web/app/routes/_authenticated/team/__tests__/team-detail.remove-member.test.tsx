@@ -67,7 +67,7 @@ async function removeFirstMember() {
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
-  const buttons = await screen.findAllByTitle('Виключити')
+  const buttons = await screen.findAllByTitle('Прибрати')
   await userEvent.setup().click(buttons[0]!)
   await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/teams/team-1/members/hr-1'))
 }
