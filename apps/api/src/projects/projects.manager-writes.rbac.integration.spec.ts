@@ -375,7 +375,7 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
         body(SENIOR_A, { seniorSharePercentOverride: 35, dropSharePercentOverride: 7 }),
       )
       expect(res.status, JSON.stringify(res.body)).toBe(201)
-      const [id] = await createdIds()
+      const id = (await createdIds())[0]!
       expect(await col('projects', id, 'senior_share_percent_override')).toBe(35)
       expect(await col('projects', id, 'drop_share_percent_override')).toBe(7)
       expect(await col('projects', id, 'manager_id')).toBe(mgrA.id)
