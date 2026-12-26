@@ -206,6 +206,17 @@ export function countsTowardDrift(createdAtMs: number | null, nowMs: number): bo
 export const isDetailDrift = (recentInvalid: number, normalized: number): boolean =>
   recentInvalid > normalized && recentInvalid >= 3
 
+/**
+ * Whether the postings whose page the host failed to serve mean a host that is down, when the run
+ * read no page at all. A page that fails for good is never held, so it is due again on every run: an
+ * old posting never counts, or a quiet source would reach its failure cap over one dead page. One
+ * known to be recent is enough; of unknown age (a site without dates) it takes three, as for drift.
+ */
+export function isHostDown(failedCreatedAtMs: readonly (number | null)[], nowMs: number): boolean {
+  const counted = failedCreatedAtMs.filter((at) => countsTowardDrift(at, nowMs))
+  return counted.length >= 3 || counted.some((at) => at !== null)
+}
+
 const CANONICAL_REL = /\brel="canonical"/
 const HREF = /\bhref="([^"]{1,2000})"/
 
