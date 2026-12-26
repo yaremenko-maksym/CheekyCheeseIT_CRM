@@ -15,6 +15,7 @@ const NOTICE_ACTION =
 export function StateBlock({
   icon: Icon,
   failed = false,
+  area = false,
   heading: Heading = 'p',
   title,
   text,
@@ -23,6 +24,8 @@ export function StateBlock({
 }: {
   icon: LucideIcon
   failed?: boolean
+  /** From 1024 px the block draws the bordered area of the rows itself: nothing around it does. */
+  area?: boolean
   /** `h1` where the block stands in place of a page that has no other heading. */
   heading?: 'h1' | 'p'
   title: ReactNode
@@ -34,7 +37,8 @@ export function StateBlock({
     <div
       role={failed ? 'alert' : undefined}
       data-testid={testId}
-      className="flex flex-col items-center px-8 pb-6 pt-12 text-center"
+      data-area={area || undefined}
+      className="flex flex-col items-center px-8 pb-6 pt-12 text-center lg:data-area:rounded-xl lg:data-area:border lg:data-area:border-border lg:data-area:bg-card lg:data-area:pb-12"
     >
       <span className="flex size-13 items-center justify-center rounded-2xl border border-border bg-surface">
         <Icon

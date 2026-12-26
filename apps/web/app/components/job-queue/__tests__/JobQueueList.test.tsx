@@ -339,7 +339,7 @@ describe('JobQueueList', () => {
     const props = renderList({ hasNextPage: true, isFetchNextPageError: true })
     expect(screen.getByTestId('job-queue-append-error')).toHaveAttribute('role', 'alert')
     expect(screen.getByTestId(`job-queue-row-${A.opportunityId}`)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(props.onLoadMore).toHaveBeenCalledTimes(1)
   })
 
@@ -544,7 +544,7 @@ describe('JobQueueList', () => {
 
   it('focuses the first new row after a retried append that was in flight', async () => {
     const view = renderList({ hasNextPage: true, isFetchNextPageError: true, total: 5 })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     // the retry is in flight: same rows, and the query keeps its error flag until it settles
     view.rerender({ isFetchNextPageError: true, isFetchingNextPage: true })
     expect(screen.getByTestId('job-queue-appending')).toBeInTheDocument()
@@ -626,7 +626,7 @@ describe('JobQueueList', () => {
       focus(foot())
       view.rerender({ hasNextPage: true, isFetchNextPageError: true, total: 5 })
       expect(screen.getByTestId('job-queue-retry')).toHaveFocus()
-      expect(screen.getByTestId('job-queue-retry')).toHaveTextContent('Спробувати ще раз')
+      expect(screen.getByTestId('job-queue-retry')).toHaveTextContent('Повторити')
     })
 
     it('hands off after a failure when a later page arrives with focus still on the button', async () => {

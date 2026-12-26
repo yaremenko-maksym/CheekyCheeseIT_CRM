@@ -101,12 +101,11 @@ function Resume({
  * here, with the same «Скасувати». It is the message itself: the shell holds its time still under a
  * modal panel and goes on with the rest of it, in the corner, once the panel closes.
  */
-function PanelUndo() {
+function PanelUndo({ applicationId }: { applicationId: string }) {
   const { i18n } = useLingui()
   const messages = useVisibleFeedback()
-  // What was changed before this application was opened is not about it.
-  const [before] = useState(() => new Set(messages.map(({ id }) => id)))
-  const last = messages.findLast(({ id, kind }) => kind === 'undo' && !before.has(id))
+  // The answer for another application may come while this one is open: that one waits in the corner.
+  const last = messages.findLast((m) => m.kind === 'undo' && m.subject === applicationId)
   return (
     <div
       data-testid="application-undo"
@@ -114,7 +113,7 @@ function PanelUndo() {
       className="sticky bottom-0 flex items-center justify-between gap-3 rounded-xl border-border bg-card pl-4 pr-1 data-[shown]:border data-[shown]:py-1 data-[shown]:shadow-[0_1rem_0_var(--card),0_1.75rem_0_var(--card)]"
       data-shown={last ? '' : undefined}
     >
-      <p role="status" className="min-w-0 text-[15px] leading-5">
+      <p role="status" className="min-w-0 break-words text-[15px] leading-5">
         {last ? i18n._(last.message) : null}
       </p>
       {last?.action ? (
@@ -239,7 +238,7 @@ export function ApplicationPanel({
         <Section heading="h3" title={<Trans>Резюме</Trans>}>
           <Resume vacancyId={vacancyId} application={application} />
         </Section>
-        {docked ? null : <PanelUndo />}
+        {docked ? null : <PanelUndo applicationId={id} />}
       </div>
     </SidePanel>
   )

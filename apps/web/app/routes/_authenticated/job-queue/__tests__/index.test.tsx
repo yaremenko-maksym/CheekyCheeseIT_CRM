@@ -979,7 +979,7 @@ describe('/job-queue page', () => {
     )
     expect(screen.getByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
     expect(screen.queryByTestId('job-queue-error')).toBeNull()
-    expect(screen.getByTestId('job-queue-retry')).toHaveTextContent('Спробувати ще раз')
+    expect(screen.getByTestId('job-queue-retry')).toHaveTextContent('Повторити')
     // no auto-retry loop: the sentinel is gone until the user retries
     expect(screen.queryByTestId('job-queue-sentinel')).toBeNull()
     await scrollToEnd()
@@ -1263,7 +1263,7 @@ describe('/job-queue page', () => {
     await userEvent.click(screen.getByTestId('job-queue-filters-button'))
     const group = await screen.findByRole('group', { name: 'Підходить сеньйору' })
     await within(group).findByRole('alert')
-    await userEvent.click(within(group).getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(within(group).getByRole('button', { name: 'Повторити' }))
     expect(await within(group).findByRole('checkbox', { name: 'Анна Коваль' })).toBeInTheDocument()
   })
 

@@ -1,5 +1,6 @@
 import type { Page, Request } from '@playwright/test'
 import { test, expect, loginViaApi, REAL_API_BASE, SEED_EMAILS } from './fixtures'
+import { answerable } from '../fixtures/question'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { API_RE } from './fixtures/route-helpers'
 import {
@@ -194,6 +195,7 @@ test.describe('tailored resume controls (mocked)', () => {
       assertInCatalog(uk, 'Це замінить поточне CV і супровідний лист, разом із вашими правками.'),
     )
     expect(writes).toHaveLength(2)
+    await answerable(confirm)
     await confirm.getByRole('button', { name: assertInCatalog(uk, 'Замінити') }).click()
     await expect.poll(() => writes.length).toBe(3)
     expect(writes[2]!.postDataJSON()).toEqual({ overwrite: true })

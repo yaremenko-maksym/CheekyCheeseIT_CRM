@@ -2092,14 +2092,14 @@ describe('ADMIN «Призначити команді» on a triage card (Task 7
     expect(get).not.toHaveBeenCalled()
   })
 
-  it('teams that fail to load say so in the dialog; «Спробувати ще раз» asks again', async () => {
+  it('teams that fail to load say so in the dialog; «Повторити» asks again', async () => {
     const user = userEvent.setup()
     get.mockRejectedValueOnce(httpError(500, {}))
     renderCard(ADMIN)
     const dialog = await openAssign(user)
     const failure = await within(dialog).findByRole('alert')
     expect(failure).toHaveTextContent('Не вдалося завантажити команди.')
-    await user.click(within(failure).getByRole('button', { name: 'Спробувати ще раз' }))
+    await user.click(within(failure).getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull())
     expect(get).toHaveBeenCalledTimes(2)
     await pickTeam(user, dialog, 'Альфа')
@@ -2228,8 +2228,8 @@ describe('ADMIN «Призначити команді» on a triage card (Task 7
     await user.click(await screen.findByRole('menuitem', { name: 'Assign to a team' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Assign this vacancy to a team' })
     const failure = await within(dialog).findByRole('alert')
-    expect(failure).toHaveTextContent(/^Could not load teams\.Try again$/)
-    await user.click(within(failure).getByRole('button', { name: 'Try again' }))
+    expect(failure).toHaveTextContent(/^Could not load teams\.Retry$/)
+    await user.click(within(failure).getByRole('button', { name: 'Retry' }))
     expect(await within(dialog).findByText('No team can take this vacancy.')).toBeVisible()
     act(() => client.setQueryData(['teams', { archived: 'active' }], TEAMS))
     await user.click(within(dialog).getByRole('combobox', { name: 'Team' }))

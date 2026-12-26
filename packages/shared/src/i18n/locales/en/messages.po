@@ -237,6 +237,10 @@ msgstr "Profile not found"
 msgid "Чек замінено"
 msgstr "Receipt replaced"
 
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Статус відгуку змінено: {name}"
+msgstr "Application status changed: {name}"
+
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ManagerPayoutFields.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ManagerPayoutFields.tsx
@@ -5082,10 +5086,6 @@ msgstr "Action"
 msgid "Оновити картку"
 msgstr "Refresh card"
 
-#: apps/web/app/components/documents/pdf-preview.tsx
-msgid "Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз."
-msgstr "Could not load the PDF. Try opening the file again."
-
 #. placeholder {0}: names.split(', ').length
 #: apps/web/app/components/archive/DetachedSeniors.tsx
 msgid "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
@@ -5291,10 +5291,6 @@ msgid "Підключення увімкнено"
 msgstr "Connection enabled"
 
 #: apps/web/app/components/finance/CashPartiesLoadError.tsx
-#: apps/web/app/components/job-queue/AdminMenus.tsx
-#: apps/web/app/components/job-queue/JobQueueFilters.tsx
-#: apps/web/app/components/job-queue/JobQueueList.tsx
-#: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
@@ -5478,7 +5474,11 @@ msgstr "No new vacancies"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/job-queue/AdminMenus.tsx
+#: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
+#: apps/web/app/components/job-queue/JobQueueList.tsx
+#: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/components/recruiting/ScreenStates.tsx
 #: apps/web/app/components/recruiting/ScreenStates.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
@@ -9120,6 +9120,10 @@ msgstr "Replacing…"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Нотатки за часом"
 msgstr "Timestamped notes"
+
+#: apps/web/app/components/documents/pdf-preview.tsx
+msgid "Не вдалося завантажити PDF. Спробуйте ще раз трохи пізніше."
+msgstr "Could not load the PDF. Try again a little later."
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
@@ -14245,10 +14249,6 @@ msgstr "Return to your profile"
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 msgid "Перегляд архівної версії v{0}"
 msgstr "Viewing archived version v{0}"
-
-#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
-msgid "Статус відгуку змінено"
-msgstr "Application status changed"
 
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Не вдалося прив’язати запис"

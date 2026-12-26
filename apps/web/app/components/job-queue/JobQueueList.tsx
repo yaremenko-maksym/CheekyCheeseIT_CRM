@@ -267,6 +267,7 @@ function ListBody({
       <JobQueueSkeleton desk={desk} />
     ) : !props.online ? (
       <StateBlock
+        area
         failed
         icon={WifiOff}
         testId="job-queue-offline"
@@ -275,6 +276,7 @@ function ListBody({
       />
     ) : (
       <StateBlock
+        area
         failed
         icon={CloudAlert}
         testId="job-queue-error"
@@ -291,6 +293,7 @@ function ListBody({
   if (items.length === 0) {
     return props.hasSearch || props.hasFilters ? (
       <StateBlock
+        area
         icon={SearchX}
         testId="job-queue-filtered-empty"
         title={<Trans>Нічого не знайдено</Trans>}
@@ -319,6 +322,7 @@ function ListBody({
       </StateBlock>
     ) : (
       <StateBlock
+        area
         icon={Inbox}
         testId="job-queue-empty"
         title={i18n._(EMPTY[tab].title)}
@@ -443,11 +447,7 @@ function ListBody({
                 props.onLoadMore()
               }}
             >
-              {props.isFetchNextPageError ? (
-                <Trans>Спробувати ще раз</Trans>
-              ) : (
-                <Trans>Показати ще</Trans>
-              )}
+              {props.isFetchNextPageError ? <Trans>Повторити</Trans> : <Trans>Показати ще</Trans>}
             </Button>
           )}
         </div>

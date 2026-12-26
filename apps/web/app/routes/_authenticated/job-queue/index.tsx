@@ -181,6 +181,7 @@ function JobQueueScreen() {
     // without the team list there is no scope to load: offer a retry, not an endless skeleton
     body = !online ? (
       <StateBlock
+        area
         failed
         icon={WifiOff}
         testId="job-queue-offline"
@@ -189,6 +190,7 @@ function JobQueueScreen() {
       />
     ) : teamsFailed ? (
       <StateBlock
+        area
         failed
         icon={CloudAlert}
         testId="job-queue-error"
@@ -223,6 +225,7 @@ function JobQueueScreen() {
   } else if (teams.length === 0) {
     body = (
       <StateBlock
+        area
         icon={Users}
         testId="job-queue-no-team"
         title={
@@ -414,6 +417,16 @@ function QueueBody({
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
+      {/* Over everything the page has: what stands below it may be old. */}
+      {items && !queue.refreshRequired ? (
+        <StaleNotice
+          online={online}
+          failed={queue.isError && !queue.isFetchNextPageError}
+          busy={queue.isFetching}
+          offlineText={<Trans>Немає з’єднання. Показуємо збережену чергу.</Trans>}
+          onRetry={() => void queue.refetch()}
+        />
+      ) : null}
       {/* ADMIN only, collapsed: at the top because the list below is infinite and would bury it */}
       <SourceBudgetPanel canView={scope.role === 'ADMIN'} collapsible />
       <QueueTools
@@ -486,21 +499,13 @@ function QueueBody({
           onReset={resetFilters}
         />
 
-        {items && !queue.refreshRequired ? (
-          <StaleNotice
-            online={online}
-            failed={queue.isError && !queue.isFetchNextPageError}
-            busy={queue.isFetching}
-            offlineText={<Trans>Немає з’єднання. Показуємо збережену чергу.</Trans>}
-            onRetry={() => void queue.refetch()}
-          />
-        ) : null}
         {/* H.8: global state, shown beside (not instead of) the refresh / partial notice */}
         <AiLimitsNotice notice={page?.sourcingNotice} testId="job-queue-ai-limits" />
         {notice}
 
         {queue.accessLost ? (
           <StateBlock
+            area
             failed
             icon={Lock}
             testId="job-queue-access-lost"

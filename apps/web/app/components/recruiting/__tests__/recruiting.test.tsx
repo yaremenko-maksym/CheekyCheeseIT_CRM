@@ -453,6 +453,18 @@ describe('FormPanel', () => {
     expect(screen.getByTestId('p-submit').matches(':focus')).toBe(focused)
   })
 
+  it('closed while the check runs, the answer finds no button and breaks nothing', async () => {
+    let answer = (_: 'unchanged') => {}
+    const check = () => new Promise<'unchanged'>((resolve) => (answer = resolve))
+    const { update, onSettled } = panel({ writer: writer({ state: 'unknown', check }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+    update({ open: false })
+    expect(screen.queryByTestId('p-submit')).toBeNull()
+
+    await act(async () => answer('unchanged'))
+    expect(onSettled).toHaveBeenCalledExactlyOnceWith('unchanged')
+  })
+
   it('names its keys only for a mouse and a keyboard', () => {
     const { update } = panel({ submitTrack: 'form-save' })
     const submit = screen.getByTestId('p-submit')

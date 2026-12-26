@@ -103,7 +103,7 @@ export function PreviewContinuation({
           else onStart()
         }}
       >
-        {failed ? <Trans>Спробувати ще раз</Trans> : <Trans>Показати ще ({next})</Trans>}
+        {failed ? <Trans>Повторити</Trans> : <Trans>Показати ще ({next})</Trans>}
       </Button>
     </div>
   )

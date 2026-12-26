@@ -66,10 +66,11 @@ export function useApplicationActions(vacancyId: string) {
   }
 
   const setStatus = async (application: VacancyApplication, status: VacancyApplicationStatus) => {
-    const { id, status: before } = application
+    const { id, fullName: name, status: before } = application
     if (status === before || !(await save(application, status))) return
     undoToast({
-      message: msg`Статус відгуку змінено`,
+      message: msg`Статус відгуку змінено: ${name}`,
+      subject: id,
       undo: async () => {
         // The API takes no version, so the status is read right before the write.
         let now: VacancyApplication | undefined

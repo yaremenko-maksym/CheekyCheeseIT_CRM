@@ -549,7 +549,7 @@ function TriageGrantForm({
                 className="min-h-11 shrink-0 lg:pointer-fine:min-h-9"
                 onClick={() => void teams.refetch()}
               >
-                <Trans>Спробувати ще раз</Trans>
+                <Trans>Повторити</Trans>
               </Button>
             </div>
           )}

@@ -340,7 +340,7 @@ function SeniorRows({
           <Trans>Не вдалося завантажити сеньйорів</Trans>
         </p>
         <Button variant="outline" className="min-h-11" onClick={picker.onRetry}>
-          <Trans>Спробувати ще раз</Trans>
+          <Trans>Повторити</Trans>
         </Button>
       </div>
     )
@@ -512,8 +512,15 @@ export function JobQueueFilters({
   onApply: (next: JobQueueFilterValue) => void
 }) {
   const [open, setOpen] = useState(false)
-  // set by every opening, and read only by an open panel
-  const [draft, setDraft] = useState<Draft>()
+  // A choice that is not applied yet. It outlives the panel, but not a change of what is applied.
+  const [choice, setChoice] = useState<Draft>()
+  const appliedKey = JSON.stringify(value)
+  const [seenApplied, setSeenApplied] = useState(appliedKey)
+  if (seenApplied !== appliedKey) {
+    setSeenApplied(appliedKey)
+    setChoice(undefined)
+  }
+  const draft = choice ?? draftOf(value)
   const [seenCard, setSeenCard] = useState(cardId)
   if (seenCard !== cardId) {
     setSeenCard(cardId)
@@ -531,10 +538,8 @@ export function JobQueueFilters({
         aria-expanded={open}
         className={cn(TOOL_CHIP, applied > 0 && TOOL_CHIP_ON)}
         onClick={() => {
-          // every opening starts from what is applied; a choice that was not applied is dropped
-          setDraft(draftOf(value))
-          setOpen(true)
-          onOpen()
+          setOpen(!open)
+          if (!open) onOpen()
         }}
       >
         <SlidersHorizontal aria-hidden="true" className="size-4" />
@@ -553,7 +558,7 @@ export function JobQueueFilters({
               data-testid="job-queue-filters-clear"
               variant="secondary"
               className="h-11 px-2 lg:pointer-fine:h-9"
-              onClick={() => setDraft(draftOf({}))}
+              onClick={() => setChoice(draftOf({}))}
             >
               <Trans>Скинути вибір</Trans>
             </Button>
@@ -562,7 +567,7 @@ export function JobQueueFilters({
               data-testid="job-queue-filters-apply"
               className="h-11 px-2 lg:pointer-fine:h-9"
               onClick={() => {
-                onApply(filterOf(draft!))
+                onApply(filterOf(draft))
                 setOpen(false)
               }}
             >
@@ -571,7 +576,7 @@ export function JobQueueFilters({
           </div>
         }
       >
-        <FilterFields draft={draft!} seniors={seniors} onChange={setDraft} />
+        <FilterFields draft={draft} seniors={seniors} onChange={setChoice} />
       </SidePanel>
     </>
   )

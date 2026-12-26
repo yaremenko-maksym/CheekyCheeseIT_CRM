@@ -1046,7 +1046,7 @@ test.describe('wave 2 — real API on the 7.6a seed', () => {
         const dialog = page.getByRole('alertdialog', {
           name: assertInCatalog(uk, 'Призначити вакансію команді'),
         })
-        await answerable(dialog)
+        await expect(dialog).toBeVisible()
         await dialog.getByRole('combobox', { name: assertInCatalog(uk, 'Команда') }).click()
         await page.getByRole('option', { name: SEED_TEAMS.kravchenko }).click()
         await dialog

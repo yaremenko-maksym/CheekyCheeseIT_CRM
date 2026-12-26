@@ -529,6 +529,39 @@ for (const width of [1440, 1920]) {
   })
 }
 
+for (const width of [375, 1024, 1440]) {
+  test(`at ${width} the answer for one application comes while another is open`, async ({
+    asAdmin: page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await serve(page)
+    const own = await serveApplications(page)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(`**/api/vacancies/${PUBLISHED.id}/applications/${FIRST.id}`, async (route) => {
+      await held
+      return route.fallback()
+    })
+    await page.goto(`${DETAIL}?tab=applications`)
+    await page.getByTestId(`candidate-open-${FIRST.id}`).click()
+    await page.getByTestId(`candidate-status-${FIRST.id}-VIEWED`).click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.getByTestId(`candidate-open-${PURGED.id}`).click()
+    await expect(page.getByRole('dialog')).toContainText(PURGED.fullName)
+    release()
+    const corner = page.getByTestId('floating-stack')
+    await expect(corner).toContainText(`Статус відгуку змінено: ${FIRST.fullName}`)
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Скасувати' })).toHaveCount(0)
+
+    await page.keyboard.press('Escape')
+    await corner.getByRole('button', { name: 'Скасувати' }).click()
+    await expect
+      .poll(() => writes(own.sent))
+      .toEqual(['PATCH {"status":"VIEWED"}', 'PATCH {"status":"NEW"}'])
+  })
+}
+
 for (const width of [320, 768, 1280]) {
   test(`at ${width} a status changed in the panel is undone in the panel`, async ({
     asAdmin: page,
@@ -546,7 +579,7 @@ for (const width of [320, 768, 1280]) {
     expect(beside, 'the longest word has room in its button').toBeGreaterThanOrEqual(8)
     await viewed.click()
     const line = page.getByTestId('application-undo')
-    await expect(line).toContainText('Статус відгуку змінено')
+    await expect(line).toContainText(`Статус відгуку змінено: ${FIRST.fullName}`)
     await expect(line).toBeInViewport({ ratio: 1 })
     await line.getByRole('button', { name: 'Скасувати' }).click()
     await expect(line).not.toContainText('Статус')
@@ -557,24 +590,31 @@ for (const width of [320, 768, 1280]) {
   })
 }
 
-test('a long name of a vacancy is read whole on two lines while it is typed', async ({
-  asAdmin: page,
-}) => {
-  await serve(page)
-  await page.setViewportSize({ width: 320, height: 720 })
-  await page.goto('/vacancies')
-  await page.getByTestId('vacancy-create-button').click()
-  const title = page.getByTestId('vacancy-form-title')
-  await expect(title).toBeVisible()
-  await settled(page)
-  const height = async () => (await title.boundingBox())!.height
-  expect(await height()).toBe(48)
-  await title.fill('Senior Invented Engineer of Long Names')
-  expect(await height()).toBeGreaterThan(48)
-  expect(await title.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
-  await title.fill('Senior Invented Engineer of Long Names '.repeat(4))
-  expect(await height()).toBeLessThanOrEqual(74)
-})
+for (const width of [320, 375, 768]) {
+  test(`at ${width} the longest name of a vacancy is read whole while it is typed`, async ({
+    asAdmin: page,
+  }) => {
+    await serve(page)
+    await page.setViewportSize({ width, height: 720 })
+    await page.goto('/vacancies')
+    await page.getByTestId('vacancy-create-button').click()
+    const title = page.getByTestId('vacancy-form-title')
+    await expect(title).toBeVisible()
+    await settled(page)
+    const height = async () => (await title.boundingBox())!.height
+    expect(await height()).toBe(48)
+    // 120 characters is the most a name can have.
+    for (const length of [60, 90, 120]) {
+      await title.fill(
+        'Senior Invented Engineer of Long Names '.repeat(4).slice(0, length - 1) + 'x',
+      )
+      const [inside, shown] = await title.evaluate((el) => [el.scrollHeight, el.clientHeight])
+      expect(inside, `${length} characters`).toBeLessThanOrEqual(shown!)
+      // whole lines of 24 px in a field of 48 for one
+      expect(((await height()) - 48) % 24, `${length} characters`).toBe(0)
+    }
+  })
+}
 
 test('the tabs stand where their skeleton stood', async ({ asAdmin: page }) => {
   await serveApplications(page)

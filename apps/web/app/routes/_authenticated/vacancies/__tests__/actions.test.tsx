@@ -382,7 +382,7 @@ describe('the applications of a vacancy', () => {
     const { client, list } = show()
     const asksAgain = vi.spyOn(client, 'invalidateQueries')
     press(`review ${APP_1}`)
-    await waitFor(() => expect(said(undoToast)).toEqual(['Статус відгуку змінено']))
+    await waitFor(() => expect(said(undoToast)).toEqual(['Статус відгуку змінено: Олена Вигадана']))
     expect(list()).toEqual([
       [APP_0, 'REJECTED'],
       [APP_1, 'VIEWED'],

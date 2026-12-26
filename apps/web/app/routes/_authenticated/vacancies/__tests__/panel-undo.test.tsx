@@ -17,8 +17,9 @@ vi.mock('@/hooks/use-device-class', async (original) => ({
 }))
 
 const undo = vi.fn(async () => {})
-const change = () => act(() => undoToast({ message: msg`Статус відгуку змінено`, undo }))
 const first = makeApplication()
+const change = (subject = first.id) =>
+  act(() => undoToast({ message: msg`Статус відгуку змінено`, subject, undo }))
 const second = makeApplication({ id: '99999999-9999-4999-8999-999999999999', fullName: 'Second' })
 const actions = {
   of: () => ({ state: undefined, blocked: false, check: vi.fn() }),
@@ -82,7 +83,7 @@ describe('the undo in the panel', () => {
     show()
     const other = vi.fn(async () => {})
     change()
-    act(() => undoToast({ message: msg`Статус відгуку змінено`, undo: other }))
+    act(() => undoToast({ message: msg`Статус відгуку змінено`, subject: first.id, undo: other }))
     fireEvent.click(inPanel()!)
     expect(other).toHaveBeenCalledTimes(1)
     expect(undo).not.toHaveBeenCalled()
@@ -110,6 +111,25 @@ describe('the undo in the panel', () => {
     panel(true, second)
     expect(inPanel()).toBeNull()
     expect(corner()).toHaveTextContent('Статус відгуку змінено')
+  })
+
+  it('an answer for the first one that comes while the second is open stays out of its panel', () => {
+    const panel = show()
+    panel(false)
+    panel(true, second)
+    change(first.id)
+    expect(inPanel()).toBeNull()
+    expect(corner()).toHaveTextContent('Статус відгуку змінено')
+    change(second.id)
+    expect(inPanel()).toBeInTheDocument()
+  })
+
+  it('stands again in the panel of its own application', () => {
+    const panel = show()
+    change()
+    panel(false)
+    panel(true)
+    expect(inPanel()).toBeInTheDocument()
   })
 
   it('a message without a way back stays in the corner', () => {

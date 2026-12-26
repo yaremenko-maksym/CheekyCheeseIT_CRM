@@ -168,7 +168,8 @@ export function VacancyFormFields({
         >
           {(field: AnyField) => (
             <FormField label={<Trans>Назва</Trans>} required {...errorProps(field)}>
-              {/* A long title is read whole: the field grows to a second line, and holds one line of text. */}
+              {/* A long title is read whole: the field grows with it (at most 120 characters)
+                  and never scrolls, so no line is cut. It holds one line of text. */}
               <Textarea
                 rows={1}
                 value={field.state.value}
@@ -188,7 +189,7 @@ export function VacancyFormFields({
                 placeholder={t`Наприклад, Senior Go Engineer`}
                 data-testid="vacancy-form-title"
                 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-                className="field-sizing-content max-h-[74px] min-h-12 py-[11px] leading-6"
+                className="field-sizing-content min-h-12 py-[11px] leading-6"
               />
             </FormField>
           )}

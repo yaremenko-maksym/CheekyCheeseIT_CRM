@@ -86,8 +86,8 @@ export function FormPanel({
         writer={writer}
         takesFocus
         onSettled={(result) => {
-          // The notice goes with its button; the way on is to send again.
-          if (result === 'unchanged') submitButton.current!.focus()
+          // The notice goes with its button; the way on is to send again. Closed since: no button.
+          if (result === 'unchanged') submitButton.current?.focus()
           onSettled(result)
         }}
       />

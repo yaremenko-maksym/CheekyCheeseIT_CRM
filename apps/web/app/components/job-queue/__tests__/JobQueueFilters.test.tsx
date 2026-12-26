@@ -164,6 +164,54 @@ describe('JobQueueFilters', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  describe('a choice that is not applied yet', () => {
+    const onApply = vi.fn()
+    const onOpen = vi.fn()
+    const ui = (value: JobQueueFilterValue, cardId?: string) => (
+      <JobQueueFilters value={value} cardId={cardId} onOpen={onOpen} onApply={onApply} />
+    )
+    const button = () => screen.getByTestId('job-queue-filters-button')
+    const dou = () => screen.getByRole('checkbox', { name: 'DOU' })
+    beforeEach(() => {
+      onApply.mockReset()
+      onOpen.mockReset()
+    })
+
+    it('the button closes the open panel, and the choice is there when it opens again', () => {
+      render(ui({}), { wrapper: I18nTestProvider })
+      fireEvent.click(button())
+      fireEvent.click(dou())
+      fireEvent.click(button())
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(onOpen).toHaveBeenCalledTimes(1)
+      fireEvent.click(button())
+      expect(dou()).toBeChecked()
+      expect(onOpen).toHaveBeenCalledTimes(2)
+      expect(onApply).not.toHaveBeenCalled()
+    })
+
+    it('a card that takes the place of the panel does not take the choice', () => {
+      const { rerender } = render(ui({}), { wrapper: I18nTestProvider })
+      fireEvent.click(button())
+      fireEvent.click(dou())
+      rerender(ui({}, 'card'))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      fireEvent.click(button())
+      expect(dou()).toBeChecked()
+    })
+
+    it('a change of what is applied, as a reset on the page, fills the panel anew', () => {
+      const { rerender } = render(ui({ source: ['DOU_RSS'] }), { wrapper: I18nTestProvider })
+      fireEvent.click(button())
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Djinni' }))
+      rerender(ui({}))
+      expect(dou()).not.toBeChecked()
+      expect(screen.getByRole('checkbox', { name: 'Djinni' })).not.toBeChecked()
+      fireEvent.click(screen.getByTestId('job-queue-filters-apply'))
+      expect(onApply).toHaveBeenCalledWith({})
+    })
+  })
+
   it('a chosen value carries a check: the colour is not the only cue', async () => {
     const user = userEvent.setup()
     render(<JobQueueFilters value={{}} onOpen={vi.fn()} onApply={vi.fn()} />, {
@@ -260,7 +308,7 @@ describe('JobQueueFilters', () => {
     expect(screen.queryByTestId('job-queue-filters-panel')).toBeNull()
   })
 
-  it('discards an unapplied draft when the panel closes', async () => {
+  it('keeps an unapplied draft when the panel closes', async () => {
     const onApply = vi.fn()
     const user = userEvent.setup()
     render(<JobQueueFilters value={{}} onOpen={vi.fn()} onApply={onApply} />, {
@@ -272,7 +320,7 @@ describe('JobQueueFilters', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByTestId('job-queue-filters-panel')).toBeNull()
     await user.click(screen.getByTestId('job-queue-filters-button'))
-    expect(screen.getByRole('checkbox', { name: 'Закрита' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Закрита' })).toBeChecked()
     expect(onApply).not.toHaveBeenCalled()
   })
 
@@ -534,7 +582,7 @@ describe('JobQueueFilters', () => {
       const user = await open({ items: undefined, isError: true, onRetry }, {}, onApply)
       const group = screen.getByRole('group', { name: 'Підходить сеньйору' })
       expect(within(group).getByRole('alert')).toHaveTextContent('Не вдалося завантажити сеньйорів')
-      await user.click(within(group).getByRole('button', { name: 'Спробувати ще раз' }))
+      await user.click(within(group).getByRole('button', { name: 'Повторити' }))
       expect(onRetry).toHaveBeenCalledTimes(1)
       await user.click(screen.getByRole('checkbox', { name: 'DOU' }))
       await user.click(screen.getByTestId('job-queue-filters-apply'))

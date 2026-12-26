@@ -5,13 +5,21 @@
  */
 import type { Page } from '@playwright/test'
 import {
+  jobQueueCardResponseSchema,
   jobQueueDismissRequestSchema,
   jobQueueDismissalResponseSchema,
   jobQueueListResponseSchema,
   jobQueueUndoRequestSchema,
 } from '../../../../../packages/shared/src/schemas/job-sourcing'
 import { tailoredResumeRowSchema } from '../../../../../packages/shared/src/schemas/tailored-resume'
-import { MOCK_IDS, card, listItem, listResponse, mockJobQueue } from '../../../fixtures/job-queue'
+import {
+  MOCK_IDS,
+  card,
+  listItem,
+  listResponse,
+  mockJobQueue,
+  serverFailure,
+} from '../../../fixtures/job-queue'
 import { answerable } from '../../../fixtures/question'
 import { settled } from '../../../fixtures/settled'
 import { test, expect } from '../../fixtures'
@@ -268,6 +276,90 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     await expect(card.locator('[data-panel-title]')).toBeFocused()
   })
 }
+
+for (const [sourceType, name, most] of [
+  ['HN_HIRING', 'Відкрити на Hacker News: Who is hiring', 84],
+  // one line
+  ['DOU_RSS', 'Відкрити на DOU', 44],
+] as const) {
+  test(`the buttons of a card from ${sourceType} keep inside it at every width`, async ({
+    asAdmin: page,
+  }) => {
+    await serve(page)
+    const url = 'https://example.com/invented'
+    const primarySource = { sourceRecordId: MOCK_IDS.source, sourceType, url }
+    await page.route(new RegExp(`${API_RE}/job-queue/${OPP}(\\?|$)`), (route) =>
+      jsonValid(route, jobQueueCardResponseSchema, card({ title: FULL.title, primarySource })),
+    )
+    for (const width of [320, 375, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`/job-queue?card=${OPP}`)
+      const footer = page.getByTestId('job-queue-card-footer')
+      await expect(footer).toBeVisible()
+      await settled(page)
+      const outer = (await footer.boundingBox())!
+      const panel = (await page.getByRole('dialog').boundingBox())!
+      expect(outer.x + outer.width).toBeLessThanOrEqual(panel.x + panel.width)
+      for (const button of await footer.getByRole('button').all()) {
+        const box = (await button.boundingBox())!
+        const at = `${sourceType} at ${width}: ${await button.innerText()}`
+        expect(box.x, at).toBeGreaterThanOrEqual(outer.x - 0.5)
+        expect(box.x + box.width, at).toBeLessThanOrEqual(outer.x + outer.width + 0.5)
+        expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth), at).toBe(true)
+      }
+      const original = (await footer.getByRole('button', { name }).boundingBox())!
+      expect(original.height, `${sourceType} at ${width}`).toBeLessThanOrEqual(most)
+    }
+  })
+}
+
+test('from 1024 px every state of the queue stands in the bordered area of the rows', async ({
+  asHr: page,
+}) => {
+  await serve(page)
+  let failed = false
+  await page.route(new RegExp(`${API_RE}/job-queue(\\?|$)`), (route) =>
+    failed
+      ? route.fulfill({ status: 500, json: serverFailure(500) })
+      : jsonValid(route, jobQueueListResponseSchema, listResponse([])),
+  )
+  for (const [path, testId] of [
+    ['/job-queue', 'job-queue-empty'],
+    ['/job-queue?search=nothing', 'job-queue-filtered-empty'],
+    ['/job-queue', 'job-queue-error'],
+  ] as const) {
+    failed = testId === 'job-queue-error'
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(path)
+    const block = page.getByTestId(testId)
+    await expect(block).toBeVisible({ timeout: 15_000 })
+    const border = () => block.evaluate((el) => getComputedStyle(el).borderTopWidth)
+    for (const [width, line] of [
+      [1440, '1px'],
+      [1024, '1px'],
+      [768, '0px'],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect.poll(border, `${testId} at ${width}`).toBe(line)
+    }
+  }
+})
+
+test('at 320 the notice of a lost connection stands over the tools, in the first view', async ({
+  asHr: page,
+}) => {
+  await serve(page)
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/job-queue')
+  await expect(page.getByTestId(ROW)).toBeVisible()
+  await page.context().setOffline(true)
+  const notice = page.getByText('Немає з’єднання. Показуємо збережену чергу.')
+  await expect(notice).toBeInViewport({ ratio: 1 })
+  const search = (await page.getByTestId('job-queue-search').boundingBox())!
+  const box = (await notice.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(search.y)
+  await page.context().setOffline(false)
+})
 
 for (const width of [320, 375]) {
   test(`at ${width} no chip is cut and the rows stand in line with the search`, async ({

@@ -227,6 +227,7 @@ test.describe.serial('Vacancies — полный флоу (ADMIN → откли�
       name: assertInCatalog(uk, 'Видалити відгук?'),
     })
     await expect(confirmDialog).toContainText('файл резюме')
+    await answerable(confirmDialog)
     await confirmDialog.getByTestId(`candidate-delete-confirm-${applicationId}`).click()
 
     await expect(page.getByTestId('applications-empty-state')).toBeVisible()

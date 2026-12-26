@@ -108,10 +108,80 @@ describe('useLatePress', () => {
     expect(onAct).not.toHaveBeenCalled()
   })
 
+  it.each(['pointerup', 'pointercancel', 'keyup'])(
+    'an early press that ended without a click (%s) takes no later press with it',
+    (end) => {
+      show()
+      fireEvent.pointerDown(act$())
+      fireEvent(document.body, new Event(end, { bubbles: true }))
+      wait(500)
+      fireEvent.click(act$())
+      expect(onAct).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('a key that presses nothing is no press', () => {
+    show()
+    fireEvent.keyDown(back$(), { key: 'Tab' })
+    fireEvent.keyDown(back$(), { key: 'ArrowDown' })
+    wait(500)
+    fireEvent.click(act$())
+    expect(onAct).toHaveBeenCalledTimes(1)
+  })
+
+  it('the click that comes a moment after the release still belongs to the early press', () => {
+    show()
+    fireEvent.pointerDown(act$())
+    wait(500)
+    fireEvent.pointerUp(act$())
+    wait(99)
+    fireEvent.click(act$())
+    expect(onAct).not.toHaveBeenCalled()
+  })
+
+  it('the release of the first tap does not clear the second one', () => {
+    show()
+    wait(400)
+    fireEvent.pointerDown(act$())
+    fireEvent.pointerUp(act$())
+    wait(50)
+    fireEvent.pointerDown(act$())
+    wait(200)
+    fireEvent.click(act$())
+    expect(onAct).not.toHaveBeenCalled()
+  })
+
   it('Escape is the way back at once', () => {
     show()
     fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })
     expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('an early press that a busy page hears only later is still early', () => {
+    show()
+    const at = performance.now() + 499
+    wait(700)
+    const late = (type: string) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'timeStamp', { value: at })
+      return fireEvent(act$(), event)
+    }
+    late('pointerdown')
+    expect(late('mousedown')).toBe(false)
+    late('pointerup')
+    expect(late('click')).toBe(false)
+    expect(onAct).not.toHaveBeenCalled()
+    press(act$())
+    expect(onAct).toHaveBeenCalledTimes(1)
+  })
+
+  it('a press that begins early beside the question leaves the focus in it', () => {
+    show()
+    expect(fireEvent.mouseDown(document.body)).toBe(false)
+    fireEvent.pointerDown(document.body)
+    wait(500)
+    expect(fireEvent.mouseDown(document.body)).toBe(false)
+    expect(back$()).toHaveFocus()
   })
 
   it('waits again after every opening', () => {
