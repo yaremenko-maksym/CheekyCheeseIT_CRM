@@ -20,7 +20,10 @@ function busyDb(queueMs: number) {
 }
 
 describe('a health write queued for a pool connection (backlog 367)', () => {
-  beforeEach(() => vi.useFakeTimers())
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.advanceTimersByTime(60_000) // the monotonic clock does not start at 0 in a running process
+  })
   afterEach(() => vi.useRealTimers())
 
   it('never runs when the connection came too late to end inside the handler wait', async () => {
@@ -42,5 +45,19 @@ describe('a health write queued for a pool connection (backlog 367)', () => {
     await vi.runAllTimersAsync()
     await written
     expect(where).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['forward', 3_600_000, 1, true],
+    ['back', -3_600_000, LONGEST_QUEUE_MS + 1, false],
+  ])('a wall clock set %s during the wait decides nothing', async (_l, shiftMs, queueMs, runs) => {
+    const { db, where } = busyDb(queueMs)
+    const settled = createDrizzleModelHealthStore(db)
+      .clearFlag('MODEL_UNREACHABLE')
+      .catch(() => undefined)
+    vi.setSystemTime(Date.now() + shiftMs)
+    await vi.runAllTimersAsync()
+    await settled
+    expect(where).toHaveBeenCalledTimes(runs ? 1 : 0)
   })
 })

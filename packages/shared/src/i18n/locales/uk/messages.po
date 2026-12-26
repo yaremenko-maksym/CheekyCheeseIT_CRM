@@ -11730,10 +11730,6 @@ msgstr "Шапка резюме"
 msgid "Пошук за ім’ям, email, Telegram, технологіями…"
 msgstr "Пошук за ім’ям, email, Telegram, технологіями…"
 
-#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
-msgid "Очікують валідації"
-msgstr "Очікують валідації"
-
 #: apps/web/app/components/users/user-dialog/WizardStep2.tsx
 msgid "Завантажуємо контракт…"
 msgstr "Завантажуємо контракт…"
@@ -12067,6 +12063,11 @@ msgstr "Цільова посада"
 msgid "остання сторінка майже порожня"
 msgstr "остання сторінка майже порожня"
 
+#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
+#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
+msgid "Очікують валідації або виплати"
+msgstr "Очікують валідації або виплати"
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Прострочена"
@@ -12087,10 +12088,6 @@ msgstr "Додати акаунт проєкту"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключення створено"
 msgstr "Підключення створено"
-
-#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
-msgid "У роботі"
-msgstr "У роботі"
 
 #: apps/web/app/routes/login.tsx
 msgid "Особистий email підтверджено. Увійдіть через Google — виберіть цю адресу."
