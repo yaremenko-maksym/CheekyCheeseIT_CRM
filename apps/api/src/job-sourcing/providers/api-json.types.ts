@@ -229,6 +229,8 @@ export interface PagedSourceSpec<TConfig extends SourceConfigFields, TEnvelope, 
     incurredAmount?(bodyText: string): number | null
   }
   readonly overlapMs?: number
+  /** `true`: no cursor is stored, so every run starts at page 1. For a capped newest-first list. */
+  readonly restartsEveryRun?: boolean
   /**
    * Optional admission of one page request, awaited BEFORE its reservation: a refusal ends the
    * attempt with that code and nothing reserved, marked sent or fetched. Must not throw.
