@@ -163,12 +163,13 @@ export function ProjectApprovalActions({
   const busy = approve.isPending || reject.isPending
   // One decision at a time, held from the press to the render that shows its answer: a press before
   // either render still meets the old button.
-  const decidingRef = useRef(false)
-  const [answers, setAnswers] = useState(0)
+  const decidingRef = useRef<boolean>(undefined)
+  const [answer, setAnswer] = useState<object>()
   useEffect(() => {
     decidingRef.current = false
-  }, [answers])
-  const release = () => setAnswers((n) => n + 1)
+  }, [answer])
+  // A new object each time: every answer is followed by a render.
+  const release = () => setAnswer({})
 
   function handleApprove(e: React.MouseEvent) {
     stop(e)

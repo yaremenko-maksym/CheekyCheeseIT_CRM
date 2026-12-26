@@ -212,4 +212,14 @@ describe('a press between the answer and the render that shows it', () => {
       expect(requests).toHaveLength(2)
     },
   )
+
+  it('works again after every refusal, not only after the first', async () => {
+    show()
+    for (const sent of [1, 2, 3]) {
+      await userEvent.click(approve())
+      expect(requests).toHaveLength(sent)
+      answer(404)
+      await waitFor(() => expect(approve()).not.toHaveAttribute('aria-disabled'))
+    }
+  })
 })
