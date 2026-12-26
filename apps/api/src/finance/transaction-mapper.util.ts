@@ -155,7 +155,7 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
     rejectionReason: tx.rejectionReason,
     notes: tx.notes,
     salaryMonth: tx.salaryMonth,
-    txDate: tx.txDate ? tx.txDate.toISOString() : null,
+    txDate: tx.txDate.toISOString(),
     // UX-M-2 / QA-LOW-3 — the admin edit form disables the date on a row the
     // guard would refuse. Allowlist: only ADMIN (the one role that can move a
     // date) gets the real answer; everyone else gets `false`, so the flag can

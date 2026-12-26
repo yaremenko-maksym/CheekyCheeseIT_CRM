@@ -21,32 +21,36 @@ const adminUser: SessionUser = {
   role: 'ADMIN',
   displayName: 'Admin',
   email: 'admin@cc.com',
-  avatar: null,
+  avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const hrUser: SessionUser = {
   id: 'hr-1',
   role: 'HR',
   displayName: 'HR',
   email: 'hr@cc.com',
-  avatar: null,
+  avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const seniorUser: SessionUser = {
   id: 'senior-1',
   role: 'SENIOR',
   displayName: 'Senior',
   email: 'senior@cc.com',
-  avatar: null,
+  avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const juniorUser: SessionUser = {
   id: 'junior-1',
   role: 'JUNIOR',
   displayName: 'Junior',
   email: 'junior@cc.com',
-  avatar: null,
+  avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const makeMember = (userId: string, role: string, leftAt: Date | null = null) => ({
@@ -441,8 +445,9 @@ describe('TeamsService.removeMember', () => {
       role: 'HR',
       displayName: 'HR',
       email: 'hr@cc.com',
-      avatar: null,
+      avatarUrl: null,
       seniorSharePercent: 26,
+      locale: 'uk',
       impersonatorId: 'admin-1',
     }
     await service.removeMember('team-1', 'hr-2', impersonatingAsHr1)

@@ -29,8 +29,8 @@
  *      the count in the report.
  *
  * Endpoint: POST /api/documents/reconcile-orphans (ADMIN only).
- * There is intentionally no cron / scheduled job in this PR — the destr-
- * uctive mode is only reachable via an explicit ADMIN API call.
+ * The weekly job (`documents-reconciliation.cron.ts`) only reports: the destructive
+ * mode is only reachable via an explicit ADMIN API call.
  */
 import { Injectable, Logger } from '@nestjs/common'
 import { isNotNull } from 'drizzle-orm'
@@ -40,6 +40,8 @@ import { documents, vacancyApplications } from '../database/schema'
 
 /** Every S3 prefix this reconciler is allowed to scan/delete under. */
 const MANAGED_PREFIXES = ['documents/', 'vacancy-applications/'] as const
+
+const UUID_LENGTH = 36
 
 // ---------------------------------------------------------------------------
 // Public types (re-exported for controller + shared schema wiring)
@@ -181,7 +183,9 @@ export class DocumentsReconciliationService {
       if (orphans.length > 0) {
         this.logger.log(`[reconcile-orphans] Dry run — would delete ${orphans.length} orphan(s):`)
         for (const orphan of orphans) {
-          this.logger.log(`  • ${orphan.key} (${orphan.sizeBytes} bytes)`)
+          // Up to the id: the file name after it may hold a person's name, and this runs weekly.
+          const keyWithoutName = orphan.key.slice(0, orphan.key.lastIndexOf('/') + 1 + UUID_LENGTH)
+          this.logger.log(`  • ${keyWithoutName} (${orphan.sizeBytes} bytes)`)
         }
       }
     }

@@ -65,6 +65,7 @@ const adminUser: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const seniorUser: SessionUser = {
@@ -74,6 +75,7 @@ const seniorUser: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 // DROP self-view contract (UT finding 3a): DROP must be able to GET their own contract.
@@ -84,6 +86,7 @@ const dropUser: SessionUser = {
   avatarUrl: null,
   role: 'DROP',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const targetUserId = 'cccccccc-cccc-cccc-cccc-cccccccccccc'

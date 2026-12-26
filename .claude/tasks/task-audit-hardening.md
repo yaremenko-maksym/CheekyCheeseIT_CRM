@@ -287,7 +287,29 @@ I1. `axe` on the CRM pages by role; new violations fail, existing ones go to a r
 10. Three runs in a row give the same counts.
 11. The spec sits in the chromium leg with the least measured spec time and adds at most 3 minutes to it.
 
-- I2. Screenshot comparison for a small set of stable pages in the pinned CI browser.
+I2. Screenshot comparison for a small set of stable pages in the pinned CI browser, with the leftovers of
+I1 and I3.
+
+1. `apps/e2e/tests/visual-pages.spec.ts` uses Playwright's `toHaveScreenshot`, adds no dependency, and runs in
+   the `chromium` project on a mocked API, with no database.
+2. Six pages at 1440 and 375: login, the user list, the new-transaction dialog, a project page, the empty
+   "waiting for you" page, and the shell (the sidebar at 1440, the "more" sheet at 375). The app is dark
+   only; other roles and pages are out of scope.
+3. Clock, time zone, locale, data, motion, font and caret are fixed. The page's own content is asserted, and
+   nothing is loading, before a picture is taken.
+4. The images are made by the CI browser on Linux. On another system the spec skips with a message. In CI a
+   missing image fails and is never written into the repository folder; the leg uploads the failed pictures.
+5. The tolerance is the smallest that three CI runs on one commit allow.
+6. A negative control moves one button's label by 2px and the comparison fails, with no extra committed image.
+7. The images hold mock names only.
+8. `apps/e2e/COVERAGE.md` gives one command that puts the new images of a CI run into the repository.
+9. The spec is in the `files` list of the chromium leg with the least spec time and adds at most 2 minutes.
+10. A test fails for a page route that the axe spec neither walks nor lists in `NOT_WALKED` with a reason.
+11. The shard guard fails, with a test each, for: a spec after `#` on a `files:` line, a `landing` leg spec
+    outside `**/landing/**`, no `chromium` project, a `testIgnore` entry it cannot read.
+12. `a11y:baseline` removes its temporary directory when it fails, and the `ShellRole` cast is gone.
+13. The DROP tab-bar test of `shell-v2.spec.ts` that failed once in WebKit has a found cause and a fix, or a
+    report to the owner of the product code, or a stated repeat count that did not reproduce it.
 
 I3. The `webkit-iphone` project covers the main flows of each role, not three specs.
 
@@ -867,6 +889,10 @@ built after the write by the same read the caller would issue next.
 - A1 (I3): SENIOR and DROP do not confirm a payout; only ADMIN and MANAGER can. SENIOR pays a payout request
   with a transaction hash, and DROP requests its payout from the home page, so those are the writes tested.
 - A1 (I3): `role-flows-phone.spec.ts` is excluded from the `chromium` project, whose desktop device has no touch.
+- A1 (I2): a call that no mock answers is aborted, so no picture depends on the seeded API of the CI leg.
+- A1 (I2): with updates off Playwright writes nothing for a missing image, so the spec writes each failed
+  picture into `test-results/visual-new/` under the name of the committed one, and the leg uploads it.
+- A1 (I2): the pages that no shell menu entry points at are walked by the axe spec as ADMIN.
 
 ## Follow-up #1862
 
