@@ -145,7 +145,10 @@ class SentinelController {
   @Patch('users/me')
   async updateMe(@CurrentUser() user: SessionUser, @Body() body: unknown) {
     const dto = updateProfileSchema.parse(body)
-    return this.usersService.updateProfile(user.id, dto)
+    return this.usersService.updateProfile(
+      user.id,
+      dto as Parameters<UsersService['updateProfile']>[1],
+    )
   }
 
   /** Same two-branch shape as `AuthController.me` — the fresh-row branch only
@@ -185,7 +188,7 @@ class SentinelController {
       ...(dto.locale !== undefined && { locale: dto.locale }),
       actorRole: user.role,
       actorId: user.id,
-    })
+    } as Parameters<UsersService['createUser']>[0])
   }
 }
 
@@ -241,6 +244,8 @@ class LocaleProbeController {
           projectAuditLogServiceStub,
           teamsServiceStub,
           inviteMailerStub,
+          {} as never,
+          {} as never,
         ),
       inject: [DatabaseService],
     },
@@ -276,7 +281,7 @@ describe.skipIf(!hasDatabaseUrl())(
   () => {
     let app: NestFastifyApplication
     let jwt: JwtService
-    let db: ReturnType<typeof drizzle<typeof schema>>
+    let db: DatabaseService['db']
 
     beforeAll(async () => {
       const moduleRef = await Test.createTestingModule({

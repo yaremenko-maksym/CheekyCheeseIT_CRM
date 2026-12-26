@@ -530,6 +530,19 @@ for c in \
   assert_green "not LEDGER-WRITE (a hook file or a \${VAR} path): $c" --not-contains 'LEDGER-WRITE' \
     -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
 done
+# Backlog 582: a quoted sed program is not a file, so its `.*` and its `/…/` name nothing. A
+# program that names the ledger (`w <file>`), and every real operand, are still judged.
+for c in "sed -i '' '141,142s/.*//' ./a.txt" "sed -i '' -e '/^msgid \"x\"\$/,/^\$/d' ./a.txt" \
+  "sed -n 's/.*/X/p' ./a.txt"; do
+  assert_green "a sed program is not a path: $c" --not-contains '"decision": "block"' \
+    -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
+done
+for c in "sed -i '' 's/.*//w ./.cross-agent-pending/x' a" "sed -i -e p '.cross-agent-w*'" \
+  "sed -i -fprog '$L'" "sed -e p -i -e './.c*-w*'" "sed -i -e './.c*-w*'" "sed -i '' p a -e './.c*-w*'" \
+  "sed -i '' -f -e './.c*-w*'" "sed -i '' -e a\"\"* './.c*-w*'" "sed -i '' ./b* './.c*-w*'"; do
+  assert_red "a sed that can write the ledger: $c" --contains 'LEDGER-WRITE' \
+    -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
+done
 assert_green "a heredoc BODY naming the ledger is data, not a redirect" --not-contains 'LEDGER-WRITE' \
   -- run_hook_as agent-B "$MY_SESSION/scratchpad" "cat <<EOF > /tmp/n.txt
 >> $L
@@ -704,6 +717,19 @@ T3_WT="$(git -C "$T3_WS/.t3/worktrees/crm/t3-abc" rev-parse --show-toplevel)"
 assert_red "T3 worktree: mutating the shared checkout, which only git can name" \
   --contains 'SHARED-CHECKOUT' \
   -- run_hook "$T3_WT" "rm -rf $T3_CHECKOUT/apps/x"
+# Backlog 582: which word of a sed is its program differs between GNU and BSD; a file in
+# either reading is judged, and so is the file a program writes itself.
+for c in "sed -i 's/a/b/' $T3_CHECKOUT/apps/x" "sed -i '' $T3_CHECKOUT/apps/x a" \
+  "sed -e p -i -e $T3_CHECKOUT/apps/x" "sed -i '' 's/a/b/' $T3_CHECKOUT/apps/x" \
+  "sed -i '' 's/now/x/w $T3_CHECKOUT/apps/x' a"; do
+  assert_red "T3 worktree: $c" --contains 'SHARED-CHECKOUT' -- run_hook "$T3_WT" "$c"
+done
+for c in "sed -i 's/a/b/' ../t3-xyz/f" "sed -i '' ../t3-xyz/f a" "sed -i '' 's/a/b/w ../t3-xyz/f' a"; do
+  assert_red "T3 worktree: $c" --contains 'FOREIGN-WORKTREE' -- run_hook "$T3_WT" "$c"
+done
+for c in "sed -i '' 's/x/w/' a" "sed -i 's/now/later/' ./a" "sed -i '' -e '/^w \"x\"/,/^\$/d' ./a.txt"; do
+  assert_green "T3 worktree: $c" --not-contains '"decision": "block"' -- run_hook "$T3_WT" "$c"
+done
 assert_green "T3 worktree: a path that merely looks like the checkout" \
   --not-contains '"decision": "block"' \
   -- run_hook "$T3_WT" "rm -rf $T3_CHECKOUT-other/apps/x"
@@ -804,6 +830,13 @@ for c in "shellcheck $S" "cat $S" "git add $S" "bash scripts/devops/tests/test-s
          "grep -n AGENT_MARKERS $S" "echo run $S from a terminal"; do
   assert_green "OWNER-SWEEP stays silent when the script is only read or named: $c" \
     --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done
+# Backlog 582: a doc-comment line in a heredoc a shell scan reads as code starts with ` * `, and
+# a lone `*` in command position named every script. A glob given to a shell stays refused.
+assert_green "OWNER-SWEEP: a doc-comment line is not a glob for the script" --not-contains 'OWNER-SWEEP' \
+  -- run_hook "$MINE" $'cat > a.ts <<EOF\n/**\n * Owner note\n */\nEOF\n * note'
+for c in "bash *" "bash scripts/devops/*" "scripts/devops/s*"; do
+  assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
 done
 
 # ── S2/H2 (2026-12-15): SHARED-BRANCH-REF, SHARED-CWD-CHECKOUT, JUNCTION-FOREIGN, 422 ──

@@ -50,6 +50,7 @@ const session = (id: string, role: SessionUser['role']): SessionUser => ({
   avatarUrl: null,
   role,
   seniorSharePercent: 26,
+  locale: 'uk',
 })
 
 const onboarding = { getStatus: vi.fn() }

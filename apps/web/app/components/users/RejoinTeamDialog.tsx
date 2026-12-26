@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Sparkles, Users } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { TeamDto, TeamMode, UserProfileDto } from '@crm/shared'
+import type { TeamDto, TeamHrOptionDto, TeamMode } from '@crm/shared'
 import { rejoinTeamSchema } from '@crm/shared'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
@@ -59,15 +59,12 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
   }, [open])
   const target = `rejoin-team ${me?.id}`
 
-  const { data: allUsers } = useQuery({
-    queryKey: ['users-admin'],
-    queryFn: () => api.get<UserProfileDto[]>('/users').then((r) => r.data),
+  // `GET /users` is closed to a SENIOR; this read returns the active HR users, id and name only.
+  const { data: hrUsers = [] } = useQuery({
+    queryKey: ['teams', 'hr-options'],
+    queryFn: () => api.get<TeamHrOptionDto[]>('/teams/hr-options').then((r) => r.data),
     enabled: open,
   })
-  const hrUsers = useMemo(
-    () => allUsers?.filter((u) => u.role === 'HR' && !u.archivedAt) ?? [],
-    [allUsers],
-  )
 
   const { data: dropTeams } = useQuery({
     queryKey: ['teams', { type: 'DROP', vacant: true }],

@@ -1807,11 +1807,6 @@ msgstr "Publish new Terms version (v{0})?"
 msgid "Дашборд"
 msgstr "Dashboard"
 
-#. placeholder {0}: invoice.salaryMonth
-#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
-msgid "Місяць {0}"
-msgstr "Month {0}"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
 msgid "Відновити транзакцію?"
 msgstr "Restore transaction?"

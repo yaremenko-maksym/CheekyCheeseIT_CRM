@@ -120,6 +120,29 @@ case "${DEPLOY_IS_ROLLBACK:-}" in
     ;;
 esac
 
+# Disk space, before the pull. A full disk stops Postgres, not only this deploy (2026-12-25: 291
+# images, a week of deploys, filled it, and the database was down for about two hours). The prune
+# used to be the last step of this script, so a deploy that failed on a full disk never reached it.
+#
+# `-a --filter until=48h` removes the images that no container uses and that were built more than
+# two days ago. If that leaves too little room, all but the last hour go too. Volumes and the
+# images of existing containers are never touched. A rollback to a removed image downloads it from
+# GHCR again.
+# A failed prune only warns: what counts is the free space below.
+MIN_FREE_MB=5120 # three pulls of api + nginx
+for AGE in 48h 1h; do
+  echo "==> Removing unused images older than ${AGE}"
+  docker image prune -af --filter "until=${AGE}" || echo "::warning::This image prune failed."
+  FREE_MB="$(df -Pm / | awk 'NR == 2 { print $4 }')" || FREE_MB=""
+  echo "==> Free disk space: ${FREE_MB:-unknown} MB"
+  # Unreadable is not "too little": the images of the last two days stay.
+  if ! [ "${FREE_MB:-$MIN_FREE_MB}" -lt "$MIN_FREE_MB" ]; then break; fi
+done
+if ! [ "${FREE_MB:-0}" -ge "$MIN_FREE_MB" ]; then
+  echo "::error::A deploy needs ${MIN_FREE_MB} MB free on the server, found: ${FREE_MB:-unknown}. Nothing was pulled and the running stack was not changed. Check the image prune output above, free space (docs/runbooks/vps-disk-hygiene.md), then re-run this deploy."
+  exit 1
+fi
+
 echo "==> Logging in to GHCR"
 echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
 
@@ -3189,6 +3212,30 @@ docker compose \
   < "$FINANCE_CREATE_IDEMPOTENCY_FILE"
 echo "==> finance create idempotency indexes applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-25_finance_read_indexes.sql
+# Read indexes on payout_requests.senior_id and transactions.payout_request_id / recipient_id (backlog
+# 369), and what the older replays skip: a disabled salary trigger, a hand-edited view, an index with
+# another definition (backlog 562). Runs after every file that adds a column to `transactions`, and
+# before the grants, because it can replace a view. No API depends on it. One transaction, ten lock
+# attempts of 2s: a blocked build fails the deploy here, with the old API still serving; re-run it.
+FINANCE_READ_INDEXES_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-25_finance_read_indexes.sql"
+
+if [ ! -f "$FINANCE_READ_INDEXES_FILE" ]; then
+  echo "ERROR: DDL file not found at $FINANCE_READ_INDEXES_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying finance read indexes (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$FINANCE_READ_INDEXES_FILE"
+echo "==> finance read indexes applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-12-16_payout_wallet_switch_guard.sql
 # S2 payout wallet-switch guard (company-account removal plan §5 S2, gate 1). MUST precede the
 # container swap: the S2 API pays payout requests to the sole ADMIN's personal USDT wallet, and every
@@ -4416,8 +4463,7 @@ fi
 # NON-FATAL (round 4 review, SR-L-1). The script runs under `set -euo pipefail`,
 # so without the `||` tail below an unreachable postgres or a docker hiccup here
 # would abort an already-successful deploy — and everything after this line
-# would be skipped: the final privileges catalog check (the CHECK-LAST gate) and
-# the disk-hygiene image prune added after the 2026-10-04 incident. The visible
+# would be skipped: the final privileges catalog check (the CHECK-LAST gate). The visible
 # outcome would be a red deploy job over a green, healthy production stack. The
 # tail is an annotation and NOT a bare `|| true`: the failure stays in the log
 # and on the run page, which is what verification-integrity.md asks for.
@@ -4461,23 +4507,7 @@ echo "==> database privileges catalog check (final) passed"
 # scripts/devops/drop-share-pending-parity-backfill-runbook.md for the historical
 # record of why this step existed and what it would have done.
 
-# Disk hygiene (incident 2026-10-04: 696 accumulated images = 60 GB, disk 93%).
-# Every deploy pulls a fresh api+nginx image tagged by git SHA and nothing ever
-# removed the old ones — plain `docker image prune -f` only drops DANGLING
-# (untagged) images, and SHA-tagged ones are never dangling.
-#
-# `-a --filter until=168h` removes every image NOT used by any container
-# (running or stopped) whose CREATION time is older than 7 days. Consequences:
-#   - active images (crm api/nginx/postgres, signal-plus) are never touched —
-#     Docker refuses to remove an image that a container references;
-#   - volumes are untouched (`image prune` never deletes volumes);
-#   - the last 7 days of SHA-tagged images stay for a fast rollback; older ones
-#     are re-pullable from GHCR (rollback dispatch with `image_tag` re-pulls).
-# Reached only when every FATAL check above passed (this is the last step of the
-# script). `|| true`: a prune failure must not fail an already-successful deploy.
-echo "==> Pruning unused images older than 7 days (keeps rollback window)"
-docker image prune -af --filter "until=168h" || true
-echo "==> Disk after prune"
+echo "==> Disk after deploy"
 df -h / | tail -n 1 || true
 docker system df || true
 

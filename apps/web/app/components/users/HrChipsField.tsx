@@ -18,6 +18,10 @@ import { cn } from '@/lib/utils'
 import { getInitials } from './constants'
 import { Field } from './section'
 
+/** `email` and `avatarUrl` are absent for a SENIOR reader (`GET /teams/hr-options`). */
+type HrOption = Pick<UserProfileDto, 'id' | 'displayName'> &
+  Partial<Pick<UserProfileDto, 'email' | 'avatarUrl'>>
+
 /**
  * ut-16: HR multiselect rendered as removable chips + a searchable "Add HR"
  * popover. Each chip shows avatar + name + remove (×). When only one HR
@@ -37,7 +41,7 @@ export function HrChipsField({
   error,
   emptyStateText,
 }: {
-  hrUsers: UserProfileDto[]
+  hrUsers: HrOption[]
   selectedIds: string[]
   onChange: (next: string[]) => void
   required: boolean
@@ -65,9 +69,7 @@ export function HrChipsField({
 
   const selected = useMemo(
     () =>
-      selectedIds
-        .map((id) => hrUsers.find((u) => u.id === id))
-        .filter((u): u is UserProfileDto => !!u),
+      selectedIds.map((id) => hrUsers.find((u) => u.id === id)).filter((u): u is HrOption => !!u),
     [selectedIds, hrUsers],
   )
   const available = useMemo(
@@ -171,7 +173,7 @@ export function HrChipsField({
                     {available.map((u) => (
                       <CommandItem
                         key={u.id}
-                        value={`${u.displayName} ${u.email}`}
+                        value={`${u.displayName} ${u.email ?? u.id}`}
                         onSelect={() => {
                           onChange([...selectedIds, u.id])
                           setOpen(false)
