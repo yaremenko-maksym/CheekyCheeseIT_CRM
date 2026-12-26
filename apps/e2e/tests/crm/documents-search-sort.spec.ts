@@ -753,10 +753,19 @@ for (const { viewport, hasTouch } of HANDS.slice(2))
     })
   })
 
-for (const menu of ['folded', 'unfolded'])
-  test.describe(`1440, the menu ${menu}: the list beside a panel`, () => {
-    test.use({ viewport: { width: 1440, height: 900 } })
-    test('fills the width between the menu and the panel, and takes it back', async ({ page }) => {
+for (const [width, menu] of [
+  [1440, 'folded'],
+  [1440, 'unfolded'],
+  [1536, 'unfolded'],
+  [1680, 'unfolded'],
+  [1920, 'unfolded'],
+  [2560, 'unfolded'],
+] as const)
+  test.describe(`${width}, the menu ${menu}: the list beside a panel`, () => {
+    test.use({ viewport: { width, height: 900 } })
+    test('keeps its left edge, ends before the panel, and takes its width back', async ({
+      page,
+    }) => {
       await page.addInitScript(
         (value) => localStorage.setItem('sidebar-collapsed', value),
         String(menu === 'folded'),
@@ -772,13 +781,15 @@ for (const menu of ['folded', 'unfolded'])
       await page.waitForTimeout(600)
       const menuWidth = (await page.getByTestId('desktop-sidebar').boundingBox())!.width
       const box = (await list.boundingBox())!
-      const side = box.x - menuWidth
-      expect(box.x).toBe(menu === 'folded' ? menuWidth + 24 : alone.x)
+      expect(box.x).toBe(alone.x)
       // A classic scroll bar keeps its place between the list and the panel.
       const bar = await page
         .getByTestId('app-content')
         .evaluate((el: HTMLElement) => el.offsetWidth - el.clientWidth)
-      expect((await panel.boundingBox())!.x - box.x - box.width).toBe(side + bar)
+      const gap = Math.min(24, alone.x - menuWidth) + bar
+      // On a very wide screen the panel is beside the list anyway: then nothing moves.
+      const right = Math.min((await panel.boundingBox())!.x - gap, alone.x + alone.width)
+      expect(box.x + box.width).toBe(right)
       await panel.getByRole('button', { name: 'Закрити' }).click()
       await expect.poll(() => list.boundingBox()).toEqual(alone)
     })

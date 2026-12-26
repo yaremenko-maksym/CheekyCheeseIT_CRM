@@ -481,10 +481,10 @@ export function DocumentsPage({
             className={cn(
               // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
               'flex min-h-0 flex-1 flex-col gap-3 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-4',
-              // The panel beside the list takes 480 px; the list has all the rest, 24 px from both. Less
-              // beside an open menu and a wide scroll bar: there its left edge must not move.
+              // The panel takes 480 px on the right and the list ends 24 px before it, or less where a
+              // scroll bar takes room. Its left edge stays where the 1152 px of the page put it.
               panelOpen &&
-                'min-[90rem]:pl-[min(24px,50%-572px)] min-[90rem]:pr-[min(504px,50%-92px)]',
+                'min-[90rem]:pl-[calc(50%-572px)] min-[90rem]:pr-[clamp(50%-572px,504px,50%-92px)]',
             )}
           >
             <h1 className="sr-only">

@@ -195,9 +195,10 @@ describe('upload', () => {
     // The list leaves room for either panel, and takes it back.
     // eslint-disable-next-line testing-library/no-node-access -- the box of the list has no role or test id
     const box = screen.getByRole('heading', { level: 1 }).parentElement
-    const ROOM = 'min-[90rem]:pr-[min(504px,50%-92px)]'
+    const ROOM = 'min-[90rem]:pr-[clamp(50%-572px,504px,50%-92px)]'
     const page = screen.getByTestId('documents-page')
-    expect(box).toHaveClass(ROOM)
+    // Its left edge is where the closed panel leaves it.
+    expect(box).toHaveClass(ROOM, 'min-[90rem]:pl-[calc(50%-572px)]')
     // The shell gives the page its whole width by this mark.
     expect(page).toHaveAttribute('data-beside-panel')
     fireEvent.click(await screen.findByRole('button', { name: 'Старе.pdf' }))
