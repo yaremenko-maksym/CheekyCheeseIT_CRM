@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
-import { extractOnChainTxHash, looksLikeMalformedTxHash } from '@crm/shared'
-import { translateApiError } from '@/lib/axios-utils'
+import { attachReceiptSchema, extractOnChainTxHash, looksLikeMalformedTxHash } from '@crm/shared'
+import { translateApiError, translateZodMessage } from '@/lib/axios-utils'
 
 /** The text that the server's own refusal of the same input gets. */
 function malformedText(): string {
@@ -16,15 +16,19 @@ export function txHashError(value: string): string | null {
 
 /**
  * A receipt link: refused only when it was meant to carry a transaction hash and does not, or
- * carries one outside an https link (a bare hash), which the API does not store as a link.
+ * carries one outside an https link (a bare hash), which the API does not store as a link. Any
+ * other value the API refuses as a link gets the API's own text here.
  */
 export function txLinkError(value: string | null): string | null {
   const refused = extractOnChainTxHash(value)
     ? !/^https:\/\//i.test(String(value))
     : looksLikeMalformedTxHash(value)
-  return refused
-    ? i18n._(msg`Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…`)
-    : null
+  if (refused) {
+    return i18n._(msg`Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…`)
+  }
+  if (!value?.trim()) return null
+  const link = attachReceiptSchema.shape.receiptExternalUrl.safeParse(value)
+  return translateZodMessage(link.error?.issues[0]!.message) ?? null
 }
 
 /**

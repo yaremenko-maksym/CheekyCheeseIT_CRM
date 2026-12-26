@@ -17,7 +17,7 @@
  * `createMutation.mutate()` genuinely runs the component's own mutationFn;
  * only the API boundary (`../../../api`) and `@/context/auth` are mocked.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { toast } from 'sonner'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -28,7 +28,12 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
-let currentUser: { id: string; role: string; seniorSharePercent: number } | null = {
+let currentUser: {
+  id: string
+  role: string
+  seniorSharePercent: number
+  impersonating?: boolean
+} | null = {
   id: 'senior-1',
   role: 'SENIOR',
   seniorSharePercent: 26,
@@ -184,6 +189,20 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     expect(screen.getByTestId(`company-share-income-checkbox-${TX_A2.id}`)).toBeChecked()
     expect(screen.getByTestId(`company-share-income-checkbox-${TX_B1.id}`)).toBeChecked()
     expect(screen.getByTestId('company-share-create-payout')).not.toBeDisabled()
+    expect(screen.queryByTestId('company-share-impersonating-banner')).not.toBeInTheDocument()
+  })
+
+  it('under "log in as" the create button is disabled and described by the reason (backlog 216)', () => {
+    currentUser = {
+      id: 'senior-1',
+      role: 'SENIOR',
+      seniorSharePercent: 26,
+      impersonating: true,
+    }
+    renderModal()
+    const create = screen.getByTestId('company-share-create-payout')
+    expect(create).toBeDisabled()
+    expect(create).toHaveAccessibleDescription(/створити заявку на виплату може лише він сам/)
   })
 
   it('submits today as the payout date by default', async () => {
@@ -493,6 +512,8 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     expect(screen.getByTestId(`company-share-income-date-${TX_A1.id}`)).toHaveTextContent(
       'Дохід від 01.07.2026',
     )
+    // On a 320 px screen the amount leaves too little room for one line: the date wraps, not cut.
+    expect(screen.getByTestId(`company-share-income-date-${TX_A1.id}`)).not.toHaveClass('truncate')
   })
 
   // task-i18n-stage3d-pr4 (mutation-gate). Pins the actual aria-label text
@@ -514,6 +535,63 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
     createPayoutRequestMock.mockReset()
     getPayoutRequestMock.mockReset()
   })
+
+  it('two fast presses create one request', async () => {
+    createPayoutRequestMock.mockReturnValue(new Promise(() => {}))
+    renderModal({ preselectedTxIds: [TX_A1.id] })
+    const create = screen.getByTestId('company-share-create-payout')
+    // Both presses come before the render that disables the button.
+    act(() => {
+      create.click()
+      create.click()
+    })
+    await waitFor(() => expect(create).toBeDisabled())
+    expect(createPayoutRequestMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['success', 'Заявку на виплату створено', 'Senior · 740,00\u00a0USDT'],
+    ['refusal', 'Late refusal', 'Project Alpha, Project Beta'],
+  ])(
+    'a %s that comes after the modal was closed and opened again names its own form',
+    async (kind, title, name) => {
+      vi.mocked(toast.success).mockClear()
+      vi.mocked(toast.error).mockClear()
+      let answer = () => {}
+      createPayoutRequestMock.mockReturnValue(
+        new Promise((resolve, reject) => {
+          answer = () =>
+            kind === 'success' ? resolve(makePayout()) : reject(new Error('Late refusal'))
+        }),
+      )
+      const qc = new QueryClient()
+      const txs = [TX_A1, TX_A2, TX_B1, makeTx({ id: 'c1', projectId: null, projectName: null })]
+      const page = (open: boolean) => (
+        <QueryClientProvider client={qc}>
+          <CompanySharePayoutModal open={open} onClose={vi.fn()} validatedTxs={txs} />
+        </QueryClientProvider>
+      )
+      const { rerender } = render(page(true), { wrapper: I18nTestProvider })
+      const closeAndOpenAgain = () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+        rerender(page(false))
+        rerender(page(true))
+      }
+      // The form that sends is not the first one: every opening counts, not only the first.
+      closeAndOpenAgain()
+      fireEvent.click(screen.getByTestId('company-share-create-payout'))
+      await waitFor(() => expect(createPayoutRequestMock).toHaveBeenCalledTimes(1))
+      closeAndOpenAgain()
+
+      await act(async () => answer())
+
+      const told = [...vi.mocked(toast.success).mock.calls, ...vi.mocked(toast.error).mock.calls]
+      expect(told).toEqual([[title, { description: name }]])
+      // The first step is still on the screen, with its button ready.
+      expect(screen.getByTestId('company-share-create-payout')).toBeEnabled()
+      expect(getPayoutRequestMock).not.toHaveBeenCalled()
+    },
+  )
 
   it('after a successful create, the modal stays open and shows the step-2 payment form', async () => {
     const onClose = vi.fn()
@@ -805,7 +883,8 @@ describe('CompanySharePayoutModal — a refused create', () => {
     getPayoutRequestMock.mockReset()
   })
 
-  it('stays while the modal is open and is gone when it opens again', async () => {
+  it('stays while the modal is open, without a toast, and is gone when it opens again', async () => {
+    vi.mocked(toast.error).mockClear()
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const modal = (open: boolean) => (
       <QueryClientProvider client={qc}>
@@ -817,6 +896,7 @@ describe('CompanySharePayoutModal — a refused create', () => {
     expect(await screen.findByText(REFUSAL)).toBeInTheDocument()
     rerender(modal(true))
     expect(screen.getByText(REFUSAL)).toBeInTheDocument()
+    expect(toast.error).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
     rerender(modal(false))

@@ -12,17 +12,13 @@
  * 3. Escape closes the Sheet (calls onClose) — standard Radix Dialog behavior.
  * 4. Focus restores to the external trigger element after the Sheet closes.
  * 5. Explorer-only mode (USDT tx) is passed straight through to ReceiptInput.
- * 6. fix/external-receipt-rendering round 2 (security-review PR #470 MED-2):
- *    confirming "Заменить" WITHOUT actually changing the pre-filled value is
- *    a no-op close, not a network round-trip — resubmitting a byte-identical
- *    legacy value has nothing to save and could 400 under the tightened
- *    https-only write schema for a field nobody touched.
+ * 6. A stored receipt that is not changed cannot be sent: the button waits for a change.
  *
  * Strategy: real `@tanstack/react-query` hooks (QueryClientProvider), mock
  * only the API boundary (`../../../api` — three levels up from
  * `dialogs/__tests__/`, mirrors `PaySalaryDialog.test.tsx`) + `sonner`.
  */
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -53,6 +49,18 @@ vi.mock('../../../api', () => ({
     attachReceipt: (...args: unknown[]) => attachReceiptMock(...args),
   },
 }))
+
+let askSheetToClose = () => {}
+vi.mock('@/components/ui/sheet', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/ui/sheet')>()
+  return {
+    ...actual,
+    Sheet: (props: ComponentProps<typeof actual.Sheet>) => {
+      askSheetToClose = () => props.onOpenChange?.(false)
+      return <actual.Sheet {...props} />
+    },
+  }
+})
 
 import { AttachReceiptSheet } from '../AttachReceiptSheet'
 import type { TransactionDto } from '@crm/shared'
@@ -88,6 +96,12 @@ function renderSheet(tx: TransactionDto | null) {
       </QueryClientProvider>
     </I18nTestProvider>,
   )
+}
+
+const NEW_LINK = `https://etherscan.io/tx/0x${'81'.padEnd(64, '0')}`
+
+function typeLink(value: string) {
+  fireEvent.change(screen.getByTestId('receipt-input-url-field'), { target: { value } })
 }
 
 // Harness with an external trigger button — needed to assert focus restore
@@ -183,18 +197,35 @@ describe('AttachReceiptSheet — replace flow (existing receipt)', () => {
     attachReceiptMock.mockClear()
   })
 
-  it('pre-seeds the form from the existing receipt, shows the "Замінити чек" title, and enables submit immediately', () => {
+  it('pre-seeds the form from the existing receipt, shows the "Замінити чек" title, and waits for a change', () => {
     renderSheet(EXISTING_RECEIPT_TX)
     expect(screen.getByTestId('receipt-input-url-field')).toHaveValue(
       'https://etherscan.io/tx/0xold',
     )
+    const hint = 'Щоб замінити чек, виберіть інший файл або вкажіть інше посилання.'
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeDisabled()
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toHaveAccessibleDescription(hint)
+    typeLink(NEW_LINK)
+    expect(screen.queryByText(hint)).not.toBeInTheDocument()
     expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeEnabled()
+    typeLink('https://etherscan.io/tx/0xold')
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeDisabled()
     expect(screen.getByRole('heading', { name: 'Замінити чек' })).toBeInTheDocument()
     expect(screen.getByTestId('attach-receipt-sheet-submit')).toHaveTextContent('Замінити')
   })
 
+  it('clearing the existing receipt keeps the hint that says what the button waits for', () => {
+    renderSheet(EXISTING_RECEIPT_TX)
+    typeLink('')
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeDisabled()
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toHaveAccessibleDescription(
+      'Щоб замінити чек, виберіть інший файл або вкажіть інше посилання.',
+    )
+  })
+
   it('submitting opens the destructive confirm dialog FIRST — does not call attachReceipt yet', () => {
     renderSheet(EXISTING_RECEIPT_TX)
+    typeLink(NEW_LINK)
     fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
     expect(screen.getByTestId('attach-receipt-confirm-replace')).toBeInTheDocument()
     expect(screen.getByText('Замінити наявний чек?')).toBeInTheDocument()
@@ -207,6 +238,7 @@ describe('AttachReceiptSheet — replace flow (existing receipt)', () => {
   it('cancelling the confirm dialog does NOT call attachReceipt', () => {
     renderSheet(EXISTING_RECEIPT_TX)
     expect(screen.getByTestId('attach-receipt-sheet-cancel')).toHaveTextContent('Скасувати')
+    typeLink(NEW_LINK)
     fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
     expect(screen.getByTestId('attach-receipt-confirm-cancel')).toHaveTextContent('Скасувати')
     fireEvent.click(screen.getByTestId('attach-receipt-confirm-cancel'))
@@ -243,22 +275,25 @@ describe('AttachReceiptSheet — replace flow (existing receipt)', () => {
     expect(toast.success).toHaveBeenCalledWith('Чек замінено')
   })
 
-  it('confirming replace WITHOUT changing the pre-filled value is a no-op — does not call attachReceipt (MED-2)', () => {
+  // The second of two fast presses lands outside the sheet, on the question that has just opened;
+  // the sheet's layer does not know of the question yet and asks to close.
+  it('a second fast press on "Замінити" does not close the sheet behind the question', async () => {
     const onClose = vi.fn()
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <I18nTestProvider>
-        <QueryClientProvider client={qc}>
+        <QueryClientProvider client={new QueryClient()}>
           <AttachReceiptSheet tx={EXISTING_RECEIPT_TX} onClose={onClose} />
         </QueryClientProvider>
       </I18nTestProvider>,
     )
-    // Confirm without touching receipt-input-url-field — it's already
-    // pre-seeded with the tx's current value.
+    typeLink(NEW_LINK)
     fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+    act(() => askSheetToClose())
+    expect(onClose).not.toHaveBeenCalled()
+
     fireEvent.click(screen.getByTestId('attach-receipt-confirm-submit'))
-    expect(attachReceiptMock).not.toHaveBeenCalled()
-    expect(onClose).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(attachReceiptMock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 })
 
@@ -297,6 +332,10 @@ describe('AttachReceiptSheet — ADMIN_INCOME header label per viewer', () => {
 // CR-M-3 / SPEC-L-1: the form is re-seeded during render whenever the target transaction
 // changes (`seededTxId`), including a close (tx → null) followed by a reopen.
 describe('AttachReceiptSheet — re-seed when the target transaction changes', () => {
+  beforeEach(() => {
+    attachReceiptMock.mockClear()
+  })
+
   const OTHER_RECEIPT_TX = {
     ...NO_RECEIPT_TX,
     id: 'tx-3',
@@ -320,6 +359,7 @@ describe('AttachReceiptSheet — re-seed when the target transaction changes', (
     })
     fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
     expect(screen.getByTestId('attach-receipt-confirm-replace')).toBeInTheDocument()
+    expect(attachReceiptMock).not.toHaveBeenCalled()
 
     rerender(tree(OTHER_RECEIPT_TX))
 
@@ -356,7 +396,7 @@ describe('AttachReceiptSheet — re-seed when the target transaction changes', (
     expect(screen.getByTestId('receipt-input-url-field')).toHaveValue(
       'https://etherscan.io/tx/0xold',
     )
-    expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeEnabled()
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeDisabled()
     expect(screen.queryByTestId('attach-receipt-confirm-replace')).not.toBeInTheDocument()
   })
 })
@@ -413,12 +453,5 @@ describe('AttachReceiptSheet — a malformed transaction link', () => {
     fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
     expect(screen.getByTestId('attach-receipt-sheet-error')).toHaveTextContent(ERROR)
     expect(screen.queryByTestId('attach-receipt-confirm-submit')).not.toBeInTheDocument()
-  })
-
-  it('that is stored and unchanged still reaches the confirmation', () => {
-    renderSheet(EXISTING_RECEIPT_TX)
-    fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
-    expect(screen.getByTestId('attach-receipt-confirm-submit')).toBeInTheDocument()
-    expect(screen.queryByTestId('attach-receipt-sheet-error')).not.toBeInTheDocument()
   })
 })

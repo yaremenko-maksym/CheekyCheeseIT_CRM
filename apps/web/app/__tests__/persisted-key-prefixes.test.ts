@@ -187,7 +187,7 @@ describe('PERSISTED_KEY_PREFIXES — PII exclusion (security audit Fix#1)', () =
   // and the key lives under `finance-summary` so every money mutation's invalidation reaches it.
   it('partner accounts: refreshed by a finance-summary invalidation, never persisted', async () => {
     const qc = new QueryClient()
-    qc.setQueryData(PARTNER_ACCOUNTS_QUERY_KEY, { accounts: [], owners: [] })
+    qc.setQueryData(PARTNER_ACCOUNTS_QUERY_KEY, { accounts: [], owners: [], uncountedRows: [] })
     await qc.invalidateQueries({ queryKey: ['finance-summary'] })
     expect(qc.getQueryState(PARTNER_ACCOUNTS_QUERY_KEY)?.isInvalidated).toBe(true)
 

@@ -820,11 +820,10 @@ test.describe('Team page', () => {
         await expect(select).toBeVisible()
         await expect(page.getByRole('menu')).toHaveCount(0)
         // A phone opens a sheet, and no field of it takes the focus: only what is in it may have it.
-        if (width === 1440) await expect(select).toBeFocused()
-        else
-          await expect
-            .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role=dialog]')))
-            .toBe(true)
+        const holder = width === 1440 ? '[data-testid=team-rotate-senior-select]' : '[role=dialog]'
+        await expect
+          .poll(() => page.evaluate((at) => !!document.activeElement?.closest(at), holder))
+          .toBe(true)
         await page.keyboard.press('Escape')
         await expect(actions).toBeFocused()
       })

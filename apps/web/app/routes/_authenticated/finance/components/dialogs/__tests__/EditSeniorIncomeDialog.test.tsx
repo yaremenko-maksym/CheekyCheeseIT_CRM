@@ -127,18 +127,19 @@ describe('EditSeniorIncomeDialog — MED-2: unchanged legacy http:// receipt doe
     expect(link).toHaveAttribute('aria-invalid', 'false')
   })
 
-  it('typing a NEW http:// receipt value includes it in the payload (server rejects it — schema coverage elsewhere)', async () => {
-    renderDialog(LEGACY_HTTP_TX)
-
-    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
-      target: { value: 'http://still-not-https.example/new-receipt.jpg' },
-    })
-    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
-
-    await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
-    const [, payload] = updateSeniorIncomeMock.mock.calls[0] as [string, Record<string, unknown>]
-    expect(payload.receiptExternalUrl).toBe('http://still-not-https.example/new-receipt.jpg')
-  })
+  it.each(['http://still-not-https.example/new-receipt.jpg', 'javascript:alert(1)'])(
+    'a new link that the API refuses is named under the field and not sent: %s',
+    (value) => {
+      renderDialog(LEGACY_HTTP_TX)
+      const field = screen.getByTestId('receipt-input-url-field')
+      fireEvent.change(field, { target: { value } })
+      fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+      expect(field).toHaveAccessibleDescription(
+        /Введіть повне посилання, яке починається з https:\/\//,
+      )
+      expect(updateSeniorIncomeMock).not.toHaveBeenCalled()
+    },
+  )
 })
 
 // task-i18n-stage3d-pr2 (mutation gate, AC10). Title, rejection panel,

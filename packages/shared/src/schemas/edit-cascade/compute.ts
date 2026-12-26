@@ -419,7 +419,7 @@ export function resolveEditCascade(
   // It also has to be the basis for the SHARES: a derivative is a share of the
   // source amount, and taking shares of a number that will not be stored would
   // be a worse defect than showing the wrong total.
-  const effectiveAmount = floorAmountAtAccumulator(source.settledAmount, patch.amount)
+  const effectiveAmount = floorAmountInCurrency(source, source.currency, patch.amount)
   const sourceAmountChanged = amountsDiffer(effectiveAmount, source.amount)
   const sourceWarnings = resolveSourceWarnings(source)
 
@@ -620,6 +620,23 @@ export function floorAmountAtAccumulator(
   // is nothing to say.
   if (settledAmount === null || settledAmount === undefined) return requested
   return Math.max(requested, Number(settledAmount))
+}
+
+/**
+ * The floor for a directly edited row, asked by the preview and by the save: an accumulator in
+ * another currency than the amount is no floor for it.
+ */
+export function floorAmountInCurrency(
+  settled: { settledAmount: number | string | null; settledCurrency: CurrencyEnum | null },
+  amountCurrency: CurrencyEnum,
+  requested: number,
+): number {
+  return floorAmountAtAccumulator(
+    settledCurrencyMismatch(Number(settled.settledAmount), settled.settledCurrency, amountCurrency)
+      ? null
+      : settled.settledAmount,
+    requested,
+  )
 }
 
 /**

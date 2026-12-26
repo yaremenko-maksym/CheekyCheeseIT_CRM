@@ -255,7 +255,8 @@ test.describe('Users: the consequences are read before the answer', () => {
       expect(seen.top).toBe(0)
       expect(seen.firstLine).toBeGreaterThanOrEqual(0)
       // A window with room for all of it hides nothing.
-      if (width >= 768 && height >= 900) expect(seen.hidden).toBeLessThanOrEqual(0)
+      const roomy = width >= 768 && height >= 900
+      expect(roomy ? seen.hidden : 0).toBeLessThanOrEqual(0)
       await expect(page.getByTestId('archive-confirm-submit')).toBeInViewport({ ratio: 1 })
     })
   }
