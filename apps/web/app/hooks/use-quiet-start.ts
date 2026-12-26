@@ -46,6 +46,7 @@ export function useQuietStart(
     const options = { capture: true, signal: over.signal } as const
     const early = markPresses(options)
     const box = lastQuietBox()
+    // Stryker disable next-line OptionalChaining: equivalent, a panel beside its page starts from inside its own box, so there is one
     const isOurs = (event: Event) => !isBeside || !!box?.contains(event.target as Node)
     document.addEventListener(
       'pointerdown',
