@@ -78,14 +78,14 @@ describe('PartnerBalanceWarning', () => {
     const box = screen.getByRole('status')
     expect(box).toHaveAttribute('data-testid', 'manager-payout-balance-warning')
     expect(box).toHaveTextContent(
-      "Kostya's balance is negative (−$40.00): the manager owes the company. The payout is not blocked, but check the amount.",
+      'Kostya’s balance is negative (−$40.00): the manager owes the company. The payout is not blocked, but check the amount.',
     )
   })
 
   it('stale: says the rate is approximate', () => {
     show(account({ stale: true }))
     expect(screen.getByRole('status')).toHaveTextContent(
-      "Kostya's balance uses an approximate NBU rate. The payout is not blocked, but the amount may change slightly.",
+      'Kostya’s balance uses an approximate NBU rate. The payout is not blocked, but the amount may change slightly.',
     )
   })
 
@@ -99,7 +99,7 @@ describe('PartnerBalanceWarning', () => {
     )
     const box = screen.getByRole('status')
     expect(box).toHaveTextContent(
-      "Kostya's balance is unknown: the earlier balance could not be calculated. The payout is not blocked.",
+      'Kostya’s balance is unknown: the earlier balance could not be calculated. The payout is not blocked.',
     )
     expect(box).not.toHaveTextContent('$')
   })
@@ -107,7 +107,7 @@ describe('PartnerBalanceWarning', () => {
   it('a failed load says the balance was not checked (never a silent clean)', () => {
     show('error')
     expect(screen.getByRole('status')).toHaveTextContent(
-      "Couldn't check Kostya's balance. The payout is not blocked.",
+      'Couldn’t check Kostya’s balance. The payout is not blocked.',
     )
   })
 
