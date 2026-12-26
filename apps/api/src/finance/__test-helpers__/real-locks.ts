@@ -68,7 +68,7 @@ export async function waitUntilAllBlockedBy(
   }
 }
 
-type LockedRow = { table: 'transactions' | 'payout_requests'; id: string }
+type LockedRow = { table: 'transactions' | 'payout_requests' | 'users' | 'projects'; id: string }
 
 /**
  * One real 40P01 with the service as the victim. The rival holds the row the service locks

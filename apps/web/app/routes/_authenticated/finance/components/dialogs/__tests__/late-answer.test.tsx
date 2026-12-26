@@ -84,6 +84,8 @@ interface Case {
   button: string
   /** What a success says; the rest of the dialogs say nothing. */
   says?: string
+  /** What only a late success says: on the screen the closed form is the answer. */
+  saysLate?: string
   /** A refusal of the row on the screen is a toast here; the other dialogs show it in the form. */
   toastsOwnRefusal?: true
 }
@@ -133,6 +135,7 @@ const CASES: Record<string, Case> = {
       click('pay-salary-submit')
     },
     button: 'pay-salary-submit',
+    saysLate: 'Оплату підтверджено',
   },
   attach: {
     Dialog: AttachReceiptSheet,
@@ -187,7 +190,7 @@ beforeEach(async () => {
 })
 
 describe.each(Object.entries(CASES))('%s', (_name, dialogCase) => {
-  const { Dialog, row, press, button, says, toastsOwnRefusal } = dialogCase
+  const { Dialog, row, press, button, says, saysLate = says, toastsOwnRefusal } = dialogCase
   const onClose = vi.fn()
   const rowA = { ...ROW, ...row } as unknown as TransactionDto
   const rowB = { ...rowA, id: 'row-b', amount: '777' } as TransactionDto
@@ -226,15 +229,18 @@ describe.each(Object.entries(CASES))('%s', (_name, dialogCase) => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('a success that comes over another row leaves that row open and names its own', async () => {
+  it.each([
+    ['over another row leaves that row open', rowB],
+    ['after the form was closed closes nothing', null],
+  ])('a success that comes %s and names its own', async (_label, next) => {
     const show = await sendRowA()
     show(null)
-    show(rowB)
+    show(next)
     await act(async () => answer.resolve({}))
     expect(onClose).not.toHaveBeenCalled()
     expect(onAdvance).not.toHaveBeenCalled()
     expect(vi.mocked(toast.success).mock.calls).toEqual(
-      says ? [[says, { description: txName(rowA) }]] : [],
+      saysLate ? [[saysLate, { description: txName(rowA) }]] : [],
     )
   })
 
