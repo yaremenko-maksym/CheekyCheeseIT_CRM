@@ -47,6 +47,7 @@ beforeEach(async () => {
   send.mockResolvedValue({})
   now = START
   vi.spyOn(Date, 'now').mockImplementation(() => now)
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
   await loadCatalog('uk')
   render(
     <QueryClientProvider client={new QueryClient()}>

@@ -7,9 +7,13 @@ function startPresses() {
     changed: () => {
       at = Date.now()
     },
-    tooSoon: () => Date.now() - at < DOUBLE_PRESS_MS,
+    /** `late`: how long ago the press was made. */
+    tooSoon: (late = 0) => Date.now() - late - at < DOUBLE_PRESS_MS,
   }
 }
+
+/** A busy page hears a press later than it was made. */
+const lateness = (e: { timeStamp: number }) => Math.max(0, performance.now() - e.timeStamp)
 
 /**
  * For a button that comes under a pointer that has just pressed another one: `changed()` when the
@@ -24,28 +28,33 @@ function startQuestion() {
   const shown = startPresses()
   /** Whether the press that is under way began too soon; `null`: nothing is pressed. */
   let early: boolean | null = null
-  const begin = () => {
-    early = shown.tooSoon()
+  const begin = (e: SyntheticEvent) => {
+    early = shown.tooSoon(lateness(e))
   }
   return {
     shown: shown.changed,
     guard: {
       onPointerDownCapture: begin,
+      // The browser moves the focus for a press that answers nothing, too.
+      onMouseDownCapture: (e: SyntheticEvent) => {
+        if (early) e.preventDefault()
+      },
       onKeyDownCapture: (e: KeyboardEvent) => {
         // A held key goes on pressing the button that has the focus.
         if (e.repeat && /^(Enter| )$/.test(e.key) && (e.target as Element).closest('button'))
           e.preventDefault()
-        else begin()
+        else begin(e)
       },
       onClickCapture: (e: SyntheticEvent) => {
-        if (early ?? shown.tooSoon()) {
+        if (early ?? shown.tooSoon(lateness(e))) {
           e.preventDefault()
           e.stopPropagation()
         }
         early = null
       },
-      onInteractOutside: (e: Event) => {
-        if (shown.tooSoon()) e.preventDefault()
+      // Radix reports a touch when the finger is up: the press itself is `originalEvent`.
+      onInteractOutside: (e: CustomEvent<{ originalEvent: Event }>) => {
+        if (shown.tooSoon(lateness(e.detail.originalEvent))) e.preventDefault()
       },
     },
   }
