@@ -770,15 +770,15 @@ for (const menu of ['folded', 'unfolded'])
       await rowsOf(page).first().getByTestId('document-row-title').click()
       const panel = page.getByRole('dialog')
       await page.waitForTimeout(600)
-      const left = (await page.getByTestId('desktop-sidebar').boundingBox())!.width
+      const menuWidth = (await page.getByTestId('desktop-sidebar').boundingBox())!.width
       const box = (await list.boundingBox())!
-      expect(box.x - left).toBe(24)
-      const right = (await panel.boundingBox())!.x - box.x - box.width
-      // The place of a classic scroll bar stays free.
-      const gutter = await page
+      const side = box.x - menuWidth
+      expect(box.x).toBe(menu === 'folded' ? menuWidth + 24 : alone.x)
+      // A classic scroll bar keeps its place between the list and the panel.
+      const bar = await page
         .getByTestId('app-content')
         .evaluate((el: HTMLElement) => el.offsetWidth - el.clientWidth)
-      expect(right).toBe(24 + gutter)
+      expect((await panel.boundingBox())!.x - box.x - box.width).toBe(side + bar)
       await panel.getByRole('button', { name: 'Закрити' }).click()
       await expect.poll(() => list.boundingBox()).toEqual(alone)
     })

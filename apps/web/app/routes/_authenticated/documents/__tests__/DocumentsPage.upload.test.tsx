@@ -195,7 +195,7 @@ describe('upload', () => {
     // The list leaves room for either panel, and takes it back.
     // eslint-disable-next-line testing-library/no-node-access -- the box of the list has no role or test id
     const box = screen.getByRole('heading', { level: 1 }).parentElement
-    const ROOM = 'min-[90rem]:pr-[504px]'
+    const ROOM = 'min-[90rem]:pr-[min(504px,50%-92px)]'
     const page = screen.getByTestId('documents-page')
     expect(box).toHaveClass(ROOM)
     // The shell gives the page its whole width by this mark.
