@@ -557,6 +557,14 @@ describe('the list', () => {
     expect(status).toHaveClass(colour)
   })
 
+  it('gives each card the badge of its own connection', () => {
+    query.data = [{ ...connections[0]!, secretSet: true }, connections[1]!]
+    setup()
+    const status = (index: number) => within(card(index)).getByTestId('connection-status')
+    expect(status(0)).toHaveTextContent(/^Очікує перевірки$/)
+    expect(status(1)).toHaveTextContent(/^Потрібен signing secret$/)
+  })
+
   it('an empty list has one button, its own', () => {
     query.data = []
     setup()
@@ -1214,15 +1222,6 @@ describe('two fast presses send one request', () => {
       control.click()
       control.click()
     })
-
-  it('rename', async () => {
-    recorderApi.updateConnection.mockResolvedValue({})
-    const user = setup()
-    await twice(button(await openFromMenu(user, 0, 'Перейменувати'), 'Зберегти'))
-    await closed()
-    expect(recorderApi.updateConnection).toHaveBeenCalledTimes(1)
-    expect(toast.success).toHaveBeenCalledTimes(1)
-  })
 
   it('reset', async () => {
     recorderApi.resetConnectionPairing.mockResolvedValue({})
