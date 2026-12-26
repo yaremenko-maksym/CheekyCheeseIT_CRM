@@ -18,10 +18,6 @@ msgstr ""
 msgid "Хто оплатив"
 msgstr "Who paid"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
-msgid "Зарплати за {monthLabel} нараховано не всі. Ще без нарахування: {left}"
-msgstr "Not all salaries for {monthLabel} were accrued. Still missing: {left}"
-
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Копіювати адресу"
 msgstr "Copy address"
@@ -15091,6 +15087,10 @@ msgstr "Could not publish the template"
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Помилка {0}"
 msgstr "Error {0}"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Не всі зарплати за {monthLabel} нараховано. Ще без нарахування: {left}"
+msgstr "Not all salaries for {monthLabel} were accrued. Still missing: {left}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Виплата менеджеру з власних коштів"

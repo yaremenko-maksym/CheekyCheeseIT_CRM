@@ -115,7 +115,7 @@ function MonthGap({ month }: { month: string }) {
         void qc.invalidateQueries({ queryKey: ['finance-summary'] })
         const left = report.missing.filter(canAccrue).length
         if (left > 0)
-          toast.warning(t`Зарплати за ${monthLabel} нараховано не всі. Ще без нарахування: ${left}`)
+          toast.warning(t`Не всі зарплати за ${monthLabel} нараховано. Ще без нарахування: ${left}`)
         else toast.success(t`Зарплати за ${monthLabel} нараховано`)
       },
       onError: (err) => toast.error(getApiErrorMessage(err, t`Не вдалося нарахувати зарплати`)),

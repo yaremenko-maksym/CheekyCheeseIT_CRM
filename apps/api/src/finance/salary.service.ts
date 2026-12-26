@@ -545,8 +545,8 @@ export class SalaryService {
 
   /**
    * Who the salary cron owed a salary for `month` and did not create one. Two kinds of
-   * `resolveSalaryMonthGap` entries are not failures of the cron: a junior without an amount
-   * (`MISSING_MONTHLY_SALARY`) and a salary an ADMIN moved to another month.
+   * `resolveSalaryMonthGap` entries are not failures of the cron: a junior or HR without an
+   * amount (`MISSING_MONTHLY_SALARY`) and a salary an ADMIN moved to another month.
    */
   async resolveFailedSalaryReceiverIds(month: string, since: Date): Promise<string[]> {
     const { missing } = await this.resolveSalaryMonthGap(month, true)
