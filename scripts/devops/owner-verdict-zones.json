@@ -134,7 +134,6 @@
       "glob": "apps/api/src/resumes/verification/resume-verification.service.ts"
     },
     { "zone": "credentials", "glob": "apps/api/src/tailored-resumes/tailor-writer.client.ts" },
-    { "zone": "credentials", "glob": "services/signal-plus/**" },
     { "zone": "credentials", "glob": "apps/api/src/job-sourcing/http/**" },
     { "zone": "credentials", "glob": "apps/api/src/job-sourcing/queue/queue-cursor.ts" },
     { "zone": "credentials", "glob": "apps/api/src/common/crypto/**" },

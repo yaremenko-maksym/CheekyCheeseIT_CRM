@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isIPv6 } from 'node:net'
 import { describe, expect, it } from 'vitest'
 import { readProvenance } from '../../../test/fixture-provenance'
 
@@ -123,8 +124,15 @@ describe('the smoke captures of 2026-11-29 from the production server', () => {
   )
 
   // Both the capture and its provenance: the provenance `url` is where a credential would really sit.
-  const SMOKE_FILES = SMOKE_2026_11_29.flatMap(([provider, name]) =>
-    ['.json', '.provenance.json'].map((ext) => [`${provider}/${name}${ext}`, provider, name, ext]),
+  // The careerjet capture of 2026-12-26 is under the same content guards.
+  const SMOKE_FILES = [...SMOKE_2026_11_29, ['careerjet', 'query-smoke']].flatMap(
+    ([provider, name]) =>
+      ['.json', '.provenance.json'].map((ext) => [
+        `${provider}/${name}${ext}`,
+        provider,
+        name,
+        ext,
+      ]),
   ) as Array<[string, string, string, string]>
   const text = (provider: string, name: string, ext: string) =>
     read(provider, name, ext).toString('utf8')
@@ -248,5 +256,44 @@ describe('the smoke captures of 2026-11-29 from the production server', () => {
         `${name}.provenance.json`,
       ])
     }
+  })
+})
+
+/** Every IPv6 address in a text. A clock time such as `12:24:11` is not one. */
+const ipv6In = (text: string) =>
+  (text.match(/[0-9a-f.]*:[0-9a-f.:]*/gi) ?? [])
+    .map((token) => token.replace(/\.+$/, ''))
+    .filter((token) => isIPv6(token))
+
+describe('the Careerjet capture of 2026-12-26 from the production server', () => {
+  const file = (ext: string) => read('careerjet', 'query-smoke', ext).toString('utf8')
+
+  it('exact shape, hash of the committed bytes, a 200 really received', () => {
+    const p = provenance('careerjet', 'query-smoke')
+    expect(sha(read('careerjet', 'query-smoke', '.json'))).toBe(p.fileSha256)
+    expect(p.httpStatus).toBe(200)
+    expect(p.fetchedAt).toBe('2026-12-26T12:24:11.000Z')
+    expect(p.rawSha256).toBe('0a0cf6861b9cd4fb4090e2c8df62c7f8d99a8ca213599a851709cc81bcc3533b')
+    expect(p.permission).toBe('KEY_REQUIRED')
+    expect(p.trimmedBy.startsWith('node trim-careerjet-capture.mjs ')).toBe(true)
+    expect(p.trimmedBy).toContain('never a byte cut')
+    expect(p.notes.startsWith('SENTINEL: ')).toBe(false)
+  })
+
+  it('holds no server address and no tracking token, and replaced the hand-written example', () => {
+    expect(provenance('careerjet', 'query-smoke').url).toContain(
+      '&user_ip=[REDACTED]&user_agent=[REDACTED]',
+    )
+    expect(file('.json') + file('.provenance.json')).not.toMatch(/\b\d{1,3}(?:\.\d{1,3}){3}\b/)
+    expect(ipv6In(file('.json') + file('.provenance.json'))).toEqual([])
+    expect(ipv6In('at 12:24:11 from 2001:db8::1.')).toEqual(['2001:db8::1'])
+    const jobs = (JSON.parse(file('.json')) as { jobs: Array<{ url: string }> }).jobs
+    expect(jobs.map((j) => j.url)).toEqual(
+      [1, 3, 9].map((n) => `https://jobviewtrack.com/v2/CAREERJET_TRACKING_REDACTED_${n}`),
+    )
+    expect(readdirSync(join(ROOT, 'careerjet')).sort()).toEqual([
+      'query-smoke.json',
+      'query-smoke.provenance.json',
+    ])
   })
 })
