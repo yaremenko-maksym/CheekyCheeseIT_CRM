@@ -17,25 +17,24 @@ import {
   transactionBusinessDateFields,
 } from './validation'
 
-// ADMIN_INCOME — admin declares project income for a project they own (or, for
-// ACCOUNTANT, an admin-owned project on that admin's behalf).
+// ADMIN_INCOME — an ADMIN or MANAGER declares income of a project (the server
+// decides which projects each may declare for).
 //
 // task-admin-income-unified (2026-08-12). `receiverId` REPLACES the old
 // `fundingSource` toggle — "who gets credited" is now the SAME choice
 // `createUsdtIncomeSchema` already offers (a person's uuid), extended to this
 // non-USDT path so one form covers both routes with one receiver concept.
 // Company-account removal S2: the shared-pool sentinel is gone; a uuid only.
-// Optional → legacy default (service credits the project's admin owner,
-// unchanged behaviour) for callers that do not send it. ACCOUNTANT MAY NOT
-// send an explicit receiverId at all (server rejects — see
-// TransactionsService.createAdminIncome): the accountant has always been a
-// recorder, never a router of funds, and this task does not change that.
+// Optional → legacy default (service credits the project's owner,
+// unchanged behaviour) for callers that do not send it. Whom an ADMIN or a
+// MANAGER may name is checked by the server (see
+// AdminIncomeService.checkNamedIncomeReceiver).
 export const createAdminIncomeSchema = z
   .object({
     idempotencyKey: z.string().uuid(),
     projectId: z.string().uuid(),
     // BIZ-13: reasonable ceiling. task-money-floor-and-lying-comments: hand-
-    // entered by the ADMIN/ACCOUNTANT declaring income — floor added.
+    // entered by the ADMIN/MANAGER declaring income — floor added.
     amount: withMoneyFloor(z.number().positive().max(MAX_TRANSACTION_AMOUNT)),
     currency: z.enum(['USDT', 'USD', 'EUR', 'UAH']),
     ...receiptFields,
@@ -74,12 +73,12 @@ export type CreateAdminIncomeDto = z.infer<typeof createAdminIncomeSchema>
 //
 // Currency is always USDT (USDT project); the server enforces it too. RBAC:
 // ADMIN, or a MANAGER on his own snapshot naming himself or an active partner
-// (owner decision 2026-12-15; the server decides, any uuid passes here). ACCOUNTANT may NOT declare. Created PAID (Q2).
+// (owner decision 2026-12-15; the server decides, any uuid passes here). Created PAID (Q2).
 export const createUsdtIncomeSchema = z
   .object({
     projectId: z.string().uuid(),
     // BIZ-13: reasonable ceiling. task-money-floor-and-lying-comments: hand-
-    // entered by the ADMIN declaring USDT income — floor added.
+    // entered by the ADMIN/MANAGER declaring USDT income — floor added.
     amount: withMoneyFloor(z.number().positive().max(MAX_TRANSACTION_AMOUNT)),
     currency: z.literal('USDT'),
     receiverId: z.string().uuid(),
@@ -251,7 +250,7 @@ export const createExpenseSchema = z
   .superRefine(mandatoryReceiptRefine((d) => d.currency))
 export type CreateExpenseDto = z.infer<typeof createExpenseSchema>
 
-// SALARY — admin/accountant creates a salary transaction for eligible roles.
+// SALARY — an ADMIN/MANAGER creates a salary transaction for eligible roles.
 // task-salary-pay-flow: a manually-created salary is a NEUTRAL PENDING reminder
 // — NO funding source and NO currency-lock at creation. The funding source
 // (company account vs admin personal) and the actual payment currency are chosen
@@ -269,7 +268,7 @@ export const createSalarySchema = z.object({
   receiverId: z.string().uuid(),
   // BIZ-13: reasonable ceiling. task-money-floor-and-lying-comments
   // (security-review follow-up to PR #485): hand-entered by the
-  // ADMIN/ACCOUNTANT creating the reminder — `createSalary(amount: 1e-7)`
+  // ADMIN/MANAGER creating the reminder — `createSalary(amount: 1e-7)`
   // used to pass this schema and land in `numeric(18,6)` as `0.000000`, an
   // obligation created for zero. Floor added.
   amount: withMoneyFloor(z.number().positive().max(MAX_TRANSACTION_AMOUNT)),
@@ -339,7 +338,7 @@ export const deleteTransactionSchema = z.object({
 export type DeleteTransactionDto = z.infer<typeof deleteTransactionSchema>
 
 // task-soft-delete-and-money-audit. Restore a soft-deleted transaction — ADMIN
-// only (ACCOUNTANT can see a deleted row but not restore it). Reason is
+// only (no other role sees a deleted row). Reason is
 // mandatory for the same audit-trail reason as delete.
 export const restoreTransactionSchema = z.object({
   reason: z.string().trim().min(3, 'zod.REASON_REQUIRED_RESTORE').max(500),
@@ -368,8 +367,8 @@ export const adminUpdateTransactionSchema = z
      * MANDATORY on the server whenever a PAID row's `amount` actually
      * changes: the server re-reads the snapshot under `SELECT … FOR UPDATE`,
      * re-derives this same string and refuses with 409 on a mismatch, so an
-     * edit confirmed against a preview that has since gone stale (an
-     * accountant settled the obligation in another tab) is rejected rather
+     * edit confirmed against a preview that has since gone stale
+     * (someone settled the obligation in another tab) is rejected rather
      * than silently recomputed — "a silent recompute IS the exact
      * preview/actual divergence this task closes, just masked as success"
      * (ADR AC4). OPTIONAL here because this same body also carries ordinary
@@ -466,18 +465,18 @@ export type PaySalaryDto = z.infer<typeof paySalarySchema>
 // ---------------------------------------------------------------------------
 //
 // `createMonthlySalaries` (the monthly cron) is the ONLY thing that mints
-// PENDING SALARY rows for HR / ACCOUNTANT (unconditionally, if `monthlySalary`
+// PENDING SALARY rows for HR (unconditionally, if `monthlySalary`
 // is set) and JUNIOR (via an active membership of an ACTIVE project; amount per
 // the AC 2 rule: `monthlySalary`, unless every active project carries the same
 // `juniorSalaryOverride`). It always targets "the previous calendar month, right now" —
 // there was no way to see a month it silently missed (cron didn't fire, died
 // mid-run, or ran before someone's `monthlySalary` was configured) until this
 // report existed. The report's population comes from the same resolvers the
-// cron reads (`SalaryService.resolveHrAccountantSalaryReceivers` /
+// cron reads (`SalaryService.resolveHrSalaryReceivers` /
 // `resolveJuniorSalaryPopulation`), not a hand-duplicated query, so the two
-// cannot drift on who is eligible. It is a superset of what the cron accrues:
-// it also lists juniors with no resolvable amount (reason
-// `MISSING_MONTHLY_SALARY`), whom the cron never accrues. For the same reason the
+// cannot drift on who is eligible. Two differences: the report also lists people
+// with no resolvable amount (reason `MISSING_MONTHLY_SALARY`), whom the cron never
+// accrues, and it lists a JUNIOR only if a project membership covers the month. The
 // report's DEFAULT month (when `?month` is omitted) is the PREVIOUS calendar
 // month — the one the cron itself would just have targeted — computed by the
 // SAME `previousSalaryMonthKey()` resolver `SalaryCronService` uses
@@ -500,14 +499,15 @@ export type SalaryMonthGapQuery = z.infer<typeof salaryMonthGapQuerySchema>
 
 // One person the cron SHOULD have accrued a SALARY for this month but did
 // not. `expectedAmount` mirrors the cron's own resolution (the AC 2 rule for
-// JUNIOR; `monthlySalary` for HR/ACCOUNTANT) — always USD
+// JUNIOR; `monthlySalary` for HR) — always USD
 // (the cron never writes any other currency for these rows). `projectId` /
 // `projectName` are set for JUNIOR only (the accrual is per active
-// membership); null for HR/ACCOUNTANT.
+// membership); null for HR.
 // Manager-role plan PR 5c, owner decision 2026-12-06 ("every junior MUST have a salary"): a
 // JUNIOR the AC 2 rule resolves no amount for (no `monthlySalary`, no override shared by every
 // active project) gets no SALARY row and is listed here with `expectedAmount: null` and reason
-// `MISSING_MONTHLY_SALARY` — never a guessed amount. `reason` is null on every other entry.
+// `MISSING_MONTHLY_SALARY` — never a guessed amount; an HR with no `monthlySalary` too.
+// `reason` is null on every other entry.
 export const salaryMonthGapReasonSchema = z.enum(['MISSING_MONTHLY_SALARY'])
 export type SalaryMonthGapReason = z.infer<typeof salaryMonthGapReasonSchema>
 export const salaryMonthGapReceiverSchema = z.object({
@@ -521,7 +521,7 @@ export const salaryMonthGapReceiverSchema = z.object({
 })
 export type SalaryMonthGapReceiverDto = z.infer<typeof salaryMonthGapReceiverSchema>
 
-// GET /api/finance/salary-month-gap?month=YYYY-MM — ADMIN + ACCOUNTANT only.
+// GET /api/finance/salary-month-gap?month=YYYY-MM — ADMIN only.
 // `month` resolved server-side (explicit ?month, else the PREVIOUS calendar
 // month — see the module comment above, HIGH-2). code-review: this OUTPUT
 // regex used to be the looser `/^\d{4}-\d{2}$/` (copied from
@@ -551,7 +551,7 @@ export type SalaryMonthBackfillDto = z.infer<typeof salaryMonthBackfillSchema>
 // Existing salary parts for one receiver/month (SR-795-M-1, owner decision D-3)
 // ---------------------------------------------------------------------------
 //
-// GET /api/finance/salary-parts?receiverId=…&month=YYYY-MM — ADMIN + ACCOUNTANT,
+// GET /api/finance/salary-parts?receiverId=…&month=YYYY-MM — ADMIN + MANAGER,
 // the same pair that may create a salary. The second half of D-3: before an
 // operator submits a salary part, the dialog shows what is already on the ledger
 // for that person and month.

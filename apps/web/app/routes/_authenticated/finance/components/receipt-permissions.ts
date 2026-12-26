@@ -9,7 +9,7 @@
  * server-side (defense-in-depth); the frontend is never the source of
  * authorization.
  *
- * Rules (pm-brief §6 / task-receipts-frontend RBAC table):
+ * Rules:
  *   - ADMIN — may attach/replace on ANY transaction, any status.
  *   - The author (`tx.createdBy === currentUserId`) — may attach when there is
  *     no receipt yet (any status), and may replace while status !== 'PAID'.

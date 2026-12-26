@@ -151,7 +151,7 @@ export async function getTeamArchiveImpact(
       .where(
         and(eq(teamMembers.teamId, teamId), eq(users.role, 'SENIOR'), isNull(teamMembers.leftAt)),
       )
-    // Active HR/Accountant count. task-archive-pending-modal (AC9): these
+    // Active HR count. task-archive-pending-modal (AC9): these
     // are NOT detached by `archiveDropTeam` any more — they keep their
     // membership and keep earning. Kept as "how many are on this team" for
     // the warning copy. Computed cheaply with a single query excluding the

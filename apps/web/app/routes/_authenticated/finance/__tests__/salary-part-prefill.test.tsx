@@ -6,6 +6,8 @@
  *
  * Mocked at the boundaries only (auth, router, axios, financeApi); the page,
  * table, row and dialog are real.
+ *
+ * Backlog 504 — the same real path for the manager attribution of an unpaid salary.
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -69,6 +71,7 @@ vi.mock('../api', async (orig) => {
   }
 })
 
+import { financeApi } from '../api'
 import { Route } from '../index'
 
 // The salary month is now two selects (month name + year), not a native month input.
@@ -105,5 +108,20 @@ describe('finance page — "Add salary part" prefill (SPEC-L-2)', () => {
     const comboTexts = screen.getAllByRole('combobox').map((el) => el.textContent?.trim())
     expect(comboTexts).toContain('USD')
     expect(comboTexts).not.toContain('USDT')
+  })
+})
+
+describe('finance page — the manager attribution of a row (backlog 504)', () => {
+  it('the row action opens the window for that row, and it closes', async () => {
+    await loadCatalog('uk')
+    vi.mocked(financeApi.getTransactions).mockResolvedValue([
+      { ...PAID_USDT_SALARY, id: 'tx-due', status: 'PENDING', salaryMonth: '2026-12' },
+    ])
+    renderPage()
+    fireEvent.click(await screen.findByTestId('tx-row-manager-attribution-tx-due'))
+    const dialog = screen.getByRole('dialog', { name: 'Змінити менеджера' })
+    expect(dialog).toHaveTextContent('Junior User · грудень 2026 р.')
+    fireEvent.click(screen.getByTestId('manager-attribution-cancel'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

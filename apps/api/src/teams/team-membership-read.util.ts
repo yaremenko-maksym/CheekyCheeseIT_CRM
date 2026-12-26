@@ -67,7 +67,7 @@ export async function isActiveMemberOfTeam(
  * SENIOR-only detach paths (`archiveDropTeam`, `rotateSenior`) wrote no
  * audit row of their own either, so absence of evidence proved nothing —
  * the check's correctness quietly depended on `archiveDropTeam`'s mass,
- * un-audited HR/Accountant/DROP detach (`.update(teamMembers).set({
+ * un-audited HR/DROP detach (`.update(teamMembers).set({
  * leftAt: now }).where(teamId = X AND leftAt IS NULL)`, no per-row
  * `team_member_removed` write) never being reachable again from a
  * currently-active drop-team — true only because that method always also

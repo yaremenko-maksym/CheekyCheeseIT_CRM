@@ -208,10 +208,9 @@ export class PayoutConfirmationService {
   // ── Manual payout confirmation (Drop role - phase 3, spec §8.4) ──────────
   //
   // ADMIN confirms a previously created PAYOUT actually landed on a
-  // specific admin partner (Maksym/Kostya) off-platform. This is a **safety
-  // net** on top of the auto 50/50 PAYOUT_ADMIN split that `payPayoutRequest`
-  // emits — both flows live in parallel; phase 2 distribution math is NOT
-  // touched here.
+  // specific admin partner (Maksym/Kostya) off-platform. It is the manual
+  // alternative to `payPayoutRequest`: a PAYOUT is settled by one of the two,
+  // and each books one PAYOUT_CONFIRMED credit.
   //
   // Effects (single DB transaction):
   //   1) The PAYOUT row flips PENDING_PAYMENT → PAID. `validatedBy` +
@@ -342,7 +341,7 @@ export class PayoutConfirmationService {
     if (confirmSelfPayErr) throw zodErrorBadRequest(confirmSelfPayErr)
 
     // security-review PR #456 round 2 (MED-3): under impersonation, attribute
-    // `validatedBy` (and the note) to the REAL admin/accountant operator, never
+    // `validatedBy` (and the note) to the REAL operator, never
     // the impersonated target — same rule `adminDeleteTransaction` and
     // `validateTransaction` already apply to their own `*By` columns. This was
     // the second of the two raw-`currentUser.id` sites the review found

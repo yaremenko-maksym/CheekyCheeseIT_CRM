@@ -211,8 +211,7 @@ const SITES: Site[] = [
         ip: '127.0.0.1',
         userAgent: 'vt',
         impersonatorId: ADMIN_ID,
-        openedByUserId: undefined,
-        tosVersionId: undefined,
+        input: undefined,
       }),
   },
   {
