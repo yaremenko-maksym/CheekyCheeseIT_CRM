@@ -80,7 +80,7 @@ describe('one routing (T7, AC 17)', () => {
       .collectSource(source('ARBEITNOW_API') as never)
       .catch((e: unknown) => e)
     expect(error).not.toBeInstanceOf(NotLegacySourceError)
-    expect((error as Error).message).toBe('Нет провайдера для источника ARBEITNOW_API')
+    expect((error as Error).message).toBe('No provider for source ARBEITNOW_API')
   })
 
   it('collectAll leaves reporting sources to the worker and still collects DOU', async () => {

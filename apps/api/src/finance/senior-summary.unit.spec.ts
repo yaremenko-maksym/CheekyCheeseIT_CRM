@@ -512,6 +512,23 @@ describe('getSeniorSummary — activeProjects share% resolution (AC1)', () => {
     expect(r.activeProjects.items[1]!.sharePercent).toBe(26)
   })
 
+  it('his team’s share comes before his own default, an archived team’s does not', async () => {
+    const share = async (archivedAt: Date | null) => {
+      const svc = makeService({
+        selfUser: { seniorSharePercent: 26 },
+        teamMembers: [{ team: { id: 't1', seniorSharePercentOverride: 33, archivedAt } }],
+        projects: [
+          { id: 'p1', name: 'Proj One', companyName: 'Acme', seniorSharePercentOverride: 40 },
+          { id: 'p2', name: 'Proj Two', companyName: 'Globex', seniorSharePercentOverride: null },
+        ],
+      })
+      const { activeProjects } = await svc.getSeniorSummary(user('SENIOR'))
+      return activeProjects.items.map((p: { sharePercent: number }) => p.sharePercent)
+    }
+    expect(await share(null)).toEqual([40, 33])
+    expect(await share(new Date())).toEqual([40, 26])
+  })
+
   // The income of such a project is stamped 0 (`resolveSeniorCut`), so the card says 0 too.
   it('an ADMIN who is the senior of a project gets no senior cut', async () => {
     const svc = makeService({

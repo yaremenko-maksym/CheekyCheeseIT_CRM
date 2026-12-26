@@ -132,7 +132,7 @@ export type MoveInterviewDto = z.infer<typeof moveInterviewSchema>
 //                     scoped to the boards the HR can access (own teams' seniors
 //                     via getAccessibleSeniorIds; ADMIN sees all).
 //   hiredThisMonth  — number of interviews that reached the HIRED stage during
-//                     the current calendar month (UTC boundary, by updatedAt),
+//                     the current calendar month (Kyiv boundary, by updatedAt),
 //                     within the same team-scope.
 //   activeProjects  — number of non-archived projects whose seniorId belongs to
 //                     the HR's accessible seniors (HR-scoped; ADMIN sees all).

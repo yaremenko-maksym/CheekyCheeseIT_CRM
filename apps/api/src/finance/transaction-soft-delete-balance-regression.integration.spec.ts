@@ -45,7 +45,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import { kyivToday, type SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
@@ -423,7 +423,6 @@ describe.skipIf(!hasDatabaseUrl())(
       const baselineUnpaid = before.kpis.projectsUnpaidThisMonth
 
       const db = drizzle(_pool!, { schema })
-      const now = new Date()
       await db.insert(transactions).values(
         withPeriodMonth({
           id: ALL_EXTRA_TX_IDS[8]!,
@@ -434,7 +433,7 @@ describe.skipIf(!hasDatabaseUrl())(
           senderLabel: 'Client Co',
           receiverId: ADMIN_1.id,
           projectId: PROJECT_1,
-          txDate: now,
+          txDate: new Date(`${kyivToday()}T00:00:00.000Z`),
           createdBy: ADMIN_1.id,
         }),
       )
@@ -500,7 +499,7 @@ describe.skipIf(!hasDatabaseUrl())(
           senderLabel: 'Client Co',
           receiverId: SENIOR_1.id,
           projectId: PROJECT_1,
-          txDate: new Date(),
+          txDate: new Date(`${kyivToday()}T00:00:00.000Z`),
           createdBy: SENIOR_1.id,
         }),
       )
