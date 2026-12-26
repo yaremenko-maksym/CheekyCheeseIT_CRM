@@ -422,6 +422,10 @@ msgstr "Signed"
 msgid "Деталі"
 msgstr "Details"
 
+#: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
+msgid "Рішення вже ухвалено"
+msgstr "Already decided"
+
 #: apps/web/app/components/shell/ShortcutsSheet.tsx
 msgid "або"
 msgstr "or"
@@ -7606,6 +7610,7 @@ msgstr "Fit {percent}%"
 
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
+#: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
 msgid "Відхилено"
 msgstr "Rejected"
 
@@ -9359,6 +9364,11 @@ msgstr "Edit the user"
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Вашу частку по проєкту пропонують змінити: зараз <0>{currentPercent}%</0>, нова — <1>{0}%</1>. "
 msgstr "A change to your project share is proposed: currently <0>{currentPercent}%</0>, new — <1>{0}%</1>. "
+
+#: apps/web/app/routes/_authenticated/routing/components/PendingProjectApprovalsPanel.tsx
+msgctxt "the answer of a viewer to a project"
+msgid "Підтверджено"
+msgstr "Confirmed"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Переприв’язати"

@@ -80,12 +80,14 @@ export function DropDashboard() {
             label: t`Активні проєкти`,
             value: loading ? undefined : projects ? String(projects.length) : unknown,
             sub: t`Проєкти, де ви дроп`,
+            longSub: 'longest',
             testId: 'drop-kpi-active-projects',
           },
           {
             label: t`Мій баланс (частка)`,
             value: shown ? usd(shown.balance) : missing,
             sub: shown ? t`Частка ${formatPercent(shown.dropSharePercent, locale)}` : null,
+            longSub: 'longest',
             testId: 'drop-kpi-balance',
           },
           {
@@ -96,12 +98,14 @@ export function DropDashboard() {
               : shown.pendingObligationCount > 0
                 ? i18n._(OBLIGATIONS.id, { pendingObligationCount: shown.pendingObligationCount })
                 : t`Немає зобов’язань`,
+            longSub: 'longest',
             testId: 'drop-kpi-pending-obligation',
           },
           {
             label: t`Доходи в роботі`,
             value: shown ? String(shown.pendingIncomesCount) : missing,
             sub: t`Очікують валідації або виплати`,
+            longSub: 'longest',
             testId: 'drop-kpi-pending',
           },
         ]}

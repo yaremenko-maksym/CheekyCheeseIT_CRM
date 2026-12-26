@@ -30,6 +30,10 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.
 vi.mock('sonner', () => ({ toast }))
 
 import { PendingProjectApprovalsPanel } from '../PendingProjectApprovalsPanel'
+import { DECIDED_MS, QUIET_MS } from '../use-quiet-list'
+
+/** The buttons take a press again. */
+const quietOver = () => act(() => new Promise((done) => setTimeout(done, QUIET_MS)))
 
 // task-i18n-stage3a (Task 1) blast-radius: `PendingProjectApprovalsPanel`
 // now calls `Trans`, which needs an `I18nProvider` ancestor. Shadowing
@@ -252,7 +256,7 @@ describe('PendingProjectApprovalsPanel: focus after the card has left', () => {
     const answer = await act1()
     const focus = vi.spyOn(screen.getByTestId('content'), 'focus')
     answer()
-    expect(screen.queryByTestId('pending-project-approval-p1')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('project-approval-approve-p1')).not.toBeInTheDocument()
     expect(screen.getByTestId('content')).toHaveFocus()
     // The page must not jump to its top.
     expect(focus).toHaveBeenCalledWith({ preventScroll: true })
@@ -296,6 +300,7 @@ describe('PendingProjectApprovalsPanel: a proposal replaced while its rejection 
     expect(toast.warning.mock.calls).toEqual([[REPLACED]])
     expect(screen.getByTestId('pending-project-approval-p1')).toHaveTextContent('15')
     await waitFor(() => expect(screen.getByTestId('content')).toHaveFocus())
+    await quietOver()
     await userEvent.click(screen.getByTestId('project-approval-reject-p1'))
     expect(screen.getByTestId('project-approval-reject-reason')).toHaveValue('')
   })
@@ -313,6 +318,7 @@ describe('PendingProjectApprovalsPanel: a proposal replaced while its rejection 
     const [, late] = mockReject.mock.calls[0] as [unknown, { onSuccess: () => void }]
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await quietOver()
     await openForm()
     act(() => late.onSuccess())
     expect(screen.getByTestId('project-approval-reject-reason')).toHaveValue('Дорого')
@@ -321,7 +327,7 @@ describe('PendingProjectApprovalsPanel: a proposal replaced while its rejection 
     await waitFor(() => expect(toast.warning.mock.calls).toEqual([[REPLACED]]))
   })
 
-  it('a late answer after its form was closed by hand still takes its card away', async () => {
+  it('a late answer after its form was closed by hand still decides its card', async () => {
     show([first])
     await openForm()
     await userEvent.click(screen.getByTestId('project-approval-reject-submit'))
@@ -329,7 +335,7 @@ describe('PendingProjectApprovalsPanel: a proposal replaced while its rejection 
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     act(() => late.onSuccess())
-    expect(screen.queryByTestId('pending-project-approval-p1')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('project-approval-approve-p1')).not.toBeInTheDocument()
     expect(toast.warning).not.toHaveBeenCalled()
   })
 
@@ -378,7 +384,7 @@ describe('PendingProjectApprovalsPanel: a proposal replaced while its rejection 
 })
 
 describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
-  it('hides ONLY the acted-on item immediately, without the mocked `mine` array ever changing', async () => {
+  it('asks ONLY about the other item from then on, without the mocked `mine` array ever changing', async () => {
     const user = userEvent.setup()
     mockState = {
       ...mockState,
@@ -398,7 +404,7 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     const [, options] = mockApprove.mock.calls[0] as [string, { onSuccess?: (d: unknown) => void }]
     act(() => options.onSuccess?.({ status: 'ACTIVE', dropApprovalPending: false }))
 
-    expect(screen.queryByText('Проєкт «Acme Corp»')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('project-approval-approve-p1')).not.toBeInTheDocument()
     expect(screen.getByText('Проєкт «TechFlow»')).toBeInTheDocument()
   })
 
@@ -413,7 +419,7 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     const [, options] = mockApprove.mock.calls[0] as [string, { onSuccess?: (d: unknown) => void }]
     act(() => options.onSuccess?.({ status: 'ACTIVE' }))
 
-    expect(container).toBeEmptyDOMElement()
+    await waitFor(() => expect(container).toBeEmptyDOMElement(), { timeout: 2 * DECIDED_MS })
   })
 
   it('a new proposal for a project already answered shows, also when both came with one fetch', async () => {
@@ -422,11 +428,11 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     await userEvent.click(screen.getByTestId('project-approval-approve-p1'))
     const [, options] = mockApprove.mock.calls[0] as [string, { onSuccess?: (d: unknown) => void }]
     act(() => options.onSuccess?.({ status: 'ACTIVE' }))
-    expect(screen.queryByText('Проєкт «Acme Corp»')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('project-approval-approve-p1')).not.toBeInTheDocument()
 
     mockState = { ...mockState, mine: [pendingItem({ subjectId: 'p1', approvalId: 'newer' })] }
     rerender(<QueryClientProvider client={new QueryClient()}>{panel()}</QueryClientProvider>)
-    expect(screen.getByText('Проєкт «Acme Corp»')).toBeInTheDocument()
+    expect(screen.getByTestId('project-approval-approve-p1')).toBeInTheDocument()
   })
 
   it('an answered proposal that a fresh fetch still lists stays hidden', async () => {
@@ -447,7 +453,7 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     })
     const [, options] = mockApprove.mock.calls[0] as [string, { onSuccess?: (d: unknown) => void }]
     act(() => options.onSuccess?.({ status: 'ACTIVE' }))
-    expect(screen.queryByText('Проєкт «Acme Corp»')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('project-approval-approve-p1')).not.toBeInTheDocument()
 
     // A fresh fetch lands (a new array) — p1 is STILL in `mine`
     // (e.g. waiting on the OTHER invited approver). The dismissal must
@@ -457,7 +463,7 @@ describe('PendingProjectApprovalsPanel — local dismiss on onActed', () => {
     mockState = { ...mockState, mine: [...mockState.mine] }
     rerender(<QueryClientProvider client={qc}>{panel()}</QueryClientProvider>)
 
-    expect(screen.queryByText('Проєкт «Acme Corp»')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('project-approval-approve-p1')).not.toBeInTheDocument()
     expect(screen.getByText('Проєкт «TechFlow Solutions»')).toBeInTheDocument()
   })
 })

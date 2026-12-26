@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Clock } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
@@ -6,7 +6,10 @@ import { toast } from 'sonner'
 import { formatPercent } from '@/components/stats/format-percent'
 import { useLocale } from '@/lib/i18n'
 import { resolveProposer } from '@/components/pending/pending-title'
-import { ProjectApprovalActions } from '@/components/projects/ProjectApprovalActions'
+import {
+  ProjectApprovalActions,
+  type ProjectDecision,
+} from '@/components/projects/ProjectApprovalActions'
 import type { usePendingItems } from '@/hooks/use-pending-items'
 import { cn } from '@/lib/utils'
 import {
@@ -16,6 +19,7 @@ import {
 } from '@/routes/_authenticated/stats/components/StatsStates'
 import { HOME_BOX, HomeSection } from './HomeSection'
 import { isWaiting } from './HomeStates'
+import { DECIDED_MS, useQuietList } from './use-quiet-list'
 
 /** The card stands on the tracks of the tiles beside it; `wide` is a cell that takes all but the last. */
 const TRACKS = {
@@ -40,6 +44,26 @@ const TRACKS = {
       // Stryker disable next-line StringLiteral: layout only, no test can tell these classes from none.
       'max-xl:mt-1 sm:max-xl:col-span-full xl:col-span-2 xl:col-start-3 xl:row-span-2 xl:row-start-1 xl:self-center',
   },
+}
+
+/** The result stands where the buttons were, as high as they: the card does not change its height. */
+function Decided({ decision, className }: { decision: ProjectDecision; className: string }) {
+  const { t } = useLingui()
+  return (
+    <p
+      className={cn(
+        // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
+        'flex min-h-11 items-center justify-end text-[15px] leading-5 font-medium lg:pointer-fine:min-h-9',
+        className,
+      )}
+    >
+      {decision === 'approved'
+        ? t({ message: 'Підтверджено', context: 'the answer of a viewer to a project' })
+        : decision === 'rejected'
+          ? t`Відхилено`
+          : t`Рішення вже ухвалено`}
+    </p>
+  )
 }
 
 function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
@@ -73,7 +97,7 @@ export function PendingProjectApprovalsPanel({
   const { mine, isError, isFetching, refetch } = items
   const online = useOnline()
   const pending = mine.filter((item) => item.kind === 'PROJECT_APPROVAL')
-  // Answered here: gone at once, before the list is fetched again. By proposal, not by project: the same
+  // Answered here: asked no more, before the list is fetched again. By proposal, not by project: the same
   // project proposed again is a new question.
   const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {
@@ -96,7 +120,41 @@ export function PendingProjectApprovalsPanel({
     keepFocusOnPage()
   })
 
-  const visible = pending.filter((item) => !dismissedIds.has(item.approvalId))
+  type Row = { item: (typeof pending)[number]; decision?: ProjectDecision }
+  // The cards answered a moment ago, each at the index where it stood.
+  const [decided, setDecided] = useState<(Required<Row> & { at: number })[]>([])
+  const visible: Row[] = pending
+    .filter((item) => !dismissedIds.has(item.approvalId))
+    .map((item) => ({ item }))
+  for (const row of decided) visible.splice(row.at, 0, row)
+
+  const { hush, guard } = useQuietList()
+  const ids = visible.map((row) => row.item.approvalId)
+  const shownIds = useRef(ids)
+  useLayoutEffect(() => {
+    if (shownIds.current.length > 0 && String(shownIds.current) !== String(ids)) hush()
+    shownIds.current = ids
+  })
+
+  const decide = (item: Row['item'], decision: ProjectDecision) => {
+    const at = shownIds.current.indexOf(item.approvalId)
+    setDismissedIds((prev) => new Set(prev).add(item.approvalId))
+    setDecided((prev) => [...prev, { item, decision, at }].sort((a, b) => a.at - b.at))
+    setTimeout(
+      () =>
+        setDecided((prev) => {
+          const gone = prev.find((row) => row.item === item)!
+          return (
+            prev
+              .filter((row) => row !== gone)
+              // Stryker disable next-line EqualityOperator: two cards never stand at one index, so `>` and `>=` answer alike.
+              .map((row) => (row.at > gone.at ? { ...row, at: row.at - 1 } : row))
+          )
+        }),
+      DECIDED_MS,
+    )
+  }
+
   // Silence would say that nobody waits for the viewer. Cards already on screen stay: one may hold a
   // reason half typed, and the dashboard says that the refresh failed.
   if ((isError || items.data === undefined) && visible.length === 0) {
@@ -126,8 +184,8 @@ export function PendingProjectApprovalsPanel({
       waits
       testId="pending-project-approvals-panel"
     >
-      <ul className="space-y-3">
-        {visible.map((item) => {
+      <ul className="space-y-3" {...guard}>
+        {visible.map(({ item, decision }) => {
           const proposer = resolveProposer(i18n, item.proposedBy)
           return (
             <li
@@ -176,18 +234,25 @@ export function PendingProjectApprovalsPanel({
                 {proposer && <Fact label={<Trans>Пропонує</Trans>}>{proposer}</Fact>}
                 {item.seniorName && <Fact label={<Trans>Сеньйор</Trans>}>{item.seniorName}</Fact>}
               </dl>
-              <ProjectApprovalActions
-                wide
-                projectId={item.subjectId}
-                companyName={item.titleParams.projectName}
-                onActed={() => setDismissedIds((prev) => new Set(prev).add(item.approvalId))}
-                onRejectOpenChange={(open) => {
-                  if (open) openForm.current = item
-                  // A late answer for another card must not forget the form that is open now.
-                  else if (openForm.current?.approvalId === item.approvalId) openForm.current = null
-                }}
-                className={tracks.actions}
-              />
+              {decision ? (
+                <Decided decision={decision} className={tracks.actions} />
+              ) : (
+                <ProjectApprovalActions
+                  wide
+                  projectId={item.subjectId}
+                  companyName={item.titleParams.projectName}
+                  onActed={(answer) => decide(item, answer)}
+                  onRejectOpenChange={(open) => {
+                    // The form that closes uncovers the buttons under the finger.
+                    hush()
+                    if (open) openForm.current = item
+                    // A late answer for another card must not forget the form that is open now.
+                    else if (openForm.current?.approvalId === item.approvalId)
+                      openForm.current = null
+                  }}
+                  className={tracks.actions}
+                />
+              )}
             </li>
           )
         })}

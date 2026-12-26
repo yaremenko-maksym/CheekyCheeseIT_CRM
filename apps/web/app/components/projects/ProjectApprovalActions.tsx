@@ -27,6 +27,9 @@ import {
   useRejectProjectDraft,
 } from '@/hooks/use-project-approvals'
 
+/** What became of the question: the viewer's own answer, or `closed` when it had been answered before. */
+export type ProjectDecision = 'approved' | 'rejected' | 'closed'
+
 export interface ProjectApprovalActionsProps {
   projectId: string
   /** Used only in the reject dialog's title/copy. */
@@ -40,7 +43,7 @@ export interface ProjectApprovalActionsProps {
    * invalidation alone (`ProjectRow`, which re-renders from the invalidated
    * list anyway).
    */
-  onActed?: () => void
+  onActed?: (decision: ProjectDecision) => void
   /** The reject form opened or closed: the caller may have to tell why it vanished. */
   onRejectOpenChange?: (open: boolean) => void
   className?: string
@@ -199,7 +202,7 @@ export function ProjectApprovalActions({
               ? t`Ви підтвердили. Чекаємо дропа`
               : t`Ви підтвердили. Чекаємо сеньйора`,
         )
-        onActed?.()
+        onActed?.('approved')
       },
       onError: (err) => {
         // SR-M-4: "already responded" stays a silent self-correction;
@@ -207,7 +210,7 @@ export function ProjectApprovalActions({
         // never actually an invited approver — is a REAL error and must be
         // visible, not just a vanished element with no explanation.
         if (isAlreadyRespondedError(err)) {
-          onActed?.()
+          onActed?.('closed')
         } else {
           reportError(err)
         }
@@ -235,7 +238,7 @@ export function ProjectApprovalActions({
           // reject is a real, final, financially-relevant decision and
           // deserves the same one-line confirmation.
           toast.success(t`Проєкт відхилено, адмін побачить причину`)
-          onActed?.()
+          onActed?.('rejected')
         },
         onError: (err) => {
           // SR-M-4: same self-correction as handleApprove above —
@@ -245,7 +248,7 @@ export function ProjectApprovalActions({
           if (isAlreadyRespondedError(err)) {
             setRejectOpen(false)
             setReason('')
-            onActed?.()
+            onActed?.('closed')
           } else {
             reportError(err)
           }

@@ -721,6 +721,12 @@ describe('Home of DROP', () => {
     expect(await tile('drop-kpi-pending')).toBe('Доходи в роботі8Очікують валідації або виплати')
   })
 
+  it('DROP: every tile keeps room for the longest caption, so the figures stand on one line', async () => {
+    show(DropDashboard)
+    for (const caption of [/де ви дроп/, /Частка 30/, /зобов’язання/, /валідації або виплати/])
+      expect(await screen.findByText(caption)).toHaveAttribute('data-long', 'longest')
+  })
+
   it('a saved income of the DROP: its figures and its projects are read again', async () => {
     const client = show(DropDashboard)
     expect(await tile('drop-kpi-pending')).toContain('8')

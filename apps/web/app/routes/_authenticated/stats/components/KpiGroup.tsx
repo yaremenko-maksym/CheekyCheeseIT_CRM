@@ -12,8 +12,8 @@ export interface Kpi {
   value: string | undefined
   /** Third line; null keeps the line empty (a loading or missing caption). Omit it for a KPI without one. */
   sub?: string | null
-  /** The third line wraps at 1024 to 1279 px: keep two lines there from the start. */
-  longSub?: boolean
+  /** The third line wraps at 1024 to 1279 px, a `longest` one up to 1359 px: keep two lines there from the start. */
+  longSub?: boolean | 'longest'
   /** Shown in the loss colour. */
   negative?: boolean
   testId?: string
@@ -62,9 +62,10 @@ export function KpiGroup({
       className={cn(
         // Stryker disable next-line StringLiteral: layout and colour only, no test can tell these classes from none.
         'overflow-hidden rounded-xl border border-border bg-card sm:grid sm:gap-3 sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent',
-        // Three narrow tiles: a third line may wrap in one of them, so all keep two lines for it.
+        // Three narrow tiles: a third line may wrap in one of them, so all keep two lines for it. The
+        // counts have the longest ones: from 768 px, with the sidebar beside, they still wrap.
         items.length === 3
-          ? 'sm:grid-cols-3 sm:max-md:[&_[data-slot=kpi-sub]]:min-h-9'
+          ? 'sm:grid-cols-3 sm:max-md:[&_[data-slot=kpi-sub]]:min-h-9 md:max-[58rem]:*:data-counts:[&_[data-slot=kpi-sub]]:min-h-9'
           : 'sm:grid-cols-2 lg:grid-cols-4',
       )}
     >
@@ -75,8 +76,9 @@ export function KpiGroup({
           data-testid={item.testId}
           data-counts={counts || undefined}
           // The one box a pair may have inside a `dl`. With a third line the label takes the slack:
-          // beside wrapped labels a one-line label still leaves the figures of the row on one line.
-          className="@container ml-4 grid grid-cols-[minmax(0,1fr)_minmax(150px,max-content)] max-sm:data-counts:grid-cols-[minmax(0,1fr)_minmax(24px,max-content)] content-start gap-x-3 border-border py-3 pr-4 not-first:border-t sm:ml-0 sm:min-h-[106px] sm:grid-cols-1 sm:gap-1 sm:rounded-xl sm:border sm:bg-card sm:p-4 sm:not-first:border-t sm:has-data-[slot=kpi-sub]:grid-rows-[1fr_auto_auto] lg:max-xl:px-3"
+          // beside wrapped labels a one-line label still leaves the figures of the row on one line. A
+          // count without a third line does the same: its empty row is the rest of the least height.
+          className="@container ml-4 grid grid-cols-[minmax(0,1fr)_minmax(150px,max-content)] max-sm:data-counts:grid-cols-[minmax(0,1fr)_minmax(24px,max-content)] content-start gap-x-3 border-border py-3 pr-4 not-first:border-t sm:ml-0 sm:min-h-[106px] sm:grid-cols-1 sm:gap-1 sm:rounded-xl sm:border sm:bg-card sm:p-4 sm:not-first:border-t sm:has-data-[slot=kpi-sub]:grid-rows-[1fr_auto_auto] sm:not-has-data-[slot=kpi-sub]:data-counts:grid-rows-[1fr_auto_0.75rem] lg:max-xl:px-3"
         >
           <dt className="text-[15px] leading-[22px] text-foreground sm:text-[13px] sm:leading-5 sm:text-muted-foreground">
             {item.label}
@@ -109,7 +111,7 @@ export function KpiGroup({
             <dd
               data-slot="kpi-sub"
               data-long={item.longSub}
-              className="col-span-2 text-[13px] leading-[18px] text-muted-foreground sm:col-span-1 lg:max-xl:data-long:min-h-9"
+              className="col-span-2 text-[13px] leading-[18px] text-muted-foreground sm:col-span-1 lg:max-xl:data-long:min-h-9 xl:max-[85rem]:data-[long=longest]:min-h-9"
             >
               {item.sub ?? BLANK}
             </dd>

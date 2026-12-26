@@ -301,7 +301,7 @@ describe('ProjectApprovalActions — Confirm', () => {
     }
     act(() => opts.onSuccess({ status: 'ACTIVE' }))
 
-    expect(onActed).toHaveBeenCalledTimes(1)
+    expect(onActed.mock.calls).toEqual([['approved']])
     expect(mockToastSuccess).toHaveBeenCalledWith('Проєкт «Acme» підтверджено')
   })
 
@@ -318,7 +318,7 @@ describe('ProjectApprovalActions — Confirm', () => {
     }
     act(() => opts.onSuccess({ status: 'DRAFT', dropApprovalPending: true }))
 
-    expect(onActed).toHaveBeenCalledTimes(1)
+    expect(onActed.mock.calls).toEqual([['approved']])
     expect(mockToastSuccess).toHaveBeenCalledWith('Ви підтвердили. Чекаємо дропа')
   })
 
@@ -335,7 +335,7 @@ describe('ProjectApprovalActions — Confirm', () => {
     }
     act(() => opts.onSuccess({ status: 'DRAFT' }))
 
-    expect(onActed).toHaveBeenCalledTimes(1)
+    expect(onActed.mock.calls).toEqual([['approved']])
     expect(mockToastSuccess).toHaveBeenCalledWith('Ви підтвердили. Чекаємо сеньйора')
   })
 
@@ -350,7 +350,7 @@ describe('ProjectApprovalActions — Confirm', () => {
     const opts = mockApprove.mock.calls[0]?.[1] as { onError: (e: unknown) => void }
     act(() => opts.onError(conflictError()))
 
-    expect(onActed).toHaveBeenCalledTimes(1)
+    expect(onActed.mock.calls).toEqual([['closed']])
     expect(mockToastError).not.toHaveBeenCalled()
   })
 
@@ -766,7 +766,7 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
       opts.onSettled()
     })
 
-    expect(onActed).toHaveBeenCalledTimes(1)
+    expect(onActed.mock.calls).toEqual([['rejected']])
     expect(screen.queryByText('Відхилити проєкт «Acme»')).not.toBeInTheDocument()
     // COPY-H-2: reject's onSuccess takes no argument (unlike approve's,
     // which branches on project.status) — there is only one outcome, so one
@@ -814,7 +814,7 @@ describe('ProjectApprovalActions — Reject (AC4: reason required before send)',
       opts.onSettled()
     })
 
-    expect(onActed).toHaveBeenCalledTimes(1)
+    expect(onActed.mock.calls).toEqual([['closed']])
     expect(screen.queryByText('Відхилити проєкт «Acme»')).not.toBeInTheDocument()
     expect(mockToastError).not.toHaveBeenCalled()
 

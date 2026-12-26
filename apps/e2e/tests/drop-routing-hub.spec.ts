@@ -38,11 +38,13 @@
 
 import type { Locator, Page, Route } from '@playwright/test'
 import { test, expect, mockAuthAs, USERS, API_GLOB, API_RE } from './fixtures'
+import { PROJECTS } from './fixtures/mock-data'
 import { MOCK_TRANSACTION } from './fixtures/mock-routes-finance'
 import { jsonValid } from './fixtures/route-helpers'
 import { adminSummarySchema } from '../../../packages/shared/src/schemas/admin'
 import { dropProjectDtoSchema } from '../../../packages/shared/src/schemas/finance/reports'
 import { pendingResponseSchema } from '../../../packages/shared/src/schemas/pending'
+import { projectSchema } from '../../../packages/shared/src/schemas/projects'
 import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { brokenWords } from '../fixtures/broken-words'
@@ -81,6 +83,22 @@ const serverFails = (route: Route) =>
   route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' })
 
 const PROJ1_ID = 'b2000000-0000-4000-8000-000000000001'
+
+/** A project that waits for the decision of the viewer. */
+const decision = (id: string) => ({
+  kind: 'PROJECT_APPROVAL',
+  titleKind: 'PROJECT_APPROVAL',
+  titleParams: { projectName: 'Atlas Shop' },
+  subjectType: 'PROJECT',
+  subjectId: id,
+  viewerSharePercent: 5,
+  seniorName: 'Oleksiy Kovalenko',
+  approvalId: id.replace(/^b2/, 'e1'),
+  proposedBy: 'Maksym Yaremenko',
+  createdAt: '2026-05-05T10:00:00.000Z',
+  actions: ['approve', 'reject', 'open'],
+  link: `/projects/${id}`,
+})
 const PROJ2_ID = 'b2000000-0000-4000-8000-000000000002'
 const PAYMENT1_ID = 'b3000000-0000-4000-8000-000000000001'
 
@@ -972,16 +990,88 @@ test.describe('Home of SENIOR and DROP: the list in work', () => {
       }
 })
 
+// Three projects wait for a decision: the next card moves up to where the decided one stood.
+test.describe('Home: a second press on «Підтвердити»', () => {
+  const ids = [1, 2, 3].map((n) => PROJ1_ID.replace(/1$/, String(n)))
+  for (const [role, user] of [
+    ['SENIOR', USERS.senior],
+    ['DROP', USERS.drop],
+  ] as const)
+    for (const width of [320, 375, 1440]) {
+      const touch = width < 640
+      test.describe(`${role}, ${width}px`, () => {
+        test.use({ viewport: { width, height: 900 }, hasTouch: touch, isMobile: touch })
+        for (const gap of [100, 250, 450])
+          test(`${gap} ms later decides nothing else; a press after that does`, async ({
+            page,
+          }) => {
+            await mockAuthAs(page, user)
+            let waiting = ids
+            const sent: string[] = []
+            await page.route(new RegExp(`${API_RE}/pending$`), (r) =>
+              jsonValid(r, pendingResponseSchema, {
+                mine: waiting.map((id) => decision(id)),
+                proposedByMe: [],
+              }),
+            )
+            await page.route(new RegExp(`${API_RE}/projects/[^/]+/approve$`), (r) => {
+              const id = r.request().url().split('/').at(-2)!
+              sent.push(id)
+              waiting = waiting.filter((other) => other !== id)
+              return jsonValid(r, projectSchema, { ...PROJECTS[0], id })
+            })
+            await page.goto('/')
+            const approve = (id: string) => page.getByTestId(`project-approval-approve-${id}`)
+            await expect(approve(ids[2]!)).toBeVisible()
+            await page.evaluate(() => document.fonts.ready)
+            await approve(ids[0]!).scrollIntoViewIfNeeded()
+            const box = (await approve(ids[0]!).boundingBox())!
+            const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+            const press = () => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+            const started = Date.now()
+            await press()
+            // The gap of a hand, not a wait for the page.
+            await new Promise((done) => setTimeout(done, gap - (Date.now() - started)))
+            await press()
+
+            await expect(approve(ids[0]!)).toHaveCount(0)
+            expect(sent).toEqual([ids[0]])
+            const card = page.getByTestId(`pending-project-approval-${ids[0]}`)
+            await expect(card).toContainText('Підтверджено')
+            await expect(card).toHaveCount(0)
+            expect(sent).toEqual([ids[0]])
+            const focused = await page.evaluate(() =>
+              document.activeElement?.getAttribute('data-testid'),
+            )
+            expect(focused ?? '').not.toContain('project-approval')
+            await expect(async () => {
+              await approve(ids[1]!).click({ timeout: 1000 })
+              await expect.poll(() => sent, { timeout: 500 }).toEqual([ids[0], ids[1]])
+            }).toPass()
+          })
+      })
+    }
+})
+
 test.describe('Home: the other blocks', () => {
   for (const [role, user, grid] of [
     ['SENIOR', USERS.senior, 'senior-kpi-grid'],
     ['DROP', USERS.drop, 'drop-kpi-grid'],
+    ['ADMIN', USERS.admin, 'admin-kpi-grid'],
+    ['HR', USERS.hr, 'hr-kpi-grid'],
   ] as const)
-    for (const width of [320, 360, 390, 640, 700, 740, 767, 768])
-      test(`${role}, ${width}px: the figures of a row stand on one line, no text is cut, also in a wider font`, async ({
+    for (const [locale, width] of [
+      ...[320, 360, 390, 640, 700, 740, 767, 768, 820, 880, 927, 928, 1023].map(
+        (w) => ['uk', w] as const,
+      ),
+      ...(['uk', 'en'] as const).flatMap((l) =>
+        [1024, 1100, 1200, 1279, 1280, 1359, 1360, 1440].map((w) => [l, w] as const),
+      ),
+    ])
+      test(`${role}, ${width}px, ${locale}: the figures of a row stand on one line, no text is cut, also in a wider font`, async ({
         page,
       }) => {
-        await mockAuthAs(page, user)
+        await mockAuthAs(page, { ...user, locale })
         await page.setViewportSize({ width, height: 900 })
         await page.goto('/')
         const group = page.getByTestId(grid)
@@ -1090,22 +1180,7 @@ test.describe('Home: the other blocks', () => {
         await mockAuthAs(page, { ...USERS.drop, locale })
         await page.route(new RegExp(`${API_RE}/pending$`), (r) =>
           jsonValid(r, pendingResponseSchema, {
-            mine: [
-              {
-                kind: 'PROJECT_APPROVAL',
-                titleKind: 'PROJECT_APPROVAL',
-                titleParams: { projectName: 'Atlas Shop' },
-                subjectType: 'PROJECT',
-                subjectId: PROJ1_ID,
-                viewerSharePercent: 5,
-                seniorName: 'Oleksiy Kovalenko',
-                approvalId: 'e1000000-0000-4000-8000-000000000001',
-                proposedBy: 'Maksym Yaremenko',
-                createdAt: '2026-05-05T10:00:00.000Z',
-                actions: ['approve', 'reject', 'open'],
-                link: `/projects/${PROJ1_ID}`,
-              },
-            ],
+            mine: [decision(PROJ1_ID)],
             proposedByMe: [],
           }),
         )
