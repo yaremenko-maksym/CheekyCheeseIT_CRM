@@ -99,6 +99,16 @@ describe('useDocumentHead', () => {
     ])
   })
 
+  it('escapes `<` in jsonLd so prerendered HTML cannot close the script tag early', () => {
+    const jsonLd = { title: '</script><img src=x onerror=alert(1)>' }
+    render(
+      <Head title="V" description="D" canonical="https://cheekycheese.tech/" jsonLd={jsonLd} />,
+    )
+    const text = document.getElementById('seo-json-ld')?.textContent ?? ''
+    expect(text).not.toContain('<')
+    expect(JSON.parse(text)).toEqual(jsonLd)
+  })
+
   it('removes the json-ld tag when navigating to a page that passes no jsonLd', () => {
     const { rerender } = render(
       <Head

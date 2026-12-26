@@ -118,7 +118,9 @@ export function useDocumentHead({
 }: DocumentHeadOptions): void {
   // Compared as text: callers build both values anew on every render, and by
   // reference every re-render would rewrite the whole head.
-  const jsonLdText = jsonLd && JSON.stringify(jsonLd)
+  // `<` is escaped (still the same JSON): prerender writes the script's text
+  // raw into static HTML, where a title holding `</script>` would end the tag.
+  const jsonLdText = jsonLd && JSON.stringify(jsonLd).replace(/</g, '\\u003c')
   const alternatesText = alternates && JSON.stringify(alternates)
   useEffect(() => {
     document.title = title
