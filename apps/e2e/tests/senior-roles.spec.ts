@@ -55,6 +55,7 @@ import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import type { Page } from '@playwright/test'
 import { card, cardSenior, mockJobQueue, MOCK_IDS } from '../fixtures/job-queue'
 import type { QueueCardSenior } from '../fixtures/job-queue'
+import { answerable } from './fixtures/question'
 import { SENIOR_ROLES, pickRoles } from './fixtures/senior-roles'
 import { openCreateForm, pickRole, toStep } from './fixtures/user-form'
 
@@ -454,6 +455,7 @@ test.describe('Senior technical roles — forms, surfaces and the backend floor'
         expect(overflow, 'no horizontal overflow at 390px').toBeLessThanOrEqual(0)
 
         // Remove by tap: the chip goes, and the save is refused because none are left.
+        await answerable(page)
         await page.getByTestId(`roles-section-remove-${role}`).tap()
         await expect(chip).toHaveCount(0)
         await page.getByTestId('section-edit-save').tap()

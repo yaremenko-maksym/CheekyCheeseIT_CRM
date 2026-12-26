@@ -15,9 +15,8 @@ const TESTID_BY_ROLE: Record<UserImpact['role'], string> = {
 }
 
 /** Single source of the "what archiving this person changes" copy — rendered by
- *  `components/archive/ArchiveConfirmDialog` (entityType='user'),
- *  `components/users/ArchiveUserConfirmDialog` and
- *  `user-profile/admin-actions/ArchiveUserDialog`. Gender-neutral by construction
+ *  `components/archive/ArchiveConfirmDialog` (entityType='user') and
+ *  `components/users/ArchiveUserConfirmDialog`. Gender-neutral by construction
  *  (the subject is «профіль», COPY-L-32). */
 export function UserArchiveImpact({
   entityName,

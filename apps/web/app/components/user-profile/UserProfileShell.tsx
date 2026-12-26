@@ -25,6 +25,7 @@ import { useOnline } from '@/hooks/use-online'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { useMe, useUser } from '@/hooks/use-user-profile'
 import { getAxiosStatus } from '@/lib/axios-utils'
+import { UserWriteBanners } from '@/components/users/UserWriteBanners'
 import { cn } from '@/lib/utils'
 import { AdminActionsMenu } from './admin-actions/AdminActionsMenu'
 import { ContractTab } from './contract/ContractTab'
@@ -231,6 +232,8 @@ function LoadedProfile({
       data-focus-holder
     >
       {!online ? <ProfileOffline /> : stale && <StaleNotice query={stale} />}
+      {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout */}
+      <UserWriteBanners of={userId} className="mb-3" />
       {/* Hidden, not taken away: the menu keeps its open form when a rotation changes the layout. */}
       <div className={cn(pushed && 'hidden')} data-testid="profile-identity">
         <ProfileIdentity

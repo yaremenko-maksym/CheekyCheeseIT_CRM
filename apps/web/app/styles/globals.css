@@ -328,14 +328,15 @@ input[type='number'] {
   }
 }
 
-/* The press that saved cannot also press the message that appears under it. Not a motion, so it
-   stays under `prefers-reduced-motion`. */
+/* The press that asked, or saved, cannot also press what appears under it: the second tap of a double
+   tap would take the action back at once. Not a motion, so it stays under `prefers-reduced-motion`. */
 @keyframes quiet-start {
   from,
   to {
     pointer-events: none;
   }
 }
+[data-feedback] button,
 [data-sonner-toast] :is(button, a) {
   animation: quiet-start 500ms;
 }

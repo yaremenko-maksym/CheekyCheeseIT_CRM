@@ -1350,7 +1350,11 @@ describe('/users on a wide tablet', () => {
     it('«Відновити» brings this user back, and says so while it waits', async () => {
       const qc = await open('a-1')
       const restore = () => within(pane()).getByTestId('user-pane-restore')
-      expect(askUnarchive).toHaveBeenCalledWith('a-1', { name: 'Ігор Архів', role: 'SENIOR' })
+      expect(askUnarchive).toHaveBeenCalledWith('a-1', {
+        name: 'Ігор Архів',
+        role: 'SENIOR',
+        onRestored: expect.any(Function),
+      })
       expect(askUnarchive.mock.calls.flat()).not.toContainEqual({})
       expect(restore()).not.toHaveAttribute('aria-disabled')
       expect(restore()).not.toHaveAttribute('aria-busy')
@@ -1412,5 +1416,41 @@ describe('/users on a wide tablet', () => {
       unarchive.isPending = false
       rows.length = 2
     }
+  })
+})
+
+describe('a person brought back from the archive', () => {
+  const archived = ['a', 'b', 'c'].map((id) => ({
+    ...USER,
+    id,
+    displayName: `Архівна ${id}`,
+    email: `${id}@example.com`,
+    archivedAt: '2026-12-01T10:00:00.000Z',
+  }))
+  const row = (id: string) => screen.getByTestId(`user-row-${id}`)
+  const order = () => screen.getAllByTestId(/^user-row-[abc]$/).map((one) => one.dataset.testid)
+  const restoreIn = (id: string) =>
+    within(row(id)).queryByRole('button', { name: /^Відновити з архіву/ })
+
+  it.each([375, 768, 1440])('%i px: the row stays in its place and says so', async (px) => {
+    apiGet.mockResolvedValue({ data: archived })
+    address.search = { status: 'archived' }
+    const qc = renderRoute(px)
+    await screen.findByTestId('user-row-b')
+    const before = order()
+    askUnarchive.mock.calls
+      .filter(([id]) => id === 'b')
+      .slice(0, 1)
+      .forEach(([, asked]) => act(() => (asked as { onRestored: () => void }).onRestored()))
+
+    // The archive that the server answers after it has one person less.
+    apiGet.mockResolvedValue({ data: archived.filter(({ id }) => id !== 'b') })
+    await act(() => qc.invalidateQueries({ queryKey: ['users'] }))
+    expect(order()).toEqual(before)
+    expect(row('b')).toHaveTextContent('Відновлено')
+    expect(row('b')).not.toHaveTextContent('Архівовано')
+    expect(restoreIn('b')).toBeNull()
+    expect(row('a')).not.toHaveTextContent('Відновлено')
+    expect(restoreIn('a')).not.toBeNull()
   })
 })

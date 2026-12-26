@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { TECHNOLOGIES } from '@crm/shared'
+import { useDoublePress } from '@/hooks/use-double-press'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { cn, isImeKey } from '@/lib/utils'
@@ -58,6 +59,8 @@ export function TechAutocompleteInput({
   const [input, setInput] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
   const [isFocused, setIsFocused] = useState(false)
+  // The next chip comes under the finger that removed one.
+  const removals = useDoublePress()
   const deferredInput = useDeferredValue(input)
   const containerRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -116,6 +119,7 @@ export function TechAutocompleteInput({
   }
 
   function removeTag(tag: string) {
+    removals.changed()
     onChange(value.filter((x) => x !== tag))
   }
 
@@ -185,7 +189,9 @@ export function TechAutocompleteInput({
               <span className="leading-none">{tag}</span>
               <button
                 type="button"
-                onClick={() => removeTag(tag)}
+                onClick={() => {
+                  if (!removals.tooSoon()) removeTag(tag)
+                }}
                 // R65: a 32x28 target. Left stops at the label (gap-2); right and vertical stop
                 // halfway into the 6 px chip gap, so no label or neighbouring target is covered.
                 className="relative flex h-4 w-4 items-center justify-center rounded-sm after:absolute after:-inset-x-2 after:-inset-y-1.5 after:content-[''] transition-colors hover:bg-destructive/20 hover:text-destructive focus:outline-none focus:ring-1 focus:ring-ring"

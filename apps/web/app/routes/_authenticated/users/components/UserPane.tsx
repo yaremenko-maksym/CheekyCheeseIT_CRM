@@ -53,6 +53,8 @@ export function UserPane({
   rowAt,
   outside,
   onClear,
+  restored,
+  onRestored,
   onEdit,
   onArchive,
 }: {
@@ -63,6 +65,9 @@ export function UserPane({
   /** A filter or a search has taken the user out of the list; the pane never closes by itself. */
   outside: boolean
   onClear: () => void
+  /** Brought back on this screen: the row in the list stays too. */
+  restored: boolean
+  onRestored: (user: UserProfileDto) => void
   onEdit: (user: UserProfileDto, opener: string) => void
   onArchive: (user: UserProfileDto, opener: string) => void
 }) {
@@ -77,8 +82,12 @@ export function UserPane({
       : profile.user
     : row
   const name = user.displayName
-  const actions = getUserRowActions(user, meId)
-  const restore = useGuardedUnarchive(user.id, { name, role: user.role })
+  const actions = getUserRowActions(user, meId, restored)
+  const restore = useGuardedUnarchive(user.id, {
+    name,
+    role: user.role,
+    onRestored: () => onRestored(row),
+  })
   const added = usersRelativeDate(user.createdAt, locale, t`щойно`)
   const archived = user.archivedAt ? formatDate(user.archivedAt, locale) : null
 
@@ -142,6 +151,11 @@ export function UserPane({
               />
             </DropdownMenuContent>
           </DropdownMenu>
+        ) : null}
+        {restored ? (
+          <span className="px-3 text-sm text-muted-foreground">
+            <Trans>Відновлено</Trans>
+          </span>
         ) : null}
         {actions.restore ? (
           <Button

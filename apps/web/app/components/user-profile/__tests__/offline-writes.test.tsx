@@ -110,13 +110,9 @@ it.each([
   expect(await refusalOf(ui)).toBe(message)
 })
 
-// The archive has main's own words and test (#1863, hooks/__tests__/use-user-profile.misc.test.tsx).
-it.each(PROFILE_WRITES.filter(([name]) => name !== 'the archive of a profile'))(
-  '%s',
-  async (_, useSend) => {
-    expect(await refusalOf(send(useSend))).toBe(REFUSAL)
-  },
-)
+it.each(PROFILE_WRITES)('%s', async (_, useSend) => {
+  expect(await refusalOf(send(useSend))).toBe(REFUSAL)
+})
 it('the availability of a senior', async () => {
   show(<SeniorAvailabilitySection userId="u1" canEdit />)
   fireEvent.click(await screen.findByTestId('senior-availability-status-busy'))

@@ -12,11 +12,7 @@ import {
   useSetResumeTemplate,
   useSubmitResume,
 } from '@/hooks/use-senior-resume'
-import {
-  useArchiveUser,
-  useChangePersonalEmail,
-  useResendPersonalEmailInvite,
-} from '@/hooks/use-user-profile'
+import { useChangePersonalEmail, useResendPersonalEmailInvite } from '@/hooks/use-user-profile'
 import {
   useMarkContractReady,
   useResetContractToTemplate,
@@ -40,7 +36,6 @@ export const PROFILE_WRITES: ReadonlyArray<readonly [string, UsePress]> = [
     'the values of a contract',
     () => useSaveContractCustomValues('u1').mutate.bind(null, { a: 'b' }),
   ],
-  ['the archive of a profile', () => useArchiveUser('u1').mutate.bind(null, undefined)],
   [
     'an invitation sent again',
     () => useResendPersonalEmailInvite('u1').mutate.bind(null, undefined),

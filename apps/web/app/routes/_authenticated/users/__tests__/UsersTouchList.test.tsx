@@ -94,11 +94,13 @@ function setup(
     onCreate: vi.fn(),
     onEdit: vi.fn(),
     onArchive: vi.fn(),
+    onRestored: vi.fn(),
   }
   render(
     <UsersTouchList
       device="mobile"
       meId={ME}
+      restored={new Set()}
       search={props.search ?? {}}
       users={all}
       filtered={all}
@@ -1607,6 +1609,7 @@ describe('UsersTouchList: review fixes', () => {
         <UsersTouchList
           device="tablet"
           meId={ME}
+          restored={new Set()}
           search={{ q }}
           onSearchChange={vi.fn()}
           users={all}
@@ -1619,6 +1622,7 @@ describe('UsersTouchList: review fixes', () => {
           onCreate={vi.fn()}
           onEdit={vi.fn()}
           onArchive={vi.fn()}
+          onRestored={vi.fn()}
         />,
         { wrapper: I18nTestProvider },
       )

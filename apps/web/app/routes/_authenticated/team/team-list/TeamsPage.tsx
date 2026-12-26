@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Trans } from '@lingui/react/macro'
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/auth'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useOnline } from '@/hooks/use-online'
+import { useRestoredRows } from '@/hooks/use-restored-rows'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { api } from '@/lib/axios'
@@ -114,7 +115,19 @@ export function TeamsPage({
     (isFetching && (isLoading || isPlaceholderData) && !retrying) || onlyTeam !== undefined,
   )
   // Rows of another status are never drawn, though they are kept while this one loads.
-  const teams = pending || isPlaceholderData ? undefined : teamsQuery.data
+  const loaded = pending || isPlaceholderData ? undefined : teamsQuery.data
+  const view = JSON.stringify([status, search])
+  const { rows: teams, restored, onRestored } = useRestoredRows(loaded, view)
+  // The team that is open beside the list of archived ones is brought back there, not in its row.
+  const open = useRef<{ team: TeamDto; view: string } | null>(null)
+  useLayoutEffect(() => {
+    if (!loaded || status !== 'archived') return
+    const team = loaded.find(({ id }) => id === selectedId)
+    if (team) open.current = { team, view }
+    else if (open.current?.team.id === selectedId && open.current?.view === view) {
+      onRestored(open.current.team)
+    }
+  }, [loaded, status, selectedId, view, onRestored])
   const filtered = useMemo(
     () => deriveTeams(teams ?? [], search, counts ?? NO_COUNTS, locale),
     [teams, search, counts, locale],
@@ -209,10 +222,16 @@ export function TeamsPage({
                 counts={counts}
                 busy={isFetching}
                 selectedId={selectedId}
+                restored={restored}
               />
             </div>
           ) : (
-            <TeamsTouchList teams={rows} busy={isFetching} selectedId={selectedId} />
+            <TeamsTouchList
+              teams={rows}
+              busy={isFetching}
+              selectedId={selectedId}
+              restored={restored}
+            />
           )
         ) : null}
       </div>

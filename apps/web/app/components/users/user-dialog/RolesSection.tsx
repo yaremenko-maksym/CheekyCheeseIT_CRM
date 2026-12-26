@@ -1,5 +1,5 @@
-import { Plus, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { Check, Plus, X } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/command'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useDoublePress } from '@/hooks/use-double-press'
 import { cn } from '@/lib/utils'
 
 const SELECTABLE = new Set<TechnicalRole>(SENIOR_SELECTABLE_ROLES)
@@ -46,43 +47,29 @@ export function RolesSection({ value, onChange, error, disabled = false }: Roles
   const triggerId = `${baseId}add`
   const removeId = (role: SeniorSelectableRole) => `${baseId}remove-${role}`
   const [open, setOpen] = useState(false)
-  const [highlight, setHighlight] = useState('')
+  // The second tap of a double one: it takes no role back, and not the chip that came under it.
+  const presses = useDoublePress()
+  const pressed = useRef<SeniorSelectableRole | null>(null)
   const [announcement, setAnnouncement] = useState('')
-  const listRef = useRef<HTMLDivElement>(null)
-  // The row that took a picked row's place; it wins over cmdk's reset to the first row.
-  const pendingHighlight = useRef<string | undefined>(undefined)
 
   const label = (role: TechnicalRole) => i18n._(TECHNICAL_ROLE_LABELS[role])
   const selected = new Set<TechnicalRole>(value)
   const allSelected = value.length >= SENIOR_SELECTABLE_ROLES.length
 
-  // A pick whose row cmdk did not highlight (a tap) gets no cmdk reset: apply the pending row here.
-  // This runs BEFORE cmdk's `onValueChange` on the keyboard path, which still needs the ref to beat
-  // the reset — so this consumer must not clear it. Instead every other way out of a pick clears it
-  // (CR-L: on the tap path nobody did, and a later chip removal replayed the stale row).
-  useEffect(() => {
-    if (pendingHighlight.current !== undefined) setHighlight(pendingHighlight.current)
-  }, [value])
-
-  function add(role: SeniorSelectableRole, itemValue: string) {
-    // DOM order is the visible order (cmdk sorts by score while searching).
-    // Stryker disable next-line OptionalChaining,ArrayDeclaration: onSelect fires only from a mounted list, so the ref is always set
-    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>('[cmdk-item]') ?? [])]
-    const at = rows.findIndex((row) => row.dataset['value'] === itemValue)
-    pendingHighlight.current = (rows[at + 1] ?? rows[at - 1])?.dataset['value']
-    setAnnouncement(t`Додано: ${label(role)}`)
-    onChange(sortRoles([...value, role]))
+  /** A row of the list: it stays in its place, so only its own second press can be a double one. */
+  function toggle(role: SeniorSelectableRole) {
+    if (pressed.current === role && presses.tooSoon()) return
+    pressed.current = role
+    presses.changed()
+    const chosen = selected.has(role)
+    setAnnouncement(chosen ? t`Прибрано: ${label(role)}` : t`Додано: ${label(role)}`)
+    onChange(chosen ? value.filter((r) => r !== role) : sortRoles([...value, role]))
   }
 
+  /** The cross of a chip: the next chip comes in its place. */
   function remove(role: SeniorSelectableRole) {
-    // A removal is not a pick: no row to restore, and a pick's row is stale by now. The ref does
-    // survive a tap-pick — cmdk emits no `onValueChange` when the list changes under it, measured, so
-    // only the keyboard path consumes it — and without this line the `[value]` effect above would
-    // replay that row on every later removal. The replay is unobservable today: the effect already
-    // set `highlight` to that same row at the pick, and everything that moves the highlight afterwards
-    // goes through `onValueChange`, which clears the ref. So it could only re-set the value already
-    // there. Kept as the invariant (CR-L), not as a fix for a reachable bug.
-    pendingHighlight.current = undefined
+    if (presses.tooSoon()) return
+    presses.changed()
     const at = value.indexOf(role)
     const next = value[at + 1] ?? value[at - 1]
     setAnnouncement(t`Прибрано: ${label(role)}`)
@@ -122,23 +109,15 @@ export function RolesSection({ value, onChange, error, disabled = false }: Roles
               align="start"
               data-testid="roles-section-popover"
             >
-              <Command
-                value={highlight}
-                onValueChange={(next) => {
-                  // cmdk resets the highlight to the first row once the picked row unmounts; the
-                  // row that took the picked row's place wins over that reset (design spec §5.5).
-                  setHighlight(pendingHighlight.current ?? next)
-                  pendingHighlight.current = undefined
-                }}
-              >
+              <Command>
                 <CommandInput placeholder={t`Пошук ролі`} />
-                <CommandList ref={listRef} className="max-h-[min(20rem,50dvh)]">
+                <CommandList className="max-h-[min(20rem,50dvh)]">
                   <CommandEmpty>
                     <Trans>Нічого не знайдено</Trans>
                   </CommandEmpty>
                   {TECHNICAL_ROLE_GROUPS.map((group) => {
-                    const roles = group.roles.filter(
-                      (r): r is SeniorSelectableRole => SELECTABLE.has(r) && !selected.has(r),
+                    const roles = group.roles.filter((r): r is SeniorSelectableRole =>
+                      SELECTABLE.has(r),
                     )
                     if (roles.length === 0) return null
                     const heading = i18n._(TECHNICAL_ROLE_GROUP_LABELS[group.id])
@@ -149,11 +128,24 @@ export function RolesSection({ value, onChange, error, disabled = false }: Roles
                             key={role}
                             value={label(role)}
                             keywords={[heading]}
-                            onSelect={(v) => add(role, v)}
-                            className="whitespace-normal leading-snug"
+                            onSelect={() => toggle(role)}
+                            data-chosen={selected.has(role)}
+                            className="group whitespace-normal leading-snug"
                             data-testid={`roles-section-option-${role}`}
                           >
-                            {label(role)}
+                            <span className="min-w-0 flex-1">
+                              {label(role)}
+                              {selected.has(role) && (
+                                <span className="sr-only">
+                                  {' '}
+                                  <Trans>вже обрано</Trans>
+                                </span>
+                              )}
+                            </span>
+                            <Check
+                              aria-hidden
+                              className="invisible text-primary group-data-[chosen=true]:visible"
+                            />
                           </CommandItem>
                         ))}
                       </CommandGroup>

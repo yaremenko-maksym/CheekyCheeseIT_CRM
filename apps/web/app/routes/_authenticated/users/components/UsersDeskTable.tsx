@@ -31,6 +31,7 @@ import { EmailText } from '@/components/user-profile/RecordSection'
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { useOnline } from '@/hooks/use-online'
 import { useSearchText } from '@/hooks/use-search-text'
+import { useRowFocus } from '@/hooks/use-restored-rows'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { useLocale } from '@/lib/i18n'
 import { useSearchShortcut, useShortcut } from '@/lib/shortcuts'
@@ -78,6 +79,9 @@ export interface UsersDeskTableProps {
   onRetry: () => void
   onCreate: () => void
   /** `opener` is the test id of the control that asked, so the route can return the focus to it. */
+  /** Who was brought back on this screen: their rows stay and say so. */
+  restored: ReadonlySet<string>
+  onRestored: (user: UserProfileDto) => void
   onEdit: (user: UserProfileDto, opener: string) => void
   onArchive: (user: UserProfileDto, opener: string) => void
 }
@@ -206,6 +210,8 @@ function DeskRow({
   cols,
   archivedCol,
   selected,
+  restored,
+  onRestored,
   onEdit,
   onArchive,
 }: {
@@ -215,6 +221,8 @@ function DeskRow({
   cols: DeskColumns
   archivedCol: boolean
   selected: boolean
+  restored: boolean
+  onRestored: (user: UserProfileDto) => void
   onEdit: (user: UserProfileDto, opener: string) => void
   onArchive: (user: UserProfileDto, opener: string) => void
 }) {
@@ -224,8 +232,10 @@ function DeskRow({
   const restore = useGuardedUnarchive(user.id, {
     name: user.displayName,
     role: user.role,
+    onRestored: () => onRestored(user),
   })
-  const actions = getUserRowActions(user, meId)
+  const actions = getUserRowActions(user, meId, restored)
+  const row = useRowFocus<HTMLTableRowElement>(restored)
   const archiveRefused = actions.archive === 'disabled'
   const name = user.displayName
   const reason = searchMatchReason(user, query)
@@ -246,9 +256,10 @@ function DeskRow({
 
   return (
     <tr
+      ref={row}
       data-list-row
       data-testid={`user-row-${user.id}`}
-      data-archived={user.archivedAt ? 'true' : undefined}
+      data-archived={user.archivedAt && !restored ? 'true' : undefined}
       data-self={actions.isSelf ? 'true' : undefined}
       aria-selected={selected}
       className="group border-b border-border/80 last:border-b-0 hover:bg-muted/30 aria-selected:bg-accent"
@@ -341,7 +352,9 @@ function DeskRow({
       )}
       {archivedCol ? (
         <td data-testid="user-archived" className={TD}>
-          {user.archivedAt ? (
+          {restored ? (
+            <Trans>Відновлено</Trans>
+          ) : user.archivedAt ? (
             <span className="tabular-nums">{formatDate(user.archivedAt, locale)}</span>
           ) : null}
         </td>
@@ -507,6 +520,8 @@ export function UsersDeskTable({
   selectedId,
   onRetry,
   onCreate,
+  restored,
+  onRestored,
   onEdit,
   onArchive,
 }: UsersDeskTableProps) {
@@ -844,6 +859,8 @@ export function UsersDeskTable({
                   cols={cols}
                   archivedCol={archivedCol}
                   selected={user.id === selectedId}
+                  restored={restored.has(user.id)}
+                  onRestored={onRestored}
                   onEdit={onEdit}
                   onArchive={onArchive}
                 />

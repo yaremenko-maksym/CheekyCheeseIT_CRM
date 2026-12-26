@@ -313,11 +313,19 @@ describe('«Перевірити»', () => {
     const refreshed = vi.spyOn(client, 'invalidateQueries')
     fireEvent.click(act$())
     await waitFor(() => expect(findWrite('w')?.state).toBe(done ? undefined : 'failed'))
-    const said = kind === 'archive' ? 'Архівовано: {name}' : 'Користувача відновлено'
+    const said = kind === 'archive' ? 'Архівовано: {name}' : 'Користувача відновлено: {name}'
     const message = feedback()[0]?.message
     expect(message?.message).toBe(done ? said : undefined)
     expect(refreshed.mock.calls).toEqual(done ? [[{ queryKey: ['users-admin'] }]] : [])
     expect(Boolean(snack())).toBe(done)
+  })
+
+  it('a restored user whose name is not known is said without a name', async () => {
+    get.mockResolvedValue(row(null))
+    put({ kind: 'restore', state: 'unknown', name: '' })
+    show()
+    fireEvent.click(act$())
+    await waitFor(() => expect(feedback()[0]?.message.message).toBe('Користувача відновлено'))
   })
 
   it('an archived user whose name is not known is said without a name', async () => {

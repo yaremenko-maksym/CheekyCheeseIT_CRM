@@ -19,8 +19,11 @@ export type UserRowActions = {
 export function getUserRowActions(
   user: Pick<UserProfileDto, 'id' | 'role' | 'archivedAt'>,
   currentUserId: string | null | undefined,
+  /** Brought back on this screen: the row only says so. */
+  restored = false,
 ): UserRowActions {
   const isSelf = user.id === currentUserId
+  if (restored) return { isSelf, edit: false, archive: 'hidden', restore: false }
   if (user.archivedAt) return { isSelf, edit: false, archive: 'hidden', restore: true }
   const isOtherAdmin = user.role === 'ADMIN' && !isSelf
   return {

@@ -2,6 +2,7 @@ import { Plus, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { useDoublePress } from '@/hooks/use-double-press'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
@@ -66,6 +67,8 @@ export function HrChipsField({
 }) {
   const { t } = useLingui()
   const [open, setOpen] = useState(false)
+  // The next chip comes under the finger that removed one.
+  const removals = useDoublePress()
 
   const selected = useMemo(
     () =>
@@ -125,7 +128,11 @@ export function HrChipsField({
                         {!locked ? (
                           <button
                             type="button"
-                            onClick={() => onChange(selectedIds.filter((id) => id !== u.id))}
+                            onClick={() => {
+                              if (removals.tooSoon()) return
+                              removals.changed()
+                              onChange(selectedIds.filter((id) => id !== u.id))
+                            }}
                             aria-label={t`Прибрати ${u.displayName}`}
                             className="relative ml-0.5 rounded-full p-0.5 text-muted-foreground after:absolute after:-inset-3 lg:pointer-fine:after:inset-0 transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/50"
                             data-testid={`user-dialog-hr-remove-${u.id}`}
@@ -175,6 +182,8 @@ export function HrChipsField({
                         key={u.id}
                         value={`${u.displayName} ${u.email ?? u.id}`}
                         onSelect={() => {
+                          // The closing list draws the next person under the same finger.
+                          if (!open) return
                           onChange([...selectedIds, u.id])
                           setOpen(false)
                         }}

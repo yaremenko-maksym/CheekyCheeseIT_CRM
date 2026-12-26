@@ -1,6 +1,6 @@
 /** The press that opened the question may be the first of a double one, on a phone too. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { UserProfileDto } from '@crm/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -19,6 +19,20 @@ import { ArchiveUserConfirmDialog } from '../ArchiveUserConfirmDialog'
 const HR = { id: 'u-1', role: 'HR', displayName: 'Ірина Мельник' } as UserProfileDto
 const realMatchMedia = window.matchMedia
 const submit = () => screen.getByTestId('archive-confirm-submit')
+const PLAIN = { type: 'user', role: 'HR', teamsCount: 0, pendingTransactions: [] }
+const show = () =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <I18nTestProvider>
+        <ArchiveUserConfirmDialog
+          user={HR}
+          canRestore={() => true}
+          onClose={vi.fn()}
+          onReopen={vi.fn()}
+        />
+      </I18nTestProvider>
+    </QueryClientProvider>,
+  )
 let now = 10_000
 
 function press(target: Element) {
@@ -35,7 +49,7 @@ describe.each([
     now = 10_000
     vi.mocked(api.get).mockReset()
     vi.mocked(api.get).mockResolvedValue({
-      data: { type: 'user', role: 'HR', teamsCount: 0, pendingTransactions: [] },
+      data: PLAIN,
     })
     vi.mocked(api.delete).mockReset()
     vi.mocked(api.delete).mockResolvedValue({ data: {} })
@@ -48,18 +62,7 @@ describe.each([
     await loadCatalog('uk')
     vi.spyOn(Date, 'now').mockImplementation(() => now)
     vi.spyOn(performance, 'now').mockImplementation(() => now)
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <I18nTestProvider>
-          <ArchiveUserConfirmDialog
-            user={HR}
-            canRestore={() => true}
-            onClose={vi.fn()}
-            onReopen={vi.fn()}
-          />
-        </I18nTestProvider>
-      </QueryClientProvider>,
-    )
+    show()
     await screen.findByTestId('archive-plain-confirm')
   })
   afterEach(() => {
@@ -71,6 +74,25 @@ describe.each([
     now += 499
     press(submit())
     // The impact is asked for again before the request goes.
+    await act(() => new Promise((done) => setTimeout(done, 30)))
+    expect(api.delete).not.toHaveBeenCalled()
+    now += 1
+    press(submit())
+    await waitFor(() => expect(api.delete).toHaveBeenCalledOnce())
+  })
+
+  it('counts the half second from the consequences when they come late', async () => {
+    let late!: (answer: unknown) => void
+    vi.mocked(api.get).mockReturnValueOnce(new Promise((resolve) => (late = resolve)))
+    dropWrite('archive-u-1')
+    cleanup()
+    show()
+    await screen.findByTestId('archive-impact-loading')
+    now += 2_000
+    await act(async () => late({ data: PLAIN }))
+    await screen.findByTestId('archive-plain-confirm')
+    now += 499
+    press(submit())
     await act(() => new Promise((done) => setTimeout(done, 30)))
     expect(api.delete).not.toHaveBeenCalled()
     now += 1

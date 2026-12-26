@@ -44,9 +44,8 @@ export function useArchiveImpact(
 
 /**
  * Type-predicate narrowing for the 'user' variant of `ArchiveImpact` — a
- * shared home for the `impact?.type === 'user'` check both
- * `components/users/ArchiveUserConfirmDialog.tsx` and
- * `user-profile/admin-actions/ArchiveUserDialog.tsx` render-guard on.
+ * home for the `impact?.type === 'user'` check that
+ * `components/users/ArchiveUserConfirmDialog.tsx` render-guards on.
  * Reusing a single function (rather than repeating `impact?.type === 'user'`
  * inline in JSX) lets the OptionalChaining check live in a plain function
  * body, where a `// Stryker disable next-line` comment is recognized — a

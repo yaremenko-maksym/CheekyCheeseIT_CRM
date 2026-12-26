@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { EmailText } from '@/components/user-profile/RecordSection'
 import { UserAvatar } from '@/components/users/UserAvatar'
+import { useRowFocus } from '@/hooks/use-restored-rows'
 import { useGuardedUnarchive } from '@/hooks/use-user-profile'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -32,6 +33,9 @@ export interface UsersTouchRowProps {
   showAdded: boolean
   /** The one row the list was asked to show (foundation: one selection cue). */
   selected: boolean
+  /** Brought back on this screen: the row stays and says so. */
+  restored: boolean
+  onRestored: (user: UserProfileDto) => void
   onEdit: (user: UserProfileDto) => void
   onArchive: (user: UserProfileDto) => void
   /** In the list pane beside the detail: a press shows the user there, and «⋯» has the actions. */
@@ -288,6 +292,8 @@ export function UsersTouchRow({
   query,
   showAdded,
   selected,
+  restored,
+  onRestored,
   onEdit,
   onArchive,
   onPick,
@@ -297,16 +303,18 @@ export function UsersTouchRow({
   const restore = useGuardedUnarchive(user.id, {
     name: user.displayName,
     role: user.role,
+    onRestored: () => onRestored(user),
   })
+  const row = useRowFocus<HTMLLIElement>(restored)
   const [sheetOpen, setSheetOpen] = useState(false)
   const longPress = useLongPress(() => setSheetOpen(true))
 
-  const actions = getUserRowActions(user, meId)
+  const actions = getUserRowActions(user, meId, restored)
   // Stryker disable next-line ConditionalExpression,LogicalOperator: equivalent under getUserRowActions, where a live row has edit exactly when archive is not hidden
   const hasActions = actions.edit || actions.archive !== 'hidden' || actions.restore
   const archiveRefused = actions.archive === 'disabled'
   const roleLabel = i18n._(ROLE_LABEL_MESSAGES[user.role])
-  const archived = user.archivedAt ? formatDate(user.archivedAt, locale) : null
+  const archived = user.archivedAt && !restored ? formatDate(user.archivedAt, locale) : null
   const reason = searchMatchReason(user, query)
   const reasonLabel = reason?.kind === 'tech' ? t`Технології` : 'Telegram'
   const added = usersRelativeDate(user.createdAt, locale, t`щойно`)
@@ -348,6 +356,7 @@ export function UsersTouchRow({
   )
 
   const rowProps = {
+    ref: row,
     'data-list-row': true,
     'data-testid': `user-row-${user.id}`,
     'data-archived': archived ? 'true' : undefined,
@@ -410,7 +419,13 @@ export function UsersTouchRow({
             {actions.isSelf ? you : null}
           </div>
           <div className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-            {archived ? t`Архівовано ${archived}` : <EmailText>{user.email}</EmailText>}
+            {restored ? (
+              <Trans>Відновлено</Trans>
+            ) : archived ? (
+              t`Архівовано ${archived}`
+            ) : (
+              <EmailText>{user.email}</EmailText>
+            )}
           </div>
           {hidden ? (
             <div
@@ -537,7 +552,13 @@ export function UsersTouchRow({
         ) : null}
         <span className="block text-sm text-muted-foreground">{roleLabel}</span>
         <span className="block text-sm text-muted-foreground [overflow-wrap:anywhere]">
-          {archived ? t`Архівовано ${archived}` : <EmailText>{user.email}</EmailText>}
+          {restored ? (
+            <Trans>Відновлено</Trans>
+          ) : archived ? (
+            t`Архівовано ${archived}`
+          ) : (
+            <EmailText>{user.email}</EmailText>
+          )}
         </span>
       </span>
       {actions.isSelf ? you : null}
@@ -584,7 +605,14 @@ export function UsersTouchRow({
             {added}
           </span>
         ) : null}
-        {actions.restore ? restoreButton : onPick && hasActions ? menu : null}
+        {actions.restore ? (
+          restoreButton
+        ) : restored ? (
+          // The place of the button: the text beside it keeps its width.
+          <span className="size-11 shrink-0" />
+        ) : onPick && hasActions ? (
+          menu
+        ) : null}
       </SwipeRow>
       {/* Opened only by a hold, which a row without actions and a row of the pane do not have. */}
       <BottomSheet open={sheetOpen} onOpenChange={setSheetOpen} title={t`Дії з користувачем`}>

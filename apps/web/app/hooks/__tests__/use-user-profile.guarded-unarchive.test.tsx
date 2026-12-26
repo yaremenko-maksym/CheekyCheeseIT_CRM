@@ -3,12 +3,7 @@
  * list refetch are both deferred here, so each phase of the guard is observable.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import {
-  onlineManager,
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { msg } from '@lingui/core/macro'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -80,6 +75,7 @@ function setup(ui: React.ReactNode) {
   return { qc, ...view }
 }
 
+const REFUSED = { response: { status: 409, data: {} } }
 const post = api.post as ReturnType<typeof vi.fn>
 /** Lets every started mutation reach its request. */
 const settle = () => act(async () => new Promise<void>((done) => setTimeout(done, 0)))
@@ -128,7 +124,6 @@ describe('useUnarchiveUser (profile menu)', () => {
 
 // Spec §2.9.1: the control may be gone with its row, so a failure waits above the list.
 describe('a restore that did not go through', () => {
-  const REFUSED = { response: { status: 409, data: {} } }
   const press = async () => {
     setup(<Control id="row" userId="u-1" />)
     fireEvent.click(screen.getByTestId('row'))
@@ -170,7 +165,9 @@ describe('a restore that did not go through', () => {
     const write = await press()
     act(() => write?.onRetry?.())
     expect(findWrite('restore-u-1')).toBeUndefined()
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Користувача відновлено'))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Користувача відновлено: Ім’я u-1'),
+    )
     expect(post).toHaveBeenCalledTimes(2)
   })
 
@@ -379,7 +376,13 @@ describe('useGuardedUnarchive', () => {
 // profile: that offer is spent, a second restore would only fail.
 describe('a restore from elsewhere spends the archive undo', () => {
   function Offers() {
-    return <p data-testid="offers">{useVisibleFeedback().map((e) => e.subject).join(',')}</p>
+    return (
+      <p data-testid="offers">
+        {useVisibleFeedback()
+          .map((e) => e.subject)
+          .join(',')}
+      </p>
+    )
   }
   beforeEach(() => {
     clearSnackbars()
@@ -428,5 +431,27 @@ describe('one restore per person across the profile menu and the Users list', ()
     expect(post).toHaveBeenCalledTimes(1)
     await act(async () => write.resolve({ data: {} }))
     await waitFor(() => expect(busy(second)).toBe('false'))
+  })
+})
+
+describe('a restore from a list', () => {
+  it.each([
+    ['SENIOR', 'Сеньйора та команду відновлено: Анна Лис'],
+    ['DROP', 'Дропа та команду відновлено: Анна Лис'],
+    ['HR', 'Користувача відновлено: Анна Лис'],
+  ] as const)('%s: names the person, the row is told only of a success', async (role, said) => {
+    const onRestored = vi.fn()
+    function Row() {
+      const restore = useGuardedUnarchive('u-1', { name: 'Анна Лис', role, onRestored })
+      return <button onClick={restore.mutate}>restore</button>
+    }
+    post.mockRejectedValueOnce(REFUSED).mockResolvedValue({ data: {} })
+    setup(<Row />)
+    fireEvent.click(screen.getByText('restore'))
+    await waitFor(() => expect(findWrite('restore-u-1')?.state).toBe('failed'))
+    expect(onRestored).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('restore'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(said))
+    expect(onRestored).toHaveBeenCalledOnce()
   })
 })

@@ -9,12 +9,10 @@ import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import {
   assertOnline,
-  extractBackendMessage,
   getApiErrorMessage,
   getAxiosStatus,
   hasNoAnswer,
   isUserSavedViewUnavailable,
-  OfflineError,
 } from '@/lib/axios-utils'
 import { dismissUndoOf, feedbackSession } from '@/lib/undo-toast'
 import { dropWrite, putWrite } from '@/lib/user-writes'
@@ -112,27 +110,6 @@ export function useMe(enabled = true) {
     enabled,
     staleTime: 30_000,
   })
-}
-
-export function useArchiveUser(userId: string) {
-  const qc = useQueryClient()
-  const { t } = useLingui()
-  const mutation = useMutation({
-    // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
-    ...NEVER_PARKED,
-    mutationFn: () => api.delete(`/users/${userId}`).then((r) => r.data),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', userId] })
-      qc.invalidateQueries({ queryKey: ['users'] })
-      qc.invalidateQueries({ queryKey: ['users-admin'] })
-    },
-    onSuccess: () => toast.success(t`Користувача заархівовано`),
-    onError: (err: unknown) => {
-      const reason = err instanceof OfflineError ? err.message : extractBackendMessage(err)
-      toast.error(reason ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
-    },
-  })
-  return useOneAtATime(mutation)
 }
 
 /**
@@ -431,7 +408,12 @@ const unarchiveUserKey = (userId: string) => ['user-unarchive', userId]
  * The restore write and its side effects, shared by the profile menu and the Users list.
  * `role`: a SENIOR and a DROP come back together with their team.
  */
-function useUnarchiveOptions(userId: string, role: UserProfileDto['role'] | undefined) {
+function useUnarchiveOptions(
+  userId: string,
+  role: UserProfileDto['role'] | undefined,
+  /** Who came back, where the page does not say it. */
+  name?: string,
+) {
   const qc = useQueryClient()
   // Local binding named `t`/`msg` would shadow the `@lingui/react/macro` `t`
   // and `@lingui/core/macro` `msg` imports used elsewhere in this file —
@@ -455,8 +437,13 @@ function useUnarchiveOptions(userId: string, role: UserProfileDto['role'] | unde
       return listRefetch
     },
     onSuccess: () => {
-      const toastMessage =
-        role === 'SENIOR'
+      const toastMessage = name
+        ? role === 'SENIOR'
+          ? t`Сеньйора та команду відновлено: ${name}`
+          : role === 'DROP'
+            ? t`Дропа та команду відновлено: ${name}`
+            : t`Користувача відновлено: ${name}`
+        : role === 'SENIOR'
           ? t`Сеньйора та команду відновлено`
           : role === 'DROP'
             ? t`Дропа та команду відновлено`
@@ -513,22 +500,29 @@ export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
  * is never sent while one is pending. Pending lasts until the Users list has refetched.
  *
  * The cached lists take the new status from the successful write first: if the refetch then fails,
- * the row is already gone from the archive (or active under «Усі») and offers no second restore.
+ * nothing offers a second restore. The list on the screen keeps the row (`use-restored-rows.ts`).
  *
  * A failure stays above the list until it is settled (`lib/user-writes.ts`), not in a toast: the
  * control may be gone with its row.
  */
 export function useGuardedUnarchive(
   userId: string,
-  opts: { name: string; role?: UserProfileDto['role'] },
+  opts: {
+    name: string
+    role?: UserProfileDto['role']
+    /** Before the person leaves the cached archive: the list that shows them keeps the row. */
+    onRestored?: () => void
+  },
 ) {
   const qc = useQueryClient()
   const { mutationFn, onMutate, onSuccess, onError, refresh } = useUnarchiveOptions(
     userId,
     opts.role,
+    opts.name,
   )
   const writeId = `restore-${userId}`
   const markRestored = () => {
+    opts.onRestored?.()
     dropWrite(writeId)
     for (const query of qc.getQueryCache().findAll({ queryKey: ['users-admin'] })) {
       const rows = query.state.data

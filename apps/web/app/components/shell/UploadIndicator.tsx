@@ -160,6 +160,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   return (
     <div
       role="group"
+      data-feedback
       aria-labelledby={messageId}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
@@ -189,8 +190,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
         <button
           type="button"
           onClick={(e) => runAction(action, e.currentTarget)}
-          // The message may come under the press that saved: `quiet-start` in `globals.css`.
-          className="min-h-11 shrink-0 animate-[quiet-start_500ms] rounded-md px-3 font-semibold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-10"
+          className="min-h-11 shrink-0 rounded-md px-3 font-semibold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-10"
         >
           {i18n._(action.label)}
         </button>

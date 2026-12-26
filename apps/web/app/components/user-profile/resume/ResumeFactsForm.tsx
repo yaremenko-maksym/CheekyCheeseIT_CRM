@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { useDoublePress } from '@/hooks/use-double-press'
 import { cn } from '@/lib/utils'
 import {
   ResumeCompletenessPanel,
@@ -249,6 +250,14 @@ export function ResumeFactsForm({
   }
 
   const patch = (changes: Partial<ResumeFacts>) => setDraft((d) => ({ ...d, ...changes }))
+  // The next row comes under the finger that removed one.
+  const removals = useDoublePress()
+  const remove = (key: 'experience' | 'education' | 'languages' | 'links', index: number) => {
+    if (removals.tooSoon()) return
+    removals.changed()
+    patch({ [key]: draft[key].filter((_, i) => i !== index) })
+    if (key === 'experience') setJobKeys((keys) => keys.filter((_, i) => i !== index))
+  }
   const patchJob = (index: number, changes: Partial<ResumeFactsExperience>) =>
     setDraft((d) => ({
       ...d,
@@ -495,10 +504,7 @@ export function ResumeFactsForm({
                   patch({ experience: moveItem(draft.experience, index, to) })
                   setJobKeys((keys) => moveItem(keys, index, to))
                 }}
-                onRemove={() => {
-                  patch({ experience: draft.experience.filter((_, i) => i !== index) })
-                  setJobKeys((keys) => keys.filter((_, i) => i !== index))
-                }}
+                onRemove={() => remove('experience', index)}
               />
             ))}
           </CardContent>
@@ -545,9 +551,7 @@ export function ResumeFactsForm({
                     key={index}
                     title={t`Освіта ${position}`}
                     removeLabel={t`Видалити освіту ${position}`}
-                    onRemove={() =>
-                      patch({ education: draft.education.filter((_, i) => i !== index) })
-                    }
+                    onRemove={() => remove('education', index)}
                   >
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
@@ -699,9 +703,7 @@ export function ResumeFactsForm({
                   <IconButton
                     label={t`Видалити мову ${position}`}
                     destructive
-                    onClick={() =>
-                      patch({ languages: draft.languages.filter((_, i) => i !== index) })
-                    }
+                    onClick={() => remove('languages', index)}
                   >
                     <Trash2 className="size-4" aria-hidden />
                   </IconButton>
@@ -775,7 +777,7 @@ export function ResumeFactsForm({
                     <IconButton
                       label={t`Видалити посилання ${position}`}
                       destructive
-                      onClick={() => patch({ links: draft.links.filter((_, i) => i !== index) })}
+                      onClick={() => remove('links', index)}
                     >
                       <Trash2 className="size-4" aria-hidden />
                     </IconButton>

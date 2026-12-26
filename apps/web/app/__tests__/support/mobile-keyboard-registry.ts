@@ -317,17 +317,11 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   // ---- routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx ----
   'testid:release-hash-reason-input':
     'Free-text ADMIN reason for releasing a claimed transfer, written to the audit log; it is a sentence, not the hash itself (that field is testid:check-hash-input, WALLET_HASH).',
-  // ---- archive/ArchiveConfirmDialog.tsx + users/ArchiveConfirmDialog.tsx +
-  //      user-profile/admin-actions/ArchiveUserDialog.tsx ----
+  // ---- archive/ArchiveConfirmDialog.tsx + users/ArchiveUserConfirmDialog.tsx ----
   'testid:archive-confirm-input':
     'Type-to-confirm box — user retypes an existing name to confirm a destructive action; not a data field, and autofill would defeat the point of typing it manually.',
-  // task-archive-pending-modal: ArchiveUserDialog (profile-page admin-actions
-  // variant) now carries the SAME `archive-confirm-name-input` testid as the
-  // users-list dialog (both retype-to-confirm the same way) — one exemption
-  // key covers both call sites; the old positional
-  // `.../ArchiveUserDialog.tsx#1` key this used to be keyed under is gone.
   'testid:archive-confirm-name-input':
-    'Same type-to-confirm pattern as archive-confirm-input — used by both the users-list archive dialog and the profile-page ArchiveUserDialog.',
+    'Same type-to-confirm pattern as archive-confirm-input — the users list and the profile share the dialog.',
 
   // ---- user-profile/admin-actions/AdminNoteDialog.tsx ----
   'app/components/user-profile/admin-actions/AdminNoteDialog.tsx#1':

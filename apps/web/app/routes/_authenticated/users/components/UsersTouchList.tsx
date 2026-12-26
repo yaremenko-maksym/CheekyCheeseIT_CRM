@@ -46,6 +46,9 @@ export interface UsersTouchListProps {
   failed: boolean
   onRetry: () => void
   onCreate: () => void
+  /** Who was brought back on this screen: their rows stay and say so. */
+  restored: ReadonlySet<string>
+  onRestored: (user: UserProfileDto) => void
   onEdit: (user: UserProfileDto) => void
   onArchive: (user: UserProfileDto) => void
   /** The row that is shown as chosen: the one a «Показати в списку» led to. */
@@ -343,6 +346,8 @@ export function UsersTouchList({
   failed,
   onRetry,
   onCreate,
+  restored,
+  onRestored,
   onEdit,
   onArchive,
   selectedId,
@@ -509,6 +514,8 @@ export function UsersTouchList({
             query={query}
             selected={user.id === selectedId}
             showAdded={sort.value === 'added' || sort.value === '-added'}
+            restored={restored.has(user.id)}
+            onRestored={onRestored}
             onEdit={onEdit}
             onArchive={onArchive}
             onPick={onPick}

@@ -2,8 +2,9 @@
  * Real taps on a phone: what comes up under the finger does not take the second tap of a double one.
  */
 import type { Locator, Page } from '@playwright/test'
-import { test, expect, USERS, API_RE, mockAuthAs } from '../../fixtures'
+import { test, expect, TEAMS, USERS, API_RE, mockAuthAs } from '../../fixtures'
 import { jsonValid } from '../../fixtures/route-helpers'
+import { answerUsersList } from '../../fixtures/user-form'
 import { loadMessages, assertInCatalog } from '../../../fixtures/catalog'
 import { archiveImpactSchema } from '../../../../../packages/shared/src/schemas/projects'
 
@@ -16,6 +17,7 @@ test.beforeAll(async () => {
 
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
 
+/** Two taps on the same place of the glass, whatever stands there at the second one. */
 async function doubleTap(page: Page, target: Locator, gap: number) {
   await expect(target).toBeInViewport({ ratio: 1 })
   const { x, y, width, height } = (await target.boundingBox())!
@@ -26,28 +28,31 @@ async function doubleTap(page: Page, target: Locator, gap: number) {
   await page.touchscreen.tap(...at)
 }
 
-function writesOf(page: Page) {
+function writesOf(page: Page, of = 'users') {
   const writes: { method: string; body: unknown }[] = []
   page.on('request', (r) => {
-    if (r.method() !== 'GET' && /\/api\/users\//.test(r.url()))
+    if (r.method() !== 'GET' && r.url().includes(`/api/${of}/`))
       writes.push({ method: r.method(), body: r.postDataJSON() })
   })
   return writes
 }
+
+const mockNothingAttached = (page: Page) =>
+  page.route(new RegExp(`${API_RE}/users/${HR.id}/archive-impact$`), (r) =>
+    jsonValid(r, archiveImpactSchema, {
+      type: 'user',
+      role: 'HR',
+      teamsCount: 0,
+      pendingTransactions: [],
+    }),
+  )
 
 for (const gap of [0, 100, 250, 450]) {
   test(`the question about the archive is not answered by a second tap after ${gap} ms`, async ({
     page,
   }) => {
     await mockAuthAs(page, USERS.admin)
-    await page.route(new RegExp(`${API_RE}/users/${HR.id}/archive-impact$`), (r) =>
-      jsonValid(r, archiveImpactSchema, {
-        type: 'user',
-        role: 'HR',
-        teamsCount: 0,
-        pendingTransactions: [],
-      }),
-    )
+    await mockNothingAttached(page)
     const writes = writesOf(page)
     await page.goto('/users')
     await page
@@ -91,4 +96,230 @@ for (const gap of [100, 250, 450]) {
     await undo.tap()
     await expect.poll(() => writes.length).toBe(2)
   })
+}
+
+for (const gap of [100, 250, 450]) {
+  test(`320 px: a second tap on «Зберегти» of a team after ${gap} ms does not take the save back`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await mockAuthAs(page, USERS.admin)
+    const writes = writesOf(page, 'teams')
+    await page.goto(`/team/${TEAMS[0]!.id}`)
+    await page.getByTestId('team-edit-button').tap()
+    await page.getByPlaceholder(assertInCatalog(uk, 'Назва команди')).fill('Omega')
+    const save = page.getByTestId('team-edit-dialog-submit')
+    await save.click({ trial: true })
+    await doubleTap(page, save, gap)
+
+    const undo = page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') })
+    await expect(page.getByTestId('team-edit-dialog')).toHaveCount(0)
+    await expect(undo).toBeVisible()
+    await page.waitForTimeout(600)
+    expect(writes.map(({ method }) => method)).toEqual(['PATCH'])
+    await undo.tap()
+    await expect.poll(() => writes.length).toBe(2)
+  })
+}
+
+for (const [width, by] of [
+  [320, 'tap'],
+  [375, 'tap'],
+  [768, 'tap'],
+  [1440, 'mouse'],
+] as const) {
+  for (const gap of [100, 250, 450]) {
+    test(`${width} px, ${by}: the archive of a profile takes one answer for two presses ${gap} ms apart`, async ({
+      page,
+    }) => {
+      const twice = async (target: Locator) => {
+        await target.click({ trial: true })
+        if (by === 'tap') return doubleTap(page, target, gap)
+        const { x, y, width: w, height: h } = (await target.boundingBox())!
+        await page.mouse.click(x + w / 2, y + h / 2)
+        await page.waitForTimeout(gap)
+        await page.mouse.click(x + w / 2, y + h / 2)
+      }
+      await page.setViewportSize({ width, height: 812 })
+      await mockAuthAs(page, USERS.admin)
+      await mockNothingAttached(page)
+      const writes = writesOf(page)
+      await page.goto(`/profile/${HR.id}`)
+      await page.getByTestId('admin-actions-trigger').click()
+      await twice(page.getByRole('menuitem', { name: assertInCatalog(uk, 'Архівувати') }))
+
+      const submit = page.getByTestId('archive-confirm-submit')
+      await expect(page.getByTestId('archive-plain-confirm')).toBeVisible()
+      await page.waitForTimeout(600)
+      expect(writes).toEqual([])
+      await expect(page.getByRole('alertdialog')).toBeVisible()
+
+      await twice(submit)
+      await expect(page.getByRole('alertdialog')).toHaveCount(0)
+      const undo = page.getByRole('button', { name: assertInCatalog(uk, 'Відновити') })
+      await expect(undo).toBeVisible()
+      await page.waitForTimeout(600)
+      expect(writes.map(({ method }) => method)).toEqual(['DELETE'])
+      await undo.click()
+      await expect.poll(() => writes.map(({ method }) => method)).toEqual(['DELETE', 'POST'])
+    })
+  }
+}
+
+/** The archive of the mock server: who is brought back is gone from its next answer. */
+async function mockArchive(page: Page) {
+  const archived = ['Анна Архівна', 'Богдан Архівний', 'Віра Архівна'].map((displayName, at) => ({
+    ...HR,
+    id: `00000000-0000-4000-8000-0000000000a${at}`,
+    email: `archived.${at}@example.com`,
+    displayName,
+    archivedAt: '2026-12-01T10:00:00.000Z',
+  }))
+  const back: string[] = []
+  await page.route(/\/api\/users\?archived=true/, (route) =>
+    answerUsersList(
+      route,
+      archived.filter(({ id }) => !back.includes(id)),
+    ),
+  )
+  await page.route(/\/api\/users\/[^/]+\/unarchive$/, (route) => {
+    back.push(route.request().url().split('/').at(-2)!)
+    return route.fallback()
+  })
+  return { archived, back }
+}
+
+for (const [width, by] of [
+  [320, 'tap'],
+  [375, 'tap'],
+  [768, 'tap'],
+  [1440, 'mouse'],
+] as const) {
+  for (const gap of [100, 250, 450, 700]) {
+    test(`${width} px, ${by}: two presses ${gap} ms apart bring one person back, the next one waits`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 812 })
+      await mockAuthAs(page, USERS.admin)
+      const { archived, back } = await mockArchive(page)
+      const [first, second] = archived
+      await page.goto('/users?status=archived')
+      const row = (id: string) => page.getByTestId(`user-row-${id}`)
+      const button = (id: string) => row(id).getByRole('button', { name: /^Відновити з архіву/ })
+      await expect(row(first!.id)).toBeVisible()
+      await row(first!.id).hover()
+      const before = await Promise.all(
+        archived.map(async ({ id }) => (await row(id).boundingBox())!.y),
+      )
+      const { x, y, width: w, height: h } = (await button(first!.id).boundingBox())!
+      const press = () =>
+        by === 'tap'
+          ? page.touchscreen.tap(x + w / 2, y + h / 2)
+          : page.mouse.click(x + w / 2, y + h / 2)
+      await press()
+      await page.waitForTimeout(gap)
+      await press()
+      await page.waitForTimeout(600)
+      expect(back).toEqual([first!.id])
+
+      await expect(row(first!.id)).toContainText(assertInCatalog(uk, 'Відновлено'))
+      await expect(page.getByText(`Користувача відновлено: ${first!.displayName}`)).toBeVisible()
+      await expect(button(first!.id)).toHaveCount(0)
+      const after = await Promise.all(
+        archived.map(async ({ id }) => (await row(id).boundingBox())!.y),
+      )
+      expect(after).toEqual(before)
+
+      // A press of its own works at once.
+      if (by === 'mouse') await row(second!.id).hover()
+      await button(second!.id).click()
+      await expect.poll(() => back).toEqual([first!.id, second!.id])
+
+      // The list asked for anew has only who is left.
+      await page.getByRole('searchbox').first().fill('Архівн')
+      await expect(row(first!.id)).toHaveCount(0)
+      await expect(row(archived[2]!.id)).toBeVisible()
+    })
+  }
+}
+
+for (const width of [320, 375]) {
+  for (const gap of [100, 250, 450]) {
+    test(`${width} px: two taps ${gap} ms apart add one role, take off one chip`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 812 })
+      await mockAuthAs(page, USERS.senior)
+      const writes = writesOf(page)
+      await page.goto('/profile')
+      await page.getByTestId('profile-edit-work').tap()
+      const chips = page.getByTestId(/^roles-section-chip-/)
+      await expect(chips).toHaveCount(2)
+      await page.waitForTimeout(600)
+
+      // The cross of the first chip: the second chip comes in its place.
+      await doubleTap(page, page.getByTestId(/^roles-section-remove-/).first(), gap)
+      await expect(chips).toHaveCount(1)
+      await page.waitForTimeout(600)
+      await expect(chips).toHaveCount(1)
+
+      // A row of the list stays where it is, and says that it is chosen.
+      await page.getByTestId('roles-section-add-trigger').tap()
+      const option = page.getByTestId('roles-section-option-BACKEND_ENGINEER')
+      await option.click({ trial: true })
+      const before = await option.boundingBox()
+      await doubleTap(page, option, gap)
+      await expect(option).toContainText(assertInCatalog(uk, 'вже обрано'))
+      expect(await option.boundingBox()).toEqual(before)
+      await page.waitForTimeout(600)
+      await option.tap()
+      await expect(option).not.toContainText(assertInCatalog(uk, 'вже обрано'))
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('roles-section-popover')).toHaveCount(0)
+
+      // Technologies of equal width: the crosses stand in the same place.
+      const tech = page.getByTestId('tech-chip-remove')
+      while (await tech.count()) {
+        await tech.first().tap()
+        await page.waitForTimeout(600)
+      }
+      const input = page.getByPlaceholder(assertInCatalog(uk, 'Почніть вводити: React, Node.js'))
+      for (const tag of ['zza', 'zzb', 'zzc']) {
+        await input.fill(tag)
+        await input.press('Enter')
+      }
+      await expect(tech).toHaveCount(3)
+      await page.waitForTimeout(600)
+      await doubleTap(page, tech.first(), gap)
+      await page.waitForTimeout(600)
+
+      await page.getByTestId('section-edit-save').tap()
+      await expect
+        .poll(() => writes)
+        .toEqual([
+          {
+            method: 'PATCH',
+            body: {
+              technicalRoles: ['FRONTEND_ENGINEER'],
+              techStack: ['zzb', 'zzc'],
+            },
+          },
+        ])
+    })
+
+    test(`${width} px: two taps ${gap} ms apart save the availability once`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 })
+      await mockAuthAs(page, USERS.senior)
+      const writes = writesOf(page)
+      await page.goto('/profile')
+      const save = page.getByTestId('senior-availability-save')
+      await page.getByTestId('senior-availability-status-busy').tap()
+      await save.scrollIntoViewIfNeeded()
+      await save.click({ trial: true })
+      await doubleTap(page, save, gap)
+      await expect(page.getByText(assertInCatalog(uk, 'Доступність збережено'))).toBeVisible()
+      await page.waitForTimeout(600)
+      expect(writes.map(({ method }) => method)).toEqual(['PUT'])
+    })
+  }
 }

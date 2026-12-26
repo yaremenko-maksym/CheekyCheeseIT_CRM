@@ -1,3 +1,4 @@
+import { useRestoredRows } from '@/hooks/use-restored-rows'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -139,19 +140,17 @@ function UsersPageContent({
   const archivedQuery = usersFetchParam(search)
 
   // One query key for every layout, unchanged: ['users-admin', { archived }] (spec §2.1).
+  const { data, isLoading, isError, isPlaceholderData, isFetching, dataUpdatedAt, refetch } =
+    useQuery({
+      queryKey: ['users-admin', { archived: usersArchivedKey(search) }],
+      queryFn: () => fetchUsers(archivedQuery),
+      placeholderData: keepPreviousData,
+    })
   const {
-    data: users,
-    isLoading,
-    isError,
-    isPlaceholderData,
-    isFetching,
-    dataUpdatedAt,
-    refetch,
-  } = useQuery({
-    queryKey: ['users-admin', { archived: usersArchivedKey(search) }],
-    queryFn: () => fetchUsers(archivedQuery),
-    placeholderData: keepPreviousData,
-  })
+    rows: users,
+    restored,
+    onRestored,
+  } = useRestoredRows(data, JSON.stringify([search.status, search.role, search.q, search.sort]))
 
   const filtered = useMemo(
     () =>
@@ -189,6 +188,8 @@ function UsersPageContent({
     users: listUsers,
     // Read only once `users` is defined, so the previous status's rows are never drawn.
     filtered,
+    restored,
+    onRestored,
     // Busy also during an ordinary background refetch: the rows stay, assistive tech waits.
     pending: loading.pending || isFetching,
     showSkeleton: loading.showSkeleton,
@@ -324,6 +325,8 @@ function UsersPageContent({
               row={paneUser}
               rowAt={paneRow ? dataUpdatedAt : 0}
               meId={meId}
+              restored={restored.has(paneUser.id)}
+              onRestored={onRestored}
               outside={listUsers !== undefined && !filtered.some((user) => user.id === paneId)}
               onClear={() => setPicked(null)}
               onEdit={listProps.onEdit}

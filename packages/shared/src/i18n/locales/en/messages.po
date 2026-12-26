@@ -452,7 +452,6 @@ msgid "Масштаб"
 msgstr "Zoom"
 
 #: apps/web/app/hooks/use-archive.ts
-#: apps/web/app/hooks/use-user-profile.ts
 msgid "Користувача заархівовано"
 msgstr "User archived"
 
@@ -1860,7 +1859,6 @@ msgid "Вакансію оновлено"
 msgstr "Vacancy updated"
 
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-#: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Не вдалося порахувати наслідки архівації"
 msgstr "Could not calculate the consequences of archiving"
@@ -4972,7 +4970,6 @@ msgstr "Vacancy created"
 
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
-#: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectHero.tsx
@@ -6424,7 +6421,6 @@ msgstr "Fill in by hand"
 msgid "Немає прихованих вакансій"
 msgstr "No hidden vacancies"
 
-#: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Для підтвердження введіть ім’я:"
 msgstr "To confirm, type the name:"
@@ -6853,7 +6849,6 @@ msgid "Не вдалося додати до складу — спробуйте
 msgstr "Could not add the member — try again"
 
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-#: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
 msgid "Архівувати користувача"
@@ -8033,7 +8028,6 @@ msgstr "Edit your profile"
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
-#: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
 #: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
@@ -10366,7 +10360,6 @@ msgid "Додайте будь-яку сторінку в закладки (Cmd+
 msgstr "Bookmark any page (Cmd+D), then open “Bookmarks” → “Edit Bookmarks”, find it there, right-click it and choose “Edit Address”."
 
 #: apps/web/app/hooks/use-archive.ts
-#: apps/web/app/hooks/use-user-profile.ts
 msgid "Не вдалося заархівувати. Спробуйте ще раз"
 msgstr "Could not archive. Try again"
 
@@ -10536,6 +10529,10 @@ msgstr "There are unsaved changes. They will be lost if you leave"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Не вдалося скопіювати Webhook URL"
 msgstr "Couldn't copy the webhook URL"
+
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Сеньйора та команду відновлено: {name}"
+msgstr "Senior and team restored: {name}"
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "Заповнює адміністратор на сторінці «Реквізити компанії»."
@@ -11277,6 +11274,11 @@ msgstr "Nothing was created. {email} is already used by another user. Your input
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення JPEG"
 msgstr "JPEG image"
+
+#: apps/web/app/components/users/UserWriteBanners.tsx
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Користувача відновлено: {name}"
+msgstr "User restored: {name}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Наприклад: запис видалено помилково"
@@ -12512,6 +12514,10 @@ msgstr "Prepare for signing"
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Try again a little later."
 
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Дропа та команду відновлено: {name}"
+msgstr "Drop and team restored: {name}"
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Вимкнути"
 msgstr "Disable"
@@ -13455,11 +13461,6 @@ msgstr "Checking the PDF visually…"
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 msgid "Усього виплачено цій людині"
 msgstr "Total paid to this person"
-
-#. placeholder {0}: user.displayName
-#: apps/web/app/components/user-profile/admin-actions/ArchiveUserDialog.tsx
-msgid "{0} більше не зможе увійти в CRM. Профіль можна відновити з архіву."
-msgstr "{0} will no longer be able to sign in to the CRM. The profile can be restored from the archive."
 
 #. placeholder {0}: ver.version
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
@@ -16151,6 +16152,14 @@ msgstr "This senior has already been submitted for a similar vacancy"
 #: apps/web/app/components/archive/ArchivePendingTransactionsList.tsx
 msgid "Дохід дропа (неоплачена частка)"
 msgstr "Drop income (unpaid share)"
+
+#: apps/web/app/routes/_authenticated/team/team-list/components/TeamRows.tsx
+#: apps/web/app/routes/_authenticated/users/components/UserPane.tsx
+#: apps/web/app/routes/_authenticated/users/components/UsersDeskTable.tsx
+#: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
+#: apps/web/app/routes/_authenticated/users/components/UsersTouchRow.tsx
+msgid "Відновлено"
+msgstr "Restored"
 
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Перенаправляємо на дашборд…"

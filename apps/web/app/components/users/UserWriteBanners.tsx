@@ -34,7 +34,8 @@ export async function checkArchiveWrite(
     dropWrite(id)
     void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
     const done = name ? msg`Архівовано: ${name}` : msg`Користувача архівовано`
-    snackbar({ message: archived ? done : msg`Користувача відновлено` })
+    const back = name ? msg`Користувача відновлено: ${name}` : msg`Користувача відновлено`
+    snackbar({ message: archived ? done : back })
   }
 }
 
@@ -179,10 +180,12 @@ const TONE_OF: Record<WriteState, keyof typeof TONES> = {
 
 export interface UserWriteBannersProps {
   /** The rows of the list: a banner restored after a reload finds its name there. */
-  users: readonly UserProfileDto[] | undefined
+  users?: readonly UserProfileDto[] | undefined
   /** Opens the container of a write whose own one is gone. */
-  onOpenUser: (write: Write & { userId: string }) => void
-  onShowInList: (email: string) => void
+  onOpenUser?: (write: Write & { userId: string }) => void
+  onShowInList?: (email: string) => void
+  /** Only the archive and the restore of this user, for a profile: a reload shows there how it ended. */
+  of?: string
   /** The gaps around it, which the page knows. */
   className?: string
 }
@@ -195,11 +198,15 @@ export function UserWriteBanners({
   users,
   onOpenUser,
   onShowInList,
+  of,
   className,
 }: UserWriteBannersProps) {
   const queryClient = useQueryClient()
   const { t } = useLingui()
-  const closed = useWrites().filter((write) => !write.open)
+  const closed = useWrites().filter(
+    ({ open, userId, kind, reloaded }) =>
+      !open && (!of || (userId === of && !reloaded && (kind === 'archive' || kind === 'restore'))),
+  )
   const [expanded, setExpanded] = useState(false)
   const [hiding, setHiding] = useState<string | null>(null)
   const region = useRef<HTMLElement>(null)
@@ -213,12 +220,16 @@ export function UserWriteBanners({
     dropWrite(id)
     keepFocus()
   }
-  /** The pressed button is gone: the focus stays with the banners, then goes to the status filter. */
+  /** The pressed button is gone: the focus stays with the banners, then goes to the status filter or the profile. */
   const keepFocus = () =>
     requestAnimationFrame(() => {
       const next =
         region.current ??
-        document.querySelector<HTMLElement>('[data-testid="users-status-tabs"] [aria-checked=true]')
+        document.querySelector<HTMLElement>(
+          of
+            ? '[data-testid="profile-page"]'
+            : '[data-testid="users-status-tabs"] [aria-checked=true]',
+        )
       next?.focus()
     })
 
@@ -226,7 +237,7 @@ export function UserWriteBanners({
     const { id, kind, state, userId, onOpen, onRetry, onCheck } = write
     const reopen = () => {
       // Stryker disable next-line ConditionalExpression: a type guard, the action is offered only with an id
-      if (userId) onOpenUser({ ...write, userId })
+      if (userId) onOpenUser?.({ ...write, userId })
     }
     if (state === 'exists') {
       return { label: <Trans>Показати в списку</Trans>, run: () => show(write) }
@@ -260,11 +271,11 @@ export function UserWriteBanners({
         run: onOpen,
       }
     }
-    return userId ? { label: <Trans>Відкрити</Trans>, run: reopen } : null
+    return userId && onOpenUser ? { label: <Trans>Відкрити</Trans>, run: reopen } : null
   }
   const show = ({ id, email }: Write) => {
     dropWrite(id)
-    onShowInList(email ?? '')
+    onShowInList?.(email ?? '')
     keepFocus()
   }
 

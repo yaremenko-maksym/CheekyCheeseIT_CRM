@@ -99,10 +99,12 @@ function setup(
     onCreate: vi.fn(),
     onEdit: vi.fn(),
     onArchive: vi.fn(),
+    onRestored: vi.fn(),
   }
   render(
     <UsersDeskTable
       meId={ME}
+      restored={new Set()}
       search={props.search ?? {}}
       users={all}
       filtered={all}
@@ -127,12 +129,14 @@ function setupWith(props: SetupProps = {}) {
     onCreate: vi.fn(),
     onEdit: vi.fn(),
     onArchive: vi.fn(),
+    onRestored: vi.fn(),
   }
   const ui = (next: SetupProps) => {
     const all = next.all ?? [makeUser()]
     return (
       <UsersDeskTable
         meId={ME}
+        restored={new Set()}
         search={next.search ?? {}}
         users={all}
         filtered={all}

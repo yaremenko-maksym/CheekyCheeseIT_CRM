@@ -94,7 +94,8 @@ function renderPage({
   as = 'ADMIN',
   on = 'desktop',
   from = {},
-}: { as?: string; on?: DeviceClass; from?: TeamsSearch } = {}) {
+  selectedId,
+}: { as?: string; on?: DeviceClass; from?: TeamsSearch; selectedId?: string } = {}) {
   viewer.role = as
   device.current = on
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -107,6 +108,7 @@ function renderPage({
           createButton={button}
           onCreate={ask}
           search={search}
+          selectedId={selectedId}
           onSearchChange={(patch, opts) => {
             change(patch, opts)
             setSearch((now) => patchTeamsSearch(now, patch))
@@ -121,7 +123,7 @@ function renderPage({
       <Host />
     </QueryClientProvider>
   )
-  return render(page, { wrapper: I18nTestProvider })
+  return { ...render(page, { wrapper: I18nTestProvider }), client }
 }
 const urls = () => get.mock.calls.map(([url]) => url as string)
 const card = (id: string) => screen.findByTestId(`team-card-${id}`)
@@ -439,5 +441,31 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('create a senior on a %s
     await user.click(await screen.findByRole('button', { name: 'close-senior' }))
     await waitFor(() => expect(button).toHaveFocus())
     expect(screen.queryByText('close-senior')).toBeNull()
+  })
+})
+
+describe('a team brought back beside the list of archived ones', () => {
+  const NEXT = { ...OLD, id: 'next', name: 'Епсилон' }
+
+  it.each(['desktop', 'tablet'] as const)('%s: its row stays and says so', async (on) => {
+    replies['/teams?archived=true'] = [OLD, NEXT]
+    const { client } = renderPage({ on, from: { status: 'archived' }, selectedId: 'old' })
+    expect(await card('old')).toHaveTextContent('В архіві')
+
+    replies['/teams?archived=true'] = [NEXT]
+    await act(() => client.invalidateQueries({ queryKey: ['teams'] }))
+    expect(names()).toEqual(['Дельта', 'Епсилон'])
+    expect(await card('old')).toHaveTextContent('Відновлено')
+    expect(await card('old')).not.toHaveTextContent('В архіві')
+    expect(await card('next')).toHaveTextContent('В архіві')
+  })
+
+  it('a team that is not open beside the list leaves as before', async () => {
+    replies['/teams?archived=true'] = [OLD, NEXT]
+    const { client } = renderPage({ from: { status: 'archived' }, selectedId: 'next' })
+    await card('old')
+    replies['/teams?archived=true'] = [NEXT]
+    await act(() => client.invalidateQueries({ queryKey: ['teams'] }))
+    expect(names()).toEqual(['Епсилон'])
   })
 })

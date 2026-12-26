@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Loader2, RefreshCw } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ArchiveImpact, UserProfileDto } from '@crm/shared'
@@ -42,6 +42,12 @@ import { NEVER_PARKED } from '@/lib/never-parked'
 import { FormAlert } from './user-dialog/FormAlert'
 import { LeaveConfirm } from './user-dialog/UserFormConfirms'
 
+/** The name is typed at once only when that scrolls away none of the consequences above it. */
+const focusInView = (field: HTMLInputElement | null) => {
+  const body = field?.closest('[data-testid="archive-body"]')
+  if (body && body.scrollHeight <= body.clientHeight) field?.focus({ preventScroll: true })
+}
+
 const archiveWriteId = (userId: string) => `archive-${userId}`
 
 type UserImpact = Extract<ArchiveImpact, { type: 'user' }>
@@ -55,7 +61,8 @@ type ArchiveDialogProps = {
 }
 
 /**
- * The Users list's archive confirmation (spec `users.md` §2.9, N5). Open while `user` is set.
+ * The archive confirmation of the Users list and of a profile (spec `users.md` §2.9, N5). Open while
+ * `user` is set.
  *
  * Everyone it was opened for stays mounted under his own key, closed. So an undo in the snackbar
  * keeps restoring the person it names when the dialog is closed or already shows someone else, and
@@ -78,7 +85,7 @@ export function ArchiveUserConfirmDialog({
 /**
  *  - Every open fetches GET /users/:id/archive-impact; nothing can be confirmed before this
  *    open's own answer, a cached impact included (§2.9.3).
- *  - Impact text is `UserArchiveImpact`, shared with the generic and the profile dialogs. Open
+ *  - Impact text is `UserArchiveImpact`, shared with the generic dialog. Open
  *    payments are listed apart: they survive the archive and stay payable.
  *  - With an impact the confirm asks for the typed name and the snackbar has no undo. With
  *    nothing attached it is a plain confirm and the snackbar offers «Відновити».
@@ -137,6 +144,11 @@ function ArchiveDialog({
   } = useQuery({ ...impactQuery, enabled: open })
   const userImpact = isUserArchiveImpact(impact) ? impact : null
   const plain = userImpact !== null && isPlainUserArchive(userImpact)
+  // Consequences that come late are a new question under the same finger.
+  const told = open && userImpact !== null
+  useLayoutEffect(() => {
+    if (told) question.shown()
+  }, [told, question])
 
   // Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the per-user key
   const mutationKey = ['user-archive', user.id]
@@ -241,6 +253,7 @@ function ArchiveDialog({
 
   const refreshLists = () => {
     void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
+    void queryClient.invalidateQueries({ queryKey: ['users'] })
     void queryClient.invalidateQueries({ queryKey: ['user-profile', user.id] })
     // DROP cascades team and projects like SENIOR.
     if (user.role === 'SENIOR' || user.role === 'DROP') {
@@ -394,7 +407,7 @@ function ArchiveDialog({
           <Input
             id={nameId}
             // On a phone the keyboard would cover the impact: it is read first, then tapped.
-            autoFocus={!phone}
+            ref={phone ? undefined : focusInView}
             className={cn(phone && 'h-11 scroll-mb-14')}
             data-testid="archive-confirm-name-input"
             value={typed}
@@ -517,9 +530,12 @@ function ArchiveDialog({
             </DialogTitle>
             <DialogDescription className="sr-only">{description}</DialogDescription>
           </CrmDialogHeader>
-          {/* One height for every state: the impact arrives (or fails) without moving the buttons. A
-            short window takes it from the body, never from the buttons. */}
-          <CrmDialogBody data-testid="archive-body" className="h-72 min-h-0 flex-initial pb-2">
+          {/* Room for most consequences before they arrive, so the buttons seldom move; longer ones
+            make the box grow. A short window takes it from the body, never from the buttons. */}
+          <CrmDialogBody
+            data-testid="archive-body"
+            className="min-h-[min(18rem,calc(90dvh-13rem))] flex-initial pb-2"
+          >
             {body}
           </CrmDialogBody>
           {/* Always there, two lines on a phone and one above it, so the notice moves nothing. */}

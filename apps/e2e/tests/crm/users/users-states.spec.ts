@@ -3,14 +3,21 @@
  * §2.9): every state fits every device class and its texts can be read (WCAG 1.4.3).
  */
 import type { Page, Route } from '@playwright/test'
-import { test, expect, USERS } from '../../fixtures'
+import { test, expect, USERS, mockAuthAs } from '../../fixtures'
 import { jsonValid } from '../../fixtures/route-helpers'
 import { onEveryWidth, stickingOut } from '../../fixtures/screen-check'
 import { fillPerson, openCreateForm, toStep } from '../../fixtures/user-form'
 import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
+import { archiveImpactSchema } from '../../../../../packages/shared/src/schemas/projects'
+import { loadMessages, assertInCatalog } from '../../../fixtures/catalog'
 
 const JUNIOR = USERS.junior
 const HR = USERS.hr
+
+let uk: Record<string, string>
+test.beforeAll(async () => {
+  uk = await loadMessages('uk')
+})
 
 /** Answers every `method` request to `url` with `how`. */
 const answer = (page: Page, method: string, url: RegExp, how: (route: Route) => Promise<void>) =>
@@ -171,4 +178,104 @@ test.describe('Users: states of the archive confirm', () => {
       })
     })
   }
+})
+
+test.describe('Users: the consequences are read before the answer', () => {
+  const WINDOWS = [
+    ['list', 320, 640],
+    ['list', 375, 812],
+    ['list', 768, 1024],
+    ['list', 1440, 900],
+    ['list', 1440, 700],
+    ['profile', 320, 640],
+    ['profile', 768, 1024],
+    ['profile', 1440, 700],
+  ] as const
+  for (const [from, width, height] of WINDOWS) {
+    test(`${from}, ${width} x ${height}: the question about a senior opens at its top`, async ({
+      asAdmin: page,
+    }) => {
+      const { id } = USERS.senior
+      await page.route(new RegExp(`/api/users/${id}/archive-impact$`), (route) =>
+        jsonValid(route, archiveImpactSchema, {
+          type: 'user',
+          role: 'SENIOR',
+          teamName: 'Команда Альфа',
+          projectsCount: 3,
+          projectNames: ['Проєкт Перший', 'Проєкт Другий', 'Проєкт Третій'],
+          hrAccountantsOnTeam: 1,
+          juniorsAffected: 1,
+          pendingTransactions: [],
+        }),
+      )
+      await page.setViewportSize({ width, height })
+      const archive = assertInCatalog(uk, 'Архівувати')
+      if (from === 'profile') {
+        await page.goto(`/profile/${id}`)
+        await page.getByTestId('admin-actions-trigger').click()
+        await page.getByRole('menuitem', { name: archive }).click()
+      } else {
+        await page.goto('/users')
+        if (width < 640) {
+          // The phone row opens its actions by a long press; the context-menu gesture is the same.
+          await page.getByTestId(`user-row-${id}`).click({ button: 'right' })
+          await page.getByRole('button', { name: archive }).click()
+        } else {
+          await page.getByTestId(`user-row-menu-${id}`).click()
+          await page.getByTestId(`user-row-archive-${id}`).click()
+        }
+      }
+
+      const text = page.getByTestId('archive-warning-senior')
+      await expect(text).toBeVisible()
+      // The box and the focus have come to rest.
+      await page.waitForTimeout(600)
+      const seen = await text.evaluate((el) => {
+        let box = el.parentElement!
+        while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement!
+        return {
+          top: box.scrollTop,
+          hidden: box.scrollHeight - box.clientHeight,
+          firstLine: el.getBoundingClientRect().top - box.getBoundingClientRect().top,
+        }
+      })
+      expect(seen.top).toBe(0)
+      expect(seen.firstLine).toBeGreaterThanOrEqual(0)
+      // A window with room for all of it hides nothing.
+      if (width >= 768 && height >= 900) expect(seen.hidden).toBeLessThanOrEqual(0)
+      await expect(page.getByTestId('archive-confirm-submit')).toBeInViewport({ ratio: 1 })
+    })
+  }
+})
+
+test.describe('Users: the steps of the create form on a phone', () => {
+  for (const locale of ['uk', 'en'] as const)
+    for (const width of [320, 375])
+      test(`${locale}, ${width} px: the name of a step keeps its words whole`, async ({ page }) => {
+        await mockAuthAs(page, { ...USERS.admin, locale })
+        await page.setViewportSize({ width, height: 812 })
+        await page.goto('/users')
+        await page.getByRole('button', { name: /^(Додати користувача|Add user)/ }).click()
+        await fillPerson(page)
+        for (const step of [1, 2, 3] as const) {
+          await toStep(page, step)
+          // One line for each word at most: a word that breaks inside adds a line.
+          const broken = await page.getByTestId('wizard-stepper').evaluate((el) => {
+            const found: string[] = []
+            const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+            while (texts.nextNode()) {
+              const text = texts.currentNode as Text
+              for (const word of text.data.matchAll(/\S+/g)) {
+                const range = document.createRange()
+                range.setStart(text, word.index)
+                range.setEnd(text, word.index + word[0].length)
+                if (new Set([...range.getClientRects()].map(({ top }) => top)).size > 1)
+                  found.push(word[0])
+              }
+            }
+            return found
+          })
+          expect(broken).toEqual([])
+        }
+      })
 })

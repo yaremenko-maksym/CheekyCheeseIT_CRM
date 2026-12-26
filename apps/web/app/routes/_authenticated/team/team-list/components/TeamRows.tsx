@@ -29,7 +29,14 @@ function ArchivedPill() {
   )
 }
 
-export function TeamStatusPill({ archived }: { archived: boolean }) {
+/** `restored`: brought back on this screen, its row in the archive stays and says so. */
+export function TeamStatusPill({ archived, restored }: { archived: boolean; restored?: boolean }) {
+  if (restored)
+    return (
+      <Badge variant="status-active">
+        <Trans>Відновлено</Trans>
+      </Badge>
+    )
   return archived ? (
     <ArchivedPill />
   ) : (
@@ -57,11 +64,17 @@ export const teamInitials = (name: string): string =>
 const SELECTED =
   'data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)]'
 
-function TouchRow({ team, selected }: { team: TeamDto; selected: boolean }) {
+interface RowProps {
+  team: TeamDto
+  selected: boolean
+  restored: boolean
+}
+
+function TouchRow({ team, selected, restored }: RowProps) {
   const { i18n } = useLingui()
   const lead = teamLead(team)?.displayName
   const hrs = hrNames(team)
-  const archived = team.archivedAt !== null
+  const archived = team.archivedAt !== null && !restored
   return (
     <li
       data-testid={`team-card-${team.id}`}
@@ -98,8 +111,8 @@ function TouchRow({ team, selected }: { team: TeamDto; selected: boolean }) {
           {team.name}
         </span>
         <span className="justify-self-end">
-          {archived ? (
-            <ArchivedPill />
+          {archived || restored ? (
+            <TeamStatusPill archived restored={restored} />
           ) : team.type === 'DROP' ? (
             <Badge variant="outline">{i18n._(ROLE_LABEL_MESSAGES.DROP)}</Badge>
           ) : null}
@@ -132,12 +145,15 @@ export function TeamsTouchList({
   teams,
   busy,
   selectedId,
+  restored,
 }: {
   /** `null`: the skeleton. */
   teams: readonly TeamDto[] | null
   busy: boolean
   /** The team shown beside the list. */
   selectedId?: string | undefined
+  /** Brought back on this screen: their rows stay and say so. */
+  restored: ReadonlySet<string>
 }) {
   if (!teams) {
     return (
@@ -159,7 +175,12 @@ export function TeamsTouchList({
   return (
     <ul data-testid="teams-list" aria-busy={busy || undefined} className={CARD}>
       {teams.map((team) => (
-        <TouchRow key={team.id} team={team} selected={team.id === selectedId} />
+        <TouchRow
+          key={team.id}
+          team={team}
+          selected={team.id === selectedId}
+          restored={restored.has(team.id)}
+        />
       ))}
     </ul>
   )
@@ -181,16 +202,15 @@ function DeskRow({
   columns,
   counts,
   selected,
-}: {
-  team: TeamDto
-  selected: boolean
+  restored,
+}: RowProps & {
   columns: readonly TeamColumn[]
   counts: ReadonlyMap<string, number> | undefined
 }) {
   const { i18n } = useLingui()
   const navigate = useNavigate()
   const lead = teamLead(team)
-  const archived = team.archivedAt !== null
+  const archived = team.archivedAt !== null && !restored
   const cell: Record<TeamColumn, React.ReactNode> = {
     lead: lead ? (
       <>
@@ -212,7 +232,7 @@ function DeskRow({
     members: team.members.length,
     // Empty until the projects are loaded: a zero would be a claim.
     projects: counts && teamProjects(team, counts),
-    status: <TeamStatusPill archived={archived} />,
+    status: <TeamStatusPill archived={archived} restored={restored} />,
   }
   return (
     <tr
@@ -269,6 +289,7 @@ export function TeamsDeskTable({
   counts,
   busy,
   selectedId,
+  restored,
 }: {
   /** `null`: the skeleton. */
   teams: readonly TeamDto[] | null
@@ -277,6 +298,8 @@ export function TeamsDeskTable({
   busy: boolean
   /** The team shown in the panel beside the table. */
   selectedId?: string | undefined
+  /** Brought back on this screen: their rows stay and say so. */
+  restored: ReadonlySet<string>
 }) {
   const { i18n } = useLingui()
   const card = useRef<HTMLDivElement>(null)
@@ -328,6 +351,7 @@ export function TeamsDeskTable({
                   columns={columns}
                   counts={counts}
                   selected={team.id === selectedId}
+                  restored={restored.has(team.id)}
                 />
               ))
             : Array.from({ length: SKELETON_ROWS }, (_, at) => (

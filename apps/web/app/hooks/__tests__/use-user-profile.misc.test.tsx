@@ -21,12 +21,7 @@ vi.mock('sonner', () => ({
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
-import {
-  seniorShareErrorMessage,
-  useArchiveUser,
-  useUnarchiveUser,
-  useUser,
-} from '../use-user-profile'
+import { seniorShareErrorMessage, useUnarchiveUser, useUser } from '../use-user-profile'
 
 function MutationProbe<TVariables>({
   hook,
@@ -92,17 +87,6 @@ describe('useUser', () => {
   })
 })
 
-describe('useArchiveUser', () => {
-  it('a refusal without a code shows the archive fallback text', async () => {
-    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network down'))
-    renderProbe(() => useArchiveUser('user-1'), undefined)
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
-    )
-  })
-})
-
 describe('useUnarchiveUser', () => {
   it.each([
     ['SENIOR', 'Сеньйора та команду відновлено', true],
@@ -124,7 +108,9 @@ describe('useUnarchiveUser', () => {
     renderProbe(() => useUnarchiveUser('user-1', 'HR'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити користувача. Спробуйте ще раз'),
+      expect(toast.error).toHaveBeenCalledWith(
+        'Не вдалося відновити користувача. Спробуйте ще раз',
+      ),
     )
   })
 })
@@ -133,7 +119,6 @@ describe('saved, but the answer is unavailable (#1880)', () => {
   const ARCHIVE_KEYS = [['user-profile', 'user-1'], ['users'], ['users-admin']]
 
   it.each([
-    ['useArchiveUser', 'delete', () => useArchiveUser('user-1'), undefined, ARCHIVE_KEYS],
     [
       'useUnarchiveUser HR',
       'post',
@@ -148,18 +133,21 @@ describe('saved, but the answer is unavailable (#1880)', () => {
       undefined,
       [...ARCHIVE_KEYS, ['teams']],
     ],
-  ] as const)('%s: shows the catalog text and refetches', async (_name, method, hook, arg, keys) => {
-    ;(api[method] as ReturnType<typeof vi.fn>).mockRejectedValue(SAVED_VIEW_ERROR)
-    const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
-    renderProbe(hook as () => { mutate: (variables: unknown) => void }, arg)
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(keys.length))
-    const refreshed = refresh.mock.calls.map(([filters]) => filters?.queryKey)
-    refresh.mockRestore()
-    expect(refreshed).toEqual(keys)
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
-    expect(toast.success).not.toHaveBeenCalled()
-  })
+  ] as const)(
+    '%s: shows the catalog text and refetches',
+    async (_name, method, hook, arg, keys) => {
+      ;(api[method] as ReturnType<typeof vi.fn>).mockRejectedValue(SAVED_VIEW_ERROR)
+      const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+      renderProbe(hook as () => { mutate: (variables: unknown) => void }, arg)
+      await userEvent.click(screen.getByTestId('fire'))
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(keys.length))
+      const refreshed = refresh.mock.calls.map(([filters]) => filters?.queryKey)
+      refresh.mockRestore()
+      expect(refreshed).toEqual(keys)
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
+      expect(toast.success).not.toHaveBeenCalled()
+    },
+  )
 })
 
 it('useUnarchiveUser: two presses before the next render send one request', async () => {
@@ -178,12 +166,6 @@ it('useUnarchiveUser: two presses before the next render send one request', asyn
 describe('offline', () => {
   // One retry, so that a mode which waits for the network between the tries fails here too.
   it.each([
-    [
-      'useArchiveUser',
-      'delete',
-      () => useArchiveUser('user-1'),
-      'Не вдалося заархівувати. Спробуйте ще раз',
-    ],
     [
       'useUnarchiveUser',
       'post',

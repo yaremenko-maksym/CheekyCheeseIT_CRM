@@ -8,6 +8,7 @@ import {
   seniorAvailabilitySchema,
   type SeniorAvailabilityDto,
 } from '@crm/shared'
+import { useDoublePress } from '@/hooks/use-double-press'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { Label } from '@/components/ui/label'
@@ -100,9 +101,12 @@ function AvailabilityForm({
   const qc = useQueryClient()
   const section = useSectionSave()
   const target = `availability ${userId}`
+  // The form stays open after a save: the second tap of a double one is no second save.
+  const saves = useDoublePress()
   const put = async (body: SeniorAvailabilityDto) => {
     const { data } = await api.put<unknown>(`/users/${userId}/availability`, body)
     qc.setQueryData(availabilityKey(userId), seniorAvailabilitySchema.parse(data))
+    saves.changed()
   }
   const save = useOneAtATime(
     useMutation({
@@ -151,7 +155,7 @@ function AvailabilityForm({
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault()
-        void form.handleSubmit()
+        if (!saves.tooSoon()) void form.handleSubmit()
       }}
     >
       <CurrentAvailability saved={saved} />

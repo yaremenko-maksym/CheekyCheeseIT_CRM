@@ -142,10 +142,12 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
   })
 
   // happy-dom computes no layout; users-form-guards.spec.ts looks for both actions at 568x320.
-  it('M-3: the body prefers 288 px and gives way on a short window', () => {
+  it('M-3: the body keeps room for the consequences, grows with them and gives way on a short window', () => {
     ;(api.get as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}))
     renderDialog(makeUser({}))
-    expect(screen.getByTestId('archive-body')).toHaveClass('h-72', 'min-h-0', 'flex-initial')
+    const body = screen.getByTestId('archive-body')
+    expect(body).toHaveClass('min-h-[min(18rem,calc(90dvh-13rem))]', 'flex-initial')
+    expect(body).not.toHaveClass('h-72')
   })
 
   it('SPEC-H-1: the sr-only accessible description names the user being archived', async () => {
@@ -840,6 +842,16 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     const input = await screen.findByTestId('archive-confirm-name-input')
     expect(input).toHaveFocus()
     expect(input).not.toHaveClass('h-11')
+  })
+
+  it('consequences that need a scroll are read from their top: the field does not take the focus', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(399)
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    expect(await screen.findByTestId('archive-confirm-name-input')).not.toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Скасувати' })).toHaveFocus()
   })
 
   it('the instruction names the field (SOL-U4A-M-4)', async () => {
