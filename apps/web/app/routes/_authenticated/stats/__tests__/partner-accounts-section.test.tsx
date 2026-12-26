@@ -145,6 +145,19 @@ describe('PartnerAccountsSection — rows no figure counts (backlog 509)', () =>
     expect(within(block).queryByRole('button')).toBeNull()
   })
 
+  it('shows exactly 5 rows with no button: there is nothing more to show', async () => {
+    listMock.mockResolvedValue(
+      list(
+        [account()],
+        [1, 2, 3, 4, 5].map((n) => row(n)),
+      ),
+    )
+    renderSection()
+    const block = await screen.findByTestId('partner-accounts-uncounted-rows')
+    expect(within(block).getAllByRole('listitem')).toHaveLength(5)
+    expect(within(block).queryByRole('button')).toBeNull()
+  })
+
   it('shows the first 5 rows until «Show all» is pressed', async () => {
     listMock.mockResolvedValue(
       list(

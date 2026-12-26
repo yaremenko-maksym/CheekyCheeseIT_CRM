@@ -66,7 +66,8 @@ export const NOTIFICATION_TEXT_PREVIEW_MAX = 200
  * поля превью нулевые, и производитель кладёт `null`, а не пустую строку.
  */
 export function notificationTextPreview(text: string): string {
-  const trimmed = text.trim()
+  // One line: the popup and the email keep line breaks, and this text is not ours.
+  const trimmed = text.trim().replace(/\s+/g, ' ')
   // SR-M-3 (security-review круг 2): режем по КОД-ПОИНТАМ. `slice` режет по
   // 16-битным единицам и на эмодзи, попавшем на границу, оставляет ОДИНОКИЙ
   // суррогат. Такая строка проходит форму (длина в единицах — ровно потолок),

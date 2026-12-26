@@ -377,7 +377,6 @@ export class RecordingMediaUploadService {
 
     // Claim a bounded completion lease atomically, protecting against concurrent completes. Both
     // claims or none: a lease left on a purging artifact would hold its deletion back.
-    const now = new Date()
     await this.db.db.transaction(async (tx) => {
       const [claimedArtifact] = await tx
         .update(recordingMediaArtifacts)
@@ -393,6 +392,8 @@ export class RecordingMediaUploadService {
         .returning({ id: recordingMediaArtifacts.id })
       // The same answer as `markReady`, before storage builds an object the purge must delete.
       if (!claimedArtifact) throw mediaError('MEDIA_RECORDING_PURGED', HttpStatus.GONE)
+      // Read after the wait for the artifact row: the lease starts now, not when the call came in.
+      const now = new Date()
       const [claimed] = await tx
         .update(recordingMediaUploads)
         .set({

@@ -32,9 +32,10 @@ import {
 } from './admin-edit-tx-date.helper'
 import {
   EDITED_ROW_COLUMNS,
+  amountSnapshotPredicates,
+  assertPaidInRowCurrency,
   closeDirectlyEditedShare,
-  closingAmountSnapshotPredicates,
-  syncOpenObligationAmount,
+  syncOpenObligation,
 } from './close-paid-out-share.util'
 import { EditCascadeService } from './edit-cascade.service'
 import { isRegistryConflict } from './finance-predicates.util'
@@ -161,10 +162,9 @@ export class AdminEditService {
     const currencyChanged = data.currency !== undefined && data.currency !== tx.currency
     // A new currency can make the accumulator count, so the stored amount is floored then too.
     const amountInEdit = data.amount ?? (currencyChanged ? Number(tx.amount) : undefined)
+    const rowCurrency = (data.currency ?? tx.currency) as CurrencyEnum
     const requestedFloored =
-      amountInEdit === undefined
-        ? undefined
-        : floorAmountInCurrency(tx, data.currency ?? tx.currency, amountInEdit)
+      amountInEdit === undefined ? undefined : floorAmountInCurrency(tx, rowCurrency, amountInEdit)
     const amountChanged =
       requestedFloored !== undefined && amountsDiffer(requestedFloored, Number(tx.amount))
     const salaryMonthChanged = data.salaryMonth !== undefined && data.salaryMonth !== tx.salaryMonth
@@ -255,6 +255,10 @@ export class AdminEditService {
       // purpose: it is what the two callers' tests match on, and the shortest
       // honest statement of the reason.
       throw apiError('FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW', HttpStatus.BAD_REQUEST)
+    }
+    // A PAID row with an accumulator is refused by AC13 below, with the more exact answer.
+    if (!isCascadeEdit && (amountChanged || currencyChanged)) {
+      assertPaidInRowCurrency(tx, rowCurrency)
     }
     // SR-M-6 (security-review round 3) — the SAME law AC5/AC7 state for the
     // cascade, stated once and applied on BOTH write paths:
@@ -408,8 +412,11 @@ export class AdminEditService {
 
         // BEFORE the `transactions` UPDATE below: the lock order `settleByAdmin` takes.
         const openObligation =
-          amountToWrite !== undefined
-            ? await syncOpenObligationAmount(dbtx, id, amountToWrite)
+          amountChanged || currencyChanged
+            ? await syncOpenObligation(dbtx, id, this.logger, {
+                amount: amountToWrite,
+                rowCurrency,
+              })
             : undefined
 
         // Manager-role plan PR 5a (AC 4): an income moved across the cutoff is re-snapshotted
@@ -499,9 +506,8 @@ export class AdminEditService {
             ...(paymentFact?.recomputed && {
               originalAmount: String(paymentFact.newOriginalAmount),
             }),
-            ...(currencyChanged && {
-              currency: data.currency,
-            }),
+            // Only a change: the form resends the currency with every edit.
+            ...(currencyChanged && { currency: rowCurrency }),
             ...(data.notes !== undefined && { notes: data.notes }),
             ...receiptPatch,
             ...transition.txHashPatch,
@@ -563,11 +569,7 @@ export class AdminEditService {
               sql`${transactions.settledAmount} IS NOT DISTINCT FROM ${tx.settledAmount}::numeric`,
               ...sourceMonthSnapshotPredicates,
               ...txDateSnapshotPredicates(txDate),
-              ...closingAmountSnapshotPredicates(tx, amountToWrite),
-              // The floor above compared this amount in this currency: a write of one of the two
-              // holds only while the other is still the one that was read.
-              currencyChanged ? eq(transactions.amount, tx.amount) : undefined,
-              amountChanged ? eq(transactions.currency, tx.currency) : undefined,
+              ...amountSnapshotPredicates(tx, { amountChanged, currencyChanged }),
             ),
           )
           .returning(EDITED_ROW_COLUMNS)
@@ -686,6 +688,7 @@ export class AdminEditService {
         // Owner decision 2026-12-25: an edit that leaves nothing to pay closes the share. The empty
         // cascade result makes the post-commit repair re-issue this row's own invoice.
         if (
+          amountChanged &&
           openObligation &&
           (await closeDirectlyEditedShare(dbtx, {
             before: tx,

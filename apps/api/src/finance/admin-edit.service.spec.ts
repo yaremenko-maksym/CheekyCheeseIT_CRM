@@ -107,7 +107,8 @@ function makeCtx(
       set: (set: Record<string, unknown>) => ({
         where: (where: unknown) => {
           updates.push({ table: tableOf(t), set, where })
-          const rows = [{ id: TX_ID }]
+          // The default row is an EXPENSE: no open obligation stands behind it.
+          const rows = tableOf(t) === 'pending_obligations' ? [] : [{ id: TX_ID }]
           return Object.assign(Promise.resolve(rows), {
             returning: () => Promise.resolve(rows),
           })
@@ -242,13 +243,10 @@ describe('AdminEditService.adminUpdateTransaction — written columns', () => {
     expect(set.notes).toBe('hello')
   })
 
-  it.each([
-    { currency: undefined, stored: 60, why: 'same currency: raised to what was paid' },
-    { currency: 'EUR' as const, stored: 50, why: 'another currency: stored as sent' },
-  ])('an amount below the settled part, $why', async ({ currency, stored }) => {
+  it('an amount below the settled part is raised to what was paid', async () => {
     const ctx = makeCtx({ row: { settledAmount: '60.000000', settledCurrency: 'USDT' } })
-    await ctx.svc.adminUpdateTransaction(TX_ID, { amount: 50, currency }, ADMIN)
-    expect(Number(txUpdate(ctx).set.amount)).toBe(stored)
+    await ctx.svc.adminUpdateTransaction(TX_ID, { amount: 50 }, ADMIN)
+    expect(Number(txUpdate(ctx).set.amount)).toBe(60)
   })
 
   it('a new currency alone raises a stored amount below the part settled in that currency', async () => {
@@ -795,23 +793,18 @@ describe('AdminEditService.adminUpdateTransaction — business date', () => {
   })
 
   it.each([
-    { data: { currency: 'EUR' as const }, amount: true, currency: false },
-    { data: { amount: 77 }, amount: false, currency: true },
-    { data: { notes: 'x' }, amount: false, currency: false },
-  ])('binds the write of $data to the other half it was checked with', async (c) => {
-    const ctx = makeCtx({
-      row: { amount: '100.000000', settledAmount: '60.000000', settledCurrency: 'USDT' },
-    })
+    { data: { currency: 'EUR' as const }, bound: true },
+    { data: { amount: 77 }, bound: true },
+    { data: { notes: 'x' }, bound: false },
+  ])('the write of $data holds the amount and the currency as read: $bound', async (c) => {
+    const ctx = makeCtx({ row: { amount: '100.000000' } })
     await ctx.svc.adminUpdateTransaction(TX_ID, c.data, ADMIN)
     const { sql, params } = dialect.sqlToQuery(txUpdate(ctx).where as never)
     expect([sql.includes('."amount" = '), params.includes('100.000000')]).toEqual([
-      c.amount,
-      c.amount,
+      c.bound,
+      c.bound,
     ])
-    expect([sql.includes('."currency" = '), params.includes('USDT')]).toEqual([
-      c.currency,
-      c.currency,
-    ])
+    expect([sql.includes('."currency" = '), params.includes('USDT')]).toEqual([c.bound, c.bound])
   })
 
   it('does not add the date-lock predicates to an edit that keeps the day', async () => {

@@ -267,8 +267,13 @@ describe('три замороженных типа — реестр, не зам
     expect(describeNotification('SALARY_ACCRUAL_FAILED', data, EN)).toBe(
       '2 people have no salary for November 2026. Add it by hand',
     )
+    for (const month of ['2026-01', '2026-09', '2026-12']) {
+      expect(schema.safeParse({ month, count: 1 }).success, month).toBe(true)
+    }
     for (const bad of [
+      { month: '2026-00', count: 1 },
       { month: '2026-13', count: 1 },
+      { month: '12026-11', count: 1 },
       { month: '2026-11-01', count: 1 },
       { month: '2026-11', count: 0 },
       { month: '2026-11', count: 1.5 },
@@ -1452,7 +1457,13 @@ describe('SR-H-1 — потолки формы совпадают с потол�
     expect(notificationTextPreview(`  ${'я'.repeat(200)}  `)).toBe('я'.repeat(200))
   })
 
-  it('текст из одних пробелов даёт пустую строку — производителю это «без причины»', () => {
+  it('a reason with line breaks becomes one line, counted after that (backlog 191)', () => {
+    expect(notificationTextPreview(`no${'\n'.repeat(10)}budget \t\r\n now`)).toBe('no budget now')
+    expect(notificationTextPreview(`${'a '.repeat(100)}${'\n'.repeat(300)}b`)).toHaveLength(200)
+    expect(notificationTextPreview(`a${'\n'.repeat(300)}b`)).toBe('a b')
+  })
+
+  it('текст из одних пробелов даёт пустую строку —производителю это «без причины»', () => {
     expect(notificationTextPreview('   ')).toBe('')
   })
 

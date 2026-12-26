@@ -18,6 +18,7 @@ import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hash
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import { settledObligationNote } from './pending-settlement-tx.util'
+import { withPeriodMonth } from './period-month.util'
 import { formatTransactionBusinessDate } from './transaction-date.util'
 import {
   pendingObligations,
@@ -545,36 +546,113 @@ describe.skipIf(!hasDatabaseUrl())('a direct edit closes a paid-out share — re
     await expectStillOpen(SENIOR.id, '1.000000')
   })
 
-  // No API path writes these states onto a reopened share today; they are set by hand to pin the
-  // rule, not reproduced.
-  it.each([
-    { what: 'the paid amount', row: { settledCurrency: 'USD' as const } },
-    { what: 'the paid amount (never recorded)', row: { settledCurrency: null } },
-    { what: 'the row', row: { currency: 'USD' as const } },
-    { what: 'the obligation', obligation: { currency: 'USD' as const } },
-  ])('another currency on $what never closes anything', async ({ row: patch, obligation }) => {
-    const share = await reopened(SENIOR.id)
-    if (patch) {
-      await dbSvc.db.update(transactions).set(patch).where(eq(transactions.id, share.row.id))
-    }
-    if (obligation) {
+  // ── one currency for the row, the paid amount and the debt ───────────────
+
+  describe('a share whose currencies differ', () => {
+    const PAIR = 'FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE'
+    const DEBT = 'FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH'
+
+    /** No API path writes these states today; they are set by hand to pin the rule. */
+    async function reopenedWith(
+      row: Partial<typeof transactions.$inferInsert> = {},
+      obligationCurrency: 'USDT' | 'USD' = 'USDT',
+    ) {
+      const share = await reopened(SENIOR.id)
+      await dbSvc.db
+        .update(transactions)
+        .set({ settledCurrency: 'USDT', ...row })
+        .where(eq(transactions.id, share.row.id))
       await dbSvc.db
         .update(pendingObligations)
-        .set(obligation)
+        .set({ currency: obligationCurrency })
         .where(eq(pendingObligations.id, share.obligation.id))
+      return share
     }
 
-    await directEdit(share.row.id, { amount: SENIOR_PAID })
+    async function expectRefused(
+      id: string,
+      data: Parameters<typeof directEdit>[1],
+      response: Record<string, unknown>,
+    ) {
+      const before = await stateOf(SENIOR.id)
+      await expect(directEdit(id, data)).rejects.toMatchObject({ status: 400, response })
+      expect(await stateOf(SENIOR.id)).toEqual(before)
+      expect(await journalFor(id, 'AMOUNT_OR_RECEIVER_CHANGE')).toHaveLength(0)
+      expect(await journalFor(id, 'CASCADE_CLOSE')).toHaveLength(0)
+    }
 
-    await expectStillOpen(SENIOR.id, SENIOR_PAID.toFixed(6))
-  })
+    const expectPreviewRefused = (id: string, response: Record<string, unknown>) =>
+      expect(svc.getEditCascadePreview(id, SENIOR_PAID, ADMIN)).rejects.toMatchObject({
+        status: 400,
+        response,
+      })
 
-  it('a currency changed in the same edit is judged by the resulting currency', async () => {
-    const { row } = await reopened(SENIOR.id)
+    // Down to the paid figure, below it, and above it: none is comparable across currencies.
+    it.each([SENIOR_PAID, 1, 3 * SENIOR_PAID])(
+      'paid in another currency: an amount of %d is refused and nothing is written',
+      async (amount) => {
+        const { row } = await reopenedWith({ settledCurrency: 'USD' })
+        await expectRefused(
+          row.id,
+          { amount, currency: 'USDT', notes: 'a note' },
+          { code: PAIR, params: { settledCurrency: 'USD', currency: 'USDT' } },
+        )
+      },
+    )
 
-    await directEdit(row.id, { amount: SENIOR_PAID, currency: 'USD' })
+    it('paid in a currency that was never recorded: refused', async () => {
+      const { row } = await reopenedWith({ settledCurrency: null })
+      const refusal = { code: PAIR, params: { settledCurrency: 'UNKNOWN', currency: 'USDT' } }
+      await expectRefused(row.id, { amount: SENIOR_PAID }, refusal)
+      await expectPreviewRefused(row.id, refusal)
+    })
 
-    await expectStillOpen(SENIOR.id, SENIOR_PAID.toFixed(6))
+    it('a new currency is judged against the paid one, with or without a new amount', async () => {
+      const { row } = await reopenedWith()
+      const refusal = { code: PAIR, params: { settledCurrency: 'USDT', currency: 'USD' } }
+      await expectRefused(row.id, { amount: SENIOR_PAID, currency: 'USD' }, refusal)
+      await expectRefused(row.id, { currency: 'USD' }, refusal)
+    })
+
+    it('a share nothing was paid on keeps the currency of its open obligation', async () => {
+      const { row } = await reopenedWith({ settledAmount: null, settledCurrency: null })
+      await expectRefused(row.id, { currency: 'USD' }, { code: DEBT })
+      await expectRefused(row.id, { amount: 1, currency: 'USD' }, { code: DEBT })
+    })
+
+    it('an obligation already in another currency: an amount edit is refused', async () => {
+      const { row } = await reopenedWith({}, 'USD')
+      await expectRefused(row.id, { amount: SENIOR_PAID }, { code: DEBT })
+      await expectPreviewRefused(row.id, { code: DEBT })
+    })
+
+    it('the currency can go back to the one of the debt, and that alone closes nothing', async () => {
+      const paid = SENIOR_PAID.toFixed(6)
+      const { obligation, row } = await reopenedWith({ currency: 'USD', amount: paid })
+      await dbSvc.db
+        .update(pendingObligations)
+        .set({ amount: paid })
+        .where(eq(pendingObligations.id, obligation.id))
+
+      await directEdit(row.id, { amount: SENIOR_PAID, currency: 'USDT' })
+
+      await expectStillOpen(SENIOR.id, paid)
+      const after = await shareOf(SENIOR.id)
+      expect(after.row.currency).toBe('USDT')
+      expect(after.obligation.currency).toBe('USDT')
+    })
+
+    it('a note saves with the form sending the stored amount and currency back', async () => {
+      // Below the paid figure: the floor must not raise it, the currencies do not compare.
+      const { obligation, row } = await reopenedWith({ settledCurrency: 'USD', amount: '100' })
+
+      await directEdit(row.id, { amount: 100, currency: 'USDT', notes: 'a note' })
+
+      const after = await shareOf(SENIOR.id)
+      expect(after.row).toMatchObject({ amount: '100.000000', currency: 'USDT', notes: 'a note' })
+      expect(after.obligation.amount).toBe(obligation.amount)
+      expect(await journalFor(row.id, 'AMOUNT_OR_RECEIVER_CHANGE')).toHaveLength(0)
+    })
   })
 
   it('an obligation that is not PENDING is never rewritten, and the row stays as it was', async () => {
@@ -619,18 +697,17 @@ describe.skipIf(!hasDatabaseUrl())('a direct edit closes a paid-out share — re
         ? null
         : ((outcome as { response?: { code?: string } }).response?.code ?? String(outcome))
 
-    /** Queue `first`, then `second`, behind a rival's lock on the obligation; then let them go. */
+    /** Queue `first`, then `second`, behind a rival's lock on the row; then let them go. */
     async function raceFor(
-      obligationId: string,
+      lockedId: string,
       first: () => Promise<unknown>,
       second: () => Promise<unknown>,
+      table: 'pending_obligations' | 'transactions' = 'pending_obligations',
     ) {
       const rival = await _pool!.connect()
       try {
         await rival.query('BEGIN')
-        await rival.query('SELECT id FROM pending_obligations WHERE id = $1 FOR UPDATE', [
-          obligationId,
-        ])
+        await rival.query(`SELECT id FROM ${table} WHERE id = $1 FOR UPDATE`, [lockedId])
         const a = outcomeOf(first())
         await waitUntilBlockedBy(_pool!, rival, 1)
         const b = outcomeOf(second())
@@ -714,6 +791,116 @@ describe.skipIf(!hasDatabaseUrl())('a direct edit closes a paid-out share — re
       await expectClosedAt(SENIOR.id, SENIOR_PAID)
       expect(await journalFor(row.id, 'CASCADE_CLOSE')).toHaveLength(1)
     })
+
+    it('a note saved from a stale form never puts an old currency back', async () => {
+      const { row } = await reopened(SENIOR.id)
+      await dbSvc.db
+        .update(transactions)
+        .set({ currency: 'USD' })
+        .where(eq(transactions.id, row.id))
+
+      const outcomes = await raceFor(
+        row.id,
+        () => directEdit(row.id, { currency: 'USDT' }),
+        () => directEdit(row.id, { currency: 'USD', notes: 'a note' }),
+        'transactions',
+      )
+
+      expect(outcomes).toEqual([null, null])
+      const after = await shareOf(SENIOR.id)
+      expect(after.row).toMatchObject({ currency: 'USDT', notes: 'a note' })
+    })
+
+    /** 41000 UAH, waiting to be paid: a row with no obligation to queue the edits on. */
+    async function pendingSalary() {
+      const id = randomUUID()
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          id,
+          type: 'SALARY',
+          status: 'PENDING',
+          amount: '41000',
+          currency: 'UAH',
+          projectId: PROJECT,
+          receiverId: SENIOR.id,
+          createdBy: ADMIN.id,
+          txDate: new Date('2026-12-01T12:00:00.000Z'),
+        }),
+      )
+      return id
+    }
+
+    type DirectEdit = Parameters<typeof directEdit>[1]
+    const CHANGED = 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'
+
+    it.each<[string, DirectEdit, DirectEdit, string | null, Record<string, unknown>]>([
+      [
+        'a currency edit, then an amount edit: the amount is refused',
+        { currency: 'USD' },
+        { amount: 42000 },
+        CHANGED,
+        { amount: '41000.000000', currency: 'USD' },
+      ],
+      [
+        'an amount edit, then a currency edit: the currency is refused',
+        { amount: 42000 },
+        { currency: 'USD' },
+        CHANGED,
+        { amount: '42000.000000', currency: 'UAH' },
+      ],
+      [
+        'a currency edit that resends the amount it read: the newer amount stays',
+        { amount: 42000 },
+        { amount: 41000, currency: 'USD' },
+        CHANGED,
+        { amount: '42000.000000', currency: 'UAH' },
+      ],
+      [
+        'a note saved with the figures it read: saved, and neither figure moves',
+        { amount: 1000, currency: 'USD' },
+        { amount: 41000, currency: 'UAH', notes: 'a note' },
+        null,
+        { amount: '1000.000000', currency: 'USD', notes: 'a note' },
+      ],
+    ])('a row without an obligation, %s', async (_label, first, second, code, stored) => {
+      const id = await pendingSalary()
+
+      const outcomes = await raceFor(
+        id,
+        () => directEdit(id, first),
+        () => directEdit(id, second),
+        'transactions',
+      )
+
+      expect(outcomes).toEqual([null, code])
+      const row = await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, id) })
+      expect(row).toMatchObject(stored)
+    })
+
+    it.each<[string, DirectEdit, DirectEdit, string]>([
+      ['the currency first', { currency: 'USDT' }, { amount: 300, currency: 'USDT' }, '520.000000'],
+      ['the amount first', { amount: 300, currency: 'USDT' }, { currency: 'USDT' }, '300.000000'],
+    ])(
+      'an open share, one edit of the currency and one of the amount, %s: the second is refused',
+      async (_label, first, second, amount) => {
+        const { obligation, row } = await reopened(SENIOR.id)
+        await dbSvc.db
+          .update(transactions)
+          .set({ currency: 'USD', settledAmount: null, settledCurrency: null })
+          .where(eq(transactions.id, row.id))
+
+        const outcomes = await raceFor(
+          obligation.id,
+          () => directEdit(row.id, first),
+          () => directEdit(row.id, second),
+        )
+
+        expect(outcomes).toEqual([null, CHANGED])
+        const after = await shareOf(SENIOR.id)
+        expect(after.row).toMatchObject({ amount, currency: 'USDT' })
+        expect(after.obligation).toMatchObject({ amount, currency: 'USDT' })
+      },
+    )
 
     it('two direct edits: the second never writes over the close', async () => {
       const { obligation, row } = await reopened(SENIOR.id)

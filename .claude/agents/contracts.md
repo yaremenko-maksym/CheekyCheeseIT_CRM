@@ -89,7 +89,7 @@ see `autonomy-levels.md`).
 
 - auth / sessions / JWT / OAuth
 - finance / calculation logic / split math / rates
-- RBAC / role visibility / data masking
+- RBAC / role visibility / data masking, with all of `apps/api/src/projects/**` and `apps/api/src/contracts/**`
 - wallets / transactions / company-account (USDT)
 - Drizzle migrations / new tables
 - secrets: code that places a credential in an outbound request (header, query, body) or formats one
@@ -531,7 +531,7 @@ count.
 | `Plan`            | always                                                                                                  | PR-body line `Plan: <where>`                                                             |
 | `Tests`           | non-test code (`.ts/.tsx/.js/.jsx/.mjs/.cjs`) changes under `apps/` or `packages/` | the diff also changes a test file (`*.spec\|test.*`, `__tests__/`, `__test-helpers__/`, `apps/e2e/**`) |
 | `Review`          | always                                                                                                  | review: `Verdict: APPROVE` is the latest counting `Verdict:`. In a review with a line that starts as the security marker (any case or markup; status-word prose such as `Security review - not needed` excepted), `Verdict: APPROVE` does not count and `Verdict: BLOCK` does: only a later code-reviewer `Verdict: APPROVE` lifts it                      |
-| `Security-Review` | a critical path (§2.1 zones, plus `.github/workflows/**`, `.claude/hooks/**`, `.claude/settings*.json`) | review: `Security Review: APPROVE` is the latest (security-reviewer)                     |
+| `Security-Review` | a critical path (§2.1 zones, plus `.github/workflows/**`, `.claude/hooks/**`, `.claude/settings*.json`); or the latest `Security Review:` on any diff is negative | review: `Security Review: APPROVE` is the latest (security-reviewer)                     |
 | `Spec-Review`     | a `Task:` line is declared                                                                              | review: `Spec Review: PASS` is the latest (`ISSUES` / `BLOCK` are negative)              |
 | `Copy-Review`     | `packages/shared/src/i18n/locales/**` or `apps/landing/app/i18n/dictionaries/**` changes                | review **or PR comment**: `Copy Review: PASS` is the latest                                                |
 | `QA`              | non-test UI code changes under `apps/web/` or `apps/landing/`                                           | review **or PR comment**: `QA Verdict: PASS` is the latest (`FAIL` is negative)          |

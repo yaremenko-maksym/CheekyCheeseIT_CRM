@@ -35,6 +35,7 @@ function persona(role: SessionUser['role']): SessionUser {
     avatarUrl: null,
     role,
     seniorSharePercent: 0,
+    locale: 'uk',
     legalFullName: null,
   }
 }
@@ -50,6 +51,7 @@ describe('UsersController.findAll — list RBAC gate', () => {
     usersService,
     {} as unknown as AuditLogService,
     {} as unknown as UsersAccessService,
+    {} as never,
   )
 
   beforeEach(() => {
@@ -102,6 +104,7 @@ describe('UsersController.findAll — MANAGER', () => {
     { findAll, findAllIncludingAdmin } as unknown as UsersService,
     {} as unknown as AuditLogService,
     { managerReadableUserIds } as unknown as UsersAccessService,
+    {} as never,
   )
 
   beforeEach(() => {
@@ -142,6 +145,7 @@ describe('UsersController.findAll — MANAGER, writable=true', () => {
     { findAll, findAllIncludingAdmin } as unknown as UsersService,
     {} as unknown as AuditLogService,
     { managerReadableUserIds, managerWritableUserIds } as unknown as UsersAccessService,
+    {} as never,
   )
 
   beforeEach(() => {

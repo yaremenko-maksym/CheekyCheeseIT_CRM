@@ -58,7 +58,7 @@ describe('adminUpdateTransaction — #6: settled company-funded edit guard', () 
     // chains `.returning(...)` and checks the affected row count — `updateSpy`
     // must resolve a non-empty array when called as the `.where()` step.
     const updateSpy = vi.fn().mockReturnValue({
-      returning: () => Promise.resolve([{ id: row.id }]),
+      returning: () => Promise.resolve([{ id: row.id, currency: row.currency }]),
     })
     const dbStub = {
       db: {
@@ -660,7 +660,7 @@ describe('BIZ-18-fix — adminUpdateTransaction: change-based guard (not presenc
     // security-review PR #456 (MED-1): see the sibling stub above — the
     // `.where()` step now needs a `.returning()` resolving a non-empty array.
     const updateSpy = vi.fn().mockReturnValue({
-      returning: () => Promise.resolve([{ id: row['id'] }]),
+      returning: () => Promise.resolve([{ id: row['id'], currency: row['currency'] }]),
     })
     const dbStub = {
       db: {

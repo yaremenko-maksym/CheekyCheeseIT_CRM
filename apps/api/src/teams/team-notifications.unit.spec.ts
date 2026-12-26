@@ -22,7 +22,7 @@ const ADMIN: SessionUser = {
   email: 'admin@example.com',
   role: 'ADMIN',
   name: 'Админ',
-} as SessionUser
+} as unknown as SessionUser
 
 /**
  * `role: null` — строка членства, у которой не подтянулся пользователь.

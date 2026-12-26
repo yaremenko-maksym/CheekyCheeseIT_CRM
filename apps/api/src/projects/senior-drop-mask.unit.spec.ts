@@ -49,6 +49,7 @@ const adminViewer: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -59,6 +60,7 @@ const seniorViewer: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -69,6 +71,7 @@ const hrViewer: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -79,6 +82,7 @@ const juniorViewer: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -89,6 +93,7 @@ const dropViewer: SessionUser = {
   avatarUrl: null,
   role: 'DROP',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -234,12 +239,12 @@ function buildHarness(project: ReturnType<typeof makeDropProject>) {
 
   // Bypass access check — we test mapping logic, not RBAC gate
   vi.spyOn(
-    (service as unknown as { access: object }).access as never,
+    (service as unknown as { access: { assertAccess: () => Promise<void> } }).access,
     'assertAccess',
   ).mockResolvedValue(undefined)
   // Bypass team-overrides load (irrelevant for masking tests)
   vi.spyOn(
-    (service as unknown as { read: object }).read as never,
+    (service as unknown as { read: { loadTeamOverridesBySenior: () => Promise<unknown> } }).read,
     'loadTeamOverridesBySenior',
   ).mockResolvedValue(new Map())
 

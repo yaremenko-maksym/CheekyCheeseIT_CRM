@@ -53,6 +53,7 @@ const hrUser: SessionUser = {
   email: 'hr@review.spec',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -63,6 +64,7 @@ const adminUser: SessionUser = {
   email: 'admin@review.spec',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -238,7 +240,7 @@ function makeCreateDb(userRoles: Record<string, string>) {
     // After role-lookup calls, return [] for active-membership check
     const keys = Object.keys(userRoles)
     if (callIdx < keys.length) {
-      const userId = keys[callIdx]
+      const userId = keys[callIdx]!
       const role = userRoles[userId]
       return Promise.resolve(role !== null ? [{ id: userId, role }] : [])
     }

@@ -559,7 +559,7 @@ describe('settleByAdmin — transaction body (L4 characterization)', () => {
       expect(res.created[0]?.id).toBe(SRC_ID)
       expect(s.inserts).toHaveLength(1)
       expect(Logger.prototype.error).toHaveBeenCalledExactlyOnceWith(
-        `settleByAdmin: tx=${SRC_ID} is paid, its invoice failed (TypeError)`,
+        `settleByAdmin: tx=${SRC_ID} is paid, its invoice or the notification about it failed (TypeError)`,
       )
     })
 

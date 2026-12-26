@@ -56,7 +56,11 @@ describe('partner-account schemas (manager-role plan PR 9a)', () => {
     expect(legacyLateRowSchema.parse(late)).toEqual(late)
     expect(partnerAccountSchema.parse(account)).toEqual(account)
     expect(ownerHoldingSchema.parse(owner)).toEqual(owner)
-    const list = { accounts: [account], owners: [owner], uncountedRows: [uncounted] }
+    const list = {
+      accounts: [account],
+      owners: [owner],
+      uncountedRows: [uncounted, { ...uncounted, managerId: U2, reason: 'NO_MANAGER_SHARE' }],
+    }
     expect(partnerAccountsListSchema.parse(list)).toEqual(list)
     expect(managerFinanceSummarySchema.parse({ partnerAccount: account })).toEqual({
       partnerAccount: account,

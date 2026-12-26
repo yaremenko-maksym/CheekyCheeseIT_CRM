@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common'
 import { ApprovalsModule } from '../approvals/approvals.module'
-import { AuthModule } from '../auth/auth.module'
 import { DatabaseModule } from '../database/database.module'
 import { NotificationsModule } from '../notifications/notifications.module'
 import { UsersModule } from '../users/users.module'
@@ -24,7 +23,6 @@ import { ProjectsService } from './projects.service'
     // добавили в проект», «ждёт решения: новый проект» и «ждёт решения: новая
     // доля» (проектная половина).
     NotificationsModule,
-    forwardRef(() => AuthModule),
     forwardRef(() => UsersModule),
   ],
   controllers: [ProjectsController],
