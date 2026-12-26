@@ -34,14 +34,12 @@
  */
 import { Injectable, Logger } from '@nestjs/common'
 import { isNotNull } from 'drizzle-orm'
-import { S3Service } from './s3.service'
+import { keyWithoutName, S3Service } from './s3.service'
 import { DatabaseService } from '../database/database.service'
 import { documents, vacancyApplications } from '../database/schema'
 
 /** Every S3 prefix this reconciler is allowed to scan/delete under. */
 const MANAGED_PREFIXES = ['documents/', 'vacancy-applications/'] as const
-
-const UUID_LENGTH = 36
 
 // ---------------------------------------------------------------------------
 // Public types (re-exported for controller + shared schema wiring)
@@ -172,7 +170,7 @@ export class DocumentsReconciliationService {
     if (!dryRun) {
       for (const orphan of orphans) {
         this.logger.warn(
-          `[reconcile-orphans] Deleting orphan: key="${orphan.key}" ` +
+          `[reconcile-orphans] Deleting orphan: key="${keyWithoutName(orphan.key)}" ` +
             `size=${orphan.sizeBytes} lastModified=${orphan.lastModified.toISOString()}`,
         )
         await this.s3.delete(orphan.key)
@@ -183,9 +181,7 @@ export class DocumentsReconciliationService {
       if (orphans.length > 0) {
         this.logger.log(`[reconcile-orphans] Dry run — would delete ${orphans.length} orphan(s):`)
         for (const orphan of orphans) {
-          // Up to the id: the file name after it may hold a person's name, and this runs weekly.
-          const keyWithoutName = orphan.key.slice(0, orphan.key.lastIndexOf('/') + 1 + UUID_LENGTH)
-          this.logger.log(`  • ${keyWithoutName} (${orphan.sizeBytes} bytes)`)
+          this.logger.log(`  • ${keyWithoutName(orphan.key)} (${orphan.sizeBytes} bytes)`)
         }
       }
     }
