@@ -445,8 +445,8 @@ const GOLDEN: Record<Locale, Golden> = {
       button: 'Respond to the request',
     },
     SHARE_CONFIRM_REQUIRED: {
-      subject: 'Request to change your share on the project “Mobile Bank”',
-      text: 'You are being asked to change your share on the project “Mobile Bank”.\nYour previous share still applies. The new one takes effect only after you agree.',
+      subject: 'Proposed change to your share on the project “Mobile Bank”',
+      text: 'A change to your share on the project “Mobile Bank” has been proposed.\nYour previous share still applies. The new one takes effect only after you agree.',
       button: 'Respond to the request',
     },
     DOCUMENT_SIGN_REQUIRED: {
@@ -460,8 +460,8 @@ const GOLDEN: Record<Locale, Golden> = {
       button: 'Open project',
     },
     APPROVAL_REJECTED: {
-      subject: 'Your proposal was declined',
-      text: 'The employee declined the change of their share on the project “Mobile Bank”.\nThe reason is in the CRM.',
+      subject: 'Your proposal was rejected',
+      text: 'The employee rejected the change to their share on the project “Mobile Bank”.\nThe reason is in the CRM.',
       button: 'Open project',
     },
     INVOICE_SIGNED: {
@@ -525,8 +525,8 @@ const SHARE_BASE: Record<
     button: 'Відповісти на запит',
   },
   en: {
-    subject: 'Request to change your default share',
-    line1: 'You are being asked to change your default share.',
+    subject: 'Proposed change to your default share',
+    line1: 'A change to your default share has been proposed.',
     line2: 'Your previous share still applies. The new one takes effect only after you agree.',
     button: 'Respond to the request',
   },
@@ -784,42 +784,42 @@ const APPROVAL_CASES: ReadonlyArray<{
     kind: 'PROJECT',
     title: PROJECT,
     uk: 'Співробітник відмовився від участі у проєкті «Mobile Bank».',
-    en: 'The employee declined to take part in the project “Mobile Bank”.',
+    en: 'The employee rejected the offer to take part in the project “Mobile Bank”.',
   },
   {
     decision: 'APPROVAL_REJECTED',
     kind: 'PROJECT',
     title: null,
     uk: 'Співробітник відмовився від участі у проєкті.',
-    en: 'The employee declined to take part in the project.',
+    en: 'The employee rejected the offer to take part in the project.',
   },
   {
     decision: 'APPROVAL_REJECTED',
     kind: 'PROJECT_SHARE',
     title: PROJECT,
     uk: 'Співробітник відмовився від зміни частки за проєктом «Mobile Bank».',
-    en: 'The employee declined the change of their share on the project “Mobile Bank”.',
+    en: 'The employee rejected the change to their share on the project “Mobile Bank”.',
   },
   {
     decision: 'APPROVAL_REJECTED',
     kind: 'PROJECT_SHARE',
     title: null,
     uk: 'Співробітник відмовився від зміни частки за проєктом.',
-    en: 'The employee declined the change of their share on the project.',
+    en: 'The employee rejected the change to their share on the project.',
   },
   {
     decision: 'APPROVAL_REJECTED',
     kind: 'BASE_SHARE',
     title: null,
     uk: 'Співробітник відмовився від зміни частки за замовчуванням.',
-    en: 'The employee declined the change of their default share.',
+    en: 'The employee rejected the change to their default share.',
   },
   {
     decision: 'APPROVAL_REJECTED',
     kind: 'BASE_SHARE',
     title: PROJECT,
     uk: 'Співробітник відмовився від зміни частки за замовчуванням.',
-    en: 'The employee declined the change of their default share.',
+    en: 'The employee rejected the change to their default share.',
   },
 ]
 
@@ -883,7 +883,7 @@ describe.each(LOCALES)('%s: темы — единый префикс запро�
     expect(subject).toBe(
       {
         uk: 'Запит на зміну частки за проєктом «Mobile Bank»',
-        en: 'Request to change your share on the project “Mobile Bank”',
+        en: 'Proposed change to your share on the project “Mobile Bank”',
       }[locale],
     )
     expect(subject).not.toMatch(/[0-9%]/)

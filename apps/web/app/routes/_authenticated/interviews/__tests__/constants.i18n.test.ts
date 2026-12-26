@@ -30,7 +30,7 @@ describe('STAGE_LABEL_MESSAGES', () => {
   // for a card that came out of the sourcing queue, and it must be a real catalog hit in both
   // locales — an untranslated or blank `msg` renders as an empty Kanban column header.
   it.each([
-    ['uk', 'Надіслано'],
+    ['uk', 'Подано'],
     ['en', 'Submitted'],
   ] as const)('%s: labels the SUBMITTED stage', async (locale, label) => {
     await loadCatalog(locale)

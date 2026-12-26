@@ -111,7 +111,7 @@ export const INVOICE_PDF_MESSAGES = {
   },
   uahEquivalent: /* i18n */ {
     id: 'invoicePdf.uahEquivalent',
-    message: '≈ {amount} UAH (курс НБУ {rateDate})',
+    message: '≈ {amount} UAH (за курсом НБУ на {rateDate})',
   },
   signatureContractor: /* i18n */ {
     id: 'invoicePdf.signature.contractor',
