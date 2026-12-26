@@ -256,6 +256,21 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(paySalaryMock).toHaveBeenCalledTimes(1)
   })
 
+  it('a salary still being paid cannot be sent again after closing and reopening its row', async () => {
+    paySalaryMock.mockReturnValueOnce(new Promise(() => {}))
+    const view = renderDialog()
+    await pickPayer('kostya-id')
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'63'.padEnd(64, '0')}` },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByTestId('pay-salary-cancel'))
+    view.rerenderDialog(null)
+    view.rerenderDialog(TX)
+    expect(screen.getByTestId('pay-salary-submit')).toBeDisabled()
+  })
+
   it('cancel clears the picked payer: reopening on another row and submitting asks for an account', async () => {
     const view = renderDialog()
     await pickPayer('kostya-id')

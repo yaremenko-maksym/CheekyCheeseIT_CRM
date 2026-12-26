@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRowMutation } from '@/hooks/use-row-mutation'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { TransactionDto } from '@crm/shared'
@@ -17,6 +18,7 @@ import {
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
+import { lateNote } from '../../utils/late-answer'
 
 /**
  * Delete confirmation — task-soft-delete-and-money-audit: now a SOFT delete
@@ -38,16 +40,16 @@ export function DeleteTransactionDialog({
     onClose()
     setReason('')
   }
-  const deleteMutation = useMutation({
+  const deleteMutation = useRowMutation(tx?.id, {
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       financeApi.deleteTransaction(id, reason),
-    onSuccess: () => {
+    onSuccess: (_data, row) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      handleClose()
+      if (row === 'open') handleClose()
     },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося видалити транзакцію`))
+    onError: (err, row) => {
+      toast.error(getApiErrorMessage(err, t`Не вдалося видалити транзакцію`), ...lateNote(row, tx))
     },
   })
 

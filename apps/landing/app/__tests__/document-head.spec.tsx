@@ -99,6 +99,16 @@ describe('useDocumentHead', () => {
     ])
   })
 
+  it('escapes `<` in jsonLd so prerendered HTML cannot close the script tag early', () => {
+    const jsonLd = { title: '</script><img src=x onerror=alert(1)>' }
+    render(
+      <Head title="V" description="D" canonical="https://cheekycheese.tech/" jsonLd={jsonLd} />,
+    )
+    const text = document.getElementById('seo-json-ld')?.textContent ?? ''
+    expect(text).not.toContain('<')
+    expect(JSON.parse(text)).toEqual(jsonLd)
+  })
+
   it('removes the json-ld tag when navigating to a page that passes no jsonLd', () => {
     const { rerender } = render(
       <Head
@@ -155,6 +165,35 @@ describe('useDocumentHead', () => {
       />,
     )
     expect(document.head.querySelectorAll('link[rel="alternate"]').length).toBe(1)
+  })
+
+  it('does not rewrite the head on a re-render with equal content in new objects', async () => {
+    const page = (description: string) => (
+      <Head
+        title="Home"
+        description={description}
+        canonical="https://cheekycheese.tech/"
+        alternates={[{ hreflang: 'en', href: 'https://cheekycheese.tech/' }]}
+        jsonLd={{ '@type': 'Organization' }}
+      />
+    )
+    const { rerender } = render(page('x'))
+    const link = document.head.querySelector('link[rel="alternate"]')
+    const observer = new MutationObserver(() => {})
+    observer.observe(document.head, {
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    })
+
+    rerender(page('x'))
+    expect(observer.takeRecords()).toHaveLength(0)
+    expect(document.head.querySelector('link[rel="alternate"]')).toBe(link)
+
+    rerender(page('y'))
+    expect(observer.takeRecords().length).toBeGreaterThan(0)
+    observer.disconnect()
   })
 
   it('writes no alternate links when alternates is omitted (e.g. the site-wide 404)', () => {
