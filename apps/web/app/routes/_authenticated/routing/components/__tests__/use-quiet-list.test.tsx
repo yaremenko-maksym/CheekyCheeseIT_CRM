@@ -88,8 +88,11 @@ describe('useQuietList', () => {
 
   it('a click alone counts, as a screen reader may send it', () => {
     move()
+    const failed = vi.fn()
+    window.addEventListener('error', failed, { once: true })
     send('click', early)
     expect(answer).toHaveBeenCalledTimes(1)
+    expect(failed).not.toHaveBeenCalled()
   })
 
   it('it counts also after an early press was let go', () => {

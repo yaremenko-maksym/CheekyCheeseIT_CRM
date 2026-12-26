@@ -252,7 +252,7 @@ export function PendingProjectApprovalsPanel({
                   onActed={(answer) => decide(item, answer)}
                   onRejectOpenChange={(open) => {
                     // The form that closes uncovers the buttons under the finger.
-                    if (!open) hush()
+                    hush()
                     if (open) openForm.current = item
                     // A late answer for another card must not forget the form that is open now.
                     else if (openForm.current?.approvalId === item.approvalId)
