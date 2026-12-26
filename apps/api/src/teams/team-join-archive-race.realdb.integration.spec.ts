@@ -197,7 +197,8 @@ function archiveUser(userId: string, pass?: () => Promise<void>) {
     new TeamAuditLogService(archiver.svc),
     {} as never, // ProjectAuditLogService: nobody here has a project
     gated,
-    teamsService(archiver), // the DROP branch: `archiveDropTeam`
+    teamsService(archiver),
+    { cancelShareProposalsInTx: async () => undefined } as never, // nobody here has a share proposal
   )
   return service.archive(userId, ADMIN_ID, { id: ADMIN_ID, role: 'ADMIN' })
 }
@@ -205,7 +206,7 @@ function archiveUser(userId: string, pass?: () => Promise<void>) {
 const teamsService = (client = joiner) =>
   new TeamsService(
     client.svc,
-    {} as never, // UsersService: only archive / unarchive call it
+    { cancelShareProposalsInTx: async () => undefined } as never, // UsersService: only archive / unarchive call it
     new TeamAuditLogService(client.svc),
     notificationsOf(client),
   )
@@ -219,8 +220,9 @@ const usersService = () =>
     {} as never,
     teamsService(),
     {} as never,
-    {} as never,
+    { getStatusInTx: async () => 'NONE' as const } as never,
     notificationsOf(joiner),
+    { cancelPendingOfSeniorInTx: async () => undefined } as never,
   )
 const rejoinService = () =>
   new RejoinTeamService(joiner.svc, teamsService(), {
