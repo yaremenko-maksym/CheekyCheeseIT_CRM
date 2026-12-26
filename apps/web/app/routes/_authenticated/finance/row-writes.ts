@@ -1,9 +1,13 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
+import type { TransactionDto } from '@crm/shared'
 import { getAxiosStatus, parseApiErrorEnvelope } from '@/lib/axios-utils'
 import { i18n } from '@/lib/i18n'
+import { holdPresses } from '@/lib/hold-presses'
 import { ROW_WRITES_STORAGE_KEY, isPersistingStopped } from '@/lib/persister'
+import { knownUserId } from '@/lib/session-check'
+import { addRowFailure, forgetRowFailures, type RowAction } from './row-failures'
 
 /**
  * §9.2 row writes, «Optimism: None»: the row keeps its status while a write runs and shows
@@ -194,15 +198,23 @@ export function resetRowWrites(): void {
   listeners.forEach((l) => l())
 }
 
+/** The form a write was sent from: once it is closed it cannot say that the write was refused. */
+interface WriteForm {
+  action: RowAction
+  rows: readonly TransactionDto[]
+  isCurrent: () => boolean
+}
+
 /**
  * Runs one row write under the §9.2 contract. Never retried; offline it never sends. A definite
  * failure rethrows the original error (the dialog keeps its values and shows the alert); an
- * unknown one rejects with `UnknownOutcomeError` and leaves the row marker.
+ * unknown one rejects with `UnknownOutcomeError` and leaves the row marker. A definite failure that
+ * comes after the form was closed is kept for the row and the pill (`row-failures`).
  */
 export async function trackRowWrite<T>(
   target: RowLike | readonly RowLike[],
   run: () => Promise<T>,
-  { isEdit = false }: { isEdit?: boolean } = {},
+  { isEdit = false, form }: { isEdit?: boolean; form?: WriteForm } = {},
 ): Promise<T> {
   // One write may cover several rows (a payout request over many incomes): they share its life.
   const rows: readonly RowLike[] = Array.isArray(target) ? target : [target as RowLike]
@@ -230,17 +242,25 @@ export async function trackRowWrite<T>(
       rows.map((r) => r.id),
     )
   }
+  forgetRowFailures(rows.map((r) => r.id))
   mark('pending')
+  const sentAt = Date.now()
+  const userId = knownUserId()
   try {
     const result = await run()
     mark(undefined)
+    // The form closes now.
+    if (form?.isCurrent()) holdPresses()
     return result
   } catch (err) {
     if (classifyWriteError(err) === 'unknown') {
       mark('unknown')
+      if (form?.isCurrent()) holdPresses()
       throw new UnknownOutcomeError(err)
     }
     mark(undefined)
+    if (form && rows.length && userId && !form.isCurrent())
+      addRowFailure({ action: form.action, rows: form.rows, sentAt, userId })
     throw err
   }
 }
@@ -308,7 +328,51 @@ export async function settleRowWriteWithLists(
   } catch {
     return
   }
+  if (isReadWaiting(client, 'transactions')) return
   settleRowWrites([row], fetchedAt)
+}
+
+/**
+ * After a write that landed: every place that shows its row reads it again, the lists, the single
+ * record of an open detail, a DROP's own page and the active transactions of the dashboard.
+ */
+export function refreshRows(client: QueryClient): void {
+  for (const queryKey of [['transactions'], ['transaction'], ['drop'], ['admin', 'summary']])
+    void client.invalidateQueries({ queryKey })
+}
+
+/**
+ * After a write that did not land. Unknown: the form closes without a word, the row carries the
+ * marker. Refused by the server: the row may hold another state than the one on screen, so it is read
+ * again; the form stays as it is.
+ */
+export function afterFailedWrite(
+  error: unknown,
+  client: QueryClient,
+  isCurrent: () => boolean,
+  close: () => void,
+): void {
+  if (!isUnknownOutcome(error)) {
+    if (getAxiosStatus(error) !== undefined) refreshRows(client)
+  } else if (isCurrent()) close()
+}
+
+/** Without a connection a read only waits, and its promise is fulfilled all the same. */
+const isReadWaiting = (client: QueryClient, root: string): boolean =>
+  client.getQueryCache().findAll({ queryKey: [root], type: 'active', fetchStatus: 'paused' })
+    .length > 0
+
+/** «Оновити»: the lists and the open record. Tells whether they were read. */
+export async function readRowAgain(client: QueryClient): Promise<boolean> {
+  const roots = ['transactions', 'transaction']
+  try {
+    await Promise.all(
+      roots.map((root) => client.invalidateQueries({ queryKey: [root] }, { throwOnError: true })),
+    )
+  } catch {
+    return false
+  }
+  return !roots.some((root) => isReadWaiting(client, root))
 }
 
 /** A list that is not the finance page's own ends the markers of its rows too. */

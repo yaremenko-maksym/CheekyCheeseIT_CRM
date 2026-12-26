@@ -26,9 +26,12 @@ import { financeApi } from '../../api'
 import {
   ROW_WRITE_NETWORK_MODE,
   acknowledgeRowWrite,
+  afterFailedWrite,
   isUnknownOutcome,
+  readRowAgain,
   trackRowWrite,
   useRowWritesSnapshot,
+  refreshRows,
 } from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES } from '../../constants'
@@ -43,6 +46,7 @@ import {
   type ProjectIncomeGroup,
 } from '../../utils/company-share'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { UnknownNotice } from '../UnknownNotice'
 import { useFormSession } from '../../hooks/useFormSession'
 import { usePayoutPaymentForm } from '../../hooks/usePayoutPaymentForm'
 import { PayoutPaymentForm } from './PayoutPaymentForm'
@@ -273,22 +277,23 @@ export function CompanySharePayoutModal({
       networkMode: ROW_WRITE_NETWORK_MODE,
       // §9.2: one request over every selected income; they share its pending / unknown life.
       mutationFn: (sent: { txs: TransactionDto[]; txDate: string; isCurrent: () => boolean }) =>
-        trackRowWrite(sent.txs, () =>
-          financeApi.createPayoutRequest({
-            // SOL5-M-3: send exactly the guarded rows; a selected id a refetch dropped is not sent.
-            transactionIds: sent.txs.map((tx) => tx.id),
-            txDate: sent.txDate,
-          }),
+        trackRowWrite(
+          sent.txs,
+          () =>
+            financeApi.createPayoutRequest({
+              // SOL5-M-3: send exactly the guarded rows; a selected id a refetch dropped is not sent.
+              transactionIds: sent.txs.map((tx) => tx.id),
+              txDate: sent.txDate,
+            }),
+          { form: { action: 'payoutRequest', rows: sent.txs, isCurrent: sent.isCurrent } },
         ),
-      onError: (err, sent) => {
-        if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
-      },
+      onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, handleClose),
       onSuccess: (payout, sent) => {
         // Seed the cache with the mutation response so step 2 renders
         // instantly (no skeleton flash) while staying independently
         // refetch-able (design spec §7.1).
         qc.setQueryData(['payout-request', payout.id], payout)
-        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        refreshRows(qc)
         void qc.invalidateQueries({ queryKey: ['payout-requests'] })
         void qc.invalidateQueries({ queryKey: ['finance-summary'] })
         toast.success(t`Заявку на виплату створено`)
@@ -637,33 +642,12 @@ export function CompanySharePayoutModal({
                   ))}
 
                 {heldUnknown.length > 0 && (
-                  <div
-                    role="alert"
-                    data-testid="company-share-unknown"
-                    className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
-                  >
-                    <p>{t`Невідомо, чи збережено зміни`}</p>
-                    <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className={TEXT_BUTTON}
-                        onClick={() => void qc.invalidateQueries({ queryKey: ['transactions'] })}
-                      >
-                        {t`Оновити`}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className={TEXT_BUTTON}
-                        onClick={() => heldUnknown.forEach((tx) => acknowledgeRowWrite(tx.id))}
-                      >
-                        {t`Зрозуміло`}
-                      </Button>
-                    </div>
-                  </div>
+                  <UnknownNotice
+                    testId="company-share-unknown"
+                    advice={t`Оновіть: статус покаже, чи зміну збережено. Не повторюйте дію, доки статус не оновиться.`}
+                    onCheck={() => readRowAgain(qc)}
+                    onAcknowledge={() => heldUnknown.forEach((tx) => acknowledgeRowWrite(tx.id))}
+                  />
                 )}
                 {createError && <SubmitErrorBanner message={createError} />}
               </div>

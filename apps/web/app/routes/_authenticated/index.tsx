@@ -2,7 +2,7 @@ import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Briefcase, CalendarClock, Clock, Users } from 'lucide-react'
 import { m } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { Role, TransactionDto } from '@crm/shared'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,9 +14,13 @@ import { resolveRoleHome } from '@/lib/route-access'
 import { useAdminSummary, ADMIN_SUMMARY_QUERY_KEY } from '@/hooks/use-admin-summary'
 import { useQueryClient } from '@tanstack/react-query'
 import { KpiCard } from './finance/components/KpiCards'
-import { ActiveTransactionsTable } from './finance/components/ActiveTransactionsTable'
+import {
+  ActiveTransactionsTable,
+  toTransactionDto,
+} from './finance/components/ActiveTransactionsTable'
 import { SettleSeniorPayoutDialog } from './finance/components/dialogs/SettleSeniorPayoutDialog'
 import { PaySalaryDialog } from './finance/components/dialogs/PaySalaryDialog'
+import { useTellGoneRows } from './finance/hooks/useTellGoneRows'
 import { useSettleRowWrites } from './finance/row-writes'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { DropDashboard } from './routing/components/DropDashboard'
@@ -146,6 +150,8 @@ function AdminDashboard() {
   const qc = useQueryClient()
   const { data: summary, isLoading, isError, dataUpdatedAt } = useAdminSummary()
   useSettleRowWrites(summary?.activeTransactions, dataUpdatedAt)
+  const active = summary?.activeTransactions
+  useTellGoneRows(useMemo(() => active?.map(toTransactionDto), [active]))
   const { t } = useLingui()
 
   const { pending, showSkeleton } = useRoutePending(isLoading)

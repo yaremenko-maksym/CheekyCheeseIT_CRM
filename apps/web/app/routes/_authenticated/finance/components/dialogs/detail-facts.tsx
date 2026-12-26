@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { dayOf } from '../../list-view'
 import { settlementSplit } from '../../cascade-preview'
 import { fmtAmount, fmtRate, typeLabelMessage, type ExchangeRates } from '../../constants'
 import { CopyHashButton } from '../CopyHashButton'
@@ -17,7 +18,7 @@ const ETHERSCAN_BASE = 'https://etherscan.io/tx/'
 /** One card of rows; the lines between them start at the labels (detail-375). */
 export function FactCard({ children, ...rest }: { children: ReactNode; 'data-testid'?: string }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card" {...rest}>
+    <div className="@container overflow-hidden rounded-xl border border-border bg-card" {...rest}>
       {children}
     </div>
   )
@@ -41,38 +42,58 @@ interface FactProps {
   /** The row opens this: one link with an arrow. */
   target?: Target | undefined
   stacked?: boolean
+  /** Money, a rate or a share: never broken. It goes under its label when the line is too short. */
+  figure?: boolean
+  /** A figure that comes later: on a narrow card it stands under its label from the start. */
+  late?: boolean
   tone?: string
   testId?: string
   children?: ReactNode
 }
 
-function Fact({ label, value, target, stacked, tone, testId, children }: FactProps) {
-  const isStacked = stacked ?? label.length + (value?.length ?? 0) > ONE_LINE
+function Fact(props: FactProps) {
+  const { label, value, target, figure, late, tone, testId, children } = props
+  const isFigure = figure || late
+  const isStacked = props.stacked ?? (!isFigure && label.length + (value?.length ?? 0) > ONE_LINE)
   const inner = (
     // Stryker disable next-line StringLiteral,ConditionalExpression: layout-only classes; jsdom computes no layout, finance-detail.spec.ts measures them
     <div className={cn(FACT_INNER, !target && isStacked && 'block')}>
       <div
         className={
           // Stryker disable next-line StringLiteral,ConditionalExpression: layout-only classes; jsdom computes no layout, finance-detail.spec.ts measures them
-          isStacked ? 'min-w-0 flex-1 space-y-0.5' : 'flex min-w-0 flex-1 items-center gap-4'
+          isStacked
+            ? 'min-w-0 flex-1 space-y-0.5'
+            : cn(
+                'flex min-w-0 flex-1 items-center gap-x-4',
+                isFigure && 'flex-wrap justify-between gap-y-0.5',
+              )
         }
       >
         <div
           data-testid="detail-fact-label"
-          className={cn('shrink-0 text-muted-foreground', isStacked && 'text-[13px]')}
+          className={cn(
+            'shrink-0 text-muted-foreground',
+            isStacked && 'text-[13px]',
+            late && '@max-xs:w-full @max-xs:text-[13px]',
+          )}
         >
           {label}
         </div>
         <div
           data-testid={testId ?? 'detail-fact-value'}
           className={cn(
-            'min-w-0 break-words tabular-nums',
-            !isStacked && 'flex-1 text-right',
+            'tabular-nums',
+            isFigure ? 'whitespace-nowrap' : 'min-w-0 break-words',
+            !isStacked && !isFigure && 'flex-1 text-right',
             tone,
           )}
         >
           {children ?? value ?? (
-            <Skeleton aria-hidden="true" className={cn('h-5 w-28', !isStacked && 'ml-auto')} />
+            // As high as the line of text it stands for.
+            <Skeleton
+              aria-hidden="true"
+              className={cn('my-0.5 h-5 w-28', !isStacked && 'ml-auto')}
+            />
           )}
         </div>
       </div>
@@ -181,6 +202,12 @@ function usePartyFacts(tx: TransactionDto): { label: string; party: TxParty }[] 
     case 'SALARY':
       // Only the ADMIN's list says who pays a salary, so only the ADMIN's detail does.
       return role === 'ADMIN' ? [payer, receiver] : [receiver]
+    case 'PAYOUT_CONFIRMED':
+      // Without a payer the row keeps how it was paid in the same place.
+      return [
+        tx.senderId || tx.senderName ? payer : { label: t`Спосіб виплати`, party: from },
+        receiver,
+      ]
     default:
       return [payer, receiver]
   }
@@ -260,6 +287,7 @@ export function TransactionFacts({
           label={t`Сплачено`}
           value={fmtAmount(settlement.settled, settlement.settledCurrency)}
           testId="tx-detail-settled"
+          figure
         />
       )}
       {/* Another currency (`null`) and a closed row (`0`) leave nothing to pay (UX-8). */}
@@ -268,6 +296,7 @@ export function TransactionFacts({
           label={t`До сплати`}
           value={fmtAmount(settlement?.remaining ?? 0, tx.currency)}
           testId="tx-detail-remaining"
+          figure
         />
       )}
       {privileged && tx.originalAmount != null && (
@@ -276,6 +305,7 @@ export function TransactionFacts({
             label={t`Нараховано`}
             value={fmtAmount(tx.originalAmount, tx.originalCurrency ?? tx.currency)}
             testId="tx-detail-payment-fact"
+            figure
           />
           {/* COPY-M-5: units of the paid currency per 1 unit of what was owed. */}
           {tx.exchangeRate != null && (
@@ -283,6 +313,7 @@ export function TransactionFacts({
               label={t`Курс розрахунку`}
               value={`1 ${tx.originalCurrency ?? tx.currency} = ${formatNumber(Number(tx.exchangeRate), locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ${tx.currency}`}
               testId="tx-detail-payment-rate"
+              figure
             />
           )}
         </>
@@ -291,16 +322,21 @@ export function TransactionFacts({
         <Fact
           label={t`Курс (USD)`}
           value={rates ? `${fmtRate(tx.currency, rates, locale)} ${t`НБУ`}` : undefined}
-          stacked={false}
+          figure
         />
       )}
       {share != null && (
         <>
-          <Fact label={t`Частка сеньйора`} value={shareText(share, tx.seniorSharePercentSource)} />
+          <Fact
+            label={t`Частка сеньйора`}
+            value={shareText(share, tx.seniorSharePercentSource)}
+            figure
+          />
           {/* A share stays on a gross income only: a settled debt loses it, its amount is the share. */}
           <Fact
             label={t`Частка компанії`}
             value={fmtAmount((parseFloat(tx.amount) * (1 - share / 100)).toFixed(2), tx.currency)}
+            figure
           />
         </>
       )}
@@ -321,9 +357,16 @@ export function TransactionFacts({
         />
       )}
       {tx.type === 'SENIOR_INCOME' && tx.validatedAt && (
-        <Fact label={t`Перевірено`} value={day(tx.validatedAt)} />
+        <Fact
+          label={
+            tx.status === 'REJECTED'
+              ? t({ message: 'Перевірено', context: 'the day an income was rejected' })
+              : t`Перевірено`
+          }
+          value={day(tx.validatedAt)}
+        />
       )}
-      <Fact label={t`Дата`} value={day(tx.txDate ?? tx.createdAt)} />
+      <Fact label={t`Дата`} value={day(dayOf(tx))} />
       {tx.projectId && tx.projectName && (
         <Fact
           label={t`Проєкт`}
@@ -354,6 +397,7 @@ function PayoutFacts({ tx, isPending }: { tx: TransactionDto; isPending: boolean
   if (tx.type === 'PAYOUT_ADMIN')
     return (
       <Fact
+        late
         label={t`Загальний дохід`}
         value={request ? `${fmtAmount(request.payableAmount, 'USDT')} × 50%` : undefined}
       />
@@ -362,16 +406,19 @@ function PayoutFacts({ tx, isPending }: { tx: TransactionDto; isPending: boolean
   return (
     <>
       <Fact
+        late
         label={t`Дохід сеньйора`}
         value={request ? fmtAmount(request.incomeAmount, 'USDT') : undefined}
       />
       {/* What the payout brings the company, paid or not: the status above says which. */}
       <Fact
+        late
         label={t`Частка компанії`}
         value={request ? fmtAmount(request.payableAmount, 'USDT') : undefined}
       />
       {(!request || request.seniorSharePercent != null) && (
         <Fact
+          late
           label={t`Частка сеньйора`}
           value={
             request?.seniorSharePercent != null

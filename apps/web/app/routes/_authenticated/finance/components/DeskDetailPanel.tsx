@@ -8,6 +8,10 @@ import type { RowActionHandlers } from './RowActionButtons'
 /** OP-20 / P4: the panel docks, non-modal, only from 1440; at 1024–1439 it is a modal overlay. */
 export const DOCK_QUERY = '(min-width: 1440px)'
 
+const focusIfNothingIs = (panel: HTMLElement | null) => {
+  if (document.activeElement === document.body) panel?.focus()
+}
+
 export interface DeskDetailPanelProps {
   tx: TransactionDto | null
   /** ≥ 1440: a 480 px column beside the table; else a 420 px overlay from the right. */
@@ -46,9 +50,12 @@ export function DeskDetailPanel({ tx, docked, onClose, actions }: DeskDetailPane
     }
     return (
       <aside
+        // Opened by an address nothing on the page has the focus: the panel takes it, so Esc works.
+        ref={focusIfNothingIs}
+        tabIndex={-1}
         aria-labelledby="transaction-detail-pane-title"
         data-testid="finance-detail-docked"
-        className="w-[480px] shrink-0 overflow-y-auto border-l border-border bg-background [scrollbar-gutter:stable]"
+        className="w-[480px] shrink-0 overflow-y-auto outline-none border-l border-border bg-background [scrollbar-gutter:stable]"
         onKeyDown={onKeyDown}
       >
         {pane}

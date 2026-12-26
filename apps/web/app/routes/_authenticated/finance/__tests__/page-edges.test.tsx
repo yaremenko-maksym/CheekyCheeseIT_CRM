@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { afterQuietStart } from '@/test/quiet-start'
@@ -200,6 +200,29 @@ describe('/finance URL and data', () => {
 })
 
 describe('/finance roles', () => {
+  it('DROP has no detail, so an address of one says nothing about it', async () => {
+    viewer.role = 'DROP'
+    url.search = { tx: 'tx-1' }
+    renderPage()
+    await act(async () => {})
+    expect(screen.queryByTestId('finance-detail-missing')).toBeNull()
+  })
+
+  it('without a connection an address of a transaction is not called wrong', async () => {
+    url.search = { tx: 'tx-1' }
+    rows.push(tx({}))
+    onlineManager.setOnline(false)
+    try {
+      renderPage()
+      await act(async () => {})
+      expect(screen.queryByTestId('finance-detail-missing')).toBeNull()
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
+    expect(await screen.findByTestId('detail-facts')).toBeInTheDocument()
+    expect(screen.queryByTestId('finance-detail-missing')).toBeNull()
+  })
+
   it('DROP gets its own cabinet, not the shared page', async () => {
     viewer.role = 'DROP'
     renderPage()

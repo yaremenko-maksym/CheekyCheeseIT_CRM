@@ -17,6 +17,7 @@ type Written =
   | 'closedUnpaid'
   | 'deleted'
   | 'restored'
+  | 'gone'
 
 const SAID: Record<Written, (what: string) => MessageDescriptor> = {
   validated: (what) => msg`Дохід валідовано: ${what}`,
@@ -27,6 +28,8 @@ const SAID: Record<Written, (what: string) => MessageDescriptor> = {
   closedUnpaid: (what) => msg`Зобов’язання закрито без розрахунку: ${what}`,
   deleted: (what) => msg`Транзакцію видалено: ${what}`,
   restored: (what) => msg`Транзакцію відновлено: ${what}`,
+  // The answer was lost: the dashboard only knows that its list has the row no more.
+  gone: (what) => msg`Транзакції вже немає серед активних: ${what}`,
 }
 
 type Money = { amount: string | number; currency: string }

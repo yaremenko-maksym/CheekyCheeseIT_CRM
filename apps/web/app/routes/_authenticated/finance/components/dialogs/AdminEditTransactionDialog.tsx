@@ -25,7 +25,7 @@ import { isStalePlan } from '../../edit-writes'
 import { RowChangedError } from '../../row-writes'
 import { CASCADE_STATUS_ID, CascadeImpactPanel } from './CascadeImpactPanel'
 import type { LeaveSheet } from './CreateTransactionDialog'
-import { TxDateField, isReasonRequiredError } from './TxDateField'
+import { TxDateField, dateRefusal, isReasonRequiredError } from './TxDateField'
 import { storedTxDate } from './changed-tx-date'
 import { ExpenseCategoryField } from './create-transaction/ExpenseCategoryField'
 import { FIELD_LABEL } from './create-transaction/shared'
@@ -228,6 +228,7 @@ function AdminEditForm({
               required={isReasonRequired}
               invalid={reasonError !== undefined}
               errorMessage={reasonError}
+              dateError={write?.form.txDate === form.txDate ? dateRefusal(failure) : undefined}
               locked={base.isDateLocked === true}
             />
 

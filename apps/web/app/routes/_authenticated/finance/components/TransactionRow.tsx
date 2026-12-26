@@ -31,6 +31,7 @@ import {
 import { settlementSplit } from '../cascade-preview'
 import { getRowActions } from '../row-actions'
 import { HELD_PENDING, HELD_UNKNOWN, acknowledgeRowWrite, useRowWrite } from '../row-writes'
+import { useRowFailure } from '../row-failures'
 import { RowStatusPill } from './RowStatusPill'
 import { FromTo } from './transaction-row/FromTo'
 
@@ -207,6 +208,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     const isDeleted = !!tx.deletedAt
     // §9.2: while a write runs or its result is unknown, the row offers nothing more to do.
     const write = useRowWrite(tx.id)
+    const isRefused = useRowFailure(tx.id) !== undefined
     const usd = fmtInUsd(tx.amount, tx.currency, rates)
     const heldId = `tx-row-held-${tx.id}`
     const held = write ? { 'aria-disabled': true, 'aria-describedby': heldId } : undefined
@@ -411,7 +413,11 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
 
         <td className="py-3 px-4">
           <div className="flex flex-wrap items-center gap-1">
-            {write ? <RowStatusPill tx={tx} /> : <StatusBadge status={tx.status} type={tx.type} />}
+            {write || isRefused ? (
+              <RowStatusPill tx={tx} />
+            ) : (
+              <StatusBadge status={tx.status} type={tx.type} />
+            )}
             {isDeleted && <DeletedBadge reason={tx.deletionReason} />}
             {tx.adminPeriod && <AdminPeriodBadge />}
           </div>

@@ -6,7 +6,7 @@ import { kyivToday, transactionBusinessDay, type ManualPayoutMethod } from '@crm
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { financeApi } from '../api'
-import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../row-writes'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, refreshRows, trackRowWrite } from '../row-writes'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from './useFormSession'
 
@@ -40,7 +40,9 @@ export type OnChainStatus = 'idle' | 'validating' | 'confirmed' | 'rejected'
 export type ManualMethod = ManualPayoutMethod
 
 // Auto-close delay after a confirmed on-chain payout (design spec §3.5).
-export const CONFIRMED_AUTOCLOSE_MS = 1500
+export const rankOf = ({ type }: { type: string }) => (type === 'PAYOUT' ? 0 : 1)
+
+const CONFIRMED_AUTOCLOSE_MS = 1500
 
 export function usePayoutPaymentForm(
   payoutId: string | null,
@@ -118,8 +120,11 @@ export function usePayoutPaymentForm(
     isCurrent: () => boolean
   }
 
+  /** The payout names what is paid, before the incomes it covers. */
+  const named = (rows: typeof linkedRows) => rows.toSorted((a, b) => rankOf(a) - rankOf(b))
+
   function invalidatePayoutQueries(id: string) {
-    void qc.invalidateQueries({ queryKey: ['transactions'] })
+    refreshRows(qc)
     void qc.invalidateQueries({ queryKey: ['payout-requests'] })
     void qc.invalidateQueries({ queryKey: ['payout-request', id] })
     void qc.invalidateQueries({ queryKey: ['finance-summary'] })
@@ -129,7 +134,9 @@ export function usePayoutPaymentForm(
   const payMutation = useOneAtATime(useMutation({
     networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: (sent: Attempt<Parameters<typeof financeApi.payPayoutRequest>[1]>) =>
-      trackRowWrite(sent.rows, () => financeApi.payPayoutRequest(sent.id, sent.payload)),
+      trackRowWrite(sent.rows, () => financeApi.payPayoutRequest(sent.id, sent.payload), {
+        form: { action: 'confirm', rows: named(sent.rows), isCurrent: sent.isCurrent },
+      }),
     onMutate: () => {
       setOnChainStatus('validating')
     },
@@ -153,6 +160,9 @@ export function usePayoutPaymentForm(
         onAutoCloseRef.current?.()
         return
       }
+      refreshRows(qc)
+      // The form is closed: the row and the pill say it (`row-failures`), if there is a row.
+      if (!current && sent.rows.length) return
       if (current) setOnChainStatus('rejected')
       toast.error(t`Не вдалося підтвердити оплату`, {
         description: getApiErrorMessage(err),
@@ -163,7 +173,9 @@ export function usePayoutPaymentForm(
   const manualMutation = useOneAtATime(useMutation({
     networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: (sent: Attempt<Parameters<typeof financeApi.manualConfirmPayout>[1]>) =>
-      trackRowWrite(sent.rows, () => financeApi.manualConfirmPayout(sent.id, sent.payload)),
+      trackRowWrite(sent.rows, () => financeApi.manualConfirmPayout(sent.id, sent.payload), {
+        form: { action: 'confirm', rows: named(sent.rows), isCurrent: sent.isCurrent },
+      }),
     onSuccess: (_payout, sent) => {
       invalidatePayoutQueries(sent.id)
       toast.success(t`Виплату підтверджено вручну`, {
@@ -176,6 +188,8 @@ export function usePayoutPaymentForm(
         if (sent.isCurrent()) onAutoCloseRef.current?.()
         return
       }
+      refreshRows(qc)
+      if (!sent.isCurrent() && sent.rows.length) return
       toast.error(t`Не вдалося підтвердити вручну`, {
         description: getApiErrorMessage(err),
       })

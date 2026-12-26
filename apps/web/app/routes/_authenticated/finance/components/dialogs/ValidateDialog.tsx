@@ -34,9 +34,11 @@ import { useFormSession } from '../../hooks/useFormSession'
 import { useTellWritten } from '../../hooks/useTellWritten'
 import {
   ROW_WRITE_NETWORK_MODE,
+  afterFailedWrite,
   isUnknownOutcome,
   trackRowWrite,
   useRowWritesSnapshot,
+  refreshRows,
 } from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { ReceiptPanel } from './receipt-panel'
@@ -131,14 +133,18 @@ export function ValidateDialog({
       // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
       networkMode: ROW_WRITE_NETWORK_MODE,
       mutationFn: (sent: Attempt) =>
-        trackRowWrite(sent.tx, () => financeApi.validateTransaction(sent.tx.id, sent.payload)),
+        trackRowWrite(sent.tx, () => financeApi.validateTransaction(sent.tx.id, sent.payload), {
+          form: {
+            action: sent.payload.action === 'reject' ? 'reject' : 'validate',
+            rows: [sent.tx],
+            isCurrent: sent.isCurrent,
+          },
+        }),
       // §9.2 unknown outcome: close without a toast; the row carries the marker.
-      onError: (err, sent) => {
-        if (isUnknownOutcome(err) && sent.isCurrent()) handleDialogClose()
-      },
+      onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, handleDialogClose),
       onSuccess: (_data, sent) => {
         tellWritten(sent.payload.action === 'reject' ? 'rejected' : 'validated', sent.tx)
-        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        refreshRows(qc)
         void qc.invalidateQueries({ queryKey: ['finance-summary'] })
         if (sent.isCurrent()) handleActionSuccess()
       },

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
+import { holdPresses } from '@/lib/hold-presses'
 import { holdReload } from '@/lib/reload-guard'
 import { confirmUserId, knownUserId } from '@/lib/session-check'
 import { financeApi } from './api'
@@ -243,6 +244,8 @@ export async function sendEdit(userId: string, content: EditContent): Promise<Ed
   try {
     const saved = await trackRowWrite(tx, content.run, { isEdit: true })
     if (!isCurrent(write)) return 'saved'
+    // Its form closes now.
+    if (shown.includes(tx.id)) holdPresses()
     finish(write, saved)
     return 'saved'
   } catch (error) {

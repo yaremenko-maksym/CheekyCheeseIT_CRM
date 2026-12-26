@@ -7,7 +7,7 @@ import { useLocale } from '@/lib/i18n'
 import { useSearchShortcut, useShortcuts } from '@/lib/shortcuts'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -403,6 +403,8 @@ export function TransactionsTable({
   const showPreset =
     role === 'ADMIN' &&
     (search.queue !== undefined || (queueCount > 0 && !hasActiveFilters(search)))
+  // Its place is kept until the list says whether there is anything to validate.
+  const isPresetAwaited = role === 'ADMIN' && loading && !showPreset && !hasActiveFilters(search)
   const narrowed = search.q !== undefined || hasActiveFilters(search)
   const shown = view.total
   const total = transactions.length
@@ -494,6 +496,19 @@ export function TransactionsTable({
               </button>
             )}
             {/* Last: it comes with the data and must not move the lists before it. */}
+            {isPresetAwaited && (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  buttonVariants({ variant: 'outline' }),
+                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+                  'invisible h-8 shrink-0 gap-1.5 px-2.5 text-xs pointer-coarse:h-11',
+                )}
+              >
+                {t`Очікує валідації`}
+                <span className="px-1.5 text-xs leading-5 font-semibold">1</span>
+              </span>
+            )}
             {showPreset && (
               <Button
                 variant="outline"
@@ -527,7 +542,8 @@ export function TransactionsTable({
             data-testid="finance-count"
             aria-live="polite"
             className={cn(
-              'ml-auto shrink-0 whitespace-nowrap pl-2 text-sm text-muted-foreground tabular-nums',
+              // As wide for no number yet as for four digits.
+              'ml-auto shrink-0 whitespace-nowrap pl-2 text-right text-sm text-muted-foreground tabular-nums @min-[960px]:min-w-33',
               // §3.3: below a 960 px toolbar the preset takes the count's room and the pager shows the
               // total. The count stays a live region (sr-only), and stays visible with no pager.
               showPreset && view.showPager && 'sr-only @min-[960px]:not-sr-only',

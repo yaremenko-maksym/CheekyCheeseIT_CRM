@@ -234,7 +234,7 @@ describe('the row of an edit', () => {
 })
 
 it('the notice of an edit checks that edit and cannot be put away', async () => {
-  const onRefresh = vi.fn()
+  const onRefresh = vi.fn(() => Promise.resolve(true))
   getTransaction.mockRejectedValue(lostAnswer)
   const { fail } = edit(5)
   await fail(lostAnswer)
@@ -243,6 +243,12 @@ it('the notice of an edit checks that edit and cannot be put away', async () => 
     'Невідомо, чи збережено зміни',
   )
   expect(screen.queryByRole('button', { name: 'Зрозуміло' })).not.toBeInTheDocument()
+  const said = screen.getByTestId('row-write-unknown-banner-text')
+  expect(said).toHaveTextContent('Оновіть, щоб перевірити, чи збережено зміни.')
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Оновити' })))
+  expect(screen.getByTestId('row-write-unknown-banner-text')).toHaveTextContent(
+    'Не вдалося перевірити. Спробуйте ще раз трохи пізніше.',
+  )
   const reads = getTransaction.mock.calls.length
   // After the server limit an unchanged row means that nothing was saved.
   vi.setSystemTime(NOON + 5 * 60_000 + SERVER_LIMIT_MS + 1)

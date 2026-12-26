@@ -193,7 +193,7 @@ describe('the actions of the detail', () => {
     expect(screen.getByTestId('row-action-part')).toHaveClass('bg-secondary')
   })
 
-  it('an unknown outcome holds every write with its reason; a new part of a salary stays', async () => {
+  it('an unknown outcome holds every action of the row with its reason, a new part of a salary too', async () => {
     const t = tx({ type: 'SALARY', status: 'PENDING' })
     await trackRowWrite(t, () =>
       Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
@@ -211,8 +211,9 @@ describe('the actions of the detail', () => {
     expect(screen.getByRole('menuitem')).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('menuitem')).toHaveTextContent(reason)
     fireEvent.click(screen.getByTestId('row-action-part'))
+    expect(screen.getByTestId('row-action-part')).toHaveAttribute('aria-disabled', 'true')
     expect(h.onPaySalary).not.toHaveBeenCalled()
     expect(h.onAdminEdit).not.toHaveBeenCalled()
-    expect(h.onAddSalaryPart).toHaveBeenCalledTimes(1)
+    expect(h.onAddSalaryPart).not.toHaveBeenCalled()
   })
 })

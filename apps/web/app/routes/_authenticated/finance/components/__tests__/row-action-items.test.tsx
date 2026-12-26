@@ -162,17 +162,18 @@ describe('buildRowActionItems', () => {
     expect(buildRowActionItems(tx(), 'ADMIN', 'me', handlers(), tr)).toEqual([])
   })
 
-  it('a pending write holds every write with «Зберігається»; only the new salary part stays', async () => {
+  it('a pending write holds every action of the row with «Зберігається»', async () => {
     void hold('pending')
     open('delete', 'addSalaryPart')
     const h = handlers()
     const items = buildRowActionItems(tx(), 'ADMIN', 'me', h, tr)
     expect(items.map((i) => [i.key, i.disabledReason])).toEqual([
-      ['part', undefined],
+      ['part', 'Зберігається'],
       ['delete', 'Зберігається'],
     ])
-    items[1]!.run()
+    for (const item of items) item.run()
     expect(h.onDelete).not.toHaveBeenCalled()
+    expect(h.onAddSalaryPart).not.toHaveBeenCalled()
   })
 
   it('an unknown write holds with its own reason', async () => {
@@ -232,7 +233,7 @@ describe('RowActionMenu details', () => {
     expect(screen.getByTestId('tx-row-delete-tx-1')).toHaveClass('text-destructive')
   })
 
-  it('a held item is marked disabled and dimmed, with its reason; others are not', async () => {
+  it('a held item is marked disabled and dimmed, with its reason; «Відкрити» is not', async () => {
     void hold('pending')
     open('addSalaryPart', 'delete')
     await openMenu()
@@ -240,9 +241,9 @@ describe('RowActionMenu details', () => {
     expect(del).toHaveAttribute('aria-disabled', 'true')
     expect(del).toHaveClass('opacity-60')
     expect(within(del).getByText('Зберігається')).toBeInTheDocument()
-    const part = screen.getByTestId('tx-row-add-salary-part-tx-1')
-    expect(part).not.toHaveAttribute('aria-disabled')
-    expect(part).not.toHaveClass('opacity-60')
+    const card = screen.getByRole('menuitem', { name: /^Відкрити/ })
+    expect(card).not.toHaveAttribute('aria-disabled')
+    expect(card).not.toHaveClass('opacity-60')
   })
 
   it('the trigger keeps its 32 px / 44 px coarse-pointer target and swallows its keys', async () => {

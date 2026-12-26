@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { QueryClient, QueryObserver, onlineManager } from '@tanstack/react-query'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { i18n } from '@/lib/i18n'
 import { ROW_WRITES_STORAGE_KEY } from '@/lib/persister'
@@ -22,6 +22,7 @@ import {
   resetRowWrites,
   rowWriteKey,
   settleRowWrites,
+  readRowAgain,
   settleRowWriteWithLists,
   trackRowWrite,
   useRowWritesSnapshot,
@@ -194,6 +195,28 @@ describe('marker end (§9.2 «Marker ends»)', () => {
       const { client, stop } = list(() => Promise.reject(new Error('offline')))
       await settleRowWriteWithLists(paid, Date.now() + 1, client)
       expect(getRowWrite('t1')?.phase).toBe('unknown')
+      stop()
+    })
+
+    it('a list that only waits for the connection keeps the marker', async () => {
+      const { client, stop } = list(() => Promise.resolve([paid]))
+      onlineManager.setOnline(false)
+      try {
+        await settleRowWriteWithLists(paid, Date.now() + 1, client)
+        expect(getRowWrite('t1')?.phase).toBe('unknown')
+        expect(await readRowAgain(client)).toBe(false)
+      } finally {
+        onlineManager.setOnline(true)
+        stop()
+      }
+    })
+
+    it.each([
+      ['read', true, () => Promise.resolve([tx])],
+      ['failed', false, () => Promise.reject(new Error('no'))],
+    ] as const)('«Оновити» tells whether the lists were read: %s', async (_, isRead, queryFn) => {
+      const { client, stop } = list(queryFn)
+      expect(await readRowAgain(client)).toBe(isRead)
       stop()
     })
 

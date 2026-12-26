@@ -17,6 +17,7 @@ import { api } from '@/lib/axios'
 import { financeApi } from './api'
 import type { ExchangeRates } from './constants'
 import { TransactionsTable } from './components/TransactionsTable'
+import { forgetRowFailures } from './row-failures'
 import { DeskDetailPanel, DOCK_QUERY } from './components/DeskDetailPanel'
 import { TransactionList } from './components/TransactionList'
 import { MissingDetailNotice } from './components/ListStateNotices'
@@ -256,11 +257,15 @@ function FinancePage() {
   // A list that failed to load says nothing about the row: the detail an address asks for waits.
   const [detailTx, setDetailTx, detailId, { isMissing, forgetMissing }] = useListedDetail(
     transactions,
-    txLoading || txError,
+    // A first read that waits for the connection says nothing about the row either.
+    txLoading || txError || (!isDrop && !txUpdatedAt),
     focusAfterDroppedDetail,
     urlSearch.tx ?? null,
     txFetching,
   )
+  useEffect(() => {
+    if (detailId) forgetRowFailures([detailId])
+  }, [detailId])
   const { rows: listedRows, onOpen: openRow } = useDraftRows(transactions, search, setDetailTx)
   const docked = useMediaQuery(DOCK_QUERY)
   const isCreateWanted = useSheetRequest() !== null || showCreate
@@ -405,7 +410,6 @@ function FinancePage() {
   if (isDrop)
     return (
       <div className="flex h-full flex-col">
-        {missingNotice}
         <div className="min-h-0 flex-1">
           <DropFinancePage search={search} onSearchChange={onSearchChange} />
         </div>
@@ -815,7 +819,10 @@ function FinancePage() {
       </div>
       {/* D-8: on the phone it is docked above the tab bar, so no amount rests under it. */}
       {isPhone && createButton && (
-        <div className="shrink-0 border-t border-border bg-background px-4 py-2 [@media(max-height:599px)]:py-1">
+        <div
+          data-docked-action
+          className="shrink-0 border-t border-border bg-background px-4 py-2 [@media(max-height:599px)]:py-1"
+        >
           {createButton}
         </div>
       )}

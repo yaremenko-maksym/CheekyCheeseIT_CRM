@@ -28,6 +28,16 @@ export function SalaryTable({
     tx.salaryMonth
       ? formatMonthLabel(tx.salaryMonth, locale)
       : formatTxOrCreated(tx.txDate, tx.createdAt, locale)
+  // Without a project and a hash (HR) the table ends with the amount.
+  const amountHead = <th key="amount" className="py-3 px-4 text-right font-medium">{t`Сума`}</th>
+  const amountOf = (tx: (typeof rows)[number]) => (
+    <td
+      key="amount"
+      className="py-3 px-4 text-right text-sm tabular-nums font-medium text-green-500"
+    >
+      {`+${fmtAmount(tx.amount, tx.currency)}`}
+    </td>
+  )
   return (
     <Card>
       <CardContent className="p-0">
@@ -54,7 +64,7 @@ export function SalaryTable({
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-border text-xs text-muted-foreground">
-                    <th className="py-3 px-4 text-right font-medium">{t`Сума`}</th>
+                    {showProject && amountHead}
                     {showProject && (
                       <th className="py-3 px-4 text-left font-medium">{t`Проєкт`}</th>
                     )}
@@ -64,6 +74,7 @@ export function SalaryTable({
                     {showHash && (
                       <th className="py-3 px-4 text-left font-medium">{t`Хеш транзакції`}</th>
                     )}
+                    {!showProject && amountHead}
                   </tr>
                 </thead>
                 <tbody>
@@ -81,9 +92,7 @@ export function SalaryTable({
                         }
                       }}
                     >
-                      <td className="py-3 px-4 text-right text-sm tabular-nums font-medium text-green-500">
-                        {fmtAmount(salaryTx.amount, salaryTx.currency)}
-                      </td>
+                      {showProject && amountOf(salaryTx)}
                       {showProject && (
                         <td className="py-3 px-4 text-sm text-muted-foreground">
                           {salaryTx.projectName ?? t`Без проєкту`}
@@ -120,6 +129,7 @@ export function SalaryTable({
                           ) : null}
                         </td>
                       )}
+                      {!showProject && amountOf(salaryTx)}
                     </tr>
                   ))}
                 </tbody>

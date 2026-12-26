@@ -529,6 +529,9 @@ describe('ConfirmPayoutDialog', () => {
     )
     expect(invalidatedKeys).toEqual([
       ['transactions'],
+      ['transaction'],
+      ['drop'],
+      ['admin', 'summary'],
       ['finance-summary'],
       ['payout-requests'],
       ['payout-request'],

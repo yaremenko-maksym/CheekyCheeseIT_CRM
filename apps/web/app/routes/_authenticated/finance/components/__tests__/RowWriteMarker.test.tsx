@@ -112,7 +112,7 @@ describe('money action while the outcome is unknown', () => {
     expect(buildRowActionItems(onItsWay, 'ADMIN', 'me', { onValidate: vi.fn() }, tr)).toEqual([])
   })
 
-  it('SOL4-M-1: adding a salary part (a new row, not a write on this one) is not held', async () => {
+  it('adding a salary part is held too: whether a part is still owed is not known (RF-M-4)', async () => {
     const salary = { ...pendingIncome, id: 'sal-1', type: 'SALARY' } as TransactionDto
     await trackRowWrite(salary, () =>
       Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
@@ -120,9 +120,9 @@ describe('money action while the outcome is unknown', () => {
     const onAddSalaryPart = vi.fn()
     const items = buildRowActionItems(salary, 'ADMIN', 'me', { onAddSalaryPart }, tr)
     const part = items.find((i) => i.key === 'part')
-    expect(part?.disabledReason).toBeUndefined()
+    expect(part?.disabledReason).toBe('Недоступно: результат попередньої дії ще невідомий')
     part?.run()
-    expect(onAddSalaryPart).toHaveBeenCalledOnce()
+    expect(onAddSalaryPart).not.toHaveBeenCalled()
   })
 
   it('without a write the item runs as before', () => {
@@ -136,13 +136,13 @@ describe('money action while the outcome is unknown', () => {
 
 describe('RowWriteUnknownBanner', () => {
   it('renders nothing without an unknown outcome', () => {
-    wrap(<RowWriteUnknownBanner txId="tx-1" onRefresh={vi.fn()} />)
+    wrap(<RowWriteUnknownBanner txId="tx-1" onRefresh={() => Promise.resolve(true)} />)
     expect(screen.queryByTestId('row-write-unknown-banner')).toBeNull()
   })
 
   it('«Оновити» refetches, «Зрозуміло» ends the marker', async () => {
     await unknownFail()
-    const onRefresh = vi.fn()
+    const onRefresh = vi.fn(() => new Promise<boolean>(() => {}))
     wrap(<RowWriteUnknownBanner txId="tx-1" onRefresh={onRefresh} />)
     expect(screen.getByRole('alert')).toHaveTextContent('Невідомо, чи збережено зміни')
     fireEvent.click(screen.getByRole('button', { name: 'Оновити' }))
@@ -150,5 +150,63 @@ describe('RowWriteUnknownBanner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Зрозуміло' }))
     expect(getRowWrite('tx-1')).toBeUndefined()
     expect(screen.queryByTestId('row-write-unknown-banner')).toBeNull()
+  })
+
+  const text = () => screen.getByTestId('row-write-unknown-banner-text')
+  const again = () => screen.getByRole('button', { name: 'Оновити' })
+  /** The banner, and the answer to its check. */
+  const open = async () => {
+    await unknownFail()
+    let answer = (_: boolean) => {}
+    const onRefresh = vi.fn(() => new Promise<boolean>((done) => (answer = done)))
+    wrap(<RowWriteUnknownBanner txId="tx-1" onRefresh={onRefresh} />)
+    return { onRefresh, answer: (isRead: boolean) => act(async () => answer(isRead)) }
+  }
+
+  it('says what to do, and nothing is read out but the title', async () => {
+    await open()
+    expect(text()).toHaveTextContent(
+      'Оновіть: статус покаже, чи зміну збережено. Не повторюйте дію, доки статус не оновиться.',
+    )
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('while it reads the button is busy, keeps its name and the focus, and asks once', async () => {
+    const { onRefresh, answer } = await open()
+    again().focus()
+    fireEvent.click(again())
+    fireEvent.click(again())
+    expect(onRefresh).toHaveBeenCalledOnce()
+    expect(again()).toHaveAttribute('aria-busy', 'true')
+    expect(again()).toHaveAttribute('aria-disabled', 'true')
+    expect(again()).toBeEnabled()
+    expect(again()).toHaveFocus()
+    await answer(true)
+    expect(again()).not.toHaveAttribute('aria-busy')
+    expect(again()).toHaveFocus()
+  })
+
+  it('an unchanged row proves nothing: still not known, with the time; the mark stays', async () => {
+    const { answer } = await open()
+    fireEvent.click(again())
+    await answer(true)
+    expect(text()).toHaveTextContent(/^Поки невідомо\. Перевірено о \d\d:\d\d\.$/)
+    expect(screen.getByRole('status')).toHaveTextContent(/^Поки невідомо\. Перевірено о/)
+    expect(getRowWrite('tx-1')?.phase).toBe('unknown')
+  })
+
+  it('a read that failed says so and can be repeated', async () => {
+    const { onRefresh, answer } = await open()
+    fireEvent.click(again())
+    await answer(false)
+    const failed = 'Не вдалося перевірити. Спробуйте ще раз трохи пізніше.'
+    expect(text()).toHaveTextContent(failed)
+    expect(screen.getByRole('status')).toHaveTextContent(failed)
+    fireEvent.click(again())
+    // Emptied first, so the same words are read out again.
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    await answer(true)
+    expect(onRefresh).toHaveBeenCalledTimes(2)
+    expect(text()).toHaveTextContent('Поки невідомо')
   })
 })

@@ -143,7 +143,7 @@ describe('RatesNotice and MissingDetailNotice', () => {
     const onDismiss = vi.fn()
     wrap(<MissingDetailNotice onDismiss={onDismiss} />)
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Транзакцію не знайдено. Її видалено, або у вас немає до неї доступу.',
+      'Не вдалося відкрити транзакцію. Перевірте посилання або знайдіть її у списку.',
     )
     fireEvent.click(screen.getByRole('button', { name: 'Зрозуміло' }))
     expect(onDismiss).toHaveBeenCalledOnce()

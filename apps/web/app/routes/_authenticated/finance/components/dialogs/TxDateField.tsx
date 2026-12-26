@@ -3,7 +3,7 @@ import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { BACKDATE_LIMIT_DAYS } from '@crm/shared'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
-import { getApiErrorCode } from '@/lib/axios-utils'
+import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -27,16 +27,29 @@ interface TxDateFieldProps {
   /** The day is older than the server's window: it takes the date with a reason only. */
   required: boolean
   errorMessage?: string | null | undefined
+  /** The server refused the date itself. */
+  dateError?: string | undefined
   /** On-chain, company-funded or settled row: the server refuses any date change. */
   locked?: boolean
 }
 
 const LOCKED_NOTE_ID = 'admin-edit-tx-date-locked-note-text'
+const DATE_ERROR_ID = 'admin-edit-tx-date-error-text'
 const REASON_HINT_ID = 'admin-edit-tx-date-reason-hint'
 const REASON_ERROR_ID = 'admin-edit-tx-date-reason-error'
 
 export const isReasonRequiredError = (err: unknown) =>
   getApiErrorCode(err) === 'FINANCE_TX_DATE_EDIT_REASON_REQUIRED'
+
+const DATE_REFUSALS = new Set([
+  'FINANCE_DATE_FORMAT_INVALID',
+  'FINANCE_TX_DATE_INVALID',
+  'FINANCE_TX_DATE_IN_FUTURE',
+  'FINANCE_TX_DATE_TOO_OLD',
+])
+/** The text of a refusal whose code names the date, for the field itself; else nothing. */
+export const dateRefusal = (err: unknown): string | undefined =>
+  DATE_REFUSALS.has(getApiErrorCode(err) ?? '') ? getApiErrorMessage(err) : undefined
 
 /**
  * Business date of the transaction. The reason input appears only once the day
@@ -52,6 +65,7 @@ export function TxDateField({
   invalid = false,
   required,
   errorMessage,
+  dateError,
   locked = false,
 }: TxDateFieldProps) {
   const { i18n } = useLingui()
@@ -75,7 +89,13 @@ export function TxDateField({
         data-testid="admin-edit-tx-date"
         disabled={locked}
         {...(locked && { 'aria-describedby': LOCKED_NOTE_ID })}
+        {...(dateError && { 'aria-describedby': DATE_ERROR_ID, 'aria-invalid': true })}
       />
+      {dateError && (
+        <p id={DATE_ERROR_ID} data-testid="admin-edit-tx-date-error" className={FIELD_ERROR}>
+          {dateError}
+        </p>
+      )}
       {locked && (
         <p
           id={LOCKED_NOTE_ID}

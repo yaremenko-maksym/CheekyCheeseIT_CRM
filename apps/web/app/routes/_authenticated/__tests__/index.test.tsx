@@ -51,7 +51,8 @@ vi.mock('@/hooks/use-admin-summary', async () => {
 // The three reused finance dialogs and the transactions table each have
 // their own dedicated test files — stub them so this file exercises only
 // AdminDashboard's own render logic (isLoading / isError / KPI grid).
-vi.mock('../finance/components/ActiveTransactionsTable', () => ({
+vi.mock('../finance/components/ActiveTransactionsTable', async (orig) => ({
+  ...(await orig<object>()),
   ActiveTransactionsTable: (props: { transactions: unknown[]; loading: boolean }) => (
     <div
       data-testid="mock-active-transactions-table"

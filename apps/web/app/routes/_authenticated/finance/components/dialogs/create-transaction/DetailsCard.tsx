@@ -7,18 +7,23 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useLocale } from '@/lib/i18n'
 import { useAutoHeight } from '../use-auto-height'
-import { ROW_LABEL, ROW_VALUE } from './shared'
+import { FIELD_ERROR, ROW_LABEL, ROW_VALUE } from './shared'
+
+const DATE_ERROR_ID = 'create-transaction-date-error'
 
 /** «Деталі»: the date, the project row of the kinds that have one (`children`) and the description. */
 export function DetailsCard({
   txDate,
   setTxDate,
+  dateError,
   notes,
   setNotes,
   children,
 }: {
   txDate: string
   setTxDate: (v: string) => void
+  /** The server refused this day. */
+  dateError?: string | undefined
   notes: string
   setNotes: (v: string) => void
   children: ReactNode
@@ -61,12 +66,23 @@ export function DetailsCard({
             // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
             className={`${ROW_VALUE} pr-10 hover:bg-transparent [&>svg]:hidden`}
             data-testid="create-transaction-date"
+            {...(dateError && { 'aria-describedby': DATE_ERROR_ID, 'aria-invalid': true })}
           />
           <ChevronRight
             className="pointer-events-none absolute right-3 h-4 w-4 opacity-50"
             aria-hidden
           />
         </div>
+        {dateError && (
+          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+          <p
+            id={DATE_ERROR_ID}
+            data-testid="create-transaction-date-error"
+            className={`px-4 pb-3 ${FIELD_ERROR}`}
+          >
+            {dateError}
+          </p>
+        )}
         {children}
         <div className="flex items-start">
           <Label

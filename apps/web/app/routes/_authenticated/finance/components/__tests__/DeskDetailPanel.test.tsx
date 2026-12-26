@@ -100,6 +100,22 @@ describe('DeskDetailPanel', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('docked, opened by an address: nothing has the focus, so the panel takes it and Esc works', () => {
+    const onClose = renderPanel(true)
+    const aside = screen.getByTestId('finance-detail-docked')
+    expect(aside).toHaveFocus()
+    fireEvent.keyDown(aside, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('docked, opened from the table: the focus stays there', () => {
+    const row = document.body.appendChild(document.createElement('button'))
+    row.focus()
+    renderPanel(true)
+    expect(row).toHaveFocus()
+    row.remove()
+  })
+
   it('docked: other keys do not close it', () => {
     const onClose = renderPanel(true)
     fireEvent.keyDown(screen.getByRole('button', { name: /Редагувати/ }), { key: 'Enter' })

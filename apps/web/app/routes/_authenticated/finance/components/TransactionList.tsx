@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useLocale } from '@/lib/i18n'
 import { draftIdOfRow } from '../draft-view'
+import { covers, useRowFailures } from '../row-failures'
 import { useRowWritesSnapshot } from '../row-writes'
 import { cn } from '@/lib/utils'
 import { statusLabelMessage, TYPE_LABEL_MESSAGES, type ExchangeRates, tValues } from '../constants'
@@ -158,6 +159,7 @@ export function TransactionList({
 }: TransactionListProps) {
   const { t, i18n } = useLingui()
   const writes = useRowWritesSnapshot()
+  const failures = useRowFailures()
   const online = useOnline()
   const locale = useLocale()
   const company = t`Рахунок компанії`
@@ -339,6 +341,7 @@ export function TransactionList({
                   tx.status !== 'PAID' ||
                   tx.adminPeriod ||
                   hasReceipt ||
+                  failures.some((failure) => covers(failure, tx.id)) ||
                   write ? (
                     <>
                       {pill}

@@ -238,6 +238,21 @@ describe('the card', () => {
     page({ type: 'SENIOR_INCOME', validatedAt: '2026-11-17T10:00:00.000Z' })
     expect(facts()).toContain('Перевірено|17 листопада 2026 р.')
   })
+
+  it.each([
+    ['REJECTED', 'Reviewed'],
+    ['VALIDATED', 'Verified'],
+  ] as const)('in English a %s income is «%s» (RF-L-8)', async (status, label) => {
+    await loadCatalog('en')
+    try {
+      page({ type: 'SENIOR_INCOME', status, validatedAt: '2026-11-17T10:00:00.000Z' })
+      expect(facts().filter((fact) => fact.endsWith('17 November 2026'))).toEqual([
+        `${label}|17 November 2026`,
+      ])
+    } finally {
+      await loadCatalog('uk')
+    }
+  })
 })
 
 describe('the actions', () => {

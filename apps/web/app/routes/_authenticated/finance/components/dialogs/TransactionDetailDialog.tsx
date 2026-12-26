@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
-import { settleRowWriteWithLists } from '../../row-writes'
+import { readRowAgain, settleRowWriteWithLists } from '../../row-writes'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatMonthLabel, type TransactionDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
@@ -293,6 +293,27 @@ export function TransactionDetailPane({
 
 type TransactionDetailState = ReturnType<typeof useTransactionDetail>
 
+/**
+ * The list may have been read after the single record: then its row says what is true now, and the
+ * record adds only what a list does not carry.
+ */
+function newestOf(
+  tx: TransactionDto | null,
+  detail: TransactionDto | undefined,
+  detailUpdatedAt: number,
+  client: QueryClient,
+): TransactionDto | null {
+  if (!tx || !detail) return detail ?? tx
+  const lists = client.getQueryCache().findAll({ queryKey: ['transactions'] })
+  const isListNewer = lists.some(
+    ({ state }) =>
+      state.dataUpdatedAt > detailUpdatedAt && Array.isArray(state.data) && state.data.includes(tx),
+  )
+  return isListNewer
+    ? { ...detail, ...tx, payoutRequest: detail.payoutRequest ?? tx.payoutRequest }
+    : detail
+}
+
 /** The fresh single transaction and what the body derives from it; shared by dialog and pane. */
 function useTransactionDetail(tx: TransactionDto | null) {
   const { user } = useAuth()
@@ -324,7 +345,7 @@ function useTransactionDetail(tx: TransactionDto | null) {
 
   // Renamed from bare `t` (pre-existing) — `useLingui()`'s own `t` macro
   // occupies that name in this function's scope now.
-  const row = detail ?? tx
+  const row = newestOf(tx, detail, detailUpdatedAt, client)
 
   // Transactions that can carry a receipt — split view applies only when a
   // receipt is meaningful. For purely on-chain transactions (PAYOUT,
@@ -424,13 +445,7 @@ function TransactionDetailBody({
       )}
     >
       <div className="min-w-0">
-        <RowWriteUnknownBanner
-          txId={row.id}
-          onRefresh={() => {
-            void qc.invalidateQueries({ queryKey: ['transactions'] })
-            void qc.invalidateQueries({ queryKey: ['transaction', row.id] })
-          }}
-        />
+        <RowWriteUnknownBanner txId={row.id} onRefresh={() => readRowAgain(qc)} />
         <DetailHead tx={row} rates={d.rates} isRatePending={d.isRatePending} />
         <TransactionFacts
           tx={row}

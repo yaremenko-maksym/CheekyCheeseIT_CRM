@@ -69,7 +69,7 @@ describe('CopyHashButton', () => {
   })
 })
 
-describe('the table of a JUNIOR', () => {
+describe('the salary table', () => {
   const row = {
     id: 's1',
     type: 'SALARY',
@@ -82,7 +82,7 @@ describe('the table of a JUNIOR', () => {
     createdAt: '2026-11-09T00:00:00.000Z',
     txHash: HASH,
   } as TransactionDto
-  const table = (over: Partial<TransactionDto> = {}) => {
+  const table = (over: Partial<TransactionDto> = {}, isJunior = true) => {
     const onDetail = vi.fn()
     render(
       <SalaryTable
@@ -93,8 +93,8 @@ describe('the table of a JUNIOR', () => {
         onRetry={vi.fn()}
         updatedAt={1}
         onDetail={onDetail}
-        showProject
-        showHash
+        showProject={isJunior}
+        showHash={isJunior}
       />,
       { wrapper: I18nTestProvider },
     )
@@ -121,6 +121,17 @@ describe('the table of a JUNIOR', () => {
     expect(screen.getByRole('row', { name: /^Відкрити транзакцію за/ })).toHaveAccessibleName(
       'Відкрити транзакцію за 09.11.2026',
     )
+  })
+
+  it.each([
+    ['JUNIOR', true, ['Сума', 'Проєкт', 'Місяць', 'Дата', 'Статус', 'Хеш транзакції'], 0],
+    ['HR', false, ['Місяць', 'Дата', 'Статус', 'Сума'], 3],
+  ] as const)('%s: the columns, and the amount is money received', (_role, isJunior, heads, at) => {
+    table({}, isJunior)
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(heads)
+    const cells = screen.getAllByRole('cell')
+    expect(cells).toHaveLength(heads.length)
+    expect(cells[at]).toHaveTextContent(/^\+100,00\sUSD$/)
   })
 
   it('a row without a hash offers nothing to copy', () => {

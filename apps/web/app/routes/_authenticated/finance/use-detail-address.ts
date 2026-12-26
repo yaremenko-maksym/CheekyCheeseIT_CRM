@@ -50,6 +50,8 @@ export function useDetailAddress({
       })
     } else if (shown && added.current) {
       added.current = false
+      // The step comes back later; by then another row may be open, and the address is not to follow.
+      last.current = null
       window.history.back()
     } else if (shown) {
       last.current = null

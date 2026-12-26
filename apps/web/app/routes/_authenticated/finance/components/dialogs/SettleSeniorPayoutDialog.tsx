@@ -25,7 +25,13 @@ import { financeApi } from '../../api'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
 import { useTellWritten } from '../../hooks/useTellWritten'
-import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  afterFailedWrite,
+  isUnknownOutcome,
+  trackRowWrite,
+  refreshRows,
+} from '../../row-writes'
 import { settlementSplit } from '../../cascade-preview'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
@@ -303,8 +309,10 @@ export function SettleSeniorPayoutDialog({
       // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
       networkMode: ROW_WRITE_NETWORK_MODE,
       mutationFn: (sent: Attempt) =>
-        trackRowWrite(sent.tx, () =>
-          financeApi.settleSeniorPayoutFromTransaction(sent.tx.id, sent.payload),
+        trackRowWrite(
+          sent.tx,
+          () => financeApi.settleSeniorPayoutFromTransaction(sent.tx.id, sent.payload),
+          { form: { action: 'settle', rows: [sent.tx], isCurrent: sent.isCurrent } },
         ),
       onSuccess: (data, sent) => {
         // security-review PR #521 round 3 (LOW-2): a DROP settle names the amount the SERVER
@@ -321,7 +329,7 @@ export function SettleSeniorPayoutDialog({
         // Invalidate everything the settlement touches: the transactions list (the
         // row flips + a new SENIOR_INCOME appears), profile feeds, the summary,
         // and the auto-generated invoice list.
-        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        refreshRows(qc)
         void qc.invalidateQueries({ queryKey: ['profile-transactions'] })
         void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
         void qc.invalidateQueries({ queryKey: ['finance-summary'] })
@@ -330,9 +338,7 @@ export function SettleSeniorPayoutDialog({
       },
       // §9.2 unknown outcome: close without a toast; the row carries the marker. A definite failure
       // shows inline (`settle-senior-error`), not as a toast too.
-      onError: (err, sent) => {
-        if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
-      },
+      onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, handleClose),
     }),
   )
 

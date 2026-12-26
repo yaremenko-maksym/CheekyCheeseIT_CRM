@@ -103,7 +103,7 @@ export function MissingDetailNotice({ onDismiss }: { onDismiss: () => void }) {
       <div role="alert" data-testid="finance-detail-missing" className={NOTICE}>
         <span className="flex items-start gap-2">
           <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-400" />
-          {t`Транзакцію не знайдено. Її видалено, або у вас немає до неї доступу.`}
+          {t`Не вдалося відкрити транзакцію. Перевірте посилання або знайдіть її у списку.`}
         </span>
         <Button variant="outline" className="h-11 shrink-0" onClick={onDismiss}>
           {t`Зрозуміло`}

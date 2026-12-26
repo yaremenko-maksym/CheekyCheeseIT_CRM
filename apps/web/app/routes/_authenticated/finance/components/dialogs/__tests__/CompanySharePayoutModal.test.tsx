@@ -17,7 +17,7 @@
  * `createMutation.mutate()` genuinely runs the component's own mutationFn;
  * only the API boundary (`../../../api`) and `@/context/auth` are mocked.
  */
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, renderHook, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { toast } from 'sonner'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -78,6 +78,8 @@ vi.mock('@/components/ui/date-picker', () => ({
   ),
 }))
 
+import { setSessionCheck } from '@/lib/session-check'
+import { resetRowFailures, useRowFailures } from '../../../row-failures'
 import { getRowWrite, resetRowWrites, trackRowWrite } from '../../../row-writes'
 import { CompanySharePayoutModal } from '../CompanySharePayoutModal'
 
@@ -234,8 +236,7 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     getPayoutRequestMock.mockResolvedValue(makePayout())
     renderModal({ validatedTxs: [tx], preselectedTxIds: [tx.id] })
     const notice = screen.getByTestId('company-share-unknown')
-    expect(notice).toHaveAttribute('role', 'alert')
-    expect(notice).toHaveTextContent('Невідомо, чи збережено зміни')
+    expect(within(notice).getByRole('alert')).toHaveTextContent('Невідомо, чи збережено зміни')
     fireEvent.click(within(notice).getByRole('button', { name: 'Зрозуміло' }))
     expect(getRowWrite('held-inc')).toBeUndefined()
     expect(screen.queryByTestId('company-share-unknown')).toBeNull()
@@ -1056,6 +1057,29 @@ describe('CompanySharePayoutModal — create outcomes (mutation round 4)', () =>
     fireEvent.click(
       within(screen.getByTestId('company-share-unknown')).getByRole('button', { name: 'Оновити' }),
     )
-    expect(spy).toHaveBeenCalledWith({ queryKey: ['transactions'] })
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['transactions'] }, { throwOnError: true })
+  })
+
+  it('a refusal after the window was closed is kept for the pill, with every income (RF-M-3)', async () => {
+    const me = currentUser!.id
+    setSessionCheck({ knownUserId: () => me, confirmUserId: () => Promise.resolve(me) })
+    resetRowFailures()
+    let refuse = (_: unknown) => {}
+    createPayoutRequestMock.mockReturnValue(new Promise((_done, fail) => (refuse = fail)))
+    const incomes = [TX_A1, { ...TX_A1, id: 'second-income' }]
+    const { unmount } = renderModal({
+      validatedTxs: incomes,
+      preselectedTxIds: incomes.map((tx) => tx.id),
+    })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    await waitFor(() => expect(createPayoutRequestMock).toHaveBeenCalled())
+    unmount()
+    await act(async () =>
+      refuse(Object.assign(new Error('x'), { isAxiosError: true, response: { status: 400 } })),
+    )
+    const { result } = renderHook(() => useRowFailures())
+    expect(result.current).toEqual([
+      expect.objectContaining({ action: 'payoutRequest', rows: incomes, userId: me }),
+    ])
   })
 })

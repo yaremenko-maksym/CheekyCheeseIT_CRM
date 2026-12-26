@@ -69,6 +69,7 @@ import { ProjectSelectSection } from './create-transaction/ProjectSelectSection'
 import { ExistingSalaryParts } from './create-transaction/ExistingSalaryParts'
 import { SalaryFields } from './create-transaction/SalaryFields'
 import { DetailsCard } from './create-transaction/DetailsCard'
+import { dateRefusal } from './TxDateField'
 import { DirtyCloseConfirm } from './create-transaction/DirtyCloseConfirm'
 import { KeyHint, OutcomeAlert, SubmitBar } from './create-transaction/SubmitBar'
 import { KindPicker } from './create-transaction/KindPicker'
@@ -848,6 +849,11 @@ function CreateTransactionForm({
                 <DetailsCard
                   txDate={txDate}
                   setTxDate={(v) => patch({ txDate: v })}
+                  dateError={
+                    draft?.phase === 'failed' && draft.form.txDate === txDate
+                      ? dateRefusal(draft.error)
+                      : undefined
+                  }
                   notes={notes}
                   setNotes={(v) => patch({ notes: v })}
                 >

@@ -55,6 +55,7 @@ describe('in Ukrainian', () => {
     ['closedUnpaid', 'Зобов’язання закрито без розрахунку'],
     ['deleted', 'Транзакцію видалено'],
     ['restored', 'Транзакцію відновлено'],
+    ['gone', 'Транзакції вже немає серед активних'],
   ] as const)('%s: names the amount and the other side', (written, said) => {
     const { text, label } = told(written, ROW)
     expect(text).toBe(`${said}: ${usd}, Клієнт Північ`)

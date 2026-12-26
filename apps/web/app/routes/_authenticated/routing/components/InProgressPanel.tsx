@@ -15,6 +15,7 @@ import {
   fmtAmount,
 } from '@/routes/_authenticated/finance/constants'
 import { CreateTransactionDialog } from '@/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog'
+import { covers, useRowFailures } from '@/routes/_authenticated/finance/row-failures'
 import { RowStatusPill } from '@/routes/_authenticated/finance/components/RowStatusPill'
 import {
   HELD_PENDING,
@@ -85,6 +86,7 @@ export function InProgressPanel({
 }: InProgressPanelProps) {
   const locale = useLocale()
   const writes = useRowWritesSnapshot()
+  const failures = useRowFailures()
   const [showCreate, setShowCreate] = useState(false)
   const [payoutDetailOpen, setPayoutDetailOpen] = useState(false)
   const [payoutDetailId, setPayoutDetailId] = useState<string | null>(null)
@@ -185,7 +187,7 @@ export function InProgressPanel({
                       <span className="text-sm font-medium tabular-nums shrink-0">
                         {fmtAmount(t.amount, t.currency)}
                       </span>
-                      {write ? (
+                      {write || failures.some((failure) => covers(failure, t.id)) ? (
                         <RowStatusPill tx={t} />
                       ) : (
                         <Badge

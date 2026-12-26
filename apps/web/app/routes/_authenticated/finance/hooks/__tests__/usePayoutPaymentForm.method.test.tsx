@@ -146,6 +146,9 @@ describe('usePayoutPaymentForm — manual confirm method', () => {
     act(() => onSuccess(undefined, { id: 'payout-1', isCurrent: () => true }))
     expect(invalidateQueriesMock.mock.calls.map((c) => c[0])).toEqual([
       { queryKey: ['transactions'] },
+      { queryKey: ['transaction'] },
+      { queryKey: ['drop'] },
+      { queryKey: ['admin', 'summary'] },
       { queryKey: ['payout-requests'] },
       { queryKey: ['payout-request', 'payout-1'] },
       { queryKey: ['finance-summary'] },

@@ -4,6 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { SectionHeader } from '@/components/ui/section-header'
 import { isUnresolved, openDraft, useCreateDrafts, type CreateDraft } from '../create-drafts'
 import { clock, draftMoney } from '../draft-view'
 import { SessionUncheckedError } from '../row-writes'
@@ -38,9 +39,9 @@ export function PinnedDrafts({ className }: { className?: string }) {
   const shown = isFolding && !isExpanded ? drafts.slice(0, MAX_ROWS - 1) : drafts
   return (
     <section aria-label={t`Чернетки`} className={className} data-testid="pinned-drafts">
-      <h2 className="pb-2 text-[13px] font-medium text-muted-foreground">
+      <SectionHeader>
         <Trans>Чернетки</Trans>
-      </h2>
+      </SectionHeader>
       <ul className="space-y-2">
         {shown.map((draft) => (
           <li key={draft.id}>

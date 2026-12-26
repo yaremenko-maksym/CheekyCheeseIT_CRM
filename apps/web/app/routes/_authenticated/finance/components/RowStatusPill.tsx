@@ -1,15 +1,36 @@
 import { useLingui } from '@lingui/react/macro'
-import { AlertTriangle, Loader2 } from 'lucide-react'
+import { AlertTriangle, CircleX, Loader2 } from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
 import { cn } from '@/lib/utils'
 import { STATUS_COLORS, statusLabelMessage } from '../constants'
 import { draftIdOfRow } from '../draft-view'
 import { useEdit } from '../edit-writes'
+import { useRowFailure } from '../row-failures'
 import { useRowWrite } from '../row-writes'
 import { useEditStateText } from './EditPill'
 
-/** «Видалено» on a deleted row, else the status on every non-`PAID` row; nothing on a paid one. */
+/** The state of the row, and under it a write that was refused after its form was closed. */
 export function RowStatusPill({ tx }: { tx: TransactionDto }) {
+  const { t } = useLingui()
+  const isRefused = useRowFailure(tx.id) !== undefined
+  if (!isRefused) return <RowState tx={tx} />
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <RowState tx={tx} />
+      {/* The pill says it aloud. */}
+      <span
+        data-testid={`tx-row-write-failed-${tx.id}`}
+        className="inline-flex items-center gap-1 rounded-full border border-destructive/60 px-2 text-xs leading-5 text-destructive"
+      >
+        <CircleX aria-hidden="true" className="size-3" />
+        {t`Не збережено`}
+      </span>
+    </span>
+  )
+}
+
+/** «Видалено» on a deleted row, else the status on every non-`PAID` row; nothing on a paid one. */
+function RowState({ tx }: { tx: TransactionDto }) {
   const { t, i18n } = useLingui()
   const write = useRowWrite(tx.id)
   const edit = useEdit(tx.id)

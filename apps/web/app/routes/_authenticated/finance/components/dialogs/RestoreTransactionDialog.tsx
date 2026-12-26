@@ -17,7 +17,12 @@ import { financeApi } from '../../api'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
 import { useTellWritten } from '../../hooks/useTellWritten'
-import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  afterFailedWrite,
+  trackRowWrite,
+  refreshRows,
+} from '../../row-writes'
 import { RowWriteAlert } from '../RowWriteAlert'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
 
@@ -46,14 +51,14 @@ export function RestoreTransactionDialog({
       // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
       networkMode: ROW_WRITE_NETWORK_MODE,
       mutationFn: (sent: { tx: TransactionDto; reason: string; isCurrent: () => boolean }) =>
-        trackRowWrite(sent.tx, () => financeApi.restoreTransaction(sent.tx.id, sent.reason)),
+        trackRowWrite(sent.tx, () => financeApi.restoreTransaction(sent.tx.id, sent.reason), {
+          form: { action: 'restore', rows: [sent.tx], isCurrent: sent.isCurrent },
+        }),
       // Unknown outcome: close without a toast; the row carries «Результат невідомий».
-      onError: (err, sent) => {
-        if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
-      },
+      onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, handleClose),
       onSuccess: (_data, sent) => {
         tellWritten('restored', sent.tx)
-        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        refreshRows(qc)
         void qc.invalidateQueries({ queryKey: ['finance-summary'] })
         if (sent.isCurrent()) handleClose()
       },

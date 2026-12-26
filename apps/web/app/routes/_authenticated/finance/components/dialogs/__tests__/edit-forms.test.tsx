@@ -54,20 +54,20 @@ vi.mock('@/hooks/use-media-query', async (orig) => ({
 }))
 vi.mock('@/lib/undo-toast', () => feedback)
 vi.mock('@/components/ui/date-picker', () => ({
-  DatePickerField: ({
-    value,
-    onChange,
-    disabled,
-  }: {
+  DatePickerField: (p: {
     value: string
     onChange: (v: string) => void
     disabled?: boolean
+    'aria-describedby'?: string
+    'aria-invalid'?: boolean
   }) => (
     <input
       data-testid="admin-edit-tx-date"
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
+      aria-describedby={p['aria-describedby']}
+      aria-invalid={p['aria-invalid']}
+      value={p.value}
+      disabled={p.disabled}
+      onChange={(e) => p.onChange(e.target.value)}
     />
   ),
 }))
@@ -431,6 +431,30 @@ describe('the date', () => {
     fill(reason(), 'Пізня виписка')
     expect(screen.queryByText(NEEDS_REASON)).toBeNull()
     expect(screen.queryByTestId('edit-outcome')).toBeNull()
+  })
+
+  it('a refusal of the day itself stands under the day too, until another one is picked (RF-L-4)', async () => {
+    send.adminUpdateTransaction.mockRejectedValueOnce(refused('FINANCE_TX_DATE_IN_FUTURE'))
+    open(ADMIN, row())
+    const today = new Date().toISOString().slice(0, 10)
+    fill(date(), today)
+    press('admin-edit-save')
+    const said = await screen.findByTestId('admin-edit-tx-date-error')
+    expect(date()).toHaveAttribute('aria-invalid', 'true')
+    expect(date()).toHaveAttribute('aria-describedby', said.id)
+    expect(screen.getByTestId('edit-outcome')).toHaveTextContent(said.textContent!)
+    fill(date(), '2026-12-01')
+    expect(screen.queryByTestId('admin-edit-tx-date-error')).not.toBeInTheDocument()
+    expect(date()).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('another refusal marks no day', async () => {
+    send.adminUpdateTransaction.mockRejectedValueOnce(refused('GENERIC'))
+    open(ADMIN, row())
+    fill(date(), new Date().toISOString().slice(0, 10))
+    press('admin-edit-save')
+    await screen.findByTestId('edit-outcome')
+    expect(screen.queryByTestId('admin-edit-tx-date-error')).not.toBeInTheDocument()
   })
 
   it('a locked one cannot be changed', () => {

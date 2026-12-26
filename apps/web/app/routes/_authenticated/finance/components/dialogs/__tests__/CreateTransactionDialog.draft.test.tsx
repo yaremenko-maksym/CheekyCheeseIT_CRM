@@ -586,6 +586,24 @@ describe('a failed draft, opened', () => {
     expect(byId('submit-error')).not.toHaveTextContent('Raw server text')
   })
 
+  it.each([
+    ['FINANCE_TX_DATE_IN_FUTURE', true],
+    ['FINANCE_TX_DATE_TOO_OLD', true],
+    ['FINANCE_TX_DATE_INVALID', true],
+    ['FINANCE_DATE_FORMAT_INVALID', true],
+    ['GENERIC', false],
+  ])('%s: the day itself is marked: %s (RF-L-4)', async (code, isMarked) => {
+    await sendSalary()
+    await server.fail(http(400, { statusCode: 400, code, message: 'the date is in the future' }))
+    reopenDraft()
+    const said = screen.queryByTestId('create-transaction-date-error')
+    expect(!!said).toBe(isMarked)
+    expect(byId('date').getAttribute('aria-invalid')).toBe(isMarked ? 'true' : null)
+    if (!said) return
+    expect(byId('date')).toHaveAttribute('aria-describedby', said.id)
+    expect(byId('submit-error')).toHaveTextContent(said.textContent!)
+  })
+
   it('shows the reason above the form, scrolled into view', async () => {
     const seen = vi.spyOn(Element.prototype, 'scrollIntoView')
     await failed()

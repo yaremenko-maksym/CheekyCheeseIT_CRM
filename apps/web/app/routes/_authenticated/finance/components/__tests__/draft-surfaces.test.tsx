@@ -4,6 +4,7 @@
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const route = vi.hoisted(() => ({ path: '/finance', navigate: vi.fn(() => Promise.resolve()) }))
@@ -18,6 +19,7 @@ vi.mock('@/lib/reload-guard', () => ({ holdReload: () => () => {} }))
 
 import { resetCreateDrafts, sendAgain, sendCreate, useSheetRequest } from '../../create-drafts'
 import { clearSavedRow, openSavedRow } from '../../open-saved-row'
+import { addRowFailure, resetRowFailures, type RowFailure } from '../../row-failures'
 import { MoneyPill } from '../MoneyPill'
 import { DraftsBadge, PinnedDrafts } from '../PinnedDrafts'
 import { answers, content, http, noAnswer } from '../../__tests__/draft-fixtures'
@@ -136,16 +138,30 @@ describe('the pill', () => {
     expect(plain(pill())).toContain('−3,00')
   })
 
-  it('several waiting: a count that leads to the first pinned row', async () => {
+  it('several waiting: the newest with its amount, the others are «Ще» beside it (RF-L-10)', async () => {
     show()
     await failed(1, { amount: 1 })
-    await unknown(2, { amount: 2 })
-    expect(pill()).toHaveAttribute('data-phase', 'unknown')
-    expect(plain(pill())).toBe('2 потребують перевіркиВідкрити')
-    expect(pill()).not.toHaveAttribute('aria-label')
-    fireEvent.click(pill())
+    expect(screen.queryByTestId('money-pill-more')).not.toBeInTheDocument()
+    const { id } = await failed(2, { amount: 2 })
+    expect(plain(pill())).toBe('Не збережено −2,00 USDЗарплата14:02Відкрити')
+    const more = screen.getByTestId('money-pill-more')
+    expect(more).toHaveTextContent(/^Ще 1$/)
+    expect(more).toHaveAccessibleName('Ще 1 незбережена транзакція')
+    // One control never sits in the other.
+    expect(pill()).not.toContainElement(more)
+    fireEvent.click(more)
     await waitFor(() => expect(rows()[0]).toHaveFocus())
     expect(requested()).toBeNull()
+    fireEvent.click(pill())
+    expect(requested()).toEqual({ draftId: id })
+  })
+
+  it('an unknown one stands before a newer failed one', async () => {
+    show()
+    await unknown(1, { amount: 1 })
+    await failed(2, { amount: 2 })
+    expect(pill()).toHaveAttribute('data-phase', 'unknown')
+    expect(screen.getByTestId('money-pill-more')).toHaveTextContent('Ще 1')
   })
 
   it('announces the result that came last', async () => {
@@ -300,4 +316,69 @@ it('a MANAGER sees no sign: the pill, what it announces, the pinned row', async 
     expect(plain(el)).not.toMatch(/[−+]/)
   }
   expect(pill().getAttribute('aria-label')).not.toMatch(/[−+]/)
+})
+
+describe('a refused write on a row, whose form was closed (RF-M-3)', () => {
+  const PAID = { type: 'SALARY', amount: '70', currency: 'USD', receiverName: 'Олег' }
+  const refused = (minute: number, over: Partial<RowFailure> = {}) =>
+    act(() =>
+      addRowFailure({
+        action: 'salary',
+        rows: [{ ...PAID, id: 'row' } as TransactionDto],
+        sentAt: new Date(2026, 11, 20, 14, minute).getTime(),
+        userId: 'adm',
+        ...over,
+      }),
+    )
+  const failure = () => screen.queryByTestId('row-failure-pill')
+  beforeEach(resetRowFailures)
+
+  it('says the amount, what it was for, the other side and the time, once aloud', () => {
+    show()
+    refused(32)
+    expect(plain(failure()!)).toBe(
+      'Не збережено: −70,00 USDВиплата зарплати, Олег, о 14:32Відкрити',
+    )
+    expect(plain(live())).toBe('Не збережено: −70,00 USD, Виплата зарплати, Олег, о 14:32')
+  })
+
+  it('several incomes of one request are counted', () => {
+    show()
+    const rows = ['a', 'b'].map((id) => ({ ...PAID, id }) as TransactionDto)
+    refused(5, { action: 'payoutRequest', rows })
+    expect(plain(failure()!)).toBe('Не збережено: 2 доходиЗаявка на виплату, о 14:05Відкрити')
+  })
+
+  it('is told to the person who sent it only', () => {
+    show()
+    refused(32, { userId: 'another' })
+    expect(failure()).not.toBeInTheDocument()
+    expect(live()).toBeEmptyDOMElement()
+  })
+
+  it('stands after an unknown create, and beside a failed one the newer goes first', async () => {
+    show()
+    refused(10)
+    const older = await failed(5)
+    expect(failure()).toBeInTheDocument()
+    expect(plain(live())).toContain('Виплата зарплати')
+    await failed(20)
+    expect(failure()).not.toBeInTheDocument()
+    expect(plain(live())).toBe('Транзакцію не збережено, −100,00 USD, 14:20')
+    refused(30)
+    expect(failure()).toBeInTheDocument()
+    await unknown(3)
+    expect(pill()).toHaveAttribute('data-phase', 'unknown')
+    expect(failure()).not.toBeInTheDocument()
+    expect(older.id).not.toBe('')
+  })
+
+  it('on another screen a press leads to Фінанси first, then the row is asked for', async () => {
+    route.path = '/'
+    show()
+    refused(32)
+    fireEvent.click(failure()!)
+    expect(route.navigate).toHaveBeenCalledWith({ to: '/finance' })
+    await waitFor(() => expect(failure()).not.toBeInTheDocument())
+  })
 })

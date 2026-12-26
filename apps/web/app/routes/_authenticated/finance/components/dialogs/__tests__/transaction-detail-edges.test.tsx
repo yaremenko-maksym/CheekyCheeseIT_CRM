@@ -104,7 +104,7 @@ describe('TransactionDetailDialog edges', () => {
     await waitFor(() => expect(dialog).toHaveTextContent('≈'))
   })
 
-  it('«Оновити» on an unknown marker invalidates the list and this detail', async () => {
+  it('«Оновити» on an unknown marker invalidates the list and the detail', async () => {
     const row = tx({ id: 'u-2', status: 'PENDING', type: 'ADMIN_INCOME' })
     await trackRowWrite(row, () =>
       Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
@@ -112,8 +112,8 @@ describe('TransactionDetailDialog edges', () => {
     const spy = renderDialog(row)
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Оновити' }))
-    expect(spy).toHaveBeenCalledWith({ queryKey: ['transactions'] })
-    expect(spy).toHaveBeenCalledWith({ queryKey: ['transaction', 'u-2'] })
+    for (const root of ['transactions', 'transaction'])
+      expect(spy).toHaveBeenCalledWith({ queryKey: [root] }, { throwOnError: true })
   })
 
   it('while the fresh detail loads, the rows of the list already stand in the card', async () => {

@@ -227,6 +227,14 @@ describe('no plan to show', () => {
     expect(onRestore).toHaveBeenCalledTimes(1)
   })
 
+  it('a refusal is red, a plan that is only out of date is amber (RF-L-3)', () => {
+    renderPanel({ preview: refusal(null), isSaveBlocked: true })
+    expect(screen.getByTestId('cascade-blocked-banner')).toHaveClass('border-destructive/50')
+    cleanup()
+    renderPanel({ staleMessage: 'Застаріло' })
+    expect(screen.getByTestId('cascade-stale-banner')).toHaveClass('border-amber-300/40')
+  })
+
   it('before anything was asked it is silent', () => {
     renderPanel({ preview: undefined, isSaveBlocked: true })
     expect(status()).toBeEmptyDOMElement()

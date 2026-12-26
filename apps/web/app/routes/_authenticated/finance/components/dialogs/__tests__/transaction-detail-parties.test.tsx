@@ -96,12 +96,6 @@ describe('the detail names who paid whom', () => {
     ['DROP_PENDING_PAYOUT', { ...COMPANY, ...OLEH }, 'Рахунок компанії', 'Олег'],
     [
       'PAYOUT_CONFIRMED',
-      { senderLabel: 'PAYOUT_METHOD:ADMIN_USDT', ...OLEH },
-      'Виплата в USDT (підтверджено вручну)',
-      'Олег',
-    ],
-    [
-      'PAYOUT_CONFIRMED',
       { senderId: 'p', senderName: 'Олег', receiverLabel: COMPANY_ACCOUNT_LABEL },
       'Олег',
       'Рахунок компанії',
@@ -110,6 +104,14 @@ describe('the detail names who paid whom', () => {
     expect(await parties({ type: type as TransactionDto['type'], ...over })).toEqual([from, to])
     expect(screen.getByRole('link', { name: /Олег$/ })).toHaveAttribute('href', '/profile/p')
     expect(screen.queryByRole('link', { name: /Рахунок|Клієнт/ })).toBeNull()
+  })
+
+  it('PAYOUT_CONFIRMED without a payer says how it was paid, not who paid', async () => {
+    const paid = { senderLabel: 'PAYOUT_METHOD:ADMIN_USDT', ...OLEH }
+    expect(await parties({ type: 'PAYOUT_CONFIRMED', ...paid })).toEqual([null, 'Олег'])
+    expect(screen.getAllByTestId('detail-fact').map((fact) => fact.textContent)).toContain(
+      'Спосіб виплатиВиплата в USDT (підтверджено вручну)',
+    )
   })
 
   it('a side the row does not name gets no line, never a dash', async () => {

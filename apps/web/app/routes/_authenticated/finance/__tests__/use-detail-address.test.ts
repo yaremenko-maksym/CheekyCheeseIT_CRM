@@ -71,6 +71,16 @@ describe('useDetailAddress', () => {
     })
   })
 
+  it('a tablet turned beside the list: the row pressed before the step is back stays open', () => {
+    const { rerender } = setup(null, LIST)
+    rerender({ id: 'a', search: LIST, isPage: true })
+    rerender({ id: 'a', search: { page: 2, tx: 'a' }, isPage: true })
+    rerender({ id: 'b', search: { page: 2, tx: 'a' }, isPage: false })
+    expect(back).toHaveBeenCalledTimes(1)
+    rerender({ id: 'b', search: LIST, isPage: false })
+    expect(open).not.toHaveBeenCalled()
+  })
+
   it('beside the list no step is added; another row drops the address of the first', () => {
     const { rerender } = setup(null, LIST, false)
     rerender({ id: 'a', search: LIST, isPage: false })

@@ -461,6 +461,7 @@ msgstr "Managed from user profiles."
 #: apps/web/app/components/documents/document-status-badge.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
+#: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Очікує валідації"
 msgstr "Awaiting validation"
@@ -1267,6 +1268,10 @@ msgstr "External vacancy queue"
 msgid "{n, plural, one {Результат збереження # транзакції невідомий.} other {Результат збереження # транзакцій невідомий.}}"
 msgstr "{n, plural, one {The result of saving # transaction is unknown.} other {The result of saving # transactions is unknown.}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
+msgid "Розрахунок"
+msgstr "Settlement"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 msgid "{remainingCount, plural, one {транзакція залишилась в черзі} few {транзакції залишилось в черзі} many {транзакцій залишилось в черзі} other {транзакції залишилось в черзі}}"
 msgstr "{remainingCount, plural, one {transaction left in the queue} other {transactions left in the queue}}"
@@ -1706,10 +1711,9 @@ msgstr "Signed by everyone"
 msgid "особистий email"
 msgstr "personal email"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/edit/EditOutcomeAlert.tsx
 #: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
-#: apps/web/app/routes/_authenticated/finance/components/RowWriteUnknownBanner.tsx
+#: apps/web/app/routes/_authenticated/finance/components/UnknownNotice.tsx
 msgid "Невідомо, чи збережено зміни"
 msgstr "We don’t know whether the changes were saved"
 
@@ -2310,12 +2314,14 @@ msgstr "No payout details set"
 #: apps/web/app/routes/_authenticated/finance/components/MoneyPill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/PinnedDrafts.tsx
 #: apps/web/app/routes/_authenticated/finance/components/RowActionButtons.tsx
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
 #: apps/web/app/routes/_authenticated/finance/hooks/useTellWritten.ts
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 msgid "Відкрити"
 msgstr "Open"
 
 #: apps/web/app/routes/_authenticated/finance/components/PinnedDrafts.tsx
+#: apps/web/app/routes/_authenticated/finance/components/RowStatusPill.tsx
 msgid "Не збережено"
 msgstr "Not saved"
 
@@ -5527,6 +5533,11 @@ msgstr "End month, job {position}"
 msgid "Переказів ще не було"
 msgstr "No transfers yet"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/detail-facts.tsx
+msgctxt "the day an income was rejected"
+msgid "Перевірено"
+msgstr "Reviewed"
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -5854,6 +5865,10 @@ msgstr "Hour"
 msgid "Причина зміни дати (обов’язково)"
 msgstr "Reason for changing the date (required)"
 
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
+msgid "Відхилення доходу"
+msgstr "Income rejection"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Податок"
 msgstr "Tax"
@@ -6131,6 +6146,7 @@ msgstr "No custom variables added"
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/detail-facts.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Спосіб виплати"
 msgstr "Payout method"
@@ -6727,9 +6743,8 @@ msgstr "{0, plural, one {# HR on the team stays an active member and keeps getti
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/CheckedRows.tsx
-#: apps/web/app/routes/_authenticated/finance/components/RowWriteUnknownBanner.tsx
+#: apps/web/app/routes/_authenticated/finance/components/UnknownNotice.tsx
 msgid "Оновити"
 msgstr "Refresh"
 
@@ -7534,6 +7549,10 @@ msgstr "You may not have access to this project"
 msgid "{n, plural, one {# файл} few {# файли} many {# файлів} other {# файлу}}"
 msgstr "{n, plural, one {# file} other {# files}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/UnknownNotice.tsx
+msgid "Поки невідомо. Перевірено о {time}."
+msgstr "Still not known. Checked at {time}."
+
 #. placeholder {0}: counts.DRAFT
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Черн. ({0})"
@@ -7707,7 +7726,7 @@ msgstr "Part-time"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerBalanceWarning.tsx
 msgid "Не вдалося перевірити баланс {name}. Виплату не заблоковано."
-msgstr "Couldn't check {name}'s balance. The payout is not blocked."
+msgstr "Couldn’t check {name}’s balance. The payout is not blocked."
 
 #: apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
@@ -9839,6 +9858,10 @@ msgstr "The system does not offer it to seniors: the vacancy did not pass automa
 msgid "Копіювати хеш"
 msgstr "Copy hash"
 
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
+msgid "Відновлення"
+msgstr "Restoring"
+
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Помилка аналізу"
 msgstr "Analysis failed"
@@ -9886,6 +9909,10 @@ msgstr "Edit bullet {bulletN}, job {position}"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySalaryFields.tsx
 msgid "Максимум"
 msgstr "Maximum"
+
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
+msgid "Валідація доходу"
+msgstr "Income validation"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
@@ -10106,6 +10133,10 @@ msgstr "Back to the list"
 msgid "Внутрішня помилка. Спробуйте ще раз."
 msgstr "Internal error. Try again."
 
+#: apps/web/app/routes/_authenticated/finance/hooks/useTellWritten.ts
+msgid "Транзакції вже немає серед активних: {what}"
+msgstr "The transaction is no longer active: {what}"
+
 #: apps/web/app/components/user-profile/contract/MissingFieldsBanner.tsx
 msgid "З профілю співробітника (заповніть там):"
 msgstr "From the employee’s profile (fill in there):"
@@ -10184,12 +10215,11 @@ msgstr "Secret"
 msgid "Перегенерувати"
 msgstr "Regenerate"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ListStateNotices.tsx
 #: apps/web/app/routes/_authenticated/finance/components/LostSendsDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/LostSendsDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/RowWriteUnknownBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
+#: apps/web/app/routes/_authenticated/finance/components/UnknownNotice.tsx
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
 msgid "Зрозуміло"
 msgstr "Got it"
@@ -11027,6 +11057,10 @@ msgstr "Cash payout"
 msgid "Немає доходів"
 msgstr "No income"
 
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
+msgid "{n, plural, one {# дохід} few {# доходи} many {# доходів} other {# доходу}}"
+msgstr "{n, plural, one {# income} other {# incomes}}"
+
 #: apps/web/app/components/contracts/AddCustomVariableDialog.tsx
 msgid "Видалити змінну?"
 msgstr "Delete variable?"
@@ -11107,6 +11141,7 @@ msgstr "Awaiting signature"
 #: apps/web/app/routes/_authenticated/finance/components/DeskTable.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/detail-facts.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/transaction-row/FromTo.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionList.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
@@ -11803,7 +11838,7 @@ msgstr "Creating…"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerBalanceWarning.tsx
 msgid "Баланс {name} невідомий: попередній баланс не вдалося розрахувати. Виплату не заблоковано."
-msgstr "{name}'s balance is unknown: the earlier balance could not be calculated. The payout is not blocked."
+msgstr "{name}’s balance is unknown: the earlier balance could not be calculated. The payout is not blocked."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
@@ -11967,6 +12002,10 @@ msgstr "Resume is queued for recognition"
 #: apps/web/app/hooks/use-vacancies.ts
 msgid "Відгук видалено"
 msgstr "Application deleted"
+
+#: apps/web/app/routes/_authenticated/finance/components/MoneyPill.tsx
+msgid "Ще {more}"
+msgstr "{more} more"
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Обмеження швидкості"
@@ -12294,6 +12333,11 @@ msgstr "Restore {0}"
 msgid "Частина тексту не читається з PDF. Скоротіть поля зі списку або оберіть інший шаблон."
 msgstr "Part of the text cannot be read from the PDF. Shorten the fields in the list or choose another template."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
+#: apps/web/app/routes/_authenticated/finance/components/RowWriteUnknownBanner.tsx
+msgid "Оновіть: статус покаже, чи зміну збережено. Не повторюйте дію, доки статус не оновиться."
+msgstr "Refresh: the status will show whether the change was saved. Don’t repeat the action until the status updates."
+
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Завантажити ще раз"
 msgstr "Upload again"
@@ -12489,13 +12533,17 @@ msgstr "No month"
 msgid "Поточний аватар"
 msgstr "Current avatar"
 
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
+msgid "Видалення"
+msgstr "Deletion"
+
 #: apps/web/app/routes/login.tsx
 msgid "Посилання не працює. Відкрийте посилання з останнього листа, а якщо його немає — попросіть адміністратора надіслати запрошення ще раз."
 msgstr "This link doesn't work. Open the link from the latest email — if there isn't one, ask an admin to resend the invitation."
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerBalanceWarning.tsx
 msgid "Баланс {name} від’ємний ({amount}): менеджер винен компанії. Виплату не заблоковано, перевірте суму."
-msgstr "{name}'s balance is negative ({amount}): the manager owes the company. The payout is not blocked, but check the amount."
+msgstr "{name}’s balance is negative ({amount}): the manager owes the company. The payout is not blocked, but check the amount."
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
@@ -12528,6 +12576,7 @@ msgstr "Prepare for signing"
 
 #: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ListStateNotices.tsx
+#: apps/web/app/routes/_authenticated/finance/components/UnknownNotice.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Try again a little later."
 
@@ -12915,6 +12964,10 @@ msgstr "The account is already created, so the locked fields can’t be changed 
 msgid "Входимо…"
 msgstr "Logging in…"
 
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
+msgid "Не збережено: {amount}"
+msgstr "Not saved: {amount}"
+
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 msgid "Не вдалося завантажити записи."
 msgstr "Couldn't load recordings."
@@ -12940,6 +12993,10 @@ msgstr "Already settled"
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 msgid "Усі статуси"
 msgstr "All statuses"
+
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
+msgid "{what}, о {time}"
+msgstr "{what}, at {time}"
 
 #: apps/web/app/components/user-profile/admin-actions/AdminNoteDialog.tsx
 msgid "Внутрішня нотатка, видна лише адміністраторам"
@@ -13039,10 +13096,6 @@ msgstr "Full name"
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Зображення WebP"
 msgstr "WebP image"
-
-#: apps/web/app/routes/_authenticated/finance/components/MoneyPill.tsx
-msgid "{n, plural, one {# потребує перевірки} few {# потребують перевірки} many {# потребують перевірки} other {# потребують перевірки}}"
-msgstr "{n, plural, one {# needs checking} other {# need checking}}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Запит до Etherscan, займе кілька секунд"
@@ -13587,10 +13640,6 @@ msgstr "Contracts"
 msgid "Не вдалося підтвердити вручну"
 msgstr "Could not confirm manually"
 
-#: apps/web/app/routes/_authenticated/finance/components/ListStateNotices.tsx
-msgid "Транзакцію не знайдено. Її видалено, або у вас немає до неї доступу."
-msgstr "Transaction not found. It was deleted, or you do not have access to it."
-
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/finance/components/NoMatches.tsx
@@ -13824,6 +13873,10 @@ msgstr "No team"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/SubmitBar.tsx
 msgid "Немає з’єднання. Нічого не збережено; сума й чек залишились у формі."
 msgstr "No connection. Nothing was saved; the amount and receipt are still in the form."
+
+#: apps/web/app/routes/_authenticated/finance/components/RowWriteUnknownBanner.tsx
+msgid "Оновіть, щоб перевірити, чи збережено зміни. Не вносьте їх ще раз, доки результат невідомий."
+msgstr "Refresh to check whether the changes were saved. Don’t enter them again while the result is unknown."
 
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Заповніть розділи вручну або спробуйте завантажити файл ще раз."
@@ -14867,6 +14920,10 @@ msgstr "Couldn't load your account"
 msgid "Збір запускається кнопкою"
 msgstr "Collection runs when started by hand"
 
+#: apps/web/app/routes/_authenticated/finance/components/ListStateNotices.tsx
+msgid "Не вдалося відкрити транзакцію. Перевірте посилання або знайдіть її у списку."
+msgstr "Could not open the transaction. Check the link or find it in the list."
+
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Пошук співбесіди"
 msgstr "Search interviews"
@@ -14953,6 +15010,10 @@ msgstr "Paid {0}"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Керування — з налаштувань проєктів."
 msgstr "Managed from project settings."
+
+#: apps/web/app/routes/_authenticated/finance/components/MoneyPill.tsx
+msgid "{n, plural, one {Ще # незбережена транзакція} few {Ще # незбережені транзакції} many {Ще # незбережених транзакцій} other {Ще # незбереженої транзакції}}"
+msgstr "{n, plural, one {# more unsaved transaction} other {# more unsaved transactions}}"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Спочатку виберіть область"
@@ -16388,10 +16449,11 @@ msgstr "Vacancy search is temporarily unavailable: AI model limits are used up. 
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerBalanceWarning.tsx
 msgid "Баланс {name} розраховано за приблизним курсом НБУ. Виплату не заблоковано, але сума може трохи змінитися."
-msgstr "{name}'s balance uses an approximate NBU rate. The payout is not blocked, but the amount may change slightly."
+msgstr "{name}’s balance uses an approximate NBU rate. The payout is not blocked, but the amount may change slightly."
 
 #: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
 msgid "Виплата зарплати"
 msgstr "Salary payout"
 
@@ -16401,6 +16463,7 @@ msgid "Перемістити «{label}» вниз"
 msgstr "Move “{label}” down"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
 msgid "Заявка на виплату"
 msgstr "Payout request"
 
@@ -16429,6 +16492,10 @@ msgstr "Draft saved"
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "Запис вкладки"
 msgstr "Tab recording"
+
+#: apps/web/app/routes/_authenticated/finance/components/RowFailurePill.tsx
+msgid "Підтвердження оплати"
+msgstr "Payment confirmation"
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Податок на дивіденди"
@@ -16752,6 +16819,10 @@ msgstr "Confirm ({remainingCount})"
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 msgid "Завантажуємо Умови використання…"
 msgstr "Loading the Terms of Service…"
+
+#: apps/web/app/routes/_authenticated/finance/components/UnknownNotice.tsx
+msgid "Не вдалося перевірити."
+msgstr "Couldn’t check."
 
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Найкращий місяць"

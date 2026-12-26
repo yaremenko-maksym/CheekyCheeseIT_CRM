@@ -38,7 +38,13 @@ import { financeApi } from '../../api'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
 import { useTellWritten } from '../../hooks/useTellWritten'
-import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  afterFailedWrite,
+  isUnknownOutcome,
+  trackRowWrite,
+  refreshRows,
+} from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
 import {
@@ -180,17 +186,17 @@ export function PaySalaryDialog({
       // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
       networkMode: ROW_WRITE_NETWORK_MODE,
       mutationFn: (sent: Attempt) =>
-        trackRowWrite(sent.tx, () => financeApi.paySalary(sent.tx.id, sent.payload)),
+        trackRowWrite(sent.tx, () => financeApi.paySalary(sent.tx.id, sent.payload), {
+          form: { action: 'salary', rows: [sent.tx], isCurrent: sent.isCurrent },
+        }),
       // §9.2 unknown outcome: close without a toast; the row carries the marker.
-      onError: (err, sent) => {
-        if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
-      },
+      onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, handleClose),
       onSuccess: (_data, sent) => {
         tellWritten('salaryPaid', sent.tx, {
           amount: sent.payload.paidAmount,
           currency: sent.payload.currency,
         })
-        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        refreshRows(qc)
         void qc.invalidateQueries({ queryKey: ['finance-summary'] })
         if (sent.isCurrent()) handleClose()
       },

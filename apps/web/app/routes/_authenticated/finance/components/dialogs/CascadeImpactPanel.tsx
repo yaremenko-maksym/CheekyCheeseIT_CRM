@@ -39,6 +39,8 @@ const MUTED = 'text-[13px] leading-[18px] text-muted-foreground'
 // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const NOTE = 'flex items-start gap-1.5 text-[13px] leading-[18px]'
 
+const NOTHING_LINKED = <Trans>Ця сума не пов’язана з виплатами, перераховувати нема чого.</Trans>
+
 interface CascadeImpactPanelProps {
   tx: TransactionDto
   /** `undefined` until the first answer; the panel never invents a plan. */
@@ -90,8 +92,20 @@ export function CascadeImpactPanel({
         <div className="space-y-3" data-testid="cascade-preview-loading">
           <Heading />
           {/* A row has two lines: 12 + 20 + 6 + 20 + 12. */}
-          <Skeleton className="h-[70px] w-full rounded-2xl" />
-          <Skeleton className="h-[70px] w-full rounded-2xl" />
+          {tx.type === 'EXPENSE' ? (
+            // Nothing is ever made from an expense: one row in its frame, and the line that says so.
+            <>
+              <Skeleton className="h-[72px] w-full rounded-2xl" />
+              <p aria-hidden="true" className={cn(MUTED, 'invisible')}>
+                {NOTHING_LINKED}
+              </p>
+            </>
+          ) : (
+            <>
+              <Skeleton className="h-[70px] w-full rounded-2xl" />
+              <Skeleton className="h-[70px] w-full rounded-2xl" />
+            </>
+          )}
         </div>
       )}
       {!isLoading && errorMessage && (
@@ -110,6 +124,7 @@ export function CascadeImpactPanel({
         <Notice
           testId={isRefused ? 'cascade-blocked-banner' : 'cascade-save-blocked-note'}
           title={<Trans>Зберегти не можна</Trans>}
+          isError
           action={{
             label: <Trans>Повернути {fmtAmount(tx.amount, tx.currency)}</Trans>,
             run: onRestore,
@@ -168,7 +183,7 @@ export function CascadeImpactPanel({
           ) : (
             plan.derivatives.length === 0 && (
               <p className={MUTED} data-testid="cascade-preview-empty">
-                <Trans>Ця сума не пов’язана з виплатами, перераховувати нема чого.</Trans>
+                {NOTHING_LINKED}
               </p>
             )
           )}
@@ -187,21 +202,32 @@ const Heading = (): ReactNode => (
 function Notice({
   testId,
   title,
+  isError = false,
   action,
   children,
 }: {
   testId: string
   title?: ReactNode
+  /** The save is refused; amber says only that the plan is out of date. */
+  isError?: boolean
   action: { label: ReactNode; run: () => void; testId: string }
   children: ReactNode
 }) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-3 rounded-2xl border border-amber-300/40 bg-amber-300/10 p-3.5 text-sm"
+      className={cn(
+        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+        'flex items-start gap-3 rounded-2xl border p-3.5 text-sm',
+        isError ? 'border-destructive/50 bg-destructive/15' : 'border-amber-300/40 bg-amber-300/10',
+      )}
       data-testid={testId}
     >
-      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden />
+      <AlertCircle
+        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+        className={cn('mt-0.5 h-4 w-4 shrink-0', isError ? 'text-destructive' : 'text-amber-300')}
+        aria-hidden
+      />
       <div className="min-w-0 flex-1">
         {title && <p className="text-base font-semibold leading-5">{title}</p>}
         <p>{children}</p>

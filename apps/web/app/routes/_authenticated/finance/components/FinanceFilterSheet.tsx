@@ -96,15 +96,15 @@ export function FinanceFilterSheet({
       // Stryker disable next-line ArrayDeclaration,StringLiteral: detents only set the phone sheet's snap points; jsdom has no layout or drag to observe them
       detents={['content']}
       footer={
-        <div className="flex w-full gap-2">
+        <div className="flex w-full flex-wrap gap-2">
           <Button
             variant="outline"
-            className="h-11 flex-1"
+            className="h-11 flex-auto"
             onClick={() => onSearchChange(resetFilters(search))}
           >
             {t`Скинути`}
           </Button>
-          <Button className="h-11 flex-1" onClick={() => onOpenChange(false)}>
+          <Button className="h-11 flex-auto" onClick={() => onOpenChange(false)}>
             {tValues(SHOW_COUNT, { count: matchCount })}
           </Button>
         </div>

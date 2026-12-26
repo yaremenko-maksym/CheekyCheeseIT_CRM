@@ -12,11 +12,13 @@ import { useSavedRowRequest } from '../open-saved-row'
 import { tValues, typeLabelMessage } from '../constants'
 import { SessionUncheckedError } from '../row-writes'
 import { useForgetForeignEdits, useHiddenEdits, type EditWrite } from '../edit-writes'
+import { useRowFailures } from '../row-failures'
 import { EditPill } from './EditPill'
+import { RowFailurePill, useFailureText } from './RowFailurePill'
 import { NOT_CHECKED, focusFirstDraftRow } from './PinnedDrafts'
 
 // A module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
-const NEED_CHECKING = msg`{n, plural, one {# потребує перевірки} few {# потребують перевірки} many {# потребують перевірки} other {# потребують перевірки}}`
+const MORE_NAME = msg`{n, plural, one {Ще # незбережена транзакція} few {Ще # незбережені транзакції} many {Ще # незбережених транзакцій} other {Ще # незбереженої транзакції}}`
 
 const FINANCE = '/finance'
 // Needs the person most first. An edit takes the rank of the draft state it matches.
@@ -39,9 +41,16 @@ export function MoneyPill() {
   const savedRow = useSavedRowRequest()
   const drafts = useCreateDrafts()
     .filter((d) => d.phase !== 'saved')
-    .sort((a, b) => RANK[a.phase] - RANK[b.phase] || a.sentAt - b.sentAt)
+    .sort(
+      (a, b) =>
+        RANK[a.phase] - RANK[b.phase] ||
+        // The last result is the news; of the creates on their way the first is due first.
+        (isUnresolved(a) ? b.sentAt - a.sentAt : a.sentAt - b.sentAt),
+    )
   const [top] = drafts
   const [topEdit] = useHiddenEdits().sort((a, b) => rankOf(a) - rankOf(b) || b.sentAt - a.sentAt)
+  const [refused] = useRowFailures()
+  const failureText = useFailureText()
   const unresolved = drafts.filter(isUnresolved)
   const [latest] = unresolved
     .filter((d) => !d.isChecking)
@@ -57,10 +66,16 @@ export function MoneyPill() {
     then()
   }
 
+  // The later of the two results is the news.
+  const isRefusedLast =
+    refused && (!latest || refused.sentAt >= (latest.settledAt ?? latest.sentAt))
+  const refusedText = isRefusedLast && Object.values(failureText(refused)).join(', ')
   // The region is mounted empty, so each result is a change inside it and is announced.
   const announcement = (
     <span role="status" className="sr-only" data-testid="money-pill-live">
+      {refusedText}
       {latest &&
+        !refusedText &&
         [
           latest.phase === 'unknown'
             ? t`Невідомо, чи транзакцію збережено`
@@ -71,6 +86,25 @@ export function MoneyPill() {
         ].join(', ')}
     </span>
   )
+  // Refused like a failed create: the newer of the same rank goes first.
+  const isRefusedFirst =
+    refused &&
+    [
+      top && { rank: RANK[top.phase], sentAt: top.sentAt },
+      topEdit && { rank: rankOf(topEdit), sentAt: topEdit.sentAt },
+    ].every(
+      (other) =>
+        !other ||
+        other.rank > RANK.failed ||
+        (other.rank === RANK.failed && refused.sentAt >= other.sentAt),
+    )
+  if (isRefusedFirst)
+    return (
+      <>
+        <RowFailurePill failure={refused} isWide={isOnFinance} onOpen={(open) => void go(open)} />
+        {announcement}
+      </>
+    )
   const isEditFirst =
     topEdit &&
     (!top ||
@@ -88,7 +122,8 @@ export function MoneyPill() {
   const amount = draftMoney(top, locale, role)
   const kind = i18n._(typeLabelMessage(top.type))
   const time = clock(top.sentAt, locale)
-  const isSeveral = unresolved.length > 1
+  // The others wait among the drafts of the list.
+  const more = unresolved.length - 1
   const open = <Trans>Відкрити</Trans>
   const spinner = (
     <Loader2
@@ -123,35 +158,60 @@ export function MoneyPill() {
     },
   }[top.isChecking ? 'checking' : (top.phase as 'unknown' | 'failed' | 'saving')]
 
+  const pill = (
+    <button
+      type="button"
+      data-testid="money-pill"
+      data-phase={top.phase}
+      aria-label={look.name}
+      onClick={() => void go(() => openDraft(top.id))}
+      className={cn(
+        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+        'flex min-h-14 w-full min-w-0 items-center gap-3 rounded-[26px] border border-border bg-card px-4 py-1.5 text-left shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[52px] sm:w-80',
+        // Фінанси has no floating button on the phone, so the pill takes the whole width there.
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+        isOnFinance && more < 1 && 'max-sm:w-[calc(100vw-24px)]',
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+        top.phase === 'failed' && 'border-destructive/60',
+      )}
+    >
+      {look.icon}
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-medium leading-5 tabular-nums">{look.title}</span>
+        <span className="flex flex-wrap gap-x-2 text-[13px] leading-5 text-muted-foreground tabular-nums">
+          {look.detail.map((part) => (
+            <span key={part}>{part}</span>
+          ))}
+          <span className="text-primary">{open}</span>
+        </span>
+      </span>
+    </button>
+  )
   return (
     <>
-      <button
-        type="button"
-        data-testid="money-pill"
-        data-phase={top.phase}
-        aria-label={isSeveral ? undefined : look.name}
-        onClick={() => void go(isSeveral ? focusFirstDraftRow : () => openDraft(top.id))}
-        className={cn(
-          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
-          'flex min-h-14 w-full items-center gap-3 rounded-[26px] border border-border bg-card px-4 py-1.5 text-left shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[52px] sm:w-80',
-          // Фінанси has no floating button on the phone, so the pill takes the whole width there.
-          // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
-          isOnFinance && 'max-sm:w-[calc(100vw-24px)]',
-          // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
-          top.phase === 'failed' && 'border-destructive/60',
-        )}
-      >
-        {look.icon}
-        <span className="min-w-0 flex-1">
-          <span className="block text-[15px] font-medium leading-5 tabular-nums">
-            {isSeveral ? tValues(NEED_CHECKING, { n: unresolved.length }) : look.title}
-          </span>
-          <span className="flex flex-wrap gap-x-2 text-[13px] leading-5 text-muted-foreground tabular-nums">
-            {!isSeveral && look.detail.map((part) => <span key={part}>{part}</span>)}
-            <span className="text-primary">{open}</span>
-          </span>
-        </span>
-      </button>
+      {more < 1 ? (
+        pill
+      ) : (
+        <div
+          className={cn(
+            // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+            'flex w-full gap-2 sm:w-auto',
+            // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+            isOnFinance && 'max-sm:w-[calc(100vw-24px)]',
+          )}
+        >
+          {pill}
+          <button
+            type="button"
+            data-testid="money-pill-more"
+            aria-label={tValues(MORE_NAME, { n: more })}
+            onClick={() => void go(focusFirstDraftRow)}
+            className="w-18 shrink-0 rounded-[26px] border border-border bg-card text-[15px] font-medium tabular-nums shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {t`Ще ${more}`}
+          </button>
+        </div>
+      )}
       {announcement}
     </>
   )

@@ -14,9 +14,14 @@ const { getPayoutRequest, payPayoutRequest, manualConfirmPayout } = vi.hoisted((
 vi.mock('../../api', () => ({
   financeApi: { getPayoutRequest, payPayoutRequest, manualConfirmPayout },
 }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: '00000000-0000-4000-8000-000000000001', role: 'ADMIN' } }),
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { toast } from 'sonner'
+import { setSessionCheck } from '@/lib/session-check'
+import { resetRowFailures, useRowFailures } from '../../row-failures'
 import { usePayoutPaymentForm } from '../usePayoutPaymentForm'
 
 const HASH = `0x${'ab'.repeat(32)}`
@@ -260,5 +265,48 @@ describe('usePayoutPaymentForm payloads and outcomes', () => {
       expect(toast.error).toHaveBeenCalledWith('Не вдалося підтвердити вручну', expect.anything()),
     )
     expect(onAutoClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a refusal that comes after the form was closed', () => {
+  const ME = '00000000-0000-4000-8000-000000000001'
+  beforeEach(() => {
+    resetRowFailures()
+    setSessionCheck({ knownUserId: () => ME, confirmUserId: () => Promise.resolve(ME) })
+  })
+  const WAYS = [
+    ['submitPayment', payPayoutRequest],
+    ['submitManual', manualConfirmPayout],
+  ] as const
+
+  it.each(WAYS)('%s: kept for the payout and every row it covers, no toast', async (way, send) => {
+    let refuse = (_: unknown) => {}
+    send.mockReturnValue(new Promise((_done, fail) => (refuse = fail)))
+    const { result, unmount } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current[way]())
+    await waitFor(() => expect(send).toHaveBeenCalledOnce())
+    unmount()
+    await act(async () => refuse(definite()))
+    const { result: kept } = renderHook(() => useRowFailures())
+    expect(kept.current).toEqual([
+      expect.objectContaining({ action: 'confirm', rows: [payoutRow, income], userId: ME }),
+    ])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each(WAYS)('%s of a payout without a row to carry it: still a toast', async (way, send) => {
+    getPayoutRequest.mockResolvedValue({ ...payout, transactions: undefined })
+    let refuse = (_: unknown) => {}
+    send.mockReturnValue(new Promise((_done, fail) => (refuse = fail)))
+    const { result, unmount } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current[way]())
+    await waitFor(() => expect(send).toHaveBeenCalledOnce())
+    unmount()
+    await act(async () => refuse(definite()))
+    expect(toast.error).toHaveBeenCalledOnce()
+    const { result: kept } = renderHook(() => useRowFailures())
+    expect(kept.current).toEqual([])
   })
 })
