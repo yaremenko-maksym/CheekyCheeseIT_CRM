@@ -1,9 +1,11 @@
+import { useLayoutEffect, useReducer, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { ProjectDetailDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
+import { useMounted } from '@/hooks/use-mounted'
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import {
@@ -30,6 +32,17 @@ export function useProjectWriter(projectId: string) {
   const queryClient = useQueryClient()
   const key = writeKey(user?.id, projectId)
   const write = useProjectWrite(key)
+  const mounted = useMounted()
+  // The lock of a write opens with the answer, and what it was sent from closes a moment later. Until
+  // that is on the screen, a second press still belongs to the first one.
+  const isShowing = useRef(false)
+  const [shown, show] = useReducer((times: number) => times + 1, 0)
+  useLayoutEffect(
+    () => () => {
+      isShowing.current = false
+    },
+    [shown],
+  )
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['projects'] })
@@ -53,7 +66,14 @@ export function useProjectWriter(projectId: string) {
     landed: ProjectWrite['landed'],
     refused: string | ((error: unknown) => string | null),
   ): Promise<WriteResult<T>> => {
+    if (isShowing.current) return { kind: 'blocked' }
     const result = await sendWrite(key, request, landed)
+    // A writer whose page has gone shows nothing, and may still send: the undo of a save does.
+    if (result.kind === 'saved' && mounted.current) {
+      isShowing.current = true
+      // After the caller has handled the answer, so one drawing shows both.
+      setTimeout(show)
+    }
     if (result.kind === 'refused') {
       const text =
         typeof refused === 'string'

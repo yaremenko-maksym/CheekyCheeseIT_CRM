@@ -4,7 +4,8 @@
  * are hand-written literals (labels, URLs, payloads), not derived from the code.
  */
 import { useState } from 'react'
-import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { pressAt } from '@/test/press-at'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -130,12 +131,8 @@ it('a list that comes, or whose people change, takes no press at once', () => {
   })
   vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
   const { offer } = setup({ addMemberOpen: true })
-  const press = (ms: number) => {
-    const button = screen.getByRole('button', { name: 'Додати до складу: Марія Шевченко' })
-    const click = createEvent.click(button)
-    Object.defineProperty(click, 'timeStamp', { value: ms })
-    fireEvent(button, click)
-  }
+  const press = (ms: number) =>
+    pressAt(screen.getByRole('button', { name: 'Додати до складу: Марія Шевченко' }), ms)
   press(1499)
   now = 5000
   // As many people as before, and not the same ones.

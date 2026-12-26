@@ -14,8 +14,16 @@ import {
   archiveImpactSchema,
   projectDetailSchema,
   projectSchema,
+  cascadeRequiredErrorSchema,
 } from '../../../packages/shared/src/schemas/projects'
-import { pointAtRest, pressEarly, pressOnceRead } from './fixtures/press'
+import { projectCredentialSchema } from '../../../packages/shared/src/schemas/credentials'
+import {
+  pointAtRest,
+  pressEarly,
+  pressOnceRead,
+  pressTwice,
+  tapAgainAfterClose,
+} from './fixtures/press'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
@@ -1253,6 +1261,249 @@ test.describe('Project detail v2', () => {
     }
   })
 
+  test.describe('the tap that closed a question or a sheet', () => {
+    test.use({ hasTouch: true })
+    const ID = 'c3000000-0000-4000-8000-000000000001'
+    const PASSWORD = {
+      id: ID,
+      projectId: DETAIL_ID,
+      label: 'GitHub',
+      login: 'demo',
+      url: null,
+      notes: null,
+      createdAt: '2026-01-15T00:00:00.000Z',
+      updatedAt: '2026-01-15T00:00:00.000Z',
+    }
+    const drop = person(9, { role: 'DROP', displayName: 'Остап Дроп' })
+    const hr = person(8, { displayName: 'Леся Гай' })
+    const menu = async (page: Page, item: string) => {
+      await page.getByTestId('project-actions').click()
+      await page.getByTestId(item).click()
+    }
+    const members = (page: Page) => page.getByTestId('tab-members').click()
+    const editName = async (page: Page) => {
+      await menu(page, 'project-edit-button')
+      await page.getByRole('dialog').getByPlaceholder('AI Platform v2').fill('Інша назва')
+    }
+    const SHUT: {
+      name: string
+      over?: Record<string, unknown>
+      /** Closes without a write. */
+      isSilent?: true
+      /** Opens it and returns the button that closes it. */
+      opener: (page: Page) => Promise<Locator>
+    }[] = [
+      {
+        name: 'the edit form, saved',
+        opener: async (page) => {
+          await editName(page)
+          return page.getByTestId('project-form-submit')
+        },
+      },
+      {
+        name: 'the edit form, left',
+        isSilent: true,
+        opener: async (page) => {
+          await menu(page, 'project-edit-button')
+          return page.getByTestId('project-form-cancel')
+        },
+      },
+      {
+        name: 'the question about typed text',
+        isSilent: true,
+        opener: async (page) => {
+          await editName(page)
+          await page.getByTestId('project-form-cancel').click()
+          return page.getByTestId('project-form-discard-act')
+        },
+      },
+      {
+        name: 'the question about new money',
+        opener: async (page) => {
+          await menu(page, 'project-edit-button')
+          await page.getByRole('dialog').getByPlaceholder('5000').fill('2700')
+          await page.getByTestId('project-form-submit').click()
+          return page.getByTestId('project-money-confirm-act')
+        },
+      },
+      {
+        name: 'the archive',
+        opener: async (page) => {
+          await menu(page, 'project-archive-button')
+          await page.getByTestId('archive-confirm-input').fill(DETAIL.name)
+          return page.getByTestId('archive-confirm-submit')
+        },
+      },
+      {
+        name: 'the restore of a pair',
+        over: { archivedAt: '2026-05-10T00:00:00.000Z' },
+        opener: async (page) => {
+          await page.getByTestId('project-unarchive-button').click()
+          return page.getByTestId('cascade-unarchive-confirm')
+        },
+      },
+      {
+        name: 'the list of people',
+        isSilent: true,
+        opener: async (page) => {
+          await members(page)
+          await page.getByTestId('add-member-btn').click()
+          return page.getByRole('dialog').getByRole('button', { name: 'Закрити', exact: true })
+        },
+      },
+      {
+        name: 'a removed member',
+        over: { members: [MEMBER] },
+        opener: async (page) => {
+          await members(page)
+          await page.getByTestId('remove-member-btn').click()
+          return page.getByTestId('remove-member-dialog-act')
+        },
+      },
+      {
+        name: 'a chosen drop',
+        over: { dropId: null, members: [MEMBER] },
+        opener: async (page) => {
+          await members(page)
+          await page.getByTestId('attach-drop-btn').click()
+          return page.getByTestId(`assign-drop-btn-${drop.id}`)
+        },
+      },
+      {
+        name: 'a removed drop',
+        opener: async (page) => {
+          await members(page)
+          await page.getByTestId('detach-drop-btn').click()
+          return page.getByTestId('detach-drop-confirm-btn')
+        },
+      },
+      {
+        name: 'a proposal taken back',
+        over: { pendingSeniorShare: WAITING_SHARE },
+        opener: async (page) => {
+          await page.getByTestId('cancel-pending-share-project').click()
+          return page.getByTestId('cancel-pending-share-confirm-button-project')
+        },
+      },
+      {
+        name: 'a new password',
+        opener: async (page) => {
+          await page.getByTestId('credentials-add-btn').click()
+          const form = page.getByTestId('credentials-dialog')
+          await form.getByTestId('credentials-input-label').fill('Пошта')
+          await form.getByTestId('credentials-input-password').fill('not-a-real-one')
+          return form.getByTestId('credentials-dialog-submit')
+        },
+      },
+      {
+        name: 'a deleted password',
+        opener: async (page) => {
+          await page.getByTestId(`credentials-delete-btn-${ID}`).click()
+          return page
+            .getByTestId('credentials-delete-confirm')
+            .getByRole('button', { name: 'Видалити', exact: true })
+        },
+      },
+    ]
+    /** Every write is answered after `slow` ms. */
+    const answerWrites = async (page: Page, over: Record<string, unknown>, slow: () => number) => {
+      await serveImpact(page)
+      await serve(page, (r) => giveDetail(r, over))
+      await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), (r) =>
+        jsonValid(r, userProfileSchema.array(), [drop, hr]),
+      )
+      await page.route(new RegExp(`${API_RE}/projects/${DETAIL_ID}(/.*)?(\\?.*)?$`), async (r) => {
+        const { pathname, search } = new URL(r.request().url())
+        const isRead = r.request().method() === 'GET'
+        if (!isRead) await new Promise((done) => setTimeout(done, slow()))
+        if (pathname.includes('/credentials'))
+          return isRead
+            ? jsonValid(r, projectCredentialSchema.array(), [PASSWORD])
+            : jsonValid(r, projectCredentialSchema, PASSWORD)
+        if (isRead) return r.fallback()
+        if (pathname.endsWith('/unarchive') && !search)
+          return jsonValid(
+            r,
+            cascadeRequiredErrorSchema,
+            {
+              requiresCascade: true,
+              entities: [{ type: 'user', id: USERS.senior.id, name: USERS.senior.displayName }],
+            },
+            409,
+          )
+        return giveDetail(r, over)
+      })
+    }
+
+    for (const width of [320, 375])
+      for (const { name, over = {}, opener } of SHUT)
+        test(`${width}px, ${name}: its second tap presses nothing behind`, async ({
+          asAdmin: page,
+        }) => {
+          test.slow()
+          let slow = 0
+          await answerWrites(page, over, () => slow)
+          await page.setViewportSize({ width, height: 700 })
+          for (const [wait, gap] of [
+            [0, 100],
+            [200, 250],
+            [0, 450],
+            [200, 600],
+          ] as const) {
+            slow = wait
+            await open(page)
+            await expect(page.getByTestId('project-details')).toBeVisible()
+            const { heard, after } = await tapAgainAfterClose(await opener(page), gap)
+            const what = `${gap} ms after the close (really ${Math.round(after)}), answer ${wait} ms`
+            if (gap === 600 || after < 500) expect.soft(heard, what).toBe(gap === 600 ? 1 : 0)
+          }
+        })
+
+    for (const { name, over = {}, opener } of SHUT.filter((box) => !box.isSilent))
+      test(`${name}: an answered press sends nothing more`, async ({ asAdmin: page }) => {
+        let slow = 0
+        await answerWrites(page, over, () => slow)
+        const writes = writesOf(page)
+        await page.setViewportSize({ width: 375, height: 700 })
+        for (const [wait, second] of [
+          [0, 'at once'],
+          [15, 'at once'],
+          [100, 'with the answer'],
+        ] as const) {
+          slow = wait
+          await open(page)
+          await expect(page.getByTestId('project-details')).toBeVisible()
+          const button = await opener(page)
+          writes.length = 0
+          await pressTwice(button, second)
+          expect.soft(writes, `a press ${second}, answer ${wait} ms`).toHaveLength(1)
+        }
+      })
+
+    for (const width of [320, 375])
+      test(`${width}px: a second tap on a refused share approves nothing`, async ({
+        asSenior: page,
+      }) => {
+        test.slow()
+        let slow = 0
+        await answerWrites(page, { pendingSeniorShare: WAITING_SHARE }, () => slow)
+        const writes = writesOf(page)
+        await page.setViewportSize({ width, height: 700 })
+        for (const [wait, gap] of [0, 200].flatMap((ms) => [100, 250, 450].map((g) => [ms, g]))) {
+          slow = wait!
+          await open(page)
+          await pressOnceRead(page.getByTestId('pending-share-reject-button'))
+          await page.getByTestId('pending-share-reject-reason').fill('Домовлялися інакше')
+          writes.length = 0
+          const act = page.getByTestId('pending-share-reject-confirm')
+          const { heard, after } = await tapAgainAfterClose(act, gap!)
+          const what = `${gap} ms after the close (really ${Math.round(after)}), answer ${wait} ms`
+          if (after < 500) expect.soft(heard, what).toBe(0)
+          expect.soft(writes, what).toEqual([`POST /projects/${DETAIL_ID}/senior-share/reject`])
+        }
+      })
+  })
+
   test('the page under a list of drops that has just closed takes no press at once', async ({
     asAdmin: page,
   }) => {
@@ -1896,8 +2147,84 @@ test.describe('Decisions that move up', () => {
     seniorName: null,
   })
 
+  test.describe('by touch', () => {
+    test.use({ hasTouch: true })
+    const MANY = Array.from({ length: 16 }, (_, n) => listRow(n, { status: 'DRAFT' }))
+
+    for (const width of [320, 375])
+      for (const place of ['/', '/pending', '/projects?status=PENDING'])
+        test(`${width}px, ${place}: a second tap on a sent refusal approves no other project`, async ({
+          asSenior: page,
+        }) => {
+          test.slow()
+          let slow = 0
+          let left = MANY
+          const posts: string[] = []
+          const pause = () => new Promise((done) => setTimeout(done, slow))
+          await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), async (r) => {
+            if (r.request().method() !== 'GET') return r.fallback()
+            await pause()
+            return giveList(r, left)
+          })
+          await page.route(new RegExp(`${API_RE}/pending(\\?.*)?$`), async (r) => {
+            await pause()
+            return jsonValid(r, pendingResponseSchema, {
+              mine: left.map(pendingItem),
+              proposedByMe: [],
+            })
+          })
+          await page.route(new RegExp(`${API_RE}/projects/[^/]+/(approve|reject)$`), async (r) => {
+            const [id, answer] = r.request().url().split('/').slice(-2)
+            posts.push(answer!)
+            await pause()
+            left = left.filter((row) => row.id !== id)
+            return jsonValid(r, projectSchema, { ...FIRST, id, status: 'ACTIVE' })
+          })
+          await page.setViewportSize({ width, height: 700 })
+          for (const [wait, gap] of [0, 200].flatMap((ms) =>
+            [100, 250, 450, 600].map((g) => [ms, g]),
+          )) {
+            slow = wait!
+            left = MANY
+            posts.length = 0
+            await page.goto(place)
+            await pressOnceRead(page.getByTestId(`project-approval-reject-${MANY[7]!.id}`))
+            await page.getByTestId('project-approval-reject-reason').fill('Немає бюджету')
+            const submit = page.getByTestId('project-approval-reject-submit')
+            const at = await pointAtRest(submit)
+            // «Підтвердити» of another row stands right behind the button.
+            const behind = await page.evaluate(
+              ({ x, y, own }) => {
+                const others = [
+                  ...document.querySelectorAll<HTMLElement>(
+                    '[data-testid^="project-approval-approve-"]',
+                  ),
+                ].filter((el) => !el.dataset['testid']!.endsWith(own))
+                const middle = (el: HTMLElement) => {
+                  const box = el.getBoundingClientRect()
+                  return box.y + box.height / 2
+                }
+                let scroller = others[0]!.parentElement!
+                while (!/auto|scroll/.test(getComputedStyle(scroller).overflowY))
+                  scroller = scroller.parentElement!
+                const next = others.find((el) => middle(el) > y) ?? others.at(-1)!
+                scroller.scrollTop += middle(next) - y
+                const box = next.getBoundingClientRect()
+                return x > box.left && x < box.right && y > box.top && y < box.bottom
+              },
+              { ...at, own: MANY[7]!.id },
+            )
+            expect(behind, 'an approval behind the button').toBe(true)
+            const { heard, after } = await tapAgainAfterClose(submit, gap!)
+            const what = `${gap} ms after the close (really ${Math.round(after)}), answer ${wait} ms`
+            if (gap === 600) expect(heard, what).toBe(1)
+            else if (after < 500) expect.soft(posts, what).toEqual(['reject'])
+          }
+        })
+  })
+
   for (const width of [320, 375]) {
-    for (const place of ['/pending', '/projects?status=PENDING']) {
+    for (const place of ['/', '/pending', '/projects?status=PENDING']) {
       test(`${width}px, ${place}: the next decision takes no press while it moves up`, async ({
         asSenior: page,
       }) => {

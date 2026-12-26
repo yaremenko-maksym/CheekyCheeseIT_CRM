@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 /** `PRESS_GUARD.ms` of the web app and a margin. */
 const READ_MS = 600
@@ -81,4 +81,78 @@ export async function pressEarly(page: Page, testId: string, gone?: string): Pro
     { testId, gone, moments: EARLY, tooLate: TOO_LATE_MS },
   )
   expect(pressed, 'presses that were early').toBeGreaterThanOrEqual(2)
+}
+
+/**
+ * Sends a write with a tap and presses the button once more: `at once`, some 10 ms later, or `with
+ * the answer`, at the very moment the button stops waiting and before anything else can be drawn.
+ */
+export async function pressTwice(
+  button: Locator,
+  second: 'at once' | 'with the answer',
+): Promise<void> {
+  const page = button.page()
+  await expect(button).toBeVisible()
+  await page.waitForTimeout(READ_MS)
+  const { x, y } = await pointAtRest(button)
+  if (second === 'with the answer')
+    await button.evaluate((el: HTMLElement) =>
+      new MutationObserver((_, watch) => {
+        if (el.getAttribute('aria-busy')) return
+        watch.disconnect()
+        el.click()
+      }).observe(el, { attributes: true, attributeFilter: ['aria-busy'] }),
+    )
+  await page.touchscreen.tap(x, y)
+  if (second === 'at once') {
+    await page.waitForTimeout(10)
+    await page.touchscreen.tap(x, y)
+  }
+  await page.waitForTimeout(600)
+}
+
+/**
+ * Taps a button that closes its question or sheet, and the same place again `gap` ms after the
+ * close, which may wait for an answer. `heard`: how many clicks of the second tap reached the page,
+ * whatever stood there; `after`: when that tap really began. The page needs `hasTouch`.
+ */
+export async function tapAgainAfterClose(
+  button: Locator,
+  gap: number,
+): Promise<{ heard: number; after: number }> {
+  const page = button.page()
+  await expect(button).toBeVisible()
+  await page.waitForTimeout(READ_MS)
+  const { x, y } = await pointAtRest(button)
+  await button.evaluate((el) => {
+    const box = el.closest('[role=dialog], [role=alertdialog]')!
+    const told = { closed: 0, pressed: 0, heard: 0 }
+    Object.assign(window, { told })
+    new MutationObserver(() => {
+      if (told.closed || (box.isConnected && box.getAttribute('data-state') !== 'closed')) return
+      told.closed = performance.now()
+    }).observe(document, { subtree: true, childList: true, attributes: true })
+    window.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (told.closed) told.pressed ||= event.timeStamp
+      },
+      true,
+    )
+    document.body.addEventListener('click', () => (told.heard += Number(told.pressed > 0)), true)
+  })
+  type Told = { told: { closed: number; pressed: number; heard: number } }
+  await page.touchscreen.tap(x, y)
+  await page.waitForFunction((ms) => {
+    const { closed } = (window as unknown as Told).told
+    return closed > 0 && performance.now() >= closed + ms
+  }, gap)
+  await page.touchscreen.tap(x, y)
+  await page.waitForTimeout(300)
+  const { closed, pressed, heard } = await page.evaluate(() => (window as unknown as Told).told)
+  const after = pressed - closed
+  // A slow machine pressed too late: that says nothing about the half second.
+  if (gap < 500 && after >= 500)
+    test.info().annotations.push({ type: 'not judged', description: `${gap} ms became ${after}` })
+  return { heard, after }
 }

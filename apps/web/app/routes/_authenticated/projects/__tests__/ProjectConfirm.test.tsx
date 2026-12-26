@@ -1,5 +1,6 @@
 /** A question of the project screens stays the top layer when the sheet under it mounts anew. */
-import { act, createEvent, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { pressAt } from '@/test/press-at'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
@@ -179,11 +180,7 @@ it('a question that has just appeared takes no press, and a moment later it does
     />,
     { wrapper: I18nTestProvider },
   )
-  const press = (name: string, ms: number) => {
-    const event = createEvent.click(screen.getByRole('button', { name }))
-    Object.defineProperty(event, 'timeStamp', { value: ms })
-    fireEvent(screen.getByRole('button', { name }), event)
-  }
+  const press = (name: string, ms: number) => pressAt(screen.getByRole('button', { name }), ms)
   now = 1200
   expect(screen.getByRole('button', { name: 'Скасувати' })).toHaveFocus()
   press('Архівувати', 1450)

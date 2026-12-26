@@ -30,7 +30,13 @@ import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { jsonValid } from './fixtures/route-helpers'
 import { transactionSchema } from '../../../packages/shared/src/schemas/finance'
 import { projectSchema } from '../../../packages/shared/src/schemas/projects'
-import { pointAtRest, pressEarly, pressOnceRead } from './fixtures/press'
+import {
+  pointAtRest,
+  pressEarly,
+  pressOnceRead,
+  pressTwice,
+  tapAgainAfterClose,
+} from './fixtures/press'
 
 // Origin-agnostic API path prefix — matches both direct (:3001) and proxied (:3000/:3020) origins.
 // RegExp patterns built from this prefix match on path only, so they work regardless of dev port.
@@ -1006,6 +1012,92 @@ test.describe('Legend — presses that come at once', () => {
       await expect.poll(() => puts.length).toBe(2)
     })
   }
+})
+
+test.describe('Legend — the tap that closed a form', () => {
+  test.use({ hasTouch: true })
+  const type = async (page: import('@playwright/test').Page, edit: string, field: string) => {
+    await page.getByRole('button', { name: edit }).click()
+    await page.getByRole('dialog').getByLabel(field, { exact: true }).fill('Тестове значення')
+    return page.getByTestId('project-form-submit')
+  }
+  const FORMS: [
+    string,
+    (page: import('@playwright/test').Page) => Promise<import('@playwright/test').Locator>,
+  ][] = [
+    ['the persona', (page) => type(page, 'Редагувати персону', 'Адреса')],
+    ['the cover story', (page) => type(page, 'Редагувати кавер-сторі', 'Посада для клієнта')],
+    [
+      'a journal entry',
+      async (page) => {
+        await page.getByTestId('legend-entry-add-btn').click()
+        const form = page.getByRole('dialog', { name: 'Новий запис' })
+        await form.getByLabel('Запис', { exact: true }).fill('Тестовий запис')
+        await form.getByTestId('project-form-submit').click()
+        return page.getByTestId('legend-entry-confirm-add')
+      },
+    ],
+    [
+      'the question about typed text',
+      async (page) => {
+        await type(page, 'Редагувати персону', 'Адреса')
+        await page.getByTestId('project-form-cancel').click()
+        return page.getByTestId('project-form-discard-act')
+      },
+    ],
+  ]
+  for (const width of [320, 375])
+    for (const [name, opener] of FORMS)
+      test(`${width}px, ${name}: its second tap presses nothing behind`, async ({
+        asJunior: page,
+      }) => {
+        test.slow()
+        await mockJuniorProjectsAndLegend(page)
+        let slow = 0
+        await page.route(new RegExp(`${API_RE}/projects/.*`), async (r) => {
+          if (r.request().method() !== 'GET') await new Promise((done) => setTimeout(done, slow))
+          return r.fallback()
+        })
+        await page.setViewportSize({ width, height: 700 })
+        for (const [wait, gap] of [
+          [0, 100],
+          [200, 250],
+          [0, 450],
+          [200, 600],
+        ] as const) {
+          slow = wait
+          await page.goto('/legend')
+          const { heard, after } = await tapAgainAfterClose(await opener(page), gap)
+          const what = `${gap} ms after the close (really ${Math.round(after)}), answer ${wait} ms`
+          if (gap === 600 || after < 500) expect.soft(heard, what).toBe(gap === 600 ? 1 : 0)
+        }
+      })
+
+  for (const [name, opener] of FORMS.slice(0, 3))
+    test(`${name}: an answered press sends nothing more`, async ({ asJunior: page }) => {
+      await mockJuniorProjectsAndLegend(page)
+      let slow = 0
+      let sent = 0
+      await page.route(new RegExp(`${API_RE}/projects/.*`), async (r) => {
+        if (r.request().method() !== 'GET') {
+          sent += 1
+          await new Promise((done) => setTimeout(done, slow))
+        }
+        return r.fallback()
+      })
+      await page.setViewportSize({ width: 375, height: 700 })
+      for (const [wait, second] of [
+        [0, 'at once'],
+        [15, 'at once'],
+        [100, 'with the answer'],
+      ] as const) {
+        slow = wait
+        sent = 0
+        await page.goto('/legend')
+        await pressTwice(await opener(page), second)
+        expect.soft(sent, `a press ${second}, answer ${wait} ms`).toBe(1)
+      }
+    })
 })
 
 // ---------------------------------------------------------------------------

@@ -4,7 +4,8 @@
  * testids), not derived from the component. Every RBAC-gated element is asserted on BOTH
  * branches of its gate.
  */
-import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
+import { pressAt } from '@/test/press-at'
 import { PRESS_GUARD } from '@/lib/press-guard'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -245,32 +246,25 @@ describe('ProjectHero — header action buttons', () => {
         onCascadeRequired={vi.fn()}
       />
     )
-    const pressAt = (ms: number) => {
-      const button = screen.getByTestId('project-archive-button')
-      const click = createEvent.click(button)
-      Object.defineProperty(click, 'timeStamp', { value: ms })
-      fireEvent(button, click)
-    }
+    const press = (ms: number) => pressAt(screen.getByTestId('project-archive-button'), ms)
     // A page that has just come with the button takes a press at once.
     const first = render(page(null), { wrapper: I18nTestProvider })
-    pressAt(1)
+    press(1)
     expect(onArchive).toHaveBeenCalledTimes(1)
     first.unmount()
 
     const { rerender } = render(page('2026-05-10T00:00:00.000Z'), { wrapper: I18nTestProvider })
     rerender(page(null))
-    pressAt(9499)
+    press(9499)
     expect(onArchive).toHaveBeenCalledTimes(1)
-    pressAt(9500)
+    press(9500)
     expect(onArchive).toHaveBeenCalledTimes(2)
 
     // Archived again: the way back comes to the same place.
     now.mockReturnValue(20000)
     rerender(page('2026-05-10T00:00:00.000Z'))
     const restore = screen.getByTestId('project-unarchive-button')
-    const click = createEvent.click(restore)
-    Object.defineProperty(click, 'timeStamp', { value: 20100 })
-    expect(fireEvent(restore, click)).toBe(false)
+    expect(pressAt(restore, 20100)).toBe(false)
     now.mockRestore()
     PRESS_GUARD.ms = 0
   })

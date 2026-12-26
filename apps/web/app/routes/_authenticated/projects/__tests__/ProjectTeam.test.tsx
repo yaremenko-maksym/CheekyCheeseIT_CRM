@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import { pressAt } from '@/test/press-at'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,7 +59,7 @@ describe('ProjectTeam: a row that comes under the finger', () => {
   afterEach(() => {
     PRESS_GUARD.ms = 0
   })
-  const remove = () => fireEvent.click(screen.getAllByTestId('remove-member-btn')[0]!)
+  const remove = () => pressAt(screen.getAllByTestId('remove-member-btn')[0]!, performance.now())
 
   it('takes a press at once while nothing moves', () => {
     const { onRemoveMember } = setup({ members: [JUNE, HANNA] })

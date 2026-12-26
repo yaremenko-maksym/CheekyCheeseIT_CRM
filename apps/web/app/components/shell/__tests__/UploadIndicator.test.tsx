@@ -1,4 +1,5 @@
-import { act, createEvent, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { pressAt } from '@/test/press-at'
 import { msg } from '@lingui/core/macro'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -59,12 +60,7 @@ describe('undo toast', () => {
     renderIndicator()
     const undo = vi.fn(() => Promise.resolve())
     act(() => undoToast({ message: msg`Архівовано: Олена Коваль`, undo }))
-    const press = (ms: number) => {
-      const button = screen.getByRole('button', { name: 'Скасувати' })
-      const click = createEvent.click(button)
-      Object.defineProperty(click, 'timeStamp', { value: ms })
-      fireEvent(button, click)
-    }
+    const press = (ms: number) => pressAt(screen.getByRole('button', { name: 'Скасувати' }), ms)
     // The rule of `globals.css` finds the message by this mark.
     expect(screen.getByRole('group')).toHaveAttribute('data-feedback')
     press(1499)

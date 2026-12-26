@@ -42,6 +42,12 @@ function at(
   return fireEvent(on, event)
 }
 
+/** A whole press of a finger; says whether the click still runs. */
+function tap(ms: number) {
+  at(ms, 'pointerDown')
+  return at(ms, 'click')
+}
+
 describe('usePressGuard', () => {
   it.each([
     [1000, 1010, 0],
@@ -84,19 +90,18 @@ describe('usePressGuard', () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
-  it('a click without a pointer, as a screen reader sends it, goes by its own time', () => {
+  it('a click that nothing started, as a screen reader sends it, counts at once', () => {
     render(<Question />)
-    at(1100, 'pointerDown')
-    at(1150, 'click')
-    at(1600, 'click')
+    expect(at(1100, 'click')).toBe(true)
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
-  it('so does the very first one', () => {
+  it('so it does right after a press that was swallowed', () => {
     render(<Question />)
-    at(1100, 'click')
+    at(1100, 'pointerDown')
+    at(1150, 'click')
     expect(onPress).not.toHaveBeenCalled()
-    at(1600, 'click')
+    at(1200, 'click')
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
@@ -198,23 +203,23 @@ describe('useChangeGuard', () => {
   it('holds the buttons for half a second after every change, and only then', () => {
     now = 1000
     const { rerender } = render(<Rows state="a" />)
-    expect(at(1001, 'click')).toBe(true)
+    expect(tap(1001)).toBe(true)
     now = 2000
     rerender(<Rows state="a" />)
-    expect(at(2001, 'click')).toBe(true)
+    expect(tap(2001)).toBe(true)
     rerender(<Rows state="b" />)
-    expect(at(2499, 'click')).toBe(false)
-    expect(at(2500, 'click')).toBe(true)
+    expect(tap(2499)).toBe(false)
+    expect(tap(2500)).toBe(true)
     now = 3000
     rerender(<Rows state="a" />)
-    expect(at(3100, 'click')).toBe(false)
+    expect(tap(3100)).toBe(false)
   })
 
   it('from the start: holds the buttons as they come', () => {
     now = 1000
     render(<Rows state="a" fromStart />)
-    expect(at(1499, 'click')).toBe(false)
-    expect(at(1500, 'click')).toBe(true)
+    expect(tap(1499)).toBe(false)
+    expect(tap(1500)).toBe(true)
   })
 })
 
