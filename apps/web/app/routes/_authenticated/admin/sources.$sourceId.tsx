@@ -315,7 +315,6 @@ function DetailSkeleton({ fmt }: { fmt: Format }) {
 
 function SourceDetailPage() {
   const { sourceId } = Route.useParams()
-  const phone = useDeviceClass() === 'mobile'
   const { data, isLoading, isFetching, isError, errorUpdateCount, refetch } =
     useJobSourceDetail(sourceId)
   const fmt = useDateTime()
@@ -325,6 +324,8 @@ function SourceDetailPage() {
     .getQueryData<JobSourceOperationalListDto>(jobSourceHealthQueryKey)
     ?.items.find(({ id }) => id === sourceId)
   const type = (data?.source ?? listed)?.type
+
+  const phone = useDeviceClass() === 'mobile'
 
   return (
     <div className="flex w-full max-w-[880px] flex-col gap-4" data-testid="job-source-detail">

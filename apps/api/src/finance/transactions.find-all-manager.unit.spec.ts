@@ -34,6 +34,7 @@ const tx = (id: string, type: string, projectId: string) => ({
   sender: null,
   receiver: null,
   project: { name: 'P' },
+  txDate: new Date('2026-08-01T00:00:00.000Z'),
   createdAt: new Date('2026-11-01T00:00:00.000Z'),
   updatedAt: new Date('2026-11-01T00:00:00.000Z'),
 })

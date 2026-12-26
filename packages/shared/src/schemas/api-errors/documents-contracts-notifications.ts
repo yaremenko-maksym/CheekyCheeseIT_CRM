@@ -227,12 +227,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   DOCUMENT_CONTENT_UNRECOGNIZED: /* i18n */ {
     id: 'api-error.DOCUMENT_CONTENT_UNRECOGNIZED',
-    message: 'Не вдалося обробити файл — можливо, він пошкоджений. Спробуйте інший',
+    message: 'Не вдалося обробити файл. Можливо, він пошкоджений: спробуйте інший',
   },
   DOCUMENT_CONTENT_TYPE_MISMATCH: /* i18n */ {
     id: 'api-error.DOCUMENT_CONTENT_TYPE_MISMATCH',
     message:
-      'Вміст файлу не збігається з його розширенням — збережіть його заново й спробуйте ще раз',
+      'Вміст файлу не збігається з його розширенням. Збережіть його заново й спробуйте ще раз',
   },
   DOCUMENT_TOO_LARGE: /* i18n */ {
     id: 'api-error.DOCUMENT_TOO_LARGE',
@@ -583,9 +583,9 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   DOCUMENT_MIME_NOT_ALLOWED:
     "This file type isn't supported. Allowed formats: PDF, JPEG, PNG, WEBP, HEIC",
   DOCUMENT_CONTENT_UNRECOGNIZED:
-    "Couldn't process this file — it may be damaged. Try a different one",
+    "Couldn't process this file. It may be damaged, so try a different one",
   DOCUMENT_CONTENT_TYPE_MISMATCH:
-    "The file's content doesn't match its extension — re-save it and try again",
+    "The file's content doesn't match its extension. Re-save it and try again",
   DOCUMENT_TOO_LARGE: 'The file is larger than {maxMb} MB',
   DOCUMENT_PROJECT_ID_REQUIRED: "Choose a project — a contract can't be uploaded without one",
   DOCUMENT_NOT_FOUND: 'Document not found',

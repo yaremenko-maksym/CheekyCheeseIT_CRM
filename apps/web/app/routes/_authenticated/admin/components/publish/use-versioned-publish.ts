@@ -76,7 +76,6 @@ export function useVersionedPublish<Row extends Version, Content extends { body:
     queryFn: source.read,
     staleTime: 30_000,
     // Offline a read fails at once: a parked one would hold the publish that waits for it.
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     refetchOnReconnect: true,
   })
@@ -122,7 +121,7 @@ export function useVersionedPublish<Row extends Version, Content extends { body:
       queryFn: source.read,
       staleTime: 0,
       retry: false,
-      // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+      // Stryker disable next-line StringLiteral: equivalent, this read has no retry, and its first try only tells 'online' from any other value
       networkMode: 'always',
     })
   }
@@ -136,7 +135,7 @@ export function useVersionedPublish<Row extends Version, Content extends { body:
   const publishing = useMutation({
     mutationKey,
     // Offline a publish fails at once: a parked one would be sent by itself after a reconnect.
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    // Stryker disable next-line StringLiteral: equivalent, a write has no retry, and its first try only tells 'online' from any other value
     networkMode: 'always',
     mutationFn: async (sent: Draft<Row, Content>) => {
       assertOnline()

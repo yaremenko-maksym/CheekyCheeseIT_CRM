@@ -203,44 +203,55 @@ function MeetingRecorderIntegrationsPage() {
     )
   }
 
+  // An empty page has its own button, and there is nothing to add to before the list is there.
+  const addButton = query.data?.length ? (
+    <Button
+      variant={
+        phone
+          ? // Stryker disable next-line StringLiteral: a presentational variant; no browser check measures it
+            'ghost'
+          : undefined
+      }
+      size={
+        phone
+          ? // Stryker disable next-line StringLiteral: a presentational size, the 44 px are set by the class below
+            'icon'
+          : undefined
+      }
+      className={cn(
+        // Only colours: a height on its way would move under a finger.
+        'transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-45',
+        phone ? '-mr-2 h-11 w-11 text-primary' : 'h-11 lg:pointer-fine:h-9',
+      )}
+      aria-label={phone ? t`Додати підключення` : undefined}
+      {...add}
+    >
+      {phone ? <Plus aria-hidden className="h-6 w-6" /> : <Trans>Додати підключення</Trans>}
+    </Button>
+  ) : null
+
   return (
     <div className="flex w-full max-w-[760px] flex-col gap-3">
-      <div className="flex min-h-11 items-center justify-between gap-3 lg:pointer-fine:min-h-9">
-        <h2 ref={title} tabIndex={-1} className="min-w-0 text-xl leading-7 font-semibold">
+      <div className="flex items-center justify-between gap-3 max-sm:contents sm:min-h-11 lg:pointer-fine:min-h-9">
+        {/* On a phone the bar of the shell shows the name of the section. */}
+        <h2
+          ref={title}
+          tabIndex={-1}
+          className="min-w-0 text-xl leading-7 font-semibold max-sm:sr-only"
+        >
           <Trans>Інтеграції</Trans>
         </h2>
-        {/* An empty page has its own button, and there is nothing to add to before the list is there. */}
-        {query.data?.length ? (
-          <Button
-            variant={
-              phone
-                ? // Stryker disable next-line StringLiteral: a presentational variant; no browser check measures it
-                  'ghost'
-                : undefined
-            }
-            size={
-              phone
-                ? // Stryker disable next-line StringLiteral: a presentational size, the 44 px are set by the class below
-                  'icon'
-                : undefined
-            }
-            className={cn(
-              // Only colours: a height on its way would move under a finger.
-              'transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-45',
-              phone ? '-mr-2 h-11 w-11 text-primary' : 'h-11 lg:pointer-fine:h-9',
-            )}
-            aria-label={phone ? t`Додати підключення` : undefined}
-            {...add}
-          >
-            {phone ? <Plus aria-hidden className="h-6 w-6" /> : <Trans>Додати підключення</Trans>}
-          </Button>
-        ) : null}
+        {phone ? null : addButton}
       </div>
-      <p className="text-[13px] leading-[18px] text-muted-foreground">
-        <Trans>
-          Підключення приймають події Meeting Recorder та створюють записи для співбесід.
-        </Trans>
-      </p>
+      {/* The place of the button is kept, so the text does not break anew when it comes. */}
+      <div className="max-sm:grid max-sm:min-h-11 max-sm:grid-cols-[minmax(0,1fr)_36px] max-sm:items-center max-sm:gap-2">
+        <p className="text-[13px] leading-[18px] text-muted-foreground">
+          <Trans>
+            Підключення приймають події Meeting Recorder та створюють записи для співбесід.
+          </Trans>
+        </p>
+        {phone ? addButton : null}
+      </div>
 
       {query.isError && query.data ? <StaleNotice onRetry={() => void query.refetch()} /> : null}
       {body}

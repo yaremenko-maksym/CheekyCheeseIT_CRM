@@ -17,10 +17,21 @@ import { FileTypeIcon } from './FileTypeIcon'
 
 /** The row's grid, shared with its skeleton: tile, text, the 44 px menu. */
 const ROW_CLASS =
-  'relative grid min-h-16 grid-cols-[36px_minmax(0,1fr)_44px] gap-x-3 py-3 pl-4 pr-1 min-[360px]:grid-cols-[40px_minmax(0,1fr)_44px] before:absolute before:bottom-0 before:left-16 before:right-0 before:h-px before:bg-border/60 min-[360px]:before:left-17'
+  'relative grid min-h-17 grid-cols-[36px_minmax(0,1fr)_44px] gap-x-3 py-3 pl-4 pr-1 min-[360px]:grid-cols-[40px_minmax(0,1fr)_44px] before:absolute before:bottom-0 before:left-16 before:right-0 before:h-px before:bg-border/60 min-[360px]:before:left-17'
 const TILE_CLASS =
   // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
   'flex size-9 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground min-[360px]:size-10'
+
+/** The line of a section's header while the list is on its way: the rows do not move after it. */
+export function TouchSkeletonHeader() {
+  return (
+    <div data-testid="documents-section-skeleton" aria-hidden>
+      <SectionHeader>
+        <Skeleton className="h-4 w-24" />
+      </SectionHeader>
+    </div>
+  )
+}
 
 export function TouchSkeletonRow() {
   return (

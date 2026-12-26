@@ -1,6 +1,5 @@
-import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
-import { ChevronLeft } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
 import { useDeviceClass } from '@/hooks/use-device-class'
@@ -9,7 +8,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
 import { useRoleLabel } from '@/components/ui/role-select'
 import { AdminStrip } from './components/AdminStrip'
-import { ADMIN_SECTIONS } from './components/sections'
 
 export const Route = createFileRoute('/_authenticated/admin')({
   component: AdminLayout,
@@ -59,7 +57,6 @@ function AdminSections() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const shownPath = useRouterState({ select: (s) => s.resolvedLocation?.pathname })
   const hub = pathname === '/admin'
-  const inSection = ADMIN_SECTIONS.some(({ value }) => pathname === `/admin/${value}`)
 
   // A new section is drawn: the focus goes to its heading, or to the page name while it loads.
   const focusedFor = useRef(shownPath)
@@ -76,30 +73,27 @@ function AdminSections() {
   }, [shownPath])
 
   return (
-    <div ref={root} className="flex h-full flex-col">
+    // The shell leaves 16 px above the tab bar: here the scroll box reaches it, so a bar can stand on it.
+    <div
+      ref={root}
+      className="flex h-full flex-col max-sm:-mb-4 max-sm:h-[calc(100%+1rem)] max-sm:shrink-0"
+    >
       {phone && hub ? null : (
         <h1 className="sr-only">
           <Trans>Адмін</Trans>
         </h1>
       )}
       {phone ? null : <AdminStrip />}
-      {phone && inSection ? (
-        <Link
-          to="/admin"
-          data-testid="admin-back"
-          className="inline-flex min-h-11 shrink-0 items-center gap-1 self-start rounded-md pr-3 pl-2 text-[15px] text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        >
-          <ChevronLeft aria-hidden className="h-5 w-5" />
-          <Trans>Усі розділи</Trans>
-        </Link>
-      ) : null}
       {/* One outlet for every width: crossing a breakpoint must not load the section again. */}
       <div
         ref={content}
         data-testid="admin-content"
         className={cn(
           'min-h-0 flex-1 overflow-y-auto [&_h2]:outline-none',
-          !(phone && hub) && 'px-4 pt-2 pb-6 sm:px-6 sm:pt-4',
+          phone && hub
+            ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+              'pb-4'
+            : 'px-4 pt-2 pb-6 sm:px-6 sm:pt-4',
         )}
       >
         <Outlet />

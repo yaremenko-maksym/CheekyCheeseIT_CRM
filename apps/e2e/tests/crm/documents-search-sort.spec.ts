@@ -472,10 +472,16 @@ test('geometry, touch size and contrast on every width', async ({ page }) => {
   for (const width of [...WIDTHS, 1024]) {
     await page.setViewportSize({ width, height: 900 })
     await expect(row).toBeVisible()
-    const wide = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    expect(wide, `page overflow at ${width}`).toBeLessThanOrEqual(0)
+    // The layout of the new width is drawn one render after the resize.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          ),
+        `page overflow at ${width}`,
+      )
+      .toBeLessThanOrEqual(0)
     expect(await lowContrast(root), `contrast at ${width}`).toEqual([])
     // The header, the section and the rows share one right edge: no empty column.
     const [list, menu] = await Promise.all([
@@ -501,4 +507,104 @@ test('geometry, touch size and contrast on every width', async ({ page }) => {
     )
     expect(small, `touch size at ${width}`).toEqual([])
   }
+})
+
+for (const [width, height] of [
+  [375, 68],
+  [768, 68],
+  [1440, 41],
+] as const)
+  test(`${width}: the rows stand still when the list arrives`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockAuthAs(page, USERS.admin)
+    let answer = () => {}
+    const slow = new Promise<void>((done) => (answer = done))
+    await page.route(new RegExp(`${API_RE}/documents(\\?.*)?$`), async (r) => {
+      await slow
+      return jsonValid(r, documentSchema.array(), many(12))
+    })
+    await page.goto('/documents')
+    const places = (id: string) =>
+      page.getByTestId(id).evaluateAll((rows) =>
+        rows.slice(0, 5).map((row) => {
+          const { y, height: tall } = row.getBoundingClientRect()
+          return [Math.round(y), Math.round(tall)]
+        }),
+      )
+    await expect(page.getByTestId('document-skeleton').first()).toBeVisible()
+    const before = await places('document-skeleton')
+    expect(before[0]![1]).toBe(height)
+    answer()
+    await expect(rowsOf(page).first()).toBeVisible()
+    expect(await places('document-row')).toEqual(before)
+  })
+
+test('the toolbar keeps one row at 1024 px and beside an open preview', async ({ page }) => {
+  await mockAuthAs(page, USERS.admin)
+  await mockDocumentsList(page, ALL_DOCS)
+  await page.goto('/documents')
+  const bar = page.getByTestId('documents-search').locator('xpath=../..')
+  const rows = () =>
+    bar.evaluate(
+      (el) =>
+        new Set(
+          [...el.children].map((child) => {
+            const box = child.getBoundingClientRect()
+            return Math.round(box.y + box.height / 2)
+          }),
+        ).size,
+    )
+  await page.setViewportSize({ width: 1024, height: 900 })
+  await expect(rowsOf(page)).toHaveCount(3)
+  await expect.poll(rows, 'rows at 1024').toBe(1)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await rowsOf(page).first().getByTestId('document-row-title').click()
+  await expect(page.getByTestId('document-detail-uploader-link')).toBeVisible()
+  await expect.poll(rows, 'rows beside the preview').toBe(1)
+})
+
+for (const width of [375, 1440])
+  test(`${width}: the search keeps every letter of a fast hand and the place of the caret`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockAuthAs(page, USERS.admin)
+    await mockDocumentsList(page, many(60))
+    await page.goto('/documents')
+    await expect(rowsOf(page).first()).toBeVisible()
+    const search = page.getByTestId('documents-search')
+    await search.click()
+    await page.keyboard.type('kovalenko', { delay: 0 })
+    await expect(search).toHaveValue('kovalenko')
+    for (let step = 0; step < 5; step++) await page.keyboard.press('ArrowLeft')
+    await page.keyboard.type('XY', { delay: 0 })
+    await expect(search).toHaveValue('kovaXYlenko')
+    // The filter runs after the typing: it must not touch the field either.
+    await page.waitForTimeout(400)
+    await page.keyboard.type('Z')
+    await expect(search).toHaveValue('kovaXYZlenko')
+    await page.getByRole('button', { name: 'Очистити пошук' }).click()
+    await expect(search).toHaveValue('')
+    await expect(rowsOf(page).first()).toBeVisible()
+  })
+
+test.describe('under a finger', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 800 } })
+  test('the links of the preview are 44 px tall and do not cover each other', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'chromium', 'a coarse pointer is emulated in chromium only')
+    await mockAuthAs(page, USERS.admin)
+    await mockDocumentsList(page, [makeDoc({ projectId: uuid(9) })])
+    await page.goto('/documents')
+    await rowsOf(page).first().getByTestId('document-row-title').click()
+    const boxes = []
+    for (const id of ['document-detail-uploader-link', 'document-detail-project-link']) {
+      await expect(page.getByTestId(id)).toBeVisible()
+      boxes.push((await page.getByTestId(id).boundingBox())!)
+    }
+    boxes.sort((a, b) => a.y - b.y)
+    for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(boxes[0]!.y + boxes[0]!.height).toBeLessThanOrEqual(boxes[1]!.y)
+  })
 })

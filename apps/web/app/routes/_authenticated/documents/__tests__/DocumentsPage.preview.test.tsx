@@ -41,6 +41,7 @@ vi.mock('@/lib/telemetry/errors', async (original) => ({
   reportCaughtError,
 }))
 
+import { QUIET_MS } from '@/hooks/use-quiet-start'
 import { DocumentsPage as Page } from '../DocumentsPage'
 
 /** The page with the live undo toasts beside it, as the shell draws them. */
@@ -1152,6 +1153,8 @@ describe('delete', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(api.delete).not.toHaveBeenCalled()
 
+    // The question takes no press for its first half second.
+    await act(() => new Promise((done) => setTimeout(done, QUIET_MS)))
     await menu('Резюме.pdf', 'Видалити')
     fireEvent.click(await screen.findByRole('button', { name: 'Перенести в архів' }))
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`/documents/${CV}`))
@@ -1348,6 +1351,20 @@ describe('one action at a time per document', () => {
     await act(async () => answers[0]!.ok())
     await waitFor(() => expect(screen.getByTestId('document-detail-restore')).toBeEnabled())
     expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('a delete that is done is not sent again while the list still shows the row', async () => {
+    renderPage(DocumentsPage, 'ADMIN')
+    await menu('Резюме.pdf', 'Видалити')
+    await act(async () => answers[0]!.ok())
+    await menu('Резюме.pdf', 'Видалити')
+    expect(api.delete).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(within(await screen.findByTestId('undo-toast')).getByRole('button'))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    await act(async () => answers[1]!.ok())
+    await menu('Резюме.pdf', 'Видалити')
+    expect(api.delete).toHaveBeenCalledTimes(2)
   })
 
   it('an undo pressed twice sends one restore', async () => {

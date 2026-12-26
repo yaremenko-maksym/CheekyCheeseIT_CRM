@@ -388,7 +388,7 @@ describe('upload announcements and pill', () => {
     expect(liveRegion()).toHaveTextContent('Не вдалося завантажити 1 файл')
   })
 
-  it('announces a clean batch as done', async () => {
+  it('leaves the end of a clean batch to the message of each file', async () => {
     renderIndicator()
     let finish!: () => void
     let h!: ReturnType<typeof enqueueUpload>
@@ -402,7 +402,7 @@ describe('upload announcements and pill', () => {
       await h.result
     })
     act(() => vi.advanceTimersByTime(ANNOUNCE_DELAY_MS))
-    expect(liveRegion()).toHaveTextContent('Файли завантажено')
+    expect(liveRegion()).toHaveTextContent('Почалося завантаження 1 файлу')
   })
 })
 

@@ -72,6 +72,22 @@ describe('the consent', () => {
     return { label, row: label.parentElement! }
   }
 
+  it.each([false, true])('locked: %s, the box is drawn here and looks held only then', (locked) => {
+    consent(locked)
+    expect(screen.getByTestId('box')).toHaveClass(
+      'peer',
+      'appearance-none',
+      'outline-none',
+      'checked:bg-primary',
+      'aria-disabled:opacity-45',
+      // Without the colours of the page the browser draws its own box, with its own tick.
+      'forced-colors:appearance-auto',
+    )
+    expect(screen.getByTestId('box')).toHaveAttribute('aria-disabled', String(locked))
+    expect(icon('box-label')).toHaveClass('opacity-0', 'peer-checked:opacity-100')
+    expect(icon('box-label')).toHaveClass('pointer-events-none', 'forced-colors:hidden')
+  })
+
   it('open: the whole row answers the pointer and is as tall as a finger needs', () => {
     const { label, row } = consent(false)
     expect(row).toHaveClass('hover:bg-accent')

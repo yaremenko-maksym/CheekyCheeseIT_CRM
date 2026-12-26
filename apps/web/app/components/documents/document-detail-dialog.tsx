@@ -496,7 +496,7 @@ export function DocumentDetailDialog({
 
       {/* Soft delete confirm */}
       <AlertDialog open={confirmSoftDelete} onOpenChange={setConfirmSoftDelete}>
-        <AlertDialogContent>
+        <AlertDialogContent quietStart>
           <AlertDialogHeader>
             <AlertDialogTitle>
               <Trans>Перенести в архів?</Trans>
@@ -526,7 +526,7 @@ export function DocumentDetailDialog({
 
       {/* Hard delete confirm — ADMIN only */}
       <AlertDialog open={confirmHardDelete} onOpenChange={setConfirmHardDelete}>
-        <AlertDialogContent>
+        <AlertDialogContent quietStart>
           <AlertDialogHeader>
             <AlertDialogTitle>
               <Trans>Видалити назавжди?</Trans>

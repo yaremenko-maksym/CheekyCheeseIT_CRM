@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from 'react'
-import { AlertTriangle, CircleAlert, Loader2, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Check, CircleAlert, Loader2, type LucideIcon } from 'lucide-react'
 import { Trans } from '@lingui/react/macro'
 import { BusyButton } from '@/components/ui/busy-button'
 import { Button } from '@/components/ui/button'
@@ -164,17 +164,24 @@ export function Consent({
           locked ? 'cursor-not-allowed text-muted-foreground' : 'cursor-pointer',
         )}
       >
-        <input
-          type="checkbox"
-          data-testid={testId}
-          className="h-6 w-6 shrink-0 accent-primary outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
-          checked={checked}
-          aria-disabled={locked}
-          aria-describedby={locked ? `${id}-hint` : undefined}
-          onChange={(event) => {
-            if (!locked) onChange(event.target.checked)
-          }}
-        />
+        <span className="relative flex h-6 w-6 shrink-0">
+          <input
+            type="checkbox"
+            data-testid={testId}
+            className="peer h-6 w-6 cursor-[inherit] appearance-none rounded-md border border-input-border bg-background outline-none checked:border-primary checked:bg-primary aria-disabled:cursor-not-allowed aria-disabled:opacity-45 forced-colors:appearance-auto"
+            checked={checked}
+            aria-disabled={locked}
+            aria-describedby={locked ? `${id}-hint` : undefined}
+            onChange={(event) => {
+              if (!locked) onChange(event.target.checked)
+            }}
+          />
+          <Check
+            aria-hidden
+            strokeWidth={3}
+            className="pointer-events-none absolute inset-1 h-4 w-4 text-primary-foreground opacity-0 peer-checked:opacity-100 forced-colors:hidden"
+          />
+        </span>
         <span id={id} className="text-sm leading-6">
           {children}
         </span>

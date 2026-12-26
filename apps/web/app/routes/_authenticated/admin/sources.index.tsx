@@ -209,7 +209,7 @@ function SourcesHealthPage() {
 
   return (
     <div className="flex w-full max-w-[880px] flex-col gap-4" data-testid="job-source-admin-list">
-      <h2 className="text-xl leading-7 font-semibold">
+      <h2 className="text-xl leading-7 font-semibold max-sm:sr-only">
         <Trans>Джерела вакансій</Trans>
       </h2>
       <p className="text-sm text-muted-foreground">

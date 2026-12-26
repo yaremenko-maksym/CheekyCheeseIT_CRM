@@ -14,8 +14,7 @@ import { VariablesPanel } from '@/components/contracts/VariablesPanel'
 import { Button } from '@/components/ui/button'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
-import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
-import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingLines, SkeletonLines } from '@/components/ui/loading-skeleton'
 import { useCompanyDetails } from '@/hooks/use-company-details'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
@@ -49,6 +48,8 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
   const [prefillKey, setPrefillKey] = useState('')
   const leaving = useLeaveGuard(dirty || pending || unknown)
   const close = () => setOpen(null)
+  // A desktop has no such panel: it must not open by itself when the window gets narrow again.
+  if (open === 'variables' && device === 'desktop') close()
   const { pending: loading, showSkeleton } = useRoutePending(
     query.isLoading && query.errorUpdateCount === 0,
   )
@@ -103,16 +104,21 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
                 <Trans>Змінні</Trans>
               </Button>
             ) : null}
-            <Button
-              variant="secondary"
-              className={ACTION}
-              disabled={blank}
-              onClick={() => setOpen('preview')}
-              data-testid="preview-template-button"
-            >
-              <Eye aria-hidden className="mr-2 h-4 w-4" />
-              <Trans>Попередній перегляд</Trans>
-            </Button>
+            {device === 'tablet' ? (
+              // Without its text the buttons stay beside the longest role.
+              <PreviewIconButton disabled={blank} onClick={() => setOpen('preview')} />
+            ) : (
+              <Button
+                variant="secondary"
+                className={ACTION}
+                disabled={blank}
+                onClick={() => setOpen('preview')}
+                data-testid="preview-template-button"
+              >
+                <Eye aria-hidden className="mr-2 h-4 w-4" />
+                <Trans>Попередній перегляд</Trans>
+              </Button>
+            )}
             <Button
               className={ACTION}
               disabled={!canPublish}
@@ -137,7 +143,7 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
 
       {loading ? (
         showSkeleton ? (
-          <LoadingSkeleton
+          <LoadingLines
             data-testid="contract-editor-loading"
             className="min-h-[320px] flex-1 rounded-xl"
           />
@@ -165,7 +171,11 @@ export function ContractEditor({ role }: { role: ContractTargetRole }) {
               testId="contract-template-text"
             />
           </div>
-          <div className="sticky bottom-0 z-10 -mx-4 -mb-6 flex gap-2 border-t border-border bg-background px-4 py-2">
+          {/* The page scrolls inside a bottom padding of 24 px; the bar stands on the tab bar. */}
+          <div
+            data-testid="template-phone-bar"
+            className="sticky -bottom-6 z-10 -mx-4 -mb-6 flex gap-2 border-t border-border bg-background px-4 py-2"
+          >
             <Button
               variant="secondary"
               className="h-11 flex-1"
@@ -321,7 +331,7 @@ function SourceEditor({
         data-testid="contract-editor-wrapper"
         className="min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-card focus-within:border-ring [&_.cm-editor]:h-full [&_.cm-editor]:bg-card! [&_.cm-focused]:outline-none! [&_.cm-gutters]:bg-card!"
       >
-        <Suspense fallback={<Skeleton className="h-full rounded-none" />}>
+        <Suspense fallback={<SkeletonLines />}>
           <CodeEditor
             value={content.body}
             onChange={(body) => page.edit({ body })}

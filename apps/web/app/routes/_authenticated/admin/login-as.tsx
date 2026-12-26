@@ -158,7 +158,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
   return (
     <>
       <div className="max-w-[760px]" data-testid="login-as-page">
-        <h2 className="mb-3 text-xl leading-7 font-semibold">
+        <h2 className="mb-3 text-xl leading-7 font-semibold max-sm:sr-only">
           <Trans>Увійти як</Trans>
         </h2>
         <div className="relative">

@@ -266,7 +266,19 @@ export function UploadForm({
               <Field label={t`Власник`} id={ownerField}>
                 <Select value={ownerId!} onValueChange={setPickedOwner}>
                   <SelectTrigger id={ownerField} data-testid="upload-owner" className={SELECT}>
-                    <SelectValue />
+                    {/* The email cuts the name here, so it is shown only to tell namesakes apart. */}
+                    <SelectValue>
+                      {target.owners
+                        .filter(({ id }) => id === ownerId)
+                        .map(({ id, displayName, email }) =>
+                          // Stryker disable next-line OptionalChaining: equivalent, the list is there; only the types ask
+                          target.owners?.some(
+                            (other) => other.id !== id && other.displayName === displayName,
+                          )
+                            ? `${displayName} (${email})`
+                            : displayName,
+                        )}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {target.owners.map((person) => (

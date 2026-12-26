@@ -61,7 +61,7 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
 
   const writing = useMutation({
     // Offline a write fails at once: a parked one would be sent by itself after a reconnect.
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    // Stryker disable next-line StringLiteral: equivalent, a write has no retry, and its first try only tells 'online' from any other value
     networkMode: 'always',
     retry: false,
     // What was on the screen at the press, whatever the page shows by now.
@@ -97,7 +97,7 @@ export function useStepWrite<Agreed extends { userId: string }, Result>({
         queryFn: fetchOnboardingStatus,
         staleTime: 0,
         retry: false,
-        // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+        // Stryker disable next-line StringLiteral: equivalent, this read has no retry, and its first try only tells 'online' from any other value
         networkMode: 'always',
       })
       setUnknown(false)

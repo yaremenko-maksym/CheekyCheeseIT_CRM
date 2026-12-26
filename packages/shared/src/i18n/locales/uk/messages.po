@@ -1759,11 +1759,6 @@ msgstr "Опублікувати нову версію умов (v{0})?"
 msgid "Дашборд"
 msgstr "Дашборд"
 
-#. placeholder {0}: invoice.salaryMonth
-#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
-msgid "Місяць {0}"
-msgstr "Місяць {0}"
-
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Дроп:"
 msgstr "Дроп:"
@@ -2229,6 +2224,7 @@ msgid "За замовчуванням — дані з профілю CRM. За�
 msgstr "За замовчуванням — дані з профілю CRM. Завантажене резюме підставляє ім’я та контакти з файлу. Порожнє поле повертає значення з профілю."
 
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 #: apps/web/app/routes/_authenticated/projects/constants.ts
@@ -2811,12 +2807,12 @@ msgstr "Немає доступу до паролів цього користу�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_TYPE_MISMATCH"
-msgstr "Вміст файлу не збігається з його розширенням — збережіть його заново й спробуйте ще раз"
+msgstr "Вміст файлу не збігається з його розширенням. Збережіть його заново й спробуйте ще раз"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_UNRECOGNIZED"
-msgstr "Не вдалося обробити файл — можливо, він пошкоджений. Спробуйте інший"
+msgstr "Не вдалося обробити файл. Можливо, він пошкоджений: спробуйте інший"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -7354,10 +7350,6 @@ msgstr "{n, plural, one {# файл} few {# файли} many {# файлів} ot
 msgid "Черн. ({0})"
 msgstr "Черн. ({0})"
 
-#: apps/web/app/routes/_authenticated/admin/route.tsx
-msgid "Усі розділи"
-msgstr "Усі розділи"
-
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Нотатки"
@@ -7653,10 +7645,6 @@ msgstr "Вакансію не вдалося перевірити"
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Форма співпраці: <0>Не вказано</0>"
 msgstr "Форма співпраці: <0>Не вказано</0>"
-
-#: apps/web/app/components/shell/UploadIndicator.tsx
-msgid "Файли завантажено"
-msgstr "Файли завантажено"
 
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/lib/nav-model.ts
@@ -11629,6 +11617,7 @@ msgstr "Невідомо, чи зміну збережено. Перевірте
 msgid "Команда бачитиме цю вакансію у своїй черзі до кінця вибраного дня."
 msgstr "Команда бачитиме цю вакансію у своїй черзі до кінця вибраного дня."
 
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/index.tsx
@@ -15921,7 +15910,6 @@ msgstr "Не вдалося видалити пароль. Спробуйте щ
 msgid "Фільтр відгуків за статусом"
 msgstr "Фільтр відгуків за статусом"
 
-#: apps/web/app/components/contracts/VariablesPanel.tsx
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "Використовується в тексті"
 msgstr "Використовується в тексті"

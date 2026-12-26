@@ -24,7 +24,7 @@ function CompanyDetailsPage() {
   return (
     <div className="flex w-full max-w-[760px] flex-col gap-3">
       <div>
-        <h2 className="text-xl leading-7 font-semibold">
+        <h2 className="text-xl leading-7 font-semibold max-sm:sr-only">
           <Trans>Реквізити компанії</Trans>
         </h2>
         <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">

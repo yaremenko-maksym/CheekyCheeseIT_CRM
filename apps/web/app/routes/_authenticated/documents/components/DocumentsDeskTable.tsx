@@ -18,6 +18,9 @@ export const SKELETON_ROWS = 8
 const TH = 'px-3 py-2 text-left text-xs font-medium text-muted-foreground'
 // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
 const TD = 'px-3 py-2.5 align-top leading-5'
+const SECTION_CELL =
+  // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+  'px-3 pb-1.5 pt-2.5 text-left text-xs font-medium uppercase leading-4 tracking-wide text-muted-foreground'
 /** «Розмір» needs a wide table: it goes when the panel stands beside the list and at 1024 px. */
 const SIZE_CELL = 'hidden @min-[900px]:table-cell'
 const FIGURE = 'whitespace-nowrap tabular-nums text-muted-foreground'
@@ -158,8 +161,19 @@ export function DocumentsDeskTable({
       </thead>
       {loading ? (
         <tbody aria-hidden>
+          {/* The line of a section's header: the rows do not move when the list is there. */}
+          <tr data-testid="documents-section-skeleton" className="border-t border-border/80">
+            <td colSpan={showOwner ? 5 : 4} className={SECTION_CELL}>
+              <Skeleton className="h-4 w-24" />
+            </td>
+            <td className={SIZE_CELL} />
+          </tr>
           {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-            <tr key={i} data-testid="document-skeleton" className="h-10 border-t border-border/80">
+            <tr
+              key={i}
+              data-testid="document-skeleton"
+              className="h-[41px] border-t border-border/80 pointer-coarse:h-12"
+            >
               <td className={TD}>
                 <Skeleton className="h-3.5 w-3/5" />
               </td>
@@ -189,7 +203,7 @@ export function DocumentsDeskTable({
                 scope="rowgroup"
                 // «Розмір» has its own cell below: a span over a hidden column would add an empty one.
                 colSpan={showOwner ? 5 : 4}
-                className="px-3 pb-1.5 pt-2.5 text-left text-xs font-medium uppercase leading-4 tracking-wide text-muted-foreground"
+                className={SECTION_CELL}
               >
                 {i18n._(SECTION_MESSAGES[section.category])}
                 <span className="ml-2 tabular-nums">{section.total}</span>

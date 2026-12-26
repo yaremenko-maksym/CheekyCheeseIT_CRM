@@ -285,6 +285,7 @@ describe('upload', () => {
     expect(project).toHaveTextContent('Платформа курсів (courses.example)')
     expect(within(dialog).getByLabelText('Власник')).toHaveTextContent('Олексій Коваленко')
     await choose('upload-owner', 'Ірина Тест (iryna@example.com)')
+    expect(screen.getByTestId('upload-owner')).toHaveTextContent(/^Ірина Тест$/)
     fireEvent.click(submit())
     expect(await sent()).toMatchObject({ category: 'CONTRACT', projectId: 'p1', ownerId: 'u1' })
   })
@@ -386,6 +387,22 @@ describe('upload', () => {
       expect(screen.getByRole('radio', { name: 'Скан' })).toBeChecked()
     })
 
+    it('of two people with one name the closed field shows the email too', async () => {
+      server.get['/users'] = () => [
+        ...PEOPLE,
+        { id: 'u2', displayName: 'Ірина Тест', email: 'iryna.two@example.com' },
+      ]
+      renderPage(DocumentsPage, 'ADMIN')
+      await add()
+      pick(pdf())
+      const owner = await screen.findByTestId('upload-owner')
+      expect(owner).toHaveTextContent(/^Олексій Коваленко$/)
+      for (const email of ['iryna@example.com', 'iryna.two@example.com']) {
+        await choose('upload-owner', `Ірина Тест (${email})`)
+        expect(owner).toHaveTextContent(`Ірина Тест (${email})`)
+      }
+    })
+
     it('a MANAGER keeps the person of the moment when the list of people changes', async () => {
       const person = (id: string, displayName: string) => ({
         id,
@@ -400,7 +417,8 @@ describe('upload', () => {
       await form()
       writable = [person('new', 'Нова Людина'), ...writable]
       await act(() => client.refetchQueries({ queryKey: ['users', { writable: true }] }))
-      expect(screen.getByTestId('upload-owner')).toHaveTextContent('Ігор Сидоренко')
+      // The address is for the choice only: in the closed field it would cut the name.
+      expect(screen.getByTestId('upload-owner')).toHaveTextContent(/^Ігор Сидоренко$/)
       fireEvent.click(submit())
       expect(await sent()).toMatchObject({ ownerId: 'mine' })
     })

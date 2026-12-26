@@ -39,7 +39,11 @@ import { DocumentsDeskTable, SKELETON_ROWS } from './components/DocumentsDeskTab
 import { DocumentsPager } from './components/DocumentsPager'
 import { DocumentsEmpty, DocumentsLoadFailure } from './components/DocumentsState'
 import { DocumentsToolbar } from './components/DocumentsToolbar'
-import { DocumentsTouchList, TouchSkeletonRow } from './components/DocumentsTouchList'
+import {
+  DocumentsTouchList,
+  TouchSkeletonHeader,
+  TouchSkeletonRow,
+} from './components/DocumentsTouchList'
 import { HardDeleteConfirm, MoveToArchiveConfirm } from './components/DocumentConfirms'
 import { InvoiceFeed } from './components/InvoiceFeed'
 import { UploadForm } from './components/UploadForm'
@@ -266,30 +270,36 @@ export function DocumentsPage({
   const isBusy = (doc: Document | null) => doc !== null && writes.includes(doc.id)
   const restore = useRestoreDocument()
   const erase = useHardDeleteDocument()
+  // Deleted, but the list still shows the row: a second press on it is the same delete.
+  const gone = useRef<string | null>(null)
   const remove = useDeleteDocument(
     // Only an ADMIN may restore, so only an ADMIN gets the undo.
     isAdmin
-      ? (id) =>
+      ? (id) => {
+          gone.current = id
           undoToast({
             message: DELETED,
             undo: async () => {
+              gone.current = null
               // All tabs share the session: by now it may be another account, or none.
               const now = client.getQueryData<SessionUser | null>(['auth', 'me'])
               if (now !== undefined && now?.id !== viewer.id) return
               if (!isDocumentWriting(client, id)) await restore.mutateAsync(id)
             },
           })
+        }
       : undefined,
   )
   const leaving = useRef(false)
   useEffect(() => {
+    gone.current = null
     if (!leaving.current) return
     leaving.current = false
     rescueFocus()
   }, [documents.data])
 
   const act = (run: (id: string) => void, doc: Document) => {
-    if (isDocumentWriting(client, doc.id)) return
+    if (isDocumentWriting(client, doc.id) || gone.current === doc.id) return
     leaving.current = true
     closePreview()
     run(doc.id)
@@ -361,7 +371,12 @@ export function DocumentsPage({
     )
   ) : pending ? (
     showSkeleton ? (
-      Array.from({ length: SKELETON_ROWS }, (_, i) => <TouchSkeletonRow key={i} />)
+      <>
+        <TouchSkeletonHeader />
+        {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+          <TouchSkeletonRow key={i} />
+        ))}
+      </>
     ) : null
   ) : (
     <DocumentsTouchList

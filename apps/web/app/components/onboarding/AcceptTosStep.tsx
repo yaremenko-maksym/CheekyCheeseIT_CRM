@@ -6,7 +6,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { API_ERROR_MESSAGES, type SessionUser, type TosVersionDto } from '@crm/shared'
 import { MarkdownText } from '@/components/markdown-text'
 import { RetryAdvice } from '@/components/retry-advice'
-import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
+import { LoadingLines } from '@/components/ui/loading-skeleton'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { ONBOARDING_STATUS_TIMEOUT_MS } from '@/context/onboarding'
 import { api } from '@/lib/axios'
@@ -34,7 +34,6 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
     queryKey: TOS_CURRENT,
     queryFn: fetchTerms,
     // Offline a read fails at once: a parked one looks like endless loading.
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     refetchOnReconnect: true,
   })
@@ -80,7 +79,7 @@ export function AcceptTosStep({ user }: { user: SessionUser }) {
     return (
       <Step title={title}>
         {showSkeleton ? (
-          <LoadingSkeleton data-testid="tos-step-loading" className="h-72 rounded-xl" />
+          <LoadingLines data-testid="tos-step-loading" className="h-72 rounded-xl" />
         ) : (
           <div className="min-h-40" aria-busy="true" />
         )}

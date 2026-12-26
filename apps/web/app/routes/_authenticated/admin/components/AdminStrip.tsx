@@ -28,7 +28,7 @@ export function AdminStrip() {
       ref={nav}
       aria-label={t`Розділи адміністратора`}
       data-testid="admin-tabs-nav"
-      className="flex shrink-0 gap-5 overflow-x-auto border-b border-border px-4 lg:px-6"
+      className="flex shrink-0 gap-2 overflow-x-auto border-b border-border px-4 lg:gap-4 lg:px-6"
     >
       {ADMIN_SECTIONS.map(({ value, label, name }) => (
         <Link
@@ -37,8 +37,9 @@ export function AdminStrip() {
           data-testid={`admin-templates-tab-${value}`}
           aria-label={name && i18n._(name)}
           // The hidden bold copy keeps every link at its bold width, so nothing moves on a change.
+          // Below 768 px a name of two words takes two lines: all six fit beside the rail.
           data-label={i18n._(label)}
-          className="inline-flex h-12 shrink-0 cursor-pointer flex-col justify-center border-b-2 border-transparent px-1 pt-0.5 text-sm whitespace-nowrap text-muted-foreground transition-colors after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-label)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=page]:border-primary aria-[current=page]:font-semibold aria-[current=page]:text-foreground lg:h-10"
+          className="inline-flex h-12 shrink-0 cursor-pointer flex-col justify-center border-b-2 border-transparent px-0.5 pt-0.5 text-sm text-muted-foreground transition-colors max-md:w-min max-md:text-center max-md:leading-4 md:whitespace-nowrap lg:px-1 after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-label)] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=page]:border-primary aria-[current=page]:font-semibold aria-[current=page]:text-foreground lg:h-10"
         >
           {i18n._(label)}
         </Link>

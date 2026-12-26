@@ -6,8 +6,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { TosVersionDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
-import { LoadingSkeleton } from '@/components/ui/loading-skeleton'
-import { Skeleton } from '@/components/ui/skeleton'
+import { LoadingLines, SkeletonLines } from '@/components/ui/loading-skeleton'
 import { useAuth } from '@/context/auth'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
@@ -178,7 +177,7 @@ function TosEditor() {
 
       {loading ? (
         showSkeleton ? (
-          <LoadingSkeleton
+          <LoadingLines
             data-testid="tos-editor-loading"
             className="min-h-[340px] rounded-xl sm:flex-1"
           />
@@ -201,7 +200,7 @@ function TosEditor() {
             'h-[340px] sm:h-auto sm:min-h-0 sm:flex-1',
           )}
         >
-          <Suspense fallback={<Skeleton className="h-full rounded-none" />}>
+          <Suspense fallback={<SkeletonLines />}>
             <CodeEditor
               value={content.body}
               onChange={(body) => page.edit({ body })}

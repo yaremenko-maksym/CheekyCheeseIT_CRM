@@ -36,6 +36,7 @@ const junior: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const impersonated: SessionUser = {

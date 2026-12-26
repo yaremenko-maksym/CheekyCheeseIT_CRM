@@ -95,7 +95,13 @@ function named(label: string): RegExp {
 }
 
 test.describe('shell v2 — phone (375)', () => {
-  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true })
+  // Reduced motion: WebKit can call a row «stable» while the «Ще» sheet still slides in, and the
+  // click then lands where the row no longer is, so nothing navigates and the sheet stays open.
+  test.use({
+    viewport: { width: 375, height: 812 },
+    hasTouch: true,
+    contextOptions: { reducedMotion: 'reduce' },
+  })
 
   for (const role of ROLES) {
     test(`${role.name}: tab bar + «Ще» reach exactly the role's destinations`, async ({ page }) => {
@@ -259,22 +265,18 @@ test.describe('shell v2 — network', () => {
   })
 })
 
-/** Every page under /admin: the link of its section, and the way back a phone shows on it. */
+/** Every page under /admin and the link of its section. */
 const ADMIN_PAGES = [
-  { path: '/admin/contracts', section: 'contracts', back: 'admin-back' },
-  { path: '/admin/contracts/hr', section: 'contracts', back: 'topbar-back' },
-  { path: '/admin/company', section: 'company', back: 'admin-back' },
-  { path: '/admin/tos', section: 'tos', back: 'admin-back' },
-  { path: '/admin/tos/new', section: 'tos', back: 'topbar-back' },
-  { path: '/admin/login-as', section: 'login-as', back: 'admin-back' },
-  { path: '/admin/integrations', section: 'integrations', back: 'admin-back' },
-  { path: '/admin/sources', section: 'sources', back: 'admin-back' },
+  { path: '/admin/contracts', section: 'contracts' },
+  { path: '/admin/contracts/hr', section: 'contracts' },
+  { path: '/admin/company', section: 'company' },
+  { path: '/admin/tos', section: 'tos' },
+  { path: '/admin/tos/new', section: 'tos' },
+  { path: '/admin/login-as', section: 'login-as' },
+  { path: '/admin/integrations', section: 'integrations' },
+  { path: '/admin/sources', section: 'sources' },
   // No such source: the page still opens inside the layout and says so.
-  {
-    path: '/admin/sources/00000000-0000-4000-8000-000000000000',
-    section: 'sources',
-    back: 'topbar-back',
-  },
+  { path: '/admin/sources/00000000-0000-4000-8000-000000000000', section: 'sources' },
 ] as const
 
 test.describe('admin sections', () => {
@@ -283,7 +285,7 @@ test.describe('admin sections', () => {
     await loginViaApi(page, SEED_EMAILS.admin)
   })
 
-  for (const { path, section, back } of ADMIN_PAGES) {
+  for (const { path, section } of ADMIN_PAGES) {
     test(`${path} opens inside the layout on every width`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto(path)
@@ -295,7 +297,7 @@ test.describe('admin sections', () => {
         await expect(open).toHaveCount(1)
         await expect(open).toHaveAttribute('data-testid', `admin-templates-tab-${section}`)
         await expect(open).toBeInViewport({ ratio: 1 })
-        await expect(page.getByTestId('admin-back')).toHaveCount(0)
+        await expect(page.getByTestId('topbar-back')).toHaveCount(0)
         const box = (await open.boundingBox())!
         expect(Math.round(box.height)).toBe(width >= 1024 ? 40 : 48)
         await expectNoOverflow(page)
@@ -303,8 +305,8 @@ test.describe('admin sections', () => {
       for (const width of [375, 320]) {
         await page.setViewportSize({ width, height: 800 })
         await expect(strip).toHaveCount(0)
-        await expect(page.getByTestId(back)).toBeVisible()
-        const box = (await page.getByTestId(back).boundingBox())!
+        await expect(page.getByTestId('topbar-back')).toBeVisible()
+        const box = (await page.getByTestId('topbar-back').boundingBox())!
         expect(box.height).toBeGreaterThanOrEqual(44)
         await expectNoOverflow(page)
       }
@@ -343,7 +345,7 @@ test.describe('admin sections', () => {
       expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(64)
       await row.click()
       await expect(page).toHaveURL(new RegExp(`/admin/${section}$`))
-      await page.getByTestId('admin-back').click()
+      await page.getByTestId('topbar-back').click()
       await expect(page.getByRole('heading', { level: 1, name: 'Адмін' })).toBeFocused()
     }
     // Turned sideways the list has no place: the first section opens.
@@ -371,7 +373,7 @@ test.describe('admin sections', () => {
 
     const change = recordNetwork(page)
     await page.setViewportSize({ width: 375, height: 900 })
-    await expect(page.getByTestId('admin-back')).toBeVisible()
+    await expect(page.getByTestId('topbar-back')).toBeVisible()
     await page.setViewportSize({ width: 1440, height: 900 })
     await expect(page.getByTestId('admin-tabs-nav')).toBeVisible()
     await page.waitForTimeout(500) // let any refetch a remount would trigger go out

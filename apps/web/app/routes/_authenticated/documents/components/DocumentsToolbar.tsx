@@ -20,10 +20,10 @@ import type { CategoryFilter } from '../types'
 const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0'
 const CONTROL =
-  'flex w-auto max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap border font-medium shadow-none'
+  'relative flex w-auto max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap border font-medium shadow-none'
 /** 32 px on desktop, 44 px under a finger. */
 const DESK_CONTROL =
-  'h-8 rounded-lg border-input-border px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11'
+  'h-8 rounded-lg border-input-border px-2.5 text-[13px] text-muted-foreground hover:text-foreground pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center'
 const TOUCH_CONTROL = 'h-11 rounded-full border-border bg-card px-4 text-[15px]'
 const ACTIVE_CONTROL = 'border-primary/40 bg-primary/10 text-foreground'
 
@@ -32,6 +32,9 @@ function controlClass(desk: boolean, active = false): string {
   const shape = desk ? DESK_CONTROL : TOUCH_CONTROL
   return cn(CONTROL, shape, active && ACTIVE_CONTROL, FOCUS_RING)
 }
+
+/** Beside a filter by owner the desktop row is full: at 1024 px and beside a preview two texts give way. */
+const YIELDS = '@max-[760px]:sr-only'
 
 const OPTION_CLASS = 'pointer-coarse:min-h-11 pointer-coarse:text-base'
 
@@ -76,12 +79,13 @@ export function DocumentsToolbar({
   const owner = users?.find((u) => u.id === filters.ownerId)?.displayName
   const searchLabel = invoiceFeed ? t`Пошук за контрагентом` : t`Пошук за назвою`
 
+  const yields = desk && showOwnerFilter ? YIELDS : undefined
   const field = (
     <div
       className={
         desk
           ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
-            'relative w-[260px] min-w-0'
+            'relative max-w-[260px] min-w-0 flex-[1_1_140px]'
           : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
             'relative min-w-0 flex-1'
       }
@@ -197,10 +201,13 @@ export function DocumentsToolbar({
           data-testid="documents-archive"
           aria-pressed={filters.archive}
           onClick={() => onFiltersChange({ archive: !filters.archive })}
+          title={t`Архів`}
           className={controlClass(desk, filters.archive)}
         >
           {desk ? <Archive aria-hidden className="h-3.5 w-3.5" /> : null}
-          <Trans>Архів</Trans>
+          <span data-testid="documents-archive-text" className={yields}>
+            <Trans>Архів</Trans>
+          </span>
         </button>
       ) : null}
 
@@ -208,10 +215,13 @@ export function DocumentsToolbar({
         <SelectTrigger
           data-testid="documents-sort"
           aria-label={t`Сортування`}
+          title={t`Сортування`}
           className={cn(controlClass(desk), '[&>svg:last-child]:hidden')}
         >
           <ArrowDown aria-hidden className="h-3.5 w-3.5 shrink-0" />
-          <SelectValue />
+          <span data-testid="documents-sort-text" className={yields}>
+            <SelectValue />
+          </span>
         </SelectTrigger>
         <SelectContent>
           {SORT_OPTION_MESSAGES.map((option) => (
@@ -226,7 +236,7 @@ export function DocumentsToolbar({
 
   if (desk) {
     return (
-      <div className="flex items-start gap-2">
+      <div className="@container flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {field}
           {controls}

@@ -105,6 +105,10 @@ function OnGone({ run }: { run: () => void }) {
   return null
 }
 
+/** 44 px tall under a finger. */
+const PLACE_LINK =
+  'text-primary hover:underline focus-visible:underline focus-visible:outline-none pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center'
+
 function ProjectLink({ projectId }: { projectId: string }) {
   const project = useQuery({
     queryKey: ['projects', projectId],
@@ -116,7 +120,7 @@ function ProjectLink({ projectId }: { projectId: string }) {
       to="/projects/$projectId"
       params={{ projectId }}
       data-testid="document-detail-project-link"
-      className="text-primary hover:underline focus-visible:underline focus-visible:outline-none"
+      className={PLACE_LINK}
     >
       {project.data?.name ?? <Trans>Відкрити проєкт</Trans>}
     </Link>
@@ -339,7 +343,7 @@ export function DocumentPreview({
             <ProfileNameLink
               userId={doc.uploadedBy}
               viewerRole={viewer.role}
-              className="text-primary hover:underline focus-visible:underline focus-visible:outline-none"
+              className={PLACE_LINK}
               testId="document-detail-uploader-link"
             >
               {doc.uploadedByDisplayName ?? t`Видалений користувач`}

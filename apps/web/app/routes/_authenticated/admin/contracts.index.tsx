@@ -33,7 +33,6 @@ function ContractsListPage() {
     },
     staleTime: 30_000,
     // Offline a read fails at once: a parked one looks like «no templates».
-    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
     networkMode: 'always',
     refetchOnReconnect: true,
   })
@@ -68,7 +67,8 @@ function ContractsListPage() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h2 className="text-xl leading-7 font-semibold">
+        {/* On a phone the bar of the shell shows the name of the section. */}
+        <h2 className="text-xl leading-7 font-semibold max-sm:sr-only">
           <Trans>Шаблони договорів</Trans>
         </h2>
         <p className="text-[13px] leading-[18px] text-muted-foreground">

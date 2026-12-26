@@ -347,6 +347,18 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('documents list on %s', 
     expect(screen.queryByTestId('document-skeleton')).toBeNull()
   })
 
+  it('the placeholder has a line for the header of a section', async () => {
+    let answer = (_: Document[]) => {}
+    server.get['/documents'] = () => new Promise<Document[]>((resolve) => (answer = resolve))
+    renderPage(DocumentsPage, 'ADMIN')
+    const [first] = await screen.findAllByTestId('document-skeleton')
+    const header = screen.getByTestId('documents-section-skeleton')
+    expect(header.compareDocumentPosition(first!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    act(() => answer(MIXED))
+    expect(await list()).toHaveLength(3)
+    expect(screen.queryByTestId('documents-section-skeleton')).toBeNull()
+  })
+
   it('opens the invoice dialog, not the preview, for an invoice', async () => {
     server.get['/documents'] = () => [
       doc('inv', 'INVOICE', 'Рахунок.pdf', { invoiceTransactionId: 'tx-1' }),

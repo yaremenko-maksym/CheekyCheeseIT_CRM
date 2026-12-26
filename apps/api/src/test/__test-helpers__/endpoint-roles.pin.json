@@ -105,6 +105,7 @@
   "TeamsController.archive": "ADMIN,MANAGER",
   "TeamsController.archiveImpact": "ADMIN,MANAGER",
   "TeamsController.auditLog": "ADMIN",
+  "TeamsController.hrOptions": "SENIOR",
   "TeamsController.rotateSenior": "ADMIN,MANAGER",
   "TeamsController.unarchive": "ADMIN,MANAGER",
   "TosController.list": "ADMIN",
