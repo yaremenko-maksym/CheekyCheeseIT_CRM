@@ -61,6 +61,7 @@ export function SwipeRow({ tiles, children }: { tiles: SwipeTile[]; children: Re
     const keepSwipe = (e: TouchEvent) => {
       if (start.current?.moved) e.preventDefault()
     }
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: only a browser tells a passive listener apart; the tiles of `finance-double-press.spec.ts` do.
     content.addEventListener('touchmove', keepSwipe, { passive: false })
     return () => content.removeEventListener('touchmove', keepSwipe)
   }, [hasTiles])

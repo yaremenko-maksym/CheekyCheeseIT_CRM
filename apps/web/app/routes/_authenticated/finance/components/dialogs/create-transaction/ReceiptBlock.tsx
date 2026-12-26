@@ -166,6 +166,7 @@ export function ReceiptBlock({
       ref={rootRef}
       role="group"
       aria-label={t`Чек`}
+      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, `finance-widths.spec.ts` measures it.
       className="@container"
       data-testid="receipt-block"
     >
