@@ -28,7 +28,7 @@ import {
   type WriteActor,
 } from './manager-user-writes'
 import { dropTeamIdOf, pairRestoreTeam, seniorRegularTeamId } from './team-lookup.util'
-import { withDeadlockRetry } from '../database/pg-errors'
+import { RestartTransaction, withDeadlockRetry } from '../database/pg-errors'
 
 @Injectable()
 export class UserArchiveService {
@@ -55,6 +55,8 @@ export class UserArchiveService {
    *  - ADMIN: just the user row.
    * Whatever the role, the pending share proposals end: the person's own and those of every project
    * they are the senior of.
+   * A MANAGER's scope is checked under the lock of the person, and again on the locked team and
+   * projects of a SENIOR, a DROP and a JUNIOR.
    * Audit log entries written to user_audit_log + team_audit_log + project_audit_log.
    * All mutations in one transaction — any throw rolls back the whole cascade.
    *
@@ -123,12 +125,42 @@ export class UserArchiveService {
           // was a deliberate removal, not a regression.
           // Review round 3 on PR #1559 (SO-R2-3): his live regular team, never a drop team he is on.
           const teamId = await seniorRegularTeamId(tx, id, false)
+          const liveProjects = () =>
+            tx
+              .select({ id: projects.id })
+              .from(projects)
+              .where(and(eq(projects.seniorId, id), isNull(projects.archivedAt)))
+          const lockedIds = (await liveProjects()).map((p) => p.id)
+          // Locks the team, then these projects by ascending id.
           await this.seniorShare.cancelShareProposalsInTx(
             tx,
             id,
             operatorId,
             teamId ? { id: teamId, strength: 'no key update' } : undefined,
+            lockedIds,
           )
+          // The scope again, on the locked rows: a team or a project can change its manager while this
+          // waits. Before the writes below, because an archived row is out of scope.
+          if (actor.role === 'MANAGER') {
+            // Without projects the call above leaves the team unlocked.
+            if (teamId) {
+              await tx
+                .select({ id: teams.id })
+                .from(teams)
+                .where(eq(teams.id, teamId))
+                .for('no key update')
+            }
+            await assertArchiveCascadeInScope({ db: tx }, actor.id, id)
+          }
+          const ownedProjects = await liveProjects()
+          if (
+            ownedProjects.length !== lockedIds.length ||
+            ownedProjects.some((p) => !lockedIds.includes(p.id))
+          ) {
+            throw new RestartTransaction(
+              'the projects of the senior changed while the archive waited',
+            )
+          }
           if (teamId) {
             await tx
               .update(teams)
@@ -147,11 +179,6 @@ export class UserArchiveService {
 
           // Archive all of senior's active projects. JUNIOR project_members are
           // left untouched — see the AC9 note above.
-          const ownedProjects = await tx
-            .select()
-            .from(projects)
-            .where(and(eq(projects.seniorId, id), isNull(projects.archivedAt)))
-
           for (const p of ownedProjects) {
             await tx
               .update(projects)
@@ -214,7 +241,12 @@ export class UserArchiveService {
               .from(projects)
               .where(inArray(projects.id, [...new Set(memberProjectIds.map((m) => m.projectId))]))
               .orderBy(asc(projects.id))
-              .for('key share')
+              // A MANAGER takes FOR SHARE, which also stops a change of the project's manager.
+              .for(actor.role === 'MANAGER' ? 'share' : 'key share')
+            // The scope again, on the locked rows, while his memberships are still open.
+            if (actor.role === 'MANAGER') {
+              await assertArchiveCascadeInScope({ db: tx }, actor.id, id)
+            }
           }
           // Re-read under the locks: a project archive that committed while this waited has closed
           // its rows already, and they get no second `project_member_removed` audit row. No new
