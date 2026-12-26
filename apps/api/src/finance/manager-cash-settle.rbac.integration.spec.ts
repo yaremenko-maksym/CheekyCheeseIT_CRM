@@ -222,8 +222,8 @@ describe.skipIf(!hasDatabaseUrl())('PR 7b — MANAGER senior IOU settle over HTT
 
     const list = await app.call(app.manager, 'GET', '/api/transactions')
     expect(list.status, JSON.stringify(list.body)).toBe(200)
-    const listed = (list.body as { id: string; type: string }[]).filter((r) =>
-      [own, foreign].includes(r.id),
+    const listed = (list.body as { id: string; type: string }[]).filter(
+      (r) => r.id === own || r.id === foreign,
     )
     expect(listed).toEqual([expect.objectContaining({ id: own, type: 'DROP_PENDING_PAYOUT' })])
 
