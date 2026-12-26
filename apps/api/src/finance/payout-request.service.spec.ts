@@ -11,6 +11,7 @@ import type { SQL } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
+import { userAuditLog } from '../database/schema'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import type { PayoutRequestReadService } from './payout-request-read.service'
 import { PayoutRequestService } from './payout-request.service'
@@ -117,6 +118,7 @@ function setup(opts: Setup = {}) {
 
   return {
     svc: new PayoutRequestService(db, payoutRead, nbu),
+    database: db,
     requestValues,
     payoutValues,
     updateSet,
@@ -172,6 +174,36 @@ describe('PayoutRequestService.createPayoutRequest', () => {
       expect(s.getRates).not.toHaveBeenCalled()
       expect(s.transaction).not.toHaveBeenCalled()
     }
+  })
+
+  it('refuses a session under "log in as" with 403 before anything is read, and records the attempt (backlog 216)', async () => {
+    const s = setup()
+    const auditValues = vi.fn(async (_row: unknown) => [])
+    const auditInsert = vi.fn((_table: unknown) => ({ values: auditValues }))
+    Object.assign(s.database.db, { insert: auditInsert })
+
+    const error: unknown = await s.svc
+      .createPayoutRequest(['tx-1'], { ...user('SENIOR', 'sen-1'), impersonatorId: 'admin-1' })
+      .catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(HttpException)
+    expect((error as HttpException).getStatus()).toBe(403)
+    expect((error as HttpException).getResponse()).toMatchObject({
+      code: 'PAYOUT_REQUEST_IMPERSONATION',
+    })
+    expect(auditInsert).toHaveBeenCalledExactlyOnceWith(userAuditLog)
+    expect(auditValues).toHaveBeenCalledWith({
+      actorId: 'admin-1',
+      targetId: 'sen-1',
+      action: 'impersonation_denied',
+      changes: {
+        code: { before: null, after: 'PAYOUT_REQUEST_IMPERSONATION' },
+        path: { before: null, after: 'POST /payout-requests' },
+      },
+    })
+    expect(s.preRead).not.toHaveBeenCalled()
+    expect(s.getRates).not.toHaveBeenCalled()
+    expect(s.transaction).not.toHaveBeenCalled()
   })
 
   // SR-809-H-1: the clock is pinned beside the fixture dates. These tests are

@@ -5,17 +5,25 @@
  */
 
 import type { Logger } from '@nestjs/common'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull, notExists } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import { dbErrorLogSuffix, safeErrorStack } from '../database/pg-errors'
-import { salaryMonthInitializations, transactions, users } from '../database/schema'
+import { notifications, salaryMonthInitializations, transactions, users } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
 import { withPeriodMonth } from './period-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 import type { SalaryService } from './salary.service'
 import { resolveTransactionDate } from './transaction-date.util'
 import type { TransactionLifecycleService } from './transaction-lifecycle.service'
+
+type AutomaticSalary = {
+  amount: string
+  projectId?: string
+  /** PR 5c, AC 2: juniors only; HR rows carry no flag (null). */
+  salaryOverrideConflict?: boolean
+}
 
 export class SalaryAccrualService {
   constructor(
@@ -44,7 +52,7 @@ export class SalaryAccrualService {
    */
   async createMonthlySalaries(month: string, actor?: SessionUser, cronDayStart?: Date) {
     // Create PENDING salary for HR
-    const hrAccountantReceivers = await this.salaryService.resolveHrAccountantSalaryReceivers()
+    const hrAccountantReceivers = await this.salaryService.resolveHrAccountantSalaryReceivers(month)
 
     // Resolve WHO creates these rows (`createdBy`).
     //
@@ -74,13 +82,11 @@ export class SalaryAccrualService {
       actorId = admin.id
     }
 
-    const createAutomaticSalary = async (values: {
-      receiverId: string
-      amount: string
-      projectId?: string
-      /** PR 5c, AC 2: juniors only; HR rows carry no flag (null). */
-      salaryOverrideConflict?: boolean
-    }): Promise<string | null> =>
+    const createAutomaticSalary = async (
+      receiverId: string,
+      /** Backlog 505: what to book, read by the transaction that books it. */
+      readNow: (dbtx: DrizzleTx) => Promise<AutomaticSalary | undefined>,
+    ): Promise<{ id: string; amount: string } | null> =>
       this.db.db.transaction(async (dbtx) => {
         // Claim the month's automatic component, independently of the salary
         // ledger. Whoever claims first owns the month: since owner decision D-3
@@ -90,7 +96,7 @@ export class SalaryAccrualService {
         const claimed = await dbtx
           .insert(salaryMonthInitializations)
           .values({
-            receiverId: values.receiverId,
+            receiverId,
             salaryMonth: month,
             initializedBy: actorId,
           })
@@ -107,7 +113,7 @@ export class SalaryAccrualService {
         const existingAutomatic = await dbtx.query.transactions.findFirst({
           where: and(
             eq(transactions.type, 'SALARY'),
-            eq(transactions.receiverId, values.receiverId),
+            eq(transactions.receiverId, receiverId),
             eq(transactions.salaryMonth, month),
             // CR-795-M-7: one shared fragment — see salary-origin.ts.
             isAutomaticSalaryComponent(),
@@ -118,19 +124,29 @@ export class SalaryAccrualService {
 
         // Read after the claim: the claim waits for an edit that is freeing this month. The claim
         // is released again, so the month stays open for an ADMIN backfill.
+        const claimId = claimed[0].id
+        const releaseMonth = async (): Promise<null> => {
+          await dbtx
+            .delete(salaryMonthInitializations)
+            .where(eq(salaryMonthInitializations.id, claimId))
+          return null
+        }
         if (cronDayStart) {
           const moved = await this.salaryService.movedSalaryReceiverIds(dbtx, month, cronDayStart)
-          if (moved.has(values.receiverId)) {
-            await dbtx
-              .delete(salaryMonthInitializations)
-              .where(eq(salaryMonthInitializations.id, claimed[0].id))
-            return null
-          }
+          if (moved.has(receiverId)) return releaseMonth()
         }
+
+        // Backlog 505, CD-2: the list of receivers was read when the run started. Someone archived,
+        // moved or given another salary since then is booked as they are now, or not at all.
+        const values = await readNow(dbtx)
+        if (!values) return releaseMonth()
 
         // PR 5c, AC 1: the junior's manager at their user default, read on this transaction;
         // HR and every legacy month get the empty snapshot.
-        const attribution = await resolveJuniorSalaryAttribution(dbtx, values.receiverId, month)
+        // Backlog 505, CD-1: no lock on the memberships or the project. Nothing re-snapshots a
+        // booked salary, so a change that commits between this read and the insert leaves the same
+        // row as the same change made right after the insert.
+        const attribution = await resolveJuniorSalaryAttribution(dbtx, receiverId, month)
         const [inserted] = await dbtx
           .insert(transactions)
           .values(
@@ -141,7 +157,7 @@ export class SalaryAccrualService {
               currency: 'USD',
               senderId: null,
               senderLabel: 'CheekyCheeseIT',
-              receiverId: values.receiverId,
+              receiverId,
               ...(values.projectId ? { projectId: values.projectId } : {}),
               salaryMonth: month,
               salaryOrigin: 'CRON',
@@ -154,20 +170,23 @@ export class SalaryAccrualService {
             }),
           )
           .returning({ id: transactions.id })
-        return inserted?.id ?? null
+        return inserted ? { id: inserted.id, amount: values.amount } : null
       })
 
     const hrAccountantFailures: string[] = []
     for (const emp of hrAccountantReceivers) {
       try {
-        const insertedId = await createAutomaticSalary({
-          receiverId: emp.id,
-          amount: emp.monthlySalary,
+        const created = await createAutomaticSalary(emp.id, async (dbtx) => {
+          const [now] = await this.salaryService.resolveHrAccountantSalaryReceivers(month, {
+            dbtx,
+            receiverId: emp.id,
+          })
+          return now && { amount: now.monthlySalary }
         })
-        if (insertedId) {
+        if (created) {
           await this.lifecycle.afterTransactionCreated(
-            insertedId,
-            { type: 'SALARY', amount: emp.monthlySalary, currency: 'USD' },
+            created.id,
+            { type: 'SALARY', amount: created.amount, currency: 'USD' },
             actor ?? null,
           )
         }
@@ -187,7 +206,7 @@ export class SalaryAccrualService {
 
     // Create PENDING salary for JUNIORs on active projects.
     const { receivers: juniorReceivers, withoutSalary } =
-      await this.salaryService.resolveJuniorSalaryPopulation()
+      await this.salaryService.resolveJuniorSalaryPopulation(month)
     // SO2-1 / SR-L-3 (PR #1598): a junior with no resolvable amount gets no row (owner decision
     // 2026-12-06). The gap report lists them, but no web screen reads it yet (backlog 504), so
     // the skip is logged too. Ids only: logs are not a PII sink.
@@ -201,16 +220,19 @@ export class SalaryAccrualService {
     const juniorFailures: string[] = []
     for (const jr of juniorReceivers) {
       try {
-        const insertedId = await createAutomaticSalary({
-          receiverId: jr.id,
-          amount: jr.monthlySalary,
-          projectId: jr.projectId,
-          salaryOverrideConflict: jr.salaryOverrideConflict,
+        const created = await createAutomaticSalary(jr.id, async (dbtx) => {
+          const {
+            receivers: [now],
+          } = await this.salaryService.resolveJuniorSalaryPopulation(month, {
+            dbtx,
+            receiverId: jr.id,
+          })
+          return now && { ...now, amount: now.monthlySalary }
         })
-        if (insertedId) {
+        if (created) {
           await this.lifecycle.afterTransactionCreated(
-            insertedId,
-            { type: 'SALARY', amount: jr.monthlySalary, currency: 'USD' },
+            created.id,
+            { type: 'SALARY', amount: created.amount, currency: 'USD' },
             actor ?? null,
           )
         }
@@ -227,5 +249,53 @@ export class SalaryAccrualService {
         `createMonthlySalaries: ${juniorFailures.length} JUNIOR salary(ies) failed for month=${month}. Failed employee ids: ${juniorFailures.join(', ')}`,
       )
     }
+
+    if (cronDayStart) {
+      try {
+        await this.notifyMissedReceivers(month)
+      } catch (err) {
+        // The salaries are there: the cron must not report this as a failed accrual.
+        this.logger.error(
+          `createMonthlySalaries: the check for missed notifications failed for month=${month}${dbErrorLogSuffix(err)}`,
+          safeErrorStack(err),
+        )
+      }
+    }
+  }
+
+  /**
+   * The receiver's notification is written after the salary commits, so it can fail alone, and no
+   * later run would create that salary again. The cron therefore looks for unpaid salaries of the
+   * month without one. There is no invoice to repeat: an invoice is made when a salary is paid.
+   */
+  private async notifyMissedReceivers(month: string): Promise<void> {
+    const missed = await this.db.db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.type, 'SALARY'),
+          eq(transactions.salaryMonth, month),
+          eq(transactions.salaryOrigin, 'CRON'),
+          eq(transactions.status, 'PENDING'),
+          isNull(transactions.deletedAt),
+          notExists(
+            this.db.db
+              .select(
+                // Stryker disable next-line ObjectLiteral: NOT EXISTS asks only whether a row is there, never what it selects, and Postgres accepts an empty select list, so `select({})` asks the same question
+                { id: notifications.id },
+              )
+              .from(notifications)
+              .where(
+                and(
+                  eq(notifications.userId, transactions.receiverId),
+                  eq(notifications.type, 'TRANSACTION_ADDED'),
+                  eq(notifications.subjectId, transactions.id),
+                ),
+              ),
+          ),
+        ),
+      )
+    for (const { id } of missed) await this.lifecycle.notifyTransactionAdded(id, null)
   }
 }
