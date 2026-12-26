@@ -119,6 +119,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 

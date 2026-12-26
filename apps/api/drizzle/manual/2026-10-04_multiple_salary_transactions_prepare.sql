@@ -126,9 +126,19 @@ $$;
 -- an environment somehow already contains MANUAL rows written by an earlier
 -- optional-key build. PostgreSQL still enforces the CHECK for every NEW/updated
 -- row. Validate immediately when there is no historical exception.
+-- VALIDATE stops no reader or writer, but it waits for a vacuum or an index build
+-- on the table. One wait of 2s, then the constraint stays NOT VALID until the next
+-- deploy (backlog 562): new rows are checked anyway.
 DO $$
 BEGIN
-  IF NOT EXISTS (
+  PERFORM set_config('lock_timeout', '2s', true);
+  IF EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'ck_transactions_manual_salary_idempotency_key'
+      AND conrelid = 'transactions'::regclass
+      AND NOT convalidated
+  ) AND NOT EXISTS (
     SELECT 1
     FROM transactions
     WHERE type = 'SALARY'
@@ -138,6 +148,8 @@ BEGIN
     ALTER TABLE transactions
       VALIDATE CONSTRAINT ck_transactions_manual_salary_idempotency_key;
   END IF;
+EXCEPTION WHEN lock_not_available THEN
+  RAISE WARNING 'ck_transactions_manual_salary_idempotency_key stays NOT VALID, the next deploy tries again: %', SQLERRM;
 END
 $$;
 
@@ -146,10 +158,22 @@ $$;
 -- table is clean, so the domain list is not needed here.
 DO $$
 BEGIN
-  ALTER TABLE transactions
-    VALIDATE CONSTRAINT ck_transactions_salary_origin_domain;
-EXCEPTION WHEN check_violation THEN
-  RAISE NOTICE 'ck_transactions_salary_origin_domain stays NOT VALID: %', SQLERRM;
+  PERFORM set_config('lock_timeout', '2s', true);
+  IF EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'ck_transactions_salary_origin_domain'
+      AND conrelid = 'transactions'::regclass
+      AND NOT convalidated
+  ) THEN
+    ALTER TABLE transactions
+      VALIDATE CONSTRAINT ck_transactions_salary_origin_domain;
+  END IF;
+EXCEPTION
+  WHEN check_violation THEN
+    RAISE NOTICE 'ck_transactions_salary_origin_domain stays NOT VALID: %', SQLERRM;
+  WHEN lock_not_available THEN
+    RAISE WARNING 'ck_transactions_salary_origin_domain stays NOT VALID, the next deploy tries again: %', SQLERRM;
 END
 $$;
 

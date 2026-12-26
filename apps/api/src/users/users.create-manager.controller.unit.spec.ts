@@ -20,6 +20,7 @@ const MANAGER: SessionUser = {
   avatarUrl: null,
   role: 'MANAGER',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -33,6 +34,7 @@ describe('UsersController.createUser — MANAGER', () => {
     } as unknown as UsersService,
     {} as unknown as AuditLogService,
     {} as unknown as UsersAccessService,
+    {} as never,
   )
 
   beforeEach(() => createUser.mockClear())

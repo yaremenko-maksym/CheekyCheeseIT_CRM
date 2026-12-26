@@ -1698,11 +1698,6 @@ msgstr "Опублікувати нову версію умов (v{0})?"
 msgid "Дашборд"
 msgstr "Дашборд"
 
-#. placeholder {0}: invoice.salaryMonth
-#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
-msgid "Місяць {0}"
-msgstr "Місяць {0}"
-
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Дроп:"
 msgstr "Дроп:"

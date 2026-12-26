@@ -68,6 +68,7 @@ function makeTxRow(overrides: Record<string, unknown> = {}) {
     deletedAt: null,
     deletedBy: null,
     deletionReason: null,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
