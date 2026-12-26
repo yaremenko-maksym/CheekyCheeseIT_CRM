@@ -595,6 +595,16 @@ describe('a message that leaves the corner', () => {
     expect(undo).toHaveBeenCalledTimes(1)
   })
 
+  it('and so does the next file beside one that still uploads', () => {
+    renderIndicator()
+    const undo = message('Олена')
+    upload('a.jpg')
+    pass(1000)
+    upload('b.jpg')
+    press('Олена')
+    expect(undo).not.toHaveBeenCalled()
+  })
+
   it('a new message moves none of them: they take a press at once', () => {
     renderIndicator()
     const lower = message('Олена')

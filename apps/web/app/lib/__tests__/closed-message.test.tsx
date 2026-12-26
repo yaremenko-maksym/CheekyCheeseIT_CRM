@@ -148,6 +148,18 @@ describe('the button of a message pressed by a key that stays down', () => {
     expect(behind).toHaveBeenCalledTimes(1)
   })
 
+  it('a key let go that was not seen to come down raises no error', () => {
+    show()('Рядок')
+    const failed = vi.fn((event: Event) => event.preventDefault())
+    window.addEventListener('error', failed)
+    try {
+      up('Enter')
+    } finally {
+      window.removeEventListener('error', failed)
+    }
+    expect(failed).not.toHaveBeenCalled()
+  })
+
   it('another key is heard, and changes nothing for the held one', () => {
     show()('Рядок')
     down('Enter')
