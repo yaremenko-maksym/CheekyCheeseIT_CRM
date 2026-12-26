@@ -3,7 +3,7 @@
  * meeting recorder (CR-865-M-8). Written against the `useState` version and kept unchanged over
  * the move to TanStack Form.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -50,7 +50,7 @@ const Page = Route.options.component!
 // The smallest accepted shape: the prefix and 24 bytes of Base64.
 const SECRET = `whsec_${btoa('x'.repeat(24))}`
 const NAME_REQUIRED = 'Введіть назву підключення'
-const SECRET_INVALID = 'Секрет має починатися з whsec_ і містити 24–64 байти Base64'
+const SECRET_INVALID = 'Signing secret має починатися з whsec_ і містити 24–64 байти Base64'
 
 const CONNECTIONS_KEY = ['meeting-recorder', 'connections']
 const OTHER_KEY = ['something-else']
@@ -226,7 +226,9 @@ describe('create dialog', () => {
     await user.type(within(dialog).getByLabelText('Signing secret'), SECRET)
     await user.click(button(dialog, 'Створити'))
     await closed()
-    expect(toast.error).toHaveBeenCalledWith('Підключення створено, але секрет не вдалося зберегти')
+    expect(toast.error).toHaveBeenCalledWith(
+      'Підключення створено, але signing secret не вдалося зберегти',
+    )
   })
 
   it('cancel drops the values and the errors', async () => {
@@ -315,7 +317,7 @@ describe('secret dialog', () => {
     const request = pending<void>()
     recorderApi.setConnectionSecret.mockReturnValueOnce(request.promise)
     const user = setup()
-    const dialog = await openFromMenu(user, 1, 'Налаштувати секрет')
+    const dialog = await openFromMenu(user, 1, 'Налаштувати signing secret')
     const secret = within(dialog).getByLabelText('Новий signing secret')
     expectFieldError(secret, null)
     expect(secret).toHaveAttribute('value', '')
@@ -345,7 +347,7 @@ describe('secret dialog', () => {
   it('a failed save keeps the dialog open with an empty field', async () => {
     recorderApi.setConnectionSecret.mockRejectedValueOnce(new Error('x'))
     const user = setup()
-    const dialog = await openFromMenu(user, 0, 'Налаштувати секрет')
+    const dialog = await openFromMenu(user, 0, 'Налаштувати signing secret')
     await user.type(within(dialog).getByLabelText('Новий signing secret'), SECRET)
     await user.click(button(dialog, 'Зберегти'))
     await waitFor(() =>
@@ -375,7 +377,9 @@ describe('reset pairing dialog', () => {
     await act(async () => request.resolve({}))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(recorderApi.resetConnectionPairing.mock.calls).toEqual([['c-1']])
-    expect(toast.success).toHaveBeenCalledWith('Прив’язку скинуто. Налаштуйте новий секрет.')
+    expect(toast.success).toHaveBeenCalledWith(
+      'Прив’язку скинуто. Налаштуйте новий signing secret.',
+    )
     expectOnlyConnectionsRefreshed()
   })
 
@@ -386,5 +390,40 @@ describe('reset pairing dialog', () => {
     await user.click(button(dialog, 'Скинути прив’язку'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося скинути прив’язку'))
     expect(button(dialog, 'Скинути прив’язку')).toBeEnabled()
+  })
+})
+
+describe('signing secret state', () => {
+  afterEach(() => {
+    connections[0]!.secretSet = false
+  })
+
+  it('names the missing and the stored secret on the card, in the menu and in the dialog', async () => {
+    connections[0]!.secretSet = true
+    const user = setup()
+    // Alpha has a secret, Beta has none: each text is on the page exactly once.
+    expect(screen.getByText('Signing secret налаштовано')).toBeInTheDocument()
+    expect(screen.getByText('Signing secret не налаштовано')).toBeInTheDocument()
+    expect(screen.getByText('Потрібен signing secret')).toBeInTheDocument()
+    expect(screen.getByText('Очікує перевірки')).toBeInTheDocument()
+
+    const dialog = await openFromMenu(user, 0, 'Замінити signing secret')
+    expect(
+      within(dialog).getByRole('heading', { name: 'Замінити signing secret' }),
+    ).toBeInTheDocument()
+  })
+
+  it('gives each card the badge of its own connection', () => {
+    connections[0]!.secretSet = true
+    setup()
+    const card = (name: string) =>
+      // eslint-disable-next-line testing-library/no-node-access -- the card has no role or test id
+      within(screen.getByRole('heading', { name }).closest<HTMLElement>('.bg-card')!)
+
+    // Alpha: enabled, has a secret, never verified. Beta: enabled, no secret.
+    expect(card('Alpha').getByText('Очікує перевірки')).toBeInTheDocument()
+    expect(card('Alpha').queryByText('Потрібен signing secret')).not.toBeInTheDocument()
+    expect(card('Beta').getByText('Потрібен signing secret')).toBeInTheDocument()
+    expect(card('Beta').queryByText('Очікує перевірки')).not.toBeInTheDocument()
   })
 })
