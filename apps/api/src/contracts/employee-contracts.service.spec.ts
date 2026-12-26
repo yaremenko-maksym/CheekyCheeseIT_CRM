@@ -17,6 +17,8 @@ const mockViewer: SessionUser = {
   displayName: 'Admin User',
   legalFullName: null,
   avatarUrl: null,
+  seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const makeContract = (overrides: Partial<EmployeeContract> = {}): EmployeeContract => ({
@@ -137,8 +139,8 @@ function makeService(
   const db = makeDb(dbOverrides)
   const templates = makeTemplates(template)
   const service = new EmployeeContractsService(
-    db as unknown as Parameters<typeof EmployeeContractsService.prototype.constructor>[0],
-    templates as unknown as Parameters<typeof EmployeeContractsService.prototype.constructor>[1],
+    db as unknown as ConstructorParameters<typeof EmployeeContractsService>[0],
+    templates as unknown as ConstructorParameters<typeof EmployeeContractsService>[1],
     makeNotificationsStub(),
   )
   return { service, db, templates }

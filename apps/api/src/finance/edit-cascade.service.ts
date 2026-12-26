@@ -352,7 +352,7 @@ export class EditCascadeService {
         // SR-M-1: ISO, like every other timestamp on this snapshot — the
         // journal is JSONB and a `Date` would serialise by accident rather
         // than by decision.
-        txDate: d.txDate ? d.txDate.toISOString() : null,
+        txDate: d.txDate.toISOString(),
         hasSignedInvoice: signedIds.has(d.id),
         obligation: obligation
           ? {

@@ -333,7 +333,9 @@ describe('ProjectAccessService.assertManagerMayOpen (SPEC-L-4)', () => {
     '%s: no-op, no query',
     async (role) => {
       const { svc, select } = withRow(mine)
-      await expect(svc.assertManagerMayOpen('p-1', user(role, 'm-1'))).resolves.toBeUndefined()
+      await expect(
+        svc.assertManagerMayOpen('p-1', user(role as SessionUser['role'], 'm-1')),
+      ).resolves.toBeUndefined()
       expect(select).not.toHaveBeenCalled()
     },
   )
