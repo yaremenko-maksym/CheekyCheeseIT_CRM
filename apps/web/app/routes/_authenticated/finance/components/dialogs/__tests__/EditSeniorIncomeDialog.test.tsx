@@ -20,7 +20,12 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
+import {
+  ENTERED_AMOUNTS,
+  enterAmount,
+  expectAmountSent,
+  expectHalfTypedAmountRefused,
+} from '@/test/enter-amount'
 import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
@@ -282,6 +287,15 @@ it.each(ENTERED_AMOUNTS)('the amount %s, %s: sends %s', async (text, how, sent) 
 describe('EditSeniorIncomeDialog — a refused amount', () => {
   beforeEach(() => {
     updateSeniorIncomeMock.mockClear()
+  })
+
+  it('one mouse click names a half-typed amount', async () => {
+    renderDialog(LEGACY_HTTP_TX)
+    await expectHalfTypedAmountRefused(
+      screen.getByPlaceholderText('0.00'),
+      screen.getByTestId('edit-senior-income-resubmit'),
+      updateSeniorIncomeMock,
+    )
   })
 
   it.each([

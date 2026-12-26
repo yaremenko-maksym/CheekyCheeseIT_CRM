@@ -24,7 +24,12 @@
  */
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest'
-import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
+import {
+  ENTERED_AMOUNTS,
+  enterAmount,
+  expectAmountSent,
+  expectHalfTypedAmountRefused,
+} from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
@@ -280,6 +285,17 @@ describe('PaySalaryDialog — custom paid amount (AC2)', () => {
     await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await expectAmountSent(paySalaryMock, 'paidAmount', sent)
+  })
+
+  it('one mouse click names a half-typed amount', async () => {
+    renderDialog()
+    await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
+    await fillPayment()
+    await expectHalfTypedAmountRefused(
+      amountInput(),
+      screen.getByTestId('pay-salary-submit'),
+      paySalaryMock,
+    )
   })
 
   it('accepts a comma as the decimal separator (read by the shared parser)', async () => {
