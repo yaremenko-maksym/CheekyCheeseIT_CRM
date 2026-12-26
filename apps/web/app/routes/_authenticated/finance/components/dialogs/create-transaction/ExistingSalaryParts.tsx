@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { formatDate, formatMoney } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '../../../api'
-import { STATUS_LABEL_MESSAGES } from '../../../constants'
+import { statusLabelMessage } from '../../../constants'
 
 /**
  * SR-795-M-1 / owner decision D-3, second half. Several salary parts per
@@ -47,7 +47,7 @@ export function ExistingSalaryParts({
 
   return (
     <div
-      className="mt-2 space-y-1 rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2"
+      className="space-y-2 rounded-lg border border-amber-500/40 p-4"
       data-testid="create-transaction-existing-salary-parts"
     >
       {/* COPY-M-1: the heading NAMES the state — these are parts already on
@@ -56,7 +56,7 @@ export function ExistingSalaryParts({
           Lingui `Plural` macro with uk one/few/many forms; the old 1-vs-else
           branch rendered "5 частини" / "21 частини", both ungrammatical. */}
       <p
-        className="text-[11px] font-medium text-amber-600 dark:text-amber-400"
+        className="text-[13px] font-medium text-amber-400"
         data-testid="create-transaction-existing-salary-parts-heading"
       >
         <Trans>
@@ -81,69 +81,40 @@ export function ExistingSalaryParts({
         {parts.map((part) => (
           <li
             key={part.id}
-            className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground"
+            className="grid grid-cols-[4.5rem_1fr_auto] items-baseline gap-x-3 text-[13px] text-muted-foreground"
             data-testid="create-transaction-existing-salary-part"
           >
-            {/* COPY-M-3 — ONE flowing line of fields, each pair divided by a real
-                `·`, instead of two groups held apart by `justify-between`.
-                Separated by layout alone the row emitted
-                "24.10.261 234,50 EURОчікує валідаціївручну": a date fused to an
-                amount reads as a single plausible-but-wrong NUMBER, which on a
-                panel for recognising a recorded part is the same family of
-                defect as everything else this PR fixes — a surface that looks
-                right and conveys something false. Dropping `justify-between`
-                also removes the structural oddity QA noted, where a dateless row
-                stayed on one line with its status right-aligned while its
-                wrapped neighbours read left-to-right.
-                `aria-hidden` on every separator: it is punctuation, so a screen
-                reader gets the four labels and not four stray dots.
-                `flex-wrap` is retained, so a separator can only move WHERE the
-                row wraps, never whether it fits. */}
-            {part.txDate && (
-              <>
-                {/* QA-LOW-2: the business date — what this whole PR is about — so
-                    an operator can RECOGNISE a part they already recorded rather
-                    than tell two apart only by the origin label. Same locale-aware
-                    `formatDate` style (UTC) the finance table's own date column uses.
-                    Guarded, with its separator inside the guard so a dateless
-                    legacy row cannot start with a dangling `·`. */}
-                <span className="tabular-nums text-[10px] text-muted-foreground">
+            {/* QA-LOW-2: the business date lets an operator RECOGNISE a part already recorded.
+                COPY-M-3: each value has its own column, and a screen reader hears a comma between
+                them, so no two of them can be read as one. */}
+            <span className="tabular-nums">
+              {part.txDate && (
+                <>
                   {formatDate(part.txDate, locale)}
-                </span>
-                <span aria-hidden="true">·</span>
-              </>
-            )}
-            {/* COPY-M-2: format in the ACTIVE locale, not a hardcoded 'uk-UA',
-                through the same shared `formatMoney` the finance table uses
-                (`fmtAmount`) — so the en screen shows en separators. It also
-                joins amount and currency, so the code cannot orphan onto its own
-                line at 320px. */}
-            <span className="tabular-nums font-medium text-foreground">
-              {formatMoney(part.amount, part.currency, locale)}
+                  <Comma />
+                </>
+              )}
             </span>
-            <span aria-hidden="true">·</span>
-            {/* The same localized status wording the finance table uses — reused
-                rather than restated so the two cannot drift. */}
-            <span>{i18n._(STATUS_LABEL_MESSAGES[part.status])}</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-[10px]">
-              {/* COPY-M-4: a FINITE VERB, not a bare adverb. "вручну" alone in
-                  the final slot has no subject of its own, so it attaches to the
-                  preceding verb phrase and the row reads "Очікує валідації ·
-                  вручну" as "awaiting validation, done by hand" — a claim about
-                  the VALIDATION. The field means how the PART was entered.
-                  "Внесено" gives it its own subject, and borrows the heading's
-                  own verb ("Вже внесено за цей місяць") so the row echoes the
-                  panel's framing instead of fighting it. Same defect class as
-                  the run-together text this follows: a readable surface saying
-                  the wrong thing.
+            <span>
+              {/* COPY-M-4: a finite verb, so the origin does not read as part of the status.
                   A NULL origin is a row written before the column existed; every
                   predicate on the server reads it as automatic. */}
-              {part.salaryOrigin === 'MANUAL' ? (
-                <Trans>Внесено вручну</Trans>
-              ) : (
-                <Trans>Внесено автоматично</Trans>
-              )}
+              <span className="block">
+                {part.salaryOrigin === 'MANUAL' ? (
+                  <Trans>Внесено вручну</Trans>
+                ) : (
+                  <Trans>Внесено автоматично</Trans>
+                )}
+                <Comma />
+              </span>
+              {/* The wording of the finance table, so the two cannot drift. */}
+              <span className="block">
+                {i18n._(statusLabelMessage(part.status, 'SALARY'))}
+                <Comma />
+              </span>
+            </span>
+            <span className="whitespace-nowrap font-medium tabular-nums text-foreground">
+              {formatMoney(part.amount, part.currency, locale)}
             </span>
           </li>
         ))}
@@ -151,3 +122,5 @@ export function ExistingSalaryParts({
     </div>
   )
 }
+
+const Comma = () => <span className="sr-only">, </span>

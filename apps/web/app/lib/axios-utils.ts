@@ -324,7 +324,7 @@ const STATUS_MESSAGES: Readonly<Record<number, MessageDescriptor>> = {
   429: msg`Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз`,
 }
 
-const SERVER_ERROR_MESSAGE = msg`Помилка на нашій стороні. Ми вже знаємо про проблему — спробуйте трохи пізніше.`
+const SERVER_ERROR_MESSAGE = msg`Помилка на нашій стороні. Ми вже знаємо про проблему. Спробуйте трохи пізніше.`
 const NETWORK_ERROR_MESSAGE = msg`Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз.`
 // COPY-L-core-22: было ДВА разных текста последнего рубежа
 // (getApiErrorMessage's default param 'Произошла ошибка' vs

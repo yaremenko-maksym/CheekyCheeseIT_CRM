@@ -1,12 +1,12 @@
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
-import type { TransactionDto } from '@crm/shared'
+import { MONEY_SCALE, roundShareAmount, type TransactionDto } from '@crm/shared'
 import { fmtAmount } from '../constants'
 
 /** Same non-component pattern as `constants.ts`'s `activeLocale()` — a
  * plain (non-component) function reads the active catalog through the
  * `@lingui/core` singleton directly, not `useLingui()`. */
-const MIXED_CURRENCY_PLACEHOLDER = msg`3+ валюти — точна сума у вікні`
+const MIXED_CURRENCY_PLACEHOLDER = msg`Понад 3 валюти, точна сума у вікні`
 
 /**
  * task-company-share-cta — shared calculation/grouping helpers for the
@@ -118,44 +118,67 @@ export interface CompanySharePreviewRow {
 /**
  * Resolves the effective share % for a single income row. Prefers the
  * immutable per-transaction snapshot (`seniorSharePercent` for SENIOR_INCOME,
- * `dropSharePercent` for DROP_INCOME); falls back to the caller-supplied
- * default (current user's `seniorSharePercent`, or the DROP constant) for
- * legacy rows that pre-date the snapshot column.
+ * `dropSharePercent` for DROP_INCOME); falls back to the
+ * server's own default (26 for SENIOR_INCOME, never the share the user has now;
+ * the constant for DROP_INCOME) for legacy rows that pre-date the snapshot column.
  */
 export function resolveSharePercent(
   tx: Pick<TransactionDto, 'type' | 'seniorSharePercent' | 'dropSharePercent'>,
-  userSeniorSharePercent: number | undefined,
 ): { sharePercent: number; isApproximate: boolean } {
-  const snapshot = tx.seniorSharePercent ?? tx.dropSharePercent ?? null
+  const isDrop = tx.type === 'DROP_INCOME'
+  const snapshot = tx.seniorSharePercent ?? (isDrop ? tx.dropSharePercent : null) ?? null
   if (snapshot !== null) return { sharePercent: snapshot, isApproximate: false }
-  const fallback =
-    tx.type === 'DROP_INCOME'
+  return {
+    sharePercent: isDrop
       ? DEFAULT_DROP_SHARE_PERCENT_FALLBACK
-      : (userSeniorSharePercent ?? LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT)
-  return { sharePercent: fallback, isApproximate: true }
+      : LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT,
+    isApproximate: true,
+  }
 }
 
-export function buildPreviewRows(
-  txs: TransactionDto[],
-  userSeniorSharePercent: number | undefined,
-): CompanySharePreviewRow[] {
+export function buildPreviewRows(txs: TransactionDto[]): CompanySharePreviewRow[] {
   return txs.map((tx) => {
-    const { sharePercent, isApproximate } = resolveSharePercent(tx, userSeniorSharePercent)
+    const { sharePercent, isApproximate } = resolveSharePercent(tx)
     const amount = parseFloat(tx.amount)
     return {
       tx,
       sharePercent,
       isApproximate,
-      ownShare: amount * (sharePercent / 100),
-      payable: amount * (1 - sharePercent / 100),
+      // Rounded per row, as `createPayoutRequest` rounds each income before it adds them.
+      ownShare: roundShareAmount(amount, sharePercent),
+      payable: roundShareAmount(amount, 100 - sharePercent),
     }
   })
 }
 
 /** Sum of `payable` across a set of preview rows — the "к оплате" total. */
 export function sumPayable(rows: CompanySharePreviewRow[]): number {
-  return rows.reduce((sum, r) => sum + r.payable, 0)
+  return sumMoney(rows.map((r) => r.payable))
 }
+
+/** Adds amounts of one currency in whole millionths: 0.70 and 0.105 make 0.805, not 0.80499…. */
+export function sumMoney(amounts: (string | number)[]): number {
+  return (
+    amounts.reduce<number>((sum, a) => sum + Math.round(Number(a) * MONEY_SCALE), 0) / MONEY_SCALE
+  )
+}
+
+/** One total for each currency, in the order the currencies first appear. */
+export function sumByCurrency(
+  rows: { currency: string; amount: string | number }[],
+): Map<string, number> {
+  const currencies = new Set(rows.map((r) => r.currency))
+  return new Map(
+    [...currencies].map((cur) => [
+      cur,
+      sumMoney(rows.filter((r) => r.currency === cur).map((r) => r.amount)),
+    ]),
+  )
+}
+
+/** The "к оплате" total of each currency. */
+export const payableByCurrency = (rows: CompanySharePreviewRow[]): Map<string, number> =>
+  sumByCurrency(rows.map((r) => ({ currency: r.tx.currency, amount: r.payable })))
 
 // ---------------------------------------------------------------------------
 // Project grouping (modal step 1 — §6.1 of the design spec)
@@ -176,7 +199,7 @@ export function groupByProject(txs: TransactionDto[]): ProjectIncomeGroup[] {
   const map = new Map<string, ProjectIncomeGroup>()
   for (const tx of txs) {
     const projectId = tx.projectId ?? 'unassigned'
-    const projectName = tx.projectName ?? '—'
+    const projectName = tx.projectName ?? i18n._(msg`Без проєкту`)
     const existing = map.get(projectId)
     if (existing) existing.incomes.push(tx)
     else map.set(projectId, { projectId, projectName, incomes: [tx] })

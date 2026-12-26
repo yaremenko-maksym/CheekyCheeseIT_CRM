@@ -1,207 +1,150 @@
-import { useEffect, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRowMutation } from '@/hooks/use-row-mutation'
-import { toast } from 'sonner'
-import { useLingui } from '@lingui/react/macro'
-import type { TransactionDto } from '@crm/shared'
-import { useAuth } from '@/context/auth'
-import { api } from '@/lib/axios'
-import { transactionAmountTextError } from '@/lib/amount-text-error'
-import { getApiErrorMessage } from '@/lib/axios-utils'
-import { focusFirstInvalid, keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
-import { txLinkError, useCheckedError } from '@/lib/tx-hash'
+import { useState, type Ref } from 'react'
+import { Trans, useLingui } from '@lingui/react/macro'
+import type { TransactionDto, UpdateSeniorIncomeDto } from '@crm/shared'
+import { useLocale } from '@/lib/i18n'
+import { useViewer } from './edit/use-viewer'
 import { parseStrictAmount } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  CrmDialogContent,
-  CrmDialogHeader,
-  CrmDialogBody,
-  CrmDialogFooter,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/crm-dialog'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
+import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
-import { lateNote } from '../../utils/late-answer'
-import {
-  ReceiptInput,
-  receiptStateFromDocument,
-  receiptStateFromExternalUrl,
-  type ReceiptState,
-} from '../ReceiptInput'
+import { typeLabelMessage } from '../../constants'
+import { isMoneyEdit, seniorEditRequest } from '../../edit-request'
+import type { LeaveSheet } from './CreateTransactionDialog'
+import { FIELD_LABEL } from './create-transaction/shared'
+import { EditNotes } from './edit/EditNotes'
+import { useFailureText } from './edit/EditOutcomeAlert'
+import { EditReceipt } from './edit/EditReceipt'
+import { EditSession } from './edit/EditSession'
+import { EditSheet } from './edit/EditSheet'
+import { MoneyEditConfirm } from './edit/MoneyEditConfirm'
+import { rowMoney } from './edit/edit-saved'
+import { useCommonErrors, useEditErrors } from './edit/use-edit-errors'
+import { useEditForm } from './edit/use-edit-form'
 
-type ProjectOption = { id: string; name: string; seniorId: string }
-
-export function EditSeniorIncomeDialog({
-  tx,
-  onClose,
-}: {
+interface EditSeniorIncomeDialogProps {
   tx: TransactionDto | null
   onClose: () => void
-}) {
-  const { t } = useLingui()
-  const { user } = useAuth()
-  const qc = useQueryClient()
+  leaveRef?: Ref<LeaveSheet> | undefined
+}
 
-  const [amount, setAmount] = useState('')
-  const amountCheck = useCheckedError(amount, transactionAmountTextError)
-  const [currency, setCurrency] = useState<Currency>('USDT')
-  const [receipt, setReceipt] = useState<ReceiptState>(receiptStateFromExternalUrl(null))
-  // A changed link only: the API keeps a stored one that is sent back as it was.
-  const link = useCheckedError(receipt.externalUrl, (value) =>
-    value === tx?.receiptExternalUrl ? null : txLinkError(value),
+export function EditSeniorIncomeDialog({ tx, ...rest }: EditSeniorIncomeDialogProps) {
+  return (
+    <EditSession tx={tx}>
+      {(row, open) => <SeniorEditForm tx={row} open={open} {...rest} />}
+    </EditSession>
   )
-  const [notes, setNotes] = useState('')
+}
 
-  useEffect(() => {
-    if (tx) {
-      setAmount(tx.amount)
-      setCurrency((tx.currency as Currency) || 'USDT')
-      // Prefer documentId over externalUrl when both somehow exist
-      // (DB enforces XOR so at most one is non-null here).
-      if (tx.receiptDocumentId) {
-        setReceipt(receiptStateFromDocument(tx.receiptDocumentId))
-      } else {
-        setReceipt(receiptStateFromExternalUrl(tx.receiptExternalUrl))
-      }
-      setNotes(tx.notes ?? '')
-    }
-  }, [tx])
+function SeniorEditForm({
+  tx,
+  open,
+  onClose,
+  leaveRef,
+}: EditSeniorIncomeDialogProps & { tx: TransactionDto; open: boolean }) {
+  const { i18n } = useLingui()
+  const locale = useLocale()
+  const viewer = useViewer()
+  const failureText = useFailureText()
+  const state = useEditForm({ kind: 'senior', tx, open, onClose })
+  const { base, form, write, patch } = state
+  const errors = useEditErrors(form, useCommonErrors(base, form))
+  const [confirming, setConfirming] = useState<UpdateSeniorIncomeDto | null>(null)
+  const isEditable = base.status === 'REJECTED'
 
-  const { data: projects = [] } = useQuery<ProjectOption[]>({
-    queryKey: ['projects'],
-    queryFn: () => api.get<ProjectOption[]>('/projects').then((r) => r.data),
-    enabled: !!tx,
-  })
-
-  const _myProjects = projects.filter((p) => p.seniorId === user?.id)
-
-  const mutation = useRowMutation(tx?.id, {
-    mutationFn: () => {
-      const nextReceiptDocId = receipt.mode === 'file' ? receipt.documentId : null
-      const nextReceiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
-      // fix/external-receipt-rendering round 2 (security-review PR #470 MED-2):
-      // same reasoning as AdminEditTransactionDialog — the form pre-fills the
-      // tx's existing receipt even when only amount is being resubmitted.
-      // Omit the receipt fields when unchanged so an untouched legacy
-      // `http://` receipt never trips the now-https-only write schema on a
-      // field the user didn't edit; `undefined` = "leave unchanged" server-side.
-      const receiptUnchanged =
-        nextReceiptDocId === (tx?.receiptDocumentId ?? null) &&
-        nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
-      return financeApi.updateSeniorIncome(tx!.id, {
-        amount: parseStrictAmount(amount),
-        currency,
-        ...(!receiptUnchanged && {
-          receiptDocumentId: nextReceiptDocId,
-          receiptExternalUrl: nextReceiptExternalUrl,
-        }),
-        notes: notes || null,
-      })
-    },
-    onSuccess: (_data, row) => {
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      if (row === 'open') onClose()
-    },
-    onError: (err, row) => {
-      // The form shows the refusal of its own row; without the form somebody still has to say it.
-      if (row !== 'open') toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
-    },
-  })
-
-  // COPY-H-fin-3: `getApiErrorMessage` resolves an axios failure by its status — no raw
-  // `.message` of an UNKNOWN shape ever reaches the screen.
-  const error = mutation.error ? getApiErrorMessage(mutation.error) : null
-
-  if (!tx) return null
+  const save = (request: UpdateSeniorIncomeDto) =>
+    void state.send(request, () => financeApi.updateSeniorIncome(base.id, request))
 
   return (
-    <Dialog
-      open={!!tx}
-      onOpenChange={(v) => {
-        if (!v) onClose()
-      }}
-    >
-      <CrmDialogContent maxWidth="sm:max-w-md">
-        <CrmDialogHeader>
-          <DialogTitle>{t`Виправити транзакцію`}</DialogTitle>
-          <DialogDescription className="sr-only">{t`Виправлення транзакції`}</DialogDescription>
-        </CrmDialogHeader>
-
-        <CrmDialogBody className="space-y-4 pb-4">
-          {tx.rejectionReason && (
+    <>
+      <EditSheet
+        open={open}
+        onClose={onClose}
+        leaveRef={leaveRef}
+        state={state}
+        testId="edit-senior-income"
+        title={<Trans>Виправити дохід</Trans>}
+        description={
+          <span className="flex flex-wrap gap-x-3">
+            <span>{i18n._(typeLabelMessage(base.type))}</span>
+            <span>
+              <Trans>було {rowMoney(base, viewer, locale)}</Trans>
+            </span>
+          </span>
+        }
+        submit={
+          isEditable
+            ? { label: <Trans>Зберегти й надіслати</Trans>, testId: 'edit-senior-income-resubmit' }
+            : null
+        }
+        failure={write?.phase === 'failed' ? failureText(write.error) : null}
+        errors={errors}
+        onSubmit={() => {
+          const request = seniorEditRequest(base, form)
+          if (isMoneyEdit(request)) setConfirming(request)
+          else save(request)
+        }}
+      >
+        {!isEditable ? (
+          <p className="text-sm" data-testid="edit-senior-income-not-editable">
+            <Trans>Редагувати можна лише відхилені транзакції</Trans>
+          </p>
+        ) : (
+          <>
             <div
-              className="rounded-lg border border-destructive/40 bg-destructive/5 p-3"
+              className="space-y-1 rounded-2xl border border-destructive/50 bg-destructive/15 p-3.5 text-sm"
               data-testid="edit-senior-income-rejection-panel"
             >
-              <p className="text-xs font-medium text-destructive mb-1">{t`Причина відмови:`}</p>
-              <p className="text-sm" data-testid="edit-senior-income-rejection-reason">
-                {tx.rejectionReason}
+              <p>
+                <Trans>Дохід відхилено. Після збереження він знову піде на валідацію.</Trans>
               </p>
+              {base.rejectionReason && (
+                <p className="[overflow-wrap:anywhere]">
+                  <Trans>Причина відмови:</Trans>{' '}
+                  <span data-testid="edit-senior-income-rejection-reason">
+                    {base.rejectionReason}
+                  </span>
+                </p>
+              )}
             </div>
-          )}
-
-          {tx.projectName && (
-            <div className="space-y-1">
-              <Label className="text-xs">{t`Проєкт`}</Label>
-              <p className="text-sm font-medium px-1">{tx.projectName}</p>
-            </div>
-          )}
-
-          <AmountCurrencyInput
-            amount={amount}
-            currency={currency}
-            onAmountChange={setAmount}
-            onCurrencyChange={setCurrency}
-            error={amountCheck.error ?? undefined}
-          />
-
-          <ReceiptInput
-            state={receipt}
-            onChange={setReceipt}
-            storedUrl={tx.receiptExternalUrl}
-            error={link.error ?? undefined}
-          />
-
-          <div className="space-y-1">
-            <Label className="text-xs">{t`Примітки`}</Label>
-            <Textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder={t`Додаткова інформація…`}
-              rows={2}
-              className="text-sm resize-none"
+            <AmountCurrencyInput
+              variant="hero"
+              amount={form.amount}
+              currency={form.currency}
+              onAmountChange={(amount) => patch({ amount })}
+              onCurrencyChange={(currency) => patch({ currency })}
+              error={errors.of('amount')}
             />
-          </div>
-
-          {error && <p className="text-xs text-destructive">{error}</p>}
-        </CrmDialogBody>
-
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
-          <Button variant="outline" onClick={onClose} data-testid="edit-senior-income-cancel">
-            {t`Скасувати`}
-          </Button>
-          <Button
-            onClick={() => {
-              // A wrong amount comes first: its field is the first invalid one of the dialog.
-              if (amountCheck.check()) {
-                requestAnimationFrame(() =>
-                  focusFirstInvalid(document.querySelector('[role="dialog"]')),
-                )
-              } else if (link.check()) scrollToReceiptError()
-              else mutation.mutate()
-            }}
-            disabled={mutation.isPending}
-            data-testid="edit-senior-income-resubmit"
-          >
-            {mutation.isPending ? t`Збереження…` : t`Надіслати повторно`}
-          </Button>
-        </CrmDialogFooter>
-      </CrmDialogContent>
-    </Dialog>
+            {base.projectName && (
+              <div className="space-y-1">
+                <p className={FIELD_LABEL}>
+                  <Trans>Проєкт</Trans>
+                </p>
+                <p className="text-base [overflow-wrap:anywhere]">{base.projectName}</p>
+              </div>
+            )}
+            <EditReceipt
+              tx={base}
+              receipt={form.receipt}
+              onChange={(receipt) => patch({ receipt })}
+              isExplorerOnly={false}
+              isRemovable
+              error={errors.of('receipt')}
+            />
+            <EditNotes value={form.notes} onChange={(notes) => patch({ notes })} />
+          </>
+        )}
+      </EditSheet>
+      <MoneyEditConfirm
+        open={open && confirming !== null}
+        tx={base}
+        name={base.notes || i18n._(typeLabelMessage(base.type))}
+        amount={parseStrictAmount(form.amount)}
+        currency={form.currency}
+        onBack={() => setConfirming(null)}
+        onSave={() => {
+          setConfirming(null)
+          save(confirming!)
+        }}
+      />
+    </>
   )
 }

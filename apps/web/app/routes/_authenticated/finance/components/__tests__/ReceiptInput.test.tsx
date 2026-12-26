@@ -47,7 +47,7 @@ vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: authRole ? { id: 'u-1', role: authRole } : null }),
 }))
 
-import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
+import { ReceiptInput, emptyReceiptState, receiptFields, type ReceiptState } from '../ReceiptInput'
 
 function Harness({ initialExplorerOnly = false }: { initialExplorerOnly?: boolean }) {
   const [state, setState] = useState<ReceiptState>(emptyReceiptState())
@@ -89,7 +89,7 @@ describe('ReceiptInput — explorerOnly rendering', () => {
     expect(screen.getByText('Чек / підтвердження')).toBeInTheDocument()
     // Empty-state picker CTA (both lines) — also unasserted before this wave.
     expect(screen.getByText('Натисніть, щоб вибрати файл')).toBeInTheDocument()
-    expect(screen.getByText('JPG, PNG, PDF — до 10 МБ')).toBeInTheDocument()
+    expect(screen.getByText('JPG, PNG або PDF до 10 МБ')).toBeInTheDocument()
   })
 
   it('explorerOnly=true: tab-toggle is entirely absent, only the url field + hint render', () => {
@@ -111,9 +111,17 @@ describe('ReceiptInput — explorerOnly rendering', () => {
 
   it('typing an explorer url in explorerOnly mode updates the field value', () => {
     renderHarness(true)
-    const field = screen.getByTestId('receipt-input-url-field')
+    const field = screen.getByRole('textbox', { name: 'Посилання на транзакцію' })
     fireEvent.change(field, { target: { value: 'https://etherscan.io/tx/0xabc' } })
     expect(field).toHaveValue('https://etherscan.io/tx/0xabc')
+  })
+
+  it('the link field of a plain receipt names itself', () => {
+    renderHarness(false)
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    expect(screen.getByRole('textbox', { name: 'Посилання на чек' })).toBe(
+      screen.getByTestId('receipt-input-url-field'),
+    )
   })
 
   it('error prop renders a destructive ring on the url input', () => {
@@ -441,5 +449,16 @@ describe('ReceiptInput — the error under the field', () => {
     renderField({ state: emptyReceiptState(), error: 'Додайте чек' })
     expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
     expect(screen.getByTestId('receipt-input-error')).toHaveTextContent('Додайте чек')
+  })
+})
+
+describe('receiptFields: the one field of the chosen mode', () => {
+  const both = { ...emptyReceiptState(), documentId: 'doc', externalUrl: 'https://x.test/1' }
+  it.each([
+    ['file', both, 'doc', null],
+    ['url', both, null, 'https://x.test/1'],
+    ['url', { ...both, externalUrl: '' }, null, null],
+  ] as const)('%s', (mode, state, receiptDocumentId, receiptExternalUrl) => {
+    expect(receiptFields({ ...state, mode })).toEqual({ receiptDocumentId, receiptExternalUrl })
   })
 })

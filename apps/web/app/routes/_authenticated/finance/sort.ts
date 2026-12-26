@@ -1,7 +1,7 @@
 /**
  * Pure comparator helpers for transactions table sorting.
  *
- * Extracted into a standalone module so `compareTxByDate` / `compareTxByAmount`
+ * Extracted into a standalone module so `compareTxByDate`
  * can be unit-tested without rendering the page (TanStack Router + Query stack
  * is heavy and irrelevant for sort logic).
  *
@@ -52,7 +52,7 @@ const dayOf = (iso: string | null | undefined): number => Math.floor(toTime(iso)
  * required CI check): a fixed edge — "first" or "last" — clumps EVERY
  * undated row (every payout) into one contiguous block regardless of when it
  * actually happened. That block grows with the payout count, and once it
- * exceeds one page (`usePaginatedFilter`'s `DEFAULT_PAGE_SIZE = 50`), it
+ * exceeds one page (`DEFAULT_PAGE_SIZE = 50` in `finance-search.ts`), it
  * fully occupies page 1 and pushes every OTHER row off it:
  * - "undated last" (the pre-round-1 bug): a fresh payout's own row falls
  *   behind >50 dated rows and becomes invisible right after creation.
@@ -128,9 +128,4 @@ export function compareTxByDate(a: TxSortable, b: TxSortable, dir: SortDir): num
   if (byDay !== 0) return mul * byDay
   // Tie (same calendar day) — fall back to raw createdAt.
   return mul * (toTime(a.createdAt) - toTime(b.createdAt))
-}
-
-export function compareTxByAmount(a: TxSortable, b: TxSortable, dir: SortDir): number {
-  const mul = dir === 'asc' ? 1 : -1
-  return mul * (parseFloat(a.amount) - parseFloat(b.amount))
 }

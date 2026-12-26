@@ -20,6 +20,8 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { CascadeEditPreviewResponse, TransactionDto } from '@crm/shared'
 
 const toastWarningMock = vi.fn()
+vi.mock('@/hooks/use-leave-guard', () => ({ useLeaveGuard: () => ({ status: 'idle' }) }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'adm-1', role: 'ADMIN' } }) }))
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), {
     warning: (...args: unknown[]) => toastWarningMock(...args),
@@ -46,6 +48,9 @@ vi.mock('../../../api', () => ({
   },
 }))
 
+import { setSessionCheck } from '@/lib/session-check'
+import { resetEdits } from '../../../edit-writes'
+import { resetRowWrites } from '../../../row-writes'
 import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
 
 const PAID_SALARY = {
@@ -65,6 +70,9 @@ const PAID_SALARY = {
   receiverName: 'Олена Коваль',
   salaryMonth: '2026-08',
   payoutRequestId: null,
+  txDate: null,
+  createdAt: '2026-08-31T09:00:00.000Z',
+  updatedAt: '2026-08-31T09:00:00.000Z',
 } as unknown as TransactionDto
 
 function salaryPreview(
@@ -101,8 +109,17 @@ function amountInput() {
   return screen.getByTestId('amount-currency-amount-input') as HTMLInputElement
 }
 
+/** Types a changed note and saves it: a note is not money, so no confirm step stands between. */
+function saveNote() {
+  fireEvent.change(screen.getByLabelText('Опис'), { target: { value: 'Звірено' } })
+  fireEvent.click(screen.getByTestId('admin-edit-save'))
+}
+
 beforeEach(async () => {
   vi.clearAllMocks()
+  resetEdits()
+  resetRowWrites()
+  setSessionCheck({ confirmUserId: () => Promise.resolve('adm-1'), knownUserId: () => 'adm-1' })
   await loadCatalog('uk')
 })
 
@@ -128,14 +145,14 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     )
     // COPY-M-3 / COPY-H-1: conditional, «співробітник».
     expect(screen.getByTestId('cascade-salary-invoice-reissue').textContent).toBe(
-      'Якщо рахунок уже виставлено, його буде анульовано — співробітник підпише новий',
+      'Якщо рахунок уже виставлено, його буде анульовано, і співробітник підпише новий.',
     )
     // The generic «nothing to recompute» line would be false here — the
     // obligation IS recomputed.
     expect(screen.queryByTestId('cascade-preview-empty')).toBeNull()
     expect(screen.queryByTestId('cascade-salary-rate-missing')).toBeNull()
     await waitFor(() =>
-      expect(screen.getByTestId('admin-edit-save')).toHaveProperty('disabled', false),
+      expect(screen.getByTestId('admin-edit-save')).toHaveAttribute('aria-disabled', 'false'),
     )
   })
 
@@ -155,7 +172,7 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     const line = await screen.findByTestId('cascade-salary-rate-missing')
     // COPY-M-4: future tense, the obligation named, its figure quoted.
     expect(line.textContent).toMatch(
-      /^Курс переказу не записано — зобов’язання залишиться 1\D?180,00\sUSD, зміниться лише виплачена сума$/,
+      /^Курс переказу не записано. Зобов’язання залишиться 1\D?180,00\sUSD, зміниться лише виплачена сума\.$/,
     )
     expect(screen.queryByTestId('cascade-salary-obligation')).toBeNull()
     expect(screen.getByTestId('cascade-salary-invoice-reissue')).toBeTruthy()
@@ -193,32 +210,41 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
 
   it('PSE-10. a repairable failure asks for the one action that works (SR-M-1, COPY-M-6)', async () => {
     adminUpdateTransactionMock.mockResolvedValueOnce({
+      ...PAID_SALARY,
       invoiceReissueIncomplete: 'SELF_REPAIRABLE',
     })
-    // A plain re-save — the path that repairs a voided salary invoice.
     renderDialog(PAID_SALARY)
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    saveNote()
     await waitFor(() => expect(toastWarningMock).toHaveBeenCalledTimes(1))
     expect(String(toastWarningMock.mock.calls[0]?.[0])).toBe(
-      'Рахунок не перевипущено — збережіть транзакцію ще раз',
+      'Рахунок не перевипущено. Збережіть транзакцію ще раз.',
     )
+    expect(toastWarningMock.mock.calls[0]?.[1]).toEqual({
+      description: expect.stringMatching(/^Зарплата .*\d/),
+    })
   })
 
   it('PSE-15. a failure the re-save cannot fix asks for a manual check instead (COPY-M-6)', async () => {
-    adminUpdateTransactionMock.mockResolvedValueOnce({ invoiceReissueIncomplete: 'MANUAL_CHECK' })
+    adminUpdateTransactionMock.mockResolvedValueOnce({
+      ...PAID_SALARY,
+      invoiceReissueIncomplete: 'MANUAL_CHECK',
+    })
     renderDialog(PAID_SALARY)
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    saveNote()
     await waitFor(() => expect(toastWarningMock).toHaveBeenCalledTimes(1))
     const said = String(toastWarningMock.mock.calls[0]?.[0])
-    expect(said).toBe('Рахунок розійшовся із сумою — потрібна ручна звірка')
+    expect(toastWarningMock.mock.calls[0]?.[1]).toEqual({
+      description: expect.stringMatching(/^Зарплата .*\d/),
+    })
+    expect(said).toBe('Рахунок розійшовся із сумою. Потрібна ручна звірка.')
     // The advice that would do nothing here must not be given.
-    expect(said).not.toContain('збережіть транзакцію ще раз')
+    expect(said).not.toContain('Збережіть транзакцію ще раз')
   })
 
   it('PSE-11. a clean save raises no invoice warning', async () => {
-    adminUpdateTransactionMock.mockResolvedValueOnce({})
+    adminUpdateTransactionMock.mockResolvedValueOnce(PAID_SALARY)
     renderDialog(PAID_SALARY)
-    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    saveNote()
     await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalled())
     expect(toastWarningMock).not.toHaveBeenCalled()
   })
@@ -233,8 +259,8 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     renderDialog(PAID_SALARY)
     fireEvent.change(amountInput(), { target: { value: '400000' } })
     const banner = await screen.findByTestId('cascade-blocked-banner')
-    expect(banner.textContent).toBe(
-      'За записаним курсом переказу ця сума дає зобов’язання поза допустимими межами — перевірте суму',
+    expect(banner.textContent).toContain(
+      'За записаним курсом переказу ця сума дає зобов’язання поза допустимими межами. Перевірте суму',
     )
   })
 

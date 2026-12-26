@@ -328,6 +328,26 @@ input[type='number'] {
   }
 }
 
+/* `useQuietStart`: the press that opened a question, or saved, cannot also press what appears under
+   it. Not a motion, so it stays under `prefers-reduced-motion`. */
+@keyframes quiet-start {
+  from,
+  to {
+    pointer-events: none;
+  }
+}
+[data-feedback] button,
+.quiet-start :is(button, a, input, textarea, label, [role='combobox']),
+[data-sonner-toast] :is(button, a) {
+  animation: quiet-start 500ms;
+}
+
+/* The page under a window that a press has just opened or closed, and the messages that stand there
+   already (`holdPresses`): they set `pointer-events` for themselves. */
+html[data-presses-held] :is(body, [data-testid='floating-stack'] > *, [data-sonner-toaster]) {
+  pointer-events: none;
+}
+
 /* Legacy portals use the same available height as the shell, including the mobile navigation. */
 body {
   --modal-bottom: var(--safe-bottom);
@@ -335,9 +355,51 @@ body {
   --modal-center-y: calc(var(--safe-top) + var(--modal-height) / 2);
 }
 
+/* The page's own docked button on the phone; the floating corner stands above it. */
+body:has([data-docked-action]) {
+  --docked-action-height: 65px;
+}
+@media (max-height: 599px) {
+  body:has([data-docked-action]) {
+    --docked-action-height: 53px;
+  }
+}
+
 body:has([data-shell-tab-bar]) {
   --modal-bottom: calc(var(--mobile-tab-height) + var(--safe-bottom));
   /* Bottom sheets end above the tab bar, which already clears the home indicator. */
   --sheet-bottom: var(--modal-bottom);
   --sheet-safe-bottom: 0px;
+}
+
+/* Public invoice verification (Task 1.4): the printed recipient copy is light paper whatever
+   the screen theme. Aliases reuse the :root light palette above and stay scoped to the page;
+   `page: invoice` keeps the A4 rule off every other route. */
+@page invoice {
+  size: A4;
+  margin: 16mm;
+}
+
+@media print {
+  .public-invoice {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.12 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.12 0 0);
+    --surface: oklch(0.95 0.008 85);
+    --muted-foreground: oklch(0.45 0 0);
+    --border: oklch(0.9 0 0);
+    min-height: 0;
+    color-scheme: light;
+  }
+
+  /* The page name is on the body: a sibling of the invoice without it starts a page of its own. */
+  body:has(.public-invoice) {
+    page: invoice;
+    background: oklch(1 0 0);
+  }
+
+  body:has(.public-invoice) [data-sonner-toaster] {
+    display: none;
+  }
 }

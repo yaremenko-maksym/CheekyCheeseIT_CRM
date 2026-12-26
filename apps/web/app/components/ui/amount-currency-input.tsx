@@ -1,8 +1,15 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { kyivToday, formatDate, formatMoney, MAX_TRANSACTION_AMOUNT } from '@crm/shared'
+import { AlertCircle, Lock } from 'lucide-react'
+import {
+  kyivToday,
+  formatDate,
+  formatMoney,
+  formatNumber,
+  MAX_TRANSACTION_AMOUNT,
+} from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
@@ -17,10 +24,24 @@ import {
 import { api } from '@/lib/axios'
 import { amountTextError, UNFINISHED_GROUP } from '@/lib/amount-text-error'
 import { cn, parseStrictAmount, parseWholeNumber } from '@/lib/utils'
-import { convertAmount, type ExchangeRates } from '@/routes/_authenticated/finance/constants'
+import { FIELD } from '@/components/finance/write-dialog-styles'
+import {
+  convertAmount,
+  fmtRate,
+  type ExchangeRates,
+} from '@/routes/_authenticated/finance/constants'
 
 export const CURRENCIES = ['USDT', 'USD', 'EUR', 'UAH'] as const
 export type Currency = (typeof CURRENCIES)[number]
+
+/** The first press takes the whole amount, as Tab does: a digit typed next never joins the old one. */
+function takeWhole(e: MouseEvent<HTMLInputElement>) {
+  const field = e.currentTarget
+  if (document.activeElement === field) return
+  e.preventDefault()
+  field.focus()
+  field.select()
+}
 
 /**
  * task-i18n-stage3a (Task 1), COPY-M-core (pattern F) — replaces the
@@ -44,7 +65,10 @@ export function AmountCurrencyInput({
   amount,
   currency,
   onAmountChange,
+  onAmountBlur,
   onCurrencyChange,
+  // Stryker disable next-line StringLiteral: the only question asked is whether it is 'hero'.
+  variant = 'field',
   label,
   currencyLabel,
   placeholder = '0.00',
@@ -62,6 +86,9 @@ export function AmountCurrencyInput({
   currency: Currency
   /** The text exactly as entered. */
   onAmountChange: (v: string) => void
+  onAmountBlur?: (() => void) | undefined
+  /** `hero`: the large amount of the money form, the currency on its baseline. */
+  variant?: 'field' | 'hero'
   onCurrencyChange: (v: Currency) => void
   label?: string
   currencyLabel?: string
@@ -100,7 +127,7 @@ export function AmountCurrencyInput({
   errorTestId?: string | undefined
 }) {
   const locale = useLocale()
-  const { i18n } = useLingui()
+  const { t, i18n } = useLingui()
   // task-i18n-3d-pr2 fix-round (FIX-UX-H-1) — the DEFAULTS were the
   // pre-migration Russian literals ('Сумма'/'Валюта'), reasoned as "out of
   // perimeter" because three consumers (EditSeniorIncomeDialog.tsx,
@@ -117,6 +144,13 @@ export function AmountCurrencyInput({
   const errorId = useId()
   const amountId = useId()
   const currencyId = useId()
+  const [isFocused, setFocused] = useState(false)
+  const heroRef = useRef<HTMLInputElement>(null)
+  // The text changes on focus, and the browser drops the selection that Tab made: the next digit
+  // would join the old amount.
+  useLayoutEffect(() => {
+    if (isFocused) heroRef.current?.select()
+  }, [isFocused])
   const resolvedLabel = label ?? i18n._(msg`Сума`)
   const resolvedCurrencyLabel = currencyLabel ?? i18n._(msg`Валюта`)
   const needsRate = currency === 'EUR' || currency === 'UAH' || currency === 'USD'
@@ -142,6 +176,9 @@ export function AmountCurrencyInput({
   // Stryker disable next-line StringLiteral: equivalent — an unknown target converts as USD; it differs only for USD without rates, where `data` is undefined too.
   const rates = convertAmount(1, currency, 'USD', data) === null ? undefined : data
 
+  const rate = fmtRate(currency, rates, locale)
+  const rateDate = rates ? fmtRateDate(rates.date, locale) : ''
+
   const textError = wholeNumber
     ? undefined
     : amountTextError(String(amount), maxDecimals, maxAmount)
@@ -150,13 +187,13 @@ export function AmountCurrencyInput({
   useEffect(
     () => {
       // A dialog's submit button can leave the focus here (`keepFieldFocus`), so there is no blur.
-      const stopTyping = (event: MouseEvent) => {
+      const stopTyping = (event: globalThis.MouseEvent) => {
         if ((event.target as Element).id !== amountId) setTyping(false)
       }
       document.addEventListener('click', stopTyping)
       return () => document.removeEventListener('click', stopTyping)
     },
-    // Stryker disable next-line ArrayDeclaration: equivalent — `useId` never changes.
+    // Stryker disable next-line ArrayDeclaration: equivalent, `useId` never changes.
     [amountId],
   )
   const unfinished = typing && textError && UNFINISHED_GROUP.test(String(amount).trim())
@@ -165,6 +202,139 @@ export function AmountCurrencyInput({
   const convertedUsd =
     // Stryker disable next-line StringLiteral: equivalent — an unknown target converts as USD, and the hint is not shown for an amount in USD.
     !error && amountNum > 0 ? convertAmount(amountNum, currency, 'USD', rates)?.toFixed(2) : null
+
+  if (variant === 'hero') {
+    const zero = formatNumber(0, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    // At rest a clear amount reads like every other amount, with all its decimals. With the focus,
+    // or when it is not one clear number, the field shows the text exactly as entered.
+    const text =
+      isFocused || Number.isNaN(amountNum)
+        ? String(amount)
+        : formatNumber(amountNum, locale, { minimumFractionDigits: 2, maximumFractionDigits: 20 })
+    return (
+      <div className="text-center sm:text-left">
+        <Label htmlFor={amountId} className="text-[13px] text-muted-foreground">
+          {resolvedLabel}
+        </Label>
+        {/* 56 px holds the largest size of the number, so a smaller one moves nothing below. */}
+        <div className="flex min-h-14 items-baseline justify-center gap-2 sm:justify-start">
+          {/* The wrapper is as wide as the number, so the currency stands right after it. */}
+          <span
+            className={cn(
+              // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+              'relative inline-block h-[52px] min-w-0 overflow-hidden whitespace-pre border-b-2 border-transparent font-bold tabular-nums after:invisible after:content-[attr(data-value)] focus-within:border-primary',
+              // Below 360 px the number has 188 px beside the currency.
+              // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+              text.length <= 7 && 'text-[44px]',
+              // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+              text.length > 7 && text.length <= 9 && 'text-[34px] min-[360px]:text-[44px]',
+              // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+              text.length > 9 && 'text-[28px] min-[360px]:text-[34px]',
+              // After the size: `cn` drops a line height that stands before it.
+              // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+              'leading-[50px]',
+              // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+              error && 'border-destructive',
+            )}
+            // Stryker disable next-line ConditionalExpression,LogicalOperator: the width of the number only; happy-dom computes no layout.
+            data-value={text || zero}
+          >
+            <input
+              ref={heroRef}
+              id={amountId}
+              value={text}
+              disabled={disabled || disableAmount}
+              onChange={(e) => {
+                setTyping(true)
+                onAmountChange(e.target.value)
+              }}
+              onMouseDown={takeWhole}
+              onFocus={() => setFocused(true)}
+              onBlur={(e) => {
+                onAmountBlur?.()
+                setTyping(false)
+                // The window lost the focus, not the field: coming back must not select the amount.
+                if (document.activeElement !== e.currentTarget) setFocused(false)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') setTyping(false)
+              }}
+              placeholder={zero}
+              type="text"
+              inputMode="decimal"
+              enterKeyHint="next"
+              autoComplete="off"
+              data-testid="amount-currency-amount-input"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
+              className="absolute inset-0 w-full bg-transparent p-0 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
+            />
+          </span>
+          <Select
+            value={currency}
+            onValueChange={(v) => onCurrencyChange(v as Currency)}
+            disabled={(disabled ?? false) || (disableCurrency ?? false)}
+          >
+            <SelectTrigger
+              // The longest code fits, so another currency moves nothing.
+              className={cn(
+                // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+                'h-11 w-fit min-w-[92px] shrink-0 justify-start gap-1 border-0 bg-transparent px-1 text-[22px] font-semibold shadow-none',
+                // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout and colour only; happy-dom computes no layout.
+                disableCurrency && '[&>svg:last-child]:hidden',
+              )}
+              aria-label={
+                disableCurrency ? t`Валюта: ${currency}, змінити не можна` : t`Валюта: ${currency}`
+              }
+            >
+              <SelectValue />
+              {disableCurrency && (
+                <Lock
+                  className="h-4 w-4 opacity-60"
+                  aria-hidden
+                  data-testid="amount-currency-lock"
+                />
+              )}
+            </SelectTrigger>
+            <SelectContent>
+              {CURRENCIES.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {error && (
+          <p
+            id={errorId}
+            role="alert"
+            className="mt-1 flex items-center justify-center gap-2 text-[13px] text-destructive sm:justify-start"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
+            <span data-testid={errorTestId}>{error}</span>
+          </p>
+        )}
+        {(currency === 'EUR' || currency === 'UAH') && (
+          // Two lines are always reserved: the rate, then the sum in dollars once it is typed.
+          <div className="mt-1 min-h-10 text-[13px] leading-5 text-muted-foreground">
+            {isFetching && (
+              <Skeleton
+                className="mx-auto h-4 w-48 rounded sm:mx-0"
+                data-testid="amount-rate-loading"
+              />
+            )}
+            {!isFetching && rates && (
+              <>
+                <p>{t`Курс НБУ на ${rateDate}: ${rate}`}</p>
+                {convertedUsd && <p>≈ {formatMoney(convertedUsd, 'USD', locale)}</p>}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-2">
@@ -180,6 +350,7 @@ export function AmountCurrencyInput({
               setTyping(true)
               onAmountChange(e.target.value)
             }}
+            onMouseDown={takeWhole}
             onBlur={() => setTyping(false)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') setTyping(false)
@@ -191,7 +362,7 @@ export function AmountCurrencyInput({
             data-testid="amount-currency-amount-input"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
-            className={cn('h-9 text-sm', error && 'border-destructive', inputClassName)}
+            className={cn(FIELD, error && 'border-destructive', inputClassName)}
           />
         </div>
         <div className="space-y-1.5">
@@ -203,7 +374,7 @@ export function AmountCurrencyInput({
             onValueChange={(v) => onCurrencyChange(v as Currency)}
             disabled={(disabled ?? false) || (disableCurrency ?? false)}
           >
-            <SelectTrigger id={currencyId} className="h-9 text-sm">
+            <SelectTrigger id={currencyId} className={FIELD}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -233,7 +404,7 @@ export function AmountCurrencyInput({
         <div className="flex items-center gap-2 rounded-md border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-xs text-blue-400">
           <span className="font-medium">1 USDT = 1 USD</span>
           <span className="text-muted-foreground">
-            · <Trans>ERC-20, прив’язаний до долара</Trans>
+            <Trans>ERC-20, прив’язаний до долара</Trans>
           </span>
         </div>
       )}
@@ -251,20 +422,12 @@ export function AmountCurrencyInput({
           ) : rates ? (
             <>
               {convertedUsd && currency !== 'USD' && (
-                <span className="font-medium">
-                  ≈ {formatMoney(convertedUsd, 'USD', locale)}&nbsp;·&nbsp;
-                </span>
+                <span className="font-medium">≈ {formatMoney(convertedUsd, 'USD', locale)}</span>
               )}
               <span className={currency !== 'USD' ? 'text-muted-foreground' : 'font-medium'}>
-                {currency === 'EUR'
-                  ? `1 EUR = ${(parseFloat(rates.eurUah) / parseFloat(rates.usdUah)).toFixed(4)} USD`
-                  : currency === 'USD'
-                    ? '1 USD = 1 USD'
-                    : `1 USD = ${parseFloat(rates.usdUah).toFixed(2)} UAH`}
+                {rate ?? '1 USD = 1 USD'}
               </span>
-              <span className="ml-auto text-muted-foreground/60">
-                {fmtRateDate(rates.date, locale)}
-              </span>
+              <span className="ml-auto text-muted-foreground/60">{rateDate}</span>
             </>
           ) : null}
         </div>

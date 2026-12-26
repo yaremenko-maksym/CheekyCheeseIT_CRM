@@ -9,7 +9,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { ExpenseScope } from '@crm/shared'
-import type { DialogTxType, ProjectOption } from './shared'
+import { FIELD_ERROR, ROW_LABEL, ROW_VALUE, type DialogTxType, type ProjectOption } from './shared'
 
 // Project selector + the USDT gate hints (SENIOR / DROP).
 export function ProjectSelectSection({
@@ -19,6 +19,7 @@ export function ProjectSelectSection({
   adminProjects,
   dropProjects,
   myProjects,
+  offered,
   projects,
   isManager,
   userId,
@@ -31,6 +32,8 @@ export function ProjectSelectSection({
   adminProjects: ProjectOption[]
   dropProjects: ProjectOption[]
   myProjects: ProjectOption[]
+  /** What the picker of the open kind lists. */
+  offered: ProjectOption[]
   projects: ProjectOption[]
   isManager?: boolean
   userId: string | undefined
@@ -46,44 +49,47 @@ export function ProjectSelectSection({
         type === 'ADMIN_INCOME' ||
         type === 'DROP_INCOME' ||
         (type === 'EXPENSE' && expenseScope === 'PROJECT')) && (
-        <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">
-            <Trans>Проєкт</Trans>
-          </Label>
-          <Select value={projectId} onValueChange={onProjectChange}>
-            <SelectTrigger
-              className={cn(
-                // Stryker disable next-line StringLiteral: `SelectTrigger`'s own base classes already include `h-9` and `text-sm`, and `cn` (tailwind-merge) de-duplicates them — dropping this redundant pair from the className changes no rendered class, so it is unobservable by construction (the `border-destructive` literal on the next line IS pinned by the error-state tests).
-                'h-9 text-sm',
-                fieldErrors.project && 'border-destructive',
-              )}
-              data-testid="create-transaction-project-trigger"
-            >
-              <SelectValue
-                placeholder={
-                  // Stryker disable next-line StringLiteral: unselected-state placeholder text — never rendered in a project-selected test fixture, and the empty-selection case is asserted via `create-transaction-error-project`'s message (`validate()`), not this placeholder.
-                  t`Виберіть проєкт`
-                }
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {(type === 'ADMIN_INCOME'
-                ? adminProjects
-                : type === 'DROP_INCOME'
-                  ? dropProjects
-                  : type === 'EXPENSE'
-                    ? projects.filter((p) => p.status === 'ACTIVE')
-                    : myProjects
-              ).map((p) => (
-                <SelectItem key={p.id} value={p.id} className="text-sm">
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div>
+          <div className="flex items-center">
+            <Label id="create-transaction-project-label" className={ROW_LABEL}>
+              <Trans>Проєкт</Trans>
+            </Label>
+            <Select value={projectId} onValueChange={onProjectChange}>
+              <SelectTrigger
+                // The chevron points right: the row opens its picker, like the date above it.
+                className={cn(
+                  ROW_VALUE,
+                  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+                  // A long name takes two lines; the row grows for it and is never cut to one.
+                  'h-auto min-h-12 whitespace-normal text-left [&>span]:line-clamp-2 [&>svg]:shrink-0 [&>svg]:-rotate-90',
+                  fieldErrors.project && 'border-destructive text-destructive',
+                )}
+                aria-labelledby="create-transaction-project-label"
+                aria-invalid={!!fieldErrors.project}
+                aria-describedby={fieldErrors.project && 'create-transaction-project-error'}
+                data-testid="create-transaction-project-trigger"
+              >
+                <SelectValue
+                  placeholder={
+                    // Stryker disable next-line StringLiteral: unselected-state placeholder text — never rendered in a project-selected test fixture, and the empty-selection case is asserted via `create-transaction-error-project`'s message (`validate()`), not this placeholder.
+                    t`Виберіть проєкт`
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {offered.map((p) => (
+                  <SelectItem key={p.id} value={p.id} className="text-sm">
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           {fieldErrors.project && (
             <p
-              className="text-[11px] text-destructive"
+              id="create-transaction-project-error"
+              // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+              className={`px-4 pb-3 ${FIELD_ERROR}`}
               data-testid="create-transaction-error-project"
             >
               {fieldErrors.project}
@@ -96,12 +102,12 @@ export function ProjectSelectSection({
               why, instead of an empty select. */}
       {type === 'ADMIN_INCOME' && isManager && adminProjects.length === 0 && (
         <p
-          className="text-xs text-muted-foreground italic"
+          className="px-4 pb-3 text-[13px] text-muted-foreground"
           data-testid="manager-income-no-projects-hint"
         >
           <Trans>
-            Немає проєкту, на який ви можете внести дохід. Тут — лише ваші активні проєкти в USDT і
-            ті, де сеньйор — ви.
+            Немає проєкту, на який ви можете внести дохід. Тут лише ваші активні проєкти в USDT і
+            ті, у яких ви сеньйор.
           </Trans>
         </p>
       )}
@@ -109,7 +115,7 @@ export function ProjectSelectSection({
       {/* #1629 CR-L-1: same for a MANAGER EXPENSE (his ACTIVE managed projects only). */}
       {type === 'EXPENSE' && isManager && !projects.some((p) => p.status === 'ACTIVE') && (
         <p
-          className="text-xs text-muted-foreground italic"
+          className="px-4 pb-3 text-[13px] text-muted-foreground"
           data-testid="manager-expense-no-projects-hint"
         >
           <Trans>
@@ -129,7 +135,7 @@ export function ProjectSelectSection({
         projects.some((p) => p.seniorId === userId) &&
         myProjects.length === 0 && (
           <p
-            className="text-xs text-muted-foreground italic"
+            className="px-4 pb-3 text-[13px] text-muted-foreground"
             data-testid="senior-income-usdt-gate-hint"
           >
             <Trans>
@@ -142,7 +148,7 @@ export function ProjectSelectSection({
         projects.some((p) => p.dropId === userId) &&
         dropProjects.length === 0 && (
           <p
-            className="text-xs text-muted-foreground italic"
+            className="px-4 pb-3 text-[13px] text-muted-foreground"
             data-testid="drop-income-usdt-gate-hint"
           >
             <Trans>

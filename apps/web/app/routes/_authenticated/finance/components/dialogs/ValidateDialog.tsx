@@ -1,20 +1,18 @@
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'sonner'
-import { useRowMutation } from '@/hooks/use-row-mutation'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLingui, Plural } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
-import { formatTxOrCreated } from '../../utils/tx-date'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
+import { NOTES } from '@/components/finance/write-dialog-styles'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import {
   Dialog,
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
@@ -31,12 +29,23 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { financeApi } from '../../api'
-import { lateNote } from '../../utils/late-answer'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useFormSession } from '../../hooks/useFormSession'
+import { useTellWritten } from '../../hooks/useTellWritten'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  afterFailedWrite,
+  isUnknownOutcome,
+  trackRowWrite,
+  useRowWritesSnapshot,
+  refreshRows,
+} from '../../row-writes'
+import { formatTxOrCreated } from '../../utils/tx-date'
 import { ReceiptPanel } from './receipt-panel'
 import {
   fmtAmount,
   fmtRate,
-  fmtUsd,
+  fmtInUsd,
   TYPE_LABEL_MESSAGES,
   type ExchangeRates,
 } from '../../constants'
@@ -74,6 +83,7 @@ export function ValidateDialog({
 }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
+  const tellWritten = useTellWritten()
   const qc = useQueryClient()
   const [reason, setReason] = useState('')
   const [showConfirm, setShowConfirm] = useState(false)
@@ -93,7 +103,12 @@ export function ValidateDialog({
   /** Індекс поточної tx у черзі (або -1, якщо немає). */
   const currentIndex = tx ? queue.findIndex((q) => q.id === tx.id) : -1
   /** Скільки ще лишилось підтвердити (включно з поточною). */
-  const remainingCount = currentIndex >= 0 ? queue.length - currentIndex : queue.length
+  // SOL5-L-1: held rows are skipped when advancing (SOL4-M-2), so they are not counted either.
+  const writes = useRowWritesSnapshot()
+  const remainingCount =
+    currentIndex >= 0
+      ? 1 + queue.slice(currentIndex + 1).filter((q) => !writes.get(q.id)).length
+      : queue.length
 
   /** Після успішної дії — перейти до наступної або закрити. */
   const handleActionSuccess = () => {
@@ -104,7 +119,8 @@ export function ValidateDialog({
       onClose()
       return
     }
-    const nextTx = queue[currentIndex + 1]
+    // SOL4-M-2: skip a row whose write is pending or unknown (§9.2: it is held).
+    const nextTx = queue.slice(currentIndex + 1).find((q) => !writes.get(q.id))
     if (nextTx) {
       onAdvance(nextTx)
     } else {
@@ -112,24 +128,40 @@ export function ValidateDialog({
     }
   }
 
-  const mutation = useRowMutation(tx?.id, {
-    mutationFn: ({ action }: { action: 'validate' | 'reject' }) =>
-      financeApi.validateTransaction(tx!.id, { action, rejectionReason: reason || null }),
-    onSuccess: (_data, row) => {
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      if (row === 'open') handleActionSuccess()
-    },
-    onError: (err, row) => {
-      // The dialog shows the refusal of its own row; without it somebody still has to say it.
-      if (row !== 'open') toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
-    },
-  })
+  const mutation = useOneAtATime(
+    useMutation({
+      // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      mutationFn: (sent: Attempt) =>
+        trackRowWrite(sent.tx, () => financeApi.validateTransaction(sent.tx.id, sent.payload), {
+          form: {
+            action: sent.payload.action === 'reject' ? 'reject' : 'validate',
+            rows: [sent.tx],
+            isCurrent: sent.isCurrent,
+          },
+        }),
+      // §9.2 unknown outcome: close without a toast; the row carries the marker.
+      onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, handleDialogClose),
+      onSuccess: (_data, sent) => {
+        tellWritten(sent.payload.action === 'reject' ? 'rejected' : 'validated', sent.tx)
+        refreshRows(qc)
+        void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        if (sent.isCurrent()) handleActionSuccess()
+      },
+    }),
+  )
+  const startWrite = useFormSession(tx?.id, mutation.reset)
+  type Attempt = {
+    tx: TransactionDto
+    payload: Parameters<typeof financeApi.validateTransaction>[1]
+    isCurrent: () => boolean
+  }
 
   // COPY-H-fin-3: never the raw `.message` of an unknown error — status-based
   // resolution through the SAME resolver every other finance screen uses
   // (`getApiErrorMessage`; see `axios-utils.spec.ts` for its contract).
-  const error = mutation.error ? getApiErrorMessage(mutation.error) : null
+  const error =
+    mutation.error && !isUnknownOutcome(mutation.error) ? getApiErrorMessage(mutation.error) : null
 
   if (!tx) return null
 
@@ -138,6 +170,16 @@ export function ValidateDialog({
     setReason('')
     setShowConfirm(false)
   }
+  const send = (action: 'validate' | 'reject') => {
+    if (mutation.isPending) return
+    mutation.mutate({
+      tx,
+      payload: { action, rejectionReason: reason || null },
+      isCurrent: startWrite(),
+    })
+  }
+
+  const isRejecting = mutation.variables?.payload.action === 'reject'
 
   return (
     <>
@@ -147,7 +189,11 @@ export function ValidateDialog({
           if (!v) handleDialogClose()
         }}
       >
-        <CrmDialogContent maxWidth="sm:max-w-xl" data-testid="validate-transaction-dialog">
+        <CrmDialogContent
+          quietStart
+          maxWidth="sm:max-w-xl"
+          data-testid="validate-transaction-dialog"
+        >
           <CrmDialogHeader>
             <DialogTitle>{t`Валідація транзакції`}</DialogTitle>
             <DialogDescription className="sr-only">{t`Валідація транзакції`}</DialogDescription>
@@ -155,7 +201,7 @@ export function ValidateDialog({
 
           <CrmDialogBody className="space-y-4 pb-4">
             {/* Queue progress indicator — shown when more than 1 tx in queue */}
-            {queue.length > 1 && (
+            {remainingCount > 1 && (
               <div
                 className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
                 data-testid="validate-queue-indicator"
@@ -195,14 +241,14 @@ export function ValidateDialog({
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t`Курс (USD)`}</span>
                     <span className="text-xs text-muted-foreground">
-                      {fmtRate(tx.currency, rates)}
-                      <span className="ml-1.5 opacity-50">{t`· НБУ`}</span>
+                      {fmtRate(tx.currency, rates, locale)}
+                      <span className="ml-1.5">{t`НБУ`}</span>
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t`В USD`}</span>
                     <span className="font-medium tabular-nums">
-                      {fmtUsd(tx.amount, tx.currency, rates)}
+                      {fmtInUsd(tx.amount, tx.currency, rates)}
                     </span>
                   </div>
                 </>
@@ -245,20 +291,21 @@ export function ValidateDialog({
                 id="validate-rejection-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder={t`Вкажіть причину у разі відмови…`}
+                placeholder={t`Вкажіть причину у разі відмови`}
                 rows={2}
-                className="text-sm resize-none"
+                className={NOTES}
               />
             </div>
-
-            {error && (
-              <p role="alert" className="text-xs text-destructive">
-                {error}
-              </p>
-            )}
           </CrmDialogBody>
 
-          <CrmDialogFooter>
+          {/* Outside the scrolling body, beside the buttons: the answer is in view on any screen. */}
+          {error && (
+            <p role="alert" className="shrink-0 px-6 pt-3 text-xs text-destructive">
+              {error}
+            </p>
+          )}
+
+          <WriteDialogFooter>
             <Button
               variant="outline"
               onClick={handleDialogClose}
@@ -266,37 +313,35 @@ export function ValidateDialog({
             >
               {t`Скасувати`}
             </Button>
-            <Button
+            <WriteButton
               variant="destructive"
-              onClick={() => mutation.mutate({ action: 'reject' })}
-              disabled={mutation.isPending || !reason.trim()}
+              onClick={() => send('reject')}
+              isPending={mutation.isPending && isRejecting}
+              disabled={(mutation.isPending && !isRejecting) || !reason.trim()}
               data-testid="validate-transaction-reject"
             >
               {t`Відхилити`}
-            </Button>
+            </WriteButton>
             {/* AC2: счётчик на кнопке; при клике — AlertDialog confirm-попап */}
-            <Button
+            <WriteButton
               onClick={() => setShowConfirm(true)}
-              disabled={mutation.isPending}
+              isPending={mutation.isPending && !isRejecting}
+              disabled={mutation.isPending && isRejecting}
               data-testid="validate-transaction-confirm"
             >
-              {mutation.isPending
-                ? t`Збереження…`
-                : remainingCount > 1
-                  ? t`Підтвердити (${remainingCount})`
-                  : t`Підтвердити`}
-            </Button>
-          </CrmDialogFooter>
+              {remainingCount > 1 ? t`Підтвердити (${remainingCount})` : t`Підтвердити`}
+            </WriteButton>
+          </WriteDialogFooter>
         </CrmDialogContent>
       </Dialog>
 
       {/* AC2: confirm-попап перед действием валидации */}
       <AlertDialog open={showConfirm} onOpenChange={setShowConfirm}>
-        <AlertDialogContent data-testid="validate-confirm-alert">
+        <AlertDialogContent quietStart data-testid="validate-confirm-alert">
           <AlertDialogHeader>
             <AlertDialogTitle>{t`Підтвердити валідацію?`}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t`Транзакцію буде підтверджено і переведено у статус «Підтверджено».`}
+              {t`Транзакцію буде валідовано і переведено у статус «Валідовано».`}
               {remainingCount > 1 && (
                 <> {t`Після підтвердження черга перейде до наступної транзакції.`}</>
               )}
@@ -309,7 +354,7 @@ export function ValidateDialog({
             <AlertDialogAction
               onClick={() => {
                 setShowConfirm(false)
-                mutation.mutate({ action: 'validate' })
+                send('validate')
               }}
               data-testid="validate-confirm-ok"
             >

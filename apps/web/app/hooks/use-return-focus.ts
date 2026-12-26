@@ -6,6 +6,17 @@ type AutoFocusHandler = ((event: Event) => void) | undefined
 /** A row or card of a list: the unit an action on it removes. */
 const ROW = '[data-list-row]'
 
+/** Focus surfaces of this hook. A portalled calendar or menu is not one of them. */
+const OPEN_SURFACE = '[data-returns-focus][data-state="open"]'
+const CLOSING_SURFACE = '[data-returns-focus][data-state="closed"]'
+
+/**
+ * One modal at a time: a detail that closes as its footer button opens the next dialog takes that
+ * button away. The detail cannot take the focus back from under the open dialog, so it hands its
+ * own targets over, and the dialog returns there when the button is gone.
+ */
+const handedOver = new WeakMap<Element, HTMLElement[]>()
+
 /**
  * Where focus may go on close, best first. A menu item leaves with its menu, so the menu's trigger
  * stands in for it; an action may take the opener or its whole row away (delete, archive, pay), so
@@ -13,7 +24,8 @@ const ROW = '[data-list-row]'
  */
 function returnTargets(opener: HTMLElement): HTMLElement[] {
   const menu = opener.closest('[role="menu"]')
-  const label = menu?.getAttribute('aria-labelledby')
+  // A menu with a name of its own says which button opened it.
+  const label = menu?.getAttribute('data-opened-by') ?? menu?.getAttribute('aria-labelledby')
   // Stryker disable next-line StringLiteral: equivalent, no element has an empty id nor the mutant's
   const trigger = document.getElementById(label ?? '')
   const from = trigger ?? opener
@@ -60,29 +72,53 @@ function focusFirst(targets: HTMLElement[]) {
  * The surface is gone from the DOM by then, so focus on anything but <body> was put there by the
  * page (the next row after an action, a heading): it stays. An opener that is gone by then, or
  * goes with the next reload of its list, hands focus on: see `returnTargets`.
+ * Spread the result on the content: the attribute marks it as a surface that can take the targets
+ * of another one over.
  */
 export function useReturnFocus(
   onOpenAutoFocus: AutoFocusHandler,
   onCloseAutoFocus: AutoFocusHandler,
-): { onOpenAutoFocus: (event: Event) => void; onCloseAutoFocus: (event: Event) => void } {
+): {
+  'data-returns-focus': ''
+  onOpenAutoFocus: (event: Event) => void
+  onCloseAutoFocus: (event: Event) => void
+} {
   // Stryker disable next-line ArrayDeclaration: equivalent, a string is never connected, so no target
   const targetsRef = useRef<HTMLElement[]>([])
+  const openedOverRef = useRef(new Set<Element>())
   return {
+    'data-returns-focus': '',
     onOpenAutoFocus: (event) => {
       const active = document.activeElement
       targetsRef.current =
         // Stryker disable next-line ArrayDeclaration: equivalent, a string is never connected, so no target
         active instanceof HTMLElement && active !== document.body ? returnTargets(active) : []
+      openedOverRef.current = new Set(document.querySelectorAll(OPEN_SURFACE))
       onOpenAutoFocus?.(event)
     },
     onCloseAutoFocus: (event) => {
       onCloseAutoFocus?.(event)
-      const targets = targetsRef.current
+      const content = event.currentTarget as Element | null
+      const own = targetsRef.current
+      const targets = own.some((el) => el.isConnected)
+        ? own
+        : ((content && handedOver.get(content)) ?? [])
       // Radix skips onOpenAutoFocus when focus is already inside the content, so a kept opener would be stale on the next close.
       // Stryker disable next-line ArrayDeclaration: equivalent, a string is never connected, so no target
       targetsRef.current = []
       if (event.defaultPrevented || !targets.some((el) => el.isConnected)) return
       event.preventDefault()
+      // Portals append in open order, so the last one that opened after this surface is on top.
+      const above = [...document.querySelectorAll(OPEN_SURFACE)]
+        .filter((el) => !openedOverRef.current.has(el))
+        .at(-1)
+      if (above) {
+        handedOver.set(above, targets)
+        return
+      }
+      const active = document.activeElement
+      // Focus left in a surface that is closing is about to be lost, not put there by the page.
+      if (active instanceof HTMLElement && active.closest(CLOSING_SURFACE)) active.blur()
       if (document.activeElement === document.body) focusFirst(targets)
     },
   }

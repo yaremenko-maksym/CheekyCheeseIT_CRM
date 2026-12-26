@@ -22,6 +22,7 @@ import { m } from 'motion/react'
 import { FileImage, FileText, Link as LinkIcon, Paperclip, X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
+import { FIELD } from '@/components/finance/write-dialog-styles'
 import { cn } from '@/lib/utils'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
@@ -53,6 +54,10 @@ export interface ReceiptState {
   fileName: string
   previewUrl: string | null
   mimeType: string
+  /** The picked file, for the forms that upload through the queue (`receipt-upload.ts`). */
+  file?: File
+  /** Its job in the upload queue. */
+  uploadId?: string
 }
 
 export function emptyReceiptState(): ReceiptState {
@@ -90,6 +95,16 @@ export function receiptStateFromDocument(documentId: string | null): ReceiptStat
     previewUrl: null,
     mimeType: '',
   }
+}
+
+/** What the API takes: the one field of the chosen mode, the other null. */
+export function receiptFields(state: ReceiptState): {
+  receiptDocumentId: string | null
+  receiptExternalUrl: string | null
+} {
+  return state.mode === 'file'
+    ? { receiptDocumentId: state.documentId, receiptExternalUrl: null }
+    : { receiptDocumentId: null, receiptExternalUrl: state.externalUrl || null }
 }
 
 interface ReceiptInputProps {
@@ -383,7 +398,10 @@ export function ReceiptInput({
           single remaining tab in a 2-way toggle reads as broken, so the
           whole toggle disappears and only the url-input below renders. */}
       {!urlOnly && (
-        <div className="relative flex rounded-md border border-border bg-muted/20 text-xs h-8 p-0.5 overflow-hidden">
+        <div
+          data-receipt-modes
+          className="relative flex rounded-md border border-border bg-muted/20 text-xs h-8 pointer-coarse:h-11 p-0.5 overflow-hidden"
+        >
           {/* Pill: always 50% wide, slides via x transform — no size glitch */}
           <m.div
             className="absolute top-0.5 bottom-0.5 w-[calc(50%-1px)] rounded-[5px] bg-primary/15 border border-primary/30 pointer-events-none"
@@ -443,7 +461,7 @@ export function ReceiptInput({
                 <div className="flex items-center gap-3 px-3 py-3">
                   <FileText className="h-8 w-8 text-muted-foreground shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium truncate">
+                    <div className="text-sm font-medium [overflow-wrap:anywhere]">
                       {state.fileName || t`Документ`}
                     </div>
                     <div className="text-xs text-muted-foreground">{t`PDF-документ`}</div>
@@ -453,7 +471,7 @@ export function ReceiptInput({
                 <div className="flex items-center gap-3 px-3 py-3">
                   <FileImage className="h-8 w-8 text-muted-foreground shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium truncate">
+                    <div className="text-sm font-medium [overflow-wrap:anywhere]">
                       {state.fileName || t`Документ`}
                     </div>
                     {/* Only an uploaded document is "uploaded": a pick still in
@@ -478,7 +496,7 @@ export function ReceiptInput({
                   <button
                     type="button"
                     onClick={clearFile}
-                    className="absolute top-1.5 right-1.5 rounded-full bg-background/80 border border-border p-0.5 text-muted-foreground hover:text-foreground transition-colors"
+                    className="absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full bg-background/80 border border-border text-muted-foreground hover:text-foreground transition-colors pointer-coarse:size-11"
                     aria-label={t`Видалити файл`}
                   >
                     <X className="h-3 w-3" />
@@ -486,7 +504,7 @@ export function ReceiptInput({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="absolute bottom-1.5 right-1.5 rounded-md bg-background/80 border border-border px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                    className="absolute bottom-1.5 right-1.5 min-h-6 rounded-md bg-background/80 border border-border px-2 py-0.5 text-xs pointer-coarse:min-h-11 pointer-coarse:px-3 text-muted-foreground hover:text-foreground transition-colors"
                   >
                     {t`Замінити`}
                   </button>
@@ -498,6 +516,9 @@ export function ReceiptInput({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading}
+              data-receipt-picker
+              data-invalid={shownError ? true : undefined}
+              aria-describedby={shownError ? errorId : undefined}
               className={cn(
                 'w-full rounded-lg border border-dashed border-border px-4 py-5 flex flex-col items-center gap-2 text-muted-foreground hover:border-primary/40 hover:bg-primary/3 transition-colors',
                 uploading && 'opacity-50 cursor-not-allowed',
@@ -520,7 +541,7 @@ export function ReceiptInput({
                   <div className="text-xs font-medium text-foreground/70">
                     {t`Натисніть, щоб вибрати файл`}
                   </div>
-                  <div className="text-[10px] mt-0.5">{t`JPG, PNG, PDF — до 10 МБ`}</div>
+                  <div className="text-[10px] mt-0.5">{t`JPG, PNG або PDF до 10 МБ`}</div>
                 </div>
               )}
             </button>
@@ -536,6 +557,8 @@ export function ReceiptInput({
         <div>
           <Input
             type="url"
+            aria-label={explorerOnly ? t`Посилання на транзакцію` : t`Посилання на чек`}
+            enterKeyHint="done"
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
@@ -549,12 +572,8 @@ export function ReceiptInput({
             }}
             aria-invalid={!!shownError}
             aria-describedby={shownError ? errorId : undefined}
-            placeholder={explorerOnly ? 'https://etherscan.io/tx/0x...' : 'https://...'}
-            className={cn(
-              // Stryker disable next-line StringLiteral: size classes only; happy-dom computes no layout.
-              'h-9 text-sm',
-              shownError && 'border-destructive ring-1 ring-destructive/40',
-            )}
+            placeholder={explorerOnly ? 'https://etherscan.io/tx/0x' : 'https://'}
+            className={cn(FIELD, shownError && 'border-destructive ring-1 ring-destructive/40')}
             data-testid="receipt-input-url-field"
           />
           {explorerOnly && (

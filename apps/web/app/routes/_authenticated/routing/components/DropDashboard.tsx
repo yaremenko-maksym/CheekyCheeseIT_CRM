@@ -12,6 +12,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { KpiCard } from '@/routes/_authenticated/finance/components/KpiCards'
 import { financeApi } from '@/routes/_authenticated/finance/api'
+import { useSettleRowWrites } from '@/routes/_authenticated/finance/row-writes'
 import { CompanySharePayoutModal } from '@/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal'
 import { useDropSummary, DROP_SUMMARY_QUERY_KEY } from '@/hooks/use-drop-summary'
 import { useDropProjects } from '@/hooks/use-drop-incomes'
@@ -89,11 +90,12 @@ export function DropDashboard() {
   // Self-scoped transactions — backend restricts DROP to rows where
   // senderId/receiverId === currentUser.id. Returns DROP_INCOME + PAYOUT rows.
   // NOT in persist allow-list → never written to disk.
-  const { data: transactions = [] } = useQuery({
+  const { data: transactions = [], dataUpdatedAt } = useQuery({
     queryKey: ['transactions'],
     queryFn: () => financeApi.getTransactions(),
     staleTime: 30_000,
   })
+  useSettleRowWrites(transactions, dataUpdatedAt)
 
   // DROP_INCOME rows in the pipeline. Newest first.
   const incomeTxs = useMemo(

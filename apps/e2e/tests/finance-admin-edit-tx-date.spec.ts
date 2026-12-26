@@ -1,6 +1,8 @@
 import { test, expect, USERS, API_RE } from './fixtures'
 import type { Page } from './fixtures'
-import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { assertInCatalog, loadMessages } from '../fixtures/catalog'
+import { jsonValid } from './fixtures/route-helpers'
+import { transactionSchema } from '../../../packages/shared/src/schemas/finance/transaction'
 
 /**
  * PR #1213 (SPEC-M-2 / AC6) — ADMIN edits a transaction's business date.
@@ -55,7 +57,11 @@ function expenseRow(id: string, extra: object = {}): Record<string, unknown> {
     receiverLabel: 'Прочее',
     projectId: null,
     projectName: null,
-    receiptUrl: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    seniorSharePercent: null,
+    createdBy: USERS.admin.id,
+    txFromAddress: null,
     notes: 'AWS monthly',
     salaryMonth: null,
     txHash: null,
@@ -141,10 +147,20 @@ async function pickDate(page: Page, fromDay: string, day: string) {
 }
 
 async function openEdit(page: Page) {
-  const uk = await loadMessages('uk')
   await page.goto('/finance')
-  await page.getByTitle(assertInCatalog(uk, 'Редагувати')).first().click()
-  const dialog = page.getByRole('dialog')
+  // Each test mocks a single row. Its actions live in the detail on phone and tablet (§3.4), in
+  // the row's «…» menu on desktop (§6.3).
+  if (page.viewportSize()!.width < 1024) {
+    await page.getByTestId('finance-list-row').getByRole('button').first().click()
+    await page.getByTestId('row-action-edit').click()
+  } else {
+    await page
+      .getByTestId(/^tx-row-menu-/)
+      .first()
+      .click()
+    await page.getByTestId(/^tx-row-admin-edit-/).click()
+  }
+  const dialog = page.getByRole('dialog').filter({ has: page.getByTestId('admin-edit-save') })
   await expect(dialog).toBeVisible()
   return dialog
 }
@@ -184,9 +200,9 @@ test.describe('Finance — admin edit of the transaction date (ADMIN)', () => {
     await dialog.getByTestId('admin-edit-save').click()
 
     const uk = await loadMessages('uk')
-    // COPY-LOW-1: the message is shown once, inline under the reason field (announced via
-    // role=alert); the bottom submit-error banner is not rendered for this code.
-    const message = uk['api-error.FINANCE_TX_DATE_EDIT_REASON_REQUIRED']!
+    // The form knows the window itself, so nothing is sent. The message is shown once, inline under
+    // the reason field (announced via role=alert).
+    const message = assertInCatalog(uk, 'Вкажіть причину зміни дати')
     const reasonInput = dialog.getByTestId('admin-edit-tx-date-reason-input')
     await expect(dialog.getByTestId('admin-edit-tx-date-reason-error')).toHaveText(message)
     await expect(dialog.getByRole('alert')).toHaveCount(1)
@@ -195,15 +211,12 @@ test.describe('Finance — admin edit of the transaction date (ADMIN)', () => {
       'role',
       'alert',
     )
-    await expect(dialog.locator('#admin-edit-submit-error')).toHaveCount(0)
     await expect(dialog.getByText(message)).toHaveCount(1)
     await expect(reasonInput).toHaveAttribute('aria-invalid', 'true')
     await expect(reasonInput).toBeFocused()
     await expect(dialog.getByText(REASON_REQUIRED_MESSAGE)).toHaveCount(0)
     await expect(dialog).toBeVisible()
-    expect(patches).toHaveLength(1)
-    expect(patches[0]).toMatchObject({ txDate: OUT_OF_WINDOW_DAY })
-    expect(patches[0]).not.toHaveProperty('backdateReason')
+    expect(patches).toHaveLength(0)
   })
 
   test('the same older day WITH a reason saves and sends the trimmed reason', async ({
@@ -258,21 +271,21 @@ test.describe('Finance — admin edit of the transaction date (ADMIN)', () => {
     await expect(dialog.getByTestId('admin-edit-tx-date-locked-note')).toBeVisible()
     await expect(dialog.getByTestId('admin-edit-tx-date-reason')).toHaveCount(0)
 
+    await dialog.getByLabel('Опис').fill('Оренда сервера')
     await dialog.getByTestId('admin-edit-save').click()
     await expect(dialog).toBeHidden()
-    expect(patches).toHaveLength(1)
-    expect(patches[0]).not.toHaveProperty('txDate')
+    expect(patches).toEqual([{ notes: 'Оренда сервера' }])
   })
 
   test('a notes-only save does not send txDate at all', async ({ asAdmin }) => {
     const patches = await mockEdit(asAdmin, expenseRow('tx-date-untouched'))
     const dialog = await openEdit(asAdmin)
 
+    await dialog.getByLabel('Опис').fill('Оренда сервера')
     await dialog.getByTestId('admin-edit-save').click()
     await expect(dialog).toBeHidden()
-    expect(patches).toHaveLength(1)
-    expect(patches[0]).not.toHaveProperty('txDate')
-    expect(patches[0]).not.toHaveProperty('backdateReason')
+    // Neither `txDate` nor `backdateReason`: only what changed is sent.
+    expect(patches).toEqual([{ notes: 'Оренда сервера' }])
   })
 })
 
@@ -318,4 +331,158 @@ test.describe('Admin edit: a malformed transaction link', () => {
       expect(patches).toHaveLength(1)
     })
   }
+})
+
+// Task 1.3, slice 3: an edit has no key and is never repeated by itself, so a lost answer is settled
+// by reading the row. The API is mocked; the clock is the page's, so the server limit passes at once.
+test.describe('Admin edit: the answer of a save is lost', () => {
+  const SERVER_LIMIT_MS = 75_000
+
+  /** The PATCH never answers. `onSave` is what the server did with it before the connection broke. */
+  async function loseAnswers(page: Page, row: Record<string, unknown>, onSave: () => void) {
+    await page.clock.install()
+    await mockEdit(page, row)
+    const sent: Record<string, unknown>[] = []
+    const url = new RegExp(`${API_RE}/transactions/${row['id'] as string}/admin-edit$`)
+    await page.route(url, (r) => {
+      sent.push(r.request().postDataJSON() as Record<string, unknown>)
+      onSave()
+      return r.abort('connectionreset')
+    })
+    return { sent, answerAgain: () => page.unroute(url) }
+  }
+  const store = (row: Record<string, unknown>, notes: string) =>
+    Object.assign(row, { notes, updatedAt: new Date().toISOString() })
+
+  test('it was saved: the form closes and nothing is sent again', async ({ asAdmin }) => {
+    const row = expenseRow('tx-lost-saved')
+    const { sent } = await loseAnswers(asAdmin, row, () => store(row, 'Оренда сервера'))
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByLabel('Опис').fill('Оренда сервера')
+    await dialog.getByTestId('admin-edit-save').click()
+
+    await expect(dialog).toBeHidden()
+    await expect(asAdmin.getByTestId('edit-pill')).toHaveCount(0)
+    expect(sent).toEqual([{ notes: 'Оренда сервера' }])
+  })
+
+  test('it was not saved: the row stays held until the check, then the typed text is sent again', async ({
+    asAdmin,
+  }) => {
+    const row = expenseRow('tx-lost-unsaved')
+    const { sent, answerAgain } = await loseAnswers(asAdmin, row, () => {})
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByLabel('Опис').fill('Оренда сервера')
+    await dialog.getByTestId('admin-edit-save').click()
+
+    // Without an answer the form closes by itself and the pill keeps the question.
+    await expect(dialog).toHaveCount(0)
+    const pill = asAdmin.getByTestId('edit-pill')
+    await expect(pill).toHaveAttribute('data-phase', 'unknown')
+    await pill.click()
+    const outcome = dialog.getByTestId('edit-outcome')
+    await expect(outcome).toHaveAttribute('data-phase', 'unknown')
+    await expect(dialog.getByTestId('admin-edit-save')).toBeDisabled()
+
+    // Hiding the form does not lift the hold: the pill brings back the same question.
+    await dialog.getByTestId('admin-edit-cancel').click()
+    await expect(dialog).toHaveCount(0)
+    await expect(pill).toHaveAttribute('data-phase', 'unknown')
+    await pill.click()
+    await expect(outcome).toHaveAttribute('data-phase', 'unknown')
+
+    await asAdmin.clock.runFor(SERVER_LIMIT_MS + 1000)
+    await expect(outcome).toHaveAttribute('data-phase', 'unchanged')
+    await expect(dialog.getByLabel('Опис')).toHaveValue('Оренда сервера')
+    expect(sent).toHaveLength(1)
+
+    await answerAgain()
+    await dialog.getByTestId('admin-edit-save').click()
+    await expect(dialog).toBeHidden()
+  })
+
+  test('someone else changed the row: their value is shown before it can be overwritten', async ({
+    asAdmin,
+  }) => {
+    const row = expenseRow('tx-lost-conflict')
+    const { sent } = await loseAnswers(asAdmin, row, () => store(row, 'Змінив інший партнер'))
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByLabel('Опис').fill('Оренда сервера')
+    await dialog.getByTestId('admin-edit-save').click()
+
+    await expect(dialog).toHaveCount(0)
+    const pill = asAdmin.getByTestId('edit-pill')
+    await expect(pill).toHaveAttribute('data-phase', 'unknown')
+    await asAdmin.clock.runFor(SERVER_LIMIT_MS + 1000)
+    await expect(pill).toHaveAttribute('data-phase', 'check')
+    await pill.click()
+    await expect(dialog.getByTestId('edit-outcome')).toHaveAttribute('data-phase', 'check')
+    await expect(dialog.getByLabel('Опис')).toHaveValue('Змінив інший партнер')
+    await expect(dialog.getByTestId('edit-entered')).toContainText('Оренда сервера')
+    expect(sent).toHaveLength(1)
+  })
+})
+
+// The findings round of slice 3 (CR-H-1, CR-M-1, CR-M-4).
+test.describe('Admin edit: beside somebody else', () => {
+  const NOTES = 'Оренда сервера'
+  const store = (row: Record<string, unknown>, notes: string) =>
+    Object.assign(row, { notes, updatedAt: new Date().toISOString() })
+  async function storeEdits(page: Page, row: Record<string, unknown>) {
+    await mockEdit(page, row)
+    const sent: Record<string, unknown>[] = []
+    await page.route(
+      new RegExp(`${API_RE}/transactions/${row['id'] as string}/admin-edit$`),
+      (r) => {
+        const body = r.request().postDataJSON() as { notes: string }
+        sent.push(body)
+        return jsonValid(r, transactionSchema, store(row, body.notes))
+      },
+    )
+    return sent
+  }
+
+  test('an undo never puts the old text over a newer one', async ({ asAdmin }) => {
+    const row = expenseRow('e2000000-0000-4000-8000-000000000021')
+    const sent = await storeEdits(asAdmin, row)
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByLabel('Опис').fill(NOTES)
+    await dialog.getByTestId('admin-edit-save').click()
+    await expect(dialog).toBeHidden()
+
+    store(row, 'Змінив інший партнер')
+    await asAdmin.getByRole('button', { name: 'Скасувати' }).click()
+    const pill = asAdmin.getByTestId('edit-pill')
+    await expect(pill).toHaveAttribute('data-phase', 'check')
+    await expect(pill).toContainText('Транзакцію вже змінили')
+    expect(sent).toEqual([{ notes: NOTES }])
+    await pill.click()
+    await expect(dialog.getByLabel('Опис')).toHaveValue('Змінив інший партнер')
+  })
+
+  test('a save without a change sends nothing', async ({ asAdmin }) => {
+    const sent = await storeEdits(asAdmin, expenseRow('e2000000-0000-4000-8000-000000000022'))
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByTestId('admin-edit-save').click()
+    await expect(dialog).toBeHidden()
+    expect(sent).toEqual([])
+  })
+
+  test('the row of the docked, changed form gives that form the focus', async ({ asAdmin }) => {
+    await asAdmin.setViewportSize({ width: 1440, height: 900 })
+    await storeEdits(asAdmin, expenseRow('e2000000-0000-4000-8000-000000000023'))
+    const dialog = await openEdit(asAdmin)
+    await dialog.getByLabel('Опис').fill(NOTES)
+    // The menu that opened the form fades out for 150 ms and still takes a press as one outside it;
+    // no person presses «…» again that fast.
+    await expect(asAdmin.getByRole('menu')).toHaveCount(0)
+    await asAdmin
+      .getByTestId(/^tx-row-menu-/)
+      .first()
+      .click()
+    await asAdmin.getByTestId(/^tx-row-admin-edit-/).click()
+    await expect(asAdmin.getByTestId('admin-edit')).toBeFocused()
+    await expect(asAdmin.getByTestId('edit-dirty-close')).toHaveCount(0)
+    await expect(dialog.getByLabel('Опис')).toHaveValue(NOTES)
+  })
 })

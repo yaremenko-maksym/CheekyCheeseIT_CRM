@@ -202,6 +202,38 @@ describe('AppShell', () => {
   })
 })
 
+describe('AppShell page width', () => {
+  function renderWidth(entry: string) {
+    installMatchMedia(1920)
+    return renderInRouter(
+      (outlet) => (
+        <AppShell user={testUser} onboardingComplete={false}>
+          {outlet}
+        </AppShell>
+      ),
+      {
+        paths: ['/finance', '/users'],
+        staticData: (path) => (path === '/finance' ? { fullWidth: true } : {}),
+        entries: [entry],
+      },
+    )
+  }
+
+  it('a route without the flag keeps the max-w-6xl page cap', async () => {
+    renderWidth('/users')
+    await screen.findByText('/users')
+    expect(screen.getByTestId('app-page')).toHaveClass('max-w-6xl')
+  })
+
+  it('a route with staticData.fullWidth spans the whole content area', async () => {
+    renderWidth('/finance')
+    await screen.findByText('/finance')
+    const page = screen.getByTestId('app-page')
+    expect(page).not.toHaveClass('max-w-6xl')
+    expect(page).toHaveClass('w-full')
+  })
+})
+
 describe('AppShell route pending', () => {
   function renderNavigating(gate?: Promise<void>) {
     installMatchMedia(375)

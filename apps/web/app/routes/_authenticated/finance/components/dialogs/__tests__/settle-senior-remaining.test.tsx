@@ -194,7 +194,7 @@ describe('SettleSeniorPayoutDialog — the figure shown is the figure paid', () 
 
     // 8 000 USDT − 2 000 UAH is not a smaller number, it is a wrong one, and
     // this is the line the operator is about to pay against.
-    expect(remaining.textContent).toBe('—')
+    expect(remaining.textContent).toBe('Різні валюти')
   })
 
   it('SR-3. the ordinary case — nothing settled — is untouched', async () => {

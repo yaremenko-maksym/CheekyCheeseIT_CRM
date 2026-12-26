@@ -63,12 +63,12 @@ function nextWrite(page: Page, method: string, path: string): Promise<Request> {
   )
 }
 
-/** `/transactions` answers `before`, and `after` once `write` was sent. */
+/** `/transactions` and `/transactions/<id>` answer `before`, and `after` once `write` was sent. */
 async function rowsChangeAfter(
   page: Page,
   write: Promise<Request>,
-  before: object[],
-  after: object[],
+  before: Record<string, unknown>[],
+  after: Record<string, unknown>[],
 ): Promise<void> {
   let rows = before
   void write.then(
@@ -78,6 +78,14 @@ async function rowsChangeAfter(
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
     jsonValid(r, transactionSchema.array(), rows),
   )
+  // The detail reads its own row: with the shared mock it would draw another transaction.
+  await page.route(new RegExp(`${API_RE}/transactions/[0-9a-f-]{36}$`), (r) => {
+    const id = new URL(r.request().url()).pathname.split('/').pop()
+    const row = rows.find((candidate) => candidate['id'] === id)
+    return row && r.request().method() === 'GET'
+      ? jsonValid(r, transactionSchema, row)
+      : r.fallback()
+  })
 }
 
 async function mockPayoutRequest(page: Page): Promise<void> {
@@ -97,6 +105,10 @@ async function mockPayoutRequest(page: Page): Promise<void> {
   )
 }
 
+/** The row of a transaction in the phone list of `/finance`; its actions are in the detail it opens. */
+const financeRow = (page: Page, id: string) =>
+  page.locator(`[data-testid="finance-list-row"][data-tx-id="${id}"]`)
+
 test.describe('the main write of the role on an iPhone', () => {
   test('ADMIN records a company expense', async ({ page }) => {
     await mockRolePages(page, 'ADMIN')
@@ -112,10 +124,15 @@ test.describe('the main write of the role on an iPhone', () => {
     }
     await rowsChangeAfter(page, write, [ROLE_ROW.ADMIN], [ROLE_ROW.ADMIN, expense])
     await openRolePage(page, 'ADMIN', '/finance')
+    await expect(financeRow(page, ROLE_ROW.ADMIN.id)).toBeVisible()
+    await expect(financeRow(page, expense.id)).toHaveCount(0)
 
     await page.getByTestId('finance-create-transaction-button').tap()
     const dialog = page.getByRole('dialog')
-    await dialog.getByTestId('create-transaction-type-expense').tap()
+    await dialog.getByTestId('create-transaction-kind-trigger').tap()
+    await page.getByTestId('create-transaction-type-expense').tap()
+    // The picker has closed: only the form is left, and `dialog` means it alone.
+    await expect(dialog).toHaveCount(1)
     await dialog.getByTestId('amount-currency-amount-input').pressSequentially('321.5')
     await dialog.getByTestId('create-transaction-expense-category-input').fill('Tax office')
     await dialog.getByTestId('receipt-input-mode-url').tap()
@@ -131,7 +148,7 @@ test.describe('the main write of the role on an iPhone', () => {
       receiptExternalUrl,
     })
     await expect(dialog).toBeHidden()
-    await expect(page.getByTestId(`tx-row-${expense.id}`)).toContainText('321,50')
+    await expect(financeRow(page, expense.id)).toContainText('321,50')
   })
 
   test('MANAGER pays a salary', async ({ page }) => {
@@ -142,7 +159,10 @@ test.describe('the main write of the role on an iPhone', () => {
     await rowsChangeAfter(page, write, [salary], [{ ...salary, status: 'PAID' }])
     await openRolePage(page, 'MANAGER', '/finance')
 
-    await page.getByTestId(`tx-row-pay-salary-${salary.id}`).tap()
+    const row = financeRow(page, salary.id)
+    await expect(row.getByTestId('tx-status-badge-pending')).toBeVisible()
+    await row.locator('[data-slot="list-row"]').tap()
+    await page.getByTestId('row-action-salary').tap()
     const dialog = page.getByTestId('pay-salary-dialog')
     const receiptExternalUrl = uniqueExplorerTxUrl()
     await dialog.getByTestId('receipt-input-url-field').fill(receiptExternalUrl)
@@ -154,8 +174,10 @@ test.describe('the main write of the role on an iPhone', () => {
       receiptExternalUrl,
     })
     await expect(dialog).toBeHidden()
-    await expect(page.getByTestId(`tx-row-${salary.id}`)).toBeVisible()
-    await expect(page.getByTestId(`tx-row-pay-salary-${salary.id}`)).toHaveCount(0)
+    // A paid row shows no status, and its detail offers no payment.
+    await expect(row).toBeVisible()
+    await expect(row.getByTestId(/^tx-status-badge-/)).toHaveCount(0)
+    await expect(page.getByTestId('row-action-salary')).toHaveCount(0)
   })
 
   test('SENIOR pays the company share of its payout', async ({ page }) => {
@@ -166,8 +188,13 @@ test.describe('the main write of the role on an iPhone', () => {
     await rowsChangeAfter(page, write, [payout], [{ ...payout, status: 'PAID' }])
     await openRolePage(page, 'SENIOR', '/finance')
 
-    await page.getByTestId(`row-pay-payout-${payout.id}`).tap()
-    const dialog = page.getByRole('dialog')
+    const row = financeRow(page, payout.id)
+    await expect(row.getByTestId('tx-status-badge-pending_payment')).toBeVisible()
+    await row.locator('[data-slot="list-row"]').tap()
+    await page.getByTestId('row-action-pay').tap()
+    const dialog = page
+      .getByRole('dialog')
+      .filter({ has: page.getByTestId('payout-detail-payable') })
     await expect(dialog.getByTestId('payout-detail-payable')).toContainText('740,00')
     const txHash = `0x${'a'.repeat(64)}`
     await dialog.getByTestId('payout-detail-tx-hash-input').fill(txHash)
@@ -175,8 +202,9 @@ test.describe('the main write of the role on an iPhone', () => {
 
     expect((await write).postDataJSON()).toMatchObject({ txHash })
     await expect(dialog).toBeHidden()
-    await expect(page.getByTestId(`tx-row-${payout.id}`)).toBeVisible()
-    await expect(page.getByTestId(`row-pay-payout-${payout.id}`)).toHaveCount(0)
+    await expect(row).toBeVisible()
+    await expect(row.getByTestId(/^tx-status-badge-/)).toHaveCount(0)
+    await expect(page.getByTestId('row-action-pay')).toHaveCount(0)
   })
 
   test('HR submits a senior to a vacancy of the queue', async ({ page }) => {

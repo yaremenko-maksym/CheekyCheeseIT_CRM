@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_MESSAGES } from '../../../constants'
+import { FIELD, FIELD_ERROR, FIELD_LABEL } from './shared'
 
 // Expense category — owner override 2026-09-28 (i18n-3d-pr3): FREE TEXT, not a
 // closed Select (see the identical note in `AdminEditTransactionDialog`). The
@@ -13,31 +14,36 @@ export function ExpenseCategoryField({
   category,
   setCategory,
   error,
+  idPrefix = 'create-transaction',
 }: {
   category: string
   setCategory: (v: string) => void
   error?: string | undefined
+  idPrefix?: string
 }) {
   const { t, i18n } = useLingui()
   return (
     <div className="space-y-1.5">
-      <Label
-        htmlFor="create-transaction-expense-category-input"
-        className="text-xs text-muted-foreground"
-      >
+      <Label htmlFor={`${idPrefix}-expense-category-input`} className={FIELD_LABEL}>
         <Trans>Категорія</Trans>
       </Label>
       <Input
-        id="create-transaction-expense-category-input"
+        id={`${idPrefix}-expense-category-input`}
         value={category}
         onChange={(e) => setCategory(e.target.value)}
+        enterKeyHint="next"
         placeholder={t`Категорія витрати`}
-        className={cn('h-9 text-sm', error && 'border-destructive')}
+        className={cn(FIELD, error && 'border-destructive')}
         aria-invalid={!!error}
-        data-testid="create-transaction-expense-category-input"
+        aria-describedby={error ? `${idPrefix}-category-error` : undefined}
+        data-testid={`${idPrefix}-expense-category-input`}
       />
       {error && (
-        <p className="text-[11px] text-destructive" data-testid="create-transaction-error-category">
+        <p
+          id={`${idPrefix}-category-error`}
+          className={FIELD_ERROR}
+          data-testid={`${idPrefix}-error-category`}
+        >
           {error}
         </p>
       )}
@@ -48,12 +54,12 @@ export function ExpenseCategoryField({
             type="button"
             onClick={() => setCategory(i18n._(EXPENSE_CATEGORY_MESSAGES[c]!))}
             className={cn(
-              'rounded-full border px-3 py-1 text-xs font-medium transition-all min-h-[44px] sm:min-h-0 flex items-center',
+              'flex min-h-11 items-center rounded-lg border px-4 text-sm transition-colors',
               category === i18n._(EXPENSE_CATEGORY_MESSAGES[c]!)
                 ? 'border-primary bg-primary/10 text-primary'
                 : 'border-border text-muted-foreground hover:border-border/80 hover:bg-muted/50',
             )}
-            data-testid={`create-transaction-expense-category-suggestion-${EXPENSE_CATEGORIES.indexOf(c)}`}
+            data-testid={`${idPrefix}-expense-category-suggestion-${EXPENSE_CATEGORIES.indexOf(c)}`}
           >
             {i18n._(EXPENSE_CATEGORY_MESSAGES[c]!)}
           </button>

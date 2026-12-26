@@ -16,6 +16,7 @@
 import { test, expect, USERS, API_GLOB, API_RE, mockAuthAs } from './fixtures'
 import type { MockUser } from './fixtures/mock-data'
 import type { Locator, Page, Route } from '@playwright/test'
+import { pickKind } from '../fixtures/pick-kind'
 
 function jsonOk(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -562,7 +563,7 @@ test.describe('Partner accounts — MANAGER_PAYOUT warning', () => {
     await asAdmin.goto('/finance')
     await asAdmin.getByTestId('finance-create-transaction-button').click()
     const dialog = asAdmin.getByTestId('create-transaction-dialog')
-    await dialog.getByTestId('create-transaction-type-manager_payout').click()
+    await pickKind(dialog, 'manager_payout')
     await dialog.getByTestId('manager-payout-receiver-trigger').click()
     await asAdmin.getByRole('option', { name: 'Olha Manager' }).click()
 

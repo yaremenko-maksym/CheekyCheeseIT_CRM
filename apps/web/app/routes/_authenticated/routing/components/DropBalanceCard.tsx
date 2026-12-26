@@ -107,13 +107,15 @@ export function DropBalanceCard({
                     {fmtUsd(pendingObligationAmount)}
                   </p>
                   <p
-                    className="text-xs text-muted-foreground mt-0.5"
+                    className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground"
                     data-testid="drop-balance-pending-obligation-count"
                   >
-                    <Trans>Очікує виплати</Trans>
+                    <span>
+                      <Trans>Очікує виплати</Trans>
+                    </span>
                     {pendingObligationCount > 0 ? (
-                      <>
-                        {' · '}
+                      <span>
+                        {' '}
                         <Plural
                           value={pendingObligationCount}
                           one="# зобов’язання"
@@ -121,15 +123,15 @@ export function DropBalanceCard({
                           many="# зобов’язань"
                           other="# зобов’язання"
                         />
-                      </>
+                      </span>
                     ) : null}
                   </p>
                 </div>
               </TooltipTrigger>
               <TooltipContent side="bottom">
                 <Trans>
-                  Компанія вже нарахувала вам цю суму, але ще не перерахувала — окремо від
-                  «Виплачено» вище
+                  Компанія вже нарахувала вам цю суму, але ще не перерахувала. Її немає у
+                  «Виплачено» вище.
                 </Trans>
               </TooltipContent>
             </Tooltip>

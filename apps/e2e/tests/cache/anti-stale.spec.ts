@@ -42,6 +42,7 @@ import {
   SEED_ADMIN_EMAIL,
   REAL_API_BASE,
 } from './helpers'
+import { pickKind } from '../../fixtures/pick-kind'
 
 // ─── Constants from seed.ts ──────────────────────────────────────────────────
 
@@ -188,7 +189,7 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     await expect(page.locator('[data-testid="create-transaction-dialog"]')).toBeVisible()
 
     // Select EXPENSE type (admin sees: ADMIN_INCOME, EXPENSE, SALARY, MANAGER_PAYOUT; DIVIDEND removed in S1).
-    await page.locator('[data-testid="create-transaction-type-expense"]').click()
+    await pickKind(page, 'expense')
 
     // EXPENSE requires a category («Категорія») on top of the amount. Labels are
     // product i18n (uk) — read from the compiled catalog, not hardcoded.
@@ -199,7 +200,7 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
       .fill('E2E anti-stale')
 
     // Fill amount (AmountCurrencyInput, placeholder «0.00»).
-    await dialog.getByPlaceholder('0.00').fill(sentinelAmount)
+    await dialog.getByTestId('amount-currency-amount-input').fill(sentinelAmount)
 
     // Receipt is required ("Чек обязателен: приложите файл или ссылку на
     // blockchain-explorer") — switch the ReceiptInput to link mode and fill
@@ -431,7 +432,7 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     // Mutate via UI.
     await page.locator('[data-testid="finance-create-transaction-button"]').click()
     await expect(page.locator('[data-testid="create-transaction-dialog"]')).toBeVisible()
-    await page.locator('[data-testid="create-transaction-type-expense"]').click()
+    await pickKind(page, 'expense')
 
     // EXPENSE requires a category on top of the amount — see Scenario 1 above.
     const uk = await loadMessages('uk')
@@ -439,7 +440,7 @@ test.describe('Anti-stale: UI mutation → fresh data, /api/* never cached by th
     await dialog
       .getByRole('textbox', { name: assertInCatalog(uk, 'Категорія'), exact: true })
       .fill('E2E anti-stale')
-    await dialog.getByPlaceholder('0.00').fill(sentinelAmount)
+    await dialog.getByTestId('amount-currency-amount-input').fill(sentinelAmount)
 
     // Receipt is required — see the comment on the same two lines in
     // Scenario 1 above.

@@ -81,8 +81,8 @@ function renderDetail(
 describe('TransactionDetailDialog — MANAGER_PAYOUT parties', () => {
   it('shows CheekyCheeseIT as the sender and the manager as the receiver', async () => {
     renderDetail(PAYOUT)
-    expect(await screen.findByText('Відправник')).toBeInTheDocument()
-    expect(screen.getByText('CheekyCheeseIT')).toBeInTheDocument()
+    expect(await screen.findByText('Платник')).toBeInTheDocument()
+    expect(screen.getAllByText('CheekyCheeseIT').length).toBeGreaterThan(0)
     expect(screen.getByText('Отримувач')).toBeInTheDocument()
     expect(screen.getAllByText('Марія Менеджер').length).toBeGreaterThan(0)
     expect(screen.queryByText('Адмін Власник')).toBeNull()
@@ -103,7 +103,7 @@ describe('TransactionDetailDialog — MANAGER_PAYOUT parties', () => {
       displayName: 'Марія Менеджер',
     })
     expect(await screen.findByText('Отримувач')).toBeInTheDocument()
-    expect(screen.getByText('CheekyCheeseIT')).toBeInTheDocument()
+    expect(screen.getAllByText('CheekyCheeseIT').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Марія Менеджер').length).toBeGreaterThan(0)
   })
 })

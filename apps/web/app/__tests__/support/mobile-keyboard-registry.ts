@@ -238,6 +238,7 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   'app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx#id:recording-link-search':
     'SEARCH',
   'app/routes/_authenticated/finance/components/TransactionsTable.tsx#1': 'SEARCH',
+  'app/routes/_authenticated/finance/components/TransactionList.tsx#1': 'SEARCH',
   'app/routes/_authenticated/team/index.tsx#1': 'SEARCH',
   'app/routes/_authenticated/users/index.tsx#1': 'SEARCH',
 
@@ -253,7 +254,6 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
 
   // ---- routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx ----
   'testid:payout-detail-tx-hash-input': 'WALLET_HASH',
-  'testid:payout-detail-manual-tx-hash': 'WALLET_HASH',
 
   // ---- routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx ----
   'testid:check-hash-input': 'WALLET_HASH',
@@ -500,22 +500,15 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     'Free-text internal team notes.',
 
   // ---- finance dialogs — free-text notes ----
-  'app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx#1':
-    'Free-text "Заметки" field on the senior-income edit dialog.',
   'testid:pay-salary-notes': 'Free-text "Заметки" field on the pay-salary dialog.',
-  'testid:payout-detail-manual-note': 'Free-text note describing a manual payout confirmation.',
-  'testid:create-transaction-expense-category-input':
-    'i18n-3d-pr3 owner override (2026-09-28): the expense category is free text — prod `receiver_label` carries 16 distinct operator-authored values, not a closed set — so autocapitalize/autocorrect must not fight arbitrary operator wording.',
-  'testid:admin-edit-expense-category-input':
-    'i18n-3d-pr3 owner override (2026-09-28): same free-text expense category as CreateTransactionDialog — see that entry.',
-  'app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx#1':
-    'Free-text "Заметки" field on the create-transaction dialog (non-dividend types).',
+  'app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseCategoryField.tsx#1':
+    'i18n-3d-pr3 owner override (2026-09-28): the expense category is free text — prod `receiver_label` carries 16 distinct operator-authored values, not a closed set — so autocapitalize/autocorrect must not fight arbitrary operator wording. Shared by the add and the admin edit forms.',
+  'app/routes/_authenticated/finance/components/dialogs/edit/EditNotes.tsx#id:edit-notes':
+    'Free-text description, shared by the admin edit and the senior-income edit forms.',
+  'app/routes/_authenticated/finance/components/dialogs/create-transaction/DetailsCard.tsx#id:create-transaction-notes':
+    'Free-text description of a new transaction (the details card of the add-transaction sheet).',
   'app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx#id:validate-rejection-reason':
     'Free-text rejection reason typed by ADMIN when rejecting a transaction.',
-  'app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx#2':
-    'Salary month typed as a raw "2025-03" string — no existing date-picker component is used here, and the task explicitly says not to invent a new one for this PR.',
-  'app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx#3':
-    'Free-text "Заметки" field on the admin edit-transaction dialog.',
 
   // ---- interviews — free-text company/notes fields ----
   'app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx#id:hired-create-project-name':

@@ -26,6 +26,8 @@ export interface ListRowProps {
   /** The one selection cue of the two-pane list (≥ 900 px): accent fill, leading bar, `aria-current`. */
   selected?: boolean
   onPress?: () => void
+  /** The interactive row's accessible name when its visual order is not the reading order. */
+  label?: string
   href?: string
   /** Typed for the call sites; the swipe gesture is not built in 0.11a. */
   swipeActions?: ListRowSwipeAction[]
@@ -35,7 +37,7 @@ export interface ListRowProps {
 export const ROW_ROOT_CLASS = '@container block w-full text-left text-foreground'
 
 const INTERACTIVE_CLASS =
-  'transition-colors [-webkit-touch-callout:none] hover:bg-accent/50 active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
+  'relative transition-colors [-webkit-touch-callout:none] hover:bg-accent/50 active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 
 /** The one selection cue (§12.0; `--accent` is the raised step, foundation §15): the bar and `aria-current` set it apart from pressed. */
 const SELECTED_CLASS = 'bg-accent shadow-[inset_2px_0_0_var(--primary)]'
@@ -143,6 +145,7 @@ export function ListRow({
   leading,
   selected = false,
   onPress,
+  label,
   href,
 }: ListRowProps) {
   const isMoneyRow = type != null
@@ -184,6 +187,8 @@ export function ListRow({
     )
   }
   if (onPress) {
+    // The sentence is text and not an `aria-label`, which would have to repeat the visible words in
+    // their visual order (WCAG 2.5.3); it starts with the title, so voice control finds the row.
     return (
       <button
         type="button"
@@ -192,7 +197,16 @@ export function ListRow({
         onClick={onPress}
         className={interactiveClass}
       >
-        {content}
+        {label ? (
+          <>
+            <span className="sr-only">{label}</span>
+            <span aria-hidden="true" className="contents">
+              {content}
+            </span>
+          </>
+        ) : (
+          content
+        )}
       </button>
     )
   }

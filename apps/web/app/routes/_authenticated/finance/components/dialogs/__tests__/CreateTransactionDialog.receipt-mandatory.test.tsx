@@ -21,6 +21,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { spyOnScroll } from '@/test/scroll-spy'
 
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin One' } }),
 }))
@@ -63,6 +67,7 @@ vi.mock('../../../api', () => ({
 }))
 
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { pickKind } from './pick-kind'
 
 function renderDialog() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -75,11 +80,8 @@ function renderDialog() {
   )
 }
 
-function clickTypeCard(testId: string) {
-  fireEvent.click(screen.getByTestId(testId))
-}
-
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
 })
 
@@ -90,15 +92,17 @@ describe('CreateTransactionDialog — ADMIN_INCOME mandatory receipt (legacy fun
 
   it('blocks submit without a receipt', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    await screen.findByTestId('create-transaction-kind-trigger')
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     // fix-round 2 (CI-5/CR-H-2/SR-M-7): presence alone leaves
     // `translateZodMessage(receiptError) ?? receiptError` unobserved — a
     // mutant flipping `??` to `&&` renders the raw `zod.RECEIPT_REQUIRED`
     // key instead of translated text. Pin the actual translated uk text.
     expect(screen.getByTestId('create-transaction-error-receipt')).toHaveTextContent(
-      'Чек обов’язковий — додайте файл або посилання',
+      'Чек обов’язковий: додайте файл або посилання',
     )
     expect(createAdminIncomeMock).not.toHaveBeenCalled()
   })
@@ -108,12 +112,14 @@ describe('CreateTransactionDialog — ADMIN_INCOME mandatory receipt (legacy fun
   // "always credits self" default.
   it('submits with a plain url receipt (non-explorer, currency=USD default)', async () => {
     renderDialog()
-    await screen.findByTestId('create-transaction-type-admin_income')
+    await screen.findByTestId('create-transaction-kind-trigger')
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     fireEvent.click(await screen.findByText('Admin Project'))
     fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
     fireEvent.click(await screen.findByText('Admin One'))
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '500' },
+    })
     fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://example.com/receipt.png' },
@@ -135,8 +141,10 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
 
   it('blocks submit without a receipt', async () => {
     renderDialog()
-    clickTypeCard('create-transaction-type-expense')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '120' } })
+    pickKind('expense')
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '120' },
+    })
     // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
     expect(fireEvent.mouseDown(screen.getByTestId('create-transaction-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
@@ -144,10 +152,21 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     expect(createExpenseMock).not.toHaveBeenCalled()
   })
 
+  it('a change of the receipt takes its error away until the next submit', () => {
+    renderDialog()
+    pickKind('expense')
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    expect(screen.queryByTestId('create-transaction-error-receipt')).not.toBeInTheDocument()
+  })
+
   it('submits with a receipt', async () => {
     renderDialog()
-    clickTypeCard('create-transaction-type-expense')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '120' } })
+    pickKind('expense')
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), {
+      target: { value: '120' },
+    })
     fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: 'https://example.com/expense.pdf' },
@@ -159,25 +178,22 @@ describe('CreateTransactionDialog — EXPENSE mandatory receipt', () => {
     await waitFor(() => expect(createExpenseMock).toHaveBeenCalledTimes(1))
   })
 
-  it('every press brings the receipt error into view, once no other field is wrong', async () => {
+  it('every press brings the receipt into view once the amount, above it, is right', async () => {
     const scrolled = spyOnScroll()
     renderDialog()
-    clickTypeCard('create-transaction-type-expense')
-    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '120' } })
+    pickKind('expense')
     await scrolled()
-    // The category is still empty, and it stands above the receipt.
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
-    expect(await scrolled()).toEqual([])
+    const amount = screen.getByTestId('amount-currency-amount-input')
+    expect(await scrolled()).toEqual([[amount, { block: 'center' }]])
 
-    fireEvent.change(screen.getByTestId('create-transaction-expense-category-input'), {
-      target: { value: 'Хостинг' },
-    })
+    fireEvent.change(amount, { target: { value: '120' } })
+    const picker = screen.getByRole('button', { name: /^Додати чек/ })
     for (const _press of [1, 2]) {
       fireEvent.click(screen.getByTestId('create-transaction-submit'))
-      expect(await scrolled()).toEqual([
-        [screen.getByTestId('create-transaction-error-receipt'), { block: 'nearest' }],
-      ])
+      expect(screen.getByTestId('create-transaction-error-receipt')).toBeInTheDocument()
+      expect(await scrolled()).toEqual([[picker, { block: 'center' }]])
+      expect(picker).toHaveFocus()
     }
   })
 })

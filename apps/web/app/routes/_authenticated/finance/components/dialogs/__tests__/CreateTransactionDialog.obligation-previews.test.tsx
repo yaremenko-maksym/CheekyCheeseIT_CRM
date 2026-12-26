@@ -66,7 +66,7 @@ describe('computeObligationPreviews', () => {
     it('falls back to "—" when the senior has no display name', () => {
       const p = project({ seniorName: null, effectiveSeniorSharePercent: 26 })
       const previews = computeObligationPreviews(p, 200, false, 1)
-      expect(previews.find((x) => x.role === 'SENIOR')!.name).toBe('—')
+      expect(previews.find((x) => x.role === 'SENIOR')!.name).toBe('Не вказано')
     })
 
     it('is OMITTED when no senior share percent is resolved (null)', () => {
@@ -115,7 +115,7 @@ describe('computeObligationPreviews', () => {
     it('falls back to "—" when the drop has no display name', () => {
       const p = project({ dropId: 'drop-1', dropName: null, effectiveDropSharePercent: 5 })
       const previews = computeObligationPreviews(p, 200, false, 1)
-      expect(previews.find((x) => x.role === 'DROP')!.name).toBe('—')
+      expect(previews.find((x) => x.role === 'DROP')!.name).toBe('Не вказано')
     })
 
     it('is OMITTED when no drop is bound (dropId falsy)', () => {

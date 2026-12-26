@@ -17,7 +17,13 @@
  * auth/router/sonner and the query/mutation hooks so the dialog renders without
  * a network. The payout query data is injected via the mocked useQuery.
  */
-import { render as rtlRender, screen, fireEvent, type RenderResult } from '@testing-library/react'
+import {
+  render as rtlRender,
+  screen,
+  fireEvent,
+  within,
+  type RenderResult,
+} from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, afterEach, beforeAll } from 'vitest'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
@@ -33,15 +39,6 @@ beforeAll(async () => {
 function render(ui: ReactElement): RenderResult {
   return rtlRender(ui, { wrapper: I18nTestProvider })
 }
-
-// ── Mutable auth role so each test can pick the persona ─────────────────────
-// `null` = no session yet (the auth query has not resolved).
-let currentRole: string | null = 'SENIOR'
-vi.mock('@/context/auth', () => ({
-  useAuth: () => ({
-    user: currentRole ? { id: 'user-1', role: currentRole, displayName: 'Tester' } : null,
-  }),
-}))
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -118,9 +115,6 @@ function renderDialog() {
   return render(<PayoutDetailDialog open onClose={() => {}} payoutId={PAYOUT.id} />)
 }
 
-const PRIVILEGED = ['ADMIN'] as const
-const UNPRIVILEGED = ['SENIOR', 'DROP', 'JUNIOR', 'HR'] as const
-
 beforeEach(() => {
   vi.mocked(useQuery).mockReturnValue({
     data: PAYOUT,
@@ -131,9 +125,7 @@ beforeEach(() => {
 })
 
 describe('PayoutDetailDialog — instruction card (payer surface)', () => {
-  beforeEach(() => {
-    currentRole = 'SENIOR'
-  })
+  beforeEach(() => {})
 
   it('renders the admin wallet address (copyable) and payable amount', () => {
     renderDialog()
@@ -180,6 +172,23 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     expect(txHashLabel?.textContent).toMatch(/транзакції\s+\(після оплати\)/)
   })
 
+  it('a payout that did not load says so and can be asked for again', () => {
+    const refetch = vi.fn()
+    vi.mocked(useQuery).mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      refetch,
+    } as unknown as ReturnType<typeof useQuery>)
+    renderDialog()
+    const notice = screen.getByRole('alert')
+    expect(notice).toHaveTextContent(
+      'Не вдалося завантажити дані виплати. Спробуйте ще раз трохи пізніше.',
+    )
+    fireEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
   it('tells the payer the admin has not set a wallet when contractAddress is null', () => {
     vi.mocked(useQuery).mockReturnValue({
       data: { ...PAYOUT, contractAddress: null },
@@ -201,14 +210,14 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
   // Backlog 338: a NULL-txDate PAYOUT row's minimum is the KYIV day of
   // createdAt — the server floor — in every zone (21:30Z = next day in Kyiv).
   it('NULL txDate: the payout payment minimum is the Kyiv day of createdAt', () => {
-    currentRole = 'ADMIN'
     PAYOUT.transactions = [
       makePayoutLedgerTx({ txDate: null, createdAt: '2099-06-07T21:30:00.000Z' }),
     ]
     renderDialog()
+    fireEvent.click(screen.getByTestId('payout-detail-dev-simulate-success'))
     expect(screen.getByTestId('payout-detail-txdate')).toHaveAttribute('min', '2099-06-08')
     expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
-      'Найраніша доступна дата — 08.06.2099.',
+      'Найраніша доступна дата: 08.06.2099.',
     )
   })
 
@@ -216,11 +225,11 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
   // request's own createdAt — on the KYIV day (21:30Z = next day in Kyiv), not
   // its UTC day. Runs under both tz:* projects.
   it('no PAYOUT row: the minimum is the Kyiv day of the request createdAt', () => {
-    currentRole = 'ADMIN'
     const original = PAYOUT.createdAt
     PAYOUT.createdAt = '2099-06-07T21:30:00.000Z'
     try {
       renderDialog()
+      fireEvent.click(screen.getByTestId('payout-detail-dev-simulate-success'))
       expect(screen.getByTestId('payout-detail-txdate')).toHaveAttribute('min', '2099-06-08')
     } finally {
       PAYOUT.createdAt = original
@@ -228,7 +237,6 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
   })
 
   it('binds the payout payment date to the payout source date and helper', () => {
-    currentRole = 'ADMIN'
     PAYOUT.transactions = [
       makePayoutLedgerTx({
         txDate: '2099-06-07T00:00:00.000Z',
@@ -236,11 +244,12 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
       }),
     ]
     renderDialog()
+    fireEvent.click(screen.getByTestId('payout-detail-dev-simulate-success'))
     const date = screen.getByTestId('payout-detail-txdate')
     expect(date).toHaveAttribute('min', '2099-06-07')
     expect(date).toHaveAttribute('aria-describedby', 'payout-payment-date-helper')
     expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
-      'Найраніша доступна дата — 07.06.2099.',
+      'Найраніша доступна дата: 07.06.2099.',
     )
   })
 
@@ -270,87 +279,26 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     // The submit button (guarded by `!state.isPaid`) must be gone entirely.
     expect(screen.queryByTestId('payout-detail-submit')).not.toBeInTheDocument()
   })
-})
 
-describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
-  it.each(PRIVILEGED)('%s sees the manual-confirm section', (role) => {
-    currentRole = role
+  it('the icon link beside the hash of a PAID payout is 44 px both ways on touch', () => {
+    vi.mocked(useQuery).mockReturnValue({
+      data: { ...PAYOUT, status: 'PAID', txHash: `0x${'ab'.repeat(32)}` },
+      isLoading: false,
+      isError: false,
+    } as ReturnType<typeof useQuery>)
     renderDialog()
-    expect(screen.getByTestId('payout-detail-manual-section')).toBeInTheDocument()
-    // Exactly two methods: cash and the ADMIN's USDT; no company account.
-    expect(screen.getByTestId('payout-detail-manual-method-cash')).toBeInTheDocument()
-    expect(screen.getByTestId('payout-detail-manual-method-admin_usdt')).toBeInTheDocument()
-    expect(
-      screen.queryByTestId('payout-detail-manual-method-company_account'),
-    ).not.toBeInTheDocument()
-    expect(screen.getByTestId('payout-detail-manual-submit')).toBeInTheDocument()
-  })
-
-  it.each(UNPRIVILEGED)('%s does NOT see the manual-confirm section', (role) => {
-    currentRole = role
-    renderDialog()
-    expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('payout-detail-manual-submit')).not.toBeInTheDocument()
-  })
-
-  it('no session yet: the dialog renders without the manual-confirm section', () => {
-    currentRole = null
-    renderDialog()
-    expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
-  })
-
-  it('shows no company-account hint and lays the two methods out in two columns', () => {
-    currentRole = 'ADMIN'
-    renderDialog()
-    expect(screen.queryByText(/рахунку компанії/i)).not.toBeInTheDocument()
-    const group = screen.getByRole('radiogroup', { name: 'Метод ручного підтвердження' })
-    expect(group).toHaveClass('grid', 'gap-2', 'grid-cols-2', 'max-sm:grid-cols-1')
-    expect(group).not.toHaveClass('grid-cols-3')
-  })
-
-  it('the method radiogroup carries its aria-label; each button shows its own short label and toggles aria-checked on click', () => {
-    currentRole = 'ADMIN'
-    renderDialog()
-    expect(
-      screen.getByRole('radiogroup', { name: 'Метод ручного підтвердження' }),
-    ).toBeInTheDocument()
-
-    const cashBtn = screen.getByTestId('payout-detail-manual-method-cash')
-    const usdtBtn = screen.getByTestId('payout-detail-manual-method-admin_usdt')
-    expect(screen.getAllByRole('radio', { name: /Готівка|USDT партнера/ })).toHaveLength(2)
-    expect(cashBtn).toHaveTextContent('Готівка')
-    expect(usdtBtn).toHaveTextContent('USDT партнера')
-    // task-i18n-3d-pr4-fixround-cont (mutation gate): `MANUAL_METHOD_ICONS`
-    // is a separate object literal from the label map above — mutating it to
-    // `{}` leaves every label assertion untouched (icons carry no text), so
-    // each method button must be checked for its icon `<svg>` directly.
-    // eslint-disable-next-line testing-library/no-node-access
-    expect(cashBtn.querySelector('svg')).not.toBeNull()
-    // eslint-disable-next-line testing-library/no-node-access
-    expect(usdtBtn.querySelector('svg')).not.toBeNull()
-    // Default selection is ADMIN_USDT (owner decision: the ADMIN's personal wallet).
-    expect(usdtBtn).toHaveAttribute('aria-checked', 'true')
-    expect(cashBtn).toHaveAttribute('aria-checked', 'false')
-    // ADMIN_USDT shows the optional tx-hash input; CASH hides it.
-    expect(screen.getByTestId('payout-detail-manual-tx-hash')).toBeInTheDocument()
-
-    fireEvent.click(cashBtn)
-    expect(cashBtn).toHaveAttribute('aria-checked', 'true')
-    expect(usdtBtn).toHaveAttribute('aria-checked', 'false')
-    expect(screen.queryByTestId('payout-detail-manual-tx-hash')).not.toBeInTheDocument()
-  })
-
-  it('the manual note textarea carries the exact placeholder', () => {
-    currentRole = 'ADMIN'
-    renderDialog()
-    expect(screen.getByTestId('payout-detail-manual-note')).toHaveAttribute(
-      'placeholder',
-      'Вкажіть деталі ручного підтвердження',
+    expect(screen.getByRole('link', { name: 'Відкрити в Etherscan' })).toHaveClass(
+      'inline-flex',
+      'items-center',
+      'justify-center',
+      'pointer-coarse:min-h-11',
+      'pointer-coarse:min-w-11',
     )
   })
+})
 
+describe('PayoutDetailDialog — the simulated payment', () => {
   it('the dev-simulate radiogroup (vitest runs as a DEV build) carries its exact aria-label', () => {
-    currentRole = 'ADMIN'
     renderDialog()
     expect(screen.getByTestId('payout-detail-dev-simulate')).toHaveAttribute(
       'aria-label',
@@ -412,52 +360,6 @@ function makePayoutLedgerTx(overrides: Partial<TransactionDto> = {}): Transactio
   }
 }
 
-describe('PayoutDetailDialog — the reason for an old payout date', () => {
-  const reason = () => screen.queryByTestId('payout-payment-backdate-reason')
-  const typeDate = (day: string) => {
-    fireEvent.change(screen.getByTestId('payout-detail-txdate'), { target: { value: day } })
-  }
-
-  it('the oldest day that needs no reason shows no field, the day before it does', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00.000Z') })
-    try {
-      currentRole = 'ADMIN'
-      renderDialog()
-      typeDate('2026-11-19')
-      expect(reason()).not.toBeInTheDocument()
-      typeDate('2026-11-18')
-      expect(reason()).toHaveValue('')
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('a payer who simulates a payment on an old day is not asked: only the confirmation by hand sends it', () => {
-    currentRole = 'SENIOR'
-    renderDialog()
-    fireEvent.click(screen.getByTestId('payout-detail-dev-simulate-success'))
-    typeDate('2026-06-21')
-    expect(screen.getByTestId('payout-detail-txdate')).toHaveValue('2026-06-21')
-    expect(reason()).not.toBeInTheDocument()
-  })
-
-  it('the field goes away when the payout turns out to be paid', () => {
-    currentRole = 'ADMIN'
-    const { rerender } = renderDialog()
-    typeDate('2026-06-21')
-    expect(reason()).toBeInTheDocument()
-
-    vi.mocked(useQuery).mockReturnValue({
-      data: { ...PAYOUT, status: 'PAID' },
-      isLoading: false,
-      isError: false,
-    } as unknown as ReturnType<typeof useQuery>)
-    rerender(<PayoutDetailDialog open onClose={() => {}} payoutId={PAYOUT.id} />)
-    expect(screen.queryByTestId('payout-detail-txdate')).not.toBeInTheDocument()
-    expect(reason()).not.toBeInTheDocument()
-  })
-})
-
 describe('PayoutDetailDialog — «Транзакции в выплате» list, DROP payouts (fidelity-review re-audit)', () => {
   // PayoutPaymentForm's income-list filter was SENIOR_INCOME-only (PR #56
   // legacy) — silently empty for a DROP's own payout, same root cause as the
@@ -474,7 +376,6 @@ describe('PayoutDetailDialog — «Транзакции в выплате» list
   })
 
   it('shows the DROP_INCOME rows with the correct count — not empty, not the SENIOR_INCOME-only count', () => {
-    currentRole = 'DROP'
     PAYOUT.transactions = [
       makeDropIncomeTx({ id: 'drop-income-1' }),
       makeDropIncomeTx({ id: 'drop-income-2', amount: '300' }),
@@ -491,7 +392,6 @@ describe('PayoutDetailDialog — «Транзакции в выплате» list
   })
 
   it('renders the income row fields precisely — sliced id, txDate-over-createdAt, four-digit-year date style', () => {
-    currentRole = 'DROP'
     const incomeTx = makeDropIncomeTx({
       id: 'drop-income-long-id-1',
       // Both set — the row must prefer txDate, not createdAt (kills the
@@ -550,7 +450,6 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
   })
 
   it('a recovered company obligation is excluded from the income counter and rendered in its own section, with the correct direction', () => {
-    currentRole = 'ADMIN'
     PAYOUT.transactions = [
       makeDropIncomeTx({ id: 'drop-income-1' }), // genuinely bundled — payoutRequestId === PAYOUT.id
       makeObligationTx({ id: 'obligation-1', receiverName: 'Иван Синьоров', amount: '130' }),
@@ -572,7 +471,7 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
       'Зобов’язання адміністратора (1)',
     )
     expect(screen.getByTestId('payout-detail-obligations-caption')).toHaveTextContent(
-      'Адміністратор винен ці суми — вони не входять до виплати вище',
+      'Адміністратор винен ці суми. Вони не входять до виплати вище',
     )
     const row = screen.getByTestId('payout-detail-obligation-obligation-1')
     expect(row).toHaveTextContent('Иван Синьоров')
@@ -584,7 +483,6 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
   })
 
   it('with only a recovered obligation (no genuine income) the income counter does not render at all', () => {
-    currentRole = 'ADMIN'
     PAYOUT.transactions = [makeObligationTx({ id: 'obligation-only' })]
     renderDialog()
 
@@ -596,7 +494,6 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
   })
 
   it('with only genuine incomes (no obligation) the obligations section does not render at all', () => {
-    currentRole = 'ADMIN'
     PAYOUT.transactions = [makeDropIncomeTx({ id: 'drop-income-only' })]
     renderDialog()
 
@@ -614,7 +511,6 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
     // (bugged) receiverName slot and accidentally satisfy a substring check
     // meant for the receiver. Keeping them in separate tests, each with the
     // OTHER field non-null, makes each assertion unambiguous.
-    currentRole = 'ADMIN'
     const obligationTx = makeObligationTx({
       id: 'obligation-recv-null',
       receiverName: null,
@@ -624,7 +520,7 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
     renderDialog()
 
     const row = screen.getByTestId('payout-detail-obligation-obligation-recv-null')
-    expect(row).toHaveTextContent('—')
+    expect(row).toHaveTextContent('Не вказано')
     expect(row).toHaveTextContent('Unambiguous Project')
     // Regression guard (design-audit PR #592 HIGH) — see the note on the
     // previous test for why this string must never reappear per row.
@@ -632,7 +528,6 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
   })
 
   it('renders the obligation row fields precisely — project dash-fallback, sliced id, createdAt date-fallback, status badge', () => {
-    currentRole = 'ADMIN'
     const obligationTx = makeObligationTx({
       id: 'obligation-long-id-1',
       receiverName: 'Иван Синьоров',
@@ -656,7 +551,7 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
     // itself computed from createdAt (txDate is null). receiverName is a
     // real (non-dash) name here, so this substring is unambiguous — see the
     // note on the previous test for why the two dash-fallbacks are split.
-    expect(row).toHaveTextContent(`— · #obliga від ${expectedDate}`)
+    expect(row).toHaveTextContent(`Без проєкту, #obliga від ${expectedDate}`)
     // Sliced id: exactly the first 6 chars — the full id must NOT appear
     // verbatim (kills the `.id` (unsliced) mutant).
     expect(row.textContent).not.toContain('obligation-long-id-1')
@@ -666,7 +561,6 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
   })
 
   it('gracefully handles a payout with no transactions field (optional in the DTO) — no crash, neither section renders', () => {
-    currentRole = 'ADMIN'
     // `transactions` is optional on PayoutRequestDto — this exercises that
     // branch directly (kills the `payout.transactions?.filter` OptionalChaining
     // mutants: without `?.` this would throw instead of rendering nothing).
@@ -696,7 +590,6 @@ describe('PayoutDetailDialog — obligations split (task-split-payouts-and-oblig
     // A live 320/375px screenshot was additionally taken by hand against a
     // temporary dev harness (not committed, mirroring the auditor's own
     // methodology) to confirm the rendered result — see the PR thread.
-    currentRole = 'ADMIN'
     const longName = 'Олександр-Максиміліан Найдовшепрізвищенко-Компанійський'
     const obligationTx = makeObligationTx({ id: 'obligation-long-name', receiverName: longName })
     PAYOUT.transactions = [obligationTx]

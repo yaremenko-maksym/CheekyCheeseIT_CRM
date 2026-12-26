@@ -90,29 +90,28 @@ function renderDetail(tx: TransactionDto, user: Record<string, unknown> | null) 
 describe('TransactionDetailDialog — MANAGER_PAYOUT receiver fallback (mutants)', () => {
   it('never names a non-MANAGER viewer as the receiver of a masked payout', async () => {
     renderDetail(MASKED_PAYOUT, ADMIN)
-    expect(await screen.findByText('Отримувач')).toBeInTheDocument()
+    expect(await screen.findByText('Платник')).toBeInTheDocument()
     expect(screen.queryByText('Адмін Власник')).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Адмін Власник' })).toBeNull()
-    expect(screen.getAllByText('—').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Отримувач')).toBeNull()
   })
 
-  it('renders the dash receiver when there is no session user', async () => {
+  it('names no receiver when there is no session user', async () => {
     renderDetail(MASKED_PAYOUT, null)
-    expect(await screen.findByText('Отримувач')).toBeInTheDocument()
-    expect(screen.getByText('CheekyCheeseIT')).toBeInTheDocument()
-    expect(screen.getAllByText('—').length).toBeGreaterThan(0)
+    expect(await screen.findByText('Платник')).toBeInTheDocument()
+    expect(screen.getAllByText('CheekyCheeseIT').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Отримувач')).toBeNull()
   })
 
   it('keeps the DTO receiver id over the MANAGER viewer id', async () => {
     renderDetail({ ...MASKED_PAYOUT, receiverId: 'mgr-2', receiverName: 'Other' }, MANAGER)
-    const link = await screen.findByRole('link', { name: 'Other' })
+    const link = await screen.findByRole('link', { name: /Other$/ })
     expect(link).toHaveAttribute('href', '/profile/mgr-2')
     expect(screen.queryByText('Марія Менеджер')).toBeNull()
   })
 
   it('links the MANAGER himself on his masked payout', async () => {
     renderDetail(MASKED_PAYOUT, MANAGER)
-    const link = await screen.findByRole('link', { name: 'Марія Менеджер' })
+    const link = await screen.findByRole('link', { name: /Марія Менеджер$/ })
     expect(link).toHaveAttribute('href', '/profile/mgr-1')
   })
 

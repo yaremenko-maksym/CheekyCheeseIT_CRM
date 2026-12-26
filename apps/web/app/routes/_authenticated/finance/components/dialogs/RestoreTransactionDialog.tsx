@@ -1,24 +1,30 @@
 import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { useRowMutation } from '@/hooks/use-row-mutation'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { toast } from 'sonner'
 import type { TransactionDto } from '@crm/shared'
-import { getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useFormSession } from '../../hooks/useFormSession'
+import { useTellWritten } from '../../hooks/useTellWritten'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  afterFailedWrite,
+  trackRowWrite,
+  refreshRows,
+} from '../../row-writes'
+import { RowWriteAlert } from '../RowWriteAlert'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
-import { lateNote } from '../../utils/late-answer'
 
 /**
  * Restore — task-soft-delete-and-money-audit (AC6). ADMIN-only (the caller
@@ -33,24 +39,32 @@ export function RestoreTransactionDialog({
   onClose: () => void
 }) {
   const { t, i18n } = useLingui()
+  const tellWritten = useTellWritten()
   const [reason, setReason] = useState('')
   const qc = useQueryClient()
   const handleClose = () => {
     onClose()
     setReason('')
   }
-  const restoreMutation = useRowMutation(tx?.id, {
-    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      financeApi.restoreTransaction(id, reason),
-    onSuccess: (_data, row) => {
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      if (row === 'open') handleClose()
-    },
-    onError: (err, row) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося відновити транзакцію`), ...lateNote(row, tx))
-    },
-  })
+  const restoreMutation = useOneAtATime(
+    useMutation({
+      // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      mutationFn: (sent: { tx: TransactionDto; reason: string; isCurrent: () => boolean }) =>
+        trackRowWrite(sent.tx, () => financeApi.restoreTransaction(sent.tx.id, sent.reason), {
+          form: { action: 'restore', rows: [sent.tx], isCurrent: sent.isCurrent },
+        }),
+      // Unknown outcome: close without a toast; the row carries «Результат невідомий».
+      onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, handleClose),
+      onSuccess: (_data, sent) => {
+        tellWritten('restored', sent.tx)
+        refreshRows(qc)
+        void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        if (sent.isCurrent()) handleClose()
+      },
+    }),
+  )
+  const startWrite = useFormSession(tx?.id, restoreMutation.reset)
 
   return (
     <Dialog
@@ -61,7 +75,7 @@ export function RestoreTransactionDialog({
         }
       }}
     >
-      <CrmDialogContent maxWidth="sm:max-w-sm">
+      <CrmDialogContent quietStart maxWidth="sm:max-w-sm">
         <CrmDialogHeader>
           <DialogTitle className="text-base">
             <Trans>Відновити транзакцію?</Trans>
@@ -77,7 +91,7 @@ export function RestoreTransactionDialog({
             </p>
             {tx && (
               <p className="font-medium text-foreground">
-                {i18n._(TYPE_LABEL_MESSAGES[tx.type])} · {fmtAmount(tx.amount, tx.currency)}
+                {i18n._(TYPE_LABEL_MESSAGES[tx.type])}, {fmtAmount(tx.amount, tx.currency)}
               </p>
             )}
             {tx?.deletionReason && (
@@ -108,20 +122,27 @@ export function RestoreTransactionDialog({
               </p>
             )}
           </div>
+          <RowWriteAlert
+            error={restoreMutation.error}
+            fallback={t`Не вдалося відновити транзакцію`}
+          />
         </CrmDialogBody>
-        <CrmDialogFooter>
+        <WriteDialogFooter>
           <Button variant="outline" size="sm" onClick={() => handleClose()}>
             {t`Скасувати`}
           </Button>
-          <Button
+          <WriteButton
             size="sm"
-            onClick={() => tx && restoreMutation.mutate({ id: tx.id, reason: reason.trim() })}
-            disabled={restoreMutation.isPending || reason.trim().length < 3}
+            onClick={() =>
+              tx && restoreMutation.mutate({ tx, reason: reason.trim(), isCurrent: startWrite() })
+            }
+            isPending={restoreMutation.isPending}
+            disabled={reason.trim().length < 3}
             data-testid="restore-tx-confirm-button"
           >
-            {restoreMutation.isPending ? t`Відновлення…` : t`Відновити`}
-          </Button>
-        </CrmDialogFooter>
+            {t`Відновити`}
+          </WriteButton>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )

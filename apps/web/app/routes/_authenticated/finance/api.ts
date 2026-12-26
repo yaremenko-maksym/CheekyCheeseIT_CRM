@@ -24,7 +24,6 @@ import type {
   UpdateSeniorIncomeDto,
   CreatePayoutRequestDto,
   PayPayoutRequestDto,
-  ManualConfirmPayoutDto,
   PaySalaryDto,
   AdminUpdateTransactionDto,
   ConfirmPayoutDto,
@@ -58,6 +57,14 @@ export interface OnChainHashClaimed {
 }
 export type OnChainHashInspection = OnChainHashFree | OnChainHashClaimed
 
+/**
+ * A create whose connection hangs ends without an answer, so its draft asks the person instead of
+ * reading «Зберігаємо» for ever. nginx answers 504 after 10 s to connect and 60 s to read; the wait
+ * is longer, so an answer it still gives is heard.
+ */
+export const CREATE_TIMEOUT_MS = 90_000
+const CREATE = { timeout: CREATE_TIMEOUT_MS }
+
 export const financeApi = {
   // Transactions
   getTransactions: (params?: Record<string, string>) =>
@@ -67,32 +74,32 @@ export const financeApi = {
     api.get<TransactionDto>(`/transactions/${id}`).then((r) => r.data),
 
   createAdminIncome: (data: CreateAdminIncomeDto) =>
-    api.post<TransactionDto>('/transactions/admin-income', data).then((r) => r.data),
+    api.post<TransactionDto>('/transactions/admin-income', data, CREATE).then((r) => r.data),
 
   createSeniorIncome: (data: CreateSeniorIncomeDto) =>
-    api.post<TransactionDto>('/transactions/senior-income', data).then((r) => r.data),
+    api.post<TransactionDto>('/transactions/senior-income', data, CREATE).then((r) => r.data),
 
   // Drop role - phase 2. DROP user registers project income; same flow as
   // senior-income but goes to a separate endpoint that enforces the
   // `project.dropId === caller.id` invariant.
   createDropIncome: (data: CreateDropIncomeDto) =>
-    api.post<TransactionDto>('/transactions/drop-income', data).then((r) => r.data),
+    api.post<TransactionDto>('/transactions/drop-income', data, CREATE).then((r) => r.data),
 
   // task-drop-share-override-and-receiver (Surface B / D3). ADMIN-only
   // declaration of USDT project income on a USDT-payment project; the gross
   // lands on the chosen receiver (an ADMIN or the shared company pool) and the
   // company atomically books obligations to the project's senior/drop.
   declareUsdtProjectIncome: (data: CreateUsdtIncomeDto) =>
-    api.post<TransactionDto>('/finance/usdt-income', data).then((r) => r.data),
+    api.post<TransactionDto>('/finance/usdt-income', data, CREATE).then((r) => r.data),
 
   updateSeniorIncome: (id: string, data: UpdateSeniorIncomeDto) =>
     api.patch<TransactionDto>(`/transactions/senior-income/${id}`, data).then((r) => r.data),
 
   createExpense: (data: CreateExpenseDto) =>
-    api.post<TransactionDto>('/transactions/expense', data).then((r) => r.data),
+    api.post<TransactionDto>('/transactions/expense', data, CREATE).then((r) => r.data),
 
   createSalary: (data: CreateSalaryDto) =>
-    api.post<TransactionDto>('/transactions/salary', data).then((r) => r.data),
+    api.post<TransactionDto>('/transactions/salary', data, CREATE).then((r) => r.data),
 
   /**
    * SR-795-M-1 / owner decision D-3. What the ledger ALREADY carries for one
@@ -120,7 +127,7 @@ export const financeApi = {
 
   // Manager-role plan PR 9: an ADMIN pays a MANAGER from own funds (ADMIN-only server-side).
   createManagerPayout: (data: CreateManagerPayoutDto) =>
-    api.post<TransactionDto>('/transactions/manager-payout', data).then((r) => r.data),
+    api.post<TransactionDto>('/transactions/manager-payout', data, CREATE).then((r) => r.data),
 
   validateTransaction: (id: string, data: ValidateTransactionDto) =>
     api.patch<TransactionDto>(`/transactions/${id}/validate`, data).then((r) => r.data),
@@ -198,14 +205,6 @@ export const financeApi = {
 
   payPayoutRequest: (id: string, data: PayPayoutRequestDto) =>
     api.patch<PayoutRequestDto>(`/payout-requests/${id}/pay`, data).then((r) => r.data),
-
-  // Phase 8 v2 — manual payout confirmation (ADMIN). Escape hatch for
-  // payouts settled OFF the on-chain happy path. The web offers `method`
-  // CASH | ADMIN_USDT only (the company account is removed). RBAC enforced server-side (403 for
-  // SENIOR/DROP/JUNIOR/HR). NOTE: this is the NEW endpoint — distinct from
-  // `confirmPayout` (drop-phase-3 admin-partner flow on /transactions/:id).
-  manualConfirmPayout: (id: string, data: ManualConfirmPayoutDto) =>
-    api.post<PayoutRequestDto>(`/payout-requests/${id}/manual-confirm`, data).then((r) => r.data),
 
   // Summary
   getSummary: () => api.get<FinanceSummaryDto>('/finance/summary').then((r) => r.data),

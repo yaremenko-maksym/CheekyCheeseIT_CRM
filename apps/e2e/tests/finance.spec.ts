@@ -10,6 +10,8 @@ import {
 } from './fixtures'
 import { jsonValid } from './fixtures/route-helpers'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { openRowDetail, openRowMenu } from './fixtures/row-menu'
+import { openKindPicker, pickKind } from '../fixtures/pick-kind'
 import { cashPartiesResponseSchema } from '../../../packages/shared/src/schemas/finance/cash-parties'
 
 const PROJECT = PROJECTS[0]!
@@ -288,7 +290,7 @@ test.describe('Finance — page load', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asJunior, [])
     await asJunior.goto('/finance')
-    await expect(asJunior.getByText(assertInCatalog(uk, 'Виплат ще немає'))).toBeVisible()
+    await expect(asJunior.getByText(assertInCatalog(uk, 'Зарплат ще немає'))).toBeVisible()
   })
 
   test('пустое состояние: "Нет данных"', async ({ asAdmin }) => {
@@ -297,7 +299,7 @@ test.describe('Finance — page load', () => {
     await asAdmin.goto('/finance')
     await expect(
       asAdmin.getByText(
-        assertInCatalog(uk, 'Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»'),
+        assertInCatalog(uk, 'Транзакцій ще немає. Створіть першу кнопкою «Нова транзакція»'),
       ),
     ).toBeVisible()
   })
@@ -329,7 +331,9 @@ test.describe('Finance — таблица транзакций', () => {
     await mockTransactions(asAdmin, [TX_REJECTED_SENIOR])
     await asAdmin.goto('/finance')
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Відхилено')).first()).toBeVisible()
-    await expect(asAdmin.getByText('Чек недействителен').first()).toBeVisible()
+    // The redesigned row keeps the reason out of the row (§3.5); the detail shows it.
+    const detail = await openRowDetail(asAdmin, 'tx-rejected-senior')
+    await expect(detail.getByText('Чек недействителен').first()).toBeVisible()
   })
 
   test('SENIOR: видит только свою REJECTED транзакцию с кнопкой "Исправить"', async ({
@@ -343,8 +347,10 @@ test.describe('Finance — таблица транзакций', () => {
     }
     await mockTransactions(asSenior, [myRejected])
     await asSenior.goto('/finance')
+    // Row actions live in the row's «…» menu (§6.3).
+    await openRowMenu(asSenior, 'tx-rejected-senior')
     await expect(
-      asSenior.getByRole('button', { name: assertInCatalog(uk, 'Виправити') }),
+      asSenior.getByRole('menuitem', { name: assertInCatalog(uk, 'Виправити') }),
     ).toBeVisible()
   })
 
@@ -352,8 +358,9 @@ test.describe('Finance — таблица транзакций', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
+    await openRowMenu(asAdmin, 'tx-pending-senior')
     await expect(
-      asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Перевірити'), exact: true }),
+      asAdmin.getByRole('menuitem', { name: assertInCatalog(uk, 'Валідувати') }),
     ).toBeVisible()
   })
 
@@ -363,16 +370,18 @@ test.describe('Finance — таблица транзакций', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR, TX_EXPENSE])
     await asAdmin.goto('/finance')
-    await expect(asAdmin.getByTitle(assertInCatalog(uk, 'Редагувати')).first()).toBeVisible()
-    await expect(asAdmin.getByTitle(assertInCatalog(uk, 'Видалити')).first()).toBeVisible()
+    await openRowMenu(asAdmin, 'tx-expense')
+    await expect(asAdmin.getByTestId('tx-row-admin-edit-tx-expense')).toBeVisible()
+    await expect(asAdmin.getByTestId('tx-row-delete-tx-expense')).toBeVisible()
   })
 
   test('ADMIN: кнопка "Розрахуватися" видна на SALARY PENDING', async ({ asAdmin }) => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_SALARY_PENDING])
     await asAdmin.goto('/finance')
+    await openRowMenu(asAdmin, 'tx-salary-pending')
     await expect(
-      asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Розрахуватися') }),
+      asAdmin.getByRole('menuitem', { name: assertInCatalog(uk, 'Розрахуватися') }),
     ).toBeVisible()
   })
 
@@ -400,7 +409,7 @@ test.describe('Finance — фильтры и поиск', () => {
     await asAdmin.goto('/finance')
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Дохід сеньйора')).first()).toBeVisible()
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Витрата')).first()).toBeVisible()
-    await asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук…')).fill(USERS.senior.displayName)
+    await asAdmin.getByLabel(assertInCatalog(uk, 'Пошук транзакцій')).fill(USERS.senior.displayName)
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Дохід сеньйора')).first()).toBeVisible()
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Витрата'))).not.toBeVisible()
   })
@@ -409,22 +418,32 @@ test.describe('Finance — фильтры и поиск', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
-    await asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук…')).fill('zzznomatch')
+    await asAdmin.getByLabel(assertInCatalog(uk, 'Пошук транзакцій')).fill('zzznomatch')
+    await expect(asAdmin.getByText(assertInCatalog(uk, 'Нічого не знайдено'))).toBeVisible()
+    // Only the search is active, so the way out is to clear it, not to reset filters.
     await expect(
-      asAdmin.getByText(assertInCatalog(uk, 'Нічого не знайдено — скиньте фільтри')),
+      asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Очистити пошук') }),
     ).toBeVisible()
   })
 
-  test('кнопка "Сбросить" появляется при активном фильтре и очищает его', async ({ asAdmin }) => {
+  // One «Скинути» rule (finance-list spec §6.1, P6): it clears the filters held in the URL
+  // and keeps the search; a search alone does not offer it.
+  test('«Скинути» clears the URL filters and keeps the search', async ({ asAdmin }) => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
-    await asAdmin.goto('/finance')
-    await asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук…')).fill('что-то')
-    await expect(
-      asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Скинути') }),
-    ).toBeVisible()
-    await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Скинути') }).click()
-    await expect(asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук…'))).toHaveValue('')
+    await asAdmin.goto('/finance?q=something&status=PAID')
+    const search = asAdmin.getByLabel(assertInCatalog(uk, 'Пошук транзакцій'))
+    await expect(search).toHaveValue('something')
+    // Exact: the empty list below offers «Скинути фільтри» as well.
+    const reset = asAdmin.getByRole('button', {
+      name: assertInCatalog(uk, 'Скинути'),
+      exact: true,
+    })
+    await expect(reset).toBeVisible()
+    await reset.click()
+    await expect(asAdmin).toHaveURL(/\/finance\?q=something$/)
+    await expect(search).toHaveValue('something')
+    await expect(reset).toBeHidden()
   })
 })
 
@@ -461,16 +480,11 @@ test.describe('Finance — создание транзакции', () => {
     await asSenior.goto('/finance')
     await asSenior.getByRole('button', { name: assertInCatalog(uk, 'Нова транзакція') }).click()
     await expect(asSenior.getByRole('dialog')).toBeVisible()
-    // i18n-3d-pr3: CreateTransactionDialog now reads `TYPE_LABEL_MESSAGES`/
-    // `TYPE_DESCRIPTION_MESSAGES` — same migrated maps the transaction-row
-    // labels elsewhere in this file already used.
     const dialog = asSenior.getByRole('dialog')
     await expect(
-      dialog.getByText(assertInCatalog(uk, 'Дохід сеньйора'), { exact: true }),
+      dialog.getByRole('heading', { name: assertInCatalog(uk, 'Новий дохід') }),
     ).toBeVisible()
-    await expect(
-      dialog.getByText(assertInCatalog(uk, 'Витрата компанії або спільна з менеджером')),
-    ).not.toBeVisible()
+    await expect(dialog.getByTestId('create-transaction-kind-trigger')).toHaveCount(0)
   })
 
   test('ADMIN: открывает диалог EXPENSE с категорией', async ({ asAdmin }) => {
@@ -494,12 +508,7 @@ test.describe('Finance — создание транзакции', () => {
     await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Нова транзакція') }).click()
     await expect(asAdmin.getByRole('dialog')).toBeVisible()
 
-    // ADMIN sees the EXPENSE card, whose description names the manager-shared option.
-    await asAdmin
-      .getByRole('button', {
-        name: assertInCatalog(uk, 'Витрата компанії або спільна з менеджером'),
-      })
-      .click()
+    await pickKind(asAdmin, 'expense')
     // Категория «Інше» — suggestion chip повинен бути видимий
     await expect(
       asAdmin.getByRole('dialog').getByRole('button', { name: assertInCatalog(uk, 'Інше') }),
@@ -533,7 +542,7 @@ test.describe('Finance — создание транзакции', () => {
     await asAdmin.goto('/finance')
     await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Нова транзакція') }).click()
     const dialog = asAdmin.getByRole('dialog')
-    await dialog.getByTestId('create-transaction-type-expense').click()
+    await pickKind(dialog, 'expense')
 
     await dialog.getByTestId('create-transaction-expense-scope-trigger').click()
     await expect(asAdmin.getByRole('option')).toHaveText([
@@ -581,9 +590,9 @@ test.describe('Finance — создание транзакции', () => {
     await asAdmin.goto('/finance')
     await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Нова транзакція') }).click()
 
-    const dialog = asAdmin.getByRole('dialog')
-    await expect(dialog.getByTestId('create-transaction-type-expense')).toBeVisible()
-    await expect(dialog.getByTestId('create-transaction-type-admin_transfer')).toHaveCount(0)
+    await openKindPicker(asAdmin)
+    await expect(asAdmin.getByTestId('create-transaction-type-expense')).toBeVisible()
+    await expect(asAdmin.getByTestId('create-transaction-type-admin_transfer')).toHaveCount(0)
   })
 })
 
@@ -596,9 +605,8 @@ test.describe('Finance — валидация транзакции', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
-    await asAdmin
-      .getByRole('button', { name: assertInCatalog(uk, 'Перевірити'), exact: true })
-      .click()
+    await openRowMenu(asAdmin, 'tx-pending-senior')
+    await asAdmin.getByTestId('tx-row-validate-tx-pending-senior').click()
     await expect(asAdmin.getByRole('dialog')).toBeVisible()
     await expect(
       asAdmin.getByRole('heading', { name: assertInCatalog(uk, 'Валідація транзакції') }),
@@ -611,9 +619,8 @@ test.describe('Finance — валидация транзакции', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
-    await asAdmin
-      .getByRole('button', { name: assertInCatalog(uk, 'Перевірити'), exact: true })
-      .click()
+    await openRowMenu(asAdmin, 'tx-pending-senior')
+    await asAdmin.getByTestId('tx-row-validate-tx-pending-senior').click()
     // AC2: кнопка «Подтвердить» открывает AlertDialog confirm
     await asAdmin.getByTestId('validate-transaction-confirm').click()
     await expect(asAdmin.getByTestId('validate-confirm-alert')).toBeVisible()
@@ -626,16 +633,15 @@ test.describe('Finance — валидация транзакции', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
-    await asAdmin
-      .getByRole('button', { name: assertInCatalog(uk, 'Перевірити'), exact: true })
-      .click()
+    await openRowMenu(asAdmin, 'tx-pending-senior')
+    await asAdmin.getByTestId('tx-row-validate-tx-pending-senior').click()
 
     // Без причины — кнопка "Отклонить" disabled
     const rejectBtn = asAdmin.getByTestId('validate-transaction-reject')
     await expect(rejectBtn).toBeDisabled()
 
     await asAdmin
-      .getByPlaceholder(assertInCatalog(uk, 'Вкажіть причину у разі відмови…'))
+      .getByPlaceholder(assertInCatalog(uk, 'Вкажіть причину у разі відмови'))
       .fill('Чек не подходит')
     await expect(rejectBtn).not.toBeDisabled()
     await rejectBtn.click()
@@ -657,10 +663,11 @@ test.describe('Finance — исправление REJECTED транзакции 
     }
     await mockTransactions(asSenior, [myRejected])
     await asSenior.goto('/finance')
-    await asSenior.getByRole('button', { name: assertInCatalog(uk, 'Виправити') }).click()
+    await openRowMenu(asSenior, 'tx-rejected-senior')
+    await asSenior.getByTestId('tx-row-edit-tx-rejected-senior').click()
     await expect(asSenior.getByRole('dialog')).toBeVisible()
     await expect(
-      asSenior.getByRole('heading', { name: assertInCatalog(uk, 'Виправити транзакцію') }),
+      asSenior.getByRole('heading', { name: assertInCatalog(uk, 'Виправити дохід') }),
     ).toBeVisible()
   })
 
@@ -673,7 +680,8 @@ test.describe('Finance — исправление REJECTED транзакции 
     }
     await mockTransactions(asSenior, [myRejected])
     await asSenior.goto('/finance')
-    await asSenior.getByRole('button', { name: assertInCatalog(uk, 'Виправити') }).click()
+    await openRowMenu(asSenior, 'tx-rejected-senior')
+    await asSenior.getByTestId('tx-row-edit-tx-rejected-senior').click()
     await expect(asSenior.getByText(assertInCatalog(uk, 'Причина відмови:'))).toBeVisible()
     await expect(asSenior.getByRole('dialog').getByText('Чек недействителен')).toBeVisible()
   })
@@ -687,9 +695,8 @@ test.describe('Finance — исправление REJECTED транзакции 
     }
     await mockTransactions(asSenior, [myPending])
     await asSenior.goto('/finance')
-    await expect(
-      asSenior.getByRole('button', { name: assertInCatalog(uk, 'Виправити') }),
-    ).not.toBeVisible()
+    await openRowMenu(asSenior, 'tx-pending-senior')
+    await expect(asSenior.getByTestId('tx-row-edit-tx-pending-senior')).toHaveCount(0)
   })
 })
 
@@ -702,10 +709,11 @@ test.describe('Finance — редактирование транзакции (AD
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
-    await asAdmin.getByTitle(assertInCatalog(uk, 'Редагувати')).first().click()
+    await openRowMenu(asAdmin, 'tx-pending-senior')
+    await asAdmin.getByTestId('tx-row-admin-edit-tx-pending-senior').click()
     await expect(asAdmin.getByRole('dialog')).toBeVisible()
     await expect(
-      asAdmin.getByRole('heading', { name: assertInCatalog(uk, 'Редагувати транзакцію') }),
+      asAdmin.getByRole('heading', { name: assertInCatalog(uk, 'Редагування') }),
     ).toBeVisible()
   })
 
@@ -713,7 +721,8 @@ test.describe('Finance — редактирование транзакции (AD
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
     await asAdmin.goto('/finance')
-    await asAdmin.getByTitle(assertInCatalog(uk, 'Редагувати')).first().click()
+    await openRowMenu(asAdmin, 'tx-pending-senior')
+    await asAdmin.getByTestId('tx-row-admin-edit-tx-pending-senior').click()
     await dismissDialog(asAdmin)
     await expect(asAdmin.getByRole('dialog')).not.toBeVisible()
   })
@@ -727,7 +736,8 @@ test.describe('Finance — редактирование транзакции (AD
     }
     await mockTransactions(asSenior, [myPending])
     await asSenior.goto('/finance')
-    await expect(asSenior.getByTitle(assertInCatalog(uk, 'Редагувати'))).not.toBeVisible()
+    await openRowMenu(asSenior, 'tx-pending-senior')
+    await expect(asSenior.getByTestId('tx-row-admin-edit-tx-pending-senior')).toHaveCount(0)
   })
 })
 
@@ -740,7 +750,8 @@ test.describe('Finance — удаление транзакции (ADMIN)', () =>
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_EXPENSE])
     await asAdmin.goto('/finance')
-    await asAdmin.getByTitle(assertInCatalog(uk, 'Видалити')).first().click()
+    await openRowMenu(asAdmin, 'tx-expense')
+    await asAdmin.getByTestId('tx-row-delete-tx-expense').click()
     await expect(asAdmin.getByRole('dialog')).toBeVisible()
     await expect(asAdmin.getByText(/видалити транзакцію/i).first()).toBeVisible()
   })
@@ -749,7 +760,8 @@ test.describe('Finance — удаление транзакции (ADMIN)', () =>
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_EXPENSE])
     await asAdmin.goto('/finance')
-    await asAdmin.getByTitle(assertInCatalog(uk, 'Видалити')).first().click()
+    await openRowMenu(asAdmin, 'tx-expense')
+    await asAdmin.getByTestId('tx-row-delete-tx-expense').click()
     await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
     await expect(asAdmin.getByRole('dialog')).not.toBeVisible()
   })
@@ -766,7 +778,8 @@ test.describe('Finance — удаление транзакции (ADMIN)', () =>
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_EXPENSE])
     await asAdmin.goto('/finance')
-    await asAdmin.getByTitle(assertInCatalog(uk, 'Видалити')).first().click()
+    await openRowMenu(asAdmin, 'tx-expense')
+    await asAdmin.getByTestId('tx-row-delete-tx-expense').click()
     await expect(asAdmin.getByTestId('delete-tx-confirm-button')).toBeDisabled()
     await expect(asAdmin.getByTestId('delete-tx-reason-hint')).not.toBeVisible()
     await asAdmin.getByTestId('delete-tx-reason-input').fill('ош')
@@ -781,7 +794,8 @@ test.describe('Finance — удаление транзакции (ADMIN)', () =>
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_EXPENSE])
     await asAdmin.goto('/finance')
-    await asAdmin.getByTitle(assertInCatalog(uk, 'Видалити')).first().click()
+    await openRowMenu(asAdmin, 'tx-expense')
+    await asAdmin.getByTestId('tx-row-delete-tx-expense').click()
     await asAdmin.getByTestId('delete-tx-reason-input').fill('Ошибочно созданная транзакция')
     await expect(asAdmin.getByTestId('delete-tx-confirm-button')).toBeEnabled()
     await expect(asAdmin.getByTestId('delete-tx-reason-hint')).not.toBeVisible()
@@ -799,7 +813,8 @@ test.describe('Finance — выплата зарплаты (ADMIN)', () => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_SALARY_PENDING])
     await asAdmin.goto('/finance')
-    await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Розрахуватися') }).click()
+    await openRowMenu(asAdmin, 'tx-salary-pending')
+    await asAdmin.getByTestId('tx-row-pay-salary-tx-salary-pending').click()
     await expect(asAdmin.getByRole('dialog')).toBeVisible()
     await expect(
       asAdmin.getByRole('heading', { name: assertInCatalog(uk, 'Виплатити зарплату') }),
@@ -822,7 +837,8 @@ test.describe('Finance — выплата зарплаты (ADMIN)', () => {
       ]),
     )
     await asAdmin.goto('/finance')
-    await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Розрахуватися') }).click()
+    await openRowMenu(asAdmin, 'tx-salary-pending')
+    await asAdmin.getByTestId('tx-row-pay-salary-tx-salary-pending').click()
     await expect(asAdmin.getByRole('dialog')).toBeVisible()
     await asAdmin.getByTestId(`pay-salary-account-admin-${USERS.admin.id}`).click()
 
@@ -870,19 +886,21 @@ test.describe('Finance — детали транзакции', () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 test.describe('Finance — RBAC', () => {
+  // SOL5-M-1: every absence check first proves the page rendered the row, and desktop row
+  // actions are only reachable through the row's «…» menu, so the menu is opened (or its
+  // absence asserted) before an action's test id is looked up.
   test('HR: не видит кнопки действий (validate/edit/delete)', async ({ asHr }) => {
-    const uk = await loadMessages('uk')
     await mockTransactions(asHr, [TX_SALARY_HR])
     await asHr.goto('/finance')
-    await expect(
-      asHr.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }),
-    ).not.toBeVisible()
-    await expect(asHr.getByTitle(assertInCatalog(uk, 'Редагувати'))).not.toBeVisible()
-    await expect(asHr.getByTitle(assertInCatalog(uk, 'Видалити'))).not.toBeVisible()
+    await expect(asHr.getByText(/1[\s,.]?000[,.]00/).first()).toBeVisible()
+    // HR gets the salary list: no row menu at all, so no row action of any kind.
+    await expect(asHr.getByTestId('tx-row-menu-tx-salary-hr')).toHaveCount(0)
+    await expect(asHr.locator('[data-testid^="tx-row-validate-"]')).toHaveCount(0)
+    await expect(asHr.locator('[data-testid^="tx-row-admin-edit-"]')).toHaveCount(0)
+    await expect(asHr.locator('[data-testid^="tx-row-delete-"]')).toHaveCount(0)
   })
 
   test('SENIOR: не видит кнопку Проверить', async ({ asSenior }) => {
-    const uk = await loadMessages('uk')
     const myPending = {
       ...TX_PENDING_SENIOR,
       senderId: USERS.senior.id,
@@ -890,13 +908,11 @@ test.describe('Finance — RBAC', () => {
     }
     await mockTransactions(asSenior, [myPending])
     await asSenior.goto('/finance')
-    await expect(
-      asSenior.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }),
-    ).not.toBeVisible()
+    await openRowMenu(asSenior, 'tx-pending-senior')
+    await expect(asSenior.getByTestId('tx-row-validate-tx-pending-senior')).toHaveCount(0)
   })
 
   test('SENIOR: не видит кнопку удаления', async ({ asSenior }) => {
-    const uk = await loadMessages('uk')
     const myPending = {
       ...TX_PENDING_SENIOR,
       senderId: USERS.senior.id,
@@ -904,40 +920,53 @@ test.describe('Finance — RBAC', () => {
     }
     await mockTransactions(asSenior, [myPending])
     await asSenior.goto('/finance')
-    await expect(asSenior.getByTitle(assertInCatalog(uk, 'Видалити'))).not.toBeVisible()
+    await openRowMenu(asSenior, 'tx-pending-senior')
+    await expect(asSenior.getByTestId('tx-row-delete-tx-pending-senior')).toHaveCount(0)
   })
 
   test('SENIOR: видит кнопку Исправить только на своей REJECTED транзакции', async ({
     asSenior,
   }) => {
     const uk = await loadMessages('uk')
-    const notMine = {
+    // The fix endpoint answers 403 to anyone but the receiver, and the row gate
+    // (`getRowActions.editRejected`) follows it: the SENIOR who only sent the income gets no
+    // «Виправити», the SENIOR who received it does.
+    // `sentByMe` is synthetic: the real API always writes `senderId: null` for a senior income.
+    // It proves the row gate reads the receiver, not a scenario a user can reach.
+    const sentByMe = {
       ...TX_REJECTED_SENIOR,
-      id: 'not-mine',
-      senderId: 'other-id',
+      id: 'tx-rejected-sent',
+      senderId: USERS.senior.id,
       receiverId: 'other-id',
     }
-    await mockTransactions(asSenior, [notMine])
+    const receivedByMe = {
+      ...TX_REJECTED_SENIOR,
+      senderId: 'other-id',
+      receiverId: USERS.senior.id,
+    }
+    await mockTransactions(asSenior, [sentByMe, receivedByMe])
     await asSenior.goto('/finance')
-    await expect(
-      asSenior.getByRole('button', { name: assertInCatalog(uk, 'Виправити') }),
-    ).not.toBeVisible()
+    const fix = asSenior.getByRole('menuitem', { name: assertInCatalog(uk, 'Виправити') })
+    await openRowMenu(asSenior, 'tx-rejected-senior')
+    await expect(fix).toBeVisible()
+    await asSenior.keyboard.press('Escape')
+    await expect(asSenior.getByRole('menu')).toHaveCount(0)
+    await openRowMenu(asSenior, 'tx-rejected-sent')
+    await expect(asSenior.getByRole('menu')).toBeVisible()
+    await expect(fix).toHaveCount(0)
   })
 
   // PR #167: JUNIOR RBAC — видит только свои выплаты, не видит чужих сумм и полной таблицы.
   test('JUNIOR: не видит кнопки validate/edit/delete (нет полной таблицы)', async ({
     asJunior,
   }) => {
-    const uk = await loadMessages('uk')
-    // mockTransactions возвращает только junior-строки (бэкенд-гард),
-    // у junior-view нет TransactionsTable с кнопками действий
     await mockTransactions(asJunior, [TX_SALARY_JUNIOR])
     await asJunior.goto('/finance')
-    await expect(
-      asJunior.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }),
-    ).not.toBeVisible()
-    await expect(asJunior.getByTitle(assertInCatalog(uk, 'Редагувати'))).not.toBeVisible()
-    await expect(asJunior.getByTitle(assertInCatalog(uk, 'Видалити'))).not.toBeVisible()
+    await expect(asJunior.getByText(/800[,.]00/).first()).toBeVisible()
+    await expect(asJunior.getByTestId('tx-row-menu-tx-salary-junior')).toHaveCount(0)
+    await expect(asJunior.locator('[data-testid^="tx-row-validate-"]')).toHaveCount(0)
+    await expect(asJunior.locator('[data-testid^="tx-row-admin-edit-"]')).toHaveCount(0)
+    await expect(asJunior.locator('[data-testid^="tx-row-delete-"]')).toHaveCount(0)
   })
 
   test('JUNIOR: не видит чужих SALARY строк (мок бэкенда фильтрует по receiverId)', async ({
@@ -999,17 +1028,17 @@ test.describe('Finance — PENDING_PAYMENT status', () => {
     await mockTransactions(asAdmin, [TX_PENDING_PAYMENT_SENIOR])
     await asAdmin.goto('/finance')
     await expect(asAdmin.getByText(assertInCatalog(uk, 'Очікує виплати')).first()).toBeVisible()
-    // Нет кнопки "Проверить" для PENDING_PAYMENT статуса
-    await expect(
-      asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Перевірити'), exact: true }),
-    ).not.toBeVisible()
+    // Нет кнопки "Проверить" для PENDING_PAYMENT статуса (menu open, so the absence is real)
+    await openRowMenu(asAdmin, 'tx-pending-payment-senior')
+    await expect(asAdmin.getByTestId('tx-row-validate-tx-pending-payment-senior')).toHaveCount(0)
   })
 
   test('ADMIN: может редактировать PENDING_PAYMENT транзакцию', async ({ asAdmin }) => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_PAYMENT_SENIOR])
     await asAdmin.goto('/finance')
-    await expect(asAdmin.getByTitle(assertInCatalog(uk, 'Редагувати')).first()).toBeVisible()
+    await openRowMenu(asAdmin, 'tx-pending-payment-senior')
+    await expect(asAdmin.getByTestId('tx-row-admin-edit-tx-pending-payment-senior')).toBeVisible()
   })
 })
 
@@ -1067,7 +1096,8 @@ test.describe('Finance — правка суммы оплаченной зарп
 
     const uk = await loadMessages('uk')
     await asAdmin.goto('/finance')
-    await asAdmin.getByTitle(assertInCatalog(uk, 'Редагувати')).first().click()
+    await openRowMenu(asAdmin, 'tx-salary-paid')
+    await asAdmin.getByTestId('tx-row-admin-edit-tx-salary-paid').click()
     const dialog = asAdmin.getByRole('dialog')
     await expect(dialog).toBeVisible()
 
@@ -1085,6 +1115,7 @@ test.describe('Finance — правка суммы оплаченной зарп
     )
     await expect(dialog.getByTestId('admin-edit-save')).toBeEnabled()
     await dialog.getByTestId('admin-edit-save').click()
+    await asAdmin.getByTestId('edit-confirm-money-save').click()
     const body = (await saved).postDataJSON() as { amount: number; cascadeVersion?: string }
     expect(body.amount).toBe(48867)
     expect(body.cascadeVersion).toBe('src:tx-salary-paid:v1')
@@ -1098,7 +1129,8 @@ test.describe('Finance — правка суммы оплаченной зарп
       { ...TX_SALARY_PAID, id: 'tx-senior-converted', type: 'SENIOR_INCOME', salaryMonth: null },
     ])
     await asAdmin.goto('/finance')
-    await asAdmin.getByTitle(assertInCatalog(uk, 'Редагувати')).first().click()
+    await openRowMenu(asAdmin, 'tx-senior-converted')
+    await asAdmin.getByTestId('tx-row-admin-edit-tx-senior-converted').click()
     const dialog = asAdmin.getByRole('dialog')
     await expect(dialog.getByTestId('amount-currency-amount-input')).toBeDisabled()
     await expect(dialog.getByTestId('admin-edit-locked-amount-note')).toBeVisible()

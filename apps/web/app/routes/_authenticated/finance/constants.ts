@@ -36,9 +36,18 @@ function activeLocale(): Locale {
  * is an api-error catalog entry (`CASCADE_LEDGER_FACT_ERROR_CODES`), read by
  * `cascadeBlockedReasonMessage()` below.
  */
+
+/**
+ * A plural / value message whose descriptor is extracted where it is declared. The id goes in as
+ * its own expression so `lingui extract` skips this call: it crashes on `i18n._({ ...d, values })`.
+ */
+export function tValues(d: MessageDescriptor, values: Record<string, string | number>): string {
+  return i18n._(d.id, values, d.message ? { message: d.message } : undefined)
+}
+
 export const CASCADE_BLOCKED_REASON_OWN_MESSAGES = {
-  PAYOUT_FAMILY: msg`Це рядок виплати — сума підтверджена виконаним переказом, вона не редагується, виправляйте сторнувальною транзакцією`, // en: This is a payout row — the amount is confirmed by an executed transfer and is not editable, fix it with a reversing transaction
-  LINKED_TO_PAYOUT_REQUEST: msg`Рядок включено до оформленої заявки на виплату — сума вже увійшла до розрахунку переказу, виправляйте сторнувальною транзакцією`, // en: The row is included in a submitted payout request — the amount is already part of the transfer calculation, fix it with a reversing transaction
+  PAYOUT_FAMILY: msg`Суму виплати підтверджено виконаним переказом. Для виправлення створіть сторнувальну транзакцію.`,
+  LINKED_TO_PAYOUT_REQUEST: msg`Входить у заявку на виплату, суму не можна змінити. Для виправлення створіть сторнувальну транзакцію.`,
 } satisfies Record<'PAYOUT_FAMILY' | 'LINKED_TO_PAYOUT_REQUEST', MessageDescriptor>
 
 /**
@@ -171,13 +180,26 @@ export function typeLabelMessage(type: TransactionType): MessageDescriptor {
  */
 export const STATUS_LABEL_MESSAGES = {
   PENDING: msg`Очікує валідації`, // en: Awaiting validation
-  VALIDATED: msg`Підтверджено`, // en: Validated
+  VALIDATED: msg`Валідовано`, // en: Validated
   PENDING_PAYMENT: msg`Очікує виплати`, // en: Awaiting payout
   REJECTED: msg`Відхилено`, // en: Rejected
   PAID: msg`Оплачено`, // en: Paid
   LOCKED: msg`Заблоковано`, // en: Locked
   PENDING_CASH_CONFIRM: msg`Очікує підтвердження адміном (готівка)`, // en: Awaiting admin confirmation (cash)
 } satisfies Record<TransactionStatus, MessageDescriptor>
+
+/**
+ * The status word of a row, by its type (owner decision OD-1): nobody validates a salary, so a
+ * salary in `PENDING` awaits payment. Without a type (a filter over every type) `PENDING` names both.
+ */
+export function statusLabelMessage(
+  status: TransactionStatus,
+  type: TransactionType | undefined,
+): MessageDescriptor {
+  if (status === 'PENDING' && type === 'SALARY') return msg`Очікує оплати` // en: Awaiting payment
+  if (status === 'PENDING' && !type) return msg`Очікує валідації або оплати` // en: Awaiting validation or payment
+  return STATUS_LABEL_MESSAGES[status]
+}
 
 export const STATUS_COLORS: Record<TransactionStatus, string> = {
   PENDING: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
@@ -186,7 +208,7 @@ export const STATUS_COLORS: Record<TransactionStatus, string> = {
   // terminal income status reads as a positive completion, not an in-flight
   // intermediate. PAID remains a brighter emerald.
   VALIDATED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  PENDING_PAYMENT: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
+  PENDING_PAYMENT: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
   REJECTED: 'bg-red-500/15 text-red-400 border-red-500/30',
   PAID: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
   LOCKED: 'bg-gray-500/15 text-gray-400 border-gray-500/30',
@@ -279,8 +301,8 @@ export const EXPENSE_CATEGORY_MESSAGES: Record<string, MessageDescriptor> = {
  * identically (ru-RU thin-space thousands, currency suffix). This is what
  * removed the ad-hoc Tugrik «₮» symbol that previously stood in for USDT.
  */
-export function fmtAmount(amount: string | number, currency: string) {
-  return formatAmount(amount, currency)
+export function fmtAmount(amount: string | number, currency: string, decimals?: number) {
+  return formatAmount(amount, currency, decimals)
 }
 
 export type ExchangeRates = {
@@ -356,7 +378,30 @@ export function convertAmount(
 }
 
 /**
- * USD-converted amount for the transaction table («$7 777,00»). USDT is
+ * `toUsd` that refuses a missing, zero or unparseable rate (and a non-finite amount):
+ * `null` instead of `Infinity` / `NaN`. The list's amount figure and its amount sort share it.
+ */
+export function safeToUsd(
+  amount: string | number,
+  currency: string,
+  rates: ExchangeRates | undefined,
+): number | null {
+  // Stryker disable next-line StringLiteral: fromUsd returns the dollar amount for any target that is not UAH / EUR, so an empty target converts the same
+  return convertAmount(amount, currency, 'USD', rates)
+}
+
+/** «1 319,03 USD»: a EUR or UAH amount in dollars. `null` with no usable rate, and for USD / USDT. */
+export function fmtInUsd(
+  amount: string | number,
+  currency: string,
+  rates: ExchangeRates | undefined,
+): string | null {
+  const usd = currency === 'USD' || currency === 'USDT' ? null : safeToUsd(amount, currency, rates)
+  return usd === null ? null : fmtAmount(usd, 'USD')
+}
+
+/**
+ * USD-converted amount for the project page («$7 777,00»). USDT is
  * pegged 1:1 to USD so it passes through. Non-USD currencies convert via the
  * NBU rates; without rates loaded we fall back to the original-currency
  * format so the cell never renders a bare number.
@@ -379,18 +424,24 @@ export function fmtUsd(
 
 /**
  * Human-readable conversion-rate line for detail dialogs, e.g.
- * «1 EUR = 1.0800 USD» or «1 USD = 41.50 UAH». Returns null for USD/USDT
+ * «1 EUR = 1,0800 USD» or «1 USD = 41,50 UAH», in the viewer's decimal mark. Returns null for USD/USDT
  * (no conversion happens) or when rates haven't loaded yet, so callers can
  * conditionally render the rate row.
  */
-export function fmtRate(currency: string, rates: ExchangeRates | undefined): string | null {
+export function fmtRate(
+  currency: string,
+  rates: ExchangeRates | undefined,
+  locale: Locale,
+): string | null {
   if (!rates) return null
+  const rate = (value: number, digits: number) =>
+    formatNumber(value, locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })
   if (currency === 'EUR') {
     const eurUsd = parseFloat(rates.eurUah) / parseFloat(rates.usdUah)
-    return `1 EUR = ${eurUsd.toFixed(4)} USD`
+    return `1 EUR = ${rate(eurUsd, 4)} USD`
   }
   if (currency === 'UAH') {
-    return `1 USD = ${parseFloat(rates.usdUah).toFixed(2)} UAH`
+    return `1 USD = ${rate(parseFloat(rates.usdUah), 2)} UAH`
   }
   return null
 }

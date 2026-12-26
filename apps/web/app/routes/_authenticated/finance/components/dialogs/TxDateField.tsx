@@ -3,15 +3,18 @@ import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { BACKDATE_LIMIT_DAYS } from '@crm/shared'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
-import { getApiErrorCode } from '@/lib/axios-utils'
+import { getApiErrorCode, getApiErrorMessage } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { DatePickerField } from '@/components/ui/date-picker'
+import { FIELD, FIELD_ERROR, FIELD_LABEL } from './create-transaction/shared'
 
 // A module-level `msg` plural, not the `plural()` macro: the latter breaks under
 // Stryker instrumentation (see DropDashboard). `days` is the server's window.
 export const REASON_PLACEHOLDER = msg`Для дат давніших за {days, plural, one {# день} few {# дні} many {# днів} other {# дня}}`
+
+const REASON_HINT = msg`Дату змінено більш ніж на {days, plural, one {# день} few {# дні} many {# днів} other {# дня}}. Вкажіть причину.`
 
 interface TxDateFieldProps {
   value: string
@@ -19,19 +22,34 @@ interface TxDateFieldProps {
   reason: string
   onChange: (txDate: string) => void
   onReasonChange: (reason: string) => void
-  /** The last save was refused for a missing reason: mark the field and focus it. */
+  /** The reason is missing: mark the field and focus it. */
   invalid?: boolean
-  /** Same text as the failed-save banner, repeated under the field (the banner may be below the fold). */
+  /** The day is older than the server's window: it takes the date with a reason only. */
+  required: boolean
   errorMessage?: string | null | undefined
+  /** The server refused the date itself. */
+  dateError?: string | undefined
   /** On-chain, company-funded or settled row: the server refuses any date change. */
   locked?: boolean
 }
 
 const LOCKED_NOTE_ID = 'admin-edit-tx-date-locked-note-text'
+const DATE_ERROR_ID = 'admin-edit-tx-date-error-text'
+const REASON_HINT_ID = 'admin-edit-tx-date-reason-hint'
 const REASON_ERROR_ID = 'admin-edit-tx-date-reason-error'
 
 export const isReasonRequiredError = (err: unknown) =>
   getApiErrorCode(err) === 'FINANCE_TX_DATE_EDIT_REASON_REQUIRED'
+
+const DATE_REFUSALS = new Set([
+  'FINANCE_DATE_FORMAT_INVALID',
+  'FINANCE_TX_DATE_INVALID',
+  'FINANCE_TX_DATE_IN_FUTURE',
+  'FINANCE_TX_DATE_TOO_OLD',
+])
+/** The text of a refusal whose code names the date, for the field itself; else nothing. */
+export const dateRefusal = (err: unknown): string | undefined =>
+  DATE_REFUSALS.has(getApiErrorCode(err) ?? '') ? getApiErrorMessage(err) : undefined
 
 /**
  * Business date of the transaction. The reason input appears only once the day
@@ -45,7 +63,9 @@ export function TxDateField({
   onChange,
   onReasonChange,
   invalid = false,
+  required,
   errorMessage,
+  dateError,
   locked = false,
 }: TxDateFieldProps) {
   const { i18n } = useLingui()
@@ -58,18 +78,24 @@ export function TxDateField({
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="admin-edit-tx-date-trigger" className="text-xs text-muted-foreground">
-        <Trans>Дата транзакції</Trans>
+      <Label htmlFor="admin-edit-tx-date-trigger" className={FIELD_LABEL}>
+        <Trans>Дата</Trans>
       </Label>
       <DatePickerField
         id="admin-edit-tx-date-trigger"
         value={value}
         onChange={onChange}
-        className="min-h-[44px] sm:min-h-0 sm:h-9 text-sm"
+        className={FIELD}
         data-testid="admin-edit-tx-date"
         disabled={locked}
         {...(locked && { 'aria-describedby': LOCKED_NOTE_ID })}
+        {...(dateError && { 'aria-describedby': DATE_ERROR_ID, 'aria-invalid': true })}
       />
+      {dateError && (
+        <p id={DATE_ERROR_ID} data-testid="admin-edit-tx-date-error" className={FIELD_ERROR}>
+          {dateError}
+        </p>
+      )}
       {locked && (
         <p
           id={LOCKED_NOTE_ID}
@@ -93,36 +119,43 @@ export function TxDateField({
             className="-mx-0.5 -mb-0.5 space-y-1.5 overflow-hidden px-0.5 pb-0.5"
             data-testid="admin-edit-tx-date-reason"
           >
-            <Label
-              htmlFor="admin-edit-tx-date-reason-field"
-              className="text-xs text-muted-foreground"
-            >
-              <Trans>Причина зміни дати</Trans>
+            <Label htmlFor="admin-edit-tx-date-reason-field" className={FIELD_LABEL}>
+              {required ? (
+                <Trans>Причина зміни дати (обов’язково)</Trans>
+              ) : (
+                <Trans>Причина зміни дати (необов’язково)</Trans>
+              )}
             </Label>
             <Input
               id="admin-edit-tx-date-reason-field"
               ref={reasonRef}
               aria-invalid={invalid || undefined}
-              aria-describedby={invalid && errorMessage ? REASON_ERROR_ID : undefined}
+              aria-required={required}
+              aria-describedby={
+                invalid && errorMessage ? REASON_ERROR_ID : required ? REASON_HINT_ID : undefined
+              }
               value={reason}
               onChange={(e) => onReasonChange(e.target.value)}
               maxLength={500}
               data-testid="admin-edit-tx-date-reason-input"
               placeholder={i18n._(REASON_PLACEHOLDER.id, { days: BACKDATE_LIMIT_DAYS })}
-              className={cn(
-                'min-h-[44px] sm:min-h-0 sm:h-9 text-sm',
-                invalid && 'border-destructive focus-visible:ring-destructive',
-              )}
+              className={cn(FIELD, invalid && 'border-destructive focus-visible:ring-destructive')}
             />
-            {invalid && errorMessage && (
+            {invalid && errorMessage ? (
               <p
                 id={REASON_ERROR_ID}
                 role="alert"
                 data-testid="admin-edit-tx-date-reason-error"
-                className="text-xs text-destructive"
+                className={FIELD_ERROR}
               >
                 {errorMessage}
               </p>
+            ) : (
+              required && (
+                <p id={REASON_HINT_ID} className="text-[13px] text-muted-foreground">
+                  {i18n._(REASON_HINT.id, { days: BACKDATE_LIMIT_DAYS })}
+                </p>
+              )
             )}
           </m.div>
         )}

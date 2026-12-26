@@ -2,7 +2,13 @@ import { useMemo, useState } from 'react'
 import { Search, Wallet, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { Role, TransactionDto, TotalEarnedDto } from '@crm/shared'
+import type {
+  Role,
+  TransactionDto,
+  TransactionStatus,
+  TransactionType,
+  TotalEarnedDto,
+} from '@crm/shared'
 import { totalEarnedSchema } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -21,6 +27,7 @@ import { formatAmount } from '@/lib/format-amount'
 import { financeApi } from '@/routes/_authenticated/finance/api'
 import {
   STATUS_LABEL_MESSAGES,
+  statusLabelMessage,
   TYPE_LABEL_MESSAGES,
   typeLabelMessage,
   type ExchangeRates,
@@ -154,12 +161,16 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
   const STATUS_OPTIONS = useMemo(
     () =>
       // Stryker disable next-line ObjectLiteral: same reasoning as TYPE_OPTIONS' map callback above.
-      Object.keys(STATUS_LABEL_MESSAGES).map((value) => ({
+      (Object.keys(STATUS_LABEL_MESSAGES) as TransactionStatus[]).map((value) => ({
         value,
-        label: i18n._(STATUS_LABEL_MESSAGES[value as keyof typeof STATUS_LABEL_MESSAGES]),
+        label: i18n._(
+          statusLabelMessage(
+            value,
+            typeFilter === 'all' ? undefined : (typeFilter as TransactionType),
+          ),
+        ),
       })),
-    // Stryker disable next-line ArrayDeclaration: same reasoning as TYPE_OPTIONS' deps above.
-    [i18n],
+    [i18n, typeFilter],
   )
 
   // Pre-parse timestamps once per transactions change — avoids constructing new

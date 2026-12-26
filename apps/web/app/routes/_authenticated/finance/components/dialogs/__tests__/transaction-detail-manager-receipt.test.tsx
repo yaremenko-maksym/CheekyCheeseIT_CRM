@@ -54,7 +54,8 @@ describe('TransactionDetailDialog — MANAGER receipt on his rows (SO-1, QA-MED-
   it('his authored handover: the receipt and the replace button', async () => {
     renderDetail(MANAGER_DTO.authoredHandoverOwnLink)
     expect(await screen.findByTestId('receipt-panel-external')).toBeInTheDocument()
-    expect(screen.getByTestId('detail-attach-receipt')).toHaveTextContent('Замінити чек')
+    const attach = screen.getByTestId('detail-attach-receipt')
+    expect(attach).toHaveTextContent('Замінити чек')
   })
 
   it('his salary he paid (not the author): the receipt, no attach button', async () => {
@@ -89,13 +90,16 @@ describe('TransactionDetailDialog — MANAGER rows from the real mapper (fix rou
   // QA-LOW-5: on his own handover he is the sender and picked the receiving ADMIN in the form.
   it('his own handover names him as the sender and the receiving ADMIN', async () => {
     renderDetail(MANAGER_DTO.ownHandover)
-    expect(await screen.findByText('Manager Name')).toBeInTheDocument()
-    expect(screen.getByText('Admin Name')).toBeInTheDocument()
+    await screen.findByText('Дата')
+    const facts = screen.getAllByTestId('detail-fact').map((el) => el.textContent)
+    expect(facts).toContain('ПлатникManager Name')
+    expect(facts).toContain('ОтримувачAdmin Name')
   })
 
   it('a handover he did not send keeps both parties masked', async () => {
     renderDetail(MANAGER_DTO.foreignHandover)
-    expect(await screen.findByText('Відправник')).toBeInTheDocument()
+    expect(await screen.findByText('Дата')).toBeInTheDocument()
+    expect(screen.queryByText('Платник')).not.toBeInTheDocument()
     expect(screen.queryByText('Manager Name')).not.toBeInTheDocument()
     expect(screen.queryByText('Admin Name')).not.toBeInTheDocument()
   })
@@ -106,13 +110,14 @@ describe('TransactionDetailDialog — MANAGER expense (fix round 6)', () => {
   it('his own expense: himself as the creator, the category', async () => {
     renderDetail(MANAGER_DTO.ownExpense)
     expect(await screen.findByText('Хто створив')).toBeInTheDocument()
-    expect(screen.getByText('Manager Name')).toBeInTheDocument()
-    expect(screen.getByText('Office rent')).toBeInTheDocument()
+    expect(screen.getAllByText('Manager Name').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Office rent').length).toBeGreaterThan(0)
   })
 
   it('an expense he did not author: no creator name, no category', async () => {
     renderDetail(MANAGER_DTO.foreignExpense)
-    expect(await screen.findByText('Хто створив')).toBeInTheDocument()
+    expect(await screen.findByText('Дата')).toBeInTheDocument()
+    expect(screen.queryByText('Хто створив')).not.toBeInTheDocument()
     expect(screen.queryByText('Admin Name')).not.toBeInTheDocument()
     expect(screen.queryByText('Office rent')).not.toBeInTheDocument()
   })

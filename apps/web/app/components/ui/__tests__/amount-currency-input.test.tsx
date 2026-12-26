@@ -108,6 +108,32 @@ describe('AmountCurrencyInput — task-mobile-keyboards.md', () => {
     },
   )
 
+  it.each([
+    ['USDT', '1 USDT = 1 USD'],
+    ['UAH', '1 USD = 41,50 UAH'],
+    ['EUR', '1 EUR = 1,0843 USD'],
+    ['USD', '1 USD = 1 USD'],
+  ] as const)('the hint of %s has a decimal comma and no «·»', async (c, rate) => {
+    // USDT asks for no rate: a leftover answer would leak into the next test.
+    if (c !== 'USDT')
+      mockApiGet.mockResolvedValueOnce({
+        data: { usdUah: '41.5', usdtUah: '41.5', eurUah: '45.0', date: '20260101' },
+      })
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AmountCurrencyInput
+          amount="100"
+          currency={c}
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(await screen.findByText(rate)).toBeInTheDocument()
+    expect(container.textContent).not.toContain('·')
+  })
+
   // MUT-1 (fix-round 2): the `label`/`currencyLabel` DEFAULTS were pinned
   // to the pre-migration Russian literals (`?? 'Сумма'` / `?? 'Валюта'`).
   // task-i18n-3d-pr2 fix-round (FIX-UX-H-1): that default leaked straight
@@ -231,14 +257,14 @@ describe('AmountCurrencyInput — wholeNumber', () => {
       </QueryClientProvider>,
       { wrapper: I18nTestProvider },
     )
-    await screen.findByText('1 EUR = 1.0843 USD')
+    await screen.findByText('1 EUR = 1,0843 USD')
     expect(screen.queryAllByText(/≈/)).toHaveLength(hints)
   })
 })
 
 describe('AmountCurrencyInput — a thousands group still being typed (CR-L-2)', () => {
   const NOT_A_NUMBER =
-    'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.'
+    'Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом.'
 
   it('typing «1 000» never shows an error, neither its own nor the one of the caller', async () => {
     const user = userEvent.setup()
@@ -360,11 +386,11 @@ describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1
     ['600,000', 'Суму «600,000» можна прочитати по-різному. Напишіть 600 або суму до 500000.'],
     [
       '12,345,678',
-      'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.',
+      'Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом.',
     ],
     [
       '-5',
-      'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.',
+      'Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом.',
     ],
   ])('%s is explained by the field itself, before the error of the caller', (amount, message) => {
     const input = renderWithError('Enter an amount', amount)
@@ -384,7 +410,7 @@ describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1
       data: { usdUah: '41.5', usdtUah: '41.5', eurUah: '45.0', date: '20260101' },
     })
     renderWithError(error, amount, 'EUR')
-    await screen.findByText('1 EUR = 1.0843 USD')
+    await screen.findByText('1 EUR = 1,0843 USD')
     expect(screen.queryAllByText(/≈/)).toHaveLength(hints)
   })
 

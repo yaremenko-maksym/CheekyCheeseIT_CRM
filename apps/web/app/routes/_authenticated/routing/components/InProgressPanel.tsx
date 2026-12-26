@@ -11,10 +11,19 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
   STATUS_COLORS,
-  STATUS_LABEL_MESSAGES,
+  statusLabelMessage,
   fmtAmount,
 } from '@/routes/_authenticated/finance/constants'
 import { CreateTransactionDialog } from '@/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog'
+import { covers, useRowFailures } from '@/routes/_authenticated/finance/row-failures'
+import { useEdits } from '@/routes/_authenticated/finance/edit-writes'
+import { RowStatusPill } from '@/routes/_authenticated/finance/components/RowStatusPill'
+import {
+  HELD_PENDING,
+  HELD_UNKNOWN,
+  acknowledgeRowWrite,
+  useRowWritesSnapshot,
+} from '@/routes/_authenticated/finance/row-writes'
 import { PayoutDetailDialog } from '@/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog'
 
 /**
@@ -77,6 +86,9 @@ export function InProgressPanel({
   onOpenPayout,
 }: InProgressPanelProps) {
   const locale = useLocale()
+  const writes = useRowWritesSnapshot()
+  const failures = useRowFailures()
+  const edits = useEdits()
   const [showCreate, setShowCreate] = useState(false)
   const [payoutDetailOpen, setPayoutDetailOpen] = useState(false)
   const [payoutDetailId, setPayoutDetailId] = useState<string | null>(null)
@@ -152,6 +164,9 @@ export function InProgressPanel({
               <ul className="space-y-2" data-testid={`${testIdPrefix}-in-progress-list`}>
                 {allRows.map((t) => {
                   const isPayout = t.type === 'PAYOUT'
+                  const write = writes.get(t.id)
+                  const heldId = `${testIdPrefix}-held-${t.id}`
+                  const held = write && { 'aria-disabled': true, 'aria-describedby': heldId }
                   const isEligibleForPayout =
                     !isPayout && t.status === 'VALIDATED' && !t.payoutRequestId
                   const showPayBtn =
@@ -174,21 +189,28 @@ export function InProgressPanel({
                       <span className="text-sm font-medium tabular-nums shrink-0">
                         {fmtAmount(t.amount, t.currency)}
                       </span>
-                      <Badge
-                        variant="outline"
-                        className={`shrink-0 text-[11px] ${STATUS_COLORS[t.status]}`}
-                        data-testid={`${testIdPrefix}-in-progress-status-${t.id}`}
-                      >
-                        {i18n._(STATUS_LABEL_MESSAGES[t.status])}
-                      </Badge>
+                      {write ||
+                      edits.some((edit) => edit.tx.id === t.id) ||
+                      failures.some((failure) => covers(failure, t.id)) ? (
+                        <RowStatusPill tx={t} />
+                      ) : (
+                        <Badge
+                          variant="outline"
+                          className={`shrink-0 text-[11px] ${STATUS_COLORS[t.status]}`}
+                          data-testid={`${testIdPrefix}-in-progress-status-${t.id}`}
+                        >
+                          {i18n._(statusLabelMessage(t.status, t.type))}
+                        </Badge>
+                      )}
 
                       {/* VALIDATED income → «Создать выплату» */}
                       {isEligibleForPayout && (
                         <Button
                           variant="outline"
                           size="sm"
-                          className="shrink-0 gap-1.5"
-                          onClick={() => openPayoutForTx(t.id)}
+                          className="shrink-0 gap-1.5 aria-disabled:opacity-50"
+                          onClick={() => !write && openPayoutForTx(t.id)}
+                          {...held}
                           data-testid={`${testIdPrefix}-in-progress-payout-${t.id}`}
                         >
                           <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
@@ -201,13 +223,29 @@ export function InProgressPanel({
                         <Button
                           variant="default"
                           size="sm"
-                          className="shrink-0 gap-1.5 bg-primary/90 text-primary-foreground hover:bg-primary"
-                          onClick={() => openPayoutDetail(t.payoutRequestId!)}
+                          className="shrink-0 gap-1.5 bg-primary/90 text-primary-foreground hover:bg-primary aria-disabled:opacity-50"
+                          onClick={() => !write && openPayoutDetail(t.payoutRequestId!)}
+                          {...held}
                           data-testid={`${testIdPrefix}-pay-payout-${t.id}`}
                         >
                           <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
                           <Trans>Оплатити</Trans>
                         </Button>
+                      )}
+                      {write && (isEligibleForPayout || showPayBtn) && (
+                        <p id={heldId} className="basis-full text-xs text-muted-foreground">
+                          {i18n._(write.phase === 'pending' ? HELD_PENDING : HELD_UNKNOWN)}
+                          {write.phase === 'unknown' && !write.isEdit && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-xs pointer-coarse:h-11"
+                              onClick={() => acknowledgeRowWrite(t.id)}
+                            >
+                              <Trans>Зрозуміло</Trans>
+                            </Button>
+                          )}
+                        </p>
                       )}
                     </li>
                   )

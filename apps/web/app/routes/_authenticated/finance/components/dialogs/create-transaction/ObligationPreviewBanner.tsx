@@ -31,13 +31,13 @@ export function ObligationPreviewBanner({
       // task-admin-income-unified (§3, AC7): an empty/zero amount must NOT
       // claim a $0.00 figure — that reads as "no share will be created",
       // the opposite of the truth. Stay silent on the number, keep the
-      // qualitative fact ("a share WILL be booked") — see the module doc
+      // qualitative fact ("a share WILL be recorded as owed") — see the module doc
       // above §3 for why the condition is deliberately wider than "receiver
       // is an admin".
       return role === 'SENIOR' ? (
-        <Trans>Сеньйору {beneficiary} буде створена частка</Trans>
+        <Trans>Сеньйор {beneficiary}: до виплати буде записано частку</Trans>
       ) : (
-        <Trans>Дропу {beneficiary} буде створена частка</Trans>
+        <Trans>Дроп {beneficiary}: до виплати буде записано частку</Trans>
       )
     }
     const credited = (
@@ -50,20 +50,23 @@ export function ObligationPreviewBanner({
     )
     return role === 'SENIOR' ? (
       <Trans>
-        Сеньйору {beneficiary} буде нараховано {credited}
+        Сеньйор {beneficiary}: до виплати буде записано {credited}
       </Trans>
     ) : (
       <Trans>
-        Дропу {beneficiary} буде нараховано {credited}
+        Дроп {beneficiary}: до виплати буде записано {credited}
       </Trans>
     )
   }
 
   return (
     <div
-      className="space-y-1 border-t border-primary/20 bg-primary/5 px-4 py-2.5 text-xs"
+      className="space-y-1 rounded-lg border border-border p-4 text-[13px]"
       data-testid="admin-income-obligation-preview"
     >
+      <p className="font-semibold">
+        <Trans>Після збереження</Trans>
+      </p>
       {obligationPreviews.map((p) => (
         <p key={p.role} data-testid={`admin-income-obligation-preview-${p.role.toLowerCase()}`}>
           {sentence(p)}{' '}

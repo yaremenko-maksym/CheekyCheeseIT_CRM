@@ -34,6 +34,8 @@ function validate(over: Partial<Args> = {}): Record<string, string> {
     receiverId: 'rcv-1',
     expenseScope: 'GENERAL',
     category: 'Банк',
+    projectsLoading: false,
+    usersLoading: false,
     lacksBackdateReason: false,
     ...over,
   }
@@ -52,8 +54,12 @@ describe('amount', () => {
     expect(validate()).toEqual({})
   })
 
-  it.each(['', 'abc', '0', '-5', '1,000'])('"%s" is rejected', (amount) => {
+  it.each(['', 'abc', '-5', '1,000'])('"%s" is not a clear number', (amount) => {
     expect(validate({ amount }).amount).toBe('Вкажіть коректну суму')
+  })
+
+  it('zero is not positive', () => {
+    expect(validate({ amount: '0' }).amount).toBe('Вкажіть коректну суму')
   })
 
   it.each(['0.01', '1,5', '500000'])('%s is accepted', (amount) => {
@@ -62,7 +68,7 @@ describe('amount', () => {
 
   it.each([
     ['600000', 'Сума не може перевищувати 500 000'],
-    ['1.1234567', 'Не більше 6 знаків після крапки — інакше суму буде округлено'],
+    ['1.1234567', 'Не більше 6 знаків після коми. Інакше суму буде округлено'],
   ])('%s is refused with the limit it breaks', (amount, message) => {
     expect(validate({ amount, type: 'EXPENSE' }).amount).toBe(message)
     expect(validate({ amount, type: 'SENIOR_INCOME' }).amount).toBe(message)
@@ -76,6 +82,21 @@ describe('project', () => {
       expect(validate({ type, projectId: '' }).project).toBe('Виберіть проєкт')
     },
   )
+
+  it.each([
+    ['ADMIN_INCOME', 'GENERAL'],
+    ['SENIOR_INCOME', 'GENERAL'],
+    ['DROP_INCOME', 'GENERAL'],
+    ['EXPENSE', 'PROJECT'],
+  ] as const)('%s, %s: a remembered project waits for the list', (type, expenseScope) => {
+    const form = { type, expenseScope, projectId: 'proj-1' }
+    expect(validate({ ...form, projectsLoading: true }).project).toBe('Список ще завантажується')
+    expect(validate(form).project).toBeUndefined()
+  })
+
+  it('a kind without a project does not wait for the list', () => {
+    expect(validate({ type: 'EXPENSE', projectsLoading: true })).toEqual({})
+  })
 
   it('EXPENSE does not carry a project', () => {
     expect(validate({ type: 'EXPENSE', projectId: '' }).project).toBeUndefined()
@@ -142,6 +163,16 @@ describe('receipt', () => {
 
   it('an uploaded file is fine for a non-USDT currency', () => {
     expect(validate({ effectiveCurrency: 'EUR' }).receipt).toBeUndefined()
+  })
+
+  it('a file on its way counts as a file, but the submit waits for its document', () => {
+    const uploading: ReceiptState = { ...FILE_RECEIPT, documentId: null, uploadId: 'upload-1' }
+    expect(validate({ receipt: uploading }).receipt).toBe('Чек ще завантажується')
+    expect(validate({ receipt: { ...uploading, documentId: 'doc-1' } }).receipt).toBeUndefined()
+    // For USDT no file will do, so there is nothing to wait for.
+    expect(validate({ receipt: uploading, effectiveCurrency: 'USDT' }).receipt).toBe(
+      validate({ effectiveCurrency: 'USDT' }).receipt,
+    )
   })
 
   it('a file mode ignores a stale link left over from url mode', () => {
@@ -227,4 +258,10 @@ describe('receiver', () => {
       expect(validate({ effectiveCurrency: 'EUR', receipt: stale }).receipt).toBeUndefined()
     },
   )
+})
+
+it('a person cannot be missed while the list of people is still loading', () => {
+  const salary = { type: 'SALARY', receiverId: '' } as const
+  expect(validate({ ...salary, usersLoading: true }).receiver).toBe('Список ще завантажується')
+  expect(validate({ ...salary, usersLoading: false }).receiver).not.toBe('Список ще завантажується')
 })

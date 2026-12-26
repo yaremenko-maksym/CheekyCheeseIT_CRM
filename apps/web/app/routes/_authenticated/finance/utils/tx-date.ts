@@ -1,3 +1,5 @@
+import { i18n } from '@lingui/core'
+import { msg } from '@lingui/core/macro'
 import { formatDate, transactionBusinessDay, type Locale } from '@crm/shared'
 
 /**
@@ -11,7 +13,7 @@ import { formatDate, transactionBusinessDay, type Locale } from '@crm/shared'
  * browser's own zone, which disagreed with the floor by a day in Los Angeles,
  * and in Kyiv between 21:00 and 24:00 UTC.
  *
- * An unparseable value renders `—` instead of throwing a `RangeError`.
+ * An unparseable value reads «Невідомо» instead of throwing a `RangeError`.
  */
 export function formatTxOrCreated(
   txDate: string | Date | null | undefined,
@@ -19,5 +21,5 @@ export function formatTxOrCreated(
   locale: Locale,
 ): string {
   const day = transactionBusinessDay(txDate, createdAt)
-  return day ? formatDate(`${day}T00:00:00.000Z`, locale) : '—'
+  return day ? formatDate(`${day}T00:00:00.000Z`, locale) : i18n._(msg`Невідомо`)
 }

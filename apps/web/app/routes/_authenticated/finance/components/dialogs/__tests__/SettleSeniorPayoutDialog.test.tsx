@@ -24,12 +24,15 @@
  * two instances (mirrors `CreateTransactionDialog.usdt-income.test.tsx` /
  * `PaySalaryDialog.test.tsx`). Only the API boundary is mocked.
  */
+import { resetRowWrites } from '../../../row-writes'
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { afterQuietStart } from '@/test/quiet-start'
 import { spyOnScroll } from '@/test/scroll-spy'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 
 // task-drop-payout-currency: fixed NBU-rate fixture — both the dialog itself
 // (expectedAmount) and the inner AmountCurrencyInput fetch this same
@@ -62,6 +65,9 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
+}))
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
@@ -79,6 +85,8 @@ vi.mock('../../../api', () => ({
 }))
 
 import { toast } from 'sonner'
+import { clearSnackbars } from '@/lib/undo-toast'
+import { toldNow } from '@/test/told'
 import { api } from '@/lib/axios'
 import { SettleSeniorPayoutDialog } from '../SettleSeniorPayoutDialog'
 
@@ -140,6 +148,8 @@ const UAH_DROP_TX = {
 } as never
 
 beforeEach(async () => {
+  resetRowWrites()
+  clearSnackbars()
   await loadCatalog('uk')
 })
 
@@ -184,7 +194,7 @@ async function lastPayload(): Promise<[string, Record<string, unknown>]> {
   return settleMock.mock.calls[0] as [string, Record<string, unknown>]
 }
 
-const ACCOUNT_ERROR = 'Оберіть рахунок, з якого оплачено'
+const ACCOUNT_ERROR = 'Виберіть рахунок, з якого оплачено'
 
 describe('SettleSeniorPayoutDialog — account + currency selectors (salary-style)', () => {
   beforeEach(() => {
@@ -226,20 +236,23 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
     expect(settleMock).not.toHaveBeenCalled()
   })
 
-  it('every press brings the receipt error into view, once a payer is picked', async () => {
+  it('every press brings the first field to correct into view and gives it the focus', async () => {
     const scrolled = spyOnScroll()
     renderDialog()
     await screen.findByTestId('settle-senior-account-admin-maksym-id')
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
-    expect(await scrolled()).toEqual([])
+    const [payer] = screen.getAllByTestId(/^settle-senior-account-admin-/)
+    expect(await scrolled()).toEqual([[payer, { block: 'center' }]])
+    expect(payer).toHaveFocus()
 
     await pickPayer()
     await scrolled()
     for (const _press of [1, 2]) {
       fireEvent.click(screen.getByTestId('settle-senior-submit'))
       expect(await scrolled()).toEqual([
-        [screen.getByTestId('settle-senior-error-receipt'), { block: 'nearest' }],
+        [screen.getByTestId('receipt-input-url-field'), { block: 'center' }],
       ])
+      expect(screen.getByTestId('receipt-input-url-field')).toHaveFocus()
     }
   })
 
@@ -253,7 +266,7 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
     // flipping `??` to `&&` renders the raw `zod.RECEIPT_REQUIRED` key
     // instead of translated text. Pin the actual translated uk text.
     expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(
-      'Чек обов’язковий — додайте файл або посилання',
+      'Чек обов’язковий: додайте файл або посилання',
     )
   })
 
@@ -294,7 +307,7 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
 describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-drop-btn mirror)', () => {
   beforeEach(() => {
     settleMock.mockClear()
-    vi.mocked(toast.success).mockClear()
+    clearSnackbars()
   })
 
   it('shows «Розрахунок із сеньйором» title for a SENIOR_PENDING_PAYOUT tx', () => {
@@ -361,7 +374,7 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
     await fillReceipt()
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Розрахунок із дропом проведено'),
+      expect(toldNow()).toEqual([expect.stringMatching(/^Розрахунок проведено: /)]),
     )
   })
 
@@ -379,13 +392,21 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
     await fillReceipt()
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        expect.stringContaining('Розрахунок із дропом проведено:'),
-      ),
+      expect(toldNow()).toEqual([expect.stringContaining('Розрахунок проведено:')]),
     )
-    const [message] = vi.mocked(toast.success).mock.calls[0] as [string]
+    const [message] = toldNow()
     expect(message).toContain('420')
     expect(message).toContain('USDT')
+  })
+
+  it('an obligation with nothing left to pay is told as closed, with no amount', async () => {
+    renderDialog({ ...(TX as object), amount: '0' })
+    await pickPayer()
+    await fillReceipt()
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() =>
+      expect(toldNow()).toEqual(['Зобов’язання закрито без розрахунку: Senior Person']),
+    )
   })
 
   it('submitting a SENIOR settle still shows the original success toast', async () => {
@@ -394,7 +415,7 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
     await fillReceipt()
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Розрахунок із сеньйором проведено'),
+      expect(toldNow()).toEqual([expect.stringMatching(/^Розрахунок проведено: /)]),
     )
   })
 
@@ -408,8 +429,9 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
     expect(screen.getByText('Розрахунок за частку сеньйора')).toBeInTheDocument()
   })
 
-  it('shows an error toast with the API-derived message when settle rejects', async () => {
+  it('shows the API-derived message inline (role=alert), not a toast, when settle rejects (§9.2)', async () => {
     renderDialog(TX)
+    // §9.2: a definite failure is a real 4xx; a response without a status is an unknown outcome.
     settleMock.mockRejectedValueOnce({
       response: {
         status: 409,
@@ -423,10 +445,11 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
     await pickPayer()
     await fillReceipt()
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-    expect(toast.error).toHaveBeenCalledWith(
-      'Транзакція, з якої виникло зобов’язання, вже не очікує виплати — оновіть сторінку',
+    expect(await screen.findByTestId('settle-senior-error')).toHaveTextContent(
+      'Транзакція, з якої виникло зобов’язання, вже не очікує виплати. Оновіть сторінку',
     )
+    expect(screen.getByTestId('settle-senior-error')).toHaveAttribute('role', 'alert')
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })
 
@@ -555,7 +578,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     renderDialog(DROP_TX)
     const amountField = await screen.findByTestId('settle-senior-amount-field')
     // DROP_TX: amount 420, currency USDT — the no-conversion path.
-    expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('420.00')
+    expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('420,00')
   })
 
   // AC2 (recalculation happens): picking another currency for a UAH
@@ -567,13 +590,13 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     // Default: the obligation's own UAH → the obligation figure, unconverted.
     await waitFor(() =>
       expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue(
-        '4150.00',
+        '4150,00',
       ),
     )
     // USDT → 4150 UAH / 41.50 = 100 USDT.
     await pickCurrency('USDT')
     await waitFor(() =>
-      expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('100.00'),
+      expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('100,00'),
     )
   })
 
@@ -588,7 +611,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     await pickPayer()
     await pickCurrency('USDT')
     await waitFor(() =>
-      expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('100.00'),
+      expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('100,00'),
     )
     await fillReceipt(`https://etherscan.io/tx/0x${'71'.padEnd(64, '0')}`)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
@@ -651,6 +674,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
       renderDialog(TX) // createdAt 2026-06-01, i.e. before the frozen today
       await screen.findByTestId('settle-senior-account-admin-maksym-id')
 
+      await afterQuietStart()
       await user.click(screen.getByTestId('settle-senior-txdate'))
       // The settle dialog is ITSELF role="dialog", so scope to the calendar
       // grid the popover renders — otherwise the query is ambiguous.
@@ -669,6 +693,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
       renderDialog({ ...(TX as object), txDate: '2026-06-25T00:00:00.000Z' })
       await screen.findByTestId('settle-senior-account-admin-maksym-id')
 
+      await afterQuietStart()
       await user.click(screen.getByTestId('settle-senior-txdate'))
       // The settle dialog is ITSELF role="dialog", so scope to the calendar
       // grid the popover renders — otherwise the query is ambiguous.
@@ -704,7 +729,8 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
       submit.click()
       submit.click()
     })
-    await waitFor(() => expect(submit).toBeDisabled())
+    // The pending button keeps its focus, so it is busy, not `disabled`.
+    await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'))
     expect(settleMock).toHaveBeenCalledTimes(1)
   })
 
@@ -729,11 +755,11 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
   // CR-M-1 (PR #1159) / backlog 338 item (e): an unparseable createdAt must not
   // throw a RangeError from the creation-date label. The label falls back to
   // `—`, the picker has no bound, and the empty date is what gets sent.
-  it('an unparseable createdAt renders a dash label and sends an empty date', async () => {
+  it('an unparseable createdAt is said to be unknown and sends an empty date', async () => {
     renderDialog({ ...(TX as object), txDate: null, createdAt: 'not-a-date' } as never)
     await pickPayer()
     // The label row has no testid; its parent holds the label and the value.
-    expect(screen.getByText('Дата').parentElement?.textContent).toBe('Дата—')
+    expect(screen.getByText('Дата').parentElement?.textContent).toBe('ДатаНевідомо')
     await fillReceipt(`https://etherscan.io/tx/0x${'74'.padEnd(64, '0')}`)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1))
@@ -787,7 +813,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     // regardless of any mutation.
     await pickCurrency('USDT')
     await waitFor(() =>
-      expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('100.00'),
+      expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('100,00'),
     )
     expect(screen.queryByTestId('settle-senior-rate-date-note')).not.toBeInTheDocument()
     rateDateOverride = null
@@ -798,7 +824,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     const amountField = await screen.findByTestId('settle-senior-amount-field')
     await pickCurrency('USDT')
     await waitFor(() =>
-      expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('100.00'),
+      expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('100,00'),
     )
     expect(screen.queryByTestId('settle-senior-rate-date-note')).not.toBeInTheDocument()
   })
@@ -885,7 +911,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
         within(screen.getByTestId('settle-senior-amount-field')).getByTestId(
           'amount-currency-amount-input',
         ),
-      ).toHaveValue('4150.00'),
+      ).toHaveValue('4150,00'),
     )
     const rateCalls = vi
       .mocked(api.get)
@@ -915,7 +941,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     const amountField = await screen.findByTestId('settle-senior-amount-field')
     fireEvent.click(await screen.findByTestId('settle-senior-account-admin-maksym-id'))
     await waitFor(() =>
-      expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('420.00'),
+      expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue('420,00'),
     )
 
     rerender(
@@ -930,7 +956,7 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     // STALE 'USDT' from the first tx → shows the USDT-CONVERTED figure, 100.00.
     await waitFor(() =>
       expect(within(amountField).getByTestId('amount-currency-amount-input')).toHaveValue(
-        '4150.00',
+        '4150,00',
       ),
     )
   })
@@ -995,5 +1021,59 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     } finally {
       exchangeRateShouldFail = false
     }
+  })
+})
+
+describe('SettleSeniorPayoutDialog — outcomes (mutation round 4)', () => {
+  function renderWith(onClose = vi.fn()) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <SettleSeniorPayoutDialog tx={TX as never} onClose={onClose} />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+    return onClose
+  }
+  beforeEach(() => {
+    settleMock.mockReset()
+    resetRowWrites()
+  })
+
+  it('an unknown outcome closes the dialog', async () => {
+    settleMock.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 504 } }))
+    const onClose = renderWith()
+    await pickPayer()
+    await fillReceipt()
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('no error before a failure; a definite failure shows the resolved message', async () => {
+    const err = Object.assign(new Error('Сервер відмовив'), {
+      response: {
+        status: 400,
+        data: { statusCode: 400, code: 'GENERIC', message: 'Сервер відмовив' },
+      },
+    })
+    settleMock.mockRejectedValue(err)
+    const onClose = renderWith()
+    await pickPayer()
+    await fillReceipt()
+    expect(screen.queryByText(getApiErrorMessage(null))).toBeNull()
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(await screen.findByText(getApiErrorMessage(err))).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('the date has a name, and a missing account is announced', async () => {
+    renderDialog()
+    expect(await screen.findByLabelText('Дата розрахунку')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(await screen.findByTestId('settle-senior-error-account')).toHaveAttribute(
+      'role',
+      'alert',
+    )
   })
 })

@@ -28,10 +28,10 @@ const isRunning = (j: UploadJob) => j.state === 'uploading'
  * The one floating corner (primitives-v2 §5): the upload pill at the base, toasts stacked 8 px above
  * it. Mounted once in the shell's `uploads` slot and portalled to <body>, so it is `position:
  * fixed` against the viewport whatever chrome holds the slot, and never moves content (OD-4).
- * Phone: left 12, right 80 (clear of the FAB), 16 above the tab bar. ≥ 640: bottom-right, 24 px
- * from both edges, 420 wide.
+ * Phone: left 12, right 80 (clear of the FAB), 16 above the tab bar or the page's docked button. ≥ 640: bottom-right, 24 px
+ * from both edges, 420 wide. `money`: the pill of the creates on their way, at the very base.
  */
-export function UploadIndicator() {
+export function UploadIndicator({ money }: { money?: React.ReactNode }) {
   const { i18n } = useLingui()
   const toasts = useVisibleFeedback()
   useUndoShortcut(toasts)
@@ -52,8 +52,14 @@ export function UploadIndicator() {
       data-testid="floating-stack"
       className={cn(
         'pointer-events-none fixed z-50 flex flex-col gap-2 [&>*]:pointer-events-auto',
-        'right-20 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)] left-3',
+        'right-20 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+var(--docked-action-height,0px)+16px)] left-3',
         'sm:right-6 sm:bottom-[calc(24px+var(--safe-bottom))] sm:left-auto sm:w-[420px] sm:items-end',
+        // A page with its own docked button has no floating one to stay clear of.
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+        'max-sm:[body:has([data-docked-action])_&]:right-3',
+        // Left of a docked panel, whose buttons end in the same corner.
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+        '[body:has([data-docked])_&]:right-[504px]',
       )}
     >
       {/* Newest on top, nearest the content; the oldest sits by the pill. */}
@@ -61,6 +67,7 @@ export function UploadIndicator() {
         <FeedbackToast key={entry.id} entry={entry} />
       ))}
       <UploadPill announce={announce} />
+      {money}
       {/* The one polite region for the whole corner: mounted empty, so every message is a change
           inside an existing region (a region inserted with its text is not reliably announced). */}
       <span role="status" data-testid="feedback-live" className="sr-only">
@@ -157,6 +164,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   return (
     <div
       role="group"
+      data-feedback
       aria-labelledby={messageId}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
@@ -168,10 +176,13 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
       }}
       // The action is the toast's only focusable, so any blur leaves the toast.
       onBlur={() => setFocused(false)}
-      className="relative flex w-full items-center gap-3 overflow-hidden rounded-[14px] border border-border bg-card py-2 pr-2 pl-4 shadow-lg"
+      className="relative flex w-full flex-wrap items-center gap-x-3 overflow-hidden rounded-[14px] border border-border bg-card py-2 pr-2 pl-4 shadow-lg"
     >
       <CircleCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-400" />
-      <span id={messageId} className="min-w-0 flex-1 py-1 text-[15px] leading-snug break-words">
+      <span
+        id={messageId}
+        className="min-w-0 flex-[1_1_10rem] py-1 text-[15px] leading-snug break-words"
+      >
         {i18n._(entry.message)}
       </span>
       {entry.kind === 'undo' ? (
@@ -186,7 +197,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
         <button
           type="button"
           onClick={(e) => runAction(action, e.currentTarget)}
-          className="min-h-11 shrink-0 rounded-md px-3 font-semibold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-10"
+          className="ml-auto min-h-11 shrink-0 rounded-md px-3 font-semibold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-10"
         >
           {i18n._(action.label)}
         </button>

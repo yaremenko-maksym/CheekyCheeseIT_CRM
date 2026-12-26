@@ -1,24 +1,30 @@
 import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { useRowMutation } from '@/hooks/use-row-mutation'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { toast } from 'sonner'
 import type { TransactionDto } from '@crm/shared'
-import { getApiErrorMessage } from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useFormSession } from '../../hooks/useFormSession'
+import { useTellWritten } from '../../hooks/useTellWritten'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  afterFailedWrite,
+  trackRowWrite,
+  refreshRows,
+} from '../../row-writes'
+import { RowWriteAlert } from '../RowWriteAlert'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
-import { lateNote } from '../../utils/late-answer'
 
 /**
  * Delete confirmation — task-soft-delete-and-money-audit: now a SOFT delete
@@ -34,24 +40,32 @@ export function DeleteTransactionDialog({
   onClose: () => void
 }) {
   const { t, i18n } = useLingui()
+  const tellWritten = useTellWritten()
   const [reason, setReason] = useState('')
   const qc = useQueryClient()
   const handleClose = () => {
     onClose()
     setReason('')
   }
-  const deleteMutation = useRowMutation(tx?.id, {
-    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      financeApi.deleteTransaction(id, reason),
-    onSuccess: (_data, row) => {
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      if (row === 'open') handleClose()
-    },
-    onError: (err, row) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося видалити транзакцію`), ...lateNote(row, tx))
-    },
-  })
+  const deleteMutation = useOneAtATime(
+    useMutation({
+      // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      mutationFn: (sent: { tx: TransactionDto; reason: string; isCurrent: () => boolean }) =>
+        trackRowWrite(sent.tx, () => financeApi.deleteTransaction(sent.tx.id, sent.reason), {
+          form: { action: 'delete', rows: [sent.tx], isCurrent: sent.isCurrent },
+        }),
+      // Unknown outcome: close without a toast; the row carries «Результат невідомий».
+      onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, handleClose),
+      onSuccess: (_data, sent) => {
+        tellWritten('deleted', sent.tx)
+        refreshRows(qc)
+        void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        if (sent.isCurrent()) handleClose()
+      },
+    }),
+  )
+  const startWrite = useFormSession(tx?.id, deleteMutation.reset)
 
   return (
     <Dialog
@@ -62,7 +76,7 @@ export function DeleteTransactionDialog({
         }
       }}
     >
-      <CrmDialogContent maxWidth="sm:max-w-sm">
+      <CrmDialogContent quietStart maxWidth="sm:max-w-sm">
         <CrmDialogHeader>
           <DialogTitle className="text-base text-destructive">
             <Trans>Видалити транзакцію?</Trans>
@@ -75,7 +89,7 @@ export function DeleteTransactionDialog({
                     sync by hand. */}
           <DialogDescription className="sr-only">
             <Trans>
-              Транзакцію буде прибрано з загального списку — відновити її може лише адміністратор.
+              Транзакцію буде прибрано із загального списку. Відновити її може лише адміністратор.
             </Trans>
           </DialogDescription>
         </CrmDialogHeader>
@@ -83,12 +97,12 @@ export function DeleteTransactionDialog({
           <div className="text-sm text-muted-foreground space-y-1">
             <p>
               <Trans>
-                Транзакцію буде прибрано з загального списку — відновити її може лише адміністратор.
+                Транзакцію буде прибрано із загального списку. Відновити її може лише адміністратор.
               </Trans>
             </p>
             {tx && (
               <p className="font-medium text-foreground">
-                {i18n._(TYPE_LABEL_MESSAGES[tx.type])} · {fmtAmount(tx.amount, tx.currency)}
+                {i18n._(TYPE_LABEL_MESSAGES[tx.type])}, {fmtAmount(tx.amount, tx.currency)}
               </p>
             )}
           </div>
@@ -114,21 +128,33 @@ export function DeleteTransactionDialog({
               </p>
             )}
           </div>
+          <RowWriteAlert
+            error={deleteMutation.error}
+            fallback={t`Не вдалося видалити транзакцію`}
+          />
         </CrmDialogBody>
-        <CrmDialogFooter>
-          <Button variant="outline" size="sm" onClick={() => handleClose()}>
+        <WriteDialogFooter>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleClose()}
+            data-testid="delete-tx-cancel"
+          >
             {t`Скасувати`}
           </Button>
-          <Button
+          <WriteButton
             variant="destructive"
             size="sm"
-            onClick={() => tx && deleteMutation.mutate({ id: tx.id, reason: reason.trim() })}
-            disabled={deleteMutation.isPending || reason.trim().length < 3}
+            onClick={() =>
+              tx && deleteMutation.mutate({ tx, reason: reason.trim(), isCurrent: startWrite() })
+            }
+            isPending={deleteMutation.isPending}
+            disabled={reason.trim().length < 3}
             data-testid="delete-tx-confirm-button"
           >
-            {deleteMutation.isPending ? t`Видалення…` : t`Видалити`}
-          </Button>
-        </CrmDialogFooter>
+            {t`Видалити`}
+          </WriteButton>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )

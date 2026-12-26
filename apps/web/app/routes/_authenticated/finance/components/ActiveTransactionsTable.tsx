@@ -32,7 +32,7 @@ import { TransactionRow } from './TransactionRow'
  * / `currencyEnum`), so they assign straight through with no cast — and the real
  * transaction currency is shown identically to the Финансы page.
  */
-function toTransactionDto(t: AdminActiveTransaction): TransactionDto {
+export function toTransactionDto(t: AdminActiveTransaction): TransactionDto {
   return {
     id: t.id,
     type: t.type,

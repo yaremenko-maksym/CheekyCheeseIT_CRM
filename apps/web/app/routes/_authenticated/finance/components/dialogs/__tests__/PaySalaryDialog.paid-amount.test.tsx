@@ -30,6 +30,7 @@ import {
   expectAmountSent,
   expectHalfTypedAmountRefused,
 } from '@/test/enter-amount'
+import { afterQuietStart } from '@/test/quiet-start'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { i18n } from '@lingui/core'
@@ -90,7 +91,7 @@ const TX_USD = {
 } as never
 
 // 30 000 UAH ÷ 41.50 = 722.891566… → the field is prefilled to 2 decimals.
-const EXPECTED_USDT = '722.89'
+const EXPECTED_USDT = '722,89'
 
 // task-i18n-stage3a (Task 1) blast-radius: `PaySalaryDialog` renders the
 // shared `AmountCurrencyInput` (`components/ui/`), which now calls
@@ -184,7 +185,7 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
         fireEvent.click(await screen.findByRole('option', { name: to }))
       }
       await pick('USDT', 'UAH')
-      await waitFor(() => expect(amountInput().value).toBe('30000.00'))
+      await waitFor(() => expect(amountInput().value).toBe('30000,00'))
       await pick('UAH', 'USDT')
       await waitFor(() => expect(amountInput().value).toBe(''))
     } finally {
@@ -239,7 +240,7 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
 
   it('omits the conversion row when paying a USD obligation in USDT (1:1 relabel)', async () => {
     renderDialog(TX_USD)
-    await waitFor(() => expect(amountInput().value).toBe('500.00'))
+    await waitFor(() => expect(amountInput().value).toBe('500,00'))
     expect(screen.queryByTestId('pay-salary-expected-amount')).not.toBeInTheDocument()
   })
 })
@@ -291,6 +292,7 @@ describe('PaySalaryDialog — custom paid amount (AC2)', () => {
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
     await fillPayment()
+    await afterQuietStart()
     await expectHalfTypedAmountRefused(
       amountInput(),
       screen.getByTestId('pay-salary-submit'),
@@ -378,7 +380,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
-    expect(await screen.findByText('Оберіть рахунок, з якого оплачено')).toBeInTheDocument()
+    expect(await screen.findByText('Виберіть рахунок, з якого оплачено')).toBeInTheDocument()
     expect(screen.queryByTestId('pay-salary-amount-error')).not.toBeInTheDocument()
     expect(paySalaryMock).not.toHaveBeenCalled()
   })
@@ -422,7 +424,7 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     await fillPayment()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(await screen.findByTestId('pay-salary-amount-error')).toHaveTextContent(
-      'знаків після крапки',
+      'знаків після коми',
     )
     expect(paySalaryMock).not.toHaveBeenCalled()
   })

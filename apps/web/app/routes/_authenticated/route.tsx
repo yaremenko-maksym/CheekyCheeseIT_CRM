@@ -20,6 +20,7 @@ import { TosUpdateBanner } from '@/components/onboarding/TosUpdateBanner'
 import { ImpersonationBanner } from '@/components/layout/ImpersonationBanner'
 import { ShellLoading } from '@/components/shell/ShellLoading'
 import { UploadIndicator } from '@/components/shell/UploadIndicator'
+import { MoneyPill } from './finance/components/MoneyPill'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { OnboardingStatusDto } from '@crm/shared'
@@ -180,7 +181,7 @@ function CrmLayout() {
       user={user}
       onboardingComplete={onboardingComplete}
       slots={{
-        uploads: <UploadIndicator />,
+        uploads: <UploadIndicator money={<MoneyPill />} />,
         palette: <CommandPalette user={user} />,
         shortcuts: <ShortcutsSheet user={user} />,
       }}

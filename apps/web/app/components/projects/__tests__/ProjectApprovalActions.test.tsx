@@ -287,7 +287,7 @@ describe('ProjectApprovalActions — Confirm', () => {
     act(() => opts.onError(conflictError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')))
 
     expect(mockToastError.mock.calls).toEqual([
-      ['Запис змінився, поки ви з ним працювали — оновіть сторінку та спробуйте ще раз'],
+      ['Запис змінився, поки ви з ним працювали. Оновіть сторінку та спробуйте ще раз'],
     ])
     expect(onActed).not.toHaveBeenCalled()
   })

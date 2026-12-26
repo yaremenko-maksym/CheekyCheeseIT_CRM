@@ -65,7 +65,7 @@
     "tests/project-credentials.spec.ts": 18,
     "tests/project-payment-type-and-drop-share.spec.ts": 2,
     "tests/project-status-filter-ui.spec.ts": 1,
-    "tests/projects-senior-share-override.spec.ts": 18,
+    "tests/projects-senior-share-override.spec.ts": 17,
     "tests/projects.spec.ts": 7,
     "tests/rbac-hr-on-senior.spec.ts": 1,
     "tests/rbac-senior-junior.spec.ts": 7,

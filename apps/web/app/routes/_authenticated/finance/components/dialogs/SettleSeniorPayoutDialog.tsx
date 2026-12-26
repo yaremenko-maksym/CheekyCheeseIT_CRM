@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRowMutation } from '@/hooks/use-row-mutation'
-import { toast } from 'sonner'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import {
@@ -13,12 +11,13 @@ import {
 } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { Button } from '@/components/ui/button'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
+import { FIELD } from '@/components/finance/write-dialog-styles'
 import {
   Dialog,
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
@@ -26,12 +25,22 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { api } from '@/lib/axios'
 import { translateZodMessage, getApiErrorMessage } from '@/lib/axios-utils'
-import { keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusRefusedField } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import { useLocale } from '@/lib/i18n'
+import { amountInputText } from '@/lib/utils'
 import { financeApi } from '../../api'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useFormSession } from '../../hooks/useFormSession'
+import { useTellWritten } from '../../hooks/useTellWritten'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  afterFailedWrite,
+  isUnknownOutcome,
+  trackRowWrite,
+  refreshRows,
+} from '../../row-writes'
 import { settlementSplit } from '../../cascade-preview'
-import { lateNote } from '../../utils/late-answer'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
 import {
@@ -40,7 +49,7 @@ import {
   useSelfPayer,
   type Currency,
 } from './FundingSourceFields'
-import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
+import { ReceiptInput, emptyReceiptState, receiptFields, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
 
 /**
@@ -102,6 +111,7 @@ export function SettleSeniorPayoutDialog({
 }) {
   const { t } = useLingui()
   const locale = useLocale()
+  const tellWritten = useTellWritten()
   const qc = useQueryClient()
   // account = the paying admin's id. Manager-role plan PR 7b: a MANAGER's payer defaults to
   // himself (also after the per-row reset to '' below); manager finance parity (D-WEB) lets
@@ -148,9 +158,6 @@ export function SettleSeniorPayoutDialog({
   const dialogDescription = isDropPayout
     ? t`Розрахунок за частку дропа`
     : t`Розрахунок за частку сеньйора`
-  const successMessage = isDropPayout
-    ? t`Розрахунок із дропом проведено`
-    : t`Розрахунок із сеньйором проведено`
 
   // task-drop-payout-currency (owner addendum, 2026-08): the rate is fetched
   // AS OF the SELECTED date, not always today — mirrors
@@ -239,7 +246,7 @@ export function SettleSeniorPayoutDialog({
     // TS narrows `rates.rateDate` to `string` for the rest of this closure
     // from the guard above — no further `?.` needed anywhere below.
     if (rates.rateDate === rateDateParam) return null
-    return t`На ${fmtYyyymmdd(rateDateParam)} курс НБУ недоступний — застосовано курс за ${fmtYyyymmdd(rates.rateDate)}`
+    return t`На ${fmtYyyymmdd(rateDateParam)} курс НБУ недоступний, застосовано курс за ${fmtYyyymmdd(rates.rateDate)}`
   })()
 
   // The obligation, re-expressed in the currency being paid. `null` while the
@@ -310,69 +317,90 @@ export function SettleSeniorPayoutDialog({
     setAccountError(null)
   }
 
-  const mutation = useRowMutation(tx?.id, {
-    mutationFn: () => {
-      const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
-      const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
-      // The payer is chosen HERE (mirrors PaySalaryDialog): always ADMIN_PERSONAL,
-      // payerAdminId = the picked admin.
-      // task-remove-settle-currency: a SENIOR settle sends no `currency` field
-      // — the backend defaults it to the obligation's own currency (USDT).
-      // task-drop-payout-currency: a DROP settle DOES send one — the amount
-      // that lands on the row is computed server-side from it (never trusted
-      // from the client; the field above is fully disabled, so there is
-      // nothing to trust in the first place).
-      // task-drop-payout-currency (owner addendum): `txDate` — the operator-
-      // selected date this settlement is recorded as of (governs both the
-      // rate applied and the flipped row's `txDate`; see
-      // pending-settlement.service.ts). DROP-only, mirroring `currency`
-      // above — a SENIOR settle sends neither.
-      return financeApi.settleSeniorPayoutFromTransaction(tx!.id, {
-        fundingSource: 'ADMIN_PERSONAL',
-        payerAdminId: account,
-        ...(isDropPayout ? { currency } : {}),
-        txDate,
-        ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
-      })
-    },
-    onSuccess: (data, row) => {
-      // security-review PR #521 round 3 (LOW-2): DROP-only — show the ACTUAL
-      // recorded amount, not just a generic "done". The amount field being
-      // disabled means this toast is the operator's only post-submit
-      // confirmation of what was actually paid (the preview above can never
-      // fully guarantee it matched, e.g. a graceful rate fallback resolved
-      // between preview and submit). A SENIOR settle's amount is never
-      // server-computed (the row is untouched — see settleByAdmin) and was
-      // already visible in the static "Сумма" card the whole time, so its
-      // toast stays the plain, pre-existing message.
-      const paid = isDropPayout ? data.created?.[0] : undefined
-      toast.success(
-        paid ? `${successMessage}: ${fmtAmount(paid.amount, paid.currency)}` : successMessage,
-        ...lateNote(row, tx),
-      )
-      // Invalidate everything the settlement touches: the transactions list (the
-      // row flips + a new SENIOR_INCOME appears), profile feeds, the summary,
-      // and the auto-generated invoice list.
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['profile-transactions'] })
-      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      void qc.invalidateQueries({ queryKey: ['invoices'] })
-      if (row !== 'open') return
-      onClose()
-      resetState()
-    },
-    onError: (err, row) => {
-      toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
-      // A refusal often means the row has changed since it was loaded (560): show what it is now.
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
-    },
-  })
+  const mutation = useOneAtATime(
+    useMutation({
+      // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      mutationFn: (sent: Attempt) =>
+        trackRowWrite(
+          sent.tx,
+          () => financeApi.settleSeniorPayoutFromTransaction(sent.tx.id, sent.payload),
+          { form: { action: 'settle', rows: [sent.tx], isCurrent: sent.isCurrent } },
+        ),
+      onSuccess: (data, sent) => {
+        // security-review PR #521 round 3 (LOW-2): a DROP settle names the amount the SERVER
+        // recorded. The amount field is disabled, so this message is the operator's only
+        // confirmation of what was paid (a rate fallback may resolve between preview and submit).
+        const paid = sent.isDropPayout ? data.created?.[0] : undefined
+        if (sent.owed === 0) tellWritten('closedUnpaid', sent.tx, null)
+        else
+          tellWritten(
+            'settled',
+            sent.tx,
+            paid ?? (sent.owed === null ? null : { ...sent.tx, amount: sent.owed }),
+          )
+        // Invalidate everything the settlement touches: the transactions list (the
+        // row flips + a new SENIOR_INCOME appears), profile feeds, the summary,
+        // and the auto-generated invoice list.
+        refreshRows(qc)
+        void qc.invalidateQueries({ queryKey: ['profile-transactions'] })
+        void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
+        void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        void qc.invalidateQueries({ queryKey: ['invoices'] })
+        if (sent.isCurrent()) handleClose()
+      },
+      // §9.2 unknown outcome: close without a toast; the row carries the marker. A definite failure
+      // shows inline (`settle-senior-error`), not as a toast too.
+      onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, handleClose),
+    }),
+  )
+
+  // QA-LOW-2 (PR #1603 fix round 9): no row opens with another's server error, nor with its own
+  // from before a close. A close sets no row and a switch another, so this one reset covers both
+  // (fix round 10, SO9 SO-2: the reset `resetState` also made is dropped).
+  const startWrite = useFormSession(tx?.id, mutation.reset)
 
   function handleClose() {
     onClose()
     resetState()
+  }
+
+  /** One submit, frozen: what is sent and whose it is, whatever the form shows when it ends. */
+  type Attempt = {
+    tx: TransactionDto
+    payload: Parameters<typeof financeApi.settleSeniorPayoutFromTransaction>[1]
+    isCurrent: () => boolean
+    isDropPayout: boolean
+    /** What was left to pay; `null` when the accumulator is in another unit. */
+    owed: number | null
+  }
+  function freezeAttempt(row: TransactionDto): Attempt {
+    // The payer is chosen HERE (mirrors PaySalaryDialog): always ADMIN_PERSONAL,
+    // payerAdminId = the picked admin.
+    // task-remove-settle-currency: a SENIOR settle sends no `currency` field
+    // — the backend defaults it to the obligation's own currency (USDT).
+    // task-drop-payout-currency: a DROP settle DOES send one — the amount
+    // that lands on the row is computed server-side from it (never trusted
+    // from the client; the field above is fully disabled, so there is
+    // nothing to trust in the first place).
+    // task-drop-payout-currency (owner addendum): `txDate` — the operator-
+    // selected date this settlement is recorded as of (governs both the
+    // rate applied and the flipped row's `txDate`; see
+    // pending-settlement.service.ts). DROP-only, mirroring `currency`
+    // above — a SENIOR settle sends neither.
+    return {
+      tx: row,
+      isCurrent: startWrite(),
+      isDropPayout,
+      owed: settlement ? settlement.remaining : Number(row.amount),
+      payload: {
+        fundingSource: 'ADMIN_PERSONAL',
+        payerAdminId: account,
+        ...(isDropPayout ? { currency } : {}),
+        txDate,
+        ...(keepsReceipt ? {} : receiptFields(receipt)),
+      },
+    }
   }
 
   // task-receipts-frontend: client-side gate (mirrors PaySalaryDialog) —
@@ -384,26 +412,27 @@ export function SettleSeniorPayoutDialog({
   // Additionally blocks submit while no payer is picked ('' — a viewer with no default payer).
   function handleSubmit() {
     if (!account) {
-      setAccountError(t`Оберіть рахунок, з якого оплачено`)
+      setAccountError(t`Виберіть рахунок, з якого оплачено`)
+      focusRefusedField()
       return
     }
-    const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
-    const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
+    const fields = receiptFields(receipt)
     const err = keepsReceipt
       ? null
-      : (receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency) ??
-        txLinkError(receiptExternalUrl))
+      : (receiptMandatoryError(fields, currency) ?? txLinkError(fields.receiptExternalUrl))
     if (err) {
       // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
       // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
       setReceiptError(translateZodMessage(err) ?? err)
-      scrollToReceiptError()
+      focusRefusedField()
       return
     }
-    mutation.mutate()
+    // Stryker disable next-line ConditionalExpression: type guard only, the form (and this button) is not rendered without a tx
+    if (tx) mutation.mutate(freezeAttempt(tx))
   }
 
-  const error = mutation.error ? getApiErrorMessage(mutation.error) : null
+  const error =
+    mutation.error && !isUnknownOutcome(mutation.error) ? getApiErrorMessage(mutation.error) : null
 
   if (!tx) return null
 
@@ -414,7 +443,7 @@ export function SettleSeniorPayoutDialog({
         if (!v) handleClose()
       }}
     >
-      <CrmDialogContent maxWidth="sm:max-w-md" data-testid="settle-senior-dialog">
+      <CrmDialogContent quietStart maxWidth="sm:max-w-md" data-testid="settle-senior-dialog">
         <CrmDialogHeader>
           <DialogTitle>{dialogTitle}</DialogTitle>
           <DialogDescription className="sr-only">{dialogDescription}</DialogDescription>
@@ -467,7 +496,7 @@ export function SettleSeniorPayoutDialog({
                     data-testid="settle-senior-remaining"
                   >
                     {settlement.remaining === null
-                      ? '—'
+                      ? t`Різні валюти`
                       : fmtAmount(settlement.remaining, tx.currency)}
                   </span>
                 </div>
@@ -515,9 +544,14 @@ export function SettleSeniorPayoutDialog({
             testIdPrefix="settle-senior"
             hideCurrency
             selfPayer={selfPayer}
+            isInvalid={accountError !== null && !account}
           />
           {accountError && !account && (
-            <p className="text-xs text-destructive" data-testid="settle-senior-error-account">
+            <p
+              role="alert"
+              className="text-xs text-destructive"
+              data-testid="settle-senior-error-account"
+            >
               {accountError}
             </p>
           )}
@@ -530,12 +564,20 @@ export function SettleSeniorPayoutDialog({
               no rate exists yet; not before the obligation existed: nothing
               to backdate a payment of a debt that was not yet booked). */}
           <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">
+            <label
+              htmlFor="settle-senior-date"
+              className="text-xs font-medium text-muted-foreground"
+            >
               <Trans>Дата розрахунку</Trans>
             </label>
             <DatePickerField
+              id="settle-senior-date"
               value={txDate}
-              onChange={setTxDate}
+              onChange={(day) => {
+                setTxDate(day)
+                // The server may have refused the old day.
+                if (mutation.isError) mutation.reset()
+              }}
               // Stryker disable next-line MethodExpression: `.slice(0,10)` matters for a REAL browser in a non-UTC local timezone — DatePickerField's parseISO treats a date-only string as LOCAL midnight (matching the operator's own calendar day), while a full ISO instant anchors to UTC and could shift the boundary by the TZ offset. This project's test environment (mutation gate + CI) is TZ=UTC-pinned, where "local" IS "UTC", so the two collapse to the identical calendar day for every time-of-day; no test run under the mandated TZ can observe the difference, though the slice is still the semantically correct one to ship
               //
               // security-review PR #521 round 3 (LOW, decided NOT to fix):
@@ -583,7 +625,7 @@ export function SettleSeniorPayoutDialog({
               // `selected <= max(kyivToday(), sourceDate)`, and matches what
               // the payout / pay-salary / confirm dialogs already do.
               maxDate={maxSettleDate}
-              className="w-full"
+              className={FIELD}
               data-testid="settle-senior-txdate"
             />
             {isDropPayout && rateDateNote && (
@@ -607,7 +649,7 @@ export function SettleSeniorPayoutDialog({
           {isDropPayout && (
             <div data-testid="settle-senior-amount-field">
               <AmountCurrencyInput
-                amount={expectedAmount !== null ? expectedAmount.toFixed(2) : ''}
+                amount={expectedAmount !== null ? amountInputText(expectedAmount, locale) : ''}
                 currency={currency}
                 onAmountChange={() => {}}
                 onCurrencyChange={setCurrency}
@@ -640,21 +682,26 @@ export function SettleSeniorPayoutDialog({
               />
             </div>
           )}
-
-          {error && (
-            <p className="text-xs text-destructive" data-testid="settle-senior-error">
-              {error}
-            </p>
-          )}
         </CrmDialogBody>
 
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
+        {/* Outside the scrolling body, beside the buttons: the answer is in view on any screen. */}
+        {error && (
+          <p
+            role="alert"
+            className="shrink-0 px-6 pt-3 text-xs text-destructive"
+            data-testid="settle-senior-error"
+          >
+            {error}
+          </p>
+        )}
+
+        <WriteDialogFooter>
           <Button variant="outline" onClick={handleClose} data-testid="settle-senior-cancel">
             <Trans>Скасувати</Trans>
           </Button>
-          <Button
+          <WriteButton
             onClick={handleSubmit}
-            disabled={mutation.isPending}
+            isPending={mutation.isPending}
             data-testid="settle-senior-submit"
             data-track="settle-senior-payout"
           >
@@ -665,15 +712,13 @@ export function SettleSeniorPayoutDialog({
                 send money, and the only thing telling the two apart was a
                 figure three lines above. The label now carries that fact
                 itself. */}
-            {mutation.isPending ? (
-              <Trans>Розрахунок…</Trans>
-            ) : settlement?.remaining === 0 ? (
+            {settlement?.remaining === 0 ? (
               <Trans>Закрити без розрахунку</Trans>
             ) : (
               <Trans>Підтвердити розрахунок</Trans>
             )}
-          </Button>
-        </CrmDialogFooter>
+          </WriteButton>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )

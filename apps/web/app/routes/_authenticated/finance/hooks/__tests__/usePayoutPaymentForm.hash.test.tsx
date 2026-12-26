@@ -1,6 +1,6 @@
 /**
- * usePayoutPaymentForm — the hash check of the simulated payment in dev, and the reset of both
- * mutations for the next payout. Real query hooks; only the API functions are stubs. The form of
+ * usePayoutPaymentForm — the hash check of the simulated payment in dev, and the reset of the
+ * payment for the next payout. Real query hooks; only the API functions are stubs. The form of
  * the production build is covered by `PayoutDetailDialog.payment.test.tsx`.
  */
 import { act, renderHook, waitFor } from '@testing-library/react'
@@ -10,12 +10,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { createQueryClient } from '@/lib/query-client'
 
-const { pay, manualConfirm } = vi.hoisted(() => ({ pay: vi.fn(), manualConfirm: vi.fn() }))
+const { pay } = vi.hoisted(() => ({ pay: vi.fn() }))
 vi.mock('../../api', () => ({
   financeApi: {
     getPayoutRequest: vi.fn().mockResolvedValue({ status: 'PENDING', transactions: [] }),
     payPayoutRequest: pay,
-    manualConfirmPayout: manualConfirm,
   },
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -41,7 +40,6 @@ beforeEach(async () => {
   await loadCatalog('uk')
   vi.clearAllMocks()
   pay.mockResolvedValue({})
-  manualConfirm.mockResolvedValue({})
 })
 
 describe('the simulated payment in dev', () => {
@@ -91,42 +89,26 @@ describe('the simulated payment in dev', () => {
   })
 })
 
-it('a manual confirmation succeeds in a form that has no close callback', async () => {
-  const { result } = renderForm()
-  act(() => {
-    result.current.submitManual()
-  })
-  await waitFor(() => expect(result.current.manualMutation.isIdle).toBe(false))
-  await waitFor(() => expect(result.current.manualMutation.isPending).toBe(false))
-  expect(result.current.manualMutation.error).toBeNull()
-  expect(toast.error).not.toHaveBeenCalled()
-})
-
 describe('the next payout starts clean', () => {
-  it('drops the error of both mutations', async () => {
+  it('drops the error of the payment', async () => {
     pay.mockRejectedValue(new Error('refused'))
-    manualConfirm.mockRejectedValue(new Error('refused'))
     const { result, rerender } = renderForm()
     act(() => {
       result.current.setSimulateMode('error')
     })
     act(() => {
       result.current.submitPayment()
-      result.current.submitManual()
     })
     await waitFor(() => {
       expect(result.current.payMutation.error).not.toBeNull()
-      expect(result.current.manualMutation.error).not.toBeNull()
     })
 
     rerender({ payoutId: 'payout-a' })
     expect(result.current.payMutation.error).not.toBeNull()
-    expect(result.current.manualMutation.error).not.toBeNull()
 
     rerender({ payoutId: 'payout-b' })
     await waitFor(() => {
       expect(result.current.payMutation.error).toBeNull()
-      expect(result.current.manualMutation.error).toBeNull()
     })
   })
 })

@@ -2,6 +2,7 @@
  * The server refuses an ADMIN's day older than the backdating window without a reason, so the
  * create form must be able to give one. Real react-query + dialog; only the API is mocked.
  */
+import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -9,6 +10,10 @@ import { kyivToday } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 let role = 'ADMIN'
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'viewer-1', role, displayName: 'Tester' } }),
 }))
@@ -45,6 +50,10 @@ vi.mock('@/components/ui/date-picker', () => ({
 }))
 
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { openDraft, resetCreateDrafts } from '../../../create-drafts'
+import { http } from '../../../__tests__/draft-fixtures'
+import { setSessionCheck } from '@/lib/session-check'
+import { cancelForm, pickKind } from './pick-kind'
 
 const daysAgo = (days: number) =>
   new Date(Date.parse(kyivToday()) - days * 86_400_000).toISOString().slice(0, 10)
@@ -55,15 +64,32 @@ const reasonField = () => screen.queryByLabelText('Причина давньої
 beforeEach(async () => {
   await loadCatalog('uk')
   role = 'ADMIN'
+  localStorage.clear()
+  resetCreateDrafts()
   createSalary.mockClear()
+  setSessionCheck({
+    confirmUserId: () => Promise.resolve('viewer-1'),
+    knownUserId: () => 'viewer-1',
+  })
 })
+
+/** The page keeps the sheet: it closes it, and opens it again. */
+function Page() {
+  const [isOpen, setIsOpen] = useState(true)
+  return (
+    <>
+      <button onClick={() => setIsOpen(true)}>Нова транзакція</button>
+      <CreateTransactionDialog open={isOpen} onClose={() => setIsOpen(false)} />
+    </>
+  )
+}
 
 function open() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
-        <CreateTransactionDialog open onClose={() => {}} />
+        <Page />
       </QueryClientProvider>
     </I18nTestProvider>,
   )
@@ -71,7 +97,8 @@ function open() {
 
 async function openSalary() {
   open()
-  fireEvent.click(await screen.findByTestId('create-transaction-type-salary'))
+  await screen.findByTestId('create-transaction-kind-trigger')
+  pickKind('salary')
   fireEvent.click(screen.getByTestId('create-transaction-receiver-trigger'))
   fireEvent.click(await screen.findByRole('option', { name: /Junior One/ }))
   fireEvent.change(screen.getByTestId('amount-currency-amount-input'), { target: { value: '500' } })
@@ -91,9 +118,12 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
     expect(field).toBeInvalid()
-    await waitFor(() => expect(field).toHaveFocus())
+    expect(field).toHaveFocus()
     expect(field).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
-    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть, чому дата така давня')
+    // The form has an alert of its own beside the submit; this one is the field's.
+    expect(
+      screen.getByText('Вкажіть, чому дата така давня', { selector: '[role="alert"]' }),
+    ).toHaveTextContent('Вкажіть, чому дата така давня')
     expect(createSalary).not.toHaveBeenCalled()
 
     fireEvent.change(reasonField()!, { target: { value: ' late invoice ' } })
@@ -104,44 +134,6 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
       txDate: daysAgo(40),
       backdateReason: 'late invoice',
     })
-  })
-
-  it('moves the focus to the empty reason on every submit, not only the first', async () => {
-    await openSalary()
-    pickDay(daysAgo(40))
-    // The closed select gives its trigger the focus back in a later task.
-    await waitFor(() =>
-      expect(screen.getByTestId('create-transaction-receiver-trigger')).toHaveFocus(),
-    )
-    const submit = screen.getByTestId('create-transaction-submit')
-    for (let press = 0; press < 2; press++) {
-      submit.focus()
-      fireEvent.click(submit)
-      await waitFor(() => expect(reasonField()).toHaveFocus())
-    }
-    expect(createSalary).not.toHaveBeenCalled()
-  })
-
-  it('clears the server refusal of the old day when the day changes', async () => {
-    createSalary.mockRejectedValueOnce(new Error('Too old'))
-    await openSalary()
-    pickDay(daysAgo(40))
-    fireEvent.change(reasonField()!, { target: { value: 'late invoice' } })
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    expect(await screen.findByText('Too old')).toBeInTheDocument()
-    pickDay(daysAgo(3))
-    await waitFor(() => expect(screen.queryByText('Too old')).not.toBeInTheDocument())
-  })
-
-  it('shows a refusal that comes after the day was changed', async () => {
-    let refuse!: (error: Error) => void
-    createSalary.mockReturnValueOnce(new Promise((_resolve, reject) => (refuse = reject)))
-    await openSalary()
-    fireEvent.click(screen.getByTestId('create-transaction-submit'))
-    await waitFor(() => expect(createSalary).toHaveBeenCalledTimes(1))
-    pickDay(daysAgo(3))
-    await act(async () => refuse(new Error('Too old')))
-    expect(await screen.findByText('Too old')).toBeInTheDocument()
   })
 
   it('takes spaces alone as no reason', async () => {
@@ -157,8 +149,9 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
     await openSalary()
     pickDay(daysAgo(40))
     fireEvent.change(reasonField()!, { target: { value: 'late invoice' } })
-    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    cancelForm()
     expect(reasonField()).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Нова транзакція'))
     pickDay(daysAgo(40))
     expect(reasonField()).toHaveValue('')
   })
@@ -184,6 +177,52 @@ describe('CreateTransactionDialog: a day older than the backdating window', () =
     expect(screen.queryByTestId('create-transaction-field-error-summary')).not.toBeInTheDocument()
     pickDay(daysAgo(40))
     expect(reasonField()).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('a refused create opens again with its reason and sends it under the same key', async () => {
+    createSalary.mockRejectedValueOnce(http(400))
+    await openSalary()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'late invoice' } })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createSalary).toHaveBeenCalledTimes(1))
+    const sent = JSON.parse(localStorage.getItem('crm:new-transaction-sent:viewer-1')!) as object
+    act(() => openDraft(Object.keys(sent)[0]!))
+    expect(await screen.findByTestId('create-transaction-submit-error')).toBeInTheDocument()
+    expect(reasonField()).toHaveValue('late invoice')
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createSalary).toHaveBeenCalledTimes(2))
+    expect(createSalary.mock.calls[1]![0]).toEqual(createSalary.mock.calls[0]![0])
+  })
+
+  it('moves the focus to the empty reason on every submit, not only the first', async () => {
+    await openSalary()
+    pickDay(daysAgo(40))
+    // The closed select gives its trigger the focus back in a later task.
+    await waitFor(() =>
+      expect(screen.getByTestId('create-transaction-receiver-trigger')).toHaveFocus(),
+    )
+    const submit = screen.getByTestId('create-transaction-submit')
+    for (let press = 0; press < 2; press++) {
+      submit.focus()
+      fireEvent.click(submit)
+      await waitFor(() => expect(reasonField()).toHaveFocus())
+    }
+    expect(createSalary).not.toHaveBeenCalled()
+  })
+
+  it('the refusal of the old day is shown when the create is opened, and leaves when the day changes', async () => {
+    createSalary.mockRejectedValueOnce(http(400))
+    await openSalary()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'late invoice' } })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(createSalary).toHaveBeenCalledTimes(1))
+    const sent = JSON.parse(localStorage.getItem('crm:new-transaction-sent:viewer-1')!) as object
+    act(() => openDraft(Object.keys(sent)[0]!))
+    expect(await screen.findByTestId('create-transaction-submit-error')).toBeInTheDocument()
+    pickDay(daysAgo(3))
+    expect(screen.queryByTestId('create-transaction-submit-error')).not.toBeInTheDocument()
   })
 
   it('never asks a MANAGER: the server refuses that day from them in any case', () => {

@@ -44,20 +44,20 @@ describe('ObligationPreviewBanner', () => {
   it('uk: one whole sentence per role when the amount is known', () => {
     renderBanner([SENIOR, DROP])
     expect(textOf('senior')).toBe(
-      'Сеньйору Oleksiy K буде нараховано 52.00 USDT (частка 26%, джерело: команда)',
+      'Сеньйор Oleksiy K: до виплати буде записано 52.00 USDT (частка 26%, джерело: команда)',
     )
     expect(textOf('drop')).toBe(
-      'Дропу Dropper One буде нараховано 10.00 USDT (частка 5%, джерело: за замовчуванням)',
+      'Дроп Dropper One: до виплати буде записано 10.00 USDT (частка 5%, джерело: за замовчуванням)',
     )
   })
 
   it('uk: without an amount each role still gets a whole sentence and no figure', () => {
     renderBanner([SENIOR, DROP], false)
     expect(textOf('senior')).toBe(
-      'Сеньйору Oleksiy K буде створена частка (частка 26%, джерело: команда)',
+      'Сеньйор Oleksiy K: до виплати буде записано частку (частка 26%, джерело: команда)',
     )
     expect(textOf('drop')).toBe(
-      'Дропу Dropper One буде створена частка (частка 5%, джерело: за замовчуванням)',
+      'Дроп Dropper One: до виплати буде записано частку (частка 5%, джерело: за замовчуванням)',
     )
     expect(screen.queryByTestId('admin-income-obligation-amount-senior')).toBeNull()
     expect(screen.queryByTestId('admin-income-obligation-amount-drop')).toBeNull()

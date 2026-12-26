@@ -24,7 +24,7 @@ describe('formatTxOrCreated', () => {
   })
 
   it('item (e): renders a dash for an unparseable value instead of throwing', () => {
-    expect(formatTxOrCreated(null, 'not-a-date', 'en')).toBe('—')
-    expect(formatTxOrCreated('garbage', '2026-07-31T23:30:00.000Z', 'en')).toBe('—')
+    expect(formatTxOrCreated(null, 'not-a-date', 'en')).toBe('Невідомо')
+    expect(formatTxOrCreated('garbage', '2026-07-31T23:30:00.000Z', 'en')).toBe('Невідомо')
   })
 })

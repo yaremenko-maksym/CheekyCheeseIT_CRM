@@ -24,6 +24,7 @@
  */
 import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
+import { resetRowWrites } from '../../../row-writes'
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -129,6 +130,7 @@ const TX = {
 // `useLocale()`/`useLingui()` — outside this file's own perimeter
 // (`_authenticated/finance/**` migrates in a later wave).
 beforeEach(async () => {
+  resetRowWrites()
   await loadCatalog('uk')
 })
 
@@ -169,7 +171,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
 
   it('shows the salary month as a month name, not as the raw key', () => {
     renderDialog()
-    expect(screen.getByText(/^травень 2026/)).toBeInTheDocument()
+    expect(screen.getByText('травень 2026 р.')).toBeInTheDocument()
     expect(screen.queryByText('2026-05')).not.toBeInTheDocument()
   })
 
@@ -201,7 +203,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     await screen.findByTestId('pay-salary-account-admin-kostya-id')
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     expect(screen.getByTestId('pay-salary-account-error')).toHaveTextContent(
-      'Оберіть рахунок, з якого оплачено',
+      'Виберіть рахунок, з якого оплачено',
     )
     await new Promise((r) => setTimeout(r, 0))
     expect(paySalaryMock).not.toHaveBeenCalled()
@@ -258,7 +260,8 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       submit.click()
       submit.click()
     })
-    await waitFor(() => expect(submit).toBeDisabled())
+    // The pending button keeps its focus, so it is busy, not `disabled`.
+    await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'))
     expect(paySalaryMock).toHaveBeenCalledTimes(1)
   })
 
@@ -274,7 +277,13 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     fireEvent.click(screen.getByTestId('pay-salary-cancel'))
     view.rerenderDialog(null)
     view.rerenderDialog(TX)
-    expect(screen.getByTestId('pay-salary-submit')).toBeDisabled()
+    await pickPayer('kostya-id')
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'63'.padEnd(64, '0')}` },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Зберігається')).toBeInTheDocument()
+    expect(paySalaryMock).toHaveBeenCalledTimes(1)
   })
 
   it('cancel clears the picked payer: reopening on another row and submitting asks for an account', async () => {
@@ -364,7 +373,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(paySalaryMock).not.toHaveBeenCalled()
   })
 
-  describe('bringing the receipt error into view', () => {
+  describe('a refused press goes to the first field to correct', () => {
     const error = () => screen.getByTestId('pay-salary-error-receipt')
     const press = () => fireEvent.click(screen.getByTestId('pay-salary-submit'))
     const typeAmount = (value: string) => {
@@ -373,31 +382,37 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       fireEvent.change(input, { target: { value } })
     }
 
-    it('happens on every press when only the receipt blocks the payment', async () => {
+    const target = () => within(screen.getByTestId('pay-salary-amount-field')).getByRole('textbox')
+
+    it('the receipt, on every press, when nothing else blocks the payment', async () => {
       const scrolled = spyOnScroll()
       renderDialog()
       await pickPayer()
       await scrolled()
       for (const _press of [1, 2]) {
         press()
-        expect(await scrolled()).toEqual([[error(), { block: 'nearest' }]])
+        const link = screen.getByTestId('receipt-input-url-field')
+        expect(await scrolled()).toEqual([[link, { block: 'center' }]])
+        expect(link).toHaveFocus()
       }
     })
 
-    it('waits for the payer, which stands above the receipt', async () => {
+    it('the payer, which stands above the receipt', async () => {
       const scrolled = spyOnScroll()
       renderDialog()
       await screen.findByTestId('pay-salary-account-admin-kostya-id')
       await scrolled()
       press()
       expect(error()).toBeInTheDocument()
-      expect(await scrolled()).toEqual([])
+      const [payer] = screen.getAllByTestId(/^pay-salary-account-admin-/)
+      expect(await scrolled()).toEqual([[payer, { block: 'center' }]])
+      expect(payer).toHaveFocus()
     })
 
     it.each([
       ['an empty', ''],
       ['an invalid', '0'],
-    ])('waits for the amount, which stands above the receipt: %s one', async (_label, amount) => {
+    ])('the amount, which stands above the receipt: %s one', async (_label, amount) => {
       const scrolled = spyOnScroll()
       renderDialog()
       await pickPayer()
@@ -405,7 +420,8 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       await scrolled()
       press()
       expect(error()).toBeInTheDocument()
-      expect(await scrolled()).toEqual([])
+      expect(await scrolled()).toEqual([[target(), { block: 'center' }]])
+      expect(target()).toHaveFocus()
       expect(paySalaryMock).not.toHaveBeenCalled()
     })
   })
@@ -421,7 +437,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     // instead of translated text, and this assertion alone would not notice.
     // Pin the actual translated uk text the admin sees.
     expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(
-      'Чек обов’язковий — додайте файл або посилання',
+      'Чек обов’язковий: додайте файл або посилання',
     )
     // The error also reaches the input itself (`error={receiptError ?? undefined}`): red border.
     expect(screen.getByTestId('receipt-input-url-field')).toHaveClass('border-destructive')
@@ -443,7 +459,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(date).toHaveAttribute('min', '2026-05-01')
     expect(date).toHaveAttribute('aria-describedby', 'pay-salary-date-helper')
     expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
-      'Найраніша доступна дата — 01.05.2026.',
+      'Найраніша доступна дата: 01.05.2026.',
     )
   })
 
@@ -476,7 +492,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       expect(screen.getByText('20.10.2026')).toBeInTheDocument()
       expect(picker).toHaveAttribute('min', '2026-10-20')
       expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
-        'Найраніша доступна дата — 20.10.2026.',
+        'Найраніша доступна дата: 20.10.2026.',
       )
       // item (d): max(Kyiv today, floor) as an exact literal.
       expect(picker).toHaveValue('2026-10-22')
@@ -488,7 +504,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       expect(screen.getByText('21.10.2026')).toBeInTheDocument()
       expect(screen.getByTestId('pay-salary-txdate')).toHaveAttribute('min', '2026-10-21')
       expect(screen.getByText(/Найраніша доступна дата/).textContent).toBe(
-        'Найраніша доступна дата — 21.10.2026.',
+        'Найраніша доступна дата: 21.10.2026.',
       )
     })
 
@@ -609,7 +625,7 @@ describe('PaySalaryDialog — a row whose pay keeps its receipt (fix round 7)', 
   it('shows the kept-receipt note instead of the receipt input', async () => {
     renderDialog(KEEPS)
     expect(await screen.findByTestId('pay-salary-receipt-kept')).toHaveTextContent(
-      'Чек уже додано — він залишиться без змін. Новий додавати не потрібно.',
+      'Чек уже додано, він залишиться без змін. Новий додавати не потрібно.',
     )
     expect(screen.queryByTestId('receipt-input-url-field')).not.toBeInTheDocument()
   })
@@ -642,7 +658,14 @@ describe('PaySalaryDialog — a row whose pay keeps its receipt (fix round 7)', 
 // button, so it is in view at 1440x900 however long the form is.
 describe('PaySalaryDialog — server error placement (QA-LOW-8)', () => {
   it('renders the server error outside the scrolling body, announced as an alert', async () => {
-    paySalaryMock.mockRejectedValueOnce(new Error('Server says no'))
+    paySalaryMock.mockRejectedValueOnce(
+      Object.assign(new Error('Server says no'), {
+        response: {
+          status: 400,
+          data: { statusCode: 400, code: 'GENERIC', message: 'Server says no' },
+        },
+      }),
+    )
     renderDialog({ ...(TX as object), payKeepsReceipt: true } as never)
     await pickPayer()
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
@@ -651,5 +674,65 @@ describe('PaySalaryDialog — server error placement (QA-LOW-8)', () => {
     expect(error).toHaveAttribute('role', 'alert')
     // eslint-disable-next-line testing-library/no-node-access -- the scroll body has no role; its class is what scrolls
     expect(error.closest('.overflow-y-auto')).toBeNull()
+  })
+})
+
+describe('PaySalaryDialog — notes and outcomes (mutation round 4)', () => {
+  function renderWith(onClose = vi.fn()) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <PaySalaryDialog tx={TX} onClose={onClose} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    return onClose
+  }
+  async function submit() {
+    await pickPayer()
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'ab'.repeat(32)}` },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+  }
+  beforeEach(() => {
+    paySalaryMock.mockReset()
+  })
+
+  it('no notes go as null', async () => {
+    paySalaryMock.mockResolvedValue({})
+    renderWith()
+    await submit()
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect((paySalaryMock.mock.calls[0] as [string, Record<string, unknown>])[1].notes).toBeNull()
+  })
+
+  it('an unknown outcome closes the dialog', async () => {
+    paySalaryMock.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 504 } }))
+    const onClose = renderWith()
+    await submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('a definite failure shows its message and keeps the dialog', async () => {
+    paySalaryMock.mockRejectedValue(
+      Object.assign(new Error('Сервер відмовив'), {
+        response: {
+          status: 400,
+          data: { statusCode: 400, code: 'GENERIC', message: 'Сервер відмовив' },
+        },
+      }),
+    )
+    const onClose = renderWith()
+    await submit()
+    expect(await screen.findByText('Сервер відмовив')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('the notes have a name', async () => {
+    renderDialog()
+    expect(await screen.findByRole('textbox', { name: 'Примітки' })).toBe(
+      screen.getByTestId('pay-salary-notes'),
+    )
   })
 })

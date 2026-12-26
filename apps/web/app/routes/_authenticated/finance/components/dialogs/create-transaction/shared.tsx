@@ -1,10 +1,17 @@
 import type React from 'react'
 import { HandCoins, TrendingUp, Wallet } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
-import type { MessageDescriptor } from '@lingui/core'
-import type { ExpenseCategory, ExpenseScope, TransactionType } from '@crm/shared'
-import { addCalendarMonths, currencySchema, kyivDayOf, roundShareAmount } from '@crm/shared'
+import { i18n, type MessageDescriptor } from '@lingui/core'
+import type { ExpenseCategory, ExpenseScope, Role, TransactionType } from '@crm/shared'
+import {
+  addCalendarMonths,
+  currencySchema,
+  kyivDayOf,
+  kyivToday,
+  roundShareAmount,
+} from '@crm/shared'
 import { typeLabelMessage } from '../../../constants'
+import { emptyReceiptState, type ReceiptState } from '../../ReceiptInput'
 
 // UI-level transaction kind for THIS dialog.
 //
@@ -20,6 +27,20 @@ import { typeLabelMessage } from '../../../constants'
 // UNCHANGED — this dialog just calls it from a different trigger.
 // The other synthetic option, `DIVIDEND`, left with the company account.
 export type DialogTxType = TransactionType
+
+/** A field of the sheet: 48 px, 16 px text (iOS zooms into anything smaller). */
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+export const FIELD = 'h-12 bg-secondary/40 text-base'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+export const FIELD_LABEL = 'text-[13px] text-muted-foreground'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+export const FIELD_ERROR = 'text-[13px] text-destructive'
+/** The label and the value of one «Деталі» row. */
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+export const ROW_LABEL = 'w-[88px] shrink-0 pl-4 text-[13px] font-normal text-muted-foreground'
+export const ROW_VALUE =
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+  'h-12 min-w-0 flex-1 rounded-lg border-0 bg-transparent px-3 text-base shadow-none focus-visible:ring-inset'
 
 export function typeLabel(t: DialogTxType, i18n: { _: (d: MessageDescriptor) => string }): string {
   return i18n._(typeLabelMessage(t))
@@ -72,7 +93,7 @@ export function expenseScopeFields(
   if (scope === 'MANAGER_SETTLEMENT') return { expenseScope: scope, managerId, expenseCategory }
   return { expenseScope: 'GENERAL' }
 }
-export type UserOption = { id: string; displayName: string; role: string }
+export type UserOption = { id: string; displayName: string; role: Role }
 export type ExchangeRate = { usdUah: string; usdtUah: string; eurUah: string; date: string }
 
 export type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'
@@ -215,7 +236,7 @@ export function computeObligationPreviews(
   if (project.seniorId && !seniorIsAdmin && project.effectiveSeniorSharePercent != null) {
     previews.push({
       role: 'SENIOR',
-      name: project.seniorName || '—',
+      name: project.seniorName || i18n._(msg`Не вказано`),
       percent: project.effectiveSeniorSharePercent,
       source: project.effectiveSeniorShareSource ?? 'USER_DEFAULT',
       amount: roundShareAmount(safeAmount, project.effectiveSeniorSharePercent),
@@ -224,7 +245,7 @@ export function computeObligationPreviews(
   if (project.dropId && project.effectiveDropSharePercent != null) {
     previews.push({
       role: 'DROP',
-      name: project.dropName || '—',
+      name: project.dropName || i18n._(msg`Не вказано`),
       percent: project.effectiveDropSharePercent,
       source: project.effectiveDropShareSource ?? 'USER_DEFAULT',
       amount: roundShareAmount(safeAmount, project.effectiveDropSharePercent),
@@ -233,13 +254,58 @@ export function computeObligationPreviews(
   return previews
 }
 
+/** Every value of the add-transaction form; a draft keeps it, so the form can come back. */
+export interface CreateForm {
+  type: DialogTxType
+  projectId: string
+  receiverId: string
+  amount: string
+  currency: Currency
+  category: string
+  expenseScope: ExpenseScope
+  // OTHER mirrors the server default for a MANAGER_SETTLEMENT row with no kind.
+  expenseCategory: ExpenseCategory
+  /** MANAGER only: the paying party id; '' = himself (the request then carries no `payerAdminId`). */
+  payerId: string
+  salaryMonth: string
+  receipt: ReceiptState
+  notes: string
+  txDate: string
+  /** Why the day is older than the backdating window; sent only when it is. */
+  backdateReason: string
+}
+
+/** What a kind starts from; switching the kind puts these back and keeps the rest. */
+export const kindDefaults = (isManager: boolean) => ({
+  projectId: '',
+  receiverId: '',
+  currency: 'USD' as const,
+  expenseScope: isManager ? ('PROJECT' as const) : ('GENERAL' as const),
+  expenseCategory: 'OTHER' as const,
+  payerId: '',
+})
+
+export const emptyCreateForm = (type: DialogTxType, isManager: boolean): CreateForm => ({
+  type,
+  ...kindDefaults(isManager),
+  amount: '',
+  category: '',
+  salaryMonth: defaultSalaryMonthFor(isManager),
+  receipt: emptyReceiptState(),
+  notes: '',
+  txDate: kyivToday(),
+  backdateReason: '',
+})
+
 /**
- * The creates whose key survives a close (Task 1.1). Each type has its own key: an answer to one
- * type says nothing about an unanswered attempt of another.
+ * The form holds something its opening did not: typed text, a picked value or a receipt. The kind
+ * alone is not input.
  */
-export type CreateKeyType = 'EXPENSE' | 'ADMIN_INCOME' | 'MANAGER_PAYOUT'
-
-/** `unanswered`: attempts with this key whose outcome is unknown (in flight or never answered). */
-export const newCreateKey = () => ({ key: crypto.randomUUID() as string, unanswered: 0 })
-
-export type CreateKeys = Record<CreateKeyType, ReturnType<typeof newCreateKey>>
+export function isFormChanged(form: CreateForm, opened: CreateForm): boolean {
+  const { type: _type, receipt, ...fields } = form
+  return (
+    receipt.fileName !== opened.receipt.fileName ||
+    receipt.externalUrl !== opened.receipt.externalUrl ||
+    Object.entries(fields).some(([field, value]) => value !== opened[field as keyof typeof fields])
+  )
+}

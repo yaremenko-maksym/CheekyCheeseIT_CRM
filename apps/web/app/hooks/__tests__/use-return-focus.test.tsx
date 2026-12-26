@@ -64,6 +64,154 @@ describe('useReturnFocus', () => {
     expect(close.defaultPrevented).toBe(false)
     expect(a).not.toHaveFocus()
   })
+
+  /** The container of one open surface, and the events Radix dispatches on it. */
+  function surface(role = 'dialog', onClose?: (event: Event) => void) {
+    const el = document.createElement('div')
+    el.setAttribute('role', role)
+    el.dataset.state = 'open'
+    const inner = button('in')
+    el.appendChild(inner)
+    const { result } = renderHook(() => useReturnFocus(undefined, onClose))
+    el.toggleAttribute('data-returns-focus', 'data-returns-focus' in result.current)
+    el.addEventListener('open', (e) => result.current.onOpenAutoFocus(e))
+    el.addEventListener('close', (e) => result.current.onCloseAutoFocus(e))
+    const fire = (type: string) => {
+      const event = new Event(type, { cancelable: true })
+      el.dispatchEvent(event)
+      return event
+    }
+    return {
+      el,
+      inner,
+      open: () => {
+        document.body.appendChild(el)
+        fire('open')
+        inner.focus()
+      },
+      close: () => {
+        el.remove()
+        return fire('close')
+      },
+    }
+  }
+
+  it('a surface opened from one that closed under it returns focus to the first opener', () => {
+    const row = button('row')
+    const [detail, sheet] = [surface(), surface()]
+    row.focus()
+    detail.open()
+    sheet.open()
+    expect(detail.close().defaultPrevented).toBe(true)
+    // The open sheet keeps the focus.
+    expect(sheet.inner).toHaveFocus()
+    sheet.close()
+    expect(row).toHaveFocus()
+  })
+
+  it('an opener that is still there wins over the one handed over', () => {
+    const [row, other] = [button('row'), button('other')]
+    const [detail, sheet] = [surface(), surface()]
+    row.focus()
+    detail.open()
+    other.focus()
+    sheet.open()
+    detail.close()
+    sheet.close()
+    expect(other).toHaveFocus()
+  })
+
+  it('an alert dialog takes the opener over too', () => {
+    const row = button('row')
+    const [detail, alert] = [surface(), surface('alertdialog')]
+    row.focus()
+    detail.open()
+    alert.open()
+    detail.close()
+    expect(alert.inner).toHaveFocus()
+    alert.close()
+    expect(row).toHaveFocus()
+  })
+
+  it('a calendar open in the dialog above never gets the opener: the dialog does', () => {
+    const row = button('row')
+    const [detail, sheet] = [surface(), surface()]
+    row.focus()
+    detail.open()
+    sheet.open()
+    // Radix Popover content: a portalled role="dialog" that returns no focus of its own.
+    const calendar = document.createElement('div')
+    calendar.setAttribute('role', 'dialog')
+    calendar.dataset.state = 'open'
+    const day = button('day')
+    calendar.appendChild(day)
+    document.body.appendChild(calendar)
+    day.focus()
+    detail.close()
+    expect(day).toHaveFocus()
+    calendar.remove()
+    sheet.close()
+    expect(row).toHaveFocus()
+  })
+
+  it('a surface that is closing itself is not the one above', () => {
+    const row = button('row')
+    const [detail, leaving] = [surface(), surface()]
+    row.focus()
+    detail.open()
+    leaving.open()
+    leaving.el.dataset.state = 'closed'
+    detail.close()
+    expect(row).toHaveFocus()
+  })
+
+  it('a caller that prevents the close keeps control: no handoff, no focus move', () => {
+    const [row, own] = [button('row'), button('own')]
+    const detail = surface('dialog', (event) => event.preventDefault())
+    const sheet = surface()
+    row.focus()
+    detail.open()
+    sheet.open()
+    detail.close()
+    expect(sheet.inner).toHaveFocus()
+    own.focus()
+    const closed = sheet.close()
+    expect(closed.defaultPrevented).toBe(false)
+    expect(own).toHaveFocus()
+  })
+
+  it('the page moved the focus on before the close ended: it stays there', () => {
+    const [cancel, nextRow] = [button('cancel'), button('next row')]
+    const alert = surface('alertdialog')
+    cancel.focus()
+    alert.open()
+    alert.el.remove()
+    nextRow.focus()
+    alert.close()
+    expect(nextRow).toHaveFocus()
+  })
+
+  it('a surface opened inside another returns focus into it', () => {
+    const row = button('row')
+    const [outer, inner] = [surface(), surface()]
+    row.focus()
+    outer.open()
+    inner.open()
+    inner.close()
+    expect(outer.inner).toHaveFocus()
+    outer.close()
+    expect(row).toHaveFocus()
+  })
+
+  it('a panel that stood beside the page before does not take the opener of a dialog over', () => {
+    const row = button('row')
+    const [docked, dialog] = [surface(), surface()]
+    docked.open()
+    row.focus()
+    dialog.open()
+    dialog.close()
+    expect(row).toHaveFocus()
+  })
 })
 
 // QA-LOW-1 and QA-LOW-2 of PR 1790: an action that removes its own opener dropped focus to <body>.
@@ -169,6 +317,24 @@ describe('useReturnFocus: the opener is gone', () => {
     el('[role="menu"]').remove()
     close()
     expect(el('#actions')).toHaveFocus()
+  })
+
+  it('goes to the button that a menu with a name of its own says opened it', () => {
+    const trigger = button('menu')
+    trigger.id = 'opened-it'
+    const menu = document.createElement('div')
+    menu.setAttribute('role', 'menu')
+    menu.setAttribute('aria-labelledby', 'a-title')
+    menu.dataset.openedBy = 'opened-it'
+    const item = button('item')
+    menu.appendChild(item)
+    document.body.appendChild(menu)
+    const { result } = renderHook(() => useReturnFocus(undefined, undefined))
+    item.focus()
+    result.current.onOpenAutoFocus(new Event('focus', { cancelable: true }))
+    menu.remove()
+    result.current.onCloseAutoFocus(new Event('focus', { cancelable: true }))
+    expect(trigger).toHaveFocus()
   })
 
   it('does not take focus back from a person who has moved on', async () => {

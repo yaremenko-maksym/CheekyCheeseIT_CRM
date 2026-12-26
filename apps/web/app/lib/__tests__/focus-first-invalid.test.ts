@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { spyOnScroll } from '@/test/scroll-spy'
-import { focusFirstInvalid, scrollToReceiptError } from '../focus-first-invalid'
+import { focusFirstInvalid, focusRefusedField } from '../focus-first-invalid'
 
 function mount(html: string): HTMLElement {
   const root = document.createElement('div')
@@ -46,36 +46,39 @@ describe('focusFirstInvalid', () => {
     expect(document.activeElement).toBe(next)
   })
 
-  it('with a list of fields, passes over an invalid control that is not in it', () => {
-    const root = mount(
-      '<input id="other" aria-invalid="true" /><input id="a" /><input id="b" aria-invalid="true" />',
-    )
-    expect(focusFirstInvalid(root, '#a')).toBe(false)
-    expect(focusFirstInvalid(root, '#a, #b')).toBe(true)
-    expect(document.activeElement).toBe(root.querySelector('#b'))
-  })
-
   it('is a no-op without a root', () => {
     expect(focusFirstInvalid(null)).toBe(false)
   })
 })
 
-describe('scrollToReceiptError', () => {
-  it('brings into view an error that is rendered after the call, on every call', async () => {
+describe('focusRefusedField', () => {
+  it('focuses the field of the open dialog that is marked after the call', async () => {
     const scrolled = spyOnScroll()
-    scrollToReceiptError()
-    const error = mount('<p role="alert">other</p><p data-receipt-error="">receipt</p>').lastChild
-    expect(await scrolled()).toEqual([[error, { block: 'nearest' }]])
-
-    scrollToReceiptError()
-    expect(await scrolled()).toEqual([[error, { block: 'nearest' }]])
+    mount('<input aria-invalid="true" id="page" />')
+    focusRefusedField()
+    mount(
+      '<div role="dialog" data-state="open"><input id="ok" /><button data-invalid="true" id="wrong"></button></div>',
+    )
+    const wrong = document.querySelector('#wrong')
+    expect(await scrolled()).toEqual([[wrong, { block: 'center' }]])
+    expect(document.activeElement).toBe(wrong)
   })
 
-  it('does nothing when no receipt error is on screen', async () => {
+  it('takes the dialog opened last: a docked form stays open beside the page', async () => {
+    const scrolled = spyOnScroll()
+    mount('<div role="dialog" data-state="open"><input aria-invalid="true" id="docked" /></div>')
+    mount('<div role="dialog" data-state="open"><input aria-invalid="true" id="asked" /></div>')
+    mount('<div role="dialog" data-state="closed"><input aria-invalid="true" id="left" /></div>')
+    focusRefusedField()
+    expect(await scrolled()).toEqual([[document.querySelector('#asked'), { block: 'center' }]])
+  })
+
+  it('does nothing when the dialog has nothing to correct, or is closed by then', async () => {
     const scrolled = spyOnScroll()
     const uncaught = vi.fn()
     window.addEventListener('error', uncaught)
-    scrollToReceiptError()
+    mount('<input aria-invalid="true" />')
+    focusRefusedField()
     expect(await scrolled()).toEqual([])
     window.removeEventListener('error', uncaught)
     expect(uncaught).not.toHaveBeenCalled()

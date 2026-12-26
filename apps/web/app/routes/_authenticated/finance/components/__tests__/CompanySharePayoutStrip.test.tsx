@@ -65,7 +65,6 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -79,7 +78,6 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[makeTx()]}
         isLoading
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -93,7 +91,6 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[makeTx({ payoutRequestId: 'pr-1' })]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -107,7 +104,6 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[makeTx({ receiverId: OTHER_SENIOR })]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -121,7 +117,6 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[makeTx({ amount: '1000', seniorSharePercent: 26 })]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -134,7 +129,50 @@ describe('CompanySharePayoutStrip', () => {
     const amount = screen.getByTestId('company-share-cta-amount')
     expect(amount).toHaveTextContent('740')
     expect(amount).not.toHaveTextContent('1 000,00 USDT')
-    expect(screen.getByText('Оплатити')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сплатити компанії' })).toBeInTheDocument()
+  })
+
+  it('an income without a share is counted with 26 %, as the request will be', () => {
+    render(
+      <CompanySharePayoutStrip
+        transactions={[makeTx({ amount: '1000', seniorSharePercent: null })]}
+        isLoading={false}
+        currentUserId={ME}
+        onOpen={vi.fn()}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('company-share-cta-amount')).toHaveTextContent('740,00 USDT')
+  })
+
+  it('follows the list: a new income is counted at once', () => {
+    const strip = (amount: string) => (
+      <CompanySharePayoutStrip
+        transactions={[makeTx({ amount, seniorSharePercent: 50 })]}
+        isLoading={false}
+        currentUserId={ME}
+        onOpen={vi.fn()}
+      />
+    )
+    const { rerender } = render(strip('100'), { wrapper: I18nTestProvider })
+    rerender(strip('300'))
+    expect(screen.getByTestId('company-share-cta-amount')).toHaveTextContent('150,00 USDT')
+  })
+
+  it('shares of 0.70 and 0.105 print 0,81', () => {
+    render(
+      <CompanySharePayoutStrip
+        transactions={[
+          makeTx({ id: 's1', amount: '1.4', seniorSharePercent: 50 }),
+          makeTx({ id: 's2', amount: '0.21', seniorSharePercent: 50 }),
+        ]}
+        isLoading={false}
+        currentUserId={ME}
+        onOpen={vi.fn()}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('company-share-cta-amount')).toHaveTextContent('0,81 USDT')
   })
 
   it('counts distinct projects, not distinct transactions', () => {
@@ -147,7 +185,6 @@ describe('CompanySharePayoutStrip', () => {
         ]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
@@ -162,12 +199,11 @@ describe('CompanySharePayoutStrip', () => {
         transactions={[makeTx()]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={onOpen}
       />,
       { wrapper: I18nTestProvider },
     )
-    fireEvent.click(screen.getByTestId('company-share-cta-strip'))
+    fireEvent.click(screen.getByRole('button', { name: 'Сплатити компанії' }))
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
 
@@ -180,13 +216,12 @@ describe('CompanySharePayoutStrip', () => {
         ]}
         isLoading={false}
         currentUserId={ME}
-        userSeniorSharePercent={26}
         onOpen={vi.fn()}
       />,
       { wrapper: I18nTestProvider },
     )
     expect(screen.getByTestId('company-share-cta-strip')).toHaveTextContent(
-      'Кілька валют — точна сума у вікні',
+      'Кілька валют. Точна сума у вікні оплати',
     )
   })
 })

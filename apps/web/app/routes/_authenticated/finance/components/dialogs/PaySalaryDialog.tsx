@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'sonner'
-import { useRowMutation } from '@/hooks/use-row-mutation'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
@@ -18,20 +16,17 @@ import {
 } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
+import { FIELD, NOTES } from '@/components/finance/write-dialog-styles'
+import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
-import { getApiErrorMessage, translateZodMessage } from '@/lib/axios-utils'
-import {
-  focusFirstInvalidInDialog,
-  keepFieldFocus,
-  scrollToReceiptError,
-} from '@/lib/focus-first-invalid'
+import { translateZodMessage } from '@/lib/axios-utils'
+import { focusRefusedField } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import {
   Dialog,
   CrmDialogContent,
   CrmDialogHeader,
   CrmDialogBody,
-  CrmDialogFooter,
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/crm-dialog'
@@ -39,10 +34,19 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { api } from '@/lib/axios'
-import { parseStrictAmount } from '@/lib/utils'
+import { amountInputText, parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { useFormSession } from '../../hooks/useFormSession'
+import { useTellWritten } from '../../hooks/useTellWritten'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  afterFailedWrite,
+  isUnknownOutcome,
+  trackRowWrite,
+  refreshRows,
+} from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
-import { lateNote } from '../../utils/late-answer'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
 import {
   FundingSourceFields,
@@ -50,7 +54,7 @@ import {
   useSelfPayer,
   type Currency,
 } from './FundingSourceFields'
-import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
+import { ReceiptInput, emptyReceiptState, receiptFields, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
 import { BackdateReasonField } from './BackdateReasonField'
 
@@ -63,6 +67,7 @@ export function PaySalaryDialog({
 }) {
   const { t } = useLingui()
   const locale = useLocale()
+  const tellWritten = useTellWritten()
   const qc = useQueryClient()
   // account = the paying admin's id. Manager-role plan PR 7b: a MANAGER's payer defaults to
   // himself; manager finance parity (D-WEB) lets him pick an active ADMIN instead. An ADMIN's
@@ -141,8 +146,8 @@ export function PaySalaryDialog({
     // The amount changed, so an earlier "no rate" refusal is out of date.
     setAmountSubmitError(null)
     // No rate: empty, not the figure left from another currency (40 000 UAH would be paid as USDT).
-    setAmountInput(expectedAmount === null ? '' : expectedAmount.toFixed(2))
-  }, [expectedAmount, amountTouched])
+    setAmountInput(expectedAmount === null ? '' : amountInputText(expectedAmount, locale))
+  }, [expectedAmount, amountTouched, locale])
 
   // `parseStrictAmount`, NOT `parseFloat`: «1,000» (1000 or 1?) is NaN here and the field asks
   // which one, while `parseFloat` would quietly pay a thousandth of the salary.
@@ -184,42 +189,57 @@ export function PaySalaryDialog({
     setBackdateReasonError(null)
   }
 
-  const mutation = useRowMutation(tx?.id, {
-    mutationFn: () => {
-      const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
-      const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
-      // task-salary-pay-flow: the payer + currency are chosen HERE — always
-      // ADMIN_PERSONAL, payerAdminId = the picked admin, in the chosen currency (any).
-      // task-salary-pay-amount: `paidAmount` is the figure that lands on the row
-      // (the FACT of the payment); the backend snapshots the obligation it
-      // settles into originalAmount / originalCurrency / exchangeRate.
-      return financeApi.paySalary(tx!.id, {
+  const mutation = useOneAtATime(
+    useMutation({
+      // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+      networkMode: ROW_WRITE_NETWORK_MODE,
+      mutationFn: (sent: Attempt) =>
+        trackRowWrite(sent.tx, () => financeApi.paySalary(sent.tx.id, sent.payload), {
+          form: { action: 'salary', rows: [sent.tx], isCurrent: sent.isCurrent },
+        }),
+      // §9.2 unknown outcome: close without a toast; the row carries the marker.
+      onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, handleClose),
+      onSuccess: (_data, sent) => {
+        tellWritten('salaryPaid', sent.tx, {
+          amount: sent.payload.paidAmount,
+          currency: sent.payload.currency,
+        })
+        refreshRows(qc)
+        void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+        if (sent.isCurrent()) handleClose()
+      },
+    }),
+  )
+  // QA-LOW-4 (PR 7b fix round 5): the next row must not open with this row's server error.
+  const startWrite = useFormSession(tx?.id, mutation.reset)
+
+  /** One submit, frozen: what is sent and whose it is, whatever the form shows when it ends. */
+  type Attempt = {
+    tx: TransactionDto
+    payload: Parameters<typeof financeApi.paySalary>[1] & { paidAmount: number }
+    isCurrent: () => boolean
+  }
+  function freezeAttempt(row: TransactionDto): Attempt {
+    // task-salary-pay-flow: the payer + currency are chosen HERE — always
+    // ADMIN_PERSONAL, payerAdminId = the picked admin, in the chosen currency (any).
+    // task-salary-pay-amount: `paidAmount` is the figure that lands on the row
+    // (the FACT of the payment); the backend snapshots the obligation it
+    // settles into originalAmount / originalCurrency / exchangeRate.
+    return {
+      tx: row,
+      isCurrent: startWrite(),
+      payload: {
         fundingSource: 'ADMIN_PERSONAL',
         payerAdminId: account,
         currency,
         paidAmount: parsedPaidAmount,
         txDate: payoutDate,
         ...(needsBackdateReason && { backdateReason: backdateReason.trim() }),
-        ...(keepsReceipt ? {} : { receiptDocumentId, receiptExternalUrl }),
+        ...(keepsReceipt ? {} : receiptFields(receipt)),
         notes: notes || null,
-      })
-    },
-    onSuccess: (_data, row) => {
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      // The open form answers by closing; a late success has no form left to say it.
-      if (row !== 'open') {
-        toast.success(t`Оплату підтверджено`, ...lateNote(row, tx))
-        return
-      }
-      onClose()
-      resetState()
-    },
-    // The form that sent it shows its refusal itself, under the fields.
-    onError: (err, row) => {
-      if (row !== 'open') toast.error(getApiErrorMessage(err), ...lateNote(row, tx))
-    },
-  })
+      },
+    }
+  }
 
   function handleClose() {
     onClose()
@@ -235,8 +255,7 @@ export function PaySalaryDialog({
   // blocks mutation.mutate() when the receipt is missing/invalid, delegating
   // the rule to the SAME shared function the backend refine uses.
   function handleSubmit() {
-    const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
-    const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
+    const fields = receiptFields(receipt)
     // Both gates are evaluated INDEPENDENTLY and both errors surface at once —
     // no early return between them. Ordering them would mean the receipt error
     // could only appear once the amount happened to be valid, making one
@@ -247,8 +266,7 @@ export function PaySalaryDialog({
     // consulted here — it must never block a payment.
     const receiptErr = keepsReceipt
       ? null
-      : (receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency) ??
-        txLinkError(receiptExternalUrl))
+      : (receiptMandatoryError(fields, currency) ?? txLinkError(fields.receiptExternalUrl))
     // fix-round 1 (CR-M-1 sweep): `receiptErr` is now a `zod.<CODE>` key —
     // translate before rendering (this dialog already imports
     // `translateZodMessage` for `transactionAmountError` above; same fix).
@@ -273,21 +291,20 @@ export function PaySalaryDialog({
       )
     }
     // No payer picked (a viewer with no default payer): never send a request without one.
-    if (!account) setAccountError(t`Оберіть рахунок, з якого оплачено`)
+    if (!account) setAccountError(t`Виберіть рахунок, з якого оплачено`)
     const lacksReason = needsBackdateReason && !backdateReason.trim()
-    if (lacksReason) {
-      setBackdateReasonError(t`Вкажіть, чому дата така давня`)
-      focusFirstInvalidInDialog()
-    }
-    if (!account || !hasAmountInput || liveAmountError || lacksReason) return
-    if (receiptErr) {
-      scrollToReceiptError()
+    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (!tx || !account || !hasAmountInput || liveAmountError || receiptErr || lacksReason) {
+      focusRefusedField()
       return
     }
-    mutation.mutate()
+    mutation.mutate(freezeAttempt(tx))
   }
 
-  const error = mutation.error instanceof Error ? mutation.error.message : null
+  const error =
+    mutation.error instanceof Error && !isUnknownOutcome(mutation.error)
+      ? mutation.error.message
+      : null
 
   if (!tx) return null
 
@@ -306,7 +323,7 @@ export function PaySalaryDialog({
         if (!v) handleClose()
       }}
     >
-      <CrmDialogContent maxWidth="sm:max-w-md" data-testid="pay-salary-dialog">
+      <CrmDialogContent quietStart maxWidth="sm:max-w-md" data-testid="pay-salary-dialog">
         <CrmDialogHeader>
           <DialogTitle>
             <Trans>Виплатити зарплату</Trans>
@@ -377,13 +394,13 @@ export function PaySalaryDialog({
               }}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
               {...(sourceDateKey ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}
-              className="w-full h-9 text-sm max-sm:min-h-11"
+              className={FIELD}
               data-testid="pay-salary-txdate"
             />
             {sourceDateKey && (
               <p id="pay-salary-date-helper" className="text-[11px] text-muted-foreground">
                 <Trans>
-                  Найраніша доступна дата — {formatDate(`${sourceDateKey}T00:00:00.000Z`, locale)}.
+                  Найраніша доступна дата: {formatDate(`${sourceDateKey}T00:00:00.000Z`, locale)}.
                 </Trans>
               </p>
             )}
@@ -391,6 +408,7 @@ export function PaySalaryDialog({
           {needsBackdateReason && (
             <BackdateReasonField
               idPrefix="pay-salary"
+              look="dialog"
               value={backdateReason}
               onChange={(reason) => {
                 setBackdateReason(reason)
@@ -414,9 +432,14 @@ export function PaySalaryDialog({
             testIdPrefix="pay-salary"
             hideCurrency
             selfPayer={selfPayer}
+            isInvalid={accountError !== null && !account}
           />
           {accountError && !account && (
-            <p className="text-[11px] text-destructive" data-testid="pay-salary-account-error">
+            <p
+              role="alert"
+              className="text-[11px] text-destructive"
+              data-testid="pay-salary-account-error"
+            >
               {accountError}
             </p>
           )}
@@ -461,14 +484,14 @@ export function PaySalaryDialog({
                 >
                   {fmtAmount(expectedAmount.toFixed(2), currency)}
                 </span>
-                {amountTouched && amountInput !== expectedAmount.toFixed(2) && (
+                {amountTouched && amountInput !== amountInputText(expectedAmount, locale) && (
                   <button
                     type="button"
-                    className="shrink-0 text-primary underline-offset-2 hover:underline"
+                    className="min-h-6 shrink-0 text-primary underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:px-2"
                     onClick={() => {
                       setAmountTouched(false)
                       setAmountSubmitError(null)
-                      setAmountInput(expectedAmount.toFixed(2))
+                      setAmountInput(amountInputText(expectedAmount, locale))
                     }}
                     data-testid="pay-salary-reset-amount"
                   >
@@ -489,7 +512,7 @@ export function PaySalaryDialog({
               <span>
                 <Trans>
                   Сума відрізняється від розрахунку за курсом на {Math.round(deviation * 100)}% (
-                  {fmtAmount(expectedAmount.toFixed(2), currency)}). Перевірте, чи все правильно —
+                  {fmtAmount(expectedAmount.toFixed(2), currency)}). Перевірте, чи все правильно:
                   зарплата буде закрита повністю на введену суму.
                 </Trans>
               </span>
@@ -520,16 +543,17 @@ export function PaySalaryDialog({
           )}
 
           <div className="space-y-1">
-            <Label className="text-xs">
+            <Label htmlFor="pay-salary-notes" className="text-xs text-muted-foreground">
               <Trans>Примітки</Trans>
             </Label>
             <Textarea
+              id="pay-salary-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               // Stryker disable next-line StringLiteral: cosmetic placeholder text, not asserted by any test in this suite (the field is optional and never validated).
-              placeholder={t`Додаткова інформація…`}
+              placeholder={t`Додаткова інформація`}
               rows={2}
-              className="text-sm resize-none"
+              className={NOTES}
               data-testid="pay-salary-notes"
             />
           </div>
@@ -547,21 +571,18 @@ export function PaySalaryDialog({
           </p>
         )}
 
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
+        <WriteDialogFooter>
           <Button variant="outline" onClick={handleClose} data-testid="pay-salary-cancel">
             <Trans>Скасувати</Trans>
           </Button>
-          <Button
+          <WriteButton
             onClick={handleSubmit}
-            disabled={mutation.isPending}
+            isPending={mutation.isPending}
             data-testid="pay-salary-submit"
           >
-            {
-              // Stryker disable next-line StringLiteral,ConditionalExpression: submit-button copy — this suite clicks the button by testid, never asserts its label text; pinned end-to-end by finance.spec.ts's "ADMIN: выплачивает зарплату" test (`assertInCatalog(uk, 'Позначити як оплачено')`).
-              mutation.isPending ? t`Оплата…` : t`Позначити як оплачено`
-            }
-          </Button>
-        </CrmDialogFooter>
+            {t`Позначити як оплачено`}
+          </WriteButton>
+        </WriteDialogFooter>
       </CrmDialogContent>
     </Dialog>
   )

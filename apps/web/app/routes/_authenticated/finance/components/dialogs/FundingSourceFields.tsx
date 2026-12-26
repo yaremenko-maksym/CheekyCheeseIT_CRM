@@ -1,6 +1,7 @@
 import { Trans } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
 import { cn } from '@/lib/utils'
+import { FIELD, PAYER_PLACE } from '@/components/finance/write-dialog-styles'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -9,7 +10,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 
@@ -67,6 +67,7 @@ export function FundingSourceFields({
   allowedCurrencies = CURRENCIES,
   hideCurrency = false,
   selfPayer,
+  isInvalid = false,
 }: {
   /** The payer's user id (an ADMIN, or the MANAGER himself), or '' when none is picked yet. */
   account: string
@@ -96,6 +97,8 @@ export function FundingSourceFields({
    * (manager finance parity, D-WEB).
    */
   selfPayer?: SelfPayer | undefined
+  /** A submit was refused because no payer is picked: the focus goes to the first one. */
+  isInvalid?: boolean
 }) {
   const { user } = useAuth()
   // `/finance/cash-parties` for every viewer: active ADMINs only, so no card the server refuses.
@@ -110,15 +113,21 @@ export function FundingSourceFields({
     <>
       {/* Account selector — з якого рахунку оплачено */}
       <div className="space-y-2" data-testid={`${testIdPrefix}-account-section`}>
-        <Label className="text-xs text-muted-foreground">
+        <Label id={`${testIdPrefix}-payers`} className="text-xs text-muted-foreground">
           <Trans>З якого рахунку оплачено</Trans>
         </Label>
-        <div className="grid grid-cols-1 gap-1.5">
+        <div
+          role="group"
+          aria-labelledby={`${testIdPrefix}-payers`}
+          className="grid grid-cols-1 gap-1.5"
+        >
           {/* Admin partners — personal accounts */}
           {payers.map((u) => (
             <button
               key={u.id}
               type="button"
+              aria-pressed={account === u.id}
+              data-invalid={isInvalid || undefined}
               onClick={() => onSelectAccount(u.id)}
               className={cn(
                 'flex items-center gap-3 rounded-lg border px-3 py-2 text-left transition-all',
@@ -141,14 +150,21 @@ export function FundingSourceFields({
               {account === u.id && <div className="h-2 w-2 rounded-full bg-primary shrink-0" />}
             </button>
           ))}
+          {/* The two partners hold their place, so nothing below moves when the list comes. */}
           {payersQuery.isLoading && (
-            <div role="status">
-              <span className="sr-only">
-                <Trans>Завантажуємо платників…</Trans>
-              </span>
-              <Skeleton className="h-13 w-full rounded-lg" />
-            </div>
+            <span role="status" className="sr-only">
+              <Trans>Завантажуємо платників</Trans>
+            </span>
           )}
+          {payersQuery.isLoading &&
+            ['first', 'second'].map((place) => (
+              <div
+                key={place}
+                aria-hidden
+                className={PAYER_PLACE}
+                data-testid={`${testIdPrefix}-payer-skeleton`}
+              />
+            ))}
         </div>
 
         {/* MQA-2: a failed payer list must not pass for "only me" (or, for an ADMIN, for an
@@ -174,7 +190,7 @@ export function FundingSourceFields({
             value={currency ?? 'USDT'}
             onValueChange={(v) => onSelectCurrency?.(v as Currency)}
           >
-            <SelectTrigger className="h-9 text-sm" data-testid={`${testIdPrefix}-currency-trigger`}>
+            <SelectTrigger className={FIELD} data-testid={`${testIdPrefix}-currency-trigger`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

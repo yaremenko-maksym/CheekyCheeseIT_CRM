@@ -5,6 +5,8 @@ import {
   buildPreviewRows,
   groupByProject,
   resolveSharePercent,
+  payableByCurrency,
+  sumMoney,
   sumPayable,
 } from './company-share'
 
@@ -58,12 +60,12 @@ function makeTx(overrides: Partial<TransactionDto> = {}): TransactionDto {
 describe('resolveSharePercent', () => {
   it('uses the SENIOR_INCOME snapshot when present', () => {
     const tx = makeTx({ seniorSharePercent: 40 })
-    expect(resolveSharePercent(tx, 26)).toEqual({ sharePercent: 40, isApproximate: false })
+    expect(resolveSharePercent(tx)).toEqual({ sharePercent: 40, isApproximate: false })
   })
 
-  it('falls back to the caller-supplied SENIOR default for a legacy row with no snapshot', () => {
-    const tx = makeTx({ seniorSharePercent: null })
-    expect(resolveSharePercent(tx, 30)).toEqual({ sharePercent: 30, isApproximate: true })
+  it('counts a legacy SENIOR row with 26 %, as the server does, and never with a DROP share', () => {
+    const tx = makeTx({ seniorSharePercent: null, dropSharePercent: 12 })
+    expect(resolveSharePercent(tx)).toEqual({ sharePercent: 26, isApproximate: true })
   })
 
   it('uses the DROP_INCOME snapshot — NOT the senior default (regression: old PayoutDialog bug)', () => {
@@ -72,20 +74,19 @@ describe('resolveSharePercent', () => {
       seniorSharePercent: null,
       dropSharePercent: 12,
     })
-    // Even with a SENIOR default of 26, a DROP row's own 12% snapshot wins.
-    expect(resolveSharePercent(tx, 26)).toEqual({ sharePercent: 12, isApproximate: false })
+    expect(resolveSharePercent(tx)).toEqual({ sharePercent: 12, isApproximate: false })
   })
 
   it('falls back to the DROP constant (5) for a legacy DROP row with no snapshot', () => {
     const tx = makeTx({ type: 'DROP_INCOME', seniorSharePercent: null, dropSharePercent: null })
-    expect(resolveSharePercent(tx, 26)).toEqual({ sharePercent: 5, isApproximate: true })
+    expect(resolveSharePercent(tx)).toEqual({ sharePercent: 5, isApproximate: true })
   })
 })
 
 describe('buildPreviewRows — AC1: payable = COMPANY share, not gross income', () => {
   it('computes payable as amount * (1 - sharePercent/100), not the raw amount', () => {
     const tx = makeTx({ amount: '1000', seniorSharePercent: 26 })
-    const [row] = buildPreviewRows([tx], 26)
+    const [row] = buildPreviewRows([tx])
     expect(row!.payable).toBeCloseTo(740, 5) // 1000 * 0.74
     expect(row!.ownShare).toBeCloseTo(260, 5) // 1000 * 0.26
     // The most important assertion in this whole test file: payable must NOT
@@ -94,20 +95,56 @@ describe('buildPreviewRows — AC1: payable = COMPANY share, not gross income', 
   })
 
   it('sums payable across multiple rows correctly (sumPayable)', () => {
-    const rows = buildPreviewRows(
-      [
-        makeTx({ id: 't1', amount: '1000', seniorSharePercent: 26 }),
-        makeTx({ id: 't2', amount: '500', seniorSharePercent: 26 }),
-      ],
-      26,
-    )
+    const rows = buildPreviewRows([
+      makeTx({ id: 't1', amount: '1000', seniorSharePercent: 26 }),
+      makeTx({ id: 't2', amount: '500', seniorSharePercent: 26 }),
+    ])
     // 1000*0.74 + 500*0.74 = 740 + 370 = 1110 — matches the backend's own
     // regression fixture (senior-payout-no-dup.spec.ts scenario C).
-    expect(sumPayable(rows)).toBeCloseTo(1110, 5)
+    expect(sumPayable(rows)).toBe(1110)
+  })
+
+  it('shares of 0.70 and 0.105 make 0.805: whole millionths, not floats', () => {
+    const rows = buildPreviewRows([
+      makeTx({ id: 't1', amount: '1.4', seniorSharePercent: 50 }),
+      makeTx({ id: 't2', amount: '0.21', seniorSharePercent: 50 }),
+    ])
+    expect(sumPayable(rows)).toBe(0.805)
+    expect(sumMoney(rows.map((r) => r.ownShare))).toBe(0.805)
+    expect(sumMoney(['1.4', '0.21'])).toBe(1.61)
+  })
+
+  it('each row is rounded to millionths before the sum, as the server does', () => {
+    // 0.000001 at 50 %: half a millionth each. The server asks for 0.000002, not 0.000001.
+    const rows = buildPreviewRows(
+      ['t1', 't2'].map((id) => makeTx({ id, amount: '0.000001', seniorSharePercent: 50 })),
+    )
+    expect(rows.map((r) => [r.payable, r.ownShare])).toEqual([
+      [0.000001, 0.000001],
+      [0.000001, 0.000001],
+    ])
+    expect(sumPayable(rows)).toBe(0.000002)
+  })
+
+  it('totals are kept apart per currency', () => {
+    const rows = buildPreviewRows([
+      makeTx({ id: 't1', amount: '1.4', currency: 'USDT', seniorSharePercent: 50 }),
+      makeTx({ id: 't2', amount: '10', currency: 'EUR', seniorSharePercent: 40 }),
+      makeTx({ id: 't3', amount: '0.21', currency: 'USDT', seniorSharePercent: 50 }),
+    ])
+    expect([...payableByCurrency(rows)]).toEqual([
+      ['USDT', 0.805],
+      ['EUR', 6],
+    ])
   })
 })
 
 describe('groupByProject', () => {
+  it('an income without a project is said in words', () => {
+    const [group] = groupByProject([makeTx({ projectId: null, projectName: null })])
+    expect(group!.projectName).toBe('Без проєкту')
+  })
+
   it('groups incomes under their project, newest income first per project group ordering', () => {
     const groups = groupByProject([
       makeTx({
@@ -163,6 +200,6 @@ describe('buildAmountLabel', () => {
         ['UAH', 1],
       ]),
     )
-    expect(label).toBe('3+ валюти — точна сума у вікні')
+    expect(label).toBe('Понад 3 валюти, точна сума у вікні')
   })
 })

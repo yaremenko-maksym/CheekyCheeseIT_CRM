@@ -15,6 +15,10 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 // ── Mutable auth role so each test can pick the persona ─────────────────────
 // `null` = no session yet (the auth query has not resolved).
 let currentRole: string | null = 'ADMIN'
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
     user: currentRole ? { id: 'user-1', role: currentRole, displayName: 'Tester' } : null,
@@ -50,6 +54,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 // ── Component under test (imported AFTER mocks) ─────────────────────────────
 import { useQuery } from '@tanstack/react-query'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { cancelForm, openKindPicker, pickKind } from './pick-kind'
 
 // The full set an ADMIN can create.
 const ADMIN_SET_TESTIDS = [
@@ -57,6 +62,8 @@ const ADMIN_SET_TESTIDS = [
   'create-transaction-type-expense',
   'create-transaction-type-salary',
 ]
+
+beforeEach(() => localStorage.clear())
 
 function renderDialog() {
   return render(<CreateTransactionDialog open onClose={() => {}} />, { wrapper: I18nTestProvider })
@@ -71,6 +78,7 @@ describe('CreateTransactionDialog — admin type set', () => {
   it('ADMIN sees the full admin set (regression baseline)', () => {
     currentRole = 'ADMIN'
     renderDialog()
+    openKindPicker()
     for (const id of ADMIN_SET_TESTIDS) {
       expect(screen.getByTestId(id)).toBeInTheDocument()
     }
@@ -81,8 +89,9 @@ describe('CreateTransactionDialog — admin type set', () => {
   it('ADMIN is offered exactly the create set, without ADMIN_TRANSFER', () => {
     currentRole = 'ADMIN'
     renderDialog()
+    openKindPicker()
     const offered = screen
-      .getAllByRole('button')
+      .getAllByRole('option')
       .map((b) => b.getAttribute('data-testid') ?? '')
       .filter((id) => id.startsWith('create-transaction-type-'))
     expect(offered).toEqual([
@@ -98,7 +107,9 @@ describe('CreateTransactionDialog — admin type set', () => {
   it('SENIOR does NOT get the admin set (no over-grant)', () => {
     currentRole = 'SENIOR'
     renderDialog()
-    expect(screen.getByTestId('create-transaction-type-senior_income')).toBeInTheDocument()
+    // One kind only: no picker at all, the title names the operation.
+    expect(screen.getByRole('heading', { name: 'Новий дохід' })).toBeInTheDocument()
+    expect(screen.queryByTestId('create-transaction-kind-trigger')).not.toBeInTheDocument()
     for (const id of ADMIN_SET_TESTIDS) {
       expect(screen.queryByTestId(id)).not.toBeInTheDocument()
     }
@@ -111,48 +122,9 @@ describe('CreateTransactionDialog — no DIVIDEND option', () => {
   it.each(['ADMIN', 'SENIOR'])('%s does NOT see a DIVIDEND type option', (role) => {
     currentRole = role
     renderDialog()
+    if (role === 'ADMIN') openKindPicker()
     expect(screen.queryByTestId('create-transaction-type-dividend')).not.toBeInTheDocument()
     expect(screen.queryByText('Дивіденд')).not.toBeInTheDocument()
-  })
-})
-
-// i18n-3d-pr3 (AC1) — pins the exact uk text of every type-card label +
-// description. Without this, the mutation gate finds every `msg`` string in
-// `TYPE_DESCRIPTION_MESSAGES` survives (no test reads the card's actual text,
-// only its testid).
-describe('CreateTransactionDialog — type-card copy (i18n-3d-pr3 AC1)', () => {
-  beforeEach(() => {
-    currentRole = 'ADMIN'
-  })
-
-  it('renders the uk label + description for every ADMIN-visible type card', () => {
-    renderDialog()
-    const cases: Array<[string, string, string]> = [
-      ['create-transaction-type-admin_income', 'Дохід з проєкту', 'Дохід із власного проєкту'],
-      ['create-transaction-type-expense', 'Витрата', 'Витрата компанії або спільна з менеджером'],
-      ['create-transaction-type-salary', 'Зарплата', 'Зарплата співробітнику'],
-    ]
-    for (const [testId, label, description] of cases) {
-      const card = screen.getByTestId(testId)
-      expect(card).toHaveTextContent(label)
-      expect(card).toHaveTextContent(description)
-    }
-  })
-
-  it('SENIOR_INCOME card renders "Дохід сеньйора з проєкту"', () => {
-    currentRole = 'SENIOR'
-    renderDialog()
-    expect(screen.getByTestId('create-transaction-type-senior_income')).toHaveTextContent(
-      'Дохід сеньйора з проєкту',
-    )
-  })
-
-  it('DROP_INCOME card renders "Дохід дропа з проєкту"', () => {
-    currentRole = 'DROP'
-    renderDialog()
-    expect(screen.getByTestId('create-transaction-type-drop_income')).toHaveTextContent(
-      'Дохід дропа з проєкту',
-    )
   })
 })
 
@@ -163,9 +135,8 @@ describe('CreateTransactionDialog — validate() error copy (i18n-3d-pr3)', () =
     currentRole = 'ADMIN'
   })
 
-  it('invalid amount → "Вкажіть коректну суму" on the amount field', () => {
+  it('empty amount → "Вкажіть коректну суму" on the amount field', () => {
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(screen.getByTestId('create-transaction-error-amount')).toHaveTextContent(
       'Вкажіть коректну суму',
@@ -201,7 +172,7 @@ describe('CreateTransactionDialog — validate() error copy (i18n-3d-pr3)', () =
   it('SALARY with no receiver → "Виберіть співробітника"', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+    pickKind('salary')
     fireEvent.click(screen.getByTestId('create-transaction-submit'))
     expect(screen.getByTestId('create-transaction-error-receiver')).toHaveTextContent(
       'Виберіть співробітника',
@@ -218,7 +189,7 @@ describe('CreateTransactionDialog — expense category chips (i18n-3d-pr3 AC3, f
   it('starts empty — no raw Russian default in the field', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     expect(screen.getByTestId('create-transaction-expense-category-input')).toHaveValue('')
     const chips = screen.getAllByTestId(/create-transaction-expense-category-suggestion-/)
     expect(chips.map((c) => c.textContent)).toEqual(['Оплата послуги', 'Банківський збір', 'Інше'])
@@ -227,7 +198,7 @@ describe('CreateTransactionDialog — expense category chips (i18n-3d-pr3 AC3, f
   it('clicking a chip fills the field with the TRANSLATED text, not the raw Russian code', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     fireEvent.click(screen.getByTestId('create-transaction-expense-category-suggestion-1'))
     expect(screen.getByTestId('create-transaction-expense-category-input')).toHaveValue(
       'Банківський збір',
@@ -237,7 +208,7 @@ describe('CreateTransactionDialog — expense category chips (i18n-3d-pr3 AC3, f
   it('typing into the free-text input overrides any chip selection (imported "RumpUp service"-style edits stay possible)', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     const input = screen.getByTestId('create-transaction-expense-category-input')
     fireEvent.change(input, { target: { value: 'RumpUp service' } })
     expect(input).toHaveValue('RumpUp service')
@@ -249,7 +220,7 @@ describe('CreateTransactionDialog — expense category chips (i18n-3d-pr3 AC3, f
   it('shows the "Категорія витрати" placeholder while the field is empty', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     expect(screen.getByPlaceholderText('Категорія витрати')).toBeInTheDocument()
   })
 
@@ -259,9 +230,10 @@ describe('CreateTransactionDialog — expense category chips (i18n-3d-pr3 AC3, f
   it('every chip keeps its base pill styling regardless of selection', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     expect(screen.getByTestId('create-transaction-expense-category-suggestion-0')).toHaveClass(
-      'rounded-full',
+      'rounded-lg',
+      'min-h-11',
     )
   })
 
@@ -273,7 +245,7 @@ describe('CreateTransactionDialog — expense category chips (i18n-3d-pr3 AC3, f
   it('clicking a chip marks ONLY that chip active — others stay unmarked', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    pickKind('expense')
     fireEvent.click(screen.getByTestId('create-transaction-expense-category-suggestion-1'))
     expect(screen.getByTestId('create-transaction-expense-category-suggestion-1')).toHaveClass(
       'border-primary',
@@ -283,30 +255,29 @@ describe('CreateTransactionDialog — expense category chips (i18n-3d-pr3 AC3, f
     )
   })
 
-  // fix-round PR #734 (mutation-gate survivor, CreateTransactionDialog.tsx:801)
-  // — `resetForm()` (fired on Cancel) must clear `category` to a REAL empty
-  // string, not any non-empty stand-in the mutation gate could substitute
-  // (a non-empty mutant would still read as "cleared" to a loose assertion).
-  it('Cancel resets the category field back to empty (resetForm)', () => {
+  it('a form opened after a cancel has an empty category', () => {
     currentRole = 'ADMIN'
-    renderDialog()
-    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    const { rerender } = renderDialog()
+    pickKind('expense')
     fireEvent.click(screen.getByTestId('create-transaction-expense-category-suggestion-1'))
     expect(screen.getByTestId('create-transaction-expense-category-input')).toHaveValue(
       'Банківський збір',
     )
-    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    cancelForm()
+    rerender(<CreateTransactionDialog open={false} onClose={() => {}} />)
+    rerender(<CreateTransactionDialog open onClose={() => {}} />)
+    pickKind('expense')
     expect(screen.getByTestId('create-transaction-expense-category-input')).toHaveValue('')
   })
 })
 
 // i18n-3d-pr3 (AC1) — footer button copy, including the pending-state label.
 describe('CreateTransactionDialog — footer copy (i18n-3d-pr3)', () => {
-  it('shows "Скасувати" and "Створити транзакцію" (idle)', () => {
+  it('shows "Скасувати" and "Зберегти" (idle)', () => {
     currentRole = 'ADMIN'
     renderDialog()
     expect(screen.getByTestId('create-transaction-cancel')).toHaveTextContent('Скасувати')
-    expect(screen.getByTestId('create-transaction-submit')).toHaveTextContent('Створити транзакцію')
+    expect(screen.getByTestId('create-transaction-submit')).toHaveTextContent('Зберегти')
   })
 })
 

@@ -3,6 +3,7 @@ import { type MockUser } from './mock-data'
 import { API_RE, jsonOk, jsonValid } from './route-helpers'
 import { adminSummarySchema } from '../../../../packages/shared/src/schemas/admin'
 import { cashPartiesResponseSchema } from '../../../../packages/shared/src/schemas/finance/cash-parties'
+import { cascadeEditPreviewResponseSchema } from '../../../../packages/shared/src/schemas/edit-cascade/schemas'
 import { salaryPartsResponseSchema } from '../../../../packages/shared/src/schemas/finance/income'
 import { salaryRecipientsResponseSchema } from '../../../../packages/shared/src/schemas/finance/salary-recipients'
 import {
@@ -80,6 +81,26 @@ export async function mockFinanceRoutes(page: Page, _user: MockUser) {
     if (r.request().method() === 'POST')
       return jsonValid(r, transactionSchema, MOCK_TRANSACTION, 201)
     return jsonValid(r, transactionSchema, MOCK_TRANSACTION)
+  })
+  // The edit form asks this while an amount is typed. Unanswered, it meets the real API, whose 401
+  // ends the mocked session.
+  await page.route(new RegExp(`${API_RE}/transactions/([^/?]+)/edit-preview(\\?.*)?$`), (r) => {
+    const amount = Number(new URL(r.request().url()).searchParams.get('amount'))
+    return jsonValid(r, cascadeEditPreviewResponseSchema, {
+      editable: true,
+      blockedReason: null,
+      plan: {
+        sourceId: MOCK_TRANSACTION.id,
+        sourceAmountChanged: true,
+        oldSourceAmount: Number(MOCK_TRANSACTION.amount),
+        newSourceAmount: amount,
+        sourceCurrency: MOCK_TRANSACTION.currency,
+        derivatives: [],
+        sourceWarnings: [],
+        sourcePaymentFact: null,
+      },
+      version: 'v1',
+    })
   })
   // No bare POST /transactions exists in the API, so only the list is mocked.
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>

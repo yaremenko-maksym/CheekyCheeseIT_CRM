@@ -160,6 +160,7 @@ export function formatMoney(
   amount: number | string,
   currency: 'USDT' | 'USD' | 'EUR' | 'UAH',
   locale: Locale,
+  decimals = 2,
 ): string {
   // `Number`, not `parseFloat`: '12abc' is not 12. But a blank string is not an amount, and
   // `Number('')` is 0.
@@ -167,10 +168,22 @@ export function formatMoney(
   const n = raw === '' ? Number.NaN : Number(raw)
   if (!Number.isFinite(n)) return `${amount} ${currency}`
   const body = new Intl.NumberFormat(INTL_TAG[locale], {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   }).format(n)
   return `${body} ${currency}`
+}
+
+/** How many decimals two different amounts, and their difference, need to show: two, or up to the six stored. */
+export function decimalsToTellApart(a: number, b: number): number {
+  let decimals = 2
+  // Stryker disable next-line StringLiteral: both texts are of one locale, any locale will do.
+  const text = (n: number) => formatNumber(n, 'en', { maximumFractionDigits: decimals })
+  const difference = Math.abs(a - b)
+  // 40.004999 and 40.005 read as 40.00 and 40.01: a cent that is not there.
+  while (decimals < 6 && a !== b && (text(a) === text(b) || text(difference) === text(0)))
+    decimals++
+  return decimals
 }
 
 export function compareNames(locale: Locale): (a: string, b: string) => number {

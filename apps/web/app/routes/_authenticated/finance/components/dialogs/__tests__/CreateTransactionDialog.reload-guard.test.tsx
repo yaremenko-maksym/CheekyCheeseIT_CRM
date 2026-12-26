@@ -9,6 +9,10 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { isReloadHeld } from '@/lib/reload-guard'
 import { installFakePreviewWorker, pendingReplies } from '@/test/fake-preview-worker'
 
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<object>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin One' } }),
 }))
@@ -40,6 +44,7 @@ function renderDialog(open: boolean) {
 const photo = new File([new Uint8Array(1024)], 'IMG_0001.jpg', { type: 'image/jpeg' })
 
 beforeEach(async () => {
+  localStorage.clear()
   await loadCatalog('uk')
   post.mockReset()
 })
@@ -63,7 +68,7 @@ describe('CreateTransactionDialog reload guard', () => {
 
   it('holds while notes are typed', () => {
     const { unmount } = renderDialog(true)
-    fireEvent.change(screen.getByPlaceholderText('Додаткова інформація…'), {
+    fireEvent.change(screen.getByLabelText('Опис'), {
       target: { value: 'n' },
     })
     expect(isReloadHeld()).toBe(true)
@@ -106,6 +111,11 @@ describe('CreateTransactionDialog reload guard', () => {
     })
     // Upload settled: the picked receipt keeps the form dirty.
     expect(isReloadHeld()).toBe(true)
+    fireEvent.change(screen.getByTestId('amount-currency-amount-input'), { target: { value: '5' } })
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    expect(screen.getByTestId('create-transaction-dirty-close')).toHaveTextContent(
+      /і чек не збережуться/,
+    )
     unmount()
     expect(isReloadHeld()).toBe(false)
   })

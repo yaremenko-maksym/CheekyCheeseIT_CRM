@@ -32,10 +32,8 @@ import { i18n } from '@lingui/core'
 import { loadCatalog } from '@/test/i18n'
 
 import {
-  CASCADE_PREVIEW_LEAD_IN_MESSAGE,
   canSaveCascadeEdit,
   cascadePreviewErrorMessage,
-  cascadeSaveErrorMessage,
   cascadeStaleMessage,
   needsCascadePreview,
   settlementSplit,
@@ -339,9 +337,9 @@ describe('cascadeStaleMessage — COPY-M-2, the 409 conflict banner never sugges
     await loadCatalog('uk')
     expect(
       cascadeStaleMessage(envelopeError('FINANCE_CASCADE_PREVIEW_STALE', 'English fallback')),
-    ).toBe('Дані змінилися після попереднього перегляду — оновіть його і збережіть ще раз')
+    ).toBe('Дані змінилися після попереднього перегляду. Оновіть його і збережіть ще раз')
     expect(cascadeStaleMessage(axiosError(409, 'Data changed since the preview'))).toBe(
-      'Дані змінилися з моменту перегляду — оновіть перегляд',
+      'Дані змінилися після попереднього перегляду. Оновіть його і збережіть ще раз',
     )
   })
 
@@ -349,7 +347,7 @@ describe('cascadeStaleMessage — COPY-M-2, the 409 conflict banner never sugges
     const message = cascadeStaleMessage(axiosError(409))
 
     expect(message).not.toMatch(/страниц/i)
-    expect(message).toContain('оновіть перегляд')
+    expect(message).toContain('Оновіть його')
   })
 
   it("SM-3. one of Nest's own generic reason phrases is not a real explanation either", () => {
@@ -360,11 +358,11 @@ describe('cascadeStaleMessage — COPY-M-2, the 409 conflict banner never sugges
     const message = cascadeStaleMessage(axiosError(409, 'Conflict'))
 
     expect(message).not.toBe('Conflict')
-    expect(message).toContain('оновіть перегляд')
+    expect(message).toContain('Оновіть його')
   })
 
   it('SM-4. no `response` at all (a genuine network failure) still returns the fallback, not a throw', () => {
-    expect(cascadeStaleMessage(networkError())).toContain('оновіть перегляд')
+    expect(cascadeStaleMessage(networkError())).toContain('Оновіть його')
   })
 })
 
@@ -375,9 +373,9 @@ describe('cascadePreviewErrorMessage — COPY-M-3, one register for the whole ba
       cascadePreviewErrorMessage(
         envelopeError('FINANCE_TX_DATE_EDIT_REASON_REQUIRED', 'English fallback'),
       ),
-    ).toBe('Дата надто далеко в минулому — вкажіть причину в полі «Причина зміни дати»')
+    ).toBe('Дата надто далеко в минулому. Вкажіть причину в полі «Причина зміни дати»')
     expect(cascadePreviewErrorMessage(axiosError(400, 'Invalid amount'))).toBe(
-      'Перегляд недоступний — спробуйте ще раз',
+      'Перегляд недоступний. Спробуйте ще раз трохи пізніше',
     )
   })
 
@@ -386,16 +384,17 @@ describe('cascadePreviewErrorMessage — COPY-M-3, one register for the whole ba
 
     // COPY-M-8 (copy-review, MED, PR #613 round 3): the lead-in shortened
     // from "Не удалось загрузить предпросмотр" — measured at 320px to no
-    // longer split mid-phrase across the banner's first two lines (see
-    // `CASCADE_PREVIEW_LEAD_IN`'s own doc for the measurement).
-    expect(message).toBe('Перегляд недоступний — недостатньо прав')
+    // longer split mid-phrase across the banner's first two lines.
+    expect(message).toBe('Перегляд недоступний. Недостатньо прав')
     expect(message.endsWith('.')).toBe(false)
   })
 
   it('PE-3. a 5xx with no usable body names the side of the problem, not "Мы уже знаем"', () => {
     const message = cascadePreviewErrorMessage(axiosError(500))
 
-    expect(message).toBe('Перегляд недоступний — помилка на нашому боці, спробуйте пізніше')
+    expect(message).toBe(
+      'Перегляд недоступний. Помилка на нашій стороні. Спробуйте ще раз трохи пізніше',
+    )
     expect(message).not.toContain('Мы')
   })
 
@@ -405,13 +404,13 @@ describe('cascadePreviewErrorMessage — COPY-M-3, one register for the whole ba
     const message = cascadePreviewErrorMessage(axiosError(500, 'Internal server error'))
 
     expect(message).not.toContain('Internal server error')
-    expect(message).toContain('нашому боці')
+    expect(message).toContain('на нашій стороні')
   })
 
   it("PE-5. an unmapped status still says SOMETHING, in this screen's own voice", () => {
     const message = cascadePreviewErrorMessage(axiosError(404))
 
-    expect(message).toBe('Перегляд недоступний — спробуйте ще раз')
+    expect(message).toBe('Перегляд недоступний. Спробуйте ще раз трохи пізніше')
   })
 
   // task-mutation-gate follow-up (PR #613, backlog 121). The caller
@@ -426,126 +425,6 @@ describe('cascadePreviewErrorMessage — COPY-M-3, one register for the whole ba
   it('PE-6. no status at all (a genuine network failure) still falls to the generic line, never the 5xx one', () => {
     const message = cascadePreviewErrorMessage(networkError())
 
-    expect(message).toBe('Перегляд недоступний — спробуйте ще раз')
-  })
-})
-
-describe('cascadeSaveErrorMessage — COPY-M-10, the red line matches the plan above it', () => {
-  it('SE-1. codeless backend prose never reaches the red line', () => {
-    expect(cascadeSaveErrorMessage(axiosError(400, 'Invalid amount for this row'))).toBe(
-      'Не вдалося зберегти — спробуйте ще раз',
-    )
-  })
-
-  it('SE-1b. an API error envelope is translated by code (uk), never the English fallback message', async () => {
-    await loadCatalog('uk')
-    expect(
-      cascadeSaveErrorMessage(
-        envelopeError('FINANCE_TX_DATE_EDIT_REASON_REQUIRED', 'English fallback'),
-      ),
-    ).toBe('Дата надто далеко в минулому — вкажіть причину в полі «Причина зміни дати»')
-    expect(
-      cascadeSaveErrorMessage(envelopeError('FINANCE_TX_DATE_LOCKED_ROW', 'English fallback')),
-    ).toBe(
-      'Дату не можна змінити: оплата прив’язана до переказу в блокчейні, оплачена з колишнього рахунку компанії або вже має розрахунки',
-    )
-  })
-
-  it('SE-1c. the same envelope translates to en under the en locale', async () => {
-    await loadCatalog('en')
-    try {
-      expect(
-        cascadeSaveErrorMessage(envelopeError('FINANCE_TX_DATE_EDIT_REASON_REQUIRED', 'ignored')),
-      ).toBe(
-        'This date is too far back — enter a reason in the “Reason for changing the date” field',
-      )
-      expect(cascadeSaveErrorMessage(envelopeError('FINANCE_TX_DATE_LOCKED_ROW', 'ignored'))).toBe(
-        "The date can't be changed: the payment is tied to an on-chain transfer, was paid from the former company account, or already has settlements",
-      )
-    } finally {
-      await loadCatalog('uk')
-    }
-  })
-
-  it('SE-2. a plain client-thrown Error (the amount-validation check) keeps its OWN message', () => {
-    // `AdminEditTransactionDialog`'s mutation throws `new Error('Некорректная
-    // сумма')` before any request is sent — no `.response`, and critically no
-    // `isAxiosError` either. It must not be mistaken for a network failure.
-    expect(cascadeSaveErrorMessage(new Error('Некорректная сумма'))).toBe('Некорректная сумма')
-  })
-
-  it('SE-3. an axios network failure (no response at all) speaks the CASCADE voice, not the general one', () => {
-    const message = cascadeSaveErrorMessage(networkError())
-
-    expect(message).toBe('Не вдалося зберегти — перевірте з’єднання')
-    // The general resolver's fallback for this case is «Нет связи с
-    // сервером. Проверьте подключение к интернету и попробуйте снова.» —
-    // full sentence, closing period. This must not be that.
-    expect(message.endsWith('.')).toBe(false)
-  })
-
-  it('SE-4. 403 with no usable body reads in the cascade voice, not "Недостаточно прав для этого действия."', () => {
-    const message = cascadeSaveErrorMessage(axiosError(403))
-
-    expect(message).toBe('Не вдалося зберегти — недостатньо прав')
-    expect(message.endsWith('.')).toBe(false)
-  })
-
-  it('SE-5. a 5xx with no usable body names the side of the problem, cascade voice', () => {
-    const message = cascadeSaveErrorMessage(axiosError(500))
-
-    expect(message).toBe('Не вдалося зберегти — помилка на нашому боці, спробуйте пізніше')
-    expect(message).not.toContain('Мы')
-  })
-
-  it("SE-6. Nest's own generic reason phrase is filtered exactly like finding 110 requires", () => {
-    const message = cascadeSaveErrorMessage(axiosError(500, 'Internal server error'))
-
-    expect(message).not.toContain('Internal server error')
-    expect(message).toContain('нашому боці')
-  })
-
-  it("SE-7. an unmapped status still says SOMETHING, in this screen's own voice", () => {
-    expect(cascadeSaveErrorMessage(axiosError(404))).toBe('Не вдалося зберегти — спробуйте ще раз')
-  })
-
-  // task-mutation-gate follow-up (PR #613, backlog 121). `isAxiosFailure`
-  // reads `err['isAxiosError']` after checking `err !== null && typeof err
-  // === 'object'` — both halves of that check are load-bearing, but for
-  // different reasons, and each needs its OWN fixture to prove it:
-  it('SE-9. `err === null` falls to the plain fallback, not a throw — `err !== null` is load-bearing', () => {
-    // `typeof null === 'object'` is JS's own famous quirk — without the
-    // `err !== null` half, `isAxiosFailure` would still reach
-    // `(err as Record<string, unknown>)['isAxiosError']` for a `null` err,
-    // which THROWS (reading a property off `null`), not merely misreads.
-    expect(cascadeSaveErrorMessage(null)).toBe('Не вдалося зберегти — спробуйте ще раз')
-  })
-
-  it("SE-10. a non-object value carrying its own `isAxiosError` is NOT read as an axios failure — `typeof err === 'object'` is load-bearing", () => {
-    // `err: unknown` accepts anything a caller can construct — including a
-    // FUNCTION with arbitrary own properties attached. A function is the one
-    // JS-native shape that is neither `null` nor `typeof 'object'` (so it
-    // passes the first half of the guard and fails the second) yet CAN still
-    // carry a property the way a real axios error does. Proves the `typeof
-    // === 'object'` half is doing real work: without it, this would read the
-    // attached `.response.status` and answer with the axios-shaped 500
-    // branch instead of falling through to the plain fallback below.
-    const fakeAxiosShapedFunction = Object.assign(() => {}, {
-      isAxiosError: true,
-      response: { status: 500 },
-    })
-
-    expect(cascadeSaveErrorMessage(fakeAxiosShapedFunction)).toBe(
-      'Не вдалося зберегти — спробуйте ще раз',
-    )
-  })
-})
-
-describe('CASCADE_PREVIEW_LEAD_IN_MESSAGE (task-i18n-3d-pr1, Step 5)', () => {
-  it('resolves to the canon uk/en text through the real compiled catalog', async () => {
-    await loadCatalog('uk')
-    expect(i18n._(CASCADE_PREVIEW_LEAD_IN_MESSAGE)).toBe('Перегляд недоступний')
-    await loadCatalog('en')
-    expect(i18n._(CASCADE_PREVIEW_LEAD_IN_MESSAGE)).toBe('Preview unavailable')
+    expect(message).toBe('Перегляд недоступний. Спробуйте ще раз трохи пізніше')
   })
 })

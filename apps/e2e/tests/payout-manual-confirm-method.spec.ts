@@ -27,7 +27,7 @@
  */
 
 import { randomBytes } from 'node:crypto'
-import { test, expect, REAL_API_BASE } from './fixtures'
+import { test, expect, openRowMenu, REAL_API_BASE } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -161,6 +161,7 @@ test.describe('Manual confirmPayout — method=CASH vs method=CRYPTO', () => {
       await loginViaApi(page, SEED_ADMIN_EMAIL)
       await page.goto('/finance')
 
+      await openRowMenu(page, payoutTxId)
       const button = page.getByTestId(`confirm-payout-button-${payoutTxId}`)
       await expect(button).toBeVisible({ timeout: 15_000 })
       await button.click()

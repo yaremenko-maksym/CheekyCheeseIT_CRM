@@ -18,6 +18,8 @@ import { test, expect, type Page } from '@playwright/test'
 import { USERS, PROJECTS, mockAuthAs, API_GLOB, API_RE, uniqueExplorerTxUrl } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import type { MockUser } from './fixtures/mock-data'
+import { openRowMenu } from './fixtures/row-menu'
+import { openKindPicker, pickKind } from '../fixtures/pick-kind'
 
 const MANAGER = {
   ...USERS.junior,
@@ -75,8 +77,14 @@ async function mockCashParties(page: Page): Promise<void> {
   )
 }
 
+/** The payer list grows when the parties arrive and moves the submit button: wait before pressing it. */
+async function payersLoaded(page: Page): Promise<void> {
+  await expect(page.locator('[data-testid*="-account-admin-"]')).toHaveCount(1 + ADMINS.length)
+}
+
 async function openFinanceWith(page: Page, rows: unknown[]): Promise<void> {
   await mockAuthAs(page, MANAGER)
+  await mockCashParties(page)
   await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }),
   )
@@ -88,6 +96,7 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
   test('the create dialog offers ADMIN_INCOME, SALARY and EXPENSE only', async ({ page }) => {
     await openFinanceWith(page, [])
     await page.getByTestId('finance-create-transaction-button').click()
+    await openKindPicker(page)
     await expect(page.getByTestId('create-transaction-type-admin_income')).toBeVisible()
     await expect(page.getByTestId('create-transaction-type-salary')).toBeVisible()
     // Owner 2026-12-12 (#1629): a MANAGER books an EXPENSE on his own project.
@@ -110,7 +119,9 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
         body: JSON.stringify({ ...SALARY, status: 'VALIDATED' }),
       })
     })
+    await openRowMenu(page, SALARY.id)
     await page.getByTestId(`tx-row-pay-salary-${SALARY.id}`).click()
+    await payersLoaded(page)
 
     const dialog = page.getByTestId('pay-salary-dialog')
     await expect(dialog.getByTestId(`pay-salary-account-admin-${MANAGER.id}`)).toContainText(
@@ -133,7 +144,9 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
       },
     )
     await openFinanceWith(page, [IOU])
+    await openRowMenu(page, IOU.id)
     await page.getByTestId(`tx-row-settle-senior-payout-${IOU.id}`).click()
+    await payersLoaded(page)
 
     await expect(page.getByTestId(`settle-senior-account-admin-${MANAGER.id}`)).toBeVisible()
 
@@ -157,11 +170,13 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
         body: JSON.stringify({ ...SALARY, status: 'VALIDATED' }),
       })
     })
+    await openRowMenu(page, SALARY.id)
     await page.getByTestId(`tx-row-pay-salary-${SALARY.id}`).click()
+    await payersLoaded(page)
 
     const dialog = page.getByTestId('pay-salary-dialog')
     await expect(dialog.getByTestId('pay-salary-receipt-kept')).toContainText(
-      assertInCatalog(uk, 'Чек уже додано — він залишиться без змін. Новий додавати не потрібно.'),
+      assertInCatalog(uk, 'Чек уже додано, він залишиться без змін. Новий додавати не потрібно.'),
     )
     await expect(dialog.getByTestId('receipt-input-url-field')).toHaveCount(0)
     await dialog.getByRole('button', { name: assertInCatalog(uk, 'Позначити як оплачено') }).click()
@@ -180,7 +195,9 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
       },
     )
     await openFinanceWith(page, [{ ...IOU, payKeepsReceipt: true }])
+    await openRowMenu(page, IOU.id)
     await page.getByTestId(`tx-row-settle-senior-payout-${IOU.id}`).click()
+    await payersLoaded(page)
 
     await expect(page.getByTestId('settle-senior-receipt-kept')).toBeVisible()
     await expect(page.getByTestId('receipt-input-url-field')).toHaveCount(0)
@@ -195,7 +212,6 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
   test('manager pays a salary with an ADMIN as the payer', async ({ page }) => {
     const uk = await loadMessages('uk')
     await openFinanceWith(page, [SALARY])
-    await mockCashParties(page)
     let payload: Record<string, unknown> | undefined
     await page.route(`${API_GLOB}/transactions/${SALARY.id}/pay`, async (r) => {
       payload = r.request().postDataJSON() as Record<string, unknown>
@@ -205,7 +221,9 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
         body: JSON.stringify({ ...SALARY, status: 'VALIDATED' }),
       })
     })
+    await openRowMenu(page, SALARY.id)
     await page.getByTestId(`tx-row-pay-salary-${SALARY.id}`).click()
+    await payersLoaded(page)
 
     const dialog = page.getByTestId('pay-salary-dialog')
     const payers = dialog.locator('[data-testid^="pay-salary-account-admin-"]')
@@ -242,9 +260,8 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
   test('manager expense: MANAGER_SETTLEMENT is locked to himself', async ({ page }) => {
     const uk = await loadMessages('uk')
     await openFinanceWith(page, [])
-    await mockCashParties(page)
     await page.getByTestId('finance-create-transaction-button').click()
-    await page.getByTestId('create-transaction-type-expense').click()
+    await pickKind(page, 'expense')
 
     const scope = page.getByTestId('create-transaction-expense-scope-trigger')
     await expect(scope).toContainText(assertInCatalog(uk, 'Мій проєкт'))

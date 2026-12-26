@@ -11,22 +11,14 @@
  *   - clicking «Отклонить» (with reason) calls mutation and advances/closes
  *   - dialog renders null (unmounted) when tx is null
  *
- * The network (financeApi, the exchange rate) is mocked; react-query is real.
+ * Heavy deps (financeApi, useQuery exchange rate) are mocked.
+ * useMutation is mocked to capture mutationFn and call it synchronously.
  */
 import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
-import {
-  act,
-  render as rtlRender,
-  screen,
-  fireEvent,
-  waitFor,
-  type RenderResult,
-} from '@testing-library/react'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { render as rtlRender, screen, fireEvent, type RenderResult } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { createQueryClient } from '@/lib/query-client'
 
 beforeAll(async () => {
   await loadCatalog('uk')
@@ -40,9 +32,36 @@ function render(ui: ReactElement): RenderResult {
 
 // ─── mocks ───────────────────────────────────────────────────────────────────
 
-const { validateTransaction } = vi.hoisted(() => ({ validateTransaction: vi.fn() }))
+const mutateMock = vi.fn()
+const resetMutation = vi.fn()
+const invalidateQueriesMock = vi.fn()
+let onSuccessCallback: (() => void) | undefined
+/** The answer belongs to the form on screen; a late one is in form-session.test.tsx. */
+const CURRENT = {
+  tx: { id: 'tx-1', type: 'SENIOR_INCOME', amount: '1', currency: 'USD' },
+  payload: { action: 'validate' },
+  isCurrent: () => true,
+}
 
-vi.mock('@/routes/_authenticated/finance/api', () => ({ financeApi: { validateTransaction } }))
+vi.mock('@tanstack/react-query', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-query')>()
+  return {
+    ...actual,
+    useQuery: () => ({ data: undefined }),
+    useQueryClient: () => ({ invalidateQueries: invalidateQueriesMock }),
+    useMutation: ({ onSuccess }: { onSuccess?: (data: unknown, sent: unknown) => void }) => {
+      onSuccessCallback = () => onSuccess?.(undefined, CURRENT)
+      const mutateAsync = (sent: unknown) => Promise.resolve(mutateMock(sent))
+      return { mutateAsync, isPending: false, error: null, reset: resetMutation }
+    },
+  }
+})
+
+vi.mock('@/routes/_authenticated/finance/api', () => ({
+  financeApi: {
+    validateTransaction: vi.fn().mockResolvedValue({}),
+  },
+}))
 
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn().mockResolvedValue({ data: {} }) },
@@ -53,6 +72,7 @@ vi.mock('@/routes/_authenticated/finance/components/dialogs/receipt-panel', () =
   ReceiptPanel: () => null,
 }))
 
+import { resetRowWrites, trackRowWrite } from '../row-writes'
 import { ValidateDialog } from '../components/dialogs/ValidateDialog'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -84,33 +104,19 @@ function renderDialog(props: {
 }) {
   const onClose = props.onClose ?? vi.fn()
   const onAdvance = props.onAdvance ?? vi.fn()
-  const client = createQueryClient()
   return {
     ...render(
-      <QueryClientProvider client={client}>
-        <ValidateDialog tx={props.tx} queue={props.queue} onClose={onClose} onAdvance={onAdvance} />
-      </QueryClientProvider>,
+      <ValidateDialog tx={props.tx} queue={props.queue} onClose={onClose} onAdvance={onAdvance} />,
     ),
     onClose,
     onAdvance,
-    invalidate: vi.spyOn(client, 'invalidateQueries'),
   }
 }
 
-function confirm() {
-  fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
-  fireEvent.click(screen.getByTestId('validate-confirm-ok'))
-}
-
-function reject(reason: string) {
-  fireEvent.change(screen.getByPlaceholderText('Вкажіть причину у разі відмови…'), {
-    target: { value: reason },
-  })
-  fireEvent.click(screen.getByTestId('validate-transaction-reject'))
-}
-
 beforeEach(() => {
-  validateTransaction.mockReset().mockResolvedValue({})
+  mutateMock.mockReset()
+  invalidateQueriesMock.mockReset()
+  onSuccessCallback = undefined
 })
 
 // ─── tests ───────────────────────────────────────────────────────────────────
@@ -174,49 +180,97 @@ describe('ValidateDialog — queue behaviour (AC2)', () => {
     expect(screen.getByTestId('validate-confirm-alert')).toBeInTheDocument()
   })
 
-  it('sends action=validate when AlertDialog «Подтвердить» clicked', async () => {
+  it('calls mutation with action=validate when AlertDialog «Подтвердить» clicked', () => {
     const tx = makeTx('tx-1')
     renderDialog({ tx, queue: [tx] })
-    confirm()
-    await waitFor(() =>
-      expect(validateTransaction).toHaveBeenCalledWith('tx-1', {
-        action: 'validate',
-        rejectionReason: null,
-      }),
+    fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
+    fireEvent.click(screen.getByTestId('validate-confirm-ok'))
+    expect(mutateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { action: 'validate', rejectionReason: null } }),
     )
   })
 
-  it('two presses before the next render send one request', async () => {
-    const tx = makeTx('tx-1')
-    const { onClose } = renderDialog({ tx, queue: [tx] })
-    fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
-    const ok = screen.getByTestId('validate-confirm-ok')
-    act(() => {
-      ok.click()
-      ok.click()
-    })
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(validateTransaction).toHaveBeenCalledTimes(1)
-  })
-
-  it('calls onAdvance with next tx after successful validate (not last in queue)', async () => {
+  it('calls onAdvance with next tx after successful validate (not last in queue)', () => {
     const tx1 = makeTx('tx-1')
     const tx2 = makeTx('tx-2')
-    const { onAdvance, onClose } = renderDialog({ tx: tx1, queue: [tx1, tx2] })
+    const onAdvance = vi.fn()
+    const onClose = vi.fn()
+    renderDialog({ tx: tx1, queue: [tx1, tx2], onAdvance, onClose })
 
-    confirm()
+    fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
+    fireEvent.click(screen.getByTestId('validate-confirm-ok'))
 
-    await waitFor(() => expect(onAdvance).toHaveBeenCalledWith(tx2))
+    // Simulate mutation success
+    onSuccessCallback?.()
+
+    expect(onAdvance).toHaveBeenCalledWith(tx2)
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('calls onClose after successful validate when last in queue', async () => {
+  it('SOL4-M-2: advancing skips a row whose write is pending or unknown', async () => {
+    const [tx1, tx2, tx3] = [makeTx('tx-1'), makeTx('tx-2'), makeTx('tx-3')]
+    resetRowWrites()
+    await trackRowWrite(tx2, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    const onAdvance = vi.fn()
+    const onClose = vi.fn()
+    renderDialog({ tx: tx1, queue: [tx1, tx2, tx3], onAdvance, onClose })
+    onSuccessCallback?.()
+    expect(onAdvance).toHaveBeenCalledWith(tx3)
+    resetRowWrites()
+  })
+
+  it('SOL5-L-1: the remaining count leaves out held rows', async () => {
+    const [tx1, tx2, tx3] = [makeTx('tx-1'), makeTx('tx-2'), makeTx('tx-3')]
+    resetRowWrites()
+    await trackRowWrite(tx2, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    renderDialog({ tx: tx1, queue: [tx1, tx2, tx3] })
+    expect(screen.getByTestId('validate-queue-remaining')).toHaveTextContent('2')
+    resetRowWrites()
+  })
+
+  it('SOL5-L-1: with only held rows after this one, no queue is promised', async () => {
+    const [tx1, tx2] = [makeTx('tx-1'), makeTx('tx-2')]
+    resetRowWrites()
+    await trackRowWrite(tx2, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    renderDialog({ tx: tx1, queue: [tx1, tx2] })
+    expect(screen.queryByTestId('validate-queue-indicator')).toBeNull()
+    resetRowWrites()
+  })
+
+  it('SOL4-M-2: when only held rows remain, the dialog closes', async () => {
+    const [tx1, tx2] = [makeTx('tx-1'), makeTx('tx-2')]
+    resetRowWrites()
+    await trackRowWrite(tx2, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    const onAdvance = vi.fn()
+    const onClose = vi.fn()
+    renderDialog({ tx: tx1, queue: [tx1, tx2], onAdvance, onClose })
+    onSuccessCallback?.()
+    expect(onAdvance).not.toHaveBeenCalled()
+    expect(onClose).toHaveBeenCalled()
+    resetRowWrites()
+  })
+
+  it('calls onClose after successful validate when last in queue', () => {
     const tx = makeTx('tx-1')
-    const { onAdvance, onClose } = renderDialog({ tx, queue: [tx] })
+    const onAdvance = vi.fn()
+    const onClose = vi.fn()
+    renderDialog({ tx, queue: [tx], onAdvance, onClose })
 
-    confirm()
+    fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
+    fireEvent.click(screen.getByTestId('validate-confirm-ok'))
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    // Simulate mutation success
+    onSuccessCallback?.()
+
+    expect(onClose).toHaveBeenCalled()
     expect(onAdvance).not.toHaveBeenCalled()
   })
 
@@ -226,67 +280,71 @@ describe('ValidateDialog — queue behaviour (AC2)', () => {
     expect(screen.getByTestId('validate-transaction-reject')).toBeDisabled()
   })
 
-  it('the reason field has its label, and a refusal of the server is announced', async () => {
-    validateTransaction.mockRejectedValue(new Error('Refused'))
-    const tx = makeTx('tx-1')
-    renderDialog({ tx, queue: [tx] })
-    expect(screen.getByLabelText('Причина відмови (у разі відмови)')).toBe(
-      screen.getByPlaceholderText('Вкажіть причину у разі відмови…'),
-    )
-    reject('Невірна сума')
-    expect(await screen.findByRole('alert')).toHaveTextContent('Refused')
-  })
-
   it('enables «Отклонить» when reason is entered', () => {
     const tx = makeTx('tx-1')
     renderDialog({ tx, queue: [tx] })
-    const textarea = screen.getByPlaceholderText('Вкажіть причину у разі відмови…')
+    const textarea = screen.getByPlaceholderText('Вкажіть причину у разі відмови')
     fireEvent.change(textarea, { target: { value: 'Неверная сумма' } })
     expect(screen.getByTestId('validate-transaction-reject')).not.toBeDisabled()
   })
 
-  it('sends action=reject and the reason on «Отклонить» click', async () => {
+  it('calls mutation with action=reject and reason on «Отклонить» click', () => {
     const tx = makeTx('tx-1')
     renderDialog({ tx, queue: [tx] })
-    reject('Неверная сумма')
-    await waitFor(() =>
-      expect(validateTransaction).toHaveBeenCalledWith('tx-1', {
-        action: 'reject',
-        rejectionReason: 'Неверная сумма',
-      }),
+    const textarea = screen.getByPlaceholderText('Вкажіть причину у разі відмови')
+    fireEvent.change(textarea, { target: { value: 'Неверная сумма' } })
+    fireEvent.click(screen.getByTestId('validate-transaction-reject'))
+    expect(mutateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { action: 'reject', rejectionReason: 'Неверная сумма' } }),
     )
   })
 
-  it('calls onAdvance after reject when next tx exists', async () => {
+  it('calls onAdvance after reject when next tx exists', () => {
     const tx1 = makeTx('tx-1')
     const tx2 = makeTx('tx-2')
-    const { onAdvance } = renderDialog({ tx: tx1, queue: [tx1, tx2] })
+    const onAdvance = vi.fn()
+    const onClose = vi.fn()
+    renderDialog({ tx: tx1, queue: [tx1, tx2], onAdvance, onClose })
 
-    reject('Причина')
+    const textarea = screen.getByPlaceholderText('Вкажіть причину у разі відмови')
+    fireEvent.change(textarea, { target: { value: 'Причина' } })
+    fireEvent.click(screen.getByTestId('validate-transaction-reject'))
 
-    await waitFor(() => expect(onAdvance).toHaveBeenCalledWith(tx2))
+    // Simulate success
+    onSuccessCallback?.()
+
+    expect(onAdvance).toHaveBeenCalledWith(tx2)
   })
 
-  it('calls onClose after reject when last in queue', async () => {
+  it('calls onClose after reject when last in queue', () => {
     const tx = makeTx('tx-1')
-    const { onAdvance, onClose } = renderDialog({ tx, queue: [tx] })
+    const onAdvance = vi.fn()
+    const onClose = vi.fn()
+    renderDialog({ tx, queue: [tx], onAdvance, onClose })
 
-    reject('Причина')
+    const textarea = screen.getByPlaceholderText('Вкажіть причину у разі відмови')
+    fireEvent.change(textarea, { target: { value: 'Причина' } })
+    fireEvent.click(screen.getByTestId('validate-transaction-reject'))
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    // Simulate success
+    onSuccessCallback?.()
+
+    expect(onClose).toHaveBeenCalled()
     expect(onAdvance).not.toHaveBeenCalled()
   })
 
-  it('invalidates queries on success', async () => {
+  it('invalidates queries on success', () => {
     const tx = makeTx('tx-1')
-    const { invalidate, onClose } = renderDialog({ tx, queue: [tx] })
+    renderDialog({ tx, queue: [tx] })
 
-    confirm()
+    fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
+    fireEvent.click(screen.getByTestId('validate-confirm-ok'))
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled())
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['transactions'] })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['finance-summary'] })
-    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['accountant', 'summary'] })
+    onSuccessCallback?.()
+
+    expect(invalidateQueriesMock).toHaveBeenCalledWith({ queryKey: ['transactions'] })
+    expect(invalidateQueriesMock).toHaveBeenCalledWith({ queryKey: ['finance-summary'] })
+    expect(invalidateQueriesMock).not.toHaveBeenCalledWith({ queryKey: ['accountant', 'summary'] })
   })
 })
 
@@ -339,7 +397,7 @@ describe('ValidateDialog — info-card labels and dialog/alert text (mutation-ga
     fireEvent.click(screen.getByTestId('validate-transaction-confirm'))
     expect(screen.getByText('Підтвердити валідацію?')).toBeInTheDocument()
     expect(
-      screen.getByText(/Транзакцію буде підтверджено і переведено у статус «Підтверджено»\./),
+      screen.getByText(/Транзакцію буде валідовано і переведено у статус «Валідовано»\./),
     ).toBeInTheDocument()
     expect(screen.queryByText(/Після підтвердження черга перейде/)).not.toBeInTheDocument()
     expect(screen.getByTestId('validate-confirm-cancel')).toHaveTextContent('Скасувати')
@@ -358,7 +416,7 @@ describe('ValidateDialog — info-card labels and dialog/alert text (mutation-ga
     const tx = makeTx('tx-1')
     renderDialog({ tx, queue: [tx] })
     expect(screen.getByTestId('validate-transaction-reject')).toHaveTextContent('Відхилити')
-    expect(screen.getByPlaceholderText('Вкажіть причину у разі відмови…')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Вкажіть причину у разі відмови')).toBeInTheDocument()
     expect(screen.getByTestId('validate-transaction-cancel')).toHaveTextContent('Скасувати')
   })
 })

@@ -1,47 +1,53 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle } from 'lucide-react'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { msg } from '@lingui/core/macro'
+import { Trans } from '@lingui/react/macro'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { SALARY_ELIGIBLE_ROLES, formatNumber, kyivToday, oldestUnexplainedDay } from '@crm/shared'
 import { useAuth } from '@/context/auth'
-import { useReloadGuard } from '@/hooks/use-reload-guard'
+import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-media-query'
+import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
-import {
-  focusFirstInvalidInDialog,
-  keepFieldFocus,
-  scrollToReceiptError,
-} from '@/lib/focus-first-invalid'
+import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { holdPresses } from '@/lib/hold-presses'
 import { trackFeatureClick } from '@/lib/telemetry'
+import { snackbar } from '@/lib/undo-toast'
+import { useUploads } from '@/lib/upload-queue'
 import { parseStrictAmount } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  CrmDialogContent,
-  CrmDialogHeader,
-  CrmDialogBody,
-  CrmDialogFooter,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/crm-dialog'
-import { Label } from '@/components/ui/label'
+import { ResponsiveSheet, useSheetDevice } from '@/components/ui/responsive-sheet'
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
-import { Textarea } from '@/components/ui/textarea'
-import { DatePickerField } from '@/components/ui/date-picker'
 import { financeApi } from '../../api'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
-import { emptyReceiptState, type ReceiptState } from '../ReceiptInput'
-import { BackdateReasonField } from './BackdateReasonField'
+import { emptyReceiptState } from '../ReceiptInput'
 import {
-  newCreateKey,
-  type CreateKeys,
-  type CreateKeyType,
+  clearSheetRequest,
+  discardDraft,
+  getCreateDraft,
+  isBusy,
+  isRefusedForGood,
+  isUnresolved,
+  keepDraftEdits,
+  sendAgain,
+  sendCorrected,
+  sendCreate,
+  useCreateDrafts,
+  useSheetRequest,
+  type CreateContent,
+  type CreateDraft,
+} from '../../create-drafts'
+import { draftMoney, optimisticRowId, txRowControl } from '../../draft-view'
+import { rowMoney } from './edit/edit-saved'
+import { openSavedRow } from '../../open-saved-row'
+import {
   computeObligationPreviews,
-  defaultSalaryMonthFor,
   MANAGER_FIRST_WRITABLE_MONTH,
+  emptyCreateForm,
   getRate,
+  isFormChanged,
+  kindDefaults,
   needsConversion,
+  type CreateForm,
   type Currency,
   type DialogTxType,
   type ExchangeRate,
@@ -54,15 +60,25 @@ import {
   ManagerPayoutBalanceWarning,
   ManagerPayoutReceiverField,
 } from './create-transaction/ManagerPayoutFields'
+import { DiscardDraftConfirm } from './create-transaction/DiscardDraftConfirm'
+import { DraftRecord } from './create-transaction/DraftRecord'
 import { ExpenseCategoryField } from './create-transaction/ExpenseCategoryField'
-import { ExpenseScopeFields, useExpenseScopeState } from './create-transaction/ExpenseScopeFields'
+import { ExpenseScopeFields } from './create-transaction/ExpenseScopeFields'
 import { ObligationPreviewBanner } from './create-transaction/ObligationPreviewBanner'
-import { ReceiptField } from './create-transaction/ReceiptField'
+import { ReceiptBlock } from './create-transaction/ReceiptBlock'
 import { ProjectSelectSection } from './create-transaction/ProjectSelectSection'
 import { ExistingSalaryParts } from './create-transaction/ExistingSalaryParts'
 import { SalaryFields } from './create-transaction/SalaryFields'
-import { TypeSelector } from './create-transaction/TypeSelector'
-import { useCreateTransactionMutation } from './create-transaction/useCreateTransactionMutation'
+import { DetailsCard } from './create-transaction/DetailsCard'
+import { BackdateReasonField } from './BackdateReasonField'
+import { dateRefusal } from './TxDateField'
+import { DirtyCloseConfirm } from './create-transaction/DirtyCloseConfirm'
+import { KeyHint, OutcomeAlert, SubmitBar } from './create-transaction/SubmitBar'
+import { KindPicker } from './create-transaction/KindPicker'
+import { buildCreateRequest } from './create-transaction/create-request'
+import { dropReceiptUpload, withUploadedDocument } from './create-transaction/receipt-upload'
+import { focusNextMissing } from './create-transaction/focus-next-missing'
+import { readLastChoice, saveLastChoice } from './create-transaction/last-choice'
 import { useCreateTransactionValidator } from './create-transaction/useCreateTransactionValidator'
 
 // Kept importable from here (the obligation-preview unit test imports them).
@@ -72,126 +88,244 @@ export {
   type ProjectOption,
 } from './create-transaction/shared'
 
-export function CreateTransactionDialog({
-  open,
-  onClose,
-  salaryPrefill,
-}: {
+/** Closes the sheet, then goes on; input that would be lost is asked about first. */
+export type LeaveSheet = (next: () => void) => void
+
+type DialogProps = {
   open: boolean
   onClose: () => void
   salaryPrefill?: SalaryPrefill
+  /** For a page that stays in use beside the docked sheet. */
+  leaveRef?: Ref<LeaveSheet>
+}
+
+/** What one opening of the sheet starts from. */
+type Opening = {
+  /** A kept draft reopened; none for a new form. */
+  draftId?: string | undefined
+  salaryPrefill?: SalaryPrefill | undefined
+  /** The amount of a create that a closed tab lost. */
+  prefill?: { amount: string; currency: Currency } | undefined
+}
+
+/**
+ * The add-transaction sheet. Each opening is a form of its own, so a new one never carries the
+ * input, the draft or the key of another, nor those of a person who was signed in before.
+ */
+export function CreateTransactionDialog(props: DialogProps) {
+  const { user } = useAuth()
+  // Stryker disable next-line OptionalChaining: the dialog is mounted for a signed-in user only.
+  return <CreateTransactionSession key={user?.id} {...props} />
+}
+
+function CreateTransactionSession({ open, onClose, salaryPrefill, leaveRef }: DialogProps) {
+  const request = useSheetRequest()
+  const wanted = open || request !== null
+  const [session, setSession] = useState<{
+    n: number
+    open: boolean
+    opening: Opening
+    request?: typeof request
+  }>({ n: 0, open: false, opening: {} })
+  if (wanted !== session.open) {
+    setSession(
+      wanted
+        ? {
+            // Stryker disable next-line ArithmeticOperator: equivalent, the key only has to differ from the last one.
+            n: session.n + 1,
+            open: true,
+            request,
+            opening: {
+              draftId: request && 'draftId' in request ? request.draftId : undefined,
+              prefill: request && 'prefill' in request ? request.prefill : undefined,
+              salaryPrefill,
+            },
+          }
+        : // The closed form stays mounted for its exit animation.
+          { ...session, open: false },
+    )
+  }
+  const close = () => {
+    clearSheetRequest()
+    onClose()
+  }
+
+  const formLeave = useRef<LeaveSheet>(null)
+  // Ends this form; when a sheet is still wanted, the next render opens another one.
+  const end = () => setSession((prev) => ({ ...prev, open: false }))
+  useImperativeHandle(leaveRef, () => (next) => {
+    // Stryker disable next-line OptionalChaining: the form is always mounted.
+    formLeave.current?.(() => {
+      end()
+      close()
+      next()
+    })
+  })
+  // The docked sheet leaves the pill and the pinned rows in use: they ask for another draft.
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: equivalent, a form that makes way for its own request, or for none, opens again as it was.
+  const isOther = request !== null && request !== session.request
+  useEffect(() => {
+    if (!isOther) return
+    // Stryker disable next-line OptionalChaining: the form is always mounted.
+    formLeave.current?.(() => {
+      end()
+      // The request alone keeps the sheet open now, so it closes with the draft it shows.
+      onClose()
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once per request; `onClose` is a new function on every render.
+  }, [isOther, request])
+
+  return (
+    <CreateTransactionForm
+      key={session.n}
+      open={wanted}
+      opening={session.opening}
+      onClose={close}
+      leaveRef={formLeave}
+    />
+  )
+}
+
+const KINDS_BY_ROLE: Partial<Record<string, DialogTxType[]>> = {
+  ADMIN: ['ADMIN_INCOME', 'EXPENSE', 'SALARY', 'MANAGER_PAYOUT'],
+  SENIOR: ['SENIOR_INCOME'],
+  // Drop role - phase 2. DROP user can only declare DROP_INCOME via this dialog.
+  DROP: ['DROP_INCOME'],
+  // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME (receiver himself or an allowed
+  // ADMIN since manager finance parity D-INCOME / the D2 override; own non-USDT projects, and any of his USDT projects since G5) and SALARY (any active JUNIOR or HR, owner 2026-12-20). Owner 2026-12-12: also an
+  // EXPENSE, which the API takes only as a PROJECT expense of his own live project.
+  MANAGER: ['ADMIN_INCOME', 'EXPENSE', 'SALARY'],
+}
+
+/** The receipt of a salary is added when it is paid. */
+const hasReceiptField = (type: DialogTxType): boolean => type !== 'SALARY'
+
+/**
+ * The values a form opens with. A salary part comes prefilled from its row. Otherwise smart
+ * prefill: the last kind, currency and project saved on this device; a MANAGER keeps main's
+ * defaults.
+ */
+function openingForm(
+  { salaryPrefill, prefill }: Opening,
+  user: { id: string; role: string } | null | undefined,
+  kinds: DialogTxType[],
+): CreateForm {
+  const isManager = user?.role === 'MANAGER'
+  // Stryker disable next-line StringLiteral: a role without kinds has no button that opens the sheet.
+  const empty = emptyCreateForm(kinds[0] ?? 'SENIOR_INCOME', isManager)
+  if (salaryPrefill) {
+    return {
+      ...empty,
+      type: 'SALARY',
+      receiverId: salaryPrefill.receiverId,
+      salaryMonth: salaryPrefill.salaryMonth,
+      currency: salaryPrefill.currency ?? 'USD',
+    }
+  }
+  const last = !isManager && user ? readLastChoice(user.id, kinds) : null
+  return { ...empty, ...last, ...prefill }
+}
+
+function CreateTransactionForm({
+  open,
+  opening,
+  onClose,
+  leaveRef,
+}: {
+  open: boolean
+  opening: Opening
+  onClose: () => void
+  leaveRef: Ref<LeaveSheet>
 }) {
   const { user } = useAuth()
   const qc = useQueryClient()
-  const { t } = useLingui()
   const locale = useLocale()
   const fmtUsdt = (n: number): string =>
     formatNumber(n, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   const isAdmin = user?.role === 'ADMIN'
   const isSenior = user?.role === 'SENIOR'
-  // Drop role - phase 2. DROP user can only declare DROP_INCOME via this
-  // dialog (mirrors SENIOR_INCOME from the senior path). Other roles never
-  // reach this dialog (FinancePage guards them out).
   const isDrop = user?.role === 'DROP'
-  // Manager-role plan PR 7b: a MANAGER creates ADMIN_INCOME (receiver himself or an allowed
-  // ADMIN since manager finance parity D-INCOME / the D2 override; own non-USDT projects, and any of his USDT projects since G5) and SALARY (any active JUNIOR or HR, owner 2026-12-20). Owner 2026-12-12: also an
-  // EXPENSE, which the API takes only as a PROJECT expense of his own live project.
   const isManager = user?.role === 'MANAGER'
-  // task-admin-income-unified: the former separate `USDT_INCOME` type is gone
-  // (see the DialogTxType comment) — ADMIN_INCOME is now the only admin-income
-  // entry for ADMIN and MANAGER; the USDT route inside it is decided by
-  // `isSelectedProjectUsdt`'s project pool below. Since G5 declareUsdtProjectIncome
-  // also takes a MANAGER on his own USDT project (server-side check), not only an ADMIN.
-  const availableTypes: DialogTxType[] = isAdmin
-    ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY', 'MANAGER_PAYOUT']
-    : isSenior
-      ? ['SENIOR_INCOME']
-      : isDrop
-        ? ['DROP_INCOME']
-        : isManager
-          ? ['ADMIN_INCOME', 'EXPENSE', 'SALARY']
-          : []
+  // Stryker disable next-line StringLiteral,ArrayDeclaration: a role without kinds has no button that opens the sheet.
+  const availableTypes = KINDS_BY_ROLE[user?.role ?? ''] ?? []
 
-  const [type, setType] = useState<DialogTxType>(availableTypes[0] ?? 'SENIOR_INCOME')
-  const [projectId, setProjectId] = useState('')
-  const [receiverId, setReceiverId] = useState('')
-  const [amount, setAmount] = useState('')
-  const [currency, setCurrency] = useState<Currency>('USD')
-  const [category, setCategory] = useState('')
-  const expense = useExpenseScopeState(isManager ? 'PROJECT' : 'GENERAL')
+  // The draft this sheet shows: a reopened one, or the one its own submit became. `sentHere` is set
+  // synchronously by the submit, so a second activation before the next render finds it.
+  const [draftId, setDraftId] = useState(opening.draftId)
+  const sentHere = useRef<string | null>(null)
+  const savedHere = useRef<string | null>(null)
+  const [isSentFromHere, setSentFromHere] = useState(false)
+  const drafts = useCreateDrafts()
+  const liveDraft = drafts.find((d) => d.id === draftId)
+  // As on main, one create at a time: while another one has no answer yet, of any kind, none is sent.
+  const isHeld = drafts.some((d) => d.id !== draftId && (d.phase === 'saving' || d.isChecking))
+  // A draft that ended keeps its last look while the sheet closes.
+  const [lastDraft, setLastDraft] = useState<CreateDraft | undefined>(liveDraft)
+  if (liveDraft && liveDraft !== lastDraft) setLastDraft(liveDraft)
+  const draft = liveDraft ?? lastDraft
+
+  const [form, setForm] = useState<CreateForm>(
+    () => liveDraft?.form ?? openingForm(opening, user, availableTypes),
+  )
+  const patch = (next: Partial<CreateForm>) => setForm((prev) => ({ ...prev, ...next }))
+  // What the form counts as untouched: its opening, and the defaults of a kind switched to.
+  const [untouched, setUntouched] = useState(form)
+  const { type, receiverId, amount, currency, category, salaryMonth, notes, txDate } = form
+  // Only an ADMIN may date a row this far back; anybody else gets the server's refusal.
+  const needsBackdateReason = isAdmin && txDate < oldestUnexplainedDay(kyivToday())
+  const backdateReason = needsBackdateReason ? form.backdateReason.trim() : ''
+  // Renders again when an upload moves on; the document it made is read here.
+  useUploads()
+  const receipt = withUploadedDocument(form.receipt)
+
   // Manager finance parity (D-WEB): himself first, then the active ADMINs; [] for other roles.
   const managerParties = useManagerPartyOptions(open && isManager)
   // Same query key (one request): its error state drives the pickers' load-error alert (MQA-2).
   const cashParties = useCashParties(open && isManager)
   const retryManagerParties = () => void cashParties.refetch()
 
-  const [salaryMonth, setSalaryMonth] = useState(() => defaultSalaryMonthFor(isManager))
-  const [receipt, setReceipt] = useState<ReceiptState>(emptyReceiptState())
-  const [notes, setNotes] = useState('')
-  const createKeys = useRef<CreateKeys>({
-    EXPENSE: newCreateKey(),
-    ADMIN_INCOME: newCreateKey(),
-    MANAGER_PAYOUT: newCreateKey(),
-  })
-  // task-senior-drop-income-idempotency (backlog 73/A-3): one UUID per dialog open, one key
-  // per intent. SENIOR_INCOME and DROP_INCOME are mutually exclusive within a
-  // single dialog session (a caller is either SENIOR or DROP — `availableTypes`
-  // above never offers both), so only one of these two is ever actually sent,
-  // but both are generated up front: stable for the WHOLE open session, so a
-  // double-click / retry on submit reuses the SAME key and the backend's replay guard returns the existing row
-  // instead of creating a second income + a second company obligation.
-  const [seniorIncomeIdempotencyKey, setSeniorIncomeIdempotencyKey] = useState(() =>
-    crypto.randomUUID(),
-  )
-  const [dropIncomeIdempotencyKey, setDropIncomeIdempotencyKey] = useState(() =>
-    crypto.randomUUID(),
-  )
-  const [salaryIdempotencyKey, setSalaryIdempotencyKey] = useState(() => crypto.randomUUID())
-  const [txDate, setTxDate] = useState(kyivToday)
-  const [backdateReason, setBackdateReason] = useState('')
-  // Only an ADMIN may date a row this far back; anybody else gets the server's refusal.
-  const needsBackdateReason = isAdmin && txDate < oldestUnexplainedDay(kyivToday())
-  // AC4: per-field validation errors keyed by field name. Populated on submit
-  // so the user sees EVERY missing/invalid field at once (project, receipt,
-  // amount, …) inline next to the field, instead of only the first failure in
-  // a single bottom banner.
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // The fields whose error is on screen: left with a wrong value, or found by a submit. The errors
+  // themselves are derived, so a message goes the moment its field is valid.
+  const [shownErrors, setShownErrors] = useState<ReadonlySet<string>>(new Set())
+  const [failedSubmits, setFailedSubmits] = useState(0)
+  const [isDiscarding, setDiscarding] = useState(false)
+  /** What waits for the answer about the input that would be lost. */
+  const [leaving, setLeaving] = useState<{ next: () => void } | null>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLSpanElement>(null)
+  const isDesktop = useSheetDevice(open) === 'desktop'
+  const finePointer = useMediaQuery(FINE_POINTER_QUERY)
+  const hasReceipt = receipt.fileName !== '' || receipt.externalUrl !== ''
+  const dirty = isFormChanged(form, untouched)
+
+  const isSending = isBusy(draft)
+  // Sent values are a record nobody can edit. A form that waits for its own answer keeps its
+  // place instead, so nothing jumps.
+  const isRecord =
+    draft?.phase === 'unknown' ||
+    (draft !== undefined && isRefusedForGood(draft)) ||
+    (isSending && !isSentFromHere)
   // Defers the SW reload while the open form holds typed input or a picked receipt (Task 0.6).
-  useReloadGuard(
-    open &&
-      (amount !== '' || notes !== '' || receipt.fileName !== '' || receipt.externalUrl !== ''),
-    // Stryker disable next-line StringLiteral: the hold reason is only the description of a private Symbol in reload-guard.ts, never read back, so no test can observe it.
-    'dirty-form',
-  )
+  // Leaving the page asks first too. A draft holds what is in it, so nothing is asked about it.
+  const blocker = useLeaveGuard(open && dirty && !draft)
 
-  useEffect(() => {
-    if (!open || !salaryPrefill) return
-    setType('SALARY')
-    setReceiverId(salaryPrefill.receiverId)
-    setSalaryMonth(salaryPrefill.salaryMonth)
-    // Unresolvable prefill currency -> the default, never the previous open's.
-    setCurrency(salaryPrefill.currency ?? 'USD')
-    setAmount('')
-    setFieldErrors({})
-  }, [open, salaryPrefill?.receiverId, salaryPrefill?.salaryMonth, salaryPrefill?.currency])
-
-  // Drop a single field's error as soon as the user edits it — keeps the
-  // inline hint from lingering after the problem is fixed.
-  function clearFieldError(field: string) {
-    setFieldErrors((prev) => {
-      if (!prev[field]) return prev
-      const next = { ...prev }
-      delete next[field]
-      return next
-    })
+  function showFieldError(field: string) {
+    setShownErrors((prev) => new Set(prev).add(field))
   }
 
-  const { data: projects = [] } = useQuery<ProjectOption[]>({
+  // For an edit that makes the old message meaningless (another kind, project or receipt).
+  function clearFieldError(field: string) {
+    setShownErrors((prev) => new Set([...prev].filter((shown) => shown !== field)))
+  }
+
+  const projectsQuery = useQuery<ProjectOption[]>({
     queryKey: ['projects'],
     queryFn: () => api.get<ProjectOption[]>('/projects').then((r) => r.data),
     enabled: open && (isAdmin || isSenior || isDrop || isManager),
   })
+  // Stryker disable next-line ArrayDeclaration: a placeholder entry is in no list: it matches no role, owner or id.
+  const projects = projectsQuery.data ?? []
 
   // security-review (PR #522, LOW): the global QueryClient has a 60s
   // `staleTime` — without this, reopening the dialog within that window
@@ -205,11 +339,19 @@ export function CreateTransactionDialog({
     if (open) qc.invalidateQueries({ queryKey: ['projects'] })
   }, [open, qc])
 
-  const { data: allUsers = [] } = useQuery<UserOption[]>({
+  const usersQuery = useQuery<UserOption[]>({
     queryKey: ['users-all'],
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
     enabled: open && (isAdmin || isManager),
   })
+  // Stryker disable next-line ArrayDeclaration: the same: a placeholder entry has no role.
+  const allUsers = usersQuery.data ?? []
+
+  // A list that failed with nothing cached: without this it reads as «still loading» for ever. A
+  // MANAGER picks people from his own lists, which have their own notices.
+  const failedLists = [projectsQuery, ...(isManager ? [] : [usersQuery])].filter(
+    (list) => list.isError && !list.data,
+  )
 
   const adminUsers = allUsers.filter((u) => u.role === 'ADMIN')
   const adminUserIds = new Set(adminUsers.map((u) => u.id))
@@ -265,6 +407,18 @@ export function CreateTransactionDialog({
     : // Stryker disable next-line ArrayDeclaration: reached only by non-DROP roles, for whom `dropProjects` feeds the project Select's DROP_INCOME branch and the drop gate-hint — both gated on `type === 'DROP_INCOME'` / `isDrop`, which a non-DROP role never has. Computed, never read.
       []
 
+  // The projects the picker of the open kind offers. A remembered one that is no longer among them
+  // (archived or taken away, or the list is still loading) does not count: the picker cannot show it.
+  const projectPool =
+    type === 'ADMIN_INCOME'
+      ? adminProjects
+      : type === 'DROP_INCOME'
+        ? dropProjects
+        : type === 'EXPENSE'
+          ? projects.filter((p) => p.status === 'ACTIVE')
+          : myProjects
+  const projectId = projectPool.some((p) => p.id === form.projectId) ? form.projectId : ''
+
   // task-admin-income-unified. The project actually selected in the
   // (now-unified) ADMIN_INCOME flow, and whether it routes through
   // `declareUsdtProjectIncome` instead of `createAdminIncome` — the SINGLE
@@ -308,17 +462,12 @@ export function CreateTransactionDialog({
   // receipt-carrying create flows. SALARY (create-time reminder) is
   // deliberately NOT included (A3 — the reminder is neutral; the receipt is
   // required at PAY time instead, see PaySalaryDialog).
-  const showReceipt =
-    type === 'ADMIN_INCOME' ||
-    type === 'SENIOR_INCOME' ||
-    type === 'DROP_INCOME' ||
-    type === 'EXPENSE' ||
-    type === 'MANAGER_PAYOUT'
+  const showReceipt = hasReceiptField(type)
 
   // Fetch NBU rates when non-USD/USDT currency selected, keyed by date
   const needsRate = needsConversion(currency)
   const rateDateParam = txDate.replace(/-/g, '') // YYYY-MM-DD → YYYYMMDD
-  const { data: exchangeRate, isFetching: _rateFetching } = useQuery<ExchangeRate>({
+  const { data: exchangeRate } = useQuery<ExchangeRate>({
     queryKey: ['exchange-rate', rateDateParam],
     queryFn: () =>
       api.get<ExchangeRate>(`/finance/exchange-rate?date=${rateDateParam}`).then((r) => r.data),
@@ -348,124 +497,199 @@ export function CreateTransactionDialog({
     effectiveCurrency,
     isAdmin,
     receiverId,
-    expenseScope: expense.expenseScope,
+    expenseScope: form.expenseScope,
     category,
-    lacksBackdateReason: needsBackdateReason && !backdateReason.trim(),
+    projectsLoading: projectsQuery.isPending,
+    // The one person a MANAGER must pick is the recipient of a salary.
+    usersLoading: isManager
+      ? salaryRecipients.data === undefined && !salaryRecipients.isError
+      : usersQuery.isPending,
+    lacksBackdateReason: needsBackdateReason && !backdateReason,
   })
+  const errors = validate()
+  const fieldErrors = Object.fromEntries(
+    Object.entries(errors).filter(([field]) => shownErrors.has(field)),
+  )
 
-  const mutation = useCreateTransactionMutation({
-    qc,
-    type,
-    amount,
-    receipt,
-    isSelectedProjectUsdt,
-    projectId,
-    receiverId,
-    createKeys,
-    notes,
-    txDate,
-    backdateReason: needsBackdateReason ? backdateReason.trim() : '',
-    isUsdtLocked,
-    currency,
-    isAdmin,
-    // Stryker disable next-line OptionalChaining,StringLiteral: user is always defined once this dialog renders — see the identical note above.
-    userId: user?.id ?? '',
-    seniorIncomeIdempotencyKey,
-    dropIncomeIdempotencyKey,
-    category,
-    salaryMonth,
-    salaryIdempotencyKey,
-    expenseScope: expense.expenseScope,
-    expenseCategory: expense.expenseCategory,
-    // D-EXP: only a non-self payer is sent; himself (or no choice) leaves the request unchanged.
-    // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
-    payerAdminId: expense.payerId !== user?.id ? expense.payerId : '',
-    onClose,
-    resetForm,
-  })
+  const amtNum = parseStrictAmount(amount)
 
-  // Validate first; only fire the network mutation when every field is valid.
-  function handleSubmit() {
-    const errors = validate()
-    setFieldErrors(errors)
-    const wrongFields = Object.keys(errors)
-    // The receipt stands below every other field. With no receipt error this does nothing.
-    if (wrongFields.length === 1) scrollToReceiptError()
-    if (errors.amount || errors.backdateReason) focusFirstInvalidInDialog()
-    if (wrongFields.length > 0) return
-    mutation.mutate()
-  }
-
-  function resetForm() {
-    setProjectId('')
-    setReceiverId('')
-    setAmount('')
-    setCurrency('USD')
-    setCategory('')
-    expense.resetExpenseScope()
-    setSalaryMonth(defaultSalaryMonthFor(isManager))
-    setReceipt(emptyReceiptState())
-    setNotes('')
-    setFieldErrors({})
-    setTxDate(kyivToday())
-    setBackdateReason('')
-    if (mutation.isError) mutation.reset()
-    // A create that got no answer may have written its row: the kept key makes the same data
-    // replay it, and other data answer 409, instead of booking a second row after a reopen.
-    for (const keyType of Object.keys(createKeys.current) as CreateKeyType[]) {
-      if (createKeys.current[keyType].unanswered === 0) {
-        createKeys.current[keyType] = newCreateKey()
-      }
+  /** The submit as it stands, frozen: the request is built here and never again. */
+  function content(sender: NonNullable<typeof user>): CreateContent {
+    const userId = sender.id
+    const sent: CreateForm = {
+      ...form,
+      receipt,
+      projectId,
+      currency: effectiveCurrency,
+      backdateReason,
     }
-    // backlog 73/A-3: refresh the SENIOR/DROP income keys (new open =
-    // new intent).
-    setSeniorIncomeIdempotencyKey(crypto.randomUUID())
-    setDropIncomeIdempotencyKey(crypto.randomUUID())
-    setSalaryIdempotencyKey(crypto.randomUUID())
+    const send = buildCreateRequest(sent, { isSelectedProjectUsdt, isAdmin, userId })
+    // The sender stands first: the party list calls him «Я (…)». A MANAGER's salary recipient need
+    // not be in his `/users`.
+    const people = [sender, ...managerParties, ...salaryTargets, ...allUsers]
+    const nameOf = (id: string | null) => people.find((p) => p.id === id)?.displayName ?? null
+    const isIncome = type.endsWith('_INCOME')
+    const body: CreateContent = {
+      type,
+      amount: amtNum,
+      currency: effectiveCurrency,
+      form: sent,
+      names: {
+        // A project left in an expense whose scope no longer sends it is not named. The other kinds
+        // either send it or never have one: switching the kind clears it.
+        project:
+          type !== 'EXPENSE' || form.expenseScope === 'PROJECT'
+            ? // Stryker disable next-line OptionalChaining: equivalent, a form that passed the validator has its project in the pool.
+              (projectPool.find((p) => p.id === projectId)?.name ?? null)
+            : null,
+        receiver: nameOf(receiverId || (isIncome ? userId : null)),
+        payer: type === 'EXPENSE' && isManager ? nameOf(form.payerId || userId) : null,
+      },
+      send,
+      refresh: () =>
+        Promise.all(
+          // Also refreshes the partner accounts: their key sits under `finance-summary`.
+          [
+            ['transactions'],
+            ['finance-summary'],
+            ...(isDrop ? [['drop']] : [[isSenior ? 'senior' : 'admin', 'summary']]),
+            // A form opened again before the answer lists the parts already on record.
+            ...(type === 'SALARY' ? [['finance', 'salary-parts']] : []),
+          ].map((queryKey) => qc.invalidateQueries({ queryKey })),
+        ),
+      onSaved: (savedId) => {
+        savedHere.current = savedId
+        // The answer gives only the id. No kind of this form needs its parties for the sign.
+        const row = { type, senderId: null, receiverId: null, senderLabel: null }
+        const saved = rowMoney(
+          { ...row, amount: String(amtNum), currency: effectiveCurrency },
+          { id: userId, role: user?.role },
+          locale,
+        )
+        snackbar({
+          message: msg`Збережено ${saved}`,
+          ...(savedId &&
+            !isDrop && {
+              action: { label: msg`Відкрити`, run: () => openSavedRow(savedId, userId) },
+            }),
+        })
+      },
+    }
+    return body
   }
+
+  // The submit is never `disabled`: it says what is wrong, and one tap sends one request.
+  function handleSubmit() {
+    const current = getCreateDraft(sentHere.current ?? draftId)
+    // Answered or deleted: the form is only sliding out, and its draft must not become a new create.
+    if ((sentHere.current ?? lastDraft?.id) && !current) return
+    if (current && (current.phase !== 'failed' || current.isChecking)) return
+    const wrongFields = Object.keys(errors)
+    setShownErrors(new Set(wrongFields))
+    if (wrongFields.length > 0 || !user) {
+      setFailedSubmits((n) => n + 1)
+      return
+    }
+    if (!isManager && !opening.salaryPrefill) {
+      saveLastChoice(user.id, { type, currency, projectId })
+    }
+    const sent = content(user)
+    if (current) sendCorrected(current.id, sent)
+    const id = current?.id ?? sendCreate(user.id, sent)
+    sentHere.current = id
+    setDraftId(id)
+    setSentFromHere(true)
+    holdPresses()
+    onClose()
+  }
+  useEffect(() => {
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: on mount no field is marked, so there is nothing to focus.
+    if (failedSubmits > 0) focusFirstInvalid(bodyRef.current)
+  }, [failedSubmits])
+
+  // The fields give way to the record of what was sent: the focus goes to its title.
+  useEffect(() => {
+    // Stryker disable next-line OptionalChaining: the title is mounted with the open sheet.
+    if (open && isRecord) titleRef.current?.focus()
+  }, [open, isRecord])
+
+  function handlePrimary() {
+    if (isHeld) return
+    if (draft?.phase !== 'unknown') return isRecord ? undefined : handleSubmit()
+    if (draft.isChecking) return
+    sentHere.current = draft.id
+    sendAgain(draft.id)
+    holdPresses()
+    onClose()
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent) {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+    const target = e.target as HTMLElement
+    // The listener stands above the whole sheet, and React also sends it the keys of the pickers
+    // and confirms opened from it: those keep their own Enter.
+    if (!target.closest(SHEET) || target.closest('[aria-expanded="true"]')) return
+    const field = target instanceof HTMLInputElement ? target : null
+    if (e.metaKey || e.ctrlKey || (field && finePointer)) {
+      e.preventDefault()
+      handlePrimary()
+    } else if (field) {
+      // A touch keyboard's Enter never submits: it moves to the next field that is still needed.
+      e.preventDefault()
+      focusNextMissing(field, bodyRef.current, Object.keys(errors))
+    }
+  }
+
+  function leave(next: () => void) {
+    if (draft) {
+      keepDraftEdits(draft.id, { type, amount: amtNum, currency, form })
+      next()
+    } else if (dirty) setLeaving({ next })
+    else next()
+  }
+  // The page is gone, or another person is signed in: a draft keeps its corrections, and what no
+  // draft holds is not sent any further.
+  const endUnclosed = useRef(() => {})
+  useEffect(() => {
+    endUnclosed.current = () => (draft ? leave(() => {}) : dropReceiptUpload(receipt))
+  })
+  // Stryker disable next-line ArrayDeclaration: any constant list runs it once.
+  useEffect(() => () => endUnclosed.current(), [])
+  useImperativeHandle(leaveRef, () => leave)
+  const requestClose = () => leave(onClose)
 
   function handleProjectChange(v: string) {
-    setProjectId(v)
     clearFieldError('project')
+    if (type !== 'ADMIN_INCOME') return patch({ projectId: v })
     // task-admin-income-unified. Switching PROJECTS inside
     // ADMIN_INCOME can flip the route (createAdminIncome ⇄
     // declareUsdtProjectIncome), so a stale receiver or currency
     // from the OTHER route must never carry over.
-    if (type === 'ADMIN_INCOME') {
-      setReceiverId('')
-      clearFieldError('receiver')
-      // Stryker disable next-line OptionalChaining: empirically verified equivalent (full dialog suite, 47/47 tests in the usdt-income spec, still green with `?.` removed) — `v` is always the `value` of a `<SelectItem>` rendered FROM `adminProjects` itself, so `.find()` can never miss; `?.` is a defensive no-op for a state the Select structurally cannot produce.
-      const nextIsUsdt = adminProjects.find((p) => p.id === v)?.paymentType === 'USDT'
-      if (nextIsUsdt) {
-        // task-telemetry-web: USDT-income declaration is its own
-        // tracked feature — now fired on the project selection
-        // that DECIDES the route, not a separate type-card click.
-        trackFeatureClick('usdt-income-declare')
-      } else {
-        setCurrency('USD')
-      }
-    }
+    clearFieldError('receiver')
+    // Stryker disable next-line OptionalChaining: empirically verified equivalent (full dialog suite, 47/47 tests in the usdt-income spec, still green with `?.` removed) — `v` is always the `value` of a `<SelectItem>` rendered FROM `adminProjects` itself, so `.find()` can never miss; `?.` is a defensive no-op for a state the Select structurally cannot produce.
+    const nextIsUsdt = adminProjects.find((p) => p.id === v)?.paymentType === 'USDT'
+    // task-telemetry-web: USDT-income declaration is its own
+    // tracked feature — now fired on the project selection
+    // that DECIDES the route, not a separate type-card click.
+    if (nextIsUsdt) trackFeatureClick('usdt-income-declare')
+    patch({ projectId: v, receiverId: '', ...(!nextIsUsdt && { currency: 'USD' }) })
   }
 
   function handleSelectType(txType: DialogTxType) {
-    setType(txType)
-    setProjectId('')
-    setReceiverId('')
-    expense.resetExpenseScope()
-    setFieldErrors({})
     // Restore the default currency (any USDT-lock is re-derived from the project).
-    setCurrency('USD')
-    // The banner belongs to the type that failed. A request in flight keeps the submit disabled.
-    if (mutation.isError) mutation.reset()
+    const defaults = { type: txType, ...kindDefaults(isManager) }
+    patch(defaults)
+    // Hidden, it would still upload, and come back with the next kind.
+    if (!hasReceiptField(txType)) {
+      dropReceiptUpload(receipt)
+      patch({ receipt: emptyReceiptState() })
+    }
+    setUntouched((prev) => ({ ...prev, ...defaults }))
+    setShownErrors(new Set())
   }
-
-  const error = mutation.error != null ? getApiErrorMessage(mutation.error) : null
-  const hasFieldErrors = Object.keys(fieldErrors).length > 0
 
   // Conversion info
   const rate = needsRate ? getRate(currency, exchangeRate) : null
-  const amtNum = parseStrictAmount(amount)
-  const _convertedUsd = rate && !isNaN(amtNum) && amtNum > 0 ? (amtNum * rate).toFixed(2) : null
 
   // task-admin-income-unified (AC5/AC6/AC7) — see `computeObligationPreviews`.
   // `usdRate`: the SAME `getRate`/`rate` pair above, not a second conversion.
@@ -492,272 +716,334 @@ export function CreateTransactionDialog({
   // usable positive number.
   const hasPositiveAmount = !isNaN(amtNum) && amtNum > 0
 
+  const singleKind = availableTypes.length === 1
+  const typedAmount = hasPositiveAmount
+    ? draftMoney({ type, amount: amtNum, currency: effectiveCurrency }, locale, user?.role)
+    : null
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(v) => {
-        if (!v) {
-          onClose()
-          resetForm()
+    // Keys reach this element through the React tree from the whole sheet, its header and footer
+    // included, whichever container shows it.
+    <div className="contents" onKeyDown={handleKeyDown}>
+      <ResponsiveSheet
+        open={open}
+        onOpenChange={(next) => !next && requestClose()}
+        testId="create-transaction-dialog"
+        docked
+        // Stryker disable next-line ArrayDeclaration,StringLiteral: the height of the phone sheet; happy-dom computes no layout.
+        detents={['full']}
+        lead={
+          <button
+            type="button"
+            onClick={requestClose}
+            className="-mx-2 flex min-h-11 shrink-0 items-center gap-2 rounded-md px-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            data-testid="create-transaction-cancel"
+          >
+            {!draft ? (
+              <Trans>Скасувати</Trans>
+            ) : isSending ? (
+              <Trans>Закрити</Trans>
+            ) : (
+              <Trans>Згорнути</Trans>
+            )}
+            {finePointer && <KeyHint>Esc</KeyHint>}
+          </button>
         }
-      }}
-    >
-      <CrmDialogContent maxWidth="sm:max-w-lg" data-testid="create-transaction-dialog">
-        <CrmDialogHeader>
-          <DialogTitle className="text-base" data-testid="create-transaction-dialog-title">
-            {salaryPrefill ? (
-              <Trans>Додати частину зарплати</Trans>
+        title={
+          <span
+            ref={titleRef}
+            tabIndex={-1}
+            className="outline-none"
+            data-testid="create-transaction-dialog-title"
+          >
+            {opening.salaryPrefill ? (
+              <Trans>Частина зарплати</Trans>
+            ) : singleKind ? (
+              <Trans>Новий дохід</Trans>
             ) : (
               <Trans>Нова транзакція</Trans>
             )}
-          </DialogTitle>
-          <DialogDescription className="sr-only">
+          </span>
+        }
+        description={
+          <span className="sr-only">
             <Trans>Створення транзакції</Trans>
-          </DialogDescription>
-        </CrmDialogHeader>
-
-        <CrmDialogBody className="space-y-4 py-1">
-          <TypeSelector
-            availableTypes={availableTypes}
-            type={type}
-            onSelectType={handleSelectType}
-            isAdmin={isAdmin}
+          </span>
+        }
+        // Desktop starts at the amount. On touch the keyboard must not open by itself, so the focus
+        // goes to the receipt; a form without one starts at the amount. A record starts at its title.
+        initialFocus={() => {
+          if (isRecord) return titleRef.current
+          return (
+            // Stryker disable next-line OptionalChaining: the body is mounted when the sheet asks for its first focus.
+            (!isDesktop && bodyRef.current?.querySelector<HTMLElement>('[data-receipt-picker]')) ||
+            (isDesktop || !showReceipt
+              ? // Stryker disable next-line OptionalChaining: the body is mounted by then.
+                (bodyRef.current?.querySelector<HTMLElement>('[inputmode="decimal"]') ?? null)
+              : null)
+          )
+        }}
+        // After a create the focus goes to its row, which a fast answer has made a saved one by now;
+        // without one it returns to the opener.
+        returnFocus={() =>
+          (sentHere.current && txRowControl(optimisticRowId(sentHere.current))) ||
+          (savedHere.current && txRowControl(savedHere.current)) ||
+          null
+        }
+        footer={
+          <SubmitBar
+            draft={draft}
+            isHeld={isHeld}
+            finePointer={finePointer}
+            onPrimary={handlePrimary}
+            onDiscard={() => setDiscarding(true)}
           />
+        }
+      >
+        <div ref={bodyRef}>
+          {draft &&
+            isUnresolved(draft) &&
+            // The server may have refused the old day.
+            !(draft.phase === 'failed' && draft.form.txDate !== txDate) && (
+              <OutcomeAlert draft={draft} />
+            )}
+          {isRecord && draft ? (
+            <DraftRecord draft={draft} />
+          ) : (
+            <>
+              {Object.keys(fieldErrors).length > 0 && (
+                <p
+                  role="alert"
+                  className="sr-only"
+                  data-testid="create-transaction-field-error-summary"
+                >
+                  <Trans>Заповніть виділені поля</Trans>
+                </p>
+              )}
+              {/* What was sent cannot be edited while it is on its way; its contrast stays. */}
+              <fieldset
+                disabled={isSending}
+                className="min-w-0 space-y-6 pb-2 [&_:disabled]:opacity-100"
+              >
+                {!singleKind && (
+                  <KindPicker
+                    availableTypes={availableTypes}
+                    type={type}
+                    onSelectType={handleSelectType}
+                    isAdmin={isAdmin}
+                  />
+                )}
 
-          <div className="h-px bg-border/60" />
+                <AmountCurrencyInput
+                  variant="hero"
+                  amount={amount}
+                  currency={effectiveCurrency}
+                  onAmountChange={(v) => patch({ amount: v })}
+                  onAmountBlur={() => amount !== '' && showFieldError('amount')}
+                  // A USDT project locks the selector, so no change reaches here for it.
+                  onCurrencyChange={(v) => patch({ currency: v })}
+                  disableCurrency={isUsdtLocked}
+                  error={fieldErrors.amount}
+                  errorTestId="create-transaction-error-amount"
+                />
 
-          {type === 'EXPENSE' && (
-            <ExpenseScopeFields
-              {...expense}
-              receiverId={receiverId}
-              setReceiverId={setReceiverId}
-              clearFieldError={clearFieldError}
-              fieldErrors={fieldErrors}
-              managers={managerUsers}
-              isManager={isManager}
-              managerParties={managerParties}
-              managerPartiesLoadFailed={isManager && cashParties.isError}
-              onRetryManagerParties={retryManagerParties}
-            />
-          )}
+                {showReceipt && (
+                  <ReceiptBlock
+                    receipt={receipt}
+                    onChange={(next) => {
+                      patch({ receipt: next })
+                      clearFieldError('receipt')
+                    }}
+                    isExplorerOnly={isExplorerOnly}
+                    finePointer={finePointer}
+                    error={fieldErrors.receipt}
+                  />
+                )}
 
-          <ProjectSelectSection
-            type={type}
-            projectId={projectId}
-            fieldErrors={fieldErrors}
-            adminProjects={adminProjects}
-            dropProjects={dropProjects}
-            myProjects={myProjects}
-            projects={projects}
-            isManager={isManager}
-            // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders (gated by the authenticated route it lives on) — `?.` is a defensive no-op here, not an observable branch; same reasoning as the identical `user?.id` suppressions on the project pools above.
-            userId={user?.id}
-            onProjectChange={handleProjectChange}
-            expenseScope={expense.expenseScope}
-          />
+                {failedLists.length > 0 && (
+                  <CashPartiesLoadError
+                    testId="create-lists-load-error"
+                    message={<Trans>Не вдалося завантажити списки для форми</Trans>}
+                    onRetry={() => failedLists.forEach((list) => void list.refetch())}
+                  />
+                )}
+                <DetailsCard
+                  txDate={txDate}
+                  setTxDate={(v) => {
+                    clearFieldError('backdateReason')
+                    patch({ txDate: v })
+                  }}
+                  dateError={
+                    draft?.phase === 'failed' && draft.form.txDate === txDate
+                      ? dateRefusal(draft.error)
+                      : undefined
+                  }
+                  dateReason={
+                    needsBackdateReason && (
+                      <BackdateReasonField
+                        idPrefix="create-transaction"
+                        look="sheet"
+                        value={form.backdateReason}
+                        onChange={(v) => patch({ backdateReason: v })}
+                        error={fieldErrors.backdateReason}
+                      />
+                    )
+                  }
+                  notes={notes}
+                  setNotes={(v) => patch({ notes: v })}
+                >
+                  <ProjectSelectSection
+                    type={type}
+                    projectId={projectId}
+                    fieldErrors={fieldErrors}
+                    adminProjects={adminProjects}
+                    dropProjects={dropProjects}
+                    myProjects={myProjects}
+                    offered={projectPool}
+                    projects={projects}
+                    isManager={isManager}
+                    // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders (gated by the authenticated route it lives on) — `?.` is a defensive no-op here, not an observable branch; same reasoning as the identical `user?.id` suppressions on the project pools above.
+                    userId={user?.id}
+                    onProjectChange={handleProjectChange}
+                    expenseScope={form.expenseScope}
+                  />
+                </DetailsCard>
 
-          {/* D-INCOME + D2 override (owner decision 2026-12-15): a MANAGER picks himself or an ADMIN
+                {/* D-INCOME + D2 override (owner decision 2026-12-15): a MANAGER picks himself or an ADMIN
               on every project, USDT included. No role guard: only ADMIN and MANAGER have ADMIN_INCOME
               in `availableTypes`. */}
-          {type === 'ADMIN_INCOME' && (
-            <AdminIncomeReceiverField
-              receiverId={receiverId}
-              setReceiverId={setReceiverId}
-              clearFieldError={clearFieldError}
-              fieldErrors={fieldErrors}
-              adminUsers={adminUsers}
-              projectManager={projectManager}
-              isSelectedProjectUsdt={isSelectedProjectUsdt}
-              {...(isManager && {
-                managerParties,
-                managerPartiesLoadFailed: cashParties.isError,
-                onRetryManagerParties: retryManagerParties,
-              })}
-            />
-          )}
+                {type === 'ADMIN_INCOME' && (
+                  <AdminIncomeReceiverField
+                    receiverId={receiverId}
+                    setReceiverId={(v) => patch({ receiverId: v })}
+                    clearFieldError={clearFieldError}
+                    fieldErrors={fieldErrors}
+                    adminUsers={adminUsers}
+                    projectManager={projectManager}
+                    isSelectedProjectUsdt={isSelectedProjectUsdt}
+                    {...(isManager && {
+                      managerParties,
+                      managerPartiesLoadFailed: cashParties.isError,
+                      onRetryManagerParties: retryManagerParties,
+                    })}
+                  />
+                )}
+                {showObligationBanner && (
+                  <ObligationPreviewBanner
+                    obligationPreviews={obligationPreviews}
+                    hasPositiveAmount={hasPositiveAmount}
+                    fmtUsdt={fmtUsdt}
+                  />
+                )}
 
-          {type === 'SALARY' && (
-            <SalaryFields
-              receiverId={receiverId}
-              setReceiverId={setReceiverId}
-              clearFieldError={clearFieldError}
-              fieldErrors={fieldErrors}
-              salaryTargets={salaryTargets}
-              salaryTargetsLoadFailed={salaryRecipients.isError}
-              onRetrySalaryTargets={() => void salaryRecipients.refetch()}
-              salaryMonth={salaryMonth}
-              setSalaryMonth={setSalaryMonth}
-              minMonth={isManager ? MANAGER_FIRST_WRITABLE_MONTH : undefined}
-            />
-          )}
+                {type === 'EXPENSE' && (
+                  <>
+                    <ExpenseScopeFields
+                      expenseScope={form.expenseScope}
+                      setExpenseScope={(v) => patch({ expenseScope: v })}
+                      expenseCategory={form.expenseCategory}
+                      setExpenseCategory={(v) => patch({ expenseCategory: v })}
+                      payerId={form.payerId}
+                      setPayerId={(v) => patch({ payerId: v })}
+                      receiverId={receiverId}
+                      setReceiverId={(v) => patch({ receiverId: v })}
+                      clearFieldError={clearFieldError}
+                      fieldErrors={fieldErrors}
+                      managers={managerUsers}
+                      isManager={isManager}
+                      managerParties={managerParties}
+                      managerPartiesLoadFailed={isManager && cashParties.isError}
+                      onRetryManagerParties={retryManagerParties}
+                    />
+                    <ExpenseCategoryField
+                      category={category}
+                      setCategory={(v) => patch({ category: v })}
+                      error={fieldErrors.category}
+                    />
+                  </>
+                )}
 
-          {/* SR-795-M-1 / owner decision D-3: what this receiver/month already
+                {/* SR-795-M-1 / owner decision D-3: what this receiver/month already
               carries, read before the operator submits. Several parts per month
               are legal, so the server cannot refuse a second one — seeing the
               first is what keeps an accidental one from being entered. */}
-          {type === 'SALARY' && (
-            <ExistingSalaryParts receiverId={receiverId} salaryMonth={salaryMonth} />
+                {type === 'SALARY' && (
+                  <>
+                    <SalaryFields
+                      receiverId={receiverId}
+                      setReceiverId={(v) => patch({ receiverId: v })}
+                      clearFieldError={clearFieldError}
+                      fieldErrors={fieldErrors}
+                      salaryTargets={salaryTargets}
+                      salaryTargetsLoadFailed={salaryRecipients.isError}
+                      onRetrySalaryTargets={() => void salaryRecipients.refetch()}
+                      salaryMonth={salaryMonth}
+                      setSalaryMonth={(v) => patch({ salaryMonth: v })}
+                      minMonth={isManager ? MANAGER_FIRST_WRITABLE_MONTH : undefined}
+                    />
+                    <ExistingSalaryParts receiverId={receiverId} salaryMonth={salaryMonth} />
+                    <p className="text-[13px] text-muted-foreground">
+                      <Trans>Чек для зарплати додається під час виплати.</Trans>
+                    </p>
+                  </>
+                )}
+
+                {/* §7: the balance is a warning, never a block. */}
+                {type === 'MANAGER_PAYOUT' && (
+                  <>
+                    <ManagerPayoutReceiverField
+                      receiverId={receiverId}
+                      setReceiverId={(v) => patch({ receiverId: v })}
+                      clearFieldError={clearFieldError}
+                      fieldErrors={fieldErrors}
+                      managers={managerUsers}
+                    />
+                    <ManagerPayoutBalanceWarning
+                      receiver={managerUsers.find((u) => u.id === receiverId)}
+                    />
+                  </>
+                )}
+
+                {type === 'DROP_INCOME' && (
+                  <p className="text-[13px] text-muted-foreground">
+                    <Trans>Дохід очікуватиме валідації</Trans>
+                  </p>
+                )}
+              </fieldset>
+            </>
           )}
-
-          {type === 'MANAGER_PAYOUT' && (
-            <ManagerPayoutReceiverField
-              receiverId={receiverId}
-              setReceiverId={setReceiverId}
-              clearFieldError={clearFieldError}
-              fieldErrors={fieldErrors}
-              managers={managerUsers}
-            />
-          )}
-
-          {type === 'EXPENSE' && (
-            <ExpenseCategoryField
-              category={category}
-              setCategory={(v) => {
-                setCategory(v)
-                clearFieldError('category')
-              }}
-              error={fieldErrors.category}
-            />
-          )}
-
-          {/* Amount + Currency */}
-          <AmountCurrencyInput
-            amount={amount}
-            currency={isUsdtLocked ? 'USDT' : currency}
-            onAmountChange={(v) => {
-              setAmount(v)
-              clearFieldError('amount')
-            }}
-            onCurrencyChange={(v) => {
-              // Guard: when USDT is locked, ignore any currency change attempt.
-              // Stryker disable next-line ConditionalExpression: empirically verified equivalent (all 29 CreateTransactionDialog suites, 545/545 tests, still green with this condition forced `true`) — when `isUsdtLocked` the same element gets `disableCurrency`, so no change can be issued, and `currency={isUsdtLocked ? 'USDT' : currency}` forces the effective currency to USDT regardless of the stored value.
-              if (!isUsdtLocked) setCurrency(v)
-            }}
-            disableCurrency={isUsdtLocked}
-            error={fieldErrors.amount}
-            errorTestId="create-transaction-error-amount"
-          />
-
-          {/* §7: a warning, never a block — the submit stays enabled. */}
-          {type === 'MANAGER_PAYOUT' && (
-            <ManagerPayoutBalanceWarning receiver={managerUsers.find((u) => u.id === receiverId)} />
-          )}
-
-          {/* Business date — every manually-created transaction. */}
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">
-              <Trans>Дата транзакції</Trans>
-            </Label>
-            <DatePickerField
-              value={txDate}
-              onChange={(day) => {
-                setTxDate(day)
-                clearFieldError('backdateReason')
-                // The server may have refused the old day.
-                if (mutation.isError) mutation.reset()
-              }}
-              className="h-9 text-sm"
-            />
-          </div>
-          {needsBackdateReason && (
-            <BackdateReasonField
-              idPrefix="create-transaction"
-              value={backdateReason}
-              onChange={(reason) => {
-                setBackdateReason(reason)
-                clearFieldError('backdateReason')
-              }}
-              error={fieldErrors.backdateReason}
-            />
-          )}
-
-          {showReceipt && (
-            <ReceiptField
-              receipt={receipt}
-              setReceipt={setReceipt}
-              clearFieldError={clearFieldError}
-              fieldErrors={fieldErrors}
-              isExplorerOnly={isExplorerOnly}
-            />
-          )}
-
-          {/* Notes */}
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">
-              <Trans>Примітки</Trans>
-              {
-                // Stryker disable next-line StringLiteral: whitespace separator before the "(необов’язково)" hint — rendering-whitespace detail, not asserted by any test.
-                ' '
-              }
-              <span className="text-muted-foreground/50">
-                <Trans>(необов’язково)</Trans>
-              </span>
-            </Label>
-            <Textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              // Stryker disable next-line StringLiteral: cosmetic placeholder for an optional field, not asserted by any test in this suite.
-              placeholder={t`Додаткова інформація…`}
-              rows={2}
-              className="text-sm resize-none"
-            />
-          </div>
-        </CrmDialogBody>
-
-        {/* AC4: when fields are missing, show a short summary banner pointing
-            at the inline hints (the offending field can be below the fold).
-            The server/mutation error keeps its own banner below it. */}
-        {hasFieldErrors && (
-          <div
-            className="flex items-center gap-2 border-t border-destructive/20 bg-destructive/5 px-4 py-2.5 text-xs text-destructive"
-            data-testid="create-transaction-field-error-summary"
-          >
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-            <Trans>Заповніть виділені поля</Trans>
-          </div>
-        )}
-
-        {error && (
-          <div className="flex items-center gap-2 border-t border-destructive/20 bg-destructive/5 px-4 py-2.5 text-xs text-destructive">
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-            {error}
-          </div>
-        )}
-
-        {showObligationBanner && (
-          <ObligationPreviewBanner
-            obligationPreviews={obligationPreviews}
-            hasPositiveAmount={hasPositiveAmount}
-            fmtUsdt={fmtUsdt}
-          />
-        )}
-
-        <CrmDialogFooter onMouseDown={keepFieldFocus}>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              onClose()
-              resetForm()
-            }}
-            data-testid="create-transaction-cancel"
-          >
-            <Trans>Скасувати</Trans>
-          </Button>
-          <Button
-            size="sm"
-            onClick={handleSubmit}
-            disabled={mutation.isPending}
-            data-testid="create-transaction-submit"
-            data-track="transaction-create"
-          >
-            {
-              // Stryker disable next-line StringLiteral: the pending-state label — every test in this suite mocks `useMutation` with a fixed `isPending: false`, so this branch never renders to be observed.
-              mutation.isPending ? t`Створення…` : t`Створити транзакцію`
-            }
-          </Button>
-        </CrmDialogFooter>
-      </CrmDialogContent>
-    </Dialog>
+        </div>
+      </ResponsiveSheet>
+      <DirtyCloseConfirm
+        open={open && (leaving !== null || blocker.status === 'blocked')}
+        amount={typedAmount}
+        hasReceipt={hasReceipt}
+        onStay={() => {
+          blocker.reset?.()
+          setLeaving(null)
+        }}
+        onLeave={() => {
+          // Nothing was sent, so its file is not uploaded either.
+          dropReceiptUpload(receipt)
+          // The closed form lets the navigation go on (`useLeaveGuard`).
+          if (leaving) leaving.next()
+          else onClose()
+        }}
+      />
+      {draft && (
+        <DiscardDraftConfirm
+          open={open && isDiscarding}
+          draft={draft}
+          onKeep={() => setDiscarding(false)}
+          onDiscard={() => {
+            dropReceiptUpload(receipt)
+            discardDraft(draft.id)
+            onClose()
+          }}
+        />
+      )}
+    </div>
   )
 }
+
+const SHEET = '[data-testid="create-transaction-dialog"]'

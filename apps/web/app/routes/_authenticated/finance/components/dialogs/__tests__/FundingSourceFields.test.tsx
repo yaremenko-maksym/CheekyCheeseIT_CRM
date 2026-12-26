@@ -96,7 +96,7 @@ describe('FundingSourceFields — payer list (manager finance parity)', () => {
     let answer!: (payers: { id: string; displayName: string }[]) => void
     getCashPartiesMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
     renderFields({ account: '' })
-    expect(screen.getByRole('status')).toHaveTextContent('Завантажуємо платників…')
+    expect(screen.getByRole('status')).toHaveTextContent('Завантажуємо платників')
     answer([{ id: 'admin-a', displayName: 'Адмін А' }])
     await screen.findByTestId('fsf-account-admin-admin-a')
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
@@ -172,7 +172,9 @@ describe('FundingSourceFields — cash-parties load error', () => {
     expect(alert).toHaveTextContent('Не вдалося завантажити список платників.')
     expect(screen.getByTestId('fsf-account-admin-manager-id')).toBeInTheDocument()
     expect(getCashPartiesMock).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    const retry = screen.getByRole('button', { name: 'Повторити' })
+    expect(retry).toHaveClass('pointer-coarse:h-11')
+    fireEvent.click(retry)
     await waitFor(() => expect(getCashPartiesMock).toHaveBeenCalledTimes(2))
     expect(await screen.findByTestId('fsf-account-admin-admin-a')).toBeInTheDocument()
     expect(screen.queryByTestId('fsf-payers-error')).not.toBeInTheDocument()
@@ -183,5 +185,23 @@ describe('FundingSourceFields — cash-parties load error', () => {
     renderFields({ account: '' })
     expect(await screen.findByTestId('fsf-payers-error')).toBeInTheDocument()
     expect(screen.queryAllByTestId(/^fsf-account-admin-/)).toEqual([])
+  })
+
+  it('two places are kept while the partners load, and given back after', async () => {
+    let answer: (value: unknown) => void = () => {}
+    getCashPartiesMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    renderFields({ account: '' })
+    expect(await screen.findAllByTestId('fsf-payer-skeleton')).toHaveLength(2)
+    answer([{ id: 'admin-a', displayName: 'Адмін А' }])
+    expect(await screen.findByTestId('fsf-account-admin-admin-a')).toBeInTheDocument()
+    expect(screen.queryByTestId('fsf-payer-skeleton')).toBeNull()
+  })
+
+  it('the payers are a named group and the chosen one is told apart', async () => {
+    renderFields({ account: 'admin-a' })
+    const chosen = await screen.findByTestId('fsf-account-admin-admin-a')
+    expect(screen.getByRole('group', { name: 'З якого рахунку оплачено' })).toContainElement(chosen)
+    expect(chosen).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('fsf-account-admin-admin-b')).toHaveAttribute('aria-pressed', 'false')
   })
 })
