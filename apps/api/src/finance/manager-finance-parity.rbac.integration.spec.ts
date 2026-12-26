@@ -555,6 +555,72 @@ describe.skipIf(!hasDatabaseUrl())('Manager finance parity — allowed cash part
     })
   })
 
+  // ── the party leaves while the write runs ─────────────────────────────────
+
+  /** The answer of `call` to an ADMIN whose archive commits after the write has reached his row. */
+  async function whileArchiving(call: (partyId: string) => ReturnType<typeof app.call>) {
+    await q('UPDATE users SET archived_at = NULL WHERE id = $1', [ARCHIVED_ADMIN])
+    const client = await app.pool.connect()
+    try {
+      const pid = (await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]!
+      await client.query('BEGIN')
+      await client.query('UPDATE users SET archived_at = now() WHERE id = $1', [ARCHIVED_ADMIN])
+      let answered = false
+      const answer = call(ARCHIVED_ADMIN).finally(() => (answered = true))
+      const waiting = async () =>
+        (await q('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid.pid]))
+          .length > 0
+      while (!answered && !(await waiting())) await new Promise((r) => setTimeout(r, 20))
+      await client.query('COMMIT')
+      return await answer
+    } finally {
+      await client.query('ROLLBACK')
+      client.release()
+      await q('UPDATE users SET archived_at = now() WHERE id = $1', [ARCHIVED_ADMIN])
+    }
+  }
+
+  it('an expense whose payer is archived meanwhile: 403, nothing written', async () => {
+    const before = await footprint()
+    const res = await whileArchiving((payerAdminId) =>
+      app.call(app.manager, 'POST', '/api/transactions/expense', {
+        idempotencyKey: randomUUID(),
+        amount: 25,
+        currency: 'USD',
+        category: 'Hosting',
+        receiptExternalUrl: RECEIPT,
+        notes: `${NOTE}-${++seq}`,
+        expenseScope: 'PROJECT',
+        projectId: PROJECT_MINE,
+        payerAdminId,
+      }),
+    )
+    expect([res.status, codeOf(res)]).toEqual([403, NOT_ALLOWED])
+    expect(await footprint()).toEqual(before)
+  })
+
+  it('a payout whose recipient is archived meanwhile: 403, it stays pending', async () => {
+    const id = randomUUID()
+    await q(
+      `INSERT INTO transactions (id, type, status, amount, currency, sender_id, project_id, period_month,
+         tx_date, created_by, manager_id, manager_share_percent, manager_share_percent_source)
+       VALUES ($1, 'PAYOUT', 'PENDING_PAYMENT', $2, 'USD', $3, $4, $5, now(), $3, $6, 10, 'USER_DEFAULT')`,
+      [id, 300 + ++seq, SENIOR_OWNER, PROJECT_MINE, POST_CUTOFF, app.manager.id],
+    )
+    const before = await footprint()
+    const res = await whileArchiving((recipientAdminId) =>
+      app.call(app.manager, 'POST', `/api/transactions/${id}/confirm-payout`, {
+        recipientAdminId,
+        method: 'CASH',
+      }),
+    )
+    expect([res.status, codeOf(res)]).toEqual([403, NOT_ALLOWED])
+    expect(await footprint()).toEqual(before)
+    expect(await q('SELECT status FROM transactions WHERE id = $1', [id])).toEqual([
+      { status: 'PENDING_PAYMENT' },
+    ])
+  })
+
   // ── the party list ────────────────────────────────────────────────────────
 
   describe('GET /api/finance/cash-parties', () => {

@@ -80,7 +80,9 @@ describe('detail mode in the manifest', () => {
 
   it('an ON_DEMAND type must declare how many details a run may fetch', () => {
     expect(
-      codeOf(() => build((d) => ({ ...d, detailMode: 'ON_DEMAND', detailPerRun: undefined }))),
+      codeOf(() =>
+        build((d) => ({ ...d, detailMode: 'ON_DEMAND', detailPerRun: undefined as never })),
+      ),
     ).toBe('DETAIL_INVALID')
   })
 })

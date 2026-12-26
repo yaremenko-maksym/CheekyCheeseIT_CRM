@@ -548,7 +548,7 @@ describe('archived-entitlement — the inventory of everything that writes `user
       'pending_senior_share_percent only — ADMIN withdraws the proposal, active column untouched',
   }
 
-  const SRC_ROOT = path.resolve(import.meta.dirname, '..')
+  const SRC_ROOT = path.resolve(__dirname, '..')
 
   /**
    * `<relative path>::<method>` → `<path>:<line>` for every `db.update(users)`

@@ -3,7 +3,7 @@ import { fakeFs } from './__test-helpers__/fake-fs'
 import {
   BUSY_DEAD_DAYS,
   BUSY_DEAD_REPROBE_DAYS,
-  clearAuth,
+  clearByProof,
   clearRetired,
   createFileRouteStatePort,
   EMPTY_ROUTE_STATE,
@@ -299,9 +299,9 @@ describe('the write ceiling (ADR §3.2, SR-M-2)', () => {
 })
 
 describe('self-heal state changes', () => {
-  it('clearAuth lifts only the named provider, and only the bit', () => {
+  it('clearByProof lifts AUTH of the named provider only', () => {
     const s = markAuth('gemini')(markAuth('groq')(EMPTY_ROUTE_STATE))
-    expect(clearAuth('groq')(s).providers).toEqual([
+    expect(clearByProof('groq', 'openai/gpt-oss-20b', undefined)(s).providers).toEqual([
       { provider: 'gemini', auth: true },
       { provider: 'groq', auth: false },
     ])

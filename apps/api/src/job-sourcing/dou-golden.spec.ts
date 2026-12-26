@@ -219,7 +219,7 @@ describe('DOU golden — dedupe identity (canonical URL + fingerprint)', () => {
       '2e820b0e9a6438200cf757c323b4788203855c8225a635a940c05dfceffd5046',
     )
     expect(computePostingFingerprint('DOU_RSS', EPAM_CANONICAL)).not.toBe(
-      computePostingFingerprint('HN_WHO_IS_HIRING', EPAM_CANONICAL),
+      computePostingFingerprint('HN_HIRING', EPAM_CANONICAL),
     )
   })
 })

@@ -46,6 +46,7 @@ const ADMIN: SessionUser = {
   email: 'admin-caller@x.com',
   avatarUrl: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 const PROJECT_ID = 'project-1'

@@ -22,6 +22,8 @@ type CreateTransactionMutationArgs = {
   createKeys: MutableRefObject<CreateKeys>
   notes: string
   txDate: string
+  /** Why the day is older than the backdating window; '' when it is not. */
+  backdateReason: string
   isUsdtLocked: boolean
   currency: Currency
   isAdmin: boolean
@@ -53,6 +55,7 @@ export function useCreateTransactionMutation({
   createKeys,
   notes,
   txDate,
+  backdateReason,
   isUsdtLocked,
   currency,
   isAdmin,
@@ -79,6 +82,7 @@ export function useCreateTransactionMutation({
     const createKey = keyType && createKeys.current[keyType]
     const send = async () => {
       const amt = parseStrictAmount(amount)
+      const date = { txDate: txDate || null, ...(backdateReason && { backdateReason }) }
       // Build XOR receipt fields: exactly one populated, or both null.
       const receiptDocumentId = receipt.mode === 'file' ? receipt.documentId : null
       const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
@@ -110,7 +114,7 @@ export function useCreateTransactionMutation({
           // meets the row the first route wrote, never a second income.
           idempotencyKey: createKey!.key,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       if (type === 'ADMIN_INCOME') {
@@ -122,7 +126,7 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
           // task-admin-income-unified (§2): `receiverId` REPLACES the old
           // `fundingSource` toggle. ADMIN always sends an explicit receiver uuid
           // (validate() enforces it). Manager finance parity (D-INCOME): a MANAGER sends a
@@ -144,7 +148,7 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       // Drop role - phase 2. Same payload shape as senior income — mirror
@@ -160,7 +164,7 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       if (type === 'EXPENSE') {
@@ -172,7 +176,7 @@ export function useCreateTransactionMutation({
           notes: notes || null,
           receiptDocumentId,
           receiptExternalUrl,
-          txDate: txDate || null,
+          ...date,
           // The company account is gone: every expense is paid from an admin's own funds.
           fundingSource: 'ADMIN_PERSONAL',
           // The settlement manager reuses the dialog's `receiverId` slot.
@@ -191,7 +195,7 @@ export function useCreateTransactionMutation({
           salaryMonth,
           idempotencyKey: salaryIdempotencyKey,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
         })
       }
       if (type === 'MANAGER_PAYOUT') {
@@ -204,7 +208,7 @@ export function useCreateTransactionMutation({
           receiptDocumentId,
           receiptExternalUrl,
           notes: notes || null,
-          txDate: txDate || null,
+          ...date,
           idempotencyKey: createKey!.key,
         })
       }
@@ -220,10 +224,12 @@ export function useCreateTransactionMutation({
     if (createKeys.current[keyType!] === createKey) createKeys.current[keyType!] = newCreateKey()
   }
 
-  function refreshLists() {
+  function refreshLists({ type }: Attempt) {
     void qc.invalidateQueries({ queryKey: ['transactions'] })
     // Also refreshes the partner accounts: their key sits under this prefix.
     void qc.invalidateQueries({ queryKey: ['finance-summary'] })
+    // The DROP finance page reads its own queries, all under this prefix.
+    if (type === 'DROP_INCOME') void qc.invalidateQueries({ queryKey: ['drop'] })
   }
 
   const request = useMutation({
@@ -234,11 +240,15 @@ export function useCreateTransactionMutation({
     mutationFn: ({ send }: Attempt) => send(),
     // Any other failure keeps the key: a resubmit after a lost answer must replay, not duplicate.
     onError: (err, attempt) => {
-      const isConflict = getApiErrorCode(err) === 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT'
+      const code = getApiErrorCode(err)
+      const isConflict = code === 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT'
+      // The salary row exists too, but its key stays: with a new one the same form would add a
+      // second salary. A reopened form gets its own key.
+      const isSalaryConflict = code === 'FINANCE_SALARY_IDEMPOTENCY_CONFLICT'
       // After a 5xx or no response (NaN) the row may exist.
       const isRefused = Number(getAxiosStatus(err)) < 500
       // The form stays open, and the person must find that row before sending again.
-      if (isConflict || !isRefused) refreshLists()
+      if (isConflict || isSalaryConflict || !isRefused) refreshLists(attempt)
       if (isConflict) {
         // The renewed key makes the next submit a new operation.
         renewCreateKey(attempt)
@@ -249,7 +259,7 @@ export function useCreateTransactionMutation({
     },
     onSuccess: (_data, attempt) => {
       renewCreateKey(attempt)
-      refreshLists()
+      refreshLists(attempt)
       // Drop role - phase 2. Confirm the new flow loudly so the DROP user
       // knows their tx is registered + queued for validation. Other types
       // already surface via the table refresh so a toast would be noise.

@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus, Injectable, Optional } from '@nestjs/co
 import { and, desc, eq, isNull, ne } from 'drizzle-orm'
 import { extractOnChainTxHash, selfPayError, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import { uniqueViolationConstraint, withDeadlockRetry } from '../database/pg-errors'
@@ -88,11 +89,19 @@ export class PayoutConfirmationService {
       eq(transactions.status, 'PENDING'),
       isNull(transactions.deletedAt),
     )
+    // The journal takes these from the row the UPDATE wrote: an amount edit may have committed since.
+    const decided = {
+      type: transactions.type,
+      amount: transactions.amount,
+      currency: transactions.currency,
+    }
 
     // task-soft-delete-and-money-audit (AC5): "проверка и отклонение" —
     // written INSIDE the same transaction as the status flip so a
     // validate/reject can never happen without its journal entry.
     const effectiveActorId = currentUser.impersonatorId ?? currentUser.id
+
+    const now = new Date()
 
     if (action === 'validate') {
       // task-drop-payout-company-account: SENIOR_INCOME and DROP_INCOME now share
@@ -104,7 +113,6 @@ export class PayoutConfirmationService {
       // legacy of the removed payment-channel flow) — that diverged from the
       // senior path and could double-book a payout against the same income. Both
       // paths are now identical, removing that drift.
-      const now = new Date()
       await this.db.db.transaction(async (dbtx) => {
         // security-review PR #456 (MED-1): re-assert deleted_at IS NULL inside
         // the write + check the affected row count (delete↔validate TOCTOU).
@@ -120,12 +128,13 @@ export class PayoutConfirmationService {
             updatedAt: now,
           })
           .where(stillPending)
-          .returning({ receiptExternalUrl: transactions.receiptExternalUrl })
-        const [validated] = updated
-        if (!validated) throw await this.lostDecisionRefusal(dbtx, id)
+          .returning({ ...decided, receiptExternalUrl: transactions.receiptExternalUrl })
+        const [row] = updated
+        if (!row) throw await this.lostDecisionRefusal(dbtx, id)
+        const { receiptExternalUrl, ...validated } = row
         // Issue #1721: another record may have claimed the transfer after this income was entered.
         // Read from the row just locked, so a receipt change that committed first is seen.
-        const txHash = normalizeOnChainTxHash(validated.receiptExternalUrl)
+        const txHash = normalizeOnChainTxHash(receiptExternalUrl)
         if (txHash && (await findConsumedTxHash(dbtx, txHash))) {
           throw await this.onChainClaim.consumedRefusal(txHash, currentUser, dbtx)
         }
@@ -134,7 +143,7 @@ export class PayoutConfirmationService {
           actorId: effectiveActorId,
           targetId: id,
           action: 'VALIDATE',
-          metadata: { type: tx.type, amount: tx.amount, currency: tx.currency },
+          metadata: validated,
         })
       })
 
@@ -143,7 +152,7 @@ export class PayoutConfirmationService {
 
       // Позиция 6: получатель дохода ЖДЁТ этого перехода. После коммита —
       // строка уже проверена, и уведомление не может опередить факт.
-      await this.lifecycle.notifyTransactionStatusChanged(id, 'VALIDATED', null, currentUser)
+      await this.lifecycle.notifyTransactionStatusChanged(id, 'VALIDATED', null, currentUser, now)
     } else {
       if (!rejectionReason)
         throw apiError('FINANCE_REJECTION_REASON_REQUIRED', HttpStatus.BAD_REQUEST)
@@ -155,24 +164,20 @@ export class PayoutConfirmationService {
           .set({
             status: 'REJECTED',
             validatedBy: effectiveActorId,
-            validatedAt: new Date(),
+            validatedAt: now,
             rejectionReason,
-            updatedAt: new Date(),
+            updatedAt: now,
           })
           .where(stillPending)
-          .returning({ id: transactions.id })
-        if (updated.length === 0) throw await this.lostDecisionRefusal(dbtx, id)
+          .returning(decided)
+        const [rejected] = updated
+        if (!rejected) throw await this.lostDecisionRefusal(dbtx, id)
 
         await dbtx.insert(transactionAuditLog).values({
           actorId: effectiveActorId,
           targetId: id,
           action: 'REJECT',
-          metadata: {
-            type: tx.type,
-            amount: tx.amount,
-            currency: tx.currency,
-            rejectionReason,
-          },
+          metadata: { ...rejected, rejectionReason },
         })
       })
 
@@ -183,6 +188,7 @@ export class PayoutConfirmationService {
         'REJECTED',
         rejectionReason,
         currentUser,
+        now,
       )
     }
   }
@@ -371,6 +377,9 @@ export class PayoutConfirmationService {
       const confirm = async (dbtx: DrizzleTx): Promise<void> => {
         // D-PAYOUT: on the write transaction, before the claim, so nothing is written for a
         // party that is not allowed. ADMIN: no read.
+        if (currentUser.role === 'MANAGER') {
+          await lockUserRowsFirst(dbtx, [[recipientAdminId, 'share']])
+        }
         await assertManagerCashPartyAllowed(dbtx, currentUser, recipientAdminId)
         // BIZ-02 (HIGH): atomic claim — flip PAYOUT→PAID ONLY when the row is
         // still PENDING_PAYMENT (conditional UPDATE with WHERE status predicate).

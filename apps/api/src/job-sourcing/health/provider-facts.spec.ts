@@ -14,9 +14,9 @@ import {
   expiryWindowMsFor,
   feedDepthMsFor,
   freshnessMaxAgeMsFor,
-  isEmployerBoard,
   policyDeadlineFor,
 } from './provider-facts'
+import { isEmployerBoard } from '../providers/employer-board'
 
 const HOUR = 60 * 60 * 1000
 

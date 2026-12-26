@@ -19,7 +19,7 @@ import {
   createFileRouteStatePort,
   createMemoryRouteStatePort,
   createOwnCapPort,
-  isProviderBlocked,
+  providerBlock,
   isRetired,
   isSpent,
   markAuth,
@@ -192,7 +192,7 @@ describe('router cascade: per-code actions (§5.1)', () => {
       expect(sentTo(f.sent).filter((s) => s.startsWith(hostOf.groq))).toEqual([
         `${hostOf.groq} openai/gpt-oss-120b`,
       ])
-      expect(isProviderBlocked(d.routeState.snapshot(), 'groq', TODAY)).toBe(true)
+      expect(providerBlock(d.routeState.snapshot(), 'groq', TODAY)).not.toBeNull()
       expect(ofType(d.events, 'PROVIDER_DISABLED')).toEqual([
         { type: 'PROVIDER_DISABLED', route: 'groq', code: 'AUTH' },
       ])

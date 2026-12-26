@@ -224,6 +224,40 @@ describe('VacancyApplyForm', () => {
     expect(screen.queryByText(/at most 2000 characters/)).toBeNull()
   })
 
+  it('validates the trimmed values: whitespace alone does not pass', async () => {
+    const submitSpy = vi.spyOn(api, 'submitApplication')
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.type(screen.getByLabelText(/Full name/), '   ')
+    await user.type(screen.getByLabelText(/Email/), 'ada@example.com')
+    await user.upload(screen.getByLabelText(/CV/), makePdfFile())
+    await user.click(screen.getByRole('button', { name: 'Submit application' }))
+
+    expect(await screen.findByText('Please enter your name.')).toBeTruthy()
+    expect(submitSpy).not.toHaveBeenCalled()
+  })
+
+  it('sends the values it validated: optional fields trimmed, blank ones left out', async () => {
+    const submitSpy = vi.spyOn(api, 'submitApplication').mockResolvedValue({ ok: true })
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.type(screen.getByLabelText(/Full name/), ' Ada Lovelace ')
+    await user.type(screen.getByLabelText(/Email/), 'ada@example.com')
+    await user.type(screen.getByLabelText('LinkedIn URL'), ' https://linkedin.com/in/ada ')
+    await user.type(screen.getByLabelText('GitHub URL'), '  ')
+    await user.upload(screen.getByLabelText(/CV/), makePdfFile())
+    await user.click(screen.getByRole('button', { name: 'Submit application' }))
+
+    await screen.findByRole('status')
+    const sent = submitSpy.mock.calls[0]?.[1]
+    expect(sent?.get('fullName')).toBe('Ada Lovelace')
+    expect(sent?.get('linkedinUrl')).toBe('https://linkedin.com/in/ada')
+    expect(sent?.has('githubUrl')).toBe(false)
+    expect(sent?.has('telegram')).toBe(false)
+  })
+
   it('невалидный LinkedIn URL — блокирует submit с понятной ошибкой', async () => {
     const submitSpy = vi.spyOn(api, 'submitApplication')
     const user = userEvent.setup()

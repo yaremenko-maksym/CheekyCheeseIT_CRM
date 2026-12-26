@@ -7,8 +7,8 @@
  *
  * Mocked at the boundaries only (axios, toast); react-query is real.
  */
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -79,6 +79,86 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
   })
 })
 
+describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
+  const TEAM = { id: '22222222-2222-4222-8222-222222222222', name: 'Команда Бета' }
+  const EMPTY = 'Немає вільної команди дропа, у якій ви були сеньйором.'
+  const answer = (dropTeams: () => Promise<unknown>) =>
+    vi
+      .mocked(api.get)
+      .mockImplementation(((url: string) =>
+        url === '/teams/rejoin-options'
+          ? dropTeams()
+          : Promise.resolve({ data: [] })) as typeof api.get)
+
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    vi.mocked(api.get).mockClear()
+    vi.mocked(api.post).mockClear()
+    vi.mocked(toast.success).mockClear()
+    vi.mocked(toast.error).mockClear()
+  })
+
+  it('offers the teams the rejoin accepts and posts the chosen one', async () => {
+    answer(() => Promise.resolve({ data: [TEAM] }))
+    const qc = renderDialog()
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    expect(join).toBeDisabled()
+    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument()
+    await waitFor(() => expect(join).toBeEnabled())
+    expect(qc.getQueryData(['teams', 'rejoin-options'])).toEqual([TEAM])
+    expect(api.get).not.toHaveBeenCalledWith('/teams')
+
+    fireEvent.click(join)
+    fireEvent.keyDown(await screen.findByTestId('rejoin-drop-team-trigger'), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: TEAM.name }))
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/users/me/rejoin-team', {
+        teamMode: 'JOIN_DROP_TEAM',
+        dropTeamId: TEAM.id,
+      }),
+    )
+  })
+
+  it('reads the list again when the rejoin is refused', async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [TEAM] })
+      .mockResolvedValue({ data: [] })
+    answer(list)
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('taken'))
+    renderDialog()
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    await waitFor(() => expect(join).toBeEnabled())
+    fireEvent.click(join)
+    fireEvent.keyDown(await screen.findByTestId('rejoin-drop-team-trigger'), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: TEAM.name }))
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument()
+    expect(screen.getByText('Немає доступних команд дропа.')).toBeInTheDocument()
+    expect(list).toHaveBeenCalledTimes(2)
+
+    // The refused team is not chosen any more: a second Save asks for a team and posts nothing.
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith('Оберіть команду дропа'))
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells an empty list from a failed read', async () => {
+    answer(() => Promise.resolve({ data: [] }))
+    renderDialog()
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument()
+    cleanup()
+
+    answer(() => Promise.reject(new Error('down')))
+    renderDialog()
+    expect(await screen.findByText('Не вдалося завантажити команди.')).toBeInTheDocument()
+    expect(screen.queryByText(EMPTY)).not.toBeInTheDocument()
+  })
+})
+
 describe('RejoinTeamDialog: the HR list (review of #1942)', () => {
   const NO_HR = 'HR ще немає — зверніться до адміністратора'
   const A = { id: '11111111-1111-4111-8111-111111111111', displayName: 'Olena HR' }
@@ -89,8 +169,6 @@ describe('RejoinTeamDialog: the HR list (review of #1942)', () => {
 
   beforeEach(async () => {
     await loadCatalog('uk')
-    vi.mocked(toast.success).mockClear()
-    vi.mocked(toast.error).mockClear()
     vi.mocked(api.get).mockImplementation(((url: string) =>
       url === '/teams/hr-options' ? hrList() : Promise.resolve({ data: [] })) as typeof api.get)
   })

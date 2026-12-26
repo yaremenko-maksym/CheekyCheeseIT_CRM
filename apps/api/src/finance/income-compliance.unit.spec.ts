@@ -23,9 +23,11 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { addCalendarMonths, kyivToday } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { collectParamValues } from './__test-helpers__/drizzle-where-introspection'
 import { visibleProjects } from '../database/schema'
+import type { TransactionsService } from './transactions.service'
 
 function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): SessionUser {
   return {
@@ -36,6 +38,7 @@ function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): Sessio
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 
@@ -136,10 +139,9 @@ function makeServiceCapturingTransactionsWhere(data: StubData = {}): {
   }
 }
 
-const now = new Date()
-const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15))
-const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15))
-const thisMonthKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
+const thisMonthKey = kyivToday().slice(0, 7)
+const thisMonth = new Date(`${thisMonthKey}-15T00:00:00.000Z`)
+const lastMonth = new Date(`${addCalendarMonths(`${thisMonthKey}-15`, -1)}T00:00:00.000Z`)
 
 describe('getIncomeComplianceOverview — RBAC guard (AC4)', () => {
   const forbiddenRoles: SessionUser['role'][] = ['SENIOR', 'JUNIOR', 'HR', 'DROP']

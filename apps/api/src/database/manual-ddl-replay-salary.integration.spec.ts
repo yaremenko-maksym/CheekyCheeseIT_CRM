@@ -38,7 +38,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { splitSqlStatements } from './manual-sql-statements'
 
-const MANUAL_DIR = join(import.meta.dirname, '../../drizzle/manual')
+const MANUAL_DIR = join(__dirname, '../../drizzle/manual')
 const JULY_SQL = join(MANUAL_DIR, '2026-07-04_audit_hardening_constraints.sql')
 const PREPARE_SQL = join(MANUAL_DIR, '2026-10-04_multiple_salary_transactions_prepare.sql')
 const ACTIVATE_SQL = join(MANUAL_DIR, '2026-10-04_multiple_salary_transactions_activate.sql')

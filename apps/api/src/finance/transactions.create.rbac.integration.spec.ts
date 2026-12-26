@@ -58,6 +58,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // A second ADMIN so ADMIN_TRANSFER always has two distinct admin parties.
 const ADMIN2: SessionUser = {
@@ -68,6 +69,7 @@ const ADMIN2: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR: SessionUser = {
   id: '5acc0000-0000-4000-aa00-000000000003',
@@ -77,6 +79,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const JUNIOR: SessionUser = {
   id: '5acc0000-0000-4000-aa00-000000000004',
@@ -86,6 +89,7 @@ const JUNIOR: SessionUser = {
   role: 'JUNIOR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const HR: SessionUser = {
   id: '5acc0000-0000-4000-aa00-000000000005',
@@ -95,6 +99,7 @@ const HR: SessionUser = {
   role: 'HR',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const DROP: SessionUser = {
   id: '5acc0000-0000-4000-aa00-000000000006',
@@ -104,6 +109,7 @@ const DROP: SessionUser = {
   role: 'DROP',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 // An ADMIN may also transfer to a MANAGER: the second possible receiver.
@@ -574,25 +580,28 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await rowsForKey(payload.idempotencyKey)).toHaveLength(1)
       })
 
-      it.each(OTHER_DATA[route])('refuses the key with another %s: 409, one row', async (_f, d) => {
-        const payload = dated()
-        const first = await post(url, ADMIN, payload)
-        expect(first.status, JSON.stringify(first.json)).toBe(201)
-        const id = (first.json as { id: string }).id
+      it.each(OTHER_DATA[route]!)(
+        'refuses the key with another %s: 409, one row',
+        async (_f, d) => {
+          const payload = dated()
+          const first = await post(url, ADMIN, payload)
+          expect(first.status, JSON.stringify(first.json)).toBe(201)
+          const id = (first.json as { id: string }).id
 
-        const other = await post(url, ADMIN, { ...payload, ...d })
-        expect(other.status, JSON.stringify(other.json)).toBe(409)
-        expect(other.json).toMatchObject({
-          code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
-          reason: 'INTENT_MISMATCH',
-          existingTransactionId: id,
-        })
-        expect((await rowsForKey(payload.idempotencyKey)).map((r) => r.id)).toEqual([id])
-      })
+          const other = await post(url, ADMIN, { ...payload, ...d })
+          expect(other.status, JSON.stringify(other.json)).toBe(409)
+          expect(other.json).toMatchObject({
+            code: 'FINANCE_CREATE_IDEMPOTENCY_CONFLICT',
+            reason: 'INTENT_MISMATCH',
+            existingTransactionId: id,
+          })
+          expect((await rowsForKey(payload.idempotencyKey)).map((r) => r.id)).toEqual([id])
+        },
+      )
 
       // admin-transfer and manager-payout have no company field: register nothing (no skipped test).
-      if (COMPANY_DATA[route].length > 0)
-        it.each(COMPANY_DATA[route])(
+      if (COMPANY_DATA[route]!.length > 0)
+        it.each(COMPANY_DATA[route]!)(
           'the key with company %s is rejected by the schema (400), one row',
           async (_f, d, field) => {
             const payload = dated()

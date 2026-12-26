@@ -1214,7 +1214,7 @@ describe('AC5 enrichment state: reuse, invalidation, resume, failures', () => {
     expect((await enrichment.get(key))?.contentHash).not.toBe(before?.contentHash)
   })
 
-  it.each([
+  it.each<[string, { parserVersion?: string }, number]>([
     ['parser version', { parserVersion: 'p2' }, 1],
     ['policy version', {}, 2],
   ])(
@@ -1640,7 +1640,6 @@ describe('AC6 Stage C is optional and never closes or fails discovery', () => {
       perRecordIssues: [],
       records: [modelRecord('a', { employmentType: 'FT' })],
       remainingIds: ['b'],
-      parkedIds: [],
       stoppedBy: { kind: 'BUDGET_EXHAUSTED', cause: 'RATE_LIMITED' },
     })
     const w = world({ routes: twoItems() })

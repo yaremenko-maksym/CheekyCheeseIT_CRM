@@ -139,17 +139,18 @@ describe('ContactForm', () => {
     })
   })
 
-  it('a name of spaces only is refused, it would be sent empty (backlog 576)', async () => {
-    const submitSpy = vi.spyOn(api, 'submitContact').mockResolvedValue({ ok: true })
+  it('validates the trimmed values: whitespace alone does not pass', async () => {
+    const submitSpy = vi.spyOn(api, 'submitContact')
     const user = userEvent.setup()
     await renderForm()
 
-    await user.type(screen.getByLabelText(/^Name/), '   ')
-    await user.type(screen.getByLabelText(/^Email/), 'ada@example.com')
-    await user.type(screen.getByLabelText(/What are you building\?/), 'We need a senior team.')
+    await user.type(screen.getByLabelText(/Name/), '   ')
+    await user.type(screen.getByLabelText(/Email/), 'ada@example.com')
+    await user.type(screen.getByLabelText(/What are you building\?/), '            ')
     await user.click(screen.getByRole('button', { name: 'Send message' }))
 
     expect(await screen.findByText('Please enter your name.')).toBeTruthy()
+    expect(screen.getByText('Your message must be 10 to 2000 characters long.')).toBeTruthy()
     expect(submitSpy).not.toHaveBeenCalled()
   })
 

@@ -135,15 +135,19 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
     )
   }
 
+  // `exactOptionalPropertyTypes` — omit the key entirely rather than assign
+  // `company: undefined` (same pattern as VacancyApplyForm's optional fields).
+  const trimmedCompany = company.trim()
+  const sentFields = {
+    name: name.trim(),
+    ...(trimmedCompany ? { company: trimmedCompany } : {}),
+    email: email.trim(),
+    message: message.trim(),
+  }
+
   const validateFields = (): FieldErrors => {
     const errors: FieldErrors = {}
-    // Trimmed, as they are sent.
-    const result = clientFieldsSchema.safeParse({
-      name: name.trim(),
-      company: company.trim() || undefined,
-      email: email.trim(),
-      message: message.trim(),
-    })
+    const result = clientFieldsSchema.safeParse(sentFields)
     if (!result.success) {
       for (const issue of result.error.issues) {
         const path = issue.path[0]
@@ -206,18 +210,7 @@ export function ContactForm({ dict }: { dict: Dictionary }) {
 
     setStatus('submitting')
 
-    const trimmedCompany = company.trim()
-    const result = await submitContact({
-      name: name.trim(),
-      // `exactOptionalPropertyTypes` — omit the key entirely rather than
-      // assign `company: undefined` (same pattern as VacancyApplyForm's
-      // `telegram`/`linkedinUrl`/... optional fields).
-      ...(trimmedCompany ? { company: trimmedCompany } : {}),
-      email: email.trim(),
-      message: message.trim(),
-      turnstileToken,
-      website,
-    })
+    const result = await submitContact({ ...sentFields, turnstileToken, website })
 
     if (result.ok) {
       setStatus('success')

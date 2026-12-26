@@ -96,6 +96,7 @@ function makeViewer(role: SessionUser['role'], id = `${role.toLowerCase()}-id`):
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 
@@ -687,7 +688,9 @@ describe('AC3 BIZ-18 — adminUpdateTransaction: blocks edits to PAID non-compan
           cb({
             update: () => ({
               set: () => ({
-                where: () => ({ returning: () => Promise.resolve([{ id: 'tx-pend-001' }]) }),
+                where: () => ({
+                  returning: () => Promise.resolve([{ id: 'tx-pend-001', currency: 'USD' }]),
+                }),
               }),
             }),
             insert: () => ({ values: () => Promise.resolve() }),

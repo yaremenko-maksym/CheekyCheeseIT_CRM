@@ -1240,6 +1240,10 @@ msgstr "Preview unavailable — an error on our side, try again later"
 msgid "{remainingCount, plural, one {транзакція залишилась в черзі} few {транзакції залишилось в черзі} many {транзакцій залишилось в черзі} other {транзакції залишилось в черзі}}"
 msgstr "{remainingCount, plural, one {transaction left in the queue} other {transactions left in the queue}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/BackdateReasonField.tsx
+msgid "Причина давньої дати"
+msgstr "Reason for the old date"
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Додати мову"
 msgstr "Add a language"
@@ -9243,6 +9247,11 @@ msgstr "Publish a new version (v{0})?"
 msgid "З’явилися оновлення."
 msgstr "Updates are available."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+msgid "Вкажіть, чому дата така давня"
+msgstr "Say why the date is so old"
+
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Мідл"
 msgstr "Mid-level"
@@ -10207,7 +10216,6 @@ msgstr "Your edits to the contract text will be replaced with the current templa
 msgid "Сховати"
 msgstr "Hide"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Дропа не призначено"
 msgstr "No drop assigned"
@@ -11505,10 +11513,6 @@ msgstr "Resume header"
 msgid "Пошук за ім’ям, email, Telegram, технологіями…"
 msgstr "Search by name, email, Telegram, tech stack…"
 
-#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
-msgid "Очікують валідації"
-msgstr "Awaiting validation"
-
 #: apps/web/app/components/users/user-dialog/WizardStep2.tsx
 msgid "Завантажуємо контракт…"
 msgstr "Loading the contract…"
@@ -11827,6 +11831,11 @@ msgstr "Target role"
 msgid "остання сторінка майже порожня"
 msgstr "the last page is almost empty"
 
+#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
+#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
+msgid "Очікують валідації або виплати"
+msgstr "Awaiting validation or payout"
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Прострочена"
@@ -11849,10 +11858,6 @@ msgstr "Add a project account"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключення створено"
 msgstr "Connection created"
-
-#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
-msgid "У роботі"
-msgstr "In progress"
 
 #: apps/web/app/routes/login.tsx
 msgid "Особистий email підтверджено. Увійдіть через Google — виберіть цю адресу."
@@ -14164,6 +14169,7 @@ msgid "· Сеньйора не призначено"
 msgstr "· No senior assigned"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Не вдалося завантажити команди."
 msgstr "Could not load teams."
 
@@ -14455,7 +14461,6 @@ msgstr "Interview"
 msgid "Помилка під час публікації версії умов використання"
 msgstr "Failed to publish the Terms version"
 
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Немає команд дропа без активного сеньйора."
 msgstr "No drop teams without an active senior."
@@ -15887,6 +15892,10 @@ msgstr "1 Khreshchatyk St, Kyiv"
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід з проєкту (готівка)"
 msgstr "Project income (cash)"
+
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Немає вільної команди дропа, у якій ви були сеньйором."
+msgstr "No free drop team where you were the senior."
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "З клієнтом"

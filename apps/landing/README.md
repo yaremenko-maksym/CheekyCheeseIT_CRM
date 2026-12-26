@@ -89,8 +89,8 @@ silently-broken JSON-LD.
     TELECOMMUTE listing as an error in Search Console if
     `applicantLocationRequirements` is missing; "Worldwide" matches the
     business's actual remote-first, no-country-restriction hiring model.
-    **No salary field, ever** — by product design (see
-    `packages/shared/src/schemas/vacancies.ts` module doc), not an omission.
+    `baseSalary` is emitted when the vacancy has a complete salary range
+    and left out otherwise (`buildBaseSalary` in `app/lib/seo.ts`).
 
 ### Adding a new prerendered route
 
@@ -158,22 +158,20 @@ landing-builder` end to end.
   above by pulling everything into one shared chunk again).
 - **Cloudflare Turnstile is lazy** (`app/lib/use-turnstile.ts`): the widget
   script is injected by the hook itself, not a static `index.html` tag, and
-  only once the apply-form container is within 200px of the viewport
-  (`IntersectionObserver`) — it's only ever used on `/careers/:slug`, and
-  usually below the fold there too.
+  only once the form container is within 200px of the viewport
+  (`IntersectionObserver`). Two forms use it: the contact form on `/` and the
+  apply form on `/careers/:slug`, both usually below the fold.
 - **Mobile nav disclosure uses a plain CSS `grid-template-rows` transition**,
-  not framer-motion (`app/components/marketing/nav.tsx`) — `MarketingNav`
-  renders on every route, so a top-level `framer-motion` import there put its
-  ~40 KB gzip vendor chunk in the critical path of `/careers` and
-  `/careers/:slug`, which otherwise have zero framer-motion usage at all (`/`
-  keeps it — `routes/index.tsx`'s scroll-reveal effect needs it directly).
+  not framer-motion (`app/components/marketing/nav.tsx`). The framer-motion
+  vendor chunk still loads on every route: `app/routes/__root.tsx` mounts
+  `LazyMotion` and `app/lib/smooth-scroll.ts` imports `animate`, although only
+  `/` renders animated elements.
   Trade-off: the panel opens with a smooth transition but closes instantly
   (no exit animation) — see the file's module doc for why that's an
   acceptable trade for a mobile burger menu.
 - **`scripts/prerender.mjs` prunes stale `<link rel="modulepreload">` hints**
   per route before capturing. Vite computes ONE `modulepreload` manifest for
-  `dist/index.html` covering the client entry's full static graph (this
-  includes `/`-only dependencies like the framer-motion vendor chunk); since
+  `dist/index.html` covering the client entry's full static graph; since
   every route is captured by navigating from that same base document, every
   prerendered page would otherwise inherit `/`'s full preload set regardless
   of what it actually uses. The prerender script strips those tags from each

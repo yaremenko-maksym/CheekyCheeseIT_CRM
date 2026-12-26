@@ -139,7 +139,7 @@ describe('boundedFetchText', () => {
     await expect(
       boundedFetchText('https://api.example.test/x', { allowedHosts: hosts, minGapMs: 0 }),
     ).resolves.toBe('{"a":1}')
-    expect((f.mock.calls[0][1] as RequestInit).headers).toMatchObject({
+    expect((f.mock.calls[0]![1] as RequestInit).headers).toMatchObject({
       'user-agent': expect.stringContaining('CheekyCheeseIT-CRM'),
     })
   })
@@ -155,7 +155,7 @@ describe('boundedFetchText', () => {
       body: '{"q":1}',
       headers: { 'User-Agent': 'custom/1', accept: 'application/json' },
     })
-    const init = f.mock.calls[0][1] as RequestInit
+    const init = f.mock.calls[0]![1] as RequestInit
     expect(init.method).toBe('POST')
     expect(init.body).toBe('{"q":1}')
     expect(init.headers).toEqual({ 'user-agent': 'custom/1', accept: 'application/json' })
@@ -271,7 +271,7 @@ describe('boundedFetchText — manual redirects (SR-H-1 / CR-M-1)', () => {
       }),
     ).rejects.toThrow(/not allowed/)
     expect(f).toHaveBeenCalledTimes(1)
-    expect((f.mock.calls[0][1] as RequestInit).redirect).toBe('manual')
+    expect((f.mock.calls[0]![1] as RequestInit).redirect).toBe('manual')
   })
   it('refuses a redirect downgrade to http before any request', async () => {
     const f = vi.fn().mockResolvedValueOnce(redirect(301, 'http://api.example.test/y'))
@@ -296,8 +296,8 @@ describe('boundedFetchText — manual redirects (SR-H-1 / CR-M-1)', () => {
         headers: { 'x-api-key': 'secret' },
       }),
     ).resolves.toBe('done')
-    expect(f.mock.calls[1][0]).toBe('https://api.example.test/y')
-    const init = f.mock.calls[1][1] as RequestInit
+    expect(f.mock.calls[1]![0]).toBe('https://api.example.test/y')
+    const init = f.mock.calls[1]![1] as RequestInit
     expect(init.method).toBe('POST')
     expect(init.body).toBe('{"q":1}')
     expect(init.headers).toMatchObject({ 'x-api-key': 'secret' })
@@ -317,7 +317,7 @@ describe('boundedFetchText — manual redirects (SR-H-1 / CR-M-1)', () => {
         headers: { 'x-api-key': 'secret', 'x-rapidapi-key': 'secret2' },
       }),
     ).resolves.toBe('done')
-    const init = f.mock.calls[1][1] as RequestInit
+    const init = f.mock.calls[1]![1] as RequestInit
     expect(init.headers).toEqual({ 'user-agent': expect.stringContaining('CheekyCheeseIT-CRM') })
     expect(init.body).toBeUndefined()
     expect(init.method).toBe('GET')
@@ -334,7 +334,7 @@ describe('boundedFetchText — manual redirects (SR-H-1 / CR-M-1)', () => {
       method: 'POST',
       body: 'b',
     })
-    const init = f.mock.calls[1][1] as RequestInit
+    const init = f.mock.calls[1]![1] as RequestInit
     expect(init.method).toBe('GET')
     expect(init.body).toBeUndefined()
   })
@@ -717,7 +717,7 @@ describe('boundedFetchText — mutation-gate hardening', () => {
     const f = vi.fn().mockResolvedValueOnce(resp('ok', { status: 200, url: U }))
     vi.stubGlobal('fetch', f)
     await boundedFetchText(U, o)
-    const init = f.mock.calls[0][1] as RequestInit
+    const init = f.mock.calls[0]![1] as RequestInit
     expect(init.method).toBe('GET')
     expect(init).not.toHaveProperty('body')
   })
@@ -729,7 +729,7 @@ describe('boundedFetchText — mutation-gate hardening', () => {
       .mockResolvedValueOnce(resp('ok', { status: 200, url: 'https://api.example.test/r' }))
     vi.stubGlobal('fetch', f)
     await boundedFetchText(U, { ...o, method: 'POST', body: 'b', headers: { 'x-api-key': 'k' } })
-    const init = f.mock.calls[1][1] as RequestInit
+    const init = f.mock.calls[1]![1] as RequestInit
     expect(init.method).toBe('GET')
     expect(init).not.toHaveProperty('body')
     // same host: credentials are still sent
@@ -743,7 +743,7 @@ describe('boundedFetchText — mutation-gate hardening', () => {
       .mockResolvedValueOnce(resp('ok', { status: 200, url: 'https://api.example.test/r' }))
     vi.stubGlobal('fetch', f)
     await boundedFetchText(U, { ...o, method: 'POST', body: 'b' })
-    const init = f.mock.calls[1][1] as RequestInit
+    const init = f.mock.calls[1]![1] as RequestInit
     expect(init.method).toBe('POST')
     expect(init.body).toBe('b')
   })
@@ -756,7 +756,7 @@ describe('boundedFetchText — mutation-gate hardening', () => {
         .mockResolvedValueOnce(resp('ok', { status: 200, url: 'https://api.example.test/r' }))
       vi.stubGlobal('fetch', f)
       await boundedFetchText(U, o)
-      expect((f.mock.calls[1][1] as RequestInit).method).toBe('GET')
+      expect((f.mock.calls[1]![1] as RequestInit).method).toBe('GET')
     }
   })
 
@@ -767,7 +767,7 @@ describe('boundedFetchText — mutation-gate hardening', () => {
       .mockResolvedValueOnce(resp('ok', { status: 200, url: 'https://api.example.test/r' }))
     vi.stubGlobal('fetch', f)
     await boundedFetchText(U, { ...o, method: 'GET', body: 'kept' })
-    const init = f.mock.calls[1][1] as RequestInit
+    const init = f.mock.calls[1]![1] as RequestInit
     expect(init.method).toBe('GET')
     expect(init.body).toBe('kept')
   })

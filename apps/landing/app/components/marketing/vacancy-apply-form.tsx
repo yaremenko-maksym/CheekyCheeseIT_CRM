@@ -180,18 +180,18 @@ export function VacancyApplyForm({
   }
 
   const sentCoverLetter = asMultipartText(coverLetter)
+  const sentFields = {
+    fullName: fullName.trim(),
+    email: email.trim(),
+    telegram: telegram.trim() || undefined,
+    linkedinUrl: linkedinUrl.trim() || undefined,
+    githubUrl: githubUrl.trim() || undefined,
+    coverLetter: sentCoverLetter || undefined,
+  }
 
   const validateFields = (): FieldErrors => {
     const errors: FieldErrors = {}
-    // Trimmed, as they are sent.
-    const result = clientFieldsSchema.safeParse({
-      fullName: fullName.trim(),
-      email: email.trim(),
-      telegram: telegram.trim() || undefined,
-      linkedinUrl: linkedinUrl.trim() || undefined,
-      githubUrl: githubUrl.trim() || undefined,
-      coverLetter: sentCoverLetter || undefined,
-    })
+    const result = clientFieldsSchema.safeParse(sentFields)
     if (!result.success) {
       for (const issue of result.error.issues) {
         const path = issue.path[0]
@@ -245,12 +245,9 @@ export function VacancyApplyForm({
     setStatus('submitting')
 
     const formData = new FormData()
-    formData.set('fullName', fullName.trim())
-    formData.set('email', email.trim())
-    if (telegram.trim()) formData.set('telegram', telegram.trim())
-    if (linkedinUrl.trim()) formData.set('linkedinUrl', linkedinUrl.trim())
-    if (githubUrl.trim()) formData.set('githubUrl', githubUrl.trim())
-    if (sentCoverLetter) formData.set('coverLetter', sentCoverLetter)
+    for (const [key, value] of Object.entries(sentFields)) {
+      if (value) formData.set(key, value)
+    }
     formData.set('turnstileToken', turnstileToken)
     formData.set('website', website) // honeypot — empty unless a bot filled it
     formData.set('resume', file as File)

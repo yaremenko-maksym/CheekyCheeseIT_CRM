@@ -23,6 +23,7 @@ import { archiveImpactSchema } from '../../../../packages/shared/src/schemas/pro
 import { seniorAvailabilityResponseSchema } from '../../../../packages/shared/src/schemas/senior-availability'
 import {
   teamHrOptionSchema,
+  teamRejoinOptionSchema,
   teamSchema,
   teamWriteResponseSchema,
 } from '../../../../packages/shared/src/schemas/teams'
@@ -292,6 +293,11 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
   await page.route(`${API_GLOB}/teams/hr-options`, (r) =>
     jsonValid(r, teamHrOptionSchema.array(), [
       { id: USERS.hr.id, displayName: USERS.hr.displayName },
+    ]),
+  )
+  await page.route(`${API_GLOB}/teams/rejoin-options`, (r) =>
+    jsonValid(r, teamRejoinOptionSchema.array(), [
+      { id: DROP_TEAM_VACANT.id, name: DROP_TEAM_VACANT.name },
     ]),
   )
   // No web caller sends POST /teams, so only the list is mocked.

@@ -65,6 +65,7 @@ const ADMIN: SessionUser = {
   email: 'admin@x.com',
   avatarUrl: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 const JUNIOR: SessionUser = { ...ADMIN, id: 'junior-caller', role: 'JUNIOR' }
 
@@ -123,7 +124,8 @@ function make(
     receiptDeleted?: boolean
   } = {},
 ): Harness {
-  const projectRowOpt = 'projectRow' in opts ? opts.projectRow : project()
+  const projectRowOpt: Record<string, unknown> | undefined =
+    'projectRow' in opts ? opts.projectRow : project()
   const lockedRows: Record<string, Record<string, unknown> | undefined> = {
     users: 'lockedUser' in opts ? opts.lockedUser : opts.users?.[0],
     documents: opts.receiptDeleted ? undefined : { id: 'doc' },
@@ -1177,6 +1179,7 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
       (svc: AdminIncomeService, receiverId: string) =>
         svc.createAdminIncome(
           {
+            idempotencyKey: randomUUID(),
             projectId: PROJECT_ID,
             amount: 10,
             currency: 'UAH',
@@ -1352,6 +1355,7 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
     await expect(
       h.svc.createAdminIncome(
         {
+          idempotencyKey: randomUUID(),
           projectId: PROJECT_ID,
           amount: 10,
           currency: 'USDT',
@@ -1386,7 +1390,13 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
   it('createAdminIncome without a receiver (legacy default) takes no receiver lock', async () => {
     const h = make({ projectRow: project({ managerId: PM }) })
     await h.svc.createAdminIncome(
-      { projectId: PROJECT_ID, amount: 10, currency: 'UAH', receiptExternalUrl: 'https://x.io/r' },
+      {
+        idempotencyKey: randomUUID(),
+        projectId: PROJECT_ID,
+        amount: 10,
+        currency: 'UAH',
+        receiptExternalUrl: 'https://x.io/r',
+      },
       ADMIN,
     )
     expect(h.inserted).toHaveLength(1)

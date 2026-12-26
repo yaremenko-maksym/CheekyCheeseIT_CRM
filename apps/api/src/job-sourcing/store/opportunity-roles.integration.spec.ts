@@ -90,8 +90,8 @@ function mySteps(): RecomputeSteps {
   const real = createRecomputeSteps(db)
   return {
     ...real,
-    async claim(owner, batchSize) {
-      const claimed = await real.claim(owner, batchSize)
+    async claim(owner, batchSize, freshOnly) {
+      const claimed = await real.claim(owner, batchSize, freshOnly)
       const ids = await mineIds()
       for (const c of claimed) expect(ids.has(c.id)).toBe(true)
       return claimed

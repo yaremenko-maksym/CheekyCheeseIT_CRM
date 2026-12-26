@@ -343,4 +343,17 @@ describe('uploadSource: superseded source objects (backlog 459)', () => {
     expect(row.sourceS3Key).not.toBe(PREVIOUS)
     expect(warn).toHaveBeenCalled()
   })
+
+  it('a failed delete of the replaced source is logged and the clean-up goes on', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const { svc, s3, row, objects } = build([
+      [PREVIOUS, minutesAgo(60)],
+      [LEFTOVER, minutesAgo(120)],
+    ])
+    s3.delete.mockRejectedValueOnce(new Error('R2 unavailable'))
+    await expect(svc.uploadSource(hr, OWNER_ID, file as never)).resolves.toBeDefined()
+    await cleanedUp()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(PREVIOUS))
+    expect([...objects.keys()]).toEqual([row.sourceS3Key])
+  })
 })
