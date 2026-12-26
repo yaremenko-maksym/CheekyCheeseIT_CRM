@@ -8,6 +8,9 @@
  *  - the archive commits: an income of the archived person is refused and nothing is written;
  *  - the project leaves ACTIVE meanwhile: both ADMIN routes are refused and nothing is written.
  *
+ * The share percentages follow the same locks: the income books the ones committed while it waited, and
+ * reads them again on the attempt after a deadlock.
+ *
  * No archive takes the two rows the other way round, so the deadlock cases use a rival that does: they
  * prove the retry on a real 40P01, whatever order the database checks the foreign keys of an insert in.
  *
@@ -84,6 +87,14 @@ const INCOMES = [
   ['declareUsdtProjectIncome', 'ADMIN_INCOME', P_USDT, ADMIN, DROP],
 ] as const
 type Route = (typeof INCOMES)[number][0]
+
+/** Each route that books the shares of the senior and the drop, and a person whose percent changes. */
+const SHARED_INCOMES = [
+  ['createSeniorIncome', 'SENIOR_INCOME', P_FOP, SENIOR, SENIOR],
+  ['createDropIncome', 'DROP_INCOME', P_FOP, DROP, DROP],
+  ['declareUsdtProjectIncome', 'ADMIN_INCOME', P_USDT, ADMIN, SENIOR],
+  ['declareUsdtProjectIncome', 'ADMIN_INCOME', P_USDT, ADMIN, DROP],
+] as const
 
 describe.skipIf(!hasDatabaseUrl())('project income against a person archive (real DB)', () => {
   let pool: Pool
@@ -173,6 +184,41 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
     expect(await claimsOf(hash)).toEqual([])
   }
 
+  /** New defaults for one person: 33% as a senior, 12% as a drop (26% and 5% before). */
+  const changePercents = (client: PoolClient, target: SessionUser) =>
+    client.query(
+      'UPDATE users SET senior_share_percent = 33, drop_share_percent = 12 WHERE id = $1',
+      [target.id],
+    )
+
+  async function expectShares(
+    type: string,
+    projectId: string,
+    shares: { senior: number; drop: number; source: 'USER_DEFAULT' | 'PROJECT' },
+  ) {
+    const rows = await dbSvc.db
+      .select()
+      .from(transactions)
+      .where(eq(transactions.projectId, projectId))
+    expect(rows.filter((row) => row.type === type)).toMatchObject([
+      {
+        seniorSharePercent: shares.senior,
+        seniorSharePercentSource: shares.source,
+        dropSharePercent: shares.drop,
+        dropSharePercentSource: shares.source,
+      },
+    ])
+    if (type !== 'ADMIN_INCOME') return
+    // The amounts owed out of the 1000 follow the same percentages.
+    const owed = rows
+      .filter((row) => row.type !== type)
+      .map((row) => [row.type, Number(row.amount)])
+    expect(owed.sort()).toEqual([
+      ['DROP_PENDING_PAYOUT', shares.drop * 10],
+      ['SENIOR_PENDING_PAYOUT', shares.senior * 10],
+    ])
+  }
+
   /** The real archive of `target`, held open after its last statement until the income waits for it. */
   async function whileArchiving(target: SessionUser, income: () => Promise<unknown>) {
     const client = await pool.connect()
@@ -233,6 +279,10 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
   beforeEach(async () => {
     await clearProjects()
     await dbSvc.db.update(users).set({ archivedAt: null }).where(inArray(users.id, USER_IDS))
+    await dbSvc.db
+      .update(users)
+      .set({ seniorSharePercent: 26, dropSharePercent: 5 })
+      .where(inArray(users.id, [SENIOR.id, DROP.id]))
     await dbSvc.db.insert(projects).values(
       PROJECTS.map((p) => ({
         ...p,
@@ -344,6 +394,68 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
       expect((await obligations()).map((o) => o.creditor).sort()).toEqual([SENIOR.id, DROP.id])
       const income = rows.find((r) => r.type === 'ADMIN_INCOME')!
       expect(await claimsOf(hash)).toEqual([{ referenceId: income.id }])
+    },
+  )
+
+  it.for(
+    SHARED_INCOMES.flatMap((income) => [
+      [...income, 'percent'] as const,
+      [...income, 'project overrides'] as const,
+    ]),
+  )(
+    '%s waits for a row of its people → it books the shares committed meanwhile (%#)',
+    { timeout: 30_000 },
+    async ([route, type, projectId, caller, changed, what]) => {
+      const rival = await pool.connect()
+      try {
+        await rival.query('BEGIN')
+        await changePercents(rival, changed)
+        if (what === 'project overrides') {
+          await rival.query(
+            `UPDATE projects SET senior_share_percent_override = 41, drop_share_percent_override = 7
+             WHERE id = $1`,
+            [projectId],
+          )
+        }
+        const running = outcomeOf(declare(route, projectId, caller))
+        await waitUntilBlockedBy(pool, rival)
+        await rival.query('COMMIT')
+        expect(await running).toBeNull()
+      } finally {
+        rival.release(true)
+      }
+      await expectShares(
+        type,
+        projectId,
+        what === 'project overrides'
+          ? { senior: 41, drop: 7, source: 'PROJECT' }
+          : {
+              senior: changed === SENIOR ? 33 : 26,
+              drop: changed === DROP ? 12 : 5,
+              source: 'USER_DEFAULT',
+            },
+      )
+    },
+  )
+
+  it.for(SHARED_INCOMES)(
+    '%s runs again after a real deadlock → it books the percent committed since (%#)',
+    { timeout: 30_000 },
+    async ([route, type, projectId, caller, changed]) => {
+      await runIntoDeadlock(
+        { pool, db: dbSvc.db },
+        {
+          lockedFirst: { table: 'users', id: changed.id },
+          lockedSecond: { table: 'projects', id: projectId },
+        },
+        () => declare(route, projectId, caller),
+        (rival) => changePercents(rival, changed),
+      )
+      await expectShares(type, projectId, {
+        senior: changed === SENIOR ? 33 : 26,
+        drop: changed === DROP ? 12 : 5,
+        source: 'USER_DEFAULT',
+      })
     },
   )
 })

@@ -8,9 +8,11 @@
  *   applyDropProjectPayout from the stamped row); a non-drop income has no IOU path.
  * - AC 3: on a drop project, createAdminIncome refuses (it books no drop cut).
  * - Owner decision 2026-12-03: senior% is 0 on a manager-owned project.
+ * - #1982: the percentages are read on the income's own transaction, on every attempt.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getTableName } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { MONEY_SCALE, roundShareAmount } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
@@ -82,53 +84,92 @@ function project(overrides: Record<string, unknown> = {}) {
   }
 }
 
+type Row = Record<string, unknown>
+/** What a read sees: the project row, the `users` rows and the teams of every member. */
+interface World {
+  project: Row
+  users: Row[]
+  teams?: Row[]
+}
+
+/** The first value a `where` compares with: the id for a by-id read. */
+const firstParam = ({ where }: { where: unknown }) =>
+  new PgDialect().sqlToQuery(where as never).params[0]
+
+const reads = (world: World) => ({
+  projects: { findFirst: vi.fn(async (_query: { where: unknown }) => world.project) },
+  users: {
+    findFirst: vi.fn(async (query: { where: unknown }) =>
+      world.users.find((user) => user['id'] === firstParam(query)),
+    ),
+  },
+  teamMembers: { findMany: vi.fn(async () => (world.teams ?? []).map((team) => ({ team }))) },
+})
+
 /**
- * `users` answers each read with the next row of `users`, in call order. `locked` answers the
- * transaction's `select … for('share')` reads (the named-receiver re-check), in call order.
+ * `locked` answers the transaction's `select … for('share')` reads (the named-receiver re-check), in
+ * call order. `attempts` is what each transaction sees on its own handle, in order (default: what the
+ * pool sees); every one but the last dies of a deadlock at its insert.
  */
-function makeDb(projectRow: Record<string, unknown>, users: unknown[], locked: unknown[] = []) {
-  const inserted: Array<Record<string, unknown>> = []
-  const insert = (table: unknown) => ({
-    values: (row: Record<string, unknown>) => {
-      const withId = { id: 'new-tx-id', ...row }
-      if (getTableName(table as never) === 'transactions') inserted.push(withId)
-      return { returning: async () => [withId] }
-    },
-  })
-  const queue = [...users]
-  const lockedQueue = [...locked]
+function makeDb(pool: World, locked: unknown[] = [], attempts: World[] = [pool]) {
+  const inserted: Row[] = []
   // Only the named-receiver re-check is queued; every other lock reads a live row.
-  const select = (fields: Record<string, unknown>) => ({
-    from: () => ({
-      where: () => ({
-        for: async () => [
-          'id' in fields || 'managerId' in fields ? lockedQueue.shift() : { status: 'ACTIVE' },
-        ],
+  const makeSelect = () => {
+    const lockedQueue = [...locked]
+    return (fields: Row) => ({
+      from: () => ({
+        where: () => ({
+          for: async () => [
+            'id' in fields || 'managerId' in fields ? lockedQueue.shift() : { status: 'ACTIVE' },
+          ],
+        }),
       }),
-    }),
-  })
-  const db = {
-    db: {
-      insert,
-      transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb({ insert, select }),
-      query: {
-        transactions: { findFirst: vi.fn(async () => undefined) },
-        projects: { findFirst: vi.fn(async () => projectRow) },
-        users: { findFirst: vi.fn(async () => queue.shift()) },
-        teamMembers: { findMany: vi.fn(async () => []) },
-      },
-    },
+    })
   }
-  return { db, inserted }
+  const makeInsert = (dies: boolean) => (table: unknown) => ({
+    values: (row: Row) => {
+      const withId = { id: 'new-tx-id', ...row }
+      if (!dies && getTableName(table as never) === 'transactions') inserted.push(withId)
+      return {
+        returning: async () => {
+          if (dies) throw Object.assign(new Error('deadlock detected'), { code: '40P01' })
+          return [withId]
+        },
+      }
+    },
+  })
+  const replay = vi.fn(async (): Promise<Row | undefined> => undefined)
+  const poolReads = reads(pool)
+  const handles = attempts.map(reads)
+  /** Per attempt: the share reads that reached the pool while the transaction was open. */
+  const poolReadsInside: number[] = []
+  const countPoolReads = () =>
+    poolReads.projects.findFirst.mock.calls.length +
+    poolReads.users.findFirst.mock.calls.length +
+    poolReads.teamMembers.findMany.mock.calls.length
+  const transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => {
+    const attempt = poolReadsInside.length
+    const before = countPoolReads()
+    try {
+      return await cb({
+        insert: makeInsert(attempt < attempts.length - 1),
+        select: makeSelect(),
+        query: handles[attempt],
+      })
+    } finally {
+      poolReadsInside.push(countPoolReads() - before)
+    }
+  })
+  const db = { db: { transaction, query: { transactions: { findFirst: replay }, ...poolReads } } }
+  return { db, inserted, replay, handles, poolReadsInside }
 }
 
 const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
 const RECEIPT = 'https://drive.google.com/file/d/1abc/view'
 const EXPLORER = `https://etherscan.io/tx/0x${'cd'.repeat(32)}`
 
-async function seniorIncome(p: Record<string, unknown>, users: unknown[], amount = 100) {
-  const { db, inserted } = makeDb(p, users)
-  await new SeniorDropIncomeService(db as never, lifecycle as never).createSeniorIncome(
+const declareSenior = (db: unknown, amount = 100) =>
+  new SeniorDropIncomeService(db as never, lifecycle as never).createSeniorIncome(
     {
       projectId: PROJECT_ID,
       amount,
@@ -138,12 +179,15 @@ async function seniorIncome(p: Record<string, unknown>, users: unknown[], amount
     },
     SENIOR,
   )
+
+async function seniorIncome(p: Row, users: Row[], amount = 100) {
+  const { db, inserted } = makeDb({ project: p, users })
+  await declareSenior(db, amount)
   return inserted[0]!
 }
 
-async function dropIncome(p: Record<string, unknown>, users: unknown[], amount = 100) {
-  const { db, inserted } = makeDb(p, users)
-  await new SeniorDropIncomeService(db as never, lifecycle as never).createDropIncome(
+const declareDrop = (db: unknown, amount = 100) =>
+  new SeniorDropIncomeService(db as never, lifecycle as never).createDropIncome(
     {
       projectId: PROJECT_ID,
       amount,
@@ -153,11 +197,15 @@ async function dropIncome(p: Record<string, unknown>, users: unknown[], amount =
     },
     DROP,
   )
+
+async function dropIncome(p: Row, users: Row[], amount = 100) {
+  const { db, inserted } = makeDb({ project: p, users })
+  await declareDrop(db, amount)
   return inserted[0]!
 }
 
 async function adminIncome(p: Record<string, unknown>, amount = 100) {
-  const { db, inserted } = makeDb({ ...p, seniorId: ADMIN.id }, [])
+  const { db, inserted } = makeDb({ project: { ...p, seniorId: ADMIN.id }, users: [] })
   await new AdminIncomeService(db as never, lifecycle as never).createAdminIncome(
     {
       projectId: PROJECT_ID,
@@ -174,14 +222,8 @@ async function adminIncome(p: Record<string, unknown>, amount = 100) {
 // S2 (company-account removal): the receiver is always a person; the caller names himself.
 const ADMIN_RECEIVER_ROW = { id: ADMIN.id, role: 'ADMIN', archivedAt: null, adminUntil: null }
 
-async function usdtIncome(p: Record<string, unknown>, users: unknown[], amount = 1000.01) {
-  const row: Record<string, unknown> = { ...p, paymentType: 'USDT' }
-  const { db, inserted } = makeDb(
-    row,
-    [ADMIN_RECEIVER_ROW, ...users],
-    [ADMIN_RECEIVER_ROW, { managerId: row['managerId'] ?? null, status: row['status'] }],
-  )
-  await new AdminIncomeService(db as never, lifecycle as never).declareUsdtProjectIncome(
+const declareUsdt = (db: unknown, amount = 1000.01) =>
+  new AdminIncomeService(db as never, lifecycle as never).declareUsdtProjectIncome(
     {
       projectId: PROJECT_ID,
       amount,
@@ -191,6 +233,25 @@ async function usdtIncome(p: Record<string, unknown>, users: unknown[], amount =
     },
     ADMIN,
   )
+
+/** `makeDb` of a USDT project whose income names the calling ADMIN as the receiver. */
+function makeUsdtDb(pool: World, attempts?: World[]) {
+  const asUsdt = (world: World): World => ({
+    ...world,
+    project: { ...world.project, paymentType: 'USDT' },
+    users: [ADMIN_RECEIVER_ROW, ...world.users],
+  })
+  const { managerId, status } = pool.project
+  return makeDb(
+    asUsdt(pool),
+    [ADMIN_RECEIVER_ROW, { managerId: managerId ?? null, status }],
+    attempts?.map(asUsdt),
+  )
+}
+
+async function usdtIncome(p: Row, users: Row[], amount?: number) {
+  const { db, inserted } = makeUsdtDb({ project: p, users })
+  await declareUsdt(db, amount)
   return inserted[0]!
 }
 
@@ -371,6 +432,132 @@ describe('declareUsdtProjectIncome', () => {
     expect(row).not.toHaveProperty('seniorSharePercent')
     expect(row).not.toHaveProperty('dropSharePercent')
     expect(booked().senior).toBeNull()
+  })
+})
+
+describe('the percentages are read on the transaction of the income (#1982)', () => {
+  const BEFORE: World = { project: project(), users: [SENIOR_ROW, DROP_ROW] }
+  const users = (senior: number, drop: number) => [
+    { ...SENIOR_ROW, seniorSharePercent: senior },
+    { ...DROP_ROW, dropSharePercent: drop },
+  ]
+  const WRITERS = [
+    ['createSeniorIncome', makeDb, declareSenior],
+    ['createDropIncome', makeDb, declareDrop],
+    [
+      'declareUsdtProjectIncome',
+      (pool: World, _locked?: unknown[], attempts?: World[]) => makeUsdtDb(pool, attempts),
+      declareUsdt,
+    ],
+  ] as const
+  const CHANGES: Array<[what: string, now: World, booked: Row]> = [
+    [
+      'the user defaults',
+      { project: project(), users: users(33, 12) },
+      {
+        seniorSharePercent: 33,
+        seniorSharePercentSource: 'USER_DEFAULT',
+        dropSharePercent: 12,
+        dropSharePercentSource: 'USER_DEFAULT',
+      },
+    ],
+    [
+      'the project overrides',
+      {
+        project: project({ seniorSharePercentOverride: 41, dropSharePercentOverride: 7 }),
+        users: users(33, 12),
+      },
+      {
+        seniorSharePercent: 41,
+        seniorSharePercentSource: 'PROJECT',
+        dropSharePercent: 7,
+        dropSharePercentSource: 'PROJECT',
+      },
+    ],
+    [
+      'the team override of the senior',
+      {
+        project: project(),
+        users: users(33, 12),
+        teams: [{ id: 'team-1', archivedAt: null, seniorSharePercentOverride: 37 }],
+      },
+      { seniorSharePercent: 37, seniorSharePercentSource: 'TEAM', dropSharePercent: 12 },
+    ],
+    [
+      'the project became manager-owned',
+      { project: project({ managerId: SENIOR.id }), users: users(33, 12) },
+      { seniorSharePercent: 0, seniorSharePercentSource: null, dropSharePercent: 12 },
+    ],
+  ]
+
+  describe.each(WRITERS)('%s', (_name, make, declare) => {
+    it.each(CHANGES)('books what the transaction reads: %s', async (_what, now, expected) => {
+      const h = make(BEFORE, [], [now])
+      await declare(h.db)
+      expect(h.inserted[0]).toMatchObject(expected)
+      expect(h.poolReadsInside).toEqual([0])
+      const [handle] = h.handles
+      expect(handle!.projects.findFirst.mock.calls.map(([query]) => firstParam(query))).toEqual([
+        PROJECT_ID,
+      ])
+    })
+
+    it('reads them again on the attempt after a deadlock', async () => {
+      const h = make(BEFORE, [], [BEFORE, { project: project(), users: users(33, 12) }])
+      await declare(h.db)
+      expect(h.inserted).toHaveLength(1)
+      expect(h.inserted[0]).toMatchObject({ seniorSharePercent: 33, dropSharePercent: 12 })
+      expect(h.poolReadsInside).toEqual([0, 0])
+    })
+  })
+
+  it('the USDT obligations carry the percentages of the income', async () => {
+    const h = makeUsdtDb(BEFORE, [{ project: project(), users: users(33, 12) }])
+    await declareUsdt(h.db)
+    expect(booked().senior).toEqual({
+      id: SENIOR.id,
+      role: 'SENIOR',
+      shareSnapshot: { value: 33, source: 'USER_DEFAULT' },
+    })
+    expect(booked().drop).toEqual({
+      id: DROP.id,
+      shareSnapshot: { value: 12, source: 'USER_DEFAULT' },
+    })
+  })
+
+  describe('declareUsdtProjectIncome: the shares passed 100 since the first check', () => {
+    const over = () => makeUsdtDb(BEFORE, [{ project: project(), users: users(95, 6) }])
+
+    it('refuses with the same code and writes nothing', async () => {
+      const h = over()
+      await expect(declareUsdt(h.db)).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'FINANCE_SHARES_SUM_EXCEEDS_100' },
+      })
+      expect(h.inserted).toEqual([])
+      expect(bookAdminObligations).not.toHaveBeenCalled()
+    })
+
+    it('answers with the income already booked under the same key', async () => {
+      const h = over()
+      const stored = {
+        id: 'winner',
+        type: 'ADMIN_INCOME',
+        amount: '1000.01',
+        currency: 'USDT',
+        projectId: PROJECT_ID,
+        receiverId: ADMIN.id,
+        createdBy: ADMIN.id,
+        fundingSource: null,
+        notes: null,
+        receiptDocumentId: null,
+        receiptExternalUrl: EXPLORER,
+        txDate: NEW_PERIOD,
+      }
+      h.replay.mockResolvedValueOnce(undefined).mockResolvedValueOnce(stored)
+      await expect(declareUsdt(h.db)).resolves.toEqual({ id: 'winner' })
+      expect(h.inserted).toEqual([])
+    })
   })
 })
 
