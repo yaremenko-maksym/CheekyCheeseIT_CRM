@@ -9,8 +9,8 @@ beforeEach(() => {
 })
 
 /** Whether the page behind may still act on the key. */
-const enter = (target: HTMLElement, repeat = false) => {
-  const event = createEvent.keyDown(target, { key: 'Enter', repeat })
+const enter = (target: HTMLElement, repeat = false, key = 'Enter') => {
+  const event = createEvent.keyDown(target, { key, repeat })
   Object.defineProperty(event, 'timeStamp', { value: 1000 })
   return fireEvent(target, event)
 }
@@ -45,3 +45,15 @@ it('Enter typed in a text is not a press: the next one counts at once', async ()
   await Promise.resolve()
   expect(enter(button('behind'))).toBe(true)
 })
+
+it.each(['Enter', 'a finger'])(
+  'another key counts at once after %s closed the dialog',
+  async (by) => {
+    const { rerender } = render(page(true))
+    if (by === 'Enter') enter(button('answer'))
+    else fireEvent.pointerDown(button('answer'))
+    rerender(page(false))
+    await Promise.resolve()
+    expect(enter(button('behind'), false, ' ')).toBe(true)
+  },
+)

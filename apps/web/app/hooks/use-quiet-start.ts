@@ -143,6 +143,9 @@ function markPresses(options: { capture: true; signal?: AbortSignal }) {
   }
 }
 
+/** The time of a close that has not come. */
+const NOT_CLOSED = -Infinity
+
 /** So far from its first one, px, a second press is still a press on the same place. */
 const SAME_PLACE = 40
 
@@ -186,11 +189,11 @@ const isOnQuietMessage = (target: EventTarget | null) =>
  */
 function watchClosedBoxes() {
   let last: { box: HTMLElement; key?: string; x: number; y: number } | undefined
-  let closedAt: number | undefined
+  let closedAt = NOT_CLOSED
   const refused = markPresses({ capture: true })
   const seen = markPresses({ capture: true })
   /** The box of this very press has closed before its end. */
-  const isLate = (event: Event) => closedAt !== undefined && seen.has(event)
+  const isLate = (event: Event) => closedAt !== NOT_CLOSED && seen.has(event)
   const observer = new MutationObserver(() => {
     if (last!.box.isConnected && last!.box.dataset['state'] !== 'closed') return
     observer.disconnect()
@@ -198,7 +201,7 @@ function watchClosedBoxes() {
   })
   const remember = (box: HTMLElement | null, press: { key?: string; x: number; y: number }) => {
     observer.disconnect()
-    closedAt = undefined
+    closedAt = NOT_CLOSED
     last = box ? { ...press, box } : undefined
     if (last)
       observer.observe(document, {
@@ -208,7 +211,7 @@ function watchClosedBoxes() {
         attributeFilter: ['data-state'],
       })
   }
-  const isJustClosed = (at: number) => closedAt !== undefined && at - closedAt < QUIET_MS
+  const isJustClosed = (at: number) => at - closedAt < QUIET_MS
   const stop = (event: Event) => {
     event.preventDefault()
     event.stopPropagation()
@@ -246,7 +249,7 @@ function watchClosedBoxes() {
   document.addEventListener(
     'keydown',
     (event) => {
-      const isSame = last?.key === event.key && closedAt !== undefined && isPressKey(event)
+      const isSame = last?.key === event.key && closedAt !== NOT_CLOSED && isPressKey(event)
       if (isSame && (event.repeat || isJustClosed(event.timeStamp))) stop(event)
       else if (!event.repeat)
         remember(isPressKey(event) ? boxOf(event.target) : null, { key: event.key, x: 0, y: 0 })
