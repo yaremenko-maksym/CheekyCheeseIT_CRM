@@ -59,6 +59,7 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'IMPERSONATION_ORIGIN_UNAVAILABLE',
   'IMPERSONATION_SELF_FORBIDDEN',
   'IMPERSONATION_TARGET_ADMIN_FORBIDDEN',
+  'IMPERSONATION_TARGET_ARCHIVED',
   'INVITE_ALREADY_USED',
   'INVITE_EXPIRED',
   'INVITE_GOOGLE_ACCOUNT_MISMATCH',
@@ -173,6 +174,7 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   IMPERSONATION_ORIGIN_UNAVAILABLE: [],
   IMPERSONATION_SELF_FORBIDDEN: [],
   IMPERSONATION_TARGET_ADMIN_FORBIDDEN: [],
+  IMPERSONATION_TARGET_ARCHIVED: [],
   INVITE_ALREADY_USED: [],
   INVITE_EXPIRED: [],
   INVITE_GOOGLE_ACCOUNT_MISMATCH: [],
@@ -429,6 +431,10 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   IMPERSONATION_TARGET_ADMIN_FORBIDDEN: /* i18n */ {
     id: 'api-error.IMPERSONATION_TARGET_ADMIN_FORBIDDEN',
     message: 'Увійти як інший адміністратор не можна',
+  },
+  IMPERSONATION_TARGET_ARCHIVED: /* i18n */ {
+    id: 'api-error.IMPERSONATION_TARGET_ARCHIVED',
+    message: 'Обліковий запис цього співробітника в архіві',
   },
   INVITE_ALREADY_USED: /* i18n */ {
     id: 'api-error.INVITE_ALREADY_USED',
@@ -742,6 +748,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   IMPERSONATION_ORIGIN_UNAVAILABLE: "Couldn't return to your own account. Sign in again",
   IMPERSONATION_SELF_FORBIDDEN: "You can't sign in as yourself",
   IMPERSONATION_TARGET_ADMIN_FORBIDDEN: "You can't sign in as another admin",
+  IMPERSONATION_TARGET_ARCHIVED: "This employee's account is archived",
   INVITE_ALREADY_USED: 'The invitation has already been used',
   INVITE_EXPIRED: 'The invitation has expired',
   INVITE_GOOGLE_ACCOUNT_MISMATCH:

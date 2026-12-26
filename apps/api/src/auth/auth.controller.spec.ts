@@ -1589,6 +1589,27 @@ describe('AuthController.impersonate / stopImpersonating — SR-M-13 (round-trip
     expect(payload['impersonatorUserEmailId']).toBeUndefined()
   })
 
+  it('impersonate: archived target → 403 IMPERSONATION_TARGET_ARCHIVED, no JWT signed, no cookie', async () => {
+    const jwtService = makeJwtService()
+    const controller = new AuthController(
+      makeAuthService(),
+      makeUsersService({ ...TARGET_USER, archivedAt: new Date('2026-01-01T00:00:00Z') }),
+      jwtService,
+      makeConfig('development'),
+    )
+    const reply = makeReply()
+
+    await expect(
+      controller.impersonate(
+        { userId: TARGET_USER.id },
+        { id: ADMIN_USER.id, email: ADMIN_USER.email, role: 'ADMIN' },
+        reply,
+      ),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'IMPERSONATION_TARGET_ARCHIVED' } })
+    expect(jwtService.sign).not.toHaveBeenCalled()
+    expect(reply._cookies).toEqual({})
+  })
+
   // task-i18n-stage4-task1 (mutation-gate finding): the "target not found"
   // guard (`if (!target) throw apiError('USER_NOT_FOUND', ...)`) had no
   // test exercising a MISSING target — only the happy path above, where the

@@ -3781,6 +3781,11 @@ msgid "api-error.IMPERSONATION_TARGET_ADMIN_FORBIDDEN"
 msgstr "Увійти як інший адміністратор не можна"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.IMPERSONATION_TARGET_ARCHIVED"
+msgstr "Обліковий запис цього співробітника в архіві"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.INTERVIEW_DROP_FORBIDDEN"
 msgstr "Дропам недоступні співбесіди"
@@ -5132,6 +5137,7 @@ msgstr "нерівні відступи"
 msgid "На сайті"
 msgstr "На сайті"
 
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx

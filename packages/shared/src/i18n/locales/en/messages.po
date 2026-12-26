@@ -3781,6 +3781,11 @@ msgid "api-error.IMPERSONATION_TARGET_ADMIN_FORBIDDEN"
 msgstr "You can't sign in as another admin"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.IMPERSONATION_TARGET_ARCHIVED"
+msgstr "This employee's account is archived"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.INTERVIEW_DROP_FORBIDDEN"
 msgstr "Drops can't access interviews"
@@ -5132,6 +5137,7 @@ msgstr "uneven spacing"
 msgid "На сайті"
 msgstr "On the site"
 
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx

@@ -455,6 +455,7 @@ export class AuthController {
    *  - Only ADMIN can call this (RolesGuard + @Roles).
    *  - Target must not be ADMIN (no impersonating admins).
    *  - Target must not be the caller themselves.
+   *  - Target must not be archived.
    *  - No nesting: if the current JWT already has `impersonatorId`, reject.
    *
    * Starting/stopping impersonation itself is not written as its own audit
@@ -506,6 +507,11 @@ export class AuthController {
     // ADMIN → cannot impersonate another ADMIN.
     if (target.role === 'ADMIN') {
       throw apiError('IMPERSONATION_TARGET_ADMIN_FORBIDDEN', HttpStatus.FORBIDDEN)
+    }
+
+    // JwtAuthGuard refuses every request of an archived user, so no session is issued for one.
+    if (target.archivedAt) {
+      throw apiError('IMPERSONATION_TARGET_ARCHIVED', HttpStatus.FORBIDDEN)
     }
 
     const jwtPayload = jwtPayloadSchema.parse({
