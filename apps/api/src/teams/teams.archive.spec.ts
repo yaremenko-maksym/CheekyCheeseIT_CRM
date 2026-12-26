@@ -338,7 +338,7 @@ describe('TeamsService.archive', () => {
   // future edit swaps even one call back to `this.db.db`, that call now
   // hits the throwing base and the test fails with a diagnostic message
   // instead of silently passing.
-  function buildAtomicityFixture(opts: { throwOnNthProjectUpdate?: number }) {
+  function buildAtomicityFixture(opts: { failDropUpdate?: boolean }) {
     const dropId = 'drop-1'
     const teamId = 'team-drop-1'
     const store = {
@@ -386,8 +386,8 @@ describe('TeamsService.archive', () => {
     // enough surface for archiveDropTeam's own calls (select/innerJoin/where,
     // update/set/where). WHERE expressions arrive as `{ __predicate }` (this
     // file's top-level `vi.mock('drizzle-orm', ...)` — same convention as
-    // `users.archive.spec.ts`). Optionally forces a throw on the Nth
-    // projects UPDATE (i.e. partway through the drop-projects loop).
+    // `users.archive.spec.ts`). Optionally forces a throw on the UPDATE of the drop's
+    // user row (i.e. partway: the projects are written, the team is not).
     type Pred = { __predicate: (row: Record<string, unknown>) => boolean }
     const asPredicate = (expr: unknown): ((row: Record<string, unknown>) => boolean) =>
       expr && typeof expr === 'object' && '__predicate' in expr
@@ -410,7 +410,6 @@ describe('TeamsService.archive', () => {
       return key
     }
 
-    let projectUpdateCount = 0
     function selectChain(table: unknown, expr: unknown) {
       const rows = (store[resolveTable(table)] as Array<Record<string, unknown>>).filter(
         asPredicate(expr),
@@ -454,17 +453,12 @@ describe('TeamsService.archive', () => {
         set: (values: Record<string, unknown>) => ({
           where: (expr: unknown) => {
             const key = resolveTable(table)
-            if (key === 'projects') {
-              projectUpdateCount += 1
-              if (projectUpdateCount === opts.throwOnNthProjectUpdate) {
-                throw new Error(`Simulated failure archiving drop-project #${projectUpdateCount}`)
-              }
+            if (key === 'users' && opts.failDropUpdate) {
+              throw new Error('Simulated failure archiving the drop')
             }
-            const pred = asPredicate(expr)
-            for (const row of store[key] as Array<Record<string, unknown>>) {
-              if (pred(row)) Object.assign(row, values)
-            }
-            return Promise.resolve()
+            const rows = (store[key] as Array<Record<string, unknown>>).filter(asPredicate(expr))
+            for (const row of rows) Object.assign(row, values)
+            return Object.assign(Promise.resolve(), { returning: () => Promise.resolve(rows) })
           },
         }),
       }),
@@ -503,7 +497,7 @@ describe('TeamsService.archive', () => {
   }
 
   it('AC10: interrupting the DROP cascade mid-way leaves NOTHING changed (atomic)', async () => {
-    const { db, store, teamId, dropId } = buildAtomicityFixture({ throwOnNthProjectUpdate: 2 })
+    const { db, store, teamId, dropId } = buildAtomicityFixture({ failDropUpdate: true })
     const usersService = {
       archive: vi.fn(),
       unarchive: vi.fn(),
@@ -518,11 +512,11 @@ describe('TeamsService.archive', () => {
     )
 
     await expect(service.archive(teamId, adminUser)).rejects.toThrow(
-      'Simulated failure archiving drop-project #2',
+      'Simulated failure archiving the drop',
     )
 
-    // Nothing moved: team, drop user, and BOTH projects (including the first
-    // one, which the un-transactional code used to leave archived).
+    // Nothing moved: team, drop user, and BOTH projects (which the
+    // un-transactional code used to leave archived).
     expect(store.teams.find((t) => t.id === teamId)?.archivedAt).toBeNull()
     expect(store.users.find((u) => u.id === dropId)?.archivedAt).toBeNull()
     expect(store.projects.find((p) => p.id === 'proj-1')?.archivedAt).toBeNull()
@@ -531,9 +525,8 @@ describe('TeamsService.archive', () => {
 
   // task-archive-pending-modal (round 2, security MED-3). Companion to the
   // interruption test above: that one only exercises archiveDropTeam's
-  // reads plus the FIRST successful project write before it throws — the
-  // drop-user update and the final team update, which come AFTER the
-  // projects loop, are never reached there. This test runs the cascade to
+  // reads plus the projects write before it throws — the drop-user update
+  // and the final team update are never reached there. This test runs the cascade to
   // completion (no interruption) against the SAME throwing-base fixture, so
   // EVERY read/write the method performs — not just the ones before an
   // interruption point — is proven to route through `tx`, not `this.db.db`.

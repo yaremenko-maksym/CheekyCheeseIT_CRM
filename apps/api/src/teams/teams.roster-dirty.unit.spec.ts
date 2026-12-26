@@ -25,19 +25,24 @@ const TEAM = { id: 'team-1', name: 'D', type: 'DROP', archivedAt: null }
 const SENIOR = [{ role: 'SENIOR', archivedAt: null }]
 const ROTATE_READS = [[TEAM], SENIOR, [], SENIOR, [TEAM]]
 
-/** A handle whose every select resolves to the next queued result; writes resolve to `[TEAM]`. */
-function handle(selects: unknown[][]) {
+/** A handle whose every select resolves to the next queued result; writes resolve to `written`. */
+function handle(selects: unknown[][], written: unknown[] = [TEAM]) {
   const queue = [...selects]
   const writes: string[] = []
   // Every select's table, lock mode and where clause, in call order.
   const reads: Array<{ fields?: unknown; from?: string; lock?: string; where?: SQL }> = []
+  // Every update's table, where clause and returned columns, in call order.
+  const updates: typeof reads = []
   const chain = (result: () => unknown, read?: (typeof reads)[number]): Record<string, unknown> => {
     const c: Record<string, unknown> = {}
     for (const m of ['innerJoin', 'limit', 'orderBy', 'set', 'values']) c[m] = () => c
     c['from'] = (t: unknown) => (read && (read.from = tableName(t)), c)
     c['for'] = (lock: string) => (read && (read.lock = lock), c)
     c['where'] = (w: SQL) => (read && (read.where = w), c)
-    c['returning'] = () => Promise.resolve(result())
+    c['returning'] = (fields?: unknown) => {
+      if (read) read.fields = fields
+      return Promise.resolve(result())
+    }
     c['then'] = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
       Promise.resolve(result()).then(ok, ko)
     return c
@@ -48,11 +53,16 @@ function handle(selects: unknown[][]) {
       reads.push(read)
       return chain(() => queue.shift() ?? [], read)
     },
-    update: (t: unknown) => (writes.push(`update:${tableName(t)}`), chain(() => [TEAM])),
+    update: (t: unknown) => {
+      const update = { from: tableName(t) }
+      updates.push(update)
+      writes.push(`update:${update.from}`)
+      return chain(() => written, update)
+    },
     insert: (t: unknown) => (writes.push(`insert:${tableName(t)}`), chain(() => [TEAM])),
   }
   h['transaction'] = (cb: (t: unknown) => unknown) => cb(h)
-  return { h, writes, reads }
+  return { h, writes, reads, updates }
 }
 
 const tableName = (t: unknown) =>
@@ -134,14 +144,16 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   // R9-M-1: every row write of the drop cascade comes before the senior's advisory lock, so every
   // path is rows -> lock (a concurrent senior archive locks the same projects in that order).
   it('archiveDropTeam marks the senior dirty only after every row write (rows, then the lock)', async () => {
-    const { h, writes } = handle([
-      [{ id: 'd-1' }],
+    const { h, writes } = handle(
+      [
+        [{ id: 'd-1' }],
+        [{ id: 'p-1' }],
+        [TEAM],
+        [{ userId: 'd-1' }],
+        [{ id: 'tm-1', userId: 'sn-1' }],
+      ],
       [{ id: 'p-1' }],
-      [TEAM],
-      [{ userId: 'd-1' }],
-      [{ id: 'tm-1', userId: 'sn-1' }],
-      [{ id: 'p-1' }],
-    ])
+    )
     vi.mocked(markSeniorsDirty).mockImplementationOnce(async () => {
       writes.push('mark')
       return 1
@@ -159,22 +171,19 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   // R10-L-3: the archive route id may be an uppercase uuid while the stored drop id is lowercase; the
   // expected id is compared in lowercase, so the same drop archives instead of answering 409.
   it('archiveDropTeam accepts an uppercase expectedDropId of the same drop', async () => {
-    const { h } = handle([[{ id: 'd-1' }], [], [TEAM], [{ userId: 'd-1' }], [], []])
+    const { h } = handle([[{ id: 'd-1' }], [], [TEAM], [{ userId: 'd-1' }], []], [])
     await expect(service(h).archiveDropTeam('team-1', h as never, 'D-1')).resolves.toEqual({
       archivedProjects: 0,
     })
   })
 
   // Round 5 on PR #1559 (SO-R4-3 / SR-R5-L-1): the drop's user row is locked before the team row,
-  // the order `archiveDrop` and the drop guard of `addTeamMember` take; the projects are read after.
+  // the order `archiveDrop` and the drop guard of `addTeamMember` take; the projects are written after.
   it('archiveDropTeam locks the active drop user row first, then the team row', async () => {
-    const { h, reads } = handle([
-      [{ id: 'd-1' }],
+    const { h, reads, updates } = handle(
+      [[{ id: 'd-1' }], [], [TEAM], [{ userId: 'd-1', role: 'DROP' }], []],
       [],
-      [TEAM],
-      [{ userId: 'd-1', role: 'DROP' }],
-      [],
-    ])
+    )
     await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toMatchObject({
       archivedProjects: 0,
     })
@@ -184,13 +193,15 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
       'teams:update',
       'team_members:-',
       'team_members:-',
-      'projects:-',
     ])
-    expect(reads[1]!.fields).toEqual({ id: projects.id })
-    expect(new PgDialect().sqlToQuery(reads[1]!.where!)).toMatchObject({
-      sql: '("projects"."drop_id" = $1 and "projects"."archived_at" is null)',
-      params: ['d-1'],
-    })
+    // The same projects are read for the cancel and archived, and compared by id.
+    for (const query of [reads[1]!, updates[0]!]) {
+      expect(query).toMatchObject({ from: 'projects', fields: { id: projects.id } })
+      expect(new PgDialect().sqlToQuery(query.where!)).toMatchObject({
+        sql: '("projects"."drop_id" = $1 and "projects"."archived_at" is null)',
+        params: ['d-1'],
+      })
+    }
     // One column is enough to lock the row; an empty projection would be invalid SQL.
     expect(reads[0]!.fields).toEqual({ id: users.id })
     // Round 6 (SO-R5-3): the drop read names the member's user id, the value matched to the lock.
@@ -269,7 +280,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   })
 
   it('archiveDropTeam with the expected locked drop, or with no drop and none expected: archived', async () => {
-    const one = handle([[{ id: 'd-1' }], [], [TEAM], [{ userId: 'd-1' }], []])
+    const one = handle([[{ id: 'd-1' }], [], [TEAM], [{ userId: 'd-1' }], []], [])
     await service(one.h).archiveDropTeam('team-1', one.h as never, 'd-1')
     expect(one.writes.at(-1)).toBe('update:teams')
     const none = handle([[], [TEAM], [], []])

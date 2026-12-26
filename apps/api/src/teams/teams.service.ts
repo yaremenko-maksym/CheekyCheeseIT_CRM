@@ -3,7 +3,7 @@ import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser, TeamHrOptionDto, TeamRejoinOptionDto } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
-import { isDeadlock } from '../database/pg-errors'
+import { RestartTransaction, isDeadlock } from '../database/pg-errors'
 import { NotificationsService } from '../notifications/notifications.service'
 import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -483,7 +483,7 @@ export class TeamsService {
    *  - `teams.archivedAt=now()`.
    *  - Pending share proposals of the drop-projects (and of the drop) → cancelled, before the team and
    *    project rows (lock order). `operatorId`: whom their audit entries name; the caller holds that
-   *    `users` row.
+   *    `users` row. Throws `RestartTransaction`: the caller runs under `withDeadlockRetry`.
    *
    * Returns `{ archivedProjects }`.
    */
@@ -515,6 +515,7 @@ export class TeamsService {
       )
       .orderBy(asc(users.id))
       .for('update')
+    const cancelledIn: string[] = []
     for (const drop of lockedDrops) {
       const live = await handle
         .select({ id: projects.id })
@@ -527,6 +528,7 @@ export class TeamsService {
         { id: teamId, strength: 'update' },
         live.map((p) => p.id),
       )
+      cancelledIn.push(...live.map((p) => p.id))
     }
     const team = await handle
       .select()
@@ -581,17 +583,19 @@ export class TeamsService {
     // AC9: project_members (JUNIOR) are NOT detached — see the docblock above.
     let archivedProjects = 0
     if (dropId) {
-      const dropProjects = await handle
-        .select({ id: projects.id })
-        .from(projects)
+      const archived = await handle
+        .update(projects)
+        .set({ archivedAt: now, updatedAt: now })
         .where(and(eq(projects.dropId, dropId), isNull(projects.archivedAt)))
-      for (const p of dropProjects) {
-        await handle
-          .update(projects)
-          .set({ archivedAt: now, updatedAt: now })
-          .where(eq(projects.id, p.id))
-        archivedProjects += 1
+        .returning({ id: projects.id })
+      // A project joined, left or came back while this waited: its proposal is not the one cancelled.
+      if (
+        archived.length !== cancelledIn.length ||
+        !archived.every((p) => cancelledIn.includes(p.id))
+      ) {
+        throw new RestartTransaction('the projects of the drop changed while the archive waited')
       }
+      archivedProjects = archived.length
     }
 
     // AC9: HR team_members are NOT detached any more — see the

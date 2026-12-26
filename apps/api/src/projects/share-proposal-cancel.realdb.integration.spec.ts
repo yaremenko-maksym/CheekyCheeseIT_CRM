@@ -514,22 +514,22 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
-    describe('drop archive', () => {
-      const DROP_DOORS = [
-        {
-          door: 'DELETE /users/drops/:id',
-          archive: (as: SessionUser) => svc.usersService.archiveDrop(DROP_ID, as),
-        },
-        {
-          door: 'DELETE /users/:id',
-          archive: (as: SessionUser) => svc.usersService.archive(DROP_ID, as.id, as),
-        },
-        {
-          door: 'drop-team archive',
-          archive: (as: SessionUser) => svc.teamsService.archive(DROP_TEAM_ID, as),
-        },
-      ]
+    const DROP_DOORS = [
+      {
+        door: 'DELETE /users/drops/:id',
+        archive: (as: SessionUser) => svc.usersService.archiveDrop(DROP_ID, as),
+      },
+      {
+        door: 'DELETE /users/:id',
+        archive: (as: SessionUser) => svc.usersService.archive(DROP_ID, as.id, as),
+      },
+      {
+        door: 'drop-team archive',
+        archive: (as: SessionUser) => svc.teamsService.archive(DROP_TEAM_ID, as),
+      },
+    ]
 
+    describe('drop archive', () => {
       it.each(DROP_DOORS)(
         '$door cancels the proposals of the projects it archives',
         async ({ archive }) => {
@@ -727,6 +727,26 @@ describe.skipIf(!hasDatabaseUrl())(
         )
         return Promise.all(started)
       }
+      /** `first` queues for the held row; `meanwhile` commits before it goes on. */
+      async function overtake(
+        projectId: string,
+        first: () => Promise<unknown>,
+        meanwhile: () => Promise<unknown>,
+      ): Promise<string> {
+        const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
+        let started: Promise<string> | undefined
+        await whileHolding(
+          'SELECT id FROM projects WHERE id = $1 FOR UPDATE',
+          [projectId],
+          async (release) => {
+            started = settle(first())
+            await untilQueued(1)
+            await meanwhile()
+            await release()
+          },
+        )
+        return started!
+      }
       const onSenior = { table: 'users' as const, id: SENIOR_ID }
       const expectApproved = async (projectId: string) => {
         expect(await statuses(projectId)).toEqual(['APPROVED live'])
@@ -856,6 +876,46 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(await race(onDropProject, () => propose(P_DROP), archive)).toEqual(['ok', 'ok'])
           await expectCancelled([P_DROP])
         })
+
+        // What it archives is what it cancelled: the projects of the drop can change while it waits.
+        it.each(DROP_DOORS)(
+          '$door, a project restored meanwhile: archived and its new proposal cancelled',
+          async ({ archive: fire }) => {
+            await setProject(P_OLD, { dropId: DROP_ID })
+
+            const result = await overtake(
+              P_DROP,
+              () => fire(admin),
+              async () => {
+                await svc.archive.unarchive(P_OLD, admin)
+                await propose(P_OLD)
+              },
+            )
+
+            expect(result).toBe('ok')
+            expect((await project(P_OLD)).archivedAt).not.toBeNull()
+            await expectCancelled([P_OLD])
+          },
+        )
+
+        it.each(DROP_DOORS)(
+          '$door, a project that left the drop meanwhile: it stays live and keeps its proposal',
+          async ({ archive: fire }) => {
+            await propose(P_DROP)
+            await propose(P_DROP2)
+
+            const result = await overtake(
+              P_DROP,
+              () => fire(admin),
+              () => setProject(P_DROP2, { dropId: null }),
+            )
+
+            expect(result).toBe('ok')
+            await expectCancelled([P_DROP])
+            expect((await project(P_DROP2)).archivedAt).toBeNull()
+            await expectPending(P_DROP2)
+          },
+        )
       })
     })
   },
