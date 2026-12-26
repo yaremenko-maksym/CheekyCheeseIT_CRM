@@ -22,11 +22,13 @@ export function Section({
       data-testid={testId}
       className="min-w-0 rounded-xl border border-border bg-card px-4 py-1"
     >
-      <div className="flex min-h-11 items-center justify-between gap-x-2 [&>:last-child:not(h2)]:shrink-0">
+      {/* The heading is as wide as its longest word and grows: where that word does not fit beside
+          the button, whatever the font, the button goes under it. */}
+      <div className="flex min-h-11 flex-wrap items-center gap-x-3 [&>:last-child:not(h2)]:shrink-0">
         <h2
           id={titleId}
           tabIndex={titleId ? -1 : undefined}
-          className="min-w-0 outline-none text-xs font-semibold uppercase leading-4 tracking-wider text-muted-foreground"
+          className="w-min grow py-1.5 outline-none text-xs font-semibold uppercase leading-4 tracking-wider text-muted-foreground"
         >
           {title}
         </h2>
