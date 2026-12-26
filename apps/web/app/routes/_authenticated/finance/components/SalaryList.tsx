@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { STATUS_COLORS, statusLabelMessage, TYPE_LABEL_MESSAGES } from '../constants'
 import { ColdOfflineState, LoadErrorState, StaleDataNotice, useOnline } from './ListStateNotices'
 import { LIST_CARD } from './DayGroups'
+import { shortDay } from '../list-view'
 
 export interface SalaryListProps {
   /** The viewer's own salaries, newest month first. */
@@ -38,15 +39,11 @@ export function SalaryList({
   // A cached empty result is data too (`dataUpdatedAt` set), as on the main list (SOL3-L-2).
   const cached = !!updatedAt || rows.length > 0
   const locale = useLocale()
-  const thisYear = kyivToday().slice(0, 4)
-  // The year only when it is not the current one (M12).
-  const paidOn = (txDate: string) =>
-    new Intl.DateTimeFormat(locale, {
-      day: '2-digit',
-      month: '2-digit',
-      ...(txDate.startsWith(thisYear) ? {} : { year: 'numeric' }),
-      timeZone: 'UTC',
-    }).format(new Date(txDate))
+  const today = kyivToday()
+  const paidOn = (row: TransactionDto) => {
+    const { day, year } = shortDay(row, today, locale)
+    return day + year
+  }
 
   let body: React.ReactNode
   // §9.3 cold offline: nothing cached and no connection; a paused first load is not a skeleton.
@@ -92,7 +89,7 @@ export function SalaryList({
                     {i18n._(statusLabelMessage(tx.status, tx.type))}
                   </span>
                 ) : tx.txDate ? (
-                  <span className="tabular-nums text-muted-foreground">{paidOn(tx.txDate)}</span>
+                  <span className="tabular-nums text-muted-foreground">{paidOn(tx)}</span>
                 ) : undefined
               }
               onPress={() => onDetail(tx)}

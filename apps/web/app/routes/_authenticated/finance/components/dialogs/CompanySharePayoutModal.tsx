@@ -26,7 +26,6 @@ import { financeApi } from '../../api'
 import {
   ROW_WRITE_NETWORK_MODE,
   acknowledgeRowWrite,
-  getRowWrite,
   isUnknownOutcome,
   trackRowWrite,
   useRowWritesSnapshot,
@@ -355,8 +354,8 @@ export function CompanySharePayoutModal({
 
   // SOL5-M-4: a request whose outcome is unknown holds its incomes; the dashboards that open this
   // modal show no row marker, so the hold is named here, with «Оновити» / «Зрозуміло» (A-3).
-  useRowWritesSnapshot()
-  const heldUnknown = selectedTxs.filter((tx) => getRowWrite(tx.id)?.phase === 'unknown')
+  const writes = useRowWritesSnapshot()
+  const heldUnknown = selectedTxs.filter((tx) => writes.get(tx.id)?.phase === 'unknown')
   const createError =
     createMutation.error instanceof Error && !isUnknownOutcome(createMutation.error)
       ? createMutation.error.message
@@ -419,6 +418,7 @@ export function CompanySharePayoutModal({
       }}
     >
       <CrmDialogContent
+        quietStart
         maxWidth="sm:max-w-lg"
         className="max-h-[min(90dvh,calc(var(--modal-height)-1rem))]"
         data-testid="company-share-payout-modal"
@@ -459,20 +459,9 @@ export function CompanySharePayoutModal({
             >
               <span>№{paymentState.payout.id.slice(0, 6)}</span>{' '}
               <span>
-                <Plural
-                  value={payoutSummary.projectsCount}
-                  one="# проєкт"
-                  few="# проєкти"
-                  many="# проєктів"
-                  other="# проєкту"
-                />
-                {', '}
-                <Plural
-                  value={payoutSummary.incomesCount}
-                  one="# дохід"
-                  few="# доходи"
-                  many="# доходів"
-                  other="# доходу"
+                <ProjectsAndIncomes
+                  projects={payoutSummary.projectsCount}
+                  incomes={payoutSummary.incomesCount}
                 />
               </span>
             </p>
@@ -574,19 +563,9 @@ export function CompanySharePayoutModal({
                           <Trans>Вибрано</Trans>
                         </span>
                         <span className="flex flex-wrap justify-end gap-x-3 font-medium">
-                          <Plural
-                            value={selected.size}
-                            one="# дохід"
-                            few="# доходи"
-                            many="# доходів"
-                            other="# доходу"
-                          />{' '}
-                          <Plural
-                            value={new Set(selectedTxs.map((tx) => tx.projectId)).size}
-                            one="# проєкт"
-                            few="# проєкти"
-                            many="# проєктів"
-                            other="# проєкту"
+                          <ProjectsAndIncomes
+                            projects={new Set(selectedTxs.map((tx) => tx.projectId)).size}
+                            incomes={selected.size}
                           />
                         </span>
                       </div>
@@ -624,19 +603,9 @@ export function CompanySharePayoutModal({
                           <Trans>Вибрано</Trans>
                         </span>
                         <span className="flex flex-wrap justify-end gap-x-3 font-medium">
-                          <Plural
-                            value={selected.size}
-                            one="# дохід"
-                            few="# доходи"
-                            many="# доходів"
-                            other="# доходу"
-                          />{' '}
-                          <Plural
-                            value={new Set(selectedTxs.map((tx) => tx.projectId)).size}
-                            one="# проєкт"
-                            few="# проєкти"
-                            many="# проєктів"
-                            other="# проєкту"
+                          <ProjectsAndIncomes
+                            projects={new Set(selectedTxs.map((tx) => tx.projectId)).size}
+                            incomes={selected.size}
                           />
                         </span>
                       </div>
@@ -786,5 +755,16 @@ export function CompanySharePayoutModal({
         )}
       </CrmDialogContent>
     </Dialog>
+  )
+}
+
+/** «2 проєкти, 3 доходи» */
+function ProjectsAndIncomes({ projects, incomes }: { projects: number; incomes: number }) {
+  return (
+    <>
+      <Plural value={projects} one="# проєкт" few="# проєкти" many="# проєктів" other="# проєкту" />
+      {', '}
+      <Plural value={incomes} one="# дохід" few="# доходи" many="# доходів" other="# доходу" />
+    </>
   )
 }

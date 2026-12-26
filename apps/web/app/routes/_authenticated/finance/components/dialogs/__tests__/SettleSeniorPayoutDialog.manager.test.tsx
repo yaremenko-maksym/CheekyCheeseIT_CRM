@@ -46,6 +46,8 @@ vi.mock('../../../api', () => ({
   },
 }))
 
+import { clearSnackbars } from '@/lib/undo-toast'
+import { toldNow } from '@/test/told'
 import { SettleSeniorPayoutDialog } from '../SettleSeniorPayoutDialog'
 
 // The masked rows a MANAGER reads: no parties, no cascade-origin flag.
@@ -245,8 +247,7 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
 
   // SO8 SO-2: a settle whose read-back is refused answers 201 with `created: []`.
   it('a settle answered with no created rows still succeeds and closes', async () => {
-    const { toast } = await import('sonner')
-    vi.mocked(toast.success).mockClear()
+    clearSnackbars()
     settleMock.mockResolvedValueOnce({ obligation: {}, created: [] })
     const onClose = vi.fn()
     render(dialog(DROP_IOU, onClose))
@@ -255,8 +256,7 @@ describe('SettleSeniorPayoutDialog — a server error stays with its row (fix ro
     })
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(toast.success).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(toast.success).mock.calls[0]?.[0]).not.toContain(':')
+    expect(toldNow()).toEqual([expect.stringMatching(/^Розрахунок проведено: /)])
   })
 })
 

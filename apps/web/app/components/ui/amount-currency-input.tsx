@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -33,6 +33,15 @@ import {
 
 export const CURRENCIES = ['USDT', 'USD', 'EUR', 'UAH'] as const
 export type Currency = (typeof CURRENCIES)[number]
+
+/** The first press takes the whole amount, as Tab does: a digit typed next never joins the old one. */
+function takeWhole(e: MouseEvent<HTMLInputElement>) {
+  const field = e.currentTarget
+  if (document.activeElement === field) return
+  e.preventDefault()
+  field.focus()
+  field.select()
+}
 
 /**
  * task-i18n-stage3a (Task 1), COPY-M-core (pattern F) — replaces the
@@ -136,6 +145,12 @@ export function AmountCurrencyInput({
   const amountId = useId()
   const currencyId = useId()
   const [isFocused, setFocused] = useState(false)
+  const heroRef = useRef<HTMLInputElement>(null)
+  // The text changes on focus, and the browser drops the selection that Tab made: the next digit
+  // would join the old amount.
+  useLayoutEffect(() => {
+    if (isFocused) heroRef.current?.select()
+  }, [isFocused])
   const resolvedLabel = label ?? i18n._(msg`Сума`)
   const resolvedCurrencyLabel = currencyLabel ?? i18n._(msg`Валюта`)
   const needsRate = currency === 'EUR' || currency === 'UAH' || currency === 'USD'
@@ -213,6 +228,7 @@ export function AmountCurrencyInput({
             data-value={text || zero}
           >
             <input
+              ref={heroRef}
               id={amountId}
               value={text}
               disabled={disabled || disableAmount}
@@ -220,6 +236,7 @@ export function AmountCurrencyInput({
                 setTyping(true)
                 onAmountChange(e.target.value)
               }}
+              onMouseDown={takeWhole}
               onFocus={() => setFocused(true)}
               onBlur={() => {
                 onAmountBlur?.()
@@ -320,6 +337,7 @@ export function AmountCurrencyInput({
               setTyping(true)
               onAmountChange(e.target.value)
             }}
+            onMouseDown={takeWhole}
             onBlur={() => setTyping(false)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') setTyping(false)

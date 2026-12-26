@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { spyOnScroll } from '@/test/scroll-spy'
-import { focusFirstInvalid, scrollToReceiptError } from '../focus-first-invalid'
+import { focusFirstInvalid, focusRefusedField } from '../focus-first-invalid'
 
 function mount(html: string): HTMLElement {
   const root = document.createElement('div')
@@ -51,22 +51,25 @@ describe('focusFirstInvalid', () => {
   })
 })
 
-describe('scrollToReceiptError', () => {
-  it('brings into view an error that is rendered after the call, on every call', async () => {
+describe('focusRefusedField', () => {
+  it('focuses the field of the open dialog that is marked after the call', async () => {
     const scrolled = spyOnScroll()
-    scrollToReceiptError()
-    const error = mount('<p role="alert">other</p><p data-receipt-error="">receipt</p>').lastChild
-    expect(await scrolled()).toEqual([[error, { block: 'nearest' }]])
-
-    scrollToReceiptError()
-    expect(await scrolled()).toEqual([[error, { block: 'nearest' }]])
+    mount('<input aria-invalid="true" id="page" />')
+    focusRefusedField()
+    mount(
+      '<div role="dialog"><input id="ok" /><button data-invalid="true" id="wrong"></button></div>',
+    )
+    const wrong = document.querySelector('#wrong')
+    expect(await scrolled()).toEqual([[wrong, { block: 'center' }]])
+    expect(document.activeElement).toBe(wrong)
   })
 
-  it('does nothing when no receipt error is on screen', async () => {
+  it('does nothing when the dialog has nothing to correct, or is closed by then', async () => {
     const scrolled = spyOnScroll()
     const uncaught = vi.fn()
     window.addEventListener('error', uncaught)
-    scrollToReceiptError()
+    mount('<input aria-invalid="true" />')
+    focusRefusedField()
     expect(await scrolled()).toEqual([])
     window.removeEventListener('error', uncaught)
     expect(uncaught).not.toHaveBeenCalled()

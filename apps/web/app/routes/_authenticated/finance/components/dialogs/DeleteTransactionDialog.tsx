@@ -16,6 +16,7 @@ import {
 import { financeApi } from '../../api'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
+import { useTellWritten } from '../../hooks/useTellWritten'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { RowWriteAlert } from '../RowWriteAlert'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
@@ -34,6 +35,7 @@ export function DeleteTransactionDialog({
   onClose: () => void
 }) {
   const { t, i18n } = useLingui()
+  const tellWritten = useTellWritten()
   const [reason, setReason] = useState('')
   const qc = useQueryClient()
   const handleClose = () => {
@@ -51,6 +53,7 @@ export function DeleteTransactionDialog({
         if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
       },
       onSuccess: (_data, sent) => {
+        tellWritten('deleted', sent.tx)
         void qc.invalidateQueries({ queryKey: ['transactions'] })
         void qc.invalidateQueries({ queryKey: ['finance-summary'] })
         if (sent.isCurrent()) handleClose()
@@ -68,7 +71,7 @@ export function DeleteTransactionDialog({
         }
       }}
     >
-      <CrmDialogContent maxWidth="sm:max-w-sm">
+      <CrmDialogContent quietStart maxWidth="sm:max-w-sm">
         <CrmDialogHeader>
           <DialogTitle className="text-base text-destructive">
             <Trans>Видалити транзакцію?</Trans>

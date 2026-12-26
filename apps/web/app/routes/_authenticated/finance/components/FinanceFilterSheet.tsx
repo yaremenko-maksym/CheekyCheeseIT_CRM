@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import { formatMonthLabel } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { MonthPickerField } from '@/components/ui/month-picker'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import {
   Select,
@@ -21,10 +22,29 @@ import {
   TYPE_LABEL_MESSAGES,
   tValues,
 } from '../constants'
-import { patchSearch, resetFilters, type FinanceSearch } from '../finance-search'
+import {
+  patchSearch,
+  resetFilters,
+  type FinanceSearch,
+  type FinanceSearchPatch,
+} from '../finance-search'
 
 // Module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
 const SHOW_COUNT = msg`Показати {count, plural, one {# транзакцію} few {# транзакції} many {# транзакцій} other {# транзакції}}`
+
+/** The order of the list, for the sort button and the filter sheet. */
+export const SORT_OPTIONS = [
+  { value: 'date:desc', label: msg`Спочатку нові` },
+  { value: 'date:asc', label: msg`Спочатку старі` },
+  { value: 'amount:desc', label: msg`Спочатку більші` },
+  { value: 'amount:asc', label: msg`Спочатку менші` },
+]
+export const sortValueOf = (search: FinanceSearch): string =>
+  `${search.sort ?? 'date'}:${search.dir ?? 'desc'}`
+export function sortPatch(value: string): FinanceSearchPatch {
+  const [sort, dir] = value.split(':') as ['date' | 'amount', 'asc' | 'desc']
+  return { sort, dir }
+}
 
 interface FinanceFilterSheetProps {
   open: boolean
@@ -143,22 +163,52 @@ export function FinanceFilterSheet({
             </SelectContent>
           </Select>
         </div>
-        {monthLabel ? (
-          <div className="flex min-h-11 items-center justify-between gap-2">
-            <span className="flex gap-2 text-sm">
-              <span className="text-muted-foreground">{t`Місяць`}</span>
-              <span>{monthLabel}</span>
-            </span>
-            <Button
-              variant="ghost"
-              className="size-11 p-0"
-              aria-label={t`Прибрати фільтр: ${monthLabel}`}
-              onClick={() => onSearchChange(patchSearch(search, { month: undefined }))}
-            >
-              <X aria-hidden="true" />
-            </Button>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="finance-filter-month">{t`Місяць`}</Label>
+          {/* The place of the remove button is kept, so the pickers do not move when it comes. */}
+          <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2">
+            <MonthPickerField
+              id="finance-filter-month"
+              value={search.month ?? ''}
+              onChange={(month) => onSearchChange(patchSearch(search, { month }))}
+              monthAriaLabel={t`Місяць`}
+              yearAriaLabel={t`Рік`}
+              triggerClassName="h-11"
+              data-testid="finance-filter-month"
+            />
+            {monthLabel ? (
+              <Button
+                variant="ghost"
+                className="size-11 p-0"
+                aria-label={t`Прибрати фільтр: ${monthLabel}`}
+                onClick={() => onSearchChange(patchSearch(search, { month: undefined }))}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            ) : null}
           </div>
-        ) : null}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="finance-filter-sort">{t`Сортування`}</Label>
+          <Select
+            // The table can also sort by other columns: the picker then names none of its own.
+            value={
+              SORT_OPTIONS.some((o) => o.value === sortValueOf(search)) ? sortValueOf(search) : ''
+            }
+            onValueChange={(v) => onSearchChange(patchSearch(search, sortPatch(v)))}
+          >
+            <SelectTrigger id="finance-filter-sort" className="h-11">
+              <SelectValue placeholder={t`Опис`} />
+            </SelectTrigger>
+            <SelectContent>
+              {SORT_OPTIONS.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {t(label)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         {role === 'ADMIN' ? (
           <div className="flex min-h-11 items-center justify-between gap-2">
             <Label htmlFor="finance-filter-deleted">{t`Показати видалені`}</Label>

@@ -356,7 +356,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(paySalaryMock).not.toHaveBeenCalled()
   })
 
-  describe('bringing the receipt error into view', () => {
+  describe('a refused press goes to the first field to correct', () => {
     const error = () => screen.getByTestId('pay-salary-error-receipt')
     const press = () => fireEvent.click(screen.getByTestId('pay-salary-submit'))
     const typeAmount = (value: string) => {
@@ -365,31 +365,37 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       fireEvent.change(input, { target: { value } })
     }
 
-    it('happens on every press when only the receipt blocks the payment', async () => {
+    const target = () => within(screen.getByTestId('pay-salary-amount-field')).getByRole('textbox')
+
+    it('the receipt, on every press, when nothing else blocks the payment', async () => {
       const scrolled = spyOnScroll()
       renderDialog()
       await pickPayer()
       await scrolled()
       for (const _press of [1, 2]) {
         press()
-        expect(await scrolled()).toEqual([[error(), { block: 'nearest' }]])
+        const link = screen.getByTestId('receipt-input-url-field')
+        expect(await scrolled()).toEqual([[link, { block: 'center' }]])
+        expect(link).toHaveFocus()
       }
     })
 
-    it('waits for the payer, which stands above the receipt', async () => {
+    it('the payer, which stands above the receipt', async () => {
       const scrolled = spyOnScroll()
       renderDialog()
       await screen.findByTestId('pay-salary-account-admin-kostya-id')
       await scrolled()
       press()
       expect(error()).toBeInTheDocument()
-      expect(await scrolled()).toEqual([])
+      const [payer] = screen.getAllByTestId(/^pay-salary-account-admin-/)
+      expect(await scrolled()).toEqual([[payer, { block: 'center' }]])
+      expect(payer).toHaveFocus()
     })
 
     it.each([
       ['an empty', ''],
       ['an invalid', '0'],
-    ])('waits for the amount, which stands above the receipt: %s one', async (_label, amount) => {
+    ])('the amount, which stands above the receipt: %s one', async (_label, amount) => {
       const scrolled = spyOnScroll()
       renderDialog()
       await pickPayer()
@@ -397,7 +403,8 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       await scrolled()
       press()
       expect(error()).toBeInTheDocument()
-      expect(await scrolled()).toEqual([])
+      expect(await scrolled()).toEqual([[target(), { block: 'center' }]])
+      expect(target()).toHaveFocus()
       expect(paySalaryMock).not.toHaveBeenCalled()
     })
   })

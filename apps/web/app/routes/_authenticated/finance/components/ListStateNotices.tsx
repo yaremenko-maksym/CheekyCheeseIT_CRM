@@ -1,8 +1,9 @@
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
-import { WifiOff } from 'lucide-react'
+import { CircleAlert, CloudAlert, WifiOff, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useLocale } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
 
 function subscribeOnline(l: () => void) {
   window.addEventListener('online', l)
@@ -27,9 +28,14 @@ export function dataStamp(at: number, locale: string, now = Date.now()): string 
   const d = new Date(at)
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(d)
   if (d.toDateString() === new Date(now).toDateString()) return time
-  const day = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`
+  const mark = locale === 'en' ? '/' : '.'
+  const day = `${String(d.getDate()).padStart(2, '0')}${mark}${String(d.getMonth() + 1).padStart(2, '0')}`
   return `${day}, ${time}`
 }
+
+const NOTICE =
+  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+  'mb-2 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm'
 
 /**
  * §9.3 with cached rows: offline shows the stamped offline notice (actions stay enabled, a write
@@ -53,13 +59,10 @@ export function StaleDataNotice({
   const locale = useLocale()
   if (!offline && !failed) return null
   const stamp = dataStamp(updatedAt, locale, now)
-  const box =
-    // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-    'mb-2 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm'
   if (offline)
     return (
       // §7 Live regions: the offline notice is a status (the refetch failure stays an alert).
-      <div role="status" data-testid="finance-offline-notice" className={box}>
+      <div role="status" data-testid="finance-offline-notice" className={NOTICE}>
         <span className="flex items-start gap-2">
           <WifiOff aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           {t`Немає з’єднання. Показано дані станом на ${stamp}; збереження не пройде, введене залишиться у формі.`}
@@ -67,11 +70,57 @@ export function StaleDataNotice({
       </div>
     )
   return (
-    <div role="alert" data-testid="finance-refetch-failed" className={box}>
+    <div role="alert" data-testid="finance-refetch-failed" className={NOTICE}>
       <span>{t`Не вдалося оновити. Показано дані станом на ${stamp}.`}</span>
       <Button variant="outline" className="h-11 shrink-0" onClick={onRetry}>
         {t`Повторити`}
       </Button>
+    </div>
+  )
+}
+
+/** The rates did not load: the rows are whole, only their dollar amounts are missing (`partial-*`). */
+export function RatesNotice({ onRetry }: { onRetry: () => void }) {
+  const { t } = useLingui()
+  return (
+    <div role="status" data-testid="finance-rates-unavailable" className={NOTICE}>
+      <span className="flex items-start gap-2">
+        <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-400" />
+        {t`Курс недоступний. Суми показано у валюті транзакції.`}
+      </span>
+      <Button variant="outline" className="h-11 shrink-0" onClick={onRetry}>
+        {t`Повторити`}
+      </Button>
+    </div>
+  )
+}
+
+/** A list with no rows to show: the icon stands beside the text, right under the toolbar. */
+export function ListState({
+  icon: Icon,
+  iconClassName,
+  title,
+  hint,
+  action,
+  ...props
+}: Omit<ComponentProps<'div'>, 'title' | 'className'> & {
+  icon: LucideIcon
+  iconClassName?: string
+  title: string
+  hint?: string
+  action?: ReactNode
+}) {
+  return (
+    <div {...props} className="flex items-start gap-3 px-4 py-3">
+      <Icon
+        aria-hidden="true"
+        className={cn('mt-0.5 size-5 shrink-0 text-muted-foreground', iconClassName)}
+      />
+      <div className="flex min-w-0 flex-col items-start gap-2">
+        <p className="text-base font-medium">{title}</p>
+        {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
+        {action}
+      </div>
     </div>
   )
 }
@@ -83,22 +132,18 @@ export function StaleDataNotice({
 export function ColdOfflineState({ onRetry }: { onRetry: () => void }) {
   const { t } = useLingui()
   return (
-    <div
+    <ListState
       role="status"
       data-testid="finance-offline-cold"
-      className="flex flex-col items-start gap-2 px-4 py-6"
-    >
-      <p className="flex items-center gap-2 text-base font-medium">
-        <WifiOff aria-hidden="true" className="size-4 text-muted-foreground" />
-        {t`Немає з’єднання`}
-      </p>
-      <p className="text-sm text-muted-foreground">
-        {t`Транзакції ще не завантажено. Список з’явиться, щойно з’єднання повернеться.`}
-      </p>
-      <Button className="mt-2 h-11" onClick={onRetry}>
-        {t`Повторити`}
-      </Button>
-    </div>
+      icon={WifiOff}
+      title={t`Немає з’єднання`}
+      hint={t`Транзакції ще не завантажено. Список з’явиться, щойно з’єднання повернеться.`}
+      action={
+        <Button className="mt-2 h-11" onClick={onRetry}>
+          {t`Повторити`}
+        </Button>
+      }
+    />
   )
 }
 
@@ -106,13 +151,18 @@ export function ColdOfflineState({ onRetry }: { onRetry: () => void }) {
 export function LoadErrorState({ title, onRetry }: { title?: string; onRetry: () => void }) {
   const { t } = useLingui()
   return (
-    <div role="alert" className="flex flex-col items-start gap-2 px-4 py-6">
-      <p className="text-base font-medium">{title ?? t`Не вдалося завантажити транзакції`}</p>
-      <p className="text-sm text-muted-foreground">{t`Спробуйте ще раз трохи пізніше.`}</p>
-      <Button className="mt-2 h-11" onClick={onRetry}>
-        {t`Повторити`}
-      </Button>
-    </div>
+    <ListState
+      role="alert"
+      icon={CloudAlert}
+      iconClassName="text-destructive"
+      title={title ?? t`Не вдалося завантажити транзакції`}
+      hint={t`Спробуйте ще раз трохи пізніше.`}
+      action={
+        <Button className="mt-2 h-11" onClick={onRetry}>
+          {t`Повторити`}
+        </Button>
+      }
+    />
   )
 }
 
@@ -127,6 +177,7 @@ export function ReadState({
   onRetry,
   errorTitle,
   skeleton,
+  isOfflineTold = false,
   children,
 }: {
   loading: boolean
@@ -136,6 +187,8 @@ export function ReadState({
   onRetry: () => void
   errorTitle: string
   skeleton: ReactNode
+  /** Another list of the page says that there is no connection. */
+  isOfflineTold?: boolean
   children: ReactNode
 }) {
   const online = useOnline()
@@ -144,7 +197,9 @@ export function ReadState({
   if (error && !updatedAt) return <LoadErrorState title={errorTitle} onRetry={onRetry} />
   return (
     <>
-      <StaleDataNotice offline={!online} failed={error} updatedAt={updatedAt} onRetry={onRetry} />
+      {(online || !isOfflineTold) && (
+        <StaleDataNotice offline={!online} failed={error} updatedAt={updatedAt} onRetry={onRetry} />
+      )}
       {children}
     </>
   )

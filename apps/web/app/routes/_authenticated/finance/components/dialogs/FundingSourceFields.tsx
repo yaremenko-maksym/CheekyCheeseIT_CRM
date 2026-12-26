@@ -89,6 +89,7 @@ export function FundingSourceFields({
   allowedCurrencies = CURRENCIES,
   hideCurrency = false,
   selfPayer,
+  isInvalid = false,
 }: {
   /** The payer's user id (an ADMIN, or the MANAGER himself), or '' when none is picked yet. */
   account: string
@@ -119,6 +120,8 @@ export function FundingSourceFields({
    * (he cannot read it).
    */
   selfPayer?: SelfPayer | undefined
+  /** A submit was refused because no payer is picked: the focus goes to the first one. */
+  isInvalid?: boolean
 }) {
   const { user } = useAuth()
   // Admin partners for the ADMIN_PERSONAL options. Same source as CreateTransactionDialog —
@@ -154,6 +157,7 @@ export function FundingSourceFields({
               key={u.id}
               type="button"
               aria-pressed={account === u.id}
+              data-invalid={isInvalid || undefined}
               onClick={() => onSelectAccount(u.id)}
               className={cn(
                 'flex items-center gap-3 rounded-lg border px-3 py-2 text-left transition-all',

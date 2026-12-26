@@ -310,13 +310,18 @@ describe('amountSign — an IOU an ADMIN settled from personal funds (company ac
 
 describe('shortDay — the year only when it is not the current one (M12)', () => {
   it.each([
-    ['2026-03-05T00:00:00.000Z', '2026-12-20', { day: '05.03', year: '' }],
-    ['2025-03-05T00:00:00.000Z', '2026-12-20', { day: '05.03', year: '2025' }],
-  ])('%s seen on %s', (txDate, today, expected) => {
-    expect(shortDay({ txDate, createdAt: txDate }, today)).toEqual(expected)
+    ['2026-03-05T00:00:00.000Z', 'uk', { day: '05.03', year: '' }],
+    ['2025-03-05T00:00:00.000Z', 'uk', { day: '05.03', year: '.2025' }],
+    ['2026-03-05T00:00:00.000Z', 'en', { day: '05/03', year: '' }],
+    ['2025-03-05T00:00:00.000Z', 'en', { day: '05/03', year: '/2025' }],
+  ] as const)('%s in %s, the day first', (txDate, locale, expected) => {
+    expect(shortDay({ txDate, createdAt: txDate }, '2026-12-20', locale)).toEqual(expected)
   })
   it('a row with no readable date shows none', () => {
-    expect(shortDay({ txDate: null, createdAt: '' }, '2026-12-20')).toEqual({ day: '', year: '' })
+    expect(shortDay({ txDate: null, createdAt: '' }, '2026-12-20', 'uk')).toEqual({
+      day: '',
+      year: '',
+    })
   })
 })
 

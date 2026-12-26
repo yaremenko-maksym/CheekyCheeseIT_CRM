@@ -66,6 +66,8 @@ vi.mock('@/routes/_authenticated/finance/api', () => ({
 }))
 
 import { toast } from 'sonner'
+import { clearSnackbars } from '@/lib/undo-toast'
+import { toldNow } from '@/test/told'
 import { resetRowWrites } from '../../../row-writes'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { CompanySharePayoutModal } from '../CompanySharePayoutModal'
@@ -260,6 +262,7 @@ const OUTCOMES: [string, (a: Answer) => void][] = [
 ]
 
 beforeEach(async () => {
+  clearSnackbars()
   await loadCatalog('uk')
   resetRowWrites()
   answers.length = 0
@@ -518,12 +521,13 @@ describe('CompanySharePayoutModal: the payout request', () => {
 })
 
 describe('what was sent for A is reported as A', () => {
-  it('SettleSeniorPayoutDialog: the toast names the kind of A', async () => {
+  it('SettleSeniorPayoutDialog: the message names the amount of A', async () => {
     const c = CASES.find((x) => x.name === 'SettleSeniorPayoutDialog')!
     await sendA(c)
     open(row('b', { type: 'DROP_PENDING_PAYOUT', status: 'PENDING_PAYMENT' }))
     await settle(() => answers[0]!.resolve({ created: [{ amount: '7', currency: 'USDT' }] }))
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Розрахунок із сеньйором проведено')
+    expect(toldNow()).toEqual([expect.stringMatching(/^Розрахунок проведено: /)])
+    expect(toldNow()[0]).not.toContain('7')
   })
   it('PayoutDetailDialog: the refreshed payout is A', async () => {
     const c = CASES.find((x) => x.name.startsWith('PayoutDetailDialog'))!

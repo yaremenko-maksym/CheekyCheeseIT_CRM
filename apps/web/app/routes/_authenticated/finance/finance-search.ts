@@ -128,14 +128,19 @@ export function hasActiveFilters(search: FinanceSearch): boolean {
 }
 
 /**
- * The rows the ADMIN can validate (M22): one predicate for the preset's count, its filter and the
- * row action, so the preset never lists a row that has no «Валідувати». A deleted row and a row of
- * the former partner's period are read-only.
+ * The incomes that wait for the ADMIN's validation: one predicate for the preset's count, its filter
+ * and the queue of `ValidateDialog`. A deleted row and a row of the former partner's period are
+ * read-only. Which row carries «Валідувати» of its own is `getRowActions`.
  */
 export function isValidateQueueRow(
   tx: Pick<TransactionDto, 'type' | 'status' | 'deletedAt' | 'adminPeriod'>,
 ): boolean {
-  return tx.type === 'SENIOR_INCOME' && tx.status === 'PENDING' && !tx.deletedAt && !tx.adminPeriod
+  return (
+    (tx.type === 'SENIOR_INCOME' || tx.type === 'DROP_INCOME') &&
+    tx.status === 'PENDING' &&
+    !tx.deletedAt &&
+    !tx.adminPeriod
+  )
 }
 
 // Stryker disable next-line StringLiteral: `new Intl.Collator('')` throws RangeError at module load, so every importing spec fails to load; Vitest reports that as zero tests and Stryker as a zero-test survivor (re-run alone twice, 2026-12-05)

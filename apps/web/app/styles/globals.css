@@ -328,6 +328,19 @@ input[type='number'] {
   }
 }
 
+/* `useQuietStart`: the press that opened a question, or saved, cannot also press what appears under
+   it. Not a motion, so it stays under `prefers-reduced-motion`. */
+@keyframes quiet-start {
+  from,
+  to {
+    pointer-events: none;
+  }
+}
+.quiet-start :is(button, a, input, textarea, label, [role='combobox']),
+[data-sonner-toast] :is(button, a) {
+  animation: quiet-start 500ms;
+}
+
 /* Legacy portals use the same available height as the shell, including the mobile navigation. */
 body {
   --modal-bottom: var(--safe-bottom);
@@ -352,7 +365,6 @@ body:has([data-shell-tab-bar]) {
 
 @media print {
   .public-invoice {
-    page: invoice;
     --background: oklch(1 0 0);
     --foreground: oklch(0.12 0 0);
     --card: oklch(1 0 0);
@@ -364,7 +376,9 @@ body:has([data-shell-tab-bar]) {
     color-scheme: light;
   }
 
+  /* The page name is on the body: a sibling of the invoice without it starts a page of its own. */
   body:has(.public-invoice) {
+    page: invoice;
     background: oklch(1 0 0);
   }
 

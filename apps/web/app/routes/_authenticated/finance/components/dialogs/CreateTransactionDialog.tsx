@@ -251,6 +251,7 @@ function CreateTransactionForm({
   // synchronously by the submit, so a second activation before the next render finds it.
   const [draftId, setDraftId] = useState(opening.draftId)
   const sentHere = useRef<string | null>(null)
+  const savedHere = useRef<string | null>(null)
   const [isSentFromHere, setSentFromHere] = useState(false)
   const drafts = useCreateDrafts()
   const liveDraft = drafts.find((d) => d.id === draftId)
@@ -542,6 +543,7 @@ function CreateTransactionForm({
           ].map((queryKey) => qc.invalidateQueries({ queryKey })),
         ),
       onSaved: (savedId) => {
+        savedHere.current = savedId
         // The answer gives only the id. No kind of this form needs its parties for the sign.
         const row = { type, senderId: null, receiverId: null, senderLabel: null }
         const saved = rowMoney(
@@ -764,9 +766,12 @@ function CreateTransactionForm({
               : null)
           )
         }}
-        // After a create the focus goes to its row; without one it returns to the opener.
+        // After a create the focus goes to its row, which a fast answer has made a saved one by now;
+        // without one it returns to the opener.
         returnFocus={() =>
-          sentHere.current ? txRowControl(optimisticRowId(sentHere.current)) : null
+          (sentHere.current && txRowControl(optimisticRowId(sentHere.current))) ||
+          (savedHere.current && txRowControl(savedHere.current)) ||
+          null
         }
         footer={
           <SubmitBar

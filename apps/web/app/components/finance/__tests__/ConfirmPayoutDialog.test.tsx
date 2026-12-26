@@ -78,7 +78,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
       onSuccess?: (data: unknown, sent: unknown) => void
       onSettled?: (data: unknown, err: unknown, sent: unknown) => void
     }) => {
-      const current = { isCurrent: () => true }
+      const current = { isCurrent: () => true, tx: makeTx() }
       capturedOnSuccess = () => onSuccess?.(undefined, current)
       capturedOnSettled = () => onSettled?.(undefined, null, current)
       return {
@@ -135,6 +135,8 @@ vi.mock('@/components/ui/date-picker', () => ({
 }))
 
 import { toast } from 'sonner'
+import { clearSnackbars } from '@/lib/undo-toast'
+import { toldNow } from '@/test/told'
 import { OfflineWriteError, UnknownOutcomeError } from '@/routes/_authenticated/finance/row-writes'
 import { ConfirmPayoutDialog } from '../ConfirmPayoutDialog'
 
@@ -520,6 +522,7 @@ describe('ConfirmPayoutDialog', () => {
   // The confirmation also settles the payout request and books what it leaves owed.
   it('onSuccess invalidates every view the confirmation changes and shows "confirmed"', () => {
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    clearSnackbars()
     capturedOnSuccess?.()
     const invalidatedKeys = invalidateQueriesMock.mock.calls.map(
       (c) => (c[0] as { queryKey: string[] }).queryKey,
@@ -531,7 +534,7 @@ describe('ConfirmPayoutDialog', () => {
       ['payout-request'],
       ['pending-obligations'],
     ])
-    expect(toast.success).toHaveBeenCalledWith('Оплату підтверджено')
+    expect(toldNow()).toEqual([expect.stringMatching(/^Оплату підтверджено: .*\d/)])
   })
 
   // Sender row — `senderName ?? displayCounterpartyLabel(senderLabel, …) ?? 'Не вказано'`.

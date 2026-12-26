@@ -1,5 +1,6 @@
 import { formatMonthLabel } from '@crm/shared'
 import { useLingui } from '@lingui/react/macro'
+import { CalendarX2, SearchX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useLocale } from '@/lib/i18n'
 import {
@@ -8,6 +9,7 @@ import {
   patchSearch,
   type FinanceSearch,
 } from '../finance-search'
+import { ListState } from './ListStateNotices'
 
 /** Nothing matches: the text and the one button name what narrows the list (§4, A-11). */
 export function NoMatches({
@@ -43,17 +45,20 @@ export function NoMatches({
           clearForEmptyState(search),
         ]
   return (
-    <div className="flex flex-col items-start gap-2 px-4 py-6">
-      <p className="text-base font-medium">{title}</p>
-      <p className="text-sm text-muted-foreground">{hint}</p>
-      <Button
-        variant="outline"
-        // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-        className="mt-2 h-11 lg:h-8 lg:pointer-coarse:h-11"
-        onClick={() => onSearchChange(next)}
-      >
-        {action}
-      </Button>
-    </div>
+    <ListState
+      icon={isMonthOnly ? CalendarX2 : SearchX}
+      title={title}
+      hint={hint}
+      action={
+        <Button
+          variant="outline"
+          // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+          className="mt-2 h-11 lg:h-8 lg:pointer-coarse:h-11"
+          onClick={() => onSearchChange(next)}
+        >
+          {action}
+        </Button>
+      }
+    />
   )
 }

@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
+import type { QueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { getAxiosStatus, parseApiErrorEnvelope } from '@/lib/axios-utils'
 import { i18n } from '@/lib/i18n'
@@ -271,6 +272,14 @@ const isLostEditOver = (w: RowWrite, fetchedAt: number): boolean =>
  * cache, another filter's cache) never does (SOL3-M-3).
  */
 export function settleRowWrites(rows: readonly RowLike[], fetchedAt: number): void {
+  const ended = endedWrites(rows, fetchedAt)
+  if (!ended.length) return
+  const next = new Map(writes)
+  for (const id of ended) next.delete(id)
+  commit(next, ended)
+}
+
+function endedWrites(rows: readonly RowLike[], fetchedAt: number): string[] {
   const ended: string[] = []
   for (const row of rows) {
     const w = writes.get(row.id)
@@ -280,10 +289,33 @@ export function settleRowWrites(rows: readonly RowLike[], fetchedAt: number): vo
       : fetchedAt >= w.at && rowWriteKey(row) !== w.prevKey
     if (isOver) ended.push(row.id)
   }
-  if (!ended.length) return
-  const next = new Map(writes)
-  for (const id of ended) next.delete(id)
-  commit(next, ended)
+  return ended
+}
+
+/**
+ * The same for a row read on its own. The lists still show it as it was, and without the marker they
+ * would offer its payment again: the marker ends only after they are read again. If they cannot be
+ * read, it stays.
+ */
+export async function settleRowWriteWithLists(
+  row: RowLike,
+  fetchedAt: number,
+  client: QueryClient,
+): Promise<void> {
+  if (!endedWrites([row], fetchedAt).length) return
+  try {
+    await client.invalidateQueries({ queryKey: ['transactions'] }, { throwOnError: true })
+  } catch {
+    return
+  }
+  settleRowWrites([row], fetchedAt)
+}
+
+/** A list that is not the finance page's own ends the markers of its rows too. */
+export function useSettleRowWrites(rows: readonly RowLike[] | undefined, fetchedAt: number): void {
+  useEffect(() => {
+    if (rows) settleRowWrites(rows, fetchedAt)
+  }, [rows, fetchedAt])
 }
 
 function subscribe(l: () => void) {

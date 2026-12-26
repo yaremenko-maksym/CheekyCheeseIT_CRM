@@ -37,7 +37,11 @@ const resetMutation = vi.fn()
 const invalidateQueriesMock = vi.fn()
 let onSuccessCallback: (() => void) | undefined
 /** The answer belongs to the form on screen; a late one is in form-session.test.tsx. */
-const CURRENT = { isCurrent: () => true }
+const CURRENT = {
+  tx: { id: 'tx-1', type: 'SENIOR_INCOME', amount: '1', currency: 'USD' },
+  payload: { action: 'validate' },
+  isCurrent: () => true,
+}
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()

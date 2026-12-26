@@ -1,6 +1,6 @@
 /** Desktop table (§3.3, §6.3, A-4): tracks, no inline actions, roving focus, keys A / E / Enter. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -82,6 +82,21 @@ const atYear = (year: number) =>
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${year}-12-20T10:00:00.000Z`) })
 
 describe('DeskTable', () => {
+  it('while loading: the head it will have, and six rows a screen reader does not meet', () => {
+    setup()
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    cleanup()
+    setup({ rows: [], loading: true })
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(heads)
+    expect(heads).toHaveLength(7)
+    expect(screen.getAllByRole('row')).toHaveLength(1)
+    const rows = screen.getAllByRole('row', { hidden: true })
+    expect(rows).toHaveLength(7)
+    // A cell under every column, so nothing moves when the rows come.
+    for (const row of rows.slice(1))
+      expect(within(row).getAllByRole('cell', { hidden: true })).toHaveLength(heads.length)
+  })
+
   beforeEach(() => atYear(2026))
   afterEach(() => vi.useRealTimers())
 

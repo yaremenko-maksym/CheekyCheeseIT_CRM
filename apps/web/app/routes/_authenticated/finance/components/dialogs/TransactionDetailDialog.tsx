@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
-import { settleRowWrites } from '../../row-writes'
+import { settleRowWriteWithLists } from '../../row-writes'
 import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
 import { formatDate, formatMonthLabel, formatNumber } from '@crm/shared'
@@ -683,10 +683,11 @@ function useTransactionDetail(tx: TransactionDto | null) {
   })
   // SOL3-M-6: «Оновити» re-reads the detail too; a fresh answer in another state ends the marker,
   // also for a row the list no longer returns (deleted with the switch off).
+  const client = useQueryClient()
   useEffect(() => {
     // Stryker disable next-line LogicalOperator: TanStack sets data and dataUpdatedAt together, so `||` takes the same branch
-    if (detail && detailUpdatedAt) settleRowWrites([detail], detailUpdatedAt)
-  }, [detail, detailUpdatedAt])
+    if (detail && detailUpdatedAt) void settleRowWriteWithLists(detail, detailUpdatedAt, client)
+  }, [detail, detailUpdatedAt, client])
 
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],

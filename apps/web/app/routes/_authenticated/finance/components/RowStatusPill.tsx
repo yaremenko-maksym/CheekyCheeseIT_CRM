@@ -1,0 +1,75 @@
+import { useLingui } from '@lingui/react/macro'
+import { AlertTriangle, Loader2 } from 'lucide-react'
+import type { TransactionDto } from '@crm/shared'
+import { cn } from '@/lib/utils'
+import { STATUS_COLORS, statusLabelMessage } from '../constants'
+import { draftIdOfRow } from '../draft-view'
+import { useEdit } from '../edit-writes'
+import { useRowWrite } from '../row-writes'
+import { useEditStateText } from './EditPill'
+
+/** «Видалено» on a deleted row, else the status on every non-`PAID` row; nothing on a paid one. */
+export function RowStatusPill({ tx }: { tx: TransactionDto }) {
+  const { t, i18n } = useLingui()
+  const write = useRowWrite(tx.id)
+  const edit = useEdit(tx.id)
+  const editText = useEditStateText()
+  // A create on its way: its row is shown before the server confirmed it.
+  if (draftIdOfRow(tx.id))
+    return <span className="text-xs leading-5 text-muted-foreground">{t`Зберігаємо`}</span>
+  // §9.2 «Optimism: None»: the status slot carries the write's life, the row data stays as it was.
+  if (write?.phase === 'pending' || edit?.phase === 'saving')
+    return (
+      <span
+        role="status"
+        data-testid={`tx-row-write-pending-${tx.id}`}
+        className="inline-flex items-center gap-1 text-xs leading-5 text-muted-foreground"
+      >
+        <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+        {t`Зберігається`}
+      </span>
+    )
+  if (edit && edit.phase !== 'unknown')
+    return (
+      <span
+        role="alert"
+        data-testid={`tx-edit-${edit.phase}-${tx.id}`}
+        className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
+      >
+        <AlertTriangle aria-hidden="true" className="size-3" />
+        {editText(edit)}
+      </span>
+    )
+  if (write?.phase === 'unknown')
+    return (
+      // §7 Live regions: announced once, as an alert, when the marker appears.
+      <span
+        role="alert"
+        data-testid={`tx-row-write-unknown-${tx.id}`}
+        className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
+      >
+        <AlertTriangle aria-hidden="true" className="size-3" />
+        {write.isEdit && (!edit || edit.isCheckFailed)
+          ? t`Перевірте транзакцію`
+          : t`Результат невідомий`}
+        {edit?.isChecking && <span>{t`Перевіряємо`}</span>}
+      </span>
+    )
+  if (tx.deletedAt)
+    return (
+      <span className="rounded-full border border-border px-2 text-xs leading-5 text-muted-foreground">
+        {t`Видалено`}
+      </span>
+    )
+  if (tx.status === 'PAID') return null
+  return (
+    <span
+      // Stryker disable next-line StringLiteral: pill shape classes only; jsdom computes no layout, the per-width fidelity review checks them
+      className={cn('rounded-full border px-2 text-xs leading-5', STATUS_COLORS[tx.status])}
+      // The historical status-badge id the E2E specs read (TransactionRow kept it too).
+      data-testid={`tx-status-badge-${tx.status.toLowerCase()}`}
+    >
+      {i18n._(statusLabelMessage(tx.status, tx.type))}
+    </span>
+  )
+}

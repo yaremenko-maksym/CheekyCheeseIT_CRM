@@ -443,7 +443,7 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     expect(total1).toHaveTextContent('104,00')
     expect(total1).not.toHaveTextContent('-104,00')
     // Single income, single project — the exact singular plural forms.
-    expect(total1).toHaveTextContent('1 дохід 1 проєкт')
+    expect(total1).toHaveTextContent('1 проєкт, 1 дохід')
 
     fireEvent.click(screen.getByTestId(`company-share-income-checkbox-${TX_A2.id}`))
     // 400+240 = 640 * 0.74 = 473.60
@@ -454,7 +454,7 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     // Plural count would turn this Set to size 1 regardless, same as one
     // income; the count STAYING at "1 проєкт" while incomes go to "2
     // прибутки" is exactly what distinguishes the two counts.
-    expect(total2).toHaveTextContent('2 доходи 1 проєкт')
+    expect(total2).toHaveTextContent('1 проєкт, 2 доходи')
   })
 
   // task-i18n-stage3d-pr4 (mutation-gate): a THIRD income from a DIFFERENT
@@ -465,7 +465,7 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
   it('the project count in the selection total reflects TWO distinct projects when all three fixtures are selected', () => {
     renderModal() // defaults to all three selected: A1+A2 (Project Alpha), B1 (Project Beta)
     expect(screen.getByTestId('company-share-selection-total')).toHaveTextContent(
-      '3 доходи 2 проєкти',
+      '2 проєкти, 3 доходи',
     )
   })
 
@@ -488,7 +488,7 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     })
     const total = screen.getByTestId('company-share-selection-total')
     expect(total).toHaveTextContent('Розбивка за валютами')
-    expect(total).toHaveTextContent('2 доходи 2 проєкти')
+    expect(total).toHaveTextContent('2 проєкти, 2 доходи')
     expect(total).toHaveTextContent('EUR')
   })
 

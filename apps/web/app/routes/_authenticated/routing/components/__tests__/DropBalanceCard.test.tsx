@@ -109,12 +109,12 @@ describe('DropBalanceCard (self-view)', () => {
       expect(screen.getByTestId('drop-balance-pending-obligation-count')).toHaveTextContent(
         '1 зобов’язання',
       )
-      // MUT-1 (fix-round 2): exact-text (not substring) — pins the `{' · '}`
+      // MUT-1 (fix-round 2): exact-text (not substring) — pins the `{' '}`
       // JSX-whitespace separator between "Очікує виплати" and the count; a
       // mutant collapsing it to `{""}` would run the words together and
       // every substring-only assertion above would still pass.
       expect(screen.getByTestId('drop-balance-pending-obligation-count').textContent).toBe(
-        'Очікує виплати · 1 зобов’язання',
+        'Очікує виплати 1 зобов’язання',
       )
 
       rerender(

@@ -185,6 +185,33 @@ describe('useOpenSavedRow: «Відкрити» on the snackbar', () => {
     expect(left()).toBe(0)
   })
 
+  it('a deleted row: asks for the deleted ones first, then opens it', () => {
+    const showDeleted = vi.fn()
+    const { rerender } = renderHook(
+      (p: { listed: TransactionDto[]; show?: () => void }) =>
+        useOpenSavedRow(p.listed, false, openDetail, p.show),
+      {
+        initialProps: { listed: [OLD], show: showDeleted } as {
+          listed: TransactionDto[]
+          show?: () => void
+        },
+      },
+    )
+    act(() => openSavedRow('tx-9', 'adm', { isDeleted: true }))
+    expect(showDeleted).toHaveBeenCalledTimes(1)
+    expect(openDetail).not.toHaveBeenCalled()
+    rerender({ listed: [OLD, NEW] })
+    expect(openDetail).toHaveBeenCalledWith(NEW)
+  })
+
+  it('a row that is not deleted never turns the deleted ones on', () => {
+    const showDeleted = vi.fn()
+    renderHook(() => useOpenSavedRow([OLD], false, openDetail, showDeleted))
+    act(() => openSavedRow('tx-9', 'adm'))
+    expect(showDeleted).not.toHaveBeenCalled()
+    expect(openDetail).not.toHaveBeenCalled()
+  })
+
   it('gives up on a row the read list does not have', () => {
     const { rerender } = setup([OLD], false)
     act(() => openSavedRow('tx-9', 'adm'))

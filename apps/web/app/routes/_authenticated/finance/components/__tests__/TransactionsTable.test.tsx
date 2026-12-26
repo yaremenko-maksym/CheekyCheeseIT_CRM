@@ -49,13 +49,16 @@ vi.mock('../DeskTable', () => ({
     onOpen,
     onSort,
     currentUserId,
+    loading,
   }: {
+    loading?: boolean
     rows: TransactionDto[]
     onOpen: (tx: TransactionDto) => void
     onSort: (key: 'date' | 'amount') => void
     currentUserId: string | null | undefined
   }) => (
     <>
+      {loading ? <div data-testid="desk-table-loading" /> : null}
       <button type="button" onClick={() => onSort('date')}>
         Дата
       </button>
@@ -158,8 +161,6 @@ async function chooseOption(comboboxIndex: number, optionName: string) {
   await userEvent.click(screen.getAllByRole('combobox')[comboboxIndex]!)
   await userEvent.click(await screen.findByRole('option', { name: optionName }))
 }
-
-const SKELETON_HEADERS = ['Дата', 'Опис', 'Сума']
 
 describe('TransactionsTable', () => {
   const a = tx({
@@ -421,13 +422,10 @@ describe('TransactionsTable', () => {
     expect(rowOrder()).toEqual(['b', 'c', 'a'])
   })
 
-  it('renders skeleton rows with the column headers (and no data rows) while loading', () => {
+  it('while loading: the table stands in its place with no rows, no count and no empty state', () => {
     renderTable([a], { loading: true })
+    expect(screen.getByTestId('desk-table-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('row-a')).not.toBeInTheDocument()
-    // 1 header row + 6 skeleton rows
-    expect(screen.getAllByRole('row')).toHaveLength(7)
-    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
-    expect(headers).toEqual(SKELETON_HEADERS)
     expect(
       screen.queryByText('Транзакцій ще немає. Створіть першу кнопкою «Нова транзакція»'),
     ).not.toBeInTheDocument()

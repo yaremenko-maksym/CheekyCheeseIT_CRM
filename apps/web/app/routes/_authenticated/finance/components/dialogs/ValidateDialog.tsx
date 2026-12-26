@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLingui, Plural } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
-import { formatDate } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
@@ -32,18 +31,19 @@ import { Textarea } from '@/components/ui/textarea'
 import { financeApi } from '../../api'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
+import { useTellWritten } from '../../hooks/useTellWritten'
 import {
   ROW_WRITE_NETWORK_MODE,
-  getRowWrite,
   isUnknownOutcome,
   trackRowWrite,
   useRowWritesSnapshot,
 } from '../../row-writes'
+import { formatTxOrCreated } from '../../utils/tx-date'
 import { ReceiptPanel } from './receipt-panel'
 import {
   fmtAmount,
   fmtRate,
-  fmtUsd,
+  fmtInUsd,
   TYPE_LABEL_MESSAGES,
   type ExchangeRates,
 } from '../../constants'
@@ -81,6 +81,7 @@ export function ValidateDialog({
 }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
+  const tellWritten = useTellWritten()
   const qc = useQueryClient()
   const [reason, setReason] = useState('')
   const [showConfirm, setShowConfirm] = useState(false)
@@ -101,10 +102,10 @@ export function ValidateDialog({
   const currentIndex = tx ? queue.findIndex((q) => q.id === tx.id) : -1
   /** Скільки ще лишилось підтвердити (включно з поточною). */
   // SOL5-L-1: held rows are skipped when advancing (SOL4-M-2), so they are not counted either.
-  useRowWritesSnapshot()
+  const writes = useRowWritesSnapshot()
   const remainingCount =
     currentIndex >= 0
-      ? 1 + queue.slice(currentIndex + 1).filter((q) => !getRowWrite(q.id)).length
+      ? 1 + queue.slice(currentIndex + 1).filter((q) => !writes.get(q.id)).length
       : queue.length
 
   /** Після успішної дії — перейти до наступної або закрити. */
@@ -117,7 +118,7 @@ export function ValidateDialog({
       return
     }
     // SOL4-M-2: skip a row whose write is pending or unknown (§9.2: it is held).
-    const nextTx = queue.slice(currentIndex + 1).find((q) => !getRowWrite(q.id))
+    const nextTx = queue.slice(currentIndex + 1).find((q) => !writes.get(q.id))
     if (nextTx) {
       onAdvance(nextTx)
     } else {
@@ -136,6 +137,7 @@ export function ValidateDialog({
         if (isUnknownOutcome(err) && sent.isCurrent()) handleDialogClose()
       },
       onSuccess: (_data, sent) => {
+        tellWritten(sent.payload.action === 'reject' ? 'rejected' : 'validated', sent.tx)
         void qc.invalidateQueries({ queryKey: ['transactions'] })
         void qc.invalidateQueries({ queryKey: ['finance-summary'] })
         if (sent.isCurrent()) handleActionSuccess()
@@ -181,7 +183,11 @@ export function ValidateDialog({
           if (!v) handleDialogClose()
         }}
       >
-        <CrmDialogContent maxWidth="sm:max-w-xl" data-testid="validate-transaction-dialog">
+        <CrmDialogContent
+          quietStart
+          maxWidth="sm:max-w-xl"
+          data-testid="validate-transaction-dialog"
+        >
           <CrmDialogHeader>
             <DialogTitle>{t`Валідація транзакції`}</DialogTitle>
             <DialogDescription className="sr-only">{t`Валідація транзакції`}</DialogDescription>
@@ -236,7 +242,7 @@ export function ValidateDialog({
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t`В USD`}</span>
                     <span className="font-medium tabular-nums">
-                      {fmtUsd(tx.amount, tx.currency, rates)}
+                      {fmtInUsd(tx.amount, tx.currency, rates)}
                     </span>
                   </div>
                 </>
@@ -256,12 +262,7 @@ export function ValidateDialog({
               <div className="flex justify-between">
                 <span className="text-muted-foreground">{t`Дата`}</span>
                 <span className="font-medium">
-                  {formatDate(
-                    tx.createdAt,
-                    locale,
-                    // Stryker disable next-line StringLiteral: an empty style falls back to Intl's defaults, which render the same local dd.mm.yyyy for both locales (see `shortYYYY` in format.ts)
-                    'shortYYYY',
-                  )}
+                  {formatTxOrCreated(tx.txDate, tx.createdAt, locale)}
                 </span>
               </div>
               {tx.notes && (
@@ -289,13 +290,14 @@ export function ValidateDialog({
                 className={NOTES}
               />
             </div>
-
-            {error && (
-              <p role="alert" className="text-xs text-destructive">
-                {error}
-              </p>
-            )}
           </CrmDialogBody>
+
+          {/* Outside the scrolling body, beside the buttons: the answer is in view on any screen. */}
+          {error && (
+            <p role="alert" className="shrink-0 px-6 pt-3 text-xs text-destructive">
+              {error}
+            </p>
+          )}
 
           <WriteDialogFooter>
             <Button
@@ -329,7 +331,7 @@ export function ValidateDialog({
 
       {/* AC2: confirm-попап перед действием валидации */}
       <AlertDialog open={showConfirm} onOpenChange={setShowConfirm}>
-        <AlertDialogContent data-testid="validate-confirm-alert">
+        <AlertDialogContent quietStart data-testid="validate-confirm-alert">
           <AlertDialogHeader>
             <AlertDialogTitle>{t`Підтвердити валідацію?`}</AlertDialogTitle>
             <AlertDialogDescription>

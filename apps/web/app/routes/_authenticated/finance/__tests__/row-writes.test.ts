@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { i18n } from '@/lib/i18n'
 import { ROW_WRITES_STORAGE_KEY } from '@/lib/persister'
@@ -21,6 +22,7 @@ import {
   resetRowWrites,
   rowWriteKey,
   settleRowWrites,
+  settleRowWriteWithLists,
   trackRowWrite,
   useRowWritesSnapshot,
 } from '../row-writes'
@@ -163,6 +165,48 @@ describe('marker end (§9.2 «Marker ends»)', () => {
     settleRowWrites([tx], Date.now() + 1)
     expect(getRowWrite('t1')?.phase).toBe('unknown')
   })
+  describe('a row read on its own (QA-M-2)', () => {
+    const paid = { ...tx, status: 'PAID' }
+    const list = (queryFn: () => Promise<unknown>) => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const queryKey = ['transactions', 'active']
+      client.setQueryData(queryKey, [tx])
+      const stop = new QueryObserver(client, { queryKey, queryFn, staleTime: Infinity }).subscribe(
+        () => {},
+      )
+      return { client, stop }
+    }
+
+    it('the marker holds until the list is read again, and ends with it', async () => {
+      let answer = (_: unknown) => {}
+      const read = vi.fn(() => new Promise((resolve) => (answer = resolve)))
+      const { client, stop } = list(read)
+      const settled = settleRowWriteWithLists(paid, Date.now() + 1, client)
+      expect(read).toHaveBeenCalledTimes(1)
+      expect(getRowWrite('t1')?.phase).toBe('unknown')
+      answer([paid])
+      await settled
+      expect(getRowWrite('t1')).toBeUndefined()
+      stop()
+    })
+
+    it('a list that cannot be read keeps the marker', async () => {
+      const { client, stop } = list(() => Promise.reject(new Error('offline')))
+      await settleRowWriteWithLists(paid, Date.now() + 1, client)
+      expect(getRowWrite('t1')?.phase).toBe('unknown')
+      stop()
+    })
+
+    it('a row in the same state asks for no list', async () => {
+      const read = vi.fn(() => Promise.resolve([tx]))
+      const { client, stop } = list(read)
+      await settleRowWriteWithLists(tx, Date.now() + 1, client)
+      expect(read).not.toHaveBeenCalled()
+      expect(getRowWrite('t1')?.phase).toBe('unknown')
+      stop()
+    })
+  })
+
   it('a refetch with another status ends it', () => {
     settleRowWrites([{ ...tx, status: 'VALIDATED' }], Date.now() + 1)
     expect(getRowWrite('t1')).toBeUndefined()

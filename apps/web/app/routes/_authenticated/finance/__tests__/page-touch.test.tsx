@@ -150,13 +150,14 @@ describe('/finance on touch classes', () => {
     })
   })
 
-  it('§7 Targets: on phone the header create button is 44 px (h-11)', async () => {
+  it('§7 Targets: on phone the create button stands above the tab bar, 48 px high', async () => {
     device.current = 'mobile'
     renderPage()
-    expect(await screen.findByTestId('finance-create-transaction-button')).toHaveClass(
-      'h-11',
-      'min-w-11',
-    )
+    const button = await screen.findByTestId('finance-create-transaction-button')
+    expect(button).toHaveClass('h-12', 'w-full')
+    // After the list: the last thing of the page, not a part of its header.
+    const list = await screen.findByTestId('finance-list')
+    expect(list.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('desktop keeps the table', async () => {

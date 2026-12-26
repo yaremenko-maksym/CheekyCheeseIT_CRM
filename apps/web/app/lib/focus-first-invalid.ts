@@ -16,14 +16,10 @@ export function focusFirstInvalid(root: ParentNode | null | undefined): boolean 
 }
 
 /**
- * Bring the error text of `ReceiptInput` into view: on a short screen it can be under the footer
- * of the dialog. Call it from the press on the submit button, when the receipt is the first field
- * that blocks the form. Never on blur: a scroll between the press and the release of a button
- * loses the click.
+ * The same for the open dialog, from the press on its submit button. Never on blur: the scroll
+ * between the press and the release of a button loses the click.
  */
-export function scrollToReceiptError(): void {
+export function focusRefusedField(): void {
   // In the next frame: an error set by this press is not rendered yet.
-  requestAnimationFrame(() => {
-    document.querySelector('[data-receipt-error]')?.scrollIntoView({ block: 'nearest' })
-  })
+  requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
 }

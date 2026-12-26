@@ -14,7 +14,7 @@
  * the component renders without a router (same pattern as the TransactionRow
  * tests).
  */
-import { describe, expect, it, vi, beforeAll } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render as rtlRender, screen, type RenderResult } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
@@ -64,6 +64,7 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 import { ActiveTransactionsTable } from '../ActiveTransactionsTable'
+import { resetRowWrites, trackRowWrite } from '../../row-writes'
 
 const PAYOUT_ID = 'aa111111-1111-4111-8111-111111111111'
 const PAYOUT_REQUEST_ID = 'bb222222-2222-4222-8222-222222222222'
@@ -195,5 +196,38 @@ describe('ActiveTransactionsTable — dashboard action routing (#280)', () => {
     expect(screen.getByText('Дата')).toBeInTheDocument()
     expect(screen.getByText('Статус')).toBeInTheDocument()
     expect(screen.getByText('Дії')).toBeInTheDocument()
+  })
+})
+
+describe('a payment with an unknown result (QA-M-3)', () => {
+  const lost = Object.assign(new Error('x'), { isAxiosError: true })
+  beforeEach(async () => {
+    resetRowWrites()
+    await trackRowWrite({ id: PAYOUT_ID, status: 'PENDING_PAYMENT' }, () =>
+      Promise.reject(lost),
+    ).catch(() => undefined)
+  })
+  afterEach(() => resetRowWrites())
+
+  it('the row says it, and its payment is held until the person has seen it', async () => {
+    const onConfirmPayout = vi.fn()
+    render(
+      <ActiveTransactionsTable
+        transactions={[makeRow()]}
+        loading={false}
+        onConfirmPayout={onConfirmPayout}
+      />,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Результат невідомий')
+    const pay = screen.getByTestId(`confirm-payout-button-${PAYOUT_ID}`)
+    expect(pay).toHaveAttribute('aria-disabled', 'true')
+    expect(pay).toHaveAccessibleDescription('Недоступно: результат попередньої дії ще невідомий')
+    await userEvent.click(pay)
+    expect(onConfirmPayout).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Зрозуміло' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await userEvent.click(pay)
+    expect(onConfirmPayout).toHaveBeenCalledTimes(1)
   })
 })

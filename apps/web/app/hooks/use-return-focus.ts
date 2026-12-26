@@ -24,7 +24,8 @@ const handedOver = new WeakMap<Element, HTMLElement[]>()
  */
 function returnTargets(opener: HTMLElement): HTMLElement[] {
   const menu = opener.closest('[role="menu"]')
-  const label = menu?.getAttribute('aria-labelledby')
+  // A menu with a name of its own says which button opened it.
+  const label = menu?.getAttribute('data-opened-by') ?? menu?.getAttribute('aria-labelledby')
   // Stryker disable next-line StringLiteral: equivalent, no element has an empty id nor the mutant's
   const trigger = document.getElementById(label ?? '')
   const from = trigger ?? opener

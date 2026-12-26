@@ -19,7 +19,7 @@ import { FIELD, NOTES } from '@/components/finance/write-dialog-styles'
 import { WriteButton, WriteDialogFooter } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { translateZodMessage } from '@/lib/axios-utils'
-import { scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusRefusedField } from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import {
   Dialog,
@@ -33,10 +33,11 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { api } from '@/lib/axios'
-import { parseStrictAmount } from '@/lib/utils'
+import { amountInputText, parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { useFormSession } from '../../hooks/useFormSession'
+import { useTellWritten } from '../../hooks/useTellWritten'
 import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
@@ -58,6 +59,7 @@ export function PaySalaryDialog({
 }) {
   const { t } = useLingui()
   const locale = useLocale()
+  const tellWritten = useTellWritten()
   const qc = useQueryClient()
   // account = the paying admin's id. Manager-role plan PR 7b: a MANAGER's payer defaults to
   // himself; manager finance parity (D-WEB) lets him pick an active ADMIN instead. An ADMIN's
@@ -132,8 +134,8 @@ export function PaySalaryDialog({
     // The amount changed, so an earlier "no rate" refusal is out of date.
     setAmountSubmitError(null)
     // No rate: empty, not the figure left from another currency (40 000 UAH would be paid as USDT).
-    setAmountInput(expectedAmount === null ? '' : expectedAmount.toFixed(2))
-  }, [expectedAmount, amountTouched])
+    setAmountInput(expectedAmount === null ? '' : amountInputText(expectedAmount, locale))
+  }, [expectedAmount, amountTouched, locale])
 
   // `parseStrictAmount`, NOT `parseFloat`: «1,000» (1000 or 1?) is NaN here and the field asks
   // which one, while `parseFloat` would quietly pay a thousandth of the salary.
@@ -184,6 +186,10 @@ export function PaySalaryDialog({
         if (isUnknownOutcome(err) && sent.isCurrent()) handleClose()
       },
       onSuccess: (_data, sent) => {
+        tellWritten('salaryPaid', sent.tx, {
+          amount: sent.payload.paidAmount,
+          currency: sent.payload.currency,
+        })
         void qc.invalidateQueries({ queryKey: ['transactions'] })
         void qc.invalidateQueries({ queryKey: ['finance-summary'] })
         if (sent.isCurrent()) handleClose()
@@ -196,7 +202,7 @@ export function PaySalaryDialog({
   /** One submit, frozen: what is sent and whose it is, whatever the form shows when it ends. */
   type Attempt = {
     tx: TransactionDto
-    payload: Parameters<typeof financeApi.paySalary>[1]
+    payload: Parameters<typeof financeApi.paySalary>[1] & { paidAmount: number }
     isCurrent: () => boolean
   }
   function freezeAttempt(row: TransactionDto): Attempt {
@@ -271,9 +277,8 @@ export function PaySalaryDialog({
     }
     // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Виберіть рахунок, з якого оплачено`)
-    if (!tx || !account || !hasAmountInput || liveAmountError) return
-    if (receiptErr) {
-      scrollToReceiptError()
+    if (!tx || !account || !hasAmountInput || liveAmountError || receiptErr) {
+      focusRefusedField()
       return
     }
     mutation.mutate(freezeAttempt(tx))
@@ -301,7 +306,7 @@ export function PaySalaryDialog({
         if (!v) handleClose()
       }}
     >
-      <CrmDialogContent maxWidth="sm:max-w-md" data-testid="pay-salary-dialog">
+      <CrmDialogContent quietStart maxWidth="sm:max-w-md" data-testid="pay-salary-dialog">
         <CrmDialogHeader>
           <DialogTitle>
             <Trans>Виплатити зарплату</Trans>
@@ -393,6 +398,7 @@ export function PaySalaryDialog({
             testIdPrefix="pay-salary"
             hideCurrency
             selfPayer={selfPayer}
+            isInvalid={accountError !== null && !account}
           />
           {accountError && !account && (
             <p
@@ -444,14 +450,14 @@ export function PaySalaryDialog({
                 >
                   {fmtAmount(expectedAmount.toFixed(2), currency)}
                 </span>
-                {amountTouched && amountInput !== expectedAmount.toFixed(2) && (
+                {amountTouched && amountInput !== amountInputText(expectedAmount, locale) && (
                   <button
                     type="button"
                     className="min-h-6 shrink-0 text-primary underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:px-2"
                     onClick={() => {
                       setAmountTouched(false)
                       setAmountSubmitError(null)
-                      setAmountInput(expectedAmount.toFixed(2))
+                      setAmountInput(amountInputText(expectedAmount, locale))
                     }}
                     data-testid="pay-salary-reset-amount"
                   >

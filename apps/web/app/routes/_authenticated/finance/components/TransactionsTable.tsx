@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
-import { Check, Search, X, Trash2 } from 'lucide-react'
+import { Check, ReceiptText, Search, X, Trash2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatMonthLabel, type TransactionDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
@@ -17,7 +17,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
 import {
   STATUS_LABEL_MESSAGES,
   statusLabelMessage,
@@ -40,7 +39,13 @@ import { DeskTable } from './DeskTable'
 import { PinnedDrafts } from './PinnedDrafts'
 import { Pagination } from './Pagination'
 import { NoMatches } from './NoMatches'
-import { ColdOfflineState, LoadErrorState, StaleDataNotice, useOnline } from './ListStateNotices'
+import {
+  ColdOfflineState,
+  LoadErrorState,
+  RatesNotice,
+  StaleDataNotice,
+  useOnline,
+} from './ListStateNotices'
 
 // ── Shared UI primitives ───────────────────────────────────────────────────────
 
@@ -176,7 +181,8 @@ function FilterSelect({
 
 function EmptyState({ canCreate }: { canCreate: boolean }) {
   return (
-    <div className="py-14 text-center text-sm text-muted-foreground">
+    <div className="flex flex-col items-center gap-3 py-14 text-center text-sm text-muted-foreground">
+      <ReceiptText aria-hidden="true" className="size-7" />
       {!canCreate ? (
         // PR #1601 QA-MED-1: no «Нова транзакція» button for this viewer, so no pointer to it.
         <Trans>Транзакцій поки немає</Trans>
@@ -189,6 +195,8 @@ function EmptyState({ canCreate }: { canCreate: boolean }) {
     </div>
   )
 }
+
+const NO_ROWS: TransactionDto[] = []
 
 // ── Transactions table ─────────────────────────────────────────────────────────
 
@@ -226,6 +234,8 @@ export function TransactionsTable({
   onMove,
   onCreate,
   foldDeleted,
+  ratesFailed = false,
+  onRetryRates = () => undefined,
 }: {
   transactions: TransactionDto[]
   loading: boolean
@@ -298,6 +308,9 @@ export function TransactionsTable({
   onMove?: (tx: TransactionDto) => void
   /** `C` opens create (§6.3); passed only when the viewer may create. */
   onCreate?: () => void
+  /** The exchange rates did not load. */
+  ratesFailed?: boolean
+  onRetryRates?: () => void
   /** The docked panel is open: the deleted toggle moves into the status listbox (§3.3). */
   foldDeleted?: boolean
 }) {
@@ -305,6 +318,8 @@ export function TransactionsTable({
   const online = useOnline()
   // SOL3-L-2: a cached empty result is data too (`dataUpdatedAt` set), not «nothing loaded».
   const cached = !!updatedAt || transactions.length > 0
+  // Nothing is counted before there is something to count: «0 транзакцій» would be a claim.
+  const hasData = !loading && !(error && !cached)
   const locale = useLocale()
   useShortcuts(
     onCreate ? [{ key: 'c', label: CREATE_KEY_LABEL, group: 'general', run: onCreate }] : [],
@@ -400,30 +415,6 @@ export function TransactionsTable({
         onSearch={setSearchText}
         filterSlot={
           <>
-            {showPreset && (
-              <Button
-                variant="outline"
-                data-testid="finance-preset-queue"
-                aria-pressed={search.queue !== undefined}
-                // WCAG 2.5.3: the accessible name starts with the visible label.
-                aria-label={t`Очікує валідації: ${queueCount}`}
-                onClick={() =>
-                  onSearchChange(
-                    patchSearch(search, { queue: search.queue ? undefined : 'validate' }),
-                  )
-                }
-                className={cn(
-                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                  'h-8 shrink-0 gap-1.5 px-2.5 text-xs pointer-coarse:h-11',
-                  search.queue && 'border-primary text-primary',
-                )}
-              >
-                {t`Очікує валідації`}
-                <span className="rounded-full bg-primary px-1.5 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">
-                  {queueCount}
-                </span>
-              </Button>
-            )}
             <FilterSelect
               // Stryker disable next-line StringLiteral: an empty value shows the placeholder, the same text as the «all» item
               value={search.type ?? 'all'}
@@ -502,6 +493,31 @@ export function TransactionsTable({
                 </span>
               </button>
             )}
+            {/* Last: it comes with the data and must not move the lists before it. */}
+            {showPreset && (
+              <Button
+                variant="outline"
+                data-testid="finance-preset-queue"
+                aria-pressed={search.queue !== undefined}
+                // WCAG 2.5.3: the accessible name starts with the visible label.
+                aria-label={t`Очікує валідації: ${queueCount}`}
+                onClick={() =>
+                  onSearchChange(
+                    patchSearch(search, { queue: search.queue ? undefined : 'validate' }),
+                  )
+                }
+                className={cn(
+                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+                  'h-8 shrink-0 gap-1.5 px-2.5 text-xs pointer-coarse:h-11',
+                  search.queue && 'border-primary text-primary',
+                )}
+              >
+                {t`Очікує валідації`}
+                <span className="rounded-full bg-primary px-1.5 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">
+                  {queueCount}
+                </span>
+              </Button>
+            )}
           </>
         }
         onClear={onClear}
@@ -517,7 +533,11 @@ export function TransactionsTable({
               showPreset && view.showPager && 'sr-only @min-[960px]:not-sr-only',
             )}
           >
-            {narrowed ? t`${shown} з ${total}` : tValues(TX_COUNT, { count: total })}
+            {!hasData
+              ? null
+              : narrowed
+                ? t`${shown} з ${total}`
+                : tValues(TX_COUNT, { count: total })}
           </span>
         }
       />
@@ -532,34 +552,17 @@ export function TransactionsTable({
           />
         </div>
       ) : null}
+      {ratesFailed && hasData ? (
+        <div className="px-4 pt-2">
+          <RatesNotice onRetry={onRetryRates} />
+        </div>
+      ) : null}
       <PinnedDrafts className="border-b border-border px-4 py-3" />
       {!online && !cached && onRetry ? (
         <ColdOfflineState onRetry={onRetry} />
       ) : error && !loading && !cached && onRetry ? (
         <LoadErrorState onRetry={onRetry} />
-      ) : loading ? (
-        /* Skeleton rows inside table — thead stays, only data rows replaced */
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="py-3 px-4 text-left font-medium">{t`Дата`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Опис`}</th>
-                <th className="py-3 px-4 text-right font-medium">{t`Сума`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: 6 }).map((_, i) => (
-                <tr key={i} className="border-b border-border/50">
-                  <td className="py-3 px-4" colSpan={3}>
-                    <Skeleton className="h-5 w-full" />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : view.rows.length === 0 ? (
+      ) : !loading && view.rows.length === 0 ? (
         narrowed ? (
           <NoMatches search={search} onSearchChange={onSearchChange} />
         ) : (
@@ -567,7 +570,8 @@ export function TransactionsTable({
         )
       ) : (
         <DeskTable
-          rows={view.rows}
+          loading={loading}
+          rows={loading ? NO_ROWS : view.rows}
           role={role}
           currentUserId={currentUserId}
           rates={rates}

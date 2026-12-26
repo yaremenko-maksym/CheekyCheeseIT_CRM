@@ -4,7 +4,7 @@ import { useAuth } from '@/context/auth'
 import { openDraft, useCreateDrafts } from './create-drafts'
 import { draftIdOfRow, txRowControl } from './draft-view'
 import { optimisticRows } from './optimistic-rows'
-import { clearSavedRow, useSavedRowRequest } from './open-saved-row'
+import { clearSavedRow, isSavedRowDeleted, useSavedRowRequest } from './open-saved-row'
 import type { FinanceSearch } from './finance-search'
 
 /**
@@ -55,11 +55,14 @@ export function useOpenSavedRow(
   transactions: TransactionDto[],
   isFetching: boolean,
   openDetail: (tx: TransactionDto) => void,
+  /** Lists the deleted rows too; absent when they are listed, or are not for this role. */
+  showDeleted?: () => void,
 ): void {
   const savedId = useSavedRowRequest()
   useEffect(() => {
     const row = transactions.find((tx) => tx.id === savedId)
+    if (savedId && !row && showDeleted && isSavedRowDeleted()) return showDeleted()
     if (row) openDetail(row)
     if (row || !isFetching) clearSavedRow()
-  }, [savedId, transactions, isFetching, openDetail])
+  }, [savedId, transactions, isFetching, openDetail, showDeleted])
 }

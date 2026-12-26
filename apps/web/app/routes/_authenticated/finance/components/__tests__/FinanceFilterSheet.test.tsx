@@ -119,14 +119,29 @@ describe('FinanceFilterSheet', () => {
   it('a month filter shows its row and removes it', async () => {
     const { onSearchChange, user } = setup({ month: '2026-11' })
     const label = formatMonthLabel('2026-11', 'uk')
-    expect(screen.getByText('Місяць')).toBeInTheDocument()
+    expect(screen.getByText('Місяць', { selector: 'label' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: `Прибрати фільтр: ${label}` }))
     expect(onSearchChange).toHaveBeenCalledWith({})
   })
 
-  it('no month: no month row', () => {
+  it('no month: the row is there to pick one, with nothing to remove', () => {
     setup()
-    expect(screen.queryByText('Місяць')).toBeNull()
+    expect(screen.getByText('Місяць', { selector: 'label' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Прибрати фільтр/ })).toBeNull()
+  })
+
+  it('sorting: shows the order of the list and changes it', async () => {
+    const { onSearchChange, user } = setup()
+    const picker = screen.getByRole('combobox', { name: 'Сортування' })
+    expect(picker).toHaveTextContent('Спочатку нові')
+    await user.click(picker)
+    await user.click(screen.getByRole('option', { name: 'Спочатку більші' }))
+    expect(onSearchChange).toHaveBeenCalledWith({ sort: 'amount' })
+  })
+
+  it('sorting: an order this picker does not offer shows by its column', () => {
+    setup({ sort: 'description', dir: 'asc' })
+    expect(screen.getByRole('combobox', { name: 'Сортування' })).toHaveTextContent('Опис')
   })
 
   it('ADMIN: the deleted switch reflects and toggles `deleted`', async () => {

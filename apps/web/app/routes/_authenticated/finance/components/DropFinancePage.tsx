@@ -20,7 +20,7 @@ import { formatTxOrCreated } from '../utils/tx-date'
 import { dayOf } from '../list-view'
 import { CopyHashButton } from './CopyHashButton'
 import { DayGroups, LIST_CARD } from './DayGroups'
-import { ReadState } from './ListStateNotices'
+import { ReadState, useOnline } from './ListStateNotices'
 import { periodToDates, type Period } from '../utils/period'
 import { patchSearch, type FinanceSearch } from '../finance-search'
 import { useLocale } from '@/lib/i18n'
@@ -669,6 +669,7 @@ function DropPaymentsHistory() {
   const locale = useLocale()
   const isTouch = useDeviceClass() !== 'desktop'
   const { data: payments = [], isLoading, isError, dataUpdatedAt, refetch } = useDropPayments()
+  const online = useOnline()
   const hash = (txHash: string) => (
     // In full: a finger cannot open a tooltip.
     <span className="flex items-center gap-1">
@@ -679,6 +680,8 @@ function DropPaymentsHistory() {
     </span>
   )
 
+  // The incomes above say it: one notice for the page, and no empty card under it.
+  if (!online && !dataUpdatedAt) return null
   return (
     <ListCard
       isTouch={isTouch}
@@ -696,6 +699,7 @@ function DropPaymentsHistory() {
         loading={isLoading}
         error={isError}
         updatedAt={dataUpdatedAt}
+        isOfflineTold
         onRetry={() => void refetch()}
         errorTitle={t`Не вдалося завантажити перекази`}
         skeleton={

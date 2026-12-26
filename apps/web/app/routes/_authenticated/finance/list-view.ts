@@ -144,13 +144,20 @@ export function dayKind(day: string, today: string): DayKind {
   return { kind: 'date', withYear: day.slice(0, 4) !== today.slice(0, 4) }
 }
 
-/** «05.03» of the Kyiv business day, and the year when it is not the current one (M12). */
+/**
+ * «05.03», in English «05/03»: the Kyiv business day, and the year with its mark when it is not the
+ * current one (M12).
+ */
 export function shortDay(
   row: Parameters<typeof dayOf>[0],
   today: string,
+  locale: Locale,
 ): { day: string; year: string } {
   const [year = '', month, day] = dayOf(row).split('-')
-  return year ? { day: `${day}.${month}`, year: today.startsWith(year) ? '' : year } : NO_DAY
+  const mark = locale === 'en' ? '/' : '.'
+  return year
+    ? { day: `${day}${mark}${month}`, year: today.startsWith(year) ? '' : `${mark}${year}` }
+    : NO_DAY
 }
 const NO_DAY = { day: '', year: '' }
 

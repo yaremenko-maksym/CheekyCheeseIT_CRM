@@ -44,6 +44,7 @@ export function ConfirmCard({
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onSafe()}>
       <AlertDialogContent
+        quietStart
         className="bottom-[calc(var(--modal-bottom)+0.75rem)] top-auto w-[calc(100%-1.5rem)] translate-y-0 gap-5 rounded-lg bg-card p-5 sm:bottom-auto sm:top-[50%] sm:max-w-[440px] sm:translate-y-[-50%]"
         data-testid={testId}
       >

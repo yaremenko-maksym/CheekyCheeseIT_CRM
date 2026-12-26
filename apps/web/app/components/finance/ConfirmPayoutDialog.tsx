@@ -14,7 +14,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, Banknote, Gem } from 'lucide-react'
-import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { PayoutMethod, TransactionDto } from '@crm/shared'
 import {
@@ -58,6 +57,7 @@ import {
   trackRowWrite,
 } from '@/routes/_authenticated/finance/row-writes'
 import { useFormSession } from '@/routes/_authenticated/finance/hooks/useFormSession'
+import { useTellWritten } from '@/routes/_authenticated/finance/hooks/useTellWritten'
 import { fmtAmount } from '@/routes/_authenticated/finance/constants'
 import { displayCounterpartyLabel } from '@/routes/_authenticated/finance/components/counterparty-label'
 import {
@@ -74,6 +74,7 @@ type ConfirmPayoutDialogProps = {
 export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   const { t } = useLingui()
   const locale = useLocale()
+  const tellWritten = useTellWritten()
   const qc = useQueryClient()
   const [recipientAdminId, setRecipientAdminId] = useState<string>('')
   // AC10 — Phase 4 refactor. Default = crypto (legacy contract); switching
@@ -113,7 +114,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       isCurrent: () => boolean
     }) => trackRowWrite(sent.tx, () => financeApi.confirmPayout(sent.tx.id, sent.payload)),
     onSuccess: (_data, sent) => {
-      toast.success(t`Оплату підтверджено`)
+      tellWritten('payoutConfirmed', sent.tx)
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
       // The confirmation also settles the payout request and books what it leaves owed.
@@ -183,7 +184,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
         if (!v) handleClose()
       }}
     >
-      <CrmDialogContent maxWidth="sm:max-w-md" data-testid="confirm-payout-dialog">
+      <CrmDialogContent quietStart maxWidth="sm:max-w-md" data-testid="confirm-payout-dialog">
         <CrmDialogHeader>
           <DialogTitle>
             <Trans>Підтвердити оплату</Trans>
@@ -381,12 +382,18 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               {amountLabel}
             </div>
           </div>
-          {mutation.error && !isUnknownOutcome(mutation.error) ? (
-            <p role="alert" data-testid="confirm-payout-error" className="text-sm text-destructive">
-              {getApiErrorMessage(mutation.error, t`Не вдалося підтвердити оплату`)}
-            </p>
-          ) : null}
         </CrmDialogBody>
+
+        {/* Outside the scrolling body, beside the buttons: the answer is in view on any screen. */}
+        {mutation.error && !isUnknownOutcome(mutation.error) ? (
+          <p
+            role="alert"
+            data-testid="confirm-payout-error"
+            className="shrink-0 px-6 pt-3 text-sm text-destructive"
+          >
+            {getApiErrorMessage(mutation.error, t`Не вдалося підтвердити оплату`)}
+          </p>
+        ) : null}
 
         <WriteDialogFooter>
           <Button variant="outline" onClick={handleClose} data-testid="confirm-payout-cancel">

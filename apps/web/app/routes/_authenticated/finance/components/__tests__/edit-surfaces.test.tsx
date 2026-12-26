@@ -26,7 +26,7 @@ import { editFormOf, type EditRequest } from '../../edit-request'
 import { checkEdit, resetEdits, sendEdit, useEditRequest, useShownEdit } from '../../edit-writes'
 import { RowChangedError, SERVER_LIMIT_MS, resetRowWrites } from '../../row-writes'
 import { MoneyPill } from '../MoneyPill'
-import { RowStatusPill } from '../TransactionList'
+import { RowStatusPill } from '../RowStatusPill'
 import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
 import { answers, content, http, noAnswer, tx } from '../../__tests__/draft-fixtures'
 

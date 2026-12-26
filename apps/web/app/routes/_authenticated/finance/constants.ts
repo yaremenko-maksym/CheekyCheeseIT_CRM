@@ -208,7 +208,7 @@ export const STATUS_COLORS: Record<TransactionStatus, string> = {
   // terminal income status reads as a positive completion, not an in-flight
   // intermediate. PAID remains a brighter emerald.
   VALIDATED: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  PENDING_PAYMENT: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
+  PENDING_PAYMENT: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
   REJECTED: 'bg-red-500/15 text-red-400 border-red-500/30',
   PAID: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
   LOCKED: 'bg-gray-500/15 text-gray-400 border-gray-500/30',
@@ -390,8 +390,18 @@ export function safeToUsd(
   return convertAmount(amount, currency, 'USD', rates)
 }
 
+/** «1 319,03 USD»: a EUR or UAH amount in dollars. `null` with no usable rate, and for USD / USDT. */
+export function fmtInUsd(
+  amount: string | number,
+  currency: string,
+  rates: ExchangeRates | undefined,
+): string | null {
+  const usd = currency === 'USD' || currency === 'USDT' ? null : safeToUsd(amount, currency, rates)
+  return usd === null ? null : fmtAmount(usd, 'USD')
+}
+
 /**
- * USD-converted amount for the transaction table («$7 777,00»). USDT is
+ * USD-converted amount for the project page («$7 777,00»). USDT is
  * pegged 1:1 to USD so it passes through. Non-USD currencies convert via the
  * NBU rates; without rates loaded we fall back to the original-currency
  * format so the cell never renders a bare number.

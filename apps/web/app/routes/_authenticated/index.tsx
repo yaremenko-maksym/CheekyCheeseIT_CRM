@@ -17,6 +17,7 @@ import { KpiCard } from './finance/components/KpiCards'
 import { ActiveTransactionsTable } from './finance/components/ActiveTransactionsTable'
 import { SettleSeniorPayoutDialog } from './finance/components/dialogs/SettleSeniorPayoutDialog'
 import { PaySalaryDialog } from './finance/components/dialogs/PaySalaryDialog'
+import { useSettleRowWrites } from './finance/row-writes'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { DropDashboard } from './routing/components/DropDashboard'
 import { HRDashboard } from './routing/components/HRDashboard'
@@ -143,7 +144,8 @@ function CrmDashboard() {
  */
 function AdminDashboard() {
   const qc = useQueryClient()
-  const { data: summary, isLoading, isError } = useAdminSummary()
+  const { data: summary, isLoading, isError, dataUpdatedAt } = useAdminSummary()
+  useSettleRowWrites(summary?.activeTransactions, dataUpdatedAt)
   const { t } = useLingui()
 
   const { pending, showSkeleton } = useRoutePending(isLoading)

@@ -154,7 +154,7 @@ describe('isValidateQueueRow (M22)', () => {
     expect(isValidateQueueRow(row)).toBe(true)
     expect(isValidateQueueRow({ ...row, deletedAt: '2026-09-02T10:00:00.000Z' })).toBe(false)
     expect(isValidateQueueRow({ ...row, adminPeriod: true })).toBe(false)
-    expect(isValidateQueueRow(tx({ type: 'DROP_INCOME', status: 'PENDING' }))).toBe(false)
+    expect(isValidateQueueRow(tx({ type: 'DROP_INCOME', status: 'PENDING' }))).toBe(true)
     expect(isValidateQueueRow(tx({ type: 'SALARY', status: 'PENDING' }))).toBe(false)
     expect(isValidateQueueRow(tx({ type: 'SENIOR_INCOME', status: 'VALIDATED' }))).toBe(false)
   })

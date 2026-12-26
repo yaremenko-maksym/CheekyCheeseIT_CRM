@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, Paperclip } from 'lucide-react'
 import { kyivToday, type TransactionDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
 import { useShortcuts } from '@/lib/shortcuts'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { TYPE_LABEL_MESSAGES, type ExchangeRates } from '../constants'
 import type { FinanceDir, FinanceSort } from '../finance-search'
@@ -12,13 +13,15 @@ import { amountFigure, counterpartyTitle, rowPlace, shortDay } from '../list-vie
 import { buildRowActionItems, RowActionMenu, type RowActionHandlers } from './RowActionButtons'
 import { draftIdOfRow } from '../draft-view'
 import { useRowWritesSnapshot } from '../row-writes'
-import { RowStatusPill } from './TransactionList'
+import { RowStatusPill } from './RowStatusPill'
 import { AdminPeriodBadge } from './TransactionRow'
 
 const PRIMARY_KEY_LABEL = msg`Основна дія транзакції`
 const EDIT_KEY_LABEL = msg`Редагувати транзакцію`
 
 export interface DeskTableProps {
+  /** No rows yet: the head and its columns stand already, so nothing moves when they arrive. */
+  loading?: boolean
   rows: readonly TransactionDto[]
   role: string
   currentUserId: string | null | undefined
@@ -44,6 +47,9 @@ const SHOW_CHECK = 'hidden @min-[684px]:table-cell'
 const SHOW_TYPE = 'hidden @min-[780px]:table-cell'
 // Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
 const SHOW_PROJECT = 'hidden @min-[930px]:table-cell'
+/** A type or a project on one line or on two: the row is as high, and one line stands beside the name. */
+// Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+const TWO_LINES = 'flex min-h-8 items-center text-[13px] leading-4'
 
 /**
  * The desktop table (§3.3, §6.3). No inline action column (OP-10 superseded, F0-37): every action
@@ -63,9 +69,10 @@ export function DeskTable({
   onSort,
   onOpen,
   onMove,
+  loading = false,
 }: DeskTableProps) {
   const { t, i18n } = useLingui()
-  useRowWritesSnapshot()
+  const writes = useRowWritesSnapshot()
   const locale = useLocale()
   const today = kyivToday()
   const company = t`Рахунок компанії`
@@ -81,7 +88,7 @@ export function DeskTable({
 
   const itemsOf = (tx: TransactionDto) =>
     // Stryker disable next-line ArrowFunction: itemsOf feeds only `kind` / `key` checks and `run`; its labels are never shown
-    buildRowActionItems(tx, role, currentUserId, handlers, (d) => i18n._(d))
+    buildRowActionItems(tx, role, currentUserId, handlers, (d) => i18n._(d), writes.get(tx.id))
   // `A` / `E` act on the row that holds focus; outside the table they do nothing.
   const focusedRow = () => {
     const active = document.activeElement
@@ -200,7 +207,7 @@ export function DeskTable({
             <th
               scope="col"
               // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-              className={cn(th, '@min-[930px]:w-[clamp(340px,34cqw,420px)]')}
+              className={cn(th, '@min-[930px]:w-[clamp(300px,31cqw,420px)]')}
               aria-sort={ariaSort('description')}
             >
               {header('description', t`Опис`)}
@@ -208,7 +215,7 @@ export function DeskTable({
             <th
               scope="col"
               // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-              className={cn(th, 'w-[168px] text-right')}
+              className={cn(th, 'w-[190px] text-right')}
               aria-sort={ariaSort('amount')}
             >
               {header('amount', t`Сума`)}
@@ -223,7 +230,7 @@ export function DeskTable({
             <th
               scope="col"
               // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-              className={cn(th, SHOW_TYPE, 'w-24')}
+              className={cn(th, SHOW_TYPE, 'w-44')}
             >
               {t`Тип`}
             </th>
@@ -244,9 +251,20 @@ export function DeskTable({
           </tr>
         </thead>
         <tbody>
+          {loading &&
+            Array.from({ length: 6 }, (_, i) => (
+              <tr key={i} aria-hidden="true" className="border-b border-border/60">
+                {['', '', '', SHOW_CHECK, SHOW_TYPE, SHOW_PROJECT].map((shown, cell) => (
+                  <td key={cell} className={cn(td, shown)}>
+                    <Skeleton className="h-5 w-full" />
+                  </td>
+                ))}
+                <td className="h-[45px] pointer-coarse:h-[57px]" />
+              </tr>
+            ))}
           {rows.map((tx, i) => {
             const selected = tx.id === selectedId
-            const date = shortDay(tx, today)
+            const date = shortDay(tx, today, locale)
             const figure = amountFigure(tx, role, currentUserId, rates)
             const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
             const hasPrimary = itemsOf(tx).some((it) => it.kind === 'primary')
@@ -289,8 +307,9 @@ export function DeskTable({
                   {/* The narrow date track breaks before the year, so the columns keep their width. */}
                   {date.year ? (
                     <>
-                      .<wbr />
-                      {date.year}
+                      {date.year.slice(0, 1)}
+                      <wbr />
+                      {date.year.slice(1)}
                     </>
                   ) : null}
                 </td>
@@ -324,15 +343,15 @@ export function DeskTable({
                 </td>
                 <td
                   // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                  className={cn(td, SHOW_TYPE, 'text-muted-foreground')}
+                  className={cn('px-3 py-1 align-top', SHOW_TYPE, 'text-muted-foreground')}
                 >
-                  {i18n._(TYPE_LABEL_MESSAGES[tx.type])}
+                  <span className={TWO_LINES}>{i18n._(TYPE_LABEL_MESSAGES[tx.type])}</span>
                 </td>
                 <td
                   // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                  className={cn(td, SHOW_PROJECT, 'text-muted-foreground')}
+                  className={cn('px-3 py-1 align-top', SHOW_PROJECT, 'text-muted-foreground')}
                 >
-                  {rowPlace(tx, locale) ?? t`Без проєкту`}
+                  <span className={TWO_LINES}>{rowPlace(tx, locale) ?? t`Без проєкту`}</span>
                 </td>
                 {/* As high as the menu button and the border: a waiting row has no button, and must not grow when saved. */}
                 <td className="h-[45px] px-2 py-1.5 text-right align-top pointer-coarse:h-[57px]">

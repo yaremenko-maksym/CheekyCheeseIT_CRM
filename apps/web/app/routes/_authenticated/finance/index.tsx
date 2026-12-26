@@ -25,6 +25,7 @@ import { useDeviceClass } from '@/hooks/use-device-class'
 import { PANE_QUERY, useMediaQuery } from '@/hooks/use-media-query'
 import { TwoPane } from '@/components/ui/two-pane'
 import {
+  isValidateQueueRow,
   parseFinanceSearch,
   patchSearch,
   roleEffectiveSearch,
@@ -128,7 +129,11 @@ function FinancePage() {
   )
   const role = user?.role ?? ''
   const userId = user?.id ?? ''
-  const search = useMemo(() => roleEffectiveSearch(urlSearch, role), [urlSearch, role])
+  // Parsed once more: the router hands back a dropped value from the raw address of the root route.
+  const search = useMemo(
+    () => roleEffectiveSearch(parseFinanceSearch(urlSearch), role),
+    [urlSearch, role],
+  )
 
   const isAdmin = role === 'ADMIN'
   const isSenior = role === 'SENIOR'
@@ -289,9 +294,20 @@ function FinancePage() {
     openRow(tx)
     if (isBesideForm && draftIdOfRow(tx.id) === null) focusAfterDeskDetail(tx.id)
   }
-  useOpenSavedRow(transactions, txFetching, instead(setDetailTx))
+  useOpenSavedRow(
+    transactions,
+    txFetching,
+    instead(setDetailTx),
+    canSeeDeleted && !showDeleted
+      ? () => onSearchChange(patchSearch(search, { deleted: '1' }))
+      : undefined,
+  )
 
-  const { data: rates, refetch: refetchRates } = useQuery<ExchangeRates>({
+  const {
+    data: rates,
+    isError: isRatesError,
+    refetch: refetchRates,
+  } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     staleTime: 1000 * 60 * 60,
@@ -305,13 +321,7 @@ function FinancePage() {
   // статусом PENDING. Это те же строки, что считает дашборд «ожидают валидации».
   // Используются для очереди в ValidateDialog.
   // useMemo: filters run once when transactions change, not on every render.
-  const validateQueue = useMemo(
-    () =>
-      transactions.filter(
-        (t) => (t.type === 'SENIOR_INCOME' || t.type === 'DROP_INCOME') && t.status === 'PENDING',
-      ),
-    [transactions],
-  )
+  const validateQueue = useMemo(() => transactions.filter(isValidateQueueRow), [transactions])
 
   // VALIDATED SENIOR_INCOME rows available for batching into a new payout.
   // Used by PayoutDialog to populate the multi-select list.
@@ -372,7 +382,7 @@ function FinancePage() {
   // shows only their own incomes/payments via self-scoped API endpoints.
   // Must return BEFORE loading transactions — DROP doesn't use the shared
   // transactions query (different data shape + API path).
-  if (isDrop) return <DropFinancePage search={urlSearch} onSearchChange={onSearchChange} />
+  if (isDrop) return <DropFinancePage search={search} onSearchChange={onSearchChange} />
 
   // HR / JUNIOR on phone and tablet: one salary card, one pane at every tablet width (§3.2, §5).
   if ((isHr || isJunior) && touchList) {
@@ -453,6 +463,10 @@ function FinancePage() {
     />
   ) : null
 
+  const ratesState = {
+    ratesFailed: isRatesError && !rates,
+    onRetryRates: () => void refetchRates(),
+  }
   const list = (
     <TransactionList
       transactions={listedRows}
@@ -469,55 +483,67 @@ function FinancePage() {
       onDetail={openRow}
       selectedId={split ? (detailTx?.id ?? null) : null}
       actionHandlers={rowActionHandlers}
+      hasRowMenus={device === 'tablet' && !split}
       updatedAt={txUpdatedAt}
+      {...ratesState}
     />
+  )
+
+  const createButton = canCreate && (
+    <Button
+      onClick={openNewForm}
+      data-testid="finance-create-transaction-button"
+      className={cn(
+        'relative',
+        isPhone
+          ? // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+            'h-12 w-full gap-2 text-base font-semibold [@media(max-height:599px)]:h-11'
+          : touchList && 'h-11 min-w-11',
+      )}
+      aria-keyshortcuts={touchList ? undefined : 'C'}
+    >
+      <Plus className="h-4 w-4 sm:mr-1" />
+      <span>{t`Нова транзакція`}</span>
+      {/* §3.3 / §6.3: the `C` key hint, desktop only (the shortcut lives on the table). */}
+      <kbd
+        aria-hidden="true"
+        className="ml-2 hidden rounded border border-primary-foreground/30 px-1 font-mono text-[11px] leading-4 opacity-80 lg:inline"
+      >
+        C
+      </kbd>
+      <DraftsBadge />
+    </Button>
   )
 
   return (
     // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
     <div className={cn('flex flex-col h-full', DOCK_ROOM)} data-testid="finance-page">
-      <StickyPageHeader>
-        {/* Header */}
-        <div className="flex items-start justify-between">
-          <div />
-          {/* Icon-only below `sm`, and `flex-wrap` as the safety net (foundation.md §10). The senior pays
+      {/* On the phone only the tool of the ADMIN is left here. */}
+      {(!isPhone || isAdmin) && (
+        <StickyPageHeader>
+          {/* Header */}
+          <div className="flex items-start justify-between">
+            <div />
+            {/* Icon-only below `sm`, and `flex-wrap` as the safety net (foundation.md §10). The senior pays
               from the strip above the list: one payout call to action (R3-18). */}
-          <div className="flex flex-wrap justify-end gap-2">
-            {isAdmin && (
-              <Button
-                variant="outline"
-                onClick={() => setCheckHashOpen(true)}
-                className={touchList ? 'h-11 min-w-11' : undefined}
-                data-testid="finance-check-hash-button"
-                aria-label={t`Перевірити хеш`}
-              >
-                <Hash className="h-4 w-4 sm:mr-1" />
-                <span className="hidden sm:inline">{t`Перевірити хеш`}</span>
-              </Button>
-            )}
-            {canCreate && (
-              <Button
-                onClick={openNewForm}
-                data-testid="finance-create-transaction-button"
-                // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
-                className={cn('relative', touchList && 'h-11 min-w-11')}
-                aria-keyshortcuts={touchList ? undefined : 'C'}
-              >
-                <Plus className="h-4 w-4 sm:mr-1" />
-                <span className="sr-only sm:not-sr-only">{t`Нова транзакція`}</span>
-                {/* §3.3 / §6.3: the `C` key hint, desktop only (the shortcut lives on the table). */}
-                <kbd
-                  aria-hidden="true"
-                  className="ml-2 hidden rounded border border-primary-foreground/30 px-1 font-mono text-[11px] leading-4 opacity-80 lg:inline"
+            <div className="flex flex-wrap justify-end gap-2">
+              {isAdmin && (
+                <Button
+                  variant="outline"
+                  onClick={() => setCheckHashOpen(true)}
+                  className={touchList ? 'h-11 min-w-11' : undefined}
+                  data-testid="finance-check-hash-button"
+                  aria-label={t`Перевірити хеш`}
                 >
-                  C
-                </kbd>
-                <DraftsBadge />
-              </Button>
-            )}
+                  <Hash className="h-4 w-4 sm:mr-1" />
+                  <span className="hidden sm:inline">{t`Перевірити хеш`}</span>
+                </Button>
+              )}
+              {!isPhone && createButton}
+            </div>
           </div>
-        </div>
-      </StickyPageHeader>
+        </StickyPageHeader>
+      )}
 
       {/* Desktop ≥ 1440: the docked panel sits beside the page column and narrows it (§3.3). */}
       <div
@@ -624,6 +650,7 @@ function FinancePage() {
                       loading={pendingTransactions}
                       error={txError}
                       updatedAt={txUpdatedAt}
+                      {...ratesState}
                       onRetry={() => void refetchTx()}
                       role={role}
                       canCreate={canCreate}
@@ -764,6 +791,12 @@ function FinancePage() {
           }}
         />
       </div>
+      {/* D-8: on the phone it is docked above the tab bar, so no amount rests under it. */}
+      {isPhone && createButton && (
+        <div className="shrink-0 border-t border-border bg-background px-4 py-2 [@media(max-height:599px)]:py-1">
+          {createButton}
+        </div>
+      )}
     </div>
   )
 }

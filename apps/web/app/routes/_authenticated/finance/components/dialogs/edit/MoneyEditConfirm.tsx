@@ -58,6 +58,7 @@ export function MoneyEditConfirm({
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onBack()}>
       <AlertDialogContent
+        quietStart
         className="bottom-[calc(var(--modal-bottom)+0.75rem)] top-auto w-[calc(100%-1.5rem)] translate-y-0 gap-8 rounded-lg bg-card p-6 sm:bottom-auto sm:top-[50%] sm:max-w-[520px] sm:translate-y-[-50%]"
         data-testid="edit-confirm-money"
       >

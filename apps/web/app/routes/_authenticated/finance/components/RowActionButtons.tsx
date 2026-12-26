@@ -28,7 +28,7 @@ import {
 import { cn } from '@/lib/utils'
 import { draftIdOfRow } from '../draft-view'
 import { getRowActions } from '../row-actions'
-import { HELD_PENDING, HELD_UNKNOWN, getRowWrite, useRowWritesSnapshot } from '../row-writes'
+import { HELD_PENDING, HELD_UNKNOWN, getRowWrite, useRowWrite, type RowWrite } from '../row-writes'
 
 export interface RowActionHandlers {
   onValidate?: (tx: TransactionDto) => void
@@ -79,6 +79,8 @@ export function buildRowActionItems(
   currentUserId: string | null | undefined,
   h: RowActionHandlers,
   tr: (d: MessageDescriptor) => string,
+  // A component passes the write it is subscribed to: a compiled one reads the store only once.
+  write: RowWrite | undefined = getRowWrite(tx.id),
 ): RowActionItem[] {
   // Not on the server yet: there is nothing to act on.
   if (draftIdOfRow(tx.id)) return []
@@ -86,7 +88,6 @@ export function buildRowActionItems(
   const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
   const { id, payoutRequestId } = tx
   const items: RowActionItem[] = []
-  const write = getRowWrite(id)
   // §9.2 P1: the money action and every duplicate of it (detail button, «…» item, swipe tile,
   // key `A`) is held while a write on the row runs or its outcome is unknown. SOL4-M-1: so is
   // every other write on this row (delete, receipt, edit), which the one-write-per-row guard
@@ -248,8 +249,8 @@ export function RowActionButtons({
   ...h
 }: RowActionButtonsProps & { folded?: boolean }) {
   const { t, i18n } = useLingui()
-  useRowWritesSnapshot()
-  const items = buildRowActionItems(tx, role, currentUserId, h, (d) => i18n._(d))
+  const write = useRowWrite(tx.id)
+  const items = buildRowActionItems(tx, role, currentUserId, h, (d) => i18n._(d), write)
   if (items.length === 0) return null
   const held = items.find((i) => i.disabledReason)?.disabledReason
   const isFolded = folded && items.length > MAX_BUTTONS
@@ -294,7 +295,7 @@ export function RowActionButtons({
               {t`Інші дії`}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-60">
+          <DropdownMenuContent align="end" className="min-w-60 data-[state=closed]:hidden">
             {rare.map((item) => (
               <ActionMenuItem key={item.key} item={item} testId={`row-action-${item.key}`} />
             ))}
@@ -338,8 +339,8 @@ export function RowActionMenu({
   ...h
 }: RowActionMenuProps) {
   const { t, i18n } = useLingui()
-  useRowWritesSnapshot()
-  const items = buildRowActionItems(tx, role, currentUserId, h, (d) => i18n._(d))
+  const write = useRowWrite(tx.id)
+  const items = buildRowActionItems(tx, role, currentUserId, h, (d) => i18n._(d), write)
   const firstPrimary = items.find((i) => i.kind === 'primary')
   const head = items.filter((i) => i.kind === 'primary' || i.kind === 'secondary')
   const tools = items.filter((i) => i.kind === 'tool')
@@ -359,6 +360,7 @@ export function RowActionMenu({
           type="button"
           variant="ghost"
           size="icon"
+          id={`tx-row-menu-${tx.id}`}
           aria-label={t`Інші дії`}
           data-testid={`tx-row-menu-${tx.id}`}
           className={cn('size-8 pointer-coarse:size-11', className)}
@@ -373,7 +375,9 @@ export function RowActionMenu({
         // Radix names the menu after its trigger («Інші дії»); §7 names the menu itself.
         aria-labelledby={undefined}
         aria-label={t`Дії з транзакцією`}
-        className="min-w-60"
+        data-opened-by={`tx-row-menu-${tx.id}`}
+        // No leaving animation: the pointer over a menu that leaves would take the focus back to it.
+        className="min-w-60 data-[state=closed]:hidden"
         onClick={(e) => e.stopPropagation()}
         // An action may have given the focus to the form beside the list: it stays there.
         onCloseAutoFocus={(e) => {

@@ -299,6 +299,8 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
     t`Хеш PDF`,
   ]
 
+  const amount = formatAmount(invoice.amount, invoice.currency)
+
   return (
     <article
       data-testid="invoice-verify-success"
@@ -326,9 +328,13 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
           </span>
           <strong
             data-testid="invoice-verify-amount"
-            className="ms-auto min-w-0 text-end text-[28px] leading-[34px] font-bold tracking-[-0.02em] tabular-nums [overflow-wrap:break-word]"
+            className={cn(
+              'ms-auto min-w-0 text-end text-[28px] leading-[34px] font-bold tracking-[-0.02em] tabular-nums [overflow-wrap:break-word]',
+              // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout only; happy-dom computes no layout, `public-invoice.spec.ts` measures it.
+              amount.length > 16 && 'max-[374px]:text-[24px]',
+            )}
           >
-            {formatAmount(invoice.amount, invoice.currency)}
+            {amount}
           </strong>
         </p>
       </div>

@@ -171,8 +171,9 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
           returnFocus.current = from
       }}
       // The action is the toast's only focusable, so any blur leaves the toast.
+      // `quiet-start`: the press on «Зберегти» that brought the message cannot also undo it.
       onBlur={() => setFocused(false)}
-      className="relative flex w-full items-center gap-3 overflow-hidden rounded-[14px] border border-border bg-card py-2 pr-2 pl-4 shadow-lg"
+      className="quiet-start relative flex w-full items-center gap-3 overflow-hidden rounded-[14px] border border-border bg-card py-2 pr-2 pl-4 shadow-lg"
     >
       <CircleCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-400" />
       <span id={messageId} className="min-w-0 flex-1 py-1 text-[15px] leading-snug break-words">

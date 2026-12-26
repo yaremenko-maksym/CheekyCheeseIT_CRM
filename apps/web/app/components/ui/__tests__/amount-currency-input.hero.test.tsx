@@ -1,6 +1,6 @@
 /** `AmountCurrencyInput variant="hero"`: the large amount of the add-transaction sheet. */
 import { useState } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -45,6 +45,19 @@ describe('hero amount', () => {
     expect(field()).toHaveAttribute('inputMode', 'decimal')
     expect(field()).not.toHaveAttribute('aria-invalid')
     expect(field()).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('Tab and Shift+Tab into a filled amount replace it, not add to it (QA-M-4)', async () => {
+    const user = userEvent.setup()
+    hero({ amount: '1060.5' })
+    for (const shift of [false, true]) {
+      act(() => (shift ? screen.getByRole('combobox') : document.body).focus())
+      await user.tab({ shift })
+      expect(field()).toHaveFocus()
+      expect(field()).toHaveValue('1060.5')
+      const { selectionStart, selectionEnd } = field() as HTMLInputElement
+      expect([selectionStart, selectionEnd]).toEqual([0, 6])
+    }
   })
 
   it.each(['1,5', '1.5', '1,000', '-5', ' 12 '])('hands «%s» over as it was entered', (text) => {

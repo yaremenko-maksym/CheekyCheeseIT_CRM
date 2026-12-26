@@ -25,11 +25,13 @@ import {
   statusLabelMessage,
   STATUS_COLORS,
   fmtAmount,
-  fmtUsd,
+  fmtInUsd,
   type ExchangeRates,
 } from '../constants'
 import { settlementSplit } from '../cascade-preview'
 import { getRowActions } from '../row-actions'
+import { HELD_PENDING, HELD_UNKNOWN, acknowledgeRowWrite, useRowWrite } from '../row-writes'
+import { RowStatusPill } from './RowStatusPill'
 import { FromTo } from './transaction-row/FromTo'
 
 function TypeBadge({ type }: { type: TransactionDto['type'] }) {
@@ -203,6 +205,11 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     // No further mutating action is available on it (must restore first) —
     // every `can*`/`show*` gate below is additionally guarded by `!locked`.
     const isDeleted = !!tx.deletedAt
+    // §9.2: while a write runs or its result is unknown, the row offers nothing more to do.
+    const write = useRowWrite(tx.id)
+    const usd = fmtInUsd(tx.amount, tx.currency, rates)
+    const heldId = `tx-row-held-${tx.id}`
+    const held = write ? { 'aria-disabled': true, 'aria-describedby': heldId } : undefined
     // The masked MANAGER participant cell, except on an ADMIN-period row (both parties, spec §5.1).
     const managerLayout = role === 'MANAGER' && !tx.adminPeriod
 
@@ -314,8 +321,9 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
         </td>
 
         <td className="py-3 px-4 tabular-nums font-medium whitespace-nowrap">
-          <span>{fmtUsd(tx.amount, tx.currency, rates)}</span>
-          {tx.currency !== 'USD' && tx.currency !== 'USDT' && (
+          {/* The figures of the list in Фінанси: USD / USDT as stored, any other currency «≈» in USD. */}
+          <span>{usd === null ? fmtAmount(tx.amount, tx.currency) : `≈ ${usd}`}</span>
+          {usd !== null && (
             <p className="text-[11px] text-muted-foreground font-normal">
               {fmtAmount(tx.amount, tx.currency)}
             </p>
@@ -401,7 +409,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
 
         <td className="py-3 px-4">
           <div className="flex flex-wrap items-center gap-1">
-            <StatusBadge status={tx.status} type={tx.type} />
+            {write ? <RowStatusPill tx={tx} /> : <StatusBadge status={tx.status} type={tx.type} />}
             {isDeleted && <DeletedBadge reason={tx.deletionReason} />}
             {tx.adminPeriod && <AdminPeriodBadge />}
           </div>
@@ -416,12 +424,16 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
         </td>
 
         <td className="py-3 px-4" hidden={hideActions} onClick={(e) => e.stopPropagation()}>
-          <div className="flex items-center gap-1">
+          <div
+            className="flex items-center gap-1 [&_[aria-disabled]]:opacity-50"
+            onClickCapture={write ? (e) => e.stopPropagation() : undefined}
+          >
             {/* task-soft-delete-and-money-audit. A deleted row shows ONLY the
                 restore action (ADMIN) — every other action above is gated
                 `!isDeleted`, so this is the sole affordance left. */}
             {canRestore && onRestore && (
               <Button
+                {...held}
                 variant="ghost"
                 size="sm"
                 className="h-7 px-2 text-xs pointer-coarse:h-11 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
@@ -434,6 +446,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             )}
             {canValidate && onValidate && (
               <Button
+                {...held}
                 variant="ghost"
                 size="sm"
                 className="h-7 px-2 text-xs pointer-coarse:h-11 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
@@ -446,6 +459,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             )}
             {showInitiatePayout && onInitiatePayout && (
               <Button
+                {...held}
                 variant="default"
                 size="sm"
                 className="h-7 px-2 text-xs pointer-coarse:h-11 bg-primary/90 text-primary-foreground hover:bg-primary"
@@ -458,6 +472,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             )}
             {showPayPayout && onOpenPayoutDetail && tx.payoutRequestId && (
               <Button
+                {...held}
                 variant="default"
                 size="sm"
                 className="h-7 px-2 text-xs pointer-coarse:h-11 bg-primary/90 text-primary-foreground hover:bg-primary"
@@ -470,6 +485,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             )}
             {showConfirmPayout && onConfirmPayout && (
               <Button
+                {...held}
                 variant="ghost"
                 size="sm"
                 className="h-7 px-2 text-xs pointer-coarse:h-11 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10"
@@ -482,6 +498,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             )}
             {canEdit && onEdit && (
               <Button
+                {...held}
                 variant="ghost"
                 size="sm"
                 className="h-7 px-2 text-xs pointer-coarse:h-11 text-amber-400 hover:text-amber-300 hover:bg-amber-500/10"
@@ -494,6 +511,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             )}
             {canPaySalary && onPaySalary && (
               <Button
+                {...held}
                 variant="ghost"
                 size="sm"
                 className="h-7 px-2 text-xs pointer-coarse:h-11 text-green-400 hover:text-green-300 hover:bg-green-500/10"
@@ -505,6 +523,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             )}
             {canAddSalaryPart && onAddSalaryPart && (
               <Button
+                {...held}
                 variant="ghost"
                 size="sm"
                 className="h-7 px-2 text-xs pointer-coarse:h-11 text-muted-foreground hover:text-foreground hover:bg-muted/60"
@@ -517,6 +536,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             )}
             {canSettleSeniorPayout && onSettleSeniorPayout && (
               <Button
+                {...held}
                 variant="ghost"
                 size="sm"
                 className="h-7 px-2 text-xs pointer-coarse:h-11 text-green-400 hover:text-green-300 hover:bg-green-500/10"
@@ -528,6 +548,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             )}
             {canAdminEdit && onAdminEdit && (
               <Button
+                {...held}
                 variant="ghost"
                 size="sm"
                 className="h-7 w-7 p-0 pointer-coarse:size-11 text-muted-foreground hover:text-foreground hover:bg-muted/60"
@@ -539,6 +560,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             )}
             {canAdminDelete && onDelete && (
               <Button
+                {...held}
                 variant="ghost"
                 size="sm"
                 className="h-7 w-7 p-0 pointer-coarse:size-11 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
@@ -555,6 +577,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             <div className="hidden md:inline-flex">
               {showAttachReceipt ? (
                 <Button
+                  {...held}
                   variant="ghost"
                   size="sm"
                   className={cn(
@@ -582,6 +605,22 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
               ) : null}
             </div>
           </div>
+          {write && (
+            <p id={heldId} className="max-w-56 text-xs text-muted-foreground">
+              {i18n._(write.phase === 'pending' ? HELD_PENDING : HELD_UNKNOWN)}
+            </p>
+          )}
+          {/* Without a detail to open, this is the only place where the person can end the marker. */}
+          {write?.phase === 'unknown' && !write.isEdit && !onClick && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs pointer-coarse:h-11"
+              onClick={() => acknowledgeRowWrite(tx.id)}
+            >
+              {t`Зрозуміло`}
+            </Button>
+          )}
         </td>
       </m.tr>
     )

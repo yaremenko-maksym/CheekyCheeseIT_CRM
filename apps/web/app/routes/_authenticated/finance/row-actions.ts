@@ -40,7 +40,8 @@ export function getRowActions(
     tx.type !== 'PAYOUT_ADMIN' &&
     (tx.status === 'PENDING_PAYMENT' || !tx.payoutRequestId)
   return {
-    validate: isAdmin && isValidateQueueRow(tx),
+    // A DROP income has no action of its own; it is reached through the queue.
+    validate: isAdmin && tx.type === 'SENIOR_INCOME' && isValidateQueueRow(tx),
     initiatePayout:
       live &&
       isSenior &&

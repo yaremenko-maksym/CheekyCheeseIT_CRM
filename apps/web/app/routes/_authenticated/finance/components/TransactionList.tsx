@@ -3,11 +3,10 @@ import { msg } from '@lingui/core/macro'
 import { t } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
-  Loader2,
   Paperclip,
+  ReceiptText,
   Search,
   SlidersHorizontal,
   X,
@@ -26,17 +25,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useLocale } from '@/lib/i18n'
 import { draftIdOfRow } from '../draft-view'
-import { getRowWrite, useRowWrite, useRowWritesSnapshot } from '../row-writes'
-import { useEdit } from '../edit-writes'
-import { useEditStateText } from './EditPill'
+import { useRowWritesSnapshot } from '../row-writes'
 import { cn } from '@/lib/utils'
-import {
-  STATUS_COLORS,
-  statusLabelMessage,
-  TYPE_LABEL_MESSAGES,
-  type ExchangeRates,
-  tValues,
-} from '../constants'
+import { statusLabelMessage, TYPE_LABEL_MESSAGES, type ExchangeRates, tValues } from '../constants'
 import {
   applyFinanceSearch,
   hasActiveFilters,
@@ -46,12 +37,25 @@ import {
 } from '../finance-search'
 import { amountFigure, counterpartyTitle, rowPlace } from '../list-view'
 import { NoMatches } from './NoMatches'
+import { RowStatusPill } from './RowStatusPill'
 import { AdminPeriodBadge } from './TransactionRow'
-import { FinanceFilterSheet } from './FinanceFilterSheet'
+import { FinanceFilterSheet, SORT_OPTIONS, sortPatch, sortValueOf } from './FinanceFilterSheet'
 import { DayGroups, LIST_CARD } from './DayGroups'
-import { ColdOfflineState, LoadErrorState, StaleDataNotice, useOnline } from './ListStateNotices'
+import {
+  ColdOfflineState,
+  ListState,
+  LoadErrorState,
+  RatesNotice,
+  StaleDataNotice,
+  useOnline,
+} from './ListStateNotices'
 import { PinnedDrafts } from './PinnedDrafts'
-import { buildRowActionItems, type RowActionHandlers, type RowActionItem } from './RowActionButtons'
+import {
+  buildRowActionItems,
+  RowActionMenu,
+  type RowActionHandlers,
+  type RowActionItem,
+} from './RowActionButtons'
 import { SwipeRow, type SwipeTile } from './SwipeRow'
 import { partiesFor, partyText, type PartyViewer } from './transaction-row/tx-parties'
 
@@ -82,6 +86,11 @@ export interface TransactionListProps {
   updatedAt?: number
   /** Row writes for the swipe tiles (§6.2); without them no row swipes. */
   actionHandlers?: RowActionHandlers
+  /** The one-pane tablet: a row with actions carries its «…» menu. */
+  hasRowMenus?: boolean
+  /** The exchange rates did not load. */
+  ratesFailed?: boolean
+  onRetryRates?: () => void
 }
 
 /**
@@ -128,72 +137,6 @@ function spokenParties(
   }
 }
 
-/** «Видалено» on a deleted row, else the status on every non-`PAID` row; nothing on a paid one. */
-export function RowStatusPill({ tx }: { tx: TransactionDto }) {
-  const { t, i18n } = useLingui()
-  const write = useRowWrite(tx.id)
-  const edit = useEdit(tx.id)
-  const editText = useEditStateText()
-  // A create on its way: its row is shown before the server confirmed it.
-  if (draftIdOfRow(tx.id))
-    return <span className="text-xs leading-5 text-muted-foreground">{t`Зберігаємо`}</span>
-  // §9.2 «Optimism: None»: the status slot carries the write's life, the row data stays as it was.
-  if (write?.phase === 'pending' || edit?.phase === 'saving')
-    return (
-      <span
-        role="status"
-        data-testid={`tx-row-write-pending-${tx.id}`}
-        className="inline-flex items-center gap-1 text-xs leading-5 text-muted-foreground"
-      >
-        <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
-        {t`Зберігається`}
-      </span>
-    )
-  if (edit && edit.phase !== 'unknown')
-    return (
-      <span
-        role="alert"
-        data-testid={`tx-edit-${edit.phase}-${tx.id}`}
-        className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
-      >
-        <AlertTriangle aria-hidden="true" className="size-3" />
-        {editText(edit)}
-      </span>
-    )
-  if (write?.phase === 'unknown')
-    return (
-      // §7 Live regions: announced once, as an alert, when the marker appears.
-      <span
-        role="alert"
-        data-testid={`tx-row-write-unknown-${tx.id}`}
-        className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
-      >
-        <AlertTriangle aria-hidden="true" className="size-3" />
-        {write.isEdit && (!edit || edit.isCheckFailed)
-          ? t`Перевірте транзакцію`
-          : t`Результат невідомий`}
-        {edit?.isChecking && <span>{t`Перевіряємо`}</span>}
-      </span>
-    )
-  if (tx.deletedAt)
-    return (
-      <span className="rounded-full border border-border px-2 text-xs leading-5 text-muted-foreground">
-        {t`Видалено`}
-      </span>
-    )
-  if (tx.status === 'PAID') return null
-  return (
-    <span
-      // Stryker disable next-line StringLiteral: pill shape classes only; jsdom computes no layout, the per-width fidelity review checks them
-      className={cn('rounded-full border px-2 text-xs leading-5', STATUS_COLORS[tx.status])}
-      // The historical status-badge id the E2E specs read (TransactionRow kept it too).
-      data-testid={`tx-status-badge-${tx.status.toLowerCase()}`}
-    >
-      {i18n._(statusLabelMessage(tx.status, tx.type))}
-    </span>
-  )
-}
-
 export function TransactionList({
   transactions,
   loading,
@@ -209,9 +152,12 @@ export function TransactionList({
   selectedId = null,
   actionHandlers,
   updatedAt,
+  hasRowMenus = false,
+  ratesFailed = false,
+  onRetryRates = () => undefined,
 }: TransactionListProps) {
   const { t, i18n } = useLingui()
-  useRowWritesSnapshot()
+  const writes = useRowWritesSnapshot()
   const online = useOnline()
   const locale = useLocale()
   const company = t`Рахунок компанії`
@@ -317,14 +263,18 @@ export function TransactionList({
     // Stryker disable next-line StringLiteral: React-key only; the keys stay distinct, so no render changes (the label literal on the line is pinned by tests)
     chips.push({ key: 'deleted', label: t`З видаленими`, remove: { deleted: undefined } })
 
-  const sortValue = `${search.sort ?? 'date'}:${search.dir ?? 'desc'}`
+  const sortValue = sortValueOf(search)
+  const sortLabel = { date: t`Дата`, amount: t`Сума`, description: t`Опис` }[search.sort ?? 'date']
   const SortIcon = (search.dir ?? 'desc') === 'desc' ? ArrowDown : ArrowUp
 
   const renderRow = (tx: TransactionDto) => {
     const { text: figure, tone } = amountFigure(tx, role, currentUserId, rates)
     const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
     const pill = <RowStatusPill tx={tx} />
-    const write = getRowWrite(tx.id)
+    const write = writes.get(tx.id)
+    const items = actionHandlers
+      ? buildRowActionItems(tx, role, currentUserId, actionHandlers, (d) => i18n._(d), write)
+      : []
     // §7 Structure: «title, direction, type, amount, status»; the arrow reads «до», «≈» reads
     // «приблизно», and the status is named even where the pill is hidden (OP-7).
     const isOptimistic = draftIdOfRow(tx.id) !== null
@@ -364,48 +314,61 @@ export function TransactionList({
         // The colour is muted, not the row: at 60 % opacity the small text fell under the 4.5:1 contrast.
         className={cn(tx.deletedAt && '[&_[data-slot=list-row]]:text-muted-foreground')}
       >
-        <SwipeRow
-          tiles={
-            actionHandlers
-              ? swipeTilesFor(
-                  buildRowActionItems(tx, role, currentUserId, actionHandlers, (d) => i18n._(d)),
-                )
-              : []
-          }
-        >
-          <ListRow
-            // SR-L-2: a row with no party and no project is titled by its type, never blank.
-            title={title || i18n._(TYPE_LABEL_MESSAGES[tx.type])}
-            label={rowName}
-            meta={
-              <span
-                className={tone === 'positive' && !tx.deletedAt ? 'text-emerald-400' : undefined}
-              >
-                {figure}
-              </span>
-            }
-            type={i18n._(TYPE_LABEL_MESSAGES[tx.type])}
-            project={place ?? undefined}
-            trailing={
-              // SOL3-M-7: a write marker needs the slot on a paid row too.
-              isOptimistic ||
-              tx.deletedAt ||
-              tx.status !== 'PAID' ||
-              tx.adminPeriod ||
-              hasReceipt ||
-              getRowWrite(tx.id) ? (
-                <>
-                  {pill}
-                  {tx.adminPeriod ? <AdminPeriodBadge /> : null}
-                  {hasReceipt ? (
-                    <Paperclip aria-label={t`Чек прикріплено`} className="size-4 self-center" />
-                  ) : null}
-                </>
-              ) : undefined
-            }
-            selected={selectedId === tx.id}
-            onPress={() => onDetail(tx)}
-          />
+        <SwipeRow tiles={swipeTilesFor(items)}>
+          <div className="flex items-start">
+            <div className="min-w-0 flex-1">
+              <ListRow
+                // SR-L-2: a row with no party and no project is titled by its type, never blank.
+                title={title || i18n._(TYPE_LABEL_MESSAGES[tx.type])}
+                label={rowName}
+                meta={
+                  <span
+                    className={
+                      tone === 'positive' && !tx.deletedAt ? 'text-emerald-400' : undefined
+                    }
+                  >
+                    {figure}
+                  </span>
+                }
+                type={i18n._(TYPE_LABEL_MESSAGES[tx.type])}
+                project={place ?? undefined}
+                trailing={
+                  // SOL3-M-7: a write marker needs the slot on a paid row too.
+                  isOptimistic ||
+                  tx.deletedAt ||
+                  tx.status !== 'PAID' ||
+                  tx.adminPeriod ||
+                  hasReceipt ||
+                  write ? (
+                    <>
+                      {pill}
+                      {tx.adminPeriod ? <AdminPeriodBadge /> : null}
+                      {hasReceipt ? (
+                        <Paperclip aria-label={t`Чек прикріплено`} className="size-4 self-center" />
+                      ) : null}
+                    </>
+                  ) : undefined
+                }
+                selected={selectedId === tx.id}
+                onPress={() => onDetail(tx)}
+              />
+            </div>
+            {hasRowMenus && (
+              // The track is kept on a row without actions, so the amounts stand in one column.
+              <div className="w-13 shrink-0 pt-2">
+                {actionHandlers && items.length > 0 && (
+                  <RowActionMenu
+                    tx={tx}
+                    role={role}
+                    currentUserId={currentUserId}
+                    onOpen={onDetail}
+                    {...actionHandlers}
+                    className="size-11"
+                  />
+                )}
+              </div>
+            )}
+          </div>
         </SwipeRow>
       </li>
     )
@@ -435,7 +398,9 @@ export function TransactionList({
         >
           {Array.from({ length: 6 }, (_, i) => (
             <li key={i}>
-              <RowSkeleton />
+              <div className={cn(hasRowMenus && 'pr-13')}>
+                <RowSkeleton />
+              </div>
             </li>
           ))}
         </ul>
@@ -447,9 +412,7 @@ export function TransactionList({
     body = narrowed ? (
       <NoMatches search={search} onSearchChange={onSearchChange} />
     ) : (
-      <div className="flex flex-col items-start gap-2 px-4 py-6">
-        <p className="text-base font-medium">{t`Транзакцій ще немає`}</p>
-      </div>
+      <ListState icon={ReceiptText} title={t`Транзакцій ще немає`} />
     )
   } else {
     body = (
@@ -478,6 +441,11 @@ export function TransactionList({
     )
   }
 
+  const hasPreset = isAdmin && !filtered && hasData && queueCount > 0
+  // Alone in their row the two buttons carry their names. While the list of an ADMIN loads the preset
+  // may still come, and they wait for it in their narrow form: nothing moves when it does.
+  const isLabelled = chips.length === 0 && !hasPreset && !(isAdmin && loading)
+  const labelChip = 'h-11 rounded-full border border-border bg-surface px-4 hover:bg-accent'
   const iconChip =
     'relative size-11 shrink-0 rounded-full border border-border bg-surface p-0 hover:bg-accent'
 
@@ -522,7 +490,12 @@ export function TransactionList({
 
       <div className="flex flex-col gap-3 px-4">
         <div className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
+          <div
+            className={cn(
+              'flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:none]',
+              isLabelled ? 'hidden' : 'flex-1',
+            )}
+          >
             {chips.map((c) => (
               <Button
                 key={c.key}
@@ -535,7 +508,7 @@ export function TransactionList({
                 <X aria-hidden="true" />
               </Button>
             ))}
-            {isAdmin && !filtered && hasData && queueCount > 0 ? (
+            {hasPreset ? (
               <Button
                 variant="outline"
                 aria-label={`${i18n._(statusLabelMessage('PENDING', 'SENIOR_INCOME'))}: ${queueCount}`}
@@ -555,9 +528,10 @@ export function TransactionList({
               activeCount > 0 ? tValues(ACTIVE_FILTERS, { count: activeCount }) : t`Фільтри`
             }
             onClick={() => setFiltersOpen(true)}
-            className={iconChip}
+            className={isLabelled ? labelChip : iconChip}
           >
             <SlidersHorizontal aria-hidden="true" />
+            {isLabelled ? t`Фільтри` : null}
             {activeCount > 0 ? (
               <span
                 aria-hidden="true"
@@ -569,34 +543,25 @@ export function TransactionList({
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" aria-label={t`Сортування`} className={iconChip}>
+              <Button
+                variant="outline"
+                aria-label={isLabelled ? t`Сортування: ${sortLabel}` : t`Сортування`}
+                className={isLabelled ? labelChip : iconChip}
+              >
                 <SortIcon aria-hidden="true" />
+                {isLabelled ? sortLabel : null}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuRadioGroup
                 value={sortValue}
-                onValueChange={(v) => {
-                  const [sort, dir] = v.split(':') as ['date' | 'amount', 'asc' | 'desc']
-                  onSearchChange(patchSearch(search, { sort, dir }))
-                }}
+                onValueChange={(v) => onSearchChange(patchSearch(search, sortPatch(v)))}
               >
-                <DropdownMenuRadioItem
-                  value="date:desc"
-                  className="min-h-11"
-                >{t`Спочатку нові`}</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem
-                  value="date:asc"
-                  className="min-h-11"
-                >{t`Спочатку старі`}</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem
-                  value="amount:desc"
-                  className="min-h-11"
-                >{t`Спочатку більші`}</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem
-                  value="amount:asc"
-                  className="min-h-11"
-                >{t`Спочатку менші`}</DropdownMenuRadioItem>
+                {SORT_OPTIONS.map(({ value, label }) => (
+                  <DropdownMenuRadioItem key={value} value={value} className="min-h-11">
+                    {i18n._(label)}
+                  </DropdownMenuRadioItem>
+                ))}
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -618,6 +583,11 @@ export function TransactionList({
             updatedAt={updatedAt ?? 0}
             onRetry={onRetry}
           />
+        </div>
+      ) : null}
+      {ratesFailed && hasData ? (
+        <div className="mx-4">
+          <RatesNotice onRetry={onRetryRates} />
         </div>
       ) : null}
       <PinnedDrafts className="mx-4" />
