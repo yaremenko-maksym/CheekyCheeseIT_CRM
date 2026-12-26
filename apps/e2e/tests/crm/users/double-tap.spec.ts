@@ -410,7 +410,12 @@ for (const [width, by] of [
       expect(back).toEqual([first!.id])
 
       await expect(row(first!.id)).toContainText(assertInCatalog(uk, 'Відновлено'))
-      await expect(page.getByText(`Користувача відновлено: ${first!.displayName}`)).toBeVisible()
+      // The words are twice on the page: in the corner and for a screen reader.
+      await expect(
+        page
+          .locator('[data-feedback]')
+          .getByText(`Користувача відновлено: ${first!.displayName}`, { exact: true }),
+      ).toBeVisible()
       await expect(button(first!.id)).toHaveCount(0)
       const after = await Promise.all(
         archived.map(async ({ id }) => (await row(id).boundingBox())!.y),

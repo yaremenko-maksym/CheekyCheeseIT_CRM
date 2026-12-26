@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { said } from '@/test/feedback'
 import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 
 vi.mock('@/lib/axios', () => ({
@@ -21,6 +22,7 @@ vi.mock('sonner', () => ({
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
+import { clearSnackbars } from '@/lib/undo-toast'
 import { seniorShareErrorMessage, useUnarchiveUser, useUser } from '../use-user-profile'
 
 function MutationProbe<TVariables>({
@@ -56,6 +58,7 @@ function renderProbe<TVariables>(
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.clearAllMocks()
+  act(() => clearSnackbars())
 })
 
 afterEach(() => onlineManager.setOnline(true))
@@ -92,12 +95,13 @@ describe('useUnarchiveUser', () => {
     ['SENIOR', 'Сеньйора та команду відновлено', true],
     ['DROP', 'Дропа та команду відновлено', true],
     ['HR', 'Користувача відновлено', false],
-  ] as const)('%s: the toast is "%s", team lists refresh: %s', async (role, expected, teams) => {
+  ] as const)('%s: the corner says "%s", team lists refresh: %s', async (role, expected, teams) => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
     const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     renderProbe(() => useUnarchiveUser('user-1', role), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
+    await waitFor(() => expect(said()).toEqual([expected]))
+    expect(toast.success).not.toHaveBeenCalled()
     const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey?.[0])
     refresh.mockRestore()
     expect(keys.includes('teams')).toBe(teams)
@@ -145,7 +149,7 @@ describe('saved, but the answer is unavailable (#1880)', () => {
       refresh.mockRestore()
       expect(refreshed).toEqual(keys)
       expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
-      expect(toast.success).not.toHaveBeenCalled()
+      expect(said()).toEqual([])
     },
   )
 })
@@ -158,9 +162,8 @@ it('useUnarchiveUser: two presses before the next render send one request', asyn
     button.click()
     button.click()
   })
-  await waitFor(() => expect(toast.success).toHaveBeenCalled())
+  await waitFor(() => expect(said()).toHaveLength(1))
   expect(api.post).toHaveBeenCalledTimes(1)
-  expect(toast.success).toHaveBeenCalledTimes(1)
 })
 
 describe('offline', () => {

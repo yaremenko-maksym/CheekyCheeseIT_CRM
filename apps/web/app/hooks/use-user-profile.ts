@@ -419,7 +419,7 @@ function useUnarchiveOptions(
   const qc = useQueryClient()
   // Local binding named `t`/`msg` would shadow the `@lingui/react/macro` `t`
   // and `@lingui/core/macro` `msg` imports used elsewhere in this file —
-  // `toastMessage` instead.
+  // `message` instead.
   const { t } = useLingui()
   return {
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
@@ -439,18 +439,18 @@ function useUnarchiveOptions(
       return listRefetch
     },
     onSuccess: () => {
-      const toastMessage = name
+      const message = name
         ? role === 'SENIOR'
-          ? t`Сеньйора та команду відновлено: ${name}`
+          ? msg`Сеньйора та команду відновлено: ${name}`
           : role === 'DROP'
-            ? t`Дропа та команду відновлено: ${name}`
-            : t`Користувача відновлено: ${name}`
+            ? msg`Дропа та команду відновлено: ${name}`
+            : msg`Користувача відновлено: ${name}`
         : role === 'SENIOR'
-          ? t`Сеньйора та команду відновлено`
+          ? msg`Сеньйора та команду відновлено`
           : role === 'DROP'
-            ? t`Дропа та команду відновлено`
-            : t`Користувача відновлено`
-      toast.success(toastMessage)
+            ? msg`Дропа та команду відновлено`
+            : msg`Користувача відновлено`
+      snackbar({ message })
     },
     onError: (e: Error) =>
       toast.error(getApiErrorMessage(e, t`Не вдалося відновити користувача. Спробуйте ще раз`)),

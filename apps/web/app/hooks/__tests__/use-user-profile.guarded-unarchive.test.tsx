@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { clearSnackbars, undoToast, useVisibleFeedback } from '@/lib/undo-toast'
 import { dropWrite, findWrite } from '@/lib/user-writes'
+import { said } from '@/test/feedback'
 import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 import { useGuardedUnarchive, useUnarchiveUser } from '../use-user-profile'
 
@@ -85,6 +86,7 @@ beforeEach(async () => {
   for (const id of ['u-1', 'u-2']) dropWrite(`restore-${id}`)
   await loadCatalog('uk')
   vi.clearAllMocks()
+  act(() => clearSnackbars())
 })
 
 function ProfileControl({ userId }: { userId: string }) {
@@ -165,9 +167,7 @@ describe('a restore that did not go through', () => {
     const write = await press()
     act(() => write?.onRetry?.())
     expect(findWrite('restore-u-1')).toBeUndefined()
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Користувача відновлено: Ім’я u-1'),
-    )
+    await waitFor(() => expect(said()).toEqual(['Користувача відновлено: Ім’я u-1']))
     expect(post).toHaveBeenCalledTimes(2)
   })
 
@@ -344,7 +344,7 @@ describe('useGuardedUnarchive', () => {
     await waitFor(() => expect(busy('row')).toBe('false'))
     expect(screen.getByTestId('list-true')).toHaveTextContent(/^u-2:archived$/)
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
-    expect(toast.success).not.toHaveBeenCalled()
+    expect(said()).toEqual([])
     expect(findWrite('restore-u-1')).toBeUndefined()
   })
 
@@ -357,7 +357,7 @@ describe('useGuardedUnarchive', () => {
     await waitFor(() => expect(busy('row')).toBe('false'))
     expect(qc.getQueryData(['users-admin', { archived: 'true' }])).toEqual({ notAList: true })
     // The restore went through: its success is announced, nothing failed on the odd entry.
-    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(said()).toHaveLength(1)
     expect(toast.error).not.toHaveBeenCalled()
   })
 
@@ -439,7 +439,7 @@ describe('a restore from a list', () => {
     ['SENIOR', 'Сеньйора та команду відновлено: Анна Лис'],
     ['DROP', 'Дропа та команду відновлено: Анна Лис'],
     ['HR', 'Користувача відновлено: Анна Лис'],
-  ] as const)('%s: names the person, the row is told only of a success', async (role, said) => {
+  ] as const)('%s: names the person, the row is told only of a success', async (role, text) => {
     const onRestored = vi.fn()
     function Row() {
       const restore = useGuardedUnarchive('u-1', { name: 'Анна Лис', role, onRestored })
@@ -451,7 +451,7 @@ describe('a restore from a list', () => {
     await waitFor(() => expect(findWrite('restore-u-1')?.state).toBe('failed'))
     expect(onRestored).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('restore'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(said))
+    await waitFor(() => expect(said()).toEqual([text]))
     expect(onRestored).toHaveBeenCalledOnce()
   })
 })

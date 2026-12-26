@@ -61,6 +61,7 @@ import { createQueryClient } from '@/lib/query-client'
 import { clearSnackbars } from '@/lib/undo-toast'
 import { dropWrite, findWrite } from '@/lib/user-writes'
 import { UploadIndicator } from '@/components/shell/UploadIndicator'
+import { said } from '@/test/feedback'
 import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 import { ArchiveUserConfirmDialog } from '../ArchiveUserConfirmDialog'
 
@@ -903,9 +904,7 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/users/u-1/unarchive'))
     // Nothing but the person was archived, so nothing else is said to be back (SOL-U3B-M-4).
     await vi.waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        expect.stringMatching(/^Користувача відновлено: \S/),
-      ),
+      expect(said()).toEqual([expect.stringMatching(/^Користувача відновлено: \S/)]),
     )
   })
 
@@ -950,12 +949,10 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       undo.click()
     })
     await vi.waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        expect.stringMatching(/^Користувача відновлено: \S/),
-      ),
+      expect(said()).toEqual([expect.stringMatching(/^Користувача відновлено: \S/)]),
     )
     expect(post.mock.calls).toEqual([['/users/u-1/unarchive']])
-    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: ARCHIVED })).not.toBeInTheDocument()
   })
 
   it('each undo restores its own person, whoever the dialog shows now', async () => {
