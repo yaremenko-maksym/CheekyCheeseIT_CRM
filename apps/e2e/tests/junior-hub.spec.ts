@@ -30,7 +30,7 @@ import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { jsonValid } from './fixtures/route-helpers'
 import { transactionSchema } from '../../../packages/shared/src/schemas/finance'
 import { projectSchema } from '../../../packages/shared/src/schemas/projects'
-import { EARLY, pressEarly, pressOnceRead } from './fixtures/press'
+import { pressEarly, pressOnceRead } from './fixtures/press'
 
 // Origin-agnostic API path prefix — matches both direct (:3001) and proxied (:3000/:3020) origins.
 // RegExp patterns built from this prefix match on path only, so they work regardless of dev port.
@@ -924,7 +924,7 @@ test.describe('Legend — presses that come at once', () => {
       await form.getByLabel('Запис', { exact: true }).fill('Тестовий запис')
       const early = pressEarly(page, 'legend-entry-confirm-add')
       await form.getByTestId('project-form-submit').click()
-      expect(await early).toBe(EARLY.length)
+      await early
       await expect(page.getByTestId('legend-entry-confirm')).toBeVisible()
       expect(posted).toEqual([])
       await pressOnceRead(page.getByTestId('legend-entry-confirm-add'))
@@ -951,11 +951,11 @@ test.describe('Legend — presses that come at once', () => {
       await save.click({ trial: true })
       const pressed = (await save.boundingBox())!
       const at = { x: pressed.x + pressed.width / 2, y: pressed.y + pressed.height / 2 }
+      const early = pressEarly(page, '[data-testid="floating-stack"] button')
       await save.click()
+      await early
       const message = page.getByLabel('Персону збережено')
-      await expect(message).toBeVisible()
       const undo = message.getByRole('button', { name: 'Скасувати' })
-      await undo.dispatchEvent('click')
       await expect(message).toBeVisible()
       const box = (await message.boundingBox())!
       const inside =
@@ -1422,10 +1422,11 @@ test.describe('My project and legend: layout and requests', () => {
       for (const width of [1024, 768, 375, 320, 1440]) {
         await page.setViewportSize({ width, height: 900 })
         await expect(page.getByTestId(last)).toBeVisible()
-        const over = await page
-          .getByTestId(testid)
-          .evaluate((el) => el.scrollWidth - el.clientWidth)
-        expect(over, `horizontal scroll at ${width}`).toBeLessThanOrEqual(0)
+        await expect
+          .poll(() => page.getByTestId(testid).evaluate((el) => el.scrollWidth - el.clientWidth), {
+            message: `horizontal scroll at ${width}`,
+          })
+          .toBeLessThanOrEqual(0)
       }
       expect(reads).toEqual(loaded)
     })

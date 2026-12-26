@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { Loader2 } from 'lucide-react'
 import {
@@ -88,6 +88,10 @@ export function ProjectConfirm({
   const opener = useRef<Element | null>(null)
   const shownAt = useRef(-Infinity)
   const guard = usePressGuard(shownAt)
+  // As the card comes to the page, so before any press can; the focus moves later.
+  const markShown = useCallback((card: HTMLElement | null) => {
+    if (card) shownAt.current = performance.now()
+  }, [])
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onBack()}>
       <AlertDialogContent
@@ -108,13 +112,12 @@ export function ProjectConfirm({
         }}
         onOpenAutoFocus={(event) => {
           opener.current = document.activeElement
-          shownAt.current = performance.now()
           if (!focus) return
           event.preventDefault()
           focus.current?.focus()
         }}
       >
-        <div className="space-y-1.5">
+        <div ref={markShown} className="space-y-1.5">
           <AlertDialogTitle className="text-[17px] leading-6 wrap-anywhere">
             {title}
           </AlertDialogTitle>

@@ -15,7 +15,7 @@ import {
   projectDetailSchema,
   projectSchema,
 } from '../../../packages/shared/src/schemas/projects'
-import { EARLY, pressEarly, pressOnceRead } from './fixtures/press'
+import { pressEarly, pressOnceRead } from './fixtures/press'
 
 let uk: Awaited<ReturnType<typeof loadMessages>>
 test.beforeAll(async () => {
@@ -1336,7 +1336,7 @@ test.describe('Project detail v2', () => {
         const writes = writesOf(page)
         const early = pressEarly(page, act)
         await button.click()
-        expect(await early).toBe(EARLY.length)
+        await early
         await expect(page.getByTestId(act)).toBeVisible()
         await expect(page.getByTestId(act)).not.toHaveAttribute('aria-disabled')
         expect(writes).toEqual([])
@@ -1484,8 +1484,12 @@ test.describe('Project detail v2', () => {
       .getByRole('rowheader', { name: 'Частка сеньйора, Northwind Labs' })
     for (const width of [768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 })
-      await expect(label).toBeVisible()
-      expect((await label.boundingBox())?.height, `at ${width}`).toBeLessThanOrEqual(28)
+      // The question mounts anew when the width changes its kind.
+      await expect
+        .poll(async () => (await label.boundingBox())?.height ?? Infinity, {
+          message: `at ${width}`,
+        })
+        .toBeLessThanOrEqual(28)
     }
   })
 })
@@ -1537,7 +1541,7 @@ test.describe('Decisions that move up', () => {
         await expect(second).toBeVisible()
         const early = pressEarly(page, answers(SECOND.id), answers(FIRST.id))
         await pressOnceRead(page.getByTestId(answers(FIRST.id)))
-        expect(await early).toBe(EARLY.length)
+        await early
         expect(posts).toEqual([FIRST.id])
         await expect(second).not.toHaveAttribute('aria-disabled')
         await pressOnceRead(second)

@@ -1738,7 +1738,7 @@ test.describe('Y - withdrawing asks first', () => {
     await expect(dialog).toContainText(`Скасувати пропозицію ${PENDING_PERCENT}%?`)
     await expect(dialog).toContainText('Діюча частка не зміниться')
 
-    await dialog.getByRole('button', { name: 'Залишити' }).click()
+    await pressOnceRead(dialog.getByRole('button', { name: 'Залишити' }))
     await expect(dialog).toBeHidden()
     // The proposal is still there, and nothing was posted.
     await expect(page.getByTestId('project-senior-share-pending-badge')).toBeVisible()
