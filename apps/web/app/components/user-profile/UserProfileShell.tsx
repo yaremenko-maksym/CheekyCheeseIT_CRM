@@ -232,8 +232,11 @@ function LoadedProfile({
       data-focus-holder
     >
       {!online ? <ProfileOffline /> : stale && <StaleNotice query={stale} />}
-      {/* Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout */}
-      <UserWriteBanners of={userId} className="mb-3" />
+      <UserWriteBanners
+        of={userId}
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+        className="mb-3"
+      />
       {/* Hidden, not taken away: the menu keeps its open form when a rotation changes the layout. */}
       <div className={cn(pushed && 'hidden')} data-testid="profile-identity">
         <ProfileIdentity
