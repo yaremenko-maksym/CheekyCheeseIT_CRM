@@ -91,13 +91,13 @@ async function serve(page: Page, first = FULL) {
 const calls = (sent: string[], call: string) => sent.filter((one) => one === call).length
 
 /** Answers the open question with «Спам» and waits for the row to go. */
-async function confirmHide(page: Page) {
+async function confirmHide(page: Page, id: string = OPP) {
   const question = page.getByRole('alertdialog', { name: 'Чому приховати?' })
   await answerable(question)
   await question.getByRole('radio', { name: 'Спам' }).click()
   await page.getByTestId('job-queue-hide-act').click()
   await expect(question).toBeHidden()
-  await expect(page.getByTestId(ROW)).toHaveCount(0)
+  await expect(page.getByTestId(`job-queue-row-${id}`)).toHaveCount(0)
 }
 
 test('the list, the card, the filters and the question hold on every width', async ({
@@ -478,6 +478,91 @@ doubleTaps((gap) => {
     expect(calls(state.sent, `POST /job-queue/${OPP}/dismiss`)).toBe(1)
   })
 })
+
+for (const width of [320, 375, 768, 1440]) {
+  const touch = width < 1024
+  test.describe(`two messages in the corner at ${width}`, () => {
+    test.use({ viewport: { width, height: 812 }, hasTouch: touch, isMobile: touch })
+
+    /** Hides both rows; the message of the first one stands below. */
+    async function hideBoth(page: Page) {
+      const hidden = new Set<string>()
+      const undone: string[] = []
+      await mockJobQueue(page, {})
+      await page.route(new RegExp(`${API_RE}/job-queue(\\?|$)`), (route) =>
+        jsonValid(
+          route,
+          jobQueueListResponseSchema,
+          listResponse([FULL, PLAIN].filter((row) => !hidden.has(row.opportunityId))),
+        ),
+      )
+      await page.route(new RegExp(`${API_RE}/job-queue/[^/]+/(dismiss|undo)$`), (route) => {
+        const [id, call] = route.request().url().split('/').slice(-2) as [string, string]
+        if (call === 'undo') undone.push(id)
+        hidden[call === 'undo' ? 'delete' : 'add'](id)
+        return jsonValid(route, jobQueueDismissalResponseSchema, {
+          opportunityId: id,
+          scope: 'STUDIO',
+          reason: 'SPAM',
+          hidden: call !== 'undo',
+          version: 1,
+        })
+      })
+      await page.goto('/job-queue')
+      for (const id of [OPP, OTHER]) {
+        await page.getByTestId(`job-queue-more-${id}`).click()
+        await page.getByTestId(`job-queue-hide-${id}`).click()
+        await confirmHide(page, id)
+      }
+      const undo = page.getByTestId('floating-stack').getByRole('button', { name: 'Скасувати' })
+      await expect(undo).toHaveCount(2)
+      await loud(undo.first())
+      return { undo, undone }
+    }
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+    for (const gap of [0, 100, 250, 450])
+      test(`a second press on the lower «Скасувати» ${gap} ms later brings one row back; a later one the other`, async ({
+        asHr: page,
+      }) => {
+        const { undo, undone } = await hideBoth(page)
+        const box = (await undo.last().boundingBox())!
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+        const press = () => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+        const started = Date.now()
+        await press()
+        // The gap of a hand, not a wait for the page.
+        await wait(gap - (Date.now() - started))
+        await press()
+        await expect(page.getByTestId(ROW)).toBeVisible()
+        await wait(600)
+        expect(undone).toEqual([OPP])
+        await expect(undo).toHaveCount(1)
+        await press()
+        await expect(page.getByTestId(`job-queue-row-${OTHER}`)).toBeVisible()
+        expect(undone).toEqual([OPP, OTHER])
+      })
+
+    if (!touch)
+      test('Enter twice on the lower «Скасувати», reached from the upper one, brings one row back', async ({
+        asHr: page,
+      }) => {
+        const { undo, undone } = await hideBoth(page)
+        await undo.first().focus()
+        await page.keyboard.press('Tab')
+        await expect(undo.last()).toBeFocused()
+        await page.keyboard.press('Enter')
+        await page.keyboard.press('Enter')
+        await expect(page.getByTestId(ROW)).toBeVisible()
+        await wait(600)
+        expect(undone).toEqual([OPP])
+        await undo.focus()
+        await page.keyboard.press('Enter')
+        await expect(page.getByTestId(`job-queue-row-${OTHER}`)).toBeVisible()
+        expect(undone).toEqual([OPP, OTHER])
+      })
+  })
+}
 
 test.describe('by touch', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })

@@ -102,7 +102,7 @@ describe('the undo in the panel', () => {
   it('a finger that came down before the button could take it does nothing, lifted late too', () => {
     show()
     change()
-    // the browser sends the click, but the press never came down on the button
+    fireEvent.pointerDown(document.body)
     fireEvent.click(inPanel()!, { detail: 1 })
     expect(undo).not.toHaveBeenCalled()
     fireEvent.pointerDown(inPanel()!)
@@ -115,6 +115,7 @@ describe('the undo in the panel', () => {
     show()
     change()
     const button = within(corner()).getByRole('button', { name: 'Скасувати' })
+    fireEvent.pointerDown(document.body)
     fireEvent.click(button, { detail: 1 })
     expect(undo).not.toHaveBeenCalled()
     fireEvent.pointerDown(button)

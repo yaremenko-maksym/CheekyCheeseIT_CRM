@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { Download, Eye, Trash2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { VacancyApplication, VacancyApplicationStatus } from '@crm/shared'
@@ -14,7 +14,7 @@ import { useMediaQuery } from '@/hooks/use-device-class'
 import { useLocale } from '@/lib/i18n'
 import { safeTelegramHref } from '@/lib/tg-url'
 import { dismissFeedback, useVisibleFeedback, type FeedbackEntry } from '@/lib/undo-toast'
-import { useOwnPress } from '@/hooks/use-own-press'
+import { isOwnPress } from '@/lib/own-press'
 import { APPLICATION_STATUS_LABEL_MESSAGES, safeExternalHref } from '../constants'
 import type { ApplicationActions } from '../use-application-actions'
 import { useResumeDownload } from '../use-resume-download'
@@ -99,18 +99,19 @@ function Resume({
 
 function UndoButton({ id, action }: { id: string; action: NonNullable<FeedbackEntry['action']> }) {
   const { i18n } = useLingui()
-  const press = useOwnPress(() => {
+  const undo = (event: MouseEvent) => {
+    if (!isOwnPress(event)) return
     // The button goes with the message.
     focusPanel()
     dismissFeedback(id)
     action.run()
-  })
+  }
   return (
     <Button
       type="button"
       variant="ghost"
       className="h-11 shrink-0 px-3 font-semibold text-primary lg:pointer-fine:h-9"
-      {...press}
+      onClick={undo}
     >
       {i18n._(action.label)}
     </Button>
