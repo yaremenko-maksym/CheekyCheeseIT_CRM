@@ -2,7 +2,7 @@
  * Manager-role plan PR 5c, SO2-1 / SR-L-3 (PR #1598 round 2): the cron writes no SALARY row for
  * a junior with no resolvable amount (owner decision 2026-12-06) and must not drop them silently.
  * One warning per such junior: user id, month and reason; no name or e-mail (logs are not a PII
- * sink). Kept out of `salary-payment.service.spec.ts` (over 800 lines; split is backlog 508).
+ * sink). The rest of the accrual: `salary-payment.accrual.spec.ts`.
  */
 import { Logger } from '@nestjs/common'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
