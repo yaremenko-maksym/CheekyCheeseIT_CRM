@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import {
   seniorResumeResponseSchema,
@@ -22,7 +23,11 @@ import {
   type SeniorResumeResponse,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { assertOnline, getApiErrorCode, getUserFacingErrorMessage } from '@/lib/axios-utils'
+import { feedbackSession, snackbar } from '@/lib/undo-toast'
+import { dismissFailedUploads, enqueueUpload, useIsUploading } from '@/lib/upload-queue'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 /** Same base the axios client uses — needed for plain <a href> downloads. */
 export const API_BASE_URL: string = import.meta.env.VITE_API_URL ?? '/api'
@@ -41,8 +46,7 @@ export function resumeQueryKey(userId: string): [string, string] {
 export function useSeniorResume(userId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: resumeQueryKey(userId ?? ''),
-    queryFn: () =>
-      api.get(`/users/${userId}/resume`).then(parseResponse),
+    queryFn: () => api.get(`/users/${userId}/resume`).then(parseResponse),
     enabled: enabled && !!userId,
     // Personal data + a state machine that moves on the server: never serve a
     // stale snapshot from cache when the tab is re-opened.
@@ -163,10 +167,13 @@ export function useSaveResumeLayout(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['save-senior-resume-layout', userId],
-    mutationFn: (layout: ResumeLayoutOptions) =>
-      api.put(`/users/${userId}/resume/layout`, { layout }).then(parseResponse),
+    ...NEVER_PARKED,
+    mutationFn: async (layout: ResumeLayoutOptions) => {
+      assertOnline()
+      return parseResponse(await api.put(`/users/${userId}/resume/layout`, { layout }))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
@@ -174,6 +181,7 @@ export function useSaveResumeLayout(userId: string) {
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /** `PUT header` — HR's overrides of the PDF header; `null` fields follow the profile. */
@@ -181,10 +189,13 @@ export function useSaveResumeHeader(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['save-senior-resume-header', userId],
-    mutationFn: (header: ResumeHeaderOverrides) =>
-      api.put(`/users/${userId}/resume/header`, { header }).then(parseResponse),
+    ...NEVER_PARKED,
+    mutationFn: async (header: ResumeHeaderOverrides) => {
+      assertOnline()
+      return parseResponse(await api.put(`/users/${userId}/resume/header`, { header }))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
@@ -192,6 +203,7 @@ export function useSaveResumeHeader(userId: string) {
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /**
@@ -214,10 +226,13 @@ export function useSaveResumeFacts(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['save-senior-resume-facts', userId],
-    mutationFn: ({ facts }: { facts: ResumeFacts; silent?: boolean }) =>
-      api.put(`/users/${userId}/resume/facts`, { facts }).then(parseResponse),
+    ...NEVER_PARKED,
+    mutationFn: async ({ facts }: { facts: ResumeFacts; silent?: boolean }) => {
+      assertOnline()
+      return parseResponse(await api.put(`/users/${userId}/resume/facts`, { facts }))
+    },
     onSuccess: (data, { silent }) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
@@ -225,6 +240,7 @@ export function useSaveResumeFacts(userId: string) {
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /** `POST submit` — starts the check run. */
@@ -232,10 +248,13 @@ export function useSubmitResume(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['submit-senior-resume', userId],
-    mutationFn: () =>
-      api.post(`/users/${userId}/resume/submit`).then(parseResponse),
+    ...NEVER_PARKED,
+    mutationFn: async () => {
+      assertOnline()
+      return parseResponse(await api.post(`/users/${userId}/resume/submit`))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
@@ -243,6 +262,7 @@ export function useSubmitResume(userId: string) {
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /**
@@ -261,9 +281,13 @@ function useStagedAction<TInput>(
 ) {
   const qc = useQueryClient()
   const onWriteError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: [key, userId],
-    mutationFn: (input: TInput) => send(input).then(parseResponse),
+    ...NEVER_PARKED,
+    mutationFn: async (input: TInput) => {
+      assertOnline()
+      return parseResponse(await send(input))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
@@ -281,6 +305,7 @@ function useStagedAction<TInput>(
       onWriteError(e)
     },
   })
+  return useOneAtATime(mutation)
 }
 
 /** `POST confirm` — ADMIN/HR only; the server promotes the staged result. */
@@ -331,47 +356,73 @@ export function useSetResumeTemplate(userId: string) {
   )
 }
 
+const uploadSubject = (userId: string) => `resume ${userId}`
+
+/**
+ * The original goes through the upload queue: the upload outlives the tab, and a failed one waits
+ * there with «Повторити». `isPending` holds on every screen that shows this resume.
+ */
 export function useUploadResumeSource(userId: string) {
   const qc = useQueryClient()
-  const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
-    mutationKey: ['upload-senior-resume', userId],
-    mutationFn: (file: File) => {
-      const form = new FormData()
-      form.append('file', file, file.name)
-      return api
-        .post(`/users/${userId}/resume/source`, form, {
-          // Let axios set the multipart boundary automatically — same cast as
-          // useUploadDocument (axios types forbid an explicit `undefined`
-          // under exactOptionalPropertyTypes, but it is what clears the
-          // client's default JSON Content-Type).
-          headers: { 'Content-Type': undefined as unknown as string },
-        })
-        .then(parseResponse)
-    },
-    onSuccess: (data) => {
-      qc.setQueryData(resumeQueryKey(userId), data)
-      toast.success(t`Файл завантажено, розпізнаємо резюме`)
-    },
-    onError,
-  })
+  const subject = uploadSubject(userId)
+
+  const mutate = (file: File): void => {
+    const session = feedbackSession()
+    const isMine = () => session === feedbackSession()
+    enqueueUpload(
+      file.name,
+      async (onProgress) => {
+        if (!isMine()) return
+        const form = new FormData()
+        form.append('file', file, file.name)
+        try {
+          const data = await api
+            .post(`/users/${userId}/resume/source`, form, {
+              // Let axios set the multipart boundary automatically — same cast as
+              // uploadDocument (axios types forbid an explicit `undefined`
+              // under exactOptionalPropertyTypes, but it is what clears the
+              // client's default JSON Content-Type).
+              headers: { 'Content-Type': undefined as unknown as string },
+              onUploadProgress: ({ loaded, total }) => {
+                if (total) onProgress((loaded / total) * 100)
+              },
+            })
+            .then(parseResponse)
+          if (!isMine()) return
+          qc.setQueryData(resumeQueryKey(userId), data)
+          snackbar({ message: msg`Файл завантажено, розпізнаємо резюме` })
+        } catch (e) {
+          if (isMine()) onError(e)
+          throw e
+        }
+      },
+      subject,
+    )
+  }
+
+  return { mutate, isPending: useIsUploading(subject) }
 }
 
 export function useIngestResumeText(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['ingest-senior-resume-text', userId],
-    mutationFn: (text: string) =>
-      api.post(`/users/${userId}/resume/text`, { text }).then(parseResponse),
+    ...NEVER_PARKED,
+    mutationFn: async (text: string) => {
+      assertOnline()
+      return parseResponse(await api.post(`/users/${userId}/resume/text`, { text }))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
+      dismissFailedUploads(uploadSubject(userId))
       toast.success(t`Текст прийнято, розпізнаємо резюме`)
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /**
@@ -386,17 +437,22 @@ export function useDeleteResume(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const onError = useResumeWriteError(userId)
-  return useMutation({
+  const mutation = useMutation({
     mutationKey: ['delete-senior-resume', userId],
-    mutationFn: () =>
-      api.delete(`/users/${userId}/resume`).then(parseResponse),
+    ...NEVER_PARKED,
+    mutationFn: async () => {
+      assertOnline()
+      return parseResponse(await api.delete(`/users/${userId}/resume`))
+    },
     onSuccess: (data) => {
       qc.setQueryData(resumeQueryKey(userId), data)
       qc.removeQueries({ queryKey: ['senior-resume-source', userId] })
+      dismissFailedUploads(uploadSubject(userId))
       toast.success(t`Резюме видалено`)
     },
     onError,
   })
+  return useOneAtATime(mutation)
 }
 
 /**

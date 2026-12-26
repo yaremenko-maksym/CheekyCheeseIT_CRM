@@ -256,13 +256,11 @@ test.describe('AC3 — console clean: forwardRef / nested-a / 403', () => {
   })
 
   test('/team/:id: no validateDOMNesting «<a> in <a>» warning', async ({ asAdmin }) => {
-    const uk = await loadMessages('uk')
     const console_ = collectConsole(asAdmin)
     const teamId = TEAMS[0]!.id
     await asAdmin.goto(`/team/${teamId}`)
     // The member cards are what nest the anchors — wait until they render.
-    await expect(asAdmin.getByText(assertInCatalog(uk, 'Учасники команди'))).toBeVisible()
-    await expect(asAdmin.getByText(USERS.senior.displayName).first()).toBeVisible()
+    await expect(asAdmin.getByTestId(`team-member-${USERS.senior.id}`)).toBeVisible()
     await settled(asAdmin)
 
     const nestingWarnings = console_.messages.filter(

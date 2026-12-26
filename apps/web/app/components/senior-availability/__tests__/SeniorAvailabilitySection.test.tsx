@@ -3,7 +3,8 @@
  * stored value, and PUTs the chosen one. The calendar popover is not driven here (DatePickerField
  * has its own tests); a stored day seeds the draft instead.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { feedback } from '@/test/feedback'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setupI18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
@@ -17,6 +18,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
+import { clearSnackbars } from '@/lib/undo-toast'
 
 const USER = '5a110014-0000-4000-bb00-0000000000a2'
 
@@ -25,7 +27,7 @@ const FUTURE = '2099-11-01'
 
 function renderSection(i18nInstance = i18n, userIds: string[] = [USER], canEdit = true) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  render(
     <QueryClientProvider client={qc}>
       <I18nProvider i18n={i18nInstance}>
         {userIds.map((id) => (
@@ -34,10 +36,12 @@ function renderSection(i18nInstance = i18n, userIds: string[] = [USER], canEdit 
       </I18nProvider>
     </QueryClientProvider>,
   )
+  return { client: qc }
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  clearSnackbars()
 })
 
 describe('SeniorAvailabilitySection', () => {
@@ -79,7 +83,8 @@ describe('SeniorAvailabilitySection', () => {
     await waitFor(() =>
       expect(vi.mocked(api.put)).toHaveBeenCalledWith(`/users/${USER}/availability`, free),
     )
-    expect(vi.mocked(toast.success)).toHaveBeenCalledWith('Доступність збережено')
+    await waitFor(() => expect(feedback().map(({ kind }) => kind)).toEqual(['snackbar']))
+    expect(feedback()[0]?.message.message).toBe('Доступність збережено')
   })
 
   it('switching to BUSY hides the day and PUTs {status: BUSY}; the stored value follows', async () => {
@@ -95,11 +100,57 @@ describe('SeniorAvailabilitySection', () => {
     expect(vi.mocked(api.put)).toHaveBeenCalledWith(`/users/${USER}/availability`, {
       status: 'BUSY',
     })
+    // «Скасувати» puts the day back with one write.
+    await waitFor(() => expect(feedback()[0]?.kind).toBe('undo'))
+    const free = { status: 'FREE', availableFrom: FUTURE }
+    vi.mocked(api.put).mockResolvedValue({ data: free })
+    const run = feedback()[0]?.action?.run
+    await act(async () => run?.())
+    expect(vi.mocked(api.put)).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(api.put)).toHaveBeenLastCalledWith(`/users/${USER}/availability`, free)
+    await waitFor(() =>
+      expect(screen.getByTestId('senior-availability-current')).toHaveTextContent('Вільно з'),
+    )
+  })
+
+  it('a save of one senior keeps the undo of another', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'FREE', availableFrom: FUTURE } })
+    vi.mocked(api.put).mockResolvedValue({ data: { status: 'BUSY' } })
+    renderSection(i18n, [USER, 'other'])
+    for (const nth of [0, 1]) {
+      const busy = await screen.findAllByTestId('senior-availability-status-busy')
+      await userEvent.click(busy[nth]!)
+      await userEvent.click(screen.getAllByTestId('senior-availability-save')[nth]!)
+      await waitFor(() => expect(feedback()).toHaveLength(nth + 1))
+    }
+  })
+
+  it('the next save of a senior takes his older undo away', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'FREE', availableFrom: FUTURE } })
+    vi.mocked(api.put).mockResolvedValue({ data: { status: 'BUSY' } })
+    renderSection()
+    await userEvent.click(await screen.findByTestId('senior-availability-status-busy'))
+    const kinds = () => feedback().map(({ kind }) => kind)
+    await userEvent.click(screen.getByTestId('senior-availability-save'))
+    await waitFor(() => expect(kinds()).toEqual(['undo']))
+    await userEvent.click(screen.getByTestId('senior-availability-save'))
+    await waitFor(() => expect(kinds()).toEqual(['snackbar']))
+  })
+
+  it('the first value has nothing to go back to', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: null })
+    vi.mocked(api.put).mockResolvedValue({ data: { status: 'BUSY' } })
+    renderSection()
+    await userEvent.click(await screen.findByTestId('senior-availability-status-busy'))
+    await userEvent.click(screen.getByTestId('senior-availability-save'))
+    await waitFor(() => expect(feedback().map(({ kind }) => kind)).toEqual(['snackbar']))
   })
 
   it('a refused save keeps the stored value and toasts an error', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
-    vi.mocked(api.put).mockRejectedValue(new Error('403'))
+    vi.mocked(api.put).mockRejectedValue(
+      Object.assign(new Error('refused'), { response: { status: 403, data: {} } }),
+    )
     renderSection()
     await userEvent.click(await screen.findByTestId('senior-availability-save'))
     await waitFor(() =>
@@ -108,6 +159,27 @@ describe('SeniorAvailabilitySection', () => {
       ),
     )
     expect(screen.getByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
+  })
+
+  // CR-L-2 (PR #1857): a lost answer was called a failure, and the next save could race it.
+  it('a save without an answer: nobody knows, the value is asked again, and the next one waits', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
+    vi.mocked(api.put).mockRejectedValue(new Error('Network Error'))
+    const { client } = renderSection(i18n, ['lost-1'])
+    const asked = vi.spyOn(client, 'invalidateQueries')
+    const save = await screen.findByTestId('senior-availability-save')
+    await userEvent.click(save)
+    const UNKNOWN = [
+      'Невідомо, чи зміни збережено',
+      { description: 'Запит ще може виконуватися. Зачекайте хвилину і збережіть ще раз.' },
+    ]
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([UNKNOWN]))
+    await waitFor(() => expect(vi.mocked(api.get)).toHaveBeenCalledTimes(2))
+    // This senior's value alone.
+    expect(asked.mock.calls).toContainEqual([{ queryKey: ['senior-availability', 'lost-1'] }])
+    await userEvent.click(save)
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([UNKNOWN, UNKNOWN]))
+    expect(vi.mocked(api.put)).toHaveBeenCalledOnce()
   })
 
   it('a stored FREE day already past reads as free now: plain «Вільно», no stale day', async () => {
@@ -137,11 +209,37 @@ describe('SeniorAvailabilitySection', () => {
     let resolve: (v: { data: unknown }) => void = () => undefined
     vi.mocked(api.get).mockReturnValue(new Promise((r) => (resolve = r)))
     renderSection()
-    expect(await screen.findByText('Завантаження…')).toBeInTheDocument()
+    expect(await screen.findByRole('status', { name: 'Завантаження' })).toBeInTheDocument()
     expect(screen.queryByTestId('senior-availability-save')).toBeNull()
     resolve({ data: { status: 'BUSY' } })
     expect(await screen.findByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
-    expect(screen.queryByText('Завантаження…')).toBeNull()
+    expect(screen.queryByRole('status', { name: 'Завантаження' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([
+    ['whoever may set it', true, 5],
+    ['a reader', false, 1],
+  ])('while it loads the room is kept for %s', (_, canEdit, blocks) => {
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
+    renderSection(i18n, [USER], canEdit)
+    const loading = screen.getByTestId('senior-availability-loading')
+    // eslint-disable-next-line testing-library/no-node-access -- the grey blocks have no role or test id
+    expect(loading.querySelectorAll('.animate-pulse')).toHaveLength(blocks)
+  })
+
+  it('a failed refresh keeps the value and its form, with no alert', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
+    const { client } = renderSection()
+    await screen.findByTestId('senior-availability-save')
+    vi.mocked(api.get).mockRejectedValue(new Error('500'))
+    await act(async () => {
+      await client.invalidateQueries()
+      // The query tells its readers in a later task.
+      await new Promise((done) => setTimeout(done, 20))
+    })
+    expect(client.getQueryCache().getAll()[0]?.state.status).toBe('error')
+    expect(screen.getByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -183,10 +281,14 @@ describe('SeniorAvailabilitySection', () => {
     expect(vi.mocked(api.put)).not.toHaveBeenCalled()
   })
 
-  it('a failed read shows an alert, not a form', async () => {
+  it('a failed read shows an alert, not a form, and asks again on request (DS-M-7)', async () => {
     vi.mocked(api.get).mockRejectedValue(new Error('500'))
     renderSection()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити доступність')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити дані')
     expect(screen.queryByTestId('senior-availability-save')).toBeNull()
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+    expect(await screen.findByTestId('senior-availability-current')).toHaveTextContent('Зайнято')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

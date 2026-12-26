@@ -21,6 +21,7 @@ import {
   type ResumeHeaderOverrides,
   type ResumeHeaderValues,
 } from '@crm/shared'
+import { PendingLabel } from '@/components/users/PendingLabel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -232,9 +233,12 @@ export function ResumeHeaderPanel({
             type="submit"
             className="min-h-11 sm:min-h-9"
             disabled={!dirty || !valid || locked}
+            aria-busy={isSaving || undefined}
             data-testid="resume-header-save"
           >
-            {isSaving ? <Trans>Зберігаємо…</Trans> : <Trans>Зберегти шапку</Trans>}
+            <PendingLabel pending={isSaving}>
+              <Trans>Зберегти шапку</Trans>
+            </PendingLabel>
           </Button>
         </div>
       </form>

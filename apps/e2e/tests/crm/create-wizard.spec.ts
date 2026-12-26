@@ -1,24 +1,20 @@
 /**
- * create-wizard.spec.ts — A3-3 E2E happy-path
- *
- * Coverage:
- * - AC1  legalFullName validation on step 1 (JUNIOR without → cannot advance)
- * - AC2  CreateWizardStepper renders all 3 steps
- * - AC3  Step 1 → POST /api/users → advance to step 2 on success
- * - AC4  Step 2 shows ContractEditor (DRAFT contract) → advance to step 3
- * - AC5  Step 3 shows confirm section with Save-draft + Mark-ready buttons
- * - AC6  «Сохранить и отметить готовым» calls POST /users/:id/contract/ready → dialog closes
- * - AC7  «Сохранить как черновик» closes without POST /ready call
+ * create-wizard.spec.ts — the user form of `/users` in a browser: three create steps with one
+ * POST at the end, the contract on demand, the money confirm of an edit, and a layout in which
+ * nothing jumps.
  *
  * All tests use Playwright route mocks — no real backend required.
  */
 
-import { test, expect } from '@playwright/test'
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test'
+import { userProfileSchema } from '../../../../packages/shared/src/schemas/users'
 import { USERS, mockAuthAs, API_RE } from '../fixtures'
+import { jsonValid } from '../fixtures/route-helpers'
+import { answerable } from '../fixtures/question'
+import { fillPerson, openCreateForm, toStep } from '../fixtures/user-form'
+import { profileUser } from '../fixtures/view-builders'
 
 const NEW_USER_ID = 'b0000000-0000-4000-8000-000000000099'
-
-// ─── Contract fixture ─────────────────────────────────────────────────────────
 
 const DRAFT_CONTRACT = {
   id: 'ac000001-0000-4000-8000-000000000001',
@@ -32,286 +28,209 @@ const DRAFT_CONTRACT = {
   updatedAt: '2026-06-05T00:00:00.000Z',
 }
 
-// ─── Route helpers ────────────────────────────────────────────────────────────
+/** `POST /users` answers the caller's read of the new user, cut to `userProfileSchema`. */
+const createdAnswer = (route: Route) =>
+  jsonValid(route, userProfileSchema, { ...profileUser(USERS.junior), id: NEW_USER_ID }, 201)
 
-/** Mount contract sub-routes for a freshly created user (by id). */
-async function mockContractRoutes(page: import('@playwright/test').Page) {
-  // GET /api/users/:id/contract
-  await page.route(new RegExp(`${API_RE}/users/([^/?]+)/contract$`), async (r) => {
-    if (r.request().method() === 'GET') {
-      return r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(DRAFT_CONTRACT),
-      })
-    }
-    if (r.request().method() === 'PATCH') {
-      const body = JSON.parse(r.request().postData() ?? '{}') as { bodyMarkdown?: string }
-      return r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ...DRAFT_CONTRACT,
-          bodyMarkdown: body.bodyMarkdown ?? DRAFT_CONTRACT.bodyMarkdown,
-        }),
-      })
-    }
-    return r.fallback()
+/** Answers the create and the contract of the created user; returns what was asked, in order. */
+async function mockWrites(page: Page): Promise<string[]> {
+  const asked: string[] = []
+  await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), async (r) => {
+    if (r.request().method() !== 'POST') return r.fallback()
+    asked.push('POST /users')
+    return createdAnswer(r)
   })
-
-  // POST /api/users/:id/contract/ready
-  await page.route(new RegExp(`${API_RE}/users/([^/?]+)/contract/ready$`), async (r) => {
-    if (r.request().method() === 'POST') {
-      return r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ...DRAFT_CONTRACT, status: 'READY_TO_SIGN' }),
-      })
-    }
-    return r.fallback()
-  })
-
-  // PDF endpoint (ContractActionBar may load it)
-  await page.route(new RegExp(`${API_RE}/users/([^/?]+)/contract/pdf$`), async (r) => {
+  await page.route(new RegExp(`${API_RE}/users/${NEW_USER_ID}/contract(/ready)?$`), async (r) => {
+    const ready = r.request().url().endsWith('/ready')
+    asked.push(`${r.request().method()} contract${ready ? '/ready' : ''}`)
     return r.fulfill({
       status: 200,
-      contentType: 'application/pdf',
-      body: Buffer.from('%PDF-1.4 placeholder'),
+      json: { ...DRAFT_CONTRACT, status: ready ? 'READY_TO_SIGN' : 'DRAFT' },
     })
   })
+  return asked
 }
 
-/** Open the «Новый пользователь» dialog from /users page. */
-async function openCreateDialog(page: import('@playwright/test').Page) {
-  await page.goto('/users')
-  await expect(page.getByTestId('users-list')).toBeVisible()
-  await page.getByTestId('users-create-button').click()
-  await expect(page.getByTestId('user-dialog')).toBeVisible()
-}
-
-/** Fill step-1 form fields for a JUNIOR (default role, BANK_UAH_FOP). */
-async function fillStep1(page: import('@playwright/test').Page) {
-  await page.getByTestId('user-dialog-email').fill('wizard-junior@example.com')
-  await page.getByTestId('user-dialog-name').fill('Wizard Junior')
+/** What a JUNIOR (the default role, paid by bank) needs on the last step. */
+async function fillPayouts(page: Page): Promise<void> {
   await page.getByTestId('user-dialog-legal-full-name').fill('Юніор Тестовий Валентинович')
   await page.getByTestId('user-dialog-bank-recipient').fill('Юніор Тестовий')
   await page.getByTestId('user-dialog-bank-iban').fill('UA213223130000026007233566001')
   await page.getByTestId('user-dialog-bank-rnokpp').fill('1234567890')
-  // A JUNIOR needs a monthly salary (owner decision).
   await page.getByTestId('amount-currency-amount-input').fill('1000')
 }
 
-// ─── Tests ────────────────────────────────────────────────────────────────────
+async function boxOf(target: Locator) {
+  const box = await target.boundingBox()
+  expect(box).not.toBeNull()
+  return box!
+}
 
-test.describe('A3-3: Create-user wizard', () => {
+test.describe('Create user: three steps', () => {
+  let asked: string[]
+
   test.beforeEach(async ({ page }) => {
     await mockAuthAs(page, USERS.admin)
-    await mockContractRoutes(page)
+    asked = await mockWrites(page)
+    await page.goto('/users')
+    await openCreateForm(page)
   })
 
-  // ── AC2: Stepper renders ──────────────────────────────────────────────────
-
-  test('AC2: stepper shows all 3 step indicators on dialog open', async ({ page }) => {
-    await openCreateDialog(page)
-
-    await expect(page.getByTestId('wizard-step-1')).toBeVisible()
-    await expect(page.getByTestId('wizard-step-2')).toBeVisible()
-    await expect(page.getByTestId('wizard-step-3')).toBeVisible()
-
-    // Step 1 is active at open
-    await expect(page.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active')
-    await expect(page.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'upcoming')
-    await expect(page.getByTestId('wizard-step-3')).toHaveAttribute('data-state', 'upcoming')
-  })
-
-  // ── AC1: legalFullName required ───────────────────────────────────────────
-
-  test('AC1: cannot advance from step 1 without legalFullName (toast shown, stays on step 1)', async ({
+  test('one POST on the last step, then the result; no contract row until it is asked for', async ({
     page,
   }) => {
-    await openCreateDialog(page)
+    await expect(page.getByTestId('wizard-stepper')).toHaveAttribute('data-step', '1')
+    await fillPerson(page)
+    await toStep(page, 3)
+    await fillPayouts(page)
+    expect(asked).toEqual([])
+    await page.getByTestId('user-dialog-submit').click()
 
-    // Fill everything except legalFullName
-    await page.getByTestId('user-dialog-email').fill('nolegal@example.com')
-    await page.getByTestId('user-dialog-name').fill('No Legal')
-    await page.getByTestId('user-dialog-bank-recipient').fill('No Legal')
-    await page.getByTestId('user-dialog-bank-iban').fill('UA213223130000026007233566001')
-    await page.getByTestId('user-dialog-bank-rnokpp').fill('1234567890')
-
-    await page.getByTestId('wizard-next-btn').click()
-
-    // Stays on step 1 (wizard-step-1 still active)
-    await expect(page.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active')
+    await expect(page.getByTestId('user-create-result')).toBeVisible()
+    expect(asked).toEqual(['POST /users'])
+    await expect(page.getByTestId('user-create-done')).toBeVisible()
+    await answerable(page)
+    await page.getByTestId('user-create-done').click()
+    await expect(page.getByTestId('user-dialog')).toBeHidden()
+    expect(asked).toEqual(['POST /users'])
   })
 
-  // ── AC3: Step 1 → step 2 ─────────────────────────────────────────────────
-
-  test('AC3: step 1 «Далее» calls POST /api/users and advances to step 2', async ({ page }) => {
-    // Intercept and capture POST /api/users call
-    let postUsersCalled = false
-    await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), async (r) => {
-      if (r.request().method() === 'POST') {
-        postUsersCalled = true
-        return r.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify({ ...USERS.junior, id: NEW_USER_ID }),
-        })
-      }
-      return r.fallback()
-    })
-
-    await openCreateDialog(page)
-    await fillStep1(page)
-    await page.getByTestId('wizard-next-btn').click()
-
-    // Wait for step 2 to become active
-    await expect(page.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active', {
-      timeout: 5000,
-    })
-    await expect(page.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'done')
-
-    expect(postUsersCalled).toBe(true)
-  })
-
-  // ── AC4: Step 2 ContractEditor ────────────────────────────────────────────
-
-  test('AC4: step 2 shows contract section with editor, «Назад» returns to step 1', async ({
+  test('a step with something to fix does not let go, and «Назад» keeps what was typed', async ({
     page,
   }) => {
-    await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), async (r) => {
-      if (r.request().method() === 'POST') {
-        return r.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify({ ...USERS.junior, id: NEW_USER_ID }),
-        })
-      }
-      return r.fallback()
-    })
-
-    await openCreateDialog(page)
-    await fillStep1(page)
     await page.getByTestId('wizard-next-btn').click()
+    await expect(page.getByTestId('wizard-stepper')).toHaveAttribute('data-step', '1')
+    await expect(page.getByTestId('user-dialog-name')).toBeFocused()
 
-    await expect(page.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active', {
-      timeout: 5000,
-    })
-
-    // Contract step wrapper is visible
-    await expect(page.getByTestId('wizard-contract-step')).toBeVisible()
-
-    // «Назад» returns to step 1
-    await page.getByTestId('wizard-back-btn').click()
-    await expect(page.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active', {
-      timeout: 3000,
-    })
+    await fillPerson(page, { name: 'Дарина Ярошенко', email: 'daryna@example.com' })
+    await toStep(page, 3)
+    await page.getByTestId('user-dialog-submit').click()
+    await expect(page.getByTestId('user-dialog-legal-full-name')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    expect(asked).toEqual([])
+    await toStep(page, 1)
+    await expect(page.getByTestId('user-dialog-email')).toHaveValue('daryna@example.com')
   })
 
-  // ── AC5 + AC6: Step 3 + «Отметить готовым» ────────────────────────────────
+  for (const [button, writes] of [
+    ['wizard-mark-ready-btn', ['POST /users', 'POST contract/ready']],
+    ['wizard-save-draft-btn', ['POST /users']],
+  ] as const) {
+    test(`the contract on demand: ${button}`, async ({ page }) => {
+      await fillPerson(page)
+      await toStep(page, 3)
+      await fillPayouts(page)
+      await page.getByTestId('user-dialog-submit').click()
+      await expect(page.getByTestId('user-create-add-contract')).toBeVisible()
+      await answerable(page)
+      await page.getByTestId('user-create-add-contract').click()
+      const end = page.getByTestId(button)
+      await expect(end).toBeEnabled()
+      await expect(page.getByTestId('user-dialog')).toContainText('Draft body for wizard test.')
+      // For half a second after it opens the step takes no press: it could be a double one.
+      await answerable(page)
+      await end.click()
+      await expect(page.getByTestId('user-dialog')).toBeHidden()
+      // The saved contract is read once more for the profile, so only the writes are counted.
+      expect(asked.filter((request) => request.startsWith('POST'))).toEqual([...writes])
+    })
+  }
+})
 
-  test('AC5+AC6: step 3 shows confirm buttons; «Отметить готовым» calls POST /ready', async ({
-    page,
-  }) => {
-    let readyCalled = false
+test.describe('The user form: nothing jumps', () => {
+  for (const width of [375, 768, 1024, 1440]) {
+    test(`create at ${width}: the footer stays through the steps and a pending save`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await mockAuthAs(page, USERS.admin)
+      let answer = () => {}
+      const held = new Promise<void>((resolve) => (answer = resolve))
+      await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), async (r) => {
+        if (r.request().method() !== 'POST') return r.fallback()
+        await held
+        return createdAnswer(r)
+      })
+      await page.goto('/users')
+      await openCreateForm(page)
+      const dialog = page.getByTestId('user-dialog')
+      await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
 
-    await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), async (r) => {
-      if (r.request().method() === 'POST') {
-        return r.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify({ ...USERS.junior, id: NEW_USER_ID }),
-        })
-      }
+      const first = await boxOf(page.getByTestId('wizard-next-btn'))
+      await page.getByTestId('wizard-next-btn').click()
+      await expect(page.getByTestId('user-dialog-name')).toHaveAttribute('aria-invalid', 'true')
+      expect(await boxOf(page.getByTestId('wizard-next-btn'))).toEqual(first)
+
+      await fillPerson(page)
+      await toStep(page, 2)
+      const second = await boxOf(page.getByTestId('wizard-next-btn'))
+      expect(second.y).toBe(first.y)
+      await toStep(page, 3)
+      await fillPayouts(page)
+      const submit = page.getByTestId('user-dialog-submit')
+      const idle = await boxOf(submit)
+      expect(idle.y).toBe(first.y)
+      // Every container ends at the right edge of the window and pads its footer by at least 16.
+      expect(idle.x + idle.width, 'inside the panel').toBeLessThanOrEqual(width - 16)
+
+      await submit.click()
+      await expect(submit).toHaveAttribute('aria-busy', 'true')
+      expect(await boxOf(submit)).toEqual(idle)
+      await expect(submit).toContainText('Створити користувача')
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(overflow, 'no horizontal page scroll').toBeLessThanOrEqual(0)
+      answer()
+      await expect(page.getByTestId('user-create-result')).toBeVisible()
+    })
+  }
+
+  test('edit: the footer stays when the full profile arrives', async ({ page }) => {
+    await mockAuthAs(page, USERS.admin)
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(new RegExp(`${API_RE}/users/${USERS.junior.id}$`), async (r) => {
+      if (r.request().method() === 'GET') await held
       return r.fallback()
     })
-
-    // Override /ready to capture the call
-    await page.route(new RegExp(`${API_RE}/users/([^/?]+)/contract/ready$`), async (r) => {
-      if (r.request().method() === 'POST') {
-        readyCalled = true
-        return r.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ ...DRAFT_CONTRACT, status: 'READY_TO_SIGN' }),
-        })
-      }
-      return r.fallback()
-    })
-
-    await openCreateDialog(page)
-    await fillStep1(page)
-    await page.getByTestId('wizard-next-btn').click()
-
-    await expect(page.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active', {
-      timeout: 5000,
-    })
-
-    // Wait for contract to load — ContractActionBar appears when query resolves (hasContract = true)
-    await expect(page.getByTestId('contract-save-btn')).toBeVisible({ timeout: 8000 })
-
-    // Advance to step 3
-    await page.getByTestId('wizard-step2-next-btn').click()
-    await expect(page.getByTestId('wizard-step-3')).toHaveAttribute('data-state', 'active', {
-      timeout: 3000,
-    })
-
-    // Step 3 confirm section is visible (AC5)
-    await expect(page.getByTestId('wizard-confirm-step')).toBeVisible()
-    await expect(page.getByTestId('wizard-save-draft-btn')).toBeVisible()
-    await expect(page.getByTestId('wizard-mark-ready-btn')).toBeVisible()
-
-    // «Отметить готовым» enabled (contract exists) and calls POST /ready (AC6)
-    const readyBtn = page.getByTestId('wizard-mark-ready-btn')
-    await expect(readyBtn).toBeEnabled()
-    await readyBtn.click()
-
-    // Dialog closes after success
-    await expect(page.getByTestId('user-dialog')).not.toBeVisible({ timeout: 5000 })
-    expect(readyCalled).toBe(true)
+    await page.goto('/users')
+    await page.getByTestId(`user-row-edit-${USERS.junior.id}`).click()
+    const dialog = page.getByTestId('user-dialog')
+    await expect(page.getByTestId('user-edit-loading')).toBeVisible()
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+    const cancel = await boxOf(page.getByTestId('user-dialog-cancel'))
+    const save = await boxOf(page.getByTestId('user-dialog-submit'))
+    answer()
+    await expect(page.getByTestId('user-edit-loading')).toHaveCount(0)
+    await expect(page.getByTestId('user-dialog-submit')).toBeEnabled()
+    expect(await boxOf(page.getByTestId('user-dialog-cancel'))).toEqual(cancel)
+    expect(await boxOf(page.getByTestId('user-dialog-submit'))).toEqual(save)
   })
+})
 
-  // ── AC7: «Сохранить как черновик» ─────────────────────────────────────────
-
-  test('AC7: «Сохранить как черновик» closes dialog without POST /ready', async ({ page }) => {
-    let readyCalled = false
-
-    await page.route(new RegExp(`${API_RE}/users(\\?.*)?$`), async (r) => {
-      if (r.request().method() === 'POST') {
-        return r.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify({ ...USERS.junior, id: NEW_USER_ID }),
-        })
-      }
-      return r.fallback()
+test.describe('Edit user: money', () => {
+  test('a changed share is shown as «Було» and «Стане» before the PATCH', async ({ page }) => {
+    await mockAuthAs(page, USERS.admin)
+    const patches: unknown[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'PATCH') patches.push(r.postDataJSON())
     })
+    await page.goto('/users')
+    await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
+    const share = page.getByRole('spinbutton', { name: 'Частка сеньйора у відсотках' })
+    await expect(share).toBeEnabled()
+    await share.fill('33')
+    await share.blur()
+    await page.getByTestId('user-dialog-submit').click()
 
-    await page.route(new RegExp(`${API_RE}/users/([^/?]+)/contract/ready$`), async (r) => {
-      readyCalled = true
-      return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
-    })
-
-    await openCreateDialog(page)
-    await fillStep1(page)
-    await page.getByTestId('wizard-next-btn').click()
-    await expect(page.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active', {
-      timeout: 5000,
-    })
-
-    // Wait for contract to load before advancing (hasContract set via useEffect)
-    await expect(page.getByTestId('contract-save-btn')).toBeVisible({ timeout: 8000 })
-
-    await page.getByTestId('wizard-step2-next-btn').click()
-    await expect(page.getByTestId('wizard-step-3')).toHaveAttribute('data-state', 'active', {
-      timeout: 3000,
-    })
-
-    await page.getByTestId('wizard-save-draft-btn').click()
-
-    // Dialog closes
-    await expect(page.getByTestId('user-dialog')).not.toBeVisible({ timeout: 5000 })
-    // POST /ready was NOT called
-    expect(readyCalled).toBe(false)
+    const row = page.getByTestId('money-change-seniorSharePercent')
+    await expect(row).toContainText('33%')
+    expect(patches).toEqual([])
+    await page.getByTestId('user-dialog-money-confirm-act').click()
+    await expect(page.getByTestId('user-dialog')).toBeHidden()
+    expect(patches).toEqual([expect.objectContaining({ seniorSharePercent: 33 })])
   })
 })

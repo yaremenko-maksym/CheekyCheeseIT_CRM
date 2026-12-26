@@ -179,15 +179,15 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   SALARY_AMOUNT_TOO_SMALL: /* i18n */ {
     id: 'zod-error.SALARY_AMOUNT_TOO_SMALL',
-    message: 'Сума занадто мала — мінімум 0.01',
+    message: 'Сума занадто мала. Мінімум 0,01',
   },
   SALARY_AMOUNT_TOO_MANY_DECIMALS: /* i18n */ {
     id: 'zod-error.SALARY_AMOUNT_TOO_MANY_DECIMALS',
-    message: 'Не більше 2 знаків після крапки — інакше суму буде округлено',
+    message: 'Не більше 2 знаків після коми, інакше суму буде округлено',
   },
   AMOUNT_NOT_A_NUMBER: /* i18n */ {
     id: 'zod-error.AMOUNT_NOT_A_NUMBER',
-    message: 'Введіть суму числом — наприклад 1000.50',
+    message: 'Введіть суму числом, наприклад 1000,50',
   },
   AMOUNT_MUST_BE_POSITIVE: /* i18n */ {
     id: 'zod-error.AMOUNT_MUST_BE_POSITIVE',
@@ -274,11 +274,11 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   TELEGRAM_FORMAT: /* i18n */ {
     id: 'zod-error.TELEGRAM_FORMAT',
-    message: 'Нік у Telegram: 5–32 символи — латиниця, цифри або _',
+    message: 'Нік у Telegram: 5–32 символи (латиниця, цифри або _)',
   },
   RECIPIENT_NAME_MIN: /* i18n */ {
     id: 'zod-error.RECIPIENT_NAME_MIN',
-    message: 'ПІБ отримувача — мінімум 3 символи',
+    message: 'ПІБ отримувача: мінімум 3 символи',
   },
   RECIPIENT_NAME_REQUIRED: /* i18n */ {
     id: 'zod-error.RECIPIENT_NAME_REQUIRED',
@@ -318,7 +318,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   LEGAL_FULL_NAME_MIN: /* i18n */ {
     id: 'zod-error.LEGAL_FULL_NAME_MIN',
-    message: 'ПІБ — мінімум 5 символів',
+    message: 'ПІБ: мінімум 5 символів',
   },
   LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT: /* i18n */ {
     id: 'zod-error.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',
@@ -338,7 +338,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   MANAGER_NO_SALARY: /* i18n */ {
     id: 'zod-error.MANAGER_NO_SALARY',
-    message: 'Менеджер не отримує зарплату — приберіть суму',
+    message: 'Менеджер не отримує зарплату. Приберіть суму',
   },
   PERSONAL_EMAIL_MUST_DIFFER: /* i18n */ {
     id: 'zod-error.PERSONAL_EMAIL_MUST_DIFFER',
@@ -370,7 +370,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   DISPLAY_NAME_MIN: /* i18n */ {
     id: 'zod-error.DISPLAY_NAME_MIN',
-    message: 'Ім’я — мінімум 2 символи',
+    message: 'Ім’я: мінімум 2 символи',
   },
   PHONE_INVALID: /* i18n */ {
     id: 'zod-error.PHONE_INVALID',
@@ -562,9 +562,9 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
 export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   TRANSACTION_AMOUNT_TOO_SMALL: 'Amount is too small — minimum 0.000001',
   TRANSACTION_AMOUNT_TOO_MANY_DECIMALS: 'No more than 6 decimals — otherwise the amount is rounded',
-  SALARY_AMOUNT_TOO_SMALL: 'Amount is too small — minimum 0.01',
-  SALARY_AMOUNT_TOO_MANY_DECIMALS: 'No more than 2 decimals — otherwise the amount is rounded',
-  AMOUNT_NOT_A_NUMBER: 'Enter the amount as a number — e.g. 1000.50',
+  SALARY_AMOUNT_TOO_SMALL: 'Amount is too small. The minimum is 0.01',
+  SALARY_AMOUNT_TOO_MANY_DECIMALS: 'No more than 2 decimals, otherwise the amount is rounded',
+  AMOUNT_NOT_A_NUMBER: 'Enter the amount as a number, e.g. 1000.50',
   AMOUNT_MUST_BE_POSITIVE: 'Amount must be greater than zero',
   TRANSACTION_AMOUNT_EXCEEDS_MAX: 'Amount cannot exceed 500,000',
   RECEIPT_REQUIRED: 'A receipt is required — attach a file or a link',
@@ -583,8 +583,8 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   DATE_NOT_IN_FUTURE: 'The transaction date cannot be in the future',
   DATE_YEAR_OUT_OF_RANGE: 'Enter a year between 2020 and 2100',
   USDT_ADDRESS_FORMAT: 'The USDT ERC-20 address must start with 0x and be 42 characters long',
-  TELEGRAM_FORMAT: 'Telegram handle: 5–32 characters — Latin letters, digits or _',
-  RECIPIENT_NAME_MIN: 'Recipient full name — at least 3 characters',
+  TELEGRAM_FORMAT: 'Telegram handle: 5–32 characters (Latin letters, digits or _)',
+  RECIPIENT_NAME_MIN: 'Recipient full name: at least 3 characters',
   RECIPIENT_NAME_REQUIRED: 'Recipient full name is required',
   IBAN_FORMAT: 'Enter the IBAN: UA + 27 digits (29 characters)',
   IBAN_REQUIRED: 'IBAN is required',
@@ -594,7 +594,7 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   USDT_WALLET_REQUIRED: 'Enter the USDT ERC-20 address',
   EMAIL_INVALID: 'Enter an email like name@domain',
   EMAIL_TOO_LONG: 'Email must not exceed 255 characters',
-  LEGAL_FULL_NAME_MIN: 'Full name — at least 5 characters',
+  LEGAL_FULL_NAME_MIN: 'Full name: at least 5 characters',
   LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT: 'Full name is required for the contract',
   MONTHLY_SALARY_REQUIRED: 'Enter a monthly salary above zero for a junior or HR',
   MANAGER_SHARE_REQUIRED: "Set the manager's share of net profit: 1 to 100%",
@@ -607,7 +607,7 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   HR_REQUIRED_MIN: 'Select at least one HR',
   VALIDATION_FAILED_FORM: 'Check the fields you filled in',
   EMAIL_REQUIRED: 'Enter an email',
-  DISPLAY_NAME_MIN: 'Name — at least 2 characters',
+  DISPLAY_NAME_MIN: 'Name: at least 2 characters',
   PHONE_INVALID: 'Enter the number in international format, e.g. +380671234567',
   RESUME_HEADER_NAME_FORMAT: 'Enter first and last name, e.g. Ivan Petrenko',
   RESUME_HEADER_NAME_LATIN: 'Write the name in Latin letters, e.g. Ivan Petrenko',

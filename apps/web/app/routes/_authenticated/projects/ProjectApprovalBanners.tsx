@@ -111,7 +111,7 @@ export function PendingShareApprovalBanner({
       // answer. It is also the more accurate of the two: the доля did not
       // move — the next clause of this very sentence says so.
       toast.success(
-        t`Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину`,
+        t`Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину`,
       )
       setRejectOpen(false)
       setReason('')

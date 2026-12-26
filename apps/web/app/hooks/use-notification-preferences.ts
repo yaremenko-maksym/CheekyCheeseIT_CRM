@@ -38,7 +38,8 @@ import {
   type NotificationPreferencesResponseClient,
 } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { assertOnline, getApiErrorMessage } from '@/lib/axios-utils'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 export const NOTIFICATION_PREFERENCES_QUERY_KEY = ['notification-preferences'] as const
 
@@ -86,7 +87,9 @@ export function useUpdateNotificationPreference(): UseMutationResult<
     UpdateNotificationPreferenceVars,
     { previousItem: NotificationPreferencesResponseClient['items'][number] | undefined }
   >({
+    ...NEVER_PARKED,
     mutationFn: async ({ type, emailEnabled }) => {
+      assertOnline()
       await api.put('/notifications/preferences', { items: [{ type, emailEnabled }] })
     },
     onMutate: async ({ type, emailEnabled }) => {
@@ -132,7 +135,7 @@ export function useUpdateNotificationPreference(): UseMutationResult<
       // through the catalog; the fallback names the next step, not just the
       // failure.
       const reason = getApiErrorMessage(err, t`Спробуйте ще раз`)
-      toast.error(t`Не вдалося зберегти налаштування — ${reason}`)
+      toast.error(t`Не вдалося зберегти налаштування. ${reason}`)
     },
     onSuccess: () => {
       toast.success(t`Збережено`)

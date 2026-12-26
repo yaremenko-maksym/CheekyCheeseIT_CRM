@@ -1,23 +1,12 @@
 /**
- * NotificationSettingsTab — «Уведомления» tab on the SELF profile (position
- * 7b, `docs/design/notification-settings.md`).
+ * NotificationSettingsTab — «Сповіщення» on the SELF profile
+ * (`docs/design/notification-settings.md`, `docs/design/screens/profiles/profiles.md`).
  *
- * Ten notification types (position 6 registry), grouped and rendered as a
- * type -> channel matrix. "В приложении" is a static "Всегда" label (never a
- * control — the owner decided the in-app channel is not user-configurable);
- * "Письмо" is a `Switch` wired to `GET/PUT /notifications/preferences`
- * (position 7a). `locked` rows (the three action-required types) render the
- * switch fixed ON and non-interactive.
- *
- * Two independent layouts share the SAME grouped data (design spec §8):
- * a `<table>` for md+ and a per-row card stack below md. Both stay mounted
- * simultaneously (Tailwind `hidden md:block` / `md:hidden` — CSS visibility,
- * not conditional render), so every row exists twice in the DOM. Each
- * variant carries its own `data-testid` prefix (`-desktop-` / `-mobile-`) so
- * Playwright locators scoped to one container never hit the classic
- * dual-render strict-mode violation (`playwright-patterns` skill).
+ * One list for every width: the notification types in groups, each with a `Switch` for the letter,
+ * wired to `GET/PUT /notifications/preferences`. In the app a notification always comes, which the
+ * line above the list says once. `locked` rows (the three action-required types) show the switch
+ * fixed ON and non-interactive.
  */
-import { Fragment } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
@@ -33,11 +22,11 @@ import {
   type NewNotificationType,
   type Notification,
 } from '@crm/shared'
-import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/auth'
+import { RecordList, RecordSection } from '../RecordSection'
 import { cn } from '@/lib/utils'
 import { i18n } from '@/lib/i18n'
 import { TypeIcon } from '@/lib/notification-type-icon'
@@ -158,7 +147,7 @@ export function groupPreferences(
 // actually being waited on without reintroducing the "уведомления" repeat
 // COPY-L-4 removed.
 const UNKNOWN_TYPE_EXPLANATION = msg`Налаштування з’явиться після оновлення застосунку`
-const LOCKED_EXPLANATION = msg`Листи про запити на підтвердження та підпис вимкнути не можна — без них процес зупиниться`
+const LOCKED_EXPLANATION = msg`Листи про запити на підтвердження та підпис вимкнути не можна, інакше процес зупиниться`
 
 /**
  * Бэклог 205. Тот же текст, что отдаёт сервер в 403 на `PUT
@@ -180,7 +169,7 @@ const IMPERSONATION_EXPLANATION_ID = 'notification-pref-explain-impersonating'
 // `title` field, not the raw type — see `renderNotification` in
 // `notifications-bell.tsx`). The raw value is still available where it
 // belongs — `data-testid` (below) and the row's `title` attribute
-// (`DesktopRow`/`MobileRow`) — just not as the visible label.
+// (`PreferenceItem`) — just not as the visible label.
 // task-i18n-stage3b (Task 1) — merged with #714 (Task 6, canon
 // `NOTIFICATION_TITLE_MESSAGES`), now in `origin/main`: known-type titles
 // render from the canon registry via `renderMessage()` below. Only the
@@ -188,10 +177,6 @@ const IMPERSONATION_EXPLANATION_ID = 'notification-pref-explain-impersonating'
 // component's own translation (UX-L-1, design-review #714: #714 left that
 // fallback as a raw `'Новый тип'` literal; localized here via `NEW_TYPE_LABEL`).
 const NEW_TYPE_LABEL = msg`Новий тип сповіщень`
-const TYPE_COLUMN_HEADER = msg`Тип сповіщення`
-const IN_APP_COLUMN_HEADER = msg`У застосунку`
-const EMAIL_COLUMN_HEADER = msg`Лист`
-const ALWAYS_LABEL = msg`Завжди`
 const EMAIL_ARIA_PREFIX = msg`Листи:`
 const ERROR_STATE_TEXT = msg`Не вдалося завантажити налаштування`
 const RETRY_LABEL = msg`Повторити`
@@ -230,28 +215,15 @@ export function rowExplanation(row: PreferenceRow): string | null {
   return null
 }
 
+const LOCKED_EXPLANATION_ID = 'notification-pref-explain-locked'
+
 /**
- * COPY-M-2 (copy-review, fix-round 2, PR #675): the `aria-describedby`
- * TARGET for a `locked` row is no longer its own per-row paragraph — all
- * three `locked` rows shared the IDENTICAL sentence, repeated three times in
- * a row on both layouts (nine lines of text on a 320px screen, a third of
- * the tab's first viewport). It is rendered ONCE, under the "Требуют
- * ответа" group heading (`DesktopGroupHeader`/`MobileStack`), and every
- * `locked` switch's `aria-describedby` points at that single id instead —
- * one description shared by three elements is valid ARIA, and reads
- * correctly with a screen reader (a `locked` row's OWN row-level context —
- * its title, read first — already establishes which type the shared
- * description is about). An unknown-type row keeps its per-row id: unlike
- * the fixed `locked` sentence, `UNKNOWN_TYPE_EXPLANATION` is not group-wide
- * information tied to one shared paragraph — it is this SPECIFIC row's own
- * explanation, and there is normally exactly one such row anyway.
+ * COPY-M-2: the three `locked` rows share one sentence, said once under their group's heading, and
+ * every one of their switches is described by it. An unknown type explains itself in its own row.
  */
-export function rowExplanationId(
-  row: PreferenceRow,
-  variant: 'desktop' | 'mobile',
-): string | undefined {
-  if (row.locked) return `notification-pref-explain-locked-${variant}`
-  if (!KNOWN_TYPES.has(row.type)) return `notification-pref-explain-${variant}-${row.type}`
+export function rowExplanationId(row: PreferenceRow): string | undefined {
+  if (row.locked) return LOCKED_EXPLANATION_ID
+  if (!KNOWN_TYPES.has(row.type)) return `notification-pref-explain-${row.type}`
   return undefined
 }
 
@@ -266,17 +238,15 @@ export function rowChecked(row: PreferenceRow): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Switch — shared between the two layouts
+// The list
 // ---------------------------------------------------------------------------
 
 function PreferenceSwitch({
   row,
-  variant,
   onToggle,
   impersonating,
 }: {
   row: PreferenceRow
-  variant: 'desktop' | 'mobile'
   onToggle: (type: string, next: boolean) => void
   /** Бэклог 205 — под «войти как» ни одна строка не принимает клик. */
   impersonating: boolean
@@ -287,9 +257,7 @@ function PreferenceSwitch({
   // пока сотрудник просматривается через «войти как», объяснение ОДНО на
   // все десять строк — то, почему клик не работает СЕЙЧАС, а не то, почему
   // он не работал бы в обычной сессии.
-  const explanationId = impersonating
-    ? IMPERSONATION_EXPLANATION_ID
-    : rowExplanationId(row, variant)
+  const explanationId = impersonating ? IMPERSONATION_EXPLANATION_ID : rowExplanationId(row)
   // `exactOptionalPropertyTypes` rejects `onCheckedChange={undefined}` (Radix's
   // prop is typed as a plain function, not `fn | undefined`) — so the locked/
   // unknown-type case omits the prop entirely via conditional spread instead
@@ -299,310 +267,92 @@ function PreferenceSwitch({
     ? { onCheckedChange: (next: boolean) => onToggle(row.type, next) }
     : {}
   return (
-    <span
-      data-testid={`notification-switch-wrapper-${variant}-${row.type}`}
+    <Switch
+      data-testid={`notification-switch-${row.type}`}
+      checked={rowChecked(row)}
+      // COPY-L-2: the channel first, then the row it belongs to.
+      aria-label={`${i18n._(EMAIL_ARIA_PREFIX)} ${rowTitle(row, i18n)}`}
+      aria-disabled={!interactive}
+      aria-describedby={explanationId}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center',
-        // Design spec §8: the tap TARGET must be >=44x44 on mobile, WITHOUT
-        // inflating the visual track (§8's own warning: "иначе трек
-        // визуально «раздувается»"). A plain `min-h-11`/`min-w-11` on the
-        // wrapping span alone would reserve invisible padding the click
-        // never lands on (the Radix Switch button keeps its own h-5/w-9 box
-        // centered inside; clicking the span's edge hits the SPAN, not the
-        // button, since the span has no click handler of its own) — and
-        // applying `min-h-11`/`min-w-11` directly to the BUTTON would work
-        // for hit-testing but also grow its `height`/`width` (CSS min-height
-        // overrides a smaller fixed `height` per spec), visibly puffing up
-        // the track into a near-square blob instead of a pill.
-        //
-        // Fix: grow the button's BORDER-BOX (the actual clickable area)
-        // via invisible padding while keeping its CONTENT-BOX (the visible
-        // track) at the original h-5/w-9 — `box-content` makes `h-5`/`w-9`
-        // describe the content box specifically (Tailwind Preflight
-        // defaults every element to `border-box`, which would otherwise
-        // consume the added padding out of the fixed height/width instead
-        // of growing the box); `bg-clip-content` + `bg-origin-content` keep
-        // the track/thumb paint confined to that original content box, so
-        // the extra padding stays fully transparent. py-3 (12px × 2 = 24px)
-        // brings 20px → 44px; px-1 (4px × 2 = 8px) brings 36px → 44px.
-        // Scoped to <640px — the desktop/tablet table keeps the compact,
-        // dense switch as-is.
-        '[&>button]:max-[639px]:box-content [&>button]:max-[639px]:bg-clip-content [&>button]:max-[639px]:bg-origin-content [&>button]:max-[639px]:px-1 [&>button]:max-[639px]:py-3',
+        // The target is at least 44x44 below 1024 px while the visible track keeps its size: the
+        // padding grows the button's own box, and the paint stays in the content box.
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+        'max-lg:box-content max-lg:bg-clip-content max-lg:bg-origin-content max-lg:px-1 max-lg:py-3',
+        !interactive && 'cursor-not-allowed opacity-60',
       )}
-    >
-      <Switch
-        data-testid={`notification-switch-${variant}-${row.type}`}
-        checked={rowChecked(row)}
-        // COPY-L-2 (copy-review, fix-round 2, PR #675): a screen reader
-        // announces "«Вам добавили транзакцию» — письмо" as subject-then-
-        // channel, with the quote marks (unannounced by most screen
-        // readers) as the only audible boundary between the two — leading
-        // with the CHANNEL ("Письма: <type>") states what is being
-        // controlled before naming which row it belongs to, matching how
-        // every OTHER control on this screen is announced ("Switch"/
-        // "переключатель" always comes with its purpose stated up front).
-        aria-label={`${i18n._(EMAIL_ARIA_PREFIX)} ${rowTitle(row, i18n)}`}
-        aria-disabled={!interactive}
-        aria-describedby={explanationId}
-        className={cn(!interactive && 'opacity-60 cursor-not-allowed')}
-        {...interactiveProps}
-      />
-    </span>
+      {...interactiveProps}
+    />
   )
 }
 
-// ---------------------------------------------------------------------------
-// Desktop table (design spec §5.1)
-// ---------------------------------------------------------------------------
+function PreferenceItem({
+  row,
+  onToggle,
+  impersonating,
+}: {
+  row: PreferenceRow
+  onToggle: (type: string, next: boolean) => void
+  impersonating: boolean
+}) {
+  const { i18n } = useLingui()
+  const known = KNOWN_TYPES.has(row.type)
+  // The locked rows are explained once, under the heading of their group.
+  const explanation = row.locked ? null : rowExplanation(row)
+  return (
+    <li
+      className="flex min-h-[58px] items-center gap-3 px-4 py-2"
+      data-testid={`notification-row-${row.type}`}
+    >
+      <span className="shrink-0">
+        <TypeIcon type={row.type as Notification['type']} />
+      </span>
+      <div className="min-w-0 flex-1 text-[15px] leading-5 [overflow-wrap:anywhere]">
+        {/* COPY-H-1: the raw type of an unknown row is a tooltip for debugging, never the label. */}
+        <p title={known ? undefined : row.type}>{rowTitle(row, i18n)}</p>
+        {explanation && (
+          <p id={rowExplanationId(row)} className="text-[13px] text-muted-foreground">
+            {explanation}
+          </p>
+        )}
+      </div>
+      <PreferenceSwitch row={row} onToggle={onToggle} impersonating={impersonating} />
+    </li>
+  )
+}
 
-function DesktopGroupHeader({
+function PreferenceGroupSection({
   group,
+  onToggle,
   impersonating,
 }: {
   group: PreferenceGroup
-  impersonating: boolean
-}) {
-  if (!group.title) return null
-  return (
-    <tr data-testid={`notification-group-${group.key}`}>
-      <td
-        colSpan={3}
-        className="bg-muted/40 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground"
-      >
-        {group.title}
-        {/* COPY-M-2: the ONE "locked" explanation for the whole group, not
-            three identical per-row copies — see the comment on
-            `rowExplanationId`. `font-normal normal-case tracking-normal`
-            undoes the header's own uppercase/tracking/weight styling, which
-            this paragraph would otherwise inherit as a child of the same
-            `<td>`. Suppressed under impersonation (бэклог 205) — the ONE
-            shared reason all ten switches are disabled is the impersonation
-            banner above the table, not "these three can't be turned off". */}
-        {group.key === 'action-required' && !impersonating && (
-          <p
-            id="notification-pref-explain-locked-desktop"
-            data-testid="notification-pref-explain-locked-desktop"
-            className="mt-1 font-normal normal-case tracking-normal text-muted-foreground"
-          >
-            {i18n._(LOCKED_EXPLANATION)}
-          </p>
-        )}
-      </td>
-    </tr>
-  )
-}
-
-function DesktopRow({
-  row,
-  onToggle,
-  impersonating,
-}: {
-  row: PreferenceRow
   onToggle: (type: string, next: boolean) => void
   impersonating: boolean
 }) {
-  // `locked`'s explanation moved to the group header (COPY-M-2) — a per-row
-  // paragraph here would duplicate it a third time. The unknown-type
-  // explanation stays per-row (there is normally exactly one such row, and
-  // it is specific to THIS type, unlike the fixed `locked` sentence).
   const { i18n } = useLingui()
-  const inlineExplanation = row.locked ? null : rowExplanation(row)
-  const known = KNOWN_TYPES.has(row.type)
-  return (
-    <tr
-      className="border-b border-border/50 hover:bg-muted/20"
-      data-testid={`notification-row-desktop-${row.type}`}
-    >
-      <td className="px-4 py-3 align-top">
-        <div className="flex items-start gap-2">
-          <span className="mt-0.5 shrink-0">
-            <TypeIcon type={row.type as Notification['type']} />
-          </span>
-          <div className="min-w-0">
-            {/* COPY-H-1: the raw `type` is no longer the VISIBLE label for an
-                unknown type (see `rowTitle`) — it stays reachable for
-                debugging via `data-testid` (below) and this `title`
-                attribute (a native tooltip, not a UI text string). */}
-            <p
-              className="text-sm font-medium text-foreground"
-              title={!known ? row.type : undefined}
-            >
-              {rowTitle(row, i18n)}
-            </p>
-            {inlineExplanation && (
-              <p
-                id={`notification-pref-explain-desktop-${row.type}`}
-                data-testid={`notification-pref-explain-desktop-${row.type}`}
-                className="mt-0.5 text-xs text-muted-foreground"
-              >
-                {inlineExplanation}
-              </p>
-            )}
-          </div>
-        </div>
-      </td>
-      <td className="w-[120px] px-4 py-3 align-top text-xs text-muted-foreground">
-        {i18n._(ALWAYS_LABEL)}
-      </td>
-      <td className="w-[100px] px-4 py-3 align-top">
-        <PreferenceSwitch
+  const list = (
+    <RecordList>
+      {group.rows.map((row) => (
+        <PreferenceItem
+          key={row.type}
           row={row}
-          variant="desktop"
           onToggle={onToggle}
           impersonating={impersonating}
         />
-      </td>
-    </tr>
+      ))}
+    </RecordList>
   )
-}
-
-function DesktopTable({
-  groups,
-  onToggle,
-  impersonating,
-}: {
-  groups: PreferenceGroup[]
-  onToggle: (type: string, next: boolean) => void
-  impersonating: boolean
-}) {
+  if (group.title === null) return list
   return (
-    <div className="hidden overflow-x-auto md:block" data-testid="notification-settings-desktop">
-      <table className="w-full">
-        <thead>
-          <tr className="border-b border-border text-xs text-muted-foreground">
-            <th className="px-4 py-3 text-left font-medium">{i18n._(TYPE_COLUMN_HEADER)}</th>
-            <th className="w-[120px] px-4 py-3 text-left font-medium">
-              {i18n._(IN_APP_COLUMN_HEADER)}
-            </th>
-            <th className="w-[100px] px-4 py-3 text-left font-medium">
-              {i18n._(EMAIL_COLUMN_HEADER)}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {groups.map((group) => (
-            <Fragment key={group.key}>
-              <DesktopGroupHeader group={group} impersonating={impersonating} />
-              {group.rows.map((row) => (
-                <DesktopRow
-                  key={row.type}
-                  row={row}
-                  onToggle={onToggle}
-                  impersonating={impersonating}
-                />
-              ))}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Mobile card stack (design spec §5.2)
-// ---------------------------------------------------------------------------
-
-function MobileRow({
-  row,
-  onToggle,
-  impersonating,
-}: {
-  row: PreferenceRow
-  onToggle: (type: string, next: boolean) => void
-  impersonating: boolean
-}) {
-  // See `DesktopRow` — `locked`'s explanation now renders once per group,
-  // not per row.
-  const { i18n } = useLingui()
-  const inlineExplanation = row.locked ? null : rowExplanation(row)
-  const known = KNOWN_TYPES.has(row.type)
-  return (
-    <div
-      className="flex flex-col gap-1 border-b border-border/50 p-4 last:border-b-0"
-      data-testid={`notification-row-mobile-${row.type}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-start gap-2">
-          <span className="mt-0.5 shrink-0">
-            <TypeIcon type={row.type as Notification['type']} />
-          </span>
-          <p
-            className="min-w-0 break-words text-sm font-medium text-foreground"
-            title={!known ? row.type : undefined}
-          >
-            {rowTitle(row, i18n)}
-          </p>
-        </div>
-        <PreferenceSwitch
-          row={row}
-          variant="mobile"
-          onToggle={onToggle}
-          impersonating={impersonating}
-        />
-      </div>
-      {/* COPY-M-3 (fix-round 2): "В приложении — всегда" originally repeated
-          here, object-then-value, matching the desktop table's own column
-          order. COPY-M-4 (fix-round 3) removed it: on the mobile stack it
-          was the SAME sentence on every one of the ten cards back to back —
-          constant across every row, so it told the reader nothing about
-          THIS row that the tab subtitle above the whole stack ("В
-          приложении уведомления видны всегда") had not already said once.
-          The desktop table keeps its own per-row cell — there the sentence
-          shares a matrix row with the "Письмо" column, so it IS per-row
-          information (which channel this line is about), not a standalone
-          repeat. */}
-      {inlineExplanation && (
-        <p
-          id={`notification-pref-explain-mobile-${row.type}`}
-          data-testid={`notification-pref-explain-mobile-${row.type}`}
-          className="break-words text-xs text-muted-foreground"
-        >
-          {inlineExplanation}
+    <RecordSection title={group.title} testId={`notification-group-${group.key}`}>
+      {group.key === 'action-required' && !impersonating && (
+        <p id={LOCKED_EXPLANATION_ID} className="mb-3 text-[13px] text-muted-foreground">
+          {i18n._(LOCKED_EXPLANATION)}
         </p>
       )}
-    </div>
-  )
-}
-
-function MobileStack({
-  groups,
-  onToggle,
-  impersonating,
-}: {
-  groups: PreferenceGroup[]
-  onToggle: (type: string, next: boolean) => void
-  impersonating: boolean
-}) {
-  return (
-    <div className="md:hidden" data-testid="notification-settings-mobile">
-      {groups.map((group) => (
-        <div key={group.key} data-testid={`notification-group-${group.key}`}>
-          {group.title && (
-            <div
-              className="bg-muted/40 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground"
-              data-testid="notification-group-heading"
-            >
-              {group.title}
-            </div>
-          )}
-          {/* COPY-M-2 — same single shared explanation as the desktop table,
-              see `DesktopGroupHeader`. */}
-          {group.key === 'action-required' && !impersonating && (
-            <p
-              id="notification-pref-explain-locked-mobile"
-              data-testid="notification-pref-explain-locked-mobile"
-              className="bg-muted/40 px-4 pb-2 text-xs text-muted-foreground"
-            >
-              {i18n._(LOCKED_EXPLANATION)}
-            </p>
-          )}
-          {group.rows.map((row) => (
-            <MobileRow key={row.type} row={row} onToggle={onToggle} impersonating={impersonating} />
-          ))}
-        </div>
-      ))}
-    </div>
+      {list}
+    </RecordSection>
   )
 }
 
@@ -614,32 +364,15 @@ const SKELETON_ROW_COUNT = CONFIGURABLE_NOTIFICATION_TYPES.length
 
 function LoadingState() {
   return (
-    <>
-      <div className="hidden md:block" data-testid="notification-settings-loading-desktop">
-        <table className="w-full">
-          <tbody>
-            {Array.from({ length: SKELETON_ROW_COUNT }).map((_, i) => (
-              <tr key={i} className="border-b border-border/50">
-                <td className="px-4 py-3" colSpan={3}>
-                  <Skeleton className="h-5 w-full" />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="md:hidden" data-testid="notification-settings-loading-mobile">
-        {Array.from({ length: SKELETON_ROW_COUNT }).map((_, i) => (
-          <div
-            key={i}
-            className="border-b border-border/50 p-4 last:border-b-0"
-            data-testid="notification-settings-loading-mobile-row"
-          >
+    <div data-testid="notification-settings-loading">
+      <RecordList>
+        {Array.from({ length: SKELETON_ROW_COUNT }, (_, at) => (
+          <li key={at} className="flex min-h-[58px] items-center px-4">
             <Skeleton className="h-5 w-full" />
-          </div>
+          </li>
         ))}
-      </div>
-    </>
+      </RecordList>
+    </div>
   )
 }
 
@@ -653,7 +386,7 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
       {/* COPY-L-3: "уведомлений" repeated the name of the tab this text sits
           under — dropped, not a meaning change. */}
       <p className="text-sm text-muted-foreground">{i18n._(ERROR_STATE_TEXT)}</p>
-      <Button size="sm" variant="outline" onClick={onRetry}>
+      <Button size="sm" variant="outline" className="pointer-coarse:min-h-11" onClick={onRetry}>
         {i18n._(RETRY_LABEL)}
       </Button>
     </div>
@@ -701,50 +434,38 @@ export function NotificationSettingsTab() {
   }
 
   return (
-    <Card>
-      <CardContent className="p-0">
-        <div className="border-b border-border/50 px-4 py-3">
-          {/* COPY-M-1: the tab shares its name ("Уведомления") with the bell
-              popup — the FIRST sentence a viewer reads here must say this is
-              a settings screen, not a feed, before the table shows it. The
-              old subtitle's first half ("Письма по типам событий.") said
-              nothing the column header three lines below doesn't already
-              say in three words.
-
-              COPY-L-1 (copy-review PR #678 круг 2): под имперсонацией
-              императив «Выберите…» предлагает действие, которое баннером
-              ниже тут же отменяется — читателю приходится перечитывать.
-              Под имперсонацией подзаголовок описательный, не императив. */}
-          <p className="text-sm text-muted-foreground">
-            {impersonating ? i18n._(SUBTITLE_IMPERSONATING) : i18n._(SUBTITLE_NORMAL)}
-          </p>
-          {/* Бэклог 205 — ОДИН баннер объясняет все десять недоступных
-              переключателей разом, тем же текстом, что и серверный 403. */}
-          {impersonating && (
-            <p
-              id={IMPERSONATION_EXPLANATION_ID}
-              data-testid="notification-settings-impersonating-banner"
-              // Единственная тема — тёмная (`design-gate.md` «Тема одна —
-              // тёмная»): один токен, без `dark:`-варианта, тот же
-              // предупреждающий цвет, что у «Ожидается ваша подпись»
-              // (`invoice-card.tsx`).
-              className="mt-2 text-sm text-amber-300"
-            >
-              {i18n._(API_ERROR_MESSAGES.NOTIFICATION_PREFERENCES_IMPERSONATION)}
-            </p>
-          )}
+    <div className="space-y-4">
+      {/* COPY-M-1: the first sentence says that this is a settings screen, not a feed. Under «увійти
+          як» it only describes: the banner below takes the choice back. */}
+      <p className="text-[13px] leading-5 text-muted-foreground">
+        {i18n._(impersonating ? SUBTITLE_IMPERSONATING : SUBTITLE_NORMAL)}
+      </p>
+      {/* Backlog 205: one banner explains every switch at once, in the words of the server's 403. */}
+      {impersonating && (
+        <p
+          id={IMPERSONATION_EXPLANATION_ID}
+          data-testid="notification-settings-impersonating-banner"
+          className="text-sm text-amber-300"
+        >
+          {i18n._(API_ERROR_MESSAGES.NOTIFICATION_PREFERENCES_IMPERSONATION)}
+        </p>
+      )}
+      {isLoading ? (
+        <LoadingState />
+      ) : isError ? (
+        <ErrorState onRetry={() => void refetch()} />
+      ) : (
+        <div className="space-y-4" data-testid="notification-settings">
+          {groups.map((group) => (
+            <PreferenceGroupSection
+              key={group.key}
+              group={group}
+              onToggle={handleToggle}
+              impersonating={impersonating}
+            />
+          ))}
         </div>
-        {isLoading ? (
-          <LoadingState />
-        ) : isError ? (
-          <ErrorState onRetry={() => void refetch()} />
-        ) : (
-          <>
-            <DesktopTable groups={groups} onToggle={handleToggle} impersonating={impersonating} />
-            <MobileStack groups={groups} onToggle={handleToggle} impersonating={impersonating} />
-          </>
-        )}
-      </CardContent>
-    </Card>
+      )}
+    </div>
   )
 }

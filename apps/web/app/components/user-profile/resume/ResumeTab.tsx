@@ -44,11 +44,13 @@ import {
   useSubmitResume,
   useUploadResumeSource,
 } from '@/hooks/use-senior-resume'
+import { useQuestionGuard } from '@/hooks/use-double-press'
 import { PROGRESS_FOCUS_IDS, useFocusAfterRender } from './ResumeConfirmStep'
 import { ResumeFactsForm } from './ResumeFactsForm'
 import { ResumeIntake } from './ResumeIntake'
 import { ResumeHeaderPanel } from './ResumeHeaderPanel'
 import { ResumeLayoutPanel } from './ResumeLayoutPanel'
+import { PendingLabel } from '@/components/users/PendingLabel'
 import { ResumePdfPreview } from './ResumePdfPreview'
 import { ResumeReadOnlyView } from './ResumeReadOnlyView'
 import { ResumeStatusPanel } from './ResumeStatusPanel'
@@ -103,6 +105,7 @@ export function ResumeTab({
   /** Set when the user chooses to type the facts instead of uploading a resume. */
   const [manualMode, setManualMode] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const deleteGuard = useQuestionGuard(confirmDelete)
   /** "Back" from the empty manual form with typed facts: confirm before dropping them. */
   const [confirmBack, setConfirmBack] = useState(false)
   /** Set on the way back from the manual form, so focus lands on "Заповнити вручну", not <body>. */
@@ -210,7 +213,7 @@ export function ResumeTab({
 
   const deleteDialog = (
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-      <AlertDialogContent data-testid="resume-delete-confirm-dialog">
+      <AlertDialogContent data-testid="resume-delete-confirm-dialog" {...deleteGuard}>
         <AlertDialogHeader>
           <AlertDialogTitle>
             <Trans>Видалити резюме?</Trans>
@@ -219,13 +222,13 @@ export function ResumeTab({
             {resume?.sourceFileName ? (
               <Trans>
                 Буде видалено заповнені розділи та завантажений вихідний файл («
-                {resume.sourceFileName}»). Відновити їх не можна — резюме доведеться завантажити або
+                {resume.sourceFileName}»). Відновити їх не можна: резюме доведеться завантажити або
                 заповнити заново.
               </Trans>
             ) : (
               <Trans>
-                Буде видалено заповнені розділи та завантажений вихідний файл. Відновити їх не можна
-                — резюме доведеться завантажити або заповнити заново.
+                Буде видалено заповнені розділи та завантажений вихідний файл. Відновити їх не
+                можна: резюме доведеться завантажити або заповнити заново.
               </Trans>
             )}
           </AlertDialogDescription>
@@ -236,14 +239,21 @@ export function ResumeTab({
           </AlertDialogCancel>
           <AlertDialogAction
             data-testid="resume-delete-confirm"
-            disabled={deleteMutation.isPending}
-            onClick={() => {
+            aria-disabled={deleteMutation.isPending || undefined}
+            aria-busy={deleteMutation.isPending || undefined}
+            onClick={(e) => {
+              if (deleteMutation.isPending) {
+                e.preventDefault()
+                return
+              }
               setConfirmDelete(false)
               setManualMode(false)
               deleteMutation.mutate()
             }}
           >
-            {deleteMutation.isPending ? t`Видаляємо…` : t`Видалити`}
+            <PendingLabel pending={deleteMutation.isPending}>
+              <Trans>Видалити</Trans>
+            </PendingLabel>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -306,7 +316,7 @@ export function ResumeTab({
                   <Trans>Незбережені зміни</Trans>
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  <Trans>Є незбережені зміни — якщо перейти, їх буде втрачено</Trans>
+                  <Trans>Є незбережені зміни. Якщо перейти, їх буде втрачено</Trans>
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -336,8 +346,8 @@ export function ResumeTab({
         />
       )}
 
-      {/* Toolbar. Below lg the actions take their own row (design §9; QA-3: Delete overflowed at 768). */}
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+      {/* Toolbar. In a narrow section the actions take their own row (design §9; QA-3: Delete overflowed at 768). */}
+      <div className="flex flex-col gap-2 @min-[700px]:flex-row @min-[700px]:items-center @min-[700px]:justify-between">
         <div className="min-w-0 space-y-1">
           {resume && (
             <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -348,7 +358,7 @@ export function ResumeTab({
                 <span className="min-w-0 break-words">
                   {resume.updatedByName ? (
                     <Trans>
-                      Версія {resume.version} · останній редактор: {resume.updatedByName}
+                      Версія {resume.version}, останній редактор: {resume.updatedByName}
                     </Trans>
                   ) : (
                     <Trans>Версія {resume.version}</Trans>

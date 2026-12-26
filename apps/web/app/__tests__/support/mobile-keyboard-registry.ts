@@ -187,16 +187,10 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   // ---- user-profile/tabs/FinanceTab.tsx ----
   'app/components/user-profile/tabs/FinanceTab.tsx#1': 'SEARCH',
 
-  // ---- user-profile/self-edit/ProfileEditFields.tsx (self-edit — real autofill wanted) ----
-  'app/components/user-profile/self-edit/ProfileEditFields.tsx#id:displayName': 'PERSON_NAME',
-  // #id:email is `disabled` + `readOnly` (auth-controlled, never editable) — auto-exempt, no entry needed.
-  'app/components/user-profile/self-edit/ProfileEditFields.tsx#id:telegram': 'HANDLE',
-
-  // ---- user-profile/self-edit/RequisitesEditForm.tsx (own payout requisites) ----
-  'app/components/user-profile/self-edit/RequisitesEditForm.tsx#id:walletUsdtErc20': 'WALLET_HASH',
-  'app/components/user-profile/self-edit/RequisitesEditForm.tsx#id:bankRecipient': 'PERSON_NAME',
-  'app/components/user-profile/self-edit/RequisitesEditForm.tsx#id:bankIban': 'BANK_ID',
-  'app/components/user-profile/self-edit/RequisitesEditForm.tsx#id:bankRnokpp': 'INTEGER_TEXT',
+  // ---- user-profile/CredentialEditPanel.tsx (a project login in a JUNIOR's profile) ----
+  'testid:profile-credential-login': 'HANDLE',
+  'testid:profile-credential-password': 'PASSWORD',
+  'testid:profile-credential-url': 'URL',
 
   // ---- finance/ConfirmPayoutDialog.tsx ----
   'testid:confirm-payout-tx-hash': 'WALLET_HASH',
@@ -238,8 +232,11 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   'app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx#id:recording-link-search':
     'SEARCH',
   'app/routes/_authenticated/finance/components/TransactionsTable.tsx#1': 'SEARCH',
-  'app/routes/_authenticated/team/index.tsx#1': 'SEARCH',
-  'app/routes/_authenticated/users/index.tsx#1': 'SEARCH',
+  'app/routes/_authenticated/team/team-list/components/TeamsToolbar.tsx#1': 'SEARCH',
+  'app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx#1': 'SEARCH',
+  'testid:team-edit-senior-share-override-input': 'INTEGER_TEXT', // whole percent, no slider
+  'testid:users-desk-search': 'SEARCH',
+  'testid:users-touch-search': 'SEARCH',
 
   // ---- routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx (create-senior form — admin fills ANOTHER person's data) ----
   'app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx#1':
@@ -320,17 +317,11 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   // ---- routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx ----
   'testid:release-hash-reason-input':
     'Free-text ADMIN reason for releasing a claimed transfer, written to the audit log; it is a sentence, not the hash itself (that field is testid:check-hash-input, WALLET_HASH).',
-  // ---- archive/ArchiveConfirmDialog.tsx + users/ArchiveConfirmDialog.tsx +
-  //      user-profile/admin-actions/ArchiveUserDialog.tsx ----
+  // ---- archive/ArchiveConfirmDialog.tsx + users/ArchiveUserConfirmDialog.tsx ----
   'testid:archive-confirm-input':
     'Type-to-confirm box — user retypes an existing name to confirm a destructive action; not a data field, and autofill would defeat the point of typing it manually.',
-  // task-archive-pending-modal: ArchiveUserDialog (profile-page admin-actions
-  // variant) now carries the SAME `archive-confirm-name-input` testid as the
-  // users-list dialog (both retype-to-confirm the same way) — one exemption
-  // key covers both call sites; the old positional
-  // `.../ArchiveUserDialog.tsx#1` key this used to be keyed under is gone.
   'testid:archive-confirm-name-input':
-    'Same type-to-confirm pattern as archive-confirm-input — used by both the users-list archive dialog and the profile-page ArchiveUserDialog.',
+    'Same type-to-confirm pattern as archive-confirm-input — the users list and the profile share the dialog.',
 
   // ---- user-profile/admin-actions/AdminNoteDialog.tsx ----
   'app/components/user-profile/admin-actions/AdminNoteDialog.tsx#1':
@@ -406,11 +397,9 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   'testid:legend-input-notes':
     'Free-text internal notes attached to the per-project legend/cover story.',
 
-  // ---- user-profile/self-edit/RequisitesEditForm.tsx ----
-  'app/components/user-profile/self-edit/RequisitesEditForm.tsx#id:walletUsdtLabel':
-    'Free-text NICKNAME for a saved wallet (e.g. "Основной") — not the address itself. The actual address field is id:walletUsdtErc20, classified WALLET_HASH above. See ACKNOWLEDGED_SENSITIVE_EXEMPTIONS below (key contains "wallet").',
-  'app/components/user-profile/self-edit/RequisitesEditForm.tsx#id:bankName':
-    'Free-text bank name (e.g. "ПриватБанк") the user types for their own reference — not a validated identifier like the IBAN/RNOKPP fields nearby.',
+  // ---- user-profile/CredentialEditPanel.tsx ----
+  'testid:profile-credential-label': 'Free-text name of a saved project login (e.g. "GitHub").',
+  'testid:profile-credential-notes': 'Free-text notes attached to a saved project login.',
 
   // ---- users/UserDialog.tsx ----
   'testid:user-dialog-registration-address':
@@ -429,9 +418,9 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   // wallet #1 [testid], walletUsdtLabel #2, recipient #3 [testid], IBAN #4
   // [testid], RNOKPP #5 [testid], bankUahBankName #6), so they re-key there.
   'app/components/users/user-dialog/PaymentRequisitesSection.tsx#2':
-    "walletUsdtLabel (no testid on this occurrence) — same free-text nickname field as RequisitesEditForm's walletUsdtLabel, admin-create-user variant.",
+    'walletUsdtLabel (no testid on this occurrence) — free-text nickname of the wallet, admin-create-user variant.',
   'app/components/users/user-dialog/PaymentRequisitesSection.tsx#6':
-    "bankUahBankName (no testid on this occurrence) — same free-text bank-name field as RequisitesEditForm's bankName, admin-create-user variant.",
+    'bankUahBankName (no testid on this occurrence) — free-text bank name, admin-create-user variant.',
 
   // ---- routes/_authenticated/legend.tsx (default persona template) ----
   'app/routes/_authenticated/legend.tsx#id:persona-address':
@@ -494,9 +483,9 @@ export const EXEMPT_FIELDS: Record<string, string> = {
     'Free-text rejection reason typed by the affected SENIOR declining a pending share change from the /pending screen — same shape as pending-share-reject-reason/pending-base-share-reject-reason above, this is the third mount point for the same action (design spec §5.2 п.1).',
 
   // ---- routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx ----
-  'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#id:edit-name':
+  'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#1':
     'Free-text team name.',
-  'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#id:edit-notes':
+  'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#2':
     'Free-text internal team notes.',
 
   // ---- finance dialogs — free-text notes ----
@@ -611,8 +600,6 @@ export const SENSITIVE_KEYWORDS = [
  * substance by the same guard that checks EXEMPT_FIELDS reasons.
  */
 export const ACKNOWLEDGED_SENSITIVE_EXEMPTIONS: Record<string, string> = {
-  'app/components/user-profile/self-edit/RequisitesEditForm.tsx#id:walletUsdtLabel':
-    'Key contains "wallet" only because this field sits next to the wallet address field in the same form section — it is the free-text NICKNAME (e.g. "Основной"), never the address. The address itself is id:walletUsdtErc20, which IS classified WALLET_HASH in FIELD_CATEGORIES above.',
   'testid:pay-salary-notes':
     'Key contains "salary" only because the testid is scoped to the PaySalaryDialog component name — this is that dialog\'s free-text "Заметки" note field, not the salary amount itself (which goes through AmountCurrencyInput, classified MONEY separately).',
   'testid:release-hash-reason-input':

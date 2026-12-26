@@ -86,7 +86,8 @@ describe('FinanceTab — search by company-account display name', () => {
   async function search(q: string) {
     renderTab()
     await waitFor(() => expect(screen.getByTestId('row-other')).toBeInTheDocument())
-    fireEvent.change(screen.getByPlaceholderText('Пошук…'), { target: { value: q } })
+    expect(screen.getByPlaceholderText('Пошук')).toHaveAttribute('aria-label', 'Пошук')
+    fireEvent.change(screen.getByPlaceholderText('Пошук'), { target: { value: q } })
   }
 
   it('finds the company account by the visible uk name, on both sides', async () => {

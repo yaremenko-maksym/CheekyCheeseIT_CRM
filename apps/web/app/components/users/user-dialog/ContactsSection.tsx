@@ -1,13 +1,12 @@
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { useLingui } from '@lingui/react/macro'
-import { isValidPhoneNumber } from 'react-phone-number-input'
 import type { Value as PhoneValue } from 'react-phone-number-input'
 import { Input } from '@/components/ui/input'
 import { PhoneInput } from '@/components/ui/phone-input'
-import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
+import { translateZodIssue } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { Field, Section } from '../section'
-import { phoneFieldSchema, telegramFieldSchema } from './validation'
+import { phoneError, telegramFieldSchema } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ProjectEditFields (the form instance is owned by UserDialog).
@@ -43,16 +42,19 @@ export function ContactsSection({ form }: ContactsSectionProps) {
           const showError = field.state.meta.isTouched && field.state.meta.isDirty
           const err = showError ? field.state.meta.errors[0] : undefined
           return (
-            <Field label="Telegram" error={err}>
-              <Input
-                placeholder="@username"
-                value={field.state.value}
-                onChange={(e) => field.handleChange(e.target.value)}
-                onBlur={field.handleBlur}
-                autoCapitalize="off"
-                autoCorrect="off"
-                className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
-              />
+            <Field label="Telegram" name="telegram" error={err}>
+              {(control) => (
+                <Input
+                  {...control}
+                  placeholder="@username"
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  onBlur={field.handleBlur}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
+                />
+              )}
             </Field>
           )
         }}
@@ -63,13 +65,7 @@ export function ContactsSection({ form }: ContactsSectionProps) {
         validators={{
           onBlur: ({ value, fieldApi }) => {
             if (!fieldApi.state.meta.isDirty) return undefined
-            const v = value as string
-            if (!v || v.replace(/\D/g, '').length < 5) return undefined
-            const r = phoneFieldSchema.safeParse(v)
-            // Stryker disable next-line ConditionalExpression,OptionalChaining: the schema branch (`z.string().max(30)`) is unreachable through the UI — PhoneInput caps the typed length, so safeParse never fails for a value the component can produce
-            if (!r.success) return translateZodIssue(r.error.issues[0])
-            if (!isValidPhoneNumber(v)) return translateZodCode('PHONE_INVALID')
-            return undefined
+            return phoneError(value as string)
           },
         }}
       >
@@ -78,14 +74,20 @@ export function ContactsSection({ form }: ContactsSectionProps) {
           const showError = field.state.meta.isTouched && field.state.meta.isDirty
           const err = showError ? field.state.meta.errors[0] : undefined
           return (
-            <Field label={t`Телефон`} error={err}>
-              <PhoneInput
-                value={field.state.value as PhoneValue | undefined}
-                onChange={(v) => field.handleChange((v ?? '') as PhoneValue | '')}
-                onBlur={field.handleBlur}
-                // Stryker disable next-line ConditionalExpression,StringLiteral,LogicalOperator: cosmetic error-border class on the phone wrapper; the error text and validity are asserted, the Tailwind class string is not observable in jsdom
-                className={cn(err && '[&_input]:border-destructive')}
-              />
+            <Field label={t`Телефон`} name="phone" error={err}>
+              {(control) => (
+                <PhoneInput
+                  {...control}
+                  value={field.state.value as PhoneValue | undefined}
+                  onChange={(v) => field.handleChange((v ?? '') as PhoneValue | '')}
+                  onBlur={field.handleBlur}
+                  // Stryker disable next-line ConditionalExpression,StringLiteral,LogicalOperator: cosmetic error-border class on the phone wrapper; the error text and validity are asserted, the Tailwind class string is not observable in jsdom
+                  className={cn(
+                    'max-lg:[&_button]:h-11 pointer-coarse:[&_button]:h-11',
+                    err && '[&_input]:border-destructive',
+                  )}
+                />
+              )}
             </Field>
           )
         }}

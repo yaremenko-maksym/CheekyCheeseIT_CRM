@@ -36,6 +36,7 @@ import {
   type ResumeSectionKey,
   type ResumeTemplateName,
 } from '@crm/shared'
+import { PendingLabel } from '@/components/users/PendingLabel'
 import { Button } from '@/components/ui/button'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { cn } from '@/lib/utils'
@@ -83,7 +84,7 @@ const SECTION_LABEL_MESSAGES: Record<ResumeSectionKey, MessageDescriptor> = {
 export interface ResumeLayoutPanelProps {
   layout: ResumeLayoutOptions
   canEdit: boolean
-  /** A layout save is in flight: Apply reads "Зберігаємо…". */
+  /** A layout save is in flight: Apply has the spinner. */
   isSaving: boolean
   /** A template write is in flight: the controls lock, Apply keeps its label. */
   isSavingTemplate: boolean
@@ -231,11 +232,14 @@ export function ResumeLayoutPanel({
               type="button"
               size="sm"
               data-testid="resume-layout-save"
+              aria-busy={isSaving || undefined}
               disabled={!dirty || saving || busy}
               onClick={() => onSave(draft)}
               className="h-11 sm:h-9"
             >
-              {isSaving ? t`Зберігаємо…` : t`Застосувати`}
+              <PendingLabel pending={isSaving}>
+                <Trans>Застосувати</Trans>
+              </PendingLabel>
             </Button>
           </div>
         )}
@@ -313,7 +317,7 @@ export function ResumeLayoutPanel({
           </ul>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @min-[600px]:grid-cols-2">
           <div>
             <p className="mb-2 text-xs font-medium text-muted-foreground">
               <Trans>Щільність</Trans>

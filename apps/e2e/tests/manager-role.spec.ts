@@ -374,7 +374,7 @@ async function createManagedProject(
     await page.request.patch(`${REAL_API_BASE}/api/projects/${projectId}`, { data: { managerId } }),
     `assign manager to ${name}`,
   )
-  return { id: projectId, label: `${companyName} — ${name}` }
+  return { id: projectId, label: `${companyName}: ${name}` }
 }
 
 /**

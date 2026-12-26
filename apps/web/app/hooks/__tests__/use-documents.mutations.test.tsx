@@ -23,6 +23,7 @@ import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import {
   useUploadDocument,
+  useDocumentThumbnailUrl,
   useDeleteDocument,
   useRestoreDocument,
   useHardDeleteDocument,
@@ -62,7 +63,27 @@ beforeEach(async () => {
   vi.clearAllMocks()
 })
 
+describe('useDocumentThumbnailUrl', () => {
+  it('asks for the thumbnail of that document', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: null })
+    renderProbe(() => {
+      useDocumentThumbnailUrl('doc-7')
+      return { mutate: () => {} }
+    }, undefined)
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/documents/doc-7/thumbnail'))
+  })
+})
+
 describe('useUploadDocument', () => {
+  it('leaves the multipart type to the browser, and reports progress only when asked', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: {} })
+    renderProbe(() => useUploadDocument(), input)
+    await userEvent.click(screen.getByTestId('fire'))
+    const config = vi.mocked(api.post).mock.calls[0]![2]!
+    expect(Object.entries(config.headers!)).toEqual([['Content-Type', undefined]])
+    expect(() => config.onUploadProgress!({ loaded: 1, total: 2 } as never)).not.toThrow()
+  })
+
   const input = { file: new File(['x'], 'a.pdf'), category: 'RESUME' as const }
 
   it('success toast', async () => {
@@ -114,7 +135,7 @@ describe('useUploadDocument', () => {
     await userEvent.click(screen.getAllByTestId('fire')[1]!)
     await waitFor(() => expect(api.post).toHaveBeenCalled())
     const bare = (api.post as ReturnType<typeof vi.fn>).mock.calls[0]![1] as FormData
-    expect(bare.has('transactionId')).toBe(false)
+    expect([...bare.keys()]).toEqual(['file', 'category'])
   })
 })
 

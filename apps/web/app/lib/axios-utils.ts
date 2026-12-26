@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { i18n } from '@lingui/core'
 import type { MessageDescriptor } from '@lingui/core'
@@ -298,7 +299,8 @@ export function getApiErrorMessage(
   // sees the raw technical string for errors that never went through that
   // interceptor (e.g. hand-built objects in tests).
   const maybeAxios = err as Record<string, unknown>
-  if ('message' in maybeAxios && typeof maybeAxios['message'] === 'string') {
+  // An empty one says nothing: `new Error()` has it.
+  if (typeof maybeAxios['message'] === 'string' && maybeAxios['message'] !== '') {
     return maybeAxios['message']
   }
 
@@ -324,7 +326,7 @@ const STATUS_MESSAGES: Readonly<Record<number, MessageDescriptor>> = {
   429: msg`Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз`,
 }
 
-const SERVER_ERROR_MESSAGE = msg`Помилка на нашій стороні. Ми вже знаємо про проблему — спробуйте трохи пізніше.`
+const SERVER_ERROR_MESSAGE = msg`Помилка на нашій стороні. Ми вже знаємо про проблему. Спробуйте трохи пізніше.`
 const NETWORK_ERROR_MESSAGE = msg`Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз.`
 // COPY-L-core-22: было ДВА разных текста последнего рубежа
 // (getApiErrorMessage's default param 'Произошла ошибка' vs
@@ -376,6 +378,7 @@ function isAxiosErrorShape(err: unknown): boolean {
  *   // "Немає зв’язку із сервером. Перевірте підключення до інтернету і спробуйте ще раз."
  */
 export function getUserFacingErrorMessage(err: unknown): string {
+  if (err instanceof OfflineError) return err.message
   const backendMessage = extractBackendMessage(err)
   if (backendMessage !== undefined) return backendMessage
 
@@ -385,4 +388,25 @@ export function getUserFacingErrorMessage(err: unknown): string {
   if (isAxiosErrorShape(err)) return i18n._(NETWORK_ERROR_MESSAGE)
 
   return i18n._(UNKNOWN_ERROR_FALLBACK)
+}
+
+/**
+ * No answer, or a server that failed after it may have written: neither «saved» nor «not saved».
+ * A 4xx is an answer, and nothing was written.
+ */
+export function hasNoAnswer(error: unknown): boolean {
+  if (error instanceof OfflineError || isUserSavedViewUnavailable(error)) return false
+  const status = getAxiosStatus(error)
+  return status === undefined || status >= 500
+}
+
+/** Nothing was sent, and nothing waits to be sent: there was no connection at the press. */
+export class OfflineError extends Error {}
+
+/** For a write that must not be sent later on its own (with `networkMode: 'always'`). */
+export function assertOnline(): void {
+  if (onlineManager.isOnline()) return
+  throw new OfflineError(
+    i18n._(msg`Немає з’єднання, нічого не надіслано. Спробуйте ще раз, коли воно з’явиться.`),
+  )
 }

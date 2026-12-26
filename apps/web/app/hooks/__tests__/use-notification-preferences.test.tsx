@@ -182,7 +182,7 @@ describe('useUpdateNotificationPreference', () => {
     const cached = qc.getQueryData<typeof RESPONSE>(NOTIFICATION_PREFERENCES_QUERY_KEY)
     expect(cached?.items.find((i) => i.type === 'TRANSACTION_ADDED')?.emailEnabled).toBe(true)
     expect(toast.error).toHaveBeenCalledWith(
-      'Не вдалося зберегти налаштування — Слишком много настроек в одном запросе',
+      'Не вдалося зберегти налаштування. Слишком много настроек в одном запросе',
     )
   })
 
@@ -346,7 +346,7 @@ describe('useUpdateNotificationPreference', () => {
     // Reaching this line at all (no uncaught TypeError) is the assertion —
     // the PUT mock was never even configured for this test, so the error
     // toast necessarily carries the onMutate-stage failure.
-    expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти налаштування — cancel failed')
+    expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти налаштування. cancel failed')
   })
 
   // COPY-H-docs-6 (task-i18n-stage3e-pr4): an error that carries NO usable
@@ -363,7 +363,7 @@ describe('useUpdateNotificationPreference', () => {
       result.current.mutate({ type: 'TRANSACTION_ADDED', emailEnabled: false })
     })
     await waitFor(() => expect(result.current.isError).toBe(true))
-    expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти налаштування — Спробуйте ще раз')
+    expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти налаштування. Спробуйте ще раз')
   })
 
   it('en: the same failure and the success toast read as English', async () => {
@@ -377,7 +377,7 @@ describe('useUpdateNotificationPreference', () => {
       result.current.mutate({ type: 'TRANSACTION_ADDED', emailEnabled: false })
     })
     await waitFor(() => expect(result.current.isError).toBe(true))
-    expect(toast.error).toHaveBeenCalledWith('Couldn’t save the setting — Try again')
+    expect(toast.error).toHaveBeenCalledWith('Could not save the setting. Try again')
 
     mockPut.mockResolvedValueOnce({ data: {} })
     act(() => {

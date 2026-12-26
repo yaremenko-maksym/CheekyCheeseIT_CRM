@@ -1,178 +1,159 @@
-import type { ReactFormExtendedApi } from '@tanstack/react-form'
+import { useState } from 'react'
+import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  CrmDialogContent,
-  CrmDialogHeader,
-  CrmDialogBody,
-  CrmDialogFooter,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/crm-dialog'
+import type { TeamDto, UpdateTeamDto } from '@crm/shared'
+import { SectionEditPanel } from '@/components/user-profile/SectionEditPanel'
+import { Field } from '@/components/users/section'
+import type { MoneyChange } from '@/components/users/user-dialog/money-changes'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { ShareSlider } from '@/components/ui/share-slider'
+import { api } from '@/lib/axios'
 import { translateZodCode } from '@/lib/axios-utils'
+import { fetchTeam } from '../api'
 
-// TanStack Form render props require many generics — same suppression as the
-// UserDialog sections (the form instance is owned by the team page root).
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type AnyForm = ReactFormExtendedApi<any, any, any, any, any, any, any, any, any, any, any, any>
-/* eslint-enable @typescript-eslint/no-explicit-any */
+const NAME_MAX = 255
+
+const shareText = (percent: number | null): MoneyChange['was'] =>
+  percent === null ? msg`Частка з профілю` : `${percent}%`
 
 /**
- * Presentational "Edit team" dialog. SECURITY + FINANCE-SENSITIVE: edits the
- * senior drop-share override (`seniorSharePercentOverride`, a payout-split
- * input). The `useForm` instance, the Header edit-button seeding and the
- * submit-time empty -> null parse of the override all stay in the page root;
- * this component only renders the inputs against the form it is handed.
+ * The name and the notes of a team, and the share of its senior in it: ADMIN changes it, the others
+ * who edit the team read it. Mounted while it is open. The share is money: it goes into the request
+ * only when it was changed, and asks first.
  */
 export function EditTeamDialog({
-  open,
-  onOpenChange,
-  form,
-  isPending,
+  team,
+  canEditShare,
+  onClose,
 }: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  form: Pick<AnyForm, 'Field' | 'handleSubmit'>
-  isPending: boolean
+  team: TeamDto
+  /** ADMIN changes the share; an HR of the team reads it. */
+  canEditShare: boolean
+  onClose: () => void
 }) {
   const { t } = useLingui()
+  // What was there when the form opened: a reload under it must not turn typed text into no change.
+  const [stored] = useState({
+    name: team.name,
+    notes: team.notes ?? '',
+    share: team.seniorSharePercentOverride ?? null,
+  })
+  const [name, setName] = useState(stored.name)
+  const [notes, setNotes] = useState(stored.notes)
+  const [shareInput, setShareInput] = useState(stored.share === null ? '' : String(stored.share))
+
+  const typed = shareInput.trim()
+  const share = typed === '' ? null : Number(typed)
+  const shareIsValid = typed === '' || (/^\d{1,3}$/.test(typed) && Number(typed) <= 100)
+  const shareChanged = share !== stored.share
+  const nameChanged = name !== stored.name
+  const notesChanged = notes !== stored.notes
+  const dirty = nameChanged || notesChanged || shareChanged
+
+  const write = (body: UpdateTeamDto) => api.patch(`/teams/${team.id}`, body)
+  // A change needs a name with it. An untouched one goes as it is now, not as it was when the form
+  // opened: another person may have renamed the team since.
+  const nameNow = () =>
+    fetchTeam(team.id).then(
+      (now) => now.name,
+      () => team.name,
+    )
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <CrmDialogContent>
-        <CrmDialogHeader>
-          <DialogTitle>
-            <Trans>Редагувати команду</Trans>
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            <Trans>Редагування назви та нотаток команди.</Trans>
-          </DialogDescription>
-        </CrmDialogHeader>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void form.handleSubmit()
-          }}
+    <SectionEditPanel
+      title={t`Редагувати команду`}
+      name={t`Редагувати команду`}
+      dialog={{ testId: 'team-edit-dialog' }}
+      person={stored.name}
+      dirty={dirty}
+      issues={{
+        name: name.trim() ? undefined : translateZodCode('CREDENTIAL_LABEL_REQUIRED'),
+        share: shareIsValid ? undefined : t`Вкажіть ціле число від 0 до 100`,
+      }}
+      prepare={() =>
+        dirty
+          ? {
+              target: `team ${team.id}`,
+              send: async () =>
+                write({
+                  name: nameChanged ? name.trim() : await nameNow(),
+                  // Only when changed: another person may have written them since the form opened.
+                  ...(notesChanged && { notes }),
+                  ...(shareChanged && { seniorSharePercentOverride: share }),
+                }),
+              undo: async () =>
+                write({
+                  name: nameChanged ? stored.name : await nameNow(),
+                  ...(notesChanged && { notes: stored.notes }),
+                  ...(shareChanged && { seniorSharePercentOverride: stored.share }),
+                }),
+              saved: msg`Зміни збережено`,
+              refresh: [['team', team.id], ['teams']],
+              ...(shareChanged && {
+                money: [
+                  {
+                    field: 'seniorSharePercentOverride',
+                    label: msg`Частка сеньйора в команді`,
+                    was: shareText(stored.share),
+                    now: shareText(share),
+                  },
+                ],
+              }),
+            }
+          : null
+      }
+      onClose={onClose}
+    >
+      <Field label={t`Назва`} name="name" required>
+        {(control) => (
+          <Input
+            {...control}
+            className="h-11 lg:pointer-fine:h-9"
+            value={name}
+            placeholder={t`Назва команди`}
+            maxLength={NAME_MAX}
+            onChange={(e) => setName(e.target.value)}
+          />
+        )}
+      </Field>
+      <Field label={t`Нотатки`}>
+        {(control) => (
+          <Textarea
+            {...control}
+            className="min-h-20"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        )}
+      </Field>
+      {canEditShare ? (
+        <Field
+          label={t`Частка сеньйора в команді, %`}
+          name="share"
+          hint={t`Порожньо: діє частка з профілю сеньйора`}
         >
-          <CrmDialogBody className="space-y-4">
-            <form.Field
-              name="name"
-              validators={{
-                // The code is named after credentials, its text is the plain "enter a name".
-                onChange: ({ value }: { value: string }) =>
-                  value.trim() ? undefined : translateZodCode('CREDENTIAL_LABEL_REQUIRED'),
-              }}
-            >
-              {(field) => (
-                <div className="grid gap-1.5">
-                  <Label htmlFor="edit-name">
-                    <Trans>Назва</Trans> <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    id="edit-name"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    placeholder={t`Назва команди`}
-                    aria-invalid={field.state.meta.errors[0] ? true : undefined}
-                    aria-describedby={field.state.meta.errors[0] ? 'edit-name-error' : undefined}
-                  />
-                  {field.state.meta.errors[0] && (
-                    <p id="edit-name-error" className="text-xs text-destructive">
-                      {field.state.meta.errors[0]}
-                    </p>
-                  )}
-                </div>
-              )}
-            </form.Field>
-            <form.Field name="notes">
-              {(field) => (
-                <div className="grid gap-1.5">
-                  <Label htmlFor="edit-notes">
-                    <Trans>Нотатки</Trans>
-                  </Label>
-                  <Textarea
-                    id="edit-notes"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    placeholder={t`Внутрішні нотатки…`}
-                    className="min-h-20"
-                  />
-                </div>
-              )}
-            </form.Field>
-            {/*
-            task-team-senior-share-override. Team-level override for the
-            SENIOR's share percent. Empty string = "no override → fall
-            through to project / user default". ShareSlider replaces the
-            plain number input (UT #9). Default shown when no override is
-            set. The reset button clears back to empty (no override).
-          */}
-            <form.Field name="seniorSharePercentOverride">
-              {(field) => {
-                const raw = field.state.value
-                const hasOverride = raw.trim() !== ''
-                // Slider value: override if set, else 40 (global default).
-                const sliderValue = hasOverride ? Math.min(100, Math.max(0, Number(raw))) : 40
-                return (
-                  <div className="grid gap-1.5">
-                    <div className="flex items-center justify-between">
-                      <Label>
-                        <Trans>Частка сеньйора на рівні команди</Trans>
-                      </Label>
-                      {hasOverride && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-xs text-muted-foreground"
-                          onClick={() => field.handleChange('')}
-                          data-testid="team-edit-senior-share-override-reset"
-                        >
-                          <Trans>Скинути</Trans>
-                        </Button>
-                      )}
-                    </div>
-                    <ShareSlider
-                      value={sliderValue}
-                      min={0}
-                      max={100}
-                      onChange={(v) => field.handleChange(String(v))}
-                      onBlur={field.handleBlur}
-                      inputTestId="team-edit-senior-share-override-input"
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      {hasOverride ? (
-                        <Trans>
-                          Задано для команди. Діє на всіх її проєктах, крім тих, де є індивідуальна
-                          частка за проєктом.
-                        </Trans>
-                      ) : (
-                        <Trans>
-                          Не задано — діє частка сеньйора за замовчуванням (40%, якщо не змінювали).
-                          Пересуньте повзунок, щоб задати частку для команди.
-                        </Trans>
-                      )}
-                    </p>
-                  </div>
-                )
-              }}
-            </form.Field>
-          </CrmDialogBody>
-          <CrmDialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              <Trans>Скасувати</Trans>
-            </Button>
-            <Button type="submit" disabled={isPending}>
-              {isPending ? t`Зберігаємо…` : t`Зберегти`}
-            </Button>
-          </CrmDialogFooter>
-        </form>
-      </CrmDialogContent>
-    </Dialog>
+          {(control) => (
+            <Input
+              {...control}
+              inputMode="numeric"
+              pattern="[0-9]*"
+              className="h-11 lg:pointer-fine:h-9 tabular-nums"
+              data-testid="team-edit-senior-share-override-input"
+              value={shareInput}
+              onChange={(e) => setShareInput(e.target.value)}
+            />
+          )}
+        </Field>
+      ) : (
+        <div data-testid="team-edit-senior-share" className="text-sm leading-5">
+          <p className="font-medium">
+            <Trans>Частка сеньйора в команді</Trans>
+          </p>
+          <p className="mt-1 text-muted-foreground tabular-nums">
+            {stored.share === null ? <Trans>Частка з профілю</Trans> : `${stored.share}%`}
+          </p>
+        </div>
+      )}
+    </SectionEditPanel>
   )
 }

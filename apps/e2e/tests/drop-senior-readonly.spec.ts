@@ -63,21 +63,16 @@ test.describe('Drop-team — SENIOR read-only view (AC7)', () => {
       // Scope to <main> so sidebar matches don't false-trip.
       await expect(main.getByText(/Дроп|дроп/i).first()).toBeVisible({ timeout: 10_000 })
 
-      // No admin/HR controls — these testids ship only when `user.role ===
+      // No admin/HR controls (archive and rotate are in the menu) — these testids ship only when `user.role ===
       // 'ADMIN'` or (for senior-team) `role === 'HR'` && team owner. SENIOR
       // is gated out of all of them by the team-detail conditionals.
-      await expect(page.getByTestId('team-archive-button')).toHaveCount(0)
+      await expect(page.getByTestId('team-members')).toBeVisible()
+      await expect(page.getByTestId('team-actions')).toHaveCount(0)
       await expect(page.getByTestId('team-edit-button')).toHaveCount(0)
-
-      // «Сменить синьора» / «Rotate senior» — round-2 admin-only control
-      // on the drop-team page. Test that it never surfaces to a SENIOR.
-      await expect(
-        page.getByRole('button', { name: assertInCatalog(uk, 'Змінити сеньйора') }),
-      ).toHaveCount(0)
 
       // «Добавить» — add-member affordance, ADMIN/HR-only.
       await expect(
-        page.getByRole('button', { name: assertInCatalog(uk, 'Додати'), exact: true }),
+        page.getByRole('button', { name: assertInCatalog(uk, 'Додати учасника'), exact: true }),
       ).toHaveCount(0)
     } finally {
       // Re-login as ADMIN and archive the drop to clean up.

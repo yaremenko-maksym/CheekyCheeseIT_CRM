@@ -209,7 +209,7 @@ test.describe('/pending — AC4: senior-share approval actions', () => {
     // is now uk via useLingui() — «Частка за замовчуванням тепер 31%». The
     // row's own title above is client-rendered from the server's
     // titleKind (no server prose any more).
-    await expect(page.getByText(/Частка за замовчуванням тепер 31%/)).toBeVisible()
+    await expect(page.getByText(/Частка за замовчуванням тепер 31%/).first()).toBeVisible()
     await expect(shareRow).toBeHidden()
   })
 

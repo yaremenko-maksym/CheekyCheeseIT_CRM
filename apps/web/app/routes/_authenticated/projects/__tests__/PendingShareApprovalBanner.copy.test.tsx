@@ -126,7 +126,7 @@ describe('PendingShareApprovalBanner — the refusal path names the proposal', (
 
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину',
+        'Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину',
       ),
     )
     // «Частка» is the thing that did NOT move. Asserted negatively as well as

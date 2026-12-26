@@ -4,14 +4,12 @@ import {
   buildCreateDropPayload,
   buildCreateUserPayload,
   buildEditUpdatePayload,
-  buildWizardUpdatePayload,
   computeMonthlySalaryUsd,
   type CreateDropFormValue,
   type CreateUserFormValue,
   type EditUserFormValue,
-  type WizardUpdateFormValue,
 } from '../payloads'
-import { adminUpdateUserSchema, type UserProfileDto } from '@crm/shared'
+import type { UserProfileDto } from '@crm/shared'
 import type { Currency } from '@/components/ui/amount-currency-input'
 import type { ExchangeRates } from '../validation'
 
@@ -54,21 +52,14 @@ describe('computeMonthlySalaryUsd', () => {
     expect(run('9'.repeat(400), 'USD', RATES)).toBeNull()
   })
 
-  it.each(['USD', 'USDT'] as const)('needs no rate for %s', (currency) => {
-    expect(run('1500.75', currency)).toBe(1500.75)
-  })
-
-  // Never the typed number (40 000 UAH is not 40 000 USD), and never null: null clears the stored salary.
-  it.each([
-    ['EUR', undefined],
-    ['UAH', undefined],
-    ['EUR', { ...RATES, eurUah: '0' }],
-    ['UAH', { ...RATES, usdUah: '0' }],
-  ] as const)('%s with rates %j is NaN, which the request schema refuses', (currency, rates) => {
-    const monthlySalary = run('40000', currency, rates)
-    expect(monthlySalary).toBeNaN()
-    expect(adminUpdateUserSchema.safeParse({ monthlySalary }).success).toBe(false)
-    expect(adminUpdateUserSchema.safeParse({ monthlySalary: 40000 }).success).toBe(true)
+  it('without a rate a UAH or EUR amount has no value, and USD / USDT need none', () => {
+    expect(run('48000', 'UAH')).toBeUndefined()
+    expect(run('48000', 'EUR')).toBeUndefined()
+    expect(run('48000', 'EUR', { ...RATES, usdUah: '' })).toBeUndefined()
+    expect(run('48000', 'EUR', { ...RATES, eurUah: '0' })).toBeUndefined()
+    expect(run('48000', 'UAH', { ...RATES, usdUah: '0' })).toBeUndefined()
+    expect(run('1500.555', 'USD')).toBe(1500.56)
+    expect(run('1500', 'USDT')).toBe(1500)
   })
 
   it('stringifies non-string input (number) before parsing', () => {
@@ -487,13 +478,12 @@ describe('buildCreateUserPayload', () => {
       })
     })
 
-    it('never sends the raw number when no rates are loaded', () => {
+    it('sends no salary when there is no rate to convert it with', () => {
       const payload = buildCreateUserPayload(
         makeValue({ role: 'HR', monthlySalary: '1500', salaryCurrency: 'EUR' }),
         { hrIds: [], exchangeRates: undefined },
       )
-      expect(payload.monthlySalary).toBeNaN()
-      expect(payload.salaryCurrency).toBe('USD')
+      expect(payload.monthlySalary).toBeUndefined()
     })
 
     it('an unparseable non-blank salary yields monthlySalary undefined but keeps salaryCurrency', () => {
@@ -817,241 +807,6 @@ describe('buildCreateDropPayload', () => {
   })
 })
 
-// ── buildWizardUpdatePayload ───────────────────────────────────────────────
-function makeWizardValue(overrides: Partial<WizardUpdateFormValue> = {}): WizardUpdateFormValue {
-  return {
-    role: 'JUNIOR',
-    teamMode: 'CREATE_NEW',
-    displayName: 'Test User',
-    telegram: '',
-    phone: '',
-    techStack: [],
-    technicalRoles: [],
-    seniorSharePercent: 26,
-    monthlySalary: '',
-    salaryCurrency: 'USD',
-    paymentMethod: 'USDT_ERC20',
-    walletUsdtErc20: '',
-    walletUsdtLabel: '',
-    bankUahRecipient: '',
-    bankUahIban: '',
-    bankUahRnokpp: '',
-    bankUahBankName: '',
-    legalFullName: '',
-    registrationAddress: '',
-    ...overrides,
-  }
-}
-
-describe('buildWizardUpdatePayload', () => {
-  it('builds the minimal non-SENIOR payload: empty fields become null, salary block present', () => {
-    expect(buildWizardUpdatePayload(makeWizardValue(), NO_TEAM)).toStrictEqual({
-      registrationAddress: null,
-      displayName: 'Test User',
-      telegram: null,
-      phone: null,
-      techStack: null,
-      paymentMethod: 'USDT_ERC20',
-      walletUsdtErc20: null,
-      walletUsdtLabel: null,
-      monthlySalary: null,
-      salaryCurrency: 'USD',
-    })
-  })
-
-  it('SENIOR: forced USDT even if BANK selected, senior block with team, NO salary keys', () => {
-    const payload = buildWizardUpdatePayload(
-      makeWizardValue({
-        role: 'SENIOR',
-        paymentMethod: 'BANK_UAH_FOP',
-        walletUsdtErc20: ' 0xabc ',
-        walletUsdtLabel: ' main ',
-        bankUahIban: 'UA123',
-        seniorSharePercent: 30,
-        monthlySalary: '1000',
-      }),
-      { hrIds: ['hr-1', 'hr-2'], exchangeRates: RATES },
-    )
-    expect(payload).toStrictEqual({
-      registrationAddress: null,
-      displayName: 'Test User',
-      telegram: null,
-      phone: null,
-      paymentMethod: 'USDT_ERC20',
-      walletUsdtErc20: '0xabc',
-      walletUsdtLabel: 'main',
-      seniorSharePercent: 30,
-      hrIds: ['hr-1', 'hr-2'],
-    })
-  })
-
-  // The API would take the HRs of the joined drop team off it.
-  it('SENIOR in a drop team: the HR list is not sent, that team keeps its own', () => {
-    const payload = buildWizardUpdatePayload(
-      makeWizardValue({ role: 'SENIOR', teamMode: 'JOIN_DROP_TEAM' }),
-      { hrIds: ['hr-1'], exchangeRates: RATES },
-    )
-    expect(payload).not.toHaveProperty('hrIds')
-    expect(payload.seniorSharePercent).toBe(26)
-  })
-
-  it('SENIOR sends no accountantId and keeps empty hrIds', () => {
-    const payload = buildWizardUpdatePayload(makeWizardValue({ role: 'SENIOR' }), NO_TEAM)
-    expect('accountantId' in payload).toBe(false)
-    expect(payload.hrIds).toStrictEqual([])
-    expect(payload.seniorSharePercent).toBe(26)
-  })
-
-  it('ADMIN: forced USDT even if BANK selected, salary block (non-SENIOR), no senior block', () => {
-    const payload = buildWizardUpdatePayload(
-      makeWizardValue({ role: 'ADMIN', paymentMethod: 'BANK_UAH_FOP', bankUahIban: 'UA1' }),
-      { hrIds: ['hr-1'], exchangeRates: RATES },
-    )
-    expect(payload).toStrictEqual({
-      registrationAddress: null,
-      displayName: 'Test User',
-      telegram: null,
-      phone: null,
-      techStack: null,
-      paymentMethod: 'USDT_ERC20',
-      walletUsdtErc20: null,
-      walletUsdtLabel: null,
-      monthlySalary: null,
-      salaryCurrency: 'USD',
-    })
-  })
-
-  it('non-SENIOR keeps the chosen BANK method and trims/nulls the bank block (no USDT keys)', () => {
-    const payload = buildWizardUpdatePayload(
-      makeWizardValue({
-        role: 'HR',
-        paymentMethod: 'BANK_UAH_FOP',
-        walletUsdtErc20: '0xignored',
-        bankUahRecipient: ' FOP Ivanov ',
-        bankUahIban: ' UA213223130000026007233566001 ',
-        bankUahRnokpp: ' 1234567890 ',
-        bankUahBankName: '   ',
-      }),
-      NO_TEAM,
-    )
-    expect(payload).toStrictEqual({
-      registrationAddress: null,
-      displayName: 'Test User',
-      telegram: null,
-      phone: null,
-      techStack: null,
-      paymentMethod: 'BANK_UAH_FOP',
-      bankUahRecipient: 'FOP Ivanov',
-      bankUahIban: 'UA213223130000026007233566001',
-      bankUahRnokpp: '1234567890',
-      bankUahBankName: null,
-      monthlySalary: null,
-      salaryCurrency: 'USD',
-    })
-  })
-
-  it('bank name, when filled, is trimmed and kept', () => {
-    const payload = buildWizardUpdatePayload(
-      makeWizardValue({
-        role: 'HR',
-        paymentMethod: 'BANK_UAH_FOP',
-        bankUahBankName: ' Mono ',
-      }),
-      NO_TEAM,
-    )
-    expect(payload.bankUahBankName).toBe('Mono')
-    expect(payload.bankUahRecipient).toBeNull()
-    expect(payload.bankUahIban).toBeNull()
-    expect(payload.bankUahRnokpp).toBeNull()
-  })
-
-  it('non-SENIOR salary is converted to USD via the shared helper (UAH → USD, 2 dp)', () => {
-    const payload = buildWizardUpdatePayload(
-      makeWizardValue({ monthlySalary: '4100', salaryCurrency: 'UAH' }),
-      NO_TEAM,
-    )
-    expect(payload.monthlySalary).toBe(100)
-    expect(payload.salaryCurrency).toBe('USD')
-  })
-
-  it('non-SENIOR salary in EUR converts through the passed exchange rates', () => {
-    const payload = buildWizardUpdatePayload(
-      makeWizardValue({ monthlySalary: '100', salaryCurrency: 'EUR' }),
-      NO_TEAM,
-    )
-    expect(payload.monthlySalary).toBe(108.54)
-  })
-
-  it('non-SENIOR salary is never sent unconverted when exchange rates are not loaded', () => {
-    const payload = buildWizardUpdatePayload(
-      makeWizardValue({ monthlySalary: '1500.555', salaryCurrency: 'UAH' }),
-      { hrIds: [], exchangeRates: undefined },
-    )
-    expect(payload.monthlySalary).toBeNaN()
-  })
-
-  it('non-SENIOR salary that is truthy but invalid resolves to null', () => {
-    const payload = buildWizardUpdatePayload(makeWizardValue({ monthlySalary: 'abc' }), NO_TEAM)
-    expect(payload.monthlySalary).toBeNull()
-    expect(payload.salaryCurrency).toBe('USD')
-  })
-
-  it('contact fields: displayName trimmed, telegram normalised, phone and techStack kept', () => {
-    const payload = buildWizardUpdatePayload(
-      makeWizardValue({
-        displayName: '  Ann  ',
-        telegram: '  ann_tg ',
-        phone: '+380501234567',
-        techStack: ['react', 'node'],
-      }),
-      NO_TEAM,
-    )
-    expect(payload.displayName).toBe('Ann')
-    expect(payload.telegram).toBe('@ann_tg')
-    expect(payload.phone).toBe('+380501234567')
-    expect(payload.techStack).toStrictEqual(['react', 'node'])
-  })
-
-  it('telegram already prefixed with @ is kept as-is; whitespace-only telegram becomes null', () => {
-    expect(
-      buildWizardUpdatePayload(makeWizardValue({ telegram: '@ann_tg' }), NO_TEAM).telegram,
-    ).toBe('@ann_tg')
-    expect(buildWizardUpdatePayload(makeWizardValue({ telegram: '   ' }), NO_TEAM).telegram).toBe(
-      null,
-    )
-  })
-
-  it('legal data: both filled are trimmed and included', () => {
-    const payload = buildWizardUpdatePayload(
-      makeWizardValue({ legalFullName: '  Ivan Ivanov ', registrationAddress: ' Kyiv, 1 ' }),
-      NO_TEAM,
-    )
-    expect(payload.legalFullName).toBe('Ivan Ivanov')
-    expect(payload.registrationAddress).toBe('Kyiv, 1')
-  })
-
-  it('legal data: a blank name is omitted, a blank address clears the stored one', () => {
-    const payload = buildWizardUpdatePayload(
-      makeWizardValue({ legalFullName: '   ', registrationAddress: '   ' }),
-      NO_TEAM,
-    )
-    expect('legalFullName' in payload).toBe(false)
-    expect(payload.registrationAddress).toBeNull()
-  })
-
-  it('legalFullName and registrationAddress do not depend on each other', () => {
-    const onlyName = buildWizardUpdatePayload(makeWizardValue({ legalFullName: 'N' }), NO_TEAM)
-    expect(onlyName.legalFullName).toBe('N')
-    expect(onlyName.registrationAddress).toBeNull()
-    const onlyAddr = buildWizardUpdatePayload(
-      makeWizardValue({ registrationAddress: 'A' }),
-      NO_TEAM,
-    )
-    expect(onlyAddr.registrationAddress).toBe('A')
-    expect('legalFullName' in onlyAddr).toBe(false)
-  })
-})
-
 // ── buildEditUpdatePayload ─────────────────────────────────────────────────
 // Server snapshot the change-detection compares against.
 const SNAPSHOT = {
@@ -1170,6 +925,7 @@ describe('buildEditUpdatePayload', () => {
   it('paymentChanged: method change (USDT -> BANK) sends the BANK slice only', () => {
     const p = buildEditUpdatePayload(
       makeEditValue({
+        role: 'JUNIOR',
         paymentMethod: 'BANK_UAH_FOP',
         bankUahRecipient: ' R ',
         bankUahIban: 'UA1',
@@ -1207,6 +963,100 @@ describe('buildEditUpdatePayload', () => {
       buildEditUpdatePayload(makeEditValue({ telegram: '   ' }), EDIT_DEPS).telegram,
     ).toBeNull()
   })
+
+  describe.each(['SENIOR', 'ADMIN'] as const)('a %s with a stored bank account', (role) => {
+    // Paid to a bank as a JUNIOR; the form shows him the wallet only.
+    const stored = {
+      ...SNAPSHOT,
+      role,
+      paymentMethod: 'BANK_UAH_FOP',
+      walletUsdtErc20: null,
+      walletUsdtLabel: null,
+      bankUahRecipient: 'R',
+      bankUahIban: 'UA1',
+      bankUahRnokpp: '123',
+      bankUahBankName: 'B',
+    } as unknown as UserProfileDto
+    const send = (over: Partial<EditUserFormValue> = {}, was: Partial<UserProfileDto> = {}) =>
+      buildEditUpdatePayload(
+        makeEditValue({
+          role,
+          paymentMethod: 'BANK_UAH_FOP',
+          walletUsdtErc20: '',
+          walletUsdtLabel: '',
+          bankUahRecipient: 'R',
+          bankUahIban: 'UA1',
+          bankUahRnokpp: '123',
+          bankUahBankName: 'B',
+          ...over,
+        }),
+        { ...EDIT_DEPS, editingUser: { ...stored, ...was } },
+      )
+    const payout = (p: object) =>
+      Object.entries(p).filter(([key]) => /payment|wallet|bank/.test(key))
+
+    it('a typed wallet goes whole, as USDT', () => {
+      expect(payout(send({ walletUsdtErc20: ' 0xNEW ', walletUsdtLabel: ' main ' }))).toEqual([
+        ['paymentMethod', 'USDT_ERC20'],
+        ['walletUsdtErc20', '0xNEW'],
+        ['walletUsdtLabel', 'main'],
+      ])
+    })
+
+    it('the stored bank method alone is no change', () => {
+      expect(payout(send())).toEqual([])
+      expect(payout(send({ bankUahIban: 'UA2', bankUahBankName: 'C' }))).toEqual([])
+      expect(payout(send({ displayName: 'Інше Ім’я' }))).toEqual([])
+    })
+
+    // With the method the API would erase the stored bank account.
+    it.each([
+      ['changed', 'основний', 'основний'],
+      ['cleared', '', null],
+    ])('a %s label goes alone, without the method', (_, typed, sent) => {
+      const wallet = { walletUsdtErc20: '0xOLD', walletUsdtLabel: 'старий' }
+      expect(payout(send({ ...wallet, walletUsdtLabel: typed }, wallet))).toEqual([
+        ['walletUsdtLabel', sent],
+      ])
+    })
+  })
+
+  // The form was filled with the default of the stored role, so that is what it is compared with.
+  it.each([
+    ['SENIOR', 'USDT_ERC20', 'JUNIOR'],
+    ['ADMIN', 'USDT_ERC20', 'DROP'],
+    ['JUNIOR', 'BANK_UAH_FOP', 'SENIOR'],
+    ['JUNIOR', 'BANK_UAH_FOP', 'DROP'],
+  ] as const)(
+    'no method stored: %s (%s) to %s alone sends no payout field',
+    (was, filled, role) => {
+      const none = {
+        walletUsdtErc20: null,
+        walletUsdtLabel: null,
+        bankUahRecipient: null,
+        bankUahIban: null,
+        bankUahRnokpp: null,
+        bankUahBankName: null,
+      }
+      const p = buildEditUpdatePayload(
+        makeEditValue({
+          role,
+          paymentMethod: filled,
+          walletUsdtErc20: '',
+          walletUsdtLabel: '',
+          bankUahRecipient: '',
+          bankUahIban: '',
+          bankUahRnokpp: '',
+          bankUahBankName: '',
+        }),
+        {
+          ...EDIT_DEPS,
+          editingUser: { ...SNAPSHOT, ...none, role: was, paymentMethod: null } as UserProfileDto,
+        },
+      )
+      expect(Object.keys(p).filter((key) => /payment|wallet|bank/.test(key))).toEqual([])
+    },
+  )
 
   describe('BANK_UAH_FOP server snapshot', () => {
     const BANK_SNAPSHOT = {
@@ -1257,8 +1107,8 @@ describe('buildEditUpdatePayload', () => {
       ['bankUahRecipient', { bankUahRecipient: 'R2' }],
       ['bankUahIban', { bankUahIban: 'UA2' }],
       ['bankUahRnokpp', { bankUahRnokpp: '999' }],
-      ['bankUahBankName', { bankUahBankName: 'B2' }],
-    ] as const)('a lone %s change sends the full trimmed BANK slice', (_n, over) => {
+      ['bankUahIban with the name', { bankUahIban: 'UA2', bankUahBankName: 'B2' }],
+    ] as const)('a %s change sends the full trimmed BANK slice', (_n, over) => {
       const p = buildEditUpdatePayload(
         bankValue({
           bankUahRecipient: ' R ',
@@ -1280,6 +1130,20 @@ describe('buildEditUpdatePayload', () => {
       expect(p).toMatchObject(expected)
     })
 
+    it.each([
+      [' B2 ', 'B2'],
+      [' ', null],
+    ])(
+      'only the bank name changed to "%s": the account it came with stays off the wire',
+      (typed, sent) => {
+        const p = buildEditUpdatePayload(bankValue({ bankUahBankName: typed }), bankDeps)
+        expect(p.bankUahBankName).toBe(sent)
+        expect(Object.keys(p).filter((key) => /^(payment|wallet|bank)/.test(key))).toEqual([
+          'bankUahBankName',
+        ])
+      },
+    )
+
     it('blank bank values in the slice become null', () => {
       const p = buildEditUpdatePayload(
         bankValue({ bankUahIban: '  ', bankUahRnokpp: '', bankUahBankName: ' ' }),
@@ -1294,16 +1158,36 @@ describe('buildEditUpdatePayload', () => {
     })
   })
 
+  const paymentKeys = (over: Partial<EditUserFormValue>) =>
+    Object.keys(buildEditUpdatePayload(makeEditValue(over), EDIT_DEPS)).filter((key) =>
+      /^(payment|wallet|bank)/.test(key),
+    )
+
+  it('a new wallet address goes with its method and label', () => {
+    expect(paymentKeys({ walletUsdtErc20: '0xZ' })).toEqual([
+      'paymentMethod',
+      'walletUsdtErc20',
+      'walletUsdtLabel',
+    ])
+  })
+
   it.each([
-    ['walletUsdtErc20', { walletUsdtErc20: '0xZ' }],
-    ['walletUsdtLabel', { walletUsdtLabel: 'other' }],
+    [' other ', 'other'],
+    [' ', null],
+  ])('only the wallet label changed to "%s": the address stays off the wire', (typed, sent) => {
+    expect(paymentKeys({ walletUsdtLabel: typed })).toEqual(['walletUsdtLabel'])
+    expect(
+      buildEditUpdatePayload(makeEditValue({ walletUsdtLabel: typed }), EDIT_DEPS).walletUsdtLabel,
+    ).toBe(sent)
+  })
+
+  it.each([
     ['bankUahRecipient', { bankUahRecipient: 'x' }],
     ['bankUahIban', { bankUahIban: 'x' }],
     ['bankUahRnokpp', { bankUahRnokpp: 'x' }],
     ['bankUahBankName', { bankUahBankName: 'x' }],
-  ] as const)('paymentChanged: a lone %s change triggers the payment slice', (_n, over) => {
-    const p = buildEditUpdatePayload(makeEditValue(over), EDIT_DEPS)
-    expect(p.paymentMethod).toBe('USDT_ERC20')
+  ] as const)('%s typed under the method he does not have sends no requisites', (_n, over) => {
+    expect(paymentKeys(over)).toEqual([])
   })
 
   it('paymentChanged false: whitespace-only differences send NO payment slice', () => {
@@ -1323,7 +1207,7 @@ describe('buildEditUpdatePayload', () => {
     // JUNIOR default is BANK_UAH_FOP -> USDT form value counts as changed
     const diff = buildEditUpdatePayload(makeEditValue({ role: 'JUNIOR' }), {
       ...EDIT_DEPS,
-      editingUser: snap,
+      editingUser: { ...snap, role: 'JUNIOR' },
     })
     expect(diff.paymentMethod).toBe('USDT_ERC20')
   })
@@ -1352,6 +1236,23 @@ describe('buildEditUpdatePayload', () => {
     expect('paymentMethod' in p).toBe(false)
   })
 
+  it.each([
+    [null, 5, true, 5],
+    [null, 5, false, undefined],
+    [5, 5, true, undefined],
+    [null, 7, true, 7],
+  ])(
+    'DROP share: stored %s, in the form %s, moved %s: sends %s',
+    (stored, shown, dropShareMoved, sent) => {
+      const p = buildEditUpdatePayload(makeEditValue({ role: 'DROP', dropSharePercent: shown }), {
+        ...EDIT_DEPS,
+        editingUser: { ...SNAPSHOT, role: 'DROP', dropSharePercent: stored } as UserProfileDto,
+        dropShareMoved,
+      })
+      expect(p.dropSharePercent).toBe(sent)
+    },
+  )
+
   it('DROP: dropSharePercent present, NO salary, NO senior fields', () => {
     const p = buildEditUpdatePayload(
       makeEditValue({ role: 'DROP', dropSharePercent: 35, monthlySalary: '100' }),
@@ -1374,28 +1275,12 @@ describe('buildEditUpdatePayload', () => {
   })
 
   it('non-SENIOR: blank salary sends null (clear), still with salaryCurrency USD', () => {
-    const p = buildEditUpdatePayload(
-      makeEditValue({ role: 'JUNIOR', monthlySalary: '' }),
-      EDIT_DEPS,
-    )
+    const p = buildEditUpdatePayload(makeEditValue({ role: 'JUNIOR', monthlySalary: '' }), {
+      ...EDIT_DEPS,
+      editingUser: { ...SNAPSHOT, monthlySalary: '100.00' } as UserProfileDto,
+    })
     expect(p.monthlySalary).toBeNull()
     expect(p.salaryCurrency).toBe('USD')
-  })
-
-  // The API never shows an ADMIN's salary, so an empty field does not mean that there is none.
-  it('stored ADMIN: an empty salary stays off the wire, a typed one is sent', () => {
-    const deps = {
-      ...EDIT_DEPS,
-      editingUser: { ...EDIT_DEPS.editingUser!, role: 'ADMIN' as const },
-    }
-    const untouched = buildEditUpdatePayload(makeEditValue({ role: 'ADMIN' }), deps)
-    expect(untouched).not.toHaveProperty('monthlySalary')
-    expect(untouched).not.toHaveProperty('salaryCurrency')
-    const typed = makeEditValue({ role: 'ADMIN', monthlySalary: '10' })
-    expect(buildEditUpdatePayload(typed, deps)).toMatchObject({
-      monthlySalary: 10,
-      salaryCurrency: 'USD',
-    })
   })
 
   it('SENIOR never carries salary fields', () => {
@@ -1468,21 +1353,6 @@ describe('technical roles in the payloads', () => {
     )
     expect(payload.techStack).toStrictEqual(['go'])
     expect('technicalRoles' in payload).toBe(false)
-  })
-
-  it('wizard: a SENIOR sends its roles and no stack; a JUNIOR clears the stack with null', () => {
-    const senior = buildWizardUpdatePayload(
-      makeWizardValue({ role: 'SENIOR', techStack: ['go'], technicalRoles: [...ROLES] }),
-      NO_TEAM,
-    )
-    expect(senior.technicalRoles).toStrictEqual(['BACKEND_ENGINEER', 'QA_ENGINEER'])
-    expect('techStack' in senior).toBe(false)
-    const junior = buildWizardUpdatePayload(
-      makeWizardValue({ role: 'JUNIOR', technicalRoles: [...ROLES] }),
-      NO_TEAM,
-    )
-    expect(junior.techStack).toBeNull()
-    expect('technicalRoles' in junior).toBe(false)
   })
 
   it('edit: a SENIOR sends its roles and no stack; with no roles it sends neither', () => {
@@ -1577,7 +1447,21 @@ describe('a phone with only the country prefix is no phone', () => {
     const phone = text as never
     expect(buildCreateUserPayload(makeValue({ phone }), NO_TEAM).phone).toBeUndefined()
     expect(buildCreateDropPayload(makeDropValue({ phone }), DROP_DEPS).phone).toBeUndefined()
-    expect(buildWizardUpdatePayload(makeWizardValue({ phone }), NO_TEAM).phone).toBeNull()
     expect(buildEditUpdatePayload(makeEditValue({ phone }), EDIT_DEPS).phone).toBeNull()
   })
+})
+
+// The API never shows an ADMIN's salary, so an empty field does not mean that there is none.
+it('stored ADMIN: an empty salary stays off the wire, a typed one is sent', () => {
+  const admin = { ...EDIT_DEPS.editingUser!, role: 'ADMIN' as const }
+  const sent = (typed: string, stored: string | null) =>
+    buildEditUpdatePayload(makeEditValue({ role: 'ADMIN', monthlySalary: typed }), {
+      ...EDIT_DEPS,
+      editingUser: { ...admin, monthlySalary: stored },
+    })
+  expect(sent('', null)).not.toHaveProperty('monthlySalary')
+  // Typed and saved a moment ago, then emptied in the same form.
+  expect(sent('', '10')).not.toHaveProperty('monthlySalary')
+  expect(sent('', '10')).not.toHaveProperty('salaryCurrency')
+  expect(sent('10', null)).toMatchObject({ monthlySalary: 10, salaryCurrency: 'USD' })
 })

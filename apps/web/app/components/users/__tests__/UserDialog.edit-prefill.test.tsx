@@ -41,6 +41,7 @@ beforeEach(async () => {
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
 vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
 }))
 
@@ -51,6 +52,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -107,7 +109,7 @@ const fullProfileResponse = {
 // useUser is the hook the dialog now uses for the full /:id fetch.
 const mockUseUser = vi.fn()
 vi.mock('@/hooks/use-user-profile', () => ({
-  useUser: (...args: unknown[]) => mockUseUser(...args),
+  useUser: (...args: unknown[]) => ({ isFetchedAfterMount: true, ...mockUseUser(...args) }),
 }))
 
 // Other contract heavy deps — not exercised in edit-prefill, stub them.
@@ -206,6 +208,8 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     // Identity fields come from the slim list-item — render is instant.
     expect(screen.getByTestId('user-dialog-email')).toHaveValue('junior@example.com')
     expect(screen.getByTestId('user-dialog-name')).toHaveValue('Джуніор Тест')
+    // Open at once: only «Зберегти» waits for the profile.
+    expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
   })
 
   // manager-role plan PR 2: isSelfAdminEdit is true only for the viewer's own ADMIN row. A
@@ -235,10 +239,12 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     const { rerender } = render(dialog(slimListItem))
     type('user-dialog-name', 'Нове Імʼя')
     // Typed and taken back is no change: the stored value must show, not an empty field.
-    type('user-dialog-legal-full-name', 'x')
-    type('user-dialog-legal-full-name', '')
+    const telegram = screen.getByLabelText(/^Telegram/)
+    fireEvent.change(telegram, { target: { value: 'x' } })
+    fireEvent.change(telegram, { target: { value: '' } })
 
-    mockUseUser.mockReturnValue(answer)
+    const user = { ...fullProfileResponse.user, telegram: '@stored' }
+    mockUseUser.mockReturnValue({ ...answer, data: { ...fullProfileResponse, user } })
     rerender(dialog(slimListItem))
     await waitFor(() =>
       expect(screen.getByTestId('user-dialog-legal-full-name')).toHaveValue(
@@ -246,6 +252,18 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
       ),
     )
     expect(screen.getByTestId('user-dialog-name')).toHaveValue('Нове Імʼя')
+    expect(telegram).toHaveValue('@stored')
+  })
+
+  it('a form that was changed does not follow a later answer', async () => {
+    mockUseUser.mockReturnValue(answer)
+    const { rerender } = render(dialog(slimListItem))
+    type('user-dialog-name', 'Нове Імʼя')
+    const user = { ...fullProfileResponse.user, legalFullName: 'Змінено іншим' }
+    mockUseUser.mockReturnValue({ ...answer, data: { ...fullProfileResponse, user } })
+    rerender(dialog(slimListItem))
+    expect(screen.getByTestId('user-dialog-name')).toHaveValue('Нове Імʼя')
+    expect(screen.getByTestId('user-dialog-legal-full-name')).toHaveValue('Іваненко Іван Іванович')
   })
 
   it('keeps a phone number typed before the full profile came', async () => {
@@ -254,6 +272,17 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     const phone = screen.getByDisplayValue('+380')
     fireEvent.change(phone, { target: { value: '+380671234567' } })
     mockUseUser.mockReturnValue(answer)
+    rerender(dialog(slimListItem))
+    await screen.findByDisplayValue('Іваненко Іван Іванович')
+    expect(phone).toHaveValue('+380 67 123 4567')
+  })
+
+  it('the bare dial code the empty field writes by itself does not hide the stored phone', async () => {
+    mockUseUser.mockReturnValue(pending)
+    const { rerender } = render(dialog(slimListItem))
+    const phone = screen.getByDisplayValue('+380')
+    const user = { ...fullProfileResponse.user, phone: '+380671234567' }
+    mockUseUser.mockReturnValue({ ...answer, data: { ...fullProfileResponse, user } })
     rerender(dialog(slimListItem))
     await screen.findByDisplayValue('Іваненко Іван Іванович')
     expect(phone).toHaveValue('+380 67 123 4567')
@@ -278,30 +307,24 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     const user = { ...fullProfileResponse.user, monthlySalary: '1500.00' }
     mockUseUser.mockReturnValue(pending)
     const { rerender } = render(dialog(slimListItem))
-    expect(save()).toBeDisabled()
-    expect(save()).toHaveTextContent('Завантаження…')
+    expect(save()).toHaveAttribute('aria-disabled', 'true')
+    // The button keeps its label and width; the groups that wait stand as a skeleton.
+    expect(save()).toHaveTextContent('Зберегти')
+    expect(screen.getByTestId('user-edit-loading')).toBeInTheDocument()
     expect(screen.queryByText(LOAD_FAILED)).toBeNull()
 
     mockUseUser.mockReturnValue({ ...answer, data: { ...fullProfileResponse, user } })
     rerender(dialog(slimListItem))
-    expect(save()).toBeEnabled()
+    expect(save()).not.toHaveAttribute('aria-disabled')
     expect(save()).toHaveTextContent('Зберегти')
+    type('user-dialog-name', 'Нове Імʼя')
     fireEvent.click(save())
     await waitFor(() => expect(send).toHaveBeenCalledOnce())
-    const sent = send.mock.calls[0]?.[0] ?? {}
-    expect(sent).toMatchObject({
-      registrationAddress: 'м. Київ, вул. Хрещатик, 1',
-      legalFullName: 'Іваненко Іван Іванович',
-      monthlySalary: 1500,
-    })
-    expect(Object.keys(sent).filter((k) => /^(bank|wallet|payment)/.test(k))).toEqual([])
-  })
-
-  it('in English the waiting Save says that it loads, not that it uploads', async () => {
-    await loadCatalog('en')
-    mockUseUser.mockReturnValue(pending)
-    render(dialog(slimListItem))
-    expect(save()).toHaveTextContent('Loading…')
+    // Only what was changed goes: no stored value is cleared or sent back.
+    const { request } = send.mock.calls[0]?.[0] as { request: Record<string, unknown> }
+    expect(Object.entries(request).filter(([, one]) => one !== undefined)).toEqual([
+      ['displayName', 'Нове Імʼя'],
+    ])
   })
 
   it('a failed load is said with a retry, and Save opens only after it succeeds', () => {
@@ -312,7 +335,7 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Не вдалося завантажити профільПоказано лише дані зі списку. Зберегти можна після завантаження.',
     )
-    expect(save()).toBeDisabled()
+    expect(save()).toHaveAttribute('aria-disabled', 'true')
     expect(save()).toHaveTextContent('Зберегти')
 
     fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
@@ -320,18 +343,20 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     mockUseUser.mockReturnValue({ ...failed, isFetching: true })
     rerender(dialog(slimListItem))
     expect(screen.queryByText(LOAD_FAILED)).toBeNull()
-    expect(save()).toBeDisabled()
-    expect(save()).toHaveTextContent('Завантаження…')
+    expect(save()).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('user-edit-loading')).toBeInTheDocument()
 
     mockUseUser.mockReturnValue({ ...answer, isError: false, isFetching: false })
     rerender(dialog(slimListItem))
-    expect(save()).toBeEnabled()
+    expect(save()).not.toHaveAttribute('aria-disabled')
   })
 
   it('a failed refresh of a loaded profile takes nothing away', () => {
+    mockUseUser.mockReturnValue(answer)
+    const { rerender } = render(dialog(slimListItem))
     mockUseUser.mockReturnValue({ ...answer, isError: true, isFetching: false })
-    render(dialog(slimListItem))
-    expect(save()).toBeEnabled()
+    rerender(dialog(slimListItem))
+    expect(save()).not.toHaveAttribute('aria-disabled')
     expect(screen.queryByText(LOAD_FAILED)).toBeNull()
   })
 

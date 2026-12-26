@@ -201,9 +201,7 @@ export function useDocumentThumbnailUrl(
   return useQuery<PresignedDownload | null, Error>({
     queryKey: documentThumbnailUrlQueryKey(docId ?? ''),
     queryFn: async () => {
-      const res = await api.get<PresignedDownload | null>(
-        `/documents/${docId}/thumbnail`,
-      )
+      const res = await api.get<PresignedDownload | null>(`/documents/${docId}/thumbnail`)
       return res.data
     },
     staleTime: presignStaleTime,
@@ -228,39 +226,42 @@ export interface UploadDocumentInput {
   onProgress?: (percent: number) => void
 }
 
-export function useUploadDocument(): UseMutationResult<
-  Document,
-  Error,
-  UploadDocumentInput
-> {
+/** `POST /documents`, for a caller that says the end itself (`useUploadDocument` toasts). */
+export async function uploadDocument({
+  file,
+  category,
+  projectId,
+  ownerId,
+  transactionId,
+  onProgress,
+}: UploadDocumentInput): Promise<Document> {
+  const form = new FormData()
+  form.append('file', file, file.name)
+  form.append('category', category)
+  if (projectId) form.append('projectId', projectId)
+  if (ownerId) form.append('ownerId', ownerId)
+  if (transactionId) form.append('transactionId', transactionId)
+
+  // The request starts now: 0% moves the caller off «Підготовка файлу»
+  // (nothing sent yet) before the first XHR progress event, if one comes.
+  onProgress?.(0)
+  const res = await api.post<Document>('/documents', form, {
+    // Let axios set the multipart boundary automatically.
+    headers: { 'Content-Type': undefined as unknown as string },
+    onUploadProgress: (event: AxiosProgressEvent) => {
+      if (!event.total || !onProgress) return
+      const percent = Math.min(100, Math.round((event.loaded / event.total) * 100))
+      onProgress(percent)
+    },
+  })
+  return res.data
+}
+
+export function useUploadDocument(): UseMutationResult<Document, Error, UploadDocumentInput> {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation<Document, Error, UploadDocumentInput>({
-    mutationFn: async ({ file, category, projectId, ownerId, transactionId, onProgress }) => {
-      const form = new FormData()
-      form.append('file', file, file.name)
-      form.append('category', category)
-      if (projectId) form.append('projectId', projectId)
-      if (ownerId) form.append('ownerId', ownerId)
-      if (transactionId) form.append('transactionId', transactionId)
-
-      // The request starts now: 0% moves the caller off «Підготовка файлу»
-      // (nothing sent yet) before the first XHR progress event, if one comes.
-      onProgress?.(0)
-      const res = await api.post<Document>('/documents', form, {
-        // Let axios set the multipart boundary automatically.
-        headers: { 'Content-Type': undefined as unknown as string },
-        onUploadProgress: (event: AxiosProgressEvent) => {
-          if (!event.total || !onProgress) return
-          const percent = Math.min(
-            100,
-            Math.round((event.loaded / event.total) * 100),
-          )
-          onProgress(percent)
-        },
-      })
-      return res.data
-    },
+    mutationFn: uploadDocument,
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['documents'] })
       toast.success(t`Документ завантажено`)

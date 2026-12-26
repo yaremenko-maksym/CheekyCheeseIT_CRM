@@ -2,7 +2,7 @@
  * manager-share-create.spec.ts — task-manager-share-slider, AC 6 + AC 10.
  *
  * A MANAGER has no salary and no contract: the ADMIN create dialog shows a share-of-net-profit
- * slider in place of the salary, ends in one step, and sends the share in the same POST /users.
+ * slider in place of the salary, ends with the create, and sends the share in the same POST /users.
  *
  * Pattern: REAL stack. `loginViaApi` plants a real JWT cookie; the stored value is read back from
  * the live API, so a backend that dropped the share cannot be masked by a fixture. Needs a running
@@ -19,6 +19,7 @@ import {
   loginViaApi,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { openCreateForm, pickRole, toStep } from './fixtures/user-form'
 
 /** One run must not collide with the next: every created manager gets its own address. */
 function uniqueEmail(tag: string): string {
@@ -36,12 +37,9 @@ async function openCreateAsManager(page: Page, email: string): Promise<void> {
   const uk = await loadMessages('uk')
   await loginViaApi(page, SEED_ADMIN_EMAIL)
   await page.goto('/users')
-  await expect(page.getByTestId('users-list')).toBeVisible()
-  await page.getByTestId('users-create-button').click()
-  await page.getByPlaceholder('user@cheekycheese.dev').fill(email)
-  await page.getByTestId('user-dialog-name').fill('Manager Share E2E')
-  await page.getByTestId('user-dialog-role-trigger').click()
-  await page.getByRole('option', { name: assertInCatalog(uk, 'Менеджер') }).click()
+  await openCreateForm(page)
+  await pickRole(page, assertInCatalog(uk, 'Менеджер'), { email, name: 'Manager Share E2E' })
+  await toStep(page, 3)
 }
 
 const shareSlider = (page: Page) =>
@@ -66,8 +64,7 @@ test.describe('MANAGER create — share of net profit instead of a salary', () =
     await page.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
     await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
 
-    // One step: no wizard, no salary, the slider starts at 0.
-    await expect(page.getByTestId('wizard-next-btn')).toHaveCount(0)
+    // No salary, the slider starts at 0.
     await expect(page.getByTestId('amount-currency-amount-input')).toHaveCount(0)
     await expect(shareSlider(page)).toHaveValue('0')
 

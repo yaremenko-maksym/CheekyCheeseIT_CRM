@@ -1,18 +1,14 @@
 import { useState } from 'react'
-import { Trans, useLingui } from '@lingui/react/macro'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { msg } from '@lingui/core/macro'
+import { useLingui } from '@lingui/react/macro'
 import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
-import { Button } from '@/components/ui/button'
-import { useAdminSetNote } from '@/hooks/use-user-profile'
+import { Field } from '@/components/users/section'
+import { api } from '@/lib/axios'
+import { SectionEditPanel } from '../SectionEditPanel'
 
+const MAX_LENGTH = 2000
+
+/** The admin note of a user. Mounted while it is open. */
 export function AdminNoteDialog({
   userId,
   currentNote,
@@ -23,48 +19,42 @@ export function AdminNoteDialog({
   onClose: () => void
 }) {
   const { t } = useLingui()
-  const mutation = useAdminSetNote(userId)
-  const [note, setNote] = useState(currentNote ?? '')
+  const [stored] = useState(currentNote || null)
+  const [note, setNote] = useState(stored ?? '')
+  const next = note || null
+  const write = (value: string | null) => api.patch(`/users/${userId}/note`, { note: value })
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            <Trans>Нотатка адміністратора</Trans>
-          </DialogTitle>
-          <DialogDescription className="sr-only">
-            <Trans>Внутрішня нотатка, видна лише адміністраторам</Trans>
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-2">
-          <Label>
-            <Trans>Нотатка (макс. 2000 символів)</Trans>
-          </Label>
+    <SectionEditPanel
+      title={t`Нотатка`}
+      name={t`Нотатка адміністратора`}
+      dirty={next !== stored}
+      issues={{}}
+      prepare={() =>
+        next === stored
+          ? null
+          : {
+              target: `note ${userId}`,
+              send: () => write(next),
+              undo: () => write(stored),
+              saved: msg`Нотатку збережено`,
+              refresh: [['user-profile', userId]],
+            }
+      }
+      onClose={onClose}
+    >
+      <Field label={t`Нотатка (макс. 2000 символів)`} hint={`${note.length}/${MAX_LENGTH}`}>
+        {(control) => (
           <Textarea
+            {...control}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={8}
-            maxLength={2000}
-            placeholder={t`Внутрішня нотатка, видна лише адміністраторам…`}
+            maxLength={MAX_LENGTH}
+            placeholder={t`Внутрішня нотатка, видна лише адміністраторам`}
           />
-          <p className="text-xs text-muted-foreground text-right">{note.length}/2000</p>
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            <Trans>Скасувати</Trans>
-          </Button>
-          <Button
-            disabled={mutation.isPending}
-            onClick={async () => {
-              await mutation.mutateAsync({ note: note || null })
-              onClose()
-            }}
-          >
-            <Trans>Зберегти</Trans>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        )}
+      </Field>
+    </SectionEditPanel>
   )
 }

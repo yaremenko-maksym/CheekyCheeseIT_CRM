@@ -24,6 +24,7 @@ function render(ui: ReactElement, options?: RenderOptions) {
 }
 
 vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
 }))
 
@@ -34,6 +35,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -122,6 +124,7 @@ vi.mock('@/hooks/use-user-profile', () => ({
         ? { user: profiles[id], permissions: { tabs: [], actions: [], fields: {} }, data: {} }
         : undefined,
     isLoading: !loaded.profile,
+    isFetchedAfterMount: loaded.profile,
     error: null,
   }),
 }))
@@ -158,19 +161,22 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 import { UserDialog } from '../UserDialog'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 
-const onClose = vi.fn()
+// A new `onClose` per render: the form is compiled and skips a render without a changed prop.
+const dialogFor = (user: UserProfileDto) => (
+  <UserDialog mode="edit" user={user} onClose={() => undefined} />
+)
 
 async function openWithLoadOrder(first: 'teams' | 'profile', laterRenders = 0) {
   const second = first === 'teams' ? 'profile' : 'teams'
-  const view = render(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
+  const view = render(dialogFor(seniorUser))
   loaded[first] = true
-  view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
+  view.rerender(dialogFor(seniorUser))
   loaded[second] = true
-  view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
+  view.rerender(dialogFor(seniorUser))
   // QA-M-1 (#1571): any later render of the untouched form (a parent re-render, the dialog's
   // second open) re-applies `useForm`'s defaultValues over the `form.reset` values.
   for (let i = 0; i < laterRenders; i++) {
-    view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
+    view.rerender(dialogFor(seniorUser))
   }
   return view
 }
@@ -210,10 +216,10 @@ describe('UserDialog — SENIOR edit: team seed survives the profile re-seed (QA
   )
 
   it('both queries landing in one render: untouched save does not send hrIds (QA-M-1)', async () => {
-    const view = render(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
+    const view = render(dialogFor(seniorUser))
     loaded.teams = true
     loaded.profile = true
-    view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
+    view.rerender(dialogFor(seniorUser))
     const body = await submitAndGetBody()
     expect(body).not.toHaveProperty('hrIds')
   })
@@ -221,7 +227,7 @@ describe('UserDialog — SENIOR edit: team seed survives the profile re-seed (QA
   it('the same dialog re-opened on a JUNIOR drops the senior seed (S4-3)', async () => {
     const user = userEvent.setup()
     const view = await openWithLoadOrder('teams')
-    view.rerender(<UserDialog mode="edit" user={juniorUser} onClose={onClose} />)
+    view.rerender(dialogFor(juniorUser))
     // The admin promotes the junior: the HR picker appears, seeded from nothing.
     await user.click(screen.getByTestId('user-dialog-role-trigger'))
     const listbox = await screen.findByRole('listbox')

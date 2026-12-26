@@ -32,6 +32,7 @@ test.describe('Mobile keyboard attributes on a real mobile viewport — task-mob
     await page.goto('/profile')
     await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
 
+    await page.getByTestId('profile-edit-contacts').click()
     // PERSON_NAME — own display name, autofill wanted.
     const nameInput = page.getByLabel(assertInCatalog(uk, 'Ім’я та прізвище'))
     await expect(nameInput).toHaveAttribute('autocapitalize', 'words')
@@ -42,9 +43,8 @@ test.describe('Mobile keyboard attributes on a real mobile viewport — task-mob
     await expect(telegramInput).toHaveAttribute('autocapitalize', 'off')
     await expect(telegramInput).toHaveAttribute('autocorrect', 'off')
 
-    // PHONE — no <label htmlFor>, target by the PhoneInput's own placeholder
-    // (same selector profile-self-edit.spec.ts already uses).
-    const phoneInput = page.getByPlaceholder('Номер телефону')
+    // PHONE
+    const phoneInput = page.getByLabel(assertInCatalog(uk, 'Телефон'))
     await expect(phoneInput).toHaveAttribute('type', 'tel')
   })
 
@@ -61,25 +61,23 @@ test.describe('Mobile keyboard attributes on a real mobile viewport — task-mob
       page.getByRole('heading', { name: assertInCatalog(uk, 'Реквізити для виплат') }),
     ).toBeVisible()
 
+    await page.getByTestId('profile-edit-requisites').click()
     // BANK_ID — IBAN must FORCE uppercase (schema is case-sensitive `/^UA\d{27}$/`).
-    const ibanInput = page.locator('#bankIban')
+    const ibanInput = page.getByTestId('user-dialog-bank-iban')
     await expect(ibanInput).toHaveAttribute('autocapitalize', 'characters')
     await expect(ibanInput).toHaveAttribute('autocorrect', 'off')
     await expect(ibanInput).toHaveAttribute('spellcheck', 'false')
 
     // INTEGER_TEXT — RNOKPP, pure-digit identifier.
-    const rnokppInput = page.locator('#bankRnokpp')
+    const rnokppInput = page.getByTestId('user-dialog-bank-rnokpp')
     await expect(rnokppInput).toHaveAttribute('inputmode', 'numeric')
     await expect(rnokppInput).toHaveAttribute('pattern', '[0-9]*')
 
-    // Switch to the USDT ERC-20 tab. Plain literal (not `assertInCatalog`) —
-    // this segment label is a hardcoded string in RequisitesEditForm.tsx's
-    // `tabs` array, never wrapped in `t`/`msg`, so it is not a catalog entry.
-    await page.getByRole('button', { name: 'USDT (ERC-20)' }).click()
+    await page.getByRole('radio', { name: assertInCatalog(uk, 'USDT ERC-20') }).click()
 
     // WALLET_HASH — USDT wallet address, must resist
     // autocapitalize/autocorrect/spellcheck/autocomplete mangling.
-    const walletInput = page.locator('#walletUsdtErc20')
+    const walletInput = page.getByTestId('user-dialog-wallet')
     await expect(walletInput).toHaveAttribute('autocapitalize', 'off')
     await expect(walletInput).toHaveAttribute('autocorrect', 'off')
     await expect(walletInput).toHaveAttribute('spellcheck', 'false')

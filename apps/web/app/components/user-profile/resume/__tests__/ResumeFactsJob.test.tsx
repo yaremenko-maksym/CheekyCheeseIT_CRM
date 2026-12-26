@@ -293,7 +293,7 @@ describe('FieldError', () => {
       { wrapper: I18nTestProvider },
     )
     expect(
-      screen.getByText('Вкажіть цільову посаду Пишіть лише латиницею — резюме англійською'),
+      screen.getByText('Вкажіть цільову посаду Пишіть лише латиницею: резюме англійською'),
     ).toHaveAttribute('id', 'resume-facts-headline-error')
   })
 })

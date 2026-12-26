@@ -6,7 +6,7 @@
  * when `cancel()` ran, so that call is the observable contract. A real swipe needs a real drag and
  * is a device check.
  */
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event'
 import type { ComponentProps, ReactNode } from 'react'
 import {
@@ -265,5 +265,43 @@ describe('BottomSheet content bottom padding', () => {
 
     expect(content).toHaveClass(SAFE_BOTTOM_PAD)
     expect(content).not.toHaveClass('pb-4')
+  })
+})
+
+describe('BottomSheet text close (foundation «Mobile form chrome»)', () => {
+  const sheet = (dismissible: boolean, onOpenChange = vi.fn()) => (
+    <BottomSheet
+      open
+      onOpenChange={onOpenChange}
+      title="Form"
+      closeLabel="Cancel"
+      dismissible={dismissible}
+    >
+      <p>Body</p>
+    </BottomSheet>
+  )
+
+  it('replaces the icon close and asks to close', async () => {
+    const onOpenChange = vi.fn()
+    render(sheet(true, onOpenChange), { wrapper: I18nTestProvider })
+    const close = await screen.findByRole('button', { name: 'Cancel' })
+    expect(screen.getAllByRole('button')).toEqual([close])
+    expect(close).not.toHaveAttribute('aria-disabled')
+    expect(close).not.toHaveClass('opacity-45')
+    // The focus stays in a field under the press, so nothing that follows the focus moves.
+    expect(fireEvent.mouseDown(close)).toBe(false)
+    fireEvent.click(close)
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('keeps its place while not dismissible, but closes nothing', async () => {
+    const onOpenChange = vi.fn()
+    render(sheet(false, onOpenChange), { wrapper: I18nTestProvider })
+    const close = await screen.findByRole('button', { name: 'Cancel' })
+    expect(close).toHaveAttribute('aria-disabled', 'true')
+    expect(close).toHaveClass('opacity-45')
+    expect(close).toBeEnabled()
+    fireEvent.click(close)
+    expect(onOpenChange).not.toHaveBeenCalled()
   })
 })

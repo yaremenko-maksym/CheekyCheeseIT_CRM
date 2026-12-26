@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { Check, Copy, Eye, EyeOff, ExternalLink, KeyRound, Loader2 } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, ExternalLink, Loader2, Pencil } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectCredential } from '@crm/shared'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useRevealUserCredential, useUserCredentials } from '@/hooks/use-credentials'
 import { getAxiosStatus } from '@/lib/axios-utils'
 import { stripProtocol } from '@/lib/strip-protocol'
+import { useAuth } from '@/context/auth'
+import { CredentialEditPanel } from './CredentialEditPanel'
+import { SectionFailed, StaleNotice } from './ProfileStates'
+import { RecordSection } from './RecordSection'
 
 /**
  * task-junior-ut-round2 §6 — project credentials of a JUNIOR, shown in that
@@ -25,41 +27,38 @@ interface ProfileCredentialsSectionProps {
 }
 
 export function ProfileCredentialsSection({ userId }: ProfileCredentialsSectionProps) {
-  const { data: credentials, isLoading, isError } = useUserCredentials(userId)
+  const query = useUserCredentials(userId)
+  const { data: credentials, isLoading } = query
 
-  // 403 → hook returns null → hide entirely. isError (non-403) → hide too.
-  if (!isLoading && (credentials === null || isError)) return null
+  // A refusal (403) is `null`: then nothing says that there are passwords here.
+  if (credentials === null) return null
 
   return (
-    <Card data-testid="profile-credentials-section" className="border-border/40">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-          <KeyRound className="h-3.5 w-3.5" />
-          <Trans>Паролі проєкту</Trans>
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
+    <RecordSection title={<Trans>Паролі проєкту</Trans>} testId="profile-credentials-section">
+      {credentials && query.isError && <StaleNotice query={query} />}
+      <div className="rounded-xl border border-border bg-card px-4 sm:rounded-none sm:border-x-0 sm:border-b-0 sm:bg-transparent sm:px-0">
         {isLoading ? (
-          <div className="space-y-2">
+          <div className="space-y-2 py-3">
             <Skeleton className="h-12 w-full rounded-md" />
             <Skeleton className="h-12 w-full rounded-md" />
           </div>
-        ) : !credentials || credentials.length === 0 ? (
-          <p className="text-sm text-muted-foreground/60 italic">
+        ) : !credentials ? (
+          <SectionFailed query={query} />
+        ) : credentials.length === 0 ? (
+          <p className="py-3 text-[15px] leading-5 text-muted-foreground">
             <Trans>Немає збережених паролів</Trans>
           </p>
         ) : (
-          <ul className="space-y-1" data-testid="profile-credentials-list">
-            {credentials.map((cred, i) => (
+          <ul className="divide-y divide-border" data-testid="profile-credentials-list">
+            {credentials.map((cred) => (
               <li key={cred.id}>
-                {i > 0 && <Separator className="my-1" />}
                 <ProfileCredentialRow credential={cred} userId={userId} />
               </li>
             ))}
           </ul>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </RecordSection>
   )
 }
 
@@ -75,6 +74,10 @@ function ProfileCredentialRow({
   const [plaintext, setPlaintext] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [editing, setEditing] = useState(false)
+  // A MANAGER reads them, as on main.
+  const { user: me } = useAuth()
+  const canEdit = me?.role === 'ADMIN' || me?.role === 'HR'
   const revealed = plaintext !== null
 
   const handleToggleReveal = async () => {
@@ -91,7 +94,7 @@ function ProfileCredentialRow({
       if (status === 403) setError(t`Немає доступу до цього пароля`)
       else if (status === 429)
         setError(t`Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз`)
-      else setError(t`Не вдалося отримати пароль — спробуйте ще раз`)
+      else setError(t`Не вдалося отримати пароль. Спробуйте ще раз трохи пізніше.`)
     }
   }
 
@@ -102,32 +105,29 @@ function ProfileCredentialRow({
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
     } catch {
-      setError(t`Не вдалося скопіювати — скопіюйте вручну`)
+      setError(t`Не вдалося скопіювати. Скопіюйте вручну`)
     }
   }
 
   return (
-    <div className="py-1.5" data-testid={`profile-credentials-item-${credential.id}`}>
+    <div className="py-3">
       <div className="flex items-start gap-2">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium truncate" title={credential.label}>
+          <p className="text-base leading-[22px] [overflow-wrap:anywhere] sm:text-[15px] sm:leading-5">
             {credential.label}
           </p>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[13px] leading-5 text-muted-foreground">
             {credential.login && (
-              <span className="truncate max-w-[160px] sm:max-w-[240px]" title={credential.login}>
-                {credential.login}
-              </span>
+              <span className="[overflow-wrap:anywhere]">{credential.login}</span>
             )}
-            {credential.login && credential.url && <span aria-hidden>·</span>}
             {credential.url && (
               <a
                 href={credential.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 truncate max-w-[120px] sm:max-w-[180px] hover:text-foreground transition-colors"
+                className="inline-flex items-center gap-1 rounded-sm underline-offset-4 transition-colors [overflow-wrap:anywhere] hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
-                <span className="truncate">{stripProtocol(credential.url)}</span>
+                <span>{stripProtocol(credential.url)}</span>
                 <ExternalLink className="h-3 w-3 shrink-0" />
               </a>
             )}
@@ -153,11 +153,15 @@ function ProfileCredentialRow({
               </div>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground/50 tracking-widest font-mono mt-0.5">
+            <p className="text-sm text-muted-foreground tracking-widest font-mono mt-0.5">
               ••••••••
             </p>
           )}
-          {error && <p className="text-xs text-destructive mt-0.5">{error}</p>}
+          {error && (
+            <p role="alert" className="mt-0.5 text-xs text-destructive">
+              {error}
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">
@@ -165,7 +169,7 @@ function ProfileCredentialRow({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-muted-foreground hover:text-foreground aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            className="size-11 text-muted-foreground lg:pointer-fine:size-9 hover:text-foreground aria-disabled:pointer-events-none aria-disabled:opacity-50"
             aria-label={revealed ? t`Приховати пароль` : t`Показати пароль`}
             aria-pressed={revealed}
             // Not `disabled`: a browser drops the focus of a disabled button to <body>.
@@ -186,13 +190,36 @@ function ProfileCredentialRow({
               type="button"
               variant="ghost"
               size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              className="size-11 text-muted-foreground lg:pointer-fine:size-9 hover:text-foreground"
               aria-label={copied ? t`Скопійовано` : t`Копіювати пароль`}
               data-testid={`profile-credentials-copy-btn-${credential.id}`}
               onClick={() => void handleCopy()}
             >
               {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
             </Button>
+          )}
+          {canEdit && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 text-muted-foreground lg:pointer-fine:size-9 hover:text-foreground"
+              aria-label={t`Змінити пароль проєкту «${credential.label}»`}
+              onClick={() => {
+                // It may not be the password for long.
+                setPlaintext(null)
+                setEditing(true)
+              }}
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
+          )}
+          {editing && (
+            <CredentialEditPanel
+              userId={userId}
+              credential={credential}
+              onClose={() => setEditing(false)}
+            />
           )}
         </div>
       </div>

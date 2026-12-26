@@ -72,7 +72,7 @@ export function ResumeTemplatePicker({
     if (!disabled && name !== value) onChange(name)
   }
   return (
-    <div data-testid="resume-template-picker" className="space-y-3">
+    <div data-testid="resume-template-picker" className="@container space-y-3">
       <div>
         <h3 id="resume-template-picker-title" className="text-sm font-semibold">
           <Trans>Шаблон</Trans>
@@ -110,7 +110,7 @@ export function ResumeTemplatePicker({
           arrowRef.current = false
           if (!fromArrow) commit(resumeTemplateNameSchema.parse(next))
         }}
-        className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-[repeat(4,200px)]"
+        className="grid grid-cols-2 gap-3 @min-[600px]:grid-cols-4 @min-[836px]:grid-cols-[repeat(4,200px)]"
       >
         {RESUME_TEMPLATE_NAMES.map((name) => {
           const current = name === value

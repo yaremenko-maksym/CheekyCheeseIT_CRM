@@ -1,21 +1,20 @@
 /**
  * Characterization tests for `ContractDataSection` (legalFullName +
  * registrationAddress) after it moved out of `UserDialog.tsx` verbatim. Pins the
- * ADMIN gate, labels, the onBlur validator, the create-only onSubmit "required
- * for contract" rule and the error-visibility gating through a real TanStack form.
+ * ADMIN gate, labels, the onBlur validator and the error-visibility gating through a real
+ * TanStack form. "Required for a contract" is a rule of the request (`requests.test.ts`).
  */
-import { render as rtlRender, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react'
 import { useForm } from '@tanstack/react-form'
-import { useEffect, type ReactElement } from 'react'
+import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { FormIssuesContext } from '../../form-issues'
 import { ContractDataSection } from '../ContractDataSection'
 
 function render(ui: ReactElement) {
   return rtlRender(ui, { wrapper: I18nTestProvider })
 }
-
-let submit: (() => Promise<void>) | undefined
 
 function Harness({
   role = 'SENIOR',
@@ -29,9 +28,6 @@ function Harness({
   registrationAddress?: string
 }) {
   const form = useForm({ defaultValues: { role, legalFullName, registrationAddress } })
-  useEffect(() => {
-    submit = () => form.handleSubmit()
-  })
   return (
     <>
       <ContractDataSection form={form} isCreate={isCreate} />
@@ -49,14 +45,7 @@ const legal = () => screen.getByTestId('user-dialog-legal-full-name') as HTMLInp
 const address = () => screen.getByTestId('user-dialog-registration-address') as HTMLInputElement
 const values = () => JSON.parse(screen.getByTestId('values').textContent ?? '{}')
 
-async function submitForm() {
-  await act(async () => {
-    await submit?.()
-  })
-}
-
 beforeEach(async () => {
-  submit = undefined
   await loadCatalog('uk')
 })
 
@@ -104,7 +93,6 @@ describe('ContractDataSection', () => {
     fireEvent.change(legal(), { target: { value: 'abc' } })
     fireEvent.blur(legal())
     await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBe('true'))
-    expect(legal()).toHaveClass('border-destructive')
   })
 
   it('accepts a legal name of exactly 5 characters', async () => {
@@ -148,31 +136,18 @@ describe('ContractDataSection', () => {
     await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBeNull())
   })
 
-  it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP'])(
-    'on submit with an empty legal name, role %s is required in create mode',
-    async (role) => {
-      render(<Harness role={role} isCreate />)
-      await submitForm()
-      await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBe('true'))
-    },
-  )
-
-  it('on submit with an empty legal name, edit mode shows no required error', async () => {
-    render(<Harness role="SENIOR" isCreate={false} />)
-    await submitForm()
-    expect(legal().getAttribute('aria-invalid')).toBeNull()
-  })
-
-  it('on submit with a whitespace-only legal name, create mode still requires it', async () => {
-    render(<Harness role="SENIOR" isCreate legalFullName="   " />)
-    await submitForm()
-    await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBe('true'))
-  })
-
-  it('on submit with a filled legal name, no required error appears', async () => {
-    render(<Harness role="SENIOR" isCreate legalFullName="Іваненко Іван Іванович" />)
-    await submitForm()
-    expect(legal().getAttribute('aria-invalid')).toBeNull()
+  it('shows the issue the form found, and marks the name required on create only', () => {
+    const { unmount } = render(
+      <FormIssuesContext.Provider value={{ legalFullName: 'Вкажіть ПІБ' }}>
+        <Harness />
+      </FormIssuesContext.Provider>,
+    )
+    expect(screen.getByText('Вкажіть ПІБ')).toBeInTheDocument()
+    expect(legal()).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('Юридичне ПІБ')).toHaveTextContent('Юридичне ПІБ*')
+    unmount()
+    render(<Harness isCreate={false} />)
+    expect(screen.getByText('Юридичне ПІБ')).toHaveTextContent(/^Юридичне ПІБ$/)
   })
 
   it('registrationAddress has no validation and no error styling', async () => {

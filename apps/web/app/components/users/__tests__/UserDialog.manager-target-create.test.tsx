@@ -33,7 +33,10 @@ beforeEach(async () => {
 
 const ADMIN_SESSION = { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' }
 const session = vi.hoisted(() => ({ user: null as object | null }))
-vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: session.user }) }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: session.user }),
+  isStillSignedInAs: async () => true,
+}))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
@@ -42,6 +45,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -136,6 +140,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 })
 
 import { UserDialog } from '../UserDialog'
+import { submitCreate } from './form-actions'
 
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 
@@ -166,7 +171,8 @@ async function fillBasics(user: ReturnType<typeof userEvent.setup>, email: strin
   await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
 }
 
-const slider = () => screen.getByRole('slider', { name: 'Частка менеджера у відсотках' })
+const slider = () =>
+  screen.getByRole('slider', { name: 'Частка менеджера у відсотках', hidden: true })
 const shareError = 'Вкажіть частку менеджера від чистого прибутку: від 1 до 100%'
 const contractCalls = () =>
   [...mockGet.mock.calls, ...mockPost.mock.calls, ...mockPatch.mock.calls].filter((c) =>
@@ -174,17 +180,15 @@ const contractCalls = () =>
   )
 
 describe('UserDialog — ADMIN creates a MANAGER', () => {
-  it('one step: no wizard stepper, a share slider at 0 and no salary', async () => {
+  it('the same three steps, a share slider at 0 and no salary', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-    expect(screen.getByTestId('wizard-step-1')).toBeTruthy()
     await selectRole(user, label('MANAGER'))
 
-    expect(screen.queryByTestId('wizard-step-1')).toBeNull()
-    expect(screen.queryByTestId('wizard-next-btn')).toBeNull()
-    expect(screen.getByTestId('user-dialog-submit')).toBeTruthy()
+    expect(screen.getByTestId('wizard-stepper')).toHaveAttribute('data-step', '1')
     expect(slider()).toHaveValue('0')
     expect(screen.queryByTestId('amount-currency-amount-input')).toBeNull()
+    expect(screen.queryByTestId('user-dialog-legal-full-name')).toBeNull()
   })
 
   it('a share of 0 shows the field error and sends nothing', async () => {
@@ -192,7 +196,7 @@ describe('UserDialog — ADMIN creates a MANAGER', () => {
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
     await fillBasics(user, 'manager@example.com')
     await selectRole(user, label('MANAGER'))
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await submitCreate(user)
 
     expect(await screen.findByText(shareError)).toBeTruthy()
     expect(mockPost).not.toHaveBeenCalled()
@@ -208,7 +212,7 @@ describe('UserDialog — ADMIN creates a MANAGER', () => {
     await fillBasics(user, 'manager@example.com')
     await selectRole(user, label('MANAGER'))
     fireEvent.change(slider(), { target: { value: '40' } })
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await submitCreate(user)
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(mockPost).toHaveBeenCalledTimes(1)
@@ -220,7 +224,7 @@ describe('UserDialog — ADMIN creates a MANAGER', () => {
     expect(screen.queryByTestId('contract-editor-mock')).toBeNull()
   })
 
-  it('switching away from MANAGER restores the wizard and drops the share', async () => {
+  it('switching away from MANAGER brings the salary back and drops the share', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
     await fillBasics(user, 'junior@example.com')
@@ -228,37 +232,12 @@ describe('UserDialog — ADMIN creates a MANAGER', () => {
     fireEvent.change(slider(), { target: { value: '40' } })
     await selectRole(user, label('JUNIOR'))
 
-    expect(screen.getByTestId('wizard-step-1')).toBeTruthy()
     await user.type(screen.getByTestId('amount-currency-amount-input'), '1000')
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    await submitCreate(user)
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
     const body = mockPost.mock.calls[0]?.[1] as Record<string, unknown>
     expect(body).toMatchObject({ role: 'JUNIOR', monthlySalary: 1000 })
     expect('managerSharePercent' in body).toBe(false)
-  })
-
-  it('a JUNIOR the wizard already created cannot become a MANAGER after Back', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-    await fillBasics(user, 'junior@example.com')
-    await user.type(screen.getByTestId('amount-currency-amount-input'), '1000')
-    await user.click(screen.getByTestId('wizard-next-btn'))
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-    )
-
-    await user.click(screen.getByTestId('wizard-back-btn'))
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
-    )
-    await user.click(screen.getByTestId('user-dialog-role-trigger'))
-
-    // the wizard PATCH sends no role, so the picker is closed and the wizard and the salary stay
-    expect(screen.queryByRole('listbox')).toBeNull()
-    expect(screen.getByTestId('user-dialog-role-trigger')).toHaveTextContent(label('JUNIOR'))
-    expect(screen.getByTestId('wizard-step-1')).toBeTruthy()
-    expect(screen.queryByRole('slider', { name: 'Частка менеджера у відсотках' })).toBeNull()
-    expect(screen.getByTestId('amount-currency-amount-input')).toBeTruthy()
   })
 })

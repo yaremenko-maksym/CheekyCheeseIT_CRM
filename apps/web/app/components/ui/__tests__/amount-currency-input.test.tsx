@@ -7,7 +7,7 @@
  * and text it cannot read is explained under the field.
  */
 import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -198,6 +198,28 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     // eslint-disable-next-line testing-library/no-node-access -- the skeleton has no role or test id
     expect(document.querySelector('.animate-pulse')).toBeInTheDocument()
   })
+
+  // V-3: the strip used to stay, coloured and empty.
+  it('the rate did not load: no strip at all, only while it is asked for', async () => {
+    let fail!: (reason: unknown) => void
+    mockApiGet.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AmountCurrencyInput
+          amount="10"
+          currency="EUR"
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('amount-currency-rate')).toBeInTheDocument()
+    fail(new Error('offline'))
+    await waitFor(() => expect(screen.queryByTestId('amount-currency-rate')).toBeNull())
+  })
 })
 
 describe('AmountCurrencyInput — wholeNumber', () => {
@@ -238,7 +260,7 @@ describe('AmountCurrencyInput — wholeNumber', () => {
 
 describe('AmountCurrencyInput — a thousands group still being typed (CR-L-2)', () => {
   const NOT_A_NUMBER =
-    'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.'
+    'Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом.'
 
   it('typing «1 000» never shows an error, neither its own nor the one of the caller', async () => {
     const user = userEvent.setup()
@@ -338,11 +360,11 @@ describe('AmountCurrencyInput — error is announced on the amount input (QA-M-1
     ['600,000', 'Суму «600,000» можна прочитати по-різному. Напишіть 600 або суму до 500000.'],
     [
       '12,345,678',
-      'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.',
+      'Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом.',
     ],
     [
       '-5',
-      'Напишіть лише число, наприклад 1000,50 або 1 000,50 — без мінуса й валюти. Тисячі відділяйте пробілом.',
+      'Напишіть лише число, наприклад 1000,50 або 1 000,50. Без мінуса й валюти. Тисячі відділяйте пробілом.',
     ],
   ])('%s is explained by the field itself, before the error of the caller', (amount, message) => {
     const input = renderWithError('Enter an amount', amount)

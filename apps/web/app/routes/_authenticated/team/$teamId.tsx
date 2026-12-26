@@ -1,439 +1,303 @@
-import { useRoutePending } from '@/hooks/use-route-pending'
-import { createFileRoute } from '@tanstack/react-router'
-import { useForm } from '@tanstack/react-form'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { m } from 'motion/react'
-import { useMemo, useRef, useState } from 'react'
-import type { TeamDto, TeamWriteResponseDto } from '@crm/shared'
-import { compareNames } from '@crm/shared'
-import { useLingui } from '@lingui/react/macro'
-import { useAuth } from '@/context/auth'
-import { useLocale } from '@/lib/i18n'
-import { useRoleGuard } from '@/hooks/use-role-guard'
-import { TEAM_PAGE_ROLES } from '@/lib/route-access'
-import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
-import { toast } from 'sonner'
+import { useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Trans, useLingui } from '@lingui/react/macro'
+import type { TeamDto } from '@crm/shared'
 import { ArchiveConfirmDialog } from '@/components/archive/ArchiveConfirmDialog'
-import {
-  canRotateSeniorOn,
-  container,
-  isAddMemberCandidate,
-  item,
-  needsUserList,
-} from './team-detail/constants'
-import { fetchTeam, fetchProjects } from './team-detail/api'
-import type { UserOption } from './team-detail/api'
-import { EditTeamDialog } from './team-detail/components/EditTeamDialog'
-import { AddMemberDialog } from './team-detail/components/AddMemberDialog'
-import type { CandidateUser } from './team-detail/components/AddMemberDialog'
-import { RotateSeniorDialog } from './team-detail/components/RotateSeniorDialog'
-import { MembersCard } from './team-detail/components/MembersCard'
+import { ProfileOffline, SectionFailed, StaleNotice } from '@/components/user-profile/ProfileStates'
+import { RecordSection, SectionAction } from '@/components/user-profile/RecordSection'
+import { ConfirmCard } from '@/components/users/user-dialog/ConfirmCard'
+import { useAuth } from '@/context/auth'
+import { useOnline } from '@/hooks/use-online'
+import { useRoleGuard } from '@/hooks/use-role-guard'
+import { useRoutePending } from '@/hooks/use-route-pending'
+import { api } from '@/lib/axios'
+import { getAxiosStatus } from '@/lib/axios-utils'
+import { useLocale } from '@/lib/i18n'
+import { TEAM_PAGE_ROLES } from '@/lib/route-access'
+import { fetchProjects, fetchTeam, type UserOption } from './team-detail/api'
+import { AboutTeam } from './team-detail/components/AboutTeam'
 import { ActiveProjectsCard } from './team-detail/components/ActiveProjectsCard'
-import { TeamLoadingSkeleton } from './team-detail/components/TeamLoadingSkeleton'
-import { TeamNotFound } from './team-detail/components/TeamNotFound'
-import { TeamDetailHeader } from './team-detail/components/TeamDetailHeader'
+import { AddMemberDialog } from './team-detail/components/AddMemberDialog'
+import { EditTeamDialog } from './team-detail/components/EditTeamDialog'
+import { MembersCard } from './team-detail/components/MembersCard'
+import { RotateSeniorDialog } from './team-detail/components/RotateSeniorDialog'
+import { TeamActionsMenu } from './team-detail/components/TeamActionsMenu'
+import { TeamFrame } from './team-detail/components/TeamFrame'
+import { TeamLoadingSkeleton, TeamRowsSkeleton } from './team-detail/components/TeamLoadingSkeleton'
+import { TeamLoadFailed, TeamNotFound } from './team-detail/components/TeamNotFound'
+import { canRotateSeniorOn, needsUserList } from './team-detail/constants'
+import {
+  activeMember,
+  addMemberCandidates,
+  opensNoProfile,
+  teamActiveProjects,
+  vacantSeniors,
+  visibleMembers,
+} from './team-detail/roster'
+import { useRemoveMember } from './team-detail/use-remove-member'
+import { useTeamFrame } from './use-team-frame'
+
 export const Route = createFileRoute('/_authenticated/team/$teamId')({
   component: TeamDetailPage,
 })
 
+/** The address answers another team: every open form belongs to the team it was opened for. */
 function TeamDetailPage() {
+  const { teamId } = Route.useParams()
+  return <TeamDetail key={teamId} teamId={teamId} />
+}
+
+type OpenForm = 'edit' | 'add' | 'rotate' | 'archive' | 'leave' | null
+
+function TeamDetail({ teamId }: { teamId: string }) {
   const { t } = useLingui()
   const locale = useLocale()
+  const navigate = useNavigate()
   const { denied } = useRoleGuard(TEAM_PAGE_ROLES)
   const { user } = useAuth()
-  const { teamId } = Route.useParams()
-  const queryClient = useQueryClient()
+  const online = useOnline()
+  const kind = useTeamFrame()
+  const [form, setForm] = useState<OpenForm>(null)
+  const closeForm = () => setForm(null)
+  const toList = (replace: boolean) => void navigate({ to: '/team', search: true, replace })
 
-  const [showEdit, setShowEdit] = useState(false)
-  const [showAddMember, setShowAddMember] = useState(false)
-  // audit tab removed (PR-1 documents redesign)
-  // ut-39b: explicit Archive button triggers ArchiveConfirmDialog (same flow
-  // the AdminActionsMenu dropdown used to provide).
-  const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
-  // Drop role - phase 1 (AC5): rotate-senior dialog state. ADMIN or the
-  // team's MANAGER can swap the active senior of a drop-team (owner decision 2026-12-23).
-  const [rotateSeniorOpen, setRotateSeniorOpen] = useState(false)
-  const [newSeniorId, setNewSeniorId] = useState<string>('')
-
-  const removeMemberMutation = useMutation({
-    mutationFn: (userId: string) => api.delete(`/teams/${teamId}/members/${userId}`),
-    // After a refusal too: a member who is already gone must leave the page.
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['team', teamId] })
-      // Список команд в sidebar/карточках тоже показывает состав
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
-    },
-    onError: (err) =>
-      toast.error(getApiErrorMessage(err, t`Не вдалося виключити учасника — спробуйте ще раз`)),
-  })
-
-  // Drop role - phase 1 (AC5): rotate-senior mutation. Calls the new
-  // controller endpoint POST /api/teams/:id/rotate-senior which delegates
-  // to TeamsService.rotateSenior (existing service primitive).
-  const rotateSeniorMutation = useMutation({
-    mutationFn: (sId: string) =>
-      api.post<TeamWriteResponseDto>(`/teams/${teamId}/rotate-senior`, { newSeniorId: sId }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['team', teamId] })
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
-      void queryClient.invalidateQueries({ queryKey: ['users'] })
-      void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-      toast.success(t`Сеньйора оновлено`)
-      setRotateSeniorOpen(false)
-      setNewSeniorId('')
-    },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося змінити сеньйора — спробуйте ще раз`))
-    },
-  })
-
-  const {
-    data: team,
-    isLoading,
-    error,
-  } = useQuery({
+  const teamQuery = useQuery({
     queryKey: ['team', teamId],
     queryFn: () => fetchTeam(teamId),
-    enabled: !!user && !!teamId,
+    enabled: !!user,
   })
-
-  const { data: projects } = useQuery({
+  const projectsQuery = useQuery({
     queryKey: ['projects'],
     queryFn: fetchProjects,
     enabled: !!user,
   })
+  const team = teamQuery.data
+  const projects = projectsQuery.data
 
   const canManage =
     user?.role === 'ADMIN' ||
-    (user?.role === 'HR' && team?.members.some((m) => m.userId === user?.id))
-
-  // Drop role - phase 1 (AC5): drop-team rendering branch + rotate-senior
-  // affordance. Active SENIOR = `role='SENIOR' && leftAt === null`.
-  const isDropTeam = team?.type === 'DROP'
-  const activeSenior = team?.members.find((m) => m.role === 'SENIOR' && !m.leftAt) ?? null
-  const dropOwner = team?.members.find((m) => m.role === 'DROP' && !m.leftAt) ?? null
+    (user?.role === 'HR' && !!team?.members.some((m) => m.userId === user.id))
   const canRotateSenior = canRotateSeniorOn(user, team)
 
-  const { data: allUsers } = useQuery<UserOption[]>({
+  // Asked when a picker opens: a load of the page does not need everybody.
+  const picks = form === 'add' || form === 'rotate'
+  const usersQuery = useQuery<UserOption[]>({
     queryKey: ['users'],
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
     // A MANAGER (#1615 group 4) needs the list only for the rotate-senior picker; it is his scope.
-    enabled: needsUserList(canManage, canRotateSenior),
+    enabled: picks && needsUserList(canManage, canRotateSenior),
   })
-
-  // Drop role - phase 1 (AC5): fetch all teams to filter out SENIORs that
-  // already have an active team membership. Backend's `rotateSenior` rejects
-  // such picks with 400 — this client filter is a UX guard.
-  const { data: allTeamsForRotate } = useQuery<TeamDto[]>({
-    queryKey: ['teams'],
+  // The active teams, as the list has them: a senior of one of them cannot be picked, the API
+  // refuses it with 400.
+  const teamsQuery = useQuery<TeamDto[]>({
+    queryKey: ['teams', { archived: 'active' }],
     queryFn: () => api.get<TeamDto[]>('/teams').then((r) => r.data),
-    enabled: !!(user && canRotateSenior && rotateSeniorOpen),
+    enabled: canRotateSenior && form === 'rotate',
     staleTime: 30_000,
   })
-  const vacantSeniors = useMemo(() => {
-    if (!allUsers) return []
-    const seniorsInActiveTeam = new Set(
-      (allTeamsForRotate ?? [])
-        .filter((t) => !t.archivedAt)
-        .flatMap((t) =>
-          t.members.filter((m) => m.role === 'SENIOR' && !m.leftAt).map((m) => m.userId),
-        ),
-    )
-    return allUsers
-      .filter((u) => u.role === 'SENIOR' && !seniorsInActiveTeam.has(u.id))
-      .sort((a, b) => compareNames(locale)(a.displayName, b.displayName))
-  }, [allUsers, allTeamsForRotate, locale])
 
-  // Edit form
-  // task-team-senior-share-override. `seniorSharePercentOverride` is a
-  // string in the form (empty string = "no override", numeric string = a
-  // 0-100 integer). We map it to `number | null` only at submit time so
-  // the user can clear the field with no jumps in the input.
-  const editForm = useForm({
-    defaultValues: {
-      name: team?.name ?? '',
-      notes: team?.notes ?? '',
-      seniorSharePercentOverride:
-        team?.seniorSharePercentOverride !== null && team?.seniorSharePercentOverride !== undefined
-          ? String(team.seniorSharePercentOverride)
-          : '',
-    },
-    onSubmit: ({ value }) => {
-      const raw = value.seniorSharePercentOverride.trim()
-      const parsedOverride = raw === '' ? null : Number(raw)
-      // `mutate`, not `mutateAsync`: onError shows the toast, and nobody here catches a rejection.
-      updateMutation.mutate({
-        name: value.name,
-        notes: value.notes,
-        seniorSharePercentOverride: parsedOverride,
-      })
-    },
-  })
+  const candidates = useMemo(
+    () =>
+      usersQuery.data && team && projects
+        ? addMemberCandidates(usersQuery.data, team, projects, user?.role, locale)
+        : undefined,
+    [usersQuery.data, team, projects, user?.role, locale],
+  )
+  const seniors = useMemo(
+    () =>
+      usersQuery.data && teamsQuery.data
+        ? vacantSeniors(usersQuery.data, teamsQuery.data, locale)
+        : undefined,
+    [usersQuery.data, teamsQuery.data, locale],
+  )
 
-  const updateMutation = useMutation({
-    mutationFn: (data: {
-      name: string
-      notes: string
-      seniorSharePercentOverride: number | null
-    }) => api.patch<TeamWriteResponseDto>(`/teams/${teamId}`, data),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['team', teamId] })
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
-      setShowEdit(false)
-      toast.success(t`Команду оновлено`)
-    },
-    onError: (err: unknown) =>
-      toast.error(getApiErrorMessage(err, t`Не вдалося оновити команду — спробуйте ще раз`)),
-  })
+  const { remove, removing } = useRemoveMember(teamId, team?.members, () => toList(true))
+  // The first load again after a failure: its message stays in place until the answer.
+  const retrying = teamQuery.isLoading && teamQuery.errorUpdatedAt > 0
+  const { pending, showSkeleton } = useRoutePending(teamQuery.isLoading && !retrying)
 
-  // Add member logic
-  const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set())
-  // A new object after every close, so a finished request does not close a dialog that was opened again.
-  const addDialogOpening = useRef({})
-  // Not `useOneAtATime`: one press adds several people, and two runs would also report twice.
-  const adding = useRef(false)
-
-  const addMemberMutation = useMutation({
-    mutationFn: (userId: string) => api.post(`/teams/${teamId}/members`, { userId }),
-    // After a refusal too: the page may show a list that is no longer true.
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['team', teamId] })
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
-    },
-    onError: (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося додати до складу — спробуйте ще раз`))
-    },
-  })
-
-  // Compute active projects for this team. Round 5: project lifecycle is
-  // binary — active === archivedAt is null.
-  // Drop role - phase 1 (AC5): drop-teams own projects via `dropId`
-  // (`projects.dropId === drop.userId`), not through the senior link.
-  const activeProjects =
-    projects?.filter((p) => {
-      if (p.archivedAt !== null) return false
-      if (isDropTeam) {
-        return dropOwner ? p.dropId === dropOwner.userId : false
-      }
-      return team?.members.some((m) => m.role === 'SENIOR' && m.userId === p.seniorId) ?? false
-    }) ?? []
-
-  // Junior sees only their own project
-  const visibleProjects =
-    user?.role === 'JUNIOR'
-      ? activeProjects.filter((p) =>
-          p.members?.some(
-            (m: { userId: string; leftAt: string | null }) =>
-              m.userId === user.id && m.leftAt === null,
-          ),
-        )
-      : activeProjects
-
-  // Rules of Hooks: moved here — after every hook above — instead of
-  // between the mutations near the top and the ~10 hooks that follow it
-  // (useQuery x4/useMemo/useForm/useMutation/useState/useMutation/useMemo).
-  // `denied` flips false→true mid-mount once `useAuth`'s `isLoading`
-  // resolves to a disallowed role; a guard sitting in the middle of the
-  // hook list made that transition change the hook count between renders
-  // ("Rendered fewer hooks than expected") — the same failure class
-  // as the earlier crash on /team/$teamId. This
-  // route is also gated at the layout level (see use-role-guard.ts), so
-  // this remains defense-in-depth, not the only guard.
-  const { pending, showSkeleton } = useRoutePending(isLoading)
-
+  const queryClient = useQueryClient()
   if (denied) return null
 
-  if (pending && !showSkeleton) return <div className="h-full" aria-busy="true" />
+  const listed = pending
+    ? queryClient
+        .getQueriesData<TeamDto[]>({ queryKey: ['teams'] })
+        .flatMap(([, teams]) => teams ?? [])
+        .find(({ id }) => id === teamId)
+    : undefined
+  const status = getAxiosStatus(teamQuery.error)
+  const missing = status === 403 || status === 404 || status === 400
+  // After a loaded team too: whoever left it, or lost the access, must not go on reading it.
+  const shown = missing ? undefined : team
 
-  if (pending) {
-    return <TeamLoadingSkeleton />
-  }
-
-  if (error || !team) {
-    return <TeamNotFound userRole={user?.role} />
-  }
-
-  // Add member dialog filtering logic
-  const memberUserIds = new Set(team?.members.map((m) => m.userId) ?? [])
-  const teamHasSenior = team?.members.some((m) => m.role === 'SENIOR') ?? false
-
-  const juniorIdsWithProjects = new Set(
-    projects?.flatMap((p) =>
-      p.archivedAt === null
-        ? (p.members
-            ?.filter((m: { leftAt: string | null }) => m.leftAt === null)
-            .map((m: { userId: string }) => m.userId) ?? [])
-        : [],
-    ) ?? [],
-  )
-
-  const candidateUsers: CandidateUser[] = (allUsers || [])
-    .filter((u: UserOption) => isAddMemberCandidate(u.role, user?.role))
-    .map((u: UserOption): CandidateUser => {
-      if (memberUserIds.has(u.id)) return { ...u, disabledReason: t`в команді` }
-      if (u.role === 'SENIOR' && teamHasSenior) return { ...u, disabledReason: t`вже є сеньйор` }
-      if (u.role === 'JUNIOR' && juniorIdsWithProjects.has(u.id))
-        return { ...u, disabledReason: t`є проєкт` }
-      return u
-    })
-    .sort((a: CandidateUser, b: CandidateUser) => {
-      const aDisabled = !!a.disabledReason
-      const bDisabled = !!b.disabledReason
-      if (aDisabled !== bDisabled) return aDisabled ? 1 : -1
-      return compareNames(locale)(a.displayName, b.displayName)
-    })
-
-  // A chosen person can become unavailable while the dialog is open (added by somebody else).
-  const userIdsToAdd = new Set(
-    candidateUsers.filter((u) => !u.disabledReason && selectedUserIds.has(u.id)).map((u) => u.id),
-  )
-
-  function toggleSelectedUser(userId: string) {
-    setSelectedUserIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(userId)) {
-        next.delete(userId)
-      } else {
-        next.add(userId)
-      }
-      return next
-    })
-  }
-
-  async function handleAddMembers() {
-    const opening = addDialogOpening.current
-    for (const userId of userIdsToAdd) {
-      try {
-        await addMemberMutation.mutateAsync(userId)
-      } catch {
-        // onError has shown the reason; whoever is not added yet stays selected.
-        return
-      }
-      setSelectedUserIds((prev) => new Set([...prev].filter((id) => id !== userId)))
-    }
-    if (opening === addDialogOpening.current) setShowAddMember(false)
-    toast.success(t`Учасників додано`)
-  }
+  const actions = shown ? (
+    <TeamActionsMenu
+      team={shown}
+      viewerRole={user?.role}
+      canRotateSenior={canRotateSenior}
+      onRotateSenior={() => setForm('rotate')}
+      onArchive={() => setForm('archive')}
+    />
+  ) : null
+  const canEdit = canManage && !shown?.archivedAt
+  // A team that did not come has a message with a heading of its own.
+  const label = pending ? t`Завантажуємо команду` : t`Команда`
 
   return (
-    <div className="flex flex-col h-full" data-testid="team-detail-page">
-      <m.div
-        className="flex-1 min-h-0 overflow-y-auto space-y-6 px-6 pt-4 pb-6"
-        variants={container}
-        initial={false}
-        animate="show"
+    <>
+      <TeamFrame
+        kind={kind}
+        team={shown}
+        label={label}
+        loading={pending ? (showSkeleton ? 'skeleton' : 'blank') : false}
+        actions={actions}
+        readOnly={!!shown && !canEdit && user?.role !== 'ADMIN' && user?.role !== 'MANAGER'}
+        onClose={() => toList(false)}
       >
-        {/* Header */}
-        <TeamDetailHeader
-          team={team}
-          viewerRole={user?.role}
-          isDropTeam={isDropTeam}
-          dropOwner={dropOwner}
-          activeSenior={activeSenior}
-          canManage={canManage}
-          canRotateSenior={canRotateSenior}
-          onRotateSenior={() => setRotateSeniorOpen(true)}
-          onAddMember={() => setShowAddMember(true)}
-          onEdit={() => {
-            editForm.setFieldValue('name', team.name)
-            editForm.setFieldValue('notes', team.notes ?? '')
-            editForm.setFieldValue(
-              'seniorSharePercentOverride',
-              team.seniorSharePercentOverride !== null &&
-                team.seniorSharePercentOverride !== undefined
-                ? String(team.seniorSharePercentOverride)
-                : '',
-            )
-            setShowEdit(true)
-          }}
-          onArchive={() => setArchiveDialogOpen(true)}
-        />
-
-        <div className="space-y-6">
-          {/* Members */}
-          <m.div variants={item}>
+        {shown ? (
+          <div className="space-y-4">
+            {!online ? (
+              <ProfileOffline />
+            ) : teamQuery.isError ? (
+              <StaleNotice query={teamQuery} />
+            ) : null}
+            <AboutTeam
+              team={shown}
+              viewerRole={user?.role}
+              showNotes={canManage}
+              action={
+                canEdit ? (
+                  <SectionAction
+                    label={t`Редагувати команду`}
+                    testId="team-edit-button"
+                    onClick={() => setForm('edit')}
+                  >
+                    <Trans>Редагувати</Trans>
+                  </SectionAction>
+                ) : null
+              }
+            />
             <MembersCard
-              members={team.members}
+              members={shown.members}
               viewerRole={user?.role}
               viewerId={user?.id}
               canManage={canManage}
-              onRemove={(userId) => removeMemberMutation.mutate(userId)}
+              removing={removing}
+              onRemove={(userId) => {
+                if (userId === user?.id) setForm('leave')
+                else remove({ userId, self: false })
+              }}
+              action={
+                canEdit ? (
+                  <SectionAction
+                    label={t`Додати учасника`}
+                    testId="team-add-member-button"
+                    onClick={() => setForm('add')}
+                  >
+                    <Trans>Додати учасника</Trans>
+                  </SectionAction>
+                ) : null
+              }
             />
-          </m.div>
-
-          {/* Active Projects — hidden from JUNIOR viewers per task #11;
-            also hidden from SENIOR (task-senior-ui-followups §3b):
-            SENIOR has no profile-link access to teammates and seeing the
-            junior slot with identity hidden adds no value. */}
-          {user?.role !== 'JUNIOR' && user?.role !== 'SENIOR' && (
-            <m.div variants={item}>
+            {/* Not for JUNIOR (task #11) and not for SENIOR (task-senior-ui-followups §3b): they see
+                no juniors, so a slot without a name would add nothing. */}
+            {user?.role === 'JUNIOR' || user?.role === 'SENIOR' ? null : projects ? (
               <ActiveProjectsCard
-                visibleProjects={visibleProjects}
+                visibleProjects={teamActiveProjects(shown, projects)}
                 viewerRole={user?.role}
-                members={team.members}
+                members={shown.members}
               />
-            </m.div>
-          )}
-        </div>
-
-        <EditTeamDialog
-          open={showEdit}
-          onOpenChange={setShowEdit}
-          form={editForm}
-          isPending={updateMutation.isPending}
-        />
-
-        {/* Add Member Dialog */}
-        <AddMemberDialog
-          open={showAddMember}
-          // The page opens the dialog, so the dialog itself only ever reports a close.
-          onOpenChange={() => {
-            setShowAddMember(false)
-            addDialogOpening.current = {}
-            setSelectedUserIds(new Set())
-          }}
-          candidateUsers={candidateUsers}
-          selectedUserIds={userIdsToAdd}
-          onToggle={toggleSelectedUser}
-          onSubmit={() => {
-            if (adding.current) return
-            adding.current = true
-            void handleAddMembers().finally(() => {
-              adding.current = false
-            })
-          }}
-          isPending={addMemberMutation.isPending}
-        />
-
-        {/* ut-39b: Archive confirm dialog — triggered by explicit Archive button. */}
-        {archiveDialogOpen && (
-          <ArchiveConfirmDialog
-            entityType="team"
-            entityId={team.id}
-            entityName={team.name}
-            onClose={() => setArchiveDialogOpen(false)}
+            ) : (
+              <RecordSection title={<Trans>Активні проєкти</Trans>}>
+                {projectsQuery.isError ? (
+                  <SectionFailed query={projectsQuery} />
+                ) : (
+                  <TeamRowsSkeleton rows={1} />
+                )}
+              </RecordSection>
+            )}
+          </div>
+        ) : missing ? (
+          <TeamNotFound userRole={user?.role} />
+        ) : pending ? (
+          showSkeleton ? (
+            <TeamLoadingSkeleton
+              facts={opensNoProfile(user?.role)}
+              // The list beside the team knows its type; a DROP has no other team.
+              drop={user?.role === 'DROP' || listed?.type === 'DROP'}
+              notes={(user?.role === 'ADMIN' || user?.role === 'HR') && (!listed || !!listed.notes)}
+              hrs={listed ? Math.max(1, listed.members.filter((m) => m.role === 'HR').length) : 1}
+              members={listed ? visibleMembers(listed.members, user?.role).length : 3}
+            />
+          ) : (
+            <div aria-busy="true" />
+          )
+        ) : (
+          <TeamLoadFailed
+            online={online}
+            retrying={teamQuery.isFetching}
+            onRetry={() => void teamQuery.refetch()}
           />
         )}
+      </TeamFrame>
 
-        {/* Drop role - phase 1 (AC5): rotate-senior dialog. Lists SENIORs
-          with no active team membership; backend re-validates on submit. */}
-        <RotateSeniorDialog
-          open={rotateSeniorOpen}
-          onOpenChange={(o) => {
-            if (!o) {
-              setRotateSeniorOpen(false)
-              setNewSeniorId('')
-            }
+      {shown && form === 'edit' ? (
+        <EditTeamDialog team={shown} canEditShare={user?.role === 'ADMIN'} onClose={closeForm} />
+      ) : null}
+      {shown && user && form === 'add' ? (
+        <AddMemberDialog
+          teamId={shown.id}
+          viewerId={user.id}
+          candidates={candidates}
+          query={{
+            isError: usersQuery.isError || projectsQuery.isError,
+            refetch: () =>
+              Promise.all([usersQuery, projectsQuery].map((q) => q.isError && q.refetch())),
           }}
-          activeSenior={activeSenior}
-          vacantSeniors={vacantSeniors}
-          newSeniorId={newSeniorId}
-          onSelect={setNewSeniorId}
-          onSubmit={() => rotateSeniorMutation.mutate(newSeniorId)}
-          isPending={rotateSeniorMutation.isPending}
+          onClose={closeForm}
         />
-      </m.div>
-    </div>
+      ) : null}
+      {shown && form === 'rotate' ? (
+        <RotateSeniorDialog
+          teamId={shown.id}
+          activeSenior={activeMember(shown, 'SENIOR')}
+          vacantSeniors={seniors}
+          query={{
+            isError: usersQuery.isError || teamsQuery.isError,
+            refetch: () =>
+              Promise.all([usersQuery, teamsQuery].map((q) => q.isError && q.refetch())),
+          }}
+          onClose={closeForm}
+        />
+      ) : null}
+      {shown && form === 'archive' ? (
+        <ArchiveConfirmDialog
+          entityType="team"
+          entityId={shown.id}
+          entityName={shown.name}
+          onClose={closeForm}
+        />
+      ) : null}
+      <ConfirmCard
+        open={!!shown && form === 'leave'}
+        title={<Trans>Вийти з команди?</Trans>}
+        description={
+          <Trans>
+            Ви втратите доступ до команди {team?.name}. Повернути вас зможе адміністратор або інший
+            HR цієї команди.
+          </Trans>
+        }
+        safe={<Trans>Залишитися</Trans>}
+        act={<Trans>Вийти з команди</Trans>}
+        destructive
+        onSafe={closeForm}
+        onAct={() => {
+          closeForm()
+          if (user) remove({ userId: user.id, self: true })
+        }}
+        testId="team-leave"
+      />
+    </>
   )
 }

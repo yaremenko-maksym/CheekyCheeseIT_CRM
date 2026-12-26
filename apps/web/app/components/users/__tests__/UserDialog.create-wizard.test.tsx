@@ -1,10 +1,4 @@
-/**
- * Task 3–5: UserDialog create-mode wizard tests.
- *
- * Strategy: mock heavy deps (TanStack Query, Router, auth, axios) and test
- * step navigation logic, POST/PATCH call targets, and button states.
- * Edit-mode is NOT tested here — it remains unchanged.
- */
+/** The identity fields of the create form. The steps and the result: `UserDialog.flow.test.tsx`. */
 import {
   fireEvent,
   render as rtlRender,
@@ -15,11 +9,9 @@ import {
 } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi, beforeAll, beforeEach, onTestFinished } from 'vitest'
+import { describe, expect, it, vi, beforeAll, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { i18n } from '@lingui/core'
-import { toast } from 'sonner'
-import { useQuery } from '@tanstack/react-query'
 
 // task-i18n-stage3a (Task 1) blast-radius: `UserDialog` renders the shared
 // `TechAutocompleteInput`/`PhoneInput` (`components/ui/`), which now call
@@ -48,6 +40,7 @@ beforeEach(async () => {
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
 vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
 }))
 
@@ -58,6 +51,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -163,6 +157,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 
 // ── Import component under test ────────────────────────────────────────────
 import { UserDialog } from '../UserDialog'
+import { submitCreate } from './form-actions'
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -195,11 +190,8 @@ const newUserResponse = {
   },
 }
 
-/**
- * Fill all Step 1 mandatory fields and click «Далее».
- * JUNIOR default role requires BANK_UAH_FOP requisites + legalFullName + a monthly salary.
- */
-async function fillStep1AndAdvance(user: ReturnType<typeof userEvent.setup>) {
+/** A JUNIOR (the default role) with everything he needs, up to the last press. */
+async function fillAndCreate(user: ReturnType<typeof userEvent.setup>) {
   // Identity
   await user.type(screen.getByTestId('user-dialog-email'), 'test@example.com')
   await user.type(screen.getByTestId('user-dialog-name'), 'Тест Тестов')
@@ -212,523 +204,8 @@ async function fillStep1AndAdvance(user: ReturnType<typeof userEvent.setup>) {
   // A JUNIOR needs a monthly salary (owner decision).
   await user.type(screen.getByTestId('amount-currency-amount-input'), '1000')
 
-  await user.click(screen.getByTestId('wizard-next-btn'))
+  await submitCreate(user)
 }
-
-// ── Tests: Task 3 ──────────────────────────────────────────────────────────
-
-describe('UserDialog — create-mode wizard (Task 3)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockGet.mockResolvedValue({ data: [] })
-    // Default: successful POST
-    mockPost.mockResolvedValue(newUserResponse)
-  })
-
-  it('shows Stepper in create mode', () => {
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-    expect(screen.getByTestId('wizard-step-1')).toBeInTheDocument()
-    expect(screen.getByTestId('wizard-step-2')).toBeInTheDocument()
-    expect(screen.getByTestId('wizard-step-3')).toBeInTheDocument()
-  })
-
-  it('step 1 is active at start', () => {
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-    expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active')
-    expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'upcoming')
-  })
-
-  it('shows «Далее» button in step 1 create mode', () => {
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-    expect(screen.getByTestId('wizard-next-btn')).toBeInTheDocument()
-  })
-
-  it('«Далее» calls POST /api/users and advances to step 2 on success', async () => {
-    const user = userEvent.setup()
-    const onClose = vi.fn()
-    render(<UserDialog mode="create" open={true} onClose={onClose} />)
-
-    await fillStep1AndAdvance(user)
-
-    await waitFor(
-      () => {
-        expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active')
-      },
-      { timeout: 3000 },
-    )
-
-    // Dialog should NOT have closed
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
-  it('stays on step 1 when POST fails', async () => {
-    const user = userEvent.setup()
-    mockPost.mockRejectedValue(
-      Object.assign(new Error('Server error'), { response: { status: 500, data: {} } }),
-    )
-
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    await user.type(screen.getByTestId('user-dialog-email'), 'fail@example.com')
-    await user.type(screen.getByTestId('user-dialog-name'), 'Ошибка Пользователь')
-    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Пользователь Ошибка Пет')
-
-    await user.click(screen.getByTestId('wizard-next-btn'))
-
-    await waitFor(() => {
-      expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active')
-    })
-  })
-})
-
-// ── Tests: Task 4 ──────────────────────────────────────────────────────────
-
-describe('UserDialog — step 2 contract editor (Task 4)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockGet.mockResolvedValue({ data: [] })
-    mockPost.mockResolvedValue(newUserResponse)
-  })
-
-  it('renders contract section at step 2', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    await fillStep1AndAdvance(user)
-
-    await waitFor(
-      () => {
-        expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active')
-      },
-      { timeout: 3000 },
-    )
-
-    expect(screen.getByTestId('wizard-contract-step')).toBeInTheDocument()
-  })
-
-  it('«Назад» from step 2 goes back to step 1', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    await fillStep1AndAdvance(user)
-
-    await waitFor(
-      () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-      { timeout: 3000 },
-    )
-
-    await user.click(screen.getByTestId('wizard-back-btn'))
-
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
-    )
-  })
-
-  it('«Далее» from step 2 advances to step 3', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    await fillStep1AndAdvance(user)
-
-    await waitFor(
-      () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-      { timeout: 3000 },
-    )
-
-    await user.click(screen.getByTestId('wizard-step2-next-btn'))
-
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-3')).toHaveAttribute('data-state', 'active'),
-    )
-  })
-})
-
-// ── Tests: Task 5 ──────────────────────────────────────────────────────────
-
-const defaultContractData = {
-  id: 'contract-1',
-  status: 'DRAFT' as const,
-  bodyMarkdown: '# Draft contract',
-  userId: 'new-user-id-123',
-  templateId: 'tpl-1',
-  createdAt: new Date().toISOString(),
-  updatedAt: new Date().toISOString(),
-}
-
-describe('UserDialog — step 3 confirm (Task 5)', () => {
-  beforeEach(async () => {
-    vi.clearAllMocks()
-    mockGet.mockResolvedValue({ data: [] })
-    mockPost.mockResolvedValue(newUserResponse)
-    // Restore default contract mock (clearAllMocks wipes mockReturnValue)
-    const { useEmployeeContract } =
-      await import('@/components/user-profile/contract/useEmployeeContract')
-    vi.mocked(useEmployeeContract).mockReturnValue({
-      data: defaultContractData,
-      isLoading: false,
-      error: null,
-    } as unknown as ReturnType<typeof useEmployeeContract>)
-  })
-
-  async function advanceToStep3(user: ReturnType<typeof userEvent.setup>) {
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    await fillStep1AndAdvance(user)
-
-    await waitFor(
-      () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-      { timeout: 3000 },
-    )
-
-    await user.click(screen.getByTestId('wizard-step2-next-btn'))
-
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-3')).toHaveAttribute('data-state', 'active'),
-    )
-  }
-
-  it('shows step 3 confirm section with both finalize buttons', async () => {
-    const user = userEvent.setup()
-    await advanceToStep3(user)
-
-    expect(screen.getByTestId('wizard-confirm-step')).toBeInTheDocument()
-    expect(screen.getByTestId('wizard-save-draft-btn')).toBeInTheDocument()
-    expect(screen.getByTestId('wizard-mark-ready-btn')).toBeInTheDocument()
-    // Exact idle-state text — the mutation is never in flight in this mock
-    // harness (`useMutation`'s pass-through resolves synchronously), so this
-    // is the only reachable branch of the isMarkingReady ternary; pinning it
-    // exactly is what distinguishes it from an empty StringLiteral mutant.
-    expect(screen.getByTestId('wizard-mark-ready-btn')).toHaveTextContent('Позначити готовим')
-  })
-
-  it('«Назад» from step 3 goes back to step 2', async () => {
-    const user = userEvent.setup()
-    await advanceToStep3(user)
-
-    await user.click(screen.getByTestId('wizard-step3-back-btn'))
-
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-    )
-  })
-
-  it('«Сохранить как черновик» closes without POST /ready call', async () => {
-    const user = userEvent.setup()
-    await advanceToStep3(user)
-
-    // Reset mockPost to track only /ready calls from now
-    mockPost.mockClear()
-
-    await user.click(screen.getByTestId('wizard-save-draft-btn'))
-
-    const readyCalls = mockPost.mock.calls.filter((c) => String(c[0]).includes('/ready'))
-    expect(readyCalls).toHaveLength(0)
-  })
-
-  it('«Сохранить как черновик» toasts the exact draft-confirmation text, with the 4500ms duration', async () => {
-    const user = userEvent.setup()
-    await advanceToStep3(user)
-
-    await user.click(screen.getByTestId('wizard-save-draft-btn'))
-
-    expect(toast.success).toHaveBeenCalledWith(
-      'Користувача створено, контракт збережено як чернетку',
-      { duration: 4500 },
-    )
-  })
-
-  it('«Отметить готовым» is disabled when hasContract=false (no-template)', async () => {
-    // Override: useEmployeeContract returns error (no template)
-    const { useEmployeeContract } =
-      await import('@/components/user-profile/contract/useEmployeeContract')
-    vi.mocked(useEmployeeContract).mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      error: Object.assign(new Error('No template'), { response: { status: 404 } }),
-    } as unknown as ReturnType<typeof useEmployeeContract>)
-
-    const user = userEvent.setup()
-    await advanceToStep3(user)
-
-    const readyBtn = screen.getByTestId('wizard-mark-ready-btn')
-    expect(readyBtn).toBeDisabled()
-  })
-
-  it('«Отметить готовым» calls POST /ready', async () => {
-    const user = userEvent.setup()
-
-    // advanceToStep3 renders component & calls fillStep1AndAdvance internally
-    // which consumes the first mockPost call (POST /users).
-    // We use mockResolvedValue (not Once) so all POST calls succeed.
-    // After reaching step 3, the /ready call is a separate POST invocation.
-    mockPost.mockResolvedValue(newUserResponse)
-
-    await advanceToStep3(user)
-
-    // Track calls before clicking ready
-    const callsBefore = mockPost.mock.calls.length
-
-    await user.click(screen.getByTestId('wizard-mark-ready-btn'))
-
-    await waitFor(() => {
-      // At least one new POST call after step 3 click
-      const newCalls = mockPost.mock.calls.slice(callsBefore)
-      expect(newCalls.length).toBeGreaterThan(0)
-    })
-  })
-
-  it('«Сохранить как черновик» calls the CURRENT onClose, not a stale first-render one (useCallback deps)', async () => {
-    // `handleWizardSaveDraft`'s useCallback closes over `props` (whole
-    // object) — its `onClose` is a fresh inline arrow function on every
-    // parent render (see users/index.tsx), so a `[]` deps mutant would freeze
-    // the callback on the FIRST render's onClose forever. Reproducing that
-    // needs an explicit `rerender` with a NEW onClose between mount and
-    // click — every other test in this file mounts once and clicks once, so
-    // none of them could have caught this mutant regardless of what they
-    // assert.
-    const user = userEvent.setup()
-    const onCloseFirst = vi.fn()
-    const { rerender } = render(<UserDialog mode="create" open={true} onClose={onCloseFirst} />)
-
-    await fillStep1AndAdvance(user)
-    await waitFor(
-      () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-      { timeout: 3000 },
-    )
-    await user.click(screen.getByTestId('wizard-step2-next-btn'))
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-3')).toHaveAttribute('data-state', 'active'),
-    )
-
-    const onCloseSecond = vi.fn()
-    rerender(<UserDialog mode="create" open={true} onClose={onCloseSecond} />)
-
-    await user.click(screen.getByTestId('wizard-save-draft-btn'))
-
-    expect(onCloseSecond).toHaveBeenCalledTimes(1)
-    expect(onCloseFirst).not.toHaveBeenCalled()
-  })
-
-  it('«Отметить готовым» toasts the exact ready-confirmation text, with the 4500ms duration', async () => {
-    const user = userEvent.setup()
-    mockPost.mockResolvedValue(newUserResponse)
-    await advanceToStep3(user)
-
-    await user.click(screen.getByTestId('wizard-mark-ready-btn'))
-
-    await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith(
-        'Користувача створено, контракт готовий до підписання',
-        { duration: 4500 },
-      )
-    })
-  })
-})
-
-// ── Tests: Task 6 — AC6 back→PATCH (no duplicate POST) ────────────────────
-
-describe('UserDialog — AC6 back→PATCH no duplicate POST (Task 6)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockGet.mockResolvedValue({ data: [] })
-    mockPost.mockResolvedValue(newUserResponse)
-    mockPatch.mockResolvedValue(newUserResponse)
-  })
-
-  it('«Назад» after step 1 POST then «Далее» again calls PATCH not POST', async () => {
-    const user = userEvent.setup()
-    // One free project, so that a JUNIOR gets the project field.
-    const none = { data: undefined, isLoading: false, error: null }
-    const free = { ...none, data: [{ id: 'p-1', name: 'Free', archivedAt: null, members: [] }] }
-    vi.mocked(useQuery).mockImplementation(
-      ({ queryKey }) => (queryKey[0] === 'projects' ? free : none) as never,
-    )
-    onTestFinished(() => {
-      vi.mocked(useQuery).mockReturnValue(none as never)
-    })
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    expect(screen.getByTestId('user-locale-select')).toBeEnabled()
-    expect(screen.getByTestId('user-dialog-junior-project-trigger')).toBeEnabled()
-    // Step 1 → advance → POST /users is called once, createdUserId set
-    await fillStep1AndAdvance(user)
-
-    await waitFor(
-      () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-      { timeout: 3000 },
-    )
-
-    // The language goes only with the first save.
-    expect(screen.getByTestId('user-locale-select')).toBeDisabled()
-
-    // Verify POST was called exactly once
-    const postCallsAfterFirst = mockPost.mock.calls.filter((c) => !String(c[0]).includes('/ready'))
-    expect(postCallsAfterFirst).toHaveLength(1)
-
-    // «Назад» — navigates back to step 1, no mutation
-    await user.click(screen.getByTestId('wizard-back-btn'))
-
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
-    )
-
-    // The PATCH below carries none of these.
-    for (const id of [
-      'user-dialog-email',
-      'user-dialog-personal-email',
-      'user-dialog-role-trigger',
-      'user-locale-select',
-      'user-dialog-junior-project-trigger',
-    ]) {
-      expect(screen.getByTestId(id)).toBeDisabled()
-    }
-
-    // «Далее» again — should call PATCH not POST
-    const patchCallsBefore = mockPatch.mock.calls.length
-    const postCallsBefore = mockPost.mock.calls.filter(
-      (c) => !String(c[0]).includes('/ready'),
-    ).length
-
-    await user.click(screen.getByTestId('wizard-next-btn'))
-
-    await waitFor(
-      () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-      { timeout: 3000 },
-    )
-
-    // PATCH called at least once
-    expect(mockPatch.mock.calls.length).toBeGreaterThan(patchCallsBefore)
-    // POST /users NOT called again
-    const postCallsAfterSecond = mockPost.mock.calls.filter(
-      (c) => !String(c[0]).includes('/ready'),
-    ).length
-    expect(postCallsAfterSecond).toBe(postCallsBefore)
-  })
-
-  it('«Назад» itself does not trigger any API call', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    await fillStep1AndAdvance(user)
-
-    await waitFor(
-      () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-      { timeout: 3000 },
-    )
-
-    const callsBefore = {
-      post: mockPost.mock.calls.length,
-      patch: mockPatch.mock.calls.length,
-    }
-
-    await user.click(screen.getByTestId('wizard-back-btn'))
-
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
-    )
-
-    // No new API calls from «Назад» alone
-    expect(mockPost.mock.calls.length).toBe(callsBefore.post)
-    expect(mockPatch.mock.calls.length).toBe(callsBefore.patch)
-  })
-})
-
-// ── Tests: BUG #2 — visible legalFullName validation error ────────────────
-
-describe('UserDialog — step 1 legalFullName visible error on submit (BUG #2)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockGet.mockResolvedValue({ data: [] })
-    mockPost.mockResolvedValue(newUserResponse)
-  })
-
-  it('shows error under legalFullName and aria-invalid when submit attempted without filling it (JUNIOR role)', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    // Fill only identity + bank fields, leave legalFullName empty
-    await user.type(screen.getByTestId('user-dialog-email'), 'nolegal@example.com')
-    await user.type(screen.getByTestId('user-dialog-name'), 'Без Юридичного')
-    // Touch (but do not fill) legalFullName so errorMap.onSubmit surfaces
-    await user.click(screen.getByTestId('user-dialog-legal-full-name'))
-    await user.tab()
-
-    await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Тестов Тест')
-    await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
-    await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
-
-    await user.click(screen.getByTestId('wizard-next-btn'))
-
-    // createUserSchema.superRefine will reject → toast.error fires
-    // (POST is not called because Zod parse fails before mutation)
-    // The field itself should show aria-invalid once submit is attempted
-    await waitFor(
-      () => {
-        const input = screen.getByTestId('user-dialog-legal-full-name')
-        // Either the field is aria-invalid, OR post was NOT called (validation blocked)
-        const postCalls = mockPost.mock.calls.filter((c) => !String(c[0]).includes('/ready'))
-        expect(postCalls.length === 0 || input.getAttribute('aria-invalid') === 'true').toBe(true)
-      },
-      { timeout: 2000 },
-    )
-
-    // Note (fix-round 2 investigation, CI-5/CR-H-2): this particular path is
-    // NOT a counter-example for `createUserSchema.safeParse`'s own toast —
-    // `legalFullName`'s `onSubmit` field validator (this file, just above)
-    // duplicates the SAME check and TanStack Form never calls this
-    // component's `onSubmit` at all once a field validator reports an
-    // error, so `toast.error` is NEVER invoked on this exact path (verified:
-    // 0 calls). The schema-level `toast.error(translateZodMessage(first?.message)
-    // ?? translateZodCode('VALIDATION_FAILED_FORM'))` a few lines up in this
-    // file IS reachable, just not from an empty `legalFullName` — see the
-    // dedicated test below.
-  })
-})
-
-// fix-round 2 (CI-5/CR-H-2): the two tests above (BUG #2 + the personalEmail
-// describe block) only ever exercise a schema failure that ALSO has its own
-// TanStack Form field-level validator — which blocks `form.handleSubmit()`
-// from ever reaching this component's manual `createUserSchema.safeParse`
-// re-check, so `toast.error(translateZodMessage(first?.message) ??
-// translateZodCode('VALIDATION_FAILED_FORM'))` (this file, `isCreate`
-// non-drop branch) stayed unobserved by any test — a mutant on either `?.`
-// or `??` passed every existing assertion. `bankUahRecipient` /
-// `bankUahIban` / `bankUahRnokpp` have ONLY an `onBlur` validator (no
-// `onSubmit`), and that validator explicitly no-ops when the field was never
-// touched (`!fieldApi.state.meta.isDirty`) — so leaving them completely
-// untouched (not even focused) reaches this component's manual schema
-// check with `bankUahRecipient: ''`, which `createUserSchema`'s BASE field
-// shape (`.min(3, 'zod.RECIPIENT_NAME_MIN')`) rejects as the FIRST issue —
-// before `refineRequisitePresence`'s own `RECIPIENT_NAME_REQUIRED` superRefine
-// check ever runs (verified directly against the compiled schema).
-describe('UserDialog — schema-level toast fallback is reachable (fix-round 2, CI-5/CR-H-2)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockGet.mockResolvedValue({ data: [] })
-    mockPost.mockResolvedValue(newUserResponse)
-  })
-
-  it('shows the translated RECIPIENT_NAME_MIN text when bank fields are left completely untouched', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    await user.type(screen.getByTestId('user-dialog-email'), 'norecipient@example.com')
-    await user.type(screen.getByTestId('user-dialog-name'), 'Без Реквизитов')
-    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Валідне ПІБ Тест')
-    // A JUNIOR needs a salary, otherwise that field refusal fires first.
-    await user.type(screen.getByTestId('amount-currency-amount-input'), '1000')
-    // Deliberately NOT touching bankUahRecipient/Iban/Rnokpp — their onBlur
-    // validators no-op on an untouched field, so nothing blocks submit at
-    // the field level; the schema-level check is what has to catch it.
-
-    await user.click(screen.getByTestId('wizard-next-btn'))
-
-    await waitFor(() => {
-      expect(mockPost).not.toHaveBeenCalled()
-      expect(toast.error).toHaveBeenCalledWith('ПІБ отримувача — мінімум 3 символи')
-    })
-  })
-})
 
 // ── Tests: §4.4 personalEmail field (task-user-emails-dual-login) ─────────
 
@@ -749,7 +226,7 @@ describe('UserDialog — personalEmail field (§4.4)', () => {
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
 
     await user.type(screen.getByTestId('user-dialog-personal-email'), 'ivan.personal@gmail.com')
-    await fillStep1AndAdvance(user)
+    await fillAndCreate(user)
 
     await waitFor(() => {
       const postCalls = mockPost.mock.calls.filter((c) => String(c[0]) === '/users')
@@ -763,7 +240,7 @@ describe('UserDialog — personalEmail field (§4.4)', () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
 
-    await fillStep1AndAdvance(user)
+    await fillAndCreate(user)
 
     await waitFor(() => {
       const postCalls = mockPost.mock.calls.filter((c) => String(c[0]) === '/users')
@@ -784,7 +261,7 @@ describe('UserDialog — personalEmail field (§4.4)', () => {
     await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Тестов Тест')
     await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
     await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    await submitCreate(user)
 
     await waitFor(() => {
       const postCalls = mockPost.mock.calls.filter((c) => String(c[0]) === '/users')
@@ -868,7 +345,7 @@ describe('UserDialog — personalEmail field (§4.4)', () => {
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
 
     await user.type(screen.getByTestId('user-dialog-personal-email'), '  ivan.personal@gmail.com  ')
-    await fillStep1AndAdvance(user)
+    await fillAndCreate(user)
 
     await waitFor(() => {
       const postCalls = mockPost.mock.calls.filter((c) => String(c[0]) === '/users')
@@ -897,7 +374,7 @@ describe('UserDialog — personalEmail field (§4.4)', () => {
     })
     expect(input).not.toHaveClass('border-destructive')
 
-    await fillStep1AndAdvance(user)
+    await fillAndCreate(user)
 
     await waitFor(() => {
       const postCalls = mockPost.mock.calls.filter((c) => String(c[0]) === '/users')
@@ -918,20 +395,17 @@ describe('UserDialog — locale field (task-i18n-stage2)', () => {
 
   it('is rendered only in create mode, defaults to Українська', () => {
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-    const trigger = screen.getByTestId('user-locale-select')
-    expect(trigger).toBeInTheDocument()
-    expect(trigger).toHaveTextContent('Українська')
+    expect(screen.getByTestId('user-locale-select-uk')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('user-locale-select-en')).toHaveAttribute('aria-checked', 'false')
   })
 
   it('selecting English forwards locale:"en" in the POST /api/users body', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
 
-    fireEvent.click(screen.getByTestId('user-locale-select'))
-    fireEvent.click(await screen.findByRole('option', { name: 'English' }))
-    expect(screen.getByTestId('user-locale-select')).toHaveTextContent('English')
+    fireEvent.click(screen.getByTestId('user-locale-select-en'))
 
-    await fillStep1AndAdvance(user)
+    await fillAndCreate(user)
 
     await waitFor(() => {
       const postCalls = mockPost.mock.calls.filter((c) => String(c[0]) === '/users')
@@ -945,7 +419,7 @@ describe('UserDialog — locale field (task-i18n-stage2)', () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
 
-    await fillStep1AndAdvance(user)
+    await fillAndCreate(user)
 
     await waitFor(() => {
       const postCalls = mockPost.mock.calls.filter((c) => String(c[0]) === '/users')
@@ -994,7 +468,7 @@ describe('UserDialog — email/displayName field errors (fix-round 2, CI-5/CR-H-
     await user.type(input, 'A')
     await user.tab()
 
-    expect(await screen.findByText('Ім’я — мінімум 2 символи')).toBeInTheDocument()
+    expect(await screen.findByText('Ім’я: мінімум 2 символи')).toBeInTheDocument()
   })
 
   it('shows LEGAL_FULL_NAME_MIN for a non-empty legalFullName under the 5-char minimum', async () => {
@@ -1008,7 +482,7 @@ describe('UserDialog — email/displayName field errors (fix-round 2, CI-5/CR-H-
     await user.type(input, 'Абв')
     await user.tab()
 
-    expect(await screen.findByText('ПІБ — мінімум 5 символів')).toBeInTheDocument()
+    expect(await screen.findByText('ПІБ: мінімум 5 символів')).toBeInTheDocument()
   })
 })
 

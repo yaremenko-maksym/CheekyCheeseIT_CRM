@@ -1,490 +1,823 @@
+/** The writes of the user form: which requests, which lists refresh, how each one ends. */
 import { createElement, type ReactNode } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { i18n } from '@lingui/core'
-import { I18nProvider } from '@lingui/react'
-import { act, renderHook, waitFor } from '@testing-library/react'
-import type { AxiosError } from 'axios'
-import type { UserProfileDto } from '@crm/shared'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
-const { postMock, patchMock, toastSuccess, toastError, navigateMock } = vi.hoisted(() => ({
-  postMock: vi.fn(),
-  patchMock: vi.fn(),
+const { get, post, patch, toastSuccess, navigate, sameViewer } = vi.hoisted(() => ({
+  sameViewer: vi.fn(),
+  get: vi.fn(),
+  post: vi.fn(),
+  patch: vi.fn(),
   toastSuccess: vi.fn(),
-  toastError: vi.fn(),
-  navigateMock: vi.fn(),
+  navigate: vi.fn(),
 }))
-vi.mock('@/lib/axios', () => ({ api: { post: postMock, patch: patchMock } }))
-vi.mock('sonner', () => ({ toast: { success: toastSuccess, error: toastError } }))
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigateMock }))
+vi.mock('@/lib/axios', () => ({ api: { get, post, patch } }))
+vi.mock('@/context/auth', () => ({ isStillSignedInAs: sameViewer }))
+vi.mock('sonner', () => ({ toast: { success: toastSuccess } }))
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
 
-import { useUserDialogMutations } from '../useUserDialogMutations'
+import {
+  ContractNotReadyError,
+  createFailure,
+  isUnknownOutcome,
+  ManagerShareNotSavedError,
+  NotSentError,
+  OtherViewerError,
+  useUserDialogMutations,
+  type CreateSubmit,
+  type EditSubmit,
+} from '../useUserDialogMutations'
+import { clearSnackbars, useVisibleFeedback } from '@/lib/undo-toast'
+import { checkWrite, dropWrite, findWrite, mayStillRun, sendRequest } from '@/lib/user-writes'
 
-const CREATE_FALLBACK =
-  'Не вдалося створити користувача — дані залишилися у формі, спробуйте ще раз'
-const DROP_FALLBACK = 'Не вдалося створити дропа — дані залишилися у формі, спробуйте ще раз'
-const SAVE_FALLBACK = 'Не вдалося зберегти зміни — дані залишилися у формі, спробуйте ще раз'
-const READY_FALLBACK = 'Не вдалося позначити контракт готовим до підписання'
+const WRITE = 'form-1'
 
 function setup(over: Partial<Parameters<typeof useUserDialogMutations>[0]> = {}) {
-  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+  const client = new QueryClient()
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   const args = {
-    queryClient: client,
-    createdUserId: 'created-1' as string | null,
-    setCreatedUserId: vi.fn(),
-    setCurrentStep: vi.fn(),
-    setHasContract: vi.fn(),
-    editingUser: { id: 'edit-1' } as unknown as UserProfileDto,
+    writeId: WRITE,
+    isOpen: (): boolean => true,
+    onReopen: vi.fn(),
+    managerViewer: false,
+    viewerId: 'admin-1',
+    createdUserId: 'created-1',
+    onCreated: vi.fn(),
+    onProfileSaved: vi.fn(),
+    onMaybeSaved: vi.fn(),
+    onUnchanged: vi.fn(),
+    onConflict: vi.fn(),
+    onStartAgain: vi.fn(),
     onClose: vi.fn(),
     ...over,
   }
   const wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(I18nProvider, { i18n }, createElement(QueryClientProvider, { client }, children))
-  const hook = renderHook(() => useUserDialogMutations(args), { wrapper })
-  return { args, invalidate, ...hook }
+    createElement(I18nTestProvider, null, createElement(QueryClientProvider, { client }, children))
+  const { result } = renderHook(() => useUserDialogMutations(args), { wrapper })
+  const refreshed = () => invalidate.mock.calls.map(([filter]) => filter?.queryKey)
+  return { args, result, refreshed, client }
 }
 
-const keys = (spy: { mock: { calls: unknown[][] } }) =>
-  spy.mock.calls.map((c) => (c[0] as { queryKey: unknown[] }).queryKey)
-
-const axiosErr = (data?: unknown) =>
-  ({ response: data === undefined ? undefined : { status: 409, data } }) as AxiosError<{
-    message?: string
-  }>
-
-describe('useUserDialogMutations', () => {
-  beforeEach(() => {
-    postMock.mockReset()
-    patchMock.mockReset()
-    toastSuccess.mockReset()
-    toastError.mockReset()
-    navigateMock.mockReset()
+const submit = (
+  kind: 'user' | 'drop',
+  body: Record<string, unknown> = {},
+  over: Partial<CreateSubmit> = {},
+) => ({ request: { kind, body }, afterUnknown: false, ...over }) as unknown as CreateSubmit
+const edit = (request: object, over: Partial<EditSubmit> = {}) =>
+  ({
+    userId: 'edit-1',
+    request,
+    before: { displayName: 'X', monthlySalary: '1000' },
+    ...over,
+  }) as unknown as EditSubmit
+const text = (body: string | null, ready: boolean) => ({ body, ready, name: 'Ірина' })
+const refusal = (status: number, code = 'X') =>
+  Object.assign(new Error('refused'), {
+    isAxiosError: true,
+    response: { status, data: { statusCode: status, code, message: code } },
   })
+const LISTS = [['users-admin'], ['users'], ['teams']]
+const realNow = Date.now
+/** So long after the send that the server is done with it (H-1). */
+const later = () => vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 75_000)
 
-  describe('createMutation', () => {
-    // task-manager-share-slider AC 8: a MANAGER create is one step (no contract), see below.
-    it.each(['JUNIOR'])(
-      'POSTs /users for %s, stores the id, advances to step 2, no toast for non-drop',
-      async (role) => {
-        postMock.mockResolvedValue({ data: { id: 'new-1' } })
-        const { result, args } = setup()
-        const payload = { role, email: 'a@b.c', teamMode: 'JOIN_DROP_TEAM' } as never
-        await act(() => result.current.createMutation.mutateAsync(payload))
-        expect(postMock).toHaveBeenCalledExactlyOnceWith('/users', payload)
-        expect(args.setCreatedUserId).toHaveBeenCalledExactlyOnceWith('new-1')
-        expect(args.setCurrentStep).toHaveBeenCalledExactlyOnceWith(2)
-        expect(toastSuccess).not.toHaveBeenCalled()
-        expect(args.onClose).not.toHaveBeenCalled()
-      },
+beforeEach(async () => {
+  vi.resetAllMocks()
+  sameViewer.mockResolvedValue(true)
+  dropWrite(WRITE)
+  for (const of of ['edit-1', 'contract created-1']) await sendRequest(of, async () => {})
+  clearSnackbars()
+  await loadCatalog('uk')
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('create', () => {
+  it('a user who signs a contract: his id goes to the result, no toast, no close', async () => {
+    post.mockResolvedValue({ data: { id: 'u-9' } })
+    const { result, args, refreshed } = setup()
+    await act(() => result.current.createMutation.mutateAsync(submit('user', { role: 'JUNIOR' })))
+    expect(post).toHaveBeenCalledExactlyOnceWith('/users', { role: 'JUNIOR' })
+    expect(args.onCreated).toHaveBeenCalledExactlyOnceWith(
+      'u-9',
+      submit('user', { role: 'JUNIOR' }),
     )
+    expect(args.onClose).not.toHaveBeenCalled()
+    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(refreshed()).toEqual([...LISTS, ['projects']])
+  })
 
-    // task-manager-share-slider AC 8: a MANAGER signs no contract, so creating one ends at step 1.
-    it('an ADMIN creating a MANAGER closes on success and never opens the contract step', async () => {
-      postMock.mockResolvedValue({ data: { id: 'new-1' } })
-      const { result, args } = setup()
-      await act(() =>
-        result.current.createMutation.mutateAsync({ role: 'MANAGER', email: 'a@b.c' } as never),
-      )
-      expect(postMock).toHaveBeenCalledOnce()
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Користувача створено', {
-        duration: 4500,
-      })
+  it.each([
+    [false, { role: 'MANAGER' }, 'Користувача створено'],
+    [true, { role: 'SENIOR', teamMode: 'CREATE_NEW' }, 'Користувача створено'],
+    [true, { role: 'SENIOR', teamMode: 'JOIN_DROP_TEAM' }, 'Сеньйора додано до команди дропа'],
+  ])(
+    'without a contract step (manager viewer %s, %o): a toast and close',
+    async (managerViewer, body, text) => {
+      post.mockResolvedValue({ data: { id: 'u-9' } })
+      const { result, args } = setup({ managerViewer })
+      await act(() => result.current.createMutation.mutateAsync(submit('user', body)))
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(text, { duration: 4500 })
       expect(args.onClose).toHaveBeenCalledOnce()
-      expect(args.setCreatedUserId).not.toHaveBeenCalled()
-      expect(args.setCurrentStep).not.toHaveBeenCalled()
-    })
+      expect(args.onCreated).not.toHaveBeenCalled()
+      expect(navigate).not.toHaveBeenCalled()
+    },
+  )
 
-    // manager-role plan PR 3 part 2b: a MANAGER create is one step — refresh the lists, toast, close.
-    describe('closeOnCreate (a MANAGER create)', () => {
-      it('refreshes users, teams and projects, toasts, closes, and never opens step 2', async () => {
-        postMock.mockResolvedValue({ data: { id: 'new-1' } })
-        const { result, args, invalidate } = setup({ closeOnCreate: true })
-        await act(() =>
-          result.current.createMutation.mutateAsync({ role: 'JUNIOR', email: 'a@b.c' } as never),
-        )
-        expect(keys(invalidate)).toEqual([['users-admin'], ['users'], ['teams'], ['projects']])
-        expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Користувача створено', {
-          duration: 4500,
-        })
-        expect(args.onClose).toHaveBeenCalledOnce()
-        expect(args.setCreatedUserId).not.toHaveBeenCalled()
-        expect(args.setCurrentStep).not.toHaveBeenCalled()
-      })
-
-      it('a senior joining a drop team gets the drop-team toast', async () => {
-        postMock.mockResolvedValue({ data: { id: 'new-1' } })
-        const { result, args } = setup({ closeOnCreate: true })
-        await act(() =>
-          result.current.createMutation.mutateAsync({
-            role: 'SENIOR',
-            teamMode: 'JOIN_DROP_TEAM',
-          } as never),
-        )
-        expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Сеньйора додано до команди дропа', {
-          duration: 4500,
-        })
-        expect(args.onClose).toHaveBeenCalledOnce()
-      })
-    })
-
-    it('shows the 4500ms toast only for SENIOR + JOIN_DROP_TEAM', async () => {
-      postMock.mockResolvedValue({ data: { id: 'new-1' } })
-      const { result } = setup()
-      await act(() =>
-        result.current.createMutation.mutateAsync({
-          role: 'SENIOR',
-          teamMode: 'JOIN_DROP_TEAM',
-        } as never),
-      )
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Сеньйора додано до команди дропа', {
-        duration: 4500,
-      })
-      toastSuccess.mockReset()
-      await act(() =>
-        result.current.createMutation.mutateAsync({ role: 'SENIOR', teamMode: 'NEW' } as never),
-      )
-      await act(() =>
-        result.current.createMutation.mutateAsync({
-          role: 'JUNIOR',
-          teamMode: 'JOIN_DROP_TEAM',
-        } as never),
-      )
-      expect(toastSuccess).not.toHaveBeenCalled()
-    })
-
-    it('on error toasts the explained message and does not advance', async () => {
-      postMock.mockRejectedValue(axiosErr())
-      const { result, args } = setup()
-      await act(() => result.current.createMutation.mutateAsync({} as never).catch(() => {}))
-      expect(toastError).toHaveBeenCalledExactlyOnceWith(CREATE_FALLBACK)
-      expect(args.setCurrentStep).not.toHaveBeenCalled()
-      expect(args.setCreatedUserId).not.toHaveBeenCalled()
+  // H-3: the form still guards the page at this moment, and this is its own way out.
+  it('a drop with a team opens its page past the leave guard', async () => {
+    post.mockResolvedValue({ data: { user: { id: 'd-1' }, teamId: 't-1' } })
+    const { result } = setup()
+    await act(() => result.current.createMutation.mutateAsync(submit('drop')))
+    expect(navigate).toHaveBeenCalledExactlyOnceWith({
+      to: '/team/$teamId',
+      params: { teamId: 't-1' },
+      ignoreBlocker: true,
     })
   })
 
-  describe('createDropMutation', () => {
-    it('POSTs /users/drops, invalidates 4 caches, toasts, closes, navigates to the team', async () => {
-      // Audit hardening §K: the real answer is `createDropResponseSchema` — `{ user, teamId }`.
-      postMock.mockResolvedValue({ data: { user: {}, teamId: 'team-9' } })
-      const { result, args, invalidate } = setup()
-      const payload = { email: 'd@d.d' } as never
-      await act(() => result.current.createDropMutation.mutateAsync(payload))
-      expect(postMock).toHaveBeenCalledExactlyOnceWith('/users/drops', payload)
-      expect(keys(invalidate)).toEqual([['users-admin'], ['users'], ['teams'], ['projects']])
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Дропа створено', { duration: 4500 })
-      expect(args.onClose).toHaveBeenCalledOnce()
-      expect(navigateMock).toHaveBeenCalledExactlyOnceWith({
-        to: '/team/$teamId',
-        params: { teamId: 'team-9' },
-      })
-    })
-
-    it('on error toasts the drop fallback and keeps the dialog open', async () => {
-      postMock.mockRejectedValue(axiosErr())
-      const { result, args } = setup()
-      await act(() => result.current.createDropMutation.mutateAsync({} as never).catch(() => {}))
-      expect(toastError).toHaveBeenCalledExactlyOnceWith(DROP_FALLBACK)
-      expect(args.onClose).not.toHaveBeenCalled()
-      expect(navigateMock).not.toHaveBeenCalled()
-    })
+  it('a drop without a team in the answer opens no page', async () => {
+    post.mockResolvedValue({ data: { user: { id: 'd-1' } } })
+    const { result, args } = setup()
+    await act(() => result.current.createMutation.mutateAsync(submit('drop')))
+    expect(post).toHaveBeenCalledExactlyOnceWith('/users/drops', {})
+    expect(args.onClose).toHaveBeenCalledOnce()
+    expect(navigate).not.toHaveBeenCalled()
   })
 
-  describe('wizardUpdateMutation', () => {
-    it('PATCHes /users/:createdUserId and advances to step 2', async () => {
-      patchMock.mockResolvedValue({ data: {} })
-      const { result, args } = setup()
-      const payload = { displayName: 'X' } as never
-      await act(() => result.current.wizardUpdateMutation.mutateAsync(payload))
-      expect(patchMock).toHaveBeenCalledExactlyOnceWith('/users/created-1', payload)
-      expect(args.setCurrentStep).toHaveBeenCalledExactlyOnceWith(2)
-      expect(args.onClose).not.toHaveBeenCalled()
-    })
+  it('a failure refreshes the lists too: the user may be there', async () => {
+    post.mockRejectedValue(refusal(500))
+    const { result, args, refreshed } = setup()
+    await act(() => result.current.createMutation.mutateAsync(submit('user')).catch(() => {}))
+    expect(refreshed()).toEqual([...LISTS, ['projects']])
+    expect(args.onClose).not.toHaveBeenCalled()
+  })
+})
 
-    it('on error toasts the save fallback and does not advance', async () => {
-      patchMock.mockRejectedValue(axiosErr())
-      const { result, args } = setup()
-      await act(() => result.current.wizardUpdateMutation.mutateAsync({} as never).catch(() => {}))
-      expect(toastError).toHaveBeenCalledExactlyOnceWith(SAVE_FALLBACK)
-      expect(args.setCurrentStep).not.toHaveBeenCalled()
+describe('contract', () => {
+  it('ready with a changed text: PATCH, then POST ready', async () => {
+    const { result, args, refreshed } = setup()
+    await act(() => result.current.contractMutation.mutateAsync(text('Текст', true)))
+    expect(patch).toHaveBeenCalledExactlyOnceWith('/users/created-1/contract', {
+      bodyMarkdown: 'Текст',
     })
+    expect(post).toHaveBeenCalledExactlyOnceWith('/users/created-1/contract/ready')
+    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
+      'Користувача створено, контракт готовий до підписання',
+      { duration: 4500 },
+    )
+    expect(args.onClose).toHaveBeenCalledOnce()
+    expect(refreshed()).toEqual([['users-admin'], ['users'], expect.arrayContaining(['created-1'])])
   })
 
-  describe('markReadyMutation', () => {
-    it('POSTs /users/:id/contract/ready (no body), resets the wizard and closes', async () => {
-      postMock.mockResolvedValue({ data: {} })
-      const { result, args, invalidate } = setup()
-      await act(() => result.current.markReadyMutation.mutateAsync())
-      expect(postMock).toHaveBeenCalledExactlyOnceWith('/users/created-1/contract/ready')
-      expect(keys(invalidate)).toEqual([['users-admin'], ['users']])
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
-        'Користувача створено, контракт готовий до підписання',
-        { duration: 4500 },
-      )
-      expect(args.setCurrentStep).toHaveBeenCalledExactlyOnceWith(1)
-      expect(args.setCreatedUserId).toHaveBeenCalledExactlyOnceWith(null)
-      expect(args.setHasContract).toHaveBeenCalledExactlyOnceWith(false)
-      expect(args.onClose).toHaveBeenCalledOnce()
-    })
-
-    it('on error toasts the ready fallback and leaves state untouched', async () => {
-      postMock.mockRejectedValue(axiosErr())
-      const { result, args } = setup()
-      await act(() => result.current.markReadyMutation.mutateAsync().catch(() => {}))
-      expect(toastError).toHaveBeenCalledExactlyOnceWith(READY_FALLBACK)
-      expect(args.setCurrentStep).not.toHaveBeenCalled()
-      expect(args.setCreatedUserId).not.toHaveBeenCalled()
-      expect(args.setHasContract).not.toHaveBeenCalled()
-      expect(args.onClose).not.toHaveBeenCalled()
-    })
+  it('a draft with an untouched text sends nothing', async () => {
+    const { result } = setup()
+    await act(() => result.current.contractMutation.mutateAsync(text(null, false)))
+    expect(patch).not.toHaveBeenCalled()
+    expect(post).not.toHaveBeenCalled()
+    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
+      'Користувача створено, контракт збережено як чернетку',
+      { duration: 4500 },
+    )
   })
 
-  describe('updateMutation', () => {
-    it('PATCHes /users/:editingUser.id, invalidates 4 caches, plain toast, closes', async () => {
-      patchMock.mockResolvedValue({ data: {} })
-      const { result, args, invalidate } = setup()
-      const payload = { displayName: 'Y' } as never
-      await act(() => result.current.updateMutation.mutateAsync(payload))
-      expect(patchMock).toHaveBeenCalledExactlyOnceWith('/users/edit-1', payload)
-      expect(keys(invalidate)).toEqual([
-        ['users-admin'],
-        ['users'],
-        ['teams'],
-        ['user-profile', 'edit-1'],
-      ])
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
-      expect(args.onClose).toHaveBeenCalledOnce()
-    })
+  it('a failed «ready» is not a failed save', async () => {
+    const original = refusal(409)
+    post.mockRejectedValue(original)
+    const { result, args } = setup()
+    const error = await act(() =>
+      result.current.contractMutation.mutateAsync(text(null, true)).catch((e) => e),
+    )
+    expect(error).toBeInstanceOf(ContractNotReadyError)
+    expect(error.original).toBe(original)
+    expect(args.onClose).not.toHaveBeenCalled()
+  })
+})
 
-    // task-manager-share-slider AC 3: a changed manager share goes through the existing setter.
-    it('a changed manager share is sent to PATCH /users/:id/manager-share after the profile', async () => {
-      patchMock.mockResolvedValue({ data: {} })
-      const { result } = setup()
-      await act(() =>
-        result.current.updateMutation.mutateAsync({
-          displayName: 'Y',
-          managerSharePercent: 45,
-        } as never),
-      )
-      expect(patchMock.mock.calls).toEqual([
-        ['/users/edit-1', { displayName: 'Y' }],
-        ['/users/edit-1/manager-share', { managerSharePercent: 45 }],
-      ])
-    })
+describe('edit', () => {
+  const save = (
+    result: ReturnType<typeof setup>['result'],
+    data: object,
+    over: Partial<EditSubmit> = {},
+  ) =>
+    act(() => result.current.updateMutation.mutateAsync(edit(data, over)).catch((e: unknown) => e))
 
-    it('without a manager share change only the profile PATCH runs', async () => {
-      patchMock.mockResolvedValue({ data: {} })
-      const { result } = setup()
-      await act(() => result.current.updateMutation.mutateAsync({ displayName: 'Y' } as never))
-      expect(patchMock).toHaveBeenCalledExactlyOnceWith('/users/edit-1', { displayName: 'Y' })
+  it('one PATCH, the lists, a toast and close', async () => {
+    patch.mockResolvedValue({ data: {} })
+    const { result, args, refreshed } = setup()
+    await save(result, { displayName: 'Y' })
+    expect(patch).toHaveBeenCalledExactlyOnceWith('/users/edit-1', { displayName: 'Y' })
+    expect(refreshed()).toEqual([...LISTS, ['user-profile', 'edit-1']])
+    expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
+    expect(args.onClose).toHaveBeenCalledOnce()
+  })
+
+  // PR #1876: the proposal cases of main under their own names. The answer also carries a proposal
+  // that was open before, so what this save sent decides, not the user the form was opened for.
+  describe('a senior share proposal in the answer', () => {
+    const answer = (percent: number) => ({
+      data: { displayName: 'Y', pendingSeniorShare: { percent }, seniorSharePercent: 30 },
     })
+    const before = { displayName: 'X', pendingSeniorShare: { percent: 40 } } as never
 
     it.each([
-      ['closed', null, undefined],
-      ['opened for another user', { id: 'edit-2' }, 'edit-2'],
-    ] as const)(
-      'survives the dialog being %s mid-PATCH: an unrelated edit gets the plain toast',
-      async (_state, nextUser, profileKey) => {
-        let resolvePatch: (v: { data: object }) => void = () => {}
-        patchMock.mockReturnValue(new Promise((r) => (resolvePatch = r)))
-        const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
-        const invalidate = vi.spyOn(client, 'invalidateQueries')
-        const base = {
-          queryClient: client,
-          createdUserId: null as string | null,
-          setCreatedUserId: vi.fn(),
-          setCurrentStep: vi.fn(),
-          setHasContract: vi.fn(),
-          onClose: vi.fn(),
-        }
-        const wrapper = ({ children }: { children: ReactNode }) =>
-          createElement(
-            I18nProvider,
-            { i18n },
-            createElement(QueryClientProvider, { client }, children),
-          )
-        const { result, rerender } = renderHook(
-          (editingUser: UserProfileDto | null) => useUserDialogMutations({ ...base, editingUser }),
-          { wrapper, initialProps: { id: 'edit-1' } as unknown as UserProfileDto | null },
-        )
-        let pending: Promise<unknown> = Promise.resolve()
-        act(() => {
-          pending = result.current.updateMutation.mutateAsync({ displayName: 'Y' } as never)
-        })
-        await waitFor(() =>
-          expect(patchMock).toHaveBeenCalledExactlyOnceWith('/users/edit-1', expect.anything()),
-        )
-        rerender(nextUser as unknown as UserProfileDto | null)
-        await act(async () => {
-          // an older proposal is open, but this save did not send the share
-          resolvePatch({ data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 } })
-          await pending
-        })
-        expect(keys(invalidate)).toContainEqual(['user-profile', profileKey])
-        expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
-        expect(base.onClose).toHaveBeenCalledOnce()
-      },
-    )
-
-    it('announces a pending senior-share proposal instead of the plain toast', async () => {
-      patchMock.mockResolvedValue({
-        data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
-      })
-      const { result, args } = setup()
+      ['announces a pending senior-share proposal instead of the plain toast', {}, 40],
+      ['an edit that changes the open proposal announces the new percent', { before }, 45],
+      ['the share sent with the same percent as the open proposal announces it', { before }, 40],
+      ['a closed form announces its own proposal too', { before, closed: true }, 40],
+    ])('%s', async (_, { closed = false, ...over }: { closed?: boolean; before?: never }, sent) => {
+      patch.mockResolvedValue(answer(sent))
+      const { result, args } = setup({ isOpen: () => !closed })
       await act(() =>
-        result.current.updateMutation.mutateAsync({ seniorSharePercent: 40 } as never),
+        result.current.updateMutation.mutateAsync(edit({ seniorSharePercent: sent }, over)),
       )
       expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
-        'Збережено. Сеньйору запропоновано 40% замість чинних 30%',
+        `Збережено. Сеньйору запропоновано ${sent}% замість чинних 30%`,
       )
       expect(args.onClose).toHaveBeenCalledOnce()
     })
 
     it('an unrelated edit while an older proposal is open gets the plain toast', async () => {
-      patchMock.mockResolvedValue({
-        data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
-      })
-      const { result } = setup({
-        editingUser: {
-          id: 'edit-1',
-          pendingSeniorShare: { percent: 40 },
-        } as unknown as UserProfileDto,
-      })
-      await act(() => result.current.updateMutation.mutateAsync({} as never))
+      patch.mockResolvedValue(answer(40))
+      const { result } = setup()
+      await act(() =>
+        result.current.updateMutation.mutateAsync(edit({ displayName: 'Y' }, { before })),
+      )
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
+    })
+  })
+
+  // PR #1611 round 1 (SO-4, CR-M-2): the profile PATCH saved, the share PATCH after it failed.
+  it('a failed share PATCH is told apart from a failed profile, and the lists refresh', async () => {
+    const original = refusal(409)
+    patch.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(original)
+    const { result, args, refreshed } = setup()
+    const error = await save(result, { displayName: 'Y', managerSharePercent: 45 })
+    expect(patch.mock.calls).toEqual([
+      ['/users/edit-1', { displayName: 'Y' }],
+      ['/users/edit-1/manager-share', { managerSharePercent: 45 }],
+    ])
+    expect(error).toBeInstanceOf(ManagerShareNotSavedError)
+    expect((error as ManagerShareNotSavedError).original).toBe(original)
+    expect(refreshed()).toEqual([...LISTS, ['user-profile', 'edit-1']])
+    expect(args.onClose).not.toHaveBeenCalled()
+  })
+})
+
+// H-4: an offline press used to be parked and sent after a reconnect, maybe by another account.
+describe('who and when', () => {
+  type Hook = ReturnType<typeof setup>['result']
+  const WRITES: [string, (r: Hook) => Promise<unknown>][] = [
+    ['create', (r) => r.current.createMutation.mutateAsync(submit('user', { role: 'HR' }))],
+    ['drop', (r) => r.current.createMutation.mutateAsync(submit('drop'))],
+    ['edit', (r) => r.current.updateMutation.mutateAsync(edit({ displayName: 'Y' }))],
+    ['contract', (r) => r.current.contractMutation.mutateAsync(text('Т', true))],
+  ]
+  /** The form was sent once and refused: a definite failure is followed by a question too (H-4). */
+  const sentOnce = async (r: Hook) => {
+    post.mockRejectedValueOnce(refusal(409))
+    await act(() => r.current.createMutation.mutateAsync(submit('user')).catch(() => {}))
+    expect(sameViewer).not.toHaveBeenCalled()
+    post.mockClear()
+  }
+  const FOLLOWING: [string, (r: Hook) => Promise<unknown>][] = [
+    ['create after a refusal', (r) => r.current.createMutation.mutateAsync(submit('user'))],
+    ['edit after a refusal', (r) => r.current.updateMutation.mutateAsync(edit({}))],
+    [
+      'resent create',
+      (r) => r.current.createMutation.mutateAsync(submit('user', {}, { afterUnknown: true })),
+    ],
+    ['contract text', (r) => r.current.contractMutation.mutateAsync(text('Т', false))],
+    ['ready mark', (r) => r.current.contractMutation.mutateAsync(text(null, true))],
+  ]
+
+  it.each(WRITES)('offline a %s fails at once and is not sent later', async (_, write) => {
+    onlineManager.setOnline(false)
+    try {
+      post.mockRejectedValue(new Error('offline'))
+      patch.mockRejectedValue(new Error('offline'))
+      const { result } = setup()
+      await act(() => write(result).catch(() => {}))
+      const sent = post.mock.calls.length + patch.mock.calls.length
+      expect(sent).toBe(0)
+      onlineManager.setOnline(true)
+      await act(() => Promise.resolve())
+      expect(post.mock.calls.length + patch.mock.calls.length).toBe(0)
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it.each(FOLLOWING)('%s: asks who is signed in, then sends', async (_, write) => {
+    post.mockResolvedValue({ data: {} })
+    patch.mockResolvedValue({ data: {} })
+    const { result, client } = setup()
+    await sentOnce(result)
+    await act(() => write(result))
+    expect(sameViewer).toHaveBeenCalledExactlyOnceWith(client, 'admin-1')
+    expect(post.mock.calls.length + patch.mock.calls.length).toBe(1)
+  })
+
+  it.each(FOLLOWING)('%s: another person is signed in, nothing is sent', async (_, write) => {
+    sameViewer.mockResolvedValue(false)
+    const { result, args } = setup()
+    await sentOnce(result)
+    const error = await act(() => write(result).catch((e: unknown) => e))
+    expect(error).toBeInstanceOf(OtherViewerError)
+    expect(post).not.toHaveBeenCalled()
+    expect(patch).not.toHaveBeenCalled()
+    expect(args.onClose).toHaveBeenCalledOnce()
+    expect(toastSuccess).not.toHaveBeenCalled()
+  })
+
+  it.each(FOLLOWING)('%s: no answer to the question, nothing is sent', async (name, write) => {
+    sameViewer.mockRejectedValue(new Error('offline'))
+    const { result, args } = setup()
+    await sentOnce(result)
+    const error = await act(() => write(result).catch((e: unknown) => e))
+    expect(post).not.toHaveBeenCalled()
+    expect(patch).not.toHaveBeenCalled()
+    expect(args.onClose).not.toHaveBeenCalled()
+    // Only a resend leaves an earlier request in doubt.
+    const cause = error instanceof ContractNotReadyError ? error.original : error
+    expect(cause).toBeInstanceOf(NotSentError)
+    expect(isUnknownOutcome(cause)).toBe(name.startsWith('resent'))
+  })
+
+  it('the first create and the first save of an edit ask nothing', async () => {
+    post.mockResolvedValue({ data: {} })
+    patch.mockResolvedValue({ data: {} })
+    const [create, edited] = [setup().result, setup().result]
+    await act(() => WRITES[0]![1](create))
+    await act(() => WRITES[2]![1](edited))
+    expect(sameViewer).not.toHaveBeenCalled()
+  })
+
+  it('the manager share is a second write: another person sends none of it', async () => {
+    patch.mockResolvedValue({ data: {} })
+    sameViewer.mockResolvedValue(false)
+    const { result, args } = setup()
+    const data = edit({ displayName: 'Y', managerSharePercent: 45 })
+    const error = await act(() =>
+      result.current.updateMutation.mutateAsync(data).catch((e: unknown) => e),
+    )
+    expect(error).toBeInstanceOf(OtherViewerError)
+    expect(patch).toHaveBeenCalledExactlyOnceWith('/users/edit-1', { displayName: 'Y' })
+    expect(args.onClose).toHaveBeenCalledOnce()
+  })
+
+  it.each(WRITES)('a %s answered after the account changed says nothing', async (_, write) => {
+    post.mockImplementation(async () => {
+      clearSnackbars()
+      return { data: { id: 'x', user: { id: 'x' }, teamId: 't' } }
+    })
+    patch.mockImplementation(async () => {
+      clearSnackbars()
+      return { data: {} }
+    })
+    const { result, args } = setup()
+    await act(() => write(result))
+    expect(args.onClose).toHaveBeenCalledOnce()
+    expect(args.onCreated).not.toHaveBeenCalled()
+    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+})
+
+// The baseline of the next save: what the server may hold by now.
+describe('a save that may have landed', () => {
+  const HTTP = (status: number) => ({ isAxiosError: true, response: { status, data: {} } })
+  it.each([
+    ['no answer', new Error('offline'), true],
+    ['a gateway error', HTTP(504), true],
+    ['a refusal', HTTP(403), false],
+  ])('%s: told to the form %s', async (_, failure, told) => {
+    patch.mockRejectedValue(failure)
+    const { result, args } = setup()
+    const data = edit({ displayName: 'Y' })
+    await act(() => result.current.updateMutation.mutateAsync(data).catch(() => {}))
+    expect(vi.mocked(args.onMaybeSaved).mock.calls).toEqual(told ? [[data]] : [])
+  })
+
+  it.each([
+    ['refused', HTTP(403), 'refused'],
+    ['without an answer', new Error('offline'), 'unanswered'],
+  ])(
+    'a manager share %s: the answer to the profile PATCH is told to the form',
+    async (_, end, share) => {
+      const user = { id: 'edit-1', displayName: 'Y', telegram: 'new' }
+      patch.mockResolvedValueOnce({ data: user }).mockRejectedValueOnce(end)
+      const { result, args } = setup()
+      const data = edit({ displayName: 'Y', managerSharePercent: 45 })
+      await act(() => result.current.updateMutation.mutateAsync(data).catch(() => {}))
+      expect(args.onProfileSaved).toHaveBeenCalledExactlyOnceWith(user, data, share)
+      expect(args.onMaybeSaved).not.toHaveBeenCalled()
+    },
+  )
+})
+
+// Issue: #1872 QA-LOW-1. A second press before the next render sent the form twice.
+it.each([
+  ['a user', 'createMutation', post, '/users', submit('user')],
+  ['a drop', 'createMutation', post, '/users/drops', submit('drop')],
+  ['the contract', 'contractMutation', post, '/users/created-1/contract/ready', text(null, true)],
+  ['an edit', 'updateMutation', patch, '/users/edit-1', edit({ displayName: 'Y' })],
+] as const)('two fast presses for %s send one request', async (_, name, mock, url, data) => {
+  mock.mockResolvedValue({ data: { id: 'new-1', user: { id: 'new-1' } } })
+  const { result } = setup()
+  const press = result.current[name].mutate as (one: unknown) => void
+  act(() => {
+    press(data)
+    press(data)
+  })
+  await vi.waitFor(() => expect(result.current[name].isSuccess).toBe(true))
+  expect(mock.mock.calls.map(([to]) => to)).toEqual([url])
+})
+
+describe('what a failed create means', () => {
+  it.each([
+    [new Error('no answer'), true],
+    [refusal(500), true],
+    [refusal(503), true],
+    [refusal(500, 'USER_SAVED_VIEW_UNAVAILABLE'), false],
+    [refusal(499), false],
+    [refusal(409), false],
+  ])('%s: unknown %s', (error, unknown) => {
+    expect(isUnknownOutcome(error)).toBe(unknown)
+  })
+
+  it.each([
+    [refusal(502, 'USER_EMAIL_EXISTS'), true, 'unknown'],
+    [refusal(409, 'USER_EMAIL_EXISTS'), false, 'email-taken'],
+    [refusal(409, 'USER_EMAIL_EXISTS'), true, 'exists'],
+    [refusal(409, 'EMAIL_TAKEN_BY_ANOTHER_USER'), true, 'address-taken'],
+    [refusal(409, 'EMAIL_ALREADY_IN_USE'), false, 'address-taken'],
+    [refusal(403, 'FORBIDDEN'), false, 'refused'],
+  ])('%# after an unknown outcome %s: %s', (error, afterUnknown, meaning) => {
+    expect(createFailure(error, afterUnknown)).toBe(meaning)
+  })
+})
+
+// Spec §2.9.1: an unsettled write has an entry; a closed form speaks through it.
+describe('the entry of a write', () => {
+  const NETWORK = new Error('offline')
+  const EMAIL = 'new@example.com'
+  const createData = submit('user', { email: EMAIL, displayName: 'Нова', role: 'HR' })
+  const closed = { isOpen: () => false }
+  type Setup = ReturnType<typeof setup>
+  const KINDS: [string, string, (r: Setup) => Promise<unknown>, object][] = [
+    [
+      'create',
+      'create',
+      ({ result }) => result.current.createMutation.mutateAsync(createData),
+      { userId: null, name: 'Нова', email: EMAIL },
+    ],
+    [
+      'edit',
+      'edit',
+      ({ result }) => result.current.updateMutation.mutateAsync(edit({ displayName: 'Y' })),
+      { userId: 'edit-1', name: 'X' },
+    ],
+    [
+      'contract text',
+      'contract',
+      ({ result }) => result.current.contractMutation.mutateAsync(text('Т', false)),
+      { userId: 'created-1', name: 'Ірина' },
+    ],
+    [
+      'ready mark',
+      'ready',
+      ({ result }) => result.current.contractMutation.mutateAsync(text(null, true)),
+      { userId: 'created-1', name: 'Ірина' },
+    ],
+  ]
+  const run = async (view: Setup, write: (r: Setup) => Promise<unknown>) =>
+    act(() => write(view).catch(() => {}))
+  const snack = () => renderHook(() => useVisibleFeedback()).result.current[0]
+  const check = () => act(() => checkWrite(WRITE))
+
+  it.each(KINDS)('%s: pending with its name, gone after a success', async (_, kind, write, who) => {
+    let seen: unknown
+    const answer = async () => {
+      seen = findWrite(WRITE)
+      return { data: { id: 'u-9' } }
+    }
+    post.mockImplementation(answer)
+    patch.mockImplementation(answer)
+    const view = setup()
+    await run(view, write)
+    expect(seen).toMatchObject({ kind, state: 'pending', open: true, holdsValues: true, ...who })
+    expect((seen as { onOpen: unknown }).onOpen).toBe(view.args.onReopen)
+    expect(findWrite(WRITE)).toBeUndefined()
+  })
+
+  it.each(KINDS)('%s: a refusal is a failure, no answer is a question', async (_, kind, write) => {
+    for (const [error, state] of [
+      [refusal(400), 'failed'],
+      [NETWORK, 'unknown'],
+    ] as const) {
+      post.mockRejectedValue(error)
+      patch.mockRejectedValue(error)
+      await run(setup(), write)
+      expect(findWrite(WRITE)).toMatchObject({ kind, state })
+      expect(Boolean(findWrite(WRITE)?.onCheck)).toBe(state === 'unknown')
+    }
+  })
+
+  it('a saved text with a failed «ready» becomes a write of the mark', async () => {
+    patch.mockResolvedValue({ data: {} })
+    post.mockRejectedValue(NETWORK)
+    await run(setup(), ({ result }) => result.current.contractMutation.mutateAsync(text('Т', true)))
+    expect(findWrite(WRITE)).toMatchObject({ kind: 'ready', state: 'unknown' })
+  })
+
+  it('another person is signed in: no entry is left for them', async () => {
+    sameViewer.mockResolvedValue(false)
+    await run(setup(), KINDS[3]![2])
+    expect(findWrite(WRITE)).toBeUndefined()
+  })
+
+  // R3-CR-L-2: the live share did not change, so the check says what the answer would have said.
+  it.each([
+    ['the share', { seniorSharePercent: 40 }, true],
+    ['the name', { displayName: 'Y' }, false],
+  ])('%s sent without an answer: the check tells of a proposal: %#', async (_, request, told) => {
+    patch.mockRejectedValue(NETWORK)
+    const before = { displayName: 'X', seniorSharePercent: 30 } as never
+    const now = { displayName: 'Y', seniorSharePercent: 30, pendingSeniorShare: { percent: 40 } }
+    get.mockResolvedValue({ data: { user: now } })
+    const view = setup()
+    await run(view, ({ result }) =>
+      result.current.updateMutation.mutateAsync(edit(request, { before })),
+    )
+    await check()
+    const proposal = ['Збережено. Сеньйору запропоновано 40% замість чинних 30%']
+    expect(toastSuccess.mock.calls).toEqual(told ? [proposal] : [])
+    expect(Boolean(snack())).toBe(!told)
+    expect(view.args.onClose).toHaveBeenCalledOnce()
+    expect(findWrite(WRITE)).toBeUndefined()
+  })
+
+  describe('the manager share after a saved profile (H-3)', () => {
+    const data = edit(
+      { displayName: 'Y', managerSharePercent: 45 },
+      { before: { displayName: 'X', managerSharePercent: 30 } as never },
+    )
+    const share = ['/users/edit-1/manager-share', { managerSharePercent: 45 }]
+    const save = (view: Setup, sent = data) =>
+      run(view, ({ result }) => result.current.updateMutation.mutateAsync(sent))
+    const stored = (managerSharePercent: number, displayName = 'Y') =>
+      get.mockResolvedValue({ data: { user: { id: 'edit-1', displayName, managerSharePercent } } })
+
+    it.each([
+      ['refused', refusal(403), 'failed'],
+      ['no answer', NETWORK, 'unknown'],
+    ])('%s: %s', async (_, error, state) => {
+      patch.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(error)
+      await save(setup())
+      expect(findWrite(WRITE)?.state).toBe(state)
+    })
+
+    it('nobody could say who is signed in: it was not sent, so it is a failure', async () => {
+      patch.mockResolvedValue({ data: {} })
+      sameViewer.mockRejectedValue(new Error('offline'))
+      await save(setup())
+      expect(patch).toHaveBeenCalledOnce()
+      expect(findWrite(WRITE)?.state).toBe('failed')
+    })
+
+    it.each([
+      [45, undefined],
+      [30, 'unchanged'],
+      [50, 'conflict'],
+    ])('the check reads the stored share alone: %i is %s', async (percent, state) => {
+      patch.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(NETWORK)
+      // The name was changed by someone else since: that says nothing about the share.
+      stored(percent, 'Z')
+      await save(setup())
+      later()
+      await check()
+      expect(findWrite(WRITE)?.state).toBe(state)
+    })
+
+    it('the share alone is one request, and ends as a whole save', async () => {
+      patch.mockResolvedValue({ data: {} })
+      const view = setup()
+      const before = { displayName: 'Y' } as never
+      await save(view, edit({ displayName: undefined, managerSharePercent: 45 }, { before }))
+      expect(patch.mock.calls).toEqual([share])
       expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Зміни збережено')
     })
 
-    it('an edit that changes the open proposal announces the new percent', async () => {
-      patchMock.mockResolvedValue({
-        data: { pendingSeniorShare: { percent: 45 }, seniorSharePercent: 30 },
-      })
-      const { result } = setup({
-        editingUser: {
-          id: 'edit-1',
-          pendingSeniorShare: { percent: 40 },
-        } as unknown as UserProfileDto,
-      })
-      await act(() =>
-        result.current.updateMutation.mutateAsync({ seniorSharePercent: 45 } as never),
-      )
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
-        'Збережено. Сеньйору запропоновано 45% замість чинних 30%',
-      )
+    it('refused alone: what the form had before is still what the server has', async () => {
+      patch.mockRejectedValue(refusal(403))
+      const view = setup()
+      const sent = edit({ managerSharePercent: 45 })
+      await save(view, sent)
+      expect(view.args.onProfileSaved).toHaveBeenCalledExactlyOnceWith(sent.before, sent, 'refused')
     })
 
-    it('the share sent with the same percent as the open proposal announces it', async () => {
-      patchMock.mockResolvedValue({
-        data: { pendingSeniorShare: { percent: 40 }, seniorSharePercent: 30 },
+    it('its age counts from its own send, not from the one of the profile', async () => {
+      let clock = realNow()
+      vi.spyOn(Date, 'now').mockImplementation(() => clock)
+      patch.mockImplementationOnce(async () => {
+        clock += 60_000
+        return { data: {} }
       })
-      const { result } = setup({
-        editingUser: {
-          id: 'edit-1',
-          pendingSeniorShare: { percent: 40 },
-        } as unknown as UserProfileDto,
-      })
-      await act(() =>
-        result.current.updateMutation.mutateAsync({ seniorSharePercent: 40 } as never),
-      )
-      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
-        'Збережено. Сеньйору запропоновано 40% замість чинних 30%',
-      )
+      patch.mockRejectedValueOnce(NETWORK)
+      stored(30)
+      await save(setup())
+      clock += 74_999
+      await check()
+      expect(findWrite(WRITE)).toMatchObject({ state: 'unknown', stillRunning: true })
+      clock += 1
+      await check()
+      expect(findWrite(WRITE)?.state).toBe('unchanged')
     })
+  })
 
-    it('on error toasts the save fallback and keeps the dialog open', async () => {
-      patchMock.mockRejectedValue(axiosErr())
-      const { result, args } = setup()
-      await act(() => result.current.updateMutation.mutateAsync({} as never).catch(() => {}))
-      expect(toastError).toHaveBeenCalledExactlyOnceWith(SAVE_FALLBACK)
-      expect(args.onClose).not.toHaveBeenCalled()
-    })
-
-    // PR #1611 round 1 (SO-4, CR-M-2): the profile PATCH saved, the share PATCH after it failed.
-    it('a failed share PATCH after a saved profile refreshes the lists and says only the share was not saved', async () => {
-      patchMock
-        .mockResolvedValueOnce({ data: {} })
-        .mockRejectedValueOnce(
-          axiosErr({ statusCode: 409, code: 'USER_NOT_FOUND', message: 'boom' }),
-        )
-      const { result, args, invalidate } = setup()
-      await act(() =>
-        result.current.updateMutation
-          .mutateAsync({ displayName: 'Y', managerSharePercent: 45 } as never)
-          .catch(() => {}),
+  it.each(['user', 'drop'] as const)(
+    'a %s created behind a closed form: a snackbar with the profile, nothing opens',
+    async (kind) => {
+      post.mockResolvedValue({ data: { id: 'u-9', user: { id: 'u-9' }, teamId: 't' } })
+      const view = setup(closed)
+      await run(view, ({ result }) =>
+        result.current.createMutation.mutateAsync(submit(kind, { email: EMAIL })),
       )
-      expect(keys(invalidate)).toEqual([
-        ['users-admin'],
-        ['users'],
-        ['teams'],
-        ['user-profile', 'edit-1'],
-      ])
-      expect(toastError).toHaveBeenCalledExactlyOnceWith(
-        'Профіль збережено, але частку менеджера не збережено',
-        { description: 'Користувача не знайдено' },
-      )
+      expect(view.args.onCreated).not.toHaveBeenCalled()
+      expect(navigate).not.toHaveBeenCalled()
       expect(toastSuccess).not.toHaveBeenCalled()
+      const entry = snack()
+      expect(entry?.message).toMatchObject({ values: { email: EMAIL } })
+      act(() => entry?.action?.run())
+      expect(navigate).toHaveBeenCalledWith({ to: '/profile/$userId', params: { userId: 'u-9' } })
+    },
+  )
+
+  it('an edit saved behind a closed form names the person', async () => {
+    patch.mockResolvedValue({ data: { displayName: 'Y' } })
+    await run(setup(closed), KINDS[1]![2])
+    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(snack()?.message).toMatchObject({ values: { displayName: 'Y' } })
+    expect(snack()?.action?.label.message).toBe('Відкрити профіль')
+  })
+
+  it('«exists»: a resend says the email is taken, so the first request did create', async () => {
+    post.mockRejectedValue(refusal(409, 'USER_EMAIL_EXISTS'))
+    await run(setup(), ({ result }) =>
+      result.current.createMutation.mutateAsync({ ...createData, afterUnknown: true }),
+    )
+    expect(findWrite(WRITE)).toMatchObject({ state: 'exists', holdsValues: false })
+  })
+
+  describe('«Перевірити»', () => {
+    it.each([
+      [[{ email: 'other@example.com' }, { email: 'NEW@example.com' }], 'exists', false],
+      [[{ email: 'other@example.com' }], 'unchanged', true],
+    ])('a create is looked up by its email: %j is %s', async (data, state, holdsValues) => {
+      post.mockRejectedValue(NETWORK)
+      get.mockResolvedValue({ data })
+      const { args, ...view } = setup(closed)
+      await run({ args, ...view }, KINDS[0]![2])
+      await check()
+      expect(get).toHaveBeenCalledExactlyOnceWith('/users?archived=all')
+      expect(findWrite(WRITE)).toMatchObject({ state, holdsValues })
+      if (state === 'exists') return
+      // «Створити знову»: the same values, from the first step.
+      act(() => findWrite(WRITE)?.onOpen?.())
+      expect(args.onStartAgain).toHaveBeenCalledOnce()
+      expect(args.onReopen).toHaveBeenCalledOnce()
+      expect(findWrite(WRITE)).toBeUndefined()
+    })
+
+    const lostEdit = async (over: Parameters<typeof setup>[0], sent: Partial<EditSubmit> = {}) => {
+      patch.mockRejectedValue(NETWORK)
+      const view = setup(over)
+      const data = edit({ displayName: 'Y' }, sent)
+      await run(view, ({ result }) => result.current.updateMutation.mutateAsync(data))
+      return { ...view, data }
+    }
+    const profile = (displayName: string) => ({ data: { user: { displayName, id: 'edit-1' } } })
+
+    it('an edit that landed: the lists refresh, the snackbar names it, the form closes', async () => {
+      get.mockResolvedValue(profile('Y'))
+      const { args, refreshed } = await lostEdit({})
+      await check()
+      expect(get).toHaveBeenCalledExactlyOnceWith('/users/edit-1')
+      expect(findWrite(WRITE)).toBeUndefined()
+      expect(refreshed().slice(4)).toEqual([...LISTS, ['user-profile', 'edit-1']])
+      expect(snack()?.message).toMatchObject({ values: { displayName: 'Y' } })
+      expect(args.onClose).toHaveBeenCalledOnce()
+      // A check is no answer: the next edit still waits for the time (R4-H-1).
+      expect(mayStillRun('edit-1')).toBe(true)
+    })
+
+    // H-1: the first PATCH may still land after the check has read the old values.
+    it('«nothing saved» is not believed while the server may be at it', async () => {
+      get.mockResolvedValue(profile('X'))
+      const { args } = await lostEdit({})
+      await check()
+      expect(findWrite(WRITE)).toMatchObject({ state: 'unknown', stillRunning: true })
+      expect(args.onUnchanged).not.toHaveBeenCalled()
+    })
+
+    it('the age counts at the question, not at its answer', async () => {
+      get.mockImplementation(async () => {
+        later()
+        return profile('X')
+      })
+      const { args } = await lostEdit({})
+      await check()
+      expect(findWrite(WRITE)).toMatchObject({ state: 'unknown', stillRunning: true })
+      expect(args.onUnchanged).not.toHaveBeenCalled()
+    })
+
+    it('an edit that did not land keeps the typed values for another save', async () => {
+      get.mockResolvedValue(profile('X'))
+      const { args } = await lostEdit({})
+      later()
+      await check()
+      expect(findWrite(WRITE)?.state).toBe('unchanged')
+      expect(args.onUnchanged).toHaveBeenCalledOnce()
+      expect(args.onConflict).not.toHaveBeenCalled()
       expect(args.onClose).not.toHaveBeenCalled()
     })
 
-    it('a failed share PATCH without a backend message falls back to a retry hint', async () => {
-      patchMock.mockResolvedValueOnce({ data: {} }).mockRejectedValueOnce(axiosErr())
-      const { result } = setup()
-      await act(() =>
-        result.current.updateMutation
-          .mutateAsync({ displayName: 'Y', managerSharePercent: 45 } as never)
-          .catch(() => {}),
+    it('someone else changed the same field: a conflict, nothing is sent', async () => {
+      get.mockResolvedValue(profile('Z'))
+      const { args, data, refreshed } = await lostEdit({})
+      await check()
+      expect(findWrite(WRITE)?.state).toBe('conflict')
+      expect(args.onConflict).toHaveBeenCalledExactlyOnceWith(data, profile('Z').data.user)
+      expect(mayStillRun('edit-1')).toBe(true)
+      // Once for the lost save, once for what the check found.
+      expect(refreshed().filter((key) => key?.[0] === 'user-profile')).toHaveLength(2)
+      expect(args.onUnchanged).not.toHaveBeenCalled()
+      expect(patch).toHaveBeenCalledOnce()
+    })
+
+    const contract = (status: string, bodyMarkdown: string) => ({
+      data: {
+        id: '3f1c1c1e-1111-4111-8111-111111111111',
+        userId: '3f1c1c1e-2222-4222-8222-222222222222',
+        bodyMarkdown,
+        status,
+        sourceTemplateId: '3f1c1c1e-3333-4333-8333-333333333333',
+        signedContractId: null,
+        createdByUserId: '3f1c1c1e-4444-4444-8444-444444444444',
+        createdAt: '2026-12-23T10:00:00.000Z',
+        updatedAt: '2026-12-23T10:00:00.000Z',
+      },
+    })
+    it.each([
+      ['the text is there', text('Т', false), contract('DRAFT', 'Т'), true],
+      ['the text is not there', text('Т', false), contract('DRAFT', 'старий'), false],
+      ['marked ready', text(null, true), contract('READY_TO_SIGN', 'Т'), true],
+      ['still a draft', text(null, true), contract('DRAFT', 'Т'), false],
+      ['ready with the text', text('Т', true), contract('READY_TO_SIGN', 'Т'), true],
+      ['ready with another text', text('Т', true), contract('READY_TO_SIGN', 'чужий'), false],
+    ])('a contract: %s', async (_, sent, answer, saved) => {
+      patch.mockRejectedValue(NETWORK)
+      post.mockRejectedValue(NETWORK)
+      get.mockResolvedValue(answer)
+      const view = setup()
+      await run(view, ({ result }) => result.current.contractMutation.mutateAsync(sent))
+      await check()
+      expect(get).toHaveBeenCalledExactlyOnceWith('/users/created-1/contract')
+      if (!saved) {
+        later()
+        await check()
+      }
+      expect(view.args.onClose).toHaveBeenCalledTimes(saved ? 1 : 0)
+      expect(toastSuccess).toHaveBeenCalledTimes(saved ? 1 : 0)
+      expect(view.args.onUnchanged).toHaveBeenCalledTimes(saved ? 0 : 1)
+      expect(findWrite(WRITE)?.state).toBe(saved ? undefined : 'unchanged')
+    })
+
+    it('a saved text of a contract that is ready by now is not called a draft', async () => {
+      patch.mockRejectedValue(NETWORK)
+      get.mockResolvedValue(contract('READY_TO_SIGN', 'Т'))
+      const view = setup()
+      await run(view, ({ result }) => result.current.contractMutation.mutateAsync(text('Т', false)))
+      await check()
+      expect(toastSuccess).toHaveBeenCalledExactlyOnceWith(
+        'Користувача створено, контракт готовий до підписання',
+        { duration: 4500 },
       )
-      expect(toastError).toHaveBeenCalledExactlyOnceWith(
-        'Профіль збережено, але частку менеджера не збережено',
-        { description: 'Спробуйте зберегти частку ще раз' },
-      )
     })
 
-    it('a failed profile PATCH still refreshes the lists', async () => {
-      patchMock.mockRejectedValue(axiosErr())
-      const { result, invalidate } = setup()
-      await act(() => result.current.updateMutation.mutateAsync({} as never).catch(() => {}))
-      expect(keys(invalidate)).toEqual([
-        ['users-admin'],
-        ['users'],
-        ['teams'],
-        ['user-profile', 'edit-1'],
-      ])
-    })
-  })
-
-  // Issue: #1872 QA-LOW-1. A second press before the next render sent the form twice.
-  it.each([
-    ['createMutation', postMock, '/users'],
-    ['createDropMutation', postMock, '/users/drops'],
-    ['wizardUpdateMutation', patchMock, '/users/created-1'],
-    ['markReadyMutation', postMock, '/users/created-1/contract/ready'],
-    ['updateMutation', patchMock, '/users/edit-1'],
-  ] as const)('two fast presses of %s send one request', async (name, mock, url) => {
-    mock.mockResolvedValue({ data: { id: 'new-1' } })
-    const { result } = setup()
-    const press = result.current[name].mutate as (data: unknown) => void
-    act(() => {
-      press({ role: 'JUNIOR' })
-      press({ role: 'JUNIOR' })
-    })
-    await waitFor(() => expect(result.current[name].isSuccess).toBe(true))
-    expect(mock.mock.calls.map((c) => c[0])).toEqual([url])
-  })
-
-  describe('explainUserMutationError', () => {
-    it('prefers the text of a backend error code, else the fallback', async () => {
-      const { result } = setup()
-      await waitFor(() => expect(result.current.explainUserMutationError).toBeTypeOf('function'))
-      expect(
-        result.current.explainUserMutationError(
-          axiosErr({ statusCode: 409, code: 'USER_EMAIL_EXISTS', message: 'Email already used' }),
-          'fb',
-        ),
-      ).toBe('Ця електронна адреса вже зайнята. Введіть іншу')
-      expect(
-        result.current.explainUserMutationError(axiosErr({ message: 'Email already used' }), 'fb'),
-      ).toBe('fb')
-      expect(result.current.explainUserMutationError(axiosErr(), 'fb')).toBe('fb')
+    it('a contract checked too early is still a question', async () => {
+      patch.mockRejectedValue(NETWORK)
+      get.mockResolvedValue(contract('DRAFT', 'старий'))
+      const view = setup()
+      await run(view, ({ result }) => result.current.contractMutation.mutateAsync(text('Т', false)))
+      await check()
+      expect(findWrite(WRITE)).toMatchObject({ state: 'unknown', stillRunning: true })
+      expect(view.args.onUnchanged).not.toHaveBeenCalled()
+      // An edit of the same person is another request, and so is the contract of another one.
+      expect(mayStillRun('created-1')).toBe(false)
+      expect(mayStillRun('contract created-1')).toBe(true)
     })
   })
 })

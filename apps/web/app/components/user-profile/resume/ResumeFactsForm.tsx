@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { useDoublePress } from '@/hooks/use-double-press'
 import { cn } from '@/lib/utils'
 import {
   ResumeCompletenessPanel,
@@ -249,6 +250,14 @@ export function ResumeFactsForm({
   }
 
   const patch = (changes: Partial<ResumeFacts>) => setDraft((d) => ({ ...d, ...changes }))
+  // The next row comes under the finger that removed one.
+  const removals = useDoublePress()
+  const remove = (key: 'experience' | 'education' | 'languages' | 'links', index: number) => {
+    if (removals.tooSoon()) return
+    removals.changed()
+    patch({ [key]: draft[key].filter((_, i) => i !== index) })
+    if (key === 'experience') setJobKeys((keys) => keys.filter((_, i) => i !== index))
+  }
   const patchJob = (index: number, changes: Partial<ResumeFactsExperience>) =>
     setDraft((d) => ({
       ...d,
@@ -295,11 +304,15 @@ export function ResumeFactsForm({
 
   return (
     <div
-      className={cn('grid gap-4 lg:items-start', !disabled && 'lg:grid-cols-[minmax(0,1fr)_304px]')}
+      // By the width of the section, not of the window: the page list stands beside it.
+      className={cn(
+        'grid gap-4 @min-[700px]:items-start',
+        !disabled && '@min-[700px]:grid-cols-[minmax(0,1fr)_304px]',
+      )}
     >
       {/* While a run is busy only the lock line and the disabled form stay (§5.3). */}
       {!disabled && (
-        <div className="lg:order-2" ref={panelRef}>
+        <div className="@min-[700px]:order-2" ref={panelRef}>
           <ResumeCompletenessPanel
             issues={issues}
             onFocusField={focusField}
@@ -316,7 +329,7 @@ export function ResumeFactsForm({
       <fieldset
         ref={fieldsetRef}
         disabled={disabled}
-        className={cn('min-w-0 space-y-4 lg:order-1', disabled && 'opacity-50')}
+        className={cn('min-w-0 space-y-4 @min-[700px]:order-1', disabled && 'opacity-50')}
         data-testid="resume-facts-form"
       >
         <legend className="sr-only">
@@ -491,10 +504,7 @@ export function ResumeFactsForm({
                   patch({ experience: moveItem(draft.experience, index, to) })
                   setJobKeys((keys) => moveItem(keys, index, to))
                 }}
-                onRemove={() => {
-                  patch({ experience: draft.experience.filter((_, i) => i !== index) })
-                  setJobKeys((keys) => keys.filter((_, i) => i !== index))
-                }}
+                onRemove={() => remove('experience', index)}
               />
             ))}
           </CardContent>
@@ -541,9 +551,7 @@ export function ResumeFactsForm({
                     key={index}
                     title={t`Освіта ${position}`}
                     removeLabel={t`Видалити освіту ${position}`}
-                    onRemove={() =>
-                      patch({ education: draft.education.filter((_, i) => i !== index) })
-                    }
+                    onRemove={() => remove('education', index)}
                   >
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
@@ -695,9 +703,7 @@ export function ResumeFactsForm({
                   <IconButton
                     label={t`Видалити мову ${position}`}
                     destructive
-                    onClick={() =>
-                      patch({ languages: draft.languages.filter((_, i) => i !== index) })
-                    }
+                    onClick={() => remove('languages', index)}
                   >
                     <Trash2 className="size-4" aria-hidden />
                   </IconButton>
@@ -771,7 +777,7 @@ export function ResumeFactsForm({
                     <IconButton
                       label={t`Видалити посилання ${position}`}
                       destructive
-                      onClick={() => patch({ links: draft.links.filter((_, i) => i !== index) })}
+                      onClick={() => remove('links', index)}
                     >
                       <Trash2 className="size-4" aria-hidden />
                     </IconButton>

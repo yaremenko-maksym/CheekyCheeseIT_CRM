@@ -1,31 +1,115 @@
+import { Trans } from '@lingui/react/macro'
+import {
+  RecordField,
+  RecordFields,
+  RecordList,
+  RecordSection,
+} from '@/components/user-profile/RecordSection'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
+import { FACT_LINE, FACTS } from './MemberFacts'
 
-/** Loading placeholder for the team detail page (mirrors the real layout grid). */
-export function TeamLoadingSkeleton() {
+/**
+ * Rows of people or projects that are on their way, on the height of the real ones. `facts`: the
+ * viewer opens no profiles, so a member row has its email, Telegram and phone under the role.
+ */
+export function TeamRowsSkeleton({ rows, facts = false }: { rows: number; facts?: boolean }) {
   return (
-    <div className="space-y-6 px-6 pt-4 pb-6" data-testid="team-loading-skeleton">
-      <div className="flex items-center gap-3">
-        <Skeleton className="h-9 w-9 rounded-md" />
-        <div className="space-y-1.5">
-          <Skeleton className="h-7 w-48" />
-          <Skeleton className="h-4 w-32" />
-        </div>
-      </div>
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-4">
-          {/* Members card skeleton — matches real grid gap-2 sm:grid-cols-2 */}
-          <div className="rounded-xl border border-border p-4 space-y-3">
-            <Skeleton className="h-5 w-36" />
-            <div className="grid gap-2 sm:grid-cols-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-14 rounded-lg" />
+    <RecordList>
+      {Array.from({ length: rows }, (_, at) => (
+        <li key={at} data-testid="team-skeleton-row">
+          <div
+            className={cn(
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+              'grid grid-cols-[36px_1fr] content-start gap-x-2 px-4 pt-3',
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+              facts ? 'h-[54px]' : 'h-[84px]',
+            )}
+          >
+            <Skeleton className="row-span-3 size-9 rounded-full" />
+            <Skeleton className="my-1 h-4 w-2/5" />
+            <Skeleton className="my-1 h-2.5 w-1/5" />
+            {facts ? null : <Skeleton className="my-1 h-2.5 w-3/5" />}
+          </div>
+          {facts ? (
+            <div data-testid="skeleton-facts" className={FACTS}>
+              {['w-3/5', 'w-2/5', 'w-1/2'].map((width) => (
+                <div key={width} className={FACT_LINE}>
+                  <Skeleton className={cn('h-2.5', width)} />
+                </div>
               ))}
             </div>
-          </div>
-        </div>
-        <div className="space-y-4">
-          <Skeleton className="h-32 rounded-xl" />
-        </div>
+          ) : null}
+        </li>
+      ))}
+    </RecordList>
+  )
+}
+
+const Value = ({ className }: { className?: string }) => (
+  <Skeleton className={cn('my-1 h-3.5 w-40 max-w-full sm:h-3', className)} />
+)
+
+/**
+ * The sections of a team before it is there: the real titles, keys and tracks, empty values. The
+ * lines it will have are known from the list, or are a guess: `drop` and `notes` have one each, an
+ * HR and a member one per person.
+ */
+export function TeamLoadingSkeleton({
+  facts,
+  drop,
+  notes,
+  hrs,
+  members,
+}: {
+  facts: boolean
+  drop: boolean
+  notes: boolean
+  hrs: number
+  members: number
+}) {
+  return (
+    <div data-testid="team-loading">
+      <p role="status" className="sr-only">
+        <Trans>Завантажуємо команду</Trans>
+      </p>
+      <div aria-hidden className="space-y-4">
+        <RecordSection title={<Trans>Про команду</Trans>}>
+          <RecordFields>
+            {drop ? (
+              <RecordField label={<Trans>Дроп</Trans>}>
+                <Value />
+              </RecordField>
+            ) : null}
+            <RecordField label={<Trans>Сеньйор</Trans>}>
+              <Value />
+            </RecordField>
+            <RecordField label={<Trans>HR</Trans>}>
+              <div className="grid gap-1 pointer-coarse:gap-[22px]">
+                {Array.from({ length: hrs }, (_, at) => (
+                  <div key={at} data-testid="skeleton-hr">
+                    <Value />
+                  </div>
+                ))}
+              </div>
+            </RecordField>
+            <RecordField label={<Trans>Статус</Trans>}>
+              {/* The badge is 2 px higher than a line of text. */}
+              <Value className="h-4 sm:h-3.5" />
+            </RecordField>
+            <RecordField label={<Trans>Створено</Trans>}>
+              <Value />
+            </RecordField>
+            {notes ? (
+              <RecordField label={<Trans>Нотатки</Trans>}>
+                <Value />
+              </RecordField>
+            ) : null}
+          </RecordFields>
+        </RecordSection>
+        <RecordSection title={<Trans>Учасники</Trans>}>
+          <TeamRowsSkeleton rows={members} facts={facts} />
+        </RecordSection>
       </div>
     </div>
   )

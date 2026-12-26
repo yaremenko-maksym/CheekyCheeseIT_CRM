@@ -8,9 +8,9 @@ import { render as rtlRender, screen, fireEvent, within, waitFor } from '@testin
 import { useForm } from '@tanstack/react-form'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { IdentitySection } from '../IdentitySection'
+import { IdentitySection, RoleField } from '../IdentitySection'
 import type { Role } from '../../constants'
 
 function render(ui: ReactElement) {
@@ -19,48 +19,33 @@ function render(ui: ReactElement) {
 
 interface HarnessProps {
   isCreate?: boolean
-  locked?: boolean
-  accountCreated?: boolean
-  isEdit?: boolean
-  hasEditingUser?: boolean
   hrOnly?: boolean
   isSelfAdminEdit?: boolean
-  originalEmail?: string
   email?: string
   role?: string
-  onEmailChangeIntent?: (email: string, next: HTMLElement | null) => void
 }
 
 function Harness({
   isCreate = false,
-  locked,
-  accountCreated,
-  isEdit = !isCreate,
-  hasEditingUser = isEdit,
   hrOnly = false,
   isSelfAdminEdit = false,
-  originalEmail = 'old@example.com',
   email = 'old@example.com',
   role = 'SENIOR',
-  onEmailChangeIntent = () => {},
 }: HarnessProps) {
   const form = useForm({
     defaultValues: { email, personalEmail: '', displayName: '', role, locale: 'uk' },
   })
   return (
     <>
-      <IdentitySection
-        form={form}
-        isCreate={isCreate}
-        locked={locked}
-        accountCreated={accountCreated}
-        isEdit={isEdit}
-        editingUser={hasEditingUser ? { id: 'u1', role: role as Role } : null}
-        hrOnly={hrOnly}
-        isSelfAdminEdit={isSelfAdminEdit}
-        originalEmail={originalEmail}
-        onEmailChangeIntent={onEmailChangeIntent}
-      />
+      <IdentitySection form={form} isCreate={isCreate}>
+        <RoleField
+          form={form}
+          isCreate={isCreate}
+          editingUser={isCreate ? null : { id: 'u1', role: role as Role }}
+          hrOnly={hrOnly}
+          isSelfAdminEdit={isSelfAdminEdit}
+        />
+      </IdentitySection>
       <form.Subscribe selector={(s) => s.values}>
         {(v) => <output data-testid="values">{JSON.stringify(v)}</output>}
       </form.Subscribe>
@@ -85,7 +70,7 @@ beforeEach(async () => {
   await loadCatalog('uk')
 })
 
-describe('IdentitySection — role options (RBAC)', () => {
+describe('RoleField — role options (RBAC)', () => {
   it('create mode omits ADMIN and lists exactly the five create-allowed roles (no retired accountant)', async () => {
     render(<Harness isCreate role="SENIOR" />)
     const { listbox } = await openRoleOptions()
@@ -108,7 +93,7 @@ describe('IdentitySection — role options (RBAC)', () => {
   it("edit mode explains a MANAGER's locked role with a hint linked to the picker (QA-L-4)", () => {
     render(<Harness role="MANAGER" />)
     const hint = screen.getByText(
-      'Роль менеджера задають лише під час створення профілю — змінити її не можна',
+      'Роль менеджера задають лише під час створення профілю. Змінити її не можна',
     )
     expect(hint.id).not.toBe('')
     expect(screen.getByTestId('user-dialog-role-trigger')).toHaveAttribute(
@@ -121,7 +106,7 @@ describe('IdentitySection — role options (RBAC)', () => {
     render(<Harness role="SENIOR" />)
     expect(
       screen.queryByText(
-        'Роль менеджера задають лише під час створення профілю — змінити її не можна',
+        'Роль менеджера задають лише під час створення профілю. Змінити її не можна',
       ),
     ).toBeNull()
     expect(screen.getByTestId('user-dialog-role-trigger')).not.toHaveAttribute('aria-describedby')
@@ -158,60 +143,6 @@ describe('IdentitySection — role options (RBAC)', () => {
   })
 })
 
-describe('IdentitySection — email change intent (parent owns the warning)', () => {
-  async function blurEmailWith(value: string, props: HarnessProps) {
-    const onEmailChangeIntent = vi.fn()
-    render(
-      <div role="dialog">
-        <Harness {...props} onEmailChangeIntent={onEmailChangeIntent} />
-      </div>,
-    )
-    const input = screen.getByTestId('user-dialog-email')
-    fireEvent.change(input, { target: { value } })
-    fireEvent.blur(input)
-    // let the field validators settle
-    await screen.findByTestId('values')
-    return onEmailChangeIntent
-  }
-
-  it('edit mode + changed email -> onEmailChangeIntent with the trimmed new value', async () => {
-    const spy = await blurEmailWith('new@example.com', {})
-    expect(spy).toHaveBeenCalledTimes(1)
-    // Nothing is named as the next control (Safari, a click on a button): the edit dialog.
-    expect(spy).toHaveBeenCalledWith('new@example.com', screen.getByRole('dialog'))
-  })
-
-  it('names the next control, and does so before the click on it can run', () => {
-    const spy = vi.fn()
-    render(<Harness onEmailChangeIntent={spy} />)
-    const next = screen.getByTestId('user-dialog-role-trigger')
-    const input = screen.getByTestId('user-dialog-email')
-    fireEvent.change(input, { target: { value: 'new@example.com' } })
-    fireEvent.blur(input, { relatedTarget: next })
-    expect(spy).toHaveBeenCalledExactlyOnceWith('new@example.com', next)
-  })
-
-  it('edit mode + unchanged email -> no intent', async () => {
-    const spy = await blurEmailWith('old@example.com', {})
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  it('edit mode + empty email -> no intent', async () => {
-    const spy = await blurEmailWith('', {})
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  it('create mode + any email -> no intent', async () => {
-    const spy = await blurEmailWith('new@example.com', { isCreate: true, email: '' })
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  it('edit mode without an editing user -> no intent', async () => {
-    const spy = await blurEmailWith('new@example.com', { hasEditingUser: false })
-    expect(spy).not.toHaveBeenCalled()
-  })
-})
-
 describe('IdentitySection — fields and validation', () => {
   it('renders the section title and field labels (edit: no personal email / locale)', () => {
     render(<Harness />)
@@ -230,71 +161,17 @@ describe('IdentitySection — fields and validation', () => {
     expect(screen.getByText('Мова інтерфейсу')).toBeInTheDocument()
   })
 
-  // After "Back" the wizard saves without these fields, so a change was lost.
-  it('the fields that a later save does not send are locked once the account exists', () => {
-    render(<Harness isCreate locked accountCreated />)
-    const note =
-      'Користувача вже створено, тому заблоковані поля тут не змінити. Мову він змінює сам у своєму профілі.'
-    expect(screen.getByText(note)).toBeInTheDocument()
-    expect(screen.getByTestId('user-dialog-email')).toBeDisabled()
-    expect(screen.getByTestId('user-dialog-personal-email')).toBeDisabled()
-    for (const id of ['user-dialog-role-trigger', 'user-locale-select']) {
-      expect(screen.getByTestId(id)).toBeDisabled()
-      expect(screen.getByTestId(id)).toHaveAccessibleDescription(note)
-    }
-    // Saved again after "Back".
-    expect(screen.getByTestId('user-dialog-name')).toBeEnabled()
-    // The invitation went out with the first save.
-    expect(screen.queryByText(/одразу піде запрошення/)).not.toBeInTheDocument()
-  })
-
-  it('while the create is on its way: the same fields are locked, no note, the hints stay', () => {
-    render(<Harness isCreate locked accountCreated={false} />)
-    for (const id of [
-      'user-dialog-email',
-      'user-dialog-personal-email',
-      'user-dialog-role-trigger',
-      'user-locale-select',
-    ]) {
-      expect(screen.getByTestId(id)).toBeDisabled()
-    }
-    expect(screen.queryByText(/Користувача вже створено/)).not.toBeInTheDocument()
-    expect(screen.getByText(/одразу піде запрошення/)).toBeInTheDocument()
-  })
-
-  it.each([
-    ['create, before the first save', { isCreate: true, accountCreated: false }],
-    ['edit', { isCreate: false }],
-  ])('%s: no field is locked and there is no note', (_name, props) => {
-    render(<Harness {...props} />)
-    expect(screen.queryByText(/Користувача вже створено/)).not.toBeInTheDocument()
-    expect(screen.getByTestId('user-dialog-email')).toBeEnabled()
-    expect(screen.getByTestId('user-dialog-role-trigger')).toBeEnabled()
-    expect(screen.getByTestId('user-dialog-role-trigger')).not.toHaveAttribute('aria-describedby')
-  })
-
-  it('the personal email is open, with its hint, before the first save', () => {
-    render(<Harness isCreate accountCreated={false} />)
-    expect(screen.getByTestId('user-dialog-personal-email')).toBeEnabled()
-    expect(screen.getByText(/одразу піде запрошення/)).toBeInTheDocument()
-  })
-
-  it('the language is open before the first save', () => {
-    render(<Harness isCreate accountCreated={false} />)
-    const select = screen.getByTestId('user-locale-select')
-    expect(select).toBeEnabled()
-    expect(select).toHaveAccessibleDescription(
-      'Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі.',
-    )
+  it('the languages are a named group, and the section title is shown', () => {
+    render(<Harness isCreate />)
+    expect(screen.getByRole('radiogroup', { name: 'Мова інтерфейсу' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading')[0]).not.toHaveClass('sr-only')
   })
 
   it('locale select offers Українська and English and writes the value', async () => {
     render(<Harness isCreate email="" />)
-    const user = userEvent.setup()
-    await user.click(screen.getByTestId('user-locale-select'))
-    const listbox = await screen.findByRole('listbox')
-    expect(optionNames(listbox)).toEqual(['Українська', 'English'])
-    await user.click(within(listbox).getByRole('option', { name: 'English' }))
+    const options = within(screen.getByTestId('user-locale-select')).getAllByRole('radio')
+    expect(options.map((o) => o.textContent)).toEqual(['Українська', 'English'])
+    fireEvent.click(options[1]!)
     await waitFor(() => expect(screen.getByTestId('values').textContent).toContain('"locale":"en"'))
   })
 
@@ -350,7 +227,7 @@ describe('IdentitySection — fields and validation', () => {
     const input = screen.getByTestId('user-dialog-name')
     fireEvent.change(input, { target: { value: 'А' } })
     fireEvent.blur(input)
-    expect(await screen.findByText('Ім’я — мінімум 2 символи')).toBeInTheDocument()
+    expect(await screen.findByText('Ім’я: мінімум 2 символи')).toBeInTheDocument()
     expect(input).toHaveClass('border-destructive')
   })
 
@@ -359,7 +236,7 @@ describe('IdentitySection — fields and validation', () => {
     const input = screen.getByTestId('user-dialog-name')
     fireEvent.change(input, { target: { value: ' А ' } })
     fireEvent.blur(input)
-    expect(await screen.findByText('Ім’я — мінімум 2 символи')).toBeInTheDocument()
+    expect(await screen.findByText('Ім’я: мінімум 2 символи')).toBeInTheDocument()
   })
 
   it('an untouched blur of the display name leaves no stale error once the user types', async () => {
@@ -368,7 +245,7 @@ describe('IdentitySection — fields and validation', () => {
     fireEvent.blur(input)
     fireEvent.change(input, { target: { value: 'Іван Петренко' } })
     await screen.findByTestId('values')
-    expect(screen.queryByText('Ім’я — мінімум 2 символи')).toBeNull()
+    expect(screen.queryByText('Ім’я: мінімум 2 символи')).toBeNull()
     expect(input).not.toHaveClass('border-destructive')
   })
 

@@ -74,8 +74,8 @@ test('an ADMIN sees the share of a MANAGER on his profile, no other viewer does'
       const { user } = (await res.json()) as { user: Record<string, unknown> }
       expect(user).toMatchObject({ id, role: 'MANAGER' })
       expect(user).not.toHaveProperty('managerSharePercent')
-      // the card row is on the screen, so a missing share card is a real absence
-      await expect(page.getByRole('heading', { name: 'Спосіб виплати' })).toBeVisible()
+      // the money section is on the screen, so a missing share card is a real absence
+      await expect(page.getByTestId('profile-money')).toContainText('Спосіб виплати')
       await expect(card).toHaveCount(0)
     })
   } finally {

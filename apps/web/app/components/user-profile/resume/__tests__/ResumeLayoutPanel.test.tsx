@@ -298,9 +298,10 @@ describe('save button text follows isSaving, exactly', () => {
     renderPanel()
     fireEvent.click(screen.getByTestId('resume-layout-toggle-summary'))
     expect(screen.getByTestId('resume-layout-save')).toHaveTextContent('Застосувати')
+    expect(screen.getByTestId('resume-layout-save')).not.toHaveAttribute('aria-busy')
   })
 
-  it('reads "Зберігаємо…" while isSaving is true', () => {
+  it('keeps its label (CP-M-2) while isSaving is true', () => {
     render(
       <ResumeLayoutPanel
         layout={DEFAULT_RESUME_LAYOUT}
@@ -310,8 +311,8 @@ describe('save button text follows isSaving, exactly', () => {
         {...PICKER_PROPS}
       />,
     )
-    expect(screen.getByTestId('resume-layout-save')).toHaveTextContent('Зберігаємо…')
-    expect(screen.getByTestId('resume-layout-save')).not.toHaveTextContent('Застосувати')
+    expect(screen.getByTestId('resume-layout-save')).toHaveTextContent(/^Застосувати$/)
+    expect(screen.getByTestId('resume-layout-save')).toHaveAttribute('aria-busy', 'true')
   })
 })
 

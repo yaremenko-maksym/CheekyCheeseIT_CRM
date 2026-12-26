@@ -7,7 +7,7 @@
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
@@ -16,9 +16,25 @@ vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn() },
 }))
 
+/** Off but for the test of it. */
+const pace = vi.hoisted(() => ({ ms: -Infinity }))
+vi.mock('@/lib/double-press', () => ({
+  get DOUBLE_PRESS_MS() {
+    return pace.ms
+  },
+}))
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
+
+// The page guard needs a router; here nobody leaves the page.
+vi.mock('@/hooks/use-leave-guard', () => ({ useLeaveGuard: () => leaving.current }))
+const leaving = vi.hoisted(() => ({
+  current: { status: 'idle' } as { status: string; proceed?: () => void; reset?: () => void },
+  sameViewer: () => Promise.resolve(true),
+}))
+vi.mock('@/context/auth', () => ({ isStillSignedInAs: () => leaving.sameViewer() }))
 
 // `hrCreateSeniorSchema.safeParse` is wrapped in a spy that defaults to the REAL schema; tests
 // that need a specific verdict (a failure, or a recognisable parsed body) override it once.
@@ -135,6 +151,7 @@ async function addRoles(user: ReturnType<typeof userEvent.setup>, ...roles: stri
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  pace.ms = -Infinity
   const actual = await vi.importActual<typeof import('@crm/shared')>('@crm/shared')
   schemaSpy.mockImplementation(((p: unknown) => actual.hrCreateSeniorSchema.safeParse(p)) as never)
   await loadCatalog('uk')
@@ -155,11 +172,10 @@ describe('HrCreateSeniorDialog rendering', () => {
   it('renders title, descriptions, fields, the HR auto block and the footer', () => {
     renderDialog()
     expect(screen.getByText('Створити сеньйора')).toBeTruthy()
-    expect(screen.getByText('Створіть сеньйора та сформуйте команду.')).toBeTruthy()
-    const hint = screen.getByText(
+    // The hint is the description of the dialog, not a second text beside a hidden one.
+    expect(screen.getByRole('dialog', { name: 'Створити сеньйора' })).toHaveAccessibleDescription(
       'Буде створено обліковий запис сеньйора та сформовано команду з вами в ролі HR.',
     )
-    expect(hint.className).toContain('text-muted-foreground')
     const email = screen.getByPlaceholderText('senior@cheekycheese.dev') as HTMLInputElement
     expect(email.type).toBe('email')
     expect(email.getAttribute('autocapitalize')).toBe('off')
@@ -181,7 +197,7 @@ describe('HrCreateSeniorDialog rendering', () => {
     expect(screen.getByText('Telegram')).toBeTruthy()
     expect(screen.getByText('Телефон')).toBeTruthy()
     expect(screen.getByText('Фінанси та команда')).toBeTruthy()
-    expect(screen.getByText('Частка сеньйора (%)')).toBeTruthy()
+    expect(screen.getByText('Частка сеньйора, %')).toBeTruthy()
     expect(screen.getByText('HR')).toBeTruthy()
     expect(screen.getByText('Ви')).toBeTruthy()
     expect(screen.getByText('авто')).toBeTruthy()
@@ -292,7 +308,7 @@ describe('HrCreateSeniorDialog field validation on blur', () => {
   it('flags a share outside 1..100 on blur and passes an in-range one', async () => {
     const user = userEvent.setup()
     renderDialog()
-    const label = 'Частка сеньйора (%)'
+    const label = 'Частка сеньйора, %'
     await user.click(screen.getByRole('button', { name: 'share-0' }))
     await user.click(screen.getByRole('button', { name: 'share-blur' }))
     expect(fieldError(label)).toBe('Вкажіть від 1 до 100')
@@ -312,7 +328,7 @@ describe('HrCreateSeniorDialog field validation on blur', () => {
   it('accepts the 1 and 100 boundaries', async () => {
     const user = userEvent.setup()
     renderDialog()
-    const label = 'Частка сеньйора (%)'
+    const label = 'Частка сеньйора, %'
     await user.click(screen.getByRole('button', { name: 'share-1' }))
     await user.click(screen.getByRole('button', { name: 'share-blur' }))
     expect(fieldError(label)).toBeNull()
@@ -459,17 +475,20 @@ describe('HrCreateSeniorDialog submit', () => {
     expect(mockedPost).not.toHaveBeenCalled()
   })
 
-  it('toasts the fallback message and stays open when the request fails', async () => {
+  it('says in the form that a refused request created nobody, and keeps what was typed', async () => {
     const user = userEvent.setup()
     const view = renderDialog()
     await fillRequired(user)
-    mockedPost.mockRejectedValue({})
+    mockedPost.mockRejectedValue({ response: { status: 400 } })
     await user.click(screen.getByRole('button', { name: 'Створити' }))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-    expect(toast.error).toHaveBeenCalledWith('Не вдалося створити команду — спробуйте ще раз')
+    const alert = await screen.findByTestId('create-senior-error')
+    expect(alert).toHaveTextContent(
+      'Сеньйора не створеноНе вдалося створити сеньйора. Спробуйте ще раз трохи пізніше.',
+    )
     expect(view.onClose).not.toHaveBeenCalled()
     expect(view.invalidate).not.toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
     expect((screen.getByPlaceholderText('senior@cheekycheese.dev') as HTMLInputElement).value).toBe(
       'sen@cheeky.dev',
     )
@@ -487,50 +506,238 @@ describe('HrCreateSeniorDialog submit', () => {
       [{ queryKey: ['users'] }],
     ])
     expect(view.onClose).not.toHaveBeenCalled()
+    // The form does not claim the opposite, and closes without a question.
+    expect(screen.queryByTestId('create-senior-error')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    expect(view.onClose).toHaveBeenCalledOnce()
   })
 
-  it('shows the pending label and disables submit while the request is in flight', async () => {
+  it('the second tap on «Залишитися» does not create the senior; a later one does', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillRequired(user)
+    mockedPost.mockReturnValue(new Promise(() => {}))
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Залишитися' }))
+    pace.ms = 60_000
+    const press = screen.getByRole('button', { name: 'Створити', hidden: true })
+    fireEvent.click(press)
+    await act(async () => {})
+    expect(mockedPost).not.toHaveBeenCalled()
+    pace.ms = -Infinity
+    fireEvent.click(press)
+    await waitFor(() => expect(mockedPost).toHaveBeenCalledOnce())
+  })
+
+  it('with no answer it says so and asks the list again', async () => {
+    const user = userEvent.setup()
+    const view = renderDialog()
+    await fillRequired(user)
+    mockedPost.mockRejectedValue({})
+    await user.click(screen.getByRole('button', { name: 'Створити' }))
+    expect(await screen.findByTestId('create-senior-unknown')).toHaveTextContent(
+      'Невідомо, чи сеньйора створено',
+    )
+    expect(screen.queryByTestId('create-senior-error')).toBeNull()
+    expect(view.invalidate).toHaveBeenCalledWith({ queryKey: ['teams'] })
+    // «Скасувати» does not claim that nobody was created.
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    expect(screen.getByText('Закрити форму?')).toBeInTheDocument()
+  })
+
+  it('sends nothing while offline', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillRequired(user)
+    onlineManager.setOnline(false)
+    await user.click(screen.getByRole('button', { name: 'Створити' }))
+    expect(await screen.findByTestId('create-senior-error')).toHaveTextContent(
+      'нічого не надіслано',
+    )
+    expect(mockedPost).not.toHaveBeenCalled()
+    onlineManager.setOnline(true)
+    await user.click(screen.getByRole('button', { name: 'Створити' }))
+    await waitFor(() => expect(mockedPost).toHaveBeenCalledTimes(1))
+  })
+
+  it('two fast presses send one request', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillRequired(user)
+    mockedPost.mockReturnValue(new Promise(() => {}))
+    const press = screen.getByRole('button', { name: 'Створити' })
+    act(() => {
+      press.click()
+      press.click()
+    })
+    await waitFor(() => expect(mockedPost).toHaveBeenCalled())
+    await act(async () => {})
+    expect(mockedPost).toHaveBeenCalledTimes(1)
+  })
+
+  it('a second try is sent only while the same person is signed in', async () => {
+    const user = userEvent.setup()
+    const view = renderDialog()
+    await fillRequired(user)
+    mockedPost.mockRejectedValue({ response: { status: 400 } })
+    const press = screen.getByRole('button', { name: 'Створити' })
+    await user.click(press)
+    await screen.findByTestId('create-senior-error')
+
+    leaving.sameViewer = () => Promise.reject(new Error('no answer'))
+    await user.click(press)
+    await waitFor(() => expect(press).not.toHaveAttribute('aria-busy'))
+    expect(mockedPost).toHaveBeenCalledTimes(1)
+    expect(view.onClose).not.toHaveBeenCalled()
+
+    leaving.sameViewer = () => Promise.resolve(true)
+    await user.click(press)
+    await waitFor(() => expect(mockedPost).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(press).not.toHaveAttribute('aria-busy'))
+
+    leaving.sameViewer = () => Promise.resolve(false)
+    await user.click(press)
+    await waitFor(() => expect(view.onClose).toHaveBeenCalledTimes(1))
+    expect(mockedPost).toHaveBeenCalledTimes(2)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('keeps the label of the button and holds the fields while the request is in flight', async () => {
     const user = userEvent.setup()
     renderDialog()
     await fillRequired(user)
     let release: (v: unknown) => void = () => undefined
     mockedPost.mockReturnValue(new Promise((r) => (release = r)) as never)
-    await user.click(screen.getByRole('button', { name: 'Створити' }))
-    const pending = (await screen.findByRole('button', { name: 'Створюємо…' })) as HTMLButtonElement
-    expect(pending.disabled).toBe(true)
-    expect(screen.queryByRole('button', { name: 'Створити' })).toBeNull()
+    const button = screen.getByRole('button', { name: 'Створити' })
+    await user.click(button)
+    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toHaveTextContent(/^Створити$/)
+    expect(screen.getByPlaceholderText('senior@cheekycheese.dev')).toBeDisabled()
+    await user.click(button)
+    expect(mockedPost).toHaveBeenCalledTimes(1)
     await act(async () => {
       release({ data: {} })
     })
-    expect(await screen.findByRole('button', { name: 'Створити' })).toHaveProperty(
-      'disabled',
-      false,
-    )
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'))
+    expect(button).not.toHaveAttribute('aria-disabled')
   })
 })
 
 describe('HrCreateSeniorDialog closing', () => {
-  it('cancel resets the form and calls onClose', async () => {
+  it('an untouched form closes at once', async () => {
+    const user = userEvent.setup()
+    const view = renderDialog()
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    expect(view.onClose).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('user-dialog-leave')).toBeNull()
+  })
+
+  it.each<[string, (user: ReturnType<typeof userEvent.setup>) => Promise<void>]>([
+    ['the cancel button', (user) => user.click(screen.getByRole('button', { name: 'Скасувати' }))],
+    ['Escape', async () => void fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })],
+  ])('%s asks before typed values are lost, then resets and closes', async (_, leave) => {
     const user = userEvent.setup()
     const view = renderDialog()
     await fillRequired(user)
-    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    const email = screen.getByPlaceholderText('senior@cheekycheese.dev') as HTMLInputElement
+    await leave(user)
+    expect(await screen.findByText('Вийти без збереження?')).toBeInTheDocument()
+    expect(view.onClose).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Залишитися' }))
+    expect(screen.queryByText('Вийти без збереження?')).toBeNull()
+    expect(email.value).toBe('sen@cheeky.dev')
+
+    await leave(user)
+    await user.click(await screen.findByRole('button', { name: 'Вийти' }))
     expect(view.onClose).toHaveBeenCalledTimes(1)
-    expect((screen.getByPlaceholderText('senior@cheekycheese.dev') as HTMLInputElement).value).toBe(
-      '',
-    )
+    expect(email.value).toBe('')
     expect(mockedPost).not.toHaveBeenCalled()
   })
 
-  it('Escape closes through the same handler', async () => {
+  it.each<[string, (user: ReturnType<typeof userEvent.setup>) => Promise<void>]>([
+    ['an email', (user) => user.type(screen.getByPlaceholderText('senior@cheekycheese.dev'), 'a')],
+    ['a name', (user) => user.type(screen.getByPlaceholderText('Іван Іваненко'), 'І')],
+    ['a handle', (user) => user.type(screen.getByPlaceholderText('@username'), 'a')],
+    ['a phone', (user) => user.type(phoneEl(), '5')],
+    ['a role', (user) => addRoles(user, 'QA_ENGINEER')],
+    ['another share', (user) => user.click(screen.getByRole('button', { name: 'share-55' }))],
+  ])('%s alone is something to lose', async (_, type) => {
     const user = userEvent.setup()
     const view = renderDialog()
-    await fillRequired(user)
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
-    await waitFor(() => expect(view.onClose).toHaveBeenCalledTimes(1))
-    expect((screen.getByPlaceholderText('senior@cheekycheese.dev') as HTMLInputElement).value).toBe(
-      '',
-    )
+    await type(user)
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    expect(await screen.findByText('Вийти без збереження?')).toBeInTheDocument()
+    expect(view.onClose).not.toHaveBeenCalled()
+  })
+
+  it('a way out of the page asks the same, and is let through or taken back', async () => {
+    const user = userEvent.setup()
+    const view = renderDialog()
+    leaving.current = { status: 'blocked', proceed: vi.fn(), reset: vi.fn() }
+    try {
+      // The next render brings the question over the open form.
+      await user.type(screen.getByPlaceholderText('Іван Іваненко'), 'І')
+      await user.click(await screen.findByRole('button', { name: 'Залишитися' }))
+      expect(leaving.current.reset).toHaveBeenCalledTimes(1)
+      expect(view.onClose).not.toHaveBeenCalled()
+      await user.click(screen.getByRole('button', { name: 'Вийти' }))
+      expect(leaving.current.proceed).toHaveBeenCalledTimes(1)
+      expect(view.onClose).toHaveBeenCalledTimes(1)
+    } finally {
+      leaving.current = { status: 'idle' }
+    }
+  })
+
+  describe('closed while the request runs', () => {
+    async function closeWhileRunning(answer: Promise<unknown>) {
+      const user = userEvent.setup()
+      const view = renderDialog()
+      await fillRequired(user)
+      mockedPost.mockReturnValue(answer as never)
+      await user.click(screen.getByRole('button', { name: 'Створити' }))
+      await waitFor(() => expect(mockedPost).toHaveBeenCalledTimes(1))
+      await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+      expect(await screen.findByText(/Запит ще виконується/)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Закрити' }))
+      expect(view.onClose).toHaveBeenCalledTimes(1)
+      return { ...view, user }
+    }
+
+    it('a success is told and leaves the next form alone', async () => {
+      let release: (v: unknown) => void = () => undefined
+      const { onClose, user } = await closeWhileRunning(new Promise((r) => (release = r)))
+      await act(async () => release({ data: {} }))
+      expect(toast.success).toHaveBeenCalledWith('Сеньйора створено, команду сформовано')
+      expect(onClose).toHaveBeenCalledTimes(1)
+      const name = screen.getByPlaceholderText('Іван Іваненко') as HTMLInputElement
+      await user.type(name, 'Олена')
+      expect(name.value).toBe('Олена')
+    })
+
+    it('a failure is told by a toast, not in the next form', async () => {
+      let refuse: (e: unknown) => void = () => undefined
+      const { onClose } = await closeWhileRunning(new Promise((_, r) => (refuse = r)))
+      await act(async () => refuse({ response: { status: 400 } }))
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          'Не вдалося створити сеньйора. Спробуйте ще раз трохи пізніше.',
+        ),
+      )
+      expect(screen.queryByTestId('create-senior-error')).toBeNull()
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('ties each label and error to its field', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    const email = screen.getByRole('textbox', { name: /^Email/ })
+    expect(email).not.toHaveAttribute('aria-invalid')
+    await user.type(email, 'nope')
+    await user.tab()
+    expect(email).toHaveAttribute('aria-invalid', 'true')
+    expect(email).toHaveAccessibleDescription(fieldError('Email')!)
   })
 })
 

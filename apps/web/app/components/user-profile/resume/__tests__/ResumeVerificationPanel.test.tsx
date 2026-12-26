@@ -43,10 +43,10 @@ beforeEach(async () => {
 })
 
 describe('ResumeVerificationPanel — confirm step', () => {
-  it('F-1: the facts summary reads headline · years · top skills', async () => {
+  it('F-1: the facts summary reads headline, years, top skills', async () => {
     renderWired(makeResponse())
     // 2021-01..2024-06 is 42 months: 3 whole years.
-    expect(await screen.findByText('Backend Engineer · 3 роки · TypeScript')).toBeInTheDocument()
+    expect(await screen.findByText('Backend Engineer, 3 роки, TypeScript')).toBeInTheDocument()
   })
 
   it('FF1: the facts summary omits the years segment when experience is empty', async () => {
@@ -60,7 +60,7 @@ describe('ResumeVerificationPanel — confirm step', () => {
         },
       }),
     )
-    expect(await screen.findByText('Backend Engineer · TypeScript')).toBeInTheDocument()
+    expect(await screen.findByText('Backend Engineer, TypeScript')).toBeInTheDocument()
     expect(screen.queryByText(/0 років/)).not.toBeInTheDocument()
   })
 
@@ -149,7 +149,7 @@ describe('ResumeVerificationPanel — confirm step', () => {
     renderWired(
       makeResponse({ verificationReport: { gates: [], fallbacks: ['experience.0.bullets.1'] } }),
     )
-    const note = 'Згенерований текст не пройшов звірку з фактами — тут ваші нотатки як є.'
+    const note = 'Згенерований текст не пройшов звірку з фактами. Тут ваші нотатки як є.'
     const job = await screen.findByTestId('resume-confirm-block-experience-0')
     expect(within(job).getByText(note)).toBeInTheDocument()
     expect(within(screen.getByTestId('resume-confirm-block-summary')).queryByText(note)).toBeNull()
@@ -161,7 +161,7 @@ describe('ResumeVerificationPanel — confirm step', () => {
         staged: { ...STAGED, editedPaths: [{ path: 'summary', userId: USER }] },
       }),
     )
-    const tip = 'Цей текст змінила людина — перевірку фактів для нього не запускали.'
+    const tip = 'Цей текст змінила людина, перевірку фактів для нього не запускали.'
     const summary = await screen.findByTestId('resume-confirm-block-summary')
     expect(within(summary).getByText('Змінено вручну')).toBeInTheDocument()
     expect(within(summary).getByTitle(tip)).toBeInTheDocument()
@@ -212,7 +212,7 @@ describe('ResumeVerificationPanel — failure panel', () => {
     const panel = await screen.findByRole('alert')
     expect(within(panel).getByText('ATS не прочитав PDF')).toBeInTheDocument()
     // A report path that maps to a facts field is a button.
-    const row = within(panel).getByRole('button', { name: /Місце роботи 1 · Пункти/ })
+    const row = within(panel).getByRole('button', { name: /Місце роботи 1, Пункти/ })
     expect(row).toHaveTextContent('текст не знайдено в PDF')
     // An empty path is a resume-level line, never a field link.
     expect(within(panel).getByText('Резюме загалом')).toBeInTheDocument()
@@ -273,7 +273,7 @@ describe('ResumeVerificationPanel — rulings', () => {
     renderWired(makeResponse({ verificationStatus: 'CHECKING', verificationBusy: true }))
     const step = await screen.findByTestId('resume-confirm-step')
     const checking = within(step).getByTestId('resume-confirm-checking')
-    expect(checking).toHaveTextContent('Оновлюємо й перевіряємо текст…')
+    expect(checking).toHaveTextContent('Оновлюємо й перевіряємо текст')
     const buttons = within(step).getAllByRole('button')
     // The line leads the step: it comes before every action in reading order.
     for (const button of buttons) {
@@ -328,7 +328,7 @@ describe('ResumeVerificationPanel — rulings', () => {
     )
     const warning = await screen.findByTestId('resume-verification-warning')
     const items = within(warning).getByTestId('resume-verification-items')
-    const row = within(items).getByRole('button', { name: /Місце роботи 1 · Пункти/ })
+    const row = within(items).getByRole('button', { name: /Місце роботи 1, Пункти/ })
     expect(row).toHaveTextContent('текст виходить за поле')
   })
 

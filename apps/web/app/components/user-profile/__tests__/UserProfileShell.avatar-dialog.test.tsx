@@ -2,12 +2,17 @@
  * UserProfileShell — the avatar dialog is lazy: absent until the first open, then kept mounted
  * after a close. Unmounting it mid-save would drop its `mutate(..., { onSuccess })` toast.
  */
+import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('@tanstack/react-router', () => ({
+  useBlocker: () => ({ status: 'idle' }),
+  useNavigate: () => vi.fn(),
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'target-1', role: 'SENIOR' } }),
 }))
@@ -19,7 +24,7 @@ vi.mock('@/hooks/use-user-profile', () => {
   const query = {
     data: {
       user: { id: 'target-1', role: 'SENIOR', avatarDocumentId: 'doc-1', avatarUrl: null },
-      permissions: { tabs: [], actions: [], fields: {} },
+      permissions: { tabs: ['overview'], actions: [], fields: {} },
       data: {},
     },
     isLoading: false,
@@ -28,23 +33,27 @@ vi.mock('@/hooks/use-user-profile', () => {
   }
   return { useMe: () => query, useUser: () => query }
 })
+vi.mock('../tabs/OverviewTab', () => ({ OverviewTab: () => null }))
 vi.mock('../tabs/NotificationSettingsTab', () => ({ NotificationSettingsTab: () => null }))
-vi.mock('../UserProfileHeader', () => ({
-  UserProfileHeader: ({ onAvatarClick }: { onAvatarClick?: () => void }) => (
+vi.mock('../ProfileIdentity', () => ({
+  ProfileIdentitySkeleton: () => <div data-slot="skeleton" />,
+  ProfileIdentity: ({ onAvatarClick }: { onAvatarClick?: () => void }) => (
     <button data-testid="open-avatar" disabled={!onAvatarClick} onClick={onAvatarClick} />
   ),
 }))
 vi.mock('../AvatarUploadDialog', () => ({
-  AvatarUploadDialog: (p: {
-    open: boolean
+  AvatarUploadDialog: ({
+    user,
+    onClose,
+  }: {
+    user: { avatarDocumentId: string | null }
     onClose: () => void
-    avatarDocumentId: string | null
   }) => (
     <button
+      type="button"
       data-testid="avatar-dialog"
-      data-open={p.open}
-      data-document={p.avatarDocumentId}
-      onClick={p.onClose}
+      data-document={user.avatarDocumentId}
+      onClick={onClose}
     />
   ),
 }))
@@ -71,18 +80,17 @@ async function settleLazy() {
 }
 
 describe('UserProfileShell — avatar dialog', () => {
-  it('mounts on the first open and stays mounted after a close', async () => {
+  it('is there only while it is open', async () => {
     render(shell('self'), { wrapper: I18nTestProvider })
     await settleLazy()
     expect(screen.queryByTestId('avatar-dialog')).toBeNull()
 
     fireEvent.click(screen.getByTestId('open-avatar'))
     const dialog = await screen.findByTestId('avatar-dialog')
-    expect(dialog).toHaveAttribute('data-open', 'true')
     expect(dialog).toHaveAttribute('data-document', 'doc-1')
 
     fireEvent.click(dialog)
-    expect(screen.getByTestId('avatar-dialog')).toHaveAttribute('data-open', 'false')
+    expect(screen.queryByTestId('avatar-dialog')).toBeNull()
   })
 
   it("is not offered on somebody else's profile", async () => {

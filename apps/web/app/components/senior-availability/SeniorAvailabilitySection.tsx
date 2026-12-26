@@ -1,5 +1,6 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import {
@@ -7,12 +8,20 @@ import {
   seniorAvailabilitySchema,
   type SeniorAvailabilityDto,
 } from '@crm/shared'
+import { useDoublePress } from '@/hooks/use-double-press'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { Label } from '@/components/ui/label'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
+import { Skeleton } from '@/components/ui/skeleton'
+import { SectionFailed } from '@/components/user-profile/ProfileStates'
+import { RecordSection } from '@/components/user-profile/RecordSection'
+import { useSectionSave } from '@/components/user-profile/SectionEditPanel'
+import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
+import { hasNoAnswer, OfflineError } from '@/lib/axios-utils'
+import { mayStillRun } from '@/lib/user-writes'
+import { NEVER_PARKED } from '@/lib/never-parked'
 import { SeniorAvailabilityLabel } from './SeniorAvailabilityLabel'
 
 type Status = SeniorAvailabilityDto['status']
@@ -32,6 +41,9 @@ export function SeniorAvailabilitySection({
   userId: string
   canEdit: boolean
 }) {
+  // The form stays open after a save: the second tap of a double one is no second save. It is held
+  // here, because a saved value draws the form anew.
+  const saves = useDoublePress()
   const query = useQuery({
     queryKey: availabilityKey(userId),
     queryFn: () =>
@@ -40,55 +52,99 @@ export function SeniorAvailabilitySection({
         .then((r) => seniorAvailabilityResponseSchema.parse(r.data)),
   })
   return (
-    <Card data-testid="senior-availability-section">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">
-          <Trans>Доступність</Trans>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {query.isPending && (
-          <p className="text-sm text-muted-foreground">
-            <Trans>Завантаження…</Trans>
-          </p>
-        )}
-        {query.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            <Trans>Не вдалося завантажити доступність</Trans>
-          </p>
-        )}
-        {query.isSuccess &&
+    <RecordSection title={<Trans>Доступність</Trans>} testId="senior-availability-section">
+      <div className="space-y-3 rounded-xl border border-border bg-card px-4 py-3 sm:rounded-none sm:border-x-0 sm:border-b-0 sm:bg-transparent sm:px-0">
+        {query.isPending && <AvailabilitySkeleton form={canEdit} />}
+        {query.data === undefined && query.isError && <SectionFailed query={query} />}
+        {query.data !== undefined &&
           (canEdit ? (
             // keyed on the saved value: a fresh save re-seeds the draft instead of an effect
-            <AvailabilityForm key={JSON.stringify(query.data)} userId={userId} saved={query.data} />
+            <AvailabilityForm
+              key={JSON.stringify(query.data)}
+              userId={userId}
+              saved={query.data}
+              saves={saves}
+            />
           ) : (
             <CurrentAvailability saved={query.data} />
           ))}
-      </CardContent>
-    </Card>
+      </div>
+    </RecordSection>
+  )
+}
+
+/** As tall as what comes: the value, and the switch, the day and the button of whoever may set it. */
+function AvailabilitySkeleton({ form }: { form: boolean }) {
+  const { t } = useLingui()
+  return (
+    <div
+      role="status"
+      aria-label={t`Завантаження`}
+      data-testid="senior-availability-loading"
+      className="space-y-3"
+    >
+      <Skeleton className="h-[22px] w-40 sm:h-5" />
+      {form && (
+        <>
+          <Skeleton className="h-[54px] w-full lg:h-[46px]" />
+          <div className="space-y-1.5">
+            <Skeleton className="h-3.5 w-20" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+          <Skeleton className="h-11 w-44 lg:pointer-fine:h-9" />
+        </>
+      )}
+    </div>
   )
 }
 
 function AvailabilityForm({
   userId,
   saved,
+  saves,
 }: {
   userId: string
   saved: SeniorAvailabilityDto | null
+  saves: ReturnType<typeof useDoublePress>
 }) {
   const { t } = useLingui()
   const qc = useQueryClient()
-  const save = useMutation({
-    mutationFn: (body: SeniorAvailabilityDto) =>
-      api
-        .put<unknown>(`/users/${userId}/availability`, body)
-        .then((r) => seniorAvailabilitySchema.parse(r.data)),
-    onSuccess: (next) => {
-      qc.setQueryData(availabilityKey(userId), next)
-      toast.success(t`Доступність збережено`)
-    },
-    onError: () => toast.error(t`Не вдалося зберегти доступність. Спробуйте ще раз.`),
-  })
+  const section = useSectionSave()
+  const target = `availability ${userId}`
+  const put = async (body: SeniorAvailabilityDto) => {
+    const { data } = await api.put<unknown>(`/users/${userId}/availability`, body)
+    saves.changed()
+    qc.setQueryData(availabilityKey(userId), seniorAvailabilitySchema.parse(data))
+  }
+  const save = useOneAtATime(
+    useMutation({
+      ...NEVER_PARKED,
+      mutationFn: (body: SeniorAvailabilityDto) =>
+        section.save({
+          target,
+          send: () => put(body),
+          // The API has no way back to «never set».
+          undo:
+            saved && JSON.stringify(saved) !== JSON.stringify(body) ? () => put(saved) : undefined,
+          saved: msg`Доступність збережено`,
+          // Stryker disable next-line ArrayDeclaration: equivalent, a key that no query has
+          refresh: [],
+        }),
+      onError: (error) => {
+        if (hasNoAnswer(error)) {
+          section.sayUnknown()
+          // It may have been saved: show what the server has.
+          void qc.invalidateQueries({ queryKey: availabilityKey(userId) })
+          return
+        }
+        toast.error(
+          error instanceof OfflineError
+            ? error.message
+            : t`Не вдалося зберегти доступність. Спробуйте ще раз.`,
+        )
+      },
+    }),
+  )
   const form = useForm({
     defaultValues: {
       status: saved?.status ?? ('FREE' as Status),
@@ -96,7 +152,9 @@ function AvailabilityForm({
     },
     onSubmit: ({ value }) => {
       const body = toBody(value.status, value.day)
-      if (body !== null) save.mutate(body)
+      if (body === null || save.isPending) return
+      if (mayStillRun(target)) section.sayUnknown()
+      else save.mutate(body)
     },
   })
 
@@ -105,7 +163,7 @@ function AvailabilityForm({
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault()
-        void form.handleSubmit()
+        if (!saves.tooSoon()) void form.handleSubmit()
       }}
     >
       <CurrentAvailability saved={saved} />
@@ -154,7 +212,7 @@ function AvailabilityForm({
         {(body) => (
           <Button
             type="submit"
-            size="sm"
+            className="h-11 lg:pointer-fine:h-9"
             disabled={body === null || save.isPending}
             data-testid="senior-availability-save"
           >
@@ -168,13 +226,16 @@ function AvailabilityForm({
 
 function CurrentAvailability({ saved }: { saved: SeniorAvailabilityDto | null }) {
   return (
-    <p className="text-sm" data-testid="senior-availability-current">
+    <p
+      className="text-base leading-[22px] sm:text-[15px] sm:leading-5"
+      data-testid="senior-availability-current"
+    >
       {saved === null ? (
         <span className="text-muted-foreground">
           <Trans>Не вказано</Trans>
         </span>
       ) : (
-        <SeniorAvailabilityLabel availability={saved} className="text-sm" />
+        <SeniorAvailabilityLabel availability={saved} className="text-[length:inherit]" />
       )}
     </p>
   )

@@ -1,10 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
-import { Sparkles, Users } from 'lucide-react'
 import type { ProjectDto, TeamDto, TeamMode, UserProfileDto } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -12,8 +11,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { SegmentedToggle } from '@/components/ui/segmented-toggle'
+import { Skeleton } from '@/components/ui/skeleton'
 import { translateZodCode } from '@/lib/axios-utils'
-import { cn } from '@/lib/utils'
 import { HrChipsField } from '../HrChipsField'
 import { Field, Section } from '../section'
 
@@ -26,17 +26,49 @@ type AnyForm = ReactFormExtendedApi<any, any, any, any, any, any, any, any, any,
 interface TeamSectionProps {
   form: Pick<AnyForm, 'Field' | 'Subscribe'>
   isCreate: boolean
-  /** The create is sent: later saves of the wizard carry no team mode, team or project. */
-  locked?: boolean | undefined
   isEdit: boolean
   hrUsers: UserProfileDto[]
   selectedHrIds: string[]
   handleHrChange: (next: string[]) => void
   hrError: string | undefined
+  /** The team of the edited senior is not there yet: his HR cannot be changed. */
+  teamsWait?: { failed: boolean; pending: boolean; retry: () => void } | null
   vacantDropTeams: TeamDto[]
   availableJuniorProjects: ProjectDto[]
   juniorActiveProjects: ProjectDto[]
-  onClose: () => void
+}
+
+/** In the place of the HR list, as high as a list of one row. */
+function HrWait({ failed, pending, retry }: NonNullable<TeamSectionProps['teamsWait']>) {
+  return (
+    <Field label="HR">
+      {failed ? (
+        <div
+          className="min-h-20 space-y-2 lg:pointer-fine:min-h-16"
+          data-testid="user-dialog-hr-failed"
+        >
+          <p role="alert" className="text-xs text-destructive">
+            <Trans>Не вдалося завантажити команди</Trans>
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-11 aria-disabled:opacity-45 lg:pointer-fine:h-9"
+            aria-disabled={pending || undefined}
+            onClick={() => !pending && retry()}
+            data-testid="user-dialog-hr-retry"
+          >
+            <Trans>Повторити</Trans>
+          </Button>
+        </div>
+      ) : (
+        <Skeleton
+          className="h-20 w-full lg:pointer-fine:h-16"
+          data-testid="user-dialog-hr-loading"
+        />
+      )}
+    </Field>
+  )
 }
 
 /**
@@ -50,16 +82,15 @@ interface TeamSectionProps {
 export function TeamSection({
   form,
   isCreate,
-  locked,
   isEdit,
   hrUsers,
   selectedHrIds,
   handleHrChange,
   hrError,
+  teamsWait,
   vacantDropTeams,
   availableJuniorProjects,
   juniorActiveProjects,
-  onClose,
 }: TeamSectionProps) {
   const { t } = useLingui()
   return (
@@ -93,80 +124,45 @@ export function TeamSection({
 
           return (
             <Section title={t`Команда`}>
-              {/* Drop role - phase 1 (AC3): two-option team picker.
-                          - CREATE_NEW (default): legacy senior-team flow.
-                          - JOIN_DROP_TEAM: pick a vacant drop-team. HR /
-                            channel sourced from that team. */}
+              {/* CREATE_NEW: a team of his own. JOIN_DROP_TEAM: a vacant drop team, with its HR. */}
               {isCreate && (
                 <form.Field name="teamMode">
                   {(field) => (
-                    <Field label={t`Тип команди`} required>
-                      <RadioGroup
+                    <Field label={t`Тип команди`} name="teamMode">
+                      <SegmentedToggle<TeamMode>
                         value={field.state.value}
-                        onValueChange={(v) => field.handleChange(v as TeamMode)}
-                        disabled={locked}
-                        className="grid gap-2"
-                        data-testid="user-dialog-team-mode"
-                      >
-                        <label
-                          className={cn(
-                            'flex items-start gap-2 rounded-md border px-3 py-2 text-xs cursor-pointer transition-colors',
-                            field.state.value === 'CREATE_NEW'
-                              ? 'border-primary/50 bg-primary/5'
-                              : 'border-input hover:bg-muted/40',
-                          )}
-                        >
-                          <RadioGroupItem
-                            value="CREATE_NEW"
-                            className="mt-0.5"
-                            data-testid="user-dialog-team-mode-create-new"
+                        onChange={field.handleChange}
+                        options={[
+                          {
+                            value: 'CREATE_NEW',
+                            label: t`Своя команда`,
+                            testId: 'user-dialog-team-mode-create-new',
+                          },
+                          {
+                            value: 'JOIN_DROP_TEAM',
+                            label: t`Команда дропа`,
+                            testId: 'user-dialog-team-mode-join-drop',
+                            disabled: vacantDropTeams.length === 0,
+                          },
+                        ]}
+                        ariaLabel={t`Тип команди`}
+                        testId="user-dialog-team-mode"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        {vacantDropTeams.length === 0 ? (
+                          <Trans>Немає команд дропа без активного сеньйора.</Trans>
+                        ) : field.state.value === 'CREATE_NEW' ? (
+                          <Trans>Нова команда сеньйора. Оберіть склад нижче.</Trans>
+                        ) : (
+                          <Plural
+                            value={vacantDropTeams.length}
+                            one="# команда доступна."
+                            few="# команди доступні."
+                            many="# команд доступно."
+                            other="# команди доступно."
                           />
-                          <div className="flex-1">
-                            <div className="font-medium inline-flex items-center gap-1">
-                              <Sparkles className="h-3 w-3" />
-                              <Trans>Створити свою команду</Trans>
-                            </div>
-                            <p className="text-muted-foreground mt-0.5">
-                              <Trans>Нова команда сеньйора. Оберіть склад нижче.</Trans>
-                            </p>
-                          </div>
-                        </label>
-                        <label
-                          className={cn(
-                            'flex items-start gap-2 rounded-md border px-3 py-2 text-xs cursor-pointer transition-colors',
-                            field.state.value === 'JOIN_DROP_TEAM'
-                              ? 'border-primary/50 bg-primary/5'
-                              : 'border-input hover:bg-muted/40',
-                            vacantDropTeams.length === 0 && 'opacity-60',
-                          )}
-                        >
-                          <RadioGroupItem
-                            value="JOIN_DROP_TEAM"
-                            className="mt-0.5"
-                            disabled={vacantDropTeams.length === 0}
-                            data-testid="user-dialog-team-mode-join-drop"
-                          />
-                          <div className="flex-1">
-                            <div className="font-medium inline-flex items-center gap-1">
-                              <Users className="h-3 w-3" />
-                              <Trans>Додати до команди дропа</Trans>
-                            </div>
-                            <p className="text-muted-foreground mt-0.5">
-                              {vacantDropTeams.length === 0 ? (
-                                <Trans>Немає команд дропа без активного сеньйора.</Trans>
-                              ) : (
-                                <Plural
-                                  value={vacantDropTeams.length}
-                                  one="# команда доступна."
-                                  few="# команди доступні."
-                                  many="# команд доступно."
-                                  other="# команди доступно."
-                                />
-                              )}
-                            </p>
-                          </div>
-                        </label>
-                      </RadioGroup>
+                        )}
+                      </p>
                     </Field>
                   )}
                 </form.Field>
@@ -179,6 +175,7 @@ export function TeamSection({
                   // the original SENIOR edit form unchanged (renders
                   // the legacy CREATE_NEW pickers so admin can swap
                   // HR for the existing team).
+                  if (teamsWait) return <HrWait {...teamsWait} />
                   if (isEdit || teamMode === 'CREATE_NEW')
                     return (
                       <>
@@ -211,47 +208,51 @@ export function TeamSection({
                         const showError = field.state.meta.isTouched && field.state.meta.isDirty
                         const err = showError ? field.state.meta.errors[0] : undefined
                         return (
-                          <Field label={t`Команда дропа`} error={err} required>
-                            {vacantDropTeams.length === 0 ? (
-                              <p className="text-xs text-muted-foreground italic">
-                                <Trans>
-                                  Немає команд дропа без активного сеньйора. Створіть дропа або
-                                  оберіть «Створити свою команду».
-                                </Trans>
-                              </p>
-                            ) : (
-                              <Select
-                                value={field.state.value || ''}
-                                onValueChange={(v) => field.handleChange(v)}
-                                disabled={locked}
-                              >
-                                <SelectTrigger data-testid="user-dialog-drop-team-trigger">
-                                  <SelectValue placeholder={t`— оберіть команду дропа —`} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {vacantDropTeams.map((team) => {
-                                    const drop = team.members.find(
-                                      (m) => m.role === 'DROP' && !m.leftAt,
-                                    )
-                                    const hrs = team.members
-                                      .filter((m) => m.role === 'HR' && !m.leftAt)
-                                      .map((m) => m.displayName)
-                                      .join(', ')
-                                    return (
-                                      <SelectItem key={team.id} value={team.id}>
-                                        <div className="flex flex-col items-start">
-                                          <span className="font-medium">{team.name}</span>
-                                          <span className="text-[10px] text-muted-foreground">
-                                            {drop?.displayName ?? t`Дропа не призначено`}
-                                            {hrs ? ` · HR: ${hrs}` : ''}
-                                          </span>
-                                        </div>
-                                      </SelectItem>
-                                    )
-                                  })}
-                                </SelectContent>
-                              </Select>
-                            )}
+                          <Field label={t`Команда дропа`} name="dropTeamId" error={err} required>
+                            {(control) =>
+                              vacantDropTeams.length === 0 ? (
+                                <p className="text-xs text-muted-foreground italic">
+                                  <Trans>
+                                    Немає команд дропа без активного сеньйора. Створіть дропа або
+                                    оберіть «Своя команда».
+                                  </Trans>
+                                </p>
+                              ) : (
+                                <Select
+                                  value={field.state.value || ''}
+                                  onValueChange={(v) => field.handleChange(v)}
+                                >
+                                  <SelectTrigger
+                                    {...control}
+                                    data-testid="user-dialog-drop-team-trigger"
+                                  >
+                                    <SelectValue placeholder={t`Оберіть команду дропа`} />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {vacantDropTeams.map((team) => {
+                                      const drop = team.members.find(
+                                        (m) => m.role === 'DROP' && !m.leftAt,
+                                      )
+                                      const hrs = team.members
+                                        .filter((m) => m.role === 'HR' && !m.leftAt)
+                                        .map((m) => m.displayName)
+                                        .join(', ')
+                                      return (
+                                        <SelectItem key={team.id} value={team.id}>
+                                          <div className="flex flex-col items-start">
+                                            <span className="font-medium">{team.name}</span>
+                                            <span className="text-[10px] text-muted-foreground">
+                                              {drop?.displayName ?? t`Дропа не призначено`}
+                                              {hrs ? `, HR: ${hrs}` : ''}
+                                            </span>
+                                          </div>
+                                        </SelectItem>
+                                      )
+                                    })}
+                                  </SelectContent>
+                                </Select>
+                              )
+                            }
                           </Field>
                         )
                       }}
@@ -269,33 +270,38 @@ export function TeamSection({
               <Section title={t`Команда`}>
                 <form.Field name="projectId">
                   {(field) => (
-                    <Field label={t`Проєкт`} hint={t`Можна прикріпити пізніше в розділі «Проєкти»`}>
-                      {availableJuniorProjects.length === 0 ? (
-                        <p className="text-xs text-muted-foreground italic">
-                          <Trans>Немає проєктів без активного джуніора</Trans>
-                        </p>
-                      ) : (
-                        <Select
-                          value={field.state.value || 'none'}
-                          onValueChange={(v) => field.handleChange(v === 'none' ? '' : v)}
-                          disabled={locked}
-                        >
-                          <SelectTrigger data-testid="user-dialog-junior-project-trigger">
-                            <SelectValue
-                              // Stryker disable next-line StringLiteral: unobservable — the Select value is never empty (`|| 'none'`), so the sentinel 'none' item is always selected and its label is rendered instead of the placeholder
-                              placeholder={t`— не обрано —`}
-                            />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="none">{t`— не обрано —`}</SelectItem>
-                            {availableJuniorProjects.map((p) => (
-                              <SelectItem key={p.id} value={p.id}>
-                                {p.companyName} — {p.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
+                    <Field
+                      label={t`Проєкт (необов’язково)`}
+                      name="projectId"
+                      hint={t`Можна прикріпити пізніше в розділі «Проєкти»`}
+                    >
+                      {(control) =>
+                        availableJuniorProjects.length === 0 ? (
+                          <p className="text-xs text-muted-foreground italic">
+                            <Trans>Немає проєктів без активного джуніора</Trans>
+                          </p>
+                        ) : (
+                          <Select
+                            value={field.state.value || 'none'}
+                            onValueChange={(v) => field.handleChange(v === 'none' ? '' : v)}
+                          >
+                            <SelectTrigger
+                              {...control}
+                              data-testid="user-dialog-junior-project-trigger"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">{t`Без проєкту`}</SelectItem>
+                              {availableJuniorProjects.map((p) => (
+                                <SelectItem key={p.id} value={p.id}>
+                                  {p.companyName}: {p.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )
+                      }
                     </Field>
                   )}
                 </form.Field>
@@ -314,7 +320,7 @@ export function TeamSection({
                   <div className="flex flex-wrap gap-1" data-testid="user-dialog-junior-projects">
                     {juniorActiveProjects.map((p) => (
                       <Badge key={p.id} variant="outline" className="text-[11px]">
-                        {p.companyName} — {p.name}
+                        {p.companyName}: {p.name}
                       </Badge>
                     ))}
                   </div>
@@ -322,7 +328,6 @@ export function TeamSection({
                 <Link
                   to="/projects"
                   className="text-xs text-primary hover:underline mt-1 inline-block"
-                  onClick={() => onClose()}
                 >
                   <Trans>Керувати в розділі «Проєкти» →</Trans>
                 </Link>

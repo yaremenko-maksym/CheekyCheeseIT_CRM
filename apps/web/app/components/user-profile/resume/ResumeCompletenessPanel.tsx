@@ -31,9 +31,9 @@ export const COMPLETENESS_MESSAGES: Record<CompletenessCode, MessageDescriptor> 
   NO_NOTES: msg`Додайте хоча б одну нотатку про досягнення`,
   TOO_FEW_SKILLS: msg`Потрібно щонайменше 5 навичок разом із технологіями з досвіду`,
   ENGLISH_MISSING: msg`Додайте англійську до мов`,
-  NON_LATIN: msg`Пишіть лише латиницею — резюме англійською`,
+  NON_LATIN: msg`Пишіть лише латиницею: резюме англійською`,
   NAME_NON_LATIN: msg`Ім’я в шапці резюме має бути латиницею. Виправте його в шапці`,
-  CONTACT_IN_TEXT: msg`Приберіть ім’я, email або телефон — контакти не потрапляють у текст резюме`,
+  CONTACT_IN_TEXT: msg`Приберіть ім’я, email або телефон: контакти не потрапляють у текст резюме`,
   LINK_INVALID: msg`Вкажіть назву й адресу https:// або mailto:`,
   YEAR_INVALID: msg`Рік має бути між 1950 і 2100`,
 }
@@ -73,7 +73,7 @@ export function focusFactsField(fieldPath: string): boolean {
   return true
 }
 
-/** Row label, design §10.6: `{section} · {field}`, positions are index + 1. */
+/** Row label, design §10.6: `{section}, {field}`, positions are index + 1. */
 export function useIssueLabel(): (path: string) => string {
   const { t } = useLingui()
   const sections: Record<string, string> = {
@@ -117,20 +117,18 @@ export function useIssueLabel(): (path: string) => string {
       const job = t`Місце роботи ${n}`
       // No field is named "undefined", so a path without a field finds no label.
       const label = jobFields[String(field)]
-      return label ? `${job} · ${label}` : job
+      return label ? `${job}, ${label}` : job
     }
     if (section === 'education' && index !== undefined) {
       const item = t`Освіта ${n}`
       const label = educationFields[String(field)]
-      return label ? `${item} · ${label}` : item
+      return label ? `${item}, ${label}` : item
     }
-    if (section === 'skills' && index !== undefined)
-      return `${sections.skills} · ${t`Навичка ${n}`}`
+    if (section === 'skills' && index !== undefined) return `${sections.skills}, ${t`Навичка ${n}`}`
     if (section === 'languages' && index !== undefined) {
-      return `${sections.languages} · ${t`Мова ${n}`}`
+      return `${sections.languages}, ${t`Мова ${n}`}`
     }
-    if (section === 'links' && index !== undefined)
-      return `${sections.links} · ${t`Посилання ${n}`}`
+    if (section === 'links' && index !== undefined) return `${sections.links}, ${t`Посилання ${n}`}`
     // Report-only (render / ATS / visual gates): a page of the PDF, not a field.
     if (section === 'pages' && index !== undefined) return t`Сторінка ${n}`
     return sections[section] ?? t`Резюме загалом`
@@ -223,7 +221,7 @@ export function ResumeCompletenessPanel({
   const listId = useId()
   const hintId = useId()
   const alreadyVerifiedHintId = useId()
-  // Collapsed by default on long lists; the toggle only shows below lg.
+  // Collapsed by default on long lists; the toggle only shows while the panel stands above the form.
   const [open, setOpen] = useState(issues.length <= 5)
   const clean = issues.length === 0
   const isAlreadyVerified = alreadyVerified && !canSave
@@ -233,19 +231,19 @@ export function ResumeCompletenessPanel({
   return (
     <section
       aria-labelledby={`${listId}-title`}
-      className="rounded-xl border bg-card p-4 shadow-sm lg:sticky lg:top-4"
+      className="rounded-xl border bg-card p-4 shadow-sm @min-[700px]:sticky @min-[700px]:top-4"
       data-testid="resume-completeness-panel"
     >
       <div className="flex items-center justify-between gap-2">
         <h3 id={`${listId}-title`} className="text-base font-semibold">
-          {clean ? <Trans>Усе заповнено — можна надсилати</Trans> : <Trans>Що ще потрібно</Trans>}
+          {clean ? <Trans>Усе заповнено, можна надсилати</Trans> : <Trans>Що ще потрібно</Trans>}
         </h3>
         {/* One live region that stays mounted, so the clean state is announced too. */}
         <p className="sr-only" aria-live="polite" data-testid="resume-completeness-live">
           {clean && isAlreadyVerified ? (
             translateApiError('RESUME_ALREADY_VERIFIED', undefined)
           ) : clean ? (
-            <Trans>Усе заповнено — можна надсилати</Trans>
+            <Trans>Усе заповнено, можна надсилати</Trans>
           ) : (
             <Plural value={issues.length} one="# поле" few="# поля" many="# полів" other="# поля" />
           )}
@@ -269,7 +267,7 @@ export function ResumeCompletenessPanel({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-11 sm:h-9 lg:hidden"
+              className="h-11 sm:h-9 @min-[700px]:hidden"
               aria-expanded={open}
               aria-controls={listId}
               onClick={() => setOpen((v) => !v)}
@@ -286,7 +284,7 @@ export function ResumeCompletenessPanel({
           aria-label={i18n._(msg`Незаповнені поля`)}
           className={cn(
             // Stryker disable next-line StringLiteral: list spacing and lg scroll styling only, no state or behaviour reads it.
-            'mt-3 space-y-1 lg:block lg:max-h-[60vh] lg:overflow-auto',
+            'mt-3 space-y-1 @min-[700px]:block @min-[700px]:max-h-[60vh] @min-[700px]:overflow-auto',
             open ? 'block' : 'hidden',
           )}
         >

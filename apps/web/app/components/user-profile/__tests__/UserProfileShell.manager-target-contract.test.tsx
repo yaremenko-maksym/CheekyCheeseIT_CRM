@@ -14,7 +14,11 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const viewer = vi.hoisted(() => ({ role: 'MANAGER', signedOut: false }))
 
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('@tanstack/react-router', () => ({
+  useBlocker: () => ({ status: 'idle' }),
+  useNavigate: () => vi.fn(),
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+}))
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: viewer.signedOut ? null : { id: 'viewer-1', role: viewer.role } }),
 }))
@@ -37,9 +41,10 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
-vi.mock('../UserProfileHeader', () => ({
-  UserProfileHeader: ({ actionsSlot }: { actionsSlot?: ReactNode }) => (
-    <div data-testid="stub-header">{actionsSlot}</div>
+vi.mock('../ProfileIdentity', () => ({
+  ProfileIdentitySkeleton: () => <div data-slot="skeleton" />,
+  ProfileIdentity: ({ actions }: { actions?: ReactNode }) => (
+    <div data-testid="stub-header">{actions}</div>
   ),
 }))
 vi.mock('../admin-actions/AdminActionsMenu', () => ({

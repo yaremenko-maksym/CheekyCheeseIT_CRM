@@ -22,6 +22,7 @@
  */
 
 import { test, expect, USERS, TEAMS, DROP_TEAM, API_RE } from './fixtures'
+import { answerable } from './fixtures/question'
 
 async function withDropTeamFixtures(page: import('@playwright/test').Page) {
   await page.route(new RegExp(`${API_RE}/teams(\\?.*)?$`), (r) =>
@@ -54,6 +55,7 @@ test.describe('Drop archive cascade — AC6', () => {
   }) => {
     await withDropTeamFixtures(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
+    await page.getByTestId('team-actions').click()
     await expect(page.getByTestId('team-archive-button')).toBeVisible({ timeout: 8_000 })
   })
 
@@ -63,6 +65,7 @@ test.describe('Drop archive cascade — AC6', () => {
     await withDropTeamFixtures(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
 
+    await page.getByTestId('team-actions').click()
     await page.getByTestId('team-archive-button').click()
     // The team-archive variant uses the shared archive ArchiveConfirmDialog
     // (apps/web/app/components/archive/ArchiveConfirmDialog.tsx) which
@@ -77,6 +80,7 @@ test.describe('Drop archive cascade — AC6', () => {
 
     // DROP fixture user is included in ALL_USERS — the archive button for
     // their row is the entry point per AC6 (archive дропа = cascade).
+    await page.getByTestId(`user-row-menu-${USERS.drop.id}`).click()
     const archiveBtn = page.getByTestId(`user-row-archive-${USERS.drop.id}`)
     await expect(archiveBtn).toBeVisible({ timeout: 8_000 })
     await archiveBtn.click()
@@ -92,7 +96,8 @@ test.describe('Drop archive cascade — AC6', () => {
     await withDropTeamFixtures(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
     // Senior should still see the read-only page but no archive controls.
-    await expect(page.getByTestId('team-archive-button')).toHaveCount(0)
+    await expect(page.getByTestId('team-members')).toBeVisible()
+    await expect(page.getByTestId('team-actions')).toHaveCount(0)
   })
 
   test('Cancel on the archive confirm dialog leaves the drop-team active', async ({
@@ -101,11 +106,13 @@ test.describe('Drop archive cascade — AC6', () => {
     await withDropTeamFixtures(page)
     await page.goto(`/team/${DROP_TEAM.id}`)
 
+    await page.getByTestId('team-actions').click()
     await page.getByTestId('team-archive-button').click()
     // The shared archive dialog doesn't expose a dialog-level testid; gate
     // on the confirm-input + confirm-submit which it always renders.
     await expect(page.getByTestId('archive-confirm-input')).toBeVisible({ timeout: 8_000 })
 
+    await answerable(page)
     // Cancel button — uses the shared dialog footer "Скасувати".
     await page.getByRole('button', { name: 'Скасувати' }).first().click()
     await expect(page.getByTestId('archive-confirm-input')).not.toBeVisible()

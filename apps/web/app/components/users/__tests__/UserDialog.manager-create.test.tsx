@@ -33,7 +33,10 @@ beforeEach(async () => {
 
 const MANAGER_SESSION = { id: 'manager-1', role: 'MANAGER', displayName: 'Manager' }
 const session = vi.hoisted(() => ({ user: null as object | null }))
-vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: session.user }) }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: session.user }),
+  isStillSignedInAs: async () => true,
+}))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
@@ -42,6 +45,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -241,13 +245,12 @@ describe('UserDialog — MANAGER create', () => {
 
   it('DROP: POST /users/drops with the chosen language and no private keys', async () => {
     const user = userEvent.setup()
-    mockPost.mockResolvedValue({ data: { user: { id: 'd1' }, team: { id: 't1' } } })
+    mockPost.mockResolvedValue({ data: { user: { id: 'd1' }, teamId: 't1' } })
     const onClose = vi.fn()
     render(<UserDialog mode="create" open={true} onClose={onClose} />)
     await fillBasics(user, 'drop@example.com')
     await selectRole(user, label('DROP'))
-    await user.click(screen.getByTestId('user-locale-select'))
-    await user.click(await screen.findByRole('option', { name: 'English' }))
+    await user.click(screen.getByTestId('user-locale-select-en'))
     await user.click(screen.getByTestId('user-dialog-submit'))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))

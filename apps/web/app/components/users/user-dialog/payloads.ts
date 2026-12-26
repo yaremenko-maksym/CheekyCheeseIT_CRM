@@ -1,3 +1,4 @@
+import { MAX_TRANSACTION_AMOUNT } from '@crm/shared'
 import type {
   AdminUpdateUserDto,
   CreateDropDto,
@@ -12,9 +13,10 @@ import type { Currency } from '@/components/ui/amount-currency-input'
 import { hasRealPhone } from '@/lib/format-phone'
 import { parseStrictAmount } from '@/lib/utils'
 import { type Role, normalizeTelegram } from '../constants'
+import { DEFAULT_DROP_SHARE_PERCENT } from './form-defaults'
 import type { SeededTeamSnapshot } from './useTeamSelection'
 import { convertAmount } from '@/routes/_authenticated/finance/constants'
-import { defaultPaymentMethod, type ExchangeRates } from './validation'
+import { defaultPaymentMethod, payoutMethod, type ExchangeRates } from './validation'
 
 /**
  * Pure payload builders extracted from `UserDialog`'s `onSubmit` closure.
@@ -66,18 +68,40 @@ export type CreateUserFormValue = {
   registrationAddress: string
 }
 
-/** Convert the salary field to USD if needed. Backend stores USD numeric. */
+/**
+ * The salary field in USD, which is what the backend stores. `null`: there is no amount to send;
+ * `undefined`: there is one, but no rate to convert it with, so it must not be sent at all.
+ */
 export function computeMonthlySalaryUsd(args: {
   monthlySalary: unknown
   salaryCurrency: Currency
   exchangeRates: ExchangeRates | undefined
-}): number | null {
+}): number | null | undefined {
   const { monthlySalary, salaryCurrency, exchangeRates } = args
   const num = parseStrictAmount(String(monthlySalary))
   if (!isFinite(num) || num < 0) return null
-  // No usable rate: NaN, which the form and the schema refuse. The typed number would be saved as USD,
-  // and `null` would clear the salary.
-  return Number((convertAmount(num, salaryCurrency, 'USD', exchangeRates) ?? NaN).toFixed(2))
+  const usd = convertAmount(num, salaryCurrency, 'USD', exchangeRates)
+  return usd === null ? undefined : Number(usd.toFixed(2))
+}
+
+/** The salary is limited in USD, after the conversion; here is that limit in `currency`. */
+export const salaryLimit = (currency: Currency, exchangeRates: ExchangeRates | undefined) =>
+  convertAmount(MAX_TRANSACTION_AMOUNT, 'USD', currency, exchangeRates) ?? Infinity
+
+/** Does the form hold another salary than `user`? The same amount in other digits is no change. */
+export function isSalaryChanged(
+  value: { monthlySalary: unknown; salaryCurrency: Currency },
+  user: Pick<UserProfileDto, 'monthlySalary' | 'salaryCurrency'> | null,
+): boolean {
+  const now = String(value.monthlySalary ?? '').trim()
+  if (!user) return now !== ''
+  const was = String(user.monthlySalary ?? '')
+  if (now === '' && was === '') return false
+  return (
+    // An empty side is NaN, which differs from every amount.
+    parseStrictAmount(now) !== parseStrictAmount(was) ||
+    value.salaryCurrency !== (user.salaryCurrency ?? 'USD')
+  )
 }
 
 /** Everything the CREATE payload closes over beyond the form `value`. */
@@ -109,8 +133,7 @@ export function buildCreateUserPayload(
 
   // Build payment-requisites slice. SENIOR/ADMIN are USDT-only; other
   // roles use whatever the form's `paymentMethod` field says.
-  const paymentMethod: PaymentMethod =
-    isSenior || value.role === 'ADMIN' ? 'USDT_ERC20' : value.paymentMethod
+  const paymentMethod = payoutMethod(value.role, value.paymentMethod)
 
   const payload: CreateUserPayload = {
     email: value.email.trim(),
@@ -256,80 +279,6 @@ export function buildCreateDropPayload(
   return payload
 }
 
-/** The slice of the form's values the wizard createdUserId-PATCH payload reads. */
-export type WizardUpdateFormValue = {
-  role: Role
-  teamMode: TeamMode
-  displayName: string
-  telegram: string
-  phone: string
-  techStack: string[]
-  technicalRoles: SeniorSelectableRole[]
-  seniorSharePercent: number
-  monthlySalary: unknown
-  salaryCurrency: Currency
-  paymentMethod: PaymentMethod
-  walletUsdtErc20: string
-  walletUsdtLabel: string
-  bankUahRecipient: string
-  bankUahIban: string
-  bankUahRnokpp: string
-  bankUahBankName: string
-  legalFullName: string
-  registrationAddress: string
-}
-
-/**
- * Wizard «Назад» → edit → «Далее» PATCH-on-create payload (A3-3 AC6). Verbatim
- * move from `onSubmit`; `adminUpdateUserSchema.safeParse` and `mutate` stay in
- * the caller.
- */
-export function buildWizardUpdatePayload(
-  value: WizardUpdateFormValue,
-  { hrIds, exchangeRates }: CreateUserPayloadDeps,
-): AdminUpdateUserDto {
-  const isSenior = value.role === 'SENIOR'
-  const paymentMethodUpdate: PaymentMethod =
-    isSenior || value.role === 'ADMIN' ? 'USDT_ERC20' : value.paymentMethod
-  const updatePayload: AdminUpdateUserDto = {
-    displayName: value.displayName.trim(),
-    telegram: value.telegram.trim() ? normalizeTelegram(value.telegram) : null,
-    phone: hasRealPhone(value.phone) ? value.phone : null,
-    ...professionFields(value, null),
-    paymentMethod: paymentMethodUpdate,
-    ...(paymentMethodUpdate === 'USDT_ERC20' && {
-      walletUsdtErc20: value.walletUsdtErc20.trim() || null,
-      walletUsdtLabel: value.walletUsdtLabel.trim() || null,
-    }),
-    ...(paymentMethodUpdate === 'BANK_UAH_FOP' && {
-      bankUahRecipient: value.bankUahRecipient.trim() || null,
-      bankUahIban: value.bankUahIban.trim() || null,
-      bankUahRnokpp: value.bankUahRnokpp.trim() || null,
-      bankUahBankName: value.bankUahBankName.trim() || null,
-    }),
-    ...(isSenior && {
-      seniorSharePercent: value.seniorSharePercent,
-      // A joined drop team keeps its own HRs; the form shows no picker for them.
-      ...(value.teamMode === 'CREATE_NEW' && { hrIds }),
-    }),
-    ...(!isSenior && {
-      monthlySalary: value.monthlySalary
-        ? computeMonthlySalaryUsd({
-            monthlySalary: value.monthlySalary,
-            salaryCurrency: value.salaryCurrency,
-            exchangeRates,
-          })
-        : null,
-      salaryCurrency: 'USD',
-    }),
-    ...(value.legalFullName.trim() && {
-      legalFullName: value.legalFullName.trim(),
-    }),
-    registrationAddress: value.registrationAddress.trim() || null,
-  }
-  return updatePayload
-}
-
 /** The slice of the form's values the normal-EDIT payload reads. */
 export type EditUserFormValue = {
   email: string
@@ -357,10 +306,12 @@ export type EditUserFormValue = {
 
 /** Everything the EDIT payload closes over beyond the form `value`. */
 export type EditUserPayloadDeps = CreateUserPayloadDeps & {
-  /** SERVER snapshot — change-detection compares against this, never the form's initial. */
+  /** The user the form was seeded with: money that still equals it stays off the wire (H-1). */
   editingUser: UserProfileDto | null
   /** The senior's team as seeded from the server (`useTeamSelection`); null until seeded. */
   seededTeam: SeededTeamSnapshot | null
+  /** The person moved the drop share: over a share that is not stored, the default is then meant. */
+  dropShareMoved?: boolean | undefined
 }
 
 /**
@@ -370,7 +321,7 @@ export type EditUserPayloadDeps = CreateUserPayloadDeps & {
  */
 export function buildEditUpdatePayload(
   value: EditUserFormValue,
-  { editingUser, hrIds, exchangeRates, seededTeam }: EditUserPayloadDeps,
+  { editingUser, hrIds, exchangeRates, seededTeam, dropShareMoved }: EditUserPayloadDeps,
 ): AdminUpdateUserDto {
   const isSenior = value.role === 'SENIOR'
   const isDrop = value.role === 'DROP'
@@ -380,15 +331,31 @@ export function buildEditUpdatePayload(
   // `refineRequisitePresence` would block submit for users with empty
   // requisites in seed data (e.g. SENIOR without a wallet) even when the
   // admin only edited unrelated fields like HR.
+  // The wallet label and the bank name are optional: changed alone they go alone, or the address
+  // and the account they were loaded with would overwrite newer ones without a money confirm.
+  const differs = (
+    field:
+      | 'walletUsdtErc20'
+      | 'walletUsdtLabel'
+      | 'bankUahRecipient'
+      | 'bankUahIban'
+      | 'bankUahRnokpp'
+      | 'bankUahBankName',
+  ) => !!editingUser && value[field].trim() !== (editingUser[field] ?? '')
+  const paymentMethod = payoutMethod(value.role, value.paymentMethod)
+  const usdt = paymentMethod === 'USDT_ERC20'
   const paymentChanged =
     !!editingUser &&
-    (value.paymentMethod !== (editingUser.paymentMethod ?? defaultPaymentMethod(value.role)) ||
-      value.walletUsdtErc20.trim() !== (editingUser.walletUsdtErc20 ?? '') ||
-      value.walletUsdtLabel.trim() !== (editingUser.walletUsdtLabel ?? '') ||
-      value.bankUahRecipient.trim() !== (editingUser.bankUahRecipient ?? '') ||
-      value.bankUahIban.trim() !== (editingUser.bankUahIban ?? '') ||
-      value.bankUahRnokpp.trim() !== (editingUser.bankUahRnokpp ?? '') ||
-      value.bankUahBankName.trim() !== (editingUser.bankUahBankName ?? ''))
+    // A bank account stored under an earlier role is no change by itself: only the wallet tells.
+    (paymentMethod !==
+      // With none stored the form was filled with the default of the stored role.
+      payoutMethod(
+        value.role,
+        editingUser.paymentMethod ?? defaultPaymentMethod(editingUser.role),
+      ) ||
+      (usdt
+        ? differs('walletUsdtErc20')
+        : differs('bankUahRecipient') || differs('bankUahIban') || differs('bankUahRnokpp')))
 
   // task-648-fix-round-2 (SR-M-5): see the payload comment below. Same
   // `!!editingUser &&` shape as `paymentChanged` directly above — with
@@ -435,7 +402,12 @@ export function buildEditUpdatePayload(
     // The field renders and submits fine, but nothing carried the new
     // value to the PATCH body, so admin edits never persisted.
     ...(isDrop && {
-      dropSharePercent: value.dropSharePercent,
+      ...(!!editingUser &&
+        value.dropSharePercent !==
+          (editingUser.dropSharePercent ??
+            (dropShareMoved ? null : DEFAULT_DROP_SHARE_PERCENT)) && {
+          dropSharePercent: value.dropSharePercent,
+        }),
     }),
     // DROP has no salary field in the finance section (Section 4 renders
     // SENIOR-slider / DROP-slider / salary-field, mutually exclusive) —
@@ -446,7 +418,8 @@ export function buildEditUpdatePayload(
       // the PATCH sends no role, so the stored role decides (a MANAGER has no salary)
       (editingUser?.role ?? value.role) !== 'MANAGER' &&
       // The API never shows an ADMIN's salary: empty means "not known" here, not "none".
-      (editingUser?.role !== 'ADMIN' || !!value.monthlySalary) && {
+      (editingUser?.role !== 'ADMIN' || !!value.monthlySalary) &&
+      isSalaryChanged(value, editingUser) && {
         monthlySalary: value.monthlySalary
           ? computeMonthlySalaryUsd({
               monthlySalary: value.monthlySalary,
@@ -467,18 +440,23 @@ export function buildEditUpdatePayload(
     // Sending paymentMethod without matching requisite fields would trip
     // `refineRequisitePresence` on the shared schema and block submit.
     ...(paymentChanged && {
-      paymentMethod: value.paymentMethod,
-      ...(value.paymentMethod === 'USDT_ERC20' && {
-        walletUsdtErc20: value.walletUsdtErc20.trim() || null,
+      paymentMethod,
+      ...(usdt
+        ? { walletUsdtErc20: value.walletUsdtErc20.trim() || null }
+        : {
+            bankUahRecipient: value.bankUahRecipient.trim() || null,
+            bankUahIban: value.bankUahIban.trim() || null,
+            bankUahRnokpp: value.bankUahRnokpp.trim() || null,
+          }),
+    }),
+    ...(usdt &&
+      (paymentChanged || differs('walletUsdtLabel')) && {
         walletUsdtLabel: value.walletUsdtLabel.trim() || null,
       }),
-      ...(value.paymentMethod === 'BANK_UAH_FOP' && {
-        bankUahRecipient: value.bankUahRecipient.trim() || null,
-        bankUahIban: value.bankUahIban.trim() || null,
-        bankUahRnokpp: value.bankUahRnokpp.trim() || null,
+    ...(!usdt &&
+      (paymentChanged || differs('bankUahBankName')) && {
         bankUahBankName: value.bankUahBankName.trim() || null,
       }),
-    }),
   }
   return payload
 }

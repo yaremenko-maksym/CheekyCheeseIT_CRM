@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SENIOR_SELECTABLE_ROLES, type SeniorSelectableRole } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -70,107 +70,47 @@ describe('RolesSection', () => {
     expect(screen.queryByText('Нічого не обрано')).toBeNull()
   })
 
-  it('a pick adds the role in canonical order, leaves the popover open and lists it no more', async () => {
+  it('a pick adds the role in canonical order; its row stays in its place and says so', async () => {
     const onChange = vi.fn()
     const user = await setup({ initial: ['QA_ENGINEER'], onChange })
     await user.click(screen.getByTestId('roles-section-add-trigger'))
-    expect(screen.queryByTestId('roles-section-option-QA_ENGINEER')).toBeNull()
-    await user.click(screen.getByTestId('roles-section-option-BACKEND_ENGINEER'))
+    const before = options()
+    const row = screen.getByTestId('roles-section-option-BACKEND_ENGINEER')
+    expect(screen.getByTestId('roles-section-option-QA_ENGINEER')).toHaveTextContent('вже обрано')
+    expect(row).not.toHaveTextContent('вже обрано')
+    await user.click(row)
     expect(onChange).toHaveBeenLastCalledWith(['BACKEND_ENGINEER', 'QA_ENGINEER'])
-    expect(options()).toHaveLength(31)
-    expect(screen.queryByTestId('roles-section-option-BACKEND_ENGINEER')).toBeNull()
+    expect(options()).toEqual(before)
+    expect(row).toHaveTextContent('вже обрано')
+    expect(row).toHaveAttribute('data-chosen', 'true')
     expect(screen.getByTestId('roles-section-chip-BACKEND_ENGINEER')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Додано: Бекенд-розробник')
   })
 
-  it('after a keyboard pick the highlight moves to the row that took its place', async () => {
-    const user = await setup()
+  it('a chosen row pressed again takes the role back, and the list stays open', async () => {
+    const onChange = vi.fn()
+    const user = await setup({ initial: ['BACKEND_ENGINEER', 'QA_ENGINEER'], onChange })
     await user.click(screen.getByTestId('roles-section-add-trigger'))
-    // The first row is highlighted on open; Enter picks it.
-    await user.keyboard('{Enter}')
-    expect(screen.getByTestId('roles-section-chip-BACKEND_ENGINEER')).toBeInTheDocument()
-    expect(screen.getByTestId('roles-section-option-FRONTEND_ENGINEER')).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
-    await user.keyboard('{Enter}')
-    expect(screen.getByTestId('roles-section-chip-FRONTEND_ENGINEER')).toBeInTheDocument()
+    const row = screen.getByTestId('roles-section-option-BACKEND_ENGINEER')
+    await user.click(row)
+    expect(onChange).toHaveBeenLastCalledWith(['QA_ENGINEER'])
+    expect(options()).toHaveLength(33)
+    expect(row).not.toHaveTextContent('вже обрано')
+    expect(row).toHaveAttribute('data-chosen', 'false')
+    expect(screen.getByRole('status')).toHaveTextContent('Прибрано: Бекенд-розробник')
   })
 
-  it('a pick in the middle of the list keeps the highlight there, not on the first row', async () => {
+  it('a keyboard pick leaves the highlight on its row, the arrows go on from there', async () => {
     const user = await setup()
     await user.click(screen.getByTestId('roles-section-add-trigger'))
     await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
     expect(screen.getByTestId('roles-section-chip-FULLSTACK_ENGINEER')).toBeInTheDocument()
-    expect(screen.getByTestId('roles-section-option-DESKTOP_ENGINEER')).toHaveAttribute(
+    expect(screen.getByTestId('roles-section-option-FULLSTACK_ENGINEER')).toHaveAttribute(
       'aria-selected',
       'true',
     )
-    expect(screen.getByTestId('roles-section-option-BACKEND_ENGINEER')).toHaveAttribute(
-      'aria-selected',
-      'false',
-    )
-  })
-
-  it('a pick of the last row moves the highlight to the previous row', async () => {
-    const user = await setup()
-    await user.click(screen.getByTestId('roles-section-add-trigger'))
-    await user.keyboard('{End}{Enter}')
-    expect(screen.getByTestId('roles-section-chip-UI_UX_DESIGNER')).toBeInTheDocument()
-    expect(screen.getByTestId('roles-section-option-BUSINESS_ANALYST')).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
-  })
-
-  it('a tap pick (no highlight on the row) still moves the highlight, and a key press then navigates from there', async () => {
-    const user = await setup()
-    await user.click(screen.getByTestId('roles-section-add-trigger'))
-    // fireEvent: a click with no pointer move, so cmdk never highlighted the picked row.
-    fireEvent.click(screen.getByTestId('roles-section-option-DESKTOP_ENGINEER'))
+    await user.keyboard('{ArrowDown}{Enter}')
     expect(screen.getByTestId('roles-section-chip-DESKTOP_ENGINEER')).toBeInTheDocument()
-    expect(
-      screen.getByTestId('roles-section-option-BUSINESS_APPLICATIONS_ENGINEER'),
-    ).toHaveAttribute('aria-selected', 'true')
-    await user.keyboard('{ArrowDown}')
-    expect(screen.getByTestId('roles-section-option-IOS_ENGINEER')).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
-  })
-
-  // CR-L: the pending row must not survive a pick into an unrelated value change. It does not —
-  // but `onValueChange` is what consumes it, so this only characterizes the outcome: after a tap
-  // pick and a key press, removing a chip leaves the highlight where the user put it.
-  it('a removal leaves the highlight where the user navigated to', async () => {
-    const user = await setup()
-    await user.click(screen.getByTestId('roles-section-add-trigger'))
-    fireEvent.click(screen.getByTestId('roles-section-option-DESKTOP_ENGINEER'))
-    await user.keyboard('{ArrowDown}')
-    fireEvent.click(screen.getByTestId('roles-section-remove-DESKTOP_ENGINEER'))
-    expect(screen.getByTestId('roles-section-option-IOS_ENGINEER')).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
-    expect(
-      screen.getByTestId('roles-section-option-BUSINESS_APPLICATIONS_ENGINEER'),
-    ).toHaveAttribute('aria-selected', 'false')
-  })
-
-  // The same invariant with the picker closed, where cmdk's own state cannot stand in for ours:
-  // the list unmounts, so on reopen the highlight comes back from `highlight` alone. A removal
-  // must not blank it (the `[value]` effect must stay guarded on a pending row).
-  it('a removal while the picker is closed leaves the highlight where the user navigated to', async () => {
-    const user = await setup({ initial: ['IOS_ENGINEER'] })
-    await user.click(screen.getByTestId('roles-section-add-trigger'))
-    await user.keyboard('{ArrowDown}')
-    const navigated = options().find((o) => o.getAttribute('aria-selected') === 'true')
-    if (!navigated) throw new Error('no row is highlighted after ArrowDown')
-    const navigatedId = navigated.dataset['testid']
-    await user.keyboard('{Escape}')
-    fireEvent.click(screen.getByTestId('roles-section-remove-IOS_ENGINEER'))
-    await user.click(screen.getByTestId('roles-section-add-trigger'))
-    expect(screen.getByTestId(String(navigatedId))).toHaveAttribute('aria-selected', 'true')
   })
 
   it('picking the last unselected role closes the picker and hides the trigger', async () => {
@@ -178,26 +118,25 @@ describe('RolesSection', () => {
       initial: SENIOR_SELECTABLE_ROLES.filter((r) => r !== 'BACKEND_ENGINEER'),
     })
     await user.click(screen.getByTestId('roles-section-add-trigger'))
-    expect(options()).toHaveLength(1)
-    await user.keyboard('{Enter}')
+    await user.click(screen.getByTestId('roles-section-option-BACKEND_ENGINEER'))
     expect(screen.getByTestId('roles-section-chip-BACKEND_ENGINEER')).toBeInTheDocument()
     expect(screen.queryByTestId('roles-section-add-trigger')).toBeNull()
     expect(options()).toHaveLength(0)
   })
 
-  it('a group whose roles are all selected is not rendered', async () => {
+  it('a group whose roles are all selected keeps its place', async () => {
     const user = await setup({
       initial: ['IOS_ENGINEER', 'ANDROID_ENGINEER', 'CROSS_PLATFORM_MOBILE_ENGINEER'],
     })
     await user.click(screen.getByTestId('roles-section-add-trigger'))
-    expect(screen.queryByText('Мобільна розробка')).toBeNull()
+    expect(screen.getByText('Мобільна розробка')).toBeInTheDocument()
     expect(screen.getByText('Дані та ШІ')).toBeInTheDocument()
   })
 
   it('search matches the group name', async () => {
     const user = await setup()
     await user.click(screen.getByTestId('roles-section-add-trigger'))
-    await user.type(screen.getByPlaceholderText('Пошук ролі…'), 'Мобільна')
+    await user.type(screen.getByPlaceholderText('Пошук ролі'), 'Мобільна')
     expect(options().map((o) => o.dataset['testid'])).toEqual([
       'roles-section-option-IOS_ENGINEER',
       'roles-section-option-ANDROID_ENGINEER',
@@ -239,11 +178,6 @@ describe('RolesSection', () => {
   it('an error turns the label destructive', async () => {
     await setup({ error: 'x' })
     expect(screen.getByText('Технічні ролі')).toHaveClass('text-destructive')
-  })
-
-  it('announce="status" makes the error polite', async () => {
-    await setup({ error: 'x', announce: 'status' })
-    expect(screen.getByTestId('roles-section-error')).toHaveAttribute('role', 'status')
   })
 
   it('no error: no message and the trigger is not invalid', async () => {

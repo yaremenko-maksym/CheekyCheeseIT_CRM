@@ -16,7 +16,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -27,13 +27,13 @@ vi.mock('@/lib/axios', () => ({
 }))
 
 // Stub TanStack Router Link — no router context available in unit tests
-// (same pattern as UserProfileHeader.test.tsx).
+//.
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
   return {
     ...actual,
-    Link: ({ children, ...props }: { children?: ReactNode; to?: string }) => (
-      <a href={props.to ?? '#'}>{children}</a>
+    Link: ({ children, params }: { children?: ReactNode; params: { userId?: string } }) => (
+      <a href={params.userId ?? '#'}>{children}</a>
     ),
   }
 })
@@ -56,6 +56,29 @@ beforeEach(() => loadCatalog('uk'))
 describe('TeamTab — honest empty state', () => {
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('says nothing about the team while it loads', () => {
+    getMock.mockReturnValueOnce(new Promise(() => {}))
+    renderTab('u-1')
+    expect(screen.queryByText('Немає даних про склад команди')).not.toBeInTheDocument()
+  })
+
+  it('opened offline it has no roster and says the same', () => {
+    onlineManager.setOnline(false)
+    try {
+      renderTab('u-1')
+      expect(screen.getByText('Немає даних про склад команди')).toBeInTheDocument()
+      expect(getMock).not.toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it('a member leads to his own profile', async () => {
+    getMock.mockResolvedValueOnce({ data: [{ id: 'u-2', role: 'JUNIOR', displayName: 'Марко' }] })
+    renderTab('u-1')
+    expect(await screen.findByRole('link')).toHaveAttribute('href', 'u-2')
   })
 
   it('shows the honest empty-state copy when the roster is empty', async () => {

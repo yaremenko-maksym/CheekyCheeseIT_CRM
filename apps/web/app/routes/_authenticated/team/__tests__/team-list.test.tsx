@@ -11,7 +11,24 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { expectRoutePendingPhases, skeletonOnScreen } from '@/test/route-pending'
 import { ROUTE_PENDING_DELAY, ROUTE_PENDING_MINIMUM } from '@/hooks/use-route-pending'
 
-const { viewer } = vi.hoisted(() => ({ viewer: { role: 'ADMIN' } }))
+// A stateful address: `navigate` applies the search updater and the page reads it back.
+const { viewer, address, navigateMock } = vi.hoisted(() => {
+  type Search = Record<string, unknown>
+  const listeners = new Set<() => void>()
+  const address = {
+    search: {} as Search,
+    subscribe: (fn: () => void) => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
+    get: () => address.search,
+  }
+  const navigateMock = vi.fn((to: { search?: (prev: Search) => Search; replace?: boolean }) => {
+    if (to.search) address.search = to.search(address.search)
+    for (const fn of listeners) fn()
+  })
+  return { viewer: { role: 'ADMIN' }, address, navigateMock }
+})
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
     user: { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' },
@@ -21,15 +38,24 @@ vi.mock('@/context/auth', () => ({
 
 vi.mock('@tanstack/react-router', async (orig) => {
   const real = await orig<typeof import('@tanstack/react-router')>()
+  const { useSyncExternalStore } = await import('react')
   return {
     ...real,
-    useNavigate: () => vi.fn(),
-    Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
+    useNavigate: () => navigateMock,
+    useParams: () => ({}),
+    Link: ({ to, params, children, ...rest }: Record<string, unknown>) => (
+      <a
+        href={String(to).replace('$teamId', (params as { teamId?: string })?.teamId ?? '')}
+        {...rest}
+      >
+        {children as React.ReactNode}
+      </a>
+    ),
     createFileRoute: () => (options: unknown) => ({
       options,
-      useSearch: () => ({}),
+      useSearch: () => useSyncExternalStore(address.subscribe, address.get),
       useParams: () => ({ teamId: TEAM_ID }),
-      useNavigate: () => vi.fn(),
+      useNavigate: () => navigateMock,
     }),
   }
 })
@@ -52,7 +78,7 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
-import { Route as TeamsRoute } from '../index'
+import { Route as TeamsRoute } from '../route'
 import { Route as TeamDetailRoute } from '../$teamId'
 
 const TEAM = {
@@ -70,7 +96,7 @@ const tick = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms)
   })
 
-const NOTHING_FOUND = 'Нічого не знайдено — скиньте фільтри'
+const NOTHING_FOUND = 'Нічого не знайдено'
 
 // The page's default (active) teams query; tests wait on its status instead of sleeping.
 const TEAMS_KEY = ['teams', { archived: 'active' }] as const
@@ -90,6 +116,8 @@ function renderPage(route: unknown = TeamsRoute) {
 
 beforeEach(async () => {
   viewer.role = 'ADMIN'
+  address.search = {}
+  navigateMock.mockClear()
   teamsReply.current = Promise.resolve({ data: [TEAM] })
   await loadCatalog('uk')
 })
@@ -98,7 +126,7 @@ describe('/team — nothing-found hint', () => {
   it('no teams at all: a search shows no hint (the list is empty, not filtered)', async () => {
     teamsReply.current = Promise.resolve({ data: [] })
     const { client } = renderPage()
-    const search = await screen.findByPlaceholderText('Пошук за назвою…')
+    const search = await screen.findByPlaceholderText('Пошук за назвою')
     await waitFor(() => expect(client.getQueryState(TEAMS_KEY)?.status).toBe('success'))
     fireEvent.change(search, { target: { value: 'zzz' } })
     expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
@@ -109,7 +137,7 @@ describe('/team — nothing-found hint', () => {
     failed.catch(() => {})
     teamsReply.current = failed
     const { client, container } = renderPage()
-    const search = await screen.findByPlaceholderText('Пошук за назвою…')
+    const search = await screen.findByPlaceholderText('Пошук за назвою')
     await waitFor(() => expect(client.getQueryState(TEAMS_KEY)?.status).toBe('error'))
     fireEvent.change(search, { target: { value: 'zzz' } })
     expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
@@ -121,7 +149,6 @@ describe('/team — nothing-found hint', () => {
   it('a loaded list with matches shows no hint', async () => {
     renderPage()
     expect(await screen.findByText('Alpha')).toBeInTheDocument()
-    expect(screen.getByTestId(`team-card-${TEAM_ID}`)).toHaveClass('min-h-14', 'flex-wrap')
     expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
   })
 
@@ -134,7 +161,7 @@ describe('/team — nothing-found hint', () => {
   it('a search that matches no team shows the hint', async () => {
     renderPage()
     await screen.findByText('Alpha')
-    fireEvent.change(screen.getByPlaceholderText('Пошук за назвою…'), {
+    fireEvent.change(screen.getByPlaceholderText('Пошук за назвою'), {
       target: { value: 'zzz' },
     })
     expect(screen.getByText(NOTHING_FOUND)).toBeInTheDocument()
@@ -144,7 +171,7 @@ describe('/team — nothing-found hint', () => {
     teamsReply.current = new Promise(() => {})
     renderPage()
     await expectRoutePendingPhases()
-    fireEvent.change(screen.getByPlaceholderText('Пошук за назвою…'), {
+    fireEvent.change(screen.getByPlaceholderText('Пошук за назвою'), {
       target: { value: 'zzz' },
     })
     expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
@@ -160,7 +187,7 @@ describe('/team — nothing-found hint', () => {
       renderPage()
       await tick(ROUTE_PENDING_DELAY)
       expect(skeletonOnScreen()).toBe(true)
-      fireEvent.change(screen.getByPlaceholderText('Пошук за назвою…'), {
+      fireEvent.change(screen.getByPlaceholderText('Пошук за назвою'), {
         target: { value: 'zzz' },
       })
       await act(async () => land({ data: [TEAM] }))
@@ -202,7 +229,7 @@ describe('/team — status tabs by role', () => {
   it('HR gets no status tabs', async () => {
     viewer.role = 'HR'
     renderPage()
-    await screen.findByPlaceholderText('Пошук за назвою…')
+    await screen.findByPlaceholderText('Пошук за назвою')
     expect(screen.queryByTestId('team-status-tabs')).toBeNull()
   })
 })
@@ -242,10 +269,11 @@ describe('/team — skeleton and rows are exclusive', () => {
       expect(skeletonOnScreen()).toBe(true)
       expect(screen.queryByText('Команд поки немає')).toBeNull()
       // The filter bar stays for the whole hold, so the layout does not shift under the skeleton.
-      expect(screen.getByPlaceholderText('Пошук за назвою…')).toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Пошук за назвою')).toBeInTheDocument()
       await tick(1)
       expect(skeletonOnScreen()).toBe(false)
-      expect(screen.queryByPlaceholderText('Пошук за назвою…')).toBeNull()
+      // And after it: nothing above the list ever moves (frame `state-list-empty`).
+      expect(screen.getByPlaceholderText('Пошук за назвою')).toBeInTheDocument()
       expect(screen.getByText('Команд поки немає')).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
@@ -254,8 +282,8 @@ describe('/team — skeleton and rows are exclusive', () => {
 })
 
 describe('/team/$teamId — after loading', () => {
-  it('a team that cannot be loaded leaves the skeleton for the not-found state', async () => {
-    const failed = Promise.reject(new Error('404'))
+  it('a team that is not there leaves the skeleton for the not-found state', async () => {
+    const failed = Promise.reject(Object.assign(new Error('404'), { response: { status: 404 } }))
     failed.catch(() => {})
     teamsReply.current = failed
     renderPage(TeamDetailRoute)

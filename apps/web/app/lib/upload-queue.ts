@@ -11,6 +11,8 @@ export interface UploadJob {
   label: string
   progress: number
   state: 'uploading' | 'done' | 'error'
+  /** What the file is for, where a newer upload replaces an older one (one person's resume). */
+  subject?: string | undefined
   retry: () => void
 }
 
@@ -97,21 +99,37 @@ function retry(id: string): void {
   start(id, entry.run, entry.attempt)
 }
 
+/** A failed upload of this subject is spent: something newer took its place. */
+export function dismissFailedUploads(subject: string): void {
+  commit(entries.filter(({ job }) => job.subject !== subject || job.state !== 'error'))
+}
+
 /**
  * Starts `run` now and tracks it. `result` resolves with run's value (for example the uploaded
  * document id), rejects on error, and after `retry()` reads the new attempt.
+ * With a `subject`, a failed upload of the same subject leaves the list: its retry would put an
+ * older file over this one.
  */
 export function enqueueUpload<T>(
   label: string,
   run: (onProgress: (pct: number) => void) => Promise<T>,
+  subject?: string,
 ): { id: string; result: Promise<T> } {
   // Stryker disable next-line UpdateOperator: ids only need to be unique; counting down is as unique as counting up.
   const id = `upload-${++seq}`
-  const job: UploadJob = { id, label, progress: 0, state: 'uploading', retry: () => retry(id) }
+  const job: UploadJob = {
+    id,
+    label,
+    progress: 0,
+    state: 'uploading',
+    subject,
+    retry: () => retry(id),
+  }
   // The handle reads the job's own attempt record, so `result` follows a retry and is collected
   // with the handle once the job leaves the list (no module-level registry to clear).
   // Filled by `start` below, synchronously, before anything can read it.
   const attempt = {} as Attempt
+  if (subject) dismissFailedUploads(subject)
   commit([...entries, { job, run, attempt }])
   start(id, run, attempt)
   return {
@@ -133,6 +151,16 @@ export function dismissUpload(id: string): void {
   commit(entries.filter((e) => e !== entry))
 }
 
+/**
+ * The session changed: its jobs leave with it. A failed one holds a file, an owner and a category
+ * of the previous account, so a retry must not send them as the next one (a job that is no longer
+ * listed refuses it).
+ */
+export function dropUploads(): void {
+  for (const { attempt } of entries) attempt.release()
+  commit([])
+}
+
 export function subscribeUploads(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
@@ -140,4 +168,9 @@ export function subscribeUploads(listener: () => void): () => void {
 
 export function useUploads(): UploadJob[] {
   return useSyncExternalStore(subscribeUploads, () => snapshot)
+}
+
+/** An upload of this subject is running, whichever screen started it. */
+export function useIsUploading(subject: string): boolean {
+  return useUploads().some((job) => job.subject === subject && job.state === 'uploading')
 }

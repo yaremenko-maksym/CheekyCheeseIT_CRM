@@ -26,13 +26,15 @@ import {
   cleanupDropViaAPI,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { answerable } from './fixtures/question'
+import { openCreateForm, pickRole, toStep } from './fixtures/user-form'
 
 function uniqueSuffix(): string {
   return `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
 }
 
 test.describe('Drop create — duplicate email UI flow (AC3)', () => {
-  test('409 from /users/drops shows toast and keeps the dialog open; second submit succeeds', async ({
+  test('409 from /users/drops shows an alert and keeps the form; another email succeeds', async ({
     page,
   }) => {
     const uk = await loadMessages('uk')
@@ -53,29 +55,14 @@ test.describe('Drop create — duplicate email UI flow (AC3)', () => {
     try {
       // Navigate to /users and open the unified Add dialog.
       await page.goto('/users')
-      await page.getByTestId('users-create-button').click()
-
+      await openCreateForm(page)
       const dialog = page.getByTestId('user-dialog')
-      await expect(dialog).toBeVisible({ timeout: 8_000 })
 
-      // Pick DROP role.
-      await page.getByTestId('user-dialog-role-trigger').click()
-      await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
-
-      // Fill in the *duplicate* email.
-      await dialog.getByTestId('user-dialog-email').fill(dupEmail)
-      await dialog.getByTestId('user-dialog-name').fill('Different Display Name')
-
-      // legalFullName is REQUIRED for CREATE-mode contract-eligible roles
-      // (createDropSchema superRefine, fix/drop-legal-name-persist) — without
-      // it form.handleSubmit() blocks before the POST ever fires and the
-      // `conflictResp` wait below times out. Persists across the retry below
-      // (only the email field is refilled).
-      await dialog.getByTestId('user-dialog-legal-full-name').fill('AC3 Legal Dropenko')
-
-      // Required requisites — USDT wallet to satisfy refineRequisitePresence.
-      await dialog.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
-      await dialog.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
+      // The *duplicate* email.
+      await pickRole(page, assertInCatalog(uk, 'Дроп'), {
+        email: dupEmail,
+        name: 'Different Display Name',
+      })
 
       // HR is mandatory (`hrIds.length >= 1`, see UserDialog.tsx onSubmit)
       // and only auto-selects when the dataset has exactly one HR user
@@ -88,6 +75,18 @@ test.describe('Drop create — duplicate email UI flow (AC3)', () => {
         await hrAddTrigger.click()
         await page.locator('[data-testid^="user-dialog-hr-option-"]').first().click()
       }
+      await toStep(page, 3)
+
+      // legalFullName is REQUIRED for CREATE-mode contract-eligible roles
+      // (createDropSchema superRefine, fix/drop-legal-name-persist) — without
+      // it form.handleSubmit() blocks before the POST ever fires and the
+      // `conflictResp` wait below times out. Persists across the retry below
+      // (only the email field is refilled).
+      await dialog.getByTestId('user-dialog-legal-full-name').fill('AC3 Legal Dropenko')
+
+      // Required requisites — USDT wallet to satisfy refineRequisitePresence.
+      await dialog.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
+      await dialog.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
 
       // Wait for the 409 response from /api/users/drops so we know the
       // backend rejected the request.
@@ -97,29 +96,19 @@ test.describe('Drop create — duplicate email UI flow (AC3)', () => {
           resp.request().method() === 'POST' &&
           resp.status() === 409,
       )
-      // A3-3 (#119) 3-step wizard — CREATE mode's step-1 button is
-      // `wizard-next-btn`, not the edit-only `user-dialog-submit` (DROP
-      // submits immediately from step 1, no wizard advance).
-      await dialog.getByTestId('wizard-next-btn').click()
+      await dialog.getByTestId('user-dialog-submit').click()
       await conflictResp
 
-      // Toast surfaces the tailored 409 message — `sonner` renders a region
-      // attached to the body. The wording comes from the `USER_EMAIL_EXISTS`
-      // catalog entry (`packages/shared/src/schemas/api-errors/auth-users-projects.ts`),
-      // routed through `explainUserMutationError` in UserDialog.tsx.
-      // COPY-M-1 (PR #701 round 1): `USER_EMAIL_EXISTS` / `EMAIL_TAKEN_BY_ANOTHER_USER` /
-      // `EMAIL_ALREADY_IN_USE` unified to one text — asserting the shared string.
-      await expect(
-        page.getByText('Ця електронна адреса вже зайнята. Введіть іншу', { exact: false }),
-      ).toBeVisible({ timeout: 8_000 })
-
-      // Dialog must stay open so the operator can edit the email and retry.
-      await expect(dialog).toBeVisible()
-
-      // Fix the email and retry — submit must succeed this time.
-      const fixedEmail = `drop-ac3-fixed-${suffix}@cheekycheese.dev`
-      const emailInput = dialog.getByTestId('user-dialog-email')
-      await emailInput.fill(fixedEmail)
+      // The refusal stands in the form, and everything typed is kept: only another email goes on.
+      await expect(dialog.getByTestId('user-create-email-taken')).toBeVisible({ timeout: 8_000 })
+      await answerable(page)
+      await dialog.getByTestId('user-create-other-email').click()
+      await expect(dialog.getByTestId('user-dialog-email')).toBeFocused()
+      await dialog
+        .getByTestId('user-dialog-email')
+        .fill(`drop-ac3-fixed-${suffix}@cheekycheese.dev`)
+      await toStep(page, 3)
+      await expect(dialog.getByTestId('user-dialog-wallet')).toHaveValue(VALID_USDT_WALLET)
 
       const successResp = page.waitForResponse(
         (resp) =>
@@ -128,10 +117,7 @@ test.describe('Drop create — duplicate email UI flow (AC3)', () => {
           resp.status() >= 200 &&
           resp.status() < 300,
       )
-      // A3-3 (#119) 3-step wizard — CREATE mode's step-1 button is
-      // `wizard-next-btn`, not the edit-only `user-dialog-submit` (DROP
-      // submits immediately from step 1, no wizard advance).
-      await dialog.getByTestId('wizard-next-btn').click()
+      await dialog.getByTestId('user-dialog-submit').click()
       const successBody = (await (await successResp).json()) as { user: { id: string } } | undefined
       if (successBody?.user?.id) secondDropId = successBody.user.id
 

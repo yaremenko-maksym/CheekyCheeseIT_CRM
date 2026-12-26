@@ -1,7 +1,8 @@
-/* Node access: member rows and anchors have no role/label of their own; reached from their text. */
+/* Node access: the lines of a row have no role or label of their own. */
 /* eslint-disable testing-library/no-node-access */
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Role, TeamDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -75,10 +76,12 @@ function renderCard(
   return onRemove
 }
 
-/** Whether the row of `userId` shows a remove button. */
+const row = (userId: string) => screen.getByTestId(`team-member-${userId}`)
+const menus = () => screen.queryAllByRole('button', { name: /^Інші дії/ })
+
+/** Whether the row of `userId` has a menu; its only action is the removal. */
 function hasRemove(userId: string): boolean {
-  const row = screen.getByText(`Name ${userId}`).closest('div.rounded-lg') as HTMLElement
-  return within(row).queryByTitle('Прибрати') !== null
+  return within(row(userId)).queryByRole('button', { name: `Інші дії: Name ${userId}` }) !== null
 }
 
 beforeEach(async () => {
@@ -86,73 +89,40 @@ beforeEach(async () => {
 })
 
 describe('MembersCard rendering', () => {
-  it('renders title, total count and one row per visible member with contacts', () => {
+  it('one row per member: the name, the role in words, the email', () => {
     renderCard([
-      // A JUNIOR keeps the free-text stack; a SENIOR shows role chips (see below).
-      member('s1', 'JUNIOR', {
-        telegram: '@senior_tg',
-        phone: '+380501112233',
-        techStack: ['React', 'Node'],
-        avatarUrl: 'https://img.test/s1.png',
-      }),
+      member('s1', 'JUNIOR', { avatarUrl: 'https://img.test/s1.png' }),
       member('h1', 'HR'),
+      member('m1', 'MANAGER'),
     ])
-    expect(screen.getByText('Учасники команди')).toBeTruthy()
-    expect(screen.getByText('2')).toBeTruthy()
-    expect(screen.getByText('Name s1')).toBeTruthy()
-    expect(screen.getByText('Name h1')).toBeTruthy()
-    expect(screen.getByText('s1@test.dev').closest('a')!.getAttribute('href')).toBe(
-      'mailto:s1@test.dev',
-    )
-    const tg = screen.getByText('@senior_tg').closest('a')!
-    expect(tg.getAttribute('href')).toBe('https://t.me/senior_tg')
-    expect(tg.getAttribute('target')).toBe('_blank')
-    expect(screen.getByText('+380501112233').closest('a')!.getAttribute('href')).toBe(
-      'tel:+380501112233',
-    )
-    expect(screen.getByText('React')).toBeTruthy()
-    expect(screen.getByText('Node')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Учасники' })).toBeTruthy()
+    const lines = (id: string) =>
+      [...row(id).querySelectorAll('span.block')].map((line) => line.textContent)
+    expect(lines('s1').slice(1)).toEqual(['Джуніор', 's1@test.dev'])
+    expect(lines('h1').slice(1)).toEqual(['HR', 'h1@test.dev'])
+    expect(lines('m1').slice(1)).toEqual(['Менеджер', 'm1@test.dev'])
+    expect(screen.getAllByTestId('member-name').map((name) => name.textContent)).toEqual([
+      'Name s1',
+      'Name h1',
+      'Name m1',
+    ])
     expect(screen.getByTestId('avatar-image').getAttribute('src')).toBe('https://img.test/s1.png')
     expect(screen.queryByText('Немає учасників')).toBeNull()
   })
 
-  it('omits optional contacts, tech stack and avatar when absent', () => {
-    renderCard([member('h1', 'HR', { phone: '+380' })])
-    expect(screen.queryByTestId('avatar-image')).toBeNull()
-    expect(document.querySelector('a[href^="tel:"]')).toBeNull()
-    expect(document.querySelector('a[href^="https://t.me"]')).toBeNull()
-    expect(document.querySelectorAll('a')).toHaveLength(1)
+  it('«Ви» stands on the row of the viewer alone', () => {
+    renderCard([member('h1', 'HR'), member('h2', 'HR')], { viewerId: 'h2' })
+    expect(within(row('h2')).getByTestId('member-you').textContent).toBe('Ви')
+    expect(screen.getAllByTestId('member-you')).toHaveLength(1)
   })
 
-  it('omits the tech stack block for an empty array and for null', () => {
-    renderCard([member('h1', 'HR', { techStack: [] }), member('h2', 'HR', { techStack: null })])
-    expect(document.querySelector('.flex-wrap')).toBeNull()
-  })
-
-  it('renders the tech stack block when tags exist', () => {
-    renderCard([member('h1', 'HR', { techStack: ['Go'] })])
-    expect(document.querySelectorAll('.flex-wrap')).toHaveLength(1)
-  })
-
-  it.each([
-    ['ADMIN', 'text-yellow-400'],
-    ['SENIOR', 'text-blue-400'],
-    ['JUNIOR', 'text-green-400'],
-    ['HR', 'text-purple-400'],
-    ['DROP', 'text-cyan-400'],
-  ])('renders the %s role badge with its own variant', (role, cls) => {
-    renderCard([member('u1', role)], { canManage: false })
-    const row = screen.getByText('Name u1').closest('div.rounded-lg') as HTMLElement
-    expect(row.querySelectorAll(`.${cls}`)).toHaveLength(1)
-  })
-
-  // Manual QA round 4 QA-L-2: the MANAGER badge is the outline placeholder here as on his
-  // profile, never the junior green the unknown-role fallback gives.
-  it('renders the MANAGER role badge as the outline placeholder', () => {
-    renderCard([member('u1', 'MANAGER')], { canManage: false })
-    const row = screen.getByText('Name u1').closest('div.rounded-lg') as HTMLElement
-    expect(row.querySelectorAll('.text-foreground.border-border')).toHaveLength(1)
-    expect(row.querySelectorAll('.text-green-400')).toHaveLength(0)
+  it('for a manager every row keeps the room of the actions, for a reader none does', () => {
+    const roster = [member('s1', 'SENIOR'), member('d1', 'DROP')]
+    renderCard(roster)
+    expect(screen.getAllByTestId('member-actions')).toHaveLength(2)
+    cleanup()
+    renderCard(roster, { canManage: false })
+    expect(screen.queryByTestId('member-actions')).toBeNull()
   })
 
   it('recomputes the last-HR guard when the roster changes', () => {
@@ -197,6 +167,85 @@ describe('MembersCard rendering', () => {
   })
 })
 
+describe('the facts of a member for those who cannot open a profile', () => {
+  const full = {
+    telegram: '@oksana_hr',
+    phone: '+380501112233',
+    techStack: ['React', 'Node'],
+  }
+  const hrefs = (id: string) =>
+    within(row(id))
+      .queryAllByRole('link')
+      .map((link) => link.getAttribute('href'))
+
+  it.each(['SENIOR', 'DROP'] as const)('%s: email, Telegram and phone are links', (viewerRole) => {
+    renderCard([member('h1', 'HR', full)], { viewerRole })
+    expect(hrefs('h1')).toEqual([
+      'mailto:h1@test.dev',
+      'https://t.me/oksana_hr',
+      'tel:+380501112233',
+    ])
+    const telegram = within(row('h1')).getByRole('link', { name: '@oksana_hr' })
+    expect(telegram).toHaveAttribute('target', '_blank')
+    expect(telegram).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(within(row('h1')).getByTestId('member-stack').textContent).toBe('ReactNode')
+  })
+
+  it.each(['ADMIN', 'HR', 'MANAGER'] as const)(
+    '%s, who can open the profile, sees the name, the role and the email alone',
+    (viewerRole) => {
+      renderCard([member('h1', 'HR', full)], { viewerRole })
+      expect(hrefs('h1')).toEqual([])
+      expect(screen.queryByTestId('member-stack')).toBeNull()
+      expect(row('h1').textContent).not.toMatch(/oksana_hr|380501112233/)
+      expect(row('h1').textContent).toContain('h1@test.dev')
+    },
+  )
+
+  it.each(['HR', 'MANAGER'] as const)(
+    '%s cannot open the profile of a MANAGER: the row has the facts and is no link',
+    (viewerRole) => {
+      renderCard([member('m1', 'MANAGER', full), member('h1', 'HR', full)], { viewerRole })
+      expect(hrefs('m1')).toEqual([
+        'mailto:m1@test.dev',
+        'https://t.me/oksana_hr',
+        'tel:+380501112233',
+      ])
+      expect(hrefs('h1')).toEqual([])
+    },
+  )
+
+  it.each([
+    ['a whole address', 'https://t.me/oksana_hr', '@oksana_hr', 'https://t.me/oksana_hr'],
+    ['a bare name', 'oksana_hr', '@oksana_hr', 'https://t.me/oksana_hr'],
+    ['what is no name', 'call me', '@call me', undefined],
+  ])('Telegram as %s', (_, telegram, text, href) => {
+    renderCard([member('h1', 'HR', { telegram })], { viewerRole: 'DROP' })
+    const link = within(row('h1')).getByText(text).closest('a')
+    expect(link?.getAttribute('href')).toBe(href)
+  })
+
+  it('what is not known has no line; a phone of the country code alone is not known', () => {
+    renderCard([member('h1', 'HR', { phone: '+380', techStack: [] })], { viewerRole: 'SENIOR' })
+    expect(hrefs('h1')).toEqual(['mailto:h1@test.dev'])
+    expect(screen.queryByTestId('member-stack')).toBeNull()
+  })
+
+  it('a senior has up to 3 technical roles and «+N», never the stack', () => {
+    const technicalRoles = ['FRONTEND', 'BACKEND', 'MOBILE', 'DEVOPS']
+    renderCard([member('s1', 'SENIOR', { ...full, technicalRoles })], { viewerRole: 'DROP' })
+    expect(screen.getAllByTestId(/^role-chip-/)).toHaveLength(3)
+    expect(screen.getByTestId('role-chips-more').textContent).toBe('+1')
+    expect(screen.queryByTestId('member-stack')).toBeNull()
+  })
+
+  it('a senior without technical roles has neither', () => {
+    renderCard([member('s1', 'SENIOR', full)], { viewerRole: 'DROP' })
+    expect(screen.queryByTestId('role-chips')).toBeNull()
+    expect(screen.queryByTestId('member-stack')).toBeNull()
+  })
+})
+
 describe('MembersCard visibleMembers filter (RBAC)', () => {
   const roster = () => [member('s1', 'SENIOR'), member('j1', 'JUNIOR'), member('h1', 'HR')]
 
@@ -205,8 +254,6 @@ describe('MembersCard visibleMembers filter (RBAC)', () => {
     expect(screen.queryByText('Name j1')).toBeNull()
     expect(screen.getByText('Name s1')).toBeTruthy()
     expect(screen.getByText('Name h1')).toBeTruthy()
-    // header count stays the total (filter is display-only)
-    expect(screen.getByText('3')).toBeTruthy()
   })
 
   it.each(['ADMIN', 'HR', 'DROP', undefined] as const)(
@@ -228,19 +275,18 @@ describe('MembersCard visibleMembers filter (RBAC)', () => {
   it('shows the empty state for an empty roster', () => {
     renderCard([], { viewerRole: 'ADMIN' })
     expect(screen.getByText('Немає учасників')).toBeTruthy()
-    expect(screen.getByText('0')).toBeTruthy()
   })
 })
 
 describe('MembersCard removal matrix (canRemove)', () => {
   it('shows no remove button at all when canManage is false', () => {
     renderCard([member('h1', 'HR'), member('h2', 'HR')], { canManage: false })
-    expect(screen.queryByTitle('Прибрати')).toBeNull()
+    expect(menus()).toHaveLength(0)
   })
 
   it('shows no remove button when canManage is undefined', () => {
     renderCard([member('h1', 'HR'), member('h2', 'HR')], { canManage: undefined })
-    expect(screen.queryByTitle('Прибрати')).toBeNull()
+    expect(menus()).toHaveLength(0)
   })
 
   describe('ADMIN viewer', () => {
@@ -309,53 +355,18 @@ describe('MembersCard removal matrix (canRemove)', () => {
         viewerRole: 'HR',
         viewerId: undefined,
       })
-      expect(screen.queryByTitle('Прибрати')).toBeNull()
+      expect(menus()).toHaveLength(0)
     })
   })
 
-  it('forwards only the member userId to onRemove on click', () => {
+  it('forwards only the member userId to onRemove, once', async () => {
     const onRemove = vi.fn()
     renderCard([member('d1', 'DROP'), member('d2', 'DROP')], { onRemove })
-    const row = screen.getByText('Name d2').closest('div.rounded-lg') as HTMLElement
-    fireEvent.click(within(row).getByTitle('Прибрати'))
-    expect(onRemove).toHaveBeenCalledTimes(1)
-    expect(onRemove).toHaveBeenCalledWith('d2')
-  })
-})
-
-describe('MembersCard — technical roles of a senior (senior roles PR 5)', () => {
-  beforeEach(async () => {
-    await loadCatalog('uk')
-  })
-
-  it('a SENIOR shows up to 3 role chips and "+N", never the stack', () => {
-    renderCard([
-      member('s1', 'SENIOR', {
-        techStack: ['Zzstale'],
-        technicalRoles: [
-          'BACKEND_ENGINEER',
-          'FRONTEND_ENGINEER',
-          'FULLSTACK_ENGINEER',
-          'QA_ENGINEER',
-        ],
-      }),
-    ])
-    expect(screen.getAllByTestId(/^role-chip-/)).toHaveLength(3)
-    expect(screen.getByTestId('role-chips-more')).toHaveTextContent('+1')
-    expect(screen.queryByText('Zzstale')).toBeNull()
-  })
-
-  it('a legacy SENIOR with no roles shows nothing, not the stale stack', () => {
-    renderCard([member('s1', 'SENIOR', { techStack: ['Zzstale'], technicalRoles: [] })])
-    expect(screen.queryByTestId('role-chips')).toBeNull()
-    expect(screen.queryByText('Zzstale')).toBeNull()
-  })
-
-  it('a non-SENIOR keeps the stack and shows no role chips', () => {
-    renderCard([
-      member('j1', 'JUNIOR', { techStack: ['Zzgo'], technicalRoles: ['BACKEND_ENGINEER'] }),
-    ])
-    expect(screen.getByText('Zzgo')).toBeInTheDocument()
-    expect(screen.queryByTestId('role-chips')).toBeNull()
+    const user = userEvent.setup()
+    await user.click(within(row('d2')).getByRole('button'))
+    const items = await screen.findAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual(['Прибрати з команди'])
+    await user.click(items[0]!)
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith('d2')
   })
 })

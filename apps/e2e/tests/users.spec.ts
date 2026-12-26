@@ -2,6 +2,8 @@ import type { Page } from '@playwright/test'
 import { test, expect, ALL_USERS, USERS, mockAuthAs } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import { pickRoles } from './fixtures/senior-roles'
+import { fillPerson, openCreateForm, pickRole, toStep, withSecondHr } from './fixtures/user-form'
+import { answerable } from './fixtures/question'
 
 // ---------------------------------------------------------------------------
 // Helper: fill and submit the Create SENIOR form, capturing the POST body
@@ -14,55 +16,33 @@ import { pickRoles } from './fixtures/senior-roles'
  */
 const VALID_USDT_WALLET = '0x' + '0'.repeat(40)
 
-/**
- * Opens the create dialog only once the list has rendered: a click that lands while the
- * route is still loading is lost and the dialog never opens (same guard as
- * users-refactor.spec.ts; reproduced on origin/main as "waiting for user-dialog-name").
- */
-async function openCreateDialog(page: Page): Promise<void> {
-  await expect(page.getByTestId('users-list')).toBeVisible()
-  await page.getByTestId('users-create-button').click()
-}
-
 async function createSeniorViaDialog(page: Page): Promise<Record<string, unknown>> {
   const uk = await loadMessages('uk')
   const postReq = page.waitForRequest(
     (req) => req.url().includes('/api/users') && req.method() === 'POST',
   )
 
-  await expect(page.getByTestId('users-list')).toBeVisible()
-  await page.getByRole('button', { name: /додати/i }).click()
-  await page.getByPlaceholder('user@cheekycheese.dev').fill('newsenior@cheekycheese.dev')
-  await page.getByTestId('user-dialog-name').fill('New Senior Dev')
-
-  // For ADMIN: change role selector to SENIOR. For HR: role is locked (no combobox, just a div).
-  const roleCombo = page.getByTestId('user-dialog-role-trigger')
-  const hasRoleCombo = (await roleCombo.count()) > 0
-  if (hasRoleCombo) {
-    await roleCombo.click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
-  }
+  await openCreateForm(page)
+  await pickRole(page, assertInCatalog(uk, 'Сеньйор'), {
+    email: 'newsenior@cheekycheese.dev',
+    name: 'New Senior Dev',
+  })
 
   // Wait for the "Команда" team section to appear inside the dialog
   await expect(page.getByRole('dialog').getByText('Команда', { exact: true })).toBeVisible()
 
-  // A3-3: legalFullName is required for all contract-eligible roles (SENIOR,
-  // JUNIOR, HR). Without it the superRefine check in
-  // createUserSchema fails client-side and the wizard blocks advance.
-  await page.getByTestId('user-dialog-legal-full-name').fill('Сеніор Тестовий Іванович')
-
   // A SENIOR needs at least one technical role (shared floor, SENIOR_MIN_ROLES).
   await pickRoles(page)
+  await toStep(page, 3)
+  // Everyone who signs a contract needs a legal name.
+  await page.getByTestId('user-dialog-legal-full-name').fill('Сеніор Тестовий Іванович')
 
   // ut-14: SENIOR/ADMIN are USDT-only; `walletUsdtErc20` is required by the
   // shared `refineRequisitePresence` rule. Without it the safeParse fails
   // client-side and the POST never fires.
   await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
 
-  // A3-3: create mode uses a 3-step wizard; step 1 «Далее» (wizard-next-btn)
-  // submits POST /api/users. The old single-submit button (user-dialog-submit)
-  // is only rendered in edit mode.
-  await page.getByTestId('wizard-next-btn').click()
+  await page.getByTestId('user-dialog-submit').click()
 
   const req = await postReq
   return JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
@@ -140,6 +120,8 @@ test.describe('Users management page', () => {
     })
 
     test('shows telegram handle inside row meta', async ({ asAdmin: page }) => {
+      // Telegram is a column of the table from the 1440 px width.
+      await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto('/users')
       const seniorRow = page.getByTestId(`user-row-${USERS.senior.id}`)
       await expect(seniorRow.getByText('@seniordev')).toBeVisible()
@@ -160,7 +142,10 @@ test.describe('Users management page', () => {
       asAdmin: page,
     }) => {
       await page.goto('/users')
-      await expect(page.getByText(new RegExp(`з ${ALL_USERS.length}`))).toBeVisible()
+      // Without a filter the count reads as the total alone; «N з M» appears once a filter narrows it.
+      await expect(page.getByTestId('users-count')).toHaveText(
+        new RegExp(`^${ALL_USERS.length} користувач`),
+      )
     })
   })
 
@@ -171,46 +156,69 @@ test.describe('Users management page', () => {
   test.describe('Search and filter', () => {
     test('search by name filters list', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await page.getByPlaceholder(/пошук за ім.ям/i).fill('Senior')
+      await page.getByTestId('users-desk-search').fill('Senior')
       await expect(page.getByTestId(`user-row-${USERS.senior.id}`)).toBeVisible()
       await expect(page.getByTestId(`user-row-${USERS.junior.id}`)).toHaveCount(0)
     })
 
     test('search by email filters list', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await page.getByPlaceholder(/пошук за ім.ям/i).fill('junior@')
+      await page.getByTestId('users-desk-search').fill('junior@')
       await expect(page.getByTestId(`user-row-${USERS.junior.id}`)).toBeVisible()
       await expect(page.getByTestId(`user-row-${USERS.senior.id}`)).toHaveCount(0)
     })
 
     test('search by telegram filters list', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await page.getByPlaceholder(/пошук за ім.ям/i).fill('seniordev')
+      await page.getByTestId('users-desk-search').fill('seniordev')
       await expect(page.getByTestId(`user-row-${USERS.senior.id}`)).toBeVisible()
     })
 
     test('filter by role shows only matching users', async ({ asAdmin: page }) => {
       await page.goto('/users')
       // Filter combobox shows "Все роли"
-      await page.getByRole('combobox').filter({ hasText: 'Усі ролі' }).click()
-      await page.getByRole('option', { name: 'Джуніор' }).click()
+      await page.getByTestId('users-role-chip').getByRole('button').first().click()
+      await page.getByRole('menuitemradio', { name: 'Джуніор' }).click()
       await expect(page.getByTestId(`user-row-${USERS.junior.id}`)).toBeVisible()
       await expect(page.getByTestId(`user-row-${USERS.senior.id}`)).toHaveCount(0)
     })
 
     test('clear search shows all users again', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      const search = page.getByPlaceholder(/пошук за ім.ям/i)
+      const search = page.getByTestId('users-desk-search')
       await search.fill('Senior')
       await search.clear()
       await expect(page.getByTestId(`user-row-${USERS.junior.id}`)).toBeVisible()
       await expect(page.getByTestId(`user-row-${USERS.senior.id}`)).toBeVisible()
     })
 
+    for (const width of [375, 1440]) {
+      test(`${width} px: the search keeps every letter of a fast typist, and the caret in the middle`, async ({
+        asAdmin: page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto('/users')
+        const search = page.getByRole('searchbox')
+        await search.click()
+        await page.keyboard.type('kolenko')
+        await expect(search).toHaveValue('kolenko')
+        await expect(page).toHaveURL(/q=kolenko$/)
+        // After «ko».
+        await search.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2))
+        await page.keyboard.type('va')
+        await expect(search).toHaveValue('kovalenko')
+        await expect(page).toHaveURL(/q=kovalenko$/)
+
+        // The other layout has a field of its own: the text goes with the address.
+        await page.setViewportSize({ width: width === 375 ? 1440 : 375, height: 900 })
+        await expect(search).toHaveValue('kovalenko')
+      })
+    }
+
     test('no results shows reduced count', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await page.getByPlaceholder(/пошук за ім.ям/i).fill('zzznomatch')
-      await expect(page.getByText(/0 з/)).toBeVisible()
+      await page.getByTestId('users-desk-search').fill('zzznomatch')
+      await expect(page.getByTestId('users-count')).toHaveText(/^0 з/)
     })
   })
 
@@ -221,9 +229,11 @@ test.describe('Users management page', () => {
   test.describe('Create user', () => {
     test('opens create dialog with correct title', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await openCreateDialog(page)
+      await openCreateForm(page)
       await expect(page.getByTestId('user-dialog')).toBeVisible()
-      await expect(page.getByRole('heading', { name: /новий користувач/i })).toBeVisible()
+      await expect(
+        page.getByRole('heading', { name: 'Новий користувач', exact: true }),
+      ).toBeVisible()
     })
 
     test('submits POST with all required fields', async ({ asAdmin: page }) => {
@@ -233,9 +243,9 @@ test.describe('Users management page', () => {
         (req) => req.url().includes('/api/users') && req.method() === 'POST',
       )
 
-      await openCreateDialog(page)
-      await page.getByPlaceholder('user@cheekycheese.dev').fill('newuser@cheekycheese.dev')
-      await page.getByTestId('user-dialog-name').fill('New User')
+      await openCreateForm(page)
+      await fillPerson(page, { email: 'newuser@cheekycheese.dev', name: 'New User' })
+      await toStep(page, 3)
 
       // A3-3: legalFullName required for contract-eligible roles (JUNIOR included).
       await page.getByTestId('user-dialog-legal-full-name').fill('Новий Користувач Іванович')
@@ -250,9 +260,7 @@ test.describe('Users management page', () => {
       // A JUNIOR needs a monthly salary (owner decision).
       await page.getByTestId('amount-currency-amount-input').fill('1000')
 
-      // A3-3: create mode uses wizard — step 1 «Далее» (wizard-next-btn) fires
-      // POST /api/users. The old user-dialog-submit is edit-mode only.
-      await page.getByTestId('wizard-next-btn').click()
+      await page.getByTestId('user-dialog-submit').click()
 
       const req = await postReq
       const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
@@ -265,8 +273,8 @@ test.describe('Users management page', () => {
 
     test('validation: invalid email shows error on blur', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await openCreateDialog(page)
-      const emailInput = page.getByPlaceholder('user@cheekycheese.dev')
+      await openCreateForm(page)
+      const emailInput = page.getByTestId('user-dialog-email')
       await emailInput.fill('not-an-email')
       await emailInput.blur()
       await expect(page.locator('.text-destructive').first()).toBeVisible()
@@ -274,7 +282,7 @@ test.describe('Users management page', () => {
 
     test('validation: empty display name shows error on blur', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await openCreateDialog(page)
+      await openCreateForm(page)
       const nameInput = page.getByTestId('user-dialog-name')
       await nameInput.focus()
       await nameInput.blur()
@@ -283,7 +291,7 @@ test.describe('Users management page', () => {
 
     test('validation: invalid telegram shows error on blur', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      await openCreateDialog(page)
+      await openCreateForm(page)
       // Use a value that actually fails the shared telegram regex
       // (`^@?[a-zA-Z0-9_]{5,32}$`). "notelegram" matches it (10 latin chars,
       // optional `@`), so the previous test never surfaced an error. "no!"
@@ -301,26 +309,25 @@ test.describe('Users management page', () => {
         (req) => req.url().includes('/api/users') && req.method() === 'POST',
       )
 
-      await openCreateDialog(page)
-      await page.getByPlaceholder('user@cheekycheese.dev').fill('senior2@cheekycheese.dev')
-      await page.getByTestId('user-dialog-name').fill('Another Senior')
-
-      await page.getByTestId('user-dialog-role-trigger').click()
-      await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+      await openCreateForm(page)
+      await pickRole(page, assertInCatalog(uk, 'Сеньйор'), {
+        email: 'senior2@cheekycheese.dev',
+        name: 'Another Senior',
+      })
 
       // Wait for team section — signals role switch has settled in the form.
       await expect(page.getByRole('dialog').getByText('Команда', { exact: true })).toBeVisible()
 
       // A3-3: legalFullName required for SENIOR (contract-eligible role).
-      await page.getByTestId('user-dialog-legal-full-name').fill('Сеніор Другий Іванович')
       await pickRoles(page)
+      await toStep(page, 3)
+      await page.getByTestId('user-dialog-legal-full-name').fill('Сеніор Другий Іванович')
 
       // ut-14: SENIOR/ADMIN are USDT-only; without `walletUsdtErc20` the
       // shared `refineRequisitePresence` blocks safeParse and no POST fires.
       await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
 
-      // A3-3: create mode uses wizard — step 1 «Далее» (wizard-next-btn) fires POST.
-      await page.getByTestId('wizard-next-btn').click()
+      await page.getByTestId('user-dialog-submit').click()
 
       const req = await postReq
       expect(JSON.parse(req.postData() ?? '{}')).toMatchObject({ role: 'SENIOR' })
@@ -334,7 +341,7 @@ test.describe('Users management page', () => {
       })
 
       await page.goto('/users')
-      await openCreateDialog(page)
+      await openCreateForm(page)
       await expect(page.getByTestId('user-dialog')).toBeVisible()
       await page
         .getByTestId('user-dialog')
@@ -361,6 +368,25 @@ test.describe('Users management page', () => {
       const nameInput = page.getByTestId('user-dialog-name')
       await expect(nameInput).toHaveValue('Senior Dev')
     })
+
+    // From 1440 the form stands beside the list and holds no focus of its own.
+    for (const width of [1280, 1440])
+      test(`from the row menu at ${width}: the name has the focus, and the menu button gets it back`, async ({
+        asAdmin: page,
+      }) => {
+        const uk = await loadMessages('uk')
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto('/users')
+        const menu = page.getByTestId(`user-row-menu-${USERS.junior.id}`)
+        await menu.click()
+        await page.getByRole('menuitem', { name: assertInCatalog(uk, 'Редагувати') }).click()
+        await expect(page.getByTestId('user-dialog-name')).toBeFocused()
+        // The menu is gone by now, and has taken nothing back.
+        await expect(page.getByRole('menu')).toHaveCount(0)
+        await expect(page.getByTestId('user-dialog-name')).toBeFocused()
+        await page.getByTestId('user-dialog-cancel').click()
+        await expect(menu).toBeFocused()
+      })
 
     test('edit sends PATCH request with updated data', async ({ asAdmin: page }) => {
       await page.goto('/users')
@@ -402,6 +428,7 @@ test.describe('Users management page', () => {
       asAdmin: page,
     }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.admin.id}`).click()
       const archiveBtn = page.getByTestId(`user-row-archive-${USERS.admin.id}`)
       await expect(archiveBtn).toBeVisible()
       await expect(archiveBtn).toBeDisabled()
@@ -415,6 +442,7 @@ test.describe('Users management page', () => {
   test.describe('Archive user', () => {
     test('opens archive confirm dialog with user name', async ({ asAdmin: page }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
 
       const dialog = page.getByTestId('archive-confirm-dialog')
@@ -426,6 +454,7 @@ test.describe('Users management page', () => {
 
     test('confirm sends DELETE request after name confirmation', async ({ asAdmin: page }) => {
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
 
       const deleteReq = page.waitForRequest(
@@ -436,6 +465,26 @@ test.describe('Users management page', () => {
       expect((await deleteReq).method()).toBe('DELETE')
     })
 
+    test('«Скасувати» stays where it is when the impact arrives', async ({ asAdmin: page }) => {
+      let answer = () => {}
+      const held = new Promise<void>((resolve) => (answer = resolve))
+      await page.route(new RegExp(`/api/users/${USERS.senior.id}/archive-impact`), async (r) => {
+        await held
+        return r.fallback()
+      })
+      await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
+      await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
+      const dialog = page.getByTestId('archive-confirm-dialog')
+      await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+      const cancel = dialog.getByRole('button', { name: 'Скасувати' })
+      const before = await cancel.boundingBox()
+      expect(before).not.toBeNull()
+      answer()
+      await expect(dialog.getByTestId('archive-warning-senior')).toBeVisible()
+      expect(await cancel.boundingBox()).toEqual(before)
+    })
+
     test('cancel closes dialog without DELETE', async ({ asAdmin: page }) => {
       let deleteCalled = false
       page.on('request', (req) => {
@@ -443,7 +492,10 @@ test.describe('Users management page', () => {
       })
 
       await page.goto('/users')
+      await page.getByTestId(`user-row-menu-${USERS.senior.id}`).click()
       await page.getByTestId(`user-row-archive-${USERS.senior.id}`).click()
+      await expect(page.getByTestId('archive-confirm-dialog')).toBeVisible()
+      await answerable(page)
       await page
         .getByTestId('archive-confirm-dialog')
         .getByRole('button', { name: 'Скасувати' })
@@ -462,20 +514,22 @@ test.describe('Users management page', () => {
   test.describe('Sorting', () => {
     test('clicking sort-direction toggles asc → desc', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      const dir = page.getByTestId('users-sort-direction')
+      // The desktop table sorts from its column headers; the direction is the header's `aria-sort`.
+      const header = page.getByRole('columnheader', { name: 'Користувач' })
+      const dir = header.getByRole('button')
       await expect(dir).toBeVisible()
       // Default asc; click → desc
-      await expect(dir).toHaveAttribute('data-dir', 'asc')
+      await expect(header).toHaveAttribute('aria-sort', 'ascending')
       await dir.click()
-      await expect(dir).toHaveAttribute('data-dir', 'desc')
+      await expect(header).toHaveAttribute('aria-sort', 'descending')
       await expect(page.getByTestId(`user-row-${USERS.admin.id}`)).toBeVisible()
     })
 
     test('selecting "За датою додавання" sorts by date', async ({ asAdmin: page }) => {
       await page.goto('/users')
-      const sortKey = page.getByTestId('users-sort-key')
-      await sortKey.click()
-      await page.getByRole('option', { name: 'За датою додавання' }).click()
+      const added = page.getByRole('columnheader', { name: 'Додано' })
+      await added.getByRole('button').click()
+      await expect(added).not.toHaveAttribute('aria-sort', 'none')
       await expect(page.getByTestId(`user-row-${USERS.admin.id}`)).toBeVisible()
     })
   })
@@ -511,9 +565,9 @@ test.describe('Users management page', () => {
       })
 
       await page.goto('/users')
-      await openCreateDialog(page)
-      await page.getByPlaceholder('user@cheekycheese.dev').fill('existing@cheekycheese.dev')
-      await page.getByTestId('user-dialog-name').fill('Existing User')
+      await openCreateForm(page)
+      await fillPerson(page, { email: 'existing@cheekycheese.dev', name: 'Existing User' })
+      await toStep(page, 3)
       // A3-3: legalFullName required for JUNIOR (contract-eligible).
       await page.getByTestId('user-dialog-legal-full-name').fill('Існуючий Користувач Іванович')
       // JUNIOR defaults to BANK_UAH_FOP — switch to USDT to skip bank fields.
@@ -522,13 +576,14 @@ test.describe('Users management page', () => {
       await page.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
       // A JUNIOR needs a monthly salary, otherwise no POST leaves.
       await page.getByTestId('amount-currency-amount-input').fill('1000')
-      // A3-3: wizard step 1 «Далее» (wizard-next-btn) fires POST.
-      await page.getByTestId('wizard-next-btn').click()
+      await page.getByTestId('user-dialog-submit').click()
 
       await expect(page.getByText(/користувачі/i).first()).toBeVisible()
     })
 
     test('telegram visible in row meta', async ({ asAdmin: page }) => {
+      // Telegram is a column of the table from the 1440 px width.
+      await page.setViewportSize({ width: 1440, height: 900 })
       await page.goto('/users')
       const seniorRow = page.getByTestId(`user-row-${USERS.senior.id}`)
       await expect(seniorRow.getByText('@seniordev')).toBeVisible()
@@ -573,17 +628,18 @@ test.describe('Users management page', () => {
     }) => {
       const uk = await loadMessages('uk')
       await page.goto('/users')
-      await openCreateDialog(page)
+      await openCreateForm(page)
 
-      await page.getByTestId('user-dialog-role-trigger').click()
-      await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+      await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
       const dialog = page.getByTestId('user-dialog')
-      await expect(dialog.getByText(assertInCatalog(uk, 'Фінанси'), { exact: true })).toBeVisible()
       await expect(dialog.getByText('Команда', { exact: true })).toBeVisible()
       await expect(dialog.locator('label').filter({ hasText: 'HR' }).first()).toBeVisible()
       // The retired «Бухгалтер» picker is gone from the team section.
       await expect(dialog.getByText('Бухгалтер')).toHaveCount(0)
+      await pickRoles(page)
+      await toStep(page, 3)
+      await expect(dialog.getByText(assertInCatalog(uk, 'Фінанси'), { exact: true })).toBeVisible()
     })
 
     test('ADMIN: HR chip pre-selected when only one HR exists (ut-16)', async ({
@@ -591,9 +647,8 @@ test.describe('Users management page', () => {
     }) => {
       const uk = await loadMessages('uk')
       await page.goto('/users')
-      await openCreateDialog(page)
-      await page.getByTestId('user-dialog-role-trigger').click()
-      await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+      await openCreateForm(page)
+      await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
 
       const dialog = page.getByTestId('user-dialog')
       await expect(dialog.getByText('HR Manager')).toBeVisible()
@@ -605,23 +660,18 @@ test.describe('Users management page', () => {
 
     test('ADMIN: validation error when no HR selected (ut-16)', async ({ asAdmin: page }) => {
       const uk = await loadMessages('uk')
+      await withSecondHr(page)
       await page.goto('/users')
-      await openCreateDialog(page)
-      await page.getByPlaceholder('user@cheekycheese.dev').fill('newsenior2@cheekycheese.dev')
-      await page.getByTestId('user-dialog-name').fill('Another Senior')
-      await page.getByTestId('user-dialog-role-trigger').click()
-      await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+      await openCreateForm(page)
+      await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
+      await pickRoles(page)
 
-      // ut-16: HR is now a chip with × button. We can only meaningfully
-      // exercise this assertion when there is >1 HR in the system so the chip
-      // is removable. The single-HR fixture renders it locked — skip in that
-      // case to avoid asserting against an intentional UX safeguard.
-      const removeBtn = page.getByTestId(`user-dialog-hr-remove-${USERS.hr.id}`)
-      const removable = await removeBtn.count()
-      test.skip(removable === 0, 'Skipped: only one HR in fixtures — chip is locked')
-
-      await removeBtn.click()
-      await page.getByTestId('user-dialog-submit').click()
+      // Add one and take it away again: the chip of a removable HR has a × button.
+      await page.getByTestId('user-dialog-hr-add-trigger').click()
+      await page.getByTestId(`user-dialog-hr-option-${USERS.hr.id}`).click()
+      await page.keyboard.press('Escape')
+      await page.getByTestId(`user-dialog-hr-remove-${USERS.hr.id}`).click()
+      await page.getByTestId('wizard-next-btn').click()
       await expect(page.getByText(/виберіть щонайменше одного HR/i)).toBeVisible()
     })
 

@@ -26,8 +26,13 @@ vi.mock('@tanstack/react-router', async (orig) => {
   return {
     ...real,
     useNavigate: () => vi.fn(),
+    useParams: () => ({}),
     Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
-    createFileRoute: () => (options: unknown) => ({ options, useSearch: () => ({}) }),
+    createFileRoute: () => (options: unknown) => ({
+      options,
+      useSearch: () => ({}),
+      useNavigate: () => vi.fn(),
+    }),
   }
 })
 
@@ -48,7 +53,7 @@ vi.mock('../components/HrCreateSeniorDialog', () => ({
   ),
 }))
 
-import { Route } from '../../index'
+import { Route } from '../../route'
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 

@@ -32,6 +32,8 @@ import { profileUser } from './fixtures/view-builders'
 import { createDropResponseSchema } from '../../../packages/shared/src/schemas/users'
 import { VALID_USDT_WALLET } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { pickRoles } from './fixtures/senior-roles'
+import { openCreateForm, pickRole, toStep } from './fixtures/user-form'
 
 // task-e2e-origin-agnostic: this used to be an env-derived ABSOLUTE origin
 // (`${E2E_REAL_API_BASE ?? 'http://localhost:3001'}/api`) fixing the earlier
@@ -50,8 +52,7 @@ test.describe('Drop create — UI regressions', () => {
     const uk = await loadMessages('uk')
     await page.goto('/users')
     await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
+    await pickRole(page, assertInCatalog(uk, 'Дроп'))
 
     const dialog = page.getByTestId('user-dialog')
     await expect(dialog).toBeVisible()
@@ -74,11 +75,11 @@ test.describe('Drop create — UI regressions', () => {
     // Sanity: the role-flip didn't accidentally re-label SENIOR sliders too.
     const uk = await loadMessages('uk')
     await page.goto('/users')
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    // task-i18n-stage3b-pr3 (Step 5): UserDialog now reads
-    // `ROLE_LABEL_MESSAGES`, the legacy `ROLE_LABELS` map is gone.
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Сеньйор') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Сеньйор'))
+    // A SENIOR needs a technical role (`SENIOR_MIN_ROLES`) to pass this step.
+    await pickRoles(page)
+    await toStep(page, 3)
 
     const dialog = page.getByTestId('user-dialog')
     await expect(dialog).toBeVisible()
@@ -124,30 +125,17 @@ test.describe('Drop create — UI regressions', () => {
     })
 
     await page.goto('/users')
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Дроп'), {
+      email: 'drop-nohr@example.dev',
+      name: 'Drop NoHR',
+    })
 
     const dialog = page.getByTestId('user-dialog')
-    await dialog.getByTestId('user-dialog-email').fill('drop-nohr@example.dev')
-    await dialog.getByTestId('user-dialog-name').fill('Drop NoHR')
-    // legalFullName is REQUIRED for CREATE-mode contract-eligible roles
-    // (createDropSchema superRefine, fix/drop-legal-name-persist). TanStack
-    // Form's field-level onSubmit validators run BEFORE the top-level
-    // onSubmit callback (which holds the HR check below) — leaving this
-    // blank would surface the legalFullName error instead of the HR one and
-    // this test would assert on the wrong message.
-    await dialog.getByTestId('user-dialog-legal-full-name').fill('NoHR Legalenko')
-    await dialog.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
-    await dialog.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
-
     // Verify the picker actually renders the empty state — without this
     // assertion a passing test would be misleading if HR somehow leaked.
     await expect(dialog.getByText(/HR ще немає/i)).toBeVisible({ timeout: 5_000 })
 
-    // A3-3 (#119) 3-step wizard — CREATE mode's step-1 button is
-    // `wizard-next-btn`, not the edit-only `user-dialog-submit` (pre-existing
-    // drift, predates fix/drop-legal-name-persist; see drop-share-slider.spec.ts).
     await dialog.getByTestId('wizard-next-btn').click()
 
     // Inline validation surfaces `translateZodCode('HR_REQUIRED_MIN')`.
@@ -184,13 +172,14 @@ test.describe('Drop create — UI regressions', () => {
     )
 
     await page.goto('/users')
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Дроп'), {
+      email: 'drop-happy@example.dev',
+      name: 'Drop Happy Path',
+    })
 
     const dialog = page.getByTestId('user-dialog')
-    await dialog.getByTestId('user-dialog-email').fill('drop-happy@example.dev')
-    await dialog.getByTestId('user-dialog-name').fill('Drop Happy Path')
+    await toStep(page, 3)
     // legalFullName is REQUIRED for CREATE-mode contract-eligible roles
     // (createDropSchema superRefine, fix/drop-legal-name-persist) — without
     // it the onSubmit validator blocks before createDropSchema.safeParse()
@@ -199,10 +188,7 @@ test.describe('Drop create — UI regressions', () => {
     await dialog.getByTestId('user-dialog-payment-method-USDT_ERC20').click()
     await dialog.getByTestId('user-dialog-wallet').fill(VALID_USDT_WALLET)
 
-    // HR chip auto-selected (single-HR fixture). Submit.
-    // A3-3 (#119) 3-step wizard — CREATE mode's step-1 button is
-    // `wizard-next-btn`, not the edit-only `user-dialog-submit`.
-    await dialog.getByTestId('wizard-next-btn').click()
+    await dialog.getByTestId('user-dialog-submit').click()
 
     // Toast «Дропа створено» surfaces immediately. Sonner renders the toast
     // in a region attached to body — scope is the page, not the dialog.

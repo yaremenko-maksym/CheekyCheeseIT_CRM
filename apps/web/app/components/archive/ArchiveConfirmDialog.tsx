@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useQuestionGuard } from '@/hooks/use-double-press'
 import { useArchiveImpact, useArchiveEntity, type EntityType } from '@/hooks/use-archive'
 import type { ArchiveImpact } from '@crm/shared'
 import { extractBackendMessage } from '@/lib/axios-utils'
@@ -95,7 +96,7 @@ function renderImpactText(
         <>
           <Trans>
             <strong className="text-foreground">{impact.teamName}</strong> і її дроп{' '}
-            <strong>{dropName}</strong> — пов’язана пара, прибрати по одному не можна. В архів
+            <strong>{dropName}</strong>: це пов’язана пара, прибрати по одному не можна. В архів
             підуть: профіль <strong>дропа</strong>, команда і всі її проєкти з дропом (
             <Plural
               value={impact.projectsCount}
@@ -180,6 +181,7 @@ export function ArchiveConfirmDialog({
   const { t, i18n } = useLingui()
   const { data: impact, isLoading, isError, error } = useArchiveImpact(entityType, entityId)
   const [typed, setTyped] = useState('')
+  const askId = useId()
 
   // Drop-archive round 2 (B3): team archive expects different confirm
   // names per team type — SENIOR teams ask for the senior name, DROP
@@ -193,6 +195,9 @@ export function ArchiveConfirmDialog({
     isDropTeam ? (dropName ? 'DROP' : null) : 'SENIOR',
   )
   const inFlight = useRef(false)
+  const guard = useQuestionGuard(true)
+  // Whoever typed the name has read the question.
+  const early = typed === '' ? guard : undefined
   const expected =
     impact &&
     (confirmName ??
@@ -245,7 +250,7 @@ export function ArchiveConfirmDialog({
           maxWidth="sm:max-w-lg" keeps this dialog's ORIGINAL width (the
           generic DialogContent's unconditional max-w-lg) — only the
           height/scroll behaviour changes here. */}
-      <CrmDialogContent maxWidth="sm:max-w-lg">
+      <CrmDialogContent maxWidth="sm:max-w-lg" {...early}>
         <CrmDialogHeader>
           <DialogTitle className="text-destructive">{title}</DialogTitle>
           <DialogDescription className="sr-only">
@@ -280,7 +285,7 @@ export function ArchiveConfirmDialog({
               </>
             )}
             {!isError && expected && (
-              <p>
+              <p id={askId}>
                 <Trans>Для підтвердження введіть {confirmInputLabel}:</Trans>{' '}
                 <strong className="text-foreground">{expected}</strong>
               </p>
@@ -290,20 +295,22 @@ export function ArchiveConfirmDialog({
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
                 placeholder={expected}
+                aria-labelledby={expected ? askId : undefined}
+                className="pointer-coarse:h-11"
                 data-testid="archive-confirm-input"
               />
             )}
           </div>
         </CrmDialogBody>
         <CrmDialogFooter>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" className="pointer-coarse:h-11" onClick={onClose}>
             <Trans>Скасувати</Trans>
           </Button>
           {/* `aria-disabled` while the request runs: a disabled button drops focus to <body> */}
           {!isError && (
             <Button
               variant="destructive"
-              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              className="aria-disabled:pointer-events-none aria-disabled:opacity-50 pointer-coarse:h-11"
               disabled={!matches}
               aria-disabled={mutation.isPending || undefined}
               onClick={submit}

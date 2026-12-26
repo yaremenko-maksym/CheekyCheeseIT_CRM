@@ -2,8 +2,7 @@
  * PR #1604 round 1 — the monthly-salary rule at the dialog level.
  *
  * QA-M-1: a save blocked by the salary rule takes the user to the salary input.
- * SO1 SO-1: after the wizard's first POST, «Далее» sends a PATCH without `role`, so the API judges the
- * role the user was created with; the dialog must judge that role too.
+ * SO1 SO-1: a refused POST created nothing, so the next press is judged by the role picked since.
  */
 import {
   fireEvent,
@@ -17,9 +16,9 @@ import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@lingui/core'
+import type { UserProfileDto } from '@crm/shared'
 import { ENTERED_AMOUNTS, enterAmount, expectAmountSent } from '@/test/enter-amount'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { loadedProfile } from '@/test/loaded-profile'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 
 function render(ui: ReactElement, options?: RenderOptions) {
@@ -31,6 +30,7 @@ beforeEach(async () => {
 })
 
 vi.mock('@/context/auth', () => ({
+  isStillSignedInAs: () => Promise.resolve(true),
   useAuth: () => ({ user: { id: 'admin-1', role: 'ADMIN', displayName: 'Admin' } }),
 }))
 
@@ -41,6 +41,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     Link: ({ children, to }: { children?: React.ReactNode; to?: string }) => (
       <a href={to ?? '#'}>{children}</a>
     ),
+    useBlocker: () => ({ status: 'idle' }),
     useNavigate: () => vi.fn(),
   }
 })
@@ -71,12 +72,16 @@ vi.mock('@/components/user-profile/contract/ContractEditor', () => ({
 vi.mock('@/components/user-profile/contract/ContractActionBar', () => ({
   ContractActionBar: () => <div data-testid="contract-action-bar-mock" />,
 }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
-
-vi.mock('@/hooks/use-user-profile', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/hooks/use-user-profile')>()),
-  useUser: loadedProfile,
+vi.mock('../user-dialog/useEditingUser', () => ({
+  // The user in the prop is the full profile, already loaded.
+  useEditingUser: ({ listUser }: { listUser: UserProfileDto | null }) => ({
+    editingUser: listUser,
+    fullProfileLoadedId: listUser?.id ?? null,
+    loadFailed: false,
+    retryLoad: vi.fn(),
+  }),
 }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 // Real mutation lifecycle (onSuccess sets the wizard's created user id); aux queries return nothing.
 vi.mock('@tanstack/react-query', async (importOriginal) => {
@@ -112,9 +117,9 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
   }
 })
 
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'sonner'
+import { useQuery } from '@tanstack/react-query'
 import { UserDialog } from '../UserDialog'
+import { saveEdit, submitCreate } from './form-actions'
 
 const loaded = (data?: unknown) => ({ data, isLoading: false, error: null }) as never
 
@@ -159,47 +164,14 @@ beforeEach(() => {
 it.each(ENTERED_AMOUNTS)('the salary %s, %s: saves %s', async (text, how, sent) => {
   render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
   await enterAmount(salaryInput(), text, how)
-  await userEvent.setup().click(screen.getByTestId('user-dialog-submit'))
+  await saveEdit(userEvent.setup())
   await expectAmountSent(mockPatch, 'monthlySalary', sent)
 })
 
 // 1 USD = 40 UAH, 1 EUR = 44 UAH.
 const RATES = { usdUah: '40', usdtUah: '40', eurUah: '44', date: '20260805' }
 
-const RATE_CAME =
-  'Курс валют завантажено, але дані ще не збережено. Перевірте суму та спробуйте ще раз.'
-
 describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () => {
-  it('a rate that comes with no refused save before it is not announced', () => {
-    const dialog = (user: unknown) => (
-      <UserDialog mode="edit" user={user as never} onClose={vi.fn()} />
-    )
-    const { rerender } = render(dialog(storedJunior))
-    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
-      queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
-    )
-    rerender(dialog(storedJunior))
-    expect(toast.info).not.toHaveBeenCalled()
-  })
-
-  it('a dialog closed after a refused save does not announce the rate later', async () => {
-    const user = userEvent.setup()
-    const stored = { ...storedJunior, salaryCurrency: 'UAH' }
-    const dialog = (shown: unknown) => (
-      <UserDialog mode="edit" user={shown as never} onClose={vi.fn()} />
-    )
-    const { rerender } = render(dialog(stored))
-    await user.click(screen.getByTestId('user-dialog-submit'))
-    await screen.findByTestId('user-monthly-salary-error')
-    rerender(dialog(null))
-    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
-      queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
-    )
-    rerender(dialog(null))
-    rerender(dialog(stored))
-    expect(toast.info).not.toHaveBeenCalled()
-  })
-
   afterEach(() => {
     vi.mocked(useQuery).mockReturnValue(loaded())
   })
@@ -224,36 +196,51 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
       await user.click(screen.getByTestId('user-dialog-submit'))
 
       expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
-        `Зараз немає курсу ${currency}, тому нічого не збережено. Спробуйте ще раз або введіть суму в USD.`,
+        'Не вдалося завантажити курс валют. Спробуйте ще раз або вкажіть суму в USD.',
       )
       expect(salaryInput()).toHaveValue('40000')
       expect(mockPatch).not.toHaveBeenCalled()
-      expect(useQueryClient().invalidateQueries).toHaveBeenCalledWith({
-        queryKey: ['exchange-rate'],
-      })
-      expect(toast.info).not.toHaveBeenCalled()
 
       vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
         queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
       )
       rerender(dialog())
-      expect(toast.info).toHaveBeenCalledExactlyOnceWith(RATE_CAME)
-      expect(mockPatch).not.toHaveBeenCalled()
-      await user.click(screen.getByTestId('user-dialog-submit'))
+      await saveEdit(user)
       await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1))
-      expect(toast.info).toHaveBeenCalledTimes(1)
       expect(mockPatch.mock.calls[0]?.[1]).toMatchObject({
         monthlySalary: usd,
         salaryCurrency: 'USD',
       })
     },
   )
+})
+
+describe('UserDialog: what #1790 gave the salary field', () => {
+  const withRates = (rates: unknown) =>
+    vi
+      .mocked(useQuery)
+      .mockImplementation(({ queryKey }) =>
+        queryKey[0] === 'exchange-rate' ? loaded(rates) : loaded(),
+      )
+  const typeSalary = async (currency: string, text: string) => {
+    const user = userEvent.setup()
+    render(
+      <UserDialog
+        mode="edit"
+        user={{ ...storedJunior, salaryCurrency: currency } as never}
+        onClose={vi.fn()}
+      />,
+    )
+    await user.clear(salaryInput())
+    await user.type(salaryInput(), text)
+    return user
+  }
+  afterEach(() => {
+    vi.mocked(useQuery).mockReturnValue(loaded())
+  })
 
   it('the hint for a two-way amount offers only what the salary takes', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
-    await user.clear(salaryInput())
-    await user.type(salaryInput(), '20.125')
+    await typeSalary('USD', '20.125')
     expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
       'Напишіть 20125 або число, де не більше 2 знаків після крапки.',
     )
@@ -265,31 +252,10 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     ['EUR', '600 або суму до 454545.'],
     ['UAH', '600000 або 600.'],
   ])('the hint for 600,000 %s keeps to the salary limit', async (currency, offered) => {
-    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
-      queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
-    )
-    const user = userEvent.setup()
-    render(
-      <UserDialog
-        mode="edit"
-        user={{ ...storedJunior, salaryCurrency: currency } as never}
-        onClose={vi.fn()}
-      />,
-    )
-    await user.clear(salaryInput())
-    await user.type(salaryInput(), '600,000')
+    withRates(RATES)
+    await typeSalary(currency, '600,000')
     expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
       `Напишіть ${offered}`,
-    )
-  })
-
-  it('the hint for 600,000 USD keeps to the salary limit without a rate too', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
-    await user.clear(salaryInput())
-    await user.type(salaryInput(), '600,000')
-    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
-      'Напишіть 600 або суму до 500000.',
     )
   })
 
@@ -298,20 +264,9 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     ['USD', '500000', '500001', '500 000'],
     ['EUR', '454545', '454546', '454 545'],
   ])('a %s salary above the limit is refused at the field', async (currency, max, over, shown) => {
-    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
-      queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
-    )
-    const user = userEvent.setup()
-    render(
-      <UserDialog
-        mode="edit"
-        user={{ ...storedJunior, salaryCurrency: currency } as never}
-        onClose={vi.fn()}
-      />,
-    )
-    await user.clear(salaryInput())
-    await user.type(salaryInput(), over)
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    withRates(RATES)
+    const user = await typeSalary(currency, over)
+    await saveEdit(user)
     expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
       `Сума не може перевищувати ${shown}`,
     )
@@ -321,110 +276,18 @@ describe('UserDialog — a salary in EUR or UAH is never saved unconverted', () 
     await user.clear(salaryInput())
     await user.type(salaryInput(), max)
     expect(screen.queryByTestId('user-monthly-salary-error')).not.toBeInTheDocument()
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
     await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1))
   })
 
-  it('a loaded rate that is not usable is asked for again', async () => {
-    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
-      queryKey[0] === 'exchange-rate' ? loaded({ ...RATES, usdUah: '0' }) : loaded(),
-    )
-    const user = userEvent.setup()
-    render(
-      <UserDialog
-        mode="edit"
-        user={{ ...storedJunior, salaryCurrency: 'UAH' } as never}
-        onClose={vi.fn()}
-      />,
-    )
-    await user.click(screen.getByTestId('user-dialog-submit'))
+  it('a loaded rate that is not usable is no rate: refused, with a way to ask again', async () => {
+    withRates({ ...RATES, usdUah: '0' })
+    await typeSalary('UAH', '40000')
     expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
-      'Зараз немає курсу UAH',
+      'Не вдалося завантажити курс валют.',
     )
+    expect(screen.getByTestId('user-salary-rate-retry')).toBeInTheDocument()
     expect(mockPatch).not.toHaveBeenCalled()
-    expect(useQueryClient().invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ['exchange-rate'],
-    })
-    expect(toast.info).not.toHaveBeenCalled()
-  })
-
-  it('a new person without a rate: refused; created in USD, a late rate is not announced', async () => {
-    const user = userEvent.setup()
-    const dialog = () => <UserDialog mode="create" open={true} onClose={vi.fn()} />
-    const { rerender } = render(dialog())
-    await user.type(screen.getByTestId('user-dialog-email'), 'test@example.com')
-    await user.type(screen.getByTestId('user-dialog-name'), 'Тест Тестов')
-    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Тестов Тест Тестович')
-    await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Тестов Тест')
-    await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
-    await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
-    await user.type(salaryInput(), '40000')
-    await user.click(screen.getByRole('combobox', { name: 'Валюта' }))
-    await user.click(await screen.findByRole('option', { name: 'UAH' }))
-    await user.click(screen.getByTestId('wizard-next-btn'))
-    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(
-      'Зараз немає курсу UAH, тому нічого не збережено.',
-    )
-    expect(salaryInput()).toHaveValue('40000')
-    expect(mockPost).not.toHaveBeenCalled()
-
-    await user.click(screen.getByRole('combobox', { name: 'Валюта' }))
-    await user.click(await screen.findByRole('option', { name: 'USD' }))
-    await user.click(screen.getByTestId('wizard-next-btn'))
-    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
-    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
-      queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
-    )
-    rerender(dialog())
-    expect(toast.info).not.toHaveBeenCalled()
-  })
-
-  it('a rate that comes unusable is not announced; the usable one after it is, once', async () => {
-    const user = userEvent.setup()
-    const dialog = () => (
-      <UserDialog
-        mode="edit"
-        user={{ ...storedJunior, salaryCurrency: 'UAH' } as never}
-        onClose={vi.fn()}
-      />
-    )
-    const { rerender } = render(dialog())
-    await user.click(screen.getByTestId('user-dialog-submit'))
-    await screen.findByTestId('user-monthly-salary-error')
-    const rateComes = (rate: typeof RATES) => {
-      const answer = loaded(rate)
-      vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
-        queryKey[0] === 'exchange-rate' ? answer : loaded(),
-      )
-      rerender(dialog())
-    }
-    rateComes({ ...RATES, usdUah: '0' })
-    expect(toast.info).not.toHaveBeenCalled()
-    rateComes(RATES)
-    expect(toast.info).toHaveBeenCalledExactlyOnceWith(RATE_CAME)
-    rateComes({ ...RATES, usdUah: '41' })
-    expect(toast.info).toHaveBeenCalledTimes(1)
-  })
-
-  it('a refused save in USD asks for no rate, even with none loaded', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
-    await user.clear(salaryInput())
-    await user.click(screen.getByTestId('user-dialog-submit'))
-    expect(await screen.findByTestId('user-monthly-salary-error')).toBeInTheDocument()
-    expect(useQueryClient().invalidateQueries).not.toHaveBeenCalled()
-  })
-
-  it('with a rate loaded, a refused save does not ask for it again', async () => {
-    vi.mocked(useQuery).mockImplementation(({ queryKey }) =>
-      queryKey[0] === 'exchange-rate' ? loaded(RATES) : loaded(),
-    )
-    const user = userEvent.setup()
-    render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
-    await user.clear(salaryInput())
-    await user.click(screen.getByTestId('user-dialog-submit'))
-    expect(await screen.findByTestId('user-monthly-salary-error')).toBeInTheDocument()
-    expect(useQueryClient().invalidateQueries).not.toHaveBeenCalled()
   })
 })
 
@@ -434,38 +297,10 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     render(<UserDialog mode="edit" user={storedJunior as never} onClose={vi.fn()} />)
 
     await user.clear(salaryInput())
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    await saveEdit(user)
 
     await waitFor(() => expect(salaryInput()).toHaveFocus())
     expect(salaryInput()).toHaveAttribute('aria-invalid', 'true')
-    expect(mockPatch).not.toHaveBeenCalled()
-  })
-
-  it('SO-1: back in the wizard, a created JUNIOR with a cleared salary is refused, no PATCH', async () => {
-    const user = userEvent.setup()
-    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
-
-    await user.type(screen.getByTestId('user-dialog-email'), 'test@example.com')
-    await user.type(screen.getByTestId('user-dialog-name'), 'Тест Тестов')
-    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Тестов Тест Тестович')
-    await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Тестов Тест')
-    await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
-    await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
-    await user.type(salaryInput(), '1000')
-    await user.click(screen.getByTestId('wizard-next-btn'))
-    await waitFor(
-      () => expect(screen.getByTestId('wizard-step-2')).toHaveAttribute('data-state', 'active'),
-      { timeout: 3000 },
-    )
-
-    await user.click(screen.getByTestId('wizard-back-btn'))
-    await waitFor(() =>
-      expect(screen.getByTestId('wizard-step-1')).toHaveAttribute('data-state', 'active'),
-    )
-    await user.clear(salaryInput())
-    await user.click(screen.getByTestId('wizard-next-btn'))
-
-    expect(await screen.findByTestId('user-monthly-salary-error')).toBeInTheDocument()
     expect(mockPatch).not.toHaveBeenCalled()
   })
 
@@ -481,7 +316,7 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
     await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
     await user.type(salaryInput(), '1000')
-    await user.click(screen.getByTestId('wizard-next-btn'))
+    await submitCreate(user)
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
 
     await user.click(screen.getByTestId('user-dialog-role-trigger'))
@@ -491,10 +326,13 @@ describe('UserDialog — monthly salary required (PR #1604 r1)', () => {
     )
     // nothing was created, so the form is judged as a MANAGER create: no salary, the share instead
     expect(screen.queryByTestId('amount-currency-amount-input')).toBeNull()
-    fireEvent.change(screen.getByRole('slider', { name: 'Частка менеджера у відсотках' }), {
-      target: { value: '40' },
-    })
-    await user.click(screen.getByTestId('user-dialog-submit'))
+    fireEvent.change(
+      screen.getByRole('slider', { name: 'Частка менеджера у відсотках', hidden: true }),
+      {
+        target: { value: '40' },
+      },
+    )
+    await submitCreate(user)
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2))
     expect(mockPost.mock.calls[1]?.[1]).toMatchObject({ role: 'MANAGER', managerSharePercent: 40 })

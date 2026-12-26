@@ -1,153 +1,299 @@
 /**
  * profile-self-edit.spec.ts
  *
- * Tests for /profile — self-editing via ProfileEditFields debounced autosave.
- *
- * Pattern: mock-based (no live server needed). The profile shell calls
- * GET /users/me → UserWithPermissionsResponse. PATCH /users/me fires after
- * 800 ms debounce and triggers the "Збережено" toast on success (uk —
- * fix-round 1, task-i18n-stage3a Task 2, CI-1: `useUpdateMe`'s toast moved
- * from the Russian literal to the catalog; assert through
- * `assertInCatalog`/`loadMessages`, not a hardcoded literal).
- *
- * Note: ProfileEditFields lives inside OverviewTab (mode === 'self'). The
- * Telegram / Имя / Phone / Технологии inputs are direct children of the
- * "Личные данные" card.
+ * /profile: the owner edits one section at a time. Mock-based (no live server needed): GET /users/me
+ * answers `buildSelfView`, PATCH /users/me the mock's 200. Nothing is sent before «Зберегти».
  */
 
+import type { Page, Request } from '@playwright/test'
 import { test, expect, USERS, mockAuthAs, buildSelfView, API_GLOB } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { jsonValid } from './fixtures/route-helpers'
+import { documentSchema } from '../../../packages/shared/src/schemas/documents'
+import { employeeContractSchema } from '../../../packages/shared/src/schemas/employee-contracts'
 
-// ---------------------------------------------------------------------------
-// Debounced autosave — telegram field
-// ---------------------------------------------------------------------------
+let uk: Record<string, string>
+test.beforeAll(async () => {
+  uk = await loadMessages('uk')
+})
 
-test.describe('Profile self-edit — debounced autosave', () => {
-  test('editing Telegram fires PATCH /users/me after debounce and shows the "Збережено" toast', async ({
+const isPatchMe = (req: Request) => /\/users\/me$/.test(req.url()) && req.method() === 'PATCH'
+
+async function editContacts(page: Page, name: string, open = () => page.goto('/profile')) {
+  await open()
+  await expect(page.getByRole('heading', { name })).toBeVisible()
+  await page.getByRole('button', { name: assertInCatalog(uk, 'Змінити контакти') }).click()
+  await expect(
+    page.getByRole('dialog', { name: assertInCatalog(uk, 'Редагувати свій профіль') }),
+  ).toBeVisible()
+}
+
+test.describe('Profile self-edit: one section at a time', () => {
+  test('Telegram goes alone on «Зберегти», is named and comes back with one write', async ({
+    page,
+  }) => {
+    const sent: unknown[] = []
+    page.on('request', (req) => {
+      if (isPatchMe(req)) sent.push(req.postDataJSON())
+    })
+    await mockAuthAs(page, USERS.junior)
+    await editContacts(page, 'Junior Dev')
+    const before = await page.getByLabel('Telegram').inputValue()
+    await page.getByLabel('Telegram').fill('@e2e_test_handle')
+    await page.getByTestId('section-edit-save').click()
+
+    await expect(page.getByText(assertInCatalog(uk, 'Telegram збережено')).last()).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(sent).toEqual([{ telegram: '@e2e_test_handle' }])
+
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
+    await expect(
+      page.getByText(assertInCatalog(uk, 'Попереднє значення повернуто')).last(),
+    ).toBeVisible()
+    expect(sent).toEqual([{ telegram: '@e2e_test_handle' }, { telegram: before || null }])
+  })
+
+  test('clearing Telegram sends null', async ({ page }) => {
+    await mockAuthAs(page, USERS.senior)
+    await editContacts(page, 'Senior Dev')
+    await page.getByLabel('Telegram').clear()
+    const patched = page.waitForRequest(isPatchMe)
+    await page.getByTestId('section-edit-save').click()
+    expect((await patched).postDataJSON()).toEqual({ telegram: null })
+  })
+
+  test('the name goes alone', async ({ page }) => {
+    await mockAuthAs(page, USERS.admin)
+    await editContacts(page, 'Admin User')
+    await page.getByLabel(assertInCatalog(uk, 'Ім’я та прізвище')).fill('Admin Updated')
+    const patched = page.waitForRequest(isPatchMe)
+    await page.getByTestId('section-edit-save').click()
+    expect((await patched).postDataJSON()).toEqual({ displayName: 'Admin Updated' })
+  })
+
+  test('a failed save stays in the form with what was typed', async ({ page }) => {
+    await mockAuthAs(page, USERS.admin)
+    await page.route(`${API_GLOB}/users/me`, (r) =>
+      r.request().method() === 'PATCH'
+        ? r.fulfill({
+            status: 400,
+            contentType: 'application/json',
+            body: '{"message":"refused"}',
+          })
+        : r.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify(buildSelfView(USERS.admin)),
+          }),
+    )
+    await editContacts(page, 'Admin User')
+    await page.getByLabel('Telegram').fill('@kept_handle')
+    await page.getByTestId('section-edit-save').click()
+    await expect(page.getByTestId('section-edit-error')).toBeVisible()
+    await expect(page.getByLabel('Telegram')).toHaveValue('@kept_handle')
+  })
+
+  test('typed input asks before the page is left', async ({ page }) => {
+    await mockAuthAs(page, USERS.junior)
+    // By a link: Back from a page opened by its address leaves the app, and there nothing can ask.
+    await page.goto('/')
+    await editContacts(page, 'Junior Dev', async () => {
+      await page.getByTestId('header-user-menu-trigger').click()
+      await page.getByTestId('header-user-menu-profile').click()
+      return null
+    })
+    await page.getByLabel('Telegram').fill('@not_saved')
+    await page.goBack()
+    const question = page.getByText(assertInCatalog(uk, 'Вийти без збереження?'))
+    await expect(question).toBeVisible()
+    await expect(page.getByTestId('user-dialog-leave-act')).toBeEnabled()
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Залишитися') }).click()
+    await expect(question).toHaveCount(0)
+    await expect(page.getByLabel('Telegram')).toHaveValue('@not_saved')
+    await expect(page).toHaveURL(/\/profile/)
+  })
+
+  // The browser's Back moves only `?tab=` here: the page stays, the section with the form does not.
+  test('typed input asks before Back opens another section', async ({ page }) => {
+    await mockAuthAs(page, USERS.junior)
+    await page.goto('/profile?tab=requisites')
+    await page
+      .getByRole('button', { name: assertInCatalog(uk, 'Огляд'), exact: true })
+      .first()
+      .click()
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Змінити контакти') }).click()
+    await page.getByLabel('Telegram').fill('@not_saved')
+    await page.goBack()
+    const question = page.getByText(assertInCatalog(uk, 'Вийти без збереження?'))
+    await expect(question).toBeVisible()
+    await expect(page.getByTestId('user-dialog-leave-act')).toBeEnabled()
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Залишитися') }).click()
+    await expect(page.getByLabel('Telegram')).toHaveValue('@not_saved')
+    await expect(page).toHaveURL(/tab=overview/)
+  })
+
+  test('without a connection a save is refused, and nothing goes after it is back', async ({
+    page,
+    context,
+  }) => {
+    const sent: unknown[] = []
+    page.on('request', (req) => {
+      if (isPatchMe(req)) sent.push(req.postDataJSON())
+    })
+    await mockAuthAs(page, USERS.junior)
+    await editContacts(page, 'Junior Dev')
+    await page.getByLabel('Telegram').fill('@e2e_test_handle')
+    await context.setOffline(true)
+    await page.getByTestId('section-edit-save').click()
+    const refusal = assertInCatalog(
+      uk,
+      'Немає з’єднання, нічого не надіслано. Спробуйте ще раз, коли воно з’явиться.',
+    )
+    await expect(page.getByTestId('section-edit-error')).toContainText(refusal)
+    await context.setOffline(false)
+    await expect(page.getByTestId('profile-offline')).toHaveCount(0)
+    expect(sent).toEqual([])
+    await page.getByTestId('section-edit-save').click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(sent).toEqual([{ telegram: '@e2e_test_handle' }])
+  })
+
+  test('the avatar: the dialog closes at once, the pill shows the upload, then the avatar is set', async ({
     page,
   }) => {
     await mockAuthAs(page, USERS.junior)
-    await page.goto('/profile')
-
-    // Wait for profile shell to render (heading from UserProfileHeader)
-    await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-
-    // Intercept the PATCH — register before typing
-    const patchReq = page.waitForRequest(
-      (req) => req.url().includes('/users/me') && req.method() === 'PATCH',
-      { timeout: 8000 },
-    )
-
-    const telegramInput = page.getByLabel('Telegram')
-    await telegramInput.fill('@e2e_test_handle')
-
-    // Debounce is 800 ms — wait for the request
-    const req = await patchReq
-    const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
-    expect(body.telegram).toBe('@e2e_test_handle')
-
-    // Toast appears after successful PATCH (mock returns 200) — text comes
-    // from the uk catalog now (useUpdateMe), not a hardcoded Russian literal.
-    const uk = await loadMessages('uk')
-    await expect(page.getByText(assertInCatalog(uk, 'Збережено'))).toBeVisible()
-  })
-
-  test('clearing Telegram sends null in PATCH payload', async ({ page }) => {
-    await mockAuthAs(page, USERS.senior)
-    await page.goto('/profile')
-    await expect(page.getByRole('heading', { name: 'Senior Dev' })).toBeVisible()
-
-    const patchReq = page.waitForRequest(
-      (req) => req.url().includes('/users/me') && req.method() === 'PATCH',
-      { timeout: 8000 },
-    )
-
-    await page.getByLabel('Telegram').clear()
-
-    const req = await patchReq
-    const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
-    // clearing sends null (optional field)
-    expect(body.telegram === null || body.telegram === '').toBe(true)
-  })
-
-  test('editing display name fires PATCH with correct displayName', async ({ page }) => {
-    await mockAuthAs(page, USERS.admin)
-    await page.goto('/profile')
-    await expect(page.getByRole('heading', { name: 'Admin User' })).toBeVisible()
-
-    const patchReq = page.waitForRequest(
-      (req) => req.url().includes('/users/me') && req.method() === 'PATCH',
-      { timeout: 8000 },
-    )
-
-    const uk1 = await loadMessages('uk')
-    const nameInput = page.getByLabel(assertInCatalog(uk1, 'Ім’я та прізвище'))
-    await nameInput.fill('Admin Updated')
-
-    const req = await patchReq
-    const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
-    expect(body.displayName).toBe('Admin Updated')
-  })
-
-  test('API error during autosave keeps page intact and does not crash', async ({ page }) => {
-    await mockAuthAs(page, USERS.admin)
-    // Override the PATCH to return 500 after initial GET
-    await page.route(`${API_GLOB}/users/me`, (r) => {
-      if (r.request().method() === 'PATCH') {
-        return r.fulfill({ status: 500, body: '{"message":"internal error"}' })
-      }
-      return r.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(buildSelfView(USERS.admin)),
+    let finishUpload: () => void = () => {}
+    const allowed = new Promise<void>((resolve) => (finishUpload = resolve))
+    const DOC_ID = 'd0000000-0000-4000-8000-000000000001'
+    await page.route(`${API_GLOB}/documents`, async (r) => {
+      if (r.request().method() !== 'POST') return r.fallback()
+      await allowed
+      return jsonValid(r, documentSchema, {
+        id: DOC_ID,
+        ownerId: USERS.junior.id,
+        projectId: null,
+        category: 'AVATAR',
+        name: 'avatar.jpg',
+        originalName: 'avatar.jpg',
+        thumbnailS3Key: null,
+        sizeBytes: 1024,
+        mimeType: 'image/jpeg',
+        uploadedBy: USERS.junior.id,
+        uploadedByDisplayName: USERS.junior.displayName,
+        deletedAt: null,
+        deletedBy: null,
+        createdAt: '2026-12-24T10:00:00.000Z',
       })
     })
-
     await page.goto('/profile')
-    await expect(page.getByRole('heading', { name: 'Admin User' })).toBeVisible()
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Змінити аватар') }).click()
+    // Any real picture: the cropper has to decode it.
+    const picture = await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 200 } })
+    await page
+      .getByTestId('avatar-file-input')
+      .setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: picture })
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }).click()
 
-    // Type something to trigger autosave — PhoneInput's input has placeholder
-    // "Номер телефону" but no <label htmlFor="phone">, so use getByPlaceholder.
-    const phoneInput = page.getByPlaceholder('Номер телефону')
-    const failedSave = page.waitForResponse(
-      (r) => r.request().method() === 'PATCH' && r.status() === 500,
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByTestId('upload-pill')).toBeVisible()
+    const patched = page.waitForRequest(isPatchMe)
+    finishUpload()
+    expect((await patched).postDataJSON()).toEqual({ avatarDocumentId: DOC_ID })
+    await expect(page.getByText(assertInCatalog(uk, 'Аватар оновлено')).last()).toBeVisible()
+    await expect(page.getByTestId('upload-pill')).toHaveCount(0)
+  })
+
+  test('the contract of another person: the page never scrolls sideways', async ({ page }) => {
+    await mockAuthAs(page, USERS.admin)
+    await page.route(new RegExp(`/api/users/${USERS.junior.id}/contract$`), (r) =>
+      jsonValid(r, employeeContractSchema, {
+        id: 'ac000001-0000-4000-8000-000000000001',
+        userId: USERS.junior.id,
+        sourceTemplateId: 'ac000001-0000-4000-8000-000000000002',
+        bodyMarkdown: `# Договір\n\n${'дуже довгий рядок '.repeat(20)}\n\n${'безпробілів'.repeat(30)}`,
+        status: 'DRAFT',
+        signedContractId: null,
+        createdByUserId: USERS.admin.id,
+        customValues: {},
+        createdAt: '2026-06-05T00:00:00.000Z',
+        updatedAt: '2026-06-05T00:00:00.000Z',
+      }),
     )
-    await phoneInput.fill('+380661111111')
+    await page.setViewportSize({ width: 320, height: 900 })
+    await page.goto(`/profile/${USERS.junior.id}?tab=contract`)
+    await expect(page.locator('.cm-content')).toBeVisible()
+    for (const width of [320, 375, 640, 768, 900, 1024, 1100, 1200, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() =>
+              Math.max(
+                ...[document.documentElement, document.querySelector('main')!].map(
+                  (el) => el.scrollWidth - el.clientWidth,
+                ),
+              ),
+            ),
+          { message: `sideways at ${width}` },
+        )
+        .toBe(0)
+    }
+  })
 
-    // The debounce has fired and the save has failed.
-    await failedSave
+  // Plan level: the page asks for each thing once, a save sends one write, a breakpoint asks nothing.
+  test('no request twice on load and on a save; a breakpoint change asks nothing', async ({
+    page,
+  }) => {
+    const asked: string[] = []
+    page.on('request', (req) => {
+      const url = new URL(req.url())
+      if (url.pathname.includes('/api/')) asked.push(`${req.method()} ${url.pathname}${url.search}`)
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await mockAuthAs(page, USERS.junior)
+    await page.goto('/profile')
+    await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    const loaded = asked.filter((one) => /\/users\/|\/profile/.test(one))
+    expect(loaded.length).toBeGreaterThan(0)
+    expect(loaded).toEqual([...new Set(loaded)])
 
-    // Page is still showing the profile — no crash
-    await expect(page.getByRole('heading', { name: 'Admin User' })).toBeVisible()
+    asked.length = 0
+    for (const width of [768, 375, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
+    }
+    await page.waitForLoadState('networkidle')
+    expect(asked).toEqual([])
+
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Змінити контакти') }).click()
+    await page.getByLabel('Telegram').fill('@only_once')
+    await page.getByTestId('section-edit-save').dblclick()
+    await expect(page.getByText(assertInCatalog(uk, 'Telegram збережено')).last()).toBeVisible()
+    expect(asked.filter((one) => one.startsWith('PATCH'))).toHaveLength(1)
   })
 
   test('overview tab is visible by default on /profile', async ({ asJunior: page }) => {
     await page.goto('/profile')
     await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-    // AnimatedTabs renders tabs as plain <button>. The overview tab content
-    // ("Технологии" card or "Личные данные" card) is what's visible by default.
+    // The sections are plain buttons; the overview is the one that is open.
     const ukOverview = await loadMessages('uk')
     await expect(
       page.getByRole('button', { name: assertInCatalog(ukOverview, 'Огляд') }),
     ).toBeVisible()
-    // Personal-data form section is visible (mode === 'self' renders ProfileEditFields)
-    await expect(page.getByText(assertInCatalog(ukOverview, 'Особисті дані'))).toBeVisible()
+    await expect(page.getByTestId('profile-contacts')).toBeVisible()
+    await expect(page.getByTestId('profile-edit-contacts')).toBeVisible()
   })
 
   test('requisites tab activates via ?tab=requisites search param', async ({ page }) => {
     await mockAuthAs(page, USERS.junior)
     await page.goto('/profile?tab=requisites')
     await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-    // Requisites tab content is rendered — RequisitesTab self-mode shows a Card
-    // with CardTitle "Реквизиты для выплат" and a CardDescription containing
-    // the same phrase ("Выберите метод и заполните реквизиты для выплат").
-    // Target the heading specifically to avoid strict-mode violations.
+    // Target the heading: the section list names it too.
     const ukReq = await loadMessages('uk')
     await expect(
       page.getByRole('heading', { name: assertInCatalog(ukReq, 'Реквізити для виплат') }),
     ).toBeVisible()
-    // Tab trigger is also visible — use exact match to avoid colliding with the
-    // submit button.
     await expect(
       page.getByRole('button', { name: assertInCatalog(ukReq, 'Реквізити'), exact: true }),
     ).toBeVisible()

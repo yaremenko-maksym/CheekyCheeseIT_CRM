@@ -1,34 +1,53 @@
 /**
  * requisites-warning.spec.ts
  *
- * Tests for the RequisitesEditForm on /profile?tab=requisites.
- *
- * Key behavior:
- * - JUNIOR/HR can choose between USDT ERC-20 and Банк UAH (ФОП)
- * - SENIOR/ADMIN are forced to USDT ERC-20 (Bank segment disabled with tooltip)
- * - Submitting valid data opens a confirmation AlertDialog
- * - Confirming fires PATCH /users/me/requisites → "Реквізити оновлено" toast
- * - Cancelling the AlertDialog sends no PATCH
- *
- * RequisitesTab wraps RequisitesEditForm in self-mode; the form is only
- * rendered when permissions.tabs includes 'requisites'. UsersAccessService
- * grants 'requisites' to every self viewer (any role).
- *
- * Note: AnimatedTabs uses plain <button> elements (no role="tab"), so
- * tab triggers are located via getByRole('button', ...).
+ * /profile?tab=requisites: the owner reads his payout details and changes them behind «Змінити».
+ * - JUNIOR / HR choose between USDT ERC-20 and ФОП (UAH); SENIOR / ADMIN are paid in USDT only
+ * - a change asks «Було / Стане» first and sends PATCH /users/me/requisites once
  */
 
+import type { Page } from '@playwright/test'
 import { test, expect, USERS, mockAuthAs, buildSelfView, API_GLOB } from './fixtures'
+import { answerable } from './fixtures/question'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
-// Junior seed user fixture — has BANK_UAH_FOP fields pre-filled in buildSelfView
-const TARGET_IBAN = 'UA213223130000026007233566001'
+/** What `buildSelfView` gives the junior. */
+const SAVED_IBAN = 'UA213223130000026007233566001'
+const TARGET_IBAN = 'UA113052990000026005987654321'
 const TARGET_RNOKPP = '1234567890'
 
 let uk: Record<string, string>
 test.beforeAll(async () => {
   uk = await loadMessages('uk')
 })
+
+const fopTab = (page: Page, label = assertInCatalog(uk, 'ФОП (UAH)')) =>
+  page.getByRole('radio', { name: label })
+
+async function openForm(page: Page, heading = 'Junior Dev') {
+  await page.goto('/profile?tab=requisites')
+  await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
+  await page.getByTestId('profile-edit-requisites').click()
+  await expect(page.getByTestId('section-edit-save')).toBeVisible()
+}
+
+async function fillBank(page: Page, iban = TARGET_IBAN) {
+  await fopTab(page).click()
+  await page.getByTestId('user-dialog-bank-recipient').fill('Тест Тестенко')
+  await page.getByTestId('user-dialog-bank-iban').fill(iban)
+  await page.getByTestId('user-dialog-bank-rnokpp').fill(TARGET_RNOKPP)
+  await page.getByTestId('section-edit-save').click()
+}
+
+function countPatches(page: Page): unknown[] {
+  const sent: unknown[] = []
+  page.on('request', (req) => {
+    if (req.url().includes('/users/me/requisites') && req.method() === 'PATCH') {
+      sent.push(req.postDataJSON())
+    }
+  })
+  return sent
+}
 
 test.describe('Requisites edit form', () => {
   // -------------------------------------------------------------------------
@@ -58,208 +77,95 @@ test.describe('Requisites edit form', () => {
   // Form structure
   // -------------------------------------------------------------------------
 
-  test('JUNIOR sees payment method segmented control (can choose USDT or Bank)', async ({
-    page,
-  }) => {
+  test('JUNIOR can choose between USDT and a bank account', async ({ page }) => {
     await mockAuthAs(page, USERS.junior)
-    await page.goto('/profile?tab=requisites')
-    await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-    // RequisitesEditForm renders both method segments when role is NOT SENIOR/ADMIN.
-    // Plain literal, not `assertInCatalog` — this segment's `ariaLabel` is a
-    // hardcoded string in the component's `tabs` array, never wrapped in
-    // `t`/`msg`, so it is not a catalog entry (unlike 'ФОП (UAH)' below).
-    await expect(page.getByLabel('USDT (ERC-20)')).toBeVisible()
-    await expect(page.getByLabel(assertInCatalog(uk, 'ФОП (UAH)'))).toBeVisible()
-    // Both must be enabled (not aria-disabled)
-    await expect(page.getByLabel(assertInCatalog(uk, 'ФОП (UAH)'))).not.toBeDisabled()
+    await openForm(page)
+    await expect(
+      page.getByRole('radio', { name: assertInCatalog(uk, 'USDT ERC-20') }),
+    ).toBeEnabled()
+    await expect(fopTab(page)).toBeEnabled()
   })
 
-  test('SENIOR sees Bank UAH segment disabled (USDT only)', async ({ page }) => {
-    // Override GET /users/me for senior to include requisites tab
+  test('SENIOR is paid in USDT only and reads why', async ({ page }) => {
     await mockAuthAs(page, USERS.senior)
-    await page.route(`${API_GLOB}/users/me`, (r) => {
-      if (r.request().method() === 'PATCH') return r.fulfill({ status: 200, body: '{}' })
-      return r.fulfill({
+    await page.route(`${API_GLOB}/users/me`, (r) =>
+      r.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify(buildSelfView(USERS.senior)),
-      })
-    })
-    await page.goto('/profile?tab=requisites')
-    await expect(page.getByRole('heading', { name: 'Senior Dev' })).toBeVisible()
-    // Bank segment is rendered but disabled for SENIOR — soft-lock with tooltip
-    await expect(page.getByLabel(assertInCatalog(uk, 'ФОП (UAH)'))).toBeDisabled()
-    // USDT wallet input is visible
-    await expect(page.getByLabel(assertInCatalog(uk, 'Гаманець USDT (ERC-20)'))).toBeVisible()
+      }),
+    )
+    await openForm(page, 'Senior Dev')
+    await expect(fopTab(page)).toHaveCount(0)
+    await expect(page.getByText(/доступні лише виплати в USDT ERC-20/)).toBeVisible()
   })
 
-  // -------------------------------------------------------------------------
-  // Confirmation dialog — Bank UAH flow
-  // -------------------------------------------------------------------------
-
-  test('submitting valid Bank UAH data opens confirmation AlertDialog', async ({ page }) => {
+  test('a new account asks «Було / Стане», then goes once and is named', async ({ page }) => {
+    const sent = countPatches(page)
     await mockAuthAs(page, USERS.junior)
-    await page.goto('/profile?tab=requisites')
-    await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-
-    // Select Bank UAH method
-    await page.getByLabel(assertInCatalog(uk, 'ФОП (UAH)')).click()
-    // Wait for the AnimatePresence card swap so the inputs are mounted
-    await expect(page.getByLabel(assertInCatalog(uk, 'Ім’я та прізвище отримувача'))).toBeVisible()
-
-    // Fill required fields
-    await page.getByLabel(assertInCatalog(uk, 'Ім’я та прізвище отримувача')).fill('Тест Тестенко')
-    await page.getByLabel('IBAN (UA…)').fill('UA213223130000026007233566001')
-    await page.getByLabel('РНОКПП (10 цифр)').fill('1234567890')
-
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти реквізити') }).click()
-
-    // AlertDialog appears with the confirmation text
-    await expect(page.getByRole('alertdialog')).toBeVisible()
-    await expect(
-      page.getByText(
-        assertInCatalog(uk, 'Далі виплати надходитимуть на ці реквізити — підтвердіть зміну'),
-      ),
-    ).toBeVisible()
+    await openForm(page)
+    await fillBank(page)
+    const confirm = page.getByTestId('user-dialog-money-confirm')
+    await expect(confirm).toBeVisible()
+    await expect(confirm).toContainText(SAVED_IBAN)
+    await expect(confirm).toContainText(TARGET_IBAN)
+    expect(sent).toEqual([])
+    await answerable(page)
+    await confirm.getByRole('button', { name: assertInCatalog(uk, 'Зберегти зміну') }).click()
+    await expect(page.getByText(assertInCatalog(uk, 'Реквізити збережено')).last()).toBeVisible()
+    expect(sent).toEqual([
+      expect.objectContaining({
+        paymentMethod: 'BANK_UAH_FOP',
+        bankUahIban: TARGET_IBAN,
+        bankUahRnokpp: TARGET_RNOKPP,
+      }),
+    ])
   })
 
-  test('confirming AlertDialog sends PATCH /users/me/requisites and shows toast', async ({
+  test('«Повернутися до форми» sends nothing and keeps the input', async ({ page }) => {
+    const sent = countPatches(page)
+    await mockAuthAs(page, USERS.junior)
+    await openForm(page)
+    await fillBank(page)
+    const back = page.getByRole('button', { name: assertInCatalog(uk, 'Повернутися до форми') })
+    await expect(back).toBeVisible()
+    await answerable(page)
+    await back.click()
+    await expect(page.getByTestId('user-dialog-money-confirm')).toHaveCount(0)
+    await expect(page.getByTestId('user-dialog-bank-iban')).toHaveValue(TARGET_IBAN)
+    expect(sent).toEqual([])
+  })
+
+  test('an empty wallet and a wrong IBAN are named at their field, without the question', async ({
     page,
   }) => {
     await mockAuthAs(page, USERS.junior)
+    await openForm(page)
+    await fillBank(page, 'INVALID-IBAN')
+    await expect(page.getByTestId('user-dialog-bank-iban')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByTestId('user-dialog-money-confirm')).toHaveCount(0)
 
-    const patchReq = page.waitForRequest(
-      (req) => req.url().includes('/users/me/requisites') && req.method() === 'PATCH',
-      { timeout: 8000 },
-    )
-
-    await page.goto('/profile?tab=requisites')
-    await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-
-    await page.getByLabel(assertInCatalog(uk, 'ФОП (UAH)')).click()
-    await expect(page.getByLabel(assertInCatalog(uk, 'Ім’я та прізвище отримувача'))).toBeVisible()
-    await page.getByLabel(assertInCatalog(uk, 'Ім’я та прізвище отримувача')).fill('Тест Тестенко')
-    await page.getByLabel('IBAN (UA…)').fill(TARGET_IBAN)
-    await page.getByLabel('РНОКПП (10 цифр)').fill(TARGET_RNOKPP)
-
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти реквізити') }).click()
-    await expect(page.getByRole('alertdialog')).toBeVisible()
-
-    // Click the confirm action button in the AlertDialog
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Підтвердити') }).click()
-
-    const req = await patchReq
-    const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
-    expect(body.paymentMethod).toBe('BANK_UAH_FOP')
-    expect(body.bankUahIban).toBe(TARGET_IBAN)
-    expect(body.bankUahRnokpp).toBe(TARGET_RNOKPP)
-
-    // task-i18n-stage3a (Task 2) — use-user-profile.ts's toast is now uk
-    // (source locale) via useLingui(), not the pre-i18n Russian literal.
-    await expect(page.getByText('Реквізити оновлено')).toBeVisible()
+    await page.getByRole('radio', { name: assertInCatalog(uk, 'USDT ERC-20') }).click()
+    await page.getByTestId('user-dialog-wallet').fill('')
+    await page.getByTestId('section-edit-save').click()
+    await expect(page.getByTestId('user-dialog-wallet')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByTestId('user-dialog-money-confirm')).toHaveCount(0)
   })
 
-  test('cancelling AlertDialog sends no PATCH', async ({ page }) => {
-    await mockAuthAs(page, USERS.junior)
-
-    let patched = false
-    page.on('request', (req) => {
-      if (req.url().includes('/users/me/requisites') && req.method() === 'PATCH') patched = true
-    })
-
-    await page.goto('/profile?tab=requisites')
-    await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-
-    await page.getByLabel(assertInCatalog(uk, 'ФОП (UAH)')).click()
-    await expect(page.getByLabel(assertInCatalog(uk, 'Ім’я та прізвище отримувача'))).toBeVisible()
-    await page.getByLabel(assertInCatalog(uk, 'Ім’я та прізвище отримувача')).fill('Тест Тестенко')
-    await page.getByLabel('IBAN (UA…)').fill(TARGET_IBAN)
-    await page.getByLabel('РНОКПП (10 цифр)').fill(TARGET_RNOKPP)
-
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти реквізити') }).click()
-    await expect(page.getByRole('alertdialog')).toBeVisible()
-
-    // Cancel — no PATCH should fire
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
-    await expect(page.getByRole('alertdialog')).not.toBeVisible()
-    expect(patched).toBe(false)
-  })
-
-  // -------------------------------------------------------------------------
-  // Validation
-  // -------------------------------------------------------------------------
-
-  test('submitting USDT method with empty wallet shows validation error', async ({ page }) => {
-    await mockAuthAs(page, USERS.junior)
-    await page.goto('/profile?tab=requisites')
-    await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-
-    // JUNIOR fixture defaults to BANK_UAH_FOP — switch to USDT first.
-    await page.getByLabel('USDT (ERC-20)').click()
-    await expect(page.getByLabel(assertInCatalog(uk, 'Гаманець USDT (ERC-20)'))).toBeVisible()
-    await page.getByLabel(assertInCatalog(uk, 'Гаманець USDT (ERC-20)')).clear()
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти реквізити') }).click()
-
-    // Validation error rendered in the form (no AlertDialog opens)
-    await expect(page.getByRole('alertdialog')).toHaveCount(0)
-    await expect(page.locator('.text-destructive').first()).toBeVisible()
-  })
-
-  test('submitting Bank UAH method with invalid IBAN shows validation error', async ({ page }) => {
-    await mockAuthAs(page, USERS.junior)
-    await page.goto('/profile?tab=requisites')
-    await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-
-    await page.getByLabel(assertInCatalog(uk, 'ФОП (UAH)')).click()
-    await expect(page.getByLabel(assertInCatalog(uk, 'Ім’я та прізвище отримувача'))).toBeVisible()
-    await page.getByLabel(assertInCatalog(uk, 'Ім’я та прізвище отримувача')).fill('Valid Name')
-    await page.getByLabel('IBAN (UA…)').fill('INVALID-IBAN')
-    await page.getByLabel('РНОКПП (10 цифр)').fill('1234567890')
-
-    await page.getByRole('button', { name: assertInCatalog(uk, 'Зберегти реквізити') }).click()
-
-    await expect(page.getByRole('alertdialog')).toHaveCount(0)
-    await expect(page.locator('.text-destructive').first()).toBeVisible()
-  })
-
-  // -------------------------------------------------------------------------
-  // Mobile viewport — UX-H-1 (design review, PR #717 fix-round C)
-  // -------------------------------------------------------------------------
-
-  // `animated-tabs.tsx` explicitly names this component as a consumer with no
-  // `overflow-x-auto` ancestor at all — the en label "Sole proprietor (UAH)"
-  // (longer than any uk label, and longer than "USDT (ERC-20)") overflowed
-  // the card's own `overflow:hidden` on 320/375 and made the tab
-  // unreachable, not just visually clipped.
-  for (const width of [320, 375]) {
-    test(`Bank UAH tab stays reachable at ${width}px in en (longest label)`, async ({ page }) => {
+  // UX-H-1 (PR #717): the longest label once ran out of its card on a phone.
+  for (const [width, locale, label, heading] of [
+    [320, 'en', 'Sole proprietor (UAH)', 'Payout details'],
+    [375, 'en', 'Sole proprietor (UAH)', 'Payout details'],
+    [320, 'uk', 'ФОП (UAH)', 'Реквізити'],
+  ] as const) {
+    test(`the bank account stays reachable at ${width}px in ${locale}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
-      await mockAuthAs(page, { ...USERS.junior, locale: 'en' })
-      await page.goto('/profile?tab=requisites')
-      await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-
-      const bankTab = page.getByLabel('Sole proprietor (UAH)')
-      await expect(bankTab).toBeVisible()
-      // In viewport (not just present in the DOM, possibly clipped) — the
-      // regression was the tab's own bounding box escaping the card.
-      await expect(bankTab).toBeInViewport()
-      await bankTab.click()
-      await expect(page.getByLabel('Recipient’s full name')).toBeVisible()
+      await mockAuthAs(page, { ...USERS.junior, locale })
+      // On a phone a section is a page of its own: its h1 is the section, not the person.
+      await openForm(page, assertInCatalog(await loadMessages(locale), heading))
+      await expect(fopTab(page, label)).toBeInViewport({ ratio: 1 })
+      await fopTab(page, label).click()
+      await expect(page.getByTestId('user-dialog-bank-recipient')).toBeVisible()
     })
   }
-
-  test('Bank UAH tab stays reachable at 320px in uk too (shorter label, same layout fix)', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 320, height: 800 })
-    await mockAuthAs(page, USERS.junior)
-    await page.goto('/profile?tab=requisites')
-    await expect(page.getByRole('heading', { name: 'Junior Dev' })).toBeVisible()
-
-    const bankTab = page.getByLabel(assertInCatalog(uk, 'ФОП (UAH)'))
-    await expect(bankTab).toBeVisible()
-    await expect(bankTab).toBeInViewport()
-    await bankTab.click()
-    await expect(page.getByLabel(assertInCatalog(uk, 'Ім’я та прізвище отримувача'))).toBeVisible()
-  })
 })

@@ -67,7 +67,7 @@ export const BASE_ERROR_MESSAGES: Record<BaseErrorCode, MessageDescriptor> = {
   NOTIFICATION_PREFERENCES_IMPERSONATION: /* i18n */ {
     id: 'api-error.NOTIFICATION_PREFERENCES_IMPERSONATION',
     message:
-      'Ви увійшли як інший співробітник — налаштування сповіщень лише для перегляду. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
+      'Ви увійшли як інший співробітник, тому налаштування сповіщень лише для перегляду. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»',
   },
   SHARE_DECISION_IMPERSONATION: /* i18n */ {
     id: 'api-error.SHARE_DECISION_IMPERSONATION',
@@ -96,7 +96,7 @@ export const BASE_ERROR_FALLBACK_EN: Record<BaseErrorCode, string> = {
   INVOICE_SIGN_IMPERSONATION:
     "You're signed in as another employee — only they can sign their invoice. To act as yourself, click “Return to your profile”",
   NOTIFICATION_PREFERENCES_IMPERSONATION:
-    "You're signed in as another employee — notification preferences are view-only. To act as yourself, click “Return to your profile”",
+    "You're signed in as another employee, so notification preferences are view-only. To act as yourself, click “Return to your profile”",
   SHARE_DECISION_IMPERSONATION:
     "You're signed in as another employee — only they can decide on their share. To act as yourself, click “Return to your profile”",
   PROJECT_DECISION_IMPERSONATION:

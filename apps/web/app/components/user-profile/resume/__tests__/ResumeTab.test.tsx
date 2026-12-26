@@ -27,6 +27,13 @@ import {
 } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
+const pace = vi.hoisted(() => ({ ms: -Infinity }))
+vi.mock('@/lib/double-press', () => ({
+  get DOUBLE_PRESS_MS() {
+    return pace.ms
+  },
+}))
+
 function render(ui: ReactElement, options?: RenderOptions) {
   return rtlRender(ui, { wrapper: I18nTestProvider, ...options })
 }
@@ -211,7 +218,7 @@ describe('ResumeTab — empty state', () => {
     fireEvent.change(screen.getByLabelText('Цільова посада'), { target: { value: 'Typed' } })
     fireEvent.click(screen.getByTestId('resume-manual-back'))
     const dialog = screen.getByRole('alertdialog')
-    expect(dialog).toHaveTextContent('Є незбережені зміни — якщо перейти, їх буде втрачено')
+    expect(dialog).toHaveTextContent('Є незбережені зміни. Якщо перейти, їх буде втрачено')
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Залишитися' }))
     expect(screen.getByLabelText('Цільова посада')).toHaveValue('Typed')
@@ -756,6 +763,19 @@ describe('ResumeTab — deleting the resume', () => {
     expect(deleteMock).not.toHaveBeenCalled()
   })
 
+  it('a second press of the double one that asked erases nothing', () => {
+    pace.ms = 500
+    onTestFinished(() => {
+      pace.ms = -Infinity
+    })
+    setData(FILLED)
+    render(tab())
+    fireEvent.click(screen.getByTestId('resume-delete'))
+    fireEvent.click(screen.getByTestId('resume-delete-confirm'))
+    expect(deleteMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('resume-delete-confirm-dialog')).toBeInTheDocument()
+  })
+
   it('names the stored file that is about to go with it', () => {
     setData(
       makeResponse({
@@ -806,15 +826,23 @@ describe('ResumeTab — deleting the resume', () => {
     fireEvent.click(screen.getByTestId('resume-delete'))
     expect(screen.getByTestId('resume-delete-confirm')).toHaveTextContent('Видалити')
     expect(screen.getByTestId('resume-delete-confirm')).not.toHaveTextContent('Видаляємо')
+    expect(screen.getByTestId('resume-delete-confirm')).not.toHaveAttribute('aria-disabled')
+    expect(screen.getByTestId('resume-delete-confirm')).not.toHaveAttribute('aria-busy')
   })
 
-  it('the confirm button says "Видаляємо…" while pending, and disables itself', () => {
+  it('the confirm button keeps its label while pending, says it waits and sends no second one', () => {
     setData(FILLED)
     state.deleteIsPending = true
     render(tab())
     fireEvent.click(screen.getByTestId('resume-delete'))
-    expect(screen.getByTestId('resume-delete-confirm')).toHaveTextContent('Видаляємо…')
-    expect(screen.getByTestId('resume-delete-confirm')).toBeDisabled()
+    expect(screen.getByTestId('resume-delete-confirm')).toHaveTextContent(/^Видалити$/)
+    const confirm = screen.getByTestId('resume-delete-confirm')
+    expect(confirm).toHaveAttribute('aria-disabled', 'true')
+    expect(confirm).toHaveAttribute('aria-busy', 'true')
+    expect(confirm).toBeEnabled()
+    fireEvent.click(confirm)
+    expect(deleteMock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('resume-delete-confirm-dialog')).toBeInTheDocument()
   })
 })
 

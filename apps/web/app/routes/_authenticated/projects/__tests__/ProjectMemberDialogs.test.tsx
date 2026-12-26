@@ -280,7 +280,7 @@ describe('ProjectMemberDialogs — add picker', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Ця людина працює також в інших проєктах або командах — зверніться до адміністратора',
+        'Ця людина працює також в інших проєктах або командах. Зверніться до адміністратора',
       ),
     )
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))

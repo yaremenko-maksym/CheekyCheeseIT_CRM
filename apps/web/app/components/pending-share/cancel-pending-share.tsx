@@ -18,8 +18,15 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { api } from '@/lib/axios'
-import { seniorShareErrorMessage } from '@/hooks/use-user-profile'
+import { assertOnline } from '@/lib/axios-utils'
+import {
+  seniorShareErrorMessage,
+  shareAnswerKey,
+  useIsAnsweringShare,
+  useOneAnswer,
+} from '@/hooks/use-user-profile'
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
+import { NEVER_PARKED } from '@/lib/never-parked'
 
 /**
  * task-648-fix-round-2 (SR-H-2 / SPEC-H-2 / CR-H-3 / UX-H-3(r2) / QA-HIGH-2).
@@ -46,8 +53,8 @@ export type PendingShareScope = 'user' | 'project'
 // task-i18n-stage3c-pr3: module-level `msg` descriptors resolved through the
 // shared `@lingui/core` `i18n` singleton (not a hook) inside `useMutation`
 // callbacks — same non-component pattern as `project-approval-caption.ts`.
-const CANCELLED_KEEPS_PREVIOUS: MessageDescriptor = msg`Пропозицію скасовано — діє попередній відсоток`
-const CANCELLED_KEEPS_PERCENT: MessageDescriptor = msg`Пропозицію скасовано — діє {percent}%`
+const CANCELLED_KEEPS_PREVIOUS: MessageDescriptor = msg`Пропозицію скасовано. Діє попередній відсоток`
+const CANCELLED_KEEPS_PERCENT: MessageDescriptor = msg`Пропозицію скасовано. Діє {percent}%`
 const CANCEL_FAILED: MessageDescriptor = msg`Не вдалося скасувати пропозицію`
 
 /**
@@ -66,6 +73,11 @@ function effectivePercentOf(scope: PendingShareScope, data: unknown): number | n
   return typeof percent === 'number' ? percent : null
 }
 
+/**
+ * A withdrawal is one more answer to the proposal: while an approve, a reject or another withdrawal
+ * is on its way, it is not sent, and offline it fails at once (a parked one could withdraw a newer
+ * proposal after a reconnect). `isAnswering`: any of them; `isPending`: this one.
+ */
 export function useCancelPendingShare(scope: PendingShareScope, id: string) {
   const qc = useQueryClient()
 
@@ -88,8 +100,12 @@ export function useCancelPendingShare(scope: PendingShareScope, id: string) {
     void qc.invalidateQueries({ queryKey: PENDING_QUERY_KEY })
   }
 
-  return useMutation({
+  const isAnswering = useIsAnsweringShare(scope, id)
+  const mutation = useMutation({
+    mutationKey: shareAnswerKey(scope, id),
+    ...NEVER_PARKED,
     mutationFn: async () => {
+      assertOnline()
       const response = await api.post<unknown>(
         scope === 'user'
           ? `/users/${id}/senior-share/cancel`
@@ -114,6 +130,12 @@ export function useCancelPendingShare(scope: PendingShareScope, id: string) {
       invalidate()
     },
   })
+  const { mutate, isPending } = useOneAnswer(scope, id, mutation)
+  return {
+    isPending,
+    isAnswering,
+    cancel: (onDone?: () => void) => mutate(undefined, { onSuccess: () => onDone?.() }),
+  }
 }
 
 /**
@@ -170,7 +192,7 @@ export function CancelPendingShareButton({
 }) {
   const { t } = useLingui()
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const cancelMutation = useCancelPendingShare(scope, id)
+  const withdrawal = useCancelPendingShare(scope, id)
   return (
     <>
       <Button
@@ -178,14 +200,12 @@ export function CancelPendingShareButton({
         variant="outline"
         size="sm"
         className="h-11 w-full sm:h-8 sm:w-auto"
-        disabled={cancelMutation.isPending}
+        disabled={withdrawal.isAnswering}
+        aria-busy={withdrawal.isPending || undefined}
         onClick={() => setConfirmOpen(true)}
         data-testid={`cancel-pending-share-${scope}`}
       >
-        {/* task-648-fix-round-3 (COPY-L-12): «Отмена…» sat one dialog away
-            from «Отмена» meaning "close this dialog" — the in-flight label
-            now names the process, like the other 8 in the repo. */}
-        {cancelMutation.isPending ? t`Скасовуємо пропозицію…` : t`Скасувати пропозицію`}
+        {t`Скасувати пропозицію`}
       </Button>
       <CancelPendingShareConfirm
         open={confirmOpen}
@@ -198,7 +218,7 @@ export function CancelPendingShareButton({
         // to `true` and watching "the confirmation closes" stay green. Deleted
         // rather than suppressed: a line that cannot change behaviour is not a
         // line worth explaining.
-        onConfirm={() => cancelMutation.mutate(undefined, { onSuccess: () => onActed?.() })}
+        onConfirm={() => withdrawal.cancel(onActed)}
       />
     </>
   )
@@ -327,7 +347,7 @@ export function PendingShareEditNotice({
 }) {
   const { t } = useLingui()
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const cancelMutation = useCancelPendingShare(scope, id)
+  const withdrawal = useCancelPendingShare(scope, id)
   return (
     <div
       className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-2"
@@ -354,11 +374,12 @@ export function PendingShareEditNotice({
         variant="outline"
         size="sm"
         className="h-11 w-full sm:h-8 sm:w-auto"
-        disabled={cancelMutation.isPending}
+        disabled={withdrawal.isAnswering}
+        aria-busy={withdrawal.isPending || undefined}
         onClick={() => setConfirmOpen(true)}
         data-testid={`cancel-pending-share-${scope}-in-dialog`}
       >
-        {cancelMutation.isPending ? t`Скасовуємо пропозицію…` : t`Скасувати пропозицію`}
+        {t`Скасувати пропозицію`}
       </Button>
       {/* task-648-fix-round-3 (COPY-M-14): the same confirmation as the
           indicator's button — an irreversible action asks once, in one
@@ -374,7 +395,7 @@ export function PendingShareEditNotice({
         // to `true` and watching "the confirmation closes" stay green. Deleted
         // rather than suppressed: a line that cannot change behaviour is not a
         // line worth explaining.
-        onConfirm={() => cancelMutation.mutate()}
+        onConfirm={() => withdrawal.cancel()}
       />
     </div>
   )

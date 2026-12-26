@@ -16,6 +16,13 @@ function dto(over: Record<string, unknown>): UserProfileDto {
   } as unknown as UserProfileDto
 }
 
+/** What this opening itself asked for and got. */
+const landed = (over: Record<string, unknown>) => ({
+  data: { user: dto(over) },
+  isFetchedAfterMount: true,
+  isError: false,
+})
+
 describe('useEditingUser', () => {
   beforeEach(() => {
     useUserMock.mockReset()
@@ -35,11 +42,11 @@ describe('useEditingUser', () => {
       useEditingUser({ isEdit: true, open: true, listUser: null }),
     )
     expect(result.current.editingUser).toBeNull()
-    expect(useUserMock).toHaveBeenCalledWith(undefined, false)
+    expect(useUserMock).toHaveBeenCalledWith(undefined, false, 'always')
   })
 
   it('stays null with no list user even if a stale full profile is cached', () => {
-    useUserMock.mockReturnValue({ data: { user: dto({}) } })
+    useUserMock.mockReturnValue(landed({}))
     const { result } = renderHook(() =>
       useEditingUser({ isEdit: true, open: true, listUser: null }),
     )
@@ -58,7 +65,7 @@ describe('useEditingUser', () => {
     expect(result.current.editingUser).toBe(first)
     rerender({ listUser: second })
     expect(result.current.editingUser).toBe(second)
-    useUserMock.mockReturnValue({ data: { user: dto({ id: 'u-3', displayName: 'Full3' }) } })
+    useUserMock.mockReturnValue(landed({ id: 'u-3', displayName: 'Full3' }))
     rerender({ listUser: second })
     expect(result.current.editingUser?.displayName).toBe('Full3')
     expect(result.current.fullProfileLoadedId).toBe('u-3')
@@ -75,9 +82,7 @@ describe('useEditingUser', () => {
 
   it('merges the full profile over the slim user (full wins, slim-only keys kept)', () => {
     const slim = dto({ slimOnly: 'keep', displayName: 'Slim' })
-    useUserMock.mockReturnValue({
-      data: { user: dto({ displayName: 'Full', walletUsdtErc20: '0xabc' }) },
-    })
+    useUserMock.mockReturnValue(landed({ displayName: 'Full', walletUsdtErc20: '0xabc' }))
     const { result } = renderHook(() =>
       useEditingUser({ isEdit: true, open: true, listUser: slim }),
     )
@@ -93,7 +98,7 @@ describe('useEditingUser', () => {
 
   it('ignores a full profile that belongs to a different user', () => {
     const slim = dto({})
-    useUserMock.mockReturnValue({ data: { user: dto({ id: 'u-2', displayName: 'Other' }) } })
+    useUserMock.mockReturnValue(landed({ id: 'u-2', displayName: 'Other' }))
     const { result } = renderHook(() =>
       useEditingUser({ isEdit: true, open: true, listUser: slim }),
     )
@@ -104,10 +109,41 @@ describe('useEditingUser', () => {
   it('enables the fetch only for an open edit dialog with a list user', () => {
     const slim = dto({})
     renderHook(() => useEditingUser({ isEdit: true, open: true, listUser: slim }))
-    expect(useUserMock).toHaveBeenLastCalledWith('u-1', true)
+    expect(useUserMock).toHaveBeenLastCalledWith('u-1', true, 'always')
     renderHook(() => useEditingUser({ isEdit: true, open: false, listUser: slim }))
-    expect(useUserMock).toHaveBeenLastCalledWith('u-1', false)
+    expect(useUserMock).toHaveBeenLastCalledWith('u-1', false, 'always')
     renderHook(() => useEditingUser({ isEdit: false, open: true, listUser: slim }))
-    expect(useUserMock).toHaveBeenLastCalledWith('u-1', false)
+    expect(useUserMock).toHaveBeenLastCalledWith('u-1', false, 'always')
+  })
+
+  it('has failed only when nobody is asking and the profile is not there', () => {
+    const state = (over: object, isEdit = true) => {
+      useUserMock.mockReturnValue({ data: undefined, isError: true, isFetching: false, ...over })
+      return renderHook(() =>
+        useEditingUser({ isEdit, open: true, listUser: isEdit ? dto({}) : null }),
+      ).result.current.loadFailed
+    }
+    expect(state({})).toBe(true)
+    expect(state({ isError: false })).toBe(false)
+    expect(state({ isFetching: true })).toBe(false)
+    // The cached profile may be older than the last save, so it does not count.
+    expect(state({ data: { user: dto({}) }, isFetchedAfterMount: true })).toBe(true)
+  })
+
+  it('a cached profile waits for the answer; once there, a failed refetch takes nothing', () => {
+    const answers = (over: object) => useUserMock.mockReturnValue({ ...landed({}), ...over })
+    answers({ isFetchedAfterMount: false })
+    const slim = dto({})
+    const { result, rerender } = renderHook(() =>
+      useEditingUser({ isEdit: true, open: true, listUser: slim }),
+    )
+    expect(result.current.fullProfileLoadedId).toBeNull()
+    answers({})
+    rerender()
+    expect(result.current.fullProfileLoadedId).toBe('u-1')
+    answers({ isError: true, isFetching: false })
+    rerender()
+    expect(result.current.fullProfileLoadedId).toBe('u-1')
+    expect(result.current.loadFailed).toBe(false)
   })
 })

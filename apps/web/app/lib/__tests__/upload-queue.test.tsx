@@ -3,9 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isReloadHeld } from '@/lib/reload-guard'
 import {
   UPLOAD_HOLD_CAP_MS,
+  dropUploads,
+  dismissFailedUploads,
   dismissUpload,
   enqueueUpload,
   subscribeUploads,
+  useIsUploading,
   useUploads,
 } from '@/lib/upload-queue'
 
@@ -222,5 +225,70 @@ describe('upload-queue', () => {
     const handle = enqueueUpload('u.jpg', () => new Promise(() => {}))
     expect(listener).not.toHaveBeenCalled()
     dismissUpload(handle.id)
+  })
+})
+
+describe('upload-queue: a subject', () => {
+  const fail = () => Promise.reject(new Error('net'))
+  const never = () => new Promise<void>(() => {})
+  const labels = () => renderHook(() => useUploads()).result.current.map((job) => job.label)
+  /** One failed upload each of «avatar», «resume» and of nothing, and a running «avatar». */
+  async function jobs() {
+    const failed = [
+      enqueueUpload('avatar.jpg', fail, 'avatar'),
+      enqueueUpload('resume.pdf', fail, 'resume'),
+      enqueueUpload('receipt.pdf', fail),
+    ]
+    enqueueUpload('avatar-running.jpg', never, 'avatar')
+    await Promise.allSettled(failed.map((one) => one.result))
+  }
+
+  it('a new upload takes the place of a failed one of the same subject only', async () => {
+    await jobs()
+    enqueueUpload('avatar-new.jpg', never, 'avatar')
+    expect(labels()).toEqual(['resume.pdf', 'receipt.pdf', 'avatar-running.jpg', 'avatar-new.jpg'])
+  })
+
+  it('an upload without a subject replaces nothing', async () => {
+    await jobs()
+    enqueueUpload('other.pdf', never)
+    expect(labels()).toHaveLength(5)
+  })
+
+  it('a failed upload can be dropped by its subject; a running one stays', async () => {
+    await jobs()
+    dismissFailedUploads('avatar')
+    expect(labels()).toEqual(['resume.pdf', 'receipt.pdf', 'avatar-running.jpg'])
+  })
+
+  it('says whether a subject is uploading', async () => {
+    const d = deferred<void>()
+    const { result: uploading } = renderHook(() => ({
+      avatar: useIsUploading('avatar'),
+      resume: useIsUploading('resume'),
+    }))
+    expect(uploading.current).toEqual({ avatar: false, resume: false })
+    let job!: { result: Promise<void> }
+    act(() => void (job = enqueueUpload('a.jpg', () => d.promise, 'avatar')))
+    expect(uploading.current).toEqual({ avatar: true, resume: false })
+    await act(async () => {
+      d.reject(new Error('net'))
+      await job.result.catch(() => {})
+    })
+    expect(uploading.current.avatar).toBe(false)
+  })
+
+  it('a changed account leaves no upload, no retry and no hold behind', async () => {
+    const d = deferred<void>()
+    const running = enqueueUpload('running.pdf', () => d.promise)
+    const failed = enqueueUpload('failed.pdf', fail)
+    await failed.result.catch(() => {})
+    expect(isReloadHeld()).toBe(true)
+    dropUploads()
+    expect(labels()).toEqual([])
+    expect(isReloadHeld()).toBe(false)
+    d.resolve()
+    await running.result
+    expect(labels()).toEqual([])
   })
 })

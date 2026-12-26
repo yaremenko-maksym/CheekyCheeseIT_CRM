@@ -14,6 +14,7 @@
  * heavy tab bodies (OverviewTab / NotificationSettingsTab), so the shell
  * renders deterministically without a live backend.
  */
+import type { ReactNode } from 'react'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -21,6 +22,8 @@ import type { ViewPermissions } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+  useBlocker: () => ({ status: 'idle' }),
   useNavigate: () => vi.fn(),
 }))
 
@@ -56,11 +59,12 @@ vi.mock('../tabs/OverviewTab', () => ({ OverviewTab: () => <div data-testid="stu
 vi.mock('../tabs/NotificationSettingsTab', () => ({
   NotificationSettingsTab: () => <div data-testid="stub-notifications" />,
 }))
-// UserProfileHeader / AvatarUploadDialog carry their own deep dependency
+// ProfileIdentity / AvatarUploadDialog carry their own deep dependency
 // tree (react-router `Link`, upload hooks) irrelevant to this tab-list AC —
 // stubbed like the heavy tab bodies above.
-vi.mock('../UserProfileHeader', () => ({
-  UserProfileHeader: () => <div data-testid="stub-header" />,
+vi.mock('../ProfileIdentity', () => ({
+  ProfileIdentitySkeleton: () => <div data-slot="skeleton" />,
+  ProfileIdentity: () => <div data-testid="stub-header" />,
 }))
 vi.mock('../AvatarUploadDialog', () => ({ AvatarUploadDialog: () => null }))
 
@@ -108,19 +112,6 @@ beforeEach(async () => {
 })
 
 describe('UserProfileShell — "Уведомления" tab (AC1)', () => {
-  // UX-H-1 (design review, fix-round 2, PR #675): the tab-bar wrapper hides
-  // the native scrollbar on non-touch pointers (the `scroll-fade-x`
-  // gradient hint already carries the "more to scroll" affordance — a bare
-  // OS scrollbar under it would be a second, redundant signal).
-  it('mode=self: the tab-bar wrapper hides the native scrollbar', () => {
-    queryData = makeData(['overview', 'requisites'])
-    renderShell('self', 'overview')
-    const wrapper = screen.getByText('Сповіщення').closest('.overflow-x-auto')
-    expect(wrapper).not.toBeNull()
-    expect(wrapper?.className).toContain('[scrollbar-width:none]')
-    expect(wrapper?.className).toContain('[&::-webkit-scrollbar]:hidden')
-  })
-
   it('mode=self: the tab bar includes "Уведомления", and its body is NOT active by default', () => {
     queryData = makeData(['overview', 'requisites'])
     renderShell('self', 'overview')

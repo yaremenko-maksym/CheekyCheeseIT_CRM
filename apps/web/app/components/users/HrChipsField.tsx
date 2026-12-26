@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { useDoublePress } from '@/hooks/use-double-press'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
@@ -67,6 +68,8 @@ export function HrChipsField({
 }) {
   const { t } = useLingui()
   const [open, setOpen] = useState(false)
+  // The next chip comes under the finger that removed one.
+  const removals = useDoublePress()
 
   const selected = useMemo(
     () =>
@@ -82,7 +85,7 @@ export function HrChipsField({
     return (
       <Field label="HR" required={required} error={error}>
         <p className="text-xs text-muted-foreground italic">
-          {emptyStateText ?? <Trans>HR ще немає — спершу додайте HR</Trans>}
+          {emptyStateText ?? <Trans>HR ще немає. Спершу додайте HR</Trans>}
         </p>
       </Field>
     )
@@ -95,7 +98,7 @@ export function HrChipsField({
       error={error}
     >
       <div className="space-y-2" data-testid="user-dialog-hr-multiselect">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex min-h-7 flex-wrap items-center gap-1.5">
           {selected.length === 0 ? (
             <p className="text-xs text-muted-foreground italic">
               <Trans>Нікого не обрано</Trans>
@@ -126,9 +129,13 @@ export function HrChipsField({
                         {!locked ? (
                           <button
                             type="button"
-                            onClick={() => onChange(selectedIds.filter((id) => id !== u.id))}
+                            onClick={() => {
+                              if (removals.tooSoon()) return
+                              removals.changed()
+                              onChange(selectedIds.filter((id) => id !== u.id))
+                            }}
                             aria-label={t`Прибрати ${u.displayName}`}
-                            className="ml-0.5 rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/50"
+                            className="relative ml-0.5 rounded-full p-0.5 text-muted-foreground after:absolute after:-inset-3 lg:pointer-fine:after:inset-0 transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/50"
                             data-testid={`user-dialog-hr-remove-${u.id}`}
                           >
                             <X className="h-3.5 w-3.5" />
@@ -155,7 +162,9 @@ export function HrChipsField({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-7 gap-1 text-xs"
+                className="h-11 gap-1 text-xs lg:pointer-fine:h-7"
+                // The first control of the field: a refused step puts the focus here.
+                aria-invalid={error ? true : undefined}
                 data-testid="user-dialog-hr-add-trigger"
               >
                 <Plus className="h-3.5 w-3.5" /> <Trans>Додати HR</Trans>
@@ -169,9 +178,7 @@ export function HrChipsField({
               >
                 <CommandInput
                   placeholder={
-                    available.some((u) => u.email)
-                      ? t`Пошук за ім’ям або email…`
-                      : t`Пошук за ім’ям…`
+                    available.some((u) => u.email) ? t`Пошук за ім’ям або email` : t`Пошук за ім’ям`
                   }
                 />
                 <CommandList>
@@ -185,6 +192,8 @@ export function HrChipsField({
                         value={u.id}
                         keywords={u.email ? [u.displayName, u.email] : [u.displayName]}
                         onSelect={() => {
+                          // The closing list draws the next person under the same finger.
+                          if (!open) return
                           onChange([...selectedIds, u.id])
                           setOpen(false)
                         }}

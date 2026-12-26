@@ -1,185 +1,110 @@
 import { useState } from 'react'
-import {
-  Bitcoin,
-  Building2,
-  Check,
-  Copy,
-  Hash,
-  IdCard,
-  Landmark,
-  Tag,
-  User as UserIcon,
-  Wallet,
-} from 'lucide-react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { Badge } from '@/components/ui/badge'
+import { Check, Copy } from 'lucide-react'
+import type { UserProfileDto, ViewPermissions } from '@crm/shared'
 import { Button } from '@/components/ui/button'
-import type { UserProfileDto } from '@crm/shared'
-import { RequisitesEditForm } from '../self-edit/RequisitesEditForm'
-import { cn } from '@/lib/utils'
+import { RecordField, RecordFields, RecordSection } from '../RecordSection'
+import { SectionEdit } from '../SectionEdit'
 
-function FieldRow({
-  icon,
-  label,
-  value,
-  copyable,
-  mono,
+/** Changed by the owner, and by whoever may change them for him. */
+export function RequisitesTab({
+  user,
+  mode,
+  permissions,
 }: {
-  icon: React.ReactNode
-  label: string
-  value: string | null | undefined
-  copyable?: boolean
-  mono?: boolean
+  user: UserProfileDto
+  mode: 'self' | 'view'
+  permissions: ViewPermissions
 }) {
   const { t } = useLingui()
-  const [copied, setCopied] = useState(false)
-  const empty = !value
-  const display = value ?? t`не вказано`
-
-  function copy() {
-    if (!value) return
-    void navigator.clipboard.writeText(value)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
-
+  const self = mode === 'self'
+  const usdt = user.paymentMethod === 'USDT_ERC20'
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 px-3.5 py-2.5">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-background text-muted-foreground">
-          {icon}
-        </div>
-        <div className="min-w-0">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-          <p
-            className={cn(
-              'truncate text-sm',
-              mono && !empty && 'font-mono',
-              empty && 'italic text-muted-foreground',
-            )}
-          >
-            {display}
-          </p>
-        </div>
-      </div>
-      {copyable && !empty && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={copy}
-          aria-label={t`Скопіювати ${label}`}
-          className="shrink-0"
-        >
-          {copied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
-        </Button>
+    <RecordSection
+      title={<Trans>Реквізити для виплат</Trans>}
+      action={
+        (self || permissions.actions.includes('change-requisites')) && (
+          <SectionEdit user={user} group="requisites" self={self} />
+        )
+      }
+    >
+      {self && !user.paymentMethod && (
+        <p className="mb-4 text-[15px] leading-5 text-muted-foreground">
+          <Trans>Оберіть спосіб виплати і заповніть реквізити</Trans>
+        </p>
       )}
-    </div>
+      <RecordFields>
+        <RecordField label={<Trans>Спосіб виплати</Trans>}>
+          {user.paymentMethod &&
+            (usdt ? t`USDT (ERC-20), мережа Ethereum` : t`ФОП (UAH), рахунок в українському банку`)}
+        </RecordField>
+        {user.paymentMethod === 'USDT_ERC20' && (
+          <>
+            <Copied label={t`Гаманець USDT`} value={user.walletUsdtErc20} />
+            {user.walletUsdtLabel && (
+              <RecordField label={<Trans>Мітка</Trans>}>{user.walletUsdtLabel}</RecordField>
+            )}
+          </>
+        )}
+        {user.paymentMethod === 'BANK_UAH_FOP' && (
+          <>
+            <RecordField label={<Trans>Отримувач</Trans>}>{user.bankUahRecipient}</RecordField>
+            <Copied label="IBAN" value={user.bankUahIban} />
+            <Copied label={t`РНОКПП`} value={user.bankUahRnokpp} />
+            {user.bankUahBankName && (
+              <RecordField label={<Trans>Банк</Trans>}>{user.bankUahBankName}</RecordField>
+            )}
+          </>
+        )}
+      </RecordFields>
+    </RecordSection>
   )
 }
 
-export function RequisitesTab({ user, mode }: { user: UserProfileDto; mode: 'self' | 'view' }) {
+/** A value that is retyped into a bank or a wallet: it can be copied whole. */
+function Copied({ label, value }: { label: string; value: string | null | undefined }) {
   const { t } = useLingui()
-  if (mode === 'self') {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <Trans>Реквізити для виплат</Trans>
-          </CardTitle>
-          <CardDescription>
-            <Trans>Оберіть спосіб виплати і заповніть реквізити</Trans>
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <RequisitesEditForm user={user} />
-        </CardContent>
-      </Card>
-    )
+  const [copied, setCopied] = useState(false)
+  const [refused, setRefused] = useState(false)
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      setRefused(true)
+      return
+    }
+    setRefused(false)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
   }
-
-  const isUsdt = user.paymentMethod === 'USDT_ERC20'
-  const isBank = user.paymentMethod === 'BANK_UAH_FOP'
-
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-        <div className="space-y-1">
-          <CardTitle className="flex items-center gap-2 text-base">
-            {isUsdt && <Bitcoin className="h-4 w-4 text-primary" />}
-            {isBank && <Landmark className="h-4 w-4 text-primary" />}
-            <Trans>Реквізити для виплат</Trans>
-          </CardTitle>
-          {isUsdt && (
-            <CardDescription>
-              <Trans>USDT (ERC-20) — мережа Ethereum</Trans>
-            </CardDescription>
+    <RecordField label={label}>
+      {value && (
+        <>
+          <span className="flex items-center justify-between gap-2">
+            <span className="min-w-0 tabular-nums">{value}</span>
+            {/* Taller than the line it stands in, without making the row taller. */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-my-3 -mr-3 size-11 shrink-0"
+              aria-label={copied ? t`Скопійовано` : t`Скопіювати ${label}`}
+              onClick={() => void copy(value)}
+            >
+              {copied ? (
+                <Check className="size-4 text-primary" aria-hidden />
+              ) : (
+                <Copy className="size-4" aria-hidden />
+              )}
+            </Button>
+          </span>
+          {refused && (
+            <p role="alert" className="text-[13px] leading-5 text-destructive">
+              <Trans>Не вдалося скопіювати. Скопіюйте вручну</Trans>
+            </p>
           )}
-          {isBank && (
-            <CardDescription>
-              <Trans>Банківський рахунок в Україні (ФОП)</Trans>
-            </CardDescription>
-          )}
-        </div>
-        {user.paymentMethod && (
-          <Badge variant="outline">{isUsdt ? 'USDT (ERC-20)' : t`ФОП (UAH)`}</Badge>
-        )}
-      </CardHeader>
-      <CardContent className="space-y-2.5">
-        {isUsdt && (
-          <>
-            <FieldRow
-              icon={<Wallet className="h-4 w-4" />}
-              label={t`Гаманець USDT`}
-              value={user.walletUsdtErc20}
-              copyable
-              mono
-            />
-            {user.walletUsdtLabel && (
-              <FieldRow
-                icon={<Tag className="h-4 w-4" />}
-                label={t`Мітка`}
-                value={user.walletUsdtLabel}
-              />
-            )}
-          </>
-        )}
-        {isBank && (
-          <>
-            <FieldRow
-              icon={<UserIcon className="h-4 w-4" />}
-              label={t`Отримувач`}
-              value={user.bankUahRecipient}
-            />
-            <FieldRow
-              icon={<Hash className="h-4 w-4" />}
-              label="IBAN"
-              value={user.bankUahIban}
-              copyable
-              mono
-            />
-            <FieldRow
-              icon={<IdCard className="h-4 w-4" />}
-              label={t`РНОКПП`}
-              value={user.bankUahRnokpp}
-              copyable
-              mono
-            />
-            {user.bankUahBankName && (
-              <FieldRow
-                icon={<Building2 className="h-4 w-4" />}
-                label={t`Банк`}
-                value={user.bankUahBankName}
-              />
-            )}
-          </>
-        )}
-        {!user.paymentMethod && (
-          <p className="text-sm text-muted-foreground">
-            <Trans>Реквізити не вказано</Trans>
-          </p>
-        )}
-      </CardContent>
-    </Card>
+        </>
+      )}
+    </RecordField>
   )
 }

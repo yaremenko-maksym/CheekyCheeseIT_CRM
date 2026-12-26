@@ -16,6 +16,7 @@
 
 import { test, expect, USERS } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { fillPerson, openCreateForm, pickRole, toStep } from './fixtures/user-form'
 
 const VALID_USDT_WALLET = '0x' + '0'.repeat(40)
 
@@ -42,12 +43,10 @@ test.describe('Drop creation — AC1 (unified UserDialog)', () => {
   test('DROP role is selectable in the role picker', async ({ asAdmin: page }) => {
     const uk = await loadMessages('uk')
     await page.goto('/users')
-    // Wait for the list to settle: a click on «Добавить» before the page has
-    // finished loading can be lost (dialog never opens) — flaked 1 in 3.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-    await page.getByTestId('users-create-button').click()
+    await openCreateForm(page)
     const dialog = page.getByTestId('user-dialog')
-    await expect(dialog).toBeVisible()
+    await fillPerson(page)
+    await toStep(page, 2)
     await page.getByTestId('user-dialog-role-trigger').click()
     await expect(page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') })).toBeVisible()
   })
@@ -57,23 +56,20 @@ test.describe('Drop creation — AC1 (unified UserDialog)', () => {
   }) => {
     const uk = await loadMessages('uk')
     await page.goto('/users')
-    // Wait for the list to settle: a click on «Добавить» before the page has
-    // finished loading can be lost (dialog never opens) — flaked 1 in 3.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Дроп'))
 
     const dialog = page.getByTestId('user-dialog')
-    // Finance section — share slider with the 5% default hint.
-    await expect(dialog.getByText(/Частка дропа/i)).toBeVisible()
-    await expect(dialog.getByText(/за замовчуванням 5/i).first()).toBeVisible()
-
     // Drop team section — title visible (renamed «Команда» → «Команда дропа»).
     await expect(dialog.getByRole('heading', { name: /Команда дропа/i })).toBeVisible()
 
     // teamMode RadioGroup is SENIOR-only — drops always provision their own team.
     await expect(dialog.getByTestId('user-dialog-team-mode')).toHaveCount(0)
+
+    // Finance section — share slider with the 5% default hint.
+    await toStep(page, 3)
+    await expect(dialog.getByText(/Частка дропа/i)).toBeVisible()
+    await expect(dialog.getByText(/за замовчуванням 5/i).first()).toBeVisible()
   })
 
   test('submits POST /users/drops with expected payload — DROP role, dropSharePercent', async ({
@@ -87,14 +83,14 @@ test.describe('Drop creation — AC1 (unified UserDialog)', () => {
       (req) => req.url().includes('/api/users/drops') && req.method() === 'POST',
     )
 
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Дроп'), {
+      email: 'drop-ac1@cheekycheese.dev',
+      name: 'AC1 Drop User',
+    })
+    await toStep(page, 3)
 
     const dialog = page.getByTestId('user-dialog')
-
-    await dialog.getByTestId('user-dialog-email').fill('drop-ac1@cheekycheese.dev')
-    await dialog.getByTestId('user-dialog-name').fill('AC1 Drop User')
 
     // legalFullName is REQUIRED for CREATE-mode contract-eligible roles
     // (createDropSchema superRefine, fix/drop-legal-name-persist) — without
@@ -118,14 +114,7 @@ test.describe('Drop creation — AC1 (unified UserDialog)', () => {
 
     // The HR chip auto-selects when fixtures expose a single HR — see UserDialog auto-select effect.
 
-    // A3-3 (#119) turned CREATE mode into a 3-step wizard — step 1's button
-    // is `wizard-next-btn` ("Далее"), which calls the same form.handleSubmit()
-    // and (for DROP) fires the POST immediately, same as the old submit did.
-    // `user-dialog-submit` only renders in EDIT mode (see UserDialog.tsx
-    // `!isCreate` branch) — this pre-existing drift predates
-    // fix/drop-legal-name-persist (see drop-share-slider.spec.ts for the same
-    // fix applied earlier).
-    await dialog.getByTestId('wizard-next-btn').click()
+    await dialog.getByTestId('user-dialog-submit').click()
 
     const req = await postReq
     const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
@@ -160,13 +149,14 @@ test.describe('Drop creation — AC1 (unified UserDialog)', () => {
       }
     })
 
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Дроп'))
 
     const dialog = page.getByTestId('user-dialog')
     await expect(dialog).toBeVisible()
     await dialog.getByRole('button', { name: assertInCatalog(uk, 'Скасувати') }).click()
+    // The form has a typed person, so it asks before it loses him.
+    await page.getByTestId('user-dialog-leave-act').click()
     await expect(dialog).not.toBeVisible()
     expect(postCalled).toBe(false)
   })
@@ -174,15 +164,12 @@ test.describe('Drop creation — AC1 (unified UserDialog)', () => {
   test('switching to Bank UAH (ФОП) reveals UA-IBAN + РНОКПП fields', async ({ asAdmin: page }) => {
     const uk = await loadMessages('uk')
     await page.goto('/users')
-    // Wait for the list to settle: a click on «Добавить» before the page has
-    // finished loading can be lost (dialog never opens) — flaked 1 in 3.
-    await expect(page.getByTestId('users-list')).toBeVisible()
-    await page.getByTestId('users-create-button').click()
-    await page.getByTestId('user-dialog-role-trigger').click()
-    await page.getByRole('option', { name: assertInCatalog(uk, 'Дроп') }).click()
+    await openCreateForm(page)
+    await pickRole(page, assertInCatalog(uk, 'Дроп'))
 
     const dialog = page.getByTestId('user-dialog')
 
+    await toStep(page, 3)
     // DROP is NOT USDT-only — switching method should expose the bank fields.
     await dialog.getByTestId('user-dialog-payment-method-BANK_UAH_FOP').click()
     await expect(dialog.getByPlaceholder(/UA0/i)).toBeVisible()

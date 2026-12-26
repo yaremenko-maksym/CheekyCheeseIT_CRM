@@ -19,7 +19,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
-import { formatBadge, useShellNav } from '@/components/shell/use-shell-nav'
+import { AttentionDot } from '@/components/shell/AttentionDot'
+import { formatBadge, navItemName, useShellNav } from '@/components/shell/use-shell-nav'
 import { sidebarClass } from '@/components/shell/shell-ids'
 
 interface NavSidebarProps {
@@ -44,7 +45,7 @@ export function NavSidebar({
   avatarEnabled = true,
 }: NavSidebarProps) {
   const { t, i18n } = useLingui()
-  const { nav, badgeOf } = useShellNav(user)
+  const { nav, badgeOf, alertOf } = useShellNav(user)
   // backlog #137: chrome tooltips never open while a modal is up (they would steal its Escape).
   const dialogOpen = useAnyDialogOpen()
   const handleLogout = useLogout()
@@ -119,6 +120,7 @@ export function NavSidebar({
                       <SidebarLink
                         item={item}
                         badge={badgeOf(item)}
+                        alert={alertOf(item)}
                         collapsed={collapsed}
                         dialogOpen={dialogOpen}
                       />
@@ -224,11 +226,13 @@ function ChromeTooltip({
 function SidebarLink({
   item,
   badge,
+  alert,
   collapsed,
   dialogOpen,
 }: {
   item: NavItem
   badge: number
+  alert: boolean
   collapsed: boolean
   dialogOpen: boolean
 }) {
@@ -238,7 +242,9 @@ function SidebarLink({
     <Link
       to={item.to}
       {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
-      aria-label={badge ? `${label}, ${badge}` : undefined}
+      aria-label={
+        alert ? navItemName(i18n, label, 0, true) : badge ? `${label}, ${badge}` : undefined
+      }
       className={cn(
         // Stryker disable next-line StringLiteral: link styling only (the active state itself is aria-current, set by the router); no behaviour reads it.
         'group relative flex h-9 items-center gap-2.5 rounded-md text-sm font-medium text-muted-foreground pointer-coarse:h-11',
@@ -256,6 +262,12 @@ function SidebarLink({
     >
       <item.icon className="h-4 w-4 shrink-0 group-data-[status=active]:text-primary" />
       {!collapsed && <span className="truncate">{label}</span>}
+      {alert ? (
+        <AttentionDot
+          // Stryker disable next-line StringLiteral,ConditionalExpression: layout only; happy-dom computes no layout
+          className={collapsed ? 'absolute top-1 right-2' : 'ml-auto'}
+        />
+      ) : null}
       {badge ? (
         <span
           aria-hidden

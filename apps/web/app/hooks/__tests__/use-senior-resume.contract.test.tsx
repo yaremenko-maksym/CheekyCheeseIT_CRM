@@ -202,10 +202,6 @@ describe('each write hook calls its endpoint, under its key, and toasts its text
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
     expect(send.mock.calls[0]?.[0]).toBe('/users/u1/resume/source')
     expect((send.mock.calls[0]?.[1] as FormData).get('file')).toBeInstanceOf(File)
-    expect(qc.getMutationCache().getAll()[0]?.options.mutationKey).toEqual([
-      'upload-senior-resume',
-      'u1',
-    ])
   })
 
   it('regenerate posts to staged/regenerate and shows no success toast', async () => {

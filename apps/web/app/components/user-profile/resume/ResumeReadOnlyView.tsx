@@ -61,7 +61,7 @@ export function ResumeReadOnlyView({ content }: { content: ResumeContent }) {
               <li key={i} className="text-sm">
                 <span className="font-medium">{item.degree}</span>
                 {item.institution && (
-                  <span className="text-muted-foreground"> · {item.institution}</span>
+                  <span className="text-muted-foreground">, {item.institution}</span>
                 )}
                 {item.period && <div className="text-xs text-muted-foreground">{item.period}</div>}
               </li>
@@ -78,7 +78,7 @@ export function ResumeReadOnlyView({ content }: { content: ResumeContent }) {
             {content.languages.map((item, i) => (
               <li key={i} className="rounded-md border px-2.5 py-1">
                 {item.name}
-                {item.level && <span className="text-muted-foreground"> — {item.level}</span>}
+                {item.level && <span className="text-muted-foreground">, {item.level}</span>}
               </li>
             ))}
           </ul>
@@ -144,7 +144,7 @@ function ExperienceRow({ item, index }: { item: ResumeExperienceItem; index: num
     >
       <p className="text-sm font-medium">
         {item.role}
-        {item.company && <span className="text-muted-foreground"> — {item.company}</span>}
+        {item.company && <span className="text-muted-foreground">, {item.company}</span>}
       </p>
       {item.period && <p className="text-xs text-muted-foreground">{item.period}</p>}
       {bullets.length > 0 && (

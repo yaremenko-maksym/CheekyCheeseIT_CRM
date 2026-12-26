@@ -3,6 +3,7 @@
  * skeletons) and the view-mode "no access" notice, which only a loaded profile with no visible
  * tab may show. Same boundary mocks as UserProfileShell.tab-labels.test.tsx.
  */
+import type { ReactNode } from 'react'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -11,6 +12,8 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { expectRoutePendingPhases } from '@/test/route-pending'
 
 vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+  useBlocker: () => ({ status: 'idle' }),
   useNavigate: () => vi.fn(),
 }))
 
@@ -52,8 +55,9 @@ vi.mock('../resume/ResumeTab', () => ({ ResumeTab: () => <div data-testid="stub-
 vi.mock('../contract/ContractTab', () => ({
   ContractTab: () => <div data-testid="stub-contract" />,
 }))
-vi.mock('../UserProfileHeader', () => ({
-  UserProfileHeader: () => <div data-testid="stub-header" />,
+vi.mock('../ProfileIdentity', () => ({
+  ProfileIdentitySkeleton: () => <div data-slot="skeleton" />,
+  ProfileIdentity: () => <div data-testid="stub-header" />,
 }))
 vi.mock('../AvatarUploadDialog', () => ({ AvatarUploadDialog: () => null }))
 
@@ -128,7 +132,8 @@ describe('UserProfileShell — loaded', () => {
   it('a viewed profile with no visible tab says there is no access', () => {
     loaded([])
     renderShell()
-    expect(screen.getByTestId('stub-header')).toBeInTheDocument()
+    // Not even whose profile it is.
+    expect(screen.queryByTestId('stub-header')).toBeNull()
     expect(screen.getByTestId('profile-no-access')).toHaveTextContent('Немає доступу до профілю')
   })
 

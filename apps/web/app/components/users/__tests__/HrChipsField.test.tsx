@@ -41,7 +41,7 @@ describe('HrChipsField', () => {
       />,
       { wrapper: I18nTestProvider },
     )
-    expect(screen.getByText('HR ще немає — спершу додайте HR')).toBeInTheDocument()
+    expect(screen.getByText('HR ще немає. Спершу додайте HR')).toBeInTheDocument()
   })
 
   it('COPY-M-10: a caller-supplied emptyStateText replaces the default (ADMIN-only) hint', async () => {
@@ -60,7 +60,7 @@ describe('HrChipsField', () => {
       { wrapper: I18nTestProvider },
     )
     expect(screen.getByText('HR ще немає — зверніться до адміністратора')).toBeInTheDocument()
-    expect(screen.queryByText('HR ще немає — спершу додайте HR')).not.toBeInTheDocument()
+    expect(screen.queryByText('HR ще немає. Спершу додайте HR')).not.toBeInTheDocument()
   })
 
   it('`selected` resolves selectedIds to the matching HR objects (real .map/.find), skipping stale ids', async () => {
@@ -116,7 +116,7 @@ describe('HrChipsField', () => {
       { wrapper: I18nTestProvider },
     )
     fireEvent.click(screen.getByTestId('user-dialog-hr-add-trigger'))
-    const input = screen.getByPlaceholderText('Пошук за ім’ям або email…')
+    const input = screen.getByPlaceholderText('Пошук за ім’ям або email')
     const found = (text: string) => {
       fireEvent.change(input, { target: { value: text } })
       return screen.queryAllByRole('option').map((o) => o.dataset['testid'])
@@ -143,7 +143,7 @@ describe('HrChipsField', () => {
       { wrapper: I18nTestProvider },
     )
     fireEvent.click(screen.getByTestId('user-dialog-hr-add-trigger'))
-    expect(screen.getByPlaceholderText('Пошук за ім’ям…')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Пошук за ім’ям')).toBeInTheDocument()
   })
 
   it('CR-H-2: the remove-chip button carries the "Прибрати {name}" aria-label', async () => {
@@ -226,7 +226,7 @@ describe('HrChipsField', () => {
       { wrapper: I18nTestProvider },
     )
     await user.click(screen.getByTestId('user-dialog-hr-add-trigger'))
-    const input = screen.getByPlaceholderText('Пошук за ім’ям або email…')
+    const input = screen.getByPlaceholderText('Пошук за ім’ям або email')
     expect(input).toBeInTheDocument()
     await user.type(input, 'zzz-no-such-name')
     expect(await screen.findByText('Нічого не знайдено')).toBeInTheDocument()

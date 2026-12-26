@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { renderHook, waitFor } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { kyivToday, type UserProfileDto } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -296,6 +296,67 @@ describe('useUserDialogData', () => {
       expect(client.getQueryData(['teams', { archived: 'all' }])).toEqual(teams)
       expect(client.getQueryData(['teams'])).toBeUndefined()
       expect(result.current.dropTeamsForJoin).toBeUndefined()
+    })
+
+    // CR-M-1 (PR #1857): without the teams a changed HR list has nothing to be judged against.
+    it('edit SENIOR: waits for the teams, says when they failed, and asks again', async () => {
+      const args = {
+        open: true,
+        isCreate: false,
+        isEdit: true,
+        editingUser: user({ role: 'SENIOR' }),
+        createdUserId: null,
+      }
+      let answer!: { resolve: (v: unknown) => void; reject: (e: unknown) => void }
+      getMock.mockImplementation((url: string) =>
+        url === '/teams?archived=all'
+          ? new Promise((resolve, reject) => (answer = { resolve, reject }))
+          : new Promise(() => {}),
+      )
+      const { result } = render(args)
+      expect(result.current.teamsWait).toMatchObject({ failed: false, pending: true })
+      act(() => answer.reject(new Error('no answer')))
+      await waitFor(() =>
+        expect(result.current.teamsWait).toMatchObject({ failed: true, pending: false }),
+      )
+      act(() => result.current.teamsWait?.retry())
+      // The reason stays while the new try runs.
+      await waitFor(() =>
+        expect(result.current.teamsWait).toMatchObject({ failed: true, pending: true }),
+      )
+      act(() => answer.resolve({ data: [] }))
+      await waitFor(() => expect(result.current.teamsWait).toBeNull())
+    })
+
+    it('offline the teams are parked: that is a failure at once, not a wait', () => {
+      onlineManager.setOnline(false)
+      try {
+        setup({})
+        const senior = {
+          ...base,
+          isCreate: false,
+          isEdit: true,
+          editingUser: user({ role: 'SENIOR' }),
+        }
+        expect(render(senior).result.current.teamsWait).toMatchObject({
+          failed: true,
+          pending: false,
+        })
+      } finally {
+        onlineManager.setOnline(true)
+      }
+    })
+
+    it('nobody waits for teams that are not asked: a create, and an edit of a JUNIOR', () => {
+      setup({})
+      expect(render(base).result.current.teamsWait).toBeNull()
+      const junior = {
+        ...base,
+        isCreate: false,
+        isEdit: true,
+        editingUser: user({ role: 'JUNIOR' }),
+      }
+      expect(render(junior).result.current.teamsWait).toBeNull()
     })
 
     it('derived collections are empty arrays (not undefined) before data loads', () => {

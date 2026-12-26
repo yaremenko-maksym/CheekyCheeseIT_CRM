@@ -24,7 +24,9 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { said } from '@/test/feedback'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { clearSnackbars } from '@/lib/undo-toast'
 
 vi.mock('@/lib/axios', () => ({
   api: {
@@ -45,6 +47,7 @@ import { ArchiveConfirmDialog } from '../ArchiveConfirmDialog'
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  clearSnackbars()
   await loadCatalog('uk')
 })
 
@@ -353,7 +356,7 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
 
 describe('ArchiveConfirmDialog — a team whose name starts with the word "команда"', () => {
   it.each([
-    ['with a drop', 'Dmytro Drop', 'Команда Гама і її дроп Dmytro Drop — пов’язана пара'],
+    ['with a drop', 'Dmytro Drop', 'Команда Гама і її дроп Dmytro Drop: це пов’язана пара'],
     ['without a drop', undefined, 'В архів піде тільки Команда Гама: активного дропа'],
   ])('%s: the word stands once', async (_case, dropName, expected) => {
     mockGet({
@@ -573,7 +576,7 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
 
       await user.type(screen.getByTestId('archive-confirm-input'), 'Gamma')
       await user.click(screen.getByTestId('archive-confirm-submit'))
-      await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Команду заархівовано'))
+      await vi.waitFor(() => expect(said()).toEqual(['Команду архівовано']))
     },
   )
 
@@ -699,8 +702,8 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
   })
 
   it.each([
-    ['DROP', { dropName: 'Dmytro Drop' }, 'Dmytro Drop', 'Команду та дропа заархівовано'],
-    ['SENIOR', {}, 'Ihor Senior', 'Команду та сеньйора заархівовано'],
+    ['DROP', { dropName: 'Dmytro Drop' }, 'Dmytro Drop', 'Команду та дропа архівовано'],
+    ['SENIOR', {}, 'Ihor Senior', 'Команду та сеньйора архівовано'],
   ])(
     'a %s team: the success text names who was archived with it',
     async (teamType, extra, name, expected) => {
@@ -719,10 +722,12 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
       const user = userEvent.setup()
       renderDialog({ entityType: 'team', entityId: 't-2', entityName: 'Gamma Team' })
 
-      await user.type(await screen.findByPlaceholderText(name), name)
+      // The sentence over the field is its name.
+      const field = await screen.findByRole('textbox', { name: /^Для підтвердження введіть/ })
+      await user.type(field, name)
       await user.click(screen.getByTestId('archive-confirm-submit'))
 
-      await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
+      await vi.waitFor(() => expect(said()).toEqual([expected]))
     },
   )
 })

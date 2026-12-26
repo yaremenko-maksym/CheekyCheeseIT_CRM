@@ -1,3 +1,4 @@
+import { isValidPhoneNumber } from 'react-phone-number-input'
 import { z } from 'zod'
 import type { PaymentMethod, UserProfileDto } from '@crm/shared'
 import {
@@ -9,7 +10,7 @@ import {
 } from '@crm/shared'
 import { i18n } from '@lingui/core'
 import { amountTextError } from '@/lib/amount-text-error'
-import { translateZodCode, translateZodMessage } from '@/lib/axios-utils'
+import { translateZodCode, translateZodIssue, translateZodMessage } from '@/lib/axios-utils'
 import { parseStrictAmount } from '@/lib/utils'
 import { api } from '@/lib/axios'
 import type { Role } from '../constants'
@@ -60,7 +61,26 @@ export function monthlySalaryError(
 }
 
 export const telegramFieldSchema = updateProfileSchema.shape.telegram.unwrap().unwrap()
-export const phoneFieldSchema = z.string().max(30)
+
+export function emailError(raw: string): string | undefined {
+  const email = raw.trim()
+  if (!email) return translateZodCode('EMAIL_REQUIRED')
+  const r = z.string().email('zod.EMAIL_INVALID').safeParse(email)
+  return r.success ? undefined : translateZodIssue(r.error.issues[0])
+}
+
+export function displayNameError(raw: string): string | undefined {
+  const r = z.string().min(2, 'zod.DISPLAY_NAME_MIN').max(255).safeParse(raw.trim())
+  return r.success ? undefined : translateZodIssue(r.error.issues[0])
+}
+
+/** Fewer than five digits is the country code the input fills in by itself: no number yet. */
+export const isPhoneEmpty = (phone: string): boolean => phone.replace(/\D/g, '').length < 5
+
+export function phoneError(phone: string): string | undefined {
+  if (isPhoneEmpty(phone)) return undefined
+  return isValidPhoneNumber(phone) ? undefined : translateZodCode('PHONE_INVALID')
+}
 
 // USDT/Bank requisite validators — mirror the shared schema patterns so the
 // inline field errors match what the backend would return.
@@ -68,13 +88,20 @@ export const usdtWalletPattern = /^0x[a-fA-F0-9]{40}$/
 export const ibanPattern = /^UA\d{27}$/
 export const rnokppPattern = /^\d{10}$/
 
+/** The form shows these roles the wallet only, whatever method an earlier role left stored. */
+export const isUsdtOnly = (role: string): boolean => role === 'SENIOR' || role === 'ADMIN'
+
+/** The method the form shows and sends. */
+export const payoutMethod = (role: string, picked: PaymentMethod): PaymentMethod =>
+  isUsdtOnly(role) ? 'USDT_ERC20' : picked
+
 /**
  * Default payment method per role. SENIOR / ADMIN are USDT-only (enforced both
  * frontend & backend). Other roles default to BANK_UAH_FOP since most internal
  * payouts (HR, JUNIOR) go through ФОП in UAH.
  */
 export function defaultPaymentMethod(role: Role): PaymentMethod {
-  return role === 'SENIOR' || role === 'ADMIN' ? 'USDT_ERC20' : 'BANK_UAH_FOP'
+  return payoutMethod(role, 'BANK_UAH_FOP')
 }
 
 export async function fetchUsersForDialog(): Promise<UserProfileDto[]> {

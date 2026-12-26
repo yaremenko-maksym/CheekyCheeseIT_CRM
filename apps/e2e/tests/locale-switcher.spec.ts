@@ -50,7 +50,10 @@ test.describe('Interface language switcher — own profile only (AC7)', () => {
     // effect no unit test can see (real `.po` import + `<I18nProvider>`).
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await expect(enOption).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByText('Interface language')).toBeVisible()
+    // The toast «Interface language changed» has the same words.
+    await expect(
+      page.getByRole('heading', { name: 'Interface language', exact: true }),
+    ).toBeVisible()
     // UX-M-2 (PR #696 fix-round 2) — a real browser (unlike jsdom) drops
     // focus to <body> when a focused button is disabled mid-interaction;
     // `SegmentedToggle` no longer receives `disabled` while pending, so

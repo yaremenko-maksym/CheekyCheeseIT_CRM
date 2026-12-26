@@ -26,7 +26,6 @@ import {
   useCreateCredential,
   useUpdateCredential,
   useDeleteCredential,
-  useUpdateUserCredential,
 } from '../use-credentials'
 
 function MutationProbe<TVariables>({
@@ -149,35 +148,3 @@ describe('useDeleteCredential', () => {
   })
 })
 
-describe('useUpdateUserCredential', () => {
-  it('success toast', async () => {
-    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {
-      id: '11111111-1111-4111-8111-111111111111',
-      projectId: '22222222-2222-4222-8222-222222222222',
-      label: 'GitHub',
-      login: 'a',
-      url: null,
-      notes: null,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    } })
-    renderProbe(() => useUpdateUserCredential('user-1'), {
-      id: 'cred-1',
-      data: { login: 'a', password: 'b' },
-    })
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Зміни збережено'))
-  })
-
-  it('error toast', async () => {
-    ;(api.patch as ReturnType<typeof vi.fn>).mockRejectedValue({})
-    renderProbe(() => useUpdateUserCredential('user-1'), {
-      id: 'cred-1',
-      data: { login: 'a', password: 'b' },
-    })
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти пароль. Спробуйте ще раз'),
-    )
-  })
-})

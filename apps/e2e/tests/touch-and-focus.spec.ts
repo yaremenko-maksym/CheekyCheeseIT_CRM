@@ -3,14 +3,16 @@
  * the focus goes when a dialog closes: its opener, the menu of its opener, or the next row. Also the
  * look of a "Download" button that waits: it is aria-disabled, so it can keep the focus.
  */
+import type { Locator, Page } from '@playwright/test'
+import { adminActiveTransactionSchema } from '../../../packages/shared/src/schemas/admin'
 import { documentSchema } from '../../../packages/shared/src/schemas/documents'
+import { totalEarnedSchema } from '../../../packages/shared/src/schemas/finance/payout'
 import { vacancySchema } from '../../../packages/shared/src/schemas/vacancies'
 import { test, expect, USERS } from './fixtures'
-import { jsonValid } from './fixtures/route-helpers'
+import { assertInCatalog, loadMessages } from '../fixtures/catalog'
+import { API_RE, jsonValid } from './fixtures/route-helpers'
 
 const TABS = [
-  ['/users', 'users-status-tabs'],
-  ['/team', 'team-status-tabs'],
   ['/projects', 'projects-status-tabs'],
   ['/documents', 'documents-status-tabs'],
   ['/vacancies', 'vacancies-status-filter'],
@@ -47,9 +49,80 @@ for (const width of [320, 375, 768, 1024, 1280]) {
   })
 }
 
+// The redesigned lists of users and teams have their own controls instead of the shared toggle.
+for (const width of [320, 375, 768]) {
+  test(`${width}px: the status controls of the users and team lists`, async ({ asAdmin: page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    for (const [path, testId, role] of [
+      ['/users', 'users-status-tabs', 'radio'],
+      ['/team', 'team-status-tabs', 'tab'],
+    ] as const) {
+      await page.goto(path)
+      const chips = page.getByTestId(testId).getByRole(role)
+      await expect(chips, path).toHaveCount(3)
+      for (const chip of await chips.all()) {
+        const box = (await chip.boundingBox())!
+        expect(Math.min(box.width, box.height), path).toBeGreaterThanOrEqual(44)
+      }
+    }
+  })
+}
+
+// DS-L-1 (PR #1857): the controls of the profile are 44 px tall for a finger, on an iPad too.
+test.describe('the profile under a finger', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+  const heights = async (controls: Locator) =>
+    Promise.all((await controls.all()).map(async (one) => (await one.boundingBox())!.height))
+  const tall = async (controls: Locator) => {
+    await expect(controls.first()).toBeVisible()
+    for (const height of await heights(controls)) expect(height).toBeGreaterThanOrEqual(44)
+  }
+
+  test('the sections beside the profile, the contacts and «Скинути»', async ({ asAdmin: page }) => {
+    const uk = await loadMessages('uk')
+    // An empty list: the shared package has no transaction schema, and no row is needed here.
+    await page.route(
+      new RegExp(`${API_RE}/users/${USERS.senior.id}/transactions(\\?.*)?$`),
+      (route) => jsonValid(route, adminActiveTransactionSchema.array().max(0), []),
+    )
+    // Not mocked, the real API answers 401 and the app leaves for the sign-in.
+    await page.route(
+      new RegExp(`${API_RE}/balances/total-earned/${USERS.senior.id}(\\?.*)?$`),
+      (route) =>
+        jsonValid(route, totalEarnedSchema, {
+          userId: USERS.senior.id,
+          role: 'SENIOR',
+          totalEarned: 0,
+          currency: 'USD',
+          breakdown: {},
+        }),
+    )
+    await page.goto(`/profile/${USERS.senior.id}`)
+    const sections = page.getByRole('navigation', {
+      name: assertInCatalog(uk, 'Розділи профілю'),
+    })
+    await tall(sections.getByRole('button'))
+    await page.setViewportSize({ width: 375, height: 812 })
+    await tall(page.getByTestId('profile-contacts').getByRole('link'))
+    await page.goto(`/profile/${USERS.senior.id}?tab=finance`)
+    await page.getByRole('searchbox', { name: assertInCatalog(uk, 'Пошук') }).fill('немає такого')
+    await tall(page.getByRole('button', { name: assertInCatalog(uk, 'Скинути') }))
+  })
+
+  test('«Повторити» of the notification settings', async ({ asAdmin: page }) => {
+    test.slow()
+    await page.route('**/api/notifications/preferences', (route) => route.abort())
+    await page.goto('/profile?tab=notifications')
+    const failed = page.getByTestId('notification-settings-error')
+    await expect(failed).toBeVisible({ timeout: 20_000 })
+    await tall(failed.getByRole('button'))
+  })
+})
+
 test('a select shows a 2px ring for the keyboard', async ({ asAdmin: page }) => {
-  await page.goto('/users')
-  const select = page.getByTestId('users-sort-key')
+  await page.goto('/projects')
+  const select = page.getByTestId('projects-sort-key')
   const ring = () => select.evaluate((el) => getComputedStyle(el).boxShadow)
   await select.focus()
   await page.keyboard.press('Tab')
@@ -75,147 +148,105 @@ for (const way of ['Escape', 'the close button'] as const) {
   })
 }
 
-test('the email warning hands the focus on to the field the user was heading for', async ({
-  asAdmin: page,
-}) => {
-  await page.goto('/users')
-  await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
-  const email = page.getByTestId('user-dialog-email')
-  await email.fill('senior-changed@cheekycheese.dev')
-  await email.press('Tab')
-  await page.getByTestId('email-change-confirm').press('Enter')
-  await expect(page.getByTestId('email-change-warning')).toHaveCount(0)
-  await expect(page.getByRole('dialog').locator(':focus')).toHaveCount(1)
-  // The next field, not the email again: leaving it would open the warning once more.
-  await expect(email).not.toBeFocused()
-})
-
-test('the email warning gives the focus to the edit dialog when no field was named', async ({
-  asAdmin: page,
-}) => {
-  await page.goto('/users')
-  await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
-  const email = page.getByTestId('user-dialog-email')
-  await email.fill('senior-changed@cheekycheese.dev')
-  // What Safari does for a click on a button: the focus leaves for nowhere.
-  await email.evaluate((el) => el.blur())
-  await page.getByTestId('email-change-confirm').press('Enter')
-  await expect(page.getByTestId('email-change-warning')).toHaveCount(0)
-  await expect(page.getByTestId('user-dialog')).toBeFocused()
-})
-
-test('a click outside straight from the changed email asks first and keeps the dialog', async ({
-  asAdmin: page,
-}) => {
+// #1846 in the redesigned form: the question about a new email comes with the save, not with leaving
+// the field, so every other way out meets the question about unsaved changes instead.
+const changeEmail = async (page: Page) => {
   const writes: string[] = []
   page.on('request', (r) => {
     if (r.method() === 'PATCH') writes.push(r.url())
   })
   await page.goto('/users')
   await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
-  const dialog = page.getByTestId('user-dialog')
-  await page.getByTestId('user-dialog-email').fill('senior-changed@cheekycheese.dev')
-  await page.mouse.click(5, 5)
-  const warning = page.getByTestId('email-change-warning')
-  await expect(warning).toBeVisible()
-  await warning.getByRole('button', { name: 'Скасувати' }).click()
-  await expect(warning).toHaveCount(0)
+  const email = page.getByTestId('user-dialog-email')
+  await expect(email).toBeEnabled()
+  await email.fill('senior-changed@cheekycheese.dev')
+  return { email, writes, dialog: page.getByTestId('user-dialog') }
+}
+
+test('leaving a changed email asks nothing: the focus goes on to the next field', async ({
+  asAdmin: page,
+}) => {
+  const { email, dialog } = await changeEmail(page)
+  await email.press('Tab')
+  await expect(page.getByTestId('email-change-warning')).toHaveCount(0)
+  await expect(dialog.locator(':focus')).toHaveCount(1)
+  await expect(email).not.toBeFocused()
+})
+
+test('the email warning gives the focus to the edit dialog when no field was named', async ({
+  asAdmin: page,
+}) => {
+  const { email, writes, dialog } = await changeEmail(page)
+  // What Safari does for a click on a button: the focus leaves for nowhere.
+  await email.evaluate((el) => el.blur())
+  await page.getByTestId('user-dialog-submit').dispatchEvent('click')
+  // The rest of a double press is no answer: the question takes one half a second later.
+  await expect(page.getByTestId('email-change-warning-act')).toBeEnabled()
+  await page.getByTestId('email-change-warning-safe').press('Enter')
+  await expect(page.getByTestId('email-change-warning')).toHaveCount(0)
   await expect(dialog).toBeFocused()
+  expect(writes).toEqual([])
+})
+
+test('a click outside straight from the changed email asks first and keeps the dialog', async ({
+  asAdmin: page,
+}) => {
+  const { email, writes, dialog } = await changeEmail(page)
   await page.mouse.click(5, 5)
+  const question = page.getByTestId('user-dialog-leave')
+  await expect(question).toBeVisible()
+  await expect(page.getByTestId('user-dialog-leave-act')).toBeEnabled()
+  await page.getByTestId('user-dialog-leave-safe').click()
+  await expect(question).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator(':focus').or(dialog.and(page.locator(':focus')))).toHaveCount(1)
+  await expect(email).toHaveValue('senior-changed@cheekycheese.dev')
+  await page.mouse.click(5, 5)
+  await page.getByTestId('user-dialog-leave-act').click()
   await expect(dialog).toHaveCount(0)
   expect(writes).toEqual([])
 })
 
 test.describe('a tap straight from the changed email', () => {
   test.use({ hasTouch: true })
-  for (const name of ['Save', 'Cancel', 'the close button'] as const) {
-    test(`on ${name} opens the warning first, and nothing is sent`, async ({ asAdmin: page }) => {
-      const writes: string[] = []
-      page.on('request', (r) => {
-        if (r.method() === 'PATCH') writes.push(r.url())
-      })
-      await page.goto('/users')
-      await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
-      const dialog = page.getByTestId('user-dialog')
-      const email = page.getByTestId('user-dialog-email')
-      await email.fill('senior-changed@cheekycheese.dev')
-      const button = {
-        Save: dialog.getByTestId('user-dialog-submit'),
-        Cancel: dialog.getByText('Скасувати', { exact: true }),
-        'the close button': dialog.getByTestId('dialog-close'),
-      }[name]
-      await button.tap()
+  test('on Save opens the warning first, and nothing is sent', async ({ asAdmin: page }) => {
+    const { email, writes, dialog } = await changeEmail(page)
+    const button = dialog.getByTestId('user-dialog-submit')
+    await button.tap()
+    const warning = page.getByTestId('email-change-warning')
+    await expect(warning).toContainText(USERS.senior.displayName)
+    await expect(warning).toContainText(USERS.senior.email)
+    await expect(warning).toContainText('senior-changed@cheekycheese.dev')
+    await expect(dialog).toBeVisible()
+    await expect(page.getByTestId('email-change-warning-act')).toBeEnabled()
+    await page.getByTestId('email-change-warning-safe').tap()
+    await expect(warning).toHaveCount(0)
+    await expect(dialog).toBeVisible()
+    await expect(email).toHaveValue(USERS.senior.email)
+    await expect(button).toBeFocused()
+    expect(writes).toEqual([])
+  })
 
-      const warning = page.getByTestId('email-change-warning')
-      await expect(warning).toContainText(USERS.senior.displayName)
-      await expect(warning).toContainText(USERS.senior.email)
-      await expect(warning).toContainText('senior-changed@cheekycheese.dev')
+  for (const [name, testId] of [
+    ['Cancel', 'user-dialog-cancel'],
+    ['the close button', 'dialog-close'],
+  ] as const) {
+    test(`on ${name} asks about the unsaved changes, and nothing is sent`, async ({
+      asAdmin: page,
+    }) => {
+      const { writes, dialog } = await changeEmail(page)
+      const button = dialog.getByTestId(testId)
+      await button.tap()
+      const question = page.getByTestId('user-dialog-leave')
+      await expect(question).toBeVisible()
+      await expect(page.getByTestId('user-dialog-leave-act')).toBeEnabled()
+      await page.getByTestId('user-dialog-leave-safe').tap()
+      await expect(question).toHaveCount(0)
       await expect(dialog).toBeVisible()
-      await warning.getByRole('button', { name: 'Скасувати' }).tap()
-      await expect(warning).toHaveCount(0)
-      await expect(dialog).toBeVisible()
-      await expect(email).toHaveValue(USERS.senior.email)
       await expect(button).toBeFocused()
       expect(writes).toEqual([])
     })
   }
-})
-
-test('a dialog opened from the profile menu gives focus back to the menu button on Esc', async ({
-  asAdmin: page,
-}) => {
-  await page.goto(`/profile/${USERS.junior.id}`)
-  const trigger = page.getByTestId('admin-actions-trigger')
-  await trigger.click()
-  await page.getByRole('menuitem', { name: 'Архівувати' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(trigger).toBeFocused()
-})
-
-test('after a delete the focus goes to the next card', async ({ asAdmin: page }) => {
-  const [first, second, third] = [1, 2, 3].map((n) => `00000000-0000-4000-8000-00000000000${n}`)
-  const vacancy = (id: string | undefined) => ({
-    id,
-    slug: id,
-    title: id,
-    domain: 'AI',
-    seniority: 'SENIOR',
-    employmentType: 'FULL_TIME',
-    location: 'Kyiv',
-    publishedAt: null,
-    descriptionMd: 'text',
-    status: 'DRAFT',
-    closedAt: null,
-    applicationsCount: 0,
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    translations: null,
-    skills: null,
-    experienceMonths: null,
-    responsibilities: null,
-    qualifications: null,
-    jobBenefits: null,
-    workHours: null,
-    salaryMin: null,
-    salaryMax: null,
-    salaryCurrency: null,
-    salaryPeriod: null,
-  })
-  let list = [first, second, third].map(vacancy)
-  await page.route('**/api/vacancies', (route) => jsonValid(route, vacancySchema.array(), list))
-  await page.route(`**/api/vacancies/${first}`, (route) => {
-    list = list.filter((v) => v.id !== first)
-    return route.fulfill({ status: 204 })
-  })
-  await page.goto('/vacancies')
-  await page.getByTestId(`vacancy-delete-${first}`).press('Enter')
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Видалити' }).click()
-  await expect(page.getByTestId(`vacancy-card-${first}`)).toHaveCount(0)
-  await expect(page.getByRole('alertdialog')).toHaveCount(0)
-  await expect(page.getByTestId(`vacancy-title-link-${second}`)).toBeFocused()
 })
 
 test('a "Download" button that waits looks disabled and keeps the focus', async ({

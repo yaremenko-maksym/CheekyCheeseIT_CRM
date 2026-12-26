@@ -11,6 +11,7 @@ import type { ReactElement } from 'react'
 import type { UserProfileDto } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { FormIssuesContext } from '../../form-issues'
 import { FinanceSection } from '../FinanceSection'
 
 function render(ui: ReactElement) {
@@ -77,12 +78,10 @@ function Harness({
   defaults = {},
   isCreate = false,
   editingUser = null,
-  onSubmit,
 }: {
   defaults?: Defaults
   isCreate?: boolean
   editingUser?: EditingUser | null
-  onSubmit?: () => void
 }) {
   const form = useForm({
     defaultValues: {
@@ -93,16 +92,10 @@ function Harness({
       salaryCurrency: 'USD',
       ...defaults,
     },
-    onSubmit: () => onSubmit?.(),
   })
   return (
     <>
-      <FinanceSection
-        form={form}
-        isCreate={isCreate}
-        editingUser={editingUser}
-        exchangeRates={undefined}
-      />
+      <FinanceSection form={form} isCreate={isCreate} editingUser={editingUser} />
       <button data-testid="to-drop" onClick={() => form.setFieldValue('role', 'DROP')} />
       <button data-testid="to-junior" onClick={() => form.setFieldValue('role', 'JUNIOR')} />
       <button
@@ -110,7 +103,6 @@ function Harness({
         onClick={() => form.setFieldValue('seniorSharePercent', 0)}
       />
       <button data-testid="drop-out" onClick={() => form.setFieldValue('dropSharePercent', 101)} />
-      <button data-testid="submit" onClick={() => void form.handleSubmit()} />
       <form.Subscribe selector={(s) => s.values}>
         {(v) => <output data-testid="values">{JSON.stringify(v)}</output>}
       </form.Subscribe>
@@ -160,8 +152,19 @@ describe('FinanceSection — SENIOR', () => {
 
   it('defaults the slider to 40 for a NEW senior (create mode) when the form value is unset', () => {
     render(<Harness isCreate />)
+    // SP-M-4: there is no senior yet to confirm anything.
+    expect(screen.getByText('Те, що сеньйор залишає собі.')).toBeInTheDocument()
     expect(screen.getByRole('spinbutton')).toHaveValue(40)
     expect(screen.getByRole('slider')).toHaveValue('40')
+  })
+
+  it('a new senior has nothing to confirm yet: only the edit says when the share takes force (SP-M-4)', () => {
+    const { unmount } = render(<Harness isCreate />)
+    expect(screen.getByText('Те, що сеньйор залишає собі.')).toBeInTheDocument()
+    expect(screen.queryByText(/підтвердження сеньйора/)).toBeNull()
+    unmount()
+    render(<Harness />)
+    expect(screen.getByText(/набуде чинності після підтвердження сеньйора/)).toBeInTheDocument()
   })
 
   it('keeps an existing senior share in create mode too (a set value is never replaced)', () => {
@@ -301,7 +304,8 @@ describe('FinanceSection — DROP', () => {
     fireEvent.click(screen.getByTestId('drop-out'))
     fireEvent.blur(screen.getByRole('spinbutton'))
     expect(await screen.findByText('Вкажіть від 0 до 100')).toBeInTheDocument()
-    expect(screen.queryByText('Скільки дроп залишає собі з кожної виплати')).not.toBeInTheDocument()
+    // It keeps its place, so nothing moves.
+    expect(screen.getByText('Скільки дроп залишає собі з кожної виплати')).toHaveClass('invisible')
     expect(screen.getByRole('spinbutton')).toHaveClass('border-destructive')
   })
 })
@@ -340,124 +344,38 @@ describe('FinanceSection — salary (every other role)', () => {
   })
 })
 
-// Owner decision: every JUNIOR / HR has a monthly salary (shared `isMonthlySalaryMissing`).
+// Owner decision: every JUNIOR / HR has a monthly salary. The rule is in `requests.test.ts`.
 describe('FinanceSection — salary required for JUNIOR / HR', () => {
-  const REQUIRED_UK = 'Вкажіть місячну зарплату більше нуля для джуніора та HR'
   const salaryLabel = () => screen.getByText('Місячна зарплата')
+  const stored = (role: 'JUNIOR' | 'SENIOR') => ({ id: 'u1', pendingSeniorShare: null, role })
 
-  it.each(['JUNIOR', 'HR'])(
-    '%s: the salary is marked required and an empty one is refused on submit',
-    async (role) => {
-      render(<Harness isCreate defaults={{ role }} />)
-      expect(salaryLabel()).toHaveTextContent('Місячна зарплата*')
-      expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument()
-      fireEvent.click(screen.getByTestId('submit'))
-      expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(REQUIRED_UK)
-      // the message follows the value once shown
-      fireEvent.click(screen.getByTestId('set-amount'))
-      await waitFor(() => expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument())
-    },
-  )
-
-  it('a refused JUNIOR submits once a salary is entered, or once the role leaves the rule', async () => {
-    const paid = vi.fn()
-    const { unmount } = render(<Harness isCreate defaults={{ role: 'JUNIOR' }} onSubmit={paid} />)
-    fireEvent.click(screen.getByTestId('submit'))
-    await screen.findByTestId('user-monthly-salary-error')
-    expect(paid).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByTestId('set-amount'))
-    fireEvent.click(screen.getByTestId('submit'))
-    await waitFor(() => expect(paid).toHaveBeenCalledTimes(1))
-    unmount()
-
-    const switched = vi.fn()
-    render(<Harness isCreate defaults={{ role: 'JUNIOR' }} onSubmit={switched} />)
-    fireEvent.click(screen.getByTestId('submit'))
-    await screen.findByTestId('user-monthly-salary-error')
-    expect(switched).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByTestId('to-drop'))
-    fireEvent.click(screen.getByTestId('submit'))
-    await waitFor(() => expect(switched).toHaveBeenCalledTimes(1))
-  })
-
-  it.each(['ACCOUNTANT'])('%s: the salary stays optional', async (role) => {
-    const saved = vi.fn()
-    render(<Harness isCreate defaults={{ role }} onSubmit={saved} />)
-    expect(salaryLabel()).toHaveTextContent(/^Місячна зарплата$/)
-    fireEvent.click(screen.getByTestId('submit'))
-    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
-    expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument()
-  })
-
-  it('edit: a legacy JUNIOR saved without a salary is not refused', async () => {
-    const editingUser = {
-      id: 'u1',
-      pendingSeniorShare: null,
-      role: 'JUNIOR',
-      monthlySalary: null,
-    } as const
-    const saved = vi.fn()
-    render(<Harness defaults={{ role: 'JUNIOR' }} editingUser={editingUser} onSubmit={saved} />)
-    fireEvent.click(screen.getByTestId('submit'))
-    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
-    expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument()
-  })
-
-  it('edit: clearing the salary of a paid HR is refused', async () => {
-    const editingUser = {
-      id: 'u1',
-      pendingSeniorShare: null,
-      role: 'HR',
-      monthlySalary: '900.00',
-    } as const
-    const saved = vi.fn()
-    render(
-      <Harness
-        defaults={{ role: 'HR', monthlySalary: '' }}
-        editingUser={editingUser}
-        onSubmit={saved}
-      />,
-    )
-    fireEvent.click(screen.getByTestId('submit'))
-    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(REQUIRED_UK)
-    expect(saved).not.toHaveBeenCalled()
+  it.each([
+    ['JUNIOR', true],
+    ['HR', true],
+    ['ADMIN', false],
+  ])('create %s: marked required %s', (role, required) => {
+    render(<Harness isCreate defaults={{ role }} />)
+    expect(salaryLabel().textContent).toBe(required ? 'Місячна зарплата*' : 'Місячна зарплата')
   })
 
   // SO1 SO-1: an update PATCH sends no `role`, so the API judges the STORED role. The form does too.
-  it('edit: a stored JUNIOR picked as ACCOUNTANT with a cleared salary is refused, no save', async () => {
-    const editingUser = {
-      id: 'u1',
-      pendingSeniorShare: null,
-      role: 'JUNIOR' as const,
-      monthlySalary: '900',
-    }
-    const saved = vi.fn()
-    render(
-      <Harness
-        defaults={{ role: 'ACCOUNTANT', monthlySalary: '' }}
-        editingUser={editingUser}
-        onSubmit={saved}
-      />,
+  it('edit: the stored role decides, not the picked one', () => {
+    const { unmount } = render(
+      <Harness defaults={{ role: 'ADMIN' }} editingUser={stored('JUNIOR')} />,
     )
-    expect(salaryLabel()).toHaveTextContent('Місячна зарплата*')
-    fireEvent.click(screen.getByTestId('submit'))
-    expect(await screen.findByTestId('user-monthly-salary-error')).toHaveTextContent(REQUIRED_UK)
-    expect(saved).not.toHaveBeenCalled()
+    expect(salaryLabel().textContent).toBe('Місячна зарплата*')
+    unmount()
+    render(<Harness defaults={{ role: 'HR' }} editingUser={stored('SENIOR')} />)
+    expect(salaryLabel().textContent).toBe('Місячна зарплата')
   })
 
-  it('edit: a stored SENIOR picked as HR without a salary is not asked for one', async () => {
-    const editingUser = {
-      id: 'u1',
-      pendingSeniorShare: null,
-      role: 'SENIOR' as const,
-      monthlySalary: null,
-    }
-    const saved = vi.fn()
-    render(<Harness defaults={{ role: 'HR' }} editingUser={editingUser} onSubmit={saved} />)
-    expect(salaryLabel()).toHaveTextContent(/^Місячна зарплата$/)
-    fireEvent.click(screen.getByTestId('submit'))
-    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
-    expect(screen.queryByText(REQUIRED_UK)).not.toBeInTheDocument()
+  it('the issue the form found is the error of the amount', () => {
+    render(
+      <FormIssuesContext.Provider value={{ monthlySalary: 'Вкажіть зарплату' }}>
+        <Harness defaults={{ role: 'JUNIOR' }} />
+      </FormIssuesContext.Provider>,
+    )
+    expect(screen.getByTestId('user-monthly-salary-error')).toHaveTextContent('Вкажіть зарплату')
   })
 })
 

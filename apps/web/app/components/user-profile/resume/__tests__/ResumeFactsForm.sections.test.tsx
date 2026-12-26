@@ -107,7 +107,7 @@ function expectErrorAfterBlur(field: HTMLElement, message: string) {
   expect(field).toHaveAccessibleDescription(message)
 }
 
-const NON_LATIN = 'Пишіть лише латиницею — резюме англійською'
+const NON_LATIN = 'Пишіть лише латиницею: резюме англійською'
 
 beforeEach(async () => {
   vi.clearAllMocks()
@@ -429,13 +429,13 @@ describe('the draft and the server value', () => {
 
   it('the panel column and the dimmed fieldset follow the disabled flag', () => {
     const { container, rerenderForm } = renderForm()
-    expect(container.innerHTML).toContain('lg:grid-cols-[minmax(0,1fr)_304px]')
-    expect(container.innerHTML).toContain('class="grid gap-4 lg:items-start')
+    expect(container.innerHTML).toContain('@min-[700px]:grid-cols-[minmax(0,1fr)_304px]')
+    expect(container.innerHTML).toContain('class="grid gap-4 @min-[700px]:items-start')
     const fieldset = screen.getByTestId('resume-facts-form')
-    expect(fieldset).toHaveClass('min-w-0', 'space-y-4', 'lg:order-1')
+    expect(fieldset).toHaveClass('min-w-0', 'space-y-4', '@min-[700px]:order-1')
     expect(fieldset).not.toHaveClass('opacity-50')
     rerenderForm({ disabled: true })
-    expect(container.innerHTML).not.toContain('lg:grid-cols-[minmax(0,1fr)_304px]')
+    expect(container.innerHTML).not.toContain('@min-[700px]:grid-cols-[minmax(0,1fr)_304px]')
     expect(fieldset).toHaveClass('opacity-50')
   })
 })

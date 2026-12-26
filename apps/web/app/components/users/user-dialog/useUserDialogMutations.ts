@@ -1,288 +1,517 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useMutation, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import type { AxiosError, AxiosResponse } from 'axios'
-import type {
-  AdminUpdateUserDto,
-  CreateDropDto,
-  CreateDropResponseDto,
-  CreateUserDto,
-  managerCreateDropSchema,
-  managerCreateUserSchema,
-  UserProfileDto,
+import {
+  employeeContractSchema,
+  type CreateDropResponseDto,
+  type UserProfileDto,
 } from '@crm/shared'
-import type { z } from 'zod'
+import type { MessageDescriptor } from '@lingui/core'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { contractKeys } from '@/components/user-profile/contract/useEmployeeContract'
+import { isStillSignedInAs } from '@/context/auth'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
-import type { WizardStep } from './useCreateWizard'
+import {
+  assertOnline,
+  getApiErrorCode,
+  getApiErrorMessage,
+  hasNoAnswer,
+  isUserSavedViewUnavailable,
+} from '@/lib/axios-utils'
+import {
+  assertSamePayout,
+  carriesPayout,
+  PayoutMovedError,
+  PayoutNotCheckedError,
+} from './payout-check'
+import { feedbackSession, snackbar } from '@/lib/undo-toast'
+import {
+  dropWrite,
+  findWrite,
+  mayStillRun,
+  patchWrite,
+  putWrite,
+  readAllUsers,
+  sendRequest,
+  type Write,
+} from '@/lib/user-writes'
+import { NEVER_PARKED } from '@/lib/never-parked'
+import { editOutcome } from './edit-outcome'
+import type { CreateRequest, EditRequest, UserFormValue } from './requests'
 
-/** The edit submit: the PATCH body plus a changed manager share (`managerShareChange`). */
-export type EditUserSubmit = AdminUpdateUserDto & { managerSharePercent?: number | undefined }
-
-/** The profile PATCH of an edit saved; only the manager-share PATCH after it failed. */
-class ManagerShareNotSavedError extends Error {
-  constructor(readonly original: AxiosError<{ message?: string }>) {
-    // no message: the hook's onError reads the type and `original`, never the text
+/** The profile PATCH of an edit saved; the manager-share PATCH after it was refused or unanswered. */
+export class ManagerShareNotSavedError extends Error {
+  constructor(
+    readonly original: unknown,
+    /** What the server has after the profile PATCH; `null`: saved, but it could not show it. */
+    readonly user: UserProfileDto | null,
+  ) {
     super()
   }
 }
 
-type UseUserDialogMutationsArgs = {
-  queryClient: QueryClient
-  createdUserId: string | null
-  setCreatedUserId: (id: string | null) => void
-  setCurrentStep: (step: WizardStep) => void
-  setHasContract: (value: boolean) => void
-  editingUser: UserProfileDto | null | undefined
-  onClose: () => void
-  /** A MANAGER create (manager-role plan PR 3): no contract wizard, the dialog closes on success. */
-  closeOnCreate?: boolean
+/** The contract text saved; only marking it ready failed. */
+export class ContractNotReadyError extends Error {
+  constructor(readonly original: unknown) {
+    super()
+  }
+}
+
+/** Nobody could say who is signed in now, so the request was not sent (H-4). */
+export class NotSentError extends Error {
+  /** `afterUnknown`: it was a resend, so the first request's outcome is still unknown. */
+  constructor(readonly afterUnknown: boolean) {
+    super()
+  }
+}
+
+/** Another person is signed in by now: nothing was sent, and the form is not theirs. */
+export class OtherViewerError extends Error {}
+
+export function isUnknownOutcome(error: unknown): boolean {
+  if (error instanceof ManagerShareNotSavedError) return isUnknownOutcome(error.original)
+  if (error instanceof PayoutNotCheckedError) return false
+  return error instanceof NotSentError ? error.afterUnknown : hasNoAnswer(error)
+}
+
+export type CreateFailure = 'unknown' | 'exists' | 'email-taken' | 'address-taken' | 'refused'
+
+/** `afterUnknown`: a resend. Then «email already exists» most likely is the first request's user. */
+export function createFailure(error: unknown, afterUnknown: boolean): CreateFailure {
+  if (isUnknownOutcome(error)) return 'unknown'
+  const code = getApiErrorCode(error)
+  if (code === 'USER_SAVED_VIEW_UNAVAILABLE') return 'exists'
+  if (code === 'USER_EMAIL_EXISTS') return afterUnknown ? 'exists' : 'email-taken'
+  if (code === 'EMAIL_TAKEN_BY_ANOTHER_USER' || code === 'EMAIL_ALREADY_IN_USE') {
+    return 'address-taken'
+  }
+  return 'refused'
+}
+
+export interface CreateSubmit {
+  request: CreateRequest
+  /** The form as it was sent: a refused address is news only while it is still in the form. */
+  values: UserFormValue
+  hrIds: string[]
+  afterUnknown: boolean
+}
+
+export interface EditSubmit {
+  userId: string
+  request: EditRequest
+  /** What the server had, as far as the form knew. */
+  before: UserProfileDto
+  values: UserFormValue
+  hrIds: string[]
+}
+
+export interface ContractSubmit {
+  body: string | null
+  ready: boolean
+  name: string
 }
 
 /**
- * The five UserDialog mutations (create user, create drop, wizard step-1
- * PATCH, mark-contract-ready, edit PATCH) plus the shared error explainer.
- * Moved verbatim from UserDialog: endpoints, payloads, cache invalidation and
- * side-effects are unchanged.
+ * The writes of the user form: create (a user or a drop with his team), the contract of the created
+ * user, and the edit. What went wrong is read from the mutation's `error` and shown in the form;
+ * once the form is closed, its entry in `lib/user-writes.ts` says it above the list.
  */
 export function useUserDialogMutations({
-  queryClient,
+  writeId,
+  isOpen,
+  onReopen,
+  managerViewer,
+  viewerId,
   createdUserId,
-  setCreatedUserId,
-  setCurrentStep,
-  setHasContract,
-  editingUser,
+  onCreated,
+  onProfileSaved,
+  onMaybeSaved,
+  onUnchanged,
+  onConflict,
+  onStartAgain,
   onClose,
-  closeOnCreate = false,
-}: UseUserDialogMutationsArgs) {
+}: {
+  writeId: string
+  isOpen: () => boolean
+  /** Brings the closed form back, with everything typed in it. */
+  onReopen: () => void
+  /** A MANAGER creates: he has no contract step, so his create ends with a toast. */
+  managerViewer: boolean
+  /** Who the form was opened by. */
+  viewerId: string | undefined
+  createdUserId: string | null
+  /** Not called for a create that ends with a toast. */
+  onCreated: (userId: string, submit: CreateSubmit) => void
+  /**
+   * The profile is saved and the form stays: `user` is what the server has now (R4-H-3), `null` when
+   * it could not show it. The manager share after it is saved too, or refused, or `unanswered`.
+   */
+  onProfileSaved: (
+    user: UserProfileDto | null,
+    submit: EditSubmit,
+    share: 'saved' | 'refused' | 'unanswered',
+  ) => void
+  /** The save has no answer: the server may hold these values. */
+  onMaybeSaved: (submit: EditSubmit) => void
+  /** A check found that an edit or a contract save changed nothing. */
+  onUnchanged: () => void
+  /** A check found other values in the fields the save changed. */
+  onConflict: (submit: EditSubmit, now: UserProfileDto, payout?: boolean) => void
+  /** A check found no created user: the form goes back to its first step. */
+  onStartAgain: () => void
+  onClose: () => void
+}) {
   const { t } = useLingui()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  // ut-40: `['users']` too, the key of the project and team pickers.
+  const refresh = (...keys: string[]) => {
+    for (const key of keys) void queryClient.invalidateQueries({ queryKey: [key] })
+  }
 
-  // ut-40: invalidate the generic `['users']` cache as well — that's the
-  // key consumed by project/team dropdowns (`GET /api/users`). Without it,
-  // a freshly-created SENIOR didn't appear in the «Создать проект» dropdown
-  // until a manual refresh because the cached user list stayed stale.
-  //
-  // Drop-archive round 2 (B4): unified mutation error handler. 409 from
-  // `/users` (and `/users/drops`) means "email already exists" — we show
-  // a tailored toast and leave the dialog open so the operator can fix
-  // the email and resubmit. Other HTTP codes surface the backend message
-  // or a generic fallback. Shared between create-user, create-drop, and
-  // (rarely) update — same `/users` endpoint surface.
-  // task-i18n-stage4-task1: was a hardcoded `status === 409` check returning
-  // a Russian literal, unconditionally — regardless of which 409 the
-  // backend actually sent (userConflict/HR-floor/other 409s all read the
-  // same text). `getApiErrorMessage` reads the `code` from the envelope
-  // (apiError()) and translates it through the Lingui catalog; it falls
-  // back to a real backend-provided message, then to `fallback`, so every
-  // caller below keeps working even for a 409 (or any other status) that
-  // is not `USER_EMAIL_EXISTS`.
-  const explainUserMutationError = (
-    err: AxiosError<{ message?: string }>,
-    fallback: string,
-  ): string => getApiErrorMessage(err, fallback)
+  // The cookie may belong to someone else since the first request (another tab): ask before a write
+  // that follows one.
+  const assertSameViewer = async (afterUnknown = false) => {
+    // After a lost answer the question itself fails, and the outcome stays unknown.
+    if (!afterUnknown) assertOnline()
+    const same = await isStillSignedInAs(queryClient, viewerId).catch(() => {
+      throw new NotSentError(afterUnknown)
+    })
+    if (!same) throw new OtherViewerError()
+  }
+  const sentBefore = useRef(false)
+  /** The first send of a form is the press itself; every later one asks who is signed in now. */
+  const assertRepeated = async (afterUnknown: boolean) => {
+    if (sentBefore.current) await assertSameViewer(afterUnknown)
+    else assertOnline()
+    sentBefore.current = true
+  }
+  const begin = (write: Pick<Write, 'kind' | 'userId' | 'name' | 'email'>) =>
+    putWrite({
+      ...write,
+      id: writeId,
+      state: 'pending',
+      open: isOpen(),
+      holdsValues: true,
+      onOpen: onReopen,
+    })
+  const end = (error: unknown, unknown: boolean, onCheck: Write['onCheck']) => {
+    if (error instanceof OtherViewerError) {
+      dropWrite(writeId)
+      onClose()
+    } else patchWrite(writeId, unknown ? { state: 'unknown', onCheck } : { state: 'failed' })
+  }
+  /**
+   * COPY-H-6: the live share did NOT change, a proposal was opened, and the toast says so.
+   * PR #1876: the profile also carries a proposal that was open before, so it is announced only when
+   * this save sent the share (the request has that key only when the share changed).
+   */
+  const saidProposal = (user: UserProfileDto, request: EditRequest) => {
+    const { pendingSeniorShare: pending, seniorSharePercent } = user
+    if (!pending || request.seniorSharePercent === undefined) return false
+    toast.success(
+      t`Збережено. Сеньйору запропоновано ${pending.percent}% замість чинних ${seniorSharePercent}%`,
+    )
+    return true
+  }
+  /** Says how a write ended to someone who has closed the form. */
+  const report = (message: MessageDescriptor, userId: string) =>
+    snackbar({
+      message,
+      action: {
+        label: msg`Відкрити профіль`,
+        run: () => void navigate({ to: '/profile/$userId', params: { userId } }),
+      },
+    })
+  /** The account changed while the request was under way: its outcome is not for the new one. */
+  const [session] = useState(feedbackSession)
+  const isOtherSession = () => session !== feedbackSession()
 
-  // Also called on USER_SAVED_VIEW_UNAVAILABLE: the write behind that error is saved.
-  const refreshLists = () => {
-    void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-    void queryClient.invalidateQueries({ queryKey: ['users'] })
-    void queryClient.invalidateQueries({ queryKey: ['teams'] })
-    void queryClient.invalidateQueries({ queryKey: ['projects'] })
+  /** The write is saved, only its answer could not be built: the text says so. */
+  const sayNotShown = (error: unknown) => {
+    if (!isOtherSession()) toast.error(getApiErrorMessage(error))
   }
 
   const createMutation = useMutation({
-    mutationFn: (data: CreateUserDto | z.output<typeof managerCreateUserSchema>) =>
-      api.post<UserProfileDto>('/users', data),
-    onSuccess: (res, variables) => {
-      const isJoinDrop = variables.role === 'SENIOR' && variables.teamMode === 'JOIN_DROP_TEAM'
-      // task-manager-share-slider AC 8: a MANAGER signs no contract, so his create ends at step 1 too.
-      if (closeOnCreate || variables.role === 'MANAGER') {
-        // The contract endpoints are ADMIN-only, so a MANAGER's create ends at step 1.
-        refreshLists()
-        toast.success(isJoinDrop ? t`Сеньйора додано до команди дропа` : t`Користувача створено`, {
-          duration: 4500,
-        })
+    // Offline a request fails at once: a parked one would be sent after a reconnect, maybe by
+    // someone else.
+    ...NEVER_PARKED,
+    mutationFn: async ({ request, afterUnknown }: CreateSubmit) => {
+      await assertRepeated(afterUnknown)
+      if (request.kind === 'drop') {
+        const res = await api.post<CreateDropResponseDto>('/users/drops', request.body)
+        return { userId: res.data.user.id, teamId: res.data.teamId }
+      }
+      const res = await api.post<UserProfileDto>('/users', request.body)
+      return { userId: res.data.id, teamId: undefined }
+    },
+    // On a failure only when the user may be there: no answer, or the server says so.
+    onSettled: (_data, error, { afterUnknown }) => {
+      const failure = error && createFailure(error, afterUnknown)
+      if (!failure || failure === 'unknown' || failure === 'exists') {
+        refresh('users-admin', 'users', 'teams', 'projects')
+      }
+    },
+    onMutate: ({ request: { body } }) =>
+      begin({ kind: 'create', userId: null, name: body.displayName, email: body.email }),
+    onError: (error, submit) => {
+      if (createFailure(error, submit.afterUnknown) === 'exists') {
+        patchWrite(writeId, { state: 'exists', holdsValues: false })
+        if (isUserSavedViewUnavailable(error)) sayNotShown(error)
+      } else end(error, isUnknownOutcome(error), () => checkCreated(submit))
+    },
+    onSuccess: ({ userId, teamId }, submit) => {
+      const { request } = submit
+      dropWrite(writeId)
+      if (isOtherSession()) {
         onClose()
         return
       }
-      const newUserId = (res.data as UserProfileDto).id
-      // A3-3 wizard: store created user id and advance to step 2.
-      // Do NOT close dialog — user continues to contract step.
-      setCreatedUserId(newUserId)
-      setCurrentStep(2)
-      // Drop role - phase 1 fix (AC8): SENIOR with JOIN_DROP_TEAM gets a
-      // tailored toast — show it after all 3 steps at wizard close instead.
-      // For non-senior creates keep silent here (success shown at wizard end).
-      if (isJoinDrop) {
-        toast.success(t`Сеньйора додано до команди дропа`, { duration: 4500 })
+      if (!isOpen()) {
+        const { email } = request.body
+        report(msg`Користувача ${email} створено`, userId)
+        return
+      }
+      if (request.kind === 'drop') {
+        toast.success(t`Дропа створено`, { duration: 4500 })
+        onClose()
+        // The form still guards the page here: its own way out is not a leave to ask about.
+        if (teamId) {
+          void navigate({ to: '/team/$teamId', params: { teamId }, ignoreBlocker: true })
+        }
+        return
+      }
+      const { body } = request
+      // task-manager-share-slider AC 8: a MANAGER signs no contract, so his create ends here too.
+      if (managerViewer || body.role === 'MANAGER') {
+        toast.success(
+          body.teamMode === 'JOIN_DROP_TEAM'
+            ? t`Сеньйора додано до команди дропа`
+            : t`Користувача створено`,
+          { duration: 4500 },
+        )
+        onClose()
+        return
+      }
+      onCreated(userId, submit)
+    },
+  })
+
+  const checkCreated = async ({ request: { body } }: CreateSubmit) => {
+    const users = await readAllUsers(queryClient)
+    const email = body.email.toLowerCase()
+    const there = users.some((user) => user.email.toLowerCase() === email)
+    return () => {
+      const { onOpen: form }: Partial<Write> = findWrite(writeId) ?? {}
+      patchWrite(
+        writeId,
+        there
+          ? { state: 'exists', holdsValues: false }
+          : {
+              state: 'unchanged',
+              onOpen:
+                form &&
+                (() => {
+                  onStartAgain()
+                  dropWrite(writeId)
+                  form()
+                }),
+            },
+      )
+    }
+  }
+
+  /** Its requests are followed apart from the edits of the same person. */
+  const contractTarget = `contract ${createdUserId}`
+  /** Both endings of the contract step save a changed text first. */
+  const contractMutation = useMutation({
+    ...NEVER_PARKED,
+    mutationFn: async ({ body, ready }: ContractSubmit) => {
+      const path = `/users/${createdUserId}/contract`
+      if (body !== null) {
+        await assertSameViewer()
+        await sendRequest(contractTarget, () => api.patch(path, { bodyMarkdown: body }))
+      }
+      if (!ready) return
+      await assertSameViewer().catch((error: unknown) => {
+        throw error instanceof OtherViewerError ? error : new ContractNotReadyError(error)
+      })
+      try {
+        await sendRequest(contractTarget, () => api.post(`${path}/ready`))
+      } catch (error) {
+        throw new ContractNotReadyError(error)
       }
     },
-    onError: (err: AxiosError<{ message?: string }>) => {
-      if (isUserSavedViewUnavailable(err)) refreshLists()
-      // 409 → duplicate email toast, dialog stays open. See `explainUserMutationError`.
-      toast.error(
-        explainUserMutationError(
-          err,
-          t`Не вдалося створити користувача — дані залишилися у формі, спробуйте ще раз`,
-        ),
-      )
+    onSettled: () => {
+      refresh('users-admin', 'users')
+      void queryClient.invalidateQueries({ queryKey: contractKeys.detail(String(createdUserId)) })
     },
+    onMutate: ({ body, name }) =>
+      begin({ kind: body === null ? 'ready' : 'contract', userId: createdUserId, name }),
+    onError: (error, submit) => {
+      const ready = error instanceof ContractNotReadyError
+      if (ready) patchWrite(writeId, { kind: 'ready' })
+      end(error, isUnknownOutcome(ready ? error.original : error), () => checkContract(submit))
+    },
+    onSuccess: (_, submit) => contractSaved(submit),
   })
-
-  // DROP role — separate endpoint that atomically provisions both the user
-  // and the drop-team. Response shape: `createDropResponseSchema` (`{ user, teamId }`)
-  // — we navigate to the new team detail page on success (mirrors the legacy
-  // CreateDropDialog flow now folded into UserDialog).
-  const createDropMutation = useMutation({
-    mutationFn: (data: CreateDropDto | z.output<typeof managerCreateDropSchema>) =>
-      api.post<CreateDropResponseDto>('/users/drops', data),
-    onSuccess: (res) => {
-      refreshLists()
-      // Drop role - phase 1 fix (AC8): explicit duration so the toast lives
-      // through the team-detail navigation (sonner defaults to 4s, but we
-      // close the dialog + navigate in the same tick — the previous render
-      // sometimes pruned the toast before it ever painted). 4500ms keeps it
-      // within the spec «4-5 sec» band.
-      toast.success(t`Дропа створено`, { duration: 4500 })
-      onClose()
-      void navigate({ to: '/team/$teamId', params: { teamId: res.data.teamId } })
-    },
-    onError: (err: AxiosError<{ message?: string }>) => {
-      if (isUserSavedViewUnavailable(err)) refreshLists()
-      toast.error(
-        explainUserMutationError(
-          err,
-          t`Не вдалося створити дропа — дані залишилися у формі, спробуйте ще раз`,
-        ),
-      )
-    },
-  })
-
-  // A3-3: wizard step-1 «Далее» uses PATCH when createdUserId is already set
-  // (i.e. admin went Back from step 2 and edited fields). This avoids a
-  // duplicate POST /users → 409 conflict.
-  const wizardUpdateMutation = useMutation({
-    mutationFn: (data: AdminUpdateUserDto) =>
-      api.patch<UserProfileDto>(`/users/${createdUserId}`, data),
-    onSuccess: () => {
-      // Advance to contract step — same outcome as initial POST success.
-      setCurrentStep(2)
-    },
-    onError: (err: AxiosError<{ message?: string }>) => {
-      if (isUserSavedViewUnavailable(err)) refreshLists()
-      toast.error(
-        explainUserMutationError(
-          err,
-          t`Не вдалося зберегти зміни — дані залишилися у формі, спробуйте ще раз`,
-        ),
-      )
-    },
-  })
-
-  // A3-3: POST /api/users/:id/contract/ready — DRAFT → READY_TO_SIGN at wizard end.
-  const markReadyMutation = useMutation({
-    mutationFn: () => api.post(`/users/${createdUserId}/contract/ready`),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-      void queryClient.invalidateQueries({ queryKey: ['users'] })
-      toast.success(t`Користувача створено, контракт готовий до підписання`, { duration: 4500 })
-      setCurrentStep(1)
-      setCreatedUserId(null)
-      setHasContract(false)
-      onClose()
-    },
-    onError: (err: AxiosError<{ message?: string }>) => {
-      toast.error(
-        explainUserMutationError(err, t`Не вдалося позначити контракт готовим до підписання`),
-      )
-    },
-  })
+  const contractSaved = ({ ready }: ContractSubmit) => {
+    dropWrite(writeId)
+    onClose()
+    if (isOtherSession()) return
+    toast.success(
+      ready
+        ? t`Користувача створено, контракт готовий до підписання`
+        : t`Користувача створено, контракт збережено як чернетку`,
+      { duration: 4500 },
+    )
+  }
+  const checkContract = async (submit: ContractSubmit) => {
+    const early = mayStillRun(contractTarget)
+    const { data } = await api.get<unknown>(`/users/${createdUserId}/contract`)
+    const { status, bodyMarkdown } = employeeContractSchema.parse(data)
+    const final = status !== 'DRAFT'
+    // Somebody else may have made it final with another text: then this one was not saved.
+    const saved = (submit.body === null || bodyMarkdown === submit.body) && (final || !submit.ready)
+    return () => {
+      if (saved) {
+        contractSaved({ ...submit, ready: final })
+        return
+      }
+      void queryClient.invalidateQueries({ queryKey: contractKeys.detail(String(createdUserId)) })
+      if (early) {
+        patchWrite(writeId, { stillRunning: true })
+        return
+      }
+      patchWrite(writeId, { state: 'unchanged' })
+      onUnchanged()
+    }
+  }
 
   const updateMutation = useMutation({
-    // task-manager-share-slider AC 3: a changed manager share rides along and goes through the
-    // existing ADMIN-only setter after the profile PATCH (no second write path).
-    mutationFn: async ({ managerSharePercent, ...data }: EditUserSubmit) => {
-      const id = editingUser!.id
-      const saveShare = async () => {
-        if (managerSharePercent === undefined) return
+    ...NEVER_PARKED,
+    // task-manager-share-slider AC 3: a changed manager share goes through the existing ADMIN-only
+    // setter after the profile PATCH (no second write path).
+    mutationFn: async ({ userId, request, before }: EditSubmit) => {
+      const { managerSharePercent, ...data } = request
+      // Never after an unknown outcome: such a form stays shut until a check has settled it.
+      await assertRepeated(false)
+      if (carriesPayout(data)) await assertSamePayout(`/users/${userId}`, before)
+      let user: UserProfileDto | null = before
+      /** The answer of a saved PATCH that the server could not show. */
+      let notShown: unknown
+      // After a saved profile only the share may be left to send (R4-H-3).
+      if (
+        managerSharePercent === undefined ||
+        Object.values(data).some((one) => one !== undefined)
+      ) {
         try {
-          await api.patch(`/users/${id}/manager-share`, { managerSharePercent })
-        } catch (err) {
-          if (isUserSavedViewUnavailable(err)) throw err
-          throw new ManagerShareNotSavedError(err as AxiosError<{ message?: string }>)
+          const answer = await sendRequest(userId, () =>
+            api.patch<UserProfileDto>(`/users/${userId}`, data),
+          )
+          user = answer.data
+        } catch (error) {
+          // Saved behind this error: the share goes too before anything says «saved».
+          if (!isUserSavedViewUnavailable(error)) throw error
+          user = null
+          notShown = error
         }
       }
-      let res: AxiosResponse<UserProfileDto>
-      try {
-        res = await api.patch<UserProfileDto>(`/users/${id}`, data)
-      } catch (err) {
-        // The profile is saved behind this error: send the share too before saying "saved".
-        if (isUserSavedViewUnavailable(err)) await saveShare()
-        throw err
+      if (managerSharePercent !== undefined) {
+        try {
+          await assertSameViewer()
+          await sendRequest(userId, () =>
+            api.patch(`/users/${userId}/manager-share`, { managerSharePercent }),
+          )
+        } catch (error) {
+          if (error instanceof OtherViewerError) throw error
+          if (!isUserSavedViewUnavailable(error)) throw new ManagerShareNotSavedError(error, user)
+          user = null
+          notShown = error
+        }
       }
-      await saveShare()
-      return res
+      return { user, notShown }
     },
     // PR #1611 round 1 (CR-M-2): a failed share PATCH comes after a saved profile PATCH, so the
     // lists refresh on any outcome, not only on success.
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
-      void queryClient.invalidateQueries({ queryKey: ['users'] })
-      void queryClient.invalidateQueries({ queryKey: ['teams'] })
-      void queryClient.invalidateQueries({ queryKey: ['user-profile', editingUser?.id] })
+    onSettled: (_data, _error, { userId }) => {
+      refresh('users-admin', 'users', 'teams')
+      void queryClient.invalidateQueries({ queryKey: ['user-profile', userId] })
     },
-    onSuccess: (response, variables) => {
-      // task-648-fix-round-2 (COPY-H-6): «Пользователь обновлён» is a lie for
-      // the one field this whole PR exists for — the live column was NOT
-      // updated, a proposal was opened. Every other field on the same form
-      // did apply, so the old string was not wholly false; it was silent
-      // about exactly the thing the operator needs to know. The response
-      // already carries the opened proposal — no extra round-trip.
-      // `AxiosResponse.data` is non-optional — an `?.` here would be dead
-      // defensiveness, and the mutation gate is right to call that out.
-      // PR #1876 (CR-L-1, CR-L-3): an ADMIN's answer carries a proposal that is already open, so
-      // announce it only when this save sent the share; the edit payload carries that key only when
-      // the share changed. Judged by what was sent, not by `editingUser`, which may have changed by now.
-      const pending = response.data.pendingSeniorShare
-      if (pending && variables.seniorSharePercent !== undefined) {
-        // task-648-fix-round-4 (COPY-L-15): this is the moment the fact is
-        // born, and it was the one place calling it «новая доля» — a second
-        // later the same reader sees «Предложено N%» on the badge and
-        // «Отменить предложение» on the button. The name is settled; this
-        // line was simply written before it was.
-        toast.success(
-          t`Збережено. Сеньйору запропоновано ${pending.percent}% замість чинних ${response.data.seniorSharePercent}%`,
-        )
-      } else {
-        toast.success(t`Зміни збережено`)
+    onMutate: ({ userId, before }) => begin({ kind: 'edit', userId, name: before.displayName }),
+    onError: (error, submit) => {
+      if (error instanceof PayoutMovedError) {
+        patchWrite(writeId, { state: 'conflict' })
+        onConflict(submit, error.now, true)
+        return
+      }
+      const shareOnly = error instanceof ManagerShareNotSavedError
+      const unknown = isUnknownOutcome(error)
+      end(error, unknown, () => checkEdited(submit, shareOnly))
+      if (shareOnly) onProfileSaved(error.user, submit, unknown ? 'unanswered' : 'refused')
+      else if (unknown) onMaybeSaved(submit)
+    },
+    onSuccess: ({ user, notShown }, submit) => {
+      dropWrite(writeId)
+      if (isOtherSession()) {
+        onClose()
+        return
+      }
+      if (!user) {
+        sayNotShown(notShown)
+        onProfileSaved(null, submit, 'saved')
+        return
+      }
+      const { displayName } = user
+      if (!saidProposal(user, submit.request)) {
+        if (isOpen()) toast.success(t`Зміни збережено`)
+        else report(msg`Зміни збережено: ${displayName}`, submit.userId)
       }
       onClose()
     },
-    onError: (err: AxiosError<{ message?: string }> | ManagerShareNotSavedError) => {
-      if (err instanceof ManagerShareNotSavedError) {
-        toast.error(t`Профіль збережено, але частку менеджера не збережено`, {
-          description: explainUserMutationError(err.original, t`Спробуйте зберегти частку ще раз`),
-        })
+  })
+
+  /** `shareOnly`: the profile is saved, so the manager share is all there is to find out. */
+  const checkEdited = async (submit: EditSubmit, shareOnly: boolean) => {
+    const { userId, before } = submit
+    const request = shareOnly
+      ? { managerSharePercent: submit.request.managerSharePercent }
+      : submit.request
+    // Judged by when the values are asked for: the write may land right after they were read.
+    const early = mayStillRun(userId)
+    const { data } = await api.get<{ user: UserProfileDto }>(`/users/${userId}`)
+    const outcome = editOutcome(request, before, data.user)
+    return () => {
+      if (outcome === 'saved') {
+        dropWrite(writeId)
+        refresh('users-admin', 'users', 'teams')
+        void queryClient.invalidateQueries({ queryKey: ['user-profile', userId] })
+        const { displayName } = data.user
+        if (!saidProposal(data.user, request)) {
+          report(msg`Зміни збережено: ${displayName}`, userId)
+        }
+        onClose()
         return
       }
-      // Edit can hit 409 too if admin changes email to an already-taken one.
-      toast.error(
-        explainUserMutationError(
-          err,
-          t`Не вдалося зберегти зміни — дані залишилися у формі, спробуйте ще раз`,
-        ),
-      )
-    },
-  })
+      if (outcome === 'unchanged' && early) {
+        patchWrite(writeId, { stillRunning: true })
+        return
+      }
+      patchWrite(writeId, { state: outcome })
+      if (outcome === 'conflict') {
+        // «Було» of the next money question comes from there.
+        void queryClient.invalidateQueries({ queryKey: ['user-profile', userId] })
+        onConflict(submit, data.user)
+      } else onUnchanged()
+    }
+  }
 
   return {
     createMutation: useOneAtATime(createMutation),
-    createDropMutation: useOneAtATime(createDropMutation),
-    wizardUpdateMutation: useOneAtATime(wizardUpdateMutation),
-    markReadyMutation: useOneAtATime(markReadyMutation),
+    contractMutation: useOneAtATime(contractMutation),
     updateMutation: useOneAtATime(updateMutation),
-    explainUserMutationError,
   }
 }

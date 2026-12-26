@@ -1,11 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type { AxiosError } from 'axios'
 import type { ArchiveImpact } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { extractBackendMessage } from '@/lib/axios-utils'
+import {
+  isUnknownOutcome,
+  NotSentError,
+} from '@/components/users/user-dialog/useUserDialogMutations'
+import { assertOnline, extractBackendMessage, OfflineError } from '@/lib/axios-utils'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
+import { snackbar } from '@/lib/undo-toast'
+import { mayStillRun, sendRequest } from '@/lib/user-writes'
 
 export type EntityType = 'user' | 'team' | 'project'
 
@@ -17,11 +24,17 @@ const ENDPOINTS: Record<EntityType, string> = {
 
 // ── Archive impact ────────────────────────────────────────────────────────────
 
-export function useArchiveImpact(entityType: EntityType, entityId: string | undefined, enabled = true) {
+export function useArchiveImpact(
+  entityType: EntityType,
+  entityId: string | undefined,
+  enabled = true,
+) {
   return useQuery({
     queryKey: [entityType, 'archive-impact', entityId],
     queryFn: () =>
-      api.get<ArchiveImpact>(`/${ENDPOINTS[entityType]}/${entityId}/archive-impact`).then((r) => r.data),
+      api
+        .get<ArchiveImpact>(`/${ENDPOINTS[entityType]}/${entityId}/archive-impact`)
+        .then((r) => r.data),
     enabled: enabled && !!entityId,
     staleTime: 0,
     // 'always': offline it fails with a text. The default would wait without one. It also turns the
@@ -33,9 +46,8 @@ export function useArchiveImpact(entityType: EntityType, entityId: string | unde
 
 /**
  * Type-predicate narrowing for the 'user' variant of `ArchiveImpact` — a
- * shared home for the `impact?.type === 'user'` check both
- * `components/users/ArchiveUserConfirmDialog.tsx` and
- * `user-profile/admin-actions/ArchiveUserDialog.tsx` render-guard on.
+ * home for the `impact?.type === 'user'` check that
+ * `components/users/ArchiveUserConfirmDialog.tsx` render-guards on.
  * Reusing a single function (rather than repeating `impact?.type === 'user'`
  * inline in JSX) lets the OptionalChaining check live in a plain function
  * body, where a `// Stryker disable next-line` comment is recognized — a
@@ -52,6 +64,52 @@ export function isUserArchiveImpact(
   return impact?.type === 'user'
 }
 
+/**
+ * Nothing attached (users spec N5): no team, no project, no open payment, so a restore brings back
+ * all the archive took and the list may offer the plain confirm and «Відновити» after it. Every
+ * other role keeps the typed confirm: a DROP also leaves regular teams the impact does not list,
+ * a JUNIOR always has a team (P7), a MANAGER stays as on main.
+ */
+export function isPlainUserArchive(impact: Extract<ArchiveImpact, { type: 'user' }>): boolean {
+  if (impact.pendingTransactions?.length) return false
+  if (impact.role === 'HR') return impact.teamsCount === 0
+  return impact.role === 'SENIOR' && impact.teamName === null && impact.projectsCount === 0
+}
+
+// ── Writes ────────────────────────────────────────────────────────────────────
+
+/**
+ * A team write is refused at the press while there is no connection, and while the last one of the
+ * same team has no answer and may still run: nothing is sent.
+ */
+async function sendWrite<T>(entityType: EntityType, entityId: string, send: () => Promise<T>) {
+  if (entityType !== 'team') return send()
+  assertOnline()
+  const target = `team-archive ${entityId}`
+  if (mayStillRun(target)) throw new NotSentError(true)
+  return sendRequest(target, send)
+}
+
+function useTeamWriteFailure() {
+  const qc = useQueryClient()
+  const { t } = useLingui()
+  /** For a failed write; `true`: told here. The write may have gone through, so the server is asked, not told again. */
+  return (entityType: EntityType, entityId: string, err: unknown): boolean => {
+    if (entityType !== 'team') return false
+    if (err instanceof OfflineError) {
+      toast.error(err.message)
+      return true
+    }
+    if (!isUnknownOutcome(err)) return false
+    void qc.invalidateQueries({ queryKey: ['team', entityId] })
+    void qc.invalidateQueries({ queryKey: ['teams'] })
+    toast.error(t`Невідомо, чи зміни збережено`, {
+      description: t`Запит ще може виконуватися. Зачекайте хвилину і перевірте статус команди.`,
+    })
+    return true
+  }
+}
+
 // ── Archive mutation ──────────────────────────────────────────────────────────
 
 /** `pair`: who goes to the archive with a team, `null` for nobody; only the toast differs. */
@@ -62,10 +120,14 @@ export function useArchiveEntity(
 ) {
   const qc = useQueryClient()
   const { t } = useLingui()
-  return useMutation({
+  const toldForTeam = useTeamWriteFailure()
+  const mutation = useMutation({
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
-    mutationFn: () => api.delete(`/${ENDPOINTS[entityType]}/${entityId}`).then((r) => r.data),
+    mutationFn: async () => {
+      const path = `/${ENDPOINTS[entityType]}/${entityId}`
+      return (await sendWrite(entityType, entityId, () => api.delete(path))).data
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [`${entityType}s`] })
       qc.invalidateQueries({ queryKey: [entityType, entityId] })
@@ -78,22 +140,31 @@ export function useArchiveEntity(
       if (entityType === 'project') {
         qc.invalidateQueries({ queryKey: ['projects'] })
       }
-      const labels: Record<EntityType, string> = {
-        user: t`Користувача заархівовано`,
-        team:
-          pair === 'SENIOR'
-            ? t`Команду та сеньйора заархівовано`
-            : pair === 'DROP'
-              ? t`Команду та дропа заархівовано`
-              : t`Команду заархівовано`,
-        project: t`Проєкт заархівовано`,
-      }
-      toast.success(labels[entityType])
+      if (entityType === 'team')
+        snackbar({
+          message:
+            pair === 'SENIOR'
+              ? msg`Команду та сеньйора архівовано`
+              : pair === 'DROP'
+                ? msg`Команду та дропа архівовано`
+                : msg`Команду архівовано`,
+        })
+      else
+        toast.success(
+          entityType === 'user' ? t`Користувача заархівовано` : t`Проєкт заархівовано`,
+        )
     },
     onError: (err: unknown) => {
-      toast.error(extractBackendMessage(err) ?? t`Не вдалося заархівувати. Спробуйте ще раз`)
+      if (toldForTeam(entityType, entityId, err)) return
+      toast.error(
+        extractBackendMessage(err) ??
+          (entityType === 'team'
+            ? t`Не вдалося архівувати команду. Спробуйте ще раз трохи пізніше.`
+            : t`Не вдалося заархівувати. Спробуйте ще раз`),
+      )
     },
   })
+  return useOneAtATime(mutation)
 }
 
 // ── Unarchive mutation ────────────────────────────────────────────────────────
@@ -116,15 +187,14 @@ export function cascadeEntitiesOf(err: unknown): UnarchiveCascadeEntity[] | unde
 export function useUnarchiveEntity(entityType: EntityType, entityId: string, isDropTeam = false) {
   const qc = useQueryClient()
   const { t } = useLingui()
+  const toldForTeam = useTeamWriteFailure()
   const mutation = useMutation({
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
-    mutationFn: ({ cascade }: { cascade?: boolean } = {}) =>
-      api
-        .post(
-          `/${ENDPOINTS[entityType]}/${entityId}/unarchive${cascade ? '?cascade=true' : ''}`,
-        )
-        .then((r) => r.data),
+    mutationFn: async ({ cascade }: { cascade?: boolean } = {}) => {
+      const path = `/${ENDPOINTS[entityType]}/${entityId}/unarchive${cascade ? '?cascade=true' : ''}`
+      return (await sendWrite(entityType, entityId, () => api.post(path))).data
+    },
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: [`${entityType}s`] })
       qc.invalidateQueries({ queryKey: [entityType, entityId] })
@@ -139,21 +209,27 @@ export function useUnarchiveEntity(entityType: EntityType, entityId: string, isD
           qc.invalidateQueries({ queryKey: ['users'] })
         }
       }
-      const labels: Record<EntityType, string> = {
-        user: t`Користувача відновлено`,
-        team: isDropTeam ? t`Команду та дропа відновлено` : t`Команду та сеньйора відновлено`,
-        project: variables?.cascade
-          ? t`Відновлено: проєкт, сеньйор, команда`
-          : t`Проєкт відновлено`,
-      }
-      toast.success(labels[entityType])
+      if (entityType === 'team')
+        snackbar({
+          message: isDropTeam
+            ? msg`Команду та дропа відновлено`
+            : msg`Команду та сеньйора відновлено`,
+        })
+      else
+        toast.success(
+          entityType === 'user'
+            ? t`Користувача відновлено`
+            : variables?.cascade
+              ? t`Відновлено: проєкт, сеньйор, команда`
+              : t`Проєкт відновлено`,
+        )
     },
     onError: (err: unknown) => {
       // The caller opens the cascade modal for this one; any other 409 has a text to show.
       if (cascadeEntitiesOf(err)) return
+      if (toldForTeam(entityType, entityId, err)) return
       toast.error(extractBackendMessage(err) ?? t`Не вдалося відновити. Спробуйте ще раз`)
     },
   })
   return useOneAtATime(mutation)
 }
-

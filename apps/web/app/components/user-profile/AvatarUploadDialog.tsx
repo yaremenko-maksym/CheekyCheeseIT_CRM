@@ -1,47 +1,19 @@
-/**
- * AvatarUploadDialog — picks a source image (file / URL), crops to a circle,
- * uploads the result as an AVATAR-category document, and patches the user
- * profile to point at that document. Reverting (clearing back to the Google
- * fallback) sends a null update — old document rows are NOT auto-deleted;
- * ADMIN cleanup of orphans is handled out-of-band through /documents.
- *
- * Compared to the pre-PHASE 6 flow this dialog no longer stores the avatar
- * as a base64 blob on users.avatar_override. Instead the cropped JPEG is
- * POSTed through useUploadDocument({ category: 'AVATAR' }) which streams
- * the bytes into S3, and the returned document id is persisted on
- * users.avatar_document_id.
- */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import Cropper, { type Area } from 'react-easy-crop'
-import { ArrowLeft, ImagePlus, Link2, Trash2, Upload, ZoomIn, ZoomOut } from 'lucide-react'
-import { toast } from 'sonner'
+import { ImageUp, ZoomIn, ZoomOut } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
+import type { UserProfileDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle'
-import { UploadProgress } from '@/components/ui/upload-progress'
-import { useUpdateMe } from '@/hooks/use-user-profile'
-import { useUploadDocument } from '@/hooks/use-documents'
-import { useUploadProgressState } from '@/hooks/use-upload-progress-state'
-import { getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
-import { cn } from '@/lib/utils'
+import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
+import { UserAvatar } from '@/components/users/UserAvatar'
 import { formatBytes } from '@/lib/format-bytes'
 import { useLocale } from '@/lib/i18n'
 import { createImagePreviewUrl, revokeBlobUrl } from '@/lib/image-preview'
+import { useAvatarChange } from './avatar-change'
 import { getCroppedDataUrl } from './cropImage'
 
-// task-i18n-stage3b (Task 1), Step 9 — the size the file-size check compares
-// against, so the error message formats the SAME number it validated on
-// instead of a second hardcoded "5 MB" that could drift from it.
-const AVATAR_MAX_BYTES = 5 * 1024 * 1024 // 5 MB raw input — the cropper re-encodes
+const AVATAR_MAX_BYTES = 5 * 1024 * 1024 // raw input: the cropper re-encodes
 /** Cropper source bound: 4× the 512 px output still leaves room to zoom in. */
 const CROP_SOURCE_MAX_EDGE = 2048
 const ALLOWED_MIME_TYPES = new Set([
@@ -52,10 +24,9 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/webp',
 ])
 /**
- * Types the decoder gets a chance at even though they are not on the list:
- * iOS Files / iCloud picks often carry no type, and an iPhone photo may arrive
- * as HEIC/HEIF. The worker either decodes it or replies `'error'`, which shows
- * «Не вдалося прочитати файл».
+ * Types the decoder gets a chance at even though they are not on the list: iOS Files / iCloud picks
+ * often carry no type, and an iPhone photo may arrive as HEIC/HEIF. The worker either decodes it or
+ * replies `'error'`, which shows «Не вдалося прочитати файл».
  */
 const DECODE_CANDIDATE_TYPES = new Set(['', 'image/heic', 'image/heif'])
 
@@ -63,420 +34,309 @@ const OUTPUT_SIZE = 512
 const MIN_ZOOM = 1
 const MAX_ZOOM = 5
 
-export interface AvatarUploadDialogProps {
-  open: boolean
-  onClose: () => void
-  userId: string
-  avatarDocumentId: string | null
-  avatarUrl?: string | null | undefined
-}
-
-type Step = 'source' | 'crop'
-
 function dataUrlToFile(dataUrl: string, filename: string): File {
-  const match = /^data:([^;]+);base64,(.*)$/.exec(dataUrl)
-  if (!match) throw new Error('Invalid data URL')
-  const mime = match[1] ?? 'application/octet-stream'
-  const b64 = match[2] ?? ''
-  const binary = atob(b64)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i)
-  }
-  return new File([bytes], filename, { type: mime })
+  const [head, data] = dataUrl.split(';base64,') as [string, string]
+  const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0))
+  return new File([bytes], filename, { type: head.replace('data:', '') })
 }
 
+/**
+ * Picks a picture (a file or a https link), crops it to a circle and hands it to the upload queue.
+ * Mounted while it is open; the upload goes on without it.
+ */
 export function AvatarUploadDialog({
-  open,
+  user,
   onClose,
-  userId,
-  avatarDocumentId,
-  avatarUrl,
-}: AvatarUploadDialogProps) {
+}: {
+  user: Pick<UserProfileDto, 'id' | 'displayName' | 'avatarUrl' | 'avatarDocumentId'>
+  onClose: () => void
+}) {
   const { t } = useLingui()
   const locale = useLocale()
-  const [step, setStep] = useState<Step>('source')
-  const [tab, setTab] = useState<'file' | 'url'>('file')
-  const [sourceImage, setSourceImage] = useState<string | null>(null)
-  const [url, setUrl] = useState('')
+  const avatar = useAvatarChange(user.id)
+  /** The picture in the cropper: a blob URL of a file, or the link. */
+  const [source, setSource] = useState<string | null>(null)
+  /** `null`: the link was not asked for. */
+  const [link, setLink] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
-
   const [crop, setCrop] = useState({ x: 0, y: 0 })
-  const [zoom, setZoom] = useState(1)
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null)
-  const [saving, setSaving] = useState(false)
+  const [zoom, setZoom] = useState(MIN_ZOOM)
+  const [area, setArea] = useState<Area | null>(null)
+  const [busy, setBusy] = useState<'reading' | 'cropping' | 'resetting' | null>(null)
 
   const fileRef = useRef<HTMLInputElement>(null)
-  // Per-pick token: a preview that resolves after the dialog was closed / reset
-  // (or after a newer pick) is stale — it revokes its URL and goes nowhere.
-  const pickRef = useRef(0)
-  // Latest crop source, so the unmount cleanup revokes the blob URL in use.
-  const sourceImageRef = useRef<string | null>(null)
-  useEffect(() => {
-    sourceImageRef.current = sourceImage
-  }, [sourceImage])
+  // What waits for the file or the crop is dropped once a newer one began or the dialog closed.
+  const attempt = useRef(0)
+  useEffect(() => () => revokeBlobUrl(source), [source])
   useEffect(
     () => () => {
-      pickRef.current += 1
-      revokeBlobUrl(sourceImageRef.current)
+      attempt.current++
     },
     // Stryker disable next-line ArrayDeclaration: any constant deps list still runs the cleanup only on unmount
     [],
   )
-  const updateMe = useUpdateMe()
-  const uploadDoc = useUploadDocument()
-  const progress = useUploadProgressState()
 
-  function clearSourceImage() {
-    revokeBlobUrl(sourceImage)
-    setSourceImage(null)
-  }
+  const choosing = source === null && link === null
+  const limit = formatBytes(AVATAR_MAX_BYTES, locale)
 
-  function reset() {
-    pickRef.current += 1
-    setStep('source')
-    setTab('file')
-    clearSourceImage()
-    setUrl('')
-    setError(null)
-    setDragOver(false)
+  function startCrop(image: string) {
     setCrop({ x: 0, y: 0 })
-    setZoom(1)
-    setCroppedAreaPixels(null)
-    setSaving(false)
-    progress.reset()
-  }
-
-  function handleClose() {
-    reset()
-    onClose()
-  }
-
-  function startCrop(imageSrc: string) {
-    setSourceImage(imageSrc)
-    setCrop({ x: 0, y: 0 })
-    setZoom(1)
-    setCroppedAreaPixels(null)
-    setStep('crop')
+    setZoom(MIN_ZOOM)
+    setArea(null)
     setError(null)
+    setSource(image)
   }
 
-  function handleFile(file: File) {
+  async function takeFile(file: File) {
     if (!ALLOWED_MIME_TYPES.has(file.type) && !DECODE_CANDIDATE_TYPES.has(file.type)) {
       setError(t`Дозволено лише PNG, JPEG, GIF, WebP`)
       return
     }
     if (file.size > AVATAR_MAX_BYTES) {
       const size = formatBytes(file.size, locale)
-      const limit = formatBytes(AVATAR_MAX_BYTES, locale)
-      setError(t`Файл ${size} — максимум ${limit}, виберіть менший`)
+      setError(t`Розмір файлу: ${size}. Виберіть файл до ${limit}`)
       return
     }
-    progress.prepare()
-    const pick = ++pickRef.current
+    setError(null)
+    setBusy('reading')
+    const mine = ++attempt.current
     // A bounded-size copy, not the whole file as a data: URL: a full-resolution
     // phone photo in the cropper froze iPhone Safari (task-ios-file-input-freeze).
-    createImagePreviewUrl(file, CROP_SOURCE_MAX_EDGE, { fallback: 'original' }).then(
-      (previewUrl) => {
-        if (pick !== pickRef.current) {
-          revokeBlobUrl(previewUrl)
-          return
-        }
-        if (!previewUrl) {
-          // Decode failed or timed out: no preview rather than the full-size file.
-          progress.reset()
-          setError(t`Не вдалося прочитати файл`)
-          return
-        }
-        // The read is done — hand off to the crop step. Its own progress
-        // starts fresh at 'idle' (that step tracks the upload, not the read).
-        progress.reset()
-        startCrop(previewUrl)
-      },
-    )
-  }
-
-  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
-    e.preventDefault()
-    e.stopPropagation()
-    setDragOver(false)
-    if (step !== 'source') return
-    const file = e.dataTransfer.files[0]
-    if (file) handleFile(file)
-  }
-
-  function handleDragOver(e: React.DragEvent<HTMLDivElement>) {
-    e.preventDefault()
-    e.stopPropagation()
-    if (step !== 'source') return
-    if (!dragOver) setDragOver(true)
-  }
-
-  function handleDragLeave(e: React.DragEvent<HTMLDivElement>) {
-    e.preventDefault()
-    e.stopPropagation()
-    setDragOver(false)
-  }
-
-  function handleUrlContinue() {
-    const trimmed = url.trim()
-    if (!trimmed) {
-      setError(t`Введіть посилання на зображення`)
+    const preview = await createImagePreviewUrl(file, CROP_SOURCE_MAX_EDGE, {
+      fallback: 'original',
+    })
+    if (mine !== attempt.current) {
+      revokeBlobUrl(preview)
       return
     }
-    try {
-      const u = new URL(trimmed)
-      if (u.protocol !== 'https:') {
-        setError(t`Посилання має починатися з https://`)
-        return
-      }
-    } catch {
-      setError(t`Некоректний URL`)
-      return
-    }
-    startCrop(trimmed)
+    setBusy(null)
+    // Decode failed or timed out: no preview rather than the full-size file.
+    if (preview) startCrop(preview)
+    else setError(t`Не вдалося прочитати файл`)
   }
 
-  const onCropComplete = useCallback((_: Area, areaPixels: Area) => {
-    setCroppedAreaPixels(areaPixels)
-  }, [])
+  /** The field is of type `url`: the browser gives its value without the spaces around it. */
+  function takeLink(address: string) {
+    const protocol = URL.canParse(address) && new URL(address).protocol
+    if (!address) setError(t`Введіть посилання на зображення`)
+    else if (!protocol) setError(t`Некоректне посилання`)
+    else if (protocol !== 'https:') setError(t`Посилання має починатися з https://`)
+    else startCrop(address)
+  }
 
-  async function handleSaveCrop() {
-    if (!sourceImage || !croppedAreaPixels) {
-      setError(t`Спочатку виберіть область`)
-      return
-    }
-    // Session token: close (reset) or a retry makes this save stale. Its upload
-    // runs on (close is not blocked), but it no longer drives this dialog.
-    const session = ++pickRef.current
-    const current = () => session === pickRef.current
-    setSaving(true)
+  async function save(image: string, pixels: Area) {
+    // Stryker disable next-line UpdateOperator: equivalent, closing counts on from here, and only the difference is read
+    const mine = ++attempt.current
+    // Stryker disable next-line StringLiteral: equivalent, only `null` or not is read of it
+    setBusy('cropping')
     setError(null)
-    // 'preparing' covers the synchronous canvas crop/re-encode below — a
-    // real, measured main-thread cost on a large source photo (see PR body)
-    // — before a single upload byte goes out.
-    progress.prepare()
     try {
-      const dataUrl = await getCroppedDataUrl(sourceImage, croppedAreaPixels, OUTPUT_SIZE, 0.9)
-      const file = dataUrlToFile(dataUrl, `avatar-${Date.now()}.jpg`)
-      const doc = await uploadDoc.mutateAsync({
-        file,
-        category: 'AVATAR',
-        ownerId: userId,
-        onProgress: (percent) => {
-          if (current()) progress.onProgress(percent)
-        },
-      })
-      // Still 'processing' here (100% sent, waiting on the server) through
-      // this second PATCH request too — it's the same "server hasn't
-      // confirmed yet" wait from the user's point of view.
-      updateMe.mutate(
-        { avatarDocumentId: doc.id },
-        {
-          onSuccess: () => {
-            toast.success(t`Аватар оновлено`) // the avatar did change, even if stale
-            if (!current()) return
-            progress.success()
-            handleClose()
-          },
-          onError: (err) => {
-            if (!current()) return
-            setSaving(false)
-            progress.error(
-              isUserSavedViewUnavailable(err)
-                ? getApiErrorMessage(err)
-                : t`Не вдалося зберегти аватар`,
-            )
-          },
-        },
-      )
+      const cropped = await getCroppedDataUrl(image, pixels, OUTPUT_SIZE, 0.9)
+      if (mine !== attempt.current) return
+      avatar.upload(dataUrlToFile(cropped, `avatar-${Date.now()}.jpg`))
+      onClose()
     } catch {
-      // cropImage.ts throws its own English, dev-facing Error messages
-      // (canvas/image-load failures) — never shown to the user; this is the
-      // single client-facing text for any crop/encode failure.
-      if (!current()) return
-      setSaving(false)
-      progress.error(t`Не вдалося обрізати зображення`)
+      setBusy(null)
+      setError(t`Не вдалося обрізати зображення`)
     }
   }
 
-  function handleClear() {
-    // Same session token as a save: closing mid-clear makes this clear stale.
-    // It also supersedes a read in flight, so that read's status goes too.
-    progress.reset()
-    const session = ++pickRef.current
-    const current = () => session === pickRef.current
-    updateMe.mutate(
-      { avatarDocumentId: null },
-      {
-        onSuccess: () => {
-          toast.success(t`Повернуто стандартний аватар`) // the avatar did change, even if stale
-          if (current()) handleClose()
-        },
-        onError: (err) => {
-          if (!current()) return
-          setError(
-            isUserSavedViewUnavailable(err)
-              ? getApiErrorMessage(err)
-              : t`Не вдалося очистити аватар`,
-          )
-        },
-      },
-    )
+  async function reset() {
+    setBusy('resetting')
+    setError(null)
+    try {
+      await avatar.reset()
+      onClose()
+    } catch {
+      setBusy(null)
+      setError(t`Не вдалося повернути стандартний аватар`)
+    }
   }
 
-  const isCropStep = step === 'crop'
-  const isPending = updateMe.isPending || uploadDoc.isPending || saving
-  const hasOverride = avatarDocumentId !== null
+  function back() {
+    setSource(null)
+    setLink(null)
+    setError(null)
+  }
+
+  const overDropZone = (over: boolean) => (event: DragEvent) => {
+    event.preventDefault()
+    setDragOver(over && choosing && busy === null)
+  }
+  function drop(event: DragEvent) {
+    const [file] = event.dataTransfer.files
+    if (dragOver && file) void takeFile(file)
+    overDropZone(false)(event)
+  }
+
+  const footer = choosing ? undefined : (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        className="h-11 flex-1"
+        onClick={back}
+        disabled={busy !== null}
+      >
+        <Trans>Назад</Trans>
+      </Button>
+      {source !== null ? (
+        <Button
+          type="button"
+          className="h-11 flex-1"
+          onClick={() => area && void save(source, area)}
+          disabled={busy !== null || !area}
+          aria-busy={busy !== null}
+        >
+          <Trans>Зберегти</Trans>
+        </Button>
+      ) : (
+        <Button type="submit" form="avatar-link" className="h-11 flex-1">
+          <Trans>Продовжити</Trans>
+        </Button>
+      )}
+    </>
+  )
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) handleClose()
-      }}
+    <ResponsiveSheet
+      open
+      onOpenChange={onClose}
+      side="center"
+      // The answer to a reset is said here, so the dialog waits for it.
+      dismissible={busy !== 'resetting'}
+      title={source !== null ? t`Кадрування` : t`Аватар профілю`}
+      footer={footer}
     >
-      <DialogContent
-        className="max-w-md"
-        onDrop={handleDrop}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
+      <div
+        data-testid="avatar-drop-zone"
+        className="relative space-y-4"
+        onDragOver={overDropZone(true)}
+        onDragLeave={overDropZone(false)}
+        onDrop={drop}
       >
-        {dragOver && !isCropStep && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-primary/10 text-sm font-medium text-primary">
+        {dragOver && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-card text-sm font-medium text-primary">
             <Trans>Відпустіть зображення</Trans>
           </div>
         )}
-        <DialogHeader>
-          <DialogTitle>
-            {isCropStep ? <Trans>Кадрування</Trans> : <Trans>Аватар профілю</Trans>}
-          </DialogTitle>
-          <DialogDescription>
-            {isCropStep ? (
-              <Trans>
-                Перетягніть зображення і скористайтеся повзунком для масштабування — кадр
-                зберігається колом 512×512
-              </Trans>
-            ) : (
-              <Trans>
-                Завантажте файл (PNG, JPEG, GIF, WebP, до 5 МБ) або вкажіть пряме https-посилання
-              </Trans>
-            )}
-          </DialogDescription>
-        </DialogHeader>
 
-        {!isCropStep &&
-          (() => {
-            type SourceTab = 'file' | 'url'
-            const sourceTabs: ReadonlyArray<SegmentedToggleOption<SourceTab>> = [
-              { value: 'file', label: t`Файл`, icon: Upload },
-              { value: 'url', label: t`Посилання`, icon: Link2 },
-            ]
-            return (
-              <>
-                <SegmentedToggle<SourceTab>
-                  value={tab}
-                  onChange={(v) => {
-                    setTab(v)
-                    setError(null)
-                  }}
-                  options={sourceTabs}
-                  ariaLabel={t`Джерело зображення`}
-                  variant="tabs"
-                  size="sm"
-                  layoutId="avatar-source-tabs"
-                  testId="avatar-source-tabs"
-                />
-
-                {tab === 'file' && (
-                  <div className="space-y-3 pt-3">
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      data-testid="avatar-file-input"
-                      accept="image/png,image/jpeg,image/gif,image/webp"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (file) handleFile(file)
-                        e.target.value = ''
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full gap-2"
-                      onClick={() => fileRef.current?.click()}
-                      disabled={progress.state.phase === 'preparing'}
-                    >
-                      <ImagePlus className="h-4 w-4" />
-                      <Trans>Вибрати зображення</Trans>
-                    </Button>
-                    {progress.state.phase === 'preparing' ? (
-                      <UploadProgress
-                        state={progress.state}
-                        size="sm"
-                        label={t`Читання файлу…`}
-                        testId="avatar-upload-read-progress"
-                      />
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        <Trans>Перетягніть файл у вікно або натисніть кнопку вище</Trans>
-                      </p>
-                    )}
-                  </div>
+        {choosing && (
+          <>
+            <div className="flex items-center gap-4">
+              <UserAvatar
+                avatarDocumentId={user.avatarDocumentId}
+                avatarUrl={user.avatarUrl}
+                displayName={user.displayName}
+                className="size-[72px] shrink-0 rounded-full text-2xl"
+              />
+              <p role="status" className="min-w-0 text-[13px] leading-5 text-muted-foreground">
+                {busy === 'reading' ? (
+                  <Trans>Читаємо файл</Trans>
+                ) : (
+                  <Trans>PNG, JPEG, GIF або WebP, до {limit}</Trans>
                 )}
+              </p>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              data-testid="avatar-file-input"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              className="hidden"
+              onChange={(event) => {
+                // Stryker disable next-line OptionalChaining: equivalent, a file input always has a list
+                const file = event.target.files?.[0]
+                if (file) void takeFile(file)
+                // The same file picked again must be a change again.
+                // Stryker disable next-line StringLiteral: a browser takes no other value here, and happy-dom keeps none
+                event.target.value = ''
+              }}
+            />
+            <div className="flex flex-col gap-2">
+              <Button
+                type="button"
+                autoFocus
+                className="h-11 gap-2"
+                // Stryker disable next-line OptionalChaining: equivalent, the input stands beside the button
+                onClick={() => fileRef.current?.click()}
+                disabled={busy !== null}
+              >
+                <ImageUp className="size-4" aria-hidden />
+                <Trans>Вибрати зображення</Trans>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-11"
+                onClick={() => setLink('')}
+                disabled={busy !== null}
+              >
+                <Trans>Вказати посилання</Trans>
+              </Button>
+              {user.avatarDocumentId && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-11"
+                  onClick={() => void reset()}
+                  disabled={busy !== null}
+                >
+                  <Trans>Повернути стандартний</Trans>
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11"
+                onClick={onClose}
+                disabled={busy === 'resetting'}
+              >
+                <Trans>Скасувати</Trans>
+              </Button>
+            </div>
+          </>
+        )}
 
-                {tab === 'url' && (
-                  <div className="space-y-3 pt-3">
-                    <Input
-                      type="url"
-                      autoCapitalize="off"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      placeholder="https://example.com/avatar.png"
-                      value={url}
-                      onChange={(e) => {
-                        setUrl(e.target.value)
-                        setError(null)
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          handleUrlContinue()
-                        }
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      className="w-full"
-                      onClick={handleUrlContinue}
-                      disabled={!url.trim()}
-                    >
-                      <Trans>Продовжити</Trans>
-                    </Button>
-                  </div>
-                )}
+        {source === null && link !== null && (
+          <form
+            id="avatar-link"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+              takeLink(link)
+            }}
+          >
+            <Input
+              type="url"
+              autoFocus
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className="h-11"
+              placeholder="https://example.com/avatar.png"
+              aria-label={t`Посилання на зображення`}
+              aria-invalid={error !== null}
+              aria-describedby={error ? 'avatar-error' : undefined}
+              value={link}
+              onChange={(event) => {
+                setLink(event.target.value)
+                setError(null)
+              }}
+            />
+          </form>
+        )}
 
-                {avatarUrl && !hasOverride && (
-                  <div className="flex justify-center rounded-md border bg-muted/20 p-3">
-                    <img
-                      src={avatarUrl}
-                      alt={t`Поточний аватар`}
-                      className="max-h-32 w-auto rounded-full object-cover opacity-70"
-                    />
-                  </div>
-                )}
-              </>
-            )
-          })()}
-
-        {isCropStep && sourceImage && (
-          <div className="space-y-3">
-            <div className="relative h-72 w-full overflow-hidden rounded-md border bg-muted/30">
+        {source !== null && (
+          <>
+            {/* The cropper reads a drag itself: it must not pull the phone sheet down. */}
+            <div
+              data-base-ui-swipe-ignore
+              className="relative h-72 w-full overflow-hidden rounded-xl border border-border bg-muted/30"
+            >
               <Cropper
-                image={sourceImage}
+                image={source}
                 crop={crop}
                 zoom={zoom}
                 aspect={1}
@@ -486,89 +346,34 @@ export function AvatarUploadDialog({
                 maxZoom={MAX_ZOOM}
                 onCropChange={setCrop}
                 onZoomChange={setZoom}
-                onCropComplete={onCropComplete}
-                onMediaLoaded={() => {
-                  setError(null)
-                }}
+                onCropComplete={(_, pixels) => setArea(pixels)}
                 restrictPosition
               />
             </div>
-            <div className="flex items-center gap-2">
-              <ZoomOut className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <div className="flex items-center gap-2" data-base-ui-swipe-ignore>
+              <ZoomOut className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <input
                 type="range"
+                autoFocus
                 min={MIN_ZOOM}
                 max={MAX_ZOOM}
                 step={0.01}
                 value={zoom}
-                onChange={(e) => setZoom(Number(e.target.value))}
+                onChange={(event) => setZoom(Number(event.target.value))}
                 aria-label={t`Масштаб`}
-                className="h-2 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                className="h-11 w-full cursor-pointer accent-primary"
               />
-              <ZoomIn className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+              <ZoomIn className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </div>
-            <UploadProgress
-              state={progress.state}
-              onRetry={handleSaveCrop}
-              testId="avatar-upload-progress"
-            />
-          </div>
+          </>
         )}
 
         {error && (
-          <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p id="avatar-error" role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
-
-        <DialogFooter
-          className={cn('gap-2 sm:gap-2', hasOverride && !isCropStep && 'sm:justify-between')}
-        >
-          {!isCropStep && hasOverride && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={handleClear}
-              disabled={isPending}
-            >
-              <Trash2 className="h-4 w-4" />
-              <Trans>Повернути стандартний</Trans>
-            </Button>
-          )}
-          <div className="flex gap-2 sm:ml-auto">
-            {isCropStep ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setStep('source')
-                    clearSourceImage()
-                  }}
-                  disabled={isPending}
-                  className="gap-1.5"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  <Trans>Назад</Trans>
-                </Button>
-                <Button
-                  type="button"
-                  onClick={handleSaveCrop}
-                  disabled={isPending || !croppedAreaPixels}
-                >
-                  {isPending ? <Trans>Збереження…</Trans> : <Trans>Зберегти</Trans>}
-                </Button>
-              </>
-            ) : (
-              <Button type="button" variant="outline" onClick={handleClose} disabled={isPending}>
-                <Trans>Скасувати</Trans>
-              </Button>
-            )}
-          </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </ResponsiveSheet>
   )
 }

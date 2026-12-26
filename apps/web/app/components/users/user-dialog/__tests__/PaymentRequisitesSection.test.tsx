@@ -271,7 +271,7 @@ describe('PaymentRequisitesSection — bank validators', () => {
     type('user-dialog-bank-iban', ` ${VALID_IBAN} `)
     type('user-dialog-bank-rnokpp', ' 1234567890 ')
     await waitFor(() => expect(values().bankUahRnokpp).toBe(' 1234567890 '))
-    expect(screen.queryByText('ПІБ отримувача — мінімум 3 символи')).not.toBeInTheDocument()
+    expect(screen.queryByText('ПІБ отримувача: мінімум 3 символи')).not.toBeInTheDocument()
     expect(screen.queryByText(/IBAN має бути у форматі/)).not.toBeInTheDocument()
     expect(screen.queryByText('Введіть 10 цифр РНОКПП')).not.toBeInTheDocument()
   })
@@ -279,7 +279,7 @@ describe('PaymentRequisitesSection — bank validators', () => {
   it('rejects a recipient shorter than 3 chars (trimmed)', async () => {
     render(<Harness defaults={BANK} />)
     type('user-dialog-bank-recipient', ' Ів ')
-    expect(await screen.findByText('ПІБ отримувача — мінімум 3 символи')).toBeInTheDocument()
+    expect(await screen.findByText('ПІБ отримувача: мінімум 3 символи')).toBeInTheDocument()
   })
 
   it.each([

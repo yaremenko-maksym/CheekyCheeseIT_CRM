@@ -14,6 +14,7 @@
 import { test, expect } from '@playwright/test'
 import { USERS, mockAuthAs, buildAdminViewingUser, buildSelfView, API_RE } from '../fixtures'
 import { loadMessages, assertInCatalog } from '../../fixtures/catalog'
+import { stickingOut } from '../fixtures/screen-check'
 
 // task-i18n-stage3b (Task 1) — ContractTab/ContractActionBar/UserProfileShell
 // strings (status badge, dirty-guard dialog, revert/reset buttons, no-template
@@ -171,6 +172,23 @@ test.describe('A3-2: Contract editor tab', () => {
       assertInCatalog(uk, 'Чернетка'),
     )
   })
+
+  // The section stands beside the 200 px list of the page: its layout follows its own width.
+  for (const width of [1024, 1280, 1440]) {
+    test(`${width} px: the editor and the PDF stay inside the section`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await setupAdminViewingSenior(page, DRAFT_CONTRACT)
+      await page.goto(`/profile/${TARGET_ID}?tab=contract`)
+      const editor = page.locator('.cm-editor').first()
+      await expect(editor).toBeVisible()
+      const tab = page.getByTestId('contract-tab')
+      expect(await stickingOut(tab)).toEqual([])
+      const [own, all] = [(await editor.boundingBox())!, (await tab.boundingBox())!]
+      expect(own.width).toBeGreaterThan(330)
+      // 488 px at 1024 is one column; from 1280 there are two.
+      expect(own.width > all.width * 0.6).toBe(width === 1024)
+    })
+  }
 
   test('AC1: SENIOR (non-ADMIN) does NOT see "Контракт" tab on another profile', async ({
     page,

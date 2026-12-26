@@ -7,6 +7,17 @@ import { moreItemsFor, tabItemsFor } from '@/lib/nav-model'
 import { MobileTabBar } from '../MobileTabBar'
 import { SHELL_CONTENT_ID } from '../shell-ids'
 import { renderInRouter, testUser } from './shell-test-utils'
+import { dropWrite, putWrite } from '@/lib/user-writes'
+
+const CLOSED_WRITE = {
+  id: 'w',
+  kind: 'edit',
+  state: 'failed',
+  userId: 'u-1',
+  name: 'Ірина',
+  open: false,
+  holdsValues: false,
+} as const
 
 let pendingMine: unknown[] = []
 vi.mock('@/hooks/use-pending-items', async (orig) => ({
@@ -64,6 +75,7 @@ function renderBar(entry: string, props: { quickAdd?: ReactNode; uploads?: React
 const bar = () => screen.getByTestId('mobile-tab-bar')
 
 beforeEach(async () => {
+  dropWrite('w')
   pendingMine = []
   scrollTo.mockClear()
   await loadCatalog('uk')
@@ -126,6 +138,20 @@ describe('MobileTabBar', () => {
     unmount()
     renderBar(tabs[0]!.to)
     expect(await screen.findByTestId('tab-more')).not.toHaveAttribute('aria-current')
+  })
+
+  it('an unsettled write of the Users screen marks its tab', async () => {
+    putWrite(CLOSED_WRITE)
+    renderBar(tabs[0]!.to)
+    const tab = await screen.findByRole('link', { name: 'Користувачі: є невирішені повідомлення' })
+    expect(within(tab).getByTestId('nav-attention-dot')).toBeInTheDocument()
+    expect(screen.getAllByTestId('nav-attention-dot')).toHaveLength(1)
+    // The visible label names the others.
+    expect(screen.getAllByRole('link').filter((link) => link.hasAttribute('aria-label'))).toEqual([
+      tab,
+    ])
+    // A count would be said too: «Користувачі, 2 нові: є невирішені повідомлення».
+    expect(screen.getByTestId('tab-more')).toHaveAccessibleName('Ще')
   })
 
   it('a badged tab shows its count; «Ще» opens the sheet', async () => {
