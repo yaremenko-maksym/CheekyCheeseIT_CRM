@@ -83,7 +83,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     },
     onError: (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося приєднатися до команди — спробуйте ще раз`))
-      // The team may have been taken or archived since the list was read.
+      // The team may have been taken or archived since the list was read: choose from the new list.
+      form.setFieldValue('dropTeamId', '')
       void dropTeamsQuery.refetch()
     },
   })

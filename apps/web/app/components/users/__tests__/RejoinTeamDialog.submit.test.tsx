@@ -49,6 +49,7 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
   beforeEach(async () => {
     await loadCatalog('uk')
     vi.mocked(api.post).mockClear()
+    vi.mocked(toast.success).mockClear()
     vi.mocked(toast.error).mockClear()
   })
 
@@ -93,6 +94,8 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     await loadCatalog('uk')
     vi.mocked(api.get).mockClear()
     vi.mocked(api.post).mockClear()
+    vi.mocked(toast.success).mockClear()
+    vi.mocked(toast.error).mockClear()
   })
 
   it('offers the teams the rejoin accepts and posts the chosen one', async () => {
@@ -136,6 +139,11 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     expect(await screen.findByText(EMPTY)).toBeInTheDocument()
     expect(screen.getByText('Немає доступних команд дропа.')).toBeInTheDocument()
     expect(list).toHaveBeenCalledTimes(2)
+
+    // The refused team is not chosen any more: a second Save asks for a team and posts nothing.
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith('Оберіть команду дропа'))
+    expect(api.post).toHaveBeenCalledTimes(1)
   })
 
   it('tells an empty list from a failed read', async () => {
