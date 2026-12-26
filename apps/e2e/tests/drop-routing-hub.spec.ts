@@ -829,7 +829,7 @@ test.describe('Home of ADMIN: the money rows', () => {
       await expect(rows).toHaveCount(2)
       expect(before).toBe((await rows.nth(1).boundingBox())!.height)
       // From 1024 px the width of a scrollbar decides whether the facts take one line or two.
-      if (width < 1024) expect(before).toBe(85)
+      expect(width < 1024 ? [85] : [85, 65]).toContain(before)
     })
 
   for (const locale of ['uk', 'en'] as const)

@@ -284,7 +284,7 @@ test.describe('Partner accounts — ADMIN /stats', () => {
       const block = asAdmin.getByTestId('partner-accounts-uncounted-rows')
       await expect(block.getByRole('listitem')).toHaveCount(5)
       const all = block.getByRole('button')
-      if (width < 1024) expect((await all.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect((await all.boundingBox())!.height).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36)
       await all.click()
       await expect(block.getByRole('listitem')).toHaveCount(6)
       await asAdmin.evaluate(() => document.fonts.ready)
