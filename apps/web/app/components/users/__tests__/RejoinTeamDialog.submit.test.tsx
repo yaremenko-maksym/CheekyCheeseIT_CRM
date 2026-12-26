@@ -371,5 +371,11 @@ describe('RejoinTeamDialog: opened and closed by a page (QA of #1961)', () => {
     renderPage()
     await screen.findByText(EMPTY)
     expect(choice()).toHaveClass('opacity-60')
+    cleanup()
+
+    dropTeams = () => Promise.resolve({ data: [TEAM] })
+    renderPage()
+    await waitFor(() => expect(screen.getByTestId('rejoin-team-mode-join-drop')).toBeEnabled())
+    expect(choice()).not.toHaveClass('opacity-60')
   })
 })
