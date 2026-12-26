@@ -16,6 +16,7 @@ import { documents, transactions, transactionAuditLog, users } from '../database
 import type { DrizzleTx } from '../database/types'
 import { isEarlierReceipt } from '../documents/document-delete-guard.util'
 import { DocumentsService } from '../documents/documents.service'
+import { keyWithoutName } from '../documents/s3.service'
 import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { isRegistryConflict } from './finance-predicates.util'
@@ -154,7 +155,7 @@ export class IncomeReceiptService {
     if (oldS3Key) {
       await this.documentsService.deleteS3Keys(oldS3Key, oldThumbKey)
       this.logger.debug(
-        `receipt replace: old S3 key="${oldS3Key}" scheduled for cleanup (post-commit)`,
+        `receipt replace: old S3 key="${keyWithoutName(oldS3Key)}" scheduled for cleanup (post-commit)`,
       )
     }
   }

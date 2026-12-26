@@ -539,13 +539,13 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     },
     {
       type: 'CAREERJET_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      blockerCodes: ['KEY_REQUIRED'],
       deadlines: [],
-      payloadVerified: false,
+      payloadVerified: true,
       quotaDeclared: true,
       floorHours: 0,
       banScope: 'HOST',
-      requestsPerRun: 5,
+      requestsPerRun: 10,
       detailMode: 'IN_LIST',
       detailPerRun: null,
     },
@@ -1400,7 +1400,7 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     {
       id: 'careerjet.api.developer-gb',
       type: 'CAREERJET_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      blockerCodes: ['KEY_REQUIRED'],
       deadlines: [],
       fetchProfile: {
         intervalMinutes: 1440,
@@ -1411,7 +1411,7 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     {
       id: 'careerjet.api.developer-de',
       type: 'CAREERJET_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      blockerCodes: ['KEY_REQUIRED'],
       deadlines: [],
       fetchProfile: {
         intervalMinutes: 1440,
@@ -1422,7 +1422,7 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     {
       id: 'careerjet.api.developer-pl',
       type: 'CAREERJET_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      blockerCodes: ['KEY_REQUIRED'],
       deadlines: [],
       fetchProfile: {
         intervalMinutes: 1440,

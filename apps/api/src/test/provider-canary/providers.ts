@@ -1,5 +1,4 @@
 import { createAdzunaProvider } from '../../job-sourcing/providers/sources/adzuna.provider'
-import { createCareerjetProvider } from '../../job-sourcing/providers/sources/careerjet.provider'
 import { createFindworkProvider } from '../../job-sourcing/providers/sources/findwork.provider'
 import { createJoobleProvider } from '../../job-sourcing/providers/sources/jooble.provider'
 import { createJSearchProvider } from '../../job-sourcing/providers/sources/jsearch.provider'
@@ -37,13 +36,6 @@ export const DAILY_JOB_SOURCES: readonly JobSourceCanary[] = [
     provider: 'adzuna',
     build: createAdzunaProvider,
     smallest: { maxPages: 1, resultsPerPage: 1 },
-  },
-  {
-    id: 'careerjet',
-    type: 'CAREERJET_API',
-    provider: 'careerjet',
-    build: createCareerjetProvider,
-    smallest: { maxPages: 1, pageSize: 1 },
   },
   {
     id: 'web3career',
