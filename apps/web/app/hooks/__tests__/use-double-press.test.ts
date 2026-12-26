@@ -1,7 +1,7 @@
 import { createEvent, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { useDoublePress, useQuestionGuard } from '../use-double-press'
+import { useDoublePress, useQuestion, useQuestionGuard } from '../use-double-press'
 
 vi.mock('@/lib/double-press', () => ({ DOUBLE_PRESS_MS: 500 }))
 afterEach(() => vi.restoreAllMocks())
@@ -43,6 +43,40 @@ it('a press counts from the moment it was made, however late the page hears it',
   button.remove()
   expect(seen).toEqual([true, false])
 })
+
+// The sheet waits on the pressed element for the click; one that never comes spoils the next press.
+it.each(['alertdialog', 'button'])(
+  'a refused click in a sheet reaches the pressed %s and no handler of the page',
+  (role) => {
+    let now = 10_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const answered = vi.fn()
+    const waited = vi.fn()
+    function Sheet() {
+      return createElement(
+        'div',
+        useQuestion(true).sheet,
+        createElement(
+          'div',
+          { role: 'alertdialog', onClick: answered },
+          createElement('button', { type: 'submit' }),
+        ),
+      )
+    }
+    render(createElement(Sheet))
+    const pressed = screen.getByRole(role)
+    pressed.addEventListener('click', waited)
+    now = 10_100
+    expect(fireEvent.click(pressed)).toBe(false)
+    expect(waited).toHaveBeenCalledOnce()
+    expect(answered).not.toHaveBeenCalled()
+    now = 10_600
+    fireEvent.click(pressed)
+    expect(waited).toHaveBeenCalledTimes(2)
+    expect(answered).toHaveBeenCalledOnce()
+  },
+)
 
 // A screen reader clicks without a press before it.
 it.each([

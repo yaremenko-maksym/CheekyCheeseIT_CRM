@@ -75,6 +75,61 @@ for (const gap of [0, 100, 250, 450]) {
   })
 }
 
+for (const [width, height] of [
+  [320, 800],
+  [375, 760],
+  [390, 760],
+] as const) {
+  for (const gap of [0, 100, 250, 450]) {
+    test(`${width} x ${height}: a second tap ${gap} ms later just above the sheet changes nothing, the next press archives`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height })
+      await mockAuthAs(page, USERS.admin)
+      await mockNothingAttached(page)
+      const writes = writesOf(page)
+      await page.goto('/users')
+      const sheet = page.getByRole('alertdialog')
+      const row = page.getByTestId(`user-row-${HR.id}`)
+      const touch = await page.context().newCDPSession(page)
+      const openBySwipe = async () => {
+        const content = row.getByTestId('user-swipe-content')
+        const box = (await content.boundingBox())!
+        const at = (px: number) => ({
+          touchPoints: [{ x: box.x + box.width - px, y: box.y + box.height / 2 }],
+        })
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(40) })
+        for (const px of [70, 110, 150, 190, 220])
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...at(px) })
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await content.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+        const archive = row
+          .getByTestId('user-swipe-actions')
+          .getByText(assertInCatalog(uk, 'Архівувати'), { exact: true })
+        const { x, width: w } = (await archive.boundingBox())!
+        await archive.tap()
+        return x + w / 2
+      }
+      // Where the sheet comes to rest.
+      await openBySwipe()
+      await expect(page.getByTestId('archive-plain-confirm')).toBeVisible()
+      await page.waitForTimeout(600)
+      const { y } = (await sheet.boundingBox())!
+      await page.keyboard.press('Escape')
+      await expect(sheet).toHaveCount(0)
+
+      const x = await openBySwipe()
+      await page.waitForTimeout(gap)
+      // So near, the browser gives the tap to the sheet itself.
+      await page.touchscreen.tap(x, y - 9)
+      await page.waitForTimeout(600)
+      await expect(sheet).toBeVisible()
+      await page.getByTestId('archive-confirm-submit').tap()
+      await expect.poll(() => writes.map(({ method }) => method)).toEqual(['DELETE'])
+    })
+  }
+}
+
 for (const gap of [100, 250, 450]) {
   test(`a second tap on «Зберегти» after ${gap} ms does not take the save back`, async ({
     page,
@@ -162,6 +217,63 @@ for (const [width, by] of [
       expect(writes.map(({ method }) => method)).toEqual(['DELETE'])
       await undo.click()
       await expect.poll(() => writes.map(({ method }) => method)).toEqual(['DELETE', 'POST'])
+    })
+  }
+}
+
+for (const width of [320, 375]) {
+  for (const gap of [0, 100, 250, 450]) {
+    test(`${width} px: two taps ${gap} ms apart on the lower of two undo messages undo one archive`, async ({
+      page,
+    }) => {
+      const people = [HR, USERS.junior]
+      await page.setViewportSize({ width, height: 812 })
+      await mockAuthAs(page, USERS.admin)
+      await page.route(new RegExp(`${API_RE}/users/[^/]+/archive-impact$`), (r) =>
+        jsonValid(r, archiveImpactSchema, {
+          type: 'user',
+          role: 'HR',
+          teamsCount: 0,
+          pendingTransactions: [],
+        }),
+      )
+      const undone: string[] = []
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && r.url().endsWith('/unarchive'))
+          undone.push(r.url().split('/').at(-2)!)
+      })
+      await page.goto('/users')
+      const undo = page.getByRole('button', { name: assertInCatalog(uk, 'Відновити'), exact: true })
+      for (const [at, { id }] of people.entries()) {
+        await page
+          .getByTestId(`user-row-${id}`)
+          .getByRole('link')
+          .first()
+          .dispatchEvent('contextmenu')
+        await page
+          .getByRole('button', { name: assertInCatalog(uk, 'Архівувати користувача') })
+          .tap()
+        const submit = page.getByTestId('archive-confirm-submit')
+        await expect(page.getByTestId('archive-plain-confirm')).toBeVisible()
+        await page.waitForTimeout(600)
+        await submit.tap()
+        await expect(undo).toHaveCount(at + 1)
+      }
+      await page.waitForTimeout(600)
+
+      // The newest message is on top; the lower one is of the first archive.
+      const lower = (await undo.last().boundingBox())!
+      await doubleTap(page, undo.last(), gap)
+      await expect(undo).toHaveCount(1)
+      // The upper message has come down: its button is where the finger was.
+      const came = (await undo.boundingBox())!
+      expect(came.y).toBeLessThanOrEqual(lower.y + lower.height / 2)
+      expect(came.y + came.height).toBeGreaterThanOrEqual(lower.y + lower.height / 2)
+      await page.waitForTimeout(600)
+      expect(undone).toEqual([people[0]!.id])
+
+      await undo.tap()
+      await expect.poll(() => undone).toEqual(people.map(({ id }) => id))
     })
   }
 }

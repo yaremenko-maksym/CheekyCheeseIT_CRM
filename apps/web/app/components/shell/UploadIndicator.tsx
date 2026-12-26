@@ -1,10 +1,19 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, ChevronUp, CircleCheck, RotateCcw, X } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { aDialogIsOpen, useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
+import { useQuestion } from '@/hooks/use-double-press'
 import {
   ANNOUNCE_DELAY_MS,
   dismissFeedback,
@@ -36,6 +45,9 @@ export function UploadIndicator() {
   const toasts = useVisibleFeedback()
   useUndoShortcut(toasts)
   const [live, announce] = useAnnouncer()
+  // Where focus came from when it entered the toasts, so running an action never drops focus to
+  // <body>, and never puts it on the action of another toast.
+  const originRef = useRef<HTMLElement | null>(null)
 
   // Each toast is announced once, when it becomes visible (a queued snackbar only when it shows).
   const announced = useRef(new Set<string>())
@@ -58,7 +70,7 @@ export function UploadIndicator() {
     >
       {/* Newest on top, nearest the content; the oldest sits by the pill. */}
       {[...toasts].reverse().map((entry) => (
-        <FeedbackToast key={entry.id} entry={entry} />
+        <FeedbackToast key={entry.id} entry={entry} originRef={originRef} />
       ))}
       <UploadPill announce={announce} />
       {/* The one polite region for the whole corner: mounted empty, so every message is a change
@@ -103,7 +115,7 @@ function isEditable(target: EventTarget | null): boolean {
 
 /**
  * ⌘Z / Ctrl+Z runs the newest live undo; in a text field the key keeps undoing typing, and under an
- * open dialog, which covers the toast and pauses its window, it does nothing.
+ * open dialog, which covers the toast and pauses its window, it does nothing. Held keys undo once.
  */
 function useUndoShortcut(toasts: FeedbackEntry[]): void {
   const newestUndo = toasts.findLast((e) => e.kind === 'undo')
@@ -114,6 +126,7 @@ function useUndoShortcut(toasts: FeedbackEntry[]): void {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
       if (isEditable(e.target) || aDialogIsOpen()) return
       e.preventDefault()
+      if (e.repeat) return
       dismissFeedback(id)
       action.run()
     }
@@ -122,8 +135,36 @@ function useUndoShortcut(toasts: FeedbackEntry[]): void {
   }, [newestUndo])
 }
 
-function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
+/**
+ * The stack stands on its lower edge: when something below leaves, the toasts above come down under
+ * the finger that has just pressed there. The press that began too soon after that answers nothing.
+ */
+function usePressesAfterMove(toastRef: RefObject<HTMLDivElement | null>) {
+  const { shown: moved, moving } = useQuestion(false)
+  const toasts = useVisibleFeedback()
+  const uploads = useUploads()
+  const place = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const toast = toastRef.current!
+    const now = Math.round(
+      toast.parentElement!.getBoundingClientRect().bottom - toast.getBoundingClientRect().bottom,
+    )
+    if (place.current !== null && place.current !== now) moved()
+    place.current = now
+  }, [toasts, uploads, toastRef, moved])
+  return moving
+}
+
+function FeedbackToast({
+  entry,
+  originRef,
+}: {
+  entry: FeedbackEntry
+  originRef: RefObject<HTMLElement | null>
+}) {
   const { i18n } = useLingui()
+  const toastRef = useRef<HTMLDivElement>(null)
+  const presses = usePressesAfterMove(toastRef)
   const messageId = useId()
   const pageHidden = usePageHidden()
   // A modal dialog covers the corner (and hides it from assistive tech): the window waits for it.
@@ -131,9 +172,6 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const paused = pageHidden || dialogOpen || hovered || focused
-  // Where focus came from when it entered the toast, so running its action never drops focus
-  // to <body>.
-  const returnFocus = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     if (paused) return
@@ -148,8 +186,8 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
     // Only when focus is on the action (the toast's one focusable): a pointer press that left
     // focus elsewhere keeps it there.
     if (document.activeElement === trigger) {
-      const back = returnFocus.current?.isConnected
-        ? returnFocus.current
+      const back = originRef.current?.isConnected
+        ? originRef.current
         : document.getElementById(SHELL_CONTENT_ID)
       back?.focus()
     }
@@ -159,16 +197,18 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
 
   return (
     <div
+      ref={toastRef}
       role="group"
       data-feedback
+      {...presses}
       aria-labelledby={messageId}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       onFocus={(e) => {
         setFocused(true)
         const from = e.relatedTarget
-        if (from instanceof HTMLElement && !e.currentTarget.contains(from))
-          returnFocus.current = from
+        if (from instanceof HTMLElement && !from.closest('[data-feedback]'))
+          originRef.current = from
       }}
       // The action is the toast's only focusable, so any blur leaves the toast.
       onBlur={() => setFocused(false)}

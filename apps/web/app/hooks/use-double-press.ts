@@ -54,6 +54,13 @@ function startQuestion() {
     for (const type of RELEASES)
       document.addEventListener(type, release, { capture: true, signal: releases.signal })
   }
+  const click = (e: SyntheticEvent, tooSoon: boolean) => {
+    if (tooSoon) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    early = null
+  }
   const presses = {
     onPointerDownCapture: begin,
     // The browser moves the focus for a press that answers nothing, too. A field is no answer.
@@ -66,27 +73,28 @@ function startQuestion() {
         e.preventDefault()
       else begin(e)
     },
-    onClickCapture: (e: SyntheticEvent) => {
-      if (early ?? shown.tooSoon(lateness(e))) {
-        e.preventDefault()
-        e.stopPropagation()
-      }
-      early = null
-    },
+    onClickCapture: (e: SyntheticEvent) => click(e, early ?? shown.tooSoon(lateness(e))),
   }
   return {
     shown: shown.changed,
+    /**
+     * For what moves under a finger instead of appearing: `shown()` when it moves. Nobody has asked
+     * anything, so a click whose start was not seen, as a screen reader makes it, counts at once.
+     */
+    moving: { ...presses, onClickCapture: (e: SyntheticEvent) => click(e, early ?? false) },
     /** For an element around a `BottomSheet`, whose backdrop is in the reach of the presses too. */
     sheet: {
       ...presses,
       onClickCapture: (e: SyntheticEvent) => {
         // The sheet listens for a press beside it on the pressed element, once. A click that does
-        // not get there leaves the listener for the next one, which would close the sheet.
-        if ((e.target as Element).closest('[role=dialog], [role=alertdialog]'))
-          presses.onClickCapture(e)
-        else {
-          refused = early ?? shown.tooSoon(lateness(e))
-          early = null
+        // not get there leaves the listener for the next one, which would close the sheet. So a
+        // refused click goes as far as the element, and no handler of the page hears it.
+        const tooSoon = early ?? shown.tooSoon(lateness(e))
+        early = null
+        if (!(e.target as Element).closest('[role=dialog], [role=alertdialog]')) refused = tooSoon
+        else if (tooSoon) {
+          e.preventDefault()
+          e.target.addEventListener('click', (click) => click.stopPropagation(), { once: true })
         }
       },
       onClick: () => {
