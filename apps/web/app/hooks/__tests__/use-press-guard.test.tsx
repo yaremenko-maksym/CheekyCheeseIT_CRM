@@ -145,6 +145,15 @@ describe('usePressGuard', () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
+  it('a click without a start counts after Cmd and Enter opened the question', () => {
+    render(<Question />)
+    // A Mac tells of no end of Enter while Cmd is held.
+    at(900, 'keyDown', { key: 'Enter', metaKey: true }, document.body)
+    at(980, 'keyUp', { key: 'Meta' }, document.body)
+    expect(at(1600, 'click')).toBe(true)
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
   it('a key that is up again does not count as the beginning of a press', () => {
     render(<Question />)
     at(1100, 'keyDown', { key: 'Enter' })

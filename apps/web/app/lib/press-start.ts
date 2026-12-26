@@ -37,8 +37,10 @@ const beginKey = (event: KeyboardEvent) => {
 const release = (event: Event) => {
   if (last) last = { ...last, up: event.timeStamp }
 }
+// On a Mac no `keyup` comes for a key that is let go while Cmd is held: Cmd ends that press.
 const releaseKey = (event: KeyboardEvent) => {
-  if (PRESS_KEYS.includes(event.key)) release(event)
+  const endsOpenPress = event.key === 'Meta' && last?.up === null
+  if (endsOpenPress || PRESS_KEYS.includes(event.key)) release(event)
 }
 // The end of a press goes to the window that has the focus by then.
 const forget = () => {

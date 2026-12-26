@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AFTER_RELEASE_MS, pressStart } from '../press-start'
 
 function send(type: string, at: number, repeat = false, key = 'Enter') {
@@ -24,7 +24,12 @@ beforeEach(() => {
 describe('pressStart', () => {
   it('knows none before the first press, also when something is let go', () => {
     expect(pressStart({ timeStamp: time })).toBeNull()
+    const failed = vi.fn()
+    window.addEventListener('error', failed)
     send('pointerup', time)
+    send('keyup', time, false, 'Meta')
+    window.removeEventListener('error', failed)
+    expect(failed).not.toHaveBeenCalled()
     expect(pressStart({ timeStamp: time })).toBeNull()
   })
 
@@ -78,11 +83,32 @@ describe('pressStart', () => {
   it('letting go of a key that presses nothing does not bring an old press back', () => {
     send('pointerdown', time)
     send('pointerup', time + 50)
-    for (const key of ['Control', 'Alt', 'Shift', 'Tab']) send('keyup', time + 1100, false, key)
+    for (const key of ['Control', 'Alt', 'Shift', 'Tab', 'Meta'])
+      send('keyup', time + 1100, false, key)
     expect(startAt(time + 1300)).toBeUndefined()
     send('keydown', time + 1400, false, ' ')
     send('keyup', time + 2000, false, ' ')
     expect(startAt(time + 2300)).toBe(time + 1400)
+  })
+
+  it('Cmd let go ends the press of a key whose own end never comes', () => {
+    send('keydown', time)
+    send('keyup', time + 80, false, 'Meta')
+    expect(startAt(time + 80 + AFTER_RELEASE_MS - 1)).toBe(time)
+    expect(startAt(time + 80 + AFTER_RELEASE_MS)).toBeUndefined()
+  })
+
+  it('a held Enter stays held when another key is let go', () => {
+    send('keydown', time)
+    for (const key of ['Control', 'Alt', 'Shift', 'Tab']) send('keyup', time + 100, false, key)
+    expect(startAt(time + 9000)).toBe(time)
+  })
+
+  it('a finger that is down while Cmd is let go is one press until it is lifted', () => {
+    send('pointerdown', time)
+    send('keyup', time + 100, false, 'Meta')
+    send('pointerup', time + 2000)
+    expect(startAt(time + 2001)).toBe(time)
   })
 
   it('a held key came down once; another key is a new press', () => {
