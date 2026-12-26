@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { AlertTriangle, CircleX, Loader2 } from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
@@ -6,23 +7,25 @@ import { STATUS_COLORS, statusLabelMessage } from '../constants'
 import { draftIdOfRow } from '../draft-view'
 import { useEdit, type EditWrite } from '../edit-writes'
 import { useRowFailure } from '../row-failures'
-import { useRowWrite, type RowWrite } from '../row-writes'
+import { isUnknownAction, useRowWrite, type RowWrite } from '../row-writes'
 import { useEditStateText } from './EditPill'
 
-/** What stands in place of the status while a write on the row is not settled; `undefined` = nothing. */
+/**
+ * What stands in place of the status while a write on the row is not settled, the most urgent first;
+ * none = the status. An action without an answer goes before an edit that waits.
+ */
 export function useWriteStateText(): (
   write: RowWrite | undefined,
   edit: EditWrite | undefined,
-) => string | undefined {
+) => string[] {
   const { t } = useLingui()
   const editText = useEditStateText()
   return (write, edit) => {
-    if (write?.phase === 'pending' || edit?.phase === 'saving') return t`Зберігається`
-    if (edit && edit.phase !== 'unknown') return editText(edit)
-    if (write?.phase !== 'unknown') return undefined
-    return write.isEdit && (!edit || edit.isCheckFailed)
-      ? t`Перевірте транзакцію`
-      : t`Результат невідомий`
+    if (isUnknownAction(write)) return [t`Результат невідомий`, ...(edit ? [editText(edit)] : [])]
+    if (write?.phase === 'pending' || edit?.phase === 'saving') return [t`Зберігається`]
+    if (edit && edit.phase !== 'unknown') return [editText(edit)]
+    if (write?.phase !== 'unknown') return []
+    return [!edit || edit.isCheckFailed ? t`Перевірте транзакцію` : t`Результат невідомий`]
   }
 }
 
@@ -46,17 +49,32 @@ export function RowStatusPill({ tx }: { tx: TransactionDto }) {
   )
 }
 
+/** Something the person has to look at. §7 Live regions: announced once, when it appears. */
+function Mark({ testId, children }: { testId: string; children: ReactNode }) {
+  return (
+    <span
+      role="alert"
+      data-testid={testId}
+      className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
+    >
+      <AlertTriangle aria-hidden="true" className="size-3" />
+      {children}
+    </span>
+  )
+}
+
 /** «Видалено» on a deleted row, else the status on every non-`PAID` row; nothing on a paid one. */
 function RowState({ tx }: { tx: TransactionDto }) {
   const { t, i18n } = useLingui()
   const write = useRowWrite(tx.id)
   const edit = useEdit(tx.id)
-  const text = useWriteStateText()(write, edit)
+  const [text, editText] = useWriteStateText()(write, edit)
   // A create on its way: its row is shown before the server confirmed it.
   if (draftIdOfRow(tx.id))
     return <span className="text-xs leading-5 text-muted-foreground">{t`Зберігаємо`}</span>
   // §9.2 «Optimism: None»: the status slot carries the write's life, the row data stays as it was.
-  if (write?.phase === 'pending' || edit?.phase === 'saving')
+  const isUnknown = isUnknownAction(write)
+  if (write?.phase === 'pending' || (edit?.phase === 'saving' && !isUnknown))
     return (
       <span
         role="status"
@@ -67,29 +85,21 @@ function RowState({ tx }: { tx: TransactionDto }) {
         {text}
       </span>
     )
-  if (edit && edit.phase !== 'unknown')
+  if (isUnknown && edit)
     return (
-      <span
-        role="alert"
-        data-testid={`tx-edit-${edit.phase}-${tx.id}`}
-        className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
-      >
-        <AlertTriangle aria-hidden="true" className="size-3" />
-        {text}
+      <span className="inline-flex flex-col items-end gap-1">
+        <Mark testId={`tx-row-write-unknown-${tx.id}`}>{text}</Mark>
+        <Mark testId={`tx-edit-${edit.phase}-${tx.id}`}>{editText}</Mark>
       </span>
     )
+  if (edit && edit.phase !== 'unknown')
+    return <Mark testId={`tx-edit-${edit.phase}-${tx.id}`}>{text}</Mark>
   if (write?.phase === 'unknown')
     return (
-      // §7 Live regions: announced once, as an alert, when the marker appears.
-      <span
-        role="alert"
-        data-testid={`tx-row-write-unknown-${tx.id}`}
-        className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
-      >
-        <AlertTriangle aria-hidden="true" className="size-3" />
+      <Mark testId={`tx-row-write-unknown-${tx.id}`}>
         {text}
         {edit?.isChecking && <span>{t`Перевіряємо`}</span>}
-      </span>
+      </Mark>
     )
   if (tx.deletedAt)
     return (

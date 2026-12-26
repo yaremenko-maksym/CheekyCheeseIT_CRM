@@ -539,6 +539,16 @@ describe('an edit of the values of a row', () => {
     expect(getRowWrite('e1')).toBeUndefined()
   })
 
+  it('the marker of another action on the row does not become one of an edit', async () => {
+    await trackRowWrite({ id: 'p1', status: 'PENDING' }, () => Promise.reject(axiosErr())).catch(
+      () => undefined,
+    )
+    const before = getRowWrite('p1')
+    expect(before).toMatchObject({ phase: 'unknown' })
+    loseRowWrite('p1')
+    expect(getRowWrite('p1')).toEqual(before)
+  })
+
   it('after a reload the marker is still that of an edit, and its values are gone', async () => {
     await lose()
     const raw = localStorage.getItem(ROW_WRITES_STORAGE_KEY)!

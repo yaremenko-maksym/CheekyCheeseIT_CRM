@@ -105,6 +105,18 @@ describe('the page takes no press while the form of a save closes', () => {
     expect(isHeld()).toBe(held)
     unmount()
   })
+
+  it.each([
+    ['no answer, its form is shown', 'a', {}, true],
+    ['no answer, another form is shown', 'b', {}, false],
+    ['a refusal leaves the form open', 'a', { response: { status: 400 } }, false],
+  ])('%s', async (_, id, answer, held) => {
+    const { unmount } = renderHook(() => useShownEdit(id))
+    const error = Object.assign(new Error('x'), { isAxiosError: true, ...answer })
+    await sendEdit('u1', content({ run: () => Promise.reject(error) }))
+    expect(isHeld()).toBe(held)
+    unmount()
+  })
 })
 
 describe('a send', () => {

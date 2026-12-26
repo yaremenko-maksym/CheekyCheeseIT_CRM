@@ -290,8 +290,8 @@ export function TransactionList({
     const isOptimistic = draftIdOfRow(tx.id) !== null
     const status = isOptimistic
       ? t`Зберігаємо`
-      : (writeState ??
-        (tx.deletedAt ? t`Видалено` : i18n._(statusLabelMessage(tx.status, tx.type))))
+      : writeState.join(', ') ||
+        (tx.deletedAt ? t`Видалено` : i18n._(statusLabelMessage(tx.status, tx.type)))
     const title = counterpartyTitle(tx, role, currentUserId, company)
     const place = rowPlace(tx, locale)
     const viewer = { id: currentUserId, displayName: currentUserName, role }
@@ -346,7 +346,7 @@ export function TransactionList({
                   tx.adminPeriod ||
                   hasReceipt ||
                   isRefused ||
-                  writeState ? (
+                  writeState.length > 0 ? (
                     <>
                       {pill}
                       {tx.adminPeriod ? <AdminPeriodBadge /> : null}

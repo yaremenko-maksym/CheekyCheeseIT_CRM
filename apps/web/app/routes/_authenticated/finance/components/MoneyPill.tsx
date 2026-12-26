@@ -10,7 +10,7 @@ import { isUnresolved, openDraft, useCreateDrafts, useForgetForeignFiles } from 
 import { clock, draftMoney } from '../draft-view'
 import { useSavedRowRequest } from '../open-saved-row'
 import { tValues, typeLabelMessage } from '../constants'
-import { SessionUncheckedError } from '../row-writes'
+import { SessionUncheckedError, isUnknownAction, useRowWritesSnapshot } from '../row-writes'
 import { useForgetForeignEdits, useHiddenEdits, type EditWrite } from '../edit-writes'
 import { useRowFailures } from '../row-failures'
 import { EditPill } from './EditPill'
@@ -23,7 +23,6 @@ const MORE_NAME = msg`{n, plural, one {Ще # незбережена транз�
 const FINANCE = '/finance'
 // Needs the person most first. An edit takes the rank of the draft state it matches.
 const RANK = { unknown: 0, check: 0, failed: 1, unchanged: 1, saving: 2, saved: 3 }
-const rankOf = ({ phase }: EditWrite): number => RANK[phase]
 
 /**
  * The state of the creates whose sheet is closed, at the base of the floating corner on every
@@ -52,6 +51,10 @@ export function MoneyPill() {
         (isUnresolved(a) ? b.sentAt - a.sentAt : a.sentAt - b.sentAt),
     )
   const [top] = drafts
+  const writes = useRowWritesSnapshot()
+  const rankOf = ({ phase, tx }: EditWrite): number =>
+    // Another action on its row has no known result: the pill tells that first.
+    isUnknownAction(writes.get(tx.id)) ? RANK.unknown : RANK[phase]
   const [topEdit] = useHiddenEdits().sort((a, b) => rankOf(a) - rankOf(b) || b.sentAt - a.sentAt)
   const [refused] = useRowFailures()
   const failureText = useFailureText()

@@ -570,6 +570,38 @@ test.describe('375, by touch: the second tap does not reach the page under a win
     await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
   })
 
+  test('a double tap on the save of an edit that gets no answer opens nothing behind it', async ({
+    page,
+  }) => {
+    await openRows(page)
+    let requests = 0
+    await page.route(new RegExp(`${API_RE}/transactions/[^/]+/admin-edit$`), async (r) => {
+      requests += 1
+      await new Promise((done) => setTimeout(done, 40))
+      return r.abort()
+    })
+    const save = page.getByTestId('admin-edit-save')
+    for (const wait of [250, 320, 400]) {
+      requests = 0
+      await (await tileOf(page, 0, 'edit')).tap()
+      await page.locator('#edit-notes').fill(`Новий опис ${wait}`)
+      await page.waitForTimeout(600)
+      const at = await middle(save)
+      const pressed = Date.now()
+      await page.touchscreen.tap(...at)
+      await page.waitForTimeout(Math.max(0, pressed + wait - Date.now()))
+      await page.touchscreen.tap(...at)
+      await page.waitForTimeout(600)
+      await expect(page.getByRole('dialog'), `${wait} ms`).toHaveCount(0)
+      await isAlone(page, `${wait} ms`)
+      expect(requests, `${wait} ms`).toBe(1)
+      // No mark of this round in the next one.
+      await page.evaluate(() => localStorage.clear())
+      await page.reload()
+      await expect(page.getByTestId('swipe-row')).toHaveCount(rows.length)
+    }
+  })
+
   test('a slow double tap on the save button of a new transaction opens nothing behind it', async ({
     page,
   }) => {

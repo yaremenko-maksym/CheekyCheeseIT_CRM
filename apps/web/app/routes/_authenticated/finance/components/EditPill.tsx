@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { typeLabelMessage } from '../constants'
 import { clock } from '../draft-view'
 import { checkEdit, isConflict, isUnread, openEdit, type EditWrite } from '../edit-writes'
+import { openSavedRow } from '../open-saved-row'
+import { isUnknownAction, useRowWrite } from '../row-writes'
 import { rowMoney } from './dialogs/edit/edit-saved'
 import { useViewer } from './dialogs/edit/use-viewer'
 
@@ -61,7 +63,11 @@ export function useEditStateText(): (write: EditWrite) => string {
     })[write.phase]
 }
 
-/** An edit whose form is closed. It opens that form; a check that failed is repeated from here. */
+/**
+ * An edit whose form is closed. It opens that form; a check that failed is repeated from here. While
+ * another action on the row has no known result, that comes first and the pill opens the row, where
+ * the result can be checked.
+ */
 export function EditPill({
   write,
   isWide,
@@ -74,10 +80,14 @@ export function EditPill({
 }) {
   const { t } = useLingui()
   const locale = useLocale()
-  const row = useEditedRowName(write)
-  const title = useEditStateText()(write)
-  const { phase } = write
-  const time = clock(write.sentAt, locale)
+  const action = useRowWrite(write.tx.id)
+  const isActionUnknown = isUnknownAction(action)
+  // The action was sent for the amount the row has, not for the one of the edit.
+  const row = useEditedRowName(isActionUnknown ? { ...write, request: {} } : write)
+  const editText = useEditStateText()(write)
+  const title = isActionUnknown ? t`Результат невідомий` : editText
+  const phase = isActionUnknown ? 'unknown' : write.phase
+  const time = clock(isActionUnknown && action ? action.at : write.sentAt, locale)
   const Icon = ICON[phase]
   return (
     <div
@@ -95,11 +105,17 @@ export function EditPill({
         data-testid="edit-pill"
         data-phase={phase}
         aria-label={
-          phase === 'saving'
-            ? t`${title}: ${row}. Відкрити`
-            : t`${title}: ${row}, надіслано о ${time}. Відкрити`
+          isActionUnknown
+            ? t`${title}: ${row}, надіслано о ${time}. ${editText}. Відкрити`
+            : phase === 'saving'
+              ? t`${title}: ${row}. Відкрити`
+              : t`${title}: ${row}, надіслано о ${time}. Відкрити`
         }
-        onClick={() => onOpen(() => openEdit(write.tx.id))}
+        onClick={() =>
+          onOpen(() =>
+            isActionUnknown ? openSavedRow(write.tx.id, write.userId) : openEdit(write.tx.id),
+          )
+        }
         className="flex min-h-14 w-full items-center gap-3 rounded-[26px] px-4 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[52px]"
       >
         <Icon
@@ -112,13 +128,14 @@ export function EditPill({
           <span className="flex flex-wrap gap-x-2 text-[13px] leading-5 text-muted-foreground tabular-nums">
             <span>{row}</span>
             {phase !== 'saving' && <span>{time}</span>}
+            {isActionUnknown && <span>{editText}</span>}
             <span className="text-primary">
               <Trans>Відкрити</Trans>
             </span>
           </span>
         </span>
       </button>
-      {phase === 'unknown' && write.isCheckFailed && (
+      {write.phase === 'unknown' && write.isCheckFailed && (
         <Button
           type="button"
           variant="ghost"
@@ -132,7 +149,7 @@ export function EditPill({
         </Button>
       )}
       <span role="status" className="sr-only">
-        {phase !== 'saving' && `${title}, ${row}`}
+        {phase !== 'saving' && [title, row, ...(isActionUnknown ? [editText] : [])].join(', ')}
       </span>
     </div>
   )

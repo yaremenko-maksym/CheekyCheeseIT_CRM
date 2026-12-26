@@ -1881,6 +1881,10 @@ msgstr "Усі типи"
 msgid "Підтверджено"
 msgstr "Підтверджено"
 
+#: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
+msgid "{title}: {row}, надіслано о {time}. {editText}. Відкрити"
+msgstr "{title}: {row}, надіслано о {time}. {editText}. Відкрити"
+
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
@@ -7764,9 +7768,11 @@ msgid "Не вдалося скинути до шаблону"
 msgstr "Не вдалося скинути до шаблону"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptBlock.tsx
+#: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/LostSendsDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/MoneyPill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/PinnedDrafts.tsx
+#: apps/web/app/routes/_authenticated/finance/components/RowStatusPill.tsx
 #: apps/web/app/routes/_authenticated/finance/components/RowStatusPill.tsx
 msgid "Результат невідомий"
 msgstr "Результат невідомий"

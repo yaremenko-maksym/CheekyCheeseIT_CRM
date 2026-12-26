@@ -2,6 +2,7 @@
  * Where an edit shows once its form is closed: the pill on every screen, the mark on its row and
  * the notice in the detail.
  */
+import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -24,11 +25,11 @@ vi.mock('../../api', () => ({ financeApi: { getTransaction } }))
 
 import { setSessionCheck } from '@/lib/session-check'
 import { resetCreateDrafts, sendCreate } from '../../create-drafts'
-import { clearSavedRow } from '../../open-saved-row'
+import { clearSavedRow, useSavedRowRequest } from '../../open-saved-row'
 import { editFormOf, type EditRequest } from '../../edit-request'
 import { checkEdit, resetEdits, sendEdit, useEditRequest, useShownEdit } from '../../edit-writes'
 import { addRowFailure, resetRowFailures } from '../../row-failures'
-import { RowChangedError, SERVER_LIMIT_MS, resetRowWrites } from '../../row-writes'
+import { RowChangedError, SERVER_LIMIT_MS, resetRowWrites, trackRowWrite } from '../../row-writes'
 import { MoneyPill } from '../MoneyPill'
 import { RowStatusPill } from '../RowStatusPill'
 import { ActiveTransactionsTable } from '../ActiveTransactionsTable'
@@ -324,6 +325,150 @@ describe('the row of a refused edit on the other pages (R3-M-1)', () => {
     })
     await fail(http(400))
     expect(screen.getByTestId('tx-edit-failed-tx-1')).toHaveTextContent('Зміни не збережено')
+  })
+})
+
+describe('a payment without an answer and a refused edit of the same row (R7-CR-M-1)', () => {
+  const salary = { type: 'SALARY', status: 'PENDING' } as const
+  const UNKNOWN = 'Результат невідомий'
+  const pay = (row: TransactionDto) =>
+    act(async () => {
+      vi.setSystemTime(NOON + 20 * 60_000)
+      await trackRowWrite(row, () => Promise.reject(lostAnswer)).catch(() => undefined)
+    })
+  const ORDERS = [
+    [
+      'the edit first',
+      async () => {
+        const { fail, row } = edit(5, salary, { amount: 250 })
+        await fail(http(400))
+        await pay(row)
+        return row
+      },
+    ],
+    [
+      'the payment first',
+      async () => {
+        const row = tx({ ...salary })
+        await pay(row)
+        // The row takes no second write, so nothing is sent and the edit is refused here.
+        await act(async () => void edit(25, salary, { amount: 250 }))
+        return row
+      },
+    ],
+  ] as const
+  const expectBoth = () => {
+    const marks = screen.getAllByTestId(/^tx-(row-write|edit)-[a-z]+-tx-1$/)
+    expect(marks.map((mark) => mark.dataset['testid'])).toEqual([
+      'tx-row-write-unknown-tx-1',
+      'tx-edit-failed-tx-1',
+    ])
+    expect(marks[0]).toHaveTextContent(UNKNOWN)
+    expect(marks[1]).toHaveTextContent('Зміни не збережено')
+  }
+  const page = (ui: ReactNode) =>
+    render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>, {
+      wrapper: I18nTestProvider,
+    })
+
+  it.each(ORDERS)('%s: the row and its name tell the payment first', async (_, both) => {
+    const row = await both()
+    page(
+      <TransactionList
+        transactions={[row]}
+        loading={false}
+        error={false}
+        onRetry={vi.fn()}
+        role="ADMIN"
+        rates={undefined}
+        currentUserId="adm"
+        search={{}}
+        onSearchChange={vi.fn()}
+        onDetail={vi.fn()}
+      />,
+    )
+    expectBoth()
+    expect(
+      within(screen.getByTestId('finance-list-row')).getByRole('button', {
+        name: /, Результат невідомий, Зміни не збережено$/,
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it.each(ORDERS)('%s: the same in the table of the home page', async (_, both) => {
+    const row = await both()
+    page(
+      <ActiveTransactionsTable
+        transactions={[row as unknown as AdminActiveTransaction]}
+        loading={false}
+      />,
+    )
+    expectBoth()
+  })
+
+  function OpenedRow() {
+    return <output data-testid="opened-row">{useSavedRowRequest()}</output>
+  }
+  it.each(ORDERS)('%s: the corner tells the payment first and opens the row', async (_, both) => {
+    page(
+      <>
+        <MoneyPill />
+        <Requested />
+        <OpenedRow />
+      </>,
+    )
+    await both()
+    expect(pill()).toHaveAttribute('data-phase', 'unknown')
+    // The amount the payment was sent for, and its time.
+    expect(plain(pill())).toBe(
+      'Результат невідомийЗарплата −100,00 USD12:20Зміни не збереженоВідкрити',
+    )
+    expect(pill()).toHaveAccessibleName(
+      /^Результат невідомий: Зарплата −100,00\sUSD, надіслано о 12:20\. Зміни не збережено\. Відкрити$/,
+    )
+    expect(announced()).toContain('Результат невідомий, Зарплата −100,00 USD, Зміни не збережено')
+    fireEvent.click(pill())
+    await act(async () => {})
+    expect(screen.getByTestId('opened-row')).toHaveTextContent('tx-1')
+    expect(screen.getByTestId('requested')).toBeEmptyDOMElement()
+  })
+
+  it('the corner tells it before the newer refusal of another edit', async () => {
+    showPill()
+    await ORDERS[0][1]()
+    await edit(30, { id: 'tx-2', amount: '7.00' }).fail(http(400))
+    expect(plain(pill())).toContain('Результат невідомийЗарплата −100,00 USD')
+  })
+
+  it('a save that is only on its way does not hide the payment', async () => {
+    await pay(tx({ ...salary }))
+    setSessionCheck({ confirmUserId: () => new Promise(() => {}), knownUserId: () => 'adm' })
+    const { row } = edit(25, salary)
+    page(<RowStatusPill tx={row} />)
+    // A repeated save asks first who is signed in: until then it is only on its way.
+    act(() => {
+      void sendEdit('adm', {
+        kind: 'admin',
+        tx: row,
+        request: { notes: 'Нове' },
+        form: { ...editFormOf(row), notes: 'Нове' },
+        run: () => Promise.resolve(row),
+        refresh: () => {},
+        onSaved: () => {},
+        onGone: () => {},
+        isFirstSend: false,
+      })
+    })
+    expect(screen.getByTestId('tx-row-write-unknown-tx-1')).toHaveTextContent(UNKNOWN)
+    expect(screen.queryByTestId('tx-row-write-pending-tx-1')).not.toBeInTheDocument()
+  })
+
+  it('«Оновити» of the notice reads the row again for the payment', async () => {
+    await ORDERS[0][1]()
+    const onRefresh = vi.fn(() => Promise.resolve(true))
+    page(<RowWriteUnknownBanner txId="tx-1" onRefresh={onRefresh} />)
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Оновити' })))
+    expect(onRefresh).toHaveBeenCalledTimes(1)
   })
 })
 

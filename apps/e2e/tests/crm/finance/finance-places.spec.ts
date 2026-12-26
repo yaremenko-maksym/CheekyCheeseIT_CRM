@@ -324,6 +324,17 @@ for (const width of [320, 375])
     await expect(pill).toHaveCount(0)
   })
 
+/** The validation of the only row: from the menu of the table, or from the detail. */
+async function openValidation(page: Page) {
+  const menu = page.getByTestId(/^tx-row-menu-/)
+  if (await menu.isVisible()) {
+    await menu.click()
+    return page.getByTestId(/^tx-row-validate-/).click()
+  }
+  await page.getByTestId('finance-list-row').getByRole('button').first().click()
+  return page.getByTestId('row-action-validate').click()
+}
+
 /** The edit form of the only row: from the menu of the table, or from the detail. */
 async function openEditForm(page: Page) {
   const menu = page.getByTestId(/^tx-row-menu-/)
@@ -364,6 +375,51 @@ for (const width of [375, 768, 1440])
     await expect(
       page.getByTestId('finance-list-row').getByRole('button', { name: /, Зміни не збережено$/ }),
     ).toBeVisible()
+  })
+
+for (const width of [375, 1440])
+  test(`${width}: an action without an answer is told before the refused edit of its row`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, [row(1, { type: 'SENIOR_INCOME' })])
+    await expect(page.getByText(/2\s150,00/).first()).toBeVisible()
+    let refuse = () => {}
+    const held = new Promise<void>((done) => (refuse = done))
+    await page.route(new RegExp(`${API_RE}/transactions/${idOf(1)}/admin-edit$`), async (r) => {
+      await held
+      await jsonValid(r, apiErrorEnvelopeSchema, REFUSED, 400)
+    })
+    await page.route(new RegExp(`${API_RE}/transactions/${idOf(1)}/validate$`), (r) => r.abort())
+    await openEditForm(page)
+    await page.locator('#edit-notes').fill('Новий опис')
+    await page.getByTestId('admin-edit-save').click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('admin-edit-save')).toHaveCount(0)
+    refuse()
+    const pill = page.getByTestId('edit-pill')
+    await expect(pill).toContainText('Зміни не збережено')
+
+    await openValidation(page)
+    await page.waitForTimeout(600)
+    await page.getByTestId('validate-transaction-confirm').click()
+    await page.waitForTimeout(600)
+    await page.getByTestId('validate-confirm-ok').click()
+    await expect(page.getByTestId('validate-transaction-dialog')).toHaveCount(0)
+
+    const unknown = page.getByTestId(`tx-row-write-unknown-${idOf(1)}`).first()
+    const refused = page.getByTestId(`tx-edit-failed-${idOf(1)}`).first()
+    await expect(unknown).toHaveText('Результат невідомий')
+    await expect(refused).toHaveText('Зміни не збережено')
+    const [above, below] = [await box(unknown), await box(refused)]
+    expect(above.y + above.height).toBeLessThanOrEqual(below.y)
+    await expect(pill).toHaveText(/^Результат невідомий.*Зміни не збереженоВідкрити$/)
+    await page.evaluate(() => history.pushState({}, '', '/'))
+    await expect(page.getByTestId('finance-create-transaction-button')).toHaveCount(0)
+    await expect(pill).toHaveText(/^Результат невідомий.*Зміни не збереженоВідкрити$/)
+    await page.waitForTimeout(600)
+    await pill.click()
+    await expect(page.getByTestId('row-write-unknown-banner')).toBeVisible()
   })
 
 for (const width of [320, 375])

@@ -250,6 +250,8 @@ export async function sendEdit(userId: string, content: EditContent): Promise<Ed
     return 'saved'
   } catch (error) {
     const isUnknown = isUnknownOutcome(error)
+    // Its form closes now too; a refused one stays open.
+    if (isUnknown && shown.includes(tx.id)) holdPresses()
     if (isCurrent(write)) {
       const phase = isUnknown ? 'unknown' : isConflict({ ...write, error }) ? 'check' : 'failed'
       put({ ...write, phase, error })

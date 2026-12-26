@@ -265,6 +265,10 @@ export async function trackRowWrite<T>(
   }
 }
 
+/** No answer to a payment, a deletion or another action: it comes before the state of any edit. */
+export const isUnknownAction = (write: RowWrite | undefined): boolean =>
+  write?.phase === 'unknown' && !write.isEdit
+
 /** «Зрозуміло» (A-3). It does not end an edit: the server may still carry it out. */
 export function acknowledgeRowWrite(id: string): void {
   const write = writes.get(id)
@@ -279,7 +283,9 @@ export function endRowWrite(id: string): void {
 /** The values of an edit are gone from this tab too: only time can end its marker now. */
 export function loseRowWrite(id: string): void {
   const write = writes.get(id)
-  if (write) set(id, { phase: 'unknown', prevKey: write.prevKey, at: write.at, isEdit: true })
+  // The marker of another action on the row stays what it is.
+  if (write?.isEdit)
+    set(id, { phase: 'unknown', prevKey: write.prevKey, at: write.at, isEdit: true })
 }
 
 /** Whether data read at `fetchedAt` is the last word on an edit whose values a reload has lost. */
