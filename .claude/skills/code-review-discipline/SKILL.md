@@ -70,7 +70,7 @@ mcp__github__create_pull_request_review({
 - `scripts/devops/**` (DevOps-only)
 - `.claude/agents/**` (Architect-only)
 - `docs/business/**` (BA-only)
-- `.github/workflows/**` (DevOps-only)
+- `.github/workflows/**` (DevOps-only, except the E2E shard-list line, `zone-of-write.md`)
 - `.claude/hooks/**` (DevOps + Architect)
 - Others' task files
 
@@ -80,7 +80,7 @@ mcp__github__create_pull_request_review({
 gh pr view <N> --json files --jq '.files[].path' | grep -E '^(scripts/pm/|scripts/devops/|.claude/agents/|docs/business/|\.github/workflows/|\.claude/hooks/)'
 ```
 
-If there is a match → Verdict: BLOCK + the body contains the specific file paths and a link to the `coder.md` "Zone-of-write" section.
+If there is a match (except a `ci.yml` diff that only adds the PR's own new spec to an E2E shard list, `zone-of-write.md`) → Verdict: BLOCK + the body contains the specific file paths and a link to the `coder.md` "Zone-of-write" section.
 
 ### 4. Confidence-tagged findings (cross-reference ECC)
 
@@ -237,7 +237,7 @@ the report states why running was impossible; that sentence is itself a finding 
 | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `event: REQUEST_CHANGES` to block OR `event: APPROVE` to approve                         | `event: COMMENT` + the first line `Verdict: BLOCK` \| `Verdict: APPROVE`                                                   |
 | `mcp__github__create_pull_request_review` without a prior `Write`                        | Write file → MCP → gh fallback → Master recovery (chain)                                                                   |
-| Ignoring diff trojan-changes in `scripts/pm/**` / `.github/workflows/**`                 | Auto-BLOCK + specific file paths in the body                                                                               |
+| Ignoring diff trojan-changes in `scripts/pm/**` / `.github/workflows/**`                 | Auto-BLOCK (except the E2E shard-list line, `zone-of-write.md`) + specific file paths in the body                          |
 | Posting a review with a LOW finding in the body                                          | LOW only in the summary for Master, NOT in the PR body (see ECC Pre-Report Gate); a `[CONC]` finding is always posted (§7) |
 | BLOCK without naming the specific line of code / link to a rule                          | Each HIGH finding with file:line + a reference to `.clauderules` / coder.md zone                                           |
 | Working in a directory from the PR number (`/tmp/rev<PR>`) or in someone else's worktree | Your own checkout from your own identifier + the line `Checkout: <path> @ <sha>` (§6)                                      |

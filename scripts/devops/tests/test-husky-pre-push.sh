@@ -311,6 +311,26 @@ assert_green "a route tree is there -> no build" \
   --not-contains "pnpm build" \
   -- run_hook "$(make_repo c4i-routetree-present "apps/web/app/foo.test.tsx apps/web/app/routeTree.gen.ts")"
 
+# Backlog 582 (CR-L-1 of #1729): four breakages of the code above that left this file green.
+export FAKE_PNPM_FAIL_ON="i18n:extract"
+assert_red "a failed extraction stops the push: unchanged catalogs prove nothing" \
+  --contains "pnpm i18n:extract" \
+  --not-contains "turbo run" \
+  -- run_hook "$(make_repo c4k-extract-fails "apps/api/src/foo.ts $CATALOG")"
+export FAKE_PNPM_FAIL_ON="build --filter=@crm/web"
+assert_red "a failed web build stops the push before the typecheck" \
+  --contains "pnpm build --filter=@crm/web" \
+  --not-contains "turbo run" \
+  -- run_hook "$(make_repo c4l-build-fails "apps/web/app/foo.test.tsx")"
+unset FAKE_PNPM_FAIL_ON
+assert_green "no route tree in a full-suite run -> web is built too" \
+  --contains "pnpm build --filter=@crm/web" \
+  --contains "pnpm typecheck" \
+  -- run_hook "$(make_repo c4m-routetree-full "pnpm-lock.yaml")"
+assert_green "shared source in the diff -> catalogs re-extracted" \
+  --contains "pnpm i18n:extract" \
+  -- run_hook "$(make_repo c4n-extract-shared "packages/shared/src/foo.ts")"
+
 # ── case 4j (backlog 166): the checks read the working tree, the push sends the commit ──
 # $1 and $2 as in make_repo, $3 = a file to edit or create after the commit.
 dirty_repo() {
