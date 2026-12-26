@@ -33,7 +33,11 @@ export type Fetched =
       cost: RequestReport['cost']
     }
   /** `status`: what the host answered, or null when it never answered this request. */
-  | { ok: false; stop: StopReason; status: number | null }
+  | { ok: false; stop: StopReason; status: number | null; code: CollectionErrorCode }
+
+/** The host failed to serve THIS request (a 5xx, or no answer at all); not a refusal or our own stop. */
+export const isHostFailure = (failed: { status: number | null; code: CollectionErrorCode }) =>
+  (failed.status ?? 0) >= 500 || failed.code === 'TRANSIENT_NETWORK'
 
 /** The real transport's plain error for any other non-2xx: `<host> responded <status>`. */
 const TRANSPORT_STATUS = /^\S+ responded (\d{3})$/
@@ -100,7 +104,7 @@ export function createMeteredFetch(
   /**
    * ONE metered request. Reserve before any I/O, reconcile on every path out (the `finally`), cap
    * and cancel and deadline checked first. On any refusal or failure the report is already pushed
-   * and `{ ok: false, stop, status }` is returned; on a response the CALLER pushes the report, because
+   * and `{ ok: false, stop, status, code }` is returned; on a response the CALLER pushes the report, because
    * only it knows whether the body was usable. `notFoundIsAnAnswer` lets a detail's 404 through;
    * `redirectIsAnAnswer` lets an unfollowed 3xx through (a `followRedirects: false` request);
    * `goneIsAnAnswer` lets a detail's 410 through (the posting is gone, as with a 404). A list,
@@ -119,7 +123,7 @@ export function createMeteredFetch(
     const startedAt = ctx.now()
     const refuse = (failure: Failure, why: StopReason, cost: RequestReport['cost'] = null) => {
       report(at, request.url, failure.status, startedAt, cost, failure)
-      return { ok: false, stop: why, status: failure.status } as const
+      return { ok: false, stop: why, status: failure.status, code: failure.code } as const
     }
     if (requestsMade >= maxRequests) {
       return refuse(

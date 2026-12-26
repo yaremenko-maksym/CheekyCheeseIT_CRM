@@ -107,7 +107,8 @@ function makeCtx(
       set: (set: Record<string, unknown>) => ({
         where: (where: unknown) => {
           updates.push({ table: tableOf(t), set, where })
-          const rows = [{ id: TX_ID }]
+          // The default row is an EXPENSE: no open obligation stands behind it.
+          const rows = tableOf(t) === 'pending_obligations' ? [] : [{ id: TX_ID }]
           return Object.assign(Promise.resolve(rows), {
             returning: () => Promise.resolve(rows),
           })
@@ -771,6 +772,23 @@ describe('AdminEditService.adminUpdateTransaction — business date', () => {
     const query = dialect.sqlToQuery(txUpdate(ctx).where as never)
     expect(query.sql).not.toContain('"tx_hash" is null')
     expect(query.params).not.toContain('COMPANY_ACCOUNT')
+  })
+
+  it.each([{ receiptExternalUrl: 'https://x/new' }, { receiptDocumentId: null }])(
+    'binds a receipt change %j to the receipt it read',
+    async (edit) => {
+      const ctx = makeCtx({ row: { receiptDocumentId: 'd0', receiptExternalUrl: null } })
+      await ctx.svc.adminUpdateTransaction(TX_ID, edit, ADMIN)
+      const query = dialect.sqlToQuery(txUpdate(ctx).where as never)
+      expect(query.sql).toContain('"receipt_external_url" is null')
+      expect(query.params).toContain('d0')
+    },
+  )
+
+  it('leaves the receipt out of the WHERE of an edit that does not touch it', async () => {
+    const ctx = makeCtx({ row: { receiptDocumentId: 'd0', receiptExternalUrl: null } })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { notes: 'x' }, ADMIN)
+    expect(paramsOf(txUpdate(ctx).where)).not.toContain('d0')
   })
 
   it('voids and reissues the invoice after a date move', async () => {

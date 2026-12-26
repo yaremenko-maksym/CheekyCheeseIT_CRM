@@ -227,6 +227,10 @@ describe('test-quality lint rules', { timeout: 60_000 }, () => {
         'a helper that only calls itself',
         'function assertOpened(page: unknown): void { assertOpened(page) }',
       ],
+      [
+        'a method that only calls itself through this',
+        'export class Board { assertOpened(): void { this.assertOpened() } }',
+      ],
     ])('rejects %s with no assertion in its body', async (_shape, code) => {
       expect(rulesFired(await lintE2e(code, inSpec))).toContain(RULE)
     })
@@ -241,6 +245,10 @@ describe('test-quality lint rules', { timeout: 60_000 }, () => {
         'asserts inside a step callback',
         'async function assertOpened(page: unknown) { await test.step("x", async () => { expect(page).toBeTruthy() }) }',
       ],
+      ['calls test.expect', 'function assertOpened(page: unknown) { test.expect(page).toBe(1) }'],
+      ['calls a soft expect', 'function assertOpened(page: unknown) { softExpect(page).toBe(1) }'],
+      ['calls node assert', 'function assertOpened(page: unknown) { assert(page) }'],
+      ['calls node assert.equal', 'function assertOpened(page: unknown) { assert.equal(page, 1) }'],
       ['throws', 'function assertOpened(page: unknown) { if (!page) throw new Error("closed") }'],
       [
         'hands over to another assertion helper',
@@ -255,6 +263,14 @@ describe('test-quality lint rules', { timeout: 60_000 }, () => {
     ])('accepts a helper that %s', async (_shape, code) => {
       expect(rulesFired(await lintE2e(code, inSpec))).not.toContain(RULE)
     })
+
+    it.each(['assert_opened', 'verify', 'expectsOpen', 'verify2fa'])(
+      'does not trust %s, a name the body check does not read',
+      async (name) => {
+        const code = `test('opens', async ({ page }) => { ${name}(page) })`
+        expect(rulesFired(await lintE2e(code, inSpec))).toContain('playwright/expect-expect')
+      },
+    )
 
     it('covers the shared fixtures too, where two of the helpers live', async () => {
       const code = 'export function expectNoDuplicates(urls: string[]): void { void urls }'

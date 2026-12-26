@@ -97,6 +97,10 @@ function build(
       partyReads.push(cols as { allowed: unknown })
       return partyChain
     }
+    // `lockStoredReceipt`: the receipt the flip finds on the row.
+    if (cols && 'receiptExternalUrl' in cols && !('status' in cols)) {
+      return { from: () => ({ where: () => ({ for: async () => [facts] }) }) }
+    }
     return factsChain
   })
   const dbtx = {
@@ -361,6 +365,13 @@ describe('settle PAY entry (fix round 6, SO-4)', () => {
       newExtUrl: receipt.receiptExternalUrl,
     })
   })
+
+  it('names the receipt of his own that the flip replaced', async () => {
+    const his = { ...NO_RECEIPT, receiptDocumentId: 'doc-his', receiptUploadedBy: MANAGER.id }
+    const h = build(MANAGER, { receiptDocumentId: null, receiptExternalUrl: 'https://paid' }, his)
+    await h.svc.settleByAdminSourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
+    expect(h.txInserts[0]?.['metadata']).toMatchObject({ oldDocId: 'doc-his', oldExtUrl: null })
+  })
 })
 
 // Owner decision 2026-12-08, applied by Master A1 to the IOU settle (fix round 7, SO-2).
@@ -385,6 +396,8 @@ describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2
     expect(h.txInserts[0]?.['metadata']).toMatchObject({
       obligationId: OB_ID,
       fundingSource: 'ADMIN_PERSONAL',
+      oldDocId: null,
+      oldExtUrl: null,
       newDocId: null,
       newExtUrl: null,
     })
@@ -448,7 +461,7 @@ describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2
   it('an ADMIN settle reads no facts and compares no receipt (ADMIN unchanged)', async () => {
     const h = build(ADMIN, {}, adminLinked)
     await h.svc.settleByAdminSourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
-    expect(h.select).not.toHaveBeenCalled()
+    expect(h.select).toHaveBeenCalledTimes(1) // the receipt it replaces
     expect(h.flipWhere().sql).not.toContain('receipt_external_url')
     expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
   })

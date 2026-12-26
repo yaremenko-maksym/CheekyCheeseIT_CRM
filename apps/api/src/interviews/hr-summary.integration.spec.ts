@@ -9,7 +9,7 @@ import { inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SessionUser, HrSummaryDto as HrSummaryDtoT } from '@crm/shared'
-import { hrSummarySchema } from '@crm/shared'
+import { businessMonthWindow, hrSummarySchema, kyivToday } from '@crm/shared'
 
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { CurrentUser } from '../auth/current-user.decorator'
@@ -255,9 +255,11 @@ describe.skipIf(!hasDatabaseUrl())(
     let adminBaseline: HrSummaryDtoT | null = null
     let hrBaseline: HrSummaryDtoT | null = null
 
-    const now = new Date()
-    const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15))
-    const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15))
+    const month = businessMonthWindow(kyivToday().slice(0, 7))
+    const thisMonth = new Date(`${month.month}-15T00:00:00.000Z`)
+    // Around Kyiv midnight of the 1st: both are still the last evening of the old month in UTC.
+    const firstKyivHour = new Date(month.instantStart.getTime() + 30 * 60_000)
+    const lastKyivMoment = new Date(month.instantStart.getTime() - 1)
 
     beforeAll(async () => {
       try {
@@ -370,7 +372,7 @@ describe.skipIf(!hasDatabaseUrl())(
           stage: 'HIRED',
           position: 0,
           createdAt: thisMonth,
-          updatedAt: thisMonth,
+          updatedAt: firstKyivHour,
         },
         {
           id: IV_IN_HIRED_OLD,
@@ -378,8 +380,8 @@ describe.skipIf(!hasDatabaseUrl())(
           companyName: 'In Hired Old',
           stage: 'HIRED',
           position: 1,
-          createdAt: lastMonth,
-          updatedAt: lastMonth,
+          createdAt: lastKyivMoment,
+          updatedAt: lastKyivMoment,
         },
         {
           id: IV_IN_REJECTED,

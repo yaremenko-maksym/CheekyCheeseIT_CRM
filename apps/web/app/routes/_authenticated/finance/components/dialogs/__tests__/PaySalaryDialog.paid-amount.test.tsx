@@ -45,11 +45,6 @@ const RATES = { usdUah: '41.50', usdtUah: '41.50', eurUah: '45.00', date: '20260
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn().mockImplementation((url: string) => {
-      if (url.startsWith('/users')) {
-        return Promise.resolve({
-          data: [{ id: 'maksym-id', displayName: 'Максим', role: 'ADMIN' }],
-        })
-      }
       if (url.includes('/finance/exchange-rate')) return Promise.resolve({ data: RATES })
       return Promise.resolve({ data: [] })
     }),
@@ -62,6 +57,7 @@ const paySalaryMock = vi.fn().mockResolvedValue({})
 vi.mock('../../../api', () => ({
   financeApi: {
     paySalary: (...args: unknown[]) => paySalaryMock(...args),
+    getCashParties: () => Promise.resolve([{ id: 'maksym-id', displayName: 'Максим' }]),
   },
 }))
 

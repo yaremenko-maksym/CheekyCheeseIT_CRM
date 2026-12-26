@@ -16,6 +16,8 @@ import {
  * synthetic site, so each rule is pinned once for all four sitemap sources.
  */
 const NOW = new Date('2026-11-21T09:00:00Z')
+const HOUR = 3_600_000
+const HOST_DOWN = 'no job page could be read: the host failed to serve them'
 const ORIGIN = 'https://jobs.example'
 const ROBOTS = `${ORIGIN}/robots.txt`
 const SITEMAP = `${ORIGIN}/sitemap.xml`
@@ -810,11 +812,24 @@ describe('a detail page that fails', () => {
     expect(batch.outcome).toBe('SUCCEEDED')
   })
 
-  it('three 5xx in a row end the run as a host failure; an answer between them resets the count', async () => {
+  it('three 5xx in a row ask the far end next; its failure ends the run, an answer resets the count', async () => {
     const down = { status: 503 }
-    const ended = await run([robots(), sitemap('a', 'b', 'c', 'd'), down, down, down])
-    expect(urls(ended.f).at(-1)).toBe(urlOf('c'))
+    const ended = await run([robots(), sitemap('a', 'b', 'c', 'd', 'e'), down, down, down, down])
+    expect(urls(ended.f).slice(2)).toEqual(['a', 'b', 'c', 'e'].map(urlOf))
     expect(ended.batch.outcome).toBe('FAILED')
+    // the stop already says it: no second "host is down" entry after the last page
+    expect(ended.batch.requests).toHaveLength(6)
+
+    const nothingLeft = await run([robots(), sitemap('a', 'b', 'c'), down, down, down])
+    expect(nothingLeft.batch.outcome).toBe('FAILED')
+    expect(nothingLeft.batch.requests).toHaveLength(5)
+
+    const stuckHead = await run([
+      ...[robots(), sitemap('a', 'b', 'c', 'd', 'e')],
+      ...[down, down, down, page('e'), page('d')],
+    ])
+    expect(stuckHead.batch.observations.map((o) => o.identity.nativeId)).toEqual(['e', 'd'])
+    expect(stuckHead.batch.outcome).toBe('SUCCEEDED')
 
     const reset = await run([
       robots(),
@@ -827,6 +842,49 @@ describe('a detail page that fails', () => {
     ])
     expect(reset.batch.observations.map((o) => o.identity.nativeId)).toEqual(['e'])
     expect(reset.batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it('a page that gets no answer (a timeout) is stepped over like a 5xx', async () => {
+    const { batch } = await run([
+      robots(),
+      sitemap('a', 'b'),
+      { throws: new Error('timeout') },
+      page('b'),
+    ])
+    expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['b'])
+    expect(batch.outcome).toBe('SUCCEEDED')
+  })
+
+  it.each([
+    ['one new posting', HOUR, [503], 'FAILED'],
+    ['two new postings', HOUR, [503, 503], 'FAILED'],
+    ['a 404 between the failures', HOUR, [503, 503, 404, 503, 503], 'FAILED'],
+    ['three postings of unknown age', null, [503, 503, 404, 503], 'FAILED'],
+    ['one posting of unknown age', null, [503], 'SUCCEEDED'],
+    ['two postings of unknown age', null, [503, 503], 'SUCCEEDED'],
+    ['one old posting', 50 * 24 * HOUR, [503], 'SUCCEEDED'],
+    ['old postings only', 50 * 24 * HOUR, [503, 503, 404, 503, 503], 'SUCCEEDED'],
+  ])('no page read and some failed: %s', async (_label, ageMs, statuses, outcome) => {
+    const ids = ['a', 'b', 'c', 'd', 'e'].slice(0, statuses.length)
+    const { batch } = await run(
+      [robots(), sitemap(...ids), ...statuses.map((status) => ({ status }))],
+      { site: { ...SITE, createdAtMs: () => (ageMs === null ? null : NOW.getTime() - ageMs) } },
+    )
+    expect(batch.outcome).toBe(outcome)
+    const down = batch.requests
+      .slice(2 + statuses.length)
+      .map((r) => [r.error?.code, r.error?.message])
+    expect(down).toEqual(outcome === 'FAILED' ? [['UPSTREAM', HOST_DOWN]] : [])
+  })
+
+  it('a page read without its JSON-LD is a page read: the host is not reported as down', async () => {
+    const { batch } = await run(
+      [robots(), sitemap('a', 'b'), { status: 503 }, { bodyText: '<html></html>' }],
+      { site: { ...SITE, createdAtMs: () => NOW.getTime() - HOUR } },
+    )
+    expect(batch.counts).toMatchObject({ raw: 1, invalid: 1 })
+    expect(batch.requests).toHaveLength(4)
+    expect(batch.outcome).toBe('SUCCEEDED')
   })
 
   it('any other failure still stops at once', async () => {

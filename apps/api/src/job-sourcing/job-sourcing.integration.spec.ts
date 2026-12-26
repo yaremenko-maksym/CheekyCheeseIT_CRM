@@ -517,7 +517,7 @@ describe.skipIf(!hasDatabaseUrl())('Job sourcing — real DB integration', () =>
         { scope: 'SENIOR', seniorId: SENIOR_B.id, kind: 'COMPANY', value: 'Ciklum' },
         HR_A,
       ),
-    ).rejects.toThrow(/не в ваших командах/)
+    ).rejects.toThrow(/This senior is not in your teams/)
   })
 
   it('HR CAN create an exclusion for a senior in their own team', async () => {
@@ -566,7 +566,9 @@ describe.skipIf(!hasDatabaseUrl())('Job sourcing — real DB integration', () =>
   })
 
   it('RBAC: HR cannot reach a senior from another team', async () => {
-    await expect(service.listSuggestions(SENIOR_B.id, HR_A)).rejects.toThrow(/не в ваших командах/)
+    await expect(service.listSuggestions(SENIOR_B.id, HR_A)).rejects.toThrow(
+      /This senior is not in your teams/,
+    )
   })
 
   it('RBAC: a SENIOR cannot change the status of another senior’s suggestion', async () => {
@@ -614,7 +616,9 @@ describe.skipIf(!hasDatabaseUrl())('Job sourcing — real DB integration', () =>
       ADMIN,
     )
 
-    await expect(service.deleteExclusion(victim.id!, HR_A)).rejects.toThrow(/не в ваших командах/)
+    await expect(service.deleteExclusion(victim.id!, HR_A)).rejects.toThrow(
+      /This senior is not in your teams/,
+    )
     expect(
       await dbSvc.db
         .select()
@@ -658,7 +662,7 @@ describe.skipIf(!hasDatabaseUrl())('Job sourcing — real DB integration', () =>
     const queue = await service.listSuggestions(SENIOR_B.id, ADMIN)
     await expect(
       service.updateStatus(queue.items[0]!.id, { status: 'REJECTED' }, HR_A),
-    ).rejects.toThrow(/не в ваших командах/)
+    ).rejects.toThrow(/This senior is not in your teams/)
   })
 
   // ── Retention ──────────────────────────────────────────────────────────────

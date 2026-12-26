@@ -94,11 +94,15 @@ const CODE = /\.(ts|mts|cts|js|mjs|cjs|sql|sh|py|ya?ml)$/
 /** The one file allowed to delete from the table, and the exact statement it may run. */
 const ALLOWED_FILE = 'apps/api/src/job-sourcing/retention.ts'
 const ALLOWED_RULE = `DELETE FROM job_dirty_work
- WHERE status = 'PENDING'
-   AND claim_owner IS NULL
-   AND starts_with(reason, 'AVAILABILITY:')
-   AND entity_kind IN ('SOURCE_RECORD', 'OPPORTUNITY')
-   AND created_at < now() - interval '14 days'
+ WHERE id IN (
+   SELECT id FROM job_dirty_work
+    WHERE status = 'PENDING'
+      AND claim_owner IS NULL
+      AND starts_with(reason, 'AVAILABILITY:')
+      AND entity_kind IN ('SOURCE_RECORD', 'OPPORTUNITY')
+      AND created_at < now() - interval '14 days'
+    LIMIT 1000
+      FOR UPDATE SKIP LOCKED)
 RETURNING id`
 
 describe('job_dirty_work is pruned only by the owner-reviewed availability rule (S5 derived-version invariant)', () => {

@@ -9,7 +9,12 @@ import { inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SessionUser, IncomeComplianceOverviewDto } from '@crm/shared'
-import { incomeComplianceOverviewSchema, incomeComplianceQuerySchema } from '@crm/shared'
+import {
+  addCalendarMonths,
+  incomeComplianceOverviewSchema,
+  incomeComplianceQuerySchema,
+  kyivToday,
+} from '@crm/shared'
 
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { CurrentUser } from '../auth/current-user.decorator'
@@ -405,9 +410,9 @@ describe.skipIf(!hasDatabaseUrl())(
     let jwt: JwtService
     let dbSvc: DatabaseService
 
-    const now = new Date()
-    const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15))
-    const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15))
+    const thisMonthDay = `${kyivToday().slice(0, 7)}-15`
+    const thisMonth = new Date(`${thisMonthDay}T00:00:00.000Z`)
+    const lastMonth = new Date(`${addCalendarMonths(thisMonthDay, -1)}T00:00:00.000Z`)
 
     async function cleanup(db: DatabaseService['db']): Promise<void> {
       await db.delete(transactions).where(inArray(transactions.id, TEST_TX_IDS))

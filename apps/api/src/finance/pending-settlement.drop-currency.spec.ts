@@ -30,6 +30,7 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { transactions } from '../database/schema'
+import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 import { PendingSettlementService } from './pending-settlement.service'
 import type { InvoicesService } from '../invoices/invoices.service'
 import type { NbuCurrencyService } from './nbu-currency.service'
@@ -221,8 +222,8 @@ function makeService(initial: Partial<MockState> = {}) {
   }
 
   const mkDbtx = () => ({
-    // S2: no company lock / ledger read any more — no `select` here, so a
-    // regression that reads the company balance throws.
+    // S2: no company lock / ledger read any more: `select` answers the row lock only.
+    select: liveReceiptSelect,
     execute: vi.fn(async () => undefined),
     update: (table: unknown) => ({
       set: (patch: Record<string, unknown>) => ({

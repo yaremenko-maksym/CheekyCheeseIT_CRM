@@ -15,7 +15,7 @@ import { SourceBlockedError, refusalKind } from './http/source-errors'
 /**
  * DOU.ua RSS provider — the ONE source of slice 1.
  *
- * Measured facts this is built on (task §"Установленные факты", not re-verified
+ * Measured facts this is built on (task §"Established facts", not re-verified
  * here): `https://jobs.dou.ua/vacancies/feeds/` returns 200 / `application/rss+xml`
  * with 25 entries and understands `?category=`. Djinni's RSS returns 1–2 entries
  * regardless of parameters and is therefore NOT a viable search source.
@@ -242,6 +242,8 @@ export class DouRssProvider implements JobSourceProvider {
     await assertEgressAllowed(new URL(url).hostname, signal)
     const response = await fetch(url, {
       signal,
+      // The feed answers directly; a 3xx is an error below, since only this host was checked above.
+      redirect: 'manual',
       headers: {
         // Identify ourselves honestly — this is an official feed, read politely.
         'user-agent': 'CheekyCheeseIT-CRM/1.0 (job sourcing; +https://cheekycheese.tech)',

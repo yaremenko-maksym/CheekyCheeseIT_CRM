@@ -1,6 +1,6 @@
 {
   "generated": "2026-12-26",
-  "total": 149,
+  "total": 148,
   "files": {
     "apps/api/src/extraction-worker/server.spec.ts": 2,
     "apps/api/src/finance/admin-edit.service.spec.ts": 1,
@@ -39,7 +39,6 @@
     "apps/api/src/invoices/invoice-signature-integrity.integration.spec.ts": 3,
     "apps/api/src/invoices/invoices.service.spec.ts": 2,
     "apps/api/src/job-sourcing/http/egress-lookup.spec.ts": 1,
-    "apps/api/src/job-sourcing/metering/account-meter.store.spec.ts": 1,
     "apps/api/src/job-sourcing/providers/api-json.provider.spec.ts": 7,
     "apps/api/src/job-sourcing/providers/reporting-provider.store-conformance.spec.ts": 1,
     "apps/api/src/job-sourcing/runtime/job-run-worker.spec.ts": 1,
