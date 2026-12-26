@@ -835,7 +835,19 @@ done
 # a lone `*` in command position named every script. A glob given to a shell stays refused.
 assert_green "OWNER-SWEEP: a doc-comment line is not a glob for the script" --not-contains 'OWNER-SWEEP' \
   -- run_hook "$MINE" $'cat > a.ts <<EOF\n/**\n * Owner note\n */\nEOF\n * note'
-for c in "bash *" "bash scripts/devops/*" "scripts/devops/s*"; do
+# `\*` is a star, not a glob: a regex for doc-comment lines, cut at its `|`, named every script.
+for c in 'grep -nE "^export|^\s*\* " a.ts' "sed -i '' -e 's/x|\\*\\* y//' a.md"; do
+  assert_green "OWNER-SWEEP: an escaped star is not a glob: $c" --not-contains 'OWNER-SWEEP' \
+    -- run_hook "$MINE" "$c"
+done
+# The heredoc body a shell runs, and an escape that eval removes, are read as code. The four
+# backslashes reach the predicate as `\\*`, an escaped backslash before a glob that stays one.
+for c in "bash *" "bash scripts/devops/*" "scripts/devops/s*" \
+         $'bash <<EOF\nscripts/devops/sweep-*.sh --yes\nEOF' $'cat <<EOF | sh\nbash scripts/devops/*\nEOF' \
+         $'cat > x.sh <<EOF\nbash scripts/devops/sweep-*.sh\nEOF\nbash x.sh' \
+         'eval bash scripts/devops/\*' 'eval scripts/devops/sweep-\*.sh' \
+         'eval bash scripts/devops/*' 'bash -c "scripts/devops/sweep-*.sh"' \
+         'bash -c "scripts/devops/sweep-\*.sh"' 'bash scripts/devops/\\\\*'; do
   assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
 done
 

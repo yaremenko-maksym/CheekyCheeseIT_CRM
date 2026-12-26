@@ -193,4 +193,28 @@ describe('JobSourcingService — the queue is closed to a SENIOR in the service 
       expect((err as Error).message).not.toBe(SENIOR_REFUSAL)
     })
   })
+
+  it('the source list and a manual collection are refused to an HR, with no row read', async () => {
+    const h = build()
+    for (const run of [() => h.svc.listSources(HR), () => h.svc.collectAllAsActor(HR)]) {
+      await expect(run()).rejects.toMatchObject({
+        status: 403,
+        message: 'Only ADMIN may configure job sources',
+      })
+    }
+    expect(h.select).not.toHaveBeenCalled()
+    expect(h.execute).not.toHaveBeenCalled()
+  })
+
+  it('an HR is refused a senior of another team, before any row of that senior is read', async () => {
+    const h = build()
+    h.hrSharesActiveTeamWith.mockResolvedValue(false as never)
+
+    await expect(h.svc.listSuggestions(OTHER_SENIOR, HR)).rejects.toMatchObject({
+      status: 403,
+      message: 'This senior is not in your teams',
+    })
+    expect(h.hrSharesActiveTeamWith).toHaveBeenCalledWith(HR.id, OTHER_SENIOR)
+    expect(h.select).not.toHaveBeenCalled()
+  })
 })

@@ -431,9 +431,10 @@ export type SeniorSummaryDto = z.infer<typeof seniorSummarySchema>
 // "Income reported for a project" (owner decision, task-file) = at least one
 // income row of the matching type (SENIOR_INCOME / ADMIN_INCOME / DROP_INCOME)
 // exists for the project with status VALIDATED|PAID and `(txDate ?? createdAt)`
-// within the target month (UTC). PENDING does NOT count as reported — but a
-// project whose only row this month is PENDING is flagged `pendingValidation: true`
-// (a small "pending validation" badge). REJECTED is ignored.
+// within the target month (by default the current Kyiv month). PENDING does NOT
+// count as reported — but a project whose only row this month is PENDING is
+// flagged `pendingValidation: true` (a small "pending validation" badge).
+// REJECTED is ignored.
 //
 // task-compliance-overview-pending-types (2026-08-16, owner decision — see the
 // task file's "live symptom from prod"). On the current USDT admin-declare path
@@ -531,11 +532,11 @@ export const incomeComplianceReceiverSchema = z.object({
 })
 export type IncomeComplianceReceiverDto = z.infer<typeof incomeComplianceReceiverSchema>
 
-// The full overview. `month` is the resolved target month (UTC 'YYYY-MM').
+// The full overview. `month` is the resolved target month ('YYYY-MM', Kyiv).
 // `totals` is the company roll-up for the KPI strip. `receivers` is sorted
 // laggards-first (least coverage on top) by the service.
 export const incomeComplianceOverviewSchema = z.object({
-  month: z.string().regex(/^\d{4}-\d{2}$/, "Expected 'YYYY-MM' format"), // 'YYYY-MM' (UTC)
+  month: z.string().regex(/^\d{4}-\d{2}$/, "Expected 'YYYY-MM' format"),
   totals: z.object({
     // Σ expected projects across all receivers (the denominator of "X/N reported").
     expectedProjects: z.number().int().nonnegative(),
@@ -558,7 +559,7 @@ export const incomeComplianceOverviewSchema = z.object({
 export type IncomeComplianceOverviewDto = z.infer<typeof incomeComplianceOverviewSchema>
 
 // Query schema for the optional ?month=YYYY-MM param. Defaults handled in the
-// service (current UTC month) when absent.
+// service (current Kyiv month) when absent.
 export const incomeComplianceQuerySchema = z.object({
   month: z
     .string()
