@@ -847,6 +847,27 @@ describe('UsersService.unarchive — SENIOR (pair restore)', () => {
     expect(store.teamAuditLog.map((e) => e.action)).toContain('team_unarchived')
   })
 
+  // PR #1919 (CR-L-1): `UsersService` only delegates, so a dropped argument would restore another team.
+  it('passes the expected team on: a pair with another team is refused and stays archived', async () => {
+    const store = emptyStore()
+    seedSeniorWithTeamAndProjects(store)
+    const { service } = buildService(store)
+    await service.archive('senior-1', 'admin-x', ADMIN_ACTOR)
+    const refused = { response: expect.objectContaining({ code: 'TEAM_RESTORES_ANOTHER_TEAM' }) }
+
+    await expect(
+      service.unarchive('senior-1', 'admin-x', ADMIN_ACTOR, 'team-other'),
+    ).rejects.toMatchObject(refused)
+    await expect(
+      service['db'].db.transaction((tx) =>
+        service.unarchivePairTx(tx, 'senior-1', 'admin-x', ADMIN_ACTOR, 'team-other'),
+      ),
+    ).rejects.toMatchObject(refused)
+
+    expect(store.users.find((u) => u.id === 'senior-1')?.archivedAt).toBeInstanceOf(Date)
+    expect(store.teams.find((t) => t.id === 'team-1')?.archivedAt).toBeInstanceOf(Date)
+  })
+
   it('throws BadRequestException when user is not archived', async () => {
     const store = emptyStore()
     store.users.push({ id: 'u-1', role: 'JUNIOR', archivedAt: null })
