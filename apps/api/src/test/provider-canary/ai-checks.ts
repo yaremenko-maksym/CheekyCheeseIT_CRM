@@ -185,9 +185,8 @@ function allowDataCollection(body: string): string {
  * 5xx, rate limited, a reply outside the schema, a network error) gives way to the next. Only a
  * refused key (401, 402, 403) is `rejected` at once, on the catalog read or a chat call: no other
  * model is asked.
- * When no model gives a valid reply but at least one answered with a real completion outside the
- * schema (a real completion, see below), the provider works: the check is ok, with a note in the
- * log. Otherwise it is red with the last class and one step line per model. The whole attempt is
+ * When no model gives a valid reply but at least one answered with a JSON object outside the
+ * schema, the provider works: the check is ok, with a note in the log. Otherwise it is red with the last class and one step line per model. The whole attempt is
  * bound by OPENROUTER_TIMEOUT_MS: before each model the loop stops, once the two calls it may need
  * no longer fit into what is left, and the answers so far decide as above (`timeout` when none).
  */
@@ -271,9 +270,9 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
         steps.push({ step: modelId, status: seen.status, failure })
         last = failed(failure, steps)
         if (refused) return last
-        // The retry carries the hint only when the first reply was a JSON object outside the schema;
-        // an empty, blank or cut-off 200 is INVALID_OUTPUT too, but its retry has another text.
-        if (res.code === 'INVALID_OUTPUT' && seen.schemaHint) outsideSchema += 1
+        // The hint is sent only after a first reply that was a JSON object outside the schema (an empty,
+        // blank or cut-off 200 gets another text), so a 429, 5xx or timeout on the retry does not undo it.
+        if (seen.schemaHint) outsideSchema += 1
       }
       return outsideSchema > 0 ? ok(outsideSchema, { steps, outsideSchema }) : last
     },

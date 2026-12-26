@@ -463,6 +463,37 @@ describe('openRouterCheck', () => {
         )
       })
 
+      // The first reply is an object outside the schema, the correction call gets another answer.
+      const afterOutside = (second: Reply) => {
+        const calls = new Map<string, number>()
+        return (model: string) => {
+          const n = (calls.get(model) ?? 0) + 1
+          calls.set(model, n)
+          return n === 1 ? outside : second
+        }
+      }
+
+      it('a 429 on the correction call does not undo the first reply: ok, with the note', async () => {
+        const { result } = await attempt(afterOutside(reply(429, {})))
+        expect(result).toMatchObject({ outcome: 'ok', count: 4, outsideSchema: 4 })
+        expect(stepLines('openrouter', result)).toEqual([
+          ...['a', 'b', 'c', 'd'].map(
+            (n) => `provider=openrouter step=${free(n)} status=429 class=rate_limited`,
+          ),
+          'provider=openrouter note=no_model_matched_schema answered=4',
+        ])
+      })
+
+      it('a 401 on the correction call is a refused key: rejected, no note', async () => {
+        const { asked, result } = await attempt(afterOutside(reply(401, {})))
+        expect(result).toEqual({
+          outcome: 'failed',
+          failure: 'rejected',
+          steps: [{ step: free('a'), status: 401, failure: 'rejected' }],
+        })
+        expect(asked).toEqual([free('a'), free('a')])
+      })
+
       it('every model rate limited stays red, with no note', async () => {
         const { result } = await attempt(() => reply(429, {}))
         expect(result).toMatchObject({ outcome: 'failed', failure: 'rate_limited' })
@@ -630,7 +661,7 @@ describe('openRouterCheck', () => {
     })
 
     it('a status of an earlier call is not printed for a later call that got no answer', async () => {
-      // The client asks again once when the first reply fails the schema; the second call throws.
+      // The client asks again once when the first reply fails the schema; the second call throws, which does not undo the first reply.
       let call = 0
       const fetchImpl: FetchLike = async (url) => {
         if (url.includes('/models')) return reply(200, modelsOf(['vendor/a:free']))
@@ -642,8 +673,9 @@ describe('openRouterCheck', () => {
       })
       expect(call).toBe(2)
       expect(result).toEqual({
-        outcome: 'failed',
-        failure: 'provider_error',
+        outcome: 'ok',
+        count: 1,
+        outsideSchema: 1,
         steps: [{ step: 'vendor/a:free', status: 0, failure: 'provider_error' }],
       })
     })
