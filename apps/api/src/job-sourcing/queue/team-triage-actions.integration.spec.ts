@@ -5,7 +5,7 @@ import type {
   JobQueueTeamTriageSubscribeRequest,
   SessionUser,
 } from '@crm/shared'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   type CrmAppSession,
   openCrmAppSession,
@@ -276,10 +276,41 @@ describe.skipIf(!hasDatabaseUrl())('the triage writes against Postgres (backlog 
 
     it('two at once: one rule is written, the other is the conflict', async () => {
       const team = await mkTeam()
-      const settled = await Promise.allSettled([subscribe(team), subscribe(team)])
+      const lockClass = 0x74726961 // TRIAGE_SUBSCRIPTION_LOCK_CLASS
+      const holder = await session.admin.connect()
+      let both: Promise<PromiseSettledResult<unknown>[]> | undefined
+      try {
+        // Hold the lock of this team and family until both wait for it. Without it, a run in which
+        // one simply finishes first looks the same as a run in which they are ordered.
+        await holder.query('BEGIN')
+        await holder.query(`SELECT pg_advisory_xact_lock($1::int, hashtext($2))`, [
+          lockClass,
+          `${team}:DATA`,
+        ])
+        both = Promise.allSettled([subscribe(team), subscribe(team)])
+        await vi.waitFor(
+          async () => {
+            const { rows } = await holder.query(
+              `SELECT count(*)::int AS n FROM pg_locks
+                WHERE locktype = 'advisory' AND NOT granted AND classid = $1::int::oid
+                  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+              [lockClass],
+            )
+            expect(rows[0].n).toBe(2)
+          },
+          { timeout: 5_000, interval: 50 },
+        )
+      } finally {
+        await holder.query('ROLLBACK')
+        holder.release()
+        await both
+      }
+      const settled = await both
       expect(settled.map((s) => s.status).sort()).toEqual(['fulfilled', 'rejected'])
+      const refused = settled.find((s) => s.status === 'rejected')
+      await expectConflict(Promise.reject((refused as PromiseRejectedResult).reason))
       expect(await liveRules(team)).toBe(1)
-    })
+    }, 15_000)
   })
 
   describe('unsubscribe', () => {
