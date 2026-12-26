@@ -17,6 +17,7 @@ import {
   type TeamArchiveDeps,
 } from './team-archive.util'
 
+vi.mock('../common/lock-order')
 vi.mock('../users/manager-user-writes', () => ({ assertArchiveCascadeInScope: vi.fn() }))
 vi.mock('drizzle-orm', async (importOriginal) => {
   const actual = await importOriginal<typeof import('drizzle-orm')>()

@@ -40,6 +40,9 @@ const makeTosService = () =>
 /** The withdrawal of a pending share proposal. */
 const cancelInTx = vi.fn(async (_tx: unknown, _type: string, _id: string) => undefined)
 
+/** The cancel of the pending project share proposals. */
+const cancelPendingOfSeniorInTx = vi.fn(async (..._args: unknown[]) => undefined)
+
 const makeUsersService = (db: DrizzleDb, shareStatus = 'NONE'): UsersService =>
   new UsersService(
     db as never,
@@ -54,6 +57,7 @@ const makeUsersService = (db: DrizzleDb, shareStatus = 'NONE'): UsersService =>
     // sibling comment in archived-entitlement.realdb.integration.spec.ts.
     { getStatusInTx: async () => shareStatus, cancelInTx } as never,
     makeNotificationsStub(),
+    { cancelPendingOfSeniorInTx } as never,
   )
 
 /** Full user DB row */
@@ -252,9 +256,16 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
   describe('the pending share proposal', () => {
     const hrRow = { ...makeDbUser(SENIOR_ID, 'HR'), monthlySalary: '900.00' }
     const change = async (
-      over: { from?: string; lockedRole?: string; shareStatus?: string; deadlocks?: number } = {},
+      over: {
+        from?: string
+        lockedRole?: string
+        shareStatus?: string
+        deadlocks?: number
+        actor?: { id: string; role: 'ADMIN'; impersonatorId?: string }
+      } = {},
     ) => {
       cancelInTx.mockClear()
+      cancelPendingOfSeniorInTx.mockClear()
       const lockModes: string[] = []
       const { db } = makeDb({
         existingUser: { ...hrRow, role: over.from ?? 'SENIOR' },
@@ -270,7 +281,7 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       })
       Object.assign(db, { transaction })
       const service = makeUsersService({ db }, over.shareStatus ?? 'PENDING')
-      await service.changeRole(SENIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
+      await service.changeRole(SENIOR_ID, 'HR', ADMIN_ID, over.actor ?? ADMIN_ACTOR)
       const writes = vi.mocked(db.update).mock.results[0]!.value.set.mock.calls.flat()
       return { db, lockModes, transaction, writes }
     }
@@ -281,7 +292,9 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       const [handle, ...subject] = cancelInTx.mock.calls[0]!
       expect(handle).not.toBe(db)
       expect(subject).toEqual(['USER_SENIOR_SHARE', SENIOR_ID])
-      expect(lockModes[0]).toBe('update')
+      // The operator first, then the person.
+      // The operator, the person, then the person again by the withdrawal of the own proposal.
+      expect(lockModes).toEqual(['key share', 'update', 'update'])
       // The mirror column first, the role last.
       expect(writes).toEqual([
         expect.objectContaining({ pendingSeniorSharePercent: null }),
@@ -298,7 +311,21 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     it('two roles that are not SENIOR: not touched, the lock the UPDATE needs', async () => {
       const { lockModes } = await change({ from: 'JUNIOR' })
       expect(cancelInTx).not.toHaveBeenCalled()
-      expect(lockModes).toEqual(['no key update'])
+      expect(cancelPendingOfSeniorInTx).not.toHaveBeenCalled()
+      expect(lockModes).toEqual(['key share', 'no key update'])
+    })
+
+    // Owner decision 2026-12-26: the proposals of the person's projects end with their own.
+    it.each([
+      ['the actor', ADMIN_ACTOR, 'test-admin-actor'],
+      ['the real operator', { ...ADMIN_ACTOR, impersonatorId: 'real-1' }, 'real-1'],
+    ])('the project proposals end too, on the same transaction, by %s', async (_l, actor, by) => {
+      await change({ actor, shareStatus: 'NONE' })
+      expect(cancelPendingOfSeniorInTx).toHaveBeenCalledOnce()
+      const [handle, seniorId, operatorId] = cancelPendingOfSeniorInTx.mock.calls[0]!
+      expect(handle).toHaveProperty('update')
+      expect(handle).not.toHaveProperty('transaction')
+      expect([seniorId, operatorId]).toEqual([SENIOR_ID, by])
     })
 
     it('the role read under the lock decides, not the read before it', async () => {

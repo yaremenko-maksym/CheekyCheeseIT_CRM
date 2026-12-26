@@ -282,6 +282,8 @@ function buildService(
     // task-pending-share: defensive — `findOne` is stubbed below for this
     // harness's own tests, but kept for parity with the constructor shape.
     getStatus: vi.fn(async () => 'NONE' as const),
+    cancelPendingInTx: vi.fn(async () => []),
+    getPendingApproverIds: vi.fn(async () => new Map()),
   }
   const service = buildProjectsService(db as never, {
     projectAuditLogService: projectAuditLogService as never,

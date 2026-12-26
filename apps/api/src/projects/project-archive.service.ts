@@ -19,6 +19,7 @@ import { UsersService } from '../users/users.service'
 import { isManagersProject } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectReadService } from './project-read.service'
+import { ProjectShareChangeService } from './project-share-change.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 
 /**
@@ -34,6 +35,7 @@ export class ProjectArchiveService {
     @Inject(forwardRef(() => UsersService))
     private readonly usersService: UsersService,
     private readonly read: ProjectReadService,
+    private readonly shareChange: ProjectShareChangeService,
   ) {}
 
   /**
@@ -47,7 +49,10 @@ export class ProjectArchiveService {
         // PR #1623 fix round 3 (SR-M-4): the audit actor can be this project's senior (an ADMIN
         // senior), and project unarchive locks the senior before the project. Global lock order:
         // the actor's users row first.
-        await lockUserRowFirst(tx, currentUser.impersonatorId ?? currentUser.id)
+        const operatorId = currentUser.impersonatorId ?? currentUser.id
+        await lockUserRowFirst(tx, operatorId)
+        // Before the project row: approvals come first. A refusal below rolls it back.
+        await this.shareChange.cancelPendingOfProjectsInTx(tx, [id], operatorId)
         // #1626 lock order: project row before its project_members rows. JUNIOR user archive
         // (`UserArchiveService.archive`) takes KEY SHARE on the projects first, so it waits here.
         const project = await tx

@@ -26,6 +26,7 @@
 import { describe, expect, it } from 'vitest'
 import { BalanceService, convertToBase } from './balance.service'
 import { computeDropAggregate } from './drop-distribution.util'
+import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { SAME_DAY_ROW, sameRateNbu } from './__test-helpers__/same-rate-nbu'
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -111,7 +112,7 @@ function makeService(
     // `.select().from(...)` — not the relational-query `transactions
     // .findMany` this stub used to provide.
     select: () => ({
-      from: async () => options.transactions ?? [],
+      from: () => ({ where: async () => options.transactions ?? [] }),
     }),
   }
   const db = { db: drizzleClient } as never
@@ -171,6 +172,38 @@ describe('convertToBase', () => {
 // Phase 4 refactor: BalanceService.getTOVBalance removed (see
 // task-drop-phase4-refactor-remove-tov.md AC3). Tests for that path
 // deleted alongside the implementation.
+
+describe('BalanceService: the rows it reads', () => {
+  it('asks for the rows with the person as sender, receiver or credited user, for each figure', async () => {
+    const asked: Array<ReturnType<typeof compileWhere>> = []
+    const db = {
+      db: {
+        query: { users: { findFirst: async () => ({ role: 'JUNIOR' }) } },
+        select: () => ({
+          from: () => ({
+            where: async (where: unknown) => {
+              asked.push(compileWhere(where))
+              return []
+            },
+          }),
+        }),
+      },
+    }
+    const svc = new BalanceService(db as never, sameRateNbu(makeRates()) as never)
+    await svc.getAdminBalance('person')
+    await svc.getSeniorBalance('person')
+    await svc.getTotalEarned('person')
+    expect(asked).toEqual(
+      Array.from({ length: 3 }, () => ({
+        sql:
+          '("non_deleted_transactions"."sender_id" = $1 or ' +
+          '"non_deleted_transactions"."receiver_id" = $2 or ' +
+          '"non_deleted_transactions"."recipient_id" = $3)',
+        params: ['person', 'person', 'person'],
+      })),
+    )
+  })
+})
 
 describe('BalanceService.getAdminBalance', () => {
   const MAKSYM = '00000000-0000-0000-0000-000000000001'
@@ -697,7 +730,7 @@ describe('BalanceService.getTotalEarned — DROP income (#2)', () => {
       // security-review PR #456 round 2: see the `select` mock note on the
       // top-level `makeService` helper above.
       select: () => ({
-        from: async () => transactions,
+        from: () => ({ where: async () => transactions }),
       }),
     }
     const db = { db: drizzleClient } as never
@@ -790,7 +823,7 @@ describe('BalanceService.getTotalEarned — DROP income (#2)', () => {
   it('target user not found → USER_NOT_FOUND', async () => {
     const drizzleClient = {
       query: { users: { findFirst: async () => undefined } },
-      select: () => ({ from: async () => [] }),
+      select: () => ({ from: () => ({ where: async () => [] }) }),
     }
     const db = { db: drizzleClient } as never
     const nbu = { getRates: async () => makeRates() } as never
@@ -823,7 +856,7 @@ describe('BalanceService.getTotalEarned — DROP PAYOUT_DROP self-referential pa
         },
       },
       select: () => ({
-        from: async () => transactions,
+        from: () => ({ where: async () => transactions }),
       }),
     }
     const db = { db: drizzleClient } as never
