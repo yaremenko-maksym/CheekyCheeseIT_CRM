@@ -389,13 +389,13 @@ export class SalaryService {
    * unauthenticated-by-itself plumbing.
    */
   async resolveSalaryMonthGap(month: string): Promise<SalaryMonthGapReportDto> {
-    const [hrAccountant, juniors] = await Promise.all([
+    const [hrs, juniors] = await Promise.all([
       this.resolveHrSalaryReceivers(month),
       this.resolveJuniorSalaryPopulation(month),
     ])
 
     const expected: SalaryMonthGapReceiverDto[] = [
-      ...hrAccountant.map((r) => ({
+      ...hrs.map((r) => ({
         userId: r.id,
         displayName: r.displayName,
         role: r.role,
