@@ -40,8 +40,7 @@ export function UncountedRows({
       <h4 className="text-sm font-medium text-foreground">{i18n._(HEADING.id, { count })}</h4>
       <p className="text-xs text-muted-foreground">
         <Trans>
-          Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» і чистий
-          прибуток проєктів можуть бути неточними.
+          У цих записах бракує частки, тому «Зароблено» і «Баланс» можуть бути неточними.
         </Trans>
       </p>
       <ul className="space-y-2">
@@ -72,7 +71,7 @@ export function UncountedRows({
           type="button"
           variant="ghost"
           size="sm"
-          className="-ml-3 h-11 lg:pointer-fine:h-9"
+          className="-ml-3 h-11 min-h-11 lg:min-h-8 lg:pointer-fine:h-9"
           aria-expanded={all}
           onClick={() => setAll((v) => !v)}
         >
