@@ -14,7 +14,7 @@ Not checked: Gemini and Groq, providers of the extraction worker's router. No Ac
 
 What a green check does not prove:
 
-- OpenRouter proves the key, the catalogue and the free path only: that one of up to three free models, each from a different vendor, answers. Every canary chat call sends `data_collection: deny`, so a green run shows a free model that accepts that request, not the model production resolves. The free models that OpenRouter lists as keeping no data are tried first. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
+- OpenRouter proves the key, the catalogue and the free path only: that one of the free models, one per vendor and every vendor the catalogue lists, answers. Every canary chat call sends `data_collection: deny`, so a green run shows a free model that accepts that request, not the model production resolves. The free models that OpenRouter lists as keeping no data are tried first. Whether production runs its extraction on OpenRouter (`INFERENCE_EXTRACTION_PROVIDER=openrouter`) is not known from the repo.
 - Etherscan proves the Actions key and the answer shape of the API, which the payout check uses when a key is set. `deploy.yml` writes the same secret into the production env when it is not empty; the canary does not read what the running server holds.
 
 Each provider runs as its own step, with its own timeout and only its own secrets. One provider
@@ -58,6 +58,10 @@ provider=openrouter step=<catalog | zdr | model id> status=<HTTP status>
 
 `zdr` is the read of OpenRouter's public list of the endpoints that keep no data: a failure of that read
 only changes the order of the models, so its line never changes the result by itself.
+
+There is one model line for each vendor asked, so a run where every model failed can print many lines. A
+`timeout` result prints none: the 440 s limit cut the whole attempt (several slow models), and the lines
+of the steps already finished are lost with it.
 
 The table below is for `catalog` and model steps. For `step=zdr` read this instead: `200` means the list
 came back unusable: not JSON, `data` not an array, no entry of a non-empty list fits the shape, or a body over the 4 MiB cap (the list is about 1.3 MB today), not a
@@ -131,8 +135,10 @@ doubles them:
   (`/endpoints/zdr`, no key, 15 s at most), and usually 1 chat call, only on models whose id ends in
   `:free` and whose prompt price is zero. The models on that list are asked first: production sends
   `data_collection: deny`, and a model with no endpoint that accepts it may answer 404, so the listed
-  models are asked first. A model that is gone, answers 5xx or is rate limited gives
-  way to the next one, three models at most, with up to 2 chat calls each: 6 chat calls at worst. A
+  models are asked first. Any failure of a model except a refused key (401, 402, 403) gives way to the
+  next one, one model per vendor over the whole catalogue (8 vendors or so today, and the list changes
+  often), with up to 2 chat calls each: about 16 chat calls at worst today. Fast refusals cost nothing
+  against the check's 440 s limit; a run of slow models ends as `timeout`. A
   failed list read changes only the order (the catalogue's order is used) and adds a `zdr` line when the
   check fails.
 - Daily job sources: 1 request each, against their 50/day budgets.

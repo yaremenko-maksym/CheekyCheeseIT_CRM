@@ -127,10 +127,11 @@ export function cloudflareCheck(): CanaryCheck {
   }
 }
 
-export const MAX_FREE_MODELS = 3
 /**
- * One attempt holds the catalog read, the endpoint list read (NO_RETENTION_TIMEOUT_MS) and two chat
- * calls for each model, of 60 s each.
+ * The limit of the whole attempt: the catalog read, the endpoint list read (NO_RETENTION_TIMEOUT_MS) and
+ * two chat calls of 60 s each for every free vendor, as many as the catalogue lists. It is a bound on
+ * the total, not a sum of those parts: refusals that come fast cost nothing against it, and a run of slow
+ * models ends the attempt as `timeout`.
  */
 const OPENROUTER_TIMEOUT_MS = 440_000
 /** OpenRouter's 401, 402 (no credit) or 403: a refused key, which every model would refuse the same way. */
@@ -144,16 +145,18 @@ const NO_RETENTION_MAX_BYTES = 4 * 1024 * 1024
 const noRetentionListSchema = z.object({ data: z.array(z.unknown()) })
 const noRetentionEntrySchema = z.object({ model_id: z.string(), status: z.number() })
 
-const vendorOf = (id: string): string => id.split('/')[0] ?? id
+/** The id part before `/`. A leading `~` marks a "latest" alias of the same vendor: `~z-ai/x` is `z-ai`. */
+const vendorOf = (id: string): string => id.replace(/^~/, '').split('/')[0] ?? id
 
 /**
  * The free models the canary may use, in order. A model OpenRouter lists as keeping no data
  * (`noRetention`) comes first, the others after: production sends `data_collection: deny`, and a
  * model with no endpoint that accepts it may answer 404. The list covers zero-retention endpoints, a
  * stricter control, so it is an order hint, not a proof. Inside each group: production's selector over the listed catalog, restricted
- * to `:free` ids and a zero prompt price. At most one per vendor (the id part before `/`) over both
- * groups, because a vendor throttles its models together and the attempts must not share one limit.
- * At most MAX_FREE_MODELS. Fails closed: no free model means no chat call.
+ * to `:free` ids and a zero prompt price. One per vendor (the id part before `/`, a leading `~` ignored)
+ * over both groups, because a vendor throttles its models together and the attempts must not share one
+ * limit. Every vendor of the catalogue is picked, with no cap: the list of free models changes often, and
+ * the check follows it. Fails closed: no free model means no chat call.
  */
 export function pickFreeModels(
   catalog: readonly OpenRouterModel[],
@@ -168,7 +171,7 @@ export function pickFreeModels(
   const usedVendors = new Set<string>()
   for (const group of groups) {
     let left = group.filter((m) => !usedVendors.has(vendorOf(m.id)))
-    while (picked.length < MAX_FREE_MODELS) {
+    for (;;) {
       const next = selectModel(left, {
         maxPromptPriceUsdPerMTok: 0,
         minContextTokens: EXTRACTION_MODEL_GUARDRAILS.minContextTokens,
@@ -227,11 +230,13 @@ async function readNoRetentionModels(
  * OpenRouter, through the API's production extraction client and the production extraction prompt
  * and reply schema, on free models only. One catalog read, then one read of OpenRouter's list of
  * endpoints that keep no data (its failure only goes to the log), then up to two chat calls a model
- * (the client asks again once when the reply does not fit the schema). The listed models go first:
- * production sends `data_collection: deny`, and a model with no endpoint that accepts it may answer 404,
- * so the listed models are asked first. Production does not use these models, so one that is
- * gone, answers 5xx or is rate limited gives way to the next. A refused key (401, 402, 403) is
- * `rejected` at once, on the catalog read or a chat call: no other model is asked.
+ * (the client asks again once when the reply does not fit the schema), for one model of every vendor
+ * in the catalogue until one answers. The listed models go first: production sends
+ * `data_collection: deny`, and a model with no endpoint that accepts it may answer 404. Production does
+ * not use these models, so any failure of one (gone, 4xx, 5xx, rate limited, a reply outside the schema,
+ * a network error) gives way to the next. Only a refused key (401, 402, 403) is `rejected` at once, on
+ * the catalog read or a chat call: no other model is asked. When every model fails the check is red with
+ * the last class and one step line per model. The whole attempt is bound by OPENROUTER_TIMEOUT_MS.
  */
 export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryCheck {
   return {
@@ -307,7 +312,6 @@ export function openRouterCheck(deps: { fetchImpl?: FetchLike } = {}): CanaryChe
         if (!seen.modelGone && REFUSED_KEY_STATUS.has(seen.status)) {
           return failed('rejected', steps)
         }
-        if (!seen.modelGone && seen.status !== 429 && seen.status < 500) return last
       }
       return last
     },
