@@ -12,6 +12,7 @@ import {
   type FeedbackEntry,
 } from '@/lib/undo-toast'
 import { dismissUpload, useUploads, type UploadJob } from '@/lib/upload-queue'
+import { useOwnPress } from '@/hooks/use-own-press'
 import { SHELL_CONTENT_ID } from './shell-ids'
 
 // Module-level `msg` plurals, not the `plural()` macro (breaks under Stryker, see TxDateField).
@@ -154,6 +155,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
     dismissFeedback(entry.id)
     run.run()
   }
+  const press = useOwnPress((event) => runAction(action!, event.currentTarget))
 
   return (
     <div
@@ -187,7 +189,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
       {action ? (
         <button
           type="button"
-          onClick={(e) => runAction(action, e.currentTarget)}
+          {...press}
           className="min-h-11 shrink-0 rounded-md px-3 font-semibold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-10"
         >
           {i18n._(action.label)}

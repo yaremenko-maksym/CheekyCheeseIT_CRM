@@ -16,7 +16,7 @@ import { doubleTaps, tapTwice } from '../../fixtures/double-tap'
 import { onEveryWidth } from '../../fixtures/screen-check'
 import { compare, scan } from '../../../fixtures/a11y-ratchet'
 import { answerable } from '../../../fixtures/question'
-import { longQuiet, loud } from '../../../fixtures/quiet-undo'
+import { holdThrough, longQuiet, loud } from '../../../fixtures/quiet-undo'
 import { settled } from '../../../fixtures/settled'
 
 const vacancy = (n: number, overrides: Partial<Vacancy> = {}): Vacancy => ({
@@ -735,6 +735,30 @@ test.describe('by touch at 375', () => {
     await expect(message).toHaveCount(0)
   })
 })
+
+for (const width of [320, 375])
+  test.describe(`a held finger at ${width}`, () => {
+    test.use({ viewport: { width, height: 812 }, hasTouch: true, isMobile: true })
+
+    test('that came down on «Скасувати» at once takes nothing back; a later tap does', async ({
+      asAdmin: page,
+    }) => {
+      await serve(page)
+      const own = await serveApplications(page)
+      await page.goto(`${DETAIL}?tab=applications`)
+      const touch = await longQuiet(page)
+      await page.getByTestId(`candidate-open-${FIRST.id}`).tap()
+      await page.getByTestId(`candidate-status-${FIRST.id}-VIEWED`).tap()
+      const undo = page.getByTestId('application-undo').getByRole('button', { name: 'Скасувати' })
+      await holdThrough(page, undo)
+      await expect(undo).toBeVisible()
+      expect(writes(own.sent)).toEqual(['PATCH {"status":"VIEWED"}'])
+      await touch(undo)
+      await expect
+        .poll(() => writes(own.sent))
+        .toEqual(['PATCH {"status":"VIEWED"}', 'PATCH {"status":"NEW"}'])
+    })
+  })
 
 test.describe('by touch at 320', () => {
   test.use({ viewport: { width: 320, height: 720 }, hasTouch: true, isMobile: true })

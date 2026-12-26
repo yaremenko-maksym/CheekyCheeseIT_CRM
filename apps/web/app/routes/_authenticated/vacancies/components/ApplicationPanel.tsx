@@ -13,7 +13,8 @@ import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { useMediaQuery } from '@/hooks/use-device-class'
 import { useLocale } from '@/lib/i18n'
 import { safeTelegramHref } from '@/lib/tg-url'
-import { dismissFeedback, useVisibleFeedback } from '@/lib/undo-toast'
+import { dismissFeedback, useVisibleFeedback, type FeedbackEntry } from '@/lib/undo-toast'
+import { useOwnPress } from '@/hooks/use-own-press'
 import { APPLICATION_STATUS_LABEL_MESSAGES, safeExternalHref } from '../constants'
 import type { ApplicationActions } from '../use-application-actions'
 import { useResumeDownload } from '../use-resume-download'
@@ -96,6 +97,26 @@ function Resume({
   )
 }
 
+function UndoButton({ id, action }: { id: string; action: NonNullable<FeedbackEntry['action']> }) {
+  const { i18n } = useLingui()
+  const press = useOwnPress(() => {
+    // The button goes with the message.
+    focusPanel()
+    dismissFeedback(id)
+    action.run()
+  })
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="h-11 shrink-0 px-3 font-semibold text-primary lg:pointer-fine:h-9"
+      {...press}
+    >
+      {i18n._(action.label)}
+    </Button>
+  )
+}
+
 /**
  * A panel over the page hides the messages of the shell, so what was changed in the panel says so
  * here, with the same «Скасувати». It is the message itself: the shell holds its time still under a
@@ -118,21 +139,8 @@ function PanelUndo({ applicationId }: { applicationId: string }) {
         {last ? i18n._(last.message) : null}
       </p>
       {last?.action ? (
-        <Button
-          // A button per change: the one of the change before it is quiet anew under the same finger.
-          key={last.id}
-          type="button"
-          variant="ghost"
-          className="h-11 shrink-0 px-3 font-semibold text-primary lg:pointer-fine:h-9"
-          onClick={() => {
-            // The button goes with the message.
-            focusPanel()
-            dismissFeedback(last.id)
-            last.action!.run()
-          }}
-        >
-          {i18n._(last.action.label)}
-        </Button>
+        // A button per change: the one of the change before it is quiet anew under the same finger.
+        <UndoButton key={last.id} id={last.id} action={last.action} />
       ) : null}
     </div>
   )

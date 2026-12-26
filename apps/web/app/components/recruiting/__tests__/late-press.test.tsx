@@ -91,6 +91,18 @@ describe('useLatePress', () => {
     },
   )
 
+  it('a held Enter writes on in a field of the question', () => {
+    render(
+      <ConfirmCard open title="?" description="." act="Go" testId="q" onAct={onAct} onBack={onBack}>
+        <textarea data-testid="field" />
+      </ConfirmCard>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(fireEvent.keyDown(screen.getByTestId('field'), { key: 'Enter', repeat: true })).toBe(
+      true,
+    )
+  })
+
   it('other held keys keep their work, and do not make a press an early one', () => {
     show()
     fireEvent.pointerDown(act$())

@@ -99,6 +99,29 @@ describe('the undo in the panel', () => {
     expect(inPanel()).toBeInTheDocument()
   })
 
+  it('a finger that came down before the button could take it does nothing, lifted late too', () => {
+    show()
+    change()
+    // the browser sends the click, but the press never came down on the button
+    fireEvent.click(inPanel()!, { detail: 1 })
+    expect(undo).not.toHaveBeenCalled()
+    fireEvent.pointerDown(inPanel()!)
+    fireEvent.click(inPanel()!, { detail: 1 })
+    expect(undo).toHaveBeenCalledTimes(1)
+  })
+
+  it('so it is in the corner', () => {
+    env.docked = true
+    show()
+    change()
+    const button = within(corner()).getByRole('button', { name: 'Скасувати' })
+    fireEvent.click(button, { detail: 1 })
+    expect(undo).not.toHaveBeenCalled()
+    fireEvent.pointerDown(button)
+    fireEvent.click(button, { detail: 1 })
+    expect(undo).toHaveBeenCalledTimes(1)
+  })
+
   it('unused, it goes on in the corner once the panel closes, for its whole window, once', async () => {
     vi.useFakeTimers()
     const panel = show()

@@ -24,6 +24,7 @@ import {
 } from '@crm/shared'
 import { ConfirmCard, Facts } from '@/components/recruiting/ConfirmCard'
 import { PendingButton } from '@/components/recruiting/PendingButton'
+import { useLatePress } from '@/components/recruiting/use-late-press'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -78,14 +79,18 @@ interface MenuDialogProps {
 
 /** An ADMIN dialog (§5.6): 320 px wide at least, and focus returns to the «⋯» that opened it. */
 function AdminDialogContent({
+  open,
   trigger,
   children,
 }: {
+  open: boolean
   trigger: MenuDialogProps['trigger']
   children: ReactNode
 }) {
+  const latePress = useLatePress(open)
   return (
     <AlertDialogContent
+      {...latePress}
       className="max-w-[calc(100%-2rem)] rounded-lg sm:max-w-lg"
       onCloseAutoFocus={(event) => {
         event.preventDefault()
@@ -346,7 +351,7 @@ function TriageGrantDialog({
   }, [open])
   return (
     <AlertDialog open={open} onOpenChange={close}>
-      <AdminDialogContent trigger={trigger}>
+      <AdminDialogContent open={open} trigger={trigger}>
         <TriageGrantForm
           card={card}
           grant={grant}

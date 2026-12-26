@@ -64,8 +64,8 @@ const DESK_HEAD =
   'flex h-9 items-center border-b border-border bg-card pr-1 text-xs font-semibold text-muted-foreground'
 // the rows of a phone go from edge to edge: their own inset is the one of the bars above them
 // clipped so a hovered row stays inside the rounded corners
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
 const DESK_CARD =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'max-lg:-mx-4 lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card'
 
 /** The column names, for the eye: every cell says its own to a screen reader. */

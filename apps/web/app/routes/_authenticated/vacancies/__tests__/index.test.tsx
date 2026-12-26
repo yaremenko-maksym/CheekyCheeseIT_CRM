@@ -142,6 +142,17 @@ describe('loading and failures', () => {
     expect(api.get).toHaveBeenCalledTimes(1)
   })
 
+  it('the title takes the focus from another page, and Tab never stops on it', async () => {
+    renderWithClient(<VacanciesListPage />)
+    await screen.findByTestId('vacancies-list')
+    const title = screen.getByRole('heading', { level: 1 })
+    await userEvent.tab()
+    expect(document.body).not.toHaveFocus()
+    expect(title).not.toHaveFocus()
+    act(() => title.focus())
+    expect(title).toHaveFocus()
+  })
+
   it('the phone has its own skeleton', async () => {
     env.device = 'mobile'
     resetServer()

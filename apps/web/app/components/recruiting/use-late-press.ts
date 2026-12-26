@@ -45,8 +45,9 @@ export function useLatePress(open: boolean) {
     })
     on('keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return
-      if (event.repeat) event.preventDefault()
-      else begin(event)
+      // A held Enter still writes line after line in a field of the question.
+      if (!event.repeat) begin(event)
+      else if ((event.target as Element).closest('button, a')) event.preventDefault()
     })
     on('pointerup', release)
     on('pointercancel', release)

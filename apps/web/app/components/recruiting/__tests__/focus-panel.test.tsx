@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { focusPanel } from '../focus-panel'
 
@@ -25,6 +25,19 @@ describe('focusPanel', () => {
     )
     focusPanel()
     expect(screen.getByTestId('title-open')).toHaveFocus()
+  })
+
+  it('goes to the panel that opened last while the one before it still stands', () => {
+    render(
+      <>
+        <Panel state="open" form />
+        <div data-testid="last">
+          <Panel state="open" />
+        </div>
+      </>,
+    )
+    focusPanel()
+    expect(within(screen.getByTestId('last')).getByRole('heading')).toHaveFocus()
   })
 
   it('takes the first field of a form', () => {

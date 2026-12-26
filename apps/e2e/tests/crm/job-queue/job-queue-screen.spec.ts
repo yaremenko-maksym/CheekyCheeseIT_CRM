@@ -23,7 +23,7 @@ import {
   serverFailure,
 } from '../../../fixtures/job-queue'
 import { answerable } from '../../../fixtures/question'
-import { longQuiet, loud } from '../../../fixtures/quiet-undo'
+import { holdThrough, longQuiet, loud } from '../../../fixtures/quiet-undo'
 import { settled } from '../../../fixtures/settled'
 import { test, expect } from '../../fixtures'
 import { doubleTaps, tapTwice } from '../../fixtures/double-tap'
@@ -264,6 +264,75 @@ test('the filters stand beside the list, one panel at a time', async ({ asHr: pa
   expect(after.x + after.width).toBeCloseTo(row.x + row.width, 0)
 })
 
+for (const by of ['mouse', 'keyboard'] as const)
+  test(`the filters that take the place of a card take the focus too, by ${by}`, async ({
+    asHr: page,
+  }) => {
+    await serve(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/job-queue')
+    await page.getByTestId(ROW).click()
+    await expect(page.getByTestId('job-queue-card')).toBeVisible()
+    const button = page.getByTestId('job-queue-filters-button')
+    if (by === 'mouse') await button.click()
+    else await button.press('Enter')
+    const filters = page.getByRole('dialog', { name: 'Фільтри' })
+    await expect(filters).toBeVisible()
+    await expect(page.getByTestId('job-queue-card')).toHaveCount(0)
+    await settled(page)
+    await expect(filters.locator('[data-panel-title]')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(filters).toHaveCount(0)
+    await expect(button).toBeFocused()
+  })
+
+for (const width of [320, 1024, 1440])
+  for (const [item, title] of [
+    ['Призначити команді', 'Призначити вакансію команді'],
+    ['Приховати для всіх', 'Приховати для всієї студії?'],
+  ] as const)
+    test(`a held Enter on «${item}» opens the question once and answers nothing at ${width}`, async ({
+      asAdmin: page,
+    }) => {
+      const state = await serve(page)
+      await mockJobSources(page, jobSource())
+      await page.route(new RegExp(`${API_RE}/job-queue/${OPP}(\\?|$)`), (route) =>
+        jsonValid(
+          route,
+          jobQueueCardResponseSchema,
+          card({ title: FULL.title, eligibility: 'TRIAGE', triageGrantable: true }),
+        ),
+      )
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/job-queue')
+      await page.getByTestId(ROW).click()
+      await page.getByRole('button', { name: 'Дії адміністратора', exact: true }).click()
+      await page.getByRole('menuitem', { name: item }).focus()
+      const opened = await page.evaluateHandle(() => {
+        const seen: string[] = []
+        new MutationObserver((records) => {
+          for (const { addedNodes } of records)
+            for (const node of addedNodes)
+              if (node instanceof Element && node.matches('[role="alertdialog"]')) seen.push('open')
+        }).observe(document.body, { childList: true, subtree: true })
+        return seen
+      })
+      // Without `up` between them these are the repeats of one held key.
+      for (let i = 0; i < 25; i++) await page.keyboard.down('Enter')
+      const question = page.getByRole('alertdialog', { name: title })
+      await answerable(question)
+      for (let i = 0; i < 10; i++) await page.keyboard.down('Enter')
+      await page.keyboard.up('Enter')
+      await expect(question).toBeVisible()
+      expect(await opened.jsonValue()).toEqual(['open'])
+      expect(state.sent.filter((call) => !call.startsWith('GET'))).toEqual([])
+      // Let go and pressed again, the key answers.
+      await question
+        .getByRole('button', { name: /^(Не приховувати|Не призначати)$/ })
+        .press('Enter')
+      await expect(question).toHaveCount(0)
+    })
+
 for (const width of [320, 375, 768, 1024, 1440]) {
   test(`«Відкрити» of the row menu hands the focus to the card at ${width}`, async ({
     asHr: page,
@@ -430,6 +499,21 @@ test.describe('by touch', () => {
     await touch(undo)
     await expect(page.getByTestId(ROW)).toBeVisible()
     expect(calls(state.sent, `POST /job-queue/${OPP}/undo`)).toBe(1)
+  })
+
+  test('a finger held on «Скасувати» of the corner from the start brings nothing back', async ({
+    asHr: page,
+  }) => {
+    const state = await serve(page)
+    await page.goto('/job-queue')
+    await longQuiet(page)
+    await page.getByTestId(`job-queue-more-${OPP}`).tap()
+    await page.getByTestId(`job-queue-hide-${OPP}`).tap()
+    await confirmHide(page)
+    const undo = page.getByTestId('floating-stack').getByRole('button', { name: 'Скасувати' })
+    await holdThrough(page, undo)
+    await expect(undo).toBeVisible()
+    expect(calls(state.sent, `POST /job-queue/${OPP}/undo`)).toBe(0)
   })
 
   test('a row moved aside offers «Приховати»; a tap on it puts it back', async ({ asHr: page }) => {

@@ -391,7 +391,7 @@ export function JobQueueRow({
               <Trans>Потребує розгляду</Trans>
             </span>
           ) : null}
-          {keywords.length > 0 ? <KeywordChips keywords={keywords} most={chips} /> : null}
+          <KeywordChips keywords={keywords} most={chips} />
         </span>
       ) : null}
       {/* all stop-listed arrives as TRIAGE too; then the stop-list line is the reason (§5.4) */}

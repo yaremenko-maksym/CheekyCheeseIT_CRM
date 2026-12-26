@@ -1,8 +1,12 @@
 import { useRef } from 'react'
 
-/** The title of the `SidePanel` that is open now. */
+/** The title of the `SidePanel` that opened last: the one it takes the place of can still stand. */
 export const openPanelTitle = () =>
-  document.querySelector<HTMLElement>('[role="dialog"][data-state="open"] [data-panel-title]')
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      '[role="dialog"][data-state="open"] [data-panel-title]',
+    ),
+  ].at(-1)
 
 /** The first field of a form, the title of anything else; never the close button. */
 export function focusPanel(): void {

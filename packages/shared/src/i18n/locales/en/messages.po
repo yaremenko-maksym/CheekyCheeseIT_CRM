@@ -1543,7 +1543,7 @@ msgstr "A published vacancy is on the site and takes applications."
 
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Черга вакансій"
-msgstr "Job queue"
+msgstr "Vacancy queue"
 
 #: apps/web/app/components/job-queue/JobQueueToolbar.tsx
 msgid "Пошук за назвою або компанією"
@@ -9621,7 +9621,7 @@ msgstr "Vacancy status filter"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Фільтри черги вакансій"
-msgstr "Job queue filters"
+msgstr "Vacancy queue filters"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/EditSeniorIncomeDialog.tsx
 msgid "Виправлення транзакції"
