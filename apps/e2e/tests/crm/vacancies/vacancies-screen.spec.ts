@@ -602,10 +602,12 @@ test('the page of a vacancy has no accessibility violation', async ({ asAdmin: p
   await serveApplications(page)
   for (const width of [375, 1440]) {
     await page.setViewportSize({ width, height: 900 })
-    for (const tab of ['', '?tab=applications']) {
+    for (const [tab, content] of [
+      ['', 'vacancy-detail'],
+      ['?tab=applications', 'applications-list'],
+    ] as const) {
       await page.goto(`${DETAIL}${tab}`)
-      await expect(page.getByTestId('vacancy-detail')).toBeVisible()
-      if (tab) await expect(page.getByTestId('applications-list')).toBeVisible()
+      await expect(page.getByTestId(content)).toBeVisible()
       await settled(page)
       const { violations, passes } = await scan(page)
       expect(passes).toBeGreaterThan(0)
