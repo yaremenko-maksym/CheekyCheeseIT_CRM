@@ -341,7 +341,7 @@ describe('scheduleSelfHeal — heal on error (OpenRouter)', () => {
     w.self.record(retired('openrouter', OR_BAD))
     w.self.record(retired('openrouter', OR_BAD))
     const excludedLogs = w.log.mock.calls.filter(
-      ([line]: [{ type?: string }]) => line.type === 'MODEL_EXCLUDED',
+      ([line]) => (line as { type?: string }).type === 'MODEL_EXCLUDED',
     )
     expect(excludedLogs).toHaveLength(1)
     w.self.stop()

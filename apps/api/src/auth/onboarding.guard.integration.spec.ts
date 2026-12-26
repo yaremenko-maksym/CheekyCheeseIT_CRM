@@ -46,6 +46,7 @@ const seniorPayload: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const adminPayload: SessionUser = {
@@ -55,6 +56,7 @@ const adminPayload: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const onboardingServiceMock = {

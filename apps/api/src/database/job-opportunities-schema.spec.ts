@@ -497,7 +497,7 @@ describe('identifiers fit Postgres (63 chars) — longer names are truncated and
         ...cfg.checks.map((c) => c.name),
         ...cfg.foreignKeys.map((f) => f.getName()),
       ]
-      for (const id of ids) expect(id.length, `${cfg.name}: ${id}`).toBeLessThanOrEqual(63)
+      for (const id of ids) expect(id!.length, `${cfg.name}: ${id}`).toBeLessThanOrEqual(63)
     }
   })
 })

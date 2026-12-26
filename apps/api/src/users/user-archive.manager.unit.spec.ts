@@ -9,7 +9,10 @@ import type { SessionUser } from '@crm/shared'
 import { sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
+import { managerSnapshotScope } from '../finance/manager-money-scope.util'
+import * as writes from './manager-user-writes'
 import { UserArchiveService } from './user-archive.service'
+import { loadUserById } from './user-read.util'
 
 vi.mock('./manager-user-writes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./manager-user-writes')>()),
@@ -20,9 +23,6 @@ vi.mock('./user-read.util', () => ({ loadUserById: vi.fn() }))
 vi.mock('../finance/manager-money-scope.util', () => ({
   managerSnapshotScope: vi.fn(() => sql`true`),
 }))
-const { managerSnapshotScope } = await import('../finance/manager-money-scope.util')
-const writes = await import('./manager-user-writes')
-const { loadUserById } = await import('./user-read.util')
 const archiveGate = vi.mocked(writes.assertArchiveCascadeInScope)
 const unarchiveGate = vi.mocked(writes.assertUnarchiveCascadeInScope)
 

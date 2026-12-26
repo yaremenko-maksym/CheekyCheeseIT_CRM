@@ -36,7 +36,7 @@ describe('AC 3 — documents: no read-all, no upload', () => {
       { db: {} } as unknown as DatabaseService,
       {} as unknown as HrAccessService,
       { id: 'u-1', role: LEGACY } as unknown as SessionUser,
-      { category },
+      { category, includeDeleted: false },
     )
     if (r === null || r === 'NONE') return r
     const { sql, params } = dialect.sqlToQuery(r)
@@ -166,7 +166,7 @@ describe('Master addendum — TransactionsService.findAll is an allowlist', () =
     rejectionReason: null,
     notes: null,
     salaryMonth: null,
-    txDate: null,
+    txDate: new Date('2026-08-01T00:00:00.000Z'),
     fundingSource: null,
     createdBy: VIEWER_ID,
     createdAt: new Date('2026-08-01T00:00:00.000Z'),

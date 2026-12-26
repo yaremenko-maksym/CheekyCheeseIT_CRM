@@ -40,6 +40,7 @@ const adminUser: SessionUser = {
   email: 'admin@test.spec',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -50,6 +51,7 @@ const hrUser: SessionUser = {
   email: 'hr@test.spec',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -60,6 +62,7 @@ const seniorUser: SessionUser = {
   email: 'senior@test.spec',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -70,6 +73,7 @@ const juniorUser: SessionUser = {
   email: 'junior@test.spec',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 

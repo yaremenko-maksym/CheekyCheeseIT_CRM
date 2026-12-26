@@ -178,6 +178,11 @@ make_script_node() {
   local dir="$1" version="$2"
   mkdir -p "$dir"
   cp "$(command -v node)" "$dir/real-node"
+  # A shared-library build (Homebrew) looks for ../lib/libnode beside the binary; without
+  # it the copy dies at load and every case below fails for that reason (backlog 579).
+  local lib
+  lib="$(node -p "require('path').join(fs.realpathSync(process.execPath), '../../lib')")"
+  if ls "$lib"/libnode.* >/dev/null 2>&1; then ln -s "$lib" "$dir/../lib"; fi
   cat >"$dir/node" <<SHIM
 #!/bin/sh
 case "\$1" in

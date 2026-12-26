@@ -25,7 +25,10 @@ const hrAccess = {} as unknown as HrAccessService
 const actor = (role: Role, id = 'u-1'): SessionUser => ({ id, role }) as unknown as SessionUser
 
 const vis = (role: Role, category?: DocumentCategory) =>
-  buildVisibilityClause(db, hrAccess, actor(role), category ? { category } : {})
+  buildVisibilityClause(db, hrAccess, actor(role), {
+    includeDeleted: false,
+    ...(category && { category }),
+  })
 
 async function visSql(role: Role, category?: DocumentCategory) {
   const r = await vis(role, category)
@@ -204,6 +207,7 @@ describe('buildVisibilityClause', () => {
   it('uses the actor id (not a constant) in every self predicate', async () => {
     const r = await buildVisibilityClause(db, hrAccess, actor('JUNIOR', 'zzz'), {
       category: 'AVATAR',
+      includeDeleted: false,
     })
     expect(render(r as SQL).params).toEqual(['AVATAR', 'zzz'])
   })
@@ -216,7 +220,7 @@ describe('buildListWhere', () => {
   }
 
   it('ADMIN default: not deleted + public category set, no visibility clause', async () => {
-    expect(await list('ADMIN', {})).toEqual({
+    expect(await list('ADMIN', { includeDeleted: false })).toEqual({
       sql: `("documents"."deleted_at" is null and ${CAT} in ($1, $2, $3, $4, $5))`,
       params: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
     })
@@ -236,7 +240,14 @@ describe('buildListWhere', () => {
   })
 
   it('ADMIN explicit category (internal allowed) + project + owner filters, in order', async () => {
-    expect(await list('ADMIN', { category: 'AVATAR', projectId: 'p-1', ownerId: 'o-1' })).toEqual({
+    expect(
+      await list('ADMIN', {
+        category: 'AVATAR',
+        projectId: 'p-1',
+        ownerId: 'o-1',
+        includeDeleted: false,
+      }),
+    ).toEqual({
       sql:
         `("documents"."deleted_at" is null and "documents"."project_id" = $1 and ` +
         `${CAT} = $2 and ${OWN} = $3)`,
@@ -245,11 +256,13 @@ describe('buildListWhere', () => {
   })
 
   it('returns NONE when visibility is NONE', async () => {
-    expect(await list('JUNIOR', { category: 'CONTRACT' })).toBe('NONE')
+    expect(await list('JUNIOR', { category: 'CONTRACT', includeDeleted: false })).toBe('NONE')
   })
 
   it('non-ADMIN: visibility clause sits between category and owner filters', async () => {
-    expect(await list('JUNIOR', { category: 'RESUME', ownerId: 'o-1' })).toEqual({
+    expect(
+      await list('JUNIOR', { category: 'RESUME', ownerId: 'o-1', includeDeleted: false }),
+    ).toEqual({
       sql:
         `("documents"."deleted_at" is null and ${CAT} = $1 and ` +
         `(${CAT} = $2 and ${OWN} = $3) and ${OWN} = $4)`,
@@ -258,7 +271,10 @@ describe('buildListWhere', () => {
   })
 
   it('default (no category) list excludes AVATAR/LOGO from the category set for non-ADMIN', async () => {
-    const r = (await list('JUNIOR', {})) as { sql: string; params: unknown[] }
+    const r = (await list('JUNIOR', { includeDeleted: false })) as {
+      sql: string
+      params: unknown[]
+    }
     expect(r.params.slice(0, 5)).toEqual(['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'])
   })
 })

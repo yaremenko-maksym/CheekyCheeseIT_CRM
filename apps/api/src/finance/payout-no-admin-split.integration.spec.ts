@@ -79,6 +79,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 const SENIOR2: SessionUser = {
   ...SENIOR,
@@ -278,7 +279,10 @@ describe.skipIf(!hasDatabaseUrl())(
     }
 
     /** Rows of a given `type` (amount strings) for a payout request. */
-    async function rowsByType(requestId: string, type: string): Promise<string[]> {
+    async function rowsByType(
+      requestId: string,
+      type: typeof transactions.$inferSelect.type,
+    ): Promise<string[]> {
       const rows = await dbSvc.db
         .select({ amount: transactions.amount })
         .from(transactions)

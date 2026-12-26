@@ -38,7 +38,7 @@ import * as schema from './schema'
 import { transactions } from './schema'
 
 const MIGRATION_FILE = join(
-  import.meta.dirname,
+  __dirname,
   '../../drizzle/manual/2026-08-18_sender_receiver_invariant.sql',
 )
 

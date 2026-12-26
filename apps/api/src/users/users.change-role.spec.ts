@@ -37,7 +37,10 @@ const makeAuditLogService = (): AuditLogService =>
 const makeTosService = () =>
   ({ getLatestAcceptanceForUser: vi.fn().mockResolvedValue(null) }) as never
 
-const makeUsersService = (db: DrizzleDb): UsersService =>
+/** The withdrawal of a pending share proposal. */
+const cancelInTx = vi.fn(async (_tx: unknown, _type: string, _id: string) => undefined)
+
+const makeUsersService = (db: DrizzleDb, shareStatus = 'NONE'): UsersService =>
   new UsersService(
     db as never,
     makeAccessService() as never,
@@ -49,7 +52,7 @@ const makeUsersService = (db: DrizzleDb): UsersService =>
     {} as never,
     // task-pending-share fix-round-1 (CR-H-1): working stub, see the
     // sibling comment in archived-entitlement.realdb.integration.spec.ts.
-    { getStatus: async () => 'NONE' as const } as never,
+    { getStatusInTx: async () => shareStatus, cancelInTx } as never,
     makeNotificationsStub(),
   )
 
@@ -64,12 +67,12 @@ const makeDbUser = (id: string, role: string) => ({
   googleId: `g-${id}`,
   telegram: null,
   phone: null,
-  techStack: ['TypeScript', 'Go', 'PostgreSQL'],
+  techStack: ['TypeScript', 'Go', 'PostgreSQL'] as string[] | null,
   // users.technical_roles is NOT NULL DEFAULT '{}'; a demotion clears it (user-write.util).
   technicalRoles: [] as string[],
   seniorSharePercent: 26,
   dropSharePercent: 5,
-  monthlySalary: null,
+  monthlySalary: null as string | null,
   salaryCurrency: 'USDT' as const,
   paymentMethod: null,
   walletUsdtErc20: null,
@@ -101,7 +104,7 @@ function makeDb({
   existingUser: ReturnType<typeof makeDbUser> | null
   updatedUser?: ReturnType<typeof makeDbUser>
   /** The target's role read under the row lock; default: the one `existingUser` has. */
-  lockedRole?: string
+  lockedRole?: string | undefined
   /** The regular teams the target is an active member of. */
   regularTeams?: string[]
   /** Collects the strength of every row lock. */
@@ -112,9 +115,10 @@ function makeDb({
   const rows = existingUser ? [existingUser] : []
   const whereSelectFn = vi.fn(() =>
     Object.assign(Promise.resolve(rows), {
-      for: async (mode: string) => {
+      for: (mode: string) => {
         lockModes.push(mode)
-        return [{ role: lockedRole ?? existingUser?.role, archivedAt: null }]
+        const locked = [{ role: lockedRole ?? existingUser?.role, archivedAt: null }]
+        return Object.assign(Promise.resolve(locked), { limit: async () => locked })
       },
     }),
   )
@@ -242,6 +246,71 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
 
     const result = await service.changeRole(SENIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
     expect(result.role).toBe('HR')
+  })
+
+  // Owner decision 2026-12-25: a pending share proposal is cancelled when the person stops being a senior.
+  describe('the pending share proposal', () => {
+    const hrRow = { ...makeDbUser(SENIOR_ID, 'HR'), monthlySalary: '900.00' }
+    const change = async (
+      over: { from?: string; lockedRole?: string; shareStatus?: string; deadlocks?: number } = {},
+    ) => {
+      cancelInTx.mockClear()
+      const lockModes: string[] = []
+      const { db } = makeDb({
+        existingUser: { ...hrRow, role: over.from ?? 'SENIOR' },
+        updatedUser: hrRow,
+        lockedRole: over.lockedRole,
+        lockModes,
+      })
+      const once = db.transaction as unknown as (cb: unknown) => Promise<unknown>
+      let left = over.deadlocks ?? 0
+      const transaction = vi.fn(async (cb: unknown) => {
+        if (left-- > 0) throw Object.assign(new Error('deadlock detected'), { code: '40P01' })
+        return once(cb)
+      })
+      Object.assign(db, { transaction })
+      const service = makeUsersService({ db }, over.shareStatus ?? 'PENDING')
+      await service.changeRole(SENIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
+      const writes = vi.mocked(db.update).mock.results[0]!.value.set.mock.calls.flat()
+      return { db, lockModes, transaction, writes }
+    }
+
+    it('SENIOR -> HR cancels it on the transaction of the write, under FOR UPDATE, first', async () => {
+      const { db, lockModes, writes } = await change()
+      expect(cancelInTx).toHaveBeenCalledOnce()
+      const [handle, ...subject] = cancelInTx.mock.calls[0]!
+      expect(handle).not.toBe(db)
+      expect(subject).toEqual(['USER_SENIOR_SHARE', SENIOR_ID])
+      expect(lockModes[0]).toBe('update')
+      // The mirror column first, the role last.
+      expect(writes).toEqual([
+        expect.objectContaining({ pendingSeniorSharePercent: null }),
+        expect.objectContaining({ role: 'HR' }),
+      ])
+    })
+
+    it.each(['NONE', 'APPROVED', 'REJECTED'])('nothing pending (%s): no cancel', async (status) => {
+      const { writes } = await change({ shareStatus: status })
+      expect(cancelInTx).not.toHaveBeenCalled()
+      expect(writes).toEqual([expect.objectContaining({ role: 'HR' })])
+    })
+
+    it('two roles that are not SENIOR: not touched, the lock the UPDATE needs', async () => {
+      const { lockModes } = await change({ from: 'JUNIOR' })
+      expect(cancelInTx).not.toHaveBeenCalled()
+      expect(lockModes).toEqual(['no key update'])
+    })
+
+    it('the role read under the lock decides, not the read before it', async () => {
+      await change({ from: 'JUNIOR', lockedRole: 'SENIOR' })
+      expect(cancelInTx).toHaveBeenCalledOnce()
+    })
+
+    it('a deadlock is retried', async () => {
+      const { transaction } = await change({ deadlocks: 1 })
+      expect(transaction).toHaveBeenCalledTimes(2)
+      expect(cancelInTx).toHaveBeenCalledOnce()
+    })
   })
 
   it.each(['HR', 'JUNIOR'] as const)(

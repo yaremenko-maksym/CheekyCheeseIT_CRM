@@ -210,7 +210,7 @@ describe.skipIf(!hasDatabaseUrl())('two writes that race with a team add (real D
       seniorId: SENIOR_ID,
       status: 'ACTIVE',
       startDate: new Date('2026-01-01'),
-      rate: '1000',
+      rate: 1000,
     })
   })
 
@@ -261,6 +261,27 @@ describe.skipIf(!hasDatabaseUrl())('two writes that race with a team add (real D
       expect(await told()).toEqual([])
     },
   )
+
+  it('two re-adds of one SENIOR: the second is told he is already in the team (backlog 568)', async () => {
+    await first.svc.db
+      .update(teamMembers)
+      .set({ leftAt: new Date('2026-01-02T03:04:05Z') })
+      .where(eq(teamMembers.userId, SENIOR_ID))
+
+    const result = await race(
+      () => addMember(first, SENIOR_ID, ADMIN),
+      () => addMember(second, SENIOR_ID, ADMIN),
+    )
+
+    expect(result).toMatchObject({
+      blocked: true,
+      add: {
+        status: 'rejected',
+        reason: { status: 400, response: { code: 'TEAM_USER_ALREADY_MEMBER' } },
+      },
+    })
+    expect(await rowsOf(SENIOR_ID)).toEqual([true])
+  })
 
   it('a JUNIOR on no project joins the team', async () => {
     await addMember(second, JUNIOR_ID, HR)

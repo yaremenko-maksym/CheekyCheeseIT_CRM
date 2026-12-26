@@ -45,6 +45,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const TX_ID = 'tx-1'
 const PROJECT_ID = 'e0000000-0000-4000-8000-000000000001'
@@ -143,7 +144,7 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
                 : 'update:other',
           )
           updates.push(set)
-          const rows = [{ id: TX_ID }]
+          const rows = [{ id: TX_ID, currency: 'USDT' }]
           return Object.assign(Promise.resolve(rows), { returning: () => Promise.resolve(rows) })
         },
       }),

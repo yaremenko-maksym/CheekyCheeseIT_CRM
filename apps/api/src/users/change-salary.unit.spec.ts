@@ -132,10 +132,10 @@ function makeHarness(opts: HarnessOpts = {}) {
     return opts.shareResult === undefined ? null : opts.shareResult
   })
 
-  const service = Object.assign(Object.create(UsersService.prototype) as UsersService, {
+  const service = Object.assign(Object.create(UsersService.prototype) as object, {
     db: { db },
     _seniorShare: { proposeSeniorShareChangeInTx },
-  })
+  }) as unknown as UsersService
   return { service, existing, log, tx, db, proposeSeniorShareChangeInTx }
 }
 

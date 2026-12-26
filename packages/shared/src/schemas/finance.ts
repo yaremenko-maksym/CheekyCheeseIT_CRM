@@ -54,6 +54,7 @@ export {
   SALARY_PAID_AMOUNT_WARN_THRESHOLD,
   salaryPaidAmountDeviation,
   BACKDATE_LIMIT_DAYS,
+  oldestUnexplainedDay,
 } from './finance/validation'
 export {
   transactionSchema,

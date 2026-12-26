@@ -2,7 +2,8 @@
  * PR #1526 (ACCOUNTANT removal) — `RejoinTeamDialog` CREATE_NEW submit path.
  * The accountant picker is gone, so the payload is `{ teamMode, hrIds }` only.
  * When the workspace has exactly one active HR, that HR is preselected once the
- * user list arrives (it loads after the dialog opens), and «Зберегти» posts it.
+ * HR list arrives (it loads after the dialog opens), and «Зберегти» posts it.
+ * The list is `GET /teams/hr-options`: a SENIOR gets 403 from `GET /users` (backlog 554).
  *
  * Mocked at the boundaries only (axios, toast); react-query is real.
  */
@@ -16,34 +17,8 @@ vi.mock('@/lib/axios', () => ({
     get: vi.fn((url: string) =>
       Promise.resolve({
         data:
-          url === '/users'
-            ? [
-                {
-                  id: '11111111-1111-4111-8111-111111111111',
-                  role: 'HR',
-                  displayName: 'Olena HR',
-                  archivedAt: null,
-                },
-                {
-                  id: '22222222-2222-4222-8222-222222222222',
-                  role: 'HR',
-                  displayName: 'Old HR',
-                  archivedAt: '2026-01-01',
-                },
-                {
-                  id: '33333333-3333-4333-8333-333333333333',
-                  role: 'SENIOR',
-                  displayName: 'Ihor',
-                  archivedAt: null,
-                },
-                // manager-role plan PR 2: an active MANAGER is not an HR — never listed or posted
-                {
-                  id: '44444444-4444-4444-8444-444444444444',
-                  role: 'MANAGER',
-                  displayName: 'Mira Manager',
-                  archivedAt: null,
-                },
-              ]
+          url === '/teams/hr-options'
+            ? [{ id: '11111111-1111-4111-8111-111111111111', displayName: 'Olena HR' }]
             : [],
       }),
     ),
@@ -61,12 +36,13 @@ function renderDialog() {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
+  render(
     <QueryClientProvider client={qc}>
       <RejoinTeamDialog open onClose={() => {}} />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return qc
 }
 
 describe('RejoinTeamDialog — CREATE_NEW submit', () => {
@@ -76,11 +52,10 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
     vi.mocked(toast.error).mockClear()
   })
 
-  it('the only active HR is preselected after the user list loads and is posted', async () => {
+  it('the only active HR is preselected after the HR list loads and is posted', async () => {
     renderDialog()
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/users'))
     await waitFor(() => expect(screen.getByText('Olena HR')).toBeInTheDocument())
-    expect(screen.queryByText('Mira Manager')).not.toBeInTheDocument()
+    expect(api.get).not.toHaveBeenCalledWith('/users')
 
     fireEvent.click(screen.getByTestId('rejoin-team-submit'))
 
@@ -91,5 +66,14 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
       }),
     )
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('keeps the HR list under its own key of the teams family', async () => {
+    const qc = renderDialog()
+    await waitFor(() => expect(screen.getByText('Olena HR')).toBeInTheDocument())
+
+    expect(qc.getQueryData(['teams', 'hr-options'])).toEqual([
+      { id: '11111111-1111-4111-8111-111111111111', displayName: 'Olena HR' },
+    ])
   })
 })

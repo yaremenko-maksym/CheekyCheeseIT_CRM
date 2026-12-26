@@ -178,7 +178,7 @@ export class JobSourcingService {
     this.assertSourcingRole(user)
 
     if (!requestedSeniorId) {
-      // Code review round 3: this used to read "seniorId обязателен", which is
+      // Code review round 3: this used to read "seniorId is required", which is
       // an API-shape complaint aimed at a developer. The people who actually
       // hit it are an ADMIN or HR whose board has no senior selected yet.
       throw apiError('JOB_SOURCING_SENIOR_REQUIRED', HttpStatus.BAD_REQUEST)
@@ -188,7 +188,7 @@ export class JobSourcingService {
 
     if (user.role === 'HR') {
       const shares = await this.hrAccess.hrSharesActiveTeamWith(user.id, requestedSeniorId)
-      if (!shares) throw new ForbiddenException('Этот синьор не в ваших командах')
+      if (!shares) throw new ForbiddenException('This senior is not in your teams')
       return requestedSeniorId
     }
 
@@ -199,13 +199,13 @@ export class JobSourcingService {
       return requestedSeniorId
     }
 
-    throw new ForbiddenException('Нет доступа к подбору вакансий')
+    throw new ForbiddenException('No access to job sourcing')
   }
 
   /** GLOBAL exclusions are a studio-wide policy — ADMIN/HR only. */
   private assertCanManageGlobal(user: SessionUser): void {
     if (user.role !== 'ADMIN' && user.role !== 'HR') {
-      throw new ForbiddenException('Общий список исключений редактируют ADMIN и HR')
+      throw new ForbiddenException('Only ADMIN and HR may edit the global exclusion list')
     }
   }
 
@@ -222,7 +222,7 @@ export class JobSourcingService {
    */
   private assertCanManageSources(user: SessionUser): void {
     if (user.role !== 'ADMIN') {
-      throw new ForbiddenException('Источники подбора вакансий настраивает ADMIN')
+      throw new ForbiddenException('Only ADMIN may configure job sources')
     }
   }
 
@@ -328,7 +328,7 @@ export class JobSourcingService {
       .limit(1)
       .then((r) => r[0])
 
-    if (!existing) throw new NotFoundException('Исключение не найдено')
+    if (!existing) throw new NotFoundException('Exclusion not found')
     return {
       id: existing.id,
       scope: existing.seniorId === null ? 'GLOBAL' : 'SENIOR',
@@ -350,7 +350,7 @@ export class JobSourcingService {
       .where(eq(jobExclusionFilters.id, id))
       .limit(1)
       .then((r) => r[0])
-    const hidden = new NotFoundException('Исключение не найдено')
+    const hidden = new NotFoundException('Exclusion not found')
     if (!row) throw hidden
 
     if (row.seniorId === null) {
@@ -463,7 +463,7 @@ export class JobSourcingService {
       .where(eq(jobSuggestions.id, id))
       .limit(1)
       .then((r) => r[0])
-    const hidden = new NotFoundException('Предложение не найдено')
+    const hidden = new NotFoundException('Suggestion not found')
     if (!existing) throw hidden
 
     // IDOR guard: `assertCanAccessSenior` refuses an HR outside the senior's teams and a MANAGER
@@ -474,7 +474,7 @@ export class JobSourcingService {
       hidden,
     })
     if (seniorId !== existing.seniorId) {
-      throw new ForbiddenException('Нет доступа к этому предложению')
+      throw new ForbiddenException('No access to this suggestion')
     }
 
     await this.db.db
@@ -499,7 +499,7 @@ export class JobSourcingService {
       .limit(1)
       .then((r) => r[0])
 
-    if (!row) throw new NotFoundException('Предложение не найдено')
+    if (!row) throw new NotFoundException('Suggestion not found')
     return mapSuggestion(row)
   }
 
@@ -736,7 +736,7 @@ export class JobSourcingService {
 
   /**
    * Configured sources with their CURRENT budget position — task-vacancy-matching
-   * AC7 ("остаток виден в интерфейсе").
+   * AC7 ("the remainder is visible in the UI").
    *
    * The remainder is computed here rather than read raw off the row, so a window
    * that has rolled over reports a full allowance immediately instead of showing

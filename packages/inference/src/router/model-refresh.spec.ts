@@ -907,14 +907,14 @@ describe('what a probe proves', () => {
       ])
     })
 
-    it('a held pinned model recovers with no probation record', async () => {
+    it('a held pinned model recovers, and its next alive day leaves no probation record', async () => {
       const w = refreshWorld({
         routes: GEMINI_ONLY,
         chat: (s) => (s.model === G2 ? busy : ALIVE),
       })
       await runOn(w, daysFrom(0, 3))
       w.net.chat = () => ALIVE
-      await runOn(w, daysFrom(3, 7))
+      await runOn(w, daysFrom(3, 8))
       expect(w.fileList('gemini')).toEqual([G1, G2])
       expect(w.state.snapshot().busyDead).toEqual([])
       expect(w.state.snapshot().probation).toEqual([])
@@ -1918,7 +1918,7 @@ describe('every candidate gets a probe slot over time (backlog 355)', () => {
       expect(day?.[4]).toBe(X)
     })
 
-    it('a pinned entry comes back with no probation record', async () => {
+    it('a pinned entry comes back, and its next alive day leaves no probation record', async () => {
       const w = refreshWorld({
         routes: GEMINI_ONLY,
         chat: (s) => (s.model === G2 ? NOT_FOUND : ALIVE),
@@ -1928,8 +1928,38 @@ describe('every candidate gets a probe slot over time (backlog 355)', () => {
       w.net.chat = () => ALIVE
       await runOn(w, NINE.slice(1, 2))
       expect(w.fileList('gemini')).toEqual([G1, G2])
+      await runOn(w, NINE.slice(2, 3))
       expect(w.state.snapshot().probation).toEqual([])
     })
+
+    it('two entries that fail on alternate days do not keep the spare slot from the candidates', async () => {
+      const Y = 'gemini-1.2-flash'
+      const waiting = ids(10, 4)
+      const w: World = world(
+        waiting,
+        (m) => {
+          const odd = Math.round((w.clock.ms - noonOf(NINE[0]!)) / 86_400_000) % 2 === 1
+          return (m === X && !odd) || (m === Y && odd) ? NOT_FOUND : ALIVE
+        },
+        [...THREE, X, Y],
+      )
+      const byDay = await probesByDay(w, daysOf(30))
+      expect(waiting.filter((m) => !byDay.flat().includes(m))).toEqual([])
+    })
+  })
+
+  it('a listed model that fails for a moment while the list file is unreadable is not held', async () => {
+    const [LISTED, ...others] = ids(10, 4) as [string, ...string[]]
+    const w = refreshWorld({
+      routes: GEMINI_ONLY,
+      managed: 'not json',
+      listing: { gemini: geminiListing([G1, G2, LISTED, ...others].map((id) => [id, BIG])) },
+      chat: (s) => (s.model === LISTED ? { status: 503, body: '{}' } : ALIVE),
+    })
+    await runOn(w, daysOf(1))
+    expect(w.chatModels()).toContain(LISTED)
+    expect(w.fileList('gemini')).not.toContain(LISTED)
+    expect(w.state.snapshot().busyDead).toEqual([])
   })
 })
 

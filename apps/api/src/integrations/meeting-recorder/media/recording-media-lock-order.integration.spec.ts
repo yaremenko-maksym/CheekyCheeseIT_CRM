@@ -184,6 +184,32 @@ describe.skipIf(!hasDatabaseUrl())('Recording media lock order — real Postgres
     expect(await artifactStatus()).toBe('failed')
   })
 
+  it('a completion that waited for the artifact starts its lease when it gets it (backlog 571)', async () => {
+    const uploadId = await startTransfer()
+    let leaseStart: Date | undefined
+    // The first question to the provider after the claim: the lease is stored by then.
+    storage.listParts.mockImplementation(async () => {
+      const { rows } = await raw.query(
+        'SELECT updated_at FROM recording_media_uploads WHERE id = $1',
+        [uploadId.replace('upload_', '')],
+      )
+      leaseStart = rows[0].updated_at
+      return []
+    })
+    const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
+    await whileHolding(HOLD_ARTIFACT, [CONNECTION_ID], async (release) => {
+      const settled = Promise.allSettled([
+        uploads.complete(CONNECTION_ID, uploadId, { parts: [PART] }),
+      ])
+      await untilQueued(1)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      const freed = Date.now()
+      await release()
+      await settled
+      expect(leaseStart?.getTime()).toBeGreaterThanOrEqual(freed)
+    })
+  })
+
   it('a completion never takes an artifact back from a purge that committed under it', async () => {
     const uploadId = await startTransfer()
     storage.listParts.mockResolvedValue([{ ...PART, bytes: BYTES }])

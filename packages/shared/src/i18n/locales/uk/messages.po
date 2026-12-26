@@ -1240,6 +1240,10 @@ msgstr "Перегляд недоступний — помилка на нашо
 msgid "{remainingCount, plural, one {транзакція залишилась в черзі} few {транзакції залишилось в черзі} many {транзакцій залишилось в черзі} other {транзакції залишилось в черзі}}"
 msgstr "{remainingCount, plural, one {транзакція залишилась в черзі} few {транзакції залишилось в черзі} many {транзакцій залишилось в черзі} other {транзакції залишилось в черзі}}"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/BackdateReasonField.tsx
+msgid "Причина давньої дати"
+msgstr "Причина давньої дати"
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Додати мову"
 msgstr "Додати мову"
@@ -1701,11 +1705,6 @@ msgstr "Опублікувати нову версію умов (v{0})?"
 #: apps/web/app/lib/nav-model.ts
 msgid "Дашборд"
 msgstr "Дашборд"
-
-#. placeholder {0}: invoice.salaryMonth
-#: apps/web/app/components/invoices/invoice-detail-dialog.tsx
-msgid "Місяць {0}"
-msgstr "Місяць {0}"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Дроп:"
@@ -9235,6 +9234,11 @@ msgstr "Опублікувати нову версію (v{0})?"
 msgid "З’явилися оновлення."
 msgstr "З’явилися оновлення."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
+msgid "Вкажіть, чому дата така давня"
+msgstr "Вкажіть, чому дата така давня"
+
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Мідл"
 msgstr "Мідл"
@@ -11497,10 +11501,6 @@ msgstr "Шапка резюме"
 msgid "Пошук за ім’ям, email, Telegram, технологіями…"
 msgstr "Пошук за ім’ям, email, Telegram, технологіями…"
 
-#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
-msgid "Очікують валідації"
-msgstr "Очікують валідації"
-
 #: apps/web/app/components/users/user-dialog/WizardStep2.tsx
 msgid "Завантажуємо контракт…"
 msgstr "Завантажуємо контракт…"
@@ -11819,6 +11819,11 @@ msgstr "Цільова посада"
 msgid "остання сторінка майже порожня"
 msgstr "остання сторінка майже порожня"
 
+#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
+#: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
+msgid "Очікують валідації або виплати"
+msgstr "Очікують валідації або виплати"
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Прострочена"
@@ -11841,10 +11846,6 @@ msgstr "Додати акаунт проєкту"
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключення створено"
 msgstr "Підключення створено"
-
-#: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
-msgid "У роботі"
-msgstr "У роботі"
 
 #: apps/web/app/routes/login.tsx
 msgid "Особистий email підтверджено. Увійдіть через Google — виберіть цю адресу."

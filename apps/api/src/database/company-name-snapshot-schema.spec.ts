@@ -34,7 +34,7 @@ import * as schema from './schema'
 import { transactions } from './schema'
 
 const COLUMN_MIGRATION_FILE = join(
-  import.meta.dirname,
+  __dirname,
   '../../drizzle/manual/2026-08-12_drop_obligation_company_name_snapshot.sql',
 )
 
@@ -53,7 +53,7 @@ describe('transactions.companyNameSnapshot — schema.ts matches the prod migrat
   it('the column length is 255 (kills the NumberLiteral mutant on { length: 255 })', () => {
     const { columns } = getTableConfig(transactions)
     const col = columns.find((c) => c.name === 'company_name_snapshot')!
-    expect(col.length).toBe(255)
+    expect(col).toHaveProperty('length', 255)
   })
 
   it("the column is NULLABLE — no NOT NULL / default (matches the doc's 'nullable, no backfill' contract)", () => {
@@ -83,8 +83,8 @@ describe('transactions.companyNameSnapshot — schema.ts matches the prod migrat
     // Both sides, independently derived, must express the SAME length — kills
     // a NumberLiteral mutant on EITHER side (schema.ts drifting from the DDL,
     // or vice versa) without hand-retyping either into a shared constant.
-    expect(col.length).toBe(migrationLength)
-    expect(col.length).toBe(255)
+    expect(col).toHaveProperty('length', migrationLength)
+    expect(col).toHaveProperty('length', 255)
   })
 
   it('sanity: the compiled table + Pool never actually connect (pure introspection, no live DB required)', () => {

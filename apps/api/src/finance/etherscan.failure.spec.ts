@@ -367,6 +367,12 @@ describe('withDerivedMinorUnits carries the failure', () => {
     expect(withDerivedMinorUnits({ found: true, failure: 'REVERTED' }).failure).toBe('REVERTED')
     expect(withDerivedMinorUnits({ found: true })).not.toHaveProperty('failure')
   })
+
+  it('passes a scripted block time through and adds none by itself', () => {
+    const minedAt = new Date('2026-12-01T00:00:00.000Z')
+    expect(withDerivedMinorUnits({ found: true, minedAt }).minedAt).toBe(minedAt)
+    expect(withDerivedMinorUnits({ found: true })).not.toHaveProperty('minedAt')
+  })
 })
 
 describe('a rate-limited call is repeated once', () => {

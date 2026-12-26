@@ -824,13 +824,13 @@ describe('U2: the feed`s envelope fingerprint reaches the context', () => {
       rss(''),
       rss(item('g1', 'https://jobs.example.com/1')),
       rss(
-        item('g1', 'https://jobs.example.com/1'),
-        item('g2', 'https://jobs.example.com/2', '<category>Remote</category>'),
-        item(
-          'g3',
-          'https://jobs.example.com/3',
-          '<pubDate>Tue, 20 Oct 2026 09:00:00 GMT</pubDate>',
-        ),
+        item('g1', 'https://jobs.example.com/1') +
+          item('g2', 'https://jobs.example.com/2', '<category>Remote</category>') +
+          item(
+            'g3',
+            'https://jobs.example.com/3',
+            '<pubDate>Tue, 20 Oct 2026 09:00:00 GMT</pubDate>',
+          ),
       ),
     ]
     const fingerprints: string[] = []

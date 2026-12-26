@@ -53,7 +53,7 @@ function makeService(
   }
   const nbu = {
     getRates: vi.fn().mockResolvedValue(live),
-    getRatesForDays: vi.fn((days: readonly string[]) =>
+    getRatesForDays: vi.fn((days: readonly string[], _live?: unknown) =>
       Promise.resolve(
         new Map(
           days.map((d) => [d, { stale: staleDays.includes(d), ...(BY_DAY[d] ?? LIVE), date: d }]),

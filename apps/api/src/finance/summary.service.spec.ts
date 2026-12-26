@@ -1108,7 +1108,7 @@ describe('SummaryService.getIncomeComplianceOverview — figures', () => {
     })
   })
 
-  it('defaults to the current UTC month and rolls the year for December', async () => {
+  it('defaults to the current Kyiv month and rolls the year for December', async () => {
     freeze('2026-02-10T08:00:00Z')
     const base = {
       owners: [own('S1', 'Sam', 'SENIOR')],

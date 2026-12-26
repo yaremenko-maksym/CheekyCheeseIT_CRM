@@ -9,6 +9,7 @@
  * 4. A permanent delete that stopped halfway: its document stays refused, so the delete can finish.
  * 5. A transaction comes back from the trash only when its receipt and its invoice are live.
  * 6. The own receipt sent again with its id in upper case is the same document, not a new one.
+ * 7. A document that is the receipt of another transaction: 409, nothing is written.
  *
  * RUN (never against crm_db, the globalSetup guard blocks that name):
  *   DATABASE_URL=postgresql://crm_test@127.0.0.1:55494/crm_test_x \
@@ -312,6 +313,21 @@ describe.skipIf(!hasDatabaseUrl())('a deleted document as a receipt (real DB)', 
       const before = await rows()
 
       expect(await outcome(writer)).toBe('FINANCE_RECEIPT_DOCUMENT_NOT_FOUND')
+
+      expect(await rows()).toEqual(before)
+    })
+
+    it('a document that is the receipt of another transaction is refused by name', async () => {
+      await seed(writer)
+      await raw.query(
+        `INSERT INTO transactions (type, status, amount, currency, sender_id, receiver_id,
+           period_month, tx_date, created_by, receipt_document_id)
+         VALUES ('EXPENSE', 'PAID', 5, 'EUR', $1, $2, '2026-12', now(), $1, $3)`,
+        [ADMIN_ID, PARTNER_ID, DOC_ID],
+      )
+      const before = await rows()
+
+      expect(await outcome(writer)).toBe('FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND')
 
       expect(await rows()).toEqual(before)
     })

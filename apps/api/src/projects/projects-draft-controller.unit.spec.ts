@@ -20,7 +20,9 @@ const session = (): SessionUser => ({
   email: 'a@b.c',
   displayName: 'X',
   role: 'SENIOR',
-  avatar: null,
+  avatarUrl: null,
+  seniorSharePercent: 26,
+  locale: 'uk',
 })
 
 const buildController = () => {

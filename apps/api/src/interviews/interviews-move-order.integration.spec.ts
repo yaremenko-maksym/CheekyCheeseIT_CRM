@@ -27,6 +27,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const ADMIN: SessionUser = {
@@ -37,6 +38,7 @@ const ADMIN: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const TEAM_ID = 'c7d8e9f0-0b1c-4d2e-bb00-000000000010'
