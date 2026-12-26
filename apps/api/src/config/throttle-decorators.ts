@@ -142,6 +142,12 @@ export const TELEMETRY_EVENTS_LIMIT = 30
  */
 export const CSP_REPORT_LIMIT = 60
 
+/**
+ * Prod cap per minute and IP for the public invoice check (GET /invoices/verify/:transactionId).
+ * Anyone can call it and each call runs several queries; a person who scans a QR code needs one.
+ */
+export const INVOICE_VERIFY_LIMIT = 30
+
 /** Default global request cap when THROTTLER_LIMIT is unset. Mirrors ThrottlerModule default in app.module.ts. */
 export const GLOBAL_LIMIT_DEFAULT = 100
 

@@ -44,6 +44,9 @@ const manager: SessionUser = {
   role: 'MANAGER',
   email: 'm@test.com',
   displayName: 'M',
+  avatarUrl: null,
+  seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const myProject = {

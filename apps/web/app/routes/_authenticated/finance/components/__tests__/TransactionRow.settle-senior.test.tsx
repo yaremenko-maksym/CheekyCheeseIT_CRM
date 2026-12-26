@@ -274,6 +274,13 @@ describe('TransactionRow — multipart salary action', () => {
   })
   const addPartTestId = `tx-row-add-salary-part-${TX_ID}`
 
+  // Backlog 338: the month is a name, not the stored `YYYY-MM`.
+  it('shows the salary month as a month name', () => {
+    renderRow({ tx: salaryTx, role: 'ADMIN' })
+    expect(screen.getByText(/^квітень 2026/)).toBeInTheDocument()
+    expect(screen.queryByText('2026-04')).not.toBeInTheDocument()
+  })
+
   it('ADMIN can add another part from an existing salary row', async () => {
     const onAdd = vi.fn()
     renderRow({ tx: salaryTx, role: 'ADMIN', onAddSalaryPart: onAdd })
