@@ -21,8 +21,7 @@ Every deploy pulls fresh `api` and `nginx` images tagged by git SHA. Nobody remo
   prune worked, old images are not the cause: find it with **Diagnostics**, free space, re-run the deploy.
 - After a `docker compose down` no container uses `postgres:16-alpine`, so the next deploy removes that
   image and downloads it from Docker Hub again.
-- **Container logs:** `docker-compose.prod.yml` (postgres, api, nginx) and
-  `services/signal-plus/docker-compose.yml` — `json-file`, `max-size: 10m`, `max-file: 5`
+- **Container logs:** `docker-compose.prod.yml` (postgres, api, nginx) — `json-file`, `max-size: 10m`, `max-file: 5`
   (up to 50 MB per service). Applied when a container is recreated on deploy, without restarting the daemon.
   `postgres` got the limit on 2026-10-04, the rest earlier.
 
@@ -51,26 +50,13 @@ journalctl --vacuum-size=200M               # if the system journal has grown
 
 Check the result: `df -h /` and `docker system df`.
 
-## The other cause: signal-cli leftovers
-
-signal-cli unpacks its native libraries into `SIGNAL_TMPDIR` (`/data/tmp` in the `signal_data` volume)
-on every run and never removes them: a `libsignal<digits>` directory and `sqlite-*-libsqlitejdbc.so`
-files with their `.lck`. No image prune touches a volume. Before each signal-cli call the service now
-removes the ones older than one hour, directly inside that directory. So after a deploy or a restart the
-first cleanup runs at the next signal-cli call, not at container start. A failure is a `leftover cleanup`
-warning in its log and the roll call goes on.
-
-```bash
-docker compose -p signal-plus exec signal-plus du -sh /data/tmp   # grows from day to day = the cleanup does not work
-```
-
 ## What NOT to touch
 
-- **Volumes.** `postgres_data` is Postgres data, `signal_data` is the signal-cli binding.
+- **Volumes.** `postgres_data` is Postgres data.
   `redis_data` may remain on the host after Redis was removed (PR #1300); it holds nothing in use and the owner removes it by hand.
   Do not run `docker volume prune`, `docker system prune --volumes`,
   `docker compose down -v`.
-- **Images of running containers** (crm-nginx, crm-api, crm-postgres, signal-plus) —
+- **Images of running containers** (crm-nginx, crm-api, crm-postgres) —
   Docker will not remove them anyway, but do not force `docker rmi -f`.
 - **`/etc/docker/daemon.json`.** Any change requires restarting the daemon = downtime
   for the whole stack. Log limits are set in compose, not in the daemon — intentionally.

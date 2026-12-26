@@ -135,7 +135,7 @@ const TYPES: TypeRow[] = [
   ],
   ['FINDWORK_API', 'Findwork', 'API_KEY', 'NONE_RECORDED', 'jobs-search', 'SEARCH', 5],
   ['ADZUNA_API', 'Adzuna', 'API_KEY', 'NONE_RECORDED', 'jobs-search-it', 'SEARCH', 5],
-  ['CAREERJET_API', 'Careerjet', 'API_KEY', 'NONE_RECORDED', 'v4-query', 'SEARCH', 5],
+  ['CAREERJET_API', 'Careerjet', 'API_KEY', 'NONE_RECORDED', 'v4-query', 'SEARCH', 10],
 ]
 
 type EntryRow = [
@@ -423,7 +423,7 @@ const ENTRIES: EntryRow[] = [
   [
     'careerjet.api.developer-gb',
     'CAREERJET_API',
-    { keywords: 'developer', localeCode: 'en_GB' },
+    { keywords: 'developer', localeCode: 'en_GB', maxPages: 10, pageSize: 20 },
     'careerjet',
     24,
     null,
@@ -431,7 +431,7 @@ const ENTRIES: EntryRow[] = [
   [
     'careerjet.api.developer-de',
     'CAREERJET_API',
-    { keywords: 'developer', localeCode: 'de_DE' },
+    { keywords: 'developer', localeCode: 'de_DE', maxPages: 10, pageSize: 20 },
     'careerjet',
     24,
     null,
@@ -439,7 +439,7 @@ const ENTRIES: EntryRow[] = [
   [
     'careerjet.api.developer-pl',
     'CAREERJET_API',
-    { keywords: 'developer', localeCode: 'pl_PL' },
+    { keywords: 'developer', localeCode: 'pl_PL', maxPages: 10, pageSize: 20 },
     'careerjet',
     24,
     null,
@@ -452,6 +452,10 @@ const REVISED_ENTRY_IDS = new Set([
   'djinni.rss.rust',
   'wwr.rss.all-jobs',
   'wwr.rss.devops',
+  // 2026-12-26: 10 pages of 20.
+  'careerjet.api.developer-gb',
+  'careerjet.api.developer-de',
+  'careerjet.api.developer-pl',
 ])
 
 describe('the hand-authored half of the manifest, pinned', () => {

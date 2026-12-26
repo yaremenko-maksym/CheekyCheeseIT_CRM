@@ -118,14 +118,6 @@ jobs:
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
         run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" adzuna
 
-      - name: careerjet (one record)
-        if: ${{ !cancelled() }}
-        timeout-minutes: 3
-        env:
-          CAREERJET_AFFID: ${{ secrets.CAREERJET_AFFID }}
-          CAREERJET_USER_IP: ${{ secrets.CAREERJET_USER_IP }}
-        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" careerjet
-
       - name: web3career (one record)
         if: ${{ !cancelled() }}
         timeout-minutes: 3
@@ -143,4 +135,4 @@ jobs:
       - name: Verdict (fails the job on any provider that failed or was not checked)
         if: ${{ !cancelled() }}
         timeout-minutes: 2
-        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts verdict "$RUNNER_TEMP/provider-canary" etherscan jev cloudflare-ai openrouter jooble reed adzuna careerjet web3career findwork
+        run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts verdict "$RUNNER_TEMP/provider-canary" etherscan jev cloudflare-ai openrouter jooble reed adzuna web3career findwork

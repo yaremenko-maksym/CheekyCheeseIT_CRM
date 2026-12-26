@@ -28,7 +28,7 @@ import {
 import { useRowMutation } from '@/hooks/use-row-mutation'
 import { Button } from '@/components/ui/button'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
-import { focusFirstInvalidInDialog } from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { DatePickerField } from '@/components/ui/date-picker'
 import {
@@ -394,7 +394,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
           </div>
         </CrmDialogBody>
 
-        <CrmDialogFooter>
+        <CrmDialogFooter onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="confirm-payout-cancel">
             <Trans>Скасувати</Trans>
           </Button>

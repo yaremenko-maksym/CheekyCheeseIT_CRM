@@ -474,9 +474,9 @@ export type PaySalaryDto = z.infer<typeof paySalarySchema>
 // report existed. The report's population comes from the same resolvers the
 // cron reads (`SalaryService.resolveHrSalaryReceivers` /
 // `resolveJuniorSalaryPopulation`), not a hand-duplicated query, so the two
-// cannot drift on who is eligible. It is a superset of what the cron accrues:
-// it also lists juniors with no resolvable amount (reason
-// `MISSING_MONTHLY_SALARY`), whom the cron never accrues. For the same reason the
+// cannot drift on who is eligible. Two differences: the report also lists people
+// with no resolvable amount (reason `MISSING_MONTHLY_SALARY`), whom the cron never
+// accrues, and it lists a JUNIOR only if a project membership covers the month. The
 // report's DEFAULT month (when `?month` is omitted) is the PREVIOUS calendar
 // month — the one the cron itself would just have targeted — computed by the
 // SAME `previousSalaryMonthKey()` resolver `SalaryCronService` uses
@@ -506,7 +506,8 @@ export type SalaryMonthGapQuery = z.infer<typeof salaryMonthGapQuerySchema>
 // Manager-role plan PR 5c, owner decision 2026-12-06 ("every junior MUST have a salary"): a
 // JUNIOR the AC 2 rule resolves no amount for (no `monthlySalary`, no override shared by every
 // active project) gets no SALARY row and is listed here with `expectedAmount: null` and reason
-// `MISSING_MONTHLY_SALARY` — never a guessed amount. `reason` is null on every other entry.
+// `MISSING_MONTHLY_SALARY` — never a guessed amount; an HR with no `monthlySalary` too.
+// `reason` is null on every other entry.
 export const salaryMonthGapReasonSchema = z.enum(['MISSING_MONTHLY_SALARY'])
 export type SalaryMonthGapReason = z.infer<typeof salaryMonthGapReasonSchema>
 export const salaryMonthGapReceiverSchema = z.object({

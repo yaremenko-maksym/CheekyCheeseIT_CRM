@@ -46,6 +46,15 @@ describe('focusFirstInvalid', () => {
     expect(document.activeElement).toBe(next)
   })
 
+  it('with a list of fields, passes over an invalid control that is not in it', () => {
+    const root = mount(
+      '<input id="other" aria-invalid="true" /><input id="a" /><input id="b" aria-invalid="true" />',
+    )
+    expect(focusFirstInvalid(root, '#a')).toBe(false)
+    expect(focusFirstInvalid(root, '#a, #b')).toBe(true)
+    expect(document.activeElement).toBe(root.querySelector('#b'))
+  })
+
   it('is a no-op without a root', () => {
     expect(focusFirstInvalid(null)).toBe(false)
   })
