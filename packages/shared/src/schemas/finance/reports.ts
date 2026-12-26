@@ -531,11 +531,11 @@ export const incomeComplianceReceiverSchema = z.object({
 })
 export type IncomeComplianceReceiverDto = z.infer<typeof incomeComplianceReceiverSchema>
 
-// The full overview. `month` is the resolved target month (UTC 'YYYY-MM').
+// The full overview. `month` is the resolved target month ('YYYY-MM', Kyiv).
 // `totals` is the company roll-up for the KPI strip. `receivers` is sorted
 // laggards-first (least coverage on top) by the service.
 export const incomeComplianceOverviewSchema = z.object({
-  month: z.string().regex(/^\d{4}-\d{2}$/, "Expected 'YYYY-MM' format"), // 'YYYY-MM' (UTC)
+  month: z.string().regex(/^\d{4}-\d{2}$/, "Expected 'YYYY-MM' format"),
   totals: z.object({
     // Σ expected projects across all receivers (the denominator of "X/N reported").
     expectedProjects: z.number().int().nonnegative(),
@@ -558,7 +558,7 @@ export const incomeComplianceOverviewSchema = z.object({
 export type IncomeComplianceOverviewDto = z.infer<typeof incomeComplianceOverviewSchema>
 
 // Query schema for the optional ?month=YYYY-MM param. Defaults handled in the
-// service (current UTC month) when absent.
+// service (current Kyiv month) when absent.
 export const incomeComplianceQuerySchema = z.object({
   month: z
     .string()

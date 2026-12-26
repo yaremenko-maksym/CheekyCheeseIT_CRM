@@ -6,6 +6,7 @@ import type {
   IncomeComplianceReceiverDto,
   IncomeComplianceRole,
 } from '@crm/shared'
+import { businessMonthWindow, kyivToday } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { transactions, users, visibleProjects } from '../database/schema'
@@ -62,7 +63,7 @@ import { transactions, users, visibleProjects } from '../database/schema'
  *     the payout-request window. That is `received` (already earned), not
  *     `accrued` — see the type-aware classification in §3.
  *
- * @param month optional 'YYYY-MM' (UTC). Defaults to the current UTC month.
+ * @param month optional 'YYYY-MM'. Defaults to the current Kyiv month.
  */
 export async function getIncomeComplianceOverview(
   db: DatabaseService,
@@ -73,24 +74,8 @@ export async function getIncomeComplianceOverview(
     throw apiError('FINANCE_INCOME_COMPLIANCE_FORBIDDEN', HttpStatus.FORBIDDEN)
   }
 
-  // ── Resolve the target month window [monthStart, nextMonthStart) in UTC ────
-  // Consistent with getSeniorSummary (all UTC). When a
-  // `month` is given it is already validated as YYYY-MM by the controller's Zod
-  // schema; default = current UTC month.
-  const now = new Date()
-  let year: number
-  let monthIdx: number // 0-based
-  if (month) {
-    const [y, m] = month.split('-').map(Number) as [number, number]
-    year = y
-    monthIdx = m - 1
-  } else {
-    year = now.getUTCFullYear()
-    monthIdx = now.getUTCMonth()
-  }
-  const monthStart = new Date(Date.UTC(year, monthIdx, 1))
-  const nextMonthStart = new Date(Date.UTC(year, monthIdx + 1, 1))
-  const targetMonthKey = `${year}-${String(monthIdx + 1).padStart(2, '0')}`
+  // `month` is already validated as YYYY-MM by the controller's Zod schema.
+  const window = businessMonthWindow(month ?? kyivToday().slice(0, 7))
 
   // ── 1. All active (non-archived) income-bearing projects, with owners ──────
   // One pass: a project contributes to its SENIOR owner (always) AND to its
@@ -115,7 +100,7 @@ export async function getIncomeComplianceOverview(
 
   if (activeProjects.length === 0) {
     return {
-      month: targetMonthKey,
+      month: window.month,
       totals: {
         expectedProjects: 0,
         submittedProjects: 0,
@@ -231,7 +216,7 @@ export async function getIncomeComplianceOverview(
     const when = tx.txDate ?? tx.createdAt
     if (!when) continue
     const whenDate = new Date(when)
-    if (whenDate < monthStart || whenDate >= nextMonthStart) continue
+    if (whenDate < window.dateStart || whenDate >= window.dateEnd) continue
     const key = evidenceKey(tx.projectId, tx.type, tx.receiverId)
     // Stryker disable next-line ObjectLiteral: a PROVABLY equivalent mutant, not an untested one — every field on this fallback is IMMEDIATELY either read as falsy (identical to `{}`'s `undefined`, since every read below is a truthy check: `if (entry.received)`) or overwritten by one of the three branches directly below, so `{}` and `{received:false,pendingValidation:false,accrued:false}` are indistinguishable to any observer of this function's output — see income-compliance.unit.spec.ts's DB-level type/status scope suite for the mutants on THIS line's neighbours that ARE observable.
     const entry = incomeByKey.get(key) ?? {
@@ -412,7 +397,7 @@ export async function getIncomeComplianceOverview(
   })
 
   return {
-    month: targetMonthKey,
+    month: window.month,
     totals: {
       expectedProjects,
       submittedProjects,
