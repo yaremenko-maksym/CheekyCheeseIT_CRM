@@ -38,6 +38,16 @@ const account = {
   lateLegacyRows: [late],
 }
 const owner = { userId: U2, displayName: 'O', holdingAfterCutoff: -5, stale: true }
+const uncounted = {
+  transactionId: U2,
+  type: 'EXPENSE',
+  managerId: null,
+  projectName: 'P',
+  periodMonth: '2026-12',
+  amount: '5.000000',
+  currency: 'USD',
+  reason: 'NO_SHARES',
+}
 
 describe('partner-account schemas (manager-role plan PR 9a)', () => {
   // `toEqual(input)` also proves no field is stripped: a parse returns only the declared keys.
@@ -46,11 +56,20 @@ describe('partner-account schemas (manager-role plan PR 9a)', () => {
     expect(legacyLateRowSchema.parse(late)).toEqual(late)
     expect(partnerAccountSchema.parse(account)).toEqual(account)
     expect(ownerHoldingSchema.parse(owner)).toEqual(owner)
-    const list = { accounts: [account], owners: [owner] }
+    const list = {
+      accounts: [account],
+      owners: [owner],
+      uncountedRows: [uncounted, { ...uncounted, managerId: U2, reason: 'NO_MANAGER_SHARE' }],
+    }
     expect(partnerAccountsListSchema.parse(list)).toEqual(list)
     expect(managerFinanceSummarySchema.parse({ partnerAccount: account })).toEqual({
       partnerAccount: account,
     })
+  })
+
+  it('an answer of an older API without uncountedRows is an empty list, not an error', () => {
+    const list = { accounts: [account], owners: [owner] }
+    expect(partnerAccountsListSchema.parse(list)).toEqual({ ...list, uncountedRows: [] })
   })
 
   it('lateLegacyRows is optional (a MANAGER viewer never gets them)', () => {

@@ -28,7 +28,7 @@ const isRunning = (j: UploadJob) => j.state === 'uploading'
  * it. Mounted once in the shell's `uploads` slot and portalled to <body>, so it is `position:
  * fixed` against the viewport whatever chrome holds the slot, and never moves content (OD-4).
  * Phone: left 12, right 80 (clear of the FAB), 16 above the tab bar. ≥ 640: bottom-right, 24 px
- * from both edges, 420 wide.
+ * from both edges, 420 wide; above the buttons of a panel docked there (`--dock-footer`).
  */
 export function UploadIndicator() {
   const { i18n } = useLingui()
@@ -52,7 +52,7 @@ export function UploadIndicator() {
       className={cn(
         'pointer-events-none fixed z-50 flex flex-col gap-2 [&>*]:pointer-events-auto',
         'right-20 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)] left-3',
-        'sm:right-6 sm:bottom-[calc(24px+var(--safe-bottom))] sm:left-auto sm:w-[420px] sm:items-end',
+        'sm:right-6 sm:bottom-[calc(24px+var(--safe-bottom)+var(--dock-footer,0px))] sm:left-auto sm:w-[420px] sm:items-end',
       )}
     >
       {/* Newest on top, nearest the content; the oldest sits by the pill. */}

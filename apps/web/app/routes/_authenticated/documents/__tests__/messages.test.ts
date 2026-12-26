@@ -30,8 +30,8 @@ describe('category names', () => {
     })
   })
 
-  it('en has its own plural for résumés', async () => {
+  it('en has its own plural for resumes', async () => {
     await loadCatalog('en')
-    expect(i18n._(SECTION_MESSAGES.RESUME)).toBe('Résumés')
+    expect(i18n._(SECTION_MESSAGES.RESUME)).toBe('Resumes')
   })
 })

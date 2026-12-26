@@ -67,6 +67,8 @@ describe('a box that stays in the page while it leaves the screen', () => {
   it('starts quiet again when it is opened again on its way out', async () => {
     const view = render(<Box state="open" />)
     const button = screen.getByRole('button')
+    // The time counts from the frame that shows the box.
+    await new Promise((shown) => requestAnimationFrame(shown))
     now += 5_000
     await act(async () => view.rerender(<Box state="closed" />))
     now += 100

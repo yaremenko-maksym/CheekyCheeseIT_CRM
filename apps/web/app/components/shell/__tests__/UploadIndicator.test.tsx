@@ -481,9 +481,10 @@ describe('floating corner placement and order', () => {
       'left-3',
       'right-20',
       'bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)]',
+      // Above the buttons of a panel that is docked beside the page.
+      'sm:bottom-[calc(24px+var(--safe-bottom)+var(--dock-footer,0px))]',
       'sm:left-auto',
       'sm:right-6',
-      'sm:bottom-[calc(24px+var(--safe-bottom))]',
       'sm:w-[420px]',
     )
   })

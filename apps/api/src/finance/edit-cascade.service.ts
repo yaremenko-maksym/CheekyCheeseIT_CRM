@@ -20,6 +20,7 @@ import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { invoiceSignatures, pendingObligations, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { assertPaidInRowCurrency } from './close-paid-out-share.util'
 import { lockCompanyAccount } from './company-account-balance'
 import { applyEditCascade } from './edit-cascade-apply.util'
 import { fetchWritableTransactionOrThrow } from './transaction-visibility.util'
@@ -402,7 +403,11 @@ export class EditCascadeService {
         // failure would point here.
         settledAmount:
           (source.settledAmount ?? null) === null ? null : Number(source.settledAmount),
+        settledCurrency: source.settledCurrency ?? null,
         hasClosedObligation: sourceHasClosedObligation,
+        openObligationCurrency:
+          obligationRows.find((o) => o.sourceTransactionId === sourceId && o.status === 'PENDING')
+            ?.currency ?? null,
       },
       derivatives,
     }
@@ -564,6 +569,17 @@ export class EditCascadeService {
     }
 
     const plan = resolveEditCascade(snapshot, { amount })
+    // The save refuses these two on a changed amount, so the preview does, with the same codes.
+    if (plan.sourceAmountChanged) {
+      const { currency, openObligationCurrency } = snapshot.source
+      assertPaidInRowCurrency(snapshot.source, currency)
+      if (openObligationCurrency && openObligationCurrency !== currency) {
+        throw apiError(
+          'FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH',
+          HttpStatus.BAD_REQUEST,
+        )
+      }
+    }
     const version = computeCascadeVersion(snapshot)
     // AC5 of the task file / project convention (all API responses cross the
     // wire through a Zod `.parse()`) — the SAME schema `GET /edit-preview`'s

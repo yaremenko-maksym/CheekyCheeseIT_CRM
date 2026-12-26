@@ -395,10 +395,6 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_SALARY_RECEIVER_ARCHIVED',
       message: 'Отримувача заархівовано — створити зарплату не можна',
     },
-    FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH: /* i18n */ {
-      id: 'api-error.FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH',
-      message: 'Зарплату для цього співробітника за вибраний місяць уже створено',
-    },
     FINANCE_SALARY_PAYOUT_RECEIVER_ARCHIVED: /* i18n */ {
       id: 'api-error.FINANCE_SALARY_PAYOUT_RECEIVER_ARCHIVED',
       message: 'Отримувача заархівовано — виплатити зарплату не можна',

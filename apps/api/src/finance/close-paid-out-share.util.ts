@@ -1,7 +1,7 @@
 import { HttpStatus, type Logger } from '@nestjs/common'
 import { and, eq, type SQL } from 'drizzle-orm'
 import type { CurrencyEnum } from '@crm/shared'
-import { closesReopenedShare } from '@crm/shared'
+import { closesReopenedShare, settledCurrencyMismatch } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import {
   pendingObligations,
@@ -181,6 +181,22 @@ export async function syncOpenObligation(
     throw apiError('FINANCE_DERIVATIVE_ROW_OBLIGATION_CURRENCY_MISMATCH', HttpStatus.BAD_REQUEST)
   }
   return obligation
+}
+
+/**
+ * A paid amount in another currency says nothing about what is left of this row, so a changed
+ * amount or currency has no answer. Asked by the save and by its preview.
+ */
+export function assertPaidInRowCurrency(
+  row: { settledAmount: number | string | null; settledCurrency: CurrencyEnum | null },
+  rowCurrency: CurrencyEnum,
+): void {
+  if (settledCurrencyMismatch(Number(row.settledAmount), row.settledCurrency, rowCurrency)) {
+    throw apiError('FINANCE_DERIVATIVE_ROW_CURRENCY_PAIR_UNRESOLVABLE', HttpStatus.BAD_REQUEST, {
+      settledCurrency: row.settledCurrency ?? 'UNKNOWN',
+      currency: rowCurrency,
+    })
+  }
 }
 
 /**

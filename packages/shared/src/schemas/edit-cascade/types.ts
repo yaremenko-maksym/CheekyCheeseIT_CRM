@@ -63,6 +63,8 @@ export interface CascadeSourceSnapshot {
    * paid" — a second carrier the edit does not move.
    */
   settledAmount: number | null
+  /** The currency of `settledAmount`: a floor only for an amount in this currency. */
+  settledCurrency: CurrencyEnum | null
   /**
    * Does a `pending_obligations` row exist with
    * `source_transaction_id = <this row> AND status = 'PAID'`? (task 3, AC13.)
@@ -75,6 +77,8 @@ export interface CascadeSourceSnapshot {
    * `closing_transaction_id` and the row's own id are the same value.
    */
   hasClosedObligation: boolean
+  /** The currency of this row's own open obligation: it must stay the row's. Absent when none is open. */
+  openObligationCurrency?: CurrencyEnum | null
 }
 
 export interface CascadeObligationSnapshot {

@@ -660,8 +660,8 @@ for (const { viewport, hasTouch } of HANDS.slice(1, 3))
       await page.waitForTimeout(700)
       const answer = await centre(remove)
       await page.keyboard.press('Escape')
-      // The sheet is still on its way out.
-      await page.waitForTimeout(60)
+      // The sheet is still on its way out; the shade over the list of a tablet leaves before it.
+      await page.waitForTimeout(viewport.width < 640 ? 60 : 180)
       await press(page, hasTouch, place)
       await expect(page.getByRole('dialog')).toHaveAttribute('data-state', 'open')
       for (let i = 0; i < 3; i++) {
@@ -749,6 +749,73 @@ for (const { viewport, hasTouch } of HANDS.slice(2))
       }
     })
   })
+
+test.describe('1440: a double press on the cross of the panel', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+  test('opens no file window, a later press on the same place does', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await mockAuthAs(page, USERS.admin)
+    await mockDocumentsList(page, ALL_DOCS)
+    let windows = 0
+    page.on('filechooser', () => (windows += 1))
+    await page.goto('/documents')
+    const row = rowsOf(page).first().getByTestId('document-row-title')
+    const panel = page.getByRole('dialog')
+    for (const gap of [0, 100, 250, 400]) {
+      await row.click()
+      await page.waitForTimeout(600)
+      const cross = await centre(panel.getByRole('button', { name: 'Закрити' }))
+      await page.mouse.click(cross.x, cross.y)
+      await expect(panel).toHaveCount(0)
+      await page.waitForTimeout(gap)
+      await page.mouse.click(cross.x, cross.y)
+      await page.waitForTimeout(600)
+      expect(windows, `${gap} ms`).toBe(0)
+      if (gap === 400) {
+        await page.mouse.click(cross.x, cross.y)
+        await expect.poll(() => windows).toBe(1)
+      }
+    }
+  })
+})
+
+test.describe('1440: the message about a deleted document', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+  test('stands clear of the buttons of the next document and leaves by itself', async ({
+    page,
+  }) => {
+    test.slow()
+    await mockAuthAs(page, USERS.admin)
+    await mockDocumentsList(page, ALL_DOCS)
+    await page.goto('/documents')
+    const titles = rowsOf(page).getByTestId('document-row-title')
+    const panel = page.getByRole('dialog')
+    await titles.first().click()
+    await page.waitForTimeout(600)
+    await page.getByTestId('document-detail-delete').click()
+    const message = page.getByRole('group', { name: 'Документ видалено' })
+    await message.waitFor()
+    await titles.nth(1).click()
+    await expect(panel).toBeVisible()
+    await page.waitForTimeout(500)
+    const box = (await message.boundingBox())!
+    const buttons = await panel.getByRole('button').all()
+    expect(buttons.length).toBeGreaterThan(3)
+    for (const button of buttons) {
+      const b = (await button.boundingBox())!
+      const isApart =
+        b.x + b.width <= box.x ||
+        box.x + box.width <= b.x ||
+        b.y + b.height <= box.y ||
+        box.y + box.height <= b.y
+      expect(isApart, (await button.textContent()) ?? '').toBe(true)
+    }
+    const dock = (await panel.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(dock.x)
+    await expect(message).toHaveCount(0, { timeout: 12_000 })
+    await expect(panel).toBeVisible()
+  })
+})
 
 test.describe('under a finger', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 800 } })

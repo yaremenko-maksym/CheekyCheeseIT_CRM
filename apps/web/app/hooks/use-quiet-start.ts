@@ -9,14 +9,21 @@ const isPressKey = ({ key, target }: { key: string; target: EventTarget | null }
     ? !(target instanceof HTMLTextAreaElement)
     : key === ' ' && target instanceof HTMLButtonElement
 
+/** The box that was put into the page after every other one. */
+const lastQuietBox = () => [...document.querySelectorAll<HTMLElement>('.quiet-start')].at(-1)
+
 type OutsideEvent = CustomEvent<{ originalEvent: Event }>
 
 /**
  * A question opens under the hand that asked for it: the second press of a double press, or a held
  * Enter, must neither answer nor close it. For its first moments no press inside counts (CSS: the
- * controls are not hit), nor one outside, nor Enter and Space; a held key never does.
+ * controls are not hit), nor one outside, nor Enter and Space; a held key never does. A panel beside
+ * its page (`isBeside`) leaves the presses outside it alone.
  */
-export function useQuietStart(isQuiet: boolean): {
+export function useQuietStart(
+  isQuiet: boolean,
+  isBeside = false,
+): {
   open: () => void
   isTooEarly: (event: OutsideEvent) => boolean
   className: string | undefined
@@ -38,22 +45,21 @@ export function useQuietStart(isQuiet: boolean): {
     watch.current = over
     const options = { capture: true, signal: over.signal }
     const early = markPresses(options)
-    // It has just been put into the page, after every other one.
-    const box = [...document.querySelectorAll<HTMLElement>('.quiet-start')].at(-1)
+    const box = lastQuietBox()
+    const isOurs = (event: Event) => !isBeside || !!box?.contains(event.target as Node)
     document.addEventListener(
       'pointerdown',
       (event) => {
         const isClosed = !box?.isConnected || box.dataset['state'] === 'closed'
-        const isRefused = !isClosed && isEarly(event.timeStamp)
-        early.start(isRefused)
-        if (!isRefused) over.abort()
+        if (isClosed || !isEarly(event.timeStamp)) over.abort()
+        early.start(isOurs(event))
       },
       options,
     )
     document.addEventListener(
       'mousedown',
       (event) => {
-        if (!early.has(event) && !isEarly(event.timeStamp)) return
+        if (!early.has(event) && !(isEarly(event.timeStamp) && isOurs(event))) return
         event.preventDefault()
         // Some fields take the focus themselves on this event.
         event.stopPropagation()
@@ -93,6 +99,16 @@ export function useQuietStart(isQuiet: boolean): {
   }
 }
 
+/** Starts the quiet time now, and again when the box is opened on its way out: it never left the page. */
+function watchBox(start: () => void) {
+  start()
+  const box = lastQuietBox()
+  if (!box) return
+  const observer = new MutationObserver(() => box.dataset['state'] === 'open' && start())
+  observer.observe(box, { attributeFilter: ['data-state'] })
+  return () => observer.disconnect()
+}
+
 /**
  * Stands inside the box and starts the quiet time when the box appears. Radix's `onOpenAutoFocus`
  * cannot: it is not called when a field of the box takes the focus itself.
@@ -100,7 +116,7 @@ export function useQuietStart(isQuiet: boolean): {
 export function QuietStart({ onAppear }: { onAppear: () => void }) {
   const start = useEffectEvent(onAppear)
   // Stryker disable next-line ArrayDeclaration: any constant list runs once
-  useLayoutEffect(() => start(), [])
+  useLayoutEffect(() => watchBox(() => start()), [])
   return null
 }
 

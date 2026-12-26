@@ -583,7 +583,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   DOCUMENT_MIME_NOT_ALLOWED:
     "This file type isn't supported. Allowed formats: PDF, JPEG, PNG, WEBP, HEIC",
   DOCUMENT_CONTENT_UNRECOGNIZED:
-    "Couldn't process this file. It may be damaged, so try a different one",
+    'Could not process this file. It may be damaged, so try a different one',
   DOCUMENT_CONTENT_TYPE_MISMATCH:
     "The file's content doesn't match its extension. Re-save it and try again",
   DOCUMENT_TOO_LARGE: 'The file is larger than {maxMb} MB',
