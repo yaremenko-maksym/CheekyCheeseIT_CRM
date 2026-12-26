@@ -412,6 +412,52 @@ function makePayoutLedgerTx(overrides: Partial<TransactionDto> = {}): Transactio
   }
 }
 
+describe('PayoutDetailDialog — the reason for an old payout date', () => {
+  const reason = () => screen.queryByTestId('payout-payment-backdate-reason')
+  const typeDate = (day: string) => {
+    fireEvent.change(screen.getByTestId('payout-detail-txdate'), { target: { value: day } })
+  }
+
+  it('the oldest day that needs no reason shows no field, the day before it does', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00.000Z') })
+    try {
+      currentRole = 'ADMIN'
+      renderDialog()
+      typeDate('2026-11-19')
+      expect(reason()).not.toBeInTheDocument()
+      typeDate('2026-11-18')
+      expect(reason()).toHaveValue('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a payer who simulates a payment on an old day is not asked: only the confirmation by hand sends it', () => {
+    currentRole = 'SENIOR'
+    renderDialog()
+    fireEvent.click(screen.getByTestId('payout-detail-dev-simulate-success'))
+    typeDate('2026-06-21')
+    expect(screen.getByTestId('payout-detail-txdate')).toHaveValue('2026-06-21')
+    expect(reason()).not.toBeInTheDocument()
+  })
+
+  it('the field goes away when the payout turns out to be paid', () => {
+    currentRole = 'ADMIN'
+    const { rerender } = renderDialog()
+    typeDate('2026-06-21')
+    expect(reason()).toBeInTheDocument()
+
+    vi.mocked(useQuery).mockReturnValue({
+      data: { ...PAYOUT, status: 'PAID' },
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useQuery>)
+    rerender(<PayoutDetailDialog open onClose={() => {}} payoutId={PAYOUT.id} />)
+    expect(screen.queryByTestId('payout-detail-txdate')).not.toBeInTheDocument()
+    expect(reason()).not.toBeInTheDocument()
+  })
+})
+
 describe('PayoutDetailDialog — «Транзакции в выплате» list, DROP payouts (fidelity-review re-audit)', () => {
   // PayoutPaymentForm's income-list filter was SENIOR_INCOME-only (PR #56
   // legacy) — silently empty for a DROP's own payout, same root cause as the

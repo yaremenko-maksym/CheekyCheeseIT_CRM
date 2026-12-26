@@ -154,6 +154,11 @@ describe('usePayoutPaymentForm — payout date', () => {
     await waitFor(() => expect(result.current.payoutDate).toBe(kyivToday()))
   })
 
+  it('holds no reason for an old day before the form is opened', () => {
+    const { result } = renderHook(() => usePayoutPaymentForm('payout-1', false), { wrapper })
+    expect(result.current.backdateReason).toBe('')
+  })
+
   it('keeps today while inactive and applies the minimum after activation', async () => {
     payout = makePayout({
       transactions: [payoutTx({ txDate: '2099-10-11T00:00:00.000Z' })],

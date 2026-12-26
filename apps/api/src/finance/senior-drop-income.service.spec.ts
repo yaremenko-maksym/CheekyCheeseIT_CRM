@@ -113,6 +113,9 @@ interface Harness {
   insert: ReturnType<typeof vi.fn>
   values: ReturnType<typeof vi.fn>
   returning: ReturnType<typeof vi.fn>
+  transaction: ReturnType<typeof vi.fn>
+  /** The caller's `users` row as read under the lock: `[row]`, `[]` when it is gone. */
+  lockCaller: ReturnType<typeof vi.fn>
   afterCreated: ReturnType<typeof vi.fn>
   findOne: ReturnType<typeof vi.fn>
 }
@@ -131,6 +134,9 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
   })
   const values = vi.fn(() => ({ returning }))
   const insert = vi.fn(() => ({ values }))
+  const lockCaller = vi.fn(async (_where: unknown, _strength: unknown): Promise<unknown[]> => [
+    { archivedAt: null },
+  ])
   const conn = {
     query: {
       transactions: { findFirst: txFindFirst },
@@ -141,7 +147,14 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
       consumedTxHashes: { findFirst: consumedFindFirst },
     },
     insert,
-    select: liveReceiptSelect,
+    select: (fields?: Record<string, unknown>) =>
+      fields && 'archivedAt' in fields
+        ? {
+            from: () => ({
+              where: (where: unknown) => ({ for: (s: unknown) => lockCaller(where, s) }),
+            }),
+          }
+        : liveReceiptSelect(),
     // The insert runs in its own transaction (#1578); the double hands the same executor in.
     transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(conn)),
   }
@@ -170,6 +183,8 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
     insert,
     values,
     returning,
+    transaction: conn.transaction,
+    lockCaller,
     afterCreated,
     findOne,
   }
@@ -177,6 +192,10 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
 
 function pg23505(constraint: string): Error {
   return Object.assign(new Error('duplicate key value'), { code: '23505', constraint })
+}
+
+function deadlock(): Error {
+  return Object.assign(new Error('deadlock detected'), { code: '40P01' })
 }
 
 /** Makes the INSERT chain throw `err` (instead of resolving the created row). */
@@ -614,6 +633,64 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
     expect(h.order).toEqual(['insert', 'lifecycle', 'findOne'])
   })
 
+  // ── The archived refusal again, on the locked row ──────────────────────
+  it('locks the caller FOR SHARE first in the transaction, before the project is read again', async () => {
+    const h = build({ project: k.project, user: k.user })
+    await call(h, k, payload())
+
+    expect(h.lockCaller).toHaveBeenCalledTimes(1)
+    const [where, strength] = h.lockCaller.mock.calls[0]!
+    expect(compileWhere(where).params).toEqual([k.session.id])
+    expect(strength).toBe('share')
+    const lockedAt = h.lockCaller.mock.invocationCallOrder[0]!
+    const projectReads = h.projectsFindFirst.mock.invocationCallOrder
+    expect(h.transaction.mock.invocationCallOrder[0]).toBeLessThan(lockedAt)
+    expect(projectReads.at(-1)).toBeGreaterThan(lockedAt)
+  })
+
+  it('archived under the lock → 403 FINANCE_INCOME_RECEIVER_ARCHIVED, nothing written', async () => {
+    const h = build({ project: k.project, user: k.user })
+    h.lockCaller.mockResolvedValue([{ archivedAt: new Date() }])
+
+    await expect(call(h, k, payload())).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'FINANCE_INCOME_RECEIVER_ARCHIVED' },
+    })
+    expect(h.transaction).toHaveBeenCalledTimes(1)
+    expect(h.insert).not.toHaveBeenCalled()
+    expect(h.afterCreated).not.toHaveBeenCalled()
+  })
+
+  it('no row under the lock → not the archived refusal, the insert decides', async () => {
+    const h = build({ project: k.project, user: k.user })
+    h.lockCaller.mockResolvedValue([])
+    await call(h, k, payload())
+    expect(h.insert).toHaveBeenCalledTimes(1)
+  })
+
+  // ── Deadlock with an archive of the caller (40P01) ─────────────────────
+  it('killed by a deadlock → runs again, one result', async () => {
+    const h = build({ project: k.project, user: k.user })
+    h.returning.mockRejectedValueOnce(deadlock())
+
+    await expect(call(h, k, payload())).resolves.toBe('FOUND:tx-created-1')
+
+    expect(h.transaction).toHaveBeenCalledTimes(2)
+    expect(h.afterCreated).toHaveBeenCalledTimes(1)
+  })
+
+  it('killed on every attempt → 409, never the raw database error', async () => {
+    const h = build({ project: k.project, user: k.user })
+    failInsertWith(h, deadlock())
+
+    await expect(call(h, k, payload())).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+    })
+    expect(h.transaction).toHaveBeenCalledTimes(3)
+    expect(h.afterCreated).not.toHaveBeenCalled()
+  })
+
   // ── Idempotency race (23505) ───────────────────────────────────────────
   it("23505 on THIS type's idempotency index → re-reads the committed winner by (type,key) and returns findOne(winner); no lifecycle hook", async () => {
     const h = build({ project: k.project, user: k.user })
@@ -627,6 +704,7 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
     const compiled = compileWhere(h.txFindFirst.mock.calls[1]![0].where)
     expect(compiled.params).toEqual([k.type, KEY])
     expect(compiled.sql).toMatch(/"type" = \$1 and .*"idempotency_key" = \$2/)
+    expect(h.transaction).toHaveBeenCalledTimes(1)
     expect(h.findOne).toHaveBeenCalledWith('winner-1', k.session)
     expect(h.afterCreated).not.toHaveBeenCalled()
   })

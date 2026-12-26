@@ -217,6 +217,40 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
     expect(await storeCounts(session.admin, namespace)).toMatchObject({ records: 1, revisions: 2 })
   })
 
+  it('a changed link alone: one revision, same observation_seq, no new dirty rows, source_url moves; an older observation leaves it', async () => {
+    const namespace = ns()
+    const older = await run() // claimed first: its observations are older
+    const first = await run()
+    const again = await run()
+    const save = (h: typeof first, link: string) =>
+      saveObservationPage(db, h, {
+        observations: [{ ...obs(namespace, 'link'), sourcePostingUrl: link }],
+        checkpoint: specCheckpoint(1),
+      })
+    const stored = async () =>
+      (
+        await session.admin.query(
+          `SELECT r.source_url, h.observation_seq::int AS seq FROM job_source_records r
+             JOIN job_source_record_heads h ON h.source_record_id = r.id
+            WHERE r.namespace = $1`,
+          [namespace],
+        )
+      ).rows[0]
+    await save(first, 'https://fixture.test/jobs/link-1')
+    const before = await storeCounts(session.admin, namespace)
+
+    const [moved] = await save(again, 'https://fixture.test/jobs/link-2')
+    expect(moved?.advanced).toBe(false)
+    expect(await stored()).toEqual({ source_url: 'https://fixture.test/jobs/link-2', seq: 1 })
+    expect(await storeCounts(session.admin, namespace)).toMatchObject({
+      revisions: 1,
+      dirty: before.dirty,
+    })
+
+    await save(older, 'https://fixture.test/jobs/link-0')
+    expect(await stored()).toEqual({ source_url: 'https://fixture.test/jobs/link-2', seq: 1 })
+  })
+
   it('S-P2 invariant: every head advance leaves a PENDING row in BOTH partitions at its version; a replay adds none', async () => {
     const namespace = ns()
     const h = await run()
@@ -273,6 +307,18 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
     expect(await storeCounts(session.admin, namespace)).toMatchObject({ records: 1, revisions: 2 })
     const r = (await fx.runs(await sourceOf(h.runId)))[0]
     expect(r).toMatchObject({ received: 3, created: 1, unchanged: 0, duplicates: 2 })
+  })
+
+  it('two postings with one id on one page: the later one in page order is current', async () => {
+    const namespace = ns()
+    const h = await run()
+    const saved = await saveObservationPage(db, h, {
+      observations: [obs(namespace, 'd2', 'listed first'), obs(namespace, 'd2', 'listed second')],
+      checkpoint: specCheckpoint(1),
+    })
+    expect(saved.map((s) => s.superseded)).toEqual([true, false])
+    expect(await latestOf(namespace)).toBe(saved[1]?.revisionId)
+    expect(await storeCounts(session.admin, namespace)).toMatchObject({ records: 1, revisions: 2 })
   })
 
   /**
