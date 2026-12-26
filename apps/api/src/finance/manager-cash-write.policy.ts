@@ -183,6 +183,24 @@ export async function assertManagerProjectInScope(
 }
 
 /**
+ * The row still has the receipt the write was decided on (compare-and-set, null-safe). The journal
+ * and the delete of the old file name that receipt, so another swap in between wins.
+ */
+export function receiptUnchanged(prev: {
+  receiptDocumentId: string | null
+  receiptExternalUrl: string | null
+}): SQL | undefined {
+  return and(
+    prev.receiptDocumentId === null
+      ? isNull(transactions.receiptDocumentId)
+      : eq(transactions.receiptDocumentId, prev.receiptDocumentId),
+    prev.receiptExternalUrl === null
+      ? isNull(transactions.receiptExternalUrl)
+      : eq(transactions.receiptExternalUrl, prev.receiptExternalUrl),
+  )
+}
+
+/**
  * The WHERE of a MANAGER's receipt UPDATE (SO-3; fix round 5, SO-4): his write scope (`managerWriteScope`), the receipt
  * he read still there (compare-and-set, null-safe) and, for a replace, the row still not PAID. An
  * ADMIN confirm or attach that commits between his read and the UPDATE makes it match 0 rows, so
@@ -198,14 +216,19 @@ export function managerReceiptWriteGuard(
     managerWriteScope(user.id),
     // #1615 g3: his read scope keeps archived projects; a receipt write on one stays refused.
     projectNotArchived(),
-    prev.receiptDocumentId === null
-      ? isNull(transactions.receiptDocumentId)
-      : eq(transactions.receiptDocumentId, prev.receiptDocumentId),
-    prev.receiptExternalUrl === null
-      ? isNull(transactions.receiptExternalUrl)
-      : eq(transactions.receiptExternalUrl, prev.receiptExternalUrl),
+    receiptUnchanged(prev),
     hadReceipt ? ne(transactions.status, 'PAID') : undefined,
   )
+}
+
+/** What the UPDATE of a receipt attach or replace re-asserts for `user`: "replace after PAID is ADMIN only" too. */
+export function receiptWriteGuard(
+  user: CashActor,
+  prev: { receiptDocumentId: string | null; receiptExternalUrl: string | null },
+): SQL | undefined {
+  if (user.role === 'MANAGER') return managerReceiptWriteGuard(user, prev)
+  const hadReceipt = prev.receiptDocumentId !== null || prev.receiptExternalUrl !== null
+  return user.role !== 'ADMIN' && hadReceipt ? ne(transactions.status, 'PAID') : undefined
 }
 
 /**

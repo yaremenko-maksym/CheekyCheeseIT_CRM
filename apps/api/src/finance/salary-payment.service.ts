@@ -28,6 +28,8 @@ import { consumeTxHash, normalizeOnChainTxHash, txHashOrRefuse } from './onchain
 import {
   assertReceiptDocumentBindable,
   assertReceiptDocumentLive,
+  lockStoredReceipt,
+  replacedReceipt,
   rethrowReceiptAlreadyBound,
 } from './receipt.util'
 import { SalaryAccrualService } from './salary-accrual.service'
@@ -402,8 +404,10 @@ export class SalaryPaymentService {
     }
 
     // task-soft-delete-and-money-audit (AC5): the "оплата" entry. It records the receipt this pay
-    // wrote, so a kept receipt is never journaled as the payer's (`receiptAttachActorSql`).
-    const payAudit = {
+    // replaced (read in `flip`) and the one it wrote, so a kept receipt is never journaled as the
+    // payer's (`receiptAttachActorSql`).
+    let replaced = replacedReceipt(undefined, null)
+    const payAudit = () => ({
       actorId: currentUser.impersonatorId ?? currentUser.id,
       targetId: id,
       action: 'PAY' as const,
@@ -419,13 +423,14 @@ export class SalaryPaymentService {
         originalCurrency: tx.currency,
         exchangeRate,
         fundingSource: paidSet.fundingSource,
+        ...replaced,
         newDocId: writtenReceipt?.receiptDocumentId ?? null,
         newExtUrl: writtenReceipt?.receiptExternalUrl ?? null,
         // D-AUDIT: the paying manager, also under impersonation (D-READ keys on it).
         ...(isManager ? { payingManagerId: currentUser.id } : {}),
         ...(fits ? {} : { paymentNote: data.notes }),
       },
-    }
+    })
 
     // Audit 2026-06-28 (#11): make the PENDING→PAID flip ATOMIC.
     // The pre-read status check above (line ~3495) is a TOCTOU window — two
@@ -438,6 +443,7 @@ export class SalaryPaymentService {
     // a delete racing this pay must not leave a PAID+deleted row.
     let reclaimed: ReclaimRecord | null = null
     const flip = async (conn: DrizzleTx) => {
+      replaced = replacedReceipt(await lockStoredReceipt(conn, id), writtenReceipt)
       const rows = await conn
         .update(transactions)
         .set(paidSet)
@@ -460,7 +466,7 @@ export class SalaryPaymentService {
         await assertReceiptDocumentLive(conn, data.receiptDocumentId)
         await recordBackdate(conn, id, currentUser, paymentDate)
       }
-      if (isManager && rows.length === 1) await this.insertPayAudit(conn, payAudit, false)
+      if (isManager && rows.length === 1) await this.insertPayAudit(conn, payAudit(), false)
       // Issue #1697: the claim commits with the flip, after winning the row, so a payment that
       // lost or rolled back claims nothing.
       if (txHash && rows.length === 1) {
@@ -512,7 +518,7 @@ export class SalaryPaymentService {
     await this.lifecycle.safeAutoCreateInvoice('SALARY', id)
 
     // The PAY entry, best-effort after the commit (`insertPayAudit`); a MANAGER's is in the flip.
-    if (!isManager) await this.insertPayAudit(this.db.db, payAudit, true)
+    if (!isManager) await this.insertPayAudit(this.db.db, payAudit(), true)
 
     return { id }
   }

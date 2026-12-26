@@ -136,6 +136,7 @@ const adminActor: SessionUser = {
   email: 'rmed2-admin@test.spec',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const juniorOfOldActor: SessionUser = {
@@ -145,6 +146,7 @@ const juniorOfOldActor: SessionUser = {
   email: 'rmed2-junior-old@test.spec',
   avatarUrl: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 const juniorOfNewActor: SessionUser = {
@@ -154,6 +156,7 @@ const juniorOfNewActor: SessionUser = {
   email: 'rmed2-junior-new@test.spec',
   avatarUrl: null,
   seniorSharePercent: 0,
+  locale: 'uk',
 }
 
 let pool: Pool | null = null

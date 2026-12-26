@@ -17,6 +17,7 @@ import { Logger } from '@nestjs/common'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import type { ContractTargetRole } from '@crm/shared'
 import { NOTIFICATION_TITLES } from '@crm/shared'
+import { errorName } from '../common/error-name'
 import { DatabaseService } from '../database/database.service'
 import {
   invoiceSignatures,
@@ -515,7 +516,7 @@ export class InvoiceCreationService {
       } catch (err) {
         // Ids and the error's name only: its message may quote row data.
         this.logger.error(
-          `invoice doc=${documentId} of tx=${tx.id} was not linked and could not be discarded (${(err as Error).name})`,
+          `invoice doc=${documentId} of tx=${tx.id} was not linked and could not be discarded (${errorName(err)})`,
         )
       }
       return false

@@ -14,7 +14,7 @@
  */
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common'
 import { z } from 'zod'
-import type { SessionUser } from '@crm/shared'
+import { currencySchema, pendingObligationStatusSchema, type SessionUser } from '@crm/shared'
 import { CurrentUser } from '../auth/current-user.decorator'
 import {
   BalanceService,
@@ -22,20 +22,17 @@ import {
   type PendingObligationsFilter,
 } from './balance.service'
 
-const SUPPORTED_CURRENCIES: ReadonlyArray<BalanceCurrency> = ['USDT', 'USD', 'EUR', 'UAH']
-
 // A repeated parameter arrives as an array, and `creditorUserId[]` as an unknown name. Both must be
 // a 400: a filter that is dropped or matches nothing looks like a real answer.
 const pendingObligationsQuerySchema = z.strictObject({
-  status: z.string().optional(),
+  status: pendingObligationStatusSchema.optional(),
   creditorUserId: z.string().uuid().optional(),
 })
 
+// No currency means USD. An unknown one is a 400, never a USD answer.
 function parseCurrency(input: unknown): BalanceCurrency {
   const currency = z.string().optional().parse(input)
-  if (!currency) return 'USD'
-  const normalised = currency.toUpperCase() as BalanceCurrency
-  return SUPPORTED_CURRENCIES.includes(normalised) ? normalised : 'USD'
+  return currency ? currencySchema.parse(currency.toUpperCase()) : 'USD'
 }
 
 // Auth enforced by global JwtAuthGuard (see AppModule APP_GUARD).
@@ -96,9 +93,7 @@ export class PendingObligationsController {
     const { status, creditorUserId } = pendingObligationsQuerySchema.parse(query)
 
     const filter: PendingObligationsFilter = {}
-    if (status === 'PENDING' || status === 'PAID' || status === 'CANCELLED') {
-      filter.status = status
-    }
+    if (status) filter.status = status
 
     // SENIOR can only see their own obligations regardless of the query
     // string. ADMIN may filter by an explicit creditorUserId or

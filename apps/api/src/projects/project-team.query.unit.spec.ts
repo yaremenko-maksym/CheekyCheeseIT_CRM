@@ -91,9 +91,9 @@ describe('computeEffectiveTeam — team_members query wiring', () => {
     const t = await h.compute({ senior: SENIOR, members: [], drop: null }, 'ADMIN')
     expect(t.hrs.map((r) => r.id)).toEqual(['h1'])
     expect(t).not.toHaveProperty('accountants')
-    const arg = h.findFirst.mock.calls[0][0] as { where?: unknown }
+    const arg = h.findFirst.mock.calls[0]![0] as { where?: unknown }
     expect(arg.where).toBeDefined()
-    expect(Object.keys(h.select.mock.calls[0][0] as object).sort()).toEqual([
+    expect(Object.keys(h.select.mock.calls[0]![0] as object).sort()).toEqual([
       'avatarDocumentId',
       'avatarUrl',
       'displayName',

@@ -24,6 +24,7 @@ const adminUser: SessionUser = {
   email: 'a@x.com',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const hrUser: SessionUser = {
   id: 'hr-1',
@@ -32,6 +33,7 @@ const hrUser: SessionUser = {
   email: 'h@x.com',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 vi.mock('drizzle-orm', async (importOriginal) => {

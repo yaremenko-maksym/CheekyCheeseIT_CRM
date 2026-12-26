@@ -38,6 +38,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 const JUNIOR: SessionUser = {
   id: 'junior-1',
@@ -47,6 +48,7 @@ const JUNIOR: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const PROJECT_ID = 'proj-1'
@@ -73,7 +75,7 @@ function makeSvc(...limitResolutions: unknown[][]) {
   // The TOP-LEVEL `.select(projection)` call — this is what receives the
   // projection object argument the code passes; `chain` above is only what
   // `.select(...)` RETURNS (`.from`/`.where`/`.limit` chain further off it).
-  const dbSelect = vi.fn(() => chain)
+  const dbSelect = vi.fn((_projection?: unknown) => chain)
   const db = { db: { select: dbSelect } }
   const crypto = {} as CredentialsCryptoService
   const hrAccess = new HrAccessService(db as never)

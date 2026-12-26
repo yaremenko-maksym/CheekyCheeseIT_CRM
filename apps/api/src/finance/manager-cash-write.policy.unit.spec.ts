@@ -32,6 +32,7 @@ import {
   managerPaidRowSql,
   managerPayoutIdsInScope,
   managerReceiptWriteGuard,
+  receiptWriteGuard,
   managerSettleableIouIds,
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
@@ -667,6 +668,26 @@ describe('managerReceiptWriteGuard (fix round 5, SO-4)', () => {
     expect(q.sql).toContain('"transactions"."receipt_document_id" is null')
     expect(q.sql).toContain('"transactions"."receipt_external_url" = $')
     expect(q.params).toEqual(expect.arrayContaining(['https://r', 'PAID']))
+  })
+})
+
+describe('receiptWriteGuard', () => {
+  const none = { receiptDocumentId: null, receiptExternalUrl: null }
+  const link = { ...none, receiptExternalUrl: 'https://r' }
+  const AUTHOR = { id: 'senior-1', role: 'SENIOR' } as const
+
+  it.each([link, { ...none, receiptDocumentId: 'd-1' }])(
+    'an author replaces only while the row is not PAID (%o)',
+    (prev) => {
+      const q = new PgDialect().sqlToQuery(receiptWriteGuard(AUTHOR, prev)!)
+      expect(q.sql).toBe('"transactions"."status" <> $1')
+      expect(q.params).toEqual(['PAID'])
+    },
+  )
+
+  it('adds nothing for an ADMIN, nor for the first receipt of an author', () => {
+    expect(receiptWriteGuard(ADMIN, link)).toBeUndefined()
+    expect(receiptWriteGuard(AUTHOR, none)).toBeUndefined()
   })
 })
 

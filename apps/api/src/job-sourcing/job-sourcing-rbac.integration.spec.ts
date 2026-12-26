@@ -178,7 +178,7 @@ describe.skipIf(!hasDatabaseUrl())(
      * the test pins the CODE, not a Russian sentence.
      */
     const GUARD_REFUSAL_CODE = 'FORBIDDEN_INSUFFICIENT_ROLE'
-    const SERVICE_REFUSAL = 'Источники подбора вакансий настраивает ADMIN'
+    const SERVICE_REFUSAL = 'Only ADMIN may configure job sources'
 
     beforeAll(async () => {
       try {
@@ -610,12 +610,12 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(got).toEqual([
             NO_SENIOR,
             `403 ${SENIOR_REFUSAL}`,
-            '404 Предложение не найдено',
+            '404 Suggestion not found',
             '404 External vacancy not found',
             NO_SENIOR,
             `403 ${SENIOR_REFUSAL}`,
-            '403 Общий список исключений редактируют ADMIN и HR',
-            '404 Исключение не найдено',
+            '403 Only ADMIN and HR may edit the global exclusion list',
+            '404 Exclusion not found',
             `403 ${SERVICE_REFUSAL}`,
             `403 ${SERVICE_REFUSAL}`,
           ])

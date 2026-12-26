@@ -46,6 +46,7 @@ const person = (role: SessionUser['role']): SessionUser => {
     avatarUrl: null,
     role,
     seniorSharePercent: 26,
+    locale: 'uk',
     legalFullName: null,
   }
 }
@@ -123,7 +124,7 @@ describe.skipIf(!hasDatabaseUrl())('GET /projects and /projects/:id as a DROP â€
       seniorId: SENIOR.id,
       dropId: DROP.id,
       currency: 'USDT' as const,
-      rate: RATE,
+      rate: Number(RATE),
       notesGeneral: NOTES,
     }
     await db.insert(projects).values([

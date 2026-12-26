@@ -43,7 +43,7 @@
 #     `git fetch` of origin/main and origin/main again;
 #     still unresolvable                        -> BLOCK (NO-DIFF-BASE)
 #   - No merge-base (orphan branch, shallow clone) -> BLOCK (NO-MERGE-BASE)
-#   - No changed ts/tsx/js/jsx/json/md/yml files -> allow
+#   - No changed file of a type CI formats        -> allow
 #   - prettier binary not resolvable            -> BLOCK (install instruction)
 #   - prettier --version fails                  -> BLOCK (PRETTIER-UNRUNNABLE)
 #   - HEAD's pnpm-lock.yaml pins no prettier    -> BLOCK (LOCKFILE-PRETTIER-UNKNOWN)
@@ -238,7 +238,7 @@ CHANGED_FILES=()
 while IFS= read -r f; do
   [ -n "$f" ] && [ -f "$f" ] && CHANGED_FILES+=("$f")
 done < <(git diff --name-only --diff-filter=ACMR "$MERGE_BASE...HEAD" 2>/dev/null \
-  | grep -E '\.(ts|tsx|js|jsx|json|md|yml|yaml)$' || true)
+  | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|json|md|yml|yaml)$' || true)
 
 # Nothing formattable changed — allow.
 if [ "${#CHANGED_FILES[@]}" -eq 0 ]; then
