@@ -28,8 +28,13 @@ import { dropReceiptUpload, startReceiptUpload, uploadFailure } from './receipt-
 /** The thumbnail is 44 CSS px; this covers a 3× screen. */
 const THUMB_EDGE = 132
 
-// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
-const SLOT = 'flex h-[60px] w-full items-center rounded-2xl border border-border'
+/**
+ * One height in every state, so nothing below moves. It is taller where the hint of the empty slot
+ * takes two lines: on the narrowest phones, and in a narrow form with a mouse, whose hint is longer.
+ */
+const SLOT =
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+  'flex min-h-[60px] @max-[327px]:min-h-[76px] pointer-fine:@max-[419px]:min-h-[76px] w-full items-center rounded-2xl border border-border'
 // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const SMALL_BUTTON = 'h-11 shrink-0 px-3 text-[13px] font-semibold lg:pointer-fine:h-8'
 const ICON_BUTTON =
@@ -44,7 +49,7 @@ const REMOVE_BUTTON = cn(ACTION, 'text-destructive hover:text-destructive')
 
 /**
  * The receipt of the add-transaction sheet: an empty picker, a chosen file or a link, all in one
- * 60 px slot, so the form below does not move when a file is picked or its upload ends. The rules
+ * slot of one height, so the form below does not move when a file is picked or its upload ends. The rules
  * are those of `ReceiptInput`: one of a file or a link, only a link for USDT, and only a link for a
  * MANAGER while there is no row: the API scopes their upload by it.
  */
@@ -157,7 +162,13 @@ export function ReceiptBlock({
   )
 
   return (
-    <div ref={rootRef} role="group" aria-label={t`Чек`} data-testid="receipt-block">
+    <div
+      ref={rootRef}
+      role="group"
+      aria-label={t`Чек`}
+      className="@container"
+      data-testid="receipt-block"
+    >
       <p role="status" className="sr-only">
         {isUploading && <Trans>Завантаження чека</Trans>}
         {isUploaded && !isRefused && <Trans>Чек додано</Trans>}
@@ -202,7 +213,7 @@ export function ReceiptBlock({
                   e.preventDefault()
                   pick(e.dataTransfer.files[0])
                 }}
-                className="flex h-full min-w-0 flex-1 items-center gap-3 rounded-2xl pl-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-2xl pl-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 data-testid="receipt-pick"
                 data-receipt-picker
                 data-receipt-focus
@@ -211,7 +222,7 @@ export function ReceiptBlock({
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-muted/40">
                   <Camera className="h-5 w-5" aria-hidden />
                 </span>
-                <span className="min-w-0">
+                <span className="min-w-0 py-2">
                   <span className="block text-[15px] font-semibold leading-5">
                     <Trans>Додати чек</Trans>
                   </span>

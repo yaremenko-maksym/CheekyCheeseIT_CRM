@@ -165,6 +165,7 @@ const addLink = () => {
 beforeEach(async () => {
   await loadCatalog('uk')
   localStorage.clear()
+  delete document.documentElement.dataset['pressesHeld']
   resetCreateDrafts()
   vi.clearAllMocks()
   env.me = { id: 'adm', role: 'ADMIN', displayName: 'Віктор' }
@@ -191,6 +192,7 @@ function slideOut() {
     })
   })
 }
+const isHeld = () => document.documentElement.hasAttribute('data-presses-held')
 /** A resend asks the server who is signed in first. */
 const checked = () => act(async () => {})
 afterEach(() => {
@@ -204,6 +206,18 @@ describe('a create', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(write).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(queryId('dialog')).not.toBeInTheDocument())
+  })
+
+  it('the page behind the closed sheet takes no press for the quiet time (R6-CR-L-1)', async () => {
+    await sendSalary()
+    expect(isHeld()).toBe(true)
+  })
+
+  it('a press that is refused closes nothing and holds nothing', async () => {
+    open()
+    submit()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(isHeld()).toBe(false)
   })
 
   it('two activations before the next render send one request (H-1)', async () => {
@@ -791,10 +805,12 @@ describe('a draft with an unknown result, opened', () => {
   it('goes again byte for byte under the same key, once, and the sheet closes', async () => {
     await unknown()
     const button = byId('submit')
+    delete document.documentElement.dataset['pressesHeld']
     act(() => {
       button.click()
       button.click()
     })
+    expect(isHeld()).toBe(true)
     await checked()
     expect(write).toHaveBeenCalledTimes(2)
     expect(write.mock.calls[1]).toEqual(write.mock.calls[0])

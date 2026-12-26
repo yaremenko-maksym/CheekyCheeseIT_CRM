@@ -386,4 +386,17 @@ describe('a refused write on a row, whose form was closed (RF-M-3)', () => {
     expect(route.navigate).toHaveBeenCalledWith({ to: '/finance' })
     await waitFor(() => expect(failure()).not.toBeInTheDocument())
   })
+
+  it('a DROP has no page of a row: the press only closes the message, and says so (R6-CR-L-2)', () => {
+    me.role = 'DROP'
+    route.path = '/routing'
+    show()
+    refused(32, { action: 'payoutRequest' })
+    expect(plain(failure()!)).toContain('Дата раніше за дату транзакції')
+    expect(failure()).toHaveTextContent(/Закрити$/)
+    expect(failure()).not.toHaveTextContent('Відкрити')
+    fireEvent.click(failure()!)
+    expect(failure()).not.toBeInTheDocument()
+    expect(route.navigate).not.toHaveBeenCalled()
+  })
 })

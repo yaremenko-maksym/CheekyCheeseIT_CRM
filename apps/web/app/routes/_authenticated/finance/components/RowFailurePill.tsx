@@ -53,7 +53,10 @@ export function useFailureText(): (failure: RowFailure) => FailureText {
   }
 }
 
-/** A write on a row that was refused after its form was closed. It opens the row. */
+/**
+ * A write on a row that was refused after its form was closed. It opens the row; a DROP has no page
+ * of a row, so there it only goes away.
+ */
 export function RowFailurePill({
   failure,
   isWide,
@@ -66,8 +69,10 @@ export function RowFailurePill({
 }) {
   const { title, detail, reason } = useFailureText()(failure)
   const { rows, action, userId } = failure
+  const isDrop = useViewer().role === 'DROP'
+  const dismiss = () => forgetRowFailures(rows.map((row) => row.id))
   const open = () => {
-    forgetRowFailures(rows.map((row) => row.id))
+    dismiss()
     // Stryker disable next-line OptionalChaining: a write always covers a row.
     const id = rows[0]?.id
     if (id) openSavedRow(id, userId, { isDeleted: action === 'restore' })
@@ -76,7 +81,7 @@ export function RowFailurePill({
     <button
       type="button"
       data-testid="row-failure-pill"
-      onClick={() => onOpen(open)}
+      onClick={() => (isDrop ? dismiss() : onOpen(open))}
       className={cn(
         // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
         'flex min-h-14 w-full items-center gap-3 rounded-[26px] border border-destructive/60 bg-card px-4 py-1.5 text-left shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[52px] sm:w-80',
@@ -93,7 +98,7 @@ export function RowFailurePill({
         <span className="flex flex-wrap gap-x-2 text-[13px] leading-5 text-muted-foreground">
           <span>{reason}</span>
           <span className="text-primary">
-            <Trans>Відкрити</Trans>
+            {isDrop ? <Trans>Закрити</Trans> : <Trans>Відкрити</Trans>}
           </span>
         </span>
       </span>

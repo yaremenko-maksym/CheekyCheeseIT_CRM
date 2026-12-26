@@ -1,7 +1,8 @@
 /**
  * finance-widths.spec.ts: widths and heights no unit test can see. The company name of a DROP income
  * takes two lines at most, its row is as high as its skeleton and its amount is whole; the status filter shows its longest
- * label whole. Each is asked with an overlay scrollbar and with a classic one of 15 px. Mocked.
+ * label whole. Each is asked with an overlay scrollbar and with a classic one of 15 px. The hint of
+ * the empty receipt slot has room above and below. Mocked.
  */
 import { test, expect, API_RE, USERS, mockAuthAs } from '../../fixtures'
 import type { Locator, Page } from '@playwright/test'
@@ -194,3 +195,42 @@ for (const { locale, all, longest } of [
         expect(seen, `${width}`).toEqual({ cut: [], lines: 1, spill: 0 })
       }
     })
+
+for (const [name, touch] of [
+  ['by touch', true],
+  ['by mouse', false],
+] as const)
+  test.describe(`the receipt slot ${name}`, () => {
+    test.use({ hasTouch: touch, isMobile: touch })
+
+    for (const width of [320, 360, 375, 480, 768, 1440])
+      test(`${width}: 8 px above and below its text, and a picked file moves nothing`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 812 })
+        await mockRolePages(page, 'ADMIN')
+        // The upload stays on its way: the slot shows the file.
+        await page.route(new RegExp(`${API_RE}/documents(/.*)?$`), () => {})
+        await page.goto('/finance')
+        await page.getByTestId('finance-create-transaction-button').click()
+        const block = page.getByTestId('receipt-block')
+        await expect(block).toBeVisible()
+        await page.evaluate(() => document.fonts.load('13px Inter', 'Перетягніть'))
+        const room = await block.getByTestId('receipt-pick').evaluate((el) => {
+          const slot = el.parentElement!.getBoundingClientRect()
+          const text = document.createRange()
+          text.selectNodeContents(el.lastElementChild!)
+          const { top, bottom } = text.getBoundingClientRect()
+          return Math.min(top - slot.top, slot.bottom - bottom)
+        })
+        expect(room).toBeGreaterThanOrEqual(8)
+        const height = (await block.boundingBox())!.height
+        await block.getByTestId('receipt-input-file').setInputFiles({
+          name: 'receipt.png',
+          mimeType: 'image/png',
+          buffer: Buffer.from('receipt'),
+        })
+        await expect(block.getByTestId('receipt-file')).toBeVisible()
+        expect((await block.boundingBox())!.height).toBe(height)
+      })
+  })

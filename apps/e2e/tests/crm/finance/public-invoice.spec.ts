@@ -41,12 +41,25 @@ for (const width of [320, 375])
   test(`${width}: an amount of nine digits stays inside its card`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
     await openInvoice(page, { amount: '123456789.12' })
-    const over = await page.getByTestId('invoice-verify-amount').evaluate((el) => {
-      const text = document.createRange()
-      text.selectNodeContents(el)
-      const { left, right } = text.getBoundingClientRect()
-      const card = el.closest('article')!.getBoundingClientRect()
-      return Math.max(card.left + 16 - left, right - (card.right - 16))
+    const over = () =>
+      page.getByTestId('invoice-verify-amount').evaluate((el) => {
+        const text = document.createRange()
+        text.selectNodeContents(el)
+        const { left, right } = text.getBoundingClientRect()
+        const card = el.closest('article')!.getBoundingClientRect()
+        return Math.max(card.left + 16 - left, right - (card.right - 16))
+      })
+    const lines = () =>
+      page
+        .getByTestId('invoice-verify-amount')
+        .evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))
+    // In a font of the system first, before the page has its own.
+    expect(await over()).toBeLessThanOrEqual(0)
+    await page.evaluate(() => document.fonts.load('700 22px Inter', '123 USDT'))
+    // Another system draws the same font wider; the amount has room for that on its one line.
+    await page.addStyleTag({
+      content: '[data-testid="invoice-verify-amount"] { letter-spacing: 0.02em !important }',
     })
-    expect(over).toBeLessThanOrEqual(0)
+    expect(await over()).toBeLessThanOrEqual(0)
+    expect(await lines()).toBe(1)
   })

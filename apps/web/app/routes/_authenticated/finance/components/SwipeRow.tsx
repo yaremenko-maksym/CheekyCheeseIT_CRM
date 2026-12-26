@@ -1,4 +1,11 @@
-import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { holdPresses } from '@/lib/hold-presses'
@@ -44,7 +51,21 @@ export function SwipeRow({ tiles, children }: { tiles: SwipeTile[]; children: Re
   const [drag, setDrag] = useState<number | null>(null)
   const start = useRef<{ x: number; y: number; base: number; moved: boolean } | null>(null)
 
-  if (tiles.length === 0) return <>{children}</>
+  // A quick swipe would start a fling of the browser, and the next tap only stops a fling: for over
+  // a second a tile would not answer. React listens passively, so the listener is a native one.
+  const contentRef = useRef<HTMLDivElement>(null)
+  const hasTiles = tiles.length > 0
+  useEffect(() => {
+    const content = contentRef.current
+    if (!content) return
+    const keepSwipe = (e: TouchEvent) => {
+      if (start.current?.moved) e.preventDefault()
+    }
+    content.addEventListener('touchmove', keepSwipe, { passive: false })
+    return () => content.removeEventListener('touchmove', keepSwipe)
+  }, [hasTiles])
+
+  if (!hasTiles) return <>{children}</>
 
   const offset = drag ?? (open ? width : 0)
 
@@ -128,6 +149,7 @@ export function SwipeRow({ tiles, children }: { tiles: SwipeTile[]; children: Re
         })}
       </div>
       <div
+        ref={contentRef}
         data-testid="swipe-row-content"
         className={cn(
           'relative touch-pan-y bg-surface',

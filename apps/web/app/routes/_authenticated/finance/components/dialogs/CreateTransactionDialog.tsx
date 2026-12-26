@@ -10,6 +10,7 @@ import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { holdPresses } from '@/lib/hold-presses'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { snackbar } from '@/lib/undo-toast'
 import { useUploads } from '@/lib/upload-queue'
@@ -596,6 +597,7 @@ function CreateTransactionForm({
     sentHere.current = id
     setDraftId(id)
     setSentFromHere(true)
+    holdPresses()
     onClose()
   }
   useEffect(() => {
@@ -615,6 +617,7 @@ function CreateTransactionForm({
     if (draft.isChecking) return
     sentHere.current = draft.id
     sendAgain(draft.id)
+    holdPresses()
     onClose()
   }
 

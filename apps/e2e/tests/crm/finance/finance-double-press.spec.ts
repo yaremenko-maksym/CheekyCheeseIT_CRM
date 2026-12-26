@@ -6,6 +6,7 @@
 import { test, expect, API_RE, USERS, mockAuthAs } from '../../fixtures'
 import type { Locator, Page } from '@playwright/test'
 import { jsonValid } from '../../fixtures/route-helpers'
+import { pickKind } from '../../../fixtures/pick-kind'
 import { transactionSchema } from '../../../../../packages/shared/src/schemas/finance/transaction'
 
 const NOW = new Date().toISOString()
@@ -518,6 +519,50 @@ test.describe('375, by touch: the second tap does not reach the page under a win
     // A press of its own counts.
     await page.getByTestId('finance-list-row').getByRole('button').first().tap()
     await expect(page.getByTestId('transaction-detail-page')).toBeVisible()
+  })
+
+  test('a slow double tap on the save button of a new transaction opens nothing behind it', async ({
+    page,
+  }) => {
+    await openRows(page)
+    let requests = 0
+    await page.route(new RegExp(`${API_RE}/transactions/expense$`), async (r) => {
+      requests += 1
+      await new Promise((done) => setTimeout(done, 1500))
+      return jsonValid(r, transactionSchema, row({ amount: '70.00' }), 201)
+    })
+    const sheet = page.getByTestId('create-transaction-dialog')
+    const create = page.getByTestId('finance-create-transaction-button')
+    for (const wait of [320, 380, 440]) {
+      requests = 0
+      await page.reload()
+      await expect(page.getByTestId('swipe-row')).toHaveCount(rows.length)
+      await create.tap()
+      await pickKind(sheet, 'expense')
+      await sheet.getByTestId('amount-currency-amount-input').fill('70')
+      await sheet.getByTestId('create-transaction-expense-category-input').fill('Хостинг')
+      await sheet.getByTestId('receipt-input-mode-url').tap()
+      await sheet
+        .getByTestId('receipt-input-url-field')
+        .fill('https://drive.example.com/receipt.pdf')
+      await page.waitForTimeout(600)
+      const at = await middle(sheet.getByTestId('create-transaction-submit'))
+      const answer = page.waitForResponse((a) => a.url().endsWith('/transactions/expense'))
+      const pressed = Date.now()
+      await page.touchscreen.tap(...at)
+      await page.waitForTimeout(Math.max(0, pressed + wait - Date.now()))
+      await page.touchscreen.tap(...at)
+      await page.waitForTimeout(600)
+      await expect(sheet, `${wait} ms`).toHaveCount(0)
+      await isAlone(page, `${wait} ms`)
+      expect(requests, `${wait} ms`).toBe(1)
+      // Only the answer ends the draft: a page left before it asks about the transaction first.
+      await (await answer).finished()
+      await expect(page.getByTestId('floating-stack')).toContainText('70,00')
+    }
+    // A press of its own counts.
+    await create.tap()
+    await expect(sheet).toBeVisible()
   })
 
   test('a double tap on the last button of a write does not undo an older save', async ({

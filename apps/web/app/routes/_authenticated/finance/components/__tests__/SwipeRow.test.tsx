@@ -207,6 +207,40 @@ describe('SwipeRow', () => {
     expect(screen.getByText('row')).toBeInTheDocument()
   })
 
+  it('keeps a sideways swipe from the browser, whose fling would take the next tap', () => {
+    const { list } = tiles()
+    const { rerender, unmount } = render(
+      <SwipeRow tiles={[]}>
+        <span>row</span>
+      </SwipeRow>,
+    )
+    // The tiles can come later, with the answer that makes the row one of the person's own.
+    rerender(
+      <SwipeRow tiles={list}>
+        <span>row</span>
+      </SwipeRow>,
+    )
+    const content = screen.getByTestId('swipe-row-content')
+    /** Whether the browser is told to leave the move alone. */
+    const moveTo = (clientX: number, clientY: number) => {
+      fireEvent.pointerMove(content, { pointerType: 'touch', clientX, clientY })
+      return !fireEvent.touchMove(content)
+    }
+    const press = () =>
+      fireEvent.pointerDown(content, { pointerType: 'touch', clientX: 300, clientY: 10 })
+
+    expect(moveTo(300, 10)).toBe(false)
+    press()
+    expect(moveTo(296, 10), 'inside the slop').toBe(false)
+    expect(moveTo(200, 12), 'sideways').toBe(true)
+    press()
+    expect(moveTo(299, 60), 'a scroll of the page').toBe(false)
+    press()
+    expect(moveTo(200, 12)).toBe(true)
+    unmount()
+    expect(fireEvent.touchMove(content), 'the row is gone').toBe(true)
+  })
+
   it('long labels get the wide tile', () => {
     expect(tileWidth('Сплатити компанії')).toBe(144)
     expect(tileWidth('Видалити')).toBe(84)

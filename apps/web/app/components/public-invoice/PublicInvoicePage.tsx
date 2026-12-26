@@ -329,9 +329,9 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
           <strong
             data-testid="invoice-verify-amount"
             className={cn(
-              'ms-auto min-w-0 text-end text-[28px] leading-[34px] font-bold tracking-[-0.02em] tabular-nums [overflow-wrap:break-word]',
+              'ms-auto min-w-0 text-end text-[28px] leading-[34px] font-bold tracking-[-0.02em] tabular-nums [overflow-wrap:anywhere]',
               // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: layout only; happy-dom computes no layout, `public-invoice.spec.ts` measures it.
-              amount.length > 16 && 'max-[374px]:text-[24px]',
+              amount.length > 16 && 'max-[413px]:text-[24px] max-[374px]:text-[22px]',
             )}
           >
             {amount}
