@@ -262,6 +262,29 @@ describe('the dirty-work producer (Task 4.6 S4a, AC 8)', () => {
     expect(enqueues(seen.statements)).toEqual([])
   })
 
+  it.each([
+    ['not older than the head moves the link', true, true],
+    ['older than the head leaves the link', false, false],
+  ])('unchanged content %s', async (_label, notOlder, moves) => {
+    const { db, seen } = recordingDb((q) => {
+      if (/^\s*SELECT latest_revision_id/.test(q.sql))
+        return {
+          rows: [
+            { latest_revision_id: '00000000-0000-4000-8000-0000000000b1', not_older: notOlder },
+          ],
+        }
+      if (/^\s*UPDATE job_source_record_heads/.test(q.sql))
+        return { rows: [{ observation_seq: 3 }] }
+      return firstObservation(CYCLE)(q)
+    })
+    await saveObservationPage(db, H, page)
+    const update = seen.statements.find((s) => /^\s*UPDATE job_source_records/.test(s.sql))
+    expect(update?.sql).toContain('last_observed_at = clock_timestamp()')
+    expect(update?.sql).not.toContain('application_url')
+    expect(update?.sql.includes('source_url')).toBe(moves)
+    expect(update?.params.includes('https://fixture.test/jobs/a')).toBe(moves)
+  })
+
   describe('intake skips a posting published over 60 days ago (owner 2026-11-25)', () => {
     const NOW = new Date('2026-11-25T12:00:00.000Z')
     const DAY = 24 * 60 * 60 * 1000

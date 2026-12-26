@@ -1351,8 +1351,8 @@ export const MANIFEST_DEFINITIONS: readonly TypeDefinition[] = [
     requestsPerRun: CAREERJET_MAX_PAGES_CEILING,
     payloadFixtures: ['query-smoke.json'],
     fetchProfile: DAILY,
-    // The API sends 20 postings a page whatever `pageSize` asks, so one page a day is too few: the
-    // seeds walk all 10 pages, asking the 20 that was observed. `configVersion: 2` is what carries
+    // The one capture got 20 postings for a smaller `pageSize`, so one page a day is likely too few:
+    // the seeds walk all 10 pages, asking the 20 that was observed. `configVersion: 2` is what carries
     // that to rows already seeded (delta, revise).
     entries: [
       fresh(

@@ -183,7 +183,7 @@ function makeSpec(
     nextCursor: (envelope, at) =>
       envelope.jobs.length === 0 || (envelope.pages != null && at.page >= envelope.pages)
         ? null
-        : `page:${at.page + 1}`,
+        : `after:${at.page}`,
     // No id in the payload: one is derived from the posting.
     nativeIdOf: careerjetNativeId,
     mapItem: (item, c) => ({
@@ -194,7 +194,9 @@ function makeSpec(
       companyName: item.company,
       location: item.locations,
       description: item.description,
-      applicationUrl: item.url,
+      // `applicationUrl` is hashed and the url token is probably new on each search: the link is
+      // stored as the posting url only, which is not hashed.
+      applicationUrl: null,
       dates: [{ raw: item.date, contract: 'RFC_2822', semantics: 'PUBLISHED' }],
     }),
     scopeOf: (c) => ({
@@ -236,7 +238,7 @@ export function createCareerjetProvider(
     return collectJsonPages(
       {
         ...makeSpec(apiKey, userIp, config, meter),
-        // Not `pageSize`: the API sends 20 a page whatever is asked.
+        // Not `pageSize`: the one capture got 20 jobs for `page_size=5`.
         limits: { maxPages: config.maxPages, maxItemsPerPage: CAREERJET_MAX_PAGE_SIZE },
       },
       config,

@@ -176,7 +176,8 @@ describe('mapping the capture (hand-read from query-smoke.json)', () => {
     const o = byUrl(batch, FIRST)
     expect(o?.identity).toMatchObject({ provider: 'CAREERJET_API', namespace: 'careerjet' })
     expect(o?.identity.nativeId).toMatch(/^[0-9a-f]{64}$/)
-    expect(o?.applicationUrl).toBe(FIRST)
+    // The link is stored as the posting url only: `applicationUrl` is hashed, the token is not stable.
+    expect(o?.applicationUrl).toBeNull()
     expect(o?.normalized.title).toBe('Senior Software Developer')
     expect(o?.normalized.companyName).toBe('ROI Automotive')
     expect(o?.normalized.location).toBe('United Kingdom')
@@ -246,7 +247,7 @@ describe('mapping the capture (hand-read from query-smoke.json)', () => {
   })
 })
 
-describe('identity: the url token is issued per search, so it is not the identity', () => {
+describe('identity: the url token is probably issued per search, so it is not the identity', () => {
   const keys = async (list: unknown[]) => {
     const { batch } = await run([body(list, 1)])
     return batch.observations.map((o) => o.identity.identityKey)
@@ -255,6 +256,28 @@ describe('identity: the url token is issued per search, so it is not the identit
     const [a, b] = await keys([job(1), job(1, { url: 'https://jobviewtrack.com/v2/other' })])
     expect(a).toBeDefined()
     expect(b).toBe(a)
+  })
+
+  it('the same posting under two urls has one content hash: a new link is not a new revision', async () => {
+    const other = 'https://jobviewtrack.com/v2/other'
+    const { batch } = await run([body([job(1), job(1, { url: other })], 1)])
+    const [a, b] = batch.observations
+    expect(a?.contentHash).toBeDefined()
+    expect(b?.contentHash).toBe(a?.contentHash)
+    expect(b?.sourcePostingUrl).toBe(other)
+  })
+
+  it('a null field and an empty one give the same id', async () => {
+    const [a, b] = await keys([job(1, { locations: null }), job(1, { locations: '' })])
+    expect(a).toBeDefined()
+    expect(b).toBe(a)
+  })
+
+  it('two company-less postings stay two listed identities, not one id of an empty company', async () => {
+    const list = [1, 2].map((n) => job(n, { company: '', locations: null }))
+    const { batch } = await run([body(list, 1)])
+    expect(batch.counts.quarantined).toBe(2)
+    expect(new Set(batch.present?.quarantined).size).toBe(2)
   })
 
   it('case, spacing and the description fragment do not change it', async () => {
@@ -325,7 +348,7 @@ describe('paging', () => {
     Array.from({ length: n }, (_, i) => body(jobs(20, i * 20 + 1), pages))
   const ALL_TEN = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']
 
-  it('a page shorter than pageSize continues: the API sends 20 whatever is asked', async () => {
+  it('a page shorter than pageSize continues: the capture got 20 for page_size=5', async () => {
     const p = provider()
     const { f, batch } = await run([body(jobs(20), 2), body(jobs(20, 21), 2)], {
       p,
@@ -422,6 +445,12 @@ describe('the key never reaches a report', () => {
     ])
     expect(batch.requests[0]?.error?.message).toBe('refused: authorization: Basic [REDACTED] end')
     expect(JSON.stringify(batch)).not.toContain(KEY)
+  })
+
+  it('an error that quotes the user IP is redacted', async () => {
+    const { batch } = await run([{ throws: new Error(`blocked address ${IP}`) }])
+    expect(batch.requests[0]?.error?.message).toBe('blocked address [REDACTED]')
+    expect(JSON.stringify(batch)).not.toContain(IP)
   })
 
   it('an error that quotes `key:` (the username form) is redacted whole', async () => {

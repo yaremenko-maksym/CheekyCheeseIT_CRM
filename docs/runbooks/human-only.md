@@ -243,7 +243,7 @@ reviewed PR and the server file stops being the source of truth.
 credentials (item 3). The quota value behind each `job_account_meters` row is the owner's reading of the provider's
 terms.
 **Automated:** verification — the provider canary (`.github/workflows/provider-canary.yml` daily,
-`provider-canary-weekly.yml` weekly for JSearch and TheirStack) calls every keyed source except Careerjet, Etherscan, Jev, Cloudflare
+`provider-canary-weekly.yml` weekly for JSearch and TheirStack) calls every keyed source (except Careerjet), and also Etherscan, Jev, Cloudflare
 Workers AI and OpenRouter through the production client; reds and who acts: `docs/runbooks/provider-canary.md`.
 The worker's `GEMINI_API_KEY` and `GROQ_API_KEY` have no check. A quota source without a meter row is refused `METER_MISSING`, so a missing step fails closed.
 **Human remainder:** obtain the key, put it in the server env file, state the quota (unit, limit, reset); the meter row
