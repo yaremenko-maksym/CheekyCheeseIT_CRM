@@ -267,8 +267,6 @@ describe('preview', () => {
   ])('opens %s with a quiet start: its «Видалити» asks nothing', async (_where, wide) => {
     screenState.wide = wide
     renderPage(DocumentsPage, 'ADMIN')
-    // The press on the row; it also ends the key that the case before held.
-    fireEvent.pointerDown(document.body)
     await openRow('Резюме.pdf')
     await panel()
     const box = screen.getByRole('dialog', { name: 'Резюме.pdf' })

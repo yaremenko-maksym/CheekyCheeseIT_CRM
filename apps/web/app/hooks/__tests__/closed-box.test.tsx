@@ -44,7 +44,13 @@ const listen = Object.fromEntries(
   ),
 )
 
-function Page({ state, role = 'dialog' }: { state?: string | undefined; role?: string | undefined }) {
+function Page({
+  state,
+  role = 'dialog',
+}: {
+  state?: string | undefined
+  role?: string | undefined
+}) {
   return (
     <div {...listen}>
       <button>behind</button>
@@ -85,22 +91,23 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   heard.mockClear()
-  // The next test starts with a page nobody has pressed.
-  fireEvent.keyDown(document.body, { key: 'Shift' })
 })
 
 describe.each(['dialog', 'alertdialog'])('after a press closed a %s', (role) => {
-  it.each([undefined, 'closed'])('the same place takes no press for a while (%s)', async (state) => {
-    const { close } = open(role)
-    expect(press(button('answer'))).toEqual([...PARTS])
-    // The answer of a server comes later; the time counts from the close.
-    now += 5_000
-    await close(state)
-    now += QUIET_MS - 1
-    expect(press(button('behind'))).toEqual([])
-    now += 1
-    expect(press(button('behind'))).toEqual([...PARTS])
-  })
+  it.each([undefined, 'closed'])(
+    'the same place takes no press for a while (%s)',
+    async (state) => {
+      const { close } = open(role)
+      expect(press(button('answer'))).toEqual([...PARTS])
+      // The answer of a server comes later; the time counts from the close.
+      now += 5_000
+      await close(state)
+      now += QUIET_MS - 1
+      expect(press(button('behind'))).toEqual([])
+      now += 1
+      expect(press(button('behind'))).toEqual([...PARTS])
+    },
+  )
 })
 
 it('a press that meets the document itself is no trouble', () => {
@@ -203,14 +210,17 @@ it('a press beside the box, or in a popover of it, closes nothing of ours', asyn
 /** What a screen reader may send: a press without its start, or a click alone. */
 const NO_START = [['mousedown', 'mouseup', 'click'], ['click']] as const
 
-it.each(NO_START.map((parts) => ({ parts })))('a press that nobody saw start counts beside a closed box: $parts', async ({ parts }) => {
-  const { close } = open()
-  press(button('answer'))
-  await close()
-  expect(press(button('behind'))).toEqual([])
-  now += QUIET_MS
-  expect(press(button('behind'), HERE, parts)).toEqual([...parts])
-})
+it.each(NO_START.map((parts) => ({ parts })))(
+  'a press that nobody saw start counts beside a closed box: $parts',
+  async ({ parts }) => {
+    const { close } = open()
+    press(button('answer'))
+    await close()
+    expect(press(button('behind'))).toEqual([])
+    now += QUIET_MS
+    expect(press(button('behind'), HERE, parts)).toEqual([...parts])
+  },
+)
 
 it('the mark of a refused press is over 100 ms after its release, or when it is called off', async () => {
   const { close } = open()
@@ -255,28 +265,34 @@ describe.each(['data-feedback', 'data-sonner-toast'])('a message with a button (
     expect(press(screen.getByText('page'))).toEqual([...PARTS])
   })
 
-  it.each([PARTS, ...NO_START].map((parts) => ({ parts })))('later every press counts: $parts', ({ parts }) => {
-    const undo = show(true)
-    press(screen.getByText('saved'))
-    now += QUIET_MS
-    undo.style.pointerEvents = ''
-    expect(press(undo, HERE, parts)).toEqual([...parts])
-  })
+  it.each([PARTS, ...NO_START].map((parts) => ({ parts })))(
+    'later every press counts: $parts',
+    ({ parts }) => {
+      const undo = show(true)
+      press(screen.getByText('saved'))
+      now += QUIET_MS
+      undo.style.pointerEvents = ''
+      expect(press(undo, HERE, parts)).toEqual([...parts])
+    },
+  )
 })
 
 describe('a key that closed a box', () => {
-  it.each(['Enter', ' '])('presses nothing behind while it is held, nor again at once: "%s"', async (name) => {
-    const { close } = open()
-    expect(key(button('answer'), name)).toBe(true)
-    await close()
-    now += 5_000
-    expect(key(button('behind'), name, true)).toBe(false)
-    now -= 5_000 - QUIET_MS + 1
-    expect(key(button('behind'), name)).toBe(false)
-    now += 1
-    expect(key(button('behind'), name)).toBe(true)
-    expect(key(button('behind'), name, true)).toBe(true)
-  })
+  it.each(['Enter', ' '])(
+    'presses nothing behind while it is held, nor again at once: "%s"',
+    async (name) => {
+      const { close } = open()
+      expect(key(button('answer'), name)).toBe(true)
+      await close()
+      now += 5_000
+      expect(key(button('behind'), name, true)).toBe(false)
+      now -= 5_000 - QUIET_MS + 1
+      expect(key(button('behind'), name)).toBe(false)
+      now += 1
+      expect(key(button('behind'), name)).toBe(true)
+      expect(key(button('behind'), name, true)).toBe(true)
+    },
+  )
 
   it('leaves another key, a text and a press of a finger alone', async () => {
     const { close } = open()
