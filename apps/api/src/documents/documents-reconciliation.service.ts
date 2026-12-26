@@ -34,16 +34,12 @@
  */
 import { Injectable, Logger } from '@nestjs/common'
 import { isNotNull } from 'drizzle-orm'
-import { S3Service } from './s3.service'
+import { keyWithoutName, S3Service } from './s3.service'
 import { DatabaseService } from '../database/database.service'
 import { documents, vacancyApplications } from '../database/schema'
 
 /** Every S3 prefix this reconciler is allowed to scan/delete under. */
 const MANAGED_PREFIXES = ['documents/', 'vacancy-applications/'] as const
-
-const UUID_LENGTH = 36
-/** A key for the log: up to the id, because the file name after it may hold a person's name. */
-const keyWithoutName = (key: string) => key.slice(0, key.lastIndexOf('/') + 1 + UUID_LENGTH)
 
 // ---------------------------------------------------------------------------
 // Public types (re-exported for controller + shared schema wiring)
