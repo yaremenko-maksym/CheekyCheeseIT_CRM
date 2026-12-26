@@ -41,7 +41,7 @@ it('lists have their marks, a variable is marked', () => {
   expect(text.getByText('{{city}}').tagName).toBe('MARK')
 })
 
-it.each(['<br>', '<br/>', '<br />'])('%s breaks the line', (tag) => {
+it.each(['<br>', '<br/>', '<br />', '<BR>', '<br  >'])('%s breaks the line', (tag) => {
   render(<MarkdownText body={`# One${tag}{{city}} two`} testId="text" />)
   const heading = screen.getByRole('heading')
   expect(heading.innerHTML.match(/<br>/g)).toHaveLength(1)
@@ -51,6 +51,7 @@ it.each(['<br>', '<br/>', '<br />'])('%s breaks the line', (tag) => {
 it.each([
   ['written as text', 'One \\<br> two', 'One <br> two'],
   ['written as code', 'One `<br>` two', 'One <br> two'],
+  ['inside a list', '- One<br>two', 'One<br>two'],
   ['at the end of other HTML', '<div>\n<br>', '<div> <br>'],
 ])('a tag %s breaks no line', (_what, body, shown) => {
   render(<MarkdownText body={body} testId="text" />)
@@ -62,7 +63,6 @@ it.each([
   '<br class="a">',
   '<br//>',
   '</br>',
-  '<BR>',
   '<b>bold</b>',
   '<img src="x" onerror="alert(1)">',
   '<!-- note -->',

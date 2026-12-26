@@ -9,8 +9,9 @@ import { TopBar } from '../TopBar'
 import { renderInRouter, testUser } from './shell-test-utils'
 
 let role: Role | null
+let isInstalled = false
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: role && { ...testUser, role } }) }))
-vi.mock('@/hooks/use-standalone', () => ({ useStandalone: () => false }))
+vi.mock('@/hooks/use-standalone', () => ({ useStandalone: () => isInstalled }))
 vi.mock('@/components/layout/notifications-bell', () => ({ NotificationsBell: () => null }))
 
 const ROUTES_DIR = path.resolve(__dirname, '../../../routes/_authenticated')
@@ -65,7 +66,27 @@ async function backFrom(address: string) {
 
 beforeEach(async () => {
   role = 'ADMIN'
+  isInstalled = false
   await loadCatalog('uk')
+})
+
+it('in the installed app the arrow leads out of the admin, not round', async () => {
+  isInstalled = true
+  const router = await open('/admin/contracts', 'mobile', ['/documents', '/admin'])
+  const seen: string[] = []
+  while (router.state.location.pathname !== '/documents' && seen.length < 6) {
+    const { href } = router.history.location
+    const at = router.history.location.state.__TSR_index
+    fireEvent.click(screen.getByRole('button', { name: 'Назад' }))
+    await waitFor(() =>
+      expect([router.state.location.href, router.history.location.state.__TSR_index]).not.toEqual([
+        href,
+        at,
+      ]),
+    )
+    seen.push(router.state.location.pathname)
+  }
+  expect(seen).toEqual(['/admin', '/admin', '/documents'])
 })
 
 describe('back without history goes to the list of a pushed screen', () => {

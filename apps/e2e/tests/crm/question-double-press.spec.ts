@@ -6,12 +6,12 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   contractTemplateSchema,
   createContractTemplateSchema,
-} from '../../../packages/shared/src/schemas/contracts'
-import { documentSchema } from '../../../packages/shared/src/schemas/documents'
-import { tosVersionSchema } from '../../../packages/shared/src/schemas/tos'
-import { centre, expectQuietStart, HANDS, press, shared } from '../fixtures/double-press'
-import { API_GLOB, API_RE, mockAuthAs, USERS } from './fixtures'
-import { jsonValid } from './fixtures/route-helpers'
+} from '../../../../packages/shared/src/schemas/contracts'
+import { documentSchema } from '../../../../packages/shared/src/schemas/documents'
+import { tosVersionSchema } from '../../../../packages/shared/src/schemas/tos'
+import { centre, expectQuietStart, HANDS, press, shared } from '../../fixtures/double-press'
+import { API_GLOB, API_RE, mockAuthAs, USERS } from '../fixtures'
+import { jsonValid } from '../fixtures/route-helpers'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const CREATED = '2026-01-01T00:00:00.000Z'
