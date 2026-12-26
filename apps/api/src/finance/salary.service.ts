@@ -369,15 +369,14 @@ export class SalaryService {
       byJunior.set(user.id, entry)
     }
 
-    const memberships = workedOnly
-      ? await (one?.dbtx ?? this.db.db).query.projectMembers.findMany({
-          where: inArray(projectMembers.userId, [...byJunior.keys()]),
-          columns: { userId: true, joinedAt: true, leftAt: true },
-        })
-      : []
-    const worked = new Set(
-      memberships.flatMap((m) => (membershipCoversMonth(m, month) ? [m.userId] : [])),
-    )
+    const worked = new Set<string>()
+    if (workedOnly) {
+      const memberships = await (one?.dbtx ?? this.db.db).query.projectMembers.findMany({
+        where: inArray(projectMembers.userId, [...byJunior.keys()]),
+        columns: { userId: true, joinedAt: true, leftAt: true },
+      })
+      for (const m of memberships) if (membershipCoversMonth(m, month)) worked.add(m.userId)
+    }
 
     const receivers: JuniorSalaryReceiver[] = []
     const withoutSalary: JuniorWithoutSalary[] = []

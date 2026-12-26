@@ -37,6 +37,8 @@ const FIRST_SECOND_OF_JUNE = new Date('2026-05-31T21:00:00Z')
 function makeService(opts: {
   employees?: Row[]
   members?: Row[]
+  /** Every membership, ended ones included; `members` when a case does not care. */
+  memberships?: Row[]
   markerReceiverIds?: string[]
   automaticReceiverIds?: string[]
 }) {
@@ -63,7 +65,16 @@ function makeService(opts: {
     db: {
       query: {
         users: { findMany: vi.fn(async () => employees) },
-        projectMembers: { findMany: vi.fn(async () => members) },
+        projectMembers: {
+          // Returns only the columns asked for, as Drizzle does.
+          findMany: vi.fn(async ({ columns }: { columns?: Record<string, boolean> }) =>
+            columns
+              ? (opts.memberships ?? members).map((m) =>
+                  Object.fromEntries(Object.entries(m).filter(([key]) => columns[key])),
+                )
+              : members,
+          ),
+        },
       },
       select,
     },
@@ -258,6 +269,31 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
     })
     const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
     expect(out.map((r) => r.id)).toEqual(['jr-b', 'jr-a'])
+  })
+
+  it('drops a junior who was between projects that month only when asked to', async () => {
+    const { svc, db } = makeService({
+      members: [
+        { user: junior({ id: 'jr-worked' }), project: project() },
+        { user: junior({ id: 'jr-between' }), project: project() },
+      ],
+      memberships: [
+        { userId: 'jr-worked', joinedAt: HIRED.createdAt, leftAt: null },
+        {
+          userId: 'jr-between',
+          joinedAt: HIRED.createdAt,
+          leftAt: new Date('2026-04-15T09:00:00Z'),
+        },
+        { userId: 'jr-between', joinedAt: FIRST_SECOND_OF_JUNE, leftAt: null },
+      ],
+    })
+    const ids = async (...args: Parameters<typeof svc.resolveJuniorSalaryPopulation>) =>
+      (await svc.resolveJuniorSalaryPopulation(...args)).receivers.map((r) => r.id)
+
+    expect(await ids('2026-05')).toEqual(['jr-worked', 'jr-between'])
+    // The membership history is not read for the default population.
+    expect(db.db.query.projectMembers.findMany).toHaveBeenCalledTimes(1)
+    expect(await ids('2026-05', undefined, true)).toEqual(['jr-worked'])
   })
 })
 
