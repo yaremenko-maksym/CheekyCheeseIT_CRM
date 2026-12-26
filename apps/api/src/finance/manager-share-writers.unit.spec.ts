@@ -47,6 +47,7 @@ function session(role: SessionUser['role'], id: string): SessionUser {
     email: `${id}@test.spec`,
     avatarUrl: null,
     seniorSharePercent: 0,
+    locale: 'uk',
   }
 }
 const ADMIN = session('ADMIN', 'admin-1')
@@ -165,7 +166,13 @@ const WRITERS = [
       const { db, inserted } = makeDb({ ...p, seniorId: ADMIN.id, dropId: null }, undefined)
       const svc = new AdminIncomeService(db as never, lifecycle as never)
       await svc.createAdminIncome(
-        { projectId: PROJECT_ID, amount: 100, currency: 'EUR', receiptExternalUrl: RECEIPT },
+        {
+          projectId: PROJECT_ID,
+          amount: 100,
+          currency: 'EUR',
+          idempotencyKey: KEY,
+          receiptExternalUrl: RECEIPT,
+        },
         ADMIN,
       )
       return inserted

@@ -13,20 +13,12 @@ import { alertPattern } from './__test-helpers__/alert-patterns'
 import { dbErrorLogSuffix, describeDbError, safeErrorStack, strictErrorStack } from './pg-errors'
 
 /** What `pg` throws: a DatabaseError — `code`, `severity`, and the identifier fields. */
-function pgError(
-  code: string,
-  message: string,
-  extra: Record<string, unknown> = {},
-): Error & Record<string, unknown> {
+function pgError(code: string, message: string, extra: Record<string, unknown> = {}): Error {
   return Object.assign(new Error(message), { severity: 'ERROR', code, ...extra })
 }
 
 /** What drizzle-orm throws: message embeds the VALUES, `.cause` is the pg error. */
-function drizzleError(
-  cause: unknown,
-  query: string,
-  params: unknown[],
-): Error & Record<string, unknown> {
+function drizzleError(cause: unknown, query: string, params: unknown[]): Error {
   const err = Object.assign(new Error(`Failed query: ${query}\nparams: ${params.join(',')}`), {
     query,
     params,
@@ -438,7 +430,7 @@ describe('safeErrorStack', () => {
 
   it('returns undefined for an Error with no stack, as err.stack always did', () => {
     const err = new Error('x')
-    err.stack = undefined
+    Object.assign(err, { stack: undefined })
     expect(safeErrorStack(err)).toBeUndefined()
   })
 
@@ -450,7 +442,7 @@ describe('safeErrorStack', () => {
 
   it('returns undefined for a database error with no stack at all', () => {
     const err = drizzleError(DENIED, 'select 1', [])
-    err.stack = undefined
+    Object.assign(err, { stack: undefined })
     expect(safeErrorStack(err)).toBeUndefined()
   })
 })

@@ -41,6 +41,7 @@ const base: SessionUser = {
   role: 'ADMIN',
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 
 const ADMIN = base

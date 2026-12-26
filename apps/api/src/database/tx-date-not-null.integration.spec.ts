@@ -42,7 +42,7 @@ describe.skipIf(!hasDatabaseUrl())(
     async function applyMigration(sqlText = migrationSql): Promise<string[]> {
       const client = await pool.connect()
       const notices: string[] = []
-      const onNotice = (m: { message?: string }) => notices.push(m.message ?? '')
+      const onNotice = (m: { message?: string | undefined }) => void notices.push(m.message ?? '')
       client.on('notice', onNotice)
       try {
         await client.query(sqlText)

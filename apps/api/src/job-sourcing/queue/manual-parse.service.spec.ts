@@ -1,5 +1,11 @@
 /** External vacancy intake PR 2 — `ManualParseService`: Jev `isVacancy`, then the hosted extraction. */
-import type { DecisionPort, DecisionResult, ExtractionPort, ExtractionResult } from '@crm/inference'
+import type {
+  DecisionPort,
+  DecisionResult,
+  ExtractionPort,
+  ExtractionRequest,
+  ExtractionResult,
+} from '@crm/inference'
 import type { SessionUser } from '@crm/shared'
 import { ForbiddenException, HttpException, Logger } from '@nestjs/common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -58,7 +64,7 @@ const jev = (probability: number, over: Record<string, unknown> = {}): DecisionR
 function harness(
   opts: {
     decide?: DecisionPort['decide'] | null
-    extract?: ExtractionPort['extract'] | null
+    extract?: ((req: ExtractionRequest<unknown>) => Promise<ExtractionResult<unknown>>) | null
     scope?: 'real' | 'NONE' | 'TEAM'
     inputCeilingChars?: number
   } = {},

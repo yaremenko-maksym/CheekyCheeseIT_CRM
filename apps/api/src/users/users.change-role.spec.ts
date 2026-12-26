@@ -67,7 +67,7 @@ const makeDbUser = (id: string, role: string) => ({
   googleId: `g-${id}`,
   telegram: null,
   phone: null,
-  techStack: ['TypeScript', 'Go', 'PostgreSQL'],
+  techStack: ['TypeScript', 'Go', 'PostgreSQL'] as string[] | null,
   // users.technical_roles is NOT NULL DEFAULT '{}'; a demotion clears it (user-write.util).
   technicalRoles: [] as string[],
   seniorSharePercent: 26,
@@ -104,7 +104,7 @@ function makeDb({
   existingUser: ReturnType<typeof makeDbUser> | null
   updatedUser?: ReturnType<typeof makeDbUser>
   /** The target's role read under the row lock; default: the one `existingUser` has. */
-  lockedRole?: string
+  lockedRole?: string | undefined
   /** The regular teams the target is an active member of. */
   regularTeams?: string[]
   /** Collects the strength of every row lock. */

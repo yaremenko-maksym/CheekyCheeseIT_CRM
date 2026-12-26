@@ -61,6 +61,7 @@ const admin = (id: string): SessionUser => ({
   role: 'ADMIN',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 })
 
 const READY_FIXTURE = meetingRecorderWebhookEventSchema.parse(

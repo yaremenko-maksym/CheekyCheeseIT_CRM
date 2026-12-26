@@ -30,6 +30,7 @@ const ADMIN = {
   role: 'ADMIN',
   seniorSharePercent: 50,
   legalFullName: null,
+  locale: 'uk',
 } satisfies SessionUser
 
 const SENIOR_ID = '0b0a0000-0000-4000-aa00-000000000002'

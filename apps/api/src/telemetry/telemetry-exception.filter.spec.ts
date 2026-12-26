@@ -359,7 +359,7 @@ describe('TelemetryExceptionFilter — database errors never record parameter va
     // A drizzle error whose `.stack` is absent: `safeErrorStack` returns undefined, so the
     // `?? ''` fallback is what builds the (frame-less) stack instead of throwing.
     const stackless = drizzleFailure()
-    stackless.stack = undefined
+    Object.assign(stackless, { stack: undefined })
 
     filter.catch(stackless, makeHost('/api/interviews'))
     await flushMicrotasks()
