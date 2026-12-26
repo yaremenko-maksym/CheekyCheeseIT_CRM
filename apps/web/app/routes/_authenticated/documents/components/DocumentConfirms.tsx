@@ -43,7 +43,10 @@ function Confirm({
 }: ConfirmProps & { title: ReactNode; text: ReactNode; submit: ReactNode; children: ReactNode }) {
   return (
     <AlertDialog open={doc !== null} onOpenChange={onClose}>
-      <AlertDialogContent className="max-h-[var(--modal-height)] overflow-y-auto rounded-xl bg-card max-sm:bottom-[var(--modal-bottom)] max-sm:top-auto max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 sm:max-w-[440px]">
+      <AlertDialogContent
+        quietStart
+        className="max-h-[var(--modal-height)] overflow-y-auto rounded-xl bg-card max-sm:bottom-[var(--modal-bottom)] max-sm:top-auto max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 sm:max-w-[440px]"
+      >
         <AlertDialogHeader className="text-left">
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{text}</AlertDialogDescription>

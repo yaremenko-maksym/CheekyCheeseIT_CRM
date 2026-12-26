@@ -5,6 +5,7 @@ import { msg } from '@lingui/core/macro'
 import { i18n } from '@/lib/i18n'
 import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
+import { useQuietStart } from '@/hooks/use-quiet-start'
 import { useReturnFocus } from '@/hooks/use-return-focus'
 import {
   Dialog,
@@ -37,6 +38,8 @@ const CrmDialogContent = React.forwardRef<
     maxWidth?: string
     /** A save is in flight: the corner close button is off. */
     busy?: boolean
+    /** It asks about money: the press that opened it cannot answer it (`useQuietStart`). */
+    quietStart?: boolean
   }
 >(
   (
@@ -45,6 +48,7 @@ const CrmDialogContent = React.forwardRef<
       children,
       maxWidth = 'sm:max-w-md',
       busy,
+      quietStart = false,
       onOpenAutoFocus,
       onCloseAutoFocus,
       onInteractOutside,
@@ -53,7 +57,11 @@ const CrmDialogContent = React.forwardRef<
     ref,
   ) => {
     // Return focus to a state opener, as DialogContent does: see useReturnFocus.
-    const focus = useReturnFocus(onOpenAutoFocus, onCloseAutoFocus)
+    const quiet = useQuietStart(quietStart)
+    const focus = useReturnFocus((event) => {
+      quiet.open()
+      onOpenAutoFocus?.(event)
+    }, onCloseAutoFocus)
     return (
       <DialogPortal>
         <DialogOverlay />
@@ -65,11 +73,16 @@ const CrmDialogContent = React.forwardRef<
             // Stryker disable next-line StringLiteral: animation and corner radius only — happy-dom runs no CSS, so no unit test can see them.
             'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-xl',
             maxWidth,
+            quiet.className,
             className,
           )}
           onOpenAutoFocus={focus.onOpenAutoFocus}
           onCloseAutoFocus={focus.onCloseAutoFocus}
-          onInteractOutside={keepOpenOnToast(onInteractOutside)}
+          onInteractOutside={keepOpenOnToast((event) => {
+            if (quiet.isTooEarly(event)) event.preventDefault()
+            onInteractOutside?.(event)
+          })}
+          onKeyDownCapture={quiet.onKeyDownCapture}
           {...props}
         >
           {children}

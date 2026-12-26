@@ -265,7 +265,11 @@ export function DeleteCustomVariableDialog({
 }: DeleteCustomVariableDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[460px]" data-testid="delete-custom-variable-dialog">
+      <DialogContent
+        quietStart
+        className="sm:max-w-[460px]"
+        data-testid="delete-custom-variable-dialog"
+      >
         <DialogHeader>
           <DialogTitle>
             <Trans>Видалити змінну?</Trans>

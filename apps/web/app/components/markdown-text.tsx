@@ -64,6 +64,18 @@ const COMPONENTS: Components = {
   ),
 }
 
+interface TextNode {
+  type: string
+  value?: string
+  children?: TextNode[]
+}
+
+/** Of all HTML only a line break is drawn, as in the PDF; any other stays the characters it is. */
+function drawLineBreaks(node: TextNode): void {
+  if (node.type === 'html' && /^<br ?\/?>$/.test(node.value!)) node.type = 'break'
+  node.children?.forEach(drawLineBreaks)
+}
+
 /** The document as a reader sees it, with every template variable marked. */
 export function MarkdownText({
   body,
@@ -77,7 +89,7 @@ export function MarkdownText({
 }) {
   return (
     <article aria-label={label} data-testid={testId} className={TYPOGRAPHY}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, () => drawLineBreaks]} components={COMPONENTS}>
         {body}
       </ReactMarkdown>
     </article>

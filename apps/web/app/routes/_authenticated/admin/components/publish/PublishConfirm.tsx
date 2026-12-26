@@ -150,6 +150,7 @@ export function PublishConfirm({
   return (
     <AlertDialog open={open} onOpenChange={close}>
       <AlertDialogContent
+        quietStart
         data-testid="publish-confirm-dialog"
         onOpenAutoFocus={(event) => {
           // Else it starts on «Скасувати», which on a phone may be under the end of the sheet.

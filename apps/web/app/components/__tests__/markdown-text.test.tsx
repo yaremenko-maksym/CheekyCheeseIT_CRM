@@ -40,3 +40,26 @@ it('lists have their marks, a variable is marked', () => {
   expect(steps).toHaveClass('list-decimal')
   expect(text.getByText('{{city}}').tagName).toBe('MARK')
 })
+
+it.each(['<br>', '<br/>', '<br />'])('%s breaks the line', (tag) => {
+  render(<MarkdownText body={`# One${tag}{{city}} two`} testId="text" />)
+  const heading = screen.getByRole('heading')
+  expect(heading.innerHTML.match(/<br>/g)).toHaveLength(1)
+  expect(heading.textContent!.replace(/\s+/g, ' ')).toBe('One {{city}} two')
+})
+
+it.each([
+  '<br class="a">',
+  '<br//>',
+  '</br>',
+  '<BR>',
+  '<b>bold</b>',
+  '<img src="x" onerror="alert(1)">',
+  '<!-- note -->',
+])('%s stays the characters it is', (html) => {
+  render(<MarkdownText body={`One ${html} two\n\n<br>\n<script>x</script>`} testId="text" />)
+  const text = screen.getByTestId('text')
+  expect(text).toHaveTextContent(`One ${html} two`)
+  expect(text).toHaveTextContent('<script>x</script>')
+  expect(text.innerHTML).not.toMatch(/<(b|img|script|br)\b/)
+})

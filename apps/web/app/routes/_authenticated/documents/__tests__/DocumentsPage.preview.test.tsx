@@ -1350,6 +1350,20 @@ describe('one action at a time per document', () => {
     expect(api.post).toHaveBeenCalledTimes(1)
   })
 
+  it('a delete that is done is not sent again while the list still shows the row', async () => {
+    renderPage(DocumentsPage, 'ADMIN')
+    await menu('Резюме.pdf', 'Видалити')
+    await act(async () => answers[0]!.ok())
+    await menu('Резюме.pdf', 'Видалити')
+    expect(api.delete).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(within(await screen.findByTestId('undo-toast')).getByRole('button'))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    await act(async () => answers[1]!.ok())
+    await menu('Резюме.pdf', 'Видалити')
+    expect(api.delete).toHaveBeenCalledTimes(2)
+  })
+
   it('an undo pressed twice sends one restore', async () => {
     renderPage(DocumentsPage, 'ADMIN')
     await menu('Резюме.pdf', 'Видалити')

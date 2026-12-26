@@ -600,6 +600,10 @@ test('the terms and a new version of them fit every width, with 44 px targets fo
       }, `the list of versions at ${width}`)
       .toBe(place)
     await expectNoPageOverflow(page)
+    // On a phone the button stands in the line of the version, and no row is left for it above.
+    const line = (await page.getByTestId('tos-meta').boundingBox())!
+    const add = (await page.getByTestId('publish-new-tos-button').boundingBox())!
+    expect(add.y < line.y + line.height && line.y < add.y + add.height).toBe(width < 640)
     for (const id of ['publish-new-tos-button', 'tos-history-item-v1'])
       expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(target)
   }

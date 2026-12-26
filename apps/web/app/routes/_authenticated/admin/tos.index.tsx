@@ -49,6 +49,50 @@ function TosPage() {
   const archived = versions.find((row) => row.version === v && !row.isActive)
   const shown = archived ?? versions.find((row) => row.isActive)
 
+  // An empty page has its own button, a phone has nothing to add to until the page is there.
+  const canAdd = query.data ? shown !== undefined : !phone
+  const add = canAdd ? (
+    <Button
+      asChild
+      variant={
+        phone
+          ? // Stryker disable next-line StringLiteral: a presentational variant; no browser check measures it
+            'ghost'
+          : undefined
+      }
+      size={
+        phone
+          ? // Stryker disable next-line StringLiteral: a presentational size, the 44 px are set by the class below
+            'icon'
+          : undefined
+      }
+      className={cn(
+        // Only colours: a height on its way would move under a finger.
+        // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+        'transition-colors',
+        phone ? '-mr-2 h-11 w-11 shrink-0 text-primary' : 'h-11 lg:pointer-fine:h-9',
+      )}
+    >
+      <Link
+        to="/admin/tos/new"
+        data-testid="publish-new-tos-button"
+        aria-label={phone ? t`Нова версія умов` : undefined}
+      >
+        <Plus
+          aria-hidden
+          className={
+            phone
+              ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+                'h-6 w-6'
+              : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+                'mr-1.5 h-4 w-4'
+          }
+        />
+        {phone ? null : <Trans>Нова версія умов</Trans>}
+      </Link>
+    </Button>
+  ) : null
+
   let body: ReactNode
   if (pending) {
     body = showSkeleton ? (
@@ -65,7 +109,11 @@ function TosPage() {
       />
     )
   } else {
-    const text = shown ? <Version key="text" row={shown} /> : <NoVersion key="text" />
+    const text = shown ? (
+      <Version key="text" row={shown} add={phone ? add : null} />
+    ) : (
+      <NoVersion key="text" />
+    )
     const history =
       versions.length > 0 ? (
         <History
@@ -106,11 +154,9 @@ function TosPage() {
     )
   }
 
-  // An empty page has its own button, a phone has nothing to add to until the page is there.
-  const canAdd = query.data ? shown !== undefined : !phone
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex min-h-11 items-center justify-between gap-3 lg:pointer-fine:min-h-9">
+      <div className="flex items-center justify-between gap-3 max-sm:contents sm:min-h-11 lg:pointer-fine:min-h-9">
         {/* On a phone the bar of the shell shows the name of the section. */}
         <h2
           ref={title}
@@ -119,47 +165,7 @@ function TosPage() {
         >
           <Trans>Умови використання</Trans>
         </h2>
-        {canAdd ? (
-          <Button
-            asChild
-            variant={
-              phone
-                ? // Stryker disable next-line StringLiteral: a presentational variant; no browser check measures it
-                  'ghost'
-                : undefined
-            }
-            size={
-              phone
-                ? // Stryker disable next-line StringLiteral: a presentational size, the 44 px are set by the class below
-                  'icon'
-                : undefined
-            }
-            className={cn(
-              // Only colours: a height on its way would move under a finger.
-              // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
-              'transition-colors',
-              phone ? '-mr-2 ml-auto h-11 w-11 text-primary' : 'h-11 lg:pointer-fine:h-9',
-            )}
-          >
-            <Link
-              to="/admin/tos/new"
-              data-testid="publish-new-tos-button"
-              aria-label={phone ? t`Нова версія умов` : undefined}
-            >
-              <Plus
-                aria-hidden
-                className={
-                  phone
-                    ? // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
-                      'h-6 w-6'
-                    : // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
-                      'mr-1.5 h-4 w-4'
-                }
-              />
-              {phone ? null : <Trans>Нова версія умов</Trans>}
-            </Link>
-          </Button>
-        ) : null}
+        {phone ? null : add}
       </div>
       {body}
     </div>
@@ -186,25 +192,31 @@ function useDay(row: TosVersionDto): string {
   return formatDate(row.createdAt, useLocale(), 'shortYYYY')
 }
 
-function Version({ row }: { row: TosVersionDto }) {
+function Version({ row, add }: { row: TosVersionDto; add: ReactNode }) {
   const { t } = useLingui()
   const day = useDay(row)
   return (
     <div className="flex flex-col gap-4 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4">
-      <div data-testid="tos-meta" className="flex flex-wrap items-center gap-2 text-[13px]">
-        <span
-          className={cn(
-            PILL,
-            // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
-            'border-primary/40 bg-primary/10 text-primary tabular-nums',
-          )}
+      <div data-testid="tos-line" className="flex items-center gap-2">
+        <div
+          data-testid="tos-meta"
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-[13px]"
         >
-          <Trans>Версія {row.version}</Trans>
-        </span>
-        <Status active={row.isActive} />
-        <span className="text-muted-foreground tabular-nums">
-          <Trans>Опубліковано {day}</Trans>
-        </span>
+          <span
+            className={cn(
+              PILL,
+              // Stryker disable next-line StringLiteral: presentational classes; no browser check measures them
+              'border-primary/40 bg-primary/10 text-primary tabular-nums',
+            )}
+          >
+            <Trans>Версія {row.version}</Trans>
+          </span>
+          <Status active={row.isActive} />
+          <span className="text-muted-foreground tabular-nums">
+            <Trans>Опубліковано {day}</Trans>
+          </span>
+        </div>
+        {add}
       </div>
       <MarkdownText body={row.bodyMarkdown} label={t`Текст умов`} testId="tos-text" />
     </div>
