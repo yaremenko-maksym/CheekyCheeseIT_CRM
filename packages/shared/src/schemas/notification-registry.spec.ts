@@ -48,14 +48,14 @@ const base = {
   subjectArchived: false,
 }
 
-describe('пятнадцать типов — реестр', () => {
+describe('notification types — registry', () => {
   // task-i18n-stage4-task6: 13 = 10 исходных + 3 замороженных типа (инвойсы,
   // вакансии), зарегистрированных в `NEW_NOTIFICATION_TYPES`. Порядок — по
   // группам (`INFORMING_NOTIFICATION_TYPES`, `ACTION_REQUIRED_NOTIFICATION_
   // TYPES`, `ADMIN_NOTIFICATION_TYPES`), «три старых» больше НЕ дублируются
   // литералом в `notifications.ts` — иначе `z.enum` несёт повторяющиеся
   // значения.
-  it('enum несёт ровно пятнадцать типов, по группам', () => {
+  it('the enum carries exactly these types, group by group', () => {
     expect(notificationTypeSchema.options).toEqual([
       'TRANSACTION_ADDED',
       'TRANSACTION_STATUS_CHANGED',
@@ -72,12 +72,13 @@ describe('пятнадцать типов — реестр', () => {
       'INVOICE_SIGNED',
       'SOURCE_HEALTH_ALERT',
       'SOURCE_HEALTH_WEEKLY_REPORT',
+      'SALARY_ACCRUAL_FAILED',
     ])
   })
 
-  it('у каждого из пятнадцати есть легаси-заголовок без точки на конце', () => {
+  it('every type has a legacy title without a full stop at the end', () => {
     const titles = Object.entries(NOTIFICATION_TITLES)
-    expect(titles).toHaveLength(15)
+    expect(titles).toHaveLength(16)
     for (const [type, title] of titles) {
       expect(title.length, type).toBeGreaterThan(0)
       expect(title.endsWith('.'), type).toBe(false)
@@ -257,6 +258,30 @@ describe('три замороженных типа — реестр, не зам
     }
   })
 
+  it('SALARY_ACCRUAL_FAILED: the detail names the month and how many people have no salary', () => {
+    const schema = notificationDataSchemaFor('SALARY_ACCRUAL_FAILED')
+    const data = schema.parse({ month: '2026-11', count: 2 })
+    expect(describeNotification('SALARY_ACCRUAL_FAILED', data, UK)).toBe(
+      'Без зарплати за листопад 2026 р. — 2. Додайте вручну',
+    )
+    expect(describeNotification('SALARY_ACCRUAL_FAILED', data, EN)).toBe(
+      '2 people have no salary for November 2026. Add it by hand',
+    )
+    for (const month of ['2026-01', '2026-09', '2026-12']) {
+      expect(schema.safeParse({ month, count: 1 }).success, month).toBe(true)
+    }
+    for (const bad of [
+      { month: '2026-00', count: 1 },
+      { month: '2026-13', count: 1 },
+      { month: '12026-11', count: 1 },
+      { month: '2026-11-01', count: 1 },
+      { month: '2026-11', count: 0 },
+      { month: '2026-11', count: 1.5 },
+    ]) {
+      expect(schema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
+    }
+  })
+
   it.each(['FAILING', 'CAPPED', 'BLOCKED', 'EMPTY', 'PAUSED', 'DEGRADED'])(
     'SOURCE_HEALTH_ALERT accepts the alerting state %s',
     (state) => {
@@ -406,7 +431,7 @@ describe('три замороженных типа — реестр, не зам
  * как проверка перевода — перевод проверяет `copy-reviewer`).
  */
 describe('реестр сообщений — источник для i18n:extract (прямые ассерты на .message/.id)', () => {
-  it('NOTIFICATION_TITLE_MESSAGES — все пятнадцать заголовков', () => {
+  it('NOTIFICATION_TITLE_MESSAGES — every title', () => {
     const expected: Record<string, string> = {
       TRANSACTION_ADDED: 'Вам додали транзакцію',
       TRANSACTION_STATUS_CHANGED: 'Рішення щодо доходу',
@@ -426,6 +451,7 @@ describe('реестр сообщений — источник для i18n:extra
       VACANCY_APPLICATION: 'Новий відгук на вакансію',
       SOURCE_HEALTH_ALERT: 'Збій джерела вакансій',
       SOURCE_HEALTH_WEEKLY_REPORT: 'Тижневий звіт джерел',
+      SALARY_ACCRUAL_FAILED: 'Зарплати не нараховано',
     }
     for (const [type, message] of Object.entries(expected)) {
       const descriptor =
@@ -506,6 +532,10 @@ describe('реестр сообщений — источник для i18n:extra
         message:
           '{source} — {state, select, FAILING {запити завершуються помилкою} CAPPED {{hasCount, select, yes {{failures, plural, one {# збій} few {# збої} many {# збоїв} other {# збою}} поспіль з {since}} other {забагато збоїв поспіль}}; скидання запускає повтор зараз} BLOCKED {джерело заблоковане} EMPTY {порожня відповідь} PAUSED {хост на паузі через обмеження} other {{reason, select, PAYLOAD_GROWTH {розмір відповідей різко зріс або наближається до ліміту} other {змінився формат відповіді}}}}',
       },
+      SALARY_ACCRUAL_FAILED: {
+        id: 'notification.SALARY_ACCRUAL_FAILED.detail',
+        message: 'Без зарплати за {month} — {count}. Додайте вручну',
+      },
       SOURCE_HEALTH_WEEKLY_REPORT: {
         id: 'notification.SOURCE_HEALTH_WEEKLY_REPORT.detail',
         message: 'Тиждень з {weekStart}: джерел — {total}, зі зміною стану — {changed}',
@@ -534,6 +564,7 @@ describe('реестр сообщений — источник для i18n:extra
       VACANCY_APPLICATION: 'Відкрити вакансію',
       SOURCE_HEALTH_ALERT: 'Відкрити CRM',
       SOURCE_HEALTH_WEEKLY_REPORT: 'Відкрити CRM',
+      SALARY_ACCRUAL_FAILED: 'Відкрити фінанси',
     }
     expect(Object.keys(ACTION_LABELS).sort()).toEqual(Object.keys(expected).sort())
     for (const [type, message] of Object.entries(expected)) {

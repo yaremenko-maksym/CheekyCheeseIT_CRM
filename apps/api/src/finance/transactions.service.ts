@@ -78,10 +78,6 @@ export { DEFAULT_DROP_SHARE_PERCENT }
 // here for existing importers.
 export { DEFAULT_SENIOR_SHARE_PERCENT }
 
-// Single source of truth lives in `salary-roles.const.ts` (T-L8); re-exported
-// here for existing importers.
-export { CRON_ELIGIBLE_SALARY_ROLES } from './salary-roles.const'
-
 @Injectable()
 export class TransactionsService {
   private readonly trash: TransactionTrashService

@@ -706,6 +706,10 @@ msgstr "Частка сеньйора на рівні команди"
 msgid "Запуски"
 msgstr "Запуски"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» і чистий прибуток проєктів можуть бути неточними."
+msgstr "Ці записи належать до прибутку, але в них бракує частки, тому «Зароблено» і чистий прибуток проєктів можуть бути неточними."
+
 #. placeholder {0}: filtered.length
 #. placeholder {1}: users?.length ?? 0
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
@@ -788,6 +792,10 @@ msgstr "Дохід за місяць"
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 msgid "Не вдалося завантажити ще"
 msgstr "Не вдалося завантажити ще"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "не збережено частку менеджера"
+msgstr "не збережено частку менеджера"
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -3357,11 +3365,6 @@ msgstr "Запис змінився, поки ви з ним працювали 
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_SALARY_ALREADY_CREATED_FOR_MONTH"
-msgstr "Зарплату для цього співробітника за вибраний місяць уже створено"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_IDEMPOTENCY_CONFLICT"
 msgstr "Зарплату не збережено: для цього співробітника й місяця вже є запис з іншими даними. Наявний запис в обліку залишається без змін."
 
@@ -4184,6 +4187,11 @@ msgstr "У цього користувача немає партнерськог
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PAYMENT_TYPE_CHANGE_FORBIDDEN"
 msgstr "Тип оплати проєкту змінює лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/base.ts
+msgid "api-error.PAYOUT_REQUEST_IMPERSONATION"
+msgstr "Ви увійшли як інший співробітник — створити заявку на виплату може лише він сам. Щоб діяти від свого імені, натисніть «Повернутися до свого профілю»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -5473,6 +5481,10 @@ msgstr "Редагувати команду"
 msgid "Прочитати все"
 msgstr "Прочитати все"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Показати менше"
+msgstr "Показати менше"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід із власного проєкту"
 msgstr "Дохід із власного проєкту"
@@ -6756,6 +6768,16 @@ msgstr "Вас додали до проєкту «{projectName}»"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
+msgid "email.notification.SALARY_ACCRUAL_FAILED.line"
+msgstr "Після останньої автоматичної спроби частина людей залишилася без зарплати. Місяць і кількість — у CRM. Додайте ці зарплати вручну."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-email-registry.ts
+msgid "email.notification.SALARY_ACCRUAL_FAILED.subject"
+msgstr "Зарплати не нараховано"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.SHARE_CONFIRM_REQUIRED.line1.base"
 msgstr "Вам пропонують змінити частку за замовчуванням."
 
@@ -7222,6 +7244,10 @@ msgstr "Нотатки"
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "ФОП / гіг-контракт / USDT"
 msgstr "ФОП / гіг-контракт / USDT"
+
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "не збережено частку сеньйора або дропа"
+msgstr "не збережено частку сеньйора або дропа"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
@@ -8419,6 +8445,10 @@ msgstr "{n, plural, one {Не вдалося завантажити # файл} 
 msgid "Мій баланс (частка)"
 msgstr "Мій баланс (частка)"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
+msgid "Не враховано в сумах ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
+msgstr "Не враховано в сумах ({count, plural, one {# запис} few {# записи} many {# записів} other {# запису}})"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx
 msgid "Додати учасника"
@@ -8544,6 +8574,7 @@ msgid "Транзакції у виплаті ({0})"
 msgstr "Транзакції у виплаті ({0})"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/UncountedRows.tsx
 msgid "Показати всі ({count})"
 msgstr "Показати всі ({count})"
 
@@ -10877,6 +10908,11 @@ msgstr "Відкрити проєкт"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.action.SALARY_ACCRUAL_FAILED"
+msgstr "Відкрити фінанси"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
 msgid "notification.action.SHARE_CONFIRM_REQUIRED"
 msgstr "Відкрити пропозицію"
 
@@ -11006,6 +11042,16 @@ msgstr "Проєкт {projectName}"
 #: packages/shared/src/schemas/notification-registry/messages.ts
 msgid "notification.PROJECT_MEMBER_ADDED.title"
 msgstr "Вас додали до проєкту"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.SALARY_ACCRUAL_FAILED.detail"
+msgstr "Без зарплати за {month} — {count}. Додайте вручну"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/notification-registry/messages.ts
+msgid "notification.SALARY_ACCRUAL_FAILED.title"
+msgstr "Зарплати не нараховано"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts
