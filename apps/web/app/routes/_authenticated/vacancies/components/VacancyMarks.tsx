@@ -22,6 +22,7 @@ import type { LucideIcon } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { Vacancy, VacancyDomain, VacancyStatus } from '@crm/shared'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { usePanelItem } from '@/components/recruiting/focus-panel'
 import { RowMenuTrigger } from '@/components/recruiting/RowMenuTrigger'
 import { cn } from '@/lib/utils'
 import {
@@ -80,7 +81,7 @@ const STATUS_CLASS: Record<VacancyStatus, string> = {
   CLOSED: 'border-red-500/30 bg-red-500/10 text-red-400',
 }
 
-export function VacancyStatusPill({ status, testId }: { status: VacancyStatus; testId: string }) {
+export function VacancyStatusPill({ status, testId }: { status: VacancyStatus; testId?: string }) {
   const { i18n } = useLingui()
   return (
     <span
@@ -154,6 +155,7 @@ export function VacancyMenu({
   const { id, title, status } = vacancy
   const publishGate = getVacancyPublishGate(vacancy)
   const deleteGate = getVacancyDeleteGate(vacancy)
+  const panel = usePanelItem()
   const publishReason = publishGate.canPublish ? null : publishGate.tooltip
   return (
     <DropdownMenu>
@@ -164,7 +166,7 @@ export function VacancyMenu({
         testId={`vacancy-more-${id}`}
         className={className}
       />
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" onCloseAutoFocus={panel.onCloseAutoFocus}>
         {status === 'DRAFT' ? (
           <GatedItem
             reason={publishReason}
@@ -184,7 +186,11 @@ export function VacancyMenu({
           </GatedItem>
         ) : null}
         {onEdit ? (
-          <GatedItem reason={null} onSelect={() => onEdit(vacancy)} testId={`vacancy-edit-${id}`}>
+          <GatedItem
+            reason={null}
+            onSelect={panel.opens(() => onEdit(vacancy))}
+            testId={`vacancy-edit-${id}`}
+          >
             <Trans>Редагувати</Trans>
           </GatedItem>
         ) : null}

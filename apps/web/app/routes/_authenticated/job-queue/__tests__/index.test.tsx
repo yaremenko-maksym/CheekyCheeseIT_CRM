@@ -560,17 +560,42 @@ describe('/job-queue page', () => {
     renderPage()
     const error = await screen.findByTestId('job-queue-error')
     expect(error).toHaveAttribute('role', 'alert')
-    expect(error).toHaveTextContent('Не вдалося завантажити чергуСпробуйте ще раз.')
+    expect(error).toHaveTextContent('Не вдалося завантажити чергуСпробуйте ще раз трохи пізніше.')
     expect(screen.queryByTestId('job-queue-loading')).toBeNull()
     expect(queueCalls()).toHaveLength(0)
     fail = false
-    await userEvent.click(within(error).getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(within(error).getByRole('button', { name: 'Повторити' }))
     expect(await screen.findByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
     expect(calls.filter((c) => c.url === '/teams')).toHaveLength(2)
   })
 
   // CR-M-1: a never-loaded query goes back to `pending` on refetch, so the error block (and its
   // button) is replaced by the skeleton at once; a disabled/aria-busy button could never render
+  it('opening the filters closes the open card, and without a card leaves the address alone', async () => {
+    serve({})
+    renderPage()
+    await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+    mockNavigate.mockClear()
+    fireEvent.click(screen.getByTestId('job-queue-filters-button'))
+    expect(mockNavigate).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    goTo({ card: ITEM_ID })
+    fireEvent.click(screen.getByTestId('job-queue-filters-button'))
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+    const { search } = mockNavigate.mock.calls[0]![0] as {
+      search: (now: object) => object
+    }
+    expect(search({ card: ITEM_ID, search: 'go' })).toEqual({ tab: 'NEW', search: 'go' })
+  })
+
+  it('while the teams load the search box shows what the address asks for', async () => {
+    serve({ teamsCall: () => new Promise(() => {}) })
+    goTo({ search: 'react' })
+    renderPage()
+    expect(await screen.findByTestId('job-queue-frame')).toBeInTheDocument()
+    expect(screen.getByTestId('job-queue-search')).toHaveValue('react')
+  })
+
   it('replaces the teams error with the loading skeleton while the retry is in flight (CR-M-1)', async () => {
     let fail = true
     let release: (v: { data: unknown }) => void = () => {}
@@ -584,13 +609,14 @@ describe('/job-queue page', () => {
     })
     renderPage()
     const error = await screen.findByTestId('job-queue-error')
-    const retry = within(error).getByRole('button', { name: 'Спробувати ще раз' })
+    const retry = within(error).getByRole('button', { name: 'Повторити' })
     expect(retry).toBeEnabled()
     expect(retry).not.toHaveAttribute('aria-busy')
     fail = false
     await userEvent.click(retry)
     const loading = await screen.findByTestId('job-queue-loading')
     expect(retry).not.toBeInTheDocument()
+    expect(screen.getByTestId('job-queue-search')).toHaveValue('')
     // UX-M-6: the unmounted button hands focus to the page body, not to <body>
     expect(screen.getByTestId('job-queue-body')).toHaveFocus()
     expect(screen.getByTestId('job-queue-body')).toHaveAttribute('tabindex', '-1')
@@ -800,7 +826,7 @@ describe('/job-queue page', () => {
     renderPage()
     const error = await screen.findByTestId('job-queue-error')
     expect(queueCalls()).toHaveLength(1)
-    await userEvent.click(within(error).getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(within(error).getByRole('button', { name: 'Повторити' }))
     await waitFor(() => expect(queueCalls()).toHaveLength(2))
     expect(queueCalls()[1]?.params).toEqual({ tab: 'NEW', limit: 20 })
   })

@@ -8,7 +8,8 @@ import { ConfirmCard, Facts } from '@/components/recruiting/ConfirmCard'
 import { api } from '@/lib/axios'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { snackbar, undoToast } from '@/lib/undo-toast'
-import { getVacancyPublishGate, VACANCY_STATUS_LABEL_MESSAGES } from './constants'
+import { VacancyStatusPill } from './components/VacancyMarks'
+import { getVacancyPublishGate } from './constants'
 import { readVacancies, type VacancyWrites } from './use-vacancy-writes'
 
 interface Question {
@@ -33,7 +34,7 @@ export function useVacancyActions(
   remove: (vacancy: Vacancy) => void
   dialog: ReactNode
 } {
-  const { t, i18n } = useLingui()
+  const { t } = useLingui()
   const [question, setQuestion] = useState<Question | null>(null)
   const [checking, setChecking] = useState(false)
   const isChecking = useRef(false)
@@ -85,7 +86,9 @@ export function useVacancyActions(
     }
     if (current?.status !== left.status) {
       toast.error(
-        current ? t`Статус вакансії вже змінили.` : t`Вакансію вже видалено. Нічого не надіслано.`,
+        current
+          ? t`Статус вакансії вже змінили. Нічого не надіслано.`
+          : t`Вакансію вже видалено. Нічого не надіслано.`,
       )
       writes.refresh()
       return
@@ -172,7 +175,6 @@ export function useVacancyActions(
 
   const asked = question?.vacancy
   const pending = checking || (asked !== undefined && writes.of(asked.id).state === 'pending')
-  const statusLabel = (status: VacancyStatus) => i18n._(VACANCY_STATUS_LABEL_MESSAGES[status])
 
   const dialog = (
     <>
@@ -199,8 +201,8 @@ export function useVacancyActions(
           <Facts
             rows={[
               { label: t`Вакансія`, value: asked.title },
-              { label: t`Було`, value: statusLabel('DRAFT') },
-              { label: t`Стане`, value: statusLabel('PUBLISHED') },
+              { label: t`Було`, value: <VacancyStatusPill status="DRAFT" /> },
+              { label: t`Стане`, value: <VacancyStatusPill status="PUBLISHED" /> },
             ]}
           />
         ) : null}
@@ -221,7 +223,7 @@ export function useVacancyActions(
           <Facts
             rows={[
               { label: t`Вакансія`, value: asked.title },
-              { label: t`Статус`, value: statusLabel(asked.status) },
+              { label: t`Статус`, value: <VacancyStatusPill status={asked.status} /> },
               { label: t`Відгуків`, value: asked.applicationsCount },
             ]}
           />

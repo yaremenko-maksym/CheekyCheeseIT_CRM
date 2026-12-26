@@ -56,7 +56,11 @@ vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
 }))
 vi.mock('@/lib/axios', async () => ({ api: (await import('./fake-api')).api }))
-vi.mock('@/lib/undo-toast', () => ({ snackbar: env.snackbar, undoToast: env.undoToast }))
+vi.mock('@/lib/undo-toast', async (original) => ({
+  ...(await original<typeof import('@/lib/undo-toast')>()),
+  snackbar: env.snackbar,
+  undoToast: env.undoToast,
+}))
 vi.mock('@/lib/telemetry', async (original) => ({
   ...(await original<typeof import('@/lib/telemetry')>()),
   useFormAbandonTracking: (...args: unknown[]) => {
@@ -169,6 +173,7 @@ beforeEach(async () => {
   env.user = { id: 'admin-1', role: 'ADMIN' }
   env.docked = false
   for (const spy of [env.navigate, env.snackbar, env.undoToast, env.form]) spy.mockReset()
+  env.navigate.mockResolvedValue(undefined)
   vi.mocked(toast.error).mockReset()
   vi.mocked(toast.success).mockReset()
 })
@@ -243,7 +248,7 @@ describe('loading and failures', () => {
     resetServer([PUBLISHED], ALL)
     const list = held(async () => ({ data: [PUBLISHED] }))
     api.get.mockImplementationOnce(list.answer)
-    const again = within(failure).getByRole('button', { name: 'Спробувати ще раз' })
+    const again = within(failure).getByRole('button', { name: 'Повторити' })
     await userEvent.click(again)
     // The failure stays with its busy button until there is something to show.
     await waitFor(() => expect(again).toHaveAttribute('aria-busy', 'true'))
@@ -430,7 +435,22 @@ describe('«Деталі»', () => {
     expect(api.delete).toHaveBeenCalledTimes(1)
     expect(screen.queryByTestId('vacancy-not-found')).toBeNull()
   })
+
+  it('after a delete the focus goes to the title of the list, once the list is there', async () => {
+    const title = document.createElement('h1')
+    title.id = 'vacancies-title'
+    title.tabIndex = -1
+    env.navigate.mockImplementation(async () => void document.body.append(title))
+    await openPage({ vacancy: makeVacancy(), applications: [] })
+    await press('vacancy-detail-delete')
+    await press(`vacancy-delete-confirm-${VAC_1}`)
+    await waitFor(() => expect(title).toHaveFocus())
+    title.remove()
+  })
 })
+
+/** What the docked panel takes from the page beside it. */
+const taken = () => document.documentElement.style.getPropertyValue('--dock-inset')
 
 describe('the tabs', () => {
   it('live in the address, so a link and Back meet the same tab', async () => {
@@ -592,7 +612,7 @@ describe('«Відгуки»', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
     const second = held(async () => ({ data: ALL }))
     api.get.mockImplementation((url) => (url === '/vacancies' ? real(url) : second.answer()))
-    const again = within(failure).getByRole('button', { name: 'Спробувати ще раз' })
+    const again = within(failure).getByRole('button', { name: 'Повторити' })
     await userEvent.click(again)
     await waitFor(() => expect(again).toHaveAttribute('aria-busy', 'true'))
     expect(failure).toBeInTheDocument()
@@ -636,15 +656,14 @@ describe('an application', () => {
   it('is as fresh as the list, and the page makes room for it while it is open', async () => {
     env.docked = true
     const { client } = await openApplications()
-    const page = screen.getByTestId('vacancy-detail')
-    expect(page).not.toHaveAttribute('data-beside')
+    expect(taken()).toBe('')
     await openPanel()
-    expect(page).toHaveAttribute('data-beside')
+    expect(taken()).toBe('480px')
     server.applications = [{ ...NEW, fullName: 'Renamed Person' }, VIEWED, GONE]
     await act(() => client.invalidateQueries({ queryKey: applicationsQueryKey(VAC_1) }))
     expect(await screen.findByRole('heading', { name: 'Renamed Person' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Закрити/ }))
-    await waitFor(() => expect(page).not.toHaveAttribute('data-beside'))
+    await waitFor(() => expect(taken()).toBe(''))
   })
 
   it('closes on its own control', async () => {
@@ -795,7 +814,7 @@ describe('the status of an application', () => {
     api.patch.mockClear()
     await act(() => env.undoToast.mock.calls[0]![0].undo())
     expect(api.patch).not.toHaveBeenCalled()
-    expect(toast.error).toHaveBeenCalledWith('Статус відгуку вже змінили.')
+    expect(toast.error).toHaveBeenCalledWith('Статус відгуку вже змінили. Нічого не надіслано.')
     // The page shows what the undo has found.
     await waitFor(() => expect(pill(APP_1)).toHaveTextContent('Відмова'))
   })
@@ -1018,6 +1037,21 @@ describe('the resume file', () => {
 })
 
 describe('the form on the page', () => {
+  it('a check that finds nothing saved keeps the form, ready to be sent again', async () => {
+    await openPage()
+    await press('vacancy-detail-edit')
+    type('Renamed role')
+    api.patch.mockRejectedValueOnce(noAnswer())
+    await press('vacancy-sheet-submit')
+    const check = await screen.findByRole('button', { name: 'Перевірити' })
+    // the server has given up by now, so an unchanged vacancy stays unchanged
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 80_000)
+    fireEvent.click(check)
+    await waitFor(() => expect(screen.getByTestId('vacancy-sheet-submit')).toHaveFocus())
+    vi.mocked(Date.now).mockRestore()
+    expect(screen.getByTestId('vacancy-form-title')).toHaveValue('Renamed role')
+  })
+
   const type = (text: string) =>
     fireEvent.change(screen.getByTestId('vacancy-form-title'), { target: { value: text } })
 
@@ -1036,16 +1070,15 @@ describe('the form on the page', () => {
   it('typed text that was thrown away is not there the next time', async () => {
     env.docked = true
     await openPage()
-    const page = screen.getByTestId('vacancy-detail')
     await press('vacancy-detail-edit')
-    expect(page).toHaveAttribute('data-beside')
+    expect(taken()).toBe('480px')
     type('Typed')
     await press('vacancy-sheet-cancel')
     await press('form-discard-act')
     await waitFor(() =>
       expect(env.form).toHaveBeenLastCalledWith('vacancy', { open: false, isDirty: true }),
     )
-    expect(page).not.toHaveAttribute('data-beside')
+    expect(taken()).toBe('')
     await press('vacancy-detail-edit')
     expect(screen.getByTestId('vacancy-form-title')).toHaveValue(PUBLISHED.title)
   })

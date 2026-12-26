@@ -28,7 +28,7 @@ export function UnansweredWrite({
   // A form opened again with the notice in it starts from its first field as usual.
   const wasShown = useRef(shown)
   useEffect(() => {
-    if (takesFocus && shown && !wasShown.current) box.current?.focus()
+    if (takesFocus && shown && !wasShown.current) box.current!.focus()
     wasShown.current = shown
   }, [takesFocus, shown])
   if (!shown) return null

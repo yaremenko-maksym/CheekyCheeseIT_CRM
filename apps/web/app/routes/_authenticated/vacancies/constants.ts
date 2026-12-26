@@ -36,6 +36,9 @@ import { parseStrictAmount } from '@/lib/utils'
 // never a new tab/field wired by hand.
 // ---------------------------------------------------------------------------
 
+/** The heading of `/vacancies`, which takes the focus from a page that is gone. */
+export const VACANCIES_TITLE_ID = 'vacancies-title'
+
 // In the language of the interface (spec §9, `langEn`): these name a text, nobody picks a language
 // for themselves here. `en` is the vacancy itself, the base text of the site.
 export const VACANCY_LANGUAGE_MESSAGES: Record<VacancyTranslationLocale | 'en', MessageDescriptor> =

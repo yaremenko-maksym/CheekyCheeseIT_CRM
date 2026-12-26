@@ -149,7 +149,9 @@ describe('JobQueueCard', () => {
     const second = screen.getByTestId(`job-queue-source-${s2.sourceRecordId}`)
     // the last control is the footer's «Приховати» (HR has no admin menu); Tab wraps both ways
     const last = screen.getByRole('button', { name: 'Приховати' })
-    expect(close).toHaveFocus()
+    // eslint-disable-next-line testing-library/no-node-access -- the focus is anywhere in the panel
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    act(() => close.focus())
     await userEvent.tab({ shift: true })
     expect(last).toHaveFocus()
     await userEvent.tab()
@@ -728,7 +730,7 @@ describe('JobQueueCard', () => {
       'Не вдалося завантажити вакансію',
     )
     expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-busy')
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(refetch).toHaveBeenCalledTimes(1)
     expect(toast.error).not.toHaveBeenCalled()
   })

@@ -10,6 +10,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
+import { useLatePress } from './use-late-press'
 
 const BUTTON =
   'relative mt-0 h-auto min-h-11 w-full whitespace-normal px-7 sm:mt-0 lg:pointer-fine:min-h-9'
@@ -17,6 +18,7 @@ const BUTTON =
 /**
  * A question of the recruiting screens: a card at the bottom edge of a phone with the action on top,
  * a centred dialog with two equal halves from 640. The focus starts on the way back, Escape takes it.
+ * A press that comes with the one that asked answers nothing (`useLatePress`).
  */
 export function ConfirmCard({
   open,
@@ -48,6 +50,7 @@ export function ConfirmCard({
   actTestId?: string | undefined
 }) {
   const { t } = useLingui()
+  const latePress = useLatePress(open)
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onBack()}>
       <AlertDialogContent
@@ -56,6 +59,7 @@ export function ConfirmCard({
           'bottom-[calc(var(--modal-bottom)+0.75rem)] top-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-4 rounded-xl bg-card p-5 sm:bottom-auto sm:top-[50%] sm:max-w-[440px] sm:translate-y-[-50%]'
         }
         data-testid={testId}
+        {...latePress}
       >
         <div className="space-y-1.5">
           <AlertDialogTitle className="text-[17px] leading-6 wrap-anywhere">

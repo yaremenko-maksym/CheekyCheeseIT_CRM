@@ -53,7 +53,8 @@ export function UploadIndicator() {
       className={cn(
         'pointer-events-none fixed z-50 flex flex-col gap-2 [&>*]:pointer-events-auto',
         'right-20 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)] left-3',
-        'sm:right-6 sm:bottom-[calc(24px+var(--safe-bottom))] sm:left-auto sm:w-[420px] sm:items-end',
+        // `--dock-inset`: a panel docked at the right edge, set by `SidePanel` while it stands there.
+        'sm:right-[calc(24px+var(--dock-inset,0px))] sm:bottom-[calc(24px+var(--safe-bottom))] sm:left-auto sm:w-[420px] sm:items-end',
       )}
     >
       {/* Newest on top, nearest the content; the oldest sits by the pill. */}

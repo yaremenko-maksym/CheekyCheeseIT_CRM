@@ -168,10 +168,15 @@ export function VacancyFormFields({
         >
           {(field: AnyField) => (
             <FormField label={<Trans>Назва</Trans>} required {...errorProps(field)}>
-              <Input
+              {/* A long title is read whole: the field grows to a second line, and holds one line of text. */}
+              <Textarea
+                rows={1}
                 value={field.state.value}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) e.preventDefault()
+                }}
                 onChange={(e) => {
-                  const next = e.target.value
+                  const next = e.target.value.replace(/\s*\n\s*/g, ' ')
                   field.handleChange(next)
                   onFieldEdited('title')
                   if (slugAutoLinked) {
@@ -182,6 +187,8 @@ export function VacancyFormFields({
                 onBlur={field.handleBlur}
                 placeholder={t`Наприклад, Senior Go Engineer`}
                 data-testid="vacancy-form-title"
+                // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+                className="field-sizing-content max-h-[74px] min-h-12 py-[11px] leading-6"
               />
             </FormField>
           )}

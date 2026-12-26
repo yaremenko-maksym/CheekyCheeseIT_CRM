@@ -148,6 +148,25 @@ describe('create', () => {
     expect(spies.markSubmitted).toHaveBeenCalledTimes(1)
   })
 
+  it('a title is one line of text: Enter adds none, and a pasted break is a space', () => {
+    open(null)
+    const title = field('title')
+    expect(fireEvent.keyDown(title, { key: 'Enter' })).toBe(false)
+    expect(fireEvent.keyDown(title, { key: 'a' })).toBe(true)
+    type('title', 'Senior  \n\n Go Engineer')
+    expect(title).toHaveValue('Senior Go Engineer')
+    type('title', 'Go\nEngineer')
+    expect(title).toHaveValue('Go Engineer')
+  })
+
+  it.each(['metaKey', 'ctrlKey'])('%s and Enter in the title are left to the form', (key) => {
+    open(null)
+    const inTitle = vi.fn((event: KeyboardEvent) => event.defaultPrevented)
+    field('title').addEventListener('keydown', inTitle)
+    fireEvent.keyDown(field('title'), { key: 'Enter', [key]: true })
+    expect(inTitle).toHaveReturnedWith(false)
+  })
+
   it('nothing goes out without a title or a salary, and the fields say why', async () => {
     open(null)
     submit()
@@ -155,7 +174,10 @@ describe('create', () => {
     expect(field('title')).toHaveAccessibleDescription('Мінімум 3 символи')
     expect(field('salary-min')).toHaveAccessibleDescription('Вкажіть суму')
     expect(field('salary-max')).toHaveAccessibleDescription('Вкажіть суму')
-    expect(toast.error).toHaveBeenCalledWith('Перевірте поля форми. Є помилки.')
+    // one id: another press replaces the message
+    expect(toast.error).toHaveBeenCalledWith('Перевірте поля форми. Є помилки.', {
+      id: 'vacancy-form-invalid',
+    })
     expect(api.post).not.toHaveBeenCalled()
     type('salary-min', '3000')
     expect(field('salary-min')).not.toHaveAttribute('aria-invalid', 'true')
@@ -261,6 +283,8 @@ describe('create', () => {
     fillNew()
     submit()
     const notice = await screen.findByTestId('write-unanswered')
+    // «Зберегти» is far below it
+    expect(notice).toHaveFocus()
     submit()
     expect(api.post).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))

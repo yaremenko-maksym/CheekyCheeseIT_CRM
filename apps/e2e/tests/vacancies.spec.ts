@@ -47,6 +47,7 @@ import { loginViaApi, SEED_ADMIN_EMAIL, SEED_EMAILS, REAL_API_BASE } from './fix
 // admin-actions.spec.ts).
 import { buildMinimalPdf } from '../fixtures/minimal-pdf'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { answerable } from '../fixtures/question'
 import { settled } from '../fixtures/settled'
 
 /** Seed DROP user (apps/api/src/database/seed.ts) — used by the RBAC smoke. */
@@ -148,6 +149,7 @@ test.describe.serial('Vacancies — полный флоу (ADMIN → откли�
     // Publish asks first: a public vacancy never returns to a draft.
     await card.getByTestId(`vacancy-more-${vacancyId}`).click()
     await page.getByTestId(`vacancy-publish-${vacancyId}`).click()
+    await answerable(page.getByTestId('vacancy-publish-confirm'))
     await page.getByTestId('vacancy-publish-confirm-act').click()
     await expect(card.getByTestId(`vacancy-status-badge-${vacancyId}`)).toHaveText(
       assertInCatalog(uk, 'Опублікована'),
@@ -254,7 +256,11 @@ test.describe.serial('Vacancies — полный флоу (ADMIN → откли�
       ['close', 'Закрита'],
     ] as const) {
       await page.getByTestId(`vacancy-more-${vacancyId}`).click()
+      const saved = page.waitForResponse(
+        (r) => r.request().method() === 'PATCH' && r.url().endsWith(`/vacancies/${vacancyId}`),
+      )
       await page.getByTestId(`vacancy-${item}-${vacancyId}`).click()
+      expect((await saved).status()).toBe(200)
       // Radix takes a press during the closing animation for a press outside, so the next one waits.
       await expect(page.getByRole('menu')).toHaveCount(0)
       await expect(page.getByTestId('vacancy-detail-status-badge')).toHaveText(
@@ -283,7 +289,7 @@ test.describe.serial('Vacancies — полный флоу (ADMIN → откли�
     const confirmDialog = page.getByRole('alertdialog', {
       name: assertInCatalog(uk, 'Видалити вакансію?'),
     })
-    await expect(confirmDialog).toBeVisible()
+    await answerable(confirmDialog)
     await confirmDialog.getByTestId(`vacancy-delete-confirm-${vacancyId}`).click()
 
     // Its page is gone with it, so the user lands on the list.
@@ -351,7 +357,7 @@ test('DRAFT-вакансия: удаление через список полн�
   const confirmDialog = page.getByRole('alertdialog', {
     name: assertInCatalog(uk, 'Видалити вакансію?'),
   })
-  await expect(confirmDialog).toBeVisible()
+  await answerable(confirmDialog)
   await confirmDialog.getByTestId(`vacancy-delete-confirm-${created.id}`).click()
 
   await expect(card).not.toBeAttached()

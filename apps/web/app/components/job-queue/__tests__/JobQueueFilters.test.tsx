@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { JOB_QUEUE_SALARY_MIN_MONTHLY_MAX } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -138,6 +138,22 @@ describe('JobQueueFilters', () => {
     await user.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('dialog', { name: 'Фільтри' })).toBeInTheDocument()
+  })
+
+  it('one panel at a time: opening it tells the page, and a card that opens closes it', async () => {
+    const onOpen = vi.fn()
+    const ui = (cardId?: string) => (
+      <JobQueueFilters value={{}} cardId={cardId} onOpen={onOpen} onApply={vi.fn()} />
+    )
+    const { rerender } = render(ui('one'), { wrapper: I18nTestProvider })
+    fireEvent.click(screen.getByTestId('job-queue-filters-button'))
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    rerender(ui())
+    expect(screen.getByRole('dialog', { name: 'Фільтри' })).toBeInTheDocument()
+    rerender(ui('two'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    rerender(ui())
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('a chosen value carries a check: the colour is not the only cue', async () => {

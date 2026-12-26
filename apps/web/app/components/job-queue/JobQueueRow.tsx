@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { QueueRole } from '@/hooks/use-job-queue'
 import { useLocale } from '@/lib/i18n'
+import { usePanelItem } from '@/components/recruiting/focus-panel'
 import { cn } from '@/lib/utils'
 import { displayKeyword } from './keyword-display'
 import { formatSalary } from './salary-format'
@@ -125,7 +126,7 @@ export interface JobQueueRowProps {
   role: QueueRole
   /** The table of a desktop, or the rows of a phone and a tablet. */
   desk: boolean
-  /** How many stack chips take the one line of this screen. */
+  /** The most stack chips this screen shows; fewer where they do not fit. */
   chips: number
   /** Its card is open beside the list. */
   selected?: boolean
@@ -140,30 +141,25 @@ function RowMenu({ item, onOpen, onHide }: Pick<JobQueueRowProps, 'item' | 'onOp
   const { t } = useLingui()
   const id = item.opportunityId
   const [open, setOpen] = useState(false)
-  const touched = useRef(false)
+  const panel = usePanelItem()
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         // Radix opens on the touch itself; a finger that comes down here may be starting a swipe of
         // the row, so it opens with the click, which a swipe keeps to itself.
-        onPointerDown={(event) => {
-          touched.current = event.pointerType === 'touch'
-          if (touched.current) event.preventDefault()
-        }}
-        onClick={() => {
-          if (touched.current) setOpen(true)
-        }}
+        onPointerDown={(event) => event.pointerType === 'touch' && event.preventDefault()}
+        onClick={() => setOpen(true)}
         aria-label={t`Дії: ${item.title}`}
         data-testid={`job-queue-more-${id}`}
         className="flex size-11 items-center justify-center rounded-lg text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:size-8"
       >
         <Ellipsis aria-hidden="true" className="size-5" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" onCloseAutoFocus={panel.onCloseAutoFocus}>
         <DropdownMenuItem
           className={MENU_ITEM}
           data-testid={`job-queue-open-${id}`}
-          onSelect={() => onOpen(id)}
+          onSelect={panel.opens(() => onOpen(id))}
         >
           <Trans>Відкрити</Trans>
         </DropdownMenuItem>
@@ -189,6 +185,82 @@ function RowMenu({ item, onOpen, onHide }: Pick<JobQueueRowProps, 'item' | 'onOp
 }
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const MENU_ITEM = 'max-lg:min-h-11 pointer-coarse:min-h-11'
+
+/** The width of «+N» with two digits, and the space between two chips. */
+const MORE_PX = 40
+const GAP_PX = 6
+
+/** How many chips of these widths stand on one line, with room for «+N» where some are left out. */
+export function chipsThatFit(widths: readonly number[], room: number, total: number): number {
+  let used = 0
+  let fit = 0
+  widths.forEach((width, i) => {
+    used += width + (i && GAP_PX)
+    if (used + (i + 1 < total ? GAP_PX + MORE_PX : 0) <= room) fit = i + 1
+  })
+  // one name wider than the whole line is cut rather than left out
+  return Math.max(fit, 1)
+}
+
+/** One line of the matched stack: a chip is shown whole or counted in «+N», never squeezed. */
+function KeywordChips({ keywords, most }: { keywords: readonly string[]; most: number }) {
+  const { i18n } = useLingui()
+  const line = useRef<HTMLSpanElement>(null)
+  const names = keywords.slice(0, most)
+  const [fit, setFit] = useState(most)
+  const more = keywords.length - Math.min(fit, names.length)
+  const text = names.join()
+
+  useLayoutEffect(() => {
+    const node = line.current!
+    const measure = () => {
+      // not drawn, so nothing to measure
+      if (node.clientWidth === 0) return
+      const chips = [...node.querySelectorAll<HTMLElement>('[data-chip]')]
+      setFit(
+        chipsThatFit(
+          chips.map((chip) => chip.offsetWidth),
+          node.clientWidth,
+          keywords.length,
+        ),
+      )
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [text, keywords.length])
+
+  return (
+    <span ref={line} className="relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+      {names.map((keyword, i) => (
+        <span
+          key={keyword}
+          data-chip
+          // left out, it keeps its width for the next measure and takes no room
+          aria-hidden={i >= fit || undefined}
+          data-testid={i < fit ? 'job-queue-row-keyword' : undefined}
+          title={displayKeyword(keyword)}
+          className={cn(
+            CHIP,
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+            'block max-w-full shrink-0 truncate leading-5',
+            i >= fit && 'invisible absolute',
+          )}
+        >
+          {displayKeyword(keyword)}
+        </span>
+      ))}
+      {more > 0 ? (
+        <span data-testid="job-queue-row-keywords-more" className={cn(CHIP, MORE_CHIP)}>
+          {/* "+3" alone tells a screen reader nothing: it hears the sr-only phrase */}
+          <span aria-hidden="true">+{more}</span>
+          <span className="sr-only">{i18n._(MORE_KEYWORDS.id, { n: more })}</span>
+        </span>
+      ) : null}
+    </span>
+  )
+}
 
 export function JobQueueRow({
   item,
@@ -226,7 +298,6 @@ export function JobQueueRow({
   const triage = showsTriageBadge(item)
   const seniority = SENIORITY_LABEL[item.seniority]
   const keywords = triage ? [] : item.matchedKeywords
-  const moreKeywords = keywords.length - chips
 
   const level = seniority ? (
     <span data-testid="job-queue-row-seniority">{i18n._(seniority)}</span>
@@ -244,12 +315,22 @@ export function JobQueueRow({
       </span>
       {formatRelativeTime(item.publishedAt, locale)}
     </span>
+  ) : desk ? (
+    // the column is «Опубліковано», so the first line needs no more
+    <span data-testid="job-queue-row-age" className="*:block">
+      <span>
+        <Trans>Дата невідома</Trans>
+      </span>{' '}
+      <span className="text-[13px] leading-[18px]">
+        <Trans>побачено {formatRelativeTime(item.firstSeenAt, locale)}</Trans>
+      </span>
+    </span>
   ) : (
     <span data-testid="job-queue-row-age" className="inline-flex flex-wrap gap-x-3">
       <span>
         <Trans>Дата публікації невідома</Trans>
       </span>{' '}
-      <span className="max-lg:whitespace-nowrap">
+      <span className="whitespace-nowrap">
         <Trans>вперше побачено {formatRelativeTime(item.firstSeenAt, locale)}</Trans>
       </span>
     </span>
@@ -310,23 +391,7 @@ export function JobQueueRow({
               <Trans>Потребує розгляду</Trans>
             </span>
           ) : null}
-          {keywords.slice(0, chips).map((keyword) => (
-            <span
-              key={keyword}
-              data-testid="job-queue-row-keyword"
-              title={displayKeyword(keyword)}
-              className={cn(CHIP, 'block min-w-0 truncate leading-5')}
-            >
-              {displayKeyword(keyword)}
-            </span>
-          ))}
-          {moreKeywords > 0 ? (
-            <span data-testid="job-queue-row-keywords-more" className={cn(CHIP, MORE_CHIP)}>
-              {/* "+3" alone tells a screen reader nothing: it hears the sr-only phrase */}
-              <span aria-hidden="true">+{moreKeywords}</span>
-              <span className="sr-only">{i18n._(MORE_KEYWORDS.id, { n: moreKeywords })}</span>
-            </span>
-          ) : null}
+          {keywords.length > 0 ? <KeywordChips keywords={keywords} most={chips} /> : null}
         </span>
       ) : null}
       {/* all stop-listed arrives as TRIAGE too; then the stop-list line is the reason (§5.4) */}

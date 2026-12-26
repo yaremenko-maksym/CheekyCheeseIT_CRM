@@ -173,6 +173,10 @@ msgstr "No team members to show"
 msgid "Додати змінну"
 msgstr "Add variable"
 
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Відгук уже видалено. Нічого не надіслано."
+msgstr "The application has already been deleted. Nothing was sent."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть співробітника"
 msgstr "Select an employee"
@@ -1531,7 +1535,7 @@ msgstr "Paste the whole resume text here"
 
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Опубліковану вакансію видно на сайті, і на неї надсилають відгуки."
-msgstr "A published vacancy is on the website and takes applications."
+msgstr "A published vacancy is on the site and takes applications."
 
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Черга вакансій"
@@ -2057,7 +2061,6 @@ msgstr "The cover story is not filled in."
 msgid "Документ"
 msgstr "Document"
 
-#: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Статус вакансії вже змінили."
 msgstr "The vacancy status has already been changed."
@@ -5084,6 +5087,10 @@ msgstr "Action"
 msgid "Оновити картку"
 msgstr "Refresh card"
 
+#: apps/web/app/components/documents/pdf-preview.tsx
+msgid "Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз."
+msgstr "Could not load the PDF. Try opening the file again."
+
 #. placeholder {0}: names.split(', ').length
 #: apps/web/app/components/archive/DetachedSeniors.tsx
 msgid "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
@@ -5292,12 +5299,9 @@ msgstr "Connection enabled"
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
-#: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
-#: apps/web/app/components/recruiting/ScreenStates.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
@@ -5479,6 +5483,8 @@ msgstr "No new vacancies"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/job-queue/JobQueueList.tsx
+#: apps/web/app/components/recruiting/ScreenStates.tsx
 #: apps/web/app/components/recruiting/ScreenStates.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
@@ -5494,6 +5500,7 @@ msgstr "No new vacancies"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
+#: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
@@ -5518,6 +5525,10 @@ msgstr "Edit team"
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Прочитати все"
 msgstr "Mark all read"
+
+#: apps/web/app/components/job-queue/JobQueueRow.tsx
+msgid "Дата невідома"
+msgstr "Date unknown"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід із власного проєкту"
@@ -5599,10 +5610,6 @@ msgstr "Add an entry"
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Останні 3 міс."
 msgstr "Last 3 months"
-
-#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
-msgid "Статус відгуку вже змінили."
-msgstr "The application status has already been changed."
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "PDF"
@@ -5693,10 +5700,6 @@ msgstr "You can close this tab — recognition runs on the server and the result
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Сторона"
 msgstr "Party"
-
-#: apps/web/app/components/documents/pdf-preview.tsx
-msgid "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
-msgstr "Couldn’t load the PDF — try opening the file again"
 
 #. placeholder {0}: tx.seniorSharePercentSource === 'PROJECT' ? t`задано в проєкті` : tx.seniorSharePercentSource === 'TEAM' ? t`задано в команді` : t`особистий відсоток сеньйора за замовчуванням`
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -6546,7 +6549,7 @@ msgstr "Use an https:// link without a login or password."
 
 #: apps/web/app/routes/_authenticated/vacancies/components/ApplicationsTab.tsx
 msgid "Відгуки з’являються тут, коли кандидат надсилає форму на сайті."
-msgstr "Applications appear here when a candidate sends the form on the website."
+msgstr "Applications appear here when a candidate sends the form on the site."
 
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 #: apps/web/app/routes/_authenticated/legend.tsx
@@ -9179,6 +9182,10 @@ msgstr "Used up, collection is stopped."
 #: apps/web/app/components/shell/TabletRail.tsx
 msgid "Розділи, що не вмістилися на панелі."
 msgstr "Sections that did not fit on the rail."
+
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Статус відгуку вже змінили. Нічого не надіслано."
+msgstr "The application status has already been changed. Nothing was sent."
 
 #: apps/web/app/components/job-queue/write-notices.tsx
 #: apps/web/app/hooks/use-object-writer.ts
@@ -12135,7 +12142,9 @@ msgstr "Could not copy — copy it manually"
 msgid "Підготувати до підписання"
 msgstr "Prepare for signing"
 
+#: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/recruiting/ScreenStates.tsx
+#: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Try again a little later."
 
@@ -14122,11 +14131,6 @@ msgstr "Overlapping or cut-off text was found on the page. Shorten the fields in
 msgid "Немає доступу? Зверніться до адміністратора."
 msgstr "No access? Contact an admin."
 
-#: apps/web/app/components/job-queue/JobQueueList.tsx
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
-msgid "Спробуйте ще раз."
-msgstr "Try again."
-
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "{ownSkills} + {fromJobs} з досвіду = {totalSkills} з 5"
 msgstr "{ownSkills} + {fromJobs} from the jobs = {totalSkills} of 5"
@@ -15217,6 +15221,10 @@ msgstr "Income for {0}: all seniors and admins together."
 msgid "джерело просило зачекати (429)"
 msgstr "the source asked us to wait (429)"
 
+#: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
+msgid "Статус вакансії вже змінили. Нічого не надіслано."
+msgstr "The vacancy status has already been changed. Nothing was sent."
+
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Попередній перегляд умов"
 msgstr "Terms preview"
@@ -15557,6 +15565,11 @@ msgstr "Rename"
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Нотатка — {0}"
 msgstr "Note — {0}"
+
+#. placeholder {0}: formatRelativeTime(item.firstSeenAt, locale)
+#: apps/web/app/components/job-queue/JobQueueRow.tsx
+msgid "побачено {0}"
+msgstr "seen {0}"
 
 #: apps/web/app/routes/login.tsx
 msgid "Термін дії запрошення закінчився. Попросіть адміністратора надіслати його ще раз."
@@ -16023,7 +16036,7 @@ msgstr "Sender"
 
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Закрита вакансія зникає із сайту, але зберігає відгуки."
-msgstr "A closed vacancy leaves the website but keeps its applications."
+msgstr "A closed vacancy leaves the site but keeps its applications."
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Не вдалося завантажити сеньйорів"

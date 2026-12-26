@@ -173,6 +173,10 @@ msgstr "Немає даних про склад команди"
 msgid "Додати змінну"
 msgstr "Додати змінну"
 
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Відгук уже видалено. Нічого не надіслано."
+msgstr "Відгук уже видалено. Нічого не надіслано."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Виберіть співробітника"
 msgstr "Виберіть співробітника"
@@ -2057,7 +2061,6 @@ msgstr "Кавер-сторі не заповнена."
 msgid "Документ"
 msgstr "Документ"
 
-#: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 #: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
 msgid "Статус вакансії вже змінили."
 msgstr "Статус вакансії вже змінили."
@@ -5084,6 +5087,10 @@ msgstr "Дія"
 msgid "Оновити картку"
 msgstr "Оновити картку"
 
+#: apps/web/app/components/documents/pdf-preview.tsx
+msgid "Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз."
+msgstr "Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз."
+
 #. placeholder {0}: names.split(', ').length
 #: apps/web/app/components/archive/DetachedSeniors.tsx
 msgid "{0, plural, =1 {Активного сеньйора} one {Активних сеньйорів} few {Активних сеньйорів} many {Активних сеньйорів} other {Активних сеньйорів}} буде від’єднано від команди без архівації: {names}."
@@ -5292,12 +5299,9 @@ msgstr "Підключення увімкнено"
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/components/job-queue/JobQueueList.tsx
-#: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
-#: apps/web/app/components/recruiting/ScreenStates.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/ManagerStatsView.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
@@ -5479,6 +5483,8 @@ msgstr "Немає нових вакансій"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/job-queue/JobQueueList.tsx
+#: apps/web/app/components/recruiting/ScreenStates.tsx
 #: apps/web/app/components/recruiting/ScreenStates.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
@@ -5494,6 +5500,7 @@ msgstr "Немає нових вакансій"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingSummarySection.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
+#: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
@@ -5518,6 +5525,10 @@ msgstr "Редагувати команду"
 #: apps/web/app/components/layout/notifications-bell.tsx
 msgid "Прочитати все"
 msgstr "Прочитати все"
+
+#: apps/web/app/components/job-queue/JobQueueRow.tsx
+msgid "Дата невідома"
+msgstr "Дата невідома"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід із власного проєкту"
@@ -5599,10 +5610,6 @@ msgstr "Додати запис"
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Останні 3 міс."
 msgstr "Останні 3 міс."
-
-#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
-msgid "Статус відгуку вже змінили."
-msgstr "Статус відгуку вже змінили."
 
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "PDF"
@@ -5693,10 +5700,6 @@ msgstr "Вкладку можна закрити — розпізнавання 
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Сторона"
 msgstr "Сторона"
-
-#: apps/web/app/components/documents/pdf-preview.tsx
-msgid "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
-msgstr "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
 
 #. placeholder {0}: tx.seniorSharePercentSource === 'PROJECT' ? t`задано в проєкті` : tx.seniorSharePercentSource === 'TEAM' ? t`задано в команді` : t`особистий відсоток сеньйора за замовчуванням`
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -9180,6 +9183,10 @@ msgstr "Вичерпано, збір зупинено."
 msgid "Розділи, що не вмістилися на панелі."
 msgstr "Розділи, що не вмістилися на панелі."
 
+#: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
+msgid "Статус відгуку вже змінили. Нічого не надіслано."
+msgstr "Статус відгуку вже змінили. Нічого не надіслано."
+
 #: apps/web/app/components/job-queue/write-notices.tsx
 #: apps/web/app/hooks/use-object-writer.ts
 msgid "Немає з’єднання. Нічого не надіслано."
@@ -12135,7 +12142,9 @@ msgstr "Не вдалося скопіювати — скопіюйте вруч
 msgid "Підготувати до підписання"
 msgstr "Підготувати до підписання"
 
+#: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/recruiting/ScreenStates.tsx
+#: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Спробуйте ще раз трохи пізніше."
 msgstr "Спробуйте ще раз трохи пізніше."
 
@@ -14122,11 +14131,6 @@ msgstr "На сторінці знайдено накладання або об�
 msgid "Немає доступу? Зверніться до адміністратора."
 msgstr "Немає доступу? Зверніться до адміністратора."
 
-#: apps/web/app/components/job-queue/JobQueueList.tsx
-#: apps/web/app/routes/_authenticated/job-queue/index.tsx
-msgid "Спробуйте ще раз."
-msgstr "Спробуйте ще раз."
-
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "{ownSkills} + {fromJobs} з досвіду = {totalSkills} з 5"
 msgstr "{ownSkills} + {fromJobs} з досвіду = {totalSkills} з 5"
@@ -15217,6 +15221,10 @@ msgstr "Дохід за {0}: усі сеньйори й адміни разом.
 msgid "джерело просило зачекати (429)"
 msgstr "джерело просило зачекати (429)"
 
+#: apps/web/app/routes/_authenticated/vacancies/use-vacancy-actions.tsx
+msgid "Статус вакансії вже змінили. Нічого не надіслано."
+msgstr "Статус вакансії вже змінили. Нічого не надіслано."
+
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
 msgid "Попередній перегляд умов"
 msgstr "Попередній перегляд умов"
@@ -15557,6 +15565,11 @@ msgstr "Перейменувати"
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Нотатка — {0}"
 msgstr "Нотатка — {0}"
+
+#. placeholder {0}: formatRelativeTime(item.firstSeenAt, locale)
+#: apps/web/app/components/job-queue/JobQueueRow.tsx
+msgid "побачено {0}"
+msgstr "побачено {0}"
 
 #: apps/web/app/routes/login.tsx
 msgid "Термін дії запрошення закінчився. Попросіть адміністратора надіслати його ще раз."

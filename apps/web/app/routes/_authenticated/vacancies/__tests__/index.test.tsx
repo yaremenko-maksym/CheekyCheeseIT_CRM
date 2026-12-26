@@ -161,7 +161,7 @@ describe('loading and failures', () => {
     expect(failure).toHaveTextContent('Не вдалося завантажити вакансії')
     expect(status()).toBeEmptyDOMElement()
     expect(chip('ALL')).toHaveTextContent(/^Усі$/)
-    const again = within(failure).getByRole('button', { name: 'Спробувати ще раз' })
+    const again = within(failure).getByRole('button', { name: 'Повторити' })
     const list = held(async () => ({ data: ALL }))
     api.get.mockImplementationOnce(list.answer)
     fireEvent.click(again)
@@ -531,7 +531,7 @@ describe('close, restore, delete', () => {
     api.patch.mockClear()
     await act(() => env.undoToast.mock.calls[0]![0].undo())
     expect(api.patch).not.toHaveBeenCalled()
-    expect(toast.error).toHaveBeenCalledWith('Статус вакансії вже змінили.')
+    expect(toast.error).toHaveBeenCalledWith('Статус вакансії вже змінили. Нічого не надіслано.')
     await waitFor(() => expect(badge(V_PUB)).toHaveTextContent('Опублікована'))
   })
 
@@ -667,18 +667,14 @@ describe('the form on the page', () => {
   })
 
   const row = (id: string) => screen.getByTestId(`vacancy-card-${id}`)
-  const beside = () => screen.getByTestId('vacancies-page')
 
-  it('the row of the open form is marked, and the page makes room for the form', async () => {
+  it('the row of the open form is marked', async () => {
     await openPage()
-    expect(beside()).not.toHaveAttribute('data-beside')
     await press(V_DRAFT, 'edit')
     expect(row(V_DRAFT)).toHaveAttribute('aria-current', 'true')
     expect(row(V_PUB)).not.toHaveAttribute('aria-current')
-    expect(beside()).toHaveAttribute('data-beside')
     fireEvent.click(screen.getByTestId('vacancy-sheet-cancel'))
     await waitFor(() => expect(row(V_DRAFT)).not.toHaveAttribute('aria-current'))
-    expect(beside()).not.toHaveAttribute('data-beside')
   })
 
   /** Beside a docked form the page stays in use; here the form is modal, so its page is pressed by hand. */
@@ -835,7 +831,7 @@ describe('a control that goes with its own press leaves the focus on the page', 
     resetServer(ALL)
     api.get.mockRejectedValueOnce(refusal(500))
     const { client } = renderWithClient(<VacanciesListPage />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Повторити' }))
     await screen.findByTestId('vacancies-list')
     expect(page()).toHaveFocus()
     api.get.mockRejectedValueOnce(refusal(500))

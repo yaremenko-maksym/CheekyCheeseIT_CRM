@@ -3,7 +3,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 /**
  * A control that unmounts on its own press («Показати всі», a retry that worked) drops the focus to
  * `body`, and the next Tab starts from the top of the document. The focus goes to `page` instead,
- * which needs `tabIndex={-1}`. Focus that the person moved meanwhile is theirs.
+ * which needs `tabIndex={-1}`. Focus that the person moved meanwhile is theirs: `last` follows it.
  */
 export function useFocusRescue(page: RefObject<HTMLElement | null>): void {
   const last = useRef<Element | null>(null)
@@ -22,6 +22,6 @@ export function useFocusRescue(page: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     if (!last.current || last.current.isConnected) return
     last.current = null
-    if (document.activeElement === document.body) page.current?.focus({ preventScroll: true })
+    page.current?.focus({ preventScroll: true })
   })
 }

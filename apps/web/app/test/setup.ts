@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom'
 import { i18n } from '@lingui/core'
+import { vi } from 'vitest'
 
 /**
  * fix-round 1 (PR #699). A growing set of test files call
@@ -59,3 +60,10 @@ if (animationProto) {
     return originalCancel.call(this)
   }
 }
+
+/**
+ * A question of the recruiting screens answers no press in its first half second (`useLatePress`).
+ * Nothing in the unit tests waits like a person, so here a question answers at once; the rule itself
+ * is held by its own test, which takes the hook back with `vi.unmock`, and by the E2E.
+ */
+vi.mock('@/components/recruiting/use-late-press', () => ({ useLatePress: () => ({}) }))

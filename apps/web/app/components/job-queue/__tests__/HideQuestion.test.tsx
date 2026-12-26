@@ -80,6 +80,23 @@ afterEach(() => {
 })
 
 describe('the question', () => {
+  it('with nothing of its own to close around it closes after the hide', async () => {
+    post.mockResolvedValue(answer(1))
+    const onClose = vi.fn()
+    render(
+      <HideQuestion
+        scope={HR}
+        target={{ opportunityId: OPP, dismissal: null }}
+        onClose={onClose}
+      />,
+      {
+        wrapper,
+      },
+    )
+    fireEvent.click(actButton())
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
   it('names the scope and offers the three fixed reasons, the first one chosen', () => {
     ask()
     const dialog = screen.getByRole('alertdialog', { name: 'Чому приховати?' })

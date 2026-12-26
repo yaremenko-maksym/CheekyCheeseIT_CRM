@@ -5,11 +5,15 @@ import type { VacancyApplication, VacancyApplicationStatus } from '@crm/shared'
 import { formatDate } from '@crm/shared'
 import { PendingButton } from '@/components/recruiting/PendingButton'
 import { Clamped, FactRows, Section } from '@/components/recruiting/ReadView'
-import { SidePanel } from '@/components/recruiting/SidePanel'
+import { focusPanel } from '@/components/recruiting/focus-panel'
+import { DOCK_QUERY, SidePanel } from '@/components/recruiting/SidePanel'
 import { UnansweredWrite } from '@/components/recruiting/UnansweredWrite'
+import { Button } from '@/components/ui/button'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
+import { useMediaQuery } from '@/hooks/use-device-class'
 import { useLocale } from '@/lib/i18n'
 import { safeTelegramHref } from '@/lib/tg-url'
+import { dismissFeedback, useVisibleFeedback } from '@/lib/undo-toast'
 import { APPLICATION_STATUS_LABEL_MESSAGES, safeExternalHref } from '../constants'
 import type { ApplicationActions } from '../use-application-actions'
 import { useResumeDownload } from '../use-resume-download'
@@ -92,6 +96,45 @@ function Resume({
   )
 }
 
+/**
+ * A panel over the page hides the messages of the shell, so what was changed in the panel says so
+ * here, with the same «Скасувати». It is the message itself: the shell holds its time still under a
+ * modal panel and goes on with the rest of it, in the corner, once the panel closes.
+ */
+function PanelUndo() {
+  const { i18n } = useLingui()
+  const messages = useVisibleFeedback()
+  // What was changed before this application was opened is not about it.
+  const [before] = useState(() => new Set(messages.map(({ id }) => id)))
+  const last = messages.findLast(({ id, kind }) => kind === 'undo' && !before.has(id))
+  return (
+    <div
+      data-testid="application-undo"
+      className="sticky bottom-0 flex items-center justify-between gap-3 rounded-xl border-border bg-card pl-4 pr-1 data-[shown]:border data-[shown]:py-1 data-[shown]:shadow-lg"
+      data-shown={last ? '' : undefined}
+    >
+      <p role="status" className="min-w-0 text-[15px] leading-5">
+        {last ? i18n._(last.message) : null}
+      </p>
+      {last?.action ? (
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-11 shrink-0 px-3 font-semibold text-primary lg:pointer-fine:h-9"
+          onClick={() => {
+            // The button goes with the message.
+            focusPanel()
+            dismissFeedback(last.id)
+            last.action!.run()
+          }}
+        >
+          {i18n._(last.action.label)}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
 /** «Відгук» (spec §6): one application in a sheet, a side panel or docked beside the table. */
 export function ApplicationPanel({
   vacancyId,
@@ -112,6 +155,7 @@ export function ApplicationPanel({
   const locale = useLocale()
   const { id, fullName, email, telegram, linkedinUrl, githubUrl, coverLetter } = application
   const writer = actions.of(id)
+  const docked = useMediaQuery(DOCK_QUERY)
 
   const contacts = [
     { label: 'Email', value: <Contact text={email} href={`mailto:${email}`} /> },
@@ -192,6 +236,7 @@ export function ApplicationPanel({
         <Section heading="h3" title={<Trans>Резюме</Trans>}>
           <Resume vacancyId={vacancyId} application={application} />
         </Section>
+        {docked ? null : <PanelUndo />}
       </div>
     </SidePanel>
   )

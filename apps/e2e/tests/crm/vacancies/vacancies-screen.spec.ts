@@ -12,7 +12,10 @@ import {
 } from '../../../../../packages/shared/src/schemas/vacancies'
 import { test, expect } from '../../fixtures'
 import { jsonValid } from '../../fixtures/route-helpers'
+import { doubleTaps, tapTwice } from '../../fixtures/double-tap'
 import { onEveryWidth } from '../../fixtures/screen-check'
+import { compare, scan } from '../../../fixtures/a11y-ratchet'
+import { answerable } from '../../../fixtures/question'
 import { settled } from '../../../fixtures/settled'
 
 const vacancy = (n: number, overrides: Partial<Vacancy> = {}): Vacancy => ({
@@ -138,6 +141,7 @@ test('publish asks first, sends one request, and the row says so', async ({ asAd
   await page.getByTestId(`vacancy-publish-${DRAFT.id}`).click()
   await expect(page.getByTestId('vacancy-publish-confirm')).toContainText(DRAFT.title)
   expect(writes(server.sent)).toEqual([])
+  await answerable(page.getByTestId('vacancy-publish-confirm'))
   await page.getByTestId('vacancy-publish-confirm-act').dblclick()
   await expect(page.getByTestId(`vacancy-status-badge-${DRAFT.id}`)).toHaveText('Опублікована')
   expect(writes(server.sent)).toEqual(['PATCH {"status":"PUBLISHED"}'])
@@ -187,7 +191,7 @@ test('a typed form survives 375 to 1440 and back, and asks before it is lost', a
   }
   expect(reads(server.sent)).toBe(1)
   await page.goForward()
-  await expect(page.getByTestId('form-discard')).toBeVisible()
+  await answerable(page.getByTestId('form-discard'))
   await page.getByTestId('form-discard-back').click()
   await expect(title).toHaveValue('Typed on a phone')
 })
@@ -347,7 +351,7 @@ test('at 1440 the panel stands beside the table and another row takes its place'
   await settled(page)
   const table = await page.getByTestId('applications-scroller').boundingBox()
   const panel = await page.getByRole('dialog').boundingBox()
-  expect(table!.x + table!.width).toBeLessThanOrEqual(panel!.x)
+  expect(panel!.x - (table!.x + table!.width)).toBeGreaterThanOrEqual(24)
   await page.getByTestId(`candidate-open-${PURGED.id}`).click()
   await expect(page.getByTestId(`candidate-resume-purged-${PURGED.id}`)).toBeVisible()
   await expect(page.getByTestId(`candidate-card-${PURGED.id}`)).toHaveAttribute(
@@ -368,7 +372,10 @@ test('a status is one request, and its undo another', async ({ asAdmin: page }) 
   await expect(pill).toHaveText('Переглянуто')
   await page.getByRole('button', { name: 'Скасувати' }).click()
   await expect(pill).toHaveText('Новий')
-  expect(writes(own.sent)).toEqual(['PATCH {"status":"VIEWED"}', 'PATCH {"status":"NEW"}'])
+  // The pill shows a status before its request is out.
+  await expect
+    .poll(() => writes(own.sent))
+    .toEqual(['PATCH {"status":"VIEWED"}', 'PATCH {"status":"NEW"}'])
 })
 
 test('a typed edit asks before another page takes its place', async ({ asAdmin: page }) => {
@@ -380,9 +387,231 @@ test('a typed edit asks before another page takes its place', async ({ asAdmin: 
   const title = page.getByTestId('vacancy-form-title')
   await title.fill('Typed on the page')
   await page.goBack()
+  await answerable(page.getByTestId('form-discard'))
   await page.getByTestId('form-discard-back').click()
   await expect(title).toHaveValue('Typed on the page')
+  await expect(page.getByTestId('form-discard')).toHaveCount(0)
   await page.goBack()
+  await answerable(page.getByTestId('form-discard'))
   await page.getByTestId('form-discard-act').click()
   await expect(page.getByTestId('vacancies-list')).toBeVisible()
+})
+
+// ── A panel, its focus and the messages ─────────────────────────────────────
+
+doubleTaps((gap) => {
+  test(`a double tap ${gap} ms apart deletes nothing; a tap after it does`, async ({
+    asAdmin: page,
+  }) => {
+    const sent: string[] = []
+    await serve(page, [DRAFT])
+    await page.route(`**/api/vacancies/${DRAFT.id}`, (route) => {
+      sent.push(route.request().method())
+      return route.fulfill({ status: 204 })
+    })
+    await page.route(`**/api/vacancies/${DRAFT.id}/applications`, (route) =>
+      jsonValid(route, vacancyApplicationSchema.array(), []),
+    )
+    await page.goto(`/vacancies/${DRAFT.id}`)
+    const ask = page.getByTestId('vacancy-detail-delete')
+    await ask.scrollIntoViewIfNeeded()
+    // Where the button of the question will stand, as at the end of a long page.
+    await settled(page)
+    await tapTwice(page, ask, gap)
+    const question = page.getByTestId('vacancy-delete-dialog')
+    await answerable(question)
+    expect(sent).toEqual([])
+    await expect(page.getByTestId('vacancy-delete-dialog-back')).toBeFocused()
+    await page.getByTestId(`vacancy-delete-confirm-${DRAFT.id}`).tap()
+    await expect(page).toHaveURL(/\/vacancies$/)
+    expect(sent).toEqual(['DELETE'])
+  })
+})
+
+for (const width of [320, 1440]) {
+  test(`after a delete on its own page the focus is on the title of the list at ${width}`, async ({
+    asAdmin: page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await serve(page, [DRAFT, CLOSED])
+    await page.route(`**/api/vacancies/${DRAFT.id}`, (route) => route.fulfill({ status: 204 }))
+    await page.route(`**/api/vacancies/${DRAFT.id}/applications`, (route) =>
+      jsonValid(route, vacancyApplicationSchema.array(), []),
+    )
+    await page.goto(`/vacancies/${DRAFT.id}`)
+    await page.getByTestId('vacancy-detail-delete').click()
+    await answerable(page.getByTestId('vacancy-delete-dialog'))
+    await page.getByTestId(`vacancy-delete-confirm-${DRAFT.id}`).click()
+    await expect(page.getByTestId('vacancies-list')).toBeVisible()
+    await settled(page)
+    await expect(page.getByRole('heading', { level: 1, name: 'Вакансії' })).toBeFocused()
+  })
+}
+
+for (const width of [320, 375, 768, 1024, 1440]) {
+  test(`«Редагувати» of the row menu hands the focus to the form at ${width}`, async ({
+    asAdmin: page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await serve(page)
+    await page.goto('/vacancies')
+    await openMenu(page, DRAFT.id)
+    await page.getByTestId(`vacancy-edit-${DRAFT.id}`).click()
+    await expect(page.getByTestId('vacancy-sheet')).toBeVisible()
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await settled(page)
+    await expect(page.getByTestId('vacancy-form-title')).toBeFocused()
+  })
+}
+
+test('an application opened with the mouse has the focus on its title', async ({
+  asAdmin: page,
+}) => {
+  await serve(page)
+  await serveApplications(page)
+  for (const width of [375, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`${DETAIL}?tab=applications`)
+    await page.getByTestId(`candidate-open-${FIRST.id}`).click()
+    const panel = page.getByRole('dialog')
+    await expect(panel).toBeVisible()
+    await settled(page)
+    await expect(panel.locator('[data-panel-title]'), `at ${width}`).toBeFocused()
+  }
+})
+
+for (const width of [1440, 1920]) {
+  test(`at ${width} the docked form leaves the header, a gutter and its buttons free`, async ({
+    asAdmin: page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const server = await serve(page)
+    await page.goto('/vacancies')
+    const right = async () => {
+      const box = (await page.getByTestId('floating-stack').boundingBox())!
+      return Math.round(width - (box.x + box.width))
+    }
+    const list = page.getByTestId('vacancies-list')
+    await expect(list).toBeVisible()
+    expect(await right()).toBe(24)
+    await openMenu(page, PUBLISHED.id)
+    await page.getByTestId(`vacancy-close-${PUBLISHED.id}`).click()
+    const undo = page.getByRole('button', { name: 'Скасувати' })
+    await expect(undo).toBeVisible()
+    // The pointer over the message keeps it on the screen.
+    await undo.hover()
+    await page.getByTestId(`vacancy-more-${DRAFT.id}`).press('Enter')
+    await page.getByTestId(`vacancy-edit-${DRAFT.id}`).press('Enter')
+    const panel = page.getByRole('dialog')
+    await expect(panel).toHaveAttribute('data-presentation', 'docked')
+    await settled(page)
+
+    const form = (await panel.boundingBox())!
+    const table = (await list.boundingBox())!
+    expect(form.x - (table.x + table.width)).toBeGreaterThanOrEqual(24)
+    const header = (await page.locator('header').first().boundingBox())!
+    expect(form.y).toBeGreaterThanOrEqual(header.y + header.height - 1)
+    const stack = (await page.getByTestId('floating-stack').boundingBox())!
+    expect(stack.x + stack.width).toBeLessThanOrEqual(form.x)
+    expect(await right()).toBe(24 + 480)
+
+    await page.getByTestId('vacancy-form-title').fill('Renamed role')
+    await page.getByTestId('vacancy-sheet-submit').click()
+    await expect(panel).toHaveCount(0)
+    expect(writes(server.sent)).toEqual([
+      'PATCH {"status":"CLOSED"}',
+      'PATCH {"title":"Renamed role"}',
+    ])
+    expect(await right()).toBe(24)
+  })
+}
+
+for (const width of [320, 768, 1280]) {
+  test(`at ${width} a status changed in the panel is undone in the panel`, async ({
+    asAdmin: page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await serve(page)
+    const own = await serveApplications(page)
+    await page.goto(`${DETAIL}?tab=applications`)
+    await page.getByTestId(`candidate-open-${FIRST.id}`).click()
+    await page.getByTestId(`candidate-status-${FIRST.id}-VIEWED`).click()
+    const line = page.getByTestId('application-undo')
+    await expect(line).toContainText('Статус відгуку змінено')
+    await expect(line).toBeInViewport({ ratio: 1 })
+    await line.getByRole('button', { name: 'Скасувати' }).click()
+    await expect(line).not.toContainText('Статус')
+    await expect(page.getByRole('dialog').locator('[data-panel-title]')).toBeFocused()
+    await expect
+      .poll(() => writes(own.sent))
+      .toEqual(['PATCH {"status":"VIEWED"}', 'PATCH {"status":"NEW"}'])
+  })
+}
+
+test('a long name of a vacancy is read whole on two lines while it is typed', async ({
+  asAdmin: page,
+}) => {
+  await serve(page)
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto('/vacancies')
+  await page.getByTestId('vacancy-create-button').click()
+  const title = page.getByTestId('vacancy-form-title')
+  await expect(title).toBeVisible()
+  await settled(page)
+  const height = async () => (await title.boundingBox())!.height
+  expect(await height()).toBe(48)
+  await title.fill('Senior Invented Engineer of Long Names')
+  expect(await height()).toBeGreaterThan(48)
+  expect(await title.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+  await title.fill('Senior Invented Engineer of Long Names '.repeat(4))
+  expect(await height()).toBeLessThanOrEqual(74)
+})
+
+test('the tabs stand where their skeleton stood', async ({ asAdmin: page }) => {
+  await serveApplications(page)
+  for (const width of [375, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/api/vacancies', async (route) => {
+      await held
+      return jsonValid(route, vacancySchema.array(), [
+        CLOSED,
+        { ...PUBLISHED, title: 'Short role' },
+      ])
+    })
+    await page.goto(DETAIL)
+    const bar = page
+      .getByTestId('vacancy-detail-skeleton')
+      .locator('> div')
+      .first()
+      .locator('> :last-child')
+    await expect(bar).toBeVisible()
+    const before = (await bar.boundingBox())!.y
+    release()
+    const tabs = page.getByRole('tablist', { name: 'Розділи вакансії' })
+    await expect(tabs).toBeVisible()
+    await settled(page)
+    expect((await tabs.boundingBox())!.y, `at ${width}`).toBeCloseTo(before, 0)
+    await page.unroute('**/api/vacancies')
+  }
+})
+
+test('the page of a vacancy has no accessibility violation', async ({ asAdmin: page }) => {
+  await serve(page)
+  await serveApplications(page)
+  for (const width of [375, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const tab of ['', '?tab=applications']) {
+      await page.goto(`${DETAIL}${tab}`)
+      await expect(page.getByTestId('vacancy-detail')).toBeVisible()
+      if (tab) await expect(page.getByTestId('applications-list')).toBeVisible()
+      await settled(page)
+      const { violations, passes } = await scan(page)
+      expect(passes).toBeGreaterThan(0)
+      // The search button of the sidebar, which the baseline has for every page at this width.
+      const known = width === 1440 ? { 'label-content-name-mismatch': 1 } : {}
+      expect(compare(`vacancy${tab} @${width}`, violations, known)).toEqual([])
+    }
+  }
 })

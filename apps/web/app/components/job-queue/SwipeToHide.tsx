@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Trans } from '@lingui/react/macro'
+import { EyeOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /** The width of the revealed action. */
@@ -46,8 +47,7 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
     }
     moving.addEventListener('touchmove', keep, { passive: false })
     return () => moving.removeEventListener('touchmove', keep)
-    // Stryker disable next-line ArrayDeclaration: any constant dependency list listens once and stops on unmount
-  }, [])
+  })
 
   const end = () => {
     setDragging(false)
@@ -95,8 +95,9 @@ export function SwipeToHide({ onHide, children }: { onHide: () => void; children
           setOffset(0)
           onHide()
         }}
-        className="absolute inset-y-0 right-0 flex w-24 items-center justify-center bg-red-400 text-sm font-semibold text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black"
+        className="absolute inset-y-0 right-0 flex w-24 flex-col items-center justify-center gap-1 bg-red-400 text-sm font-semibold text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black"
       >
+        <EyeOff aria-hidden="true" className="size-5" />
         <Trans>Приховати</Trans>
       </button>
       <div

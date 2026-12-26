@@ -12,8 +12,10 @@ import {
 } from '../../../../../packages/shared/src/schemas/job-sourcing'
 import { tailoredResumeRowSchema } from '../../../../../packages/shared/src/schemas/tailored-resume'
 import { MOCK_IDS, card, listItem, listResponse, mockJobQueue } from '../../../fixtures/job-queue'
+import { answerable } from '../../../fixtures/question'
 import { settled } from '../../../fixtures/settled'
 import { test, expect } from '../../fixtures'
+import { doubleTaps, tapTwice } from '../../fixtures/double-tap'
 import { API_RE, jsonValid } from '../../fixtures/route-helpers'
 import { onEveryWidth } from '../../fixtures/screen-check'
 
@@ -27,10 +29,15 @@ const FULL = listItem({
   salary: { min: 4000, max: 5500, currency: 'EUR', period: 'MONTH' },
   alsoSeenOnCount: 2,
 })
+/** More of the stack than any phone has room for. */
+const STACKED = {
+  ...FULL,
+  matchedKeywords: ['TypeScript', 'PostgreSQL', 'React', 'Node.js', 'Kubernetes'],
+}
 const PLAIN = listItem({ opportunityId: OTHER, title: 'Invented role 2' })
 
 /** The queue of two rows whose first one can be hidden and brought back; `sent` is every call. */
-async function serve(page: Page) {
+async function serve(page: Page, first = FULL) {
   const state = { hidden: false, sent: [] as string[] }
   page.on('request', (request) => {
     const { pathname } = new URL(request.url())
@@ -42,7 +49,7 @@ async function serve(page: Page) {
     jsonValid(
       route,
       jobQueueListResponseSchema,
-      listResponse(state.hidden ? [PLAIN] : [FULL, PLAIN]),
+      listResponse(state.hidden ? [PLAIN] : [first, PLAIN]),
     ),
   )
   await page.route(new RegExp(`${API_RE}/job-queue/${OPP}/tailored(\\?|$)`), (route) =>
@@ -75,7 +82,7 @@ const calls = (sent: string[], call: string) => sent.filter((one) => one === cal
 /** Answers the open question with «Спам» and waits for the row to go. */
 async function confirmHide(page: Page) {
   const question = page.getByRole('alertdialog', { name: 'Чому приховати?' })
-  await expect(question).toBeVisible()
+  await answerable(question)
   await question.getByRole('radio', { name: 'Спам' }).click()
   await page.getByTestId('job-queue-hide-act').click()
   await expect(question).toBeHidden()
@@ -93,6 +100,7 @@ test('the list, the card, the filters and the question hold on every width', asy
   await page.getByTestId(`job-queue-more-${OPP}`).click()
   await page.getByTestId(`job-queue-hide-${OPP}`).click()
   await onEveryWidth(page, 'job-queue-hide', page.getByRole('alertdialog'))
+  await answerable(page.getByRole('alertdialog'))
   await page.getByTestId('job-queue-hide-back').click()
 
   await page.getByTestId('job-queue-filters-button').click()
@@ -216,6 +224,99 @@ test('a filter is a draft until it is applied, then it is in the URL', async ({ 
   await expect(page).toHaveURL(/source=/)
   await expect(page.getByTestId('job-queue-applied')).toContainText('DOU')
   await expect.poll(lists).toBe(before + 1)
+})
+
+test('the filters stand beside the list, one panel at a time', async ({ asHr: page }) => {
+  await serve(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/job-queue')
+  await page.getByTestId('job-queue-filters-button').click()
+  const filters = page.getByRole('dialog', { name: 'Фільтри' })
+  await expect(filters).toHaveAttribute('data-presentation', 'docked')
+  await settled(page)
+  const row = (await page.getByTestId(ROW).boundingBox())!
+  const panel = (await filters.boundingBox())!
+  expect(panel.x - (row.x + row.width)).toBeGreaterThanOrEqual(24)
+
+  await page.getByTestId(ROW).click()
+  await expect(page.getByTestId('job-queue-card')).toBeVisible()
+  await expect(filters).toHaveCount(0)
+  await expect(page).toHaveURL(/card=/)
+  await page.getByTestId('job-queue-filters-button').click()
+  await expect(filters).toBeVisible()
+  await expect(page.getByTestId('job-queue-card')).toHaveCount(0)
+  await expect(page).not.toHaveURL(/card=/)
+  // the page still gives the panel its room
+  await settled(page)
+  const after = (await page.getByTestId(ROW).boundingBox())!
+  expect(after.x + after.width).toBeCloseTo(row.x + row.width, 0)
+})
+
+for (const width of [320, 375, 768, 1024, 1440]) {
+  test(`«Відкрити» of the row menu hands the focus to the card at ${width}`, async ({
+    asHr: page,
+  }) => {
+    await serve(page)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/job-queue')
+    await page.getByTestId(`job-queue-more-${OPP}`).click()
+    await page.getByTestId(`job-queue-open-${OPP}`).click()
+    const card = page.getByRole('dialog')
+    await expect(card).toBeVisible()
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await settled(page)
+    await expect(card.locator('[data-panel-title]')).toBeFocused()
+  })
+}
+
+for (const width of [320, 375]) {
+  test(`at ${width} no chip is cut and the rows stand in line with the search`, async ({
+    asHr: page,
+  }) => {
+    await serve(page, STACKED)
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/job-queue')
+    const row = page.getByTestId(ROW)
+    await expect(row).toBeVisible()
+    await settled(page)
+    const chips = row.getByTestId('job-queue-row-keyword')
+    expect(await chips.count()).toBeGreaterThan(0)
+    for (const chip of await chips.all())
+      expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    const line = (await row.getByTestId('job-queue-row-marks').boundingBox())!
+    const more = (await row.getByTestId('job-queue-row-keywords-more').boundingBox())!
+    expect(more.x + more.width).toBeLessThanOrEqual(line.x + line.width)
+    const shown = Number(
+      (await row.getByTestId('job-queue-row-keywords-more').innerText()).match(/\d+/)![0],
+    )
+    expect(shown + (await chips.count())).toBe(STACKED.matchedKeywords.length)
+    const tile = (await row.locator('span').first().boundingBox())!
+    const search = (await page.getByTestId('job-queue-search').boundingBox())!
+    expect(tile.x).toBeCloseTo(search.x, 0)
+  })
+}
+
+doubleTaps((gap) => {
+  test(`a double tap ${gap} ms apart hides nothing; a tap after it does`, async ({
+    asHr: page,
+  }) => {
+    const state = await serve(page)
+    await page.goto('/job-queue')
+    await page.getByTestId(ROW).tap()
+    const hide = page
+      .getByTestId('job-queue-card-footer')
+      .getByRole('button', { name: 'Приховати' })
+    await expect(hide).toBeVisible()
+    await settled(page)
+    await tapTwice(page, hide, gap)
+    const question = page.getByRole('alertdialog', { name: 'Чому приховати?' })
+    await answerable(question)
+    expect(calls(state.sent, `POST /job-queue/${OPP}/dismiss`)).toBe(0)
+    await question.getByRole('radio', { name: 'Спам' }).tap()
+    await page.getByTestId('job-queue-hide-act').tap()
+    await expect(question).toBeHidden()
+    expect(calls(state.sent, `POST /job-queue/${OPP}/dismiss`)).toBe(1)
+  })
 })
 
 test.describe('by touch', () => {

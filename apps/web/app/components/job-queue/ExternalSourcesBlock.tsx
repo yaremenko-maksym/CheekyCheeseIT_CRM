@@ -10,11 +10,12 @@ import { Button } from '@/components/ui/button'
  * a new tab and records what they find through the external-submission dialog.
  */
 export function ExternalSourcesBlock({
-  roles,
+  // Stryker disable next-line ArrayDeclaration: equivalent, an unknown role builds the same general links
+  roles = [],
   seniorName,
   onRegister,
 }: {
-  roles: readonly TechnicalRole[]
+  roles?: readonly TechnicalRole[] | undefined
   /** The first selected senior; absent = general filters. */
   seniorName?: string | undefined
   /** Absent = nobody to register for (an HR none of whose teams has a senior): no button. */

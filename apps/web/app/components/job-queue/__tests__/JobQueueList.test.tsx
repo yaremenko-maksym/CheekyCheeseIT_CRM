@@ -217,8 +217,8 @@ describe('JobQueueList', () => {
     const error = screen.getByTestId('job-queue-error')
     expect(error).toHaveAttribute('role', 'alert')
     expect(error).toHaveTextContent('Не вдалося завантажити чергу')
-    expect(error).toHaveTextContent('Спробуйте ще раз.')
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(error).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     expect(props.onRetry).toHaveBeenCalledTimes(1)
   })
 
@@ -835,7 +835,7 @@ describe('backlog 381: first-load status and retry focus', () => {
 
   it('a successful first-load retry parks focus on the list, never on <body>', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     // the retry button is gone; only activeElement can show focus did not fall to <body>
     // eslint-disable-next-line testing-library/no-node-access
@@ -846,15 +846,15 @@ describe('backlog 381: first-load status and retry focus', () => {
 
   it('a failed first-load retry parks focus on the new retry button', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     view.rerender({ items: undefined, status: 'error' })
-    expect(screen.getByRole('button', { name: 'Спробувати ще раз' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Повторити' })).toHaveFocus()
   })
 
   it('focus the actor moved during the retry is not pulled to the list', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     const elsewhere = document.createElement('button')
     document.body.append(elsewhere)
@@ -873,7 +873,7 @@ describe('backlog 381: first-load status and retry focus', () => {
 
   it('focus that dropped to <body> during the retry still lands on the list', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     act(() => (document.activeElement as HTMLElement).blur())
     expect(document.activeElement).toBe(document.body)
@@ -883,7 +883,7 @@ describe('backlog 381: first-load status and retry focus', () => {
 
   it('the retry restores focus once: a later result does not pull focus back to the list', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     view.rerender({ items: [A, B], status: 'success' })
     const list = screen.getByTestId('job-queue-list')
@@ -895,7 +895,7 @@ describe('backlog 381: first-load status and retry focus', () => {
 
   it('a retry that comes back empty has no list or retry to focus, and does not crash', async () => {
     const view = renderList({ items: undefined, status: 'error' })
-    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
     view.rerender({ items: undefined, status: 'pending' })
     view.rerender({ items: [], status: 'success', total: 0 })
     expect(screen.getByTestId('job-queue-empty')).toBeInTheDocument()

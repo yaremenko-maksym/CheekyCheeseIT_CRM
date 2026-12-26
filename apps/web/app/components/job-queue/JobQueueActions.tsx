@@ -418,7 +418,7 @@ export function OpenOriginalButton({
   return (
     <Button
       type="button"
-      className="h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-3 text-balance lg:pointer-fine:min-h-9"
+      className="h-auto min-h-11 min-w-max flex-1 px-3 lg:pointer-fine:min-h-9"
       onClick={() => {
         openOriginalPosting(url)
         if (source) markOpened(card.opportunityId, source.sourceRecordId)

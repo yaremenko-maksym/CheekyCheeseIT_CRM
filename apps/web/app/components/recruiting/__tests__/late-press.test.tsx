@@ -1,0 +1,162 @@
+/** A press that comes with the one that asked the question answers nothing. */
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { ConfirmCard } from '../ConfirmCard'
+
+vi.unmock('@/components/recruiting/use-late-press')
+
+const onAct = vi.fn()
+const onBack = vi.fn()
+const question = (open: boolean) => (
+  <ConfirmCard
+    open={open}
+    title="Видалити?"
+    description="Назавжди."
+    act="Видалити"
+    testId="q"
+    onAct={onAct}
+    onBack={onBack}
+  />
+)
+const show = (open = true) => render(question(open), { wrapper: I18nTestProvider })
+const act$ = () => screen.getByTestId('q-act')
+const back$ = () => screen.getByTestId('q-back')
+const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+const press = (button: HTMLElement) => {
+  fireEvent.pointerDown(button)
+  fireEvent.click(button)
+}
+
+beforeEach(async () => {
+  onAct.mockReset()
+  onBack.mockReset()
+  await loadCatalog('uk')
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('useLatePress', () => {
+  it.each([0, 100, 250, 499])('a press %i ms after the opening does nothing', (ms) => {
+    show()
+    wait(ms)
+    press(act$())
+    press(back$())
+    expect(onAct).not.toHaveBeenCalled()
+    expect(onBack).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('from half a second on every press counts, and the question says so', () => {
+    show()
+    expect(screen.getByTestId('q')).not.toHaveAttribute('data-ready')
+    wait(500)
+    expect(screen.getByTestId('q')).toHaveAttribute('data-ready')
+    press(act$())
+    expect(onAct).toHaveBeenCalledTimes(1)
+    press(back$())
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('a press that begins early and ends late does nothing; the next one counts', () => {
+    show()
+    wait(400)
+    fireEvent.pointerDown(act$())
+    wait(200)
+    fireEvent.click(act$())
+    expect(onAct).not.toHaveBeenCalled()
+    press(act$())
+    expect(onAct).toHaveBeenCalledTimes(1)
+  })
+
+  it('a click with no press before it, as a screen reader sends, counts after an early press', () => {
+    show()
+    press(act$())
+    wait(500)
+    fireEvent.click(act$())
+    expect(onAct).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['Enter', ' '])(
+    'the key %j held down since before the question answers nothing',
+    (key) => {
+      show()
+      wait(500)
+      // fireEvent answers false for a prevented event: then the browser sends no click
+      expect(fireEvent.keyDown(back$(), { key, repeat: true })).toBe(false)
+      expect(fireEvent.keyDown(back$(), { key })).toBe(true)
+    },
+  )
+
+  it('other held keys keep their work, and do not make a press an early one', () => {
+    show()
+    fireEvent.pointerDown(act$())
+    wait(500)
+    expect(fireEvent.keyDown(back$(), { key: 'ArrowDown', repeat: true })).toBe(true)
+    fireEvent.click(act$())
+    expect(onAct).not.toHaveBeenCalled()
+  })
+
+  it('a key pressed early answers nothing when its click comes late', () => {
+    show()
+    fireEvent.keyDown(act$(), { key: ' ' })
+    wait(500)
+    fireEvent.click(act$())
+    expect(onAct).not.toHaveBeenCalled()
+  })
+
+  it('Escape is the way back at once', () => {
+    show()
+    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits again after every opening', () => {
+    const { rerender } = show()
+    wait(500)
+    rerender(question(false))
+    wait(1000)
+    rerender(question(true))
+    press(act$())
+    expect(onAct).not.toHaveBeenCalled()
+    wait(500)
+    press(act$())
+    expect(onAct).toHaveBeenCalledTimes(1)
+  })
+
+  it('an opening that was cut short does not shorten the next one', () => {
+    const { rerender } = show()
+    wait(400)
+    rerender(question(false))
+    rerender(question(true))
+    wait(200)
+    press(act$())
+    expect(onAct).not.toHaveBeenCalled()
+  })
+
+  it('a click alone, as a screen reader sends, counts from half a second on', () => {
+    show()
+    wait(500)
+    fireEvent.click(act$())
+    expect(onAct).toHaveBeenCalledTimes(1)
+  })
+
+  it('a question that is shut does not count the time', () => {
+    const { rerender } = show(false)
+    wait(1000)
+    rerender(question(true))
+    press(act$())
+    expect(onAct).not.toHaveBeenCalled()
+  })
+
+  it('the first focus is on the answer that changes nothing, and an early press leaves it there', () => {
+    show()
+    expect(back$()).toHaveFocus()
+    // fireEvent answers false for a prevented event: then the browser moves no focus
+    expect(fireEvent.mouseDown(act$())).toBe(false)
+    wait(500)
+    expect(fireEvent.mouseDown(act$())).toBe(true)
+  })
+})

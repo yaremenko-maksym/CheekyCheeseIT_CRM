@@ -89,7 +89,8 @@ export function QueueToolbar({
   onClear?: (() => void) | undefined
   filters: ComponentProps<typeof JobQueueFilters>
   sort: JobQueueSort
-  onSort: (sort: JobQueueSort) => void
+  /** The value of the chosen option. */
+  onSort: (sort: string) => void
 }) {
   const { t } = useLingui()
   return (
@@ -134,10 +135,7 @@ export function QueueToolbar({
         )}
       </form>
       <JobQueueFilters {...filters} />
-      <Select
-        value={sort}
-        onValueChange={(next) => onSort(next === 'published' ? 'published' : 'relevance')}
-      >
+      <Select value={sort} onValueChange={onSort}>
         <SelectTrigger
           data-testid="job-queue-sort"
           aria-label={t`Сортування`}
@@ -178,7 +176,7 @@ export function QueueFrame({
   return (
     <div inert data-testid="job-queue-frame" className="flex min-w-0 flex-col gap-3">
       <QueueTools onRegister={nothing} onInstall={nothing} />
-      <ExternalSourcesBlock roles={[]} onRegister={nothing} />
+      <ExternalSourcesBlock onRegister={nothing} />
       <JobQueueStatusTabs
         value={tab}
         counts={null}

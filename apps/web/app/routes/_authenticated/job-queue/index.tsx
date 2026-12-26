@@ -43,6 +43,7 @@ import {
   type QueueScopeSignature,
 } from '@/hooks/use-job-queue'
 import { STATE_BUTTON, StaleNotice, StateBlock } from '@/components/recruiting/ScreenStates'
+import { DOCK_ROOM } from '@/components/recruiting/SidePanel'
 import { Button } from '@/components/ui/button'
 import { JobQueueCard } from '@/components/job-queue/JobQueueCard'
 import { JobQueueStatusTabs } from '@/components/job-queue/JobQueueStatusTabs'
@@ -55,6 +56,7 @@ import { BookmarkletInstallDialog } from '@/components/job-queue/BookmarkletInst
 import { ExternalSubmissionDialog } from '@/components/job-queue/ExternalSubmissionDialog'
 import { ExternalSourcesBlock } from '@/components/job-queue/ExternalSourcesBlock'
 import { bookmarkletUsed, takeStashedPrefill } from '@/lib/external-prefill'
+import { cn } from '@/lib/utils'
 import {
   JobQueueAppliedFilters,
   appliedFilterCount,
@@ -191,7 +193,7 @@ function JobQueueScreen() {
         icon={CloudAlert}
         testId="job-queue-error"
         title={<Trans>Не вдалося завантажити чергу</Trans>}
-        text={<Trans>Спробуйте ще раз.</Trans>}
+        text={<Trans>Спробуйте ще раз трохи пізніше.</Trans>}
       >
         <Button
           variant="secondary"
@@ -201,7 +203,7 @@ function JobQueueScreen() {
             void refetchTeams()
           }}
         >
-          <Trans>Спробувати ще раз</Trans>
+          <Trans>Повторити</Trans>
         </Button>
       </StateBlock>
     ) : (
@@ -269,9 +271,11 @@ function JobQueueScreen() {
     >
       <div
         data-testid="job-queue-page"
-        // the docked card takes 480 px at the window's edge; a wide window has part of it free
-        data-beside={search.card}
-        className="@container flex w-full min-w-0 flex-col gap-3 px-4 pt-1 pb-6 max-lg:max-w-[672px] sm:pt-4 lg:px-[clamp(4px,calc((1152px-100%)*24),24px)] lg:pt-5 data-beside:min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]"
+        className={cn(
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+          '@container flex w-full min-w-0 flex-col gap-3 px-4 pt-1 pb-6 max-lg:max-w-[672px] sm:pt-4 lg:px-[clamp(4px,calc((1152px-100%)*24),24px)] lg:pt-5',
+          DOCK_ROOM,
+        )}
       >
         <h1 id={headingId} className="text-[28px] leading-9 font-bold sm:sr-only">
           <Trans>Черга вакансій</Trans>
@@ -417,8 +421,7 @@ function QueueBody({
         onInstall={() => setInstallOpen(true)}
       />
       <ExternalSourcesBlock
-        // Stryker disable next-line ArrayDeclaration: equivalent, an unknown role builds the same general links
-        roles={feedSenior?.technicalRoles ?? []}
+        roles={feedSenior?.technicalRoles}
         seniorName={feedSenior?.name}
         onRegister={canRegister ? () => setExternal({ open: true, prefill: null }) : undefined}
       />
@@ -450,6 +453,9 @@ function QueueBody({
             onSearch={() => go({ ...search, search: draftSearch.trim() || undefined })}
             onClear={search.search ? clearSearch : undefined}
             filters={{
+              cardId,
+              // one panel at a time stands beside the list
+              onOpen: () => cardId && closeCard(cardId),
               value: filterValue,
               seniors: {
                 items: seniorOptions.data?.items,

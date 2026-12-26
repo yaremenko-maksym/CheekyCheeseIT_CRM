@@ -12,6 +12,7 @@ import {
   STATE_BUTTON,
   StateBlock,
 } from '@/components/recruiting/ScreenStates'
+import { DOCK_ROOM } from '@/components/recruiting/SidePanel'
 import { UnansweredWrite } from '@/components/recruiting/UnansweredWrite'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/auth'
@@ -21,12 +22,14 @@ import { useOnline } from '@/hooks/use-online'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { useVacancies } from '@/hooks/use-vacancies'
+import { cn } from '@/lib/utils'
 import {
   VacanciesDeskTable,
   VacanciesTouchList,
   VacanciesTouchSkeleton,
 } from './components/VacancyRows'
 import { VacancySheet } from './components/VacancySheet'
+import { VACANCIES_TITLE_ID } from './constants'
 import { useVacancyActions } from './use-vacancy-actions'
 import { NEW_VACANCY, useVacancyWrites } from './use-vacancy-writes'
 
@@ -157,7 +160,12 @@ function VacanciesScreen() {
         </Trans>
       }
     >
-      <Button type="button" className={STATE_BUTTON} onClick={() => openForm(null)}>
+      <Button
+        type="button"
+        variant="secondary"
+        className={STATE_BUTTON}
+        onClick={() => openForm(null)}
+      >
         <Trans>Створити вакансію</Trans>
       </Button>
     </StateBlock>
@@ -223,7 +231,12 @@ function VacanciesScreen() {
     </Button>
   )
   const title = (
-    <h1 className="px-4 pt-1 text-[28px] font-bold leading-9 sm:sr-only">
+    <h1
+      // Takes the focus from the page of a vacancy that was deleted there.
+      id={VACANCIES_TITLE_ID}
+      tabIndex={-1}
+      className="px-4 pt-1 text-[28px] font-bold leading-9 outline-none sm:sr-only"
+    >
       <Trans>Вакансії</Trans>
     </h1>
   )
@@ -234,7 +247,6 @@ function VacanciesScreen() {
       tabIndex={-1}
       className="flex h-full flex-col outline-none"
       data-testid="vacancies-page"
-      data-beside={openId}
       aria-busy={pending}
     >
       {/* The result of a filter lies outside the focused control, so it is announced. */}
@@ -248,9 +260,12 @@ function VacanciesScreen() {
       {desk ? (
         <div
           // The shell caps a page at 1152 px without side room; the frames have 24 px until the cap
-          // applies. The docked form takes 480 px at the window's edge; a wide window has part of it
-          // free already.
-          className="flex min-h-0 flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-5 in-data-beside:min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]"
+          // applies.
+          className={cn(
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
+            'flex min-h-0 flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-5',
+            DOCK_ROOM,
+          )}
         >
           {title}
           {notices}

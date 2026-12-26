@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
 import { test, expect, loginViaApi, REAL_API_BASE, SEED_EMAILS, BOOKMARKLET_USED } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { answerable } from '../fixtures/question'
 import { settled } from '../fixtures/settled'
 import { jobQueueTeamTriageGrantSchema } from '../../../packages/shared/src/schemas/job-sourcing'
 import {
@@ -303,7 +304,7 @@ test.describe('scenario 9 — list states (mocked)', () => {
     await expect(error).toBeVisible()
 
     queue.recover()
-    await error.getByRole('button', { name: assertInCatalog(uk, 'Спробувати ще раз') }).click()
+    await error.getByRole('button', { name: assertInCatalog(uk, 'Повторити') }).click()
 
     await expect(page.getByTestId(`job-queue-row-${OPP}`)).toBeVisible()
     await expect(error).toBeHidden()
@@ -755,10 +756,11 @@ test.describe('wave 2 — real API on the 7.6a seed', () => {
           .getByTestId('job-queue-card-footer')
           .getByRole('button', { name: assertInCatalog(uk, 'Приховати') })
           .click()
-        await page
-          .getByRole('alertdialog', { name: assertInCatalog(uk, 'Чому приховати?') })
-          .getByRole('radio', { name: assertInCatalog(uk, 'Нерелевантна') })
-          .click()
+        const question = page.getByRole('alertdialog', {
+          name: assertInCatalog(uk, 'Чому приховати?'),
+        })
+        await answerable(question)
+        await question.getByRole('radio', { name: assertInCatalog(uk, 'Нерелевантна') }).click()
         await page.getByTestId('job-queue-hide-act').click()
         const toast = page
           .getByTestId('floating-stack')
@@ -1044,6 +1046,7 @@ test.describe('wave 2 — real API on the 7.6a seed', () => {
         const dialog = page.getByRole('alertdialog', {
           name: assertInCatalog(uk, 'Призначити вакансію команді'),
         })
+        await answerable(dialog)
         await dialog.getByRole('combobox', { name: assertInCatalog(uk, 'Команда') }).click()
         await page.getByRole('option', { name: SEED_TEAMS.kravchenko }).click()
         await dialog

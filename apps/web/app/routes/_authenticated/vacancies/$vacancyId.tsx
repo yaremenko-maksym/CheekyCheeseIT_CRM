@@ -12,6 +12,7 @@ import {
   STATE_BUTTON,
   StateBlock,
 } from '@/components/recruiting/ScreenStates'
+import { DOCK_ROOM } from '@/components/recruiting/SidePanel'
 import { UnansweredWrite } from '@/components/recruiting/UnansweredWrite'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -23,6 +24,7 @@ import { useOnline } from '@/hooks/use-online'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useRoutePending } from '@/hooks/use-route-pending'
 import { useVacancy, useVacancyApplications } from '@/hooks/use-vacancies'
+import { cn } from '@/lib/utils'
 import { ApplicationPanel } from './components/ApplicationPanel'
 import {
   ApplicationsSkeleton,
@@ -32,13 +34,13 @@ import {
 import { VacancyHead } from './components/VacancyHead'
 import { VacancyReadView } from './components/VacancyReadView'
 import { VacancySheet } from './components/VacancySheet'
-import { vacancySiteUrl } from './constants'
+import { VACANCIES_TITLE_ID, vacancySiteUrl } from './constants'
 import { useApplicationActions, type ApplicationActions } from './use-application-actions'
 import { useVacancyActions } from './use-vacancy-actions'
 import { useVacancyWrites } from './use-vacancy-writes'
 
 const detailSearchSchema = z.object({
-  tab: z.enum(['details', 'applications']).optional().catch(undefined),
+  tab: z.literal('applications').optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/vacancies/$vacancyId')({
@@ -50,13 +52,12 @@ export const Route = createFileRoute('/_authenticated/vacancies/$vacancyId')({
 
 type VacancyTab = 'details' | 'applications'
 
-/**
- * The shell caps a page at 1152 px without side room; the frames have 24 px until the cap applies.
- * The docked panel takes 480 px at the window's edge; a wide window has part of it free already.
- */
-const PAGE =
+/** The shell caps a page at 1152 px without side room; the frames have 24 px until the cap applies. */
+const PAGE = cn(
   // Stryker disable next-line StringLiteral: presentational classes; the look is checked in the browser by vacancies-screen.spec.ts
-  'flex max-w-[680px] flex-col gap-3.5 pb-22 pt-3 sm:pb-6 lg:min-h-0 lg:max-w-none lg:flex-1 lg:px-[clamp(4px,calc((1152px-100%)*24),24px)] lg:pt-5 data-beside:min-[1440px]:pr-[max(24px,calc(480px-max(0px,(100vw-1400px)/2)))]'
+  'flex max-w-[680px] flex-col gap-3.5 pb-22 pt-3 sm:pb-6 lg:min-h-0 lg:max-w-none lg:flex-1 lg:px-[clamp(4px,calc((1152px-100%)*24),24px)] lg:pt-5',
+  DOCK_ROOM,
+)
 const TAB =
   // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
   'h-11 gap-2 rounded-[9px] px-3.5 text-[15px] data-[state=active]:bg-accent data-[state=active]:shadow-none lg:pointer-fine:h-8 lg:text-sm'
@@ -85,7 +86,7 @@ function PageSkeleton({
       <div className="space-y-3 px-4 lg:px-0">
         <div>
           <Skeleton className="my-1 h-5 w-72 max-w-full" />
-          <Skeleton className="mt-2 h-4 w-56 max-w-full" />
+          <Skeleton className="mt-2.5 h-4 w-56 max-w-full" />
           <Skeleton className="mt-3.5 h-11 w-full rounded-lg sm:w-72 lg:pointer-fine:h-9" />
         </div>
         <Skeleton className="h-13 w-full rounded-xl lg:w-60 lg:pointer-fine:h-10" />
@@ -143,7 +144,10 @@ function VacancyScreen() {
 
   // After the render that dropped the form and its guard.
   useEffect(() => {
-    if (deleted) void navigate({ to: '/vacancies' })
+    if (!deleted) return
+    void navigate({ to: '/vacancies' }).then(() =>
+      document.getElementById(VACANCIES_TITLE_ID)?.focus(),
+    )
   }, [deleted, navigate])
 
   // Rules of Hooks: after every hook. `denied` flips mid-mount once `useAuth` resolves to a
@@ -160,7 +164,7 @@ function VacancyScreen() {
   const closePanel = () => setPanelShown(false)
   // A late answer of one form never closes the next.
   const closeForm = (opening: number) =>
-    setForm((old) => (old?.opening === opening ? { ...old, open: false } : old))
+    setForm((old) => (old!.opening === opening ? { ...old!, open: false } : old))
 
   const openForm = (subject: Vacancy) => {
     if (form?.open) return
@@ -210,7 +214,6 @@ function VacancyScreen() {
           })
         }}
         data-testid="vacancy-detail"
-        data-beside={panelOpen || form?.open || undefined}
         className={PAGE}
       >
         <div className="space-y-3 px-4 lg:px-0">

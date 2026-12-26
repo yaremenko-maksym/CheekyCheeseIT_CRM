@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactElement } from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Briefcase } from 'lucide-react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ObjectWriter } from '@/hooks/use-object-writer'
@@ -205,7 +205,7 @@ describe('ScreenStates', () => {
     expect(screen.getByTestId('offline')).toHaveTextContent('Немає з’єднання')
     expect(screen.getByTestId('failed')).toHaveTextContent('Not loaded')
     // Only a failure can be tried again by hand.
-    const retry = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    const retry = screen.getByRole('button', { name: 'Повторити' })
     expect(retry).not.toHaveAttribute('aria-busy')
     fireEvent.click(retry)
     expect(onRetry).toHaveBeenCalledTimes(1)
@@ -271,6 +271,49 @@ describe('UnansweredWrite', () => {
     await waitFor(() => expect(notice).toHaveTextContent(words))
     await waitFor(() => expect(onSettled).toHaveBeenCalledTimes(settled))
     expect(check).toHaveBeenCalledTimes(1)
+  })
+
+  it('says that nobody knows whether the write was saved, and can take the focus', () => {
+    show(<UnansweredWrite writer={writer({ state: 'unknown' })} />)
+    const notice = screen.getByRole('alert')
+    expect(notice).toHaveTextContent('Сервер не відповів. Невідомо, чи зміни збережено.')
+    expect(notice).toHaveAttribute('tabindex', '-1')
+  })
+
+  describe('the focus', () => {
+    const unknown = writer({ state: 'unknown' })
+
+    it('goes to the notice that comes over a long form, once', () => {
+      const { rerender } = show(<UnansweredWrite takesFocus writer={writer()} />)
+      expect(document.body).toHaveFocus()
+      rerender(<UnansweredWrite takesFocus writer={unknown} />)
+      expect(screen.getByRole('alert')).toHaveFocus()
+      act(() => screen.getByRole('button', { name: 'Перевірити' }).focus())
+      rerender(<UnansweredWrite takesFocus writer={writer({ state: 'checking' })} />)
+      expect(screen.getByRole('button')).toHaveFocus()
+    })
+
+    it('goes to it again when the next write has no answer either', () => {
+      const { rerender } = show(<UnansweredWrite takesFocus writer={writer()} />)
+      rerender(<UnansweredWrite takesFocus writer={unknown} />)
+      rerender(<UnansweredWrite takesFocus writer={writer()} />)
+      rerender(<UnansweredWrite takesFocus writer={unknown} />)
+      expect(screen.getByRole('alert')).toHaveFocus()
+    })
+
+    it('stays where it is when the notice was there from the start', () => {
+      const { rerender } = show(<UnansweredWrite takesFocus writer={unknown} />)
+      expect(document.body).toHaveFocus()
+      rerender(<UnansweredWrite takesFocus writer={writer({ state: 'checking' })} />)
+      expect(document.body).toHaveFocus()
+    })
+
+    it('stays where it is on a page that did not ask for it', () => {
+      const { rerender } = show(<UnansweredWrite writer={writer()} />)
+      rerender(<UnansweredWrite writer={unknown} />)
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+      expect(document.body).toHaveFocus()
+    })
   })
 
   it('while it checks the button is busy', () => {
@@ -398,6 +441,18 @@ describe('FormPanel', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ['unchanged', true],
+    ['saved', false],
+  ] as const)('a check that says «%s»: «Save» takes the focus %s', async (result, focused) => {
+    const { onSettled } = panel({
+      writer: writer({ state: 'unknown', check: async () => result }),
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
+    await waitFor(() => expect(onSettled).toHaveBeenCalledExactlyOnceWith(result))
+    expect(screen.getByTestId('p-submit').matches(':focus')).toBe(focused)
+  })
+
   it('names its keys only for a mouse and a keyboard', () => {
     const { update } = panel({ submitTrack: 'form-save' })
     const submit = screen.getByTestId('p-submit')
@@ -405,7 +460,7 @@ describe('FormPanel', () => {
     expect(submit).toHaveAttribute('data-track', 'form-save')
     env.queries.add(FINE_POINTER_QUERY)
     update({})
-    expect(screen.getByTestId('p-submit')).toHaveTextContent(/↵$/)
+    expect(screen.getByTestId('p-submit')).toHaveTextContent(/^SaveCtrl ↵$/)
     expect(screen.getByTestId('p-submit')).toHaveAccessibleName('Save')
   })
 })

@@ -69,6 +69,25 @@ describe('SwipeToHide', () => {
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
 
+  it('a row that is aside goes over half of its width and is hidden, not put back', () => {
+    gesture(-100)
+    expect(offset()).toBe('translateX(-96px)')
+    gesture(-150)
+    expect(onHide).toHaveBeenCalledTimes(1)
+  })
+
+  it('a mouse on a row that is aside puts it back and opens nothing', () => {
+    vi.useFakeTimers()
+    gesture(-100)
+    vi.advanceTimersByTime(500)
+    down(300, { pointerType: 'mouse' })
+    fireEvent.click(screen.getByText('row'))
+    expect(offset()).toBe('translateX(0px)')
+    expect(onOpen).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('row'))
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
   it('a keyboard press after a short swipe opens the row', () => {
     swipe(-20)
     expect(onOpen).not.toHaveBeenCalled()

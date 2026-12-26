@@ -173,7 +173,7 @@ export function HideButton({
         aria-label={t`Приховати`}
         aria-haspopup="dialog"
         data-testid="job-queue-card-hide"
-        className="h-11 w-11 shrink-0 gap-2 px-0 sm:w-auto sm:px-4 lg:pointer-fine:h-9"
+        className="h-11 w-11 shrink-0 gap-2 px-0 sm:w-auto sm:px-3 lg:pointer-fine:h-9"
         onClick={() => setAsking(true)}
       >
         <EyeOff aria-hidden="true" className="size-4" />

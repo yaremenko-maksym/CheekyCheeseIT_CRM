@@ -193,7 +193,7 @@ describe('the vacancies', () => {
       const asksAgain = await acted()
       server.vacancies = [other, makeVacancy({ status: before })]
       await undoLast()
-      toldAndNotSent('Статус вакансії вже змінили.')
+      toldAndNotSent('Статус вакансії вже змінили. Нічого не надіслано.')
       expect(asksAgain.mock.calls).toEqual([[{ queryKey: VACANCIES_QUERY_KEY, exact: true }]])
     })
 
@@ -402,9 +402,13 @@ describe('the applications of a vacancy', () => {
   })
 
   it.each([
-    ['its application is gone', [first]],
-    ['somebody else has set another status', [first, makeApplication({ status: 'REJECTED' })]],
-  ])('the way back when %s says so and sends nothing', async (_, now) => {
+    ['its application is gone', [first], 'Відгук уже видалено. Нічого не надіслано.'],
+    [
+      'somebody else has set another status',
+      [first, makeApplication({ status: 'REJECTED' })],
+      'Статус відгуку вже змінили. Нічого не надіслано.',
+    ],
+  ])('the way back when %s says so and sends nothing', async (_, now, words) => {
     const { client } = show()
     press(`review ${APP_1}`)
     await waitFor(() => expect(undoToast).toHaveBeenCalled())
@@ -412,7 +416,7 @@ describe('the applications of a vacancy', () => {
     server.applications = now
     const asksAgain = vi.spyOn(client, 'invalidateQueries')
     await undoLast()
-    expect(vi.mocked(toast.error).mock.calls).toEqual([['Статус відгуку вже змінили.']])
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[words]])
     expect(api.patch).toHaveBeenCalledTimes(1)
     expect(asksAgain.mock.calls).toEqual([[{ queryKey: KEY, exact: true }]])
   })

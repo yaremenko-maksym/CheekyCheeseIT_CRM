@@ -59,13 +59,14 @@ const EMPTY: Record<JobQueueTab, { title: MessageDescriptor; body: MessageDescri
   },
 }
 
-const SKELETON_WIDTHS = 'w-[220px] w-40 w-[190px] w-[220px] w-40'.split(' ')
 const DESK_HEAD =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
   'flex h-9 items-center border-b border-border bg-card pr-1 text-xs font-semibold text-muted-foreground'
+// the rows of a phone go from edge to edge: their own inset is the one of the bars above them
 // clipped so a hovered row stays inside the rounded corners
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout, the E2E measures it
-const DESK_CARD = 'lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card'
+const DESK_CARD =
+  'max-lg:-mx-4 lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card'
 
 /** The column names, for the eye: every cell says its own to a screen reader. */
 function DeskHead() {
@@ -97,20 +98,18 @@ function DeskHead() {
 
 /** Rows in the tracks and the height of real ones, so nothing moves when they arrive. */
 function SkeletonRows({ desk, rows }: { desk: boolean; rows: number }) {
-  return SKELETON_WIDTHS.slice(0, rows).map((width, i) => (
+  return Array.from({ length: rows }, (_, i) => (
     <div
       key={i}
       aria-hidden="true"
       data-testid="job-queue-skeleton-row"
-      className="flex border-b border-border/70 pr-1"
+      className="group flex border-b border-border/70 pr-1"
     >
       <div className="h-[106px] min-w-0 flex-1 py-3 pl-4 lg:h-[86px] lg:py-2 lg:pl-3">
         <div className={desk ? DESK_TRACKS : TOUCH_TRACKS}>
           <Skeleton className="size-4 max-lg:size-10 max-lg:rounded-[10px]" />
           <div className="space-y-2 pt-1 *:max-w-full">
-            <div className={width}>
-              <Skeleton className="h-3.5" />
-            </div>
+            <Skeleton className="h-3.5 w-[220px] group-even:w-40" />
             <Skeleton className="h-2.5 w-32" />
             <Skeleton className="h-5 w-40 rounded-md" />
           </div>
@@ -280,10 +279,10 @@ function ListBody({
         icon={CloudAlert}
         testId="job-queue-error"
         title={<Trans>Не вдалося завантажити чергу</Trans>}
-        text={<Trans>Спробуйте ще раз.</Trans>}
+        text={<Trans>Спробуйте ще раз трохи пізніше.</Trans>}
       >
         <Button ref={retryRef} variant="secondary" className={STATE_BUTTON} onClick={props.onRetry}>
-          <Trans>Спробувати ще раз</Trans>
+          <Trans>Повторити</Trans>
         </Button>
       </StateBlock>
     )

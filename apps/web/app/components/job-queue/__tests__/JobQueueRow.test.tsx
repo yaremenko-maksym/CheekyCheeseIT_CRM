@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { jobSourceTypeSchema, type JobQueueListItemDto, type JobSourceType } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { JobQueueRow, sourceLabel, type JobQueueRowProps } from '../JobQueueRow'
+import { chipsThatFit, JobQueueRow, sourceLabel, type JobQueueRowProps } from '../JobQueueRow'
 
 const NOW = new Date('2026-11-05T12:00:00.000Z')
 
@@ -39,9 +39,9 @@ function item(over: Partial<JobQueueListItemDto> = {}): JobQueueListItemDto {
 function renderRow(over: Partial<JobQueueListItemDto> = {}, props: Partial<JobQueueRowProps> = {}) {
   const onOpen = vi.fn()
   const onHide = vi.fn()
-  const { container } = render(
+  const ui = (now: Partial<JobQueueListItemDto>) => (
     <JobQueueRow
-      item={item(over)}
+      item={item(now)}
       tab="NEW"
       role="HR"
       desk
@@ -49,16 +49,32 @@ function renderRow(over: Partial<JobQueueListItemDto> = {}, props: Partial<JobQu
       onOpen={onOpen}
       onHide={onHide}
       {...props}
-    />,
-    { wrapper: I18nTestProvider },
+    />
   )
+  const { container, unmount, rerender } = render(ui(over), { wrapper: I18nTestProvider })
   return {
     onOpen,
     onHide,
     container,
+    unmount,
+    rerender: (now: Partial<JobQueueListItemDto>) => rerender(ui(now)),
     row: screen.getByTestId('job-queue-row-11111111-1111-4111-8111-111111111111'),
   }
 }
+
+describe('chipsThatFit', () => {
+  it.each<[string, number[], number, number, number]>([
+    ['all of them, to the last pixel', [40, 50, 60], 162, 3, 3],
+    ['one pixel less leaves the last one out', [40, 50, 60], 161, 3, 2],
+    ['room for «+N» where more are left out', [40, 50, 60], 162, 4, 2],
+    ['exactly that room', [40, 50, 60], 208, 4, 3],
+    ['two chips and «+N», to the pixel', [40, 50, 60], 142, 3, 2],
+    ['one chip and «+N»', [40, 50, 60], 141, 3, 1],
+    ['a name wider than the line is cut, not left out', [400, 50], 200, 2, 1],
+  ])('%s', (_, widths, room, total, fit) => {
+    expect(chipsThatFit(widths, room, total)).toBe(fit)
+  })
+})
 
 describe('JobQueueRow', () => {
   beforeEach(async () => {
@@ -170,6 +186,51 @@ describe('JobQueueRow', () => {
       expect(chips.getByTestId('job-queue-row-keywords-more')).toHaveTextContent('+3')
     })
 
+    it('counts in «+N» what does not fit, and shows it again when there is room', () => {
+      let room = 150
+      let resized = () => {}
+      const stop = vi.fn()
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(onResize: () => void) {
+            resized = onResize
+          }
+          observe = vi.fn()
+          disconnect = stop
+        },
+      )
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(40)
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => room)
+      const { rerender, unmount } = renderRow({ matchedKeywords: ['k0', 'k1', 'k2', 'k3', 'k4'] })
+      const shown = () =>
+        screen.getAllByTestId('job-queue-row-keyword').map((chip) => chip.textContent)
+      const more = () => screen.getByTestId('job-queue-row-keywords-more')
+      expect(shown()).toEqual(['k0', 'k1'])
+      expect(more()).toHaveTextContent('+3')
+      const left = screen.getByText('k2')
+      expect(left).toHaveAttribute('aria-hidden', 'true')
+      expect(left).toHaveClass('invisible', 'absolute')
+      expect(screen.getByText('k0')).not.toHaveAttribute('aria-hidden')
+      expect(screen.getByText('k0')).not.toHaveClass('invisible')
+      room = 400
+      act(() => resized())
+      expect(shown()).toEqual(['k0', 'k1', 'k2', 'k3'])
+      expect(more()).toHaveTextContent('+1')
+      // a row that is not drawn keeps what it had
+      room = 0
+      act(() => resized())
+      expect(shown()).toHaveLength(4)
+      // another stack in the same row is measured anew
+      room = 100
+      rerender({ matchedKeywords: ['n0', 'n1', 'n2', 'n3', 'n4'] })
+      expect(shown()).toEqual(['n0'])
+      unmount()
+      expect(stop).toHaveBeenCalled()
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
     it('shows a 5th keyword as +1', () => {
       renderRow({ matchedKeywords: ['a', 'b', 'c', 'd', 'e'] })
       expect(screen.getByTestId('job-queue-row-keywords-more')).toHaveTextContent('+1')
@@ -236,9 +297,16 @@ describe('JobQueueRow', () => {
   })
 
   it('falls back to first-seen with an unknown-date notice', () => {
-    const { row } = renderRow({ publishedAt: null })
+    const { row } = renderRow({ publishedAt: null }, { desk: false })
     expect(row).toHaveTextContent('Дата публікації невідома вперше побачено позавчора')
     expect(row).not.toHaveTextContent('Опубліковано')
+  })
+
+  it('in the table the two are short and stand on lines of their own', () => {
+    renderRow({ publishedAt: null })
+    const age = screen.getByTestId('job-queue-row-age')
+    expect(age).toHaveTextContent(/^Дата невідома побачено позавчора$/)
+    expect(age).toHaveClass('*:block')
   })
 
   it('labels a triage item and omits the label for a lead', () => {

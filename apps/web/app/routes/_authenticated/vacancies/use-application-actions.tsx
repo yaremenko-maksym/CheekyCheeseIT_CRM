@@ -87,7 +87,11 @@ export function useApplicationActions(vacancyId: string) {
           )
           return
         }
-        toast.error(t`Статус відгуку вже змінили.`)
+        toast.error(
+          now
+            ? t`Статус відгуку вже змінили. Нічого не надіслано.`
+            : t`Відгук уже видалено. Нічого не надіслано.`,
+        )
         void queryClient.invalidateQueries({ queryKey: key, exact: true })
       },
     })

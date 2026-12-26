@@ -112,7 +112,8 @@ export function VacancySheet({ vacancy, open, writes, onClose, onDirtyChange }: 
       setStep(inMain ? 'main' : 'more')
       const locale = localeOfError(errors)
       if (locale) setFocusRequest({ locale, nonce: Date.now() })
-      toast.error(t`Перевірте поля форми. Є помилки.`)
+      // One message, however often it is pressed.
+      toast.error(t`Перевірте поля форми. Є помилки.`, { id: 'vacancy-form-invalid' })
       // In the next frame: the errors and the step of this submit are not rendered yet.
       requestAnimationFrame(() =>
         focusFirstInvalid(document.querySelector('[data-testid="vacancy-sheet"]')),

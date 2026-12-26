@@ -496,19 +496,29 @@ export const TOOL_CHIP =
   'h-11 shrink-0 gap-2 rounded-full border-border bg-surface px-3.5 text-[15px] font-normal lg:pointer-fine:h-8 lg:pointer-fine:rounded-lg lg:pointer-fine:text-[13px]'
 const TOOL_CHIP_ON = 'border-yellow-muted bg-yellow-subtle text-primary'
 
-/** «Фільтри» and its panel: a sheet on a phone, a side panel from 640. */
+/** «Фільтри» and its panel: a sheet on a phone, a side panel from 640, docked from 1440. */
 export function JobQueueFilters({
   value,
   seniors,
+  cardId,
+  onOpen,
   onApply,
 }: {
   value: JobQueueFilterValue
   seniors?: SeniorPicker | undefined
+  /** The open card, which takes the place of the filters. */
+  cardId?: string | undefined
+  onOpen?: (() => void) | undefined
   onApply: (next: JobQueueFilterValue) => void
 }) {
   const [open, setOpen] = useState(false)
   // set by every opening, and read only by an open panel
   const [draft, setDraft] = useState<Draft>()
+  const [seenCard, setSeenCard] = useState(cardId)
+  if (seenCard !== cardId) {
+    setSeenCard(cardId)
+    if (cardId) setOpen(false)
+  }
   const applied = appliedFilterCount(value)
 
   return (
@@ -524,6 +534,7 @@ export function JobQueueFilters({
           // every opening starts from what is applied; a choice that was not applied is dropped
           setDraft(draftOf(value))
           setOpen(true)
+          onOpen?.()
         }}
       >
         <SlidersHorizontal aria-hidden="true" className="size-4" />
@@ -531,6 +542,7 @@ export function JobQueueFilters({
       </Button>
       <SidePanel
         open={open}
+        docked
         title={<Trans>Фільтри</Trans>}
         description={<Trans>Фільтри черги вакансій</Trans>}
         onClose={() => setOpen(false)}

@@ -119,7 +119,7 @@ export function LoadFailure({
           aria-hidden
           className="mr-2 size-4 in-aria-busy:animate-spin motion-reduce:animate-none"
         />
-        <Trans>Спробувати ще раз</Trans>
+        <Trans>Повторити</Trans>
       </Button>
     </StateBlock>
   )
