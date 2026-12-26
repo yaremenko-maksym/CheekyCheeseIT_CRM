@@ -38,6 +38,6 @@ import { ProjectsService } from './projects.service'
     ProjectShareChangeService,
     ProjectScopedReadService,
   ],
-  exports: [ProjectsService, ProjectAuditLogService],
+  exports: [ProjectsService, ProjectAuditLogService, ProjectShareChangeService],
 })
 export class ProjectsModule {}

@@ -22,7 +22,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ApprovalGroupStatus, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { buildProjectsService } from './__test-helpers__/build-projects-service'
-import { projectFinanceSettings, projects } from '../database/schema'
+import { projectFinanceSettings, projects, users } from '../database/schema'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 import type { ProjectsService } from './projects.service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
@@ -246,7 +246,17 @@ function buildHarness(initialProject: Partial<ProjectRow> = {}) {
           ...db.db,
           select: (fields?: unknown) =>
             fields
-              ? db.db.select(fields)
+              ? {
+                  from: (table: unknown) =>
+                    table === users
+                      ? // The approver of a new share proposal.
+                        {
+                          where: () => ({
+                            for: async () => [{ role: 'SENIOR', archivedAt: null }],
+                          }),
+                        }
+                      : db.db.select(fields).from(),
+                }
               : { from: () => ({ where: () => ({ for: async () => [{ ...projectRow }] }) }) },
         }),
     },
