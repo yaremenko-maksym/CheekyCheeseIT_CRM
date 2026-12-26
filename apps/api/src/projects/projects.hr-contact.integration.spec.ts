@@ -51,6 +51,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   role: 'ADMIN',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -61,6 +62,7 @@ const SENIOR1: SessionUser = {
   avatarUrl: null,
   role: 'SENIOR',
   seniorSharePercent: 26,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -72,6 +74,7 @@ const J1: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -83,6 +86,7 @@ const J2: SessionUser = {
   avatarUrl: null,
   role: 'JUNIOR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -94,6 +98,7 @@ const HR1: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -105,6 +110,7 @@ const HR2: SessionUser = {
   avatarUrl: null,
   role: 'HR',
   seniorSharePercent: 0,
+  locale: 'uk',
   legalFullName: null,
 }
 
@@ -320,7 +326,7 @@ describe.skipIf(!hasDatabaseUrl())(
           companyName: 'HC Corp',
           domain: 'AI',
           seniorId: SENIOR1.id,
-          rate: '3000',
+          rate: 3000,
           currency: 'USD',
           startDate: new Date(),
         })

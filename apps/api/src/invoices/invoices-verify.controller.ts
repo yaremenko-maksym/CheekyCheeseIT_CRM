@@ -15,6 +15,7 @@
  */
 import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common'
 import { Public } from '../auth/public.decorator'
+import { INVOICE_VERIFY_LIMIT, RelaxableThrottle } from '../config/throttle-decorators'
 import { InvoicesService } from './invoices.service'
 
 @Controller('invoices')
@@ -23,6 +24,7 @@ export class InvoicesVerifyController {
 
   @Get('verify/:transactionId')
   @Public()
+  @RelaxableThrottle(INVOICE_VERIFY_LIMIT)
   verify(@Param('transactionId', ParseUUIDPipe) transactionId: string) {
     return this.svc.verifyInvoice(transactionId)
   }
