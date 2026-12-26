@@ -87,6 +87,34 @@ export function computeWaterfallDepth(
 }
 
 /**
+ * Start and end of each call on one clock, the page's own. `request.timing()` cannot
+ * order two calls: in Chromium its end is late by the time the request waited before the
+ * network took it, and each request has its own wall-clock base, so a call made right
+ * after another one's response could look parallel to it.
+ */
+async function callSpans(
+  page: Page,
+  requests: Request[],
+): Promise<{ start: number; end?: number | undefined }[]> {
+  const urls = requests.filter((r) => r.redirectedFrom() === null).map((r) => r.url())
+  const spans = await page.evaluate((recorded) => {
+    const entries = performance.getEntriesByType('resource') as PerformanceResourceTiming[]
+    const names = entries.map((e) => e.name)
+    // Newest first: an equal call made before the recording started stays unmatched.
+    return recorded
+      .reverse()
+      .map((url) => {
+        const i = names.lastIndexOf(url)
+        if (i === -1) return null
+        names[i] = ''
+        return { start: entries[i]!.startTime, end: entries[i]!.responseEnd }
+      })
+      .reverse()
+  }, urls)
+  return spans.map((span) => span ?? { start: 0 })
+}
+
+/**
  * Starts recording API calls on `page`. Call `stop()` only once the UI has
  * settled (assert the final state first): it makes one page round-trip so
  * pending `request` events arrive, detaches the listener, waits for every
@@ -94,8 +122,9 @@ export function computeWaterfallDepth(
  * timeout — do not use around long-polling) and summarises.
  * `bytes` is the decoded response body size (a redirect counts 0; the call it
  * leads to is recorded on its own); `waterfallDepth` is the longest chain of
- * calls where each one started after the previous one's response ended,
- * measured on the browser's own clock.
+ * calls where each one started after the previous one's response ended. It is
+ * read from the Resource Timing of the document open at `stop()`: a redirected
+ * call is one call there, and a call of an earlier document counts as `untimed`.
  */
 export function recordNetwork(page: Page): { stop(): Promise<NetworkSummary> } {
   const requests: Request[] = []
@@ -103,9 +132,12 @@ export function recordNetwork(page: Page): { stop(): Promise<NetworkSummary> } {
     if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request)
   }
   page.on('request', onRequest)
+  // The default buffer keeps 250 entries; a dev-server page loads more modules than that.
+  const buffer = page.addInitScript(() => performance.setResourceTimingBufferSize(10_000))
 
   return {
     async stop(): Promise<NetworkSummary> {
+      await buffer
       await page.evaluate(() => 0) // flush `request` events still on the wire
       page.off('request', onRequest)
 
@@ -113,11 +145,8 @@ export function recordNetwork(page: Page): { stop(): Promise<NetworkSummary> } {
         requests.map(async (request) => {
           const response = await request.response()
           const failed = response === null || (await response.finished()) !== null
-          const t = request.timing()
           return {
             key: keyOf(request),
-            start: t.startTime,
-            end: t.responseEnd >= 0 ? t.startTime + t.responseEnd : undefined,
             // 3xx has no body: `body()` throws "unavailable for redirect responses".
             bytes:
               failed || (response.status() >= 300 && response.status() < 400)
@@ -126,6 +155,8 @@ export function recordNetwork(page: Page): { stop(): Promise<NetworkSummary> } {
           }
         }),
       )
+
+      const spans = await callSpans(page, requests)
 
       const counts = new Map<string, number>()
       for (const d of done) counts.set(d.key, (counts.get(d.key) ?? 0) + 1)
@@ -137,9 +168,9 @@ export function recordNetwork(page: Page): { stop(): Promise<NetworkSummary> } {
         requests: done.length,
         calls: done.map((d) => d.key),
         duplicates,
-        waterfallDepth: computeWaterfallDepth(done),
+        waterfallDepth: computeWaterfallDepth(spans),
         bytes: done.reduce((sum, d) => sum + d.bytes, 0),
-        untimed: done.filter((d) => d.end === undefined).length,
+        untimed: spans.filter((s) => s.end === undefined).length,
       }
     },
   }

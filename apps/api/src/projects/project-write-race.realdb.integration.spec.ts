@@ -31,7 +31,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/shared'
 
-import { ApprovalsService } from '../approvals/approvals.service'
+import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { DatabaseService } from '../database/database.service'
 import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import * as schema from '../database/schema'
@@ -189,7 +189,7 @@ const service = (client: Client) => {
   const notify = new NotificationsService(client.svc, { record: () => undefined } as never)
   return buildProjectsService(client.svc, {
     notifications: notify,
-    approvals: new ApprovalsService(client.svc, notify),
+    approvals: buildApprovalsService(client.svc, { notifications: notify }),
     projectAuditLogService: new ProjectAuditLogService(client.svc),
   })
 }
