@@ -840,7 +840,6 @@ describe.skipIf(!hasDatabaseUrl())(
       describe('project archive', () => {
         const archive = () => svc.archive.archive(P1, admin)
         const onProject = { table: 'projects' as const, id: P1 }
-        const onApproval = { table: 'approvals' as const, id: P1 }
 
         it('archive before propose: refused', async () => {
           expect(await race(onProject, archive, () => propose(P1))).toEqual([
@@ -855,21 +854,72 @@ describe.skipIf(!hasDatabaseUrl())(
           await expectCancelled([P1])
           expect((await project(P1)).archivedAt).not.toBeNull()
         })
+      })
 
-        it('archive before approve: cancelled, the approve finds nothing', async () => {
-          await propose(P1)
-          expect(await race(onApproval, archive, () => approve())).toEqual([
-            'ok',
-            'APPROVAL_NOT_FOUND_OR_CLOSED',
-          ])
-          await expectCancelled([P1])
-        })
+      // Both need the open approval row: whoever gets it second reads what the first one decided.
+      describe.each([
+        {
+          what: 'project archive',
+          id: P1,
+          as: senior,
+          archive: () => svc.archive.archive(P1, admin),
+        },
+        {
+          what: 'person archive',
+          id: P1,
+          as: senior,
+          archive: () => svc.usersService.archive(SENIOR_ID, ADMIN_ID, admin),
+        },
+        {
+          what: 'drop-team archive',
+          id: P_DROP,
+          as: session(OTHER_ID, 'SENIOR'),
+          archive: () => svc.teamsService.archive(DROP_TEAM_ID, admin),
+        },
+      ])('$what against a decision', ({ id: projectId, as, archive }) => {
+        const onApproval = { table: 'approvals' as const, id: projectId }
+        const expectRejected = async () => {
+          expect(await statuses(projectId)).toEqual(['REJECTED live'])
+          expect(await project(projectId)).toMatchObject({
+            pendingSeniorSharePercentOverride: null,
+            seniorSharePercentOverride: ACTIVE,
+          })
+          expect(await edits(projectId)).toEqual([])
+        }
 
-        it('approve before archive: applied, nothing left to cancel', async () => {
-          await propose(P1)
-          expect(await race(onApproval, () => approve(), archive)).toEqual(['ok', 'ok'])
-          await expectApproved(P1)
-          expect((await project(P1)).archivedAt).not.toBeNull()
+        describe.each([
+          {
+            name: 'approve',
+            decide: () => approve(projectId, as),
+            expectDecided: () => expectApproved(projectId),
+          },
+          {
+            name: 'reject',
+            decide: () => svc.share.rejectSeniorShareChange(projectId, 'Too low', as),
+            expectDecided: expectRejected,
+          },
+          {
+            name: 'manual cancel',
+            decide: () => svc.share.cancelSeniorShareChange(projectId, admin),
+            expectDecided: () => expectCancelled([projectId]),
+          },
+        ])('$name', ({ decide, expectDecided }) => {
+          it('archive first: cancelled once, the decision finds nothing', async () => {
+            await propose(projectId)
+            expect(await race(onApproval, archive, decide)).toEqual([
+              'ok',
+              'APPROVAL_NOT_FOUND_OR_CLOSED',
+            ])
+            await expectCancelled([projectId])
+            expect((await project(projectId)).archivedAt).not.toBeNull()
+          })
+
+          it('decision first: it stands, nothing left to cancel', async () => {
+            await propose(projectId)
+            expect(await race(onApproval, decide, archive)).toEqual(['ok', 'ok'])
+            await expectDecided()
+            expect((await project(projectId)).archivedAt).not.toBeNull()
+          })
         })
       })
 
@@ -893,14 +943,27 @@ describe.skipIf(!hasDatabaseUrl())(
           expect((await project(P_ADMIN)).pendingSeniorSharePercentOverride).toBeNull()
         })
 
-        it('a SENIOR, archive before approve: cancelled, the approve finds nothing', async () => {
-          await propose(P1)
+        describe('the personal proposal of a SENIOR', () => {
           const fire = () => svc.usersService.archive(SENIOR_ID, ADMIN_ID, admin)
-          expect(await race(onSenior, fire, () => approve())).toEqual([
-            'ok',
-            'APPROVAL_NOT_FOUND_OR_CLOSED',
-          ])
-          await expectCancelled([P1])
+
+          it('archive before propose: refused', async () => {
+            expect(await race(onSenior, fire, () => proposePersonal())).toEqual([
+              'ok',
+              'ENTITLEMENT_TARGET_ARCHIVED',
+            ])
+            expect(await statuses(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE)).toEqual([])
+            expect((await person(SENIOR_ID)).pendingSeniorSharePercent).toBeNull()
+          })
+
+          it('propose before archive: opened, then cancelled', async () => {
+            expect(await race(onSenior, () => proposePersonal(), fire)).toEqual(['ok', 'ok'])
+            expect(await statuses(SENIOR_ID, SENIOR_SHARE_SUBJECT_TYPE)).toEqual(['CANCELLED'])
+            expect(await person(SENIOR_ID)).toMatchObject({
+              archivedAt: expect.any(Date),
+              pendingSeniorSharePercent: null,
+              seniorSharePercent: ACTIVE,
+            })
+          })
         })
       })
 
