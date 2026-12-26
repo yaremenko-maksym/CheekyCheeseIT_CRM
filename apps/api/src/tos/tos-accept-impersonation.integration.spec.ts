@@ -188,7 +188,7 @@ describe.skipIf(!hasDatabaseUrl())('POST /tos/accept под имперсонац
       method: 'POST',
       url: '/api/tos/accept',
       cookies: { jwt: tokenFor(SENIOR) },
-      payload: { userId: SENIOR.id },
+      payload: { userId: SENIOR.id, tosVersionId },
     })
 
     expect(res.statusCode).toBe(200)
@@ -198,13 +198,25 @@ describe.skipIf(!hasDatabaseUrl())('POST /tos/accept под имперсонац
     expect(rows[0]!.tosVersionId).toBe(tosVersionId)
   })
 
+  it('no version in the body (#1919): 400, no row', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/tos/accept',
+      cookies: { jwt: tokenFor(SENIOR) },
+      payload: { userId: SENIOR.id },
+    })
+    expect(res.statusCode).toBe(400)
+    const rows = await db.select().from(tosAcceptances).where(eq(tosAcceptances.userId, SENIOR.id))
+    expect(rows).toEqual([])
+  })
+
   it('a wizard opened for another account (#1730 QA-L-4): 409, no row; its own account: 200', async () => {
     const send = (userId: string) =>
       app.inject({
         method: 'POST',
         url: '/api/tos/accept',
         cookies: { jwt: tokenFor(SENIOR) },
-        payload: { userId },
+        payload: { userId, tosVersionId },
       })
     const acceptedBy = async () =>
       (await db.select().from(tosAcceptances).where(inArray(tosAcceptances.userId, ALL_IDS))).map(

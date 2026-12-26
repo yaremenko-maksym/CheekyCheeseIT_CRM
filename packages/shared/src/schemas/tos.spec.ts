@@ -20,27 +20,22 @@ describe('createTosVersionSchema.bodyMarkdown', () => {
   })
 })
 
-describe('acceptTosSchema.userId', () => {
-  const userId = '7d9f3c1e-5b2a-4c8d-9e6f-0a1b2c3d4e5f'
+describe('acceptTosSchema', () => {
+  const body = {
+    userId: '7d9f3c1e-5b2a-4c8d-9e6f-0a1b2c3d4e5f',
+    tosVersionId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
+  }
 
-  it('keeps the account the wizard was opened for in the parsed output', () => {
-    expect(acceptTosSchema.parse({ userId })).toEqual({ userId })
+  it('keeps the account the wizard was opened for and the version it showed', () => {
+    expect(acceptTosSchema.parse(body)).toEqual(body)
   })
 
-  it('refuses a value that is not a uuid', () => {
-    expect(acceptTosSchema.safeParse({ userId: 'someone' }).success).toBe(false)
-  })
-
-  it('refuses a body without it', () => {
-    expect(acceptTosSchema.safeParse({}).success).toBe(false)
-  })
-
-  it('takes the version that was shown, or none from an older web client', () => {
-    expect(acceptTosSchema.parse({ userId, tosVersionId: userId })).toEqual({
-      userId,
-      tosVersionId: userId,
-    })
-    expect(acceptTosSchema.safeParse({ userId, tosVersionId: '1' }).success).toBe(false)
-    expect(acceptTosSchema.safeParse({ userId, tosVersionId: null }).success).toBe(false)
-  })
+  it.each(['userId', 'tosVersionId'])(
+    'refuses a body with no %s, or one that is not a uuid',
+    (key) => {
+      expect(acceptTosSchema.safeParse({ ...body, [key]: undefined }).success).toBe(false)
+      expect(acceptTosSchema.safeParse({ ...body, [key]: null }).success).toBe(false)
+      expect(acceptTosSchema.safeParse({ ...body, [key]: '1' }).success).toBe(false)
+    },
+  )
 })
