@@ -44,7 +44,8 @@ export function assertManagerCashScope(
  * A SALARY without his snapshot passes too when the whole `managerPayableSalaryScope` holds for it
  * (`payableSalaryInScope`, read by the caller in SQL; unread fails closed). Fix round 1, SR-M-1: the
  * same predicate as the claim, so such a row once PAID, deleted or of an archived receiver answers
- * this 403, never a not-pending / receiver-archived error.
+ * this 403, never a not-pending / receiver-archived error. `paySalary` answers "not pending" before
+ * this check, and only for a PAID salary that is still in his reads.
  */
 export function assertManagerRowInScope(
   user: CashActor,

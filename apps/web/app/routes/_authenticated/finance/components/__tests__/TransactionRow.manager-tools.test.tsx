@@ -179,7 +179,7 @@ describe('TransactionRow — the manager attribution action', () => {
     ['a paid salary', { status: 'PAID' }],
     ['a salary of the legacy months', { salaryMonth: '2026-11' }],
     ['a salary without a month', { salaryMonth: null }],
-    ['a company expense', { type: 'EXPENSE', expenseScope: 'COMPANY' }],
+    ['a company expense', { type: 'EXPENSE', expenseScope: 'GENERAL' }],
     ['a row of a former partner period', { adminPeriod: true }],
   ])('%s has none, and the users list is not asked for', (_name, overrides) => {
     renderRow(makeTx(overrides))
