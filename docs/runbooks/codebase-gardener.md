@@ -86,13 +86,15 @@ Work the frontier until it is empty of FIX items.
     "merge?". The run is not done while one of its PRs is open and fixable: a slow CI queue is
     waited out (end the turn; a child or check notification wakes it), not reported as pending.
   - **Ready** = `gh pr checks` all pass/skipping, `mergeStateStatus` `CLEAN`, current reviewer
-    verdicts. A commit pushed after a review makes the verdict STALE for Flow Gate: get a delta
-    re-review on the new head before merging.
+    verdicts. A commit pushed after a review that changes a non-inert file the PR owns makes the
+    verdict STALE for Flow Gate (`flow-gate.mjs`, verdict freshness): get a delta re-review on the
+    new head before merging.
   - **Flow Gate lines** a gardener PR body carries when the step does not apply: `Skip-Spec-Review`
     (the runbook is the task, no acceptance criteria), `Skip-Copy-Review` (no visible string changed),
     `Skip-QA` / `Skip-Design-Review` (non-test `apps/web` / `apps/landing` change with no visual
     change), each with its reason. A real visible change gets the step, not a skip.
-  - Cancel the queued runs of a superseded head (`gh run cancel`) so the queue serves the new one.
+  - Cancel the queued runs of a superseded head so the queue serves the new one:
+    `gh run list --commit <old-sha> --status queued --json databaseId`, then `gh run cancel <id>` each.
 - **Backlog bookkeeping:** only the orchestrator edits `BACKLOG-followups.md`, in one PR per run
   (`git fetch` right before committing — numbering collides with parallel sessions). A closed item
   gets `**Status: CLOSED <date> by PR #N.**` (or `OBSOLETE <date>: <evidence>`) under its heading; a
