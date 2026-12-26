@@ -250,7 +250,8 @@ describe('DropBalanceCard (self-view)', () => {
       })
       expect(screen.getByTestId('drop-balance-share-percent')).toHaveTextContent('7%')
       expect(screen.getByTestId('drop-balance-pending-count')).toHaveTextContent('3')
-      expect(screen.getByText('Очікують валідації або виплати')).toBeInTheDocument()
+      // It counts incomes, not the obligations shown above it.
+      expect(screen.getByText('Доходи в роботі')).toBeInTheDocument()
       expect(screen.getByTestId('drop-balance-debt')).toHaveTextContent('42,50 USD')
     })
   })

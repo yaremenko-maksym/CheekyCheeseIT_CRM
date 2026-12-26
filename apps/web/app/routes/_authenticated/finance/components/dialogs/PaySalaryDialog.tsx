@@ -20,7 +20,11 @@ import { useLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { getApiErrorMessage, translateZodMessage } from '@/lib/axios-utils'
-import { focusFirstInvalidInDialog, scrollToReceiptError } from '@/lib/focus-first-invalid'
+import {
+  focusFirstInvalidInDialog,
+  keepFieldFocus,
+  scrollToReceiptError,
+} from '@/lib/focus-first-invalid'
 import { txLinkError } from '@/lib/tx-hash'
 import {
   Dialog,
@@ -203,7 +207,11 @@ export function PaySalaryDialog({
     onSuccess: (_data, row) => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      if (row !== 'open') return
+      // The open form answers by closing; a late success has no form left to say it.
+      if (row !== 'open') {
+        toast.success(t`Оплату підтверджено`, ...lateNote(row, tx))
+        return
+      }
       onClose()
       resetState()
     },
@@ -539,7 +547,7 @@ export function PaySalaryDialog({
           </p>
         )}
 
-        <CrmDialogFooter>
+        <CrmDialogFooter onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="pay-salary-cancel">
             <Trans>Скасувати</Trans>
           </Button>
