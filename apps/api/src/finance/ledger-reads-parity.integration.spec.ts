@@ -405,6 +405,24 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL match the in-memory read
       }
     })
 
+    // The column is NOT NULL today; the guard in `transactionBusinessMonth` must still name the row.
+    it('rows without a date: never folded, and getSummary fails with the id of one', async () => {
+      const paid = ledger.find((tx) => tx.currency === 'USD' && tx.status === 'PAID')!
+      const ids = [randomUUID(), randomUUID()]
+      await client.query('ALTER TABLE transactions ALTER COLUMN tx_date DROP NOT NULL')
+      await service.db
+        .insert(transactions)
+        .values(ids.map((id) => ({ ...paid, id, deletedAt: null })))
+      expect((await readSummaryLedger(service.db)).map((tx) => tx.count)).toEqual([2])
+
+      await client.query('UPDATE transactions SET tx_date = NULL')
+      const alone = await readSummaryLedger(service.db)
+      expect(alone.map((tx) => tx.id).sort()).toEqual([...ids].sort())
+      await expect(summary.getSummary(viewers[0]!)).rejects.toThrow(
+        new RegExp(`transaction (${ids.join('|')}) has a NULL tx_date$`),
+      )
+    })
+
     // `ck_transactions_sender_ne_receiver` refuses such a row today, so only this table can hold it.
     it('self-transfers only: the same balances, and one list row for each', async () => {
       const own = ledger

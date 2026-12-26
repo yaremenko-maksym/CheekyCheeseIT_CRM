@@ -22,7 +22,8 @@ export interface SummaryLedgerRow extends HoldingRow, DropAggregateRow {
  * Folding moves no cent. Only USD and USDT rows are folded: their conversion to USD is the
  * identity and `amount` has the 6 decimals of `MONEY_SCALE`, so the rounded sum of the rows is the
  * sum of the rounded rows. Any other currency is priced at the rate of the row's own day and
- * rounded per row, so such a row keeps its `id` and comes back alone.
+ * rounded per row, so such a row keeps its `id` and comes back alone. So does a row without a date:
+ * `transactionBusinessMonth` refuses it by its id.
  *
  * The money rules stay in TypeScript (`countsForHolding`, `countsForDropAggregate`, the income
  * set). A new rule that reads another column must add it to the keys here.
@@ -43,7 +44,7 @@ export async function readSummaryLedger(db: DatabaseService['db']): Promise<Summ
 
   const row = db
     .select({
-      id: sql<string>`case when ${tx.currency} in ('USD', 'USDT') then '' else ${tx.id}::text end`.as(
+      id: sql<string>`case when ${tx.currency} in ('USD', 'USDT') and ${tx.txDate} is not null then '' else ${tx.id}::text end`.as(
         'row_id',
       ),
       type: tx.type,
