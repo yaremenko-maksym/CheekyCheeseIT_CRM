@@ -1,333 +1,321 @@
-/**
- * task-pending-screen (design spec §5.2 п.1). `SeniorShareApprovalActions`
- * is the SHARE_APPROVAL counterpart of `ProjectApprovalActions` — same
- * mocking shape as `ProjectApprovalActions.test.tsx`, pointed at
- * `useApproveSeniorShareChange`/`useRejectSeniorShareChange`
- * (use-user-profile.ts), now generalized by a `scope` param (task addendum
- * item 2).
- */
-import { act, fireEvent, render as rtlRender, screen } from '@testing-library/react'
-import type { RenderOptions } from '@testing-library/react'
+/** The answer to a proposed senior share, with the real mutations and a faked API. */
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactElement } from 'react'
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { pendingAnswer, pendingShare } from '@/test/pending-share'
+
+const { get, post, toast } = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  toast: { success: vi.fn(), error: vi.fn() },
+}))
+vi.mock('@/lib/axios', () => ({ api: { post, get } }))
+vi.mock('sonner', () => ({ toast }))
+
 import { SeniorShareApprovalActions } from '../SeniorShareApprovalActions'
 
-// task-i18n-stage3e-pr4: the component reads `useLingui()`; assertions are
-// INDEPENDENT uk/en literals, not the code's own `i18n._()` output.
-function render(ui: ReactElement, options?: RenderOptions) {
-  return rtlRender(ui, { wrapper: I18nTestProvider, ...options })
-}
+const ID = 'b0000000-0000-4000-8000-000000000001'
+const SHOWN = { approvalId: 'c0000000-0000-4000-8000-000000000001', percent: 40 }
+const failure = (status: number) =>
+  Object.assign(new Error('failed'), { isAxiosError: true, response: { status, data: {} } })
+const onActed = vi.fn()
+const onRejectStateChange = vi.fn()
 
-const mockApprove = vi.fn()
-const mockReject = vi.fn()
-let approveState: { isPending: boolean; isError: boolean; error: unknown } = {
-  isPending: false,
-  isError: false,
-  error: null,
+function show(props: Partial<React.ComponentProps<typeof SeniorShareApprovalActions>> = {}) {
+  const client = new QueryClient()
+  const tree = (key: string) => (
+    <QueryClientProvider client={client}>
+      <SeniorShareApprovalActions
+        key={key}
+        scope="project"
+        id={ID}
+        {...SHOWN}
+        onActed={onActed}
+        onRejectStateChange={onRejectStateChange}
+        {...props}
+      />
+    </QueryClientProvider>
+  )
+  const view = render(tree('first'), { wrapper: I18nTestProvider })
+  return { drawAnew: () => view.rerender(tree('second')) }
 }
-let rejectState: { isPending: boolean; isError: boolean; error: unknown } = {
-  isPending: false,
-  isError: false,
-  error: null,
-}
-let capturedScopes: string[] = []
-let capturedIds: string[] = []
-
-vi.mock('@/hooks/use-user-profile', async (orig) => {
-  const real = await orig<typeof import('@/hooks/use-user-profile')>()
-  return {
-    ...real,
-    useApproveSeniorShareChange: (scope: string, id: string) => {
-      capturedScopes.push(scope)
-      capturedIds.push(id)
-      return { mutate: mockApprove, ...approveState }
-    },
-    useRejectSeniorShareChange: (scope: string, id: string) => {
-      capturedScopes.push(scope)
-      capturedIds.push(id)
-      return { mutate: mockReject, ...rejectState }
-    },
-  }
-})
+const approve = () => screen.getByTestId(`senior-share-approve-project-${ID}`)
+const reject = () => screen.getByTestId(`senior-share-reject-project-${ID}`)
+const submit = () => screen.getByTestId('senior-share-reject-submit')
+const reason = () => screen.getByTestId('senior-share-reject-reason')
+const formClosed = () =>
+  waitFor(() => expect(screen.queryByTestId('senior-share-reject-reason')).toBeNull())
 
 beforeEach(async () => {
   await loadCatalog('uk')
-  mockApprove.mockReset()
-  mockReject.mockReset()
-  approveState = { isPending: false, isError: false, error: null }
-  rejectState = { isPending: false, isError: false, error: null }
-  capturedScopes = []
-  capturedIds = []
+  vi.resetAllMocks()
+  get.mockResolvedValue(
+    pendingAnswer(
+      pendingShare('project', ID, SHOWN.percent, SHOWN.approvalId),
+      pendingShare('user', ID, SHOWN.percent, SHOWN.approvalId),
+    ),
+  )
+  post.mockResolvedValue({ data: {} })
 })
+afterEach(() => vi.restoreAllMocks())
 
-const ID = '00000000-0000-0000-0000-0000000000b1'
-
-describe('SeniorShareApprovalActions', () => {
-  it('threads scope + id straight into both mutation hooks', () => {
-    render(<SeniorShareApprovalActions scope="project" id={ID} />)
-    expect(capturedScopes).toEqual(['project', 'project'])
-    expect(capturedIds).toEqual([ID, ID])
+describe('approve', () => {
+  it('nothing pressed yet: both answers are free, and nothing is said', () => {
+    show()
+    const place = screen.getByTestId(`senior-share-approval-actions-project-${ID}`)
+    expect(place).toContainElement(approve())
+    for (const button of [approve(), reject()]) {
+      expect(button).not.toHaveAttribute('aria-disabled')
+      expect(button).not.toHaveAttribute('aria-busy')
+    }
+    expect(screen.queryByRole('paragraph')).toBeNull()
   })
 
-  it('default (idle, no error) render: exact button labels, own wrapper testid+class, no error paragraphs at all', () => {
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    expect(screen.getByText('Підтвердити')).toBeInTheDocument()
-    expect(screen.getByText('Відхилити')).toBeInTheDocument()
-    expect(screen.getByTestId(`senior-share-approval-actions-user-${ID}`)).toHaveClass(
-      'justify-end',
-    )
-    // Neither error paragraph exists yet — the approve one is a sibling of
-    // the wrapper div, the reject one only exists once the dialog is open.
-    // `<p>` maps to the implicit ARIA role "paragraph" — a role-based query
-    // stays within Testing Library's own API (no raw container/node access).
-    expect(screen.queryAllByRole('paragraph')).toHaveLength(0)
-  })
-
-  it('COPY-L-3: the buttons carry no native `title` tooltip — it repeated the visible label verbatim', () => {
-    // `ProjectApprovalActions` keeps its `title` for a reason this component
-    // does not have: a `compact` mode where the label is hidden and only the
-    // icon remains (design spec §6.1 never wires `compact` here). The
-    // accessible name stays on `aria-label`.
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    expect(screen.getByTestId(`senior-share-approve-user-${ID}`)).not.toHaveAttribute('title')
-    expect(screen.getByTestId(`senior-share-reject-user-${ID}`)).not.toHaveAttribute('title')
-    expect(screen.getByTestId(`senior-share-approve-user-${ID}`)).toHaveAttribute(
-      'aria-label',
-      'Підтвердити',
+  it('a refusal without words of its own says that it was not confirmed', async () => {
+    post.mockRejectedValueOnce({ response: { status: 400, data: {} } })
+    show()
+    fireEvent.click(approve())
+    expect(await screen.findByRole('paragraph')).toHaveTextContent(
+      'Не вдалося підтвердити. Спробуйте ще раз трохи пізніше.',
     )
   })
 
-  it('COPY-M-7: the reject dialog names WHICH proposal, speaks of «Адмін», and does not repeat the required-reason fact', async () => {
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    await userEvent.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
-
-    // Object named (a screen can hold several share proposals at once —
-    // base + per-project), the role called by its product name («Адмін», as
-    // in the menu item and in the toast that follows a second later), and
-    // «Причина обязательна» gone: the `*` on the label already says it, and
-    // `ProjectApprovalActions` deliberately removed the same duplicate in
-    // #646 fix-round 3.
-    expect(screen.getByText('Відхилити пропозицію щодо частки')).toBeInTheDocument()
-    expect(
-      screen.getByText('Адмін побачить причину й зможе запропонувати інший відсоток.'),
-    ).toBeInTheDocument()
-    expect(screen.queryByText(/адміністратору/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Причина обов’язкова/)).not.toBeInTheDocument()
-    expect(screen.getByText('Причина відмови *')).toBeInTheDocument()
-    // task-i18n-stage3e-pr4: placeholder + the dialog's own cancel button.
-    expect(screen.getByPlaceholderText('Наприклад: помилилися з розрахунком')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Скасувати' })).toBeInTheDocument()
-  })
-
-  it('onActed is optional — a successful approve with no onActed prop at all does not throw', () => {
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
+  it('sends one request for two fast presses and tells the page', async () => {
+    show()
     act(() => {
-      fireEvent.click(screen.getByTestId(`senior-share-approve-user-${ID}`))
+      fireEvent.click(approve())
+      fireEvent.click(approve())
     })
-    const [, options] = mockApprove.mock.calls[0] as [unknown, { onSuccess?: () => void }]
-    expect(() => act(() => options.onSuccess?.())).not.toThrow()
+    await waitFor(() => expect(onActed).toHaveBeenCalledTimes(1))
+    expect(post.mock.calls).toEqual([[`/projects/${ID}/senior-share/approve`]])
   })
 
-  it('onActed is optional — a successful reject with no onActed prop at all does not throw, and still closes+resets the dialog', async () => {
-    const user = userEvent.setup()
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    await user.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
-    await user.type(screen.getByTestId('senior-share-reject-reason'), 'причина')
-    await user.click(screen.getByTestId('senior-share-reject-submit'))
-
-    const [, options] = mockReject.mock.calls[0] as [string, { onSuccess?: () => void }]
-    expect(() => act(() => options.onSuccess?.())).not.toThrow()
-    // The dialog's onSuccess closes it and clears the reason — reopening
-    // must show an EMPTY textarea, not the just-submitted text.
-    expect(screen.queryByTestId('senior-share-reject-reason')).not.toBeInTheDocument()
-    await user.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
-    expect(screen.getByTestId('senior-share-reject-reason')).toHaveValue('')
+  it('answers for a person in the scope of a user, without a page to tell', async () => {
+    const client = new QueryClient()
+    render(
+      <QueryClientProvider client={client}>
+        <SeniorShareApprovalActions scope="user" id={ID} {...SHOWN} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    fireEvent.click(screen.getByTestId(`senior-share-approve-user-${ID}`))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(post).toHaveBeenCalledWith(`/users/${ID}/senior-share/approve`)
   })
 
-  it('Підтвердити calls approve.mutate(undefined, { onSuccess }) and fires onActed on success', () => {
-    const onActed = vi.fn()
-    render(<SeniorShareApprovalActions scope="user" id={ID} onActed={onActed} />)
+  it('on its way: label and focus stay, and neither button does anything', async () => {
+    post.mockReturnValue(new Promise(() => {}))
+    const { drawAnew } = show()
+    approve().focus()
+    fireEvent.click(approve())
+    await waitFor(() => expect(approve()).toHaveAttribute('aria-disabled', 'true'))
+    expect(approve()).toHaveTextContent(/^Підтвердити$/)
+    expect(approve()).toHaveFocus()
+    expect(screen.getByTestId(`senior-share-approve-project-${ID}-spinner`)).toBeInTheDocument()
+    fireEvent.click(reject())
+    expect(screen.queryByTestId('senior-share-reject-reason')).toBeNull()
+    // The same proposal drawn anew knows about it too.
+    drawAnew()
+    expect(approve()).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(approve())
+    expect(post).toHaveBeenCalledTimes(1)
+  })
 
-    act(() => {
-      fireEvent.click(screen.getByTestId(`senior-share-approve-user-${ID}`))
-    })
-
-    expect(mockApprove).toHaveBeenCalledTimes(1)
-    const [variables, options] = mockApprove.mock.calls[0] as [unknown, { onSuccess?: () => void }]
-    expect(variables).toBeUndefined()
+  it.each([
+    [404, 'Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку.'],
+    [409, 'Рішення щодо цієї пропозиції вже ухвалено. Оновіть сторінку.'],
+    [502, 'Сервер не підтвердив запис. Перевірте, чи він зберігся, перш ніж надсилати ще раз.'],
+  ])('says beside the buttons what a %s means, and can be pressed again', async (status, text) => {
+    post.mockRejectedValueOnce(failure(status))
+    show()
+    fireEvent.click(approve())
+    expect(await screen.findByText(text)).toBeVisible()
+    expect(toast.error).toHaveBeenCalledWith(text)
     expect(onActed).not.toHaveBeenCalled()
-    options.onSuccess?.()
-    expect(onActed).toHaveBeenCalledTimes(1)
+    expect(approve()).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(approve())
+    await waitFor(() => expect(onActed).toHaveBeenCalledTimes(1))
   })
 
-  it('Відхилити opens a dialog; submit is disabled until a reason is typed, then calls reject.mutate(reason.trim(), …)', async () => {
-    const user = userEvent.setup()
-    const onActed = vi.fn()
-    render(<SeniorShareApprovalActions scope="user" id={ID} onActed={onActed} />)
-
-    await user.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
-    const submit = screen.getByTestId('senior-share-reject-submit')
-    expect(submit).toBeDisabled()
-
-    await user.type(
-      screen.getByTestId('senior-share-reject-reason'),
-      '  помилилися з розрахунком  ',
-    )
-    expect(submit).toBeEnabled()
-
-    await user.click(submit)
-
-    expect(mockReject).toHaveBeenCalledTimes(1)
-    const [reason, options] = mockReject.mock.calls[0] as [string, { onSuccess?: () => void }]
-    expect(reason).toBe('помилилися з розрахунком')
-    options.onSuccess?.()
-    expect(onActed).toHaveBeenCalledTimes(1)
-  })
-
-  it('reason field enforces the 500-char cap and shows a live counter', async () => {
-    const user = userEvent.setup()
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    await user.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
-
-    const textarea = screen.getByTestId('senior-share-reject-reason')
-    expect(textarea).toHaveAttribute('maxLength', '500')
-    await user.type(textarea, 'abc')
-    expect(screen.getByText('3/500')).toBeInTheDocument()
-  })
-
-  it('approve.isPending disables the button and swaps the icon for a spinner', () => {
-    approveState = { isPending: true, isError: false, error: null }
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    expect(screen.getByTestId(`senior-share-approve-user-${ID}`)).toBeDisabled()
-    expect(screen.getByTestId(`senior-share-approve-user-${ID}-spinner`)).toBeInTheDocument()
-    expect(screen.getByText('Підтвердження…')).toBeInTheDocument()
-  })
-
-  it('a real approve error renders inline error text below the buttons (409/404 mapped by seniorShareErrorMessage)', () => {
-    approveState = {
-      isPending: false,
-      isError: true,
-      error: Object.assign(new Error('x'), { isAxiosError: true, response: { status: 409 } }),
+  it('offline neither answer can be given: a press sends nothing, now or later', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    show()
+    for (const button of [approve(), reject()]) {
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(button)
     }
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    expect(
-      screen.getByText('Рішення щодо цієї пропозиції вже ухвалено. Оновіть сторінку.'),
-    ).toBeInTheDocument()
-  })
-
-  it('an approve error with neither a mapped status nor a string message falls through to THIS component’s own fallback', () => {
-    approveState = {
-      isPending: false,
-      isError: true,
-      error: { not: 'an axios error' },
-    }
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    expect(screen.getByText('Не вдалося підтвердити. Спробуйте ще раз')).toBeInTheDocument()
-  })
-
-  it('a reject error with neither a mapped status nor a string message falls through to THIS component’s OWN (reject-specific) fallback', () => {
-    rejectState = {
-      isPending: false,
-      isError: true,
-      error: { not: 'an axios error' },
-    }
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    // The reject error paragraph is inside the dialog body — it only
-    // exists once the dialog is open.
-    fireEvent.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
-    expect(screen.getByText('Не вдалося відхилити. Спробуйте ще раз')).toBeInTheDocument()
-  })
-
-  it('reject.isPending shows the spinner (own testid) on the trigger button', () => {
-    rejectState = { isPending: true, isError: false, error: null }
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    expect(screen.getByTestId(`senior-share-reject-user-${ID}-spinner`)).toBeInTheDocument()
-  })
-
-  it('the reason textarea is correctly labelled and described — Label htmlFor/id AND aria-describedby both actually resolve', async () => {
-    const user = userEvent.setup()
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    await user.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
-    // Only findable this way if `htmlFor` really matches the textarea's `id`
-    // — a broken/emptied template on either side makes this query fail even
-    // though `getByTestId` would still find the same element.
-    const textarea = screen.getByLabelText('Причина відмови *')
-    expect(textarea).toHaveAttribute('data-testid', 'senior-share-reject-reason')
-    // Only correct if `aria-describedby` really points at the counter
-    // paragraph's own `id`.
-    expect(textarea).toHaveAccessibleDescription('0/500')
-  })
-
-  it('reject: no error yet renders no inline text; a real error renders it (same 409/404 mapping)', () => {
-    const { rerender } = render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    fireEvent.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
-    // Baseline with the dialog open is 2 paragraphs (Radix's own
-    // DialogDescription + the live char counter) — NOT 0. A
-    // `rejectError && <p>` mutated to `rejectError || <p>` would add a
-    // THIRD, empty one even while idle; a text-pattern query can't see
-    // that (an empty `<p>` matches no text either way), a role-based COUNT
-    // does.
-    expect(screen.queryAllByRole('paragraph')).toHaveLength(2)
-
-    rejectState = {
-      isPending: false,
-      isError: true,
-      error: Object.assign(new Error('x'), { isAxiosError: true, response: { status: 404 } }),
-    }
-    rerender(<SeniorShareApprovalActions scope="user" id={ID} />)
-    expect(
-      screen.getByText(
-        'Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку.',
-      ),
-    ).toBeInTheDocument()
-  })
-
-  it('a reason of only whitespace keeps the submit button disabled (trim, not raw truthiness)', async () => {
-    const user = userEvent.setup()
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    await user.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
-    await user.type(screen.getByTestId('senior-share-reject-reason'), '    ')
-    expect(screen.getByTestId('senior-share-reject-submit')).toBeDisabled()
-  })
-
-  it('reject.isPending swaps the submit button label to "Відхилення…", back to "Відхилити" when idle', () => {
-    // Open the dialog WHILE idle — the "Відхилити" trigger button is itself
-    // `disabled={reject.isPending}`, so opening it only works before the
-    // mutation starts; the label swap on the SUBMIT button is what this
-    // test is actually about.
-    const { rerender } = render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    fireEvent.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
-    expect(screen.getByTestId('senior-share-reject-submit')).toHaveTextContent('Відхилити')
-
-    rejectState = { isPending: true, isError: false, error: null }
-    rerender(<SeniorShareApprovalActions scope="user" id={ID} />)
-    expect(screen.getByTestId('senior-share-reject-submit')).toHaveTextContent('Відхилення…')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(post).not.toHaveBeenCalled()
   })
 })
 
-describe('SeniorShareApprovalActions — en', () => {
-  it('buttons, dialog and the fallbacks read as English with a real ellipsis character', async () => {
-    await loadCatalog('en')
-    approveState = { isPending: false, isError: true, error: { not: 'an axios error' } }
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    expect(screen.getByText('Confirm')).toBeInTheDocument()
-    expect(screen.getByText('Reject')).toBeInTheDocument()
-    expect(screen.getByText('Could not confirm. Try again')).toBeInTheDocument()
-    await userEvent.click(screen.getByTestId(`senior-share-reject-user-${ID}`))
-    expect(screen.getByText('Reject the share proposal')).toBeInTheDocument()
-    expect(screen.getByText('Reason for rejection *')).toBeInTheDocument()
+describe('reject', () => {
+  it('opens empty, without an error, and Escape closes it', async () => {
+    show()
+    await userEvent.click(reject())
+    expect(reason()).toHaveValue('')
+    expect(reason()).toHaveAttribute('placeholder', 'Наприклад, помилилися з розрахунком')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Скасувати' })).not.toHaveAttribute('aria-disabled')
+    await userEvent.keyboard('{Escape}')
+    await formClosed()
   })
 
-  it('the in-flight labels use the single «…» character in both languages, never three dots', async () => {
-    approveState = { isPending: true, isError: false, error: null }
-    const { unmount } = render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    expect(screen.getByText('Підтвердження…')).toBeInTheDocument()
-    unmount()
-    await loadCatalog('en')
-    render(<SeniorShareApprovalActions scope="user" id={ID} />)
-    expect(screen.getByText('Confirming…')).toBeInTheDocument()
-    expect(document.body.textContent).not.toContain('...')
+  it('spaces alone are no text to lose: closes without a question', async () => {
+    show()
+    await userEvent.click(reject())
+    await userEvent.type(reason(), '  ')
+    await userEvent.click(submit())
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть причину відмови.')
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await formClosed()
+    expect(screen.queryByTestId('senior-share-reject-discard')).toBeNull()
+    // The error of the last time is not there when it opens again.
+    await userEvent.click(reject())
+    expect(reason()).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a refusal without words of its own says that it was not rejected', async () => {
+    post.mockRejectedValueOnce({ response: { status: 400, data: {} } })
+    show()
+    await userEvent.click(reject())
+    await userEvent.type(reason(), 'Ні')
+    await userEvent.click(submit())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не вдалося відхилити. Спробуйте ще раз трохи пізніше.',
+    )
+    expect(onRejectStateChange).toHaveBeenLastCalledWith('typing')
+  })
+
+  it('no answer: the page hears that nobody knows whether the reason was stored', async () => {
+    post.mockRejectedValueOnce(new Error('lost'))
+    show()
+    await userEvent.click(reject())
+    await userEvent.type(reason(), 'Ні')
+    await userEvent.click(submit())
+    await waitFor(() => expect(onRejectStateChange).toHaveBeenLastCalledWith('unanswered'))
+  })
+
+  it('without a page to tell the answer goes through all the same', async () => {
+    const thrown = vi.fn()
+    process.on('unhandledRejection', thrown)
+    window.addEventListener('error', thrown)
+    show({ onActed: undefined })
+    await userEvent.click(reject())
+    await userEvent.type(reason(), 'Ні')
+    await userEvent.click(submit())
+    await formClosed()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    process.off('unhandledRejection', thrown)
+    window.removeEventListener('error', thrown)
+    expect(thrown).not.toHaveBeenCalled()
+  })
+
+  it('wants a reason, sends it trimmed and tells the page', async () => {
+    show()
+    await userEvent.click(reject())
+    expect(onRejectStateChange.mock.calls).toEqual([['closed'], ['typing']])
+    const form = within(
+      await screen.findByRole('dialog', { name: 'Відхилити пропозицію щодо частки' }),
+    )
+    expect(form.getByText(/Адміністратор побачить причину/)).toBeInTheDocument()
+    await userEvent.type(reason(), '   ')
+    await userEvent.click(submit())
+    expect(post).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть причину відмови.')
+    expect(reason()).toHaveFocus()
+    await userEvent.type(reason(), 'Не та сума ')
+    expect(reason()).toHaveAccessibleName('Причина відмови, обов’язково')
+    expect(reason()).toHaveAccessibleDescription('14/500')
+    await userEvent.click(submit())
+    await waitFor(() => expect(onActed).toHaveBeenCalledTimes(1))
+    expect(post.mock.calls).toEqual([
+      [`/projects/${ID}/senior-share/reject`, { reason: 'Не та сума' }],
+    ])
+    await formClosed()
+    expect(onRejectStateChange).toHaveBeenLastCalledWith('closed')
+    await userEvent.click(reject())
+    expect(reason()).toHaveValue('')
+  })
+
+  it('holds the reason to the limit', async () => {
+    show()
+    await userEvent.click(reject())
+    expect(reason()).toHaveAttribute('maxlength', '500')
+  })
+
+  it('on its way: it cannot be closed, sent twice or approved instead', async () => {
+    post.mockReturnValue(new Promise(() => {}))
+    show()
+    await userEvent.click(reject())
+    await userEvent.type(reason(), 'Ні')
+    const button = submit()
+    act(() => {
+      fireEvent.click(button)
+      fireEvent.click(button)
+    })
+    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'))
+    expect(button).toHaveTextContent(/^Відхилити$/)
+    expect(screen.getByTestId(`senior-share-reject-project-${ID}-spinner`)).toBeInTheDocument()
+    fireEvent.click(button)
+    const back = screen.getByRole('button', { name: 'Скасувати' })
+    expect(back).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(back)
+    fireEvent.click(approve())
+    expect(screen.queryByTestId('senior-share-reject-discard')).toBeNull()
+    expect(reason()).toBeInTheDocument()
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the reason after a refusal and says why', async () => {
+    post.mockRejectedValueOnce(failure(409))
+    show()
+    await userEvent.click(reject())
+    await userEvent.type(reason(), 'Ні')
+    await userEvent.click(submit())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Рішення щодо цієї пропозиції вже ухвалено. Оновіть сторінку.',
+    )
+    expect(reason()).toHaveValue('Ні')
+    expect(onActed).not.toHaveBeenCalled()
+  })
+
+  it('the connection lost over an open form: nothing is sent and the reason stays', async () => {
+    show()
+    await userEvent.click(reject())
+    await userEvent.type(reason(), 'Ні')
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await userEvent.click(submit())
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Немає з’єднання. Нічого не надіслано.',
+    )
+    expect(reason()).toHaveValue('Ні')
+    expect(post).not.toHaveBeenCalled()
+    expect(onRejectStateChange).toHaveBeenLastCalledWith('typing')
+  })
+
+  it('closes at once without text, and asks before a typed reason is lost', async () => {
+    show()
+    await userEvent.click(reject())
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await formClosed()
+    expect(onRejectStateChange).toHaveBeenLastCalledWith('closed')
+
+    await userEvent.click(reject())
+    await userEvent.type(reason(), 'Ні')
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    const window_ = await screen.findByRole('alertdialog', { name: 'Закрити без збереження?' })
+    expect(window_).toHaveAccessibleDescription('Введене у формі буде втрачено.')
+    const question = within(screen.getByTestId('senior-share-reject-discard'))
+    await userEvent.click(question.getByRole('button', { name: 'Повернутися до форми' }))
+    expect(reason()).toHaveValue('Ні')
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Закрити' }))
+    await formClosed()
+    expect(screen.queryByTestId('senior-share-reject-discard')).toBeNull()
+    expect(post).not.toHaveBeenCalled()
   })
 })

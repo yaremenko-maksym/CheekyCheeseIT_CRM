@@ -1,75 +1,59 @@
-import { useRoutePending } from '@/hooks/use-route-pending'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { AnimatePresence, m } from 'motion/react'
-import { useLingui } from '@lingui/react/macro'
-import { i18n } from '@lingui/core'
-import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle'
-import {
-  Archive,
-  ArrowDown,
-  ArrowUp,
-  Briefcase,
-  Clock,
-  Plus,
-  Search,
-  UsersRound,
-  XCircle,
-} from 'lucide-react'
-import { useEffect, useMemo, useState, useTransition } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Trans, useLingui } from '@lingui/react/macro'
+import { Plus, UsersRound } from 'lucide-react'
 import { z } from 'zod'
-import type { ProjectDto, ProjectMemberDto } from '@crm/shared'
+import type { ProjectDto } from '@crm/shared'
 import { compareNames } from '@crm/shared'
 import { useAuth } from '@/context/auth'
+import { useActiveTeam } from '@/hooks/use-active-team'
+import { useDeviceClass } from '@/hooks/use-device-class'
+import { useOnline } from '@/hooks/use-online'
+import { PROJECTS_DEFAULT_QUERY_KEY } from '@/hooks/use-project-approvals'
 import { useRoleGuard } from '@/hooks/use-role-guard'
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { canManageProjects, PROJECTS_PAGE_ROLES } from '@/lib/route-access'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
-import { ProjectRow } from '@/components/projects/ProjectRow'
 import { RejoinTeamDialog } from '@/components/users/RejoinTeamDialog'
+import { useBoardSeniors } from '../interviews/use-board-seniors'
 import {
   PROJECT_STATUS_FILTERS,
   projectStatusTabsFor,
   STATUS_FILTER_LABEL_MESSAGES,
-  STATUS_FILTER_LABEL_MESSAGES_MOBILE,
   type ProjectStatusFilter,
+  PROJECTS_HEADING_ID,
 } from './constants'
-import { useActiveTeam } from '@/hooks/use-active-team'
 import { ProjectCreateDialog } from './components/ProjectCreateDialog'
+import { DOCK_ROOM } from './components/ProjectFormPanel'
+import { ProjectsDeskTable } from './components/ProjectsDeskTable'
+import {
+  ProjectsEmpty,
+  ProjectsLoadFailure,
+  ProjectsNotice,
+  STATE_BUTTON,
+  StateBlock,
+} from './components/ProjectsState'
+import { ProjectsToolbar } from './components/ProjectsToolbar'
+import { ProjectsTouchList, ProjectsTouchSkeleton } from './components/ProjectsTouchList'
+import { SectionNav } from './components/SectionNav'
+import { projectsOfView, searchProjects, sortProjects, type ProjectSort } from './projects-list'
 import { useCreateProjectForm } from './use-create-project-form'
-import { useBoardSeniors } from '../interviews/use-board-seniors'
 
 /**
- * Drop role - phase 1 (AC7): wraps `useActiveTeam` and short-circuits for
- * non-SENIOR viewers so the page never accidentally hides cards for
- * ADMIN/HR/JUNIOR. The underlying query always runs (same hook
- * order across renders).
+ * A teamless SENIOR sees a way back into a team instead of an empty list. The query always runs, so
+ * the hook order is one for every role.
  */
-function useTeamlessSeniorGate(isSenior: boolean) {
+function useTeamlessSeniorGate(isSenior: boolean): boolean {
   const { isTeamless, isLoading } = useActiveTeam()
-  if (!isSenior) return { isTeamless: false, isLoading: false }
-  return { isTeamless, isLoading }
+  return isSenior && !isLoading && isTeamless
 }
 
-// task-project-status-filter-ui (design spec §2). `status` is the new,
-// canonical filter — deep-linkable so ADMIN can send a colleague a direct
-// link to the «Ждут решения» queue. `archived=true` is kept
-// working (NOT removed) for old bookmarks/links — `?archived=true` resolves
-// to `status: 'ARCHIVED'` below, same behaviour as before this task shipped.
-// `z.coerce.boolean()` on `archived` accepts both `boolean` and string
-// query-string forms safely, matching the pre-existing contract.
+// `status` is deep-linkable, so an ADMIN can send a colleague the queue itself. `archived=true` is
+// the older shape of the archive link and still opens it.
 const projectsSearchSchema = z.object({
   status: z.enum(PROJECT_STATUS_FILTERS).optional(),
   archived: z.coerce.boolean().optional(),
@@ -80,22 +64,6 @@ export const Route = createFileRoute('/_authenticated/projects/')({
   component: ProjectsPage,
 })
 
-// task-project-status-filter-ui (design spec §2). The «Все» tab is REMOVED
-// (design spec §2: mixing confirmed/draft/rejected/archived into one bucket
-// is exactly the "не смешивать факты о проекте" business spec §4.2 forbids
-// extending to this new axis) — `ProjectStatusFilter` from constants.ts
-// (`ACTIVE | PENDING | REJECTED | ARCHIVED`) replaces the old
-// `'ALL' | 'ACTIVE' | 'ARCHIVED'` local type outright, not alongside it.
-type StatusTab = ProjectStatusFilter
-
-type ProjectSortKey = 'companyName' | 'rate' | 'startDate'
-type SortDir = 'asc' | 'desc'
-
-const item = {
-  hidden: { opacity: 0, y: 16 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.25, 0.1, 0.25, 1] as const } },
-}
-
 type UserOption = {
   id: string
   displayName: string
@@ -105,614 +73,331 @@ type UserOption = {
   avatarDocumentId: string | null
 }
 
+/** The shell caps a page at 1152 px without side room; the frames have 24 px until the cap applies. */
+const DESK_PAGE =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+  'flex min-h-0 flex-1 flex-col gap-3.5 px-[clamp(4px,calc((1152px-100%)*24),24px)] pb-6 pt-5'
+const DESK_CARD =
+  // Stryker disable next-line StringLiteral: happy-dom computes no layout; the E2E measures it
+  '@container min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-card [scrollbar-gutter:stable]'
+
+/** Keyed by the account: a filter or a form of the one who left never meets the one who came. */
 function ProjectsPage() {
-  const { t } = useLingui()
+  const { user } = useAuth()
+  return <ProjectsScreen key={user?.id} />
+}
+
+function ProjectsScreen() {
+  const { t, i18n } = useLingui()
   const locale = useLocale()
   const { denied } = useRoleGuard(PROJECTS_PAGE_ROLES)
   const { user } = useAuth()
   const search = Route.useSearch()
   const navigate = useNavigate()
+  const device = useDeviceClass()
+  const online = useOnline()
+  const desk = device === 'desktop'
+  const scroller = useRef<HTMLDivElement>(null)
 
-  // Drop role - phase 1 (AC7): teamless SENIOR sees an empty-state with a
-  // CTA to create or join a team. Page is otherwise locked out — backend
-  // returns an empty list anyway, this is just a kinder surface.
-  const { isTeamless: isTeamlessSenior, isLoading: isActiveTeamLoading } = useTeamlessSeniorGate(
-    user?.role === 'SENIOR',
-  )
+  const isTeamless = useTeamlessSeniorGate(user?.role === 'SENIOR')
   const [rejoinDialogOpen, setRejoinDialogOpen] = useState(false)
 
   // manager-role plan PR 3: a MANAGER creates his own projects (the API scopes the senior / drop)
-  const canManage = canManageProjects(user?.role)
-  const canCreate = canManage
+  const canCreate = canManageProjects(user?.role)
   const isAdmin = user?.role === 'ADMIN'
-  // task-drop-share-override-and-receiver (Surface C). Field-scoped RBAC for
-  // the "Тип оплаты" Select — same rule as the edit form's `canEditOverride`.
-  const canEditPaymentType = user?.role === 'ADMIN'
   // Mirrors `assertWriteFinanceFieldsAllowed`: only ADMIN / MANAGER may send the senior share at create.
-  const canEditSeniorShare = user?.role === 'ADMIN' || user?.role === 'MANAGER'
+  const canEditSeniorShare = isAdmin || user?.role === 'MANAGER'
 
-  // task-project-status-filter-ui (design spec §2 table) — `projectStatusTabsFor`. ADMIN gets all
-  // four tabs; SENIOR gets the two that can ever apply to their own
-  // projects; MANAGER active + archived (#1615 g3); every other role sees no tab bar at all (their list is always
-  // ACTIVE-only, same as today — the backend already only ever returns
-  // ACTIVE projects to them, see ProjectsService.findAll's invited-approver
-  // gate).
-  const allowedTabs: readonly StatusTab[] = projectStatusTabsFor(user?.role)
+  const views = projectStatusTabsFor(user?.role)
+  const asked = search.status ?? (search.archived === true ? 'ARCHIVED' : undefined)
+  const askedInVain = asked !== undefined && !views.includes(asked)
+  const view: ProjectStatusFilter = asked === undefined || askedInVain ? 'ACTIVE' : asked
+  // The address must not go on naming a view this viewer does not have. `replace`, so the back
+  // button does not return to it.
+  useEffect(() => {
+    if (askedInVain) void navigate({ to: '/projects', search: {}, replace: true })
+  }, [askedInVain, navigate])
 
   const [showCreate, setShowCreate] = useState(false)
-  // ut-27 + ut-38: archive and unarchive actions removed from list cards;
-  // both flows (including cascade restore for paired senior/team) live on the
-  // project detail page header.
+  const [searchText, setSearchText] = useState('')
+  const [ownerId, setOwnerId] = useState('ALL')
+  const [sort, setSort] = useState<ProjectSort>('companyName:asc')
 
-  // ut-43: unified toolbar state — search + senior filter + sort.
-  const [searchQuery, setSearchQuery] = useState('')
-  const [seniorFilter, setSeniorFilter] = useState<string>('ALL')
-  const [sortKey, setSortKey] = useState<ProjectSortKey>('companyName')
-  const [sortDir, setSortDir] = useState<SortDir>('asc')
-  const sortAscLabel = t`За зростанням`
-  const sortDescLabel = t`За спаданням`
-
-  // task-project-status-filter-ui (design spec §2). `status` is now the ONE
-  // URL-driven source for all four tabs (ADMIN can deep-link «На
-  // подтверждении» too, not just «Архив») — `archived=true` (the old
-  // link shape) resolves to the same ARCHIVED tab for back-compat. A role
-  // that can't see the resolved tab (a stale/crafted URL) silently falls
-  // back to ACTIVE, same defense-in-depth `effectiveIsArchivedView` used to
-  // provide.
-  const urlStatus: StatusTab | undefined =
-    search.status ?? (search.archived === true ? 'ARCHIVED' : undefined)
-  const currentTab: StatusTab = urlStatus && allowedTabs.includes(urlStatus) ? urlStatus : 'ACTIVE'
-
-  // QA-L-3 (PR #646 fix-round 4). The line above already falls back the
-  // CONTENT to ACTIVE for a tab this viewer's role cannot see (e.g. a
-  // SENIOR who manually types/bookmarks `?status=REJECTED` — `allowedTabs`
-  // excludes REJECTED for them) — but the URL itself used to stay exactly
-  // what they typed, so a bookmarked/shared link to that URL silently kept
-  // showing Active with no visible sign the requested tab does not apply to
-  // this viewer. `replace: true` (not a push) so the back button does not
-  // return to the same disallowed URL. `search: {}` matches the SAME
-  // "default tab, clean URL" convention `handleTabChange` below already
-  // uses for ACTIVE — not a new canonicalization.
-  useEffect(() => {
-    if (urlStatus && !allowedTabs.includes(urlStatus)) {
-      navigate({ to: '/projects', search: {}, replace: true })
-    }
-  }, [urlStatus, allowedTabs, navigate])
-
-  // ut-32 / ut-44: keepPreviousData + useTransition keep the previous list
-  // visible during the tab switch + refetch so the SegmentedToggle's
-  // gold-pill layout animation isn't interrupted by a render that throws the
-  // list into a skeleton/empty state mid-flight.
-  //
-  // ONE fetch backs THREE tabs (ACTIVE/PENDING/REJECTED): all three are
-  // "not archived" server-side (`archivedAt IS NULL` — a DRAFT/REJECTED
-  // project can never be archived, business spec §4.2), so they share the
-  // exact SAME `archived=false` (default) response and are bucketed by
-  // `project.status` client-side below — switching between them is instant,
-  // no new request. Only ARCHIVED needs its own `archived=true` fetch. This
-  // is the "техническое решение Coder'а" design spec §2 explicitly
-  // delegates (no new `?status=` backend query param was added — see PR
-  // «Допущения»).
-  const needsArchivedFetch = currentTab === 'ARCHIVED'
-  const {
-    data: rawProjects,
-    isLoading,
-    isError,
-    fetchStatus,
-  } = useQuery({
-    queryKey: ['projects', { archived: needsArchivedFetch ? 'true' : 'active' }],
+  // One answer backs the active, pending and rejected views (`projectsOfView`), so switching between
+  // them asks nothing. The archive is a question of its own: until it answers there are no rows,
+  // never the rows of the view before.
+  const archive = view === 'ARCHIVED'
+  const list = useQuery({
+    queryKey: archive ? ['projects', { archived: 'true' }] : PROJECTS_DEFAULT_QUERY_KEY,
     queryFn: () =>
-      api
-        .get<ProjectDto[]>(`/projects${needsArchivedFetch ? '?archived=true' : ''}`)
-        .then((r) => r.data),
+      api.get<ProjectDto[]>(`/projects${archive ? '?archived=true' : ''}`).then((r) => r.data),
     enabled: !!user,
-    placeholderData: keepPreviousData,
   })
-  // SR-L-7 (PR #646 fix-round 5, LOW — security review). ADMIN is the only
-  // role `rejectionReason` is ever attached for (SR-M-5) — the backend
-  // ALWAYS supplies one for a REJECTED project, so a null value on an
-  // already-rendered row is never a genuine server fact for this viewer.
-  // `fetchStatus` leaves `'idle'` (`'fetching'` online, `'paused'` offline)
-  // for exactly the window a list request is outstanding. Added for a list
-  // restored from IndexedDB without the reason (QA-H-3/SR-M-8); `projects` is
-  // no longer on the persist allow-list (__root.tsx), so no restore does that.
-  // See ProjectRow's own `reasonPending` doc.
-  const reasonPending = fetchStatus !== 'idle'
+  // Another try after a failed first load keeps the failure on the screen, with its button busy.
+  const { pending, showSkeleton } = useRoutePending(list.isLoading && list.errorUpdateCount === 0)
 
-  // AC1: the default (ACTIVE, status param absent) bucket must equal
-  // today's list exactly — `status === 'ACTIVE' && archivedAt === null` is
-  // the same set the backend already sent unfiltered before this task (a
-  // non-ADMIN/non-invited-approver caller never receives a DRAFT/REJECTED
-  // row at all); the filter is defensive/self-documenting, not new
-  // narrowing. ARCHIVED needs no client-side filter — `archived=true`
-  // already returns exactly that set server-side.
-  const projects = useMemo(() => {
-    if (!rawProjects) return undefined
-    switch (currentTab) {
-      case 'PENDING':
-        return rawProjects.filter((p) => p.status === 'DRAFT')
-      case 'REJECTED':
-        return rawProjects.filter((p) => p.status === 'REJECTED')
-      case 'ARCHIVED':
-        return rawProjects
-      case 'ACTIVE':
-      default:
-        return rawProjects.filter((p) => p.status === 'ACTIVE' && !p.archivedAt)
-    }
-  }, [rawProjects, currentTab])
-
-  const [, startTransition] = useTransition()
-
-  const { data: allUsers, isPending: usersPending } = useQuery({
+  const people = useQuery({
     queryKey: ['users'],
     queryFn: () => api.get<UserOption[]>('/users').then((r) => r.data),
-    enabled: canManage,
+    enabled: canCreate,
   })
-
   // The server refuses a create for a senior the viewer may not write for, so offer only the others.
   const { data: boardSeniors } = useBoardSeniors(showCreate, 0)
   const seniorUsers = boardSeniors?.filter((s) => s.canWrite)
+  const dropUsers = people.data?.filter((u) => u.role === 'DROP') ?? []
 
-  // ut-accountant-filter: build owner list for the senior/admin filter dropdown.
-  // Includes SENIOR users + ADMIN users who own at least one visible project.
-  // This ensures admins-as-seniors (e.g. Maksym on NeuroEdge AI / EduFlow) appear.
-  const ownerUsers = useMemo(() => {
-    if (!allUsers) return []
-    const projectSeniorIds = new Set((projects ?? []).map((p) => p.seniorId).filter(Boolean))
-    return allUsers
-      .filter((u) => u.role === 'SENIOR' || (u.role === 'ADMIN' && projectSeniorIds.has(u.id)))
-      .sort((a, b) => compareNames(locale)(a.displayName, b.displayName))
-  }, [allUsers, projects, locale])
-  // Drop role - phase 2: list of DROP users for the optional Select in the
-  // create-project form. The list is hidden entirely when empty so the form
-  // looks identical to pre-phase-2 for companies that don't use drops.
-  const dropUsers = allUsers?.filter((u) => u.role === 'DROP') ?? []
-
-  const { createForm, createMutation } = useCreateProjectForm({
-    canEditPaymentType,
+  const createForm = useCreateProjectForm({
+    canEditPaymentType: isAdmin,
     canEditSeniorShare,
     setShowCreate,
   })
 
-  // Archive is performed via `ArchiveConfirmDialog` (name-confirmation + impact warning)
-  // — same UX as team / user archive, no inline mutation needed here.
+  const inView = useMemo(
+    () => (list.data ? projectsOfView(list.data, view) : []),
+    [list.data, view],
+  )
+  // Seniors, and whoever else leads a project of this view: an admin.
+  const owners = useMemo(() => {
+    const leads = new Set(inView.map((p) => p.seniorId))
+    // Stryker disable next-line ArrayDeclaration: a string is nobody's senior, the filter drops it
+    const everyone = people.data ?? []
+    return everyone
+      .filter((u) => u.role === 'SENIOR' || leads.has(u.id))
+      .sort((a, b) => compareNames(locale)(a.displayName, b.displayName))
+  }, [people.data, inView, locale])
+  const ownerName = people.data?.find((u) => u.id === ownerId)?.displayName
 
-  // ut-43: client-side filter pipeline — search → senior → sort.
-  const filtered = useMemo(() => {
-    if (!projects) return []
-    let list = [...projects]
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase()
-      list = list.filter(
-        (p) =>
-          p.companyName.toLowerCase().includes(q) ||
-          p.name.toLowerCase().includes(q) ||
-          // seniorName is null for JUNIOR viewers (identity masking) — null-safe
-          (p.seniorName ?? '').toLowerCase().includes(q) ||
-          (p.techStack ?? '').toLowerCase().includes(q),
-      )
-    }
-    if (isAdmin && seniorFilter !== 'ALL') {
-      list = list.filter((p) => p.seniorId === seniorFilter)
-    }
-    list.sort((a, b) => {
-      let av: string | number = ''
-      let bv: string | number = ''
-      if (sortKey === 'companyName') {
-        av = a.companyName
-        bv = b.companyName
-      } else if (sortKey === 'rate') {
-        // rate is null for JUNIOR viewers; treat null as 0 for sort stability
-        av = a.rate ?? 0
-        bv = b.rate ?? 0
-      } else if (sortKey === 'startDate') {
-        av = new Date(a.startDate).getTime()
-        bv = new Date(b.startDate).getTime()
-      }
-      if (av < bv) return sortDir === 'asc' ? -1 : 1
-      if (av > bv) return sortDir === 'asc' ? 1 : -1
-      return 0
-    })
-    return list
-  }, [projects, searchQuery, seniorFilter, isAdmin, sortKey, sortDir])
+  const shown = useMemo(() => {
+    const own = ownerId === 'ALL' ? inView : inView.filter((p) => p.seniorId === ownerId)
+    return sortProjects(searchProjects(own, searchText), sort)
+  }, [inView, ownerId, searchText, sort])
 
-  // Rules of Hooks: moved here — after every hook above — instead of
-  // between `useSearch` and the ~14 hooks that follow it (useState/
-  // useQuery/useForm/useMutation/useMemo). `denied` flips false→true
-  // mid-mount once `useAuth`'s `isLoading` resolves to a disallowed role; a
-  // guard sitting in the middle of the hook list made that transition
-  // change the hook count between renders ("Rendered fewer hooks than
-  // expected"). This route is also gated at the layout level (see
-  // use-role-guard.ts), so this remains defense-in-depth, not the only guard.
-  const { pending, showSkeleton } = useRoutePending(isLoading)
-
+  // Rules of Hooks: after every hook. `denied` flips mid-mount once `useAuth` resolves to a
+  // disallowed role. The layout route gates this page too; this is defense in depth.
   if (denied) return null
 
-  // Drop role - phase 1 (AC7): teamless SENIOR — full-page empty state
-  // with the rejoin CTA. Other roles fall through to the regular UI.
-  if (user?.role === 'SENIOR' && !isActiveTeamLoading && isTeamlessSenior) {
+  const title = (
+    <h1
+      id={PROJECTS_HEADING_ID}
+      tabIndex={-1}
+      className={device === 'mobile' ? 'px-4 pt-1 text-[28px] font-bold leading-9' : 'sr-only'}
+    >
+      <Trans>Проєкти</Trans>
+    </h1>
+  )
+
+  if (isTeamless) {
+    const block = (
+      <StateBlock
+        icon={UsersRound}
+        testId="projects-teamless-empty-state"
+        title={<Trans>У вас немає активної команди</Trans>}
+        text={
+          <Trans>
+            Створіть свою команду або приєднайтеся до команди дропа, щоб отримати доступ до
+            проєктів.
+          </Trans>
+        }
+      >
+        <Button type="button" className={STATE_BUTTON} onClick={() => setRejoinDialogOpen(true)}>
+          <Trans>Створити або обрати команду</Trans>
+        </Button>
+      </StateBlock>
+    )
     return (
-      <div className="space-y-6">
-        <div
-          className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-24 text-center"
-          data-testid="projects-teamless-empty-state"
-        >
-          <UsersRound className="h-10 w-10 text-muted-foreground/30" />
-          <p className="mt-4 text-sm font-medium">{t`У вас немає активної команди`}</p>
-          <p className="mt-1 text-xs text-muted-foreground max-w-md">
-            {t`Створіть свою команду або приєднайтеся до команди дропа, щоб отримати доступ до проєктів.`}
-          </p>
-          <Button size="sm" className="mt-4 gap-1.5" onClick={() => setRejoinDialogOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {t`Створити або обрати команду`}
-          </Button>
-        </div>
+      <div className="flex h-full flex-col">
+        {title}
+        {desk ? (
+          <div className={DESK_PAGE}>
+            <div className={DESK_CARD}>{block}</div>
+          </div>
+        ) : (
+          block
+        )}
         <RejoinTeamDialog open={rejoinDialogOpen} onClose={() => setRejoinDialogOpen(false)} />
       </div>
     )
   }
 
-  const handleTabChange = (next: StatusTab) => {
-    // ut-32: wrap the URL/state change in startTransition so React can keep
-    // the previous page rendered while the new query resolves — otherwise
-    // the toggle's layoutId pill animation gets cancelled by the suspended
-    // render and the user sees a hard pop instead of a smooth slide.
-    //
-    // task-project-status-filter-ui: every tab is now URL-driven via
-    // `status` (ACTIVE omits the param — same "default tab, clean URL"
-    // convention the page already had for its old ACTIVE state).
-    startTransition(() => {
-      navigate({ to: '/projects', search: next === 'ACTIVE' ? {} : { status: next } })
-    })
+  const viewer = { id: user?.id, role: user?.role }
+  // A rejected project always comes with its reason for an ADMIN, so a missing one is on its way
+  // while the list is being read.
+  const reasonPending = list.fetchStatus !== 'idle'
+  const failed = !list.data && !pending
+  const viewLabel = (v: ProjectStatusFilter) => i18n._(STATUS_FILTER_LABEL_MESSAGES[v])
+  const changeView = (next: ProjectStatusFilter) => {
+    // Every view starts from its first row.
+    scroller.current!.scrollTop = 0
+    void navigate({ to: '/projects', search: next === 'ACTIVE' ? {} : { status: next } })
   }
+  const retry = () => void list.refetch()
 
-  // task-project-status-filter-ui (design spec §2/§3/§4). «Архив» keeps its
-  // `toggle-archived-projects` testId for existing E2E specs. «Отклонённые»
-  // gets `activeVariant: 'destructive'` (design spec §3 token-map — same
-  // pattern as CandidateCard's REJECTED tab) so its active pill reads as a
-  // warning, not just another neutral choice.
-  const tabOptions: ReadonlyArray<SegmentedToggleOption<StatusTab>> = allowedTabs.map((value) => ({
-    value,
-    label: i18n._(STATUS_FILTER_LABEL_MESSAGES[value]),
-    ...(value === 'ARCHIVED' ? { testId: 'toggle-archived-projects', icon: Archive } : {}),
-    ...(value === 'REJECTED' ? { activeVariant: 'destructive' as const } : {}),
-  }))
-  // COPY-M-10 (PR #646 fix-round 3): the mobile ARCHIVED option does NOT
-  // carry `icon: Archive` (unlike the desktop one two lines up) — measured
-  // budget at 320px with 4 ADMIN tabs is ~47px per button; "Архив" alone is
-  // 36.4px, but + the icon's 14px + 8px gap (`SegmentedToggle` renders icon
-  // inline before the label) is 58.4px, an ~11px overflow with no
-  // `truncate` or its own `overflow` to catch it (the row's `overflow-hidden`
-  // is on the strip, not the button) — it would spill into the next tab's
-  // track. The word alone is unambiguous; the icon adds nothing on mobile
-  // that the label doesn't already say.
-  const tabOptionsMobile: ReadonlyArray<SegmentedToggleOption<StatusTab>> = allowedTabs.map(
-    (value) => ({
-      value,
-      label: i18n._(STATUS_FILTER_LABEL_MESSAGES_MOBILE[value]),
-      ...(value === 'ARCHIVED' ? { testId: 'toggle-archived-projects-mobile' } : {}),
-      ...(value === 'REJECTED' ? { activeVariant: 'destructive' as const } : {}),
-    }),
+  const total = inView.length
+  const found = shown.length
+  const count =
+    found === 0 ? null : (
+      <span
+        data-testid="projects-count"
+        className="whitespace-nowrap text-[13px] tabular-nums text-muted-foreground"
+      >
+        <Trans>
+          Показано {found} з {total}
+        </Trans>
+      </span>
+    )
+
+  const loadingRows = desk ? (
+    <ProjectsDeskTable projects={shown} loading viewer={viewer} reasonPending={reasonPending} />
+  ) : (
+    <ProjectsTouchSkeleton />
   )
-  // COPY-M-13 (PR #646 fix-round 6, MED — copy review) removed the THIRD
-  // option set fix-round 5 added here (`tabOptionsMd`, `STATUS_FILTER_LABELS_MOBILE`
-  // for a 768-1023-only toggle instance). That fix over-corrected: the
-  // phone abbreviations ("Ждут") leaking into 768-1023 meant a genuine
-  // tablet (iPad portrait — 810/820/834px) got phone wording despite having
-  // room for the real one, and the SAME 640-767 band right next to it kept
-  // the full label — two different wordings for one concept inside what
-  // design spec §5 calls a single "планшет" class. The full mechanism (and
-  // why 768 specifically wraps) is `STATUS_FILTER_LABELS`'s own comment in
-  // constants.ts.
-  //
-  // COPY-M-13 dozakrytie #1/#2: two rounds of CI red, same root cause each
-  // time (CI's Linux Chromium renders `text-xs` wider than macOS, so a
-  // macOS-measured "this much room is enough" estimate kept being wrong by
-  // a further few pixels once WHAT actually rendered on CI was tested).
-  // #1 tried a padding/gap compaction confined to 768-799px — wrapped on
-  // CI at 768px. #2 tried short labels for JUST 768-799px, full labels
-  // resuming at 800px — wrapped on CI at 810px (a width the #1 run never
-  // even reached, since Playwright stops a test at its first failed
-  // assertion and 768px failed first). Still only TWO DOM instances — no
-  // third one comes back — but `tabOptionsMobile` below now covers the
-  // WHOLE `<lg:` range (not just a narrow slice), because `lg:` (1024px)
-  // is the one width this exact test has used as its trusted reference
-  // since fix-round 4 and has never once been the width that wrapped.
+  const body = failed ? (
+    <ProjectsLoadFailure online={online} busy={list.isFetching} onRetry={retry} />
+  ) : pending ? (
+    showSkeleton ? (
+      loadingRows
+    ) : null
+  ) : found === 0 ? (
+    <ProjectsEmpty
+      view={view}
+      total={total}
+      query={searchText.trim()}
+      owner={ownerName}
+      isAdmin={isAdmin}
+      canCreate={canCreate}
+      onReset={() => {
+        setSearchText('')
+        setOwnerId('ALL')
+      }}
+    />
+  ) : desk ? (
+    <ProjectsDeskTable
+      projects={shown}
+      loading={false}
+      viewer={viewer}
+      reasonPending={reasonPending}
+    />
+  ) : (
+    <>
+      <ProjectsTouchList projects={shown} viewer={viewer} reasonPending={reasonPending} />
+      <p className="p-4 text-center">{count}</p>
+    </>
+  )
 
-  // task-project-status-filter-ui §6/§10. Per-tab (and, for PENDING/
-  // REJECTED — which only ADMIN/SENIOR ever see per `allowedTabs` — per
-  // role) empty-state copy + icon, design spec §6 table. `filtered.length`
-  // already excludes search/senior-filter/sort from ever mattering here —
-  // this only fires when the TAB itself is empty, matching every existing
-  // empty-state's semantics unchanged for ACTIVE/ARCHIVED.
-  const emptyState: { text: string; icon: typeof Briefcase } =
-    currentTab === 'ARCHIVED'
-      ? { text: t`Архів порожній`, icon: Briefcase }
-      : currentTab === 'PENDING'
-        ? {
-            // COPY-M-5 (PR #646 fix-round 2): "черновик" is already the
-            // name of a DIFFERENT concept in this CRM — contract drafts
-            // ("Вернуть в черновик", "Сохранить как черновик", "Контракт
-            // сохранён как черновик"). This tab and its badge both say
-            // "подтверждение"; the empty state used to be the one place on
-            // this exact screen using a third, already-taken word for the
-            // same object.
-            text: isAdmin
-              ? t`Немає проєктів на підтвердженні`
-              : t`Немає проєктів, що очікують вашого рішення`,
-            icon: Clock,
-          }
-        : currentTab === 'REJECTED'
-          ? { text: t`Відхилених проєктів немає`, icon: XCircle }
-          : { text: t`Проєктів поки немає`, icon: Briefcase }
-  const EmptyStateIcon = emptyState.icon
+  const notice = list.data ? (
+    <ProjectsNotice online={online} failed={list.isError} busy={list.isFetching} onRetry={retry} />
+  ) : null
+
+  const createButton =
+    canCreate && device !== 'mobile' ? (
+      <Button
+        type="button"
+        data-testid="projects-create"
+        onClick={() => setShowCreate(true)}
+        className="h-11 shrink-0 lg:pointer-fine:h-9"
+      >
+        <Plus aria-hidden className="size-4" />
+        <Trans>Новий проєкт</Trans>
+      </Button>
+    ) : null
+  const hasStrip = desk && views.length > 1
+
+  const toolbar = (
+    <ProjectsToolbar
+      device={device}
+      search={searchText}
+      onSearchChange={setSearchText}
+      views={views}
+      view={view}
+      onViewChange={changeView}
+      viewLabel={viewLabel}
+      // Already there while the people load: a filter that came later would move the row.
+      owners={isAdmin && (people.isPending || owners.length > 0) ? owners : null}
+      // Another try keeps the control in its place: the status alone goes back to "pending".
+      ownersFailed={isAdmin && people.errorUpdateCount > 0 && !people.data}
+      ownersBusy={people.isFetching}
+      onRetryOwners={() => void people.refetch()}
+      ownerId={ownerId}
+      ownerName={ownerName}
+      onOwnerChange={setOwnerId}
+      sort={sort}
+      onSortChange={setSort}
+      count={desk ? count : null}
+      action={hasStrip ? null : createButton}
+    />
+  )
 
   return (
-    <div className="flex flex-col h-full">
-      <StickyPageHeader>
-        {/* Header — buttons row */}
-        <div className="flex items-center justify-between">
-          <div />
-          <div className="flex items-center gap-2">
-            {canCreate && (
-              <Button size="sm" onClick={() => setShowCreate(true)}>
-                <Plus className="mr-1.5 h-4 w-4" />
-                {t`Новий проєкт`}
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* task-project-status-filter-ui (design spec §2/§5): status tabs —
-            ADMIN (4 values) or SENIOR (2 values); hidden for every other
-            role (unchanged from the old ADMIN-only gate for THEM, ut-25 +
-            ut-26 + ut-33 + ut-44's original AC1-AC2). Still TWO DOM
-            instances, same convention as vacancies/index.tsx's status
-            filter — but (COPY-M-13 dozakrytie #2, PR #646 fix-round 6,
-            after TWO rounds of CI red — constants.ts's `STATUS_FILTER_LABELS`
-            comment has the full story) the cut between them moved from
-            `sm:` (640px) to `lg:` (1024px):
-              - `tabOptionsMobile` (STATUS_FILTER_LABELS_MOBILE, short):
-                visible for the ENTIRE `<lg:` range (`lg:hidden`) — not
-                just true mobile (`<640px`) any more. `[&>button]:min-h-11`
-                (the 44px mobile touch-target minimum, §5/§8/§10 a11y)
-                stays scoped to the `<640px` window only
-                (`[&>button]:max-[639px]:min-h-11`) — it is an a11y floor
-                for touch targets, not something the 640-1023px tablet/
-                small-laptop widths need reserved too.
-              - `tabOptions` (STATUS_FILTER_LABELS, full): visible only
-                from `lg:` (1024px) up (`hidden lg:grid`) — the ONE width
-                this exact test has trusted as its single-line height
-                REFERENCE since fix-round 4, through every round including
-                both CI failures below, and never once the width that
-                wrapped.
-            Two prior, narrower attempts both wrapped on CI (Linux Chromium
-            renders `text-xs` wider than macOS ever showed locally): a
-            768-799px padding/gap compaction wrapped at 768px, then a
-            768-799px-only short-label swap (full labels resuming at
-            800px) wrapped at 810px — a width the FIRST CI run never even
-            reached, since Playwright stops a test at its first failed
-            assertion and the 768px failure always came first in width
-            order. Rather than guess a fourth, still-narrower pixel value
-            with no local way to verify it against CI's actual font
-            metrics, the cut moved to the one width already PROVEN safe
-            across every round. This also resolves the ORIGINAL COPY-M-13
-            complaint (two different wordings inside one "планшет" device
-            class) more completely than either dozakrytie attempt did:
-            640-1023px is now uniformly short, not split into sub-ranges. */}
-        {allowedTabs.length > 1 && (
-          <>
-            <SegmentedToggle<StatusTab>
-              value={currentTab}
-              onChange={handleTabChange}
-              options={tabOptionsMobile}
-              ariaLabel={t`Фільтр проєктів за статусом`}
-              variant="tabs"
-              size="sm"
-              layoutId="projects-status-tabs-mobile"
-              className="w-full lg:hidden [&>button]:max-[639px]:min-h-11"
-              testId="projects-status-tabs-mobile"
-            />
-            <SegmentedToggle<StatusTab>
-              value={currentTab}
-              onChange={handleTabChange}
-              options={tabOptions}
-              ariaLabel={t`Фільтр проєктів за статусом`}
-              variant="tabs"
-              size="sm"
-              layoutId="projects-status-tabs"
-              className="hidden w-fit lg:grid"
-              testId="projects-status-tabs"
-            />
-            {/* §10 (SC 4.1.3): the tab switch itself is announced natively
-                via aria-selected on the focused/clicked button — this extra
-                region announces the RESULT (list re-rendered outside the
-                user's focus), which is not otherwise observable to a
-                screen-reader user. */}
-            {!pending && (
-              <p className="sr-only" aria-live="polite" aria-atomic="true">
-                {t`${i18n._(STATUS_FILTER_LABEL_MESSAGES[currentTab])}. Показано проєктів: ${filtered.length}.`}
-              </p>
-            )}
-          </>
-        )}
-
-        {/* ut-43: unified toolbar — search + senior filter (ADMIN) + sort key + direction */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-50">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              type="search"
-              enterKeyHint="search"
-              placeholder={t`Пошук за компанією, проєктом, сеньйором…`}
-              className="pl-8"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              data-testid="projects-search-input"
-            />
-          </div>
-
-          {/* Already there while the users load: a late filter would wrap this row and push the list. */}
-          {isAdmin && (usersPending || ownerUsers.length > 0) && (
-            <Select value={seniorFilter} onValueChange={setSeniorFilter}>
-              <SelectTrigger className="w-44" data-testid="projects-senior-filter">
-                <SelectValue placeholder={t`Усі відповідальні`} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">{t`Усі відповідальні`}</SelectItem>
-                {ownerUsers.map((u) => (
-                  <SelectItem key={u.id} value={u.id}>
-                    {u.displayName}
-                    {u.role === 'ADMIN' ? t` (адмін)` : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-
-          <div className="hidden h-6 w-px bg-border sm:block" aria-hidden />
-
-          <Select value={sortKey} onValueChange={(v) => setSortKey(v as ProjectSortKey)}>
-            <SelectTrigger className="w-52" data-testid="projects-sort-key">
-              <SelectValue placeholder={t`Сортування`} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="companyName">{t`За компанією`}</SelectItem>
-              <SelectItem value="rate">{t`За ставкою`}</SelectItem>
-              <SelectItem value="startDate">{t`За датою початку`}</SelectItem>
-            </SelectContent>
-          </Select>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-            aria-label={t`Напрямок сортування: ${sortDir === 'asc' ? sortAscLabel : sortDescLabel}`}
-            data-testid="projects-sort-direction"
-            data-dir={sortDir}
-            className="h-9 w-9"
-          >
-            {sortDir === 'asc' ? (
-              <ArrowUp className="h-4 w-4" />
-            ) : (
-              <ArrowDown className="h-4 w-4" />
-            )}
-          </Button>
-        </div>
-      </StickyPageHeader>
-
-      <div
-        className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6"
-        style={{ scrollbarGutter: 'stable' }}
-        aria-busy={pending}
-      >
-        <div className="space-y-6">
-          {/* The real header stays above: the first row lands where the skeleton's first row is. */}
-          {showSkeleton && (
-            <Card>
-              <CardContent className="p-3">
-                <div className="space-y-1">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Skeleton key={i} className="h-29 rounded-md sm:h-25 lg:h-19.5" />
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* task-project-status-filter-ui §6 "Ошибка": same admin-KPI-block
-              pattern as routes/_authenticated/index.tsx's AdminDashboard
-              (`admin-kpi-error`) — placed after isError, before the empty-
-              state check, so it wins over "Проектов пока нет" when the
-              fetch itself failed (an empty list is a fact, a failed fetch
-              is not one). */}
-          {!pending && isError && (
-            <Card data-testid="projects-fetch-error">
-              <CardContent className="flex flex-col items-center justify-center gap-2 py-10">
-                <p className="text-sm text-destructive">{t`Не вдалося завантажити проєкти`}</p>
-                <p className="text-xs text-muted-foreground">
-                  {t`Оновіть сторінку або спробуйте пізніше`}
-                </p>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Empty state — task-project-status-filter-ui §6: per-tab (and,
-              for PENDING, per-role) copy/icon, see `emptyState` above. */}
-          {!pending && !isError && filtered.length === 0 && (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-24 text-center">
-              <EmptyStateIcon className="h-10 w-10 text-muted-foreground/30" />
-              <p className="mt-4 text-sm font-medium">{emptyState.text}</p>
-              {canManage && currentTab === 'ACTIVE' && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="mt-4"
-                  onClick={() => setShowCreate(true)}
-                >
-                  <Plus className="mr-1.5 h-4 w-4" />
-                  {t`Створити проєкт`}
-                </Button>
-              )}
+    <div className="flex h-full flex-col" aria-busy={pending}>
+      {/* The result of a switch or a search lies outside the focused control, so it is announced. */}
+      <p role="status" className="sr-only">
+        {pending
+          ? t`Завантаження проєктів`
+          : failed
+            ? null
+            : t`${viewLabel(view)}. Показано проєктів: ${found}.`}
+      </p>
+      {desk ? (
+        <div data-testid="projects-desk" className={cn(DESK_PAGE, showCreate && DOCK_ROOM)}>
+          {title}
+          {notice}
+          {hasStrip ? (
+            <div className="flex items-center justify-between gap-3">
+              <SectionNav
+                testId="projects-status-tabs"
+                label={t`Фільтр проєктів за статусом`}
+                items={views.map((v) => ({
+                  value: v,
+                  label: viewLabel(v),
+                  ...(v === 'ARCHIVED' ? { testId: 'toggle-archived-projects' } : {}),
+                }))}
+                value={view}
+                onChange={changeView}
+              />
+              {createButton}
             </div>
-          )}
-
-          {/* ut-41 + ut-42: row-list layout (was grid cards). Legacy
-          `project-card-${id}` testid is preserved on the outer wrapper so
-          existing E2E specs keep working; new `project-row-${id}` lives on
-          the inner ProjectRow. */}
-          {!pending && !isError && filtered.length > 0 && (
-            <Card>
-              <CardContent className="p-3">
-                <m.div className="space-y-1" data-testid="projects-list">
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    {filtered.map((project) => {
-                      const isArchived = !!project.archivedAt
-                      return (
-                        <m.div
-                          key={project.id}
-                          variants={item}
-                          layout="position"
-                          initial={false}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0 }}
-                          transition={{ duration: 0.08, ease: 'easeOut' }}
-                          data-testid={`project-card-${project.id}`}
-                          data-archived={isArchived ? 'true' : 'false'}
-                        >
-                          <ProjectRow
-                            project={project}
-                            viewerRole={user?.role}
-                            viewerId={user?.id}
-                            reasonPending={reasonPending}
-                          />
-                        </m.div>
-                      )
-                    })}
-                  </AnimatePresence>
-                </m.div>
-              </CardContent>
-            </Card>
-          )}
-
-          <ProjectCreateDialog
-            showCreate={showCreate}
-            setShowCreate={setShowCreate}
-            createForm={createForm}
-            createMutation={createMutation}
-            canEditPaymentType={canEditPaymentType}
-            canEditSeniorShare={canEditSeniorShare}
-            seniorUsers={seniorUsers}
-            dropUsers={dropUsers}
-          />
-
-          {/* ut-27 + ut-38: Archive + Unarchive (including cascade modal) live on
-            the project detail page header — list cards have no inline actions. */}
+          ) : null}
+          {toolbar}
+          <div ref={scroller} data-testid="projects-scroller" className={DESK_CARD}>
+            {body}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div
+          ref={scroller}
+          data-testid="projects-scroller"
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
+          <div className="max-w-[680px] pb-22 sm:pb-4">
+            {title}
+            {/* Mostly there is nothing to say: then no room is taken either. */}
+            {notice ? <div className="px-3 pt-2 empty:hidden">{notice}</div> : null}
+            {toolbar}
+            {body}
+          </div>
+        </div>
+      )}
+
+      {canCreate && device === 'mobile' ? (
+        <button
+          type="button"
+          data-testid="projects-create"
+          aria-label={t`Новий проєкт`}
+          onClick={() => setShowCreate(true)}
+          className="fixed bottom-[calc(var(--modal-bottom)+16px)] right-4 z-30 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-95"
+        >
+          <Plus aria-hidden className="size-6" />
+        </button>
+      ) : null}
+
+      <ProjectCreateDialog
+        showCreate={showCreate}
+        form={createForm}
+        canEditPaymentType={isAdmin}
+        canEditSeniorShare={canEditSeniorShare}
+        seniorUsers={seniorUsers}
+        dropUsers={dropUsers}
+      />
     </div>
   )
 }
-
-// unused but kept for type safety
-export type { ProjectMemberDto }

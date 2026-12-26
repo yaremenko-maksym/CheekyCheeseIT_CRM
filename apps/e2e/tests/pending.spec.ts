@@ -11,7 +11,7 @@
  *
  * Real API, real UI — same pattern as project-status-filter-ui.spec.ts:
  * every fixture call hits the real backend (page.request.*), no
- * page.route mocking. Requires the API half's `GET /pending` +
+ * page.route mocking (one case sets a name and an age in a real answer). Requires the API half's `GET /pending` +
  * `listPendingProposedBy` to already be on this branch — see this task's
  * own "Разделение на две половины" note.
  */
@@ -33,6 +33,9 @@ import {
   onboardDropViaAPI,
 } from './fixtures'
 import { settled } from '../fixtures/settled'
+import { jsonValid } from './fixtures/route-helpers'
+import { pendingResponseSchema } from '../../../packages/shared/src/schemas/pending'
+import { pressOnceRead } from './fixtures/press'
 
 const REAL_API = `${REAL_API_BASE}/api`
 
@@ -106,7 +109,7 @@ test.describe('/pending — AC4: project approval actions', () => {
 
       await expect(page.getByTestId('nav-pending-badge').first()).toHaveText('1')
 
-      await page.getByTestId(`project-approval-approve-${projectId}`).click()
+      await pressOnceRead(page.getByTestId(`project-approval-approve-${projectId}`))
 
       // Anchored on the ROW, not on the company name as free text: the
       // success toast QUOTES that same name ("Проєкт «…» підтверджено"), so a
@@ -131,7 +134,7 @@ test.describe('/pending — AC4: project approval actions', () => {
     }
   })
 
-  test('SENIOR: reject a pending project with a reason — row disappears, toast; submit is disabled with an empty reason', async ({
+  test('SENIOR: reject a pending project with a reason — row disappears, toast; an empty reason is not sent', async ({
     page,
     senior,
   }) => {
@@ -154,17 +157,18 @@ test.describe('/pending — AC4: project approval actions', () => {
       await expect(row).toBeVisible()
       await expect(row).toContainText(`Pending Reject Co ${suffix}`)
 
-      await page.getByTestId(`project-approval-reject-${projectId}`).click()
+      await pressOnceRead(page.getByTestId(`project-approval-reject-${projectId}`))
       const submit = page.getByTestId('project-approval-reject-submit')
-      await expect(submit).toBeDisabled()
+      await submit.click()
+      await expect(page.getByText(assertInCatalog(uk, 'Вкажіть причину відмови.'))).toBeVisible()
+      await expect(page.getByTestId('project-approval-reject-reason')).toBeFocused()
 
       await page.getByTestId('project-approval-reject-reason').fill('Нет бюджета на Q4')
-      await expect(submit).toBeEnabled()
       await submit.click()
 
       await expect(row).toBeHidden()
       await expect(
-        page.getByText(assertInCatalog(uk, 'Проєкт відхилено, адмін побачить причину')),
+        page.getByText(assertInCatalog(uk, 'Проєкт відхилено, адміністратор побачить причину')),
       ).toBeVisible()
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL)
@@ -195,13 +199,9 @@ test.describe('/pending — AC4: senior-share approval actions', () => {
     // The title is the client-rendered `pending.title.SHARE_BASE_MINE`
     // catalog entry (the server only sends titleKind + titleParams).
     await expect(shareRow).toContainText(assertInCatalog(uk, 'Частка за замовчуванням'))
-    // The row's share phrase is one ICU `select` message («Зараз N% →
-    // пропонують 31%»), so there is no single catalog string to look up —
-    // the unit tests pin all four variants × uk/en; here the proposed
-    // figure is matched inside THIS row's meta block.
-    await expect(page.getByTestId(`pending-item-meta-${senior.id}`)).toContainText(/пропонують 31%/)
+    await expect(page.getByTestId(`pending-share-change-${senior.id}`)).toContainText(/Стане\s*31%/)
 
-    await page.getByTestId(`senior-share-approve-user-${senior.id}`).click()
+    await pressOnceRead(page.getByTestId(`senior-share-approve-user-${senior.id}`))
 
     // Transient first (a toast outlives neither the wait above nor a long
     // poll), persistent second.
@@ -213,6 +213,47 @@ test.describe('/pending — AC4: senior-share approval actions', () => {
     await expect(shareRow).toBeHidden()
   })
 
+  for (const width of [375, 768, 1440]) {
+    test(`${width}px: a share row arrives where the first grey row stood`, async ({
+      page,
+      senior,
+    }) => {
+      await patchUserSharePercentViaAPI(page, senior.id, { seniorSharePercent: 31 })
+      await loginViaApi(page, senior.email)
+      await page.setViewportSize({ width, height: 900 })
+      let release = () => {}
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route(/\/api\/pending(\?.*)?$/, async (route) => {
+        await gate
+        // The name and the age decide where the line wraps, and both are up to the database: here they
+        // are the ones of the grey row, so what is compared is the layout on whatever font there is.
+        const { mine, ...rest } = await (await route.fetch()).json()
+        await jsonValid(route, pendingResponseSchema, {
+          ...rest,
+          mine: mine.map((item: object) => ({
+            ...item,
+            proposedBy: 'Kateryna Kovalchuk',
+            createdAt: new Date(Date.now() - 3 * 24 * 60 * 60_000).toISOString(),
+          })),
+        })
+      })
+      await page.goto('/pending')
+      const place = async (testId: string) => {
+        const row = page.getByTestId(testId).first()
+        await expect(row).toBeVisible()
+        const box = (await row.boundingBox())!
+        return [box.x, box.y, box.width, box.height].map(Math.round)
+      }
+      await expect(page.getByTestId('pending-loading')).toBeVisible()
+      await page.evaluate(() => document.fonts.ready.then(() => undefined))
+      const grey = await place('pending-loading-row')
+      release()
+      expect(await place(`pending-item-row-SHARE_APPROVAL-${senior.id}`)).toEqual(grey)
+    })
+  }
+
   test('ADMIN: sees a pending base-share proposal under «Awaiting others’ decisions» and can cancel it', async ({
     page,
     senior,
@@ -221,19 +262,18 @@ test.describe('/pending — AC4: senior-share approval actions', () => {
 
     await page.goto('/pending')
     // Row-anchored: the person's name is in the row title («Частка за
-    // замовчуванням — {ім’я}», COPY-M-4), and the same name also appears in the
+    // замовчуванням, {ім’я}», COPY-M-4), and the same name also appears in the
     // users list this ADMIN view renders elsewhere — matching it as free
     // text is a strict-mode violation by construction.
     // (Before COPY-M-4 the name was printed twice inside this row alone:
     // as the whole title AND in the «ждём: …» meta. That duplicate is what
-    // the finding removed; the meta here is now «Сейчас X% → предложено Y%»
-    // on one line and the давность on the next.)
+    // the finding removed.)
     const row = page.getByTestId(`pending-item-row-SHARE_APPROVAL-${senior.id}`)
     await expect(row).toBeVisible()
     await expect(row).toContainText(senior.displayName)
 
     await row.getByTestId('cancel-pending-share-user').click()
-    await page.getByTestId('cancel-pending-share-confirm-button-user').click()
+    await pressOnceRead(page.getByTestId('cancel-pending-share-confirm-button-user'))
 
     await expect(row).toBeHidden()
   })
@@ -315,8 +355,14 @@ test.describe('/pending — AC7: responsive', () => {
 
     try {
       await loginViaApi(page, senior.email)
+      const reads: string[] = []
+      page.on('request', (request) => {
+        if (/\/api\/pending(\?|$)/.test(request.url())) reads.push(request.url())
+      })
       await page.goto('/pending')
       await expect(page.getByTestId(`pending-item-row-PROJECT_APPROVAL-${projectId}`)).toBeVisible()
+      // The badge of the shell and the page share one request.
+      expect(reads).toHaveLength(1)
 
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 })
@@ -336,6 +382,7 @@ test.describe('/pending — AC7: responsive', () => {
           `row right edge past viewport at ${width}px`,
         ).toBeLessThanOrEqual(width + 1)
       }
+      expect(reads, 'a new width must not read the list again').toHaveLength(1)
 
       // Separate loop (not a branch inside the one above — playwright/no-
       // conditional-expect forbids expect() under an if): touch-target

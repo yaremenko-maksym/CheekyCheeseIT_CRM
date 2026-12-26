@@ -1,26 +1,12 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { ProjectMemberDto, Role } from '@crm/shared'
-import { toast } from 'sonner'
+import type { ProjectMemberDto } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
-import { cn } from '@/lib/utils'
-import { getInitialsBySpaceSplit } from '@/lib/initials'
-import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  CrmDialogContent,
-  CrmDialogHeader,
-  CrmDialogBody,
-  CrmDialogFooter,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/crm-dialog'
-import { ROLE_VARIANT } from './constants'
+import { PendingButton } from './components/PendingButton'
+import { TEAM_HEADING_ID } from './constants'
+import { PersonPicker } from './components/PersonPicker'
+import { ProjectConfirm } from './components/ProjectConfirm'
+import { readProject, useProjectWriter } from './use-project-writer'
 
 export interface UserForAdd {
   id: string
@@ -47,9 +33,8 @@ interface ProjectMemberDialogsProps {
 }
 
 /**
- * Remove-member confirm + add-member picker dialogs, moved verbatim from `$projectId.tsx`.
- * Owns the two member mutations and the picker's pending-ids state. The open flag, the
- * remove target and `addedMemberIds` stay on the page (its trigger buttons write them).
+ * The question before a member leaves the team, and the list of people to add. A write without an
+ * answer closes its dialog: the page says so above and holds the next write until a check.
  */
 export function ProjectMemberDialogs({
   projectId,
@@ -61,152 +46,99 @@ export function ProjectMemberDialogs({
   addedMemberIds,
   onMemberAdded,
 }: ProjectMemberDialogsProps) {
-  const { t, i18n } = useLingui()
-  const qc = useQueryClient()
-  const [pendingMemberIds, setPendingMemberIds] = useState<Set<string>>(new Set())
+  const { t } = useLingui()
+  const writer = useProjectWriter(projectId)
+  const [adding, setAdding] = useState<string | null>(null)
 
-  const removeMemberMutation = useMutation({
-    mutationFn: (userId: string) => api.delete(`/projects/${projectId}/members/${userId}`),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ['projects', projectId] })
-      void qc.invalidateQueries({ queryKey: ['projects'] })
-      onCloseRemoveMember()
-    },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося прибрати зі складу — спробуйте ще раз`))
-    },
-  })
+  const saved = (person: string, added: boolean) =>
+    writer.saved(added ? t`Додано до складу: ${person}` : t`Прибрано зі складу: ${person}`)
 
-  const addMemberMutation = useMutation({
-    mutationFn: (userId: string) => api.post(`/projects/${projectId}/members`, { userId }),
-    onSuccess: (_, userId) => {
-      void qc.invalidateQueries({ queryKey: ['projects', projectId] })
-      void qc.invalidateQueries({ queryKey: ['projects'] })
-      void qc.invalidateQueries({ queryKey: ['users'] })
+  const inTeam = (userId: string) =>
+    readProject(projectId).then((project) =>
+      project.members.some((member) => member.userId === userId && member.leftAt === null),
+    )
+
+  const remove = async (userId: string, name: string) => {
+    const result = await writer.send(
+      () => api.delete(`/projects/${projectId}/members/${userId}`),
+      () => inTeam(userId).then((still) => !still),
+      t`Не вдалося прибрати зі складу. Спробуйте ще раз трохи пізніше.`,
+    )
+    if (result.kind === 'saved') saved(name, false)
+    if (result.kind === 'saved' || result.kind === 'unknown') onCloseRemoveMember()
+  }
+
+  const add = async (userId: string, name: string) => {
+    setAdding(userId)
+    const result = await writer.send(
+      () => api.post(`/projects/${projectId}/members`, { userId }),
+      () => inTeam(userId),
+      t`Не вдалося додати до складу. Спробуйте ще раз трохи пізніше.`,
+    )
+    setAdding(null)
+    if (result.kind === 'saved') {
+      saved(name, true)
       onMemberAdded(userId)
-      setPendingMemberIds((prev) => {
-        const next = new Set(prev)
-        next.delete(userId)
-        return next
-      })
-    },
-    onError: (err, userId) => {
-      setPendingMemberIds((prev) => {
-        const next = new Set(prev)
-        next.delete(userId)
-        return next
-      })
-      toast.error(getApiErrorMessage(err, t`Не вдалося додати до складу — спробуйте ще раз`))
-    },
-  })
+    } else if (result.kind === 'unknown') onCloseAddMember()
+  }
 
   return (
     <>
-      {/* ── Remove member confirm ── */}
-      <Dialog open={!!removeMemberTarget} onOpenChange={(v) => !v && onCloseRemoveMember()}>
-        <CrmDialogContent maxWidth="sm:max-w-sm">
-          <CrmDialogHeader>
-            <DialogTitle>
-              <Trans>Прибрати зі складу?</Trans>
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              <Trans>Підтвердження: прибрати співробітника зі складу проєкту.</Trans>
-            </DialogDescription>
-          </CrmDialogHeader>
-          <CrmDialogBody className="pb-2">
-            <p className="text-sm text-muted-foreground">
-              <Trans>
-                <span className="font-medium text-foreground">
-                  {removeMemberTarget?.displayName}
-                </span>{' '}
-                більше не буде у складі проєкту.
-              </Trans>
-            </p>
-          </CrmDialogBody>
-          <CrmDialogFooter>
-            <Button variant="outline" onClick={() => onCloseRemoveMember()}>
-              <Trans>Скасувати</Trans>
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() =>
-                removeMemberTarget && removeMemberMutation.mutate(removeMemberTarget.userId)
-              }
-              disabled={removeMemberMutation.isPending}
-            >
-              <Trans>Прибрати</Trans>
-            </Button>
-          </CrmDialogFooter>
-        </CrmDialogContent>
-      </Dialog>
-      {/* ── Add member ── */}
-      <Dialog
+      <ProjectConfirm
+        open={removeMemberTarget !== null}
+        title={<Trans>Прибрати зі складу?</Trans>}
+        description={
+          <Trans>
+            <span className="font-medium text-foreground">{removeMemberTarget?.displayName}</span>{' '}
+            більше не буде у складі проєкту.
+          </Trans>
+        }
+        act={<Trans>Прибрати</Trans>}
+        destructive
+        pending={writer.state === 'pending'}
+        disabled={writer.blocked}
+        testId="remove-member-dialog"
+        leaveTo={TEAM_HEADING_ID}
+        onBack={onCloseRemoveMember}
+        onAct={() =>
+          removeMemberTarget &&
+          void remove(removeMemberTarget.userId, removeMemberTarget.displayName)
+        }
+      />
+      <PersonPicker
         open={addMemberOpen}
-        onOpenChange={(v) => {
-          // Stryker disable next-line ConditionalExpression: Radix never emits onOpenChange(true) for a controlled Dialog without a trigger, so `if (true)` is unobservable
-          if (!v) onCloseAddMember()
+        title={<Trans>Додати до складу</Trans>}
+        description={<Trans>Вибір співробітників для додавання до складу проєкту.</Trans>}
+        empty={<Trans>Немає кого додати</Trans>}
+        testId="add-member-dialog"
+        people={availableToAdd}
+        roleOf={(person) => person.role}
+        onClose={onCloseAddMember}
+        action={(person) => {
+          const added = addedMemberIds.has(person.id)
+          return (
+            <PendingButton
+              variant={
+                added
+                  ? 'outline'
+                  : // Stryker disable next-line StringLiteral: it is also what the button falls back to
+                    'default'
+              }
+              pending={adding === person.id}
+              blocked={added || writer.blocked}
+              // The list is still on the screen for a moment after it is closed.
+              onClick={() => addMemberOpen && void add(person.id, person.displayName)}
+              aria-label={
+                added
+                  ? t`Додано до складу: ${person.displayName}`
+                  : t`Додати до складу: ${person.displayName}`
+              }
+            >
+              {added ? t`Додано` : t`Додати`}
+            </PendingButton>
+          )
         }}
-      >
-        <CrmDialogContent maxWidth="max-w-sm">
-          <CrmDialogHeader>
-            <DialogTitle>
-              <Trans>Додати до складу</Trans>
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              <Trans>Вибір співробітників для додавання до складу проєкту.</Trans>
-            </DialogDescription>
-          </CrmDialogHeader>
-          <CrmDialogBody>
-            <div className="max-h-72 space-y-1.5 overflow-y-auto">
-              {availableToAdd.length === 0 && (
-                <p className="text-sm text-muted-foreground py-2">
-                  <Trans>Немає кого додати</Trans>
-                </p>
-              )}
-              {availableToAdd.map((u) => {
-                const isAdded = addedMemberIds.has(u.id)
-                const isPending = pendingMemberIds.has(u.id)
-                return (
-                  <div key={u.id} className="flex items-center gap-2.5 rounded-md px-3 py-2">
-                    <Avatar className="h-7 w-7 shrink-0">
-                      {u.avatarUrl && <AvatarImage src={u.avatarUrl} />}
-                      <AvatarFallback className="text-[10px]">
-                        {getInitialsBySpaceSplit(u.displayName)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{u.displayName}</p>
-                      <p className="truncate text-xs text-muted-foreground">{u.email}</p>
-                    </div>
-                    <Badge
-                      variant={ROLE_VARIANT[u.role] ?? 'junior'}
-                      className="shrink-0 text-[9px]"
-                    >
-                      {i18n._(ROLE_LABEL_MESSAGES[u.role as Role])}
-                    </Badge>
-                    <Button
-                      size="sm"
-                      // Stryker disable next-line StringLiteral: 'default' is also the cva defaultVariants fallback, so emptying it is equivalent
-                      variant={isAdded ? 'outline' : 'default'}
-                      className={cn(
-                        'shrink-0 h-7 text-xs px-2.5',
-                        isAdded && 'text-emerald-500 border-emerald-500/40',
-                      )}
-                      disabled={isAdded || isPending}
-                      onClick={() => {
-                        setPendingMemberIds((prev) => new Set(prev).add(u.id))
-                        addMemberMutation.mutate(u.id)
-                      }}
-                    >
-                      {isAdded ? t`Додано` : isPending ? t`Додаємо…` : t`Додати`}
-                    </Button>
-                  </div>
-                )
-              })}
-            </div>
-          </CrmDialogBody>
-        </CrmDialogContent>
-      </Dialog>
+      />
     </>
   )
 }

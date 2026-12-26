@@ -21,17 +21,21 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectDetailDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { checkWrite, clearWrites, SERVER_LIMIT_MS, writeKey } from '../project-writes'
+import { useProjectWriter } from '../use-project-writer'
+import { UnansweredWrite } from '../components/UnansweredWrite'
 import { PendingShareApprovalBanner } from '../ProjectApprovalBanners'
 
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
 
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }) }))
 vi.mock('sonner', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
 
 import { api } from '@/lib/axios'
@@ -42,6 +46,11 @@ import { toast } from 'sonner'
 // `contracts-editor-layout.test.tsx`'s SPEC-H-1 fix).
 beforeEach(async () => {
   await loadCatalog('uk')
+  clearWrites()
+  // The approval reads the proposal again before it goes.
+  vi.mocked(api.get)
+    .mockReset()
+    .mockResolvedValue({ data: { pendingSeniorShare: PENDING } })
 })
 
 const PROJECT_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -65,19 +74,6 @@ function renderBanner(pending: NonNullable<ProjectDetailDto['pendingSeniorShare'
     { wrapper: I18nTestProvider },
   )
   return { ...utils, invalidateQueries }
-}
-
-/*
- * `testing-library/no-node-access` is disabled for THIS FUNCTION ONLY. The
- * rule exists to stop tests coupling to DOM structure instead of querying the
- * way a user does — but what is under test here is the assembled TEXT of one
- * paragraph, spaces included, and `getByText` normalises exactly the
- * whitespace the assertion is about. Same narrow exemption, same reasoning as
- * `InfoRow.structure.test.tsx` in this directory.
- */
-
-function bannerParagraph(): string {
-  return screen.getByTestId('pending-share-approval-banner').querySelector('p')?.textContent ?? ''
 }
 
 describe('PendingShareApprovalBanner — the approve toast', () => {
@@ -110,7 +106,7 @@ describe('PendingShareApprovalBanner — the refusal path names the proposal', (
     const user = userEvent.setup()
     await user.click(screen.getByTestId('pending-share-reject-button'))
 
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Відхилити пропозицію')
     expect(dialog).not.toHaveTextContent('Відхилити новий відсоток')
   })
@@ -126,7 +122,7 @@ describe('PendingShareApprovalBanner — the refusal path names the proposal', (
 
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину',
+        'Пропозицію відхилено. Лишається попередня частка, адміністратор побачить причину.',
       ),
     )
     // «Частка» is the thing that did NOT move. Asserted negatively as well as
@@ -181,10 +177,7 @@ describe('PendingShareApprovalBanner — approving', () => {
     // proposal the client happened to be holding — the round-1 lesson
     // (COPY-M-3) that this banner's base-share twin also carries.
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 55%'))
-    // Both keys, both spellings: the detail query that this page reads and
-    // the list query that the projects index reads. A refetch of one and not
-    // the other leaves the other screen showing a proposal that is gone.
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects', PROJECT_ID] })
+    // The key of the list is the beginning of the key of this project, so it covers both.
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects'] })
   })
 
@@ -202,7 +195,7 @@ describe('PendingShareApprovalBanner — approving', () => {
     )
     // QA-MED-5's lesson, stated as an assertion rather than as a comment:
     // refetch on FAILURE too.
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects', PROJECT_ID] })
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects'] })
   })
 
   it('names the failed action when the confirmation itself fails', async () => {
@@ -213,13 +206,28 @@ describe('PendingShareApprovalBanner — approving', () => {
     // gate could still empty it with every other test green (COPY-L-9's own
     // point: two buttons on this banner can fail, and the house text does not
     // say which one did).
-    vi.mocked(api.post).mockRejectedValue({})
+    vi.mocked(api.post).mockRejectedValue({ response: { status: 400, data: {} } })
     renderBanner()
     const user = userEvent.setup()
 
     await user.click(screen.getByTestId('pending-share-approve-button'))
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося підтвердити'))
+  })
+
+  it('a pending answer keeps the words of its button', async () => {
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
+    renderBanner()
+    const approve = screen.getByTestId('pending-share-approve-button')
+    expect(approve).not.toHaveAttribute('aria-busy')
+    await userEvent.setup().click(approve)
+    await waitFor(() => expect(approve).toHaveAttribute('aria-busy', 'true'))
+    expect(approve).toHaveTextContent(/^Підтвердити$/)
+    expect(approve).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('pending-share-reject-button')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 
   it('labels its own buttons', () => {
@@ -229,36 +237,25 @@ describe('PendingShareApprovalBanner — approving', () => {
   })
 })
 
-describe('PendingShareApprovalBanner — the sentence the senior actually reads', () => {
-  beforeEach(() => {
-    vi.mocked(api.post).mockReset()
-  })
-
-  /*
-   * Asserted as ONE exact string rather than as a handful of `toContainText`
-   * fragments. The difference matters here: the copy is assembled from JSX
-   * fragments glued by `{' '}`, and every one of those spaces is a string
-   * literal a mutant can empty. Fragment assertions pass happily against
-   * «сейчас26%, предлагают55%» — the reader, who is being asked to make a
-   * decision about their own money, does not.
-   */
-  it('reads as a comparison when a percent is proposed', () => {
-    renderBanner()
-    expect(bannerParagraph()).toBe(
-      'Вашу частку по проєкту пропонують змінити: зараз 26%, нова — 55%. ' +
-        'Поки ви не підтвердите, діє 26%.',
-    )
-  })
-
-  it('reads as a removal when the proposal is to clear the override (percent === null)', () => {
-    renderBanner({ ...PENDING, percent: null, effectivePercentAfterApproval: 30 })
-    // The «станет»/«стане» number is the SERVER's resolved fallback, not a
-    // number the client guessed from a default — the null branch has never
-    // computed it and this pins that it still does not.
-    expect(bannerParagraph()).toBe(
-      'По проєкту пропонують зняти індивідуальну частку: зараз 26%, стане 30%. ' +
-        'Поки ви не підтвердите, діє 26%.',
-    )
+describe('PendingShareApprovalBanner — what the senior compares', () => {
+  it.each([
+    ['a new share', PENDING, 'Адміністратор пропонує нову частку', '55%'],
+    [
+      // The number is the SERVER's resolved fallback, never one guessed here.
+      'the project share taken away',
+      { ...PENDING, percent: null, effectivePercentAfterApproval: 30 },
+      'Адміністратор пропонує зняти частку цього проєкту',
+      '30%',
+    ],
+    ['a share of 0%', { ...PENDING, percent: 0 }, 'Адміністратор пропонує нову частку', '0%'],
+  ])('%s', (_case, pending, title, becomes) => {
+    renderBanner(pending)
+    const region = screen.getByRole('region', { name: title })
+    expect(region).toHaveTextContent('Діє попередня частка, поки ви не підтвердите нову.')
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Було', 'Стане'])
+    expect(screen.getByRole('rowheader')).toHaveTextContent('Частка сеньйора')
+    expect(screen.getByTestId('pending-share-was')).toHaveTextContent(/^26%$/)
+    expect(screen.getByTestId('pending-share-becomes').textContent).toBe(becomes)
   })
 })
 
@@ -269,37 +266,53 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     vi.mocked(toast.error).mockReset()
   })
 
-  it('opens with an empty reason and the confirm disabled', async () => {
+  it.each(['', '   '])(
+    'a press with the reason "%s" sends nothing and says what is missing',
+    async (typed) => {
+      renderBanner()
+      const user = userEvent.setup()
+      await user.click(screen.getByTestId('pending-share-reject-button'))
+      const field = await screen.findByLabelText('Причина відмови, обов’язково')
+      expect(field).toHaveValue('')
+      expect(field).not.toHaveAttribute('aria-invalid')
+      if (typed) await user.type(field, typed)
+
+      const act = screen.getByTestId('pending-share-reject-confirm')
+      expect(act).not.toHaveAttribute('aria-disabled')
+      await user.click(act)
+      expect(api.post).not.toHaveBeenCalled()
+      expect(field).toHaveFocus()
+      expect(field).toHaveAttribute('aria-invalid', 'true')
+      expect(field).toHaveAccessibleDescription('Вкажіть причину відмови.')
+
+      await user.type(field, 'x')
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(field).not.toHaveAttribute('aria-invalid')
+    },
+  )
+
+  it('the question asked again starts without the old error', async () => {
     renderBanner()
     const user = userEvent.setup()
     await user.click(screen.getByTestId('pending-share-reject-button'))
-
-    expect(await screen.findByTestId('pending-share-reject-reason')).toHaveValue('')
-    expect(screen.getByTestId('pending-share-reject-confirm')).toBeDisabled()
-    expect(screen.getByTestId('pending-share-reject-confirm')).toHaveTextContent('Відхилити')
-  })
-
-  it('treats a reason of only spaces as no reason at all', async () => {
-    renderBanner()
-    const user = userEvent.setup()
+    await user.click(await screen.findByTestId('pending-share-reject-confirm'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть причину відмови.')
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     await user.click(screen.getByTestId('pending-share-reject-button'))
-    await user.type(await screen.findByTestId('pending-share-reject-reason'), '   ')
-
-    // Without the `.trim()` a non-empty string of spaces enables the button
-    // and the admin receives a blank explanation — which is the one thing
-    // this dialog exists to prevent («Причина обов’язкова»).
-    expect(screen.getByTestId('pending-share-reject-confirm')).toBeDisabled()
+    await screen.findByRole('alertdialog')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('«Скасувати» closes the dialog without calling anything', async () => {
     renderBanner()
     const user = userEvent.setup()
     await user.click(screen.getByTestId('pending-share-reject-button'))
-    await screen.findByRole('dialog')
+    await screen.findByRole('alertdialog')
 
     await user.click(screen.getByRole('button', { name: 'Скасувати' }))
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(api.post).not.toHaveBeenCalled()
   })
 
@@ -320,12 +333,25 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     // Closed, and — reopened — empty again. A reason that survives its own
     // submission is the next refusal's pre-filled text, addressed to a
     // different proposal.
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     await user.click(screen.getByTestId('pending-share-reject-button'))
     expect(await screen.findByTestId('pending-share-reject-reason')).toHaveValue('')
 
-    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects', PROJECT_ID] })
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['projects'] })
+  })
+
+  it('a refusal on its way keeps the words of its button', async () => {
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}))
+    renderBanner()
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('pending-share-reject-button'))
+    await user.type(await screen.findByTestId('pending-share-reject-reason'), 'ні')
+    const confirm = screen.getByTestId('pending-share-reject-confirm')
+    expect(confirm).not.toHaveAttribute('aria-busy')
+    await user.click(confirm)
+    await waitFor(() => expect(confirm).toHaveAttribute('aria-busy', 'true'))
+    expect(confirm).toHaveAttribute('aria-disabled', 'true')
+    expect(confirm).toHaveTextContent(/^Відхилити$/)
   })
 
   it('names the failed action when the refusal itself fails', async () => {
@@ -333,7 +359,7 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     // the exact shape COPY-L-9 was about. Anything with a `.message` is
     // reported verbatim by `getApiErrorMessage` and never reaches the
     // fallback, so an `new Error('boom')` here would have asserted nothing.
-    vi.mocked(api.post).mockRejectedValue({})
+    vi.mocked(api.post).mockRejectedValue({ response: { status: 400, data: {} } })
     renderBanner()
     const user = userEvent.setup()
 
@@ -344,5 +370,174 @@ describe('PendingShareApprovalBanner — the refusal dialog', () => {
     // COPY-L-9: a NAMED fallback. Two buttons on this banner can fail, and
     // the house text does not say which one did.
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не вдалося відхилити'))
+    // The question stays with its reason: the person may try again.
+    expect(screen.getByTestId('pending-share-reject-reason')).toHaveValue('ні')
+  })
+})
+
+describe('PendingShareApprovalBanner, a decision without an answer', () => {
+  beforeEach(() => {
+    vi.mocked(api.post).mockReset().mockRejectedValue(new Error('Network Error'))
+    vi.mocked(toast.error).mockReset()
+    vi.mocked(toast.success).mockReset()
+  })
+  const check = (pendingSeniorShare: unknown) => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: { pendingSeniorShare, seniorSharePercentOverride: 55 },
+    })
+    return checkWrite(writeKey('viewer-1', PROJECT_ID))
+  }
+
+  it('claims neither success nor failure and holds both buttons', async () => {
+    renderBanner()
+    const user = userEvent.setup()
+    const approve = screen.getByTestId('pending-share-approve-button')
+    await user.click(approve)
+    await waitFor(() => expect(approve).not.toHaveAttribute('aria-busy'))
+    expect(approve).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('pending-share-reject-button')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    await user.click(approve)
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(await check(PENDING)).toBe('running')
+    expect(await check(null)).toBe('saved')
+    expect(api.get).toHaveBeenCalledWith(`/projects/${PROJECT_ID}`)
+  })
+
+  it('a refusal closes its question and keeps the typed reason for another try', async () => {
+    renderBanner()
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('pending-share-reject-button'))
+    await user.type(await screen.findByTestId('pending-share-reject-reason'), 'ні')
+    await user.click(screen.getByTestId('pending-share-reject-confirm'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(toast.success).not.toHaveBeenCalled()
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + SERVER_LIMIT_MS)
+    expect(await check(null)).toBe('gone')
+    vi.mocked(Date.now).mockRestore()
+    await user.click(screen.getByTestId('pending-share-reject-button'))
+    expect(await screen.findByTestId('pending-share-reject-reason')).toHaveValue('ні')
+  })
+
+  it('the question starts with the reason', async () => {
+    renderBanner()
+    await userEvent.setup().click(screen.getByTestId('pending-share-reject-button'))
+    await waitFor(() => expect(screen.getByTestId('pending-share-reject-reason')).toHaveFocus())
+  })
+})
+
+describe('PendingShareApprovalBanner, an answer that never came', () => {
+  type Now = Partial<Pick<ProjectDetailDto, 'pendingSeniorShare' | 'seniorSharePercentOverride'>>
+  const NEUTRAL = 'Цієї пропозиції вже немає. Подивіться, яка частка діє зараз.'
+  const SAVED = 'Зміни збережено'
+  const LOST = 'Зміни не збереглися. Можна спробувати ще раз.'
+
+  function Notice() {
+    return <UnansweredWrite writer={useProjectWriter(PROJECT_ID)} />
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    for (const call of [api.post, api.get, toast.success, toast.error, toast.info])
+      vi.mocked(call).mockReset()
+    vi.mocked(api.post).mockRejectedValue(new Error('Network Error'))
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  /** Decides without an answer, then asks after the server gave up; what the toasts said. */
+  async function decideThenCheck(
+    what: 'approve' | 'reject',
+    now: Now,
+    {
+      pending = PENDING,
+      wait = SERVER_LIMIT_MS,
+      read = 0,
+    }: { pending?: Parameters<typeof renderBanner>[0]; wait?: number; read?: number } = {},
+  ) {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Notice />
+        <PendingShareApprovalBanner projectId={PROJECT_ID} currentPercent={26} pending={pending} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    vi.mocked(api.get).mockImplementation(async () => {
+      vi.setSystemTime(Date.now() + read)
+      return { data: { pendingSeniorShare: pending } }
+    })
+    if (what === 'approve')
+      await userEvent.click(screen.getByTestId('pending-share-approve-button'))
+    else {
+      await userEvent.click(screen.getByTestId('pending-share-reject-button'))
+      await userEvent.type(await screen.findByTestId('pending-share-reject-reason'), 'ні')
+      await userEvent.click(screen.getByTestId('pending-share-reject-confirm'))
+    }
+    const ask = await screen.findByRole('button', { name: 'Перевірити' })
+    vi.mocked(api.get).mockClear()
+    vi.setSystemTime(Date.now() + wait)
+    vi.mocked(api.get).mockResolvedValue({
+      data: { pendingSeniorShare: null, seniorSharePercentOverride: null, ...now },
+    })
+    await userEvent.click(ask)
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`/projects/${PROJECT_ID}`))
+    return [toast.success, toast.error, toast.info].flatMap((call) =>
+      vi.mocked(call).mock.calls.map(([text]) => text),
+    )
+  }
+  const held = () => screen.queryByTestId('project-write-unanswered') !== null
+  const other = { ...PENDING, percent: 20, effectivePercentAfterApproval: 20 }
+
+  it.each<[string, Now, string]>([
+    ['approved: the share is the approved one', { seniorSharePercentOverride: 55 }, SAVED],
+    ['withdrawn: the share did not change', { seniorSharePercentOverride: 30 }, NEUTRAL],
+    [
+      'approved, and another one waits already',
+      { seniorSharePercentOverride: 55, pendingSeniorShare: other },
+      SAVED,
+    ],
+    ['replaced by another one', { pendingSeniorShare: other }, NEUTRAL],
+    ['still open', { pendingSeniorShare: PENDING }, LOST],
+  ])('an approval, %s', async (_, now, text) => {
+    expect(await decideThenCheck('approve', now)).toEqual([text])
+    expect(held()).toBe(false)
+  })
+
+  it.each<[string, Now, string]>([
+    ['gone', { seniorSharePercentOverride: null }, SAVED],
+    ['still there', { seniorSharePercentOverride: 30 }, NEUTRAL],
+  ])('an approval to drop the project share: the share is %s', async (_, now, text) => {
+    const pending = { ...PENDING, percent: null }
+    expect(await decideThenCheck('approve', now, { pending })).toEqual([text])
+  })
+
+  it.each<[string, Now, string]>([
+    ['the proposal is gone, by whose hand is not known', {}, NEUTRAL],
+    ['another one waits', { pendingSeniorShare: other }, NEUTRAL],
+    ['the share is the proposed one all the same', { seniorSharePercentOverride: 55 }, NEUTRAL],
+    ['still open', { pendingSeniorShare: PENDING }, LOST],
+  ])('a refusal, %s', async (_, now, text) => {
+    expect(await decideThenCheck('reject', now)).toEqual([text])
+    expect(held()).toBe(false)
+  })
+
+  it('a slow read before the approval takes nothing from that time', async () => {
+    const now = { pendingSeniorShare: other }
+    const slow = { read: 40_000, wait: SERVER_LIMIT_MS - 1_000 }
+    expect(await decideThenCheck('approve', now, slow)).toEqual([])
+    expect(held()).toBe(true)
+  })
+
+  it('a late request could still meet the next proposal, so the hold stays until the server gave up', async () => {
+    const now = { pendingSeniorShare: other }
+    expect(await decideThenCheck('approve', now, { wait: SERVER_LIMIT_MS - 60_000 })).toEqual([])
+    expect(held()).toBe(true)
+    expect(screen.getByTestId('pending-share-approve-button')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 })

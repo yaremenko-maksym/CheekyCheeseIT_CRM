@@ -14,7 +14,11 @@ import type { PendingItemOrUnknown } from '@crm/shared'
  * unknown-kind row carries no `titleKind` at all): the caller shows its own
  * fallback («Запит на дію»).
  */
-export function renderPendingTitle(i18n: I18n, item: PendingItemOrUnknown): string | null {
+type Drawn<Item> = Item extends unknown ? Omit<Item, 'approvalId' | 'link' | 'actions'> : never
+/** What a row draws of an item; the rest is for its buttons and its link. */
+export type DrawnPendingItem = Drawn<PendingItemOrUnknown>
+
+export function renderPendingTitle(i18n: I18n, item: DrawnPendingItem): string | null {
   if (!('titleKind' in item)) return null
   return renderMessage(i18n, PENDING_TITLE_MESSAGES[item.titleKind], item.titleParams)
 }

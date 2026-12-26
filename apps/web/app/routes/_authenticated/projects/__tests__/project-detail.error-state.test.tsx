@@ -6,12 +6,32 @@
  * SO4-L-3: a 400 (malformed id, ParseUUIDPipe) can never load, so it is "not found" too.
  */
 import type { ReactNode } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
-const useQueryMock = vi.fn()
+const { useQueryMock, online, session, answers } = vi.hoisted(() => {
+  const listeners = new Set<() => void>()
+  const answers = {
+    version: 0,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    /** Every mounted query looks at its answer again. */
+    changed: () => {
+      answers.version += 1
+      for (const listener of listeners) listener()
+    },
+  }
+  return {
+    useQueryMock: vi.fn(),
+    online: { value: true },
+    session: { id: 'mgr-1' },
+    answers,
+  }
+})
 
 vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (opts: Record<string, unknown>) => ({
@@ -23,14 +43,24 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }))
 
-vi.mock('@tanstack/react-query', () => ({
-  useQuery: (opts: { queryKey: unknown[] }) => useQueryMock(opts),
-}))
+vi.mock('@tanstack/react-query', async () => {
+  const { useSyncExternalStore } = await import('react')
+  return {
+    useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+    // The counters follow what a test says about the answer, as query-core keeps them.
+    useQuery: (opts: { queryKey: unknown[] }) => {
+      useSyncExternalStore(answers.subscribe, () => answers.version)
+      const answer = useQueryMock(opts) as { error: unknown }
+      return { errorUpdateCount: answer.error ? 1 : 0, isError: !!answer.error, ...answer }
+    },
+  }
+})
 
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'mgr-1', role: 'MANAGER' } }),
+  useAuth: () => ({ user: { id: session.id, role: 'MANAGER' } }),
 }))
 
+vi.mock('@/hooks/use-online', () => ({ useOnline: () => online.value }))
 vi.mock('@/hooks/use-role-guard', () => ({
   useRoleGuard: () => ({ denied: false }),
 }))
@@ -39,19 +69,23 @@ vi.mock('@/hooks/use-role-guard', () => ({
 vi.mock('../ProjectHero', () => ({ ProjectHero: () => <div data-testid="project-body" /> }))
 vi.mock('../ProjectOverviewTab', () => ({ ProjectOverviewTab: () => null }))
 vi.mock('../ProjectTransactions', () => ({ ProjectTransactions: () => null }))
-vi.mock('../ProjectTeamCards', () => ({ ProjectEffectiveTeamCard: () => null }))
+vi.mock('../components/ProjectTeam', () => ({ ProjectTeam: () => null }))
 vi.mock('../ProjectApprovalBanners', () => ({
   PendingShareApprovalBanner: ({ currentPercent }: { currentPercent: number }) => (
-    <div data-testid="banner-current-percent">{currentPercent}</div>
+    <>
+      <div data-testid="banner-current-percent">{currentPercent}</div>
+      <input data-testid="banner-reason" />
+    </>
   ),
 }))
 vi.mock('../ProjectEditDialog', () => ({ ProjectEditDialog: () => null }))
 vi.mock('../ProjectMemberDialogs', () => ({ ProjectMemberDialogs: () => null }))
 vi.mock('../ProjectDropDialogs', () => ({ ProjectDropDialogs: () => null }))
 vi.mock('../ProjectUnarchive', () => ({ ProjectCascadeUnarchiveModal: () => null }))
-vi.mock('@/components/archive/ArchiveConfirmDialog', () => ({ ArchiveConfirmDialog: () => null }))
+vi.mock('../ProjectArchiveDialog', () => ({ ProjectArchiveDialog: () => null }))
 
 import { Route } from '../$projectId'
+import { clearWrites, sendWrite, writeKey } from '../project-writes'
 
 const Page = (Route as unknown as { component: () => ReactNode }).component
 
@@ -67,7 +101,10 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
+  clearWrites()
   useQueryMock.mockReset()
+  online.value = true
+  session.id = 'mgr-1'
 })
 
 function httpError(status: number, message = 'Помилка сервера') {
@@ -104,15 +141,16 @@ describe('project detail page — error state (QA-LOW-2, SO3-M-1)', () => {
     projectQuery({
       data: undefined,
       isLoading: false,
-      error: httpError(500, 'Сервер не відповідає'),
+      error: httpError(500),
       refetch,
     })
     render(<Page />, { wrapper: I18nTestProvider })
     expect(screen.queryByTestId('project-not-found')).toBeNull()
     const block = screen.getByTestId('project-load-error')
+    expect(within(block).getByRole('heading', { level: 1 })).toBeInTheDocument()
     expect(block).toHaveTextContent('Не вдалося завантажити проєкт')
-    expect(block).toHaveTextContent('Сервер не відповідає')
-    const button = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    expect(block).toHaveTextContent('Спробуйте ще раз трохи пізніше.')
+    const button = screen.getByRole('button', { name: 'Повторити' })
     expect(button).toBeEnabled()
     fireEvent.click(button)
     expect(refetch).toHaveBeenCalledTimes(1)
@@ -126,34 +164,84 @@ describe('project detail page — error state (QA-LOW-2, SO3-M-1)', () => {
   })
 
   it('a failed background refetch with the project cached keeps the page', () => {
-    projectQuery({ data: cachedProject, isLoading: false, error: httpError(500) })
+    const refetch = vi.fn()
+    projectQuery({ data: cachedProject, isLoading: false, error: httpError(500), refetch })
     render(<Page />, { wrapper: I18nTestProvider })
+    expect(screen.getByTestId('projects-stale')).toHaveTextContent(
+      'Не вдалося оновити проєкт. Показано дані, завантажені раніше.',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('project-body')).toBeInTheDocument()
     expect(screen.queryByTestId('project-not-found')).toBeNull()
     expect(screen.queryByTestId('project-load-error')).toBeNull()
   })
 
-  it('while the project loads (or a retry runs with nothing cached), the skeleton shows, not an error block', async () => {
-    // query-core resets `error` to null and `isLoading` to true when a fetch starts without data;
-    // a retry with no cached data is this same state.
+  it('a retry with nothing cached keeps the failure on the screen, its button busy', () => {
+    // query-core resets `error` and `isLoading` when a fetch starts without data; the count stays.
+    projectQuery({
+      data: undefined,
+      isLoading: true,
+      isFetching: true,
+      error: null,
+      errorUpdateCount: 1,
+    })
+    render(<Page />, { wrapper: I18nTestProvider })
+    expect(screen.getByRole('button', { name: 'Повторити' })).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByTestId('project-detail-skeleton')).toBeNull()
+  })
+
+  it('offline with nothing cached it says so and offers no retry', () => {
+    online.value = false
+    projectQuery({ data: undefined, isLoading: false, error: null })
+    render(<Page />, { wrapper: I18nTestProvider })
+    expect(screen.getByTestId('project-offline-empty')).toHaveTextContent(
+      'Проєкт з’явиться, щойно з’єднання повернеться.',
+    )
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('while the project loads the skeleton shows, not an error block', async () => {
     projectQuery({ data: undefined, isLoading: true, error: null })
     render(<Page />, { wrapper: I18nTestProvider })
     // The skeleton appears after the 180 ms route-pending delay (useRoutePending); first paint is an empty placeholder.
     expect(await screen.findByTestId('project-detail-skeleton')).toBeInTheDocument()
     expect(screen.queryByTestId('project-not-found')).toBeNull()
     expect(screen.queryByTestId('project-load-error')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Спробувати ще раз' })).toBeNull()
+    expect(screen.getByRole('status', { name: 'Завантаження проєкту' })).toBeInTheDocument()
   })
 
   it('a skeleton already on screen holds its minimum time after the project arrives', async () => {
     projectQuery({ data: undefined, isLoading: true, error: null })
-    const { rerender } = render(<Page />, { wrapper: I18nTestProvider })
+    render(<Page />, { wrapper: I18nTestProvider })
     expect(await screen.findByTestId('project-detail-skeleton')).toBeInTheDocument()
     projectQuery({ data: cachedProject, isLoading: false, error: null })
-    rerender(<Page />)
+    act(() => answers.changed())
     expect(screen.getByTestId('project-detail-skeleton')).toBeInTheDocument()
     expect(screen.queryByTestId('project-body')).toBeNull()
     expect(await screen.findByTestId('project-body')).toBeInTheDocument()
+  })
+})
+
+describe('project detail page — offline and account change', () => {
+  it('offline with the project cached it stays, under a notice', () => {
+    online.value = false
+    projectQuery({ data: cachedProject, isLoading: false, error: null })
+    render(<Page />, { wrapper: I18nTestProvider })
+    expect(screen.getByTestId('projects-offline')).toHaveTextContent(
+      'Немає з’єднання. Показано останні завантажені дані. Зміни зараз не збережуться.',
+    )
+    expect(screen.getByTestId('project-body')).toBeInTheDocument()
+  })
+
+  it('another account starts from the overview, not from the tab of the one before', () => {
+    projectQuery({ data: cachedProject, isLoading: false, error: null })
+    const { rerender } = render(<Page />, { wrapper: I18nTestProvider })
+    fireEvent.click(screen.getByTestId('tab-members'))
+    expect(screen.getByTestId('tab-members')).toHaveAttribute('aria-current', 'page')
+    session.id = 'mgr-2'
+    rerender(<Page />)
+    expect(screen.getByTestId('tab-overview')).toHaveAttribute('aria-current', 'page')
   })
 })
 
@@ -173,5 +261,47 @@ describe('project detail page — the share the approval banner calls current (C
     })
     render(<Page />, { wrapper: I18nTestProvider })
     expect(screen.getByTestId('banner-current-percent')).toHaveTextContent(/^35$/)
+  })
+})
+
+describe('project detail page, what outlives a dialog', () => {
+  const lose = (viewer: string, project: string) =>
+    act(async () => {
+      await sendWrite(
+        writeKey(viewer, project),
+        () => Promise.reject(new Error('Network Error')),
+        () => Promise.resolve(false),
+      )
+    })
+
+  it('a write of this project without an answer is told above the page', async () => {
+    projectQuery({ data: cachedProject, isLoading: false, error: null })
+    render(<Page />, { wrapper: I18nTestProvider })
+    expect(screen.queryByTestId('project-write-unanswered')).toBeNull()
+    await lose('mgr-1', 'p-2')
+    await lose('somebody', 'p-1')
+    expect(screen.queryByTestId('project-write-unanswered')).toBeNull()
+    await lose('mgr-1', 'p-1')
+    expect(screen.getByTestId('project-write-unanswered')).toBeInTheDocument()
+  })
+
+  const PROPOSAL = { approverId: 'mgr-1', percent: 40, effectivePercentAfterApproval: 40 }
+  it.each([
+    ['another percent', { ...PROPOSAL, percent: 41 }, ''],
+    ['another share after it', { ...PROPOSAL, effectivePercentAfterApproval: 41 }, ''],
+    ['the same proposal', { ...PROPOSAL }, 'typed'],
+  ])('%s: the typed reason belongs to its proposal', (_what, next, reason) => {
+    const show = (pendingSeniorShare: object) =>
+      projectQuery({
+        data: { ...cachedProject, pendingSeniorShare },
+        isLoading: false,
+        error: null,
+      })
+    show(PROPOSAL)
+    render(<Page />, { wrapper: I18nTestProvider })
+    fireEvent.change(screen.getByTestId('banner-reason'), { target: { value: 'typed' } })
+    show(next)
+    act(() => answers.changed())
+    expect(screen.getByTestId('banner-reason')).toHaveValue(reason)
   })
 })

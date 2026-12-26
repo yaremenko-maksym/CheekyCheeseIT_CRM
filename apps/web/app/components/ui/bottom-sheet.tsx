@@ -186,7 +186,8 @@ export function BottomSheet({
         const nestedLayerDismiss =
           // A Radix layer inside the sheet (date popover, select) dismissed itself on this Escape.
           (details.reason === 'escape-key' && details.event.defaultPrevented) ||
-          (details.reason === 'outside-press' && layerAtPointerDown.current)
+          // One that has opened since the press began counts too: it took the end of that press.
+          (details.reason === 'outside-press' && (layerAtPointerDown.current || radixLayerOpen()))
         if (!nestedLayerDismiss && (next || dismissible)) {
           onOpenChange(next)
           return

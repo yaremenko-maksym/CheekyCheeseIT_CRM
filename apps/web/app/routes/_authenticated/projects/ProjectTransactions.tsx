@@ -1,129 +1,135 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
-import type { ProjectDetailDto, TransactionDto } from '@crm/shared'
+import type { ProjectDetailDto, SessionUser, TransactionDto } from '@crm/shared'
 import { financeApi } from '@/routes/_authenticated/finance/api'
 import { TransactionDetailDialog } from '@/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog'
 import { TransactionRow } from '@/routes/_authenticated/finance/components/TransactionRow'
 import { type ExchangeRates } from '@/routes/_authenticated/finance/constants'
-import { useAuth } from '@/context/auth'
-import { api } from '@/lib/axios'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ProjectShareInfo } from './ProjectInfoRows'
-import { ProjectDropDistribution } from './ProjectTeamCards'
+import { useMediaQuery } from '@/hooks/use-device-class'
+import { TABLE_QUERY } from './constants'
+import { BlockFailure } from '@/components/projects/BlockFailure'
+import { ProjectIncomeSplit } from './components/ProjectIncomeSplit'
+import { ProjectShareInfo } from './components/ProjectShares'
+import { ProjectTransactionList } from './components/ProjectTransactionList'
+import { InfoRow, Section } from './components/Section'
 
+/** The finance tab: how an income is divided (a project with a drop), then the transactions. */
 export function ProjectTransactions({
-  projectId,
   project,
+  viewer,
+  rates,
+  canCancelPendingShare,
+  busy,
+  onRetry,
 }: {
-  projectId: string
   project: ProjectDetailDto
+  viewer: SessionUser
+  rates: ExchangeRates | undefined
+  canCancelPendingShare: boolean
+  /** The project itself is asked for again. */
+  busy: boolean
+  onRetry: () => void
 }) {
   const { t } = useLingui()
-  const { user } = useAuth()
-  // task-648-fix-round-2 (UX-H-3(r2)): same ADMIN gate the page
-  // computes for its own copy of this widget — the backend's cancel endpoint
-  // allows exactly this pair. Derived here rather than threaded through a new
-  // prop: this component already has the session it needs.
-  const canEditOverride = user?.role === 'ADMIN'
+  const roomForTable = useMediaQuery(TABLE_QUERY)
   const [selected, setSelected] = useState<TransactionDto | null>(null)
 
-  const { data: transactions, isLoading } = useQuery({
-    queryKey: ['transactions', { projectId }],
-    queryFn: () => financeApi.getTransactions({ projectId }),
-    enabled: !!user,
+  const list = useQuery({
+    queryKey: ['transactions', { projectId: project.id }],
+    queryFn: () => financeApi.getTransactions({ projectId: project.id }),
     staleTime: 30_000,
   })
+  // No answer and none on its way. Another try keeps the failure on the screen, its button busy.
+  const failed = !list.data && (list.errorUpdateCount > 0 || list.fetchStatus === 'paused')
 
-  const { data: rates } = useQuery<ExchangeRates>({
-    queryKey: ['exchange-rate', 'today'],
-    queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60,
-  })
-
-  if (!user) return null
-
-  // Drop role - phase 2 (AC3). Distribution panel visible to ADMIN /
-  // SENIOR (the project's) / DROP (the project's). Other
-  // roles never reach this tab (gated upstream by `canSeeProjectFinance`).
-  const role = user.role
-  const isProjectSenior = role === 'SENIOR' && project.seniorId === user.id
-  const isProjectDrop = role === 'DROP' && project.dropId === user.id
-  const canSeeDistribution =
-    !!project.dropId && (role === 'ADMIN' || isProjectSenior || isProjectDrop)
+  // ADMIN, the project's senior and its drop. Other roles read no split.
+  const seesSplit =
+    project.dropId !== null &&
+    (viewer.role === 'ADMIN' ||
+      (viewer.role === 'SENIOR' && project.seniorId === viewer.id) ||
+      (viewer.role === 'DROP' && project.dropId === viewer.id))
 
   return (
     <>
-      {canSeeDistribution && (
-        <div className="mb-4">
-          <ProjectDropDistribution project={project} />
-        </div>
-      )}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-              {t`Фінанси по проєкту`}
-            </CardTitle>
-            {/* Effective senior share — applies to every SENIOR_INCOME
-                row in the table below. Mirrors the read-only marker in
-                the Project info card so it's obvious which split was
-                used at the moment each transaction was created. */}
-            <div className="flex items-center" data-testid="project-transactions-share-row">
-              <ProjectShareInfo
-                project={project}
-                variant="inline"
-                testId="project-transactions-senior-share"
-                badgeTestId="project-transactions-senior-share-override-badge"
-                canCancelPendingShare={canEditOverride}
-                // Stryker disable next-line OptionalChaining: `user` is narrowed non-null by the early return above, so `user?.id` and `user.id` are indistinguishable at runtime
-                viewerId={user?.id}
-              />
-            </div>
+      {seesSplit ? <ProjectIncomeSplit project={project} busy={busy} onRetry={onRetry} /> : null}
+      <Section testId="project-transactions" title={<Trans>Транзакції проєкту</Trans>}>
+        <dl data-testid="project-transactions-share-row">
+          <InfoRow
+            label={<Trans>Частка сеньйора</Trans>}
+            stacked={Boolean(project.pendingSeniorShare)}
+          >
+            <ProjectShareInfo
+              project={project}
+              testId="project-transactions-senior-share"
+              badgeTestId="project-transactions-senior-share-override-badge"
+              canCancelPendingShare={canCancelPendingShare}
+              viewerId={viewer.id}
+            />
+          </InfoRow>
+        </dl>
+        {failed || list.isError ? (
+          <BlockFailure
+            testId="project-transactions-error"
+            busy={list.isFetching}
+            onRetry={() => void list.refetch()}
+          >
+            {failed ? (
+              <Trans>Не вдалося завантажити транзакції проєкту.</Trans>
+            ) : (
+              <Trans>Не вдалося оновити транзакції. Показано завантажені раніше.</Trans>
+            )}
+          </BlockFailure>
+        ) : null}
+        {failed ? null : !list.data ? (
+          <div role="status" aria-label={t`Завантаження транзакцій`}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} data-testid="tx-skeleton" className="border-t border-border/60 py-3">
+                <Skeleton className="h-8 w-full" />
+              </div>
+            ))}
           </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="space-y-2 p-4">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full" />
-              ))}
-            </div>
-          ) : !transactions?.length ? (
-            <p className="text-sm text-muted-foreground px-4 pb-4">
-              <Trans>Транзакцій по проєкту ще немає</Trans>
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border/60 text-xs text-muted-foreground">
-                    <th className="py-2 px-4 text-left font-medium">{t`Тип`}</th>
-                    <th className="py-2 px-4 text-left font-medium">{t`Сторони`}</th>
-                    <th className="py-2 px-4 text-left font-medium">{t`Сума`}</th>
-                    <th className="py-2 px-4 text-left font-medium">{t`Дата`}</th>
-                    <th className="py-2 px-4 text-left font-medium">{t`Статус`}</th>
-                    <th className="py-2 px-4" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {transactions.map((tx) => (
-                    <TransactionRow
-                      key={tx.id}
-                      tx={tx}
-                      role={user.role}
-                      rates={rates}
-                      currentUserId={user.id}
-                      onClick={setSelected}
-                    />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        ) : list.data.length === 0 ? (
+          <p className="border-t border-border/60 py-3 text-[15px] leading-5 text-muted-foreground">
+            <Trans>Транзакцій по проєкту ще немає</Trans>
+          </p>
+        ) : !roomForTable ? (
+          <ProjectTransactionList
+            transactions={list.data}
+            viewer={viewer}
+            rates={rates}
+            onOpen={setSelected}
+          />
+        ) : (
+          <div className="-mx-4 overflow-x-auto border-t border-border/60">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border/60 text-xs text-muted-foreground">
+                  <th scope="col" className="px-4 py-2 text-left font-medium">{t`Тип`}</th>
+                  <th scope="col" className="px-4 py-2 text-left font-medium">{t`Сторони`}</th>
+                  <th scope="col" className="px-4 py-2 text-left font-medium">{t`Сума`}</th>
+                  <th scope="col" className="px-4 py-2 text-left font-medium">{t`Дата`}</th>
+                  <th scope="col" className="px-4 py-2 text-left font-medium">{t`Статус`}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.data.map((tx) => (
+                  <TransactionRow
+                    key={tx.id}
+                    tx={tx}
+                    role={viewer.role}
+                    rates={rates}
+                    currentUserId={viewer.id}
+                    onClick={setSelected}
+                    hideActions
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Section>
 
       <TransactionDetailDialog tx={selected} onClose={() => setSelected(null)} />
     </>

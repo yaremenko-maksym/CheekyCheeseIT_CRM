@@ -13,6 +13,12 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const { send, upload } = vi.hoisted(() => ({ send: vi.fn(), upload: vi.fn() }))
 
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }) }))
+// The router's guard is tested in `use-leave-guard.test.tsx`; here nobody leaves.
+vi.mock('@tanstack/react-router', async (orig) => ({
+  ...(await orig<typeof import('@tanstack/react-router')>()),
+  useBlocker: () => ({ status: 'idle' }),
+}))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn().mockResolvedValue({ data: [] }), post: send, patch: send },
@@ -27,6 +33,7 @@ vi.mock('@/components/documents/document-image', () => ({
 import { api } from '@/lib/axios'
 import { CreateProjectFromHiredDialog } from '../../interviews/components/CreateProjectFromHiredDialog'
 import { ProjectCreateDialog } from '../components/ProjectCreateDialog'
+import { clearWrites } from '../project-writes'
 import { ProjectEditDialog } from '../ProjectEditDialog'
 import { useCreateProjectForm } from '../use-create-project-form'
 
@@ -61,7 +68,7 @@ const project = (over: Record<string, unknown> = {}) =>
 
 function CreateHarness() {
   const [open, setOpen] = useState(true)
-  const { createForm, createMutation } = useCreateProjectForm({
+  const form = useCreateProjectForm({
     canEditPaymentType: true,
     canEditSeniorShare: true,
     setShowCreate: setOpen,
@@ -69,9 +76,7 @@ function CreateHarness() {
   return (
     <ProjectCreateDialog
       showCreate={open}
-      setShowCreate={setOpen}
-      createForm={createForm}
-      createMutation={createMutation}
+      form={form}
       canEditPaymentType
       canEditSeniorShare
       seniorUsers={[{ id: SENIOR_ID, displayName: 'Sen One' }]}
@@ -159,10 +164,15 @@ const DIALOGS = [
 ]
 
 beforeEach(async () => {
+  clearWrites()
   await loadCatalog('uk')
   vi.clearAllMocks()
   send.mockReset()
   send.mockResolvedValue({ data: { id: 'proj-1' } })
+  // The edit form reads the project again before it asks about new money.
+  vi.mocked(api.get).mockImplementation((url) =>
+    Promise.resolve({ data: url.startsWith('/projects/') ? project() : [] }),
+  )
   upload.mockResolvedValue({ id: 'doc-1' })
   qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -172,6 +182,10 @@ afterEach(cleanup)
 
 describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
   const submit = () => user.click(screen.getByRole('button', { name: button }))
+  /** A new rate of an existing project is asked about before it is sent. */
+  const agree = async () => {
+    if (dialog === 'edit') await user.click(await screen.findByTestId('project-money-confirm-act'))
+  }
   const sent = (count = 1) => waitFor(() => expect(send).toHaveBeenCalledTimes(count))
 
   // B-M-21: `Number('45.')` dropped the point while the user typed, so 455 was stored.
@@ -201,6 +215,7 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
     await user.clear(rateBox())
     await (how === 'typed' ? user.type(rateBox(), '1000') : user.paste('1000'))
     await submit()
+    await agree()
     await sent()
     expect(body().rate).toBe(1000)
   })
@@ -246,6 +261,7 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
     expect(onClose).not.toHaveBeenCalled()
     await user.type(rateBox(), '2147483647')
     await submit()
+    await agree()
     await sent()
     expect(body().rate).toBe(2147483647)
   })
@@ -289,7 +305,7 @@ describe.each(DIALOGS)('$dialog dialog', ({ dialog, button, open }) => {
   })
 
   it('a refused logo link can be cleared, and the next save passes', async () => {
-    send.mockRejectedValueOnce({})
+    send.mockRejectedValueOnce({ response: { status: 400, data: {} } })
     await open()
     await urlMode()
     await user.type(urlBox(), 'http://bad')

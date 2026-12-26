@@ -285,7 +285,7 @@ export function ImageUploadField({
           {!showPreview && progress.state.phase !== 'error' && (
             <p className="text-[11px] text-muted-foreground text-center">
               <Trans>
-                PNG, JPEG, WebP — до {MAX_MB} МБ. Файл завантажується в захищене сховище.
+                PNG, JPEG, WebP, до {MAX_MB} МБ. Файл завантажується в захищене сховище.
               </Trans>
             </p>
           )}

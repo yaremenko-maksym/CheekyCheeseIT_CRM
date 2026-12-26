@@ -1,16 +1,25 @@
-import { useForm } from '@tanstack/react-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
+import { useQueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { CreateProjectDto, ProjectDto, ItDomain } from '@crm/shared'
 import { DROP_PROJECT_SENIOR_SHARE_PERCENT } from '@crm/shared'
+import { useAuth } from '@/context/auth'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { NEW_PROJECT } from './project-writes'
+import { useProjectWriter } from './use-project-writer'
+
+/** The list of projects as the page reads it, `useQuery` in `projects/index.tsx`. */
+const ACTIVE_LIST = ['projects', { archived: 'active' }]
+
+/** How far the clock of this device may run ahead of the server's. */
+const CLOCK_MARGIN_MS = 5 * 60_000
 
 /**
- * Create-project mutation + TanStack form for the projects list page. Hook order
- * (useQueryClient -> useMutation -> useForm) is unchanged from the page.
+ * The create form of the projects list page and its one write. The form lives above its panel, so
+ * the panel may change its shape with the window and lose nothing.
  */
 export function useCreateProjectForm({
   canEditPaymentType,
@@ -24,18 +33,69 @@ export function useCreateProjectForm({
 }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
+  const { user } = useAuth()
 
-  const createMutation = useMutation({
-    mutationFn: (data: CreateProjectDto) => api.post<ProjectDto>('/projects', data),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      setShowCreate(false)
-      createForm.reset()
-    },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося зберегти — спробуйте ще раз`))
-    },
-  })
+  const writer = useProjectWriter(NEW_PROJECT)
+  /** What the last press sent: text typed after it is not part of that write. */
+  const sent = useRef<string | undefined>(undefined)
+
+  const close = () => {
+    setShowCreate(false)
+    createForm.reset()
+  }
+
+  /** The project is there: the form closes, unless something was typed after the press. */
+  const created = (project?: ProjectDto) => {
+    if (
+      // A form opened again is empty: nothing was typed in it.
+      createForm.state.isDefaultValue ||
+      sent.current === JSON.stringify(createForm.state.values)
+    ) {
+      toast.success(
+        // It is not in the list of active ones yet, so its maker would look for it in vain.
+        project?.status === 'DRAFT'
+          ? t`Проєкт створено. Він чекає на підтвердження.`
+          : t`Проєкт створено`,
+        // A check that finds the project knows only that it is there.
+        ...(project ? [{ description: `${project.companyName}, ${project.name}` }] : []),
+      )
+      return close()
+    }
+    toast.success(
+      t`Проєкт створено без того, що ви ввели після натискання. Внесіть це на сторінці проєкту.`,
+    )
+  }
+
+  /** The API lists drafts to the ADMIN and to the MANAGER whose project it is, not to an HR. */
+  const seesDrafts = user?.role === 'ADMIN' || user?.role === 'MANAGER'
+
+  const create = async (data: CreateProjectDto) => {
+    sent.current = JSON.stringify(createForm.state.values)
+    const known = new Set(
+      queryClient.getQueryData<ProjectDto[]>(ACTIVE_LIST)?.map((project) => project.id),
+    )
+    const result = await writer.send(
+      () => api.post<ProjectDto>('/projects', data),
+      // A new project has no id to ask for: it is the one with these names that was not there before.
+      (sentAt) =>
+        api.get<ProjectDto[]>('/projects').then((r) => {
+          const matches = r.data.filter(
+            (project) =>
+              !known.has(project.id) &&
+              project.name === data.name &&
+              project.companyName === data.companyName &&
+              // An administrator who leads the project is hidden from the others.
+              (project.seniorId === null || project.seniorId === data.seniorId),
+          )
+          // Without the list of before, an older project of the same name looks just like this one.
+          if (matches.some((project) => Date.parse(project.createdAt) > sentAt - CLOCK_MARGIN_MS))
+            return true
+          return seesDrafts && matches.length === 0 ? false : null
+        }),
+      t`Не вдалося створити проєкт. Дані залишилися у формі. Спробуйте ще раз трохи пізніше.`,
+    )
+    if (result.kind === 'saved') created(result.data.data)
+  }
 
   const createForm = useForm({
     defaultValues: {
@@ -52,7 +112,8 @@ export function useCreateProjectForm({
       seniorSharePercentOverride: DROP_PROJECT_SENIOR_SHARE_PERCENT as number,
       rate: '',
       currency: 'USDT' as 'USDT' | 'USD' | 'EUR' | 'UAH',
-      startDate: new Date().toISOString().slice(0, 10),
+      // The day it is where the user is, as the field writes it.
+      startDate: new Date().toLocaleDateString('sv'),
       techStack: '',
       teamSize: '',
       benefits: '',
@@ -69,12 +130,12 @@ export function useCreateProjectForm({
     onSubmitInvalid: () => {
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: ({ value }) => {
       // Drop role - phase 2. Only include `dropId` when the user picked one.
       // Empty string → regression: regular senior-project, body matches pre-
       // phase-2 shape exactly (no `dropId` key).
       const trimmedDropId = value.dropId.trim()
-      createMutation.mutate({
+      void create({
         name: value.name.trim(),
         companyName: value.companyName.trim(),
         domain: value.domain,
@@ -103,5 +164,15 @@ export function useCreateProjectForm({
     },
   })
 
-  return { createForm, createMutation }
+  const dirty = useStore(createForm.store, (state) => !state.isDefaultValue)
+
+  return {
+    createForm,
+    writer,
+    dirty,
+    close,
+    onSettled: (result: 'saved' | 'unchanged') => {
+      if (result === 'saved') created()
+    },
+  }
 }

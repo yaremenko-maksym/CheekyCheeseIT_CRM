@@ -4,7 +4,15 @@
  * `useDeviceClass` is mocked through a module-level variable, so a `rerender` after changing it
  * is exactly what a rotation / resize across a breakpoint does to the component.
  */
-import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { Drawer } from '@base-ui/react/drawer'
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -649,6 +657,21 @@ describe('ResponsiveSheet content lives in the presentation tree', () => {
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
     expect(onOpenChange).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog')).toHaveAttribute('data-presentation', 'bottom')
+  })
+
+  // A quick second press starts on the sheet and ends over the layer that the first one has opened.
+  it('a press that a new layer has come under is no outside press (bottom)', async () => {
+    deviceClass = 'mobile'
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    render(<Nested onOpenChange={onOpenChange} side="right" />, { wrapper: I18nTestProvider })
+    fireEvent.pointerDown(await screen.findByRole('dialog'))
+    screen.getByRole('combobox', { name: 'Kind' }).focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('listbox')
+    fireEvent.click(document.body)
+
+    expect(onOpenChange).not.toHaveBeenCalled()
   })
 
   it('once the select is closed, an outside press closes the sheet (bottom)', async () => {

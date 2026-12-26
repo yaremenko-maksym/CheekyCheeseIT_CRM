@@ -11,7 +11,7 @@
  * its `false` side — this file closes that gap directly against the real
  * hooks (no mocking of use-user-profile itself).
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -19,6 +19,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 // toasts, which needs an `I18nProvider` in the tree or `useLingui()` throws
 // before the mutation callbacks even run.
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { pendingAnswer, pendingShare } from '@/test/pending-share'
 
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn(), delete: vi.fn(), patch: vi.fn() },
@@ -30,7 +31,11 @@ vi.mock('sonner', () => ({
 
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
-import { useApproveSeniorShareChange, useRejectSeniorShareChange } from '../use-user-profile'
+import {
+  useApproveSeniorShareChange,
+  useIsAnsweringShare,
+  useRejectSeniorShareChange,
+} from '../use-user-profile'
 // CR-M-2 (fix-round 3): assert against the REAL key, not a second copy of
 // its literal — a rename of the constant must turn this test red, which is
 // exactly what a hardcoded ['pending'] on both sides could never do.
@@ -76,16 +81,25 @@ function renderProbe<TVariables>(
 
 const PROJECT_ID = 'a0000000-0000-4000-8000-00000000c001'
 const USER_ID = 'a0000000-0000-4000-8000-00000000c002'
+const APPROVAL_ID = 'a0000000-0000-4000-8000-00000000c003'
+/** The proposal on the screen, and the one the server has. */
+const SHOWN = { percent: 41 }
 
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.clearAllMocks()
+  vi.mocked(api.get).mockResolvedValue(
+    pendingAnswer(
+      pendingShare('project', PROJECT_ID, SHOWN.percent, APPROVAL_ID),
+      pendingShare('user', USER_ID, SHOWN.percent, APPROVAL_ID),
+    ),
+  )
 })
 
 describe('useApproveSeniorShareChange — scope: "project" (never exercised via a real call before)', () => {
   it('POSTs to the PROJECT endpoint, not the user one', async () => {
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 41 } })
-    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
+    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID, SHOWN), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(mockPost).toHaveBeenCalledWith(`/projects/${PROJECT_ID}/senior-share/approve`),
@@ -94,11 +108,9 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
 
   it('reads the confirmed percent from `effectiveSeniorSharePercent` (ProjectDetailDto), not `user.seniorSharePercent`', async () => {
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 41 } })
-    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
+    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID, SHOWN), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'),
-    )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'))
   })
 
   it('COPY-L-1: names the project when the response carries it — on /pending the row disappears as the toast appears', async () => {
@@ -108,7 +120,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
     mockPost.mockResolvedValue({
       data: { effectiveSeniorSharePercent: 41, name: 'AI Platform v2', companyName: 'TechFlow' },
     })
-    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
+    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID, SHOWN), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('Частка в проєкті «TechFlow» тепер 41%'),
@@ -119,7 +131,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
     mockPost.mockResolvedValue({
       data: { effectiveSeniorSharePercent: 41, name: 'AI Platform v2' },
     })
-    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
+    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID, SHOWN), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'))
   })
@@ -127,7 +139,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
   it('invalidates the PROJECT + pending queries, never the user-profile ones', async () => {
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 41 } })
     const { invalidateSpy } = renderProbe(
-      () => useApproveSeniorShareChange('project', PROJECT_ID),
+      () => useApproveSeniorShareChange('project', PROJECT_ID, SHOWN),
       undefined,
     )
     await userEvent.click(screen.getByTestId('fire'))
@@ -144,7 +156,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
     // undefined` — `{}` alone would not reach that branch (a missing key on a
     // real object is `undefined` already, without needing the `?.` at all).
     mockPost.mockResolvedValue({ data: undefined })
-    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
+    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID, SHOWN), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('Пропозицію щодо частки підтверджено'),
@@ -155,7 +167,7 @@ describe('useApproveSeniorShareChange — scope: "project" (never exercised via 
 describe('useApproveSeniorShareChange — scope: "user" (a response with no `user` field at all must not crash)', () => {
   it('a success payload missing `user` resolves the percent to null instead of throwing', async () => {
     mockPost.mockResolvedValue({ data: {} })
-    renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
+    renderProbe(() => useApproveSeniorShareChange('user', USER_ID, SHOWN), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('Пропозицію щодо частки підтверджено'),
@@ -167,7 +179,7 @@ describe('useApproveSeniorShareChange — scope: "user" (a response with no `use
     // missing key is `undefined` already) — only `data` itself being
     // `undefined`/`null` exercises THAT optional-chaining link.
     mockPost.mockResolvedValue({ data: undefined })
-    renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
+    renderProbe(() => useApproveSeniorShareChange('user', USER_ID, SHOWN), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('Пропозицію щодо частки підтверджено'),
@@ -177,7 +189,7 @@ describe('useApproveSeniorShareChange — scope: "user" (a response with no `use
   it('invalidates the user-profile + pending queries, never the project ones', async () => {
     mockPost.mockResolvedValue({ data: { user: { seniorSharePercent: 30 } } })
     const { invalidateSpy } = renderProbe(
-      () => useApproveSeniorShareChange('user', USER_ID),
+      () => useApproveSeniorShareChange('user', USER_ID, SHOWN),
       undefined,
     )
     await userEvent.click(screen.getByTestId('fire'))
@@ -239,9 +251,11 @@ describe('useRejectSeniorShareChange — scope: "user"', () => {
 describe('COPY-L-1 — the toast names the object of the decision, not just the number', () => {
   it('user scope, approve: «Доля по умолчанию теперь X%» — the same object the /pending row is titled with', async () => {
     mockPost.mockResolvedValue({ data: { user: { seniorSharePercent: 30 } } })
-    renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
+    renderProbe(() => useApproveSeniorShareChange('user', USER_ID, SHOWN), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'),
+    )
   })
 
   it('COPY-M-9: project scope, reject — the object comes first, and the object is the SHARE, not the project', async () => {
@@ -255,7 +269,7 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     // проекту «X» теперь 30%») already names it that way.
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Частка в проєкті «TechFlow»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину',
+        'Частка в проєкті «TechFlow»: пропозицію відхилено. Лишається попередня, адміністратор побачить причину.',
       ),
     )
   })
@@ -266,21 +280,21 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину',
+        'Пропозицію відхилено. Лишається попередня частка, адміністратор побачить причину.',
       ),
     )
   })
 
   it('a project name that is not a string is ignored — «Доля по проекту «123»» would be a defect, not a degradation', async () => {
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 41, companyName: 123 } })
-    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
+    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID, SHOWN), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'))
   })
 
   it('an EMPTY project name is ignored as well — «Доля по проекту «» теперь 41%» is worse than saying nothing', async () => {
     mockPost.mockResolvedValue({ data: { effectiveSeniorSharePercent: 41, companyName: '' } })
-    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID), undefined)
+    renderProbe(() => useApproveSeniorShareChange('project', PROJECT_ID, SHOWN), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка в проєкті тепер 41%'))
   })
@@ -289,9 +303,11 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     mockPost.mockResolvedValue({
       data: { user: { seniorSharePercent: 30 }, companyName: 'TechFlow' },
     })
-    renderProbe(() => useApproveSeniorShareChange('user', USER_ID), undefined)
+    renderProbe(() => useApproveSeniorShareChange('user', USER_ID, SHOWN), undefined)
     await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Частка за замовчуванням тепер 30%'),
+    )
   })
 
   it('COPY-M-9: user scope, reject — «Доля по умолчанию: …», not «по доле по умолчанию» with two «по» in a row', async () => {
@@ -300,8 +316,35 @@ describe('COPY-L-1 — the toast names the object of the decision, not just the 
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith(
-        'Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину',
+        'Частка за замовчуванням: пропозицію відхилено. Лишається попередня, адміністратор побачить причину.',
       ),
     )
+  })
+})
+
+describe('useIsAnsweringShare', () => {
+  it('is about one proposal: another one, or the same id in the other scope, is free (P-M-6)', async () => {
+    mockPost.mockReturnValue(new Promise(() => {}))
+    const qc = new QueryClient()
+    const { result } = renderHook(
+      () => ({
+        reject: useRejectSeniorShareChange('project', 'p1'),
+        answering: [
+          useIsAnsweringShare('project', 'p1'),
+          useIsAnsweringShare('project', 'p2'),
+          useIsAnsweringShare('user', 'p1'),
+        ],
+      }),
+      {
+        wrapper: ({ children }) => (
+          <I18nTestProvider>
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+          </I18nTestProvider>
+        ),
+      },
+    )
+    expect(result.current.answering).toEqual([false, false, false])
+    act(() => result.current.reject.mutate('Ні'))
+    await waitFor(() => expect(result.current.answering).toEqual([true, false, false]))
   })
 })

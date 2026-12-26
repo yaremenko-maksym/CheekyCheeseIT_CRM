@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { RefObject } from 'react'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
@@ -13,6 +14,7 @@ import type {
 } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { extractBackendMessage, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
+import { assertOnline, writeErrorMessage } from '@/lib/write-errors'
 // Type-only — no runtime edge, so this does not create the ESM import cycle
 // `cancel-pending-share.tsx` itself imports `seniorShareErrorMessage` FROM
 // this file (see pending-share.ts's own doc for why that class of cycle is
@@ -26,7 +28,12 @@ import type { PendingShareScope } from '@/components/pending-share/cancel-pendin
 // would have survived one silently (`use-project-approvals.ts` and
 // `cancel-pending-share.tsx` already imported it).
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
-import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
+import { PENDING_QUERY_KEY, readPendingItems } from '@/hooks/use-pending-items'
+import {
+  assertShownProposal,
+  notSentText,
+  ShareProposalUnreadError,
+} from '@/components/pending-share/share-proposal'
 
 /**
  * task-648-fix-round-1 (COPY-H-4). `ApprovalsService.assertRespondable`'s two
@@ -65,9 +72,13 @@ import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 // `useRejectSeniorShareChange` below (inside this file, hooks) pass an
 // already-`t`-resolved fallback.
 export function seniorShareErrorMessage(err: unknown, fallback?: string): string {
+  const notSent = notSentText(err)
+  if (notSent !== null) return notSent
   const status = getAxiosStatus(err)
   if (status === 404) {
-    return i18n._(msg`Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку.`)
+    return i18n._(
+      msg`Пропозиція недоступна: вона застаріла або адресована не вам. Оновіть сторінку.`,
+    )
   }
   if (status === 409) {
     return i18n._(msg`Рішення щодо цієї пропозиції вже ухвалено. Оновіть сторінку.`)
@@ -80,14 +91,13 @@ export function seniorShareErrorMessage(err: unknown, fallback?: string): string
   // fix-round 1 (COPY-M-2): identical to `api-error.GENERIC` in both
   // languages — this branch fires exactly when the server explained
   // nothing (no code, no message), the same situation GENERIC covers.
-  return getApiErrorMessage(err, fallback ?? i18n._(msg`Не вдалося виконати дію. Спробуйте ще раз`))
+  return writeErrorMessage(err, fallback ?? i18n._(msg`Не вдалося виконати дію. Спробуйте ще раз`))
 }
 
 export function useUser(userId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: ['user-profile', userId],
-    queryFn: () =>
-      api.get<UserWithPermissionsResponse>(`/users/${userId}`).then((r) => r.data),
+    queryFn: () => api.get<UserWithPermissionsResponse>(`/users/${userId}`).then((r) => r.data),
     enabled: enabled && !!userId,
     staleTime: 30_000,
   })
@@ -96,8 +106,7 @@ export function useUser(userId: string | undefined, enabled = true) {
 export function useMe(enabled = true) {
   return useQuery({
     queryKey: ['user-profile', 'me'],
-    queryFn: () =>
-      api.get<UserWithPermissionsResponse>('/users/me').then((r) => r.data),
+    queryFn: () => api.get<UserWithPermissionsResponse>('/users/me').then((r) => r.data),
     enabled,
     staleTime: 30_000,
   })
@@ -108,8 +117,7 @@ export function useUpdateMe() {
   const { t } = useLingui()
   return useMutation({
     mutationKey: ['update-me'],
-    mutationFn: (data: UpdateProfileDto) =>
-      api.patch('/users/me', data).then((r) => r.data),
+    mutationFn: (data: UpdateProfileDto) => api.patch('/users/me', data).then((r) => r.data),
     // On any outcome here and in the writes below: an error can follow a saved edit (USER_SAVED_VIEW_UNAVAILABLE).
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['user-profile', 'me'] })
@@ -143,8 +151,7 @@ export function useAdminSetNote(userId: string) {
   const qc = useQueryClient()
   const { t } = useLingui()
   return useMutation({
-    mutationFn: (data: SetNoteDto) =>
-      api.patch(`/users/${userId}/note`, data).then((r) => r.data),
+    mutationFn: (data: SetNoteDto) => api.patch(`/users/${userId}/note`, data).then((r) => r.data),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ['user-profile', userId] })
     },
@@ -198,7 +205,9 @@ export function useResendPersonalEmailInvite(userId: string) {
       if (data.delivered) {
         toast.success(t`Запрошення надіслано на особистий email`)
       } else {
-        toast.error(t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`)
+        toast.error(
+          t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
+        )
       }
     },
     onError: (e: Error) =>
@@ -236,7 +245,9 @@ export function useChangePersonalEmail(userId: string) {
       } else if (data.delivered) {
         toast.success(t`Запрошення надіслано на особистий email`)
       } else {
-        toast.error(t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`)
+        toast.error(
+          t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
+        )
       }
     },
     onError: (e: Error) =>
@@ -291,6 +302,24 @@ function confirmedPercentOf(scope: PendingShareScope, data: unknown): number | n
   return typeof percent === 'number' ? percent : null
 }
 
+export const shareAnswerKey = (scope: PendingShareScope, id: string) => [
+  // Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the key per proposal
+  'senior-share-answer',
+  scope,
+  id,
+]
+
+/** One answer at a time per proposal: while either is on its way, the opposite one must not follow. */
+export function useIsAnsweringShare(scope: PendingShareScope, id: string): boolean {
+  return useIsMutating({ mutationKey: shareAnswerKey(scope, id) }) > 0
+}
+
+/** The proposal on the screen. A profile knows the percent only, a row of the decisions also the id. */
+export interface ShownShareProposal {
+  percent: number
+  approvalId?: string
+}
+
 /**
  * task-pending-share (position 5, design spec §4.3), generalized by
  * task-pending-screen addendum item 2 (2026-09-07) to cover BOTH the
@@ -303,7 +332,13 @@ function confirmedPercentOf(scope: PendingShareScope, data: unknown): number | n
  * same as `ProjectsService.approveDraft`'s pattern) — the caller only ever
  * supplies the viewer's own id, never someone else's.
  */
-export function useApproveSeniorShareChange(scope: PendingShareScope, id: string) {
+export function useApproveSeniorShareChange(
+  scope: PendingShareScope,
+  id: string,
+  shown: ShownShareProposal,
+  /** True while the caller is on the screen and says an unread proposal itself, with a retry. */
+  saysUnread?: RefObject<boolean | null>,
+) {
   const qc = useQueryClient()
   const { t } = useLingui()
   const invalidate = () => {
@@ -319,12 +354,30 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
   }
   return useMutation({
     // Stryker disable next-line ArrowFunction: `.then((r) => r.data)`'s resolved value IS consumed now (onSuccess reads the confirmed percent for the toast — task-648-fix-round-1 COPY-M-3), so this directive only needs to cover the narrower "the callback identity itself" mutant, not "the value is never read".
-    mutationFn: () =>
-      api
-        .post<UserWithPermissionsResponse | ProjectDetailDto>(
-          scope === 'user' ? `/users/${id}/senior-share/approve` : `/projects/${id}/senior-share/approve`,
+    mutationKey: shareAnswerKey(scope, id),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
+    mutationFn: async () => {
+      assertOnline()
+      await assertShownProposal(readPendingItems, ({ mine }) => {
+        const now = mine
+          .filter((item) => item.kind === 'SHARE_APPROVAL')
+          .find(
+            (item) =>
+              item.subjectType === (scope === 'user' ? 'USER' : 'PROJECT') && item.subjectId === id,
+          )
+        return (
+          now?.pendingPercent === shown.percent &&
+          (shown.approvalId === undefined || now.approvalId === shown.approvalId)
         )
-        .then((r) => r.data),
+      })
+      const response = await api.post<UserWithPermissionsResponse | ProjectDetailDto>(
+        scope === 'user'
+          ? `/users/${id}/senior-share/approve`
+          : `/projects/${id}/senior-share/approve`,
+      )
+      return response.data
+    },
     onSuccess: (data) => {
       invalidate()
       const percent = confirmedPercentOf(scope, data)
@@ -351,7 +404,8 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
     // banner/row from a proposal already resolved elsewhere (409/404) must
     // not stay clickable, showing a number that no longer means anything.
     onError: (e: unknown) => {
-      toast.error(seniorShareErrorMessage(e, t`Не вдалося підтвердити. Спробуйте ще раз`))
+      if (!(e instanceof ShareProposalUnreadError && saysUnread?.current))
+        toast.error(seniorShareErrorMessage(e, t`Не вдалося підтвердити. Спробуйте ще раз`))
       invalidate()
     },
   })
@@ -373,9 +427,15 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
   }
   return useMutation({
     // Stryker disable next-line ArrowFunction: the mutated node here is the WHOLE `mutationFn` value — `onSuccess` below takes no argument (a rejection has no confirmed percent to name), so the resolved response body is never read by anything downstream.
+    mutationKey: shareAnswerKey(scope, id),
+    // Stryker disable next-line StringLiteral: the library only tells 'online' from any other value
+    networkMode: 'always',
     mutationFn: async (reason: string) => {
+      assertOnline()
       const response = await api.post<unknown>(
-        scope === 'user' ? `/users/${id}/senior-share/reject` : `/projects/${id}/senior-share/reject`,
+        scope === 'user'
+          ? `/users/${id}/senior-share/reject`
+          : `/projects/${id}/senior-share/reject`,
         { reason },
       )
       return response.data
@@ -396,10 +456,10 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
       const projectName = projectNameOf(data)
       toast.success(
         scope === 'user'
-          ? t`Частка за замовчуванням: пропозицію відхилено — лишається попередня. Адміністратор побачить причину`
+          ? t`Частка за замовчуванням: пропозицію відхилено. Лишається попередня, адміністратор побачить причину.`
           : projectName !== null
-            ? t`Частка в проєкті «${projectName}»: пропозицію відхилено — лишається попередня. Адміністратор побачить причину`
-            : t`Пропозицію відхилено — лишається попередня частка. Адміністратор побачить причину`,
+            ? t`Частка в проєкті «${projectName}»: пропозицію відхилено. Лишається попередня, адміністратор побачить причину.`
+            : t`Пропозицію відхилено. Лишається попередня частка, адміністратор побачить причину.`,
       )
     },
     onError: (e: unknown) => {

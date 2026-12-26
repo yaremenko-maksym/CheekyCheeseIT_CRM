@@ -226,8 +226,8 @@ export const FIELD_CATEGORIES: Record<string, Category> = {
   'testid:user-dialog-bank-iban': 'BANK_ID',
   'testid:user-dialog-bank-rnokpp': 'INTEGER_TEXT',
 
-  // ---- routes/_authenticated/legend.tsx (default persona template — fictional) ----
-  'app/routes/_authenticated/legend.tsx#id:persona-fullName': 'PERSON_NAME_NO_AUTOFILL',
+  // ---- components/my-project/LegendForms.tsx (default persona template — fictional) ----
+  'app/components/my-project/LegendForms.tsx#name:fullName': 'PERSON_NAME_NO_AUTOFILL',
 
   // ---- search boxes (toolbar filters across list pages) ----
   'testid:projects-search-input': 'SEARCH',
@@ -433,16 +433,16 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   'app/components/users/user-dialog/PaymentRequisitesSection.tsx#6':
     "bankUahBankName (no testid on this occurrence) — same free-text bank-name field as RequisitesEditForm's bankName, admin-create-user variant.",
 
-  // ---- routes/_authenticated/legend.tsx (default persona template) ----
-  'app/routes/_authenticated/legend.tsx#id:persona-address':
+  // ---- components/my-project/LegendForms.tsx (default persona template) ----
+  'app/components/my-project/LegendForms.tsx#name:address':
     "Fictional default-template address — same reasoning as ProjectLegendSection's legend-input-address (prose, not a wallet address).",
-  'app/routes/_authenticated/legend.tsx#id:persona-hobbies':
+  'app/components/my-project/LegendForms.tsx#name:hobbies':
     'Fictional default-template hobbies — free text.',
-  'app/routes/_authenticated/legend.tsx#id:cover-role':
+  'app/components/my-project/LegendForms.tsx#name:presentedRole':
     'Fictional default-template presented job title — free text.',
-  'app/routes/_authenticated/legend.tsx#id:cover-stack':
+  'app/components/my-project/LegendForms.tsx#name:presentedStack':
     'Fictional default-template presented tech stack — free text.',
-  'app/routes/_authenticated/legend.tsx#id:cover-backstory':
+  'app/components/my-project/LegendForms.tsx#name:backstory':
     'Fictional default-template backstory prose — free text.',
   'testid:legend-entry-textarea':
     "Free-text journal entry field on the default persona template page — same as ProjectLegendSection's legend-entry-input.",
@@ -467,10 +467,6 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   'app/routes/_authenticated/projects/ProjectEditFields.tsx#id:edit-project-notesGeneral':
     'General notes (edit form): same free-text notes textarea as in ProjectCreateDialog.tsx.',
 
-  // ---- components/projects/ProjectApprovalActions.tsx (task-project-status-filter-ui) ----
-  'testid:project-approval-reject-reason':
-    'Free-text rejection reason typed by a project approver (senior/drop) declining a draft — same shape as the rejection reason in ValidateDialog.tsx.',
-
   // ---- routes/_authenticated/finance/index.tsx ----
   'testid:delete-tx-reason-input':
     'Free-text reason typed before deleting a transaction — a human-readable justification, not a data value.',
@@ -489,9 +485,9 @@ export const EXEMPT_FIELDS: Record<string, string> = {
   'testid:pending-base-share-reject-reason':
     'Free-text reason typed by the affected SENIOR when declining a proposed change to their own base share percent.',
 
-  // ---- task-pending-screen: components/pending/SeniorShareApprovalActions.tsx ----
-  'testid:senior-share-reject-reason':
-    'Free-text rejection reason typed by the affected SENIOR declining a pending share change from the /pending screen — same shape as pending-share-reject-reason/pending-base-share-reject-reason above, this is the third mount point for the same action (design spec §5.2 п.1).',
+  // ---- components/pending/DecisionActions.tsx ----
+  'app/components/pending/DecisionActions.tsx#1':
+    'Free-text rejection reason, one shared form for declining a project draft and a pending share change; the caller passes the testid, so the scanner sees no literal one.',
 
   // ---- routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx ----
   'app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx#id:edit-name':

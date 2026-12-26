@@ -48,14 +48,28 @@ function renderProbe<TVariables>(
   hook: () => { mutate: (variables: TVariables) => void },
   arg: TVariables,
 ) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
         <MutationProbe hook={hook} arg={arg} />
       </QueryClientProvider>
     </I18nTestProvider>,
   )
+  return qc
+}
+
+const SAVED = {
+  id: '11111111-1111-4111-8111-111111111111',
+  projectId: '22222222-2222-4222-8222-222222222222',
+  label: 'GitHub',
+  login: 'a',
+  url: null,
+  notes: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
 }
 
 beforeEach(async () => {
@@ -65,16 +79,18 @@ beforeEach(async () => {
 
 describe('useCreateCredential', () => {
   it('success toast', async () => {
-    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {
-      id: '11111111-1111-4111-8111-111111111111',
-      projectId: '22222222-2222-4222-8222-222222222222',
-      label: 'GitHub',
-      login: 'a',
-      url: null,
-      notes: null,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    } })
+    ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        id: '11111111-1111-4111-8111-111111111111',
+        projectId: '22222222-2222-4222-8222-222222222222',
+        label: 'GitHub',
+        login: 'a',
+        url: null,
+        notes: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    })
     renderProbe(() => useCreateCredential('proj-1'), {
       label: 'GitHub',
       login: 'a',
@@ -100,16 +116,18 @@ describe('useCreateCredential', () => {
 
 describe('useUpdateCredential', () => {
   it('success toast', async () => {
-    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {
-      id: '11111111-1111-4111-8111-111111111111',
-      projectId: '22222222-2222-4222-8222-222222222222',
-      label: 'GitHub',
-      login: 'a',
-      url: null,
-      notes: null,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    } })
+    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        id: '11111111-1111-4111-8111-111111111111',
+        projectId: '22222222-2222-4222-8222-222222222222',
+        label: 'GitHub',
+        login: 'a',
+        url: null,
+        notes: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    })
     renderProbe(() => useUpdateCredential('proj-1'), {
       id: 'cred-1',
       data: { login: 'a', password: 'b' },
@@ -151,16 +169,18 @@ describe('useDeleteCredential', () => {
 
 describe('useUpdateUserCredential', () => {
   it('success toast', async () => {
-    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {
-      id: '11111111-1111-4111-8111-111111111111',
-      projectId: '22222222-2222-4222-8222-222222222222',
-      label: 'GitHub',
-      login: 'a',
-      url: null,
-      notes: null,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    } })
+    ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: {
+        id: '11111111-1111-4111-8111-111111111111',
+        projectId: '22222222-2222-4222-8222-222222222222',
+        label: 'GitHub',
+        login: 'a',
+        url: null,
+        notes: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    })
     renderProbe(() => useUpdateUserCredential('user-1'), {
       id: 'cred-1',
       data: { login: 'a', password: 'b' },
@@ -179,5 +199,41 @@ describe('useUpdateUserCredential', () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти пароль. Спробуйте ще раз'),
     )
+  })
+})
+
+it('a changed password of a person goes to its address, and only the list of that person is read again', async () => {
+  vi.mocked(api.patch).mockResolvedValue({ data: SAVED })
+  const qc = renderProbe(() => useUpdateUserCredential('user-1'), {
+    id: 'cred-1',
+    data: { login: 'a' },
+  })
+  const read = vi.spyOn(qc, 'invalidateQueries')
+  await userEvent.click(screen.getByTestId('fire'))
+  await waitFor(() => expect(toast.success).toHaveBeenCalled())
+  expect(api.patch).toHaveBeenCalledExactlyOnceWith('/users/user-1/credentials/cred-1', {
+    login: 'a',
+  })
+  expect(read).toHaveBeenCalledExactlyOnceWith({ queryKey: ['user-credentials', 'user-1'] })
+})
+
+describe('an answer that is not a password is not taken for a saved one', () => {
+  const data = { label: 'GitHub', login: 'a', password: 'b' }
+  it('a new one', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: {} })
+    renderProbe(() => useCreateCredential('proj-1'), data)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['of a project', () => useUpdateCredential('proj-1')],
+    ['of a person', () => useUpdateUserCredential('user-1')],
+  ])('a changed one %s', async (_, hook) => {
+    vi.mocked(api.patch).mockResolvedValue({ data: {} })
+    renderProbe(hook, { id: 'cred-1', data })
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(toast.success).not.toHaveBeenCalled()
   })
 })

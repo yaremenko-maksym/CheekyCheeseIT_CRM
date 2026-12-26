@@ -429,7 +429,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
                   it. Collapsing to a single narrowed value satisfies both.
                   Cross-currency (`null`) and fully closed (`0`) mean the same
                   thing here: no actionable remainder. */}
-              {remainingToPay > 0 && t` · до сплати ${fmtAmount(remainingToPay, tx.currency)}`}
+              {remainingToPay > 0 && t`, до сплати ${fmtAmount(remainingToPay, tx.currency)}`}
             </p>
           )}
           {/* SENIOR_INCOME — show the snapshot share % so ADMIN/SENIOR
@@ -459,11 +459,10 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
                 {t`Частка: ${tx.seniorSharePercent}%`}
                 {tx.seniorSharePercentSource ? (
                   <span
-                    className="ml-1 text-[10px] uppercase tracking-wide opacity-75"
                     data-testid={`tx-row-senior-share-source-${tx.id}`}
                     data-share-source={tx.seniorSharePercentSource}
                   >
-                    ·{' '}
+                    {', '}
                     {tx.seniorSharePercentSource === 'PROJECT'
                       ? t`проєкт`
                       : tx.seniorSharePercentSource === 'TEAM'

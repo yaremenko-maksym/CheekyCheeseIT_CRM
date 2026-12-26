@@ -504,7 +504,7 @@ describe('ProjectEditFields — live proposal notice', () => {
     // замовчуванням —26%». Position and presence assertions both stay green
     // on that; only reading the joint does not. (Found by the mutation gate
     // on this very line, not guessed.)
-    expect(hint).toContain('За замовчуванням — 26%: те саме значення знімає')
+    expect(hint).toContain('За замовчуванням 26%: те саме значення знімає')
   })
 })
 
@@ -697,13 +697,16 @@ describe('ProjectEditFields — plain inputs reach the form', () => {
   it('free-text field inputs and the notes textarea write to the form', async () => {
     const onSubmit = vi.fn()
     render(<Harness onSubmit={onSubmit} canEditOverride={true} dropId={null} viewerRole="ADMIN" />)
-    // DOM order of the textboxes: name, company, techStack, teamSize,
-    // benefits, salaryReview, corpTech, notes (textarea), amount.
+    // DOM order of the textboxes, as in the create form: company, name, amount, techStack,
+    // teamSize, benefits, salaryReview, corpTech, notes (textarea).
     const boxes = screen.getAllByRole('textbox')
     expect(boxes).toHaveLength(9)
-    fireEvent.change(boxes[2]!, { target: { value: 'React, Nest' } })
-    expect(boxes[7]!.tagName).toBe('TEXTAREA')
-    fireEvent.change(boxes[7]!, { target: { value: 'hello notes' } })
+    expect(boxes[0]).toHaveAccessibleName('Компанія')
+    expect(boxes[1]).toHaveAccessibleName('Назва проєкту')
+    expect(boxes[2]).toBe(screen.getByTestId('amount-currency-amount-input'))
+    fireEvent.change(boxes[3]!, { target: { value: 'React, Nest' } })
+    expect(boxes[8]!.tagName).toBe('TEXTAREA')
+    fireEvent.change(boxes[8]!, { target: { value: 'hello notes' } })
     const values = await submitValues(onSubmit)
     expect(values.techStack).toBe('React, Nest')
     expect(values.notesGeneral).toBe('hello notes')
@@ -770,6 +773,25 @@ describe.each([
     cleanup()
     renderIt({ initial: { [c.field]: 40 } })
     expect(screen.getByTestId(c.inputId)).toHaveValue(40)
+  })
+
+  it('the default percent is "no share of its own": that is how the server stores it', async () => {
+    const onSubmit = vi.fn()
+    render(
+      <Harness
+        onSubmit={onSubmit}
+        canEditOverride
+        dropId={c.dropId}
+        viewerRole="ADMIN"
+        initial={{ [c.field]: 40 }}
+      />,
+    )
+    const input = screen.getByTestId(c.inputId)
+    fireEvent.change(input, { target: { value: String(c.defaultPct) } })
+    expect(input).toHaveValue(c.defaultPct)
+    fireEvent.click(screen.getByTestId('harness-submit'))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ [c.field]: null })
   })
 
   it('treats an undefined override like no override (default shown, no error)', () => {

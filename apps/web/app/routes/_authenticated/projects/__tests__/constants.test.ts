@@ -1,32 +1,45 @@
 /**
  * task-project-status-filter-ui (design spec §5 table). Pins the exact
- * label text for all four `ProjectStatusFilter` values, desktop AND
- * mobile — a plain "renders something" assertion elsewhere would not catch
+ * label text for all four `ProjectStatusFilter` values: a plain "renders something" assertion elsewhere would not catch
  * a swapped/blanked string, which is exactly the mutant class the mutation
  * gate reported here (StringLiteral mutants on every value).
  *
- * task-i18n-stage3c-pr3 (Task 3, Step 2): both maps are now
+ * task-i18n-stage3c-pr3 (Task 3, Step 2): the map is now
  * `Record<ProjectStatusFilter, MessageDescriptor>` — resolved through the
  * REAL compiled catalog (`loadCatalog`/`i18n._`, SPEC-H-1), not read as a
  * plain string, so a mutated/emptied `msg` template is still caught.
  */
 import { describe, expect, it } from 'vitest'
 import { i18n } from '@lingui/core'
+import { ROLE_VARIANT as USER_ROLE_VARIANT } from '@/components/users/constants'
 import { loadCatalog } from '@/test/i18n'
 import {
   PAYMENT_TYPE_MESSAGES,
   PROJECT_STATUS_FILTERS,
   projectStatusTabsFor,
+  ROLE_VARIANT,
   STATUS_FILTER_LABEL_MESSAGES,
-  STATUS_FILTER_LABEL_MESSAGES_MOBILE,
 } from '../constants'
+
+describe('ROLE_VARIANT', () => {
+  it('a DROP has none; a MANAGER looks as in the users list', () => {
+    expect(ROLE_VARIANT).toEqual({
+      ADMIN: 'admin',
+      SENIOR: 'senior',
+      JUNIOR: 'junior',
+      HR: 'hr',
+      MANAGER: 'outline',
+    })
+    expect(ROLE_VARIANT.MANAGER).toBe(USER_ROLE_VARIANT.MANAGER)
+  })
+})
 
 describe('PROJECT_STATUS_FILTERS / STATUS_FILTER_LABEL_MESSAGES (design spec §2/§5)', () => {
   it('lists exactly the four values, in the design spec §2 order', () => {
     expect(PROJECT_STATUS_FILTERS).toEqual(['ACTIVE', 'PENDING', 'REJECTED', 'ARCHIVED'])
   })
 
-  it('desktop labels match the canon (uk) — COPY-H-proj-5/M-8', async () => {
+  it('labels match the canon (uk) — COPY-H-proj-5/M-8', async () => {
     await loadCatalog('uk')
     expect(i18n._(STATUS_FILTER_LABEL_MESSAGES.ACTIVE)).toBe('Активні')
     expect(i18n._(STATUS_FILTER_LABEL_MESSAGES.PENDING)).toBe('Очікують рішення')
@@ -34,27 +47,12 @@ describe('PROJECT_STATUS_FILTERS / STATUS_FILTER_LABEL_MESSAGES (design spec §2
     expect(i18n._(STATUS_FILTER_LABEL_MESSAGES.ARCHIVED)).toBe('Архів')
   })
 
-  it('desktop labels translate to en', async () => {
+  it('labels translate to en', async () => {
     await loadCatalog('en')
     expect(i18n._(STATUS_FILTER_LABEL_MESSAGES.ACTIVE)).toBe('Active')
     expect(i18n._(STATUS_FILTER_LABEL_MESSAGES.PENDING)).toBe('Awaiting decision')
     expect(i18n._(STATUS_FILTER_LABEL_MESSAGES.REJECTED)).toBe('Rejected')
     expect(i18n._(STATUS_FILTER_LABEL_MESSAGES.ARCHIVED)).toBe('Archived')
-  })
-
-  it('mobile (short) labels match the canon (uk), all distinct from ARCHIVED/ACTIVE where the canon calls for it', async () => {
-    await loadCatalog('uk')
-    expect(i18n._(STATUS_FILTER_LABEL_MESSAGES_MOBILE.ACTIVE)).toBe('Активні')
-    expect(i18n._(STATUS_FILTER_LABEL_MESSAGES_MOBILE.PENDING)).toBe('Чекають')
-    expect(i18n._(STATUS_FILTER_LABEL_MESSAGES_MOBILE.REJECTED)).toBe('Відмова')
-    expect(i18n._(STATUS_FILTER_LABEL_MESSAGES_MOBILE.ARCHIVED)).toBe('Архів')
-  })
-
-  it('every filter value has both a desktop and a mobile message', () => {
-    for (const value of PROJECT_STATUS_FILTERS) {
-      expect(STATUS_FILTER_LABEL_MESSAGES[value]).toBeTruthy()
-      expect(STATUS_FILTER_LABEL_MESSAGES_MOBILE[value]).toBeTruthy()
-    }
   })
 })
 

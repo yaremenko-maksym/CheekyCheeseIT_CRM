@@ -73,10 +73,12 @@ beforeEach(async () => {
 })
 
 describe('useUpsertLegend', () => {
+  beforeEach(() => vi.mocked(api.get).mockResolvedValue({ data: null }))
   it('success toast', async () => {
     ;(api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: LEGEND })
     renderProbe(() => useUpsertLegend('22222222-2222-4222-8222-222222222222'), {
-      fullName: 'Іван Петренко',
+      values: { fullName: 'Іван Петренко' },
+      from: null,
     })
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Легенду збережено'))
@@ -85,7 +87,8 @@ describe('useUpsertLegend', () => {
   it('error toast', async () => {
     ;(api.put as ReturnType<typeof vi.fn>).mockRejectedValue({})
     renderProbe(() => useUpsertLegend('22222222-2222-4222-8222-222222222222'), {
-      fullName: 'Іван Петренко',
+      values: { fullName: 'Іван Петренко' },
+      from: null,
     })
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>

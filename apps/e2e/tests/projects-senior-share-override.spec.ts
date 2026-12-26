@@ -47,6 +47,9 @@
  */
 import { test, expect, USERS, PROJECTS, API_GLOB, API_RE, buildAdminViewingUser } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { jsonValid } from './fixtures/route-helpers'
+import { pendingResponseSchema } from '../../../packages/shared/src/schemas/pending'
+import { pressOnceRead } from './fixtures/press'
 
 // Pin the BROWSER language. Without it Playwright's Chromium reports `en-US`
 // and `readPreLoginLocale()` (apps/web/app/lib/i18n.ts) activates **en** on
@@ -284,7 +287,7 @@ test.describe('per-project SENIOR share override', () => {
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
       await expect(page.getByTestId('project-senior-share')).toBeVisible()
       await expect(page.getByTestId('project-senior-share')).toContainText('26%')
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
 
       // Round-3 UI: слайдер виден всегда без toggle. Открываем edit и
       // вбиваем 30 в число-поле слайдера.
@@ -302,6 +305,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
       const req = await patchReq
       const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
       // The FRONTEND still sends the same field — the backend is what now
@@ -311,7 +315,7 @@ test.describe('per-project SENIOR share override', () => {
       // task-pending-share AC2: the active value does NOT move — no reload
       // needed to see this, it's the same response that never changed it.
       await expect(page.getByTestId('project-senior-share')).toContainText('26%')
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
       await expect(page.getByTestId('project-senior-share-override-badge')).toHaveCount(0)
       // The PENDING indicator appears instead, naming the proposed value.
       // task-648-fix-round-1 (COPY-M-10): the approver's name is NOT in the
@@ -457,13 +461,14 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       // Numeric coercion in the form → backend receives 0, not the empty string.
       expect(body['seniorSharePercentOverride']).toBe(0)
 
       // 0 is a legitimate PROPOSED value, distinct from "nothing proposed" —
       // the pending badge must render it, and the active value must not move.
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
       await expect(page.getByTestId('project-senior-share-override-badge')).toHaveCount(0)
       const pendingBadge = page.getByTestId('project-senior-share-pending-badge')
       await expect(pendingBadge).toBeVisible()
@@ -484,10 +489,11 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       expect(body['seniorSharePercentOverride']).toBe(100)
 
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
       await expect(page.getByTestId('project-senior-share-override-badge')).toHaveCount(0)
       const pendingBadge = page.getByTestId('project-senior-share-pending-badge')
       await expect(pendingBadge).toBeVisible()
@@ -513,6 +519,7 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
       expect(body['seniorSharePercentOverride']).toBe(100)
     })
@@ -612,10 +619,12 @@ test.describe('per-project SENIOR share override', () => {
         (req) => req.url().includes(`/projects/${PROJECTS[0]!.id}`) && req.method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
       const body = JSON.parse((await patchReq).postData() ?? '{}') as Record<string, unknown>
-      // Фронт отправляет 26 (то что в слайдере) — backend сам решает что это null.
+      // The slider on the usual percent means "no share of its own", so null is sent. The API stores
+      // null for a value equal to the usual one all the same.
       expect('seniorSharePercentOverride' in body).toBe(true)
-      expect(body['seniorSharePercentOverride']).toBe(26)
+      expect(body['seniorSharePercentOverride']).toBeNull()
 
       // task-pending-share AC2: the ACTIVE override (30%) is still what
       // resolves — read-view keeps showing it, badge stays visible, because
@@ -642,7 +651,7 @@ test.describe('per-project SENIOR share override', () => {
       await mockProjectDetail(page, { seniorSharePercentOverride: null })
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
       await expect(page.getByTestId('project-senior-share-override-badge')).toBeHidden()
       await expect(page.getByTestId('project-senior-share-pending-badge')).toHaveCount(0)
 
@@ -651,6 +660,7 @@ test.describe('per-project SENIOR share override', () => {
       const input = page.getByTestId('project-edit-senior-share-override')
       await input.fill('42')
       await page.getByRole('button', { name: 'Зберегти' }).click()
+      await pressOnceRead(page.getByTestId('project-money-confirm-act'))
 
       // No reload — the TanStack Query cache invalidation should re-paint the
       // PENDING badge (task-pending-share: the "Override" badge stays absent,
@@ -658,7 +668,7 @@ test.describe('per-project SENIOR share override', () => {
       await expect(page.getByTestId('project-senior-share-pending-badge')).toBeVisible()
       await expect(page.getByTestId('project-senior-share-pending-badge')).toContainText('42%')
       await expect(page.getByTestId('project-senior-share-override-badge')).toHaveCount(0)
-      await expect(page.getByTestId('project-senior-share')).toContainText('(за замовчуванням)')
+      await expect(page.getByTestId('project-senior-share')).toContainText('за замовчуванням')
     })
   })
 
@@ -826,13 +836,15 @@ test.describe('per-project SENIOR share override', () => {
       await expect(page.getByTestId('project-senior-share')).toContainText('33%')
 
       // The Финансы по проекту block lives under the «Финансы» tab.
-      await page.getByRole('tab', { name: 'Фінанси' }).click()
+      await page.getByTestId('tab-finance').click()
 
       // Финансы по проекту header has the same widget with a distinct testId.
       const financeRow = page.getByTestId('project-transactions-senior-share')
       await expect(financeRow).toBeVisible()
       await expect(financeRow).toContainText('33%')
-      await expect(financeRow).toContainText('Частка сеньйора')
+      await expect(page.getByTestId('project-transactions-share-row')).toContainText(
+        /Частка сеньйора\s*33%/,
+      )
       await expect(
         page.getByTestId('project-transactions-senior-share-override-badge'),
       ).toBeVisible()
@@ -845,12 +857,12 @@ test.describe('per-project SENIOR share override', () => {
       )
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
-      await page.getByRole('tab', { name: 'Фінанси' }).click()
+      await page.getByTestId('tab-finance').click()
 
       const financeRow = page.getByTestId('project-transactions-senior-share')
       await expect(financeRow).toBeVisible()
       await expect(financeRow).toContainText('26%')
-      await expect(financeRow).toContainText('(за замовчуванням)')
+      await expect(financeRow).toContainText('за замовчуванням')
       await expect(
         page.getByTestId('project-transactions-senior-share-override-badge'),
       ).toHaveCount(0)
@@ -867,10 +879,10 @@ test.describe('per-project SENIOR share override', () => {
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
       // Табы «Обзор» и «Состав» доступны.
-      await expect(page.getByRole('tab', { name: 'Огляд' })).toBeVisible()
-      await expect(page.getByRole('tab', { name: 'Склад' })).toBeVisible()
+      await expect(page.getByTestId('tab-overview')).toBeVisible()
+      await expect(page.getByTestId('tab-members')).toBeVisible()
       // А «Финансы» — НЕ должно быть.
-      await expect(page.getByRole('tab', { name: 'Фінанси' })).toHaveCount(0)
+      await expect(page.getByTestId('tab-finance')).toHaveCount(0)
     })
   })
 
@@ -880,7 +892,7 @@ test.describe('per-project SENIOR share override', () => {
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
       // Sanity — мы на «Обзоре».
-      await expect(page.getByRole('tab', { name: 'Огляд' })).toBeVisible()
+      await expect(page.getByTestId('tab-overview')).toBeVisible()
       // Виджет project-senior-share полностью отсутствует в DOM для HR.
       await expect(page.getByTestId('project-senior-share')).toHaveCount(0)
       // Бейдж тоже отсутствует.
@@ -893,7 +905,7 @@ test.describe('per-project SENIOR share override', () => {
       await mockProjectDetail(page, { seniorSharePercentOverride: 30 })
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
-      await expect(page.getByRole('tab', { name: 'Фінанси' })).toBeVisible()
+      await expect(page.getByTestId('tab-finance')).toBeVisible()
       await expect(page.getByTestId('project-senior-share')).toBeVisible()
       await expect(page.getByTestId('project-senior-share')).toContainText('30%')
     })
@@ -902,7 +914,7 @@ test.describe('per-project SENIOR share override', () => {
       await mockProjectDetail(page, { seniorSharePercentOverride: 30 })
 
       await page.goto(`/projects/${PROJECTS[0]!.id}`)
-      await expect(page.getByRole('tab', { name: 'Фінанси' })).toBeVisible()
+      await expect(page.getByTestId('tab-finance')).toBeVisible()
       await expect(page.getByTestId('project-senior-share')).toBeVisible()
       await expect(page.getByTestId('project-senior-share')).toContainText('30%')
     })
@@ -1114,6 +1126,28 @@ function mockSeniorSelfProfileWithPending(page: import('@playwright/test').Page)
         body: JSON.stringify(view),
       })
     }),
+    // The approval reads the proposal again before it goes.
+    page.route(new RegExp(`${API_RE}/pending$`), (r) =>
+      jsonValid(r, pendingResponseSchema, {
+        mine: [
+          {
+            kind: 'SHARE_APPROVAL',
+            subjectType: 'USER',
+            subjectId: USERS.senior.id,
+            approvalId: 'c0000000-0000-4000-8000-000000000001',
+            titleKind: 'SHARE_BASE_MINE',
+            titleParams: {},
+            proposedBy: USERS.admin.displayName,
+            createdAt: '2026-12-01T10:00:00.000Z',
+            actions: ['approve', 'reject'],
+            link: '/profile',
+            currentPercent: 26,
+            pendingPercent: PENDING_PERCENT,
+          },
+        ],
+        proposedByMe: [],
+      }),
+    ),
     // `/profile` (the self route) and `/profile/$userId` reach the SAME
     // profile through DIFFERENT endpoints — `useMyProfile` calls `/users/me`,
     // the other calls `/users/:id`. Mocking only the second is what made the
@@ -1146,7 +1180,7 @@ test.describe('R — ADMIN can withdraw a pending proposal', () => {
     await expect(cancelButton).toHaveText('Скасувати пропозицію')
     await cancelButton.click()
     // task-648-fix-round-3 (COPY-M-14): confirmation before an irreversible act.
-    await page.getByTestId('cancel-pending-share-confirm-button-project').click()
+    await pressOnceRead(page.getByTestId('cancel-pending-share-confirm-button-project'))
 
     await expect.poll(() => cancelCalls.length).toBeGreaterThan(0)
     expect(cancelCalls[0]).toBe('POST')
@@ -1165,7 +1199,7 @@ test.describe('R — ADMIN can withdraw a pending proposal', () => {
     await expect(cancelButton).toBeVisible()
     await expect(cancelButton).toHaveText('Скасувати пропозицію')
     await cancelButton.click()
-    await page.getByTestId('cancel-pending-share-confirm-button-user').click()
+    await pressOnceRead(page.getByTestId('cancel-pending-share-confirm-button-user'))
 
     await expect.poll(() => cancelCalls.length).toBeGreaterThan(0)
     expect(cancelCalls[0]).toBe('POST')
@@ -1229,7 +1263,7 @@ test.describe('T — an edit dialog announces the live proposal', () => {
     await expect(notice).toContainText(USERS.senior.displayName)
 
     await page.getByTestId('cancel-pending-share-project-in-dialog').click()
-    await page.getByTestId('cancel-pending-share-confirm-button-project-in-dialog').click()
+    await pressOnceRead(page.getByTestId('cancel-pending-share-confirm-button-project-in-dialog'))
     await expect.poll(() => cancelCalls.length).toBeGreaterThan(0)
   })
 
@@ -1252,7 +1286,7 @@ test.describe('T — an edit dialog announces the live proposal', () => {
     await expect(notice).toContainText(USERS.senior.displayName)
 
     await page.getByTestId('cancel-pending-share-user-in-dialog').click()
-    await page.getByTestId('cancel-pending-share-confirm-button-user-in-dialog').click()
+    await pressOnceRead(page.getByTestId('cancel-pending-share-confirm-button-user-in-dialog'))
     await expect.poll(() => cancelCalls.length).toBeGreaterThan(0)
   })
 })
@@ -1497,11 +1531,11 @@ test.describe('W - no horizontal overflow with a live proposal', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Z - every InfoRow of the details card fits, not just the share row', () => {
-  // The fixture renders seven of them (the eighth, «Доля дропа», needs a
+  // Ten rows of the details and the share of the senior (the share of the drop needs a
   // drop-project, which this one is not). Pinned as a count so that a
   // renamed/removed test-id fails loudly instead of quietly turning the
   // loops below into a pass over zero elements.
-  const EXPECTED_ROWS = 7
+  const EXPECTED_ROWS = 11
 
   // Fonts ready first (the face swaps from the fallback to Inter after first
   // paint), then read until two consecutive reads agree AND every row carries
@@ -1641,8 +1675,9 @@ test.describe('X - the pending share addresses the reader, not the route', () =>
 
     await gotoSettled(page, `/projects/${PROJECT_ID}`)
     await expect(page.getByTestId('pending-share-approval-banner')).toBeVisible()
-    const rendered = await pageText(page, 'Вашу частку по проєкту')
-    expect(rendered).toContain('Вашу частку по проєкту')
+    await expect(page.getByTestId('pending-share-was')).toHaveText('30%')
+    await expect(page.getByTestId('pending-share-becomes')).toHaveText(`${PENDING_PERCENT}%`)
+    const rendered = await pageText(page, 'Адміністратор пропонує нову частку')
     // The third-person line an ADMIN reads («Підтверджує <name>», asserted
     // positively in Scenario A) must not be shown to the approver about
     // themselves. This used to negate the Russian «Подтверждает …», which the
@@ -1668,12 +1703,12 @@ test.describe('X - the pending share addresses the reader, not the route', () =>
     await gotoSettled(page, `/projects/${PROJECT_ID}`)
     await page.getByTestId('pending-share-reject-button').click()
 
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('alertdialog')
     await expect(dialog).toContainText('Відхилити пропозицію')
     await expect(dialog).not.toContainText('Відхилити новий відсоток')
 
     await page.getByTestId('pending-share-reject-reason').fill('договаривались на 30%')
-    await page.getByTestId('pending-share-reject-confirm').click()
+    await pressOnceRead(page.getByTestId('pending-share-reject-confirm'))
 
     // NOT task-i18n-stage3a territory: this success toast is
     // $projectId.tsx's OWN inline `rejectMutation` (a duplicate of, not a
@@ -1703,7 +1738,7 @@ test.describe('Y - withdrawing asks first', () => {
     await expect(dialog).toContainText(`Скасувати пропозицію ${PENDING_PERCENT}%?`)
     await expect(dialog).toContainText('Діюча частка не зміниться')
 
-    await page.getByTestId('cancel-pending-share-keep-project').click()
+    await pressOnceRead(dialog.getByRole('button', { name: 'Залишити' }))
     await expect(dialog).toBeHidden()
     // The proposal is still there, and nothing was posted.
     await expect(page.getByTestId('project-senior-share-pending-badge')).toBeVisible()

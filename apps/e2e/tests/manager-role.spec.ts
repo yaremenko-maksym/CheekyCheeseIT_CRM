@@ -246,8 +246,8 @@ test.describe('MANAGER role (PR 3): his projects', () => {
     )
     await page.goto('/projects')
     await expect(page).toHaveURL(/\/projects(\?|$)/, { timeout: 10_000 })
-    await expect(page.getByTestId(`project-card-${MINE.id}`)).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByTestId(`project-card-${FOREIGN.id}`)).toHaveCount(0)
+    await expect(page.getByTestId(`project-row-${MINE.id}`)).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId(`project-row-${FOREIGN.id}`)).toHaveCount(0)
   })
 
   test('his project detail offers "add to the team" and opens the member dialog', async ({
@@ -255,6 +255,7 @@ test.describe('MANAGER role (PR 3): his projects', () => {
   }) => {
     await mockAuthAs(page, MANAGER)
     await page.goto(`/projects/${MINE.id}`)
+    await page.getByTestId('tab-members').click()
     const addMember = page
       .getByRole('button', { name: /додати до складу/i })
       .and(page.locator(':not([data-testid="credentials-add-btn"])'))
@@ -616,8 +617,8 @@ test.describe('MANAGER role (PR 3): real API', () => {
 
       await test.step('the other manager project: absent from his list, refused by the API', async () => {
         await page.goto('/projects')
-        await expect(page.getByTestId(`project-card-${projA.id}`)).toBeVisible({ timeout: 10_000 })
-        await expect(page.getByTestId(`project-card-${projB.id}`)).toHaveCount(0)
+        await expect(page.getByTestId(`project-row-${projA.id}`)).toBeVisible({ timeout: 10_000 })
+        await expect(page.getByTestId(`project-row-${projB.id}`)).toHaveCount(0)
 
         const foreign = await page.request.get(`${REAL_API_BASE}/api/projects/${projB.id}`)
         expect(foreign.status()).toBe(403)

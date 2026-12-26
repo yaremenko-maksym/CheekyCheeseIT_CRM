@@ -28,7 +28,7 @@ vi.mock('../ProjectHero', () => ({
 }))
 vi.mock('../ProjectOverviewTab', () => ({ ProjectOverviewTab: () => null }))
 vi.mock('../ProjectTransactions', () => ({ ProjectTransactions: () => null }))
-vi.mock('../ProjectTeamCards', () => ({ ProjectEffectiveTeamCard: () => null }))
+vi.mock('../components/ProjectTeam', () => ({ ProjectTeam: () => null }))
 vi.mock('../ProjectMemberDialogs', () => ({ ProjectMemberDialogs: () => null }))
 vi.mock('../ProjectDropDialogs', () => ({ ProjectDropDialogs: () => null }))
 

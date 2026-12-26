@@ -132,7 +132,9 @@ function PendingBaseShareBanner({
   const { t } = useLingui()
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')
-  const approveMutation = useApproveSeniorShareChange('user', userId)
+  const approveMutation = useApproveSeniorShareChange('user', userId, {
+    percent: pending.effectivePercentAfterApproval,
+  })
   const rejectMutation = useRejectSeniorShareChange('user', userId)
 
   const handleReject = () => {
@@ -607,6 +609,8 @@ export function OverviewTab({ user, mode, data, permissions, onGoToTab }: Overvi
                       <CancelPendingShareButton
                         scope="user"
                         id={user.id}
+                        subject={user.displayName}
+                        currentPercent={user.seniorSharePercent}
                         pendingPercent={
                           user.pendingSeniorShare.percent === null
                             ? user.pendingSeniorShare.effectivePercentAfterApproval

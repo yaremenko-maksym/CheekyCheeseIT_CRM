@@ -79,11 +79,11 @@ test.describe('Projects archive — list page tab', () => {
     await page.goto('/projects')
     const tabs = page.getByTestId('projects-status-tabs')
     await expect(tabs).toBeVisible()
-    await expect(tabs.getByRole('tab', { name: 'Активні' })).toBeVisible()
-    await expect(tabs.getByRole('tab', { name: 'Очікують рішення' })).toBeVisible()
+    await expect(tabs.getByRole('button', { name: 'Активні' })).toBeVisible()
+    await expect(tabs.getByRole('button', { name: 'Очікують рішення' })).toBeVisible()
     // The two ADMIN-only values are genuinely absent, not just unselected.
-    await expect(tabs.getByRole('tab', { name: 'Відхилені' })).toHaveCount(0)
-    await expect(tabs.getByRole('tab', { name: 'Архів' })).toHaveCount(0)
+    await expect(tabs.getByRole('button', { name: 'Відхилені' })).toHaveCount(0)
+    await expect(tabs.getByRole('button', { name: 'Архів' })).toHaveCount(0)
   })
 
   // HR/JUNIOR/DROP: the SPEC-M-5 exception above is SENIOR-only —
@@ -127,9 +127,9 @@ test.describe('Projects archive — list page tab', () => {
     // Tabs row IS visible (SPEC-M-5) — but the ACTIVE tab is the one selected.
     const tabs = page.getByTestId('projects-status-tabs')
     await expect(tabs).toBeVisible()
-    await expect(tabs.getByRole('tab', { name: 'Активні' })).toHaveAttribute(
-      'aria-selected',
-      'true',
+    await expect(tabs.getByRole('button', { name: 'Активні' })).toHaveAttribute(
+      'aria-current',
+      'page',
     )
     // Active project is shown (from active-only API call)
     await expect(page.getByText(activeProject.name)).toBeVisible()
@@ -147,7 +147,7 @@ test.describe('Projects archive — list page tab', () => {
     )
 
     await page.goto('/projects?archived=true')
-    const card = page.getByTestId(`project-card-${archivedProject.id}`)
+    const card = page.getByTestId(`project-row-${archivedProject.id}`)
     await expect(card).toBeVisible()
     await expect(card).toHaveAttribute('data-archived', 'true')
     await expect(card.getByText('В архіві')).toBeVisible()

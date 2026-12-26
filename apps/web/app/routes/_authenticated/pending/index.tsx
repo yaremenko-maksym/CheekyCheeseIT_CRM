@@ -1,47 +1,42 @@
-import { useRoutePending } from '@/hooks/use-route-pending'
 /**
- * /pending — «Ждут решения» (task-pending-screen, позиция 7c). Design spec:
- * docs/design/pending-screen.md (Tier 1, `design-gate: degraded` — static
- * mock, Claude Design unavailable this session).
- *
- * Aggregates three kinds of unresolved decisions the viewer either owns
- * (`mine`) or, for ADMIN, is waiting on someone else for (`proposedByMe`) —
- * see `use-pending-items.ts` for the `GET /pending` contract. No `<h1>`
- * (design spec §0.4/§3 — no CRM page has one since PR #243/#244); the E2E
- * anchor is `data-testid="pending-page"` on the root, not a heading role.
+ * `/pending`: the decisions that wait, first the viewer's own, then those they wait for from others
+ * (see `use-pending-items.ts` for the contract of `GET /pending`).
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import { useLingui } from '@lingui/react/macro'
+import { Trans, useLingui } from '@lingui/react/macro'
+import type { RejectState } from '@/components/pending/DecisionActions'
 import { createFileRoute } from '@tanstack/react-router'
-import { Briefcase, DollarSign, FileSignature, HelpCircle, Inbox } from 'lucide-react'
+import { CloudAlert, Inbox, RefreshCw, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ListSkeleton } from '@/components/ui/skeletons'
+import { Skeleton } from '@/components/ui/skeleton'
 import { PendingKindSection } from '@/components/pending/PendingKindSection'
-import type { PendingZone } from '@/components/pending/PendingItemRow'
+import { PendingGhostRow, type PendingZone } from '@/components/pending/PendingItemRow'
+import { pendingItemKey } from '@/components/pending/pending-item-key'
+import { useAuth } from '@/context/auth'
 import type { PendingItemKind, PendingItemOrUnknown } from '@crm/shared'
+import { useOnline } from '@/hooks/use-online'
 import { usePendingItems } from '@/hooks/use-pending-items'
+import { useRoutePending } from '@/hooks/use-route-pending'
+import { snackbar } from '@/lib/undo-toast'
+import {
+  ProjectsNotice,
+  STATE_BUTTON,
+  StateBlock,
+} from '@/routes/_authenticated/projects/components/ProjectsState'
 
 export const Route = createFileRoute('/_authenticated/pending/')({
   component: PendingPage,
 })
 
-/** Composite key — `subjectId` alone isn't unique across kinds (a project id
- * and a PROJECT_SENIOR_SHARE subjectId are different id spaces, but nothing
- * stops them colliding by chance). */
-function itemKey(item: PendingItemOrUnknown): string {
-  return `${item.kind}:${item.subjectId}`
-}
-
 const KIND_SECTIONS: ReadonlyArray<{
   kind: PendingItemKind
   title: MessageDescriptor
-  icon: typeof Briefcase
 }> = [
-  { kind: 'PROJECT_APPROVAL', title: msg`Проєкти`, icon: Briefcase },
-  { kind: 'SHARE_APPROVAL', title: msg`Частки`, icon: DollarSign },
-  { kind: 'CONTRACT_TO_SIGN', title: msg`Контракти`, icon: FileSignature },
+  { kind: 'PROJECT_APPROVAL', title: msg`Проєкти` },
+  { kind: 'SHARE_APPROVAL', title: msg`Частки` },
+  { kind: 'CONTRACT_TO_SIGN', title: msg`Контракти` },
 ]
 
 // task-i18n-stage3e-pr4: a `msg` descriptor, not a string. `sectionTitleOf`
@@ -89,7 +84,7 @@ export function focusSelectorsAfterActing(
   acted: PendingItemOrUnknown,
   zone: PendingZone,
 ): string[] {
-  const index = section.findIndex((i) => itemKey(i) === itemKey(acted))
+  const index = section.findIndex((i) => pendingItemKey(i) === pendingItemKey(acted))
   const next = index === -1 ? undefined : section[index + 1]
   return [
     ...(next ? [`[data-testid="pending-item-row-${next.kind}-${next.subjectId}"]`] : []),
@@ -99,48 +94,52 @@ export function focusSelectorsAfterActing(
   ]
 }
 
-// Exported (not module-private) for __tests__/index.test.tsx — same
-// precedent as $projectId.tsx's PendingShareApprovalBanner: the alternative
-// is mounting the route through a full TanStack Router tree to read this
-// page's own empty/loading/error states.
+/** Keyed by the account: a form or a dismissal of the one who left never meets the one who came. */
 export function PendingPage() {
-  const { t, i18n } = useLingui()
-  const { mine, proposedByMe, isLoading, isError, dataUpdatedAt, refetch } = usePendingItems()
-  const { pending, showSkeleton } = useRoutePending(isLoading)
+  const { user } = useAuth()
+  return <PendingScreen key={user?.id} />
+}
 
-  // Local-dismiss on `onActed`, pruned on every fresh fetch — same pattern
-  // (and same reasoning) as PendingProjectApprovalsPanel's `dismissedIds`:
-  // makes AC4's "строка исчезла" instant instead of waiting on the
-  // invalidated query's round trip, without permanently hiding an item a
-  // later re-proposal legitimately brings back.
+function PendingScreen() {
+  const { t } = useLingui()
+  const online = useOnline()
+  const query = usePendingItems()
+  const { mine, proposedByMe } = query
+  const { pending, showSkeleton } = useRoutePending(query.isLoading)
+
+  // An answered row leaves at once instead of waiting for the list to be read again. A dismissal is of
+  // one proposal, and a later one for the same project has a key of its own.
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set())
-  useEffect(() => {
-    setDismissed((prev) => {
-      const live = new Set([...mine, ...proposedByMe].map(itemKey))
-      const next = new Set([...prev].filter((k) => live.has(k)))
-      // Stryker disable next-line ConditionalExpression: same identical pattern and reasoning as PendingProjectApprovalsPanel.tsx's own directive on this exact ternary — the `false?` branch (always return `next`) is a true equivalent mutant here too (`next`'s CONTENT already equals `prev`'s whenever nothing was pruned; the only effect is an extra React re-render via a new Set reference, which no test in this file asserts on). The `true?` branch (pruning never happens) is NOT equivalent and is independently killed by "does NOT prune a dismissal for an item that is STILL pending" below.
-      return next.size === prev.size ? prev : next
-    })
-    // Deliberately keyed on `dataUpdatedAt` (an actual refetch), not on
-    // `mine`/`proposedByMe` (a brand-new array identity every render) — same
-    // precedent as PendingProjectApprovalsPanel.tsx (react-hooks/exhaustive-deps
-    // is not configured in this project's eslint).
-  }, [dataUpdatedAt])
 
-  const visibleMine = mine.filter((i) => !dismissed.has(itemKey(i)))
-  const visibleOther = proposedByMe.filter((i) => !dismissed.has(itemKey(i)))
+  /** The proposal whose reject form is open: the form goes with its row, so the page tells why. */
+  const rejecting = useRef<{ key: string; state: RejectState } | null>(null)
+  useEffect(() => {
+    const open = rejecting.current
+    if (!open || [...mine, ...proposedByMe].some((i) => pendingItemKey(i) === open.key)) return
+    rejecting.current = null
+    // On its way: its own answer tells how it went. Only a project this viewer had decided before says
+    // nothing: the earlier answer is the one that counts.
+    if (open.state === 'sending') return
+    snackbar({
+      message:
+        open.state === 'typing'
+          ? msg`Пропозицію вже закрито або змінено. Причину не надіслано.`
+          : // It was sent and may be what closed the proposal.
+            msg`Пропозицію вже закрито або змінено.`,
+    })
+  }, [mine, proposedByMe])
+
+  const visibleMine = mine.filter((i) => !dismissed.has(pendingItemKey(i)))
+  const visibleOther = proposedByMe.filter((i) => !dismissed.has(pendingItemKey(i)))
 
   function handleActed(item: PendingItemOrUnknown, zone: PendingZone) {
     const list = zone === 'mine' ? visibleMine : visibleOther
     const section = list.filter((i) => sectionTitleOf(i) === sectionTitleOf(item))
     setFocusSelectors(focusSelectorsAfterActing(section, item, zone))
-    setDismissed((prev) => new Set(prev).add(itemKey(item)))
+    setDismissed((prev) => new Set(prev).add(pendingItemKey(item)))
   }
 
-  // Runs after the re-render that removed the row, so the DOM it queries is
-  // the post-removal one — hence "first candidate that exists" rather than a
-  // pre-computed element reference (which could point at a node that has
-  // just been unmounted).
+  // Runs after the render that removed the row, so it looks at what is left on the screen.
   const [focusSelectors, setFocusSelectors] = useState<string[] | null>(null)
   useEffect(() => {
     if (!focusSelectors) return
@@ -154,156 +153,164 @@ export function PendingPage() {
     setFocusSelectors(null)
   }, [focusSelectors])
 
-  if (pending) {
-    return (
-      <div
-        data-testid="pending-page"
-        tabIndex={-1}
-        className="flex h-full flex-col"
-        aria-busy="true"
-      >
-        {showSkeleton && (
-          <div
-            className="flex-1 space-y-2 overflow-y-auto px-4 py-5 md:px-6 md:py-6 lg:px-8"
-            aria-hidden="true"
-            data-testid="pending-loading"
-          >
-            <ListSkeleton />
-          </div>
-        )}
-      </div>
-    )
-  }
+  const zone = (id: PendingZone, items: PendingItemOrUnknown[]) => (
+    <Zone
+      zone={id}
+      items={items}
+      onActed={(item) => handleActed(item, id)}
+      onRejectStateChange={(item, state) => {
+        const key = pendingItemKey(item)
+        if (state !== 'closed') rejecting.current = { key, state }
+        else if (rejecting.current?.key === key) rejecting.current = null
+      }}
+    />
+  )
 
-  if (isError) {
-    return (
-      <div data-testid="pending-page" tabIndex={-1} className="flex h-full flex-col">
-        <div
-          className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-5 text-center"
-          data-testid="pending-error"
-        >
-          {/* COPY-L-2 (fix-round 3): this screen calls itself «рішення»
-              everywhere — nav item, both headings, the empty state — and
-              «список» appeared exactly once, at the moment the reader least
-              understands what broke. The dashboard widget names the thing
-              too («Не вдалося перевірити, чи чекає на вас рішення щодо
-              проєкту»). */}
-          <p className="text-sm text-destructive">{t`Не вдалося завантажити, що чекає на рішення`}</p>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void refetch()}
-            aria-label={t`Повторити завантаження`}
-          >
-            {t`Повторити`}
-          </Button>
+  const content = () => {
+    if (pending) return showSkeleton ? <PendingSkeleton /> : null
+    // Data that came before stays, with a warning above it; a row still in the list may be decided.
+    const nothingYet = query.data === undefined
+    if (nothingYet && !online) {
+      return (
+        <div className={CARD}>
+          <StateBlock
+            icon={WifiOff}
+            testId="pending-offline"
+            title={t`Немає з’єднання`}
+            text={t`Рішення з’являться, щойно з’єднання повернеться.`}
+          />
         </div>
-      </div>
-    )
-  }
-
-  const isEmpty = visibleMine.length === 0 && visibleOther.length === 0
-
-  return (
-    <div data-testid="pending-page" tabIndex={-1} className="flex h-full flex-col">
-      <div className="flex-1 overflow-y-auto px-4 py-5 md:px-6 md:py-6 lg:px-8">
-        {isEmpty ? (
-          <div
-            className="flex h-full flex-col items-center justify-center gap-1 text-center"
-            data-testid="pending-empty"
+      )
+    }
+    if (nothingYet && query.isError) {
+      return (
+        <div className={CARD}>
+          <StateBlock
+            failed
+            icon={CloudAlert}
+            testId="pending-error"
+            title={t`Не вдалося завантажити, що чекає на рішення`}
+            text={t`Спробуйте ще раз трохи пізніше.`}
           >
-            <Inbox className="h-8 w-8 text-muted-foreground/40" aria-hidden />
-            <p className="mt-1 text-sm font-medium">{t`Нічого не чекає на ваше рішення`}</p>
-            {/* COPY-M-6 (fix-round 3): the old subline repeated «вашого
-                рішення» one line below the heading, then explained «нічого не
-                чекає» through «коли буде чекати» — a ring that says nothing
-                when deleted. «документи на підпис» was also a third name for
-                the contract on one screen, and /documents is a different
-                section entirely; the three nouns now match the three sections
-                this screen actually has. */}
-            <p className="max-w-xs text-balance text-xs text-muted-foreground">
-              {t`Нові проєкти, частки та контракти з’являться тут.`}
-            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              className={STATE_BUTTON}
+              onClick={() => query.refetch()}
+              aria-label={t`Повторити завантаження`}
+              aria-busy={query.isFetching || undefined}
+            >
+              <RefreshCw aria-hidden className="mr-2 size-4" />
+              {t`Повторити`}
+            </Button>
+          </StateBlock>
+        </div>
+      )
+    }
+    return (
+      <>
+        <ProjectsNotice
+          of="decisions"
+          online={online}
+          failed={query.isError}
+          busy={query.isFetching}
+          onRetry={() => query.refetch()}
+        />
+        {visibleMine.length + visibleOther.length === 0 ? (
+          <div className={CARD}>
+            <StateBlock
+              icon={Inbox}
+              testId="pending-empty"
+              title={t`Нічого не чекає на ваше рішення`}
+              text={t`Нові проєкти, частки та контракти з’являться тут.`}
+            />
           </div>
         ) : (
-          <div className="space-y-6">
-            {visibleMine.length > 0 && (
-              <section className="space-y-3" aria-labelledby="pending-mine-heading">
-                <h2
-                  id="pending-mine-heading"
-                  tabIndex={-1}
-                  className="text-base font-semibold tracking-tight"
-                >
-                  {t`Очікують вашого рішення`}
-                </h2>
-                <div className="space-y-4">
-                  {KIND_SECTIONS.map(({ kind, title, icon }) => (
-                    <PendingKindSection
-                      key={kind}
-                      kind={kind}
-                      title={i18n._(title)}
-                      icon={icon}
-                      items={visibleMine.filter((i) => i.kind === kind)}
-                      zone="mine"
-                      onActed={(i) => handleActed(i, 'mine')}
-                    />
-                  ))}
-                  <PendingKindSection
-                    kind="OTHER"
-                    title={i18n._(OTHER_SECTION_TITLE)}
-                    icon={HelpCircle}
-                    items={visibleMine.filter((i) => !KIND_SECTIONS.some((s) => s.kind === i.kind))}
-                    zone="mine"
-                    // Stryker disable next-line ArrowFunction: dead by design, not merely untested — AC6 ("не гадает" at unrecognized kinds) means `PendingItemRow.renderActions`'s fallback for an unrecognized kind renders ONLY `OpenLink` (never approve/reject/cancel), and `OpenLink` never calls `onActed`. This wiring exists for structural parity with the other `PendingKindSection` call sites, but nothing in this bucket can ever invoke it.
-                    onActed={(i) => handleActed(i, 'mine')}
-                  />
-                </div>
-              </section>
-            )}
-
-            {visibleOther.length > 0 && (
-              <section className="space-y-3" aria-labelledby="pending-others-heading">
-                <h2
-                  id="pending-others-heading"
-                  tabIndex={-1}
-                  className="text-base font-semibold tracking-tight"
-                >
-                  {t`Очікують рішення інших`}
-                </h2>
-                <div className="space-y-4">
-                  {/* CONTRACT_TO_SIGN can never appear in proposedByMe (§2
-                      task insert — it isn't an `approvals` row at all) —
-                      no Contracts sub-section rendered here on purpose. */}
-                  {KIND_SECTIONS.filter((s) => s.kind !== 'CONTRACT_TO_SIGN').map(
-                    ({ kind, title, icon }) => (
-                      <PendingKindSection
-                        key={kind}
-                        kind={kind}
-                        title={i18n._(title)}
-                        icon={icon}
-                        items={visibleOther.filter((i) => i.kind === kind)}
-                        zone="proposedByMe"
-                        onActed={(i) => handleActed(i, 'proposedByMe')}
-                      />
-                    ),
-                  )}
-                  <PendingKindSection
-                    kind="OTHER"
-                    title={i18n._(OTHER_SECTION_TITLE)}
-                    icon={HelpCircle}
-                    items={visibleOther.filter(
-                      (i) => !KIND_SECTIONS.some((s) => s.kind === i.kind),
-                    )}
-                    zone="proposedByMe"
-                    // Stryker disable next-line ArrowFunction: same as the mine-zone «Другое» block above — dead by design, not merely untested. See that directive's comment for the full reasoning.
-                    onActed={(i) => handleActed(i, 'proposedByMe')}
-                  />
-                </div>
-              </section>
-            )}
+          <div className={CARD} data-testid="pending-card">
+            {zone('mine', visibleMine)}
+            {zone('proposedByMe', visibleOther)}
           </div>
         )}
+      </>
+    )
+  }
+
+  return (
+    <div
+      data-testid="pending-page"
+      tabIndex={-1}
+      className="h-full min-h-0 overflow-y-auto outline-none"
+      aria-busy={pending || undefined}
+    >
+      <div className="flex max-w-[680px] flex-col gap-3 px-4 pb-6 pt-3 lg:max-w-[992px]">
+        <h1 className="text-[28px] font-bold leading-9 sm:sr-only">
+          <Trans>Чекають рішення</Trans>
+        </h1>
+        {content()}
       </div>
+    </div>
+  )
+}
+
+/** Who has to decide. Empty kinds are left out, and so is an empty zone. */
+function Zone({
+  zone,
+  items,
+  onActed,
+  onRejectStateChange,
+}: {
+  zone: PendingZone
+  items: PendingItemOrUnknown[]
+  onActed: (item: PendingItemOrUnknown) => void
+  onRejectStateChange: (item: PendingItemOrUnknown, state: RejectState) => void
+}) {
+  const { t, i18n } = useLingui()
+  if (items.length === 0) return null
+  const headingId = zone === 'mine' ? 'pending-mine-heading' : 'pending-others-heading'
+  return (
+    <section aria-labelledby={headingId} className="pt-3">
+      <div className="flex items-baseline gap-2">
+        <h2 id={headingId} tabIndex={-1} className="text-[17px] font-semibold leading-6">
+          {zone === 'mine' ? t`Очікують вашого рішення` : t`Очікують рішення інших`}
+        </h2>
+        <span className="text-[13px] tabular-nums text-muted-foreground">{items.length}</span>
+      </div>
+      {[...KIND_SECTIONS, { kind: 'OTHER' as const, title: OTHER_SECTION_TITLE }].map(
+        ({ kind, title }) => (
+          <PendingKindSection
+            key={kind}
+            kind={kind}
+            title={i18n._(title)}
+            items={items.filter((i) => sectionKindOf(i) === kind)}
+            zone={zone}
+            onActed={onActed}
+            onRejectStateChange={onRejectStateChange}
+          />
+        ),
+      )}
+    </section>
+  )
+}
+
+/** The list and its skeleton stand in the same card. */
+const CARD = 'lg:rounded-xl lg:border lg:border-border lg:bg-card lg:px-4 lg:pb-2'
+
+function PendingSkeleton() {
+  const { t } = useLingui()
+  return (
+    <div
+      role="status"
+      aria-label={t`Завантаження рішень`}
+      data-testid="pending-loading"
+      className={`pt-3 ${CARD}`}
+    >
+      <Skeleton className="h-6 w-56" />
+      <div className="pb-1 pt-3">
+        <Skeleton className="h-4 w-20" />
+      </div>
+      {[0, 1, 2].map((row) => (
+        <PendingGhostRow key={row} />
+      ))}
     </div>
   )
 }
