@@ -506,8 +506,9 @@ describe('floating corner placement and order', () => {
 describe('a message that leaves the corner', () => {
   const button = (name: string) =>
     within(screen.getByRole('group', { name: new RegExp(name) })).getByRole('button')
+  type Step = 'pointerDown' | 'pointerUp' | 'click'
   /** A press as the browser sends it, with the time on the clock of the page. */
-  const press = (name: string, types = ['pointerDown', 'pointerUp', 'click'] as const) => {
+  const press = (name: string, types: Step[] = ['pointerDown', 'pointerUp', 'click']) => {
     const target = button(name)
     for (const type of types) {
       const event = createEvent[type](target, { detail: 1 })
