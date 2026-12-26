@@ -281,8 +281,10 @@ export class SalaryAccrualService {
           isNull(transactions.deletedAt),
           notExists(
             this.db.db
-              // Stryker disable next-line ObjectLiteral: NOT EXISTS asks only whether a row is there, never what it selects, and Postgres accepts an empty select list, so `select({})` asks the same question
-              .select({ id: notifications.id })
+              .select(
+                // Stryker disable next-line ObjectLiteral: NOT EXISTS asks only whether a row is there, never what it selects, and Postgres accepts an empty select list, so `select({})` asks the same question
+                { id: notifications.id },
+              )
               .from(notifications)
               .where(
                 and(
