@@ -92,6 +92,7 @@ describe.each([
     expect(onClose).not.toHaveBeenCalled()
     now += 600
     press(submit())
+    expect(onClose).not.toHaveBeenCalled()
     await waitFor(() => expect(api.delete).toHaveBeenCalledOnce())
   })
 

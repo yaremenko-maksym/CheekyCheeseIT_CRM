@@ -34,6 +34,8 @@ function startQuestion() {
   const shown = startPresses()
   /** Whether the press that is under way began too soon; `null`: nothing is pressed. */
   let early: boolean | null = null
+  /** For the time of one click beside the sheet: it is too soon to close anything. */
+  let refused = false
   const begin = (e: SyntheticEvent) => {
     early = shown.tooSoon(lateness(e))
   }
@@ -67,14 +69,17 @@ function startQuestion() {
         // not get there leaves the listener for the next one, which would close the sheet.
         if ((e.target as Element).closest('[role=dialog], [role=alertdialog]'))
           presses.onClickCapture(e)
-        else early ??= shown.tooSoon(lateness(e))
+        else {
+          refused = early ?? shown.tooSoon(lateness(e))
+          early = null
+        }
       },
       onClick: () => {
-        early = null
+        refused = false
       },
     },
     /** Whether the click that asks to close the sheet is the rest of the press that opened it. */
-    refused: () => early === true && window.event?.type === 'click',
+    refused: () => refused,
     guard: {
       ...presses,
       // Radix reports a touch when the finger is up: the press itself is `originalEvent`.
