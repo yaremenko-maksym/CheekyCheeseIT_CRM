@@ -163,7 +163,8 @@ const notificationsOf = (client: Client) =>
 const teamsService = (client: Client) =>
   new TeamsService(
     client.svc,
-    {} as never, // UsersService: only archive / unarchive call it
+    // UsersService: only archive / unarchive call it; no share proposal in this file
+    { cancelShareProposalsInTx: async () => undefined } as never,
     new TeamAuditLogService(client.svc),
     notificationsOf(client),
   )
@@ -179,7 +180,7 @@ const usersService = (client: Client) =>
     {} as never,
     { getStatusInTx: async () => 'NONE' as const } as never, // no share proposal in this file
     notificationsOf(client),
-    {} as never,
+    { cancelPendingOfSeniorInTx: async () => undefined } as never,
   )
 const rejoinService = (client: Client) =>
   new RejoinTeamService(client.svc, teamsService(client), {

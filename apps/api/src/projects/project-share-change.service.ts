@@ -493,7 +493,7 @@ export class ProjectShareChangeService {
   /**
    * Owner decision 2026-12-26: a pending proposal ends with its ground (the project is archived, or its
    * senior is archived or no longer a SENIOR). Nothing pending: no write. The projects stay locked for
-   * the caller, who already holds the `users` rows he needs and names in `team` the team he writes next.
+   * the caller, who already holds the `users` rows and names in `team` the team it writes next.
    *
    * A proposal that got its project before us is not in the first read: the second one, on the locked
    * projects, starts the transaction again. The caller runs under `withDeadlockRetry`.

@@ -118,9 +118,9 @@ const usersService = (client: Client) =>
     {} as never,
     teamsService(client),
     {} as never,
-    {} as never,
+    { getStatusInTx: async () => 'NONE' as const } as never, // no share proposal in this file
     notificationsOf(client),
-    {} as never,
+    { cancelPendingOfSeniorInTx: async () => undefined } as never,
   )
 
 async function wipe(): Promise<void> {

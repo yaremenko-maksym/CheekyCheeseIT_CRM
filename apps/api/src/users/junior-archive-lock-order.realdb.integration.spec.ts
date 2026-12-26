@@ -205,8 +205,8 @@ describe.skipIf(!hasDatabaseUrl())(
         new TeamAuditLogService(clientB.svc),
         gatedAuditB,
         new AuditLogService(clientB.svc),
-        {} as never,
         {} as never, // TeamsService — only the DROP branch calls it
+        { cancelShareProposalsInTx: async () => undefined } as never,
       )
 
       // Client A: the project archive. `findOne` (the response shape) is out of scope here.
@@ -215,7 +215,7 @@ describe.skipIf(!hasDatabaseUrl())(
         new ProjectAuditLogService(clientA.svc),
         {} as never, // UsersService — only unarchive calls it
         { findOne: async () => null } as never,
-        {} as never,
+        { cancelPendingOfProjectsInTx: async () => undefined } as never,
       )
 
       const b = userArchive.archive(JUNIOR_ID, ADMIN_ID, { id: ADMIN_ID, role: 'ADMIN' })
