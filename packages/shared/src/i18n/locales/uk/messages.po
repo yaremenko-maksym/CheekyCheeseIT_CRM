@@ -5268,6 +5268,7 @@ msgstr "Підключення увімкнено"
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx

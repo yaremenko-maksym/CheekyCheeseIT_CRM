@@ -151,12 +151,21 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     answer(() => Promise.resolve({ data: [] }))
     renderDialog()
     expect(await screen.findByText(EMPTY)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Спробувати ще раз' })).not.toBeInTheDocument()
     cleanup()
 
     answer(() => Promise.reject(new Error('down')))
     renderDialog()
     expect(await screen.findByText('Не вдалося завантажити команди.')).toBeInTheDocument()
     expect(screen.queryByText(EMPTY)).not.toBeInTheDocument()
+
+    // The button names its own list: the HR list below can offer the same words.
+    const retry = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    expect(retry).toHaveAccessibleDescription('Не вдалося завантажити команди.')
+    answer(() => Promise.resolve({ data: [] }))
+    fireEvent.click(retry)
+    expect(await screen.findByText(EMPTY)).toBeInTheDocument()
+    expect(retry).not.toBeInTheDocument()
   })
 })
 

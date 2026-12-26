@@ -212,7 +212,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                         <Users className="h-3 w-3" />
                         <Trans>Приєднатися до команди дропа</Trans>
                       </div>
-                      <p className="text-muted-foreground mt-0.5">
+                      <p id="rejoin-drop-teams-status" className="text-muted-foreground mt-0.5">
                         {dropTeamsQuery.isPending ? (
                           <Trans>Завантаження…</Trans>
                         ) : dropTeamsQuery.isError ? (
@@ -232,6 +232,17 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                     </div>
                   </label>
                 </RadioGroup>
+                {dropTeamsQuery.isError && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 justify-self-start lg:min-h-9"
+                    aria-describedby="rejoin-drop-teams-status"
+                    onClick={() => void dropTeamsQuery.refetch()}
+                  >
+                    <Trans>Спробувати ще раз</Trans>
+                  </Button>
+                )}
               </Field>
             )}
           </form.Field>
