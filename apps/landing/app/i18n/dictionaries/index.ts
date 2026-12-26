@@ -6,7 +6,7 @@ import { ru } from './ru'
 import { es } from './es'
 import { pt } from './pt'
 
-/** Locale -> Dictionary lookup — every route file imports `getDictionary(locale)` with its own hardcoded locale (never a dynamically-detected one, see `i18n/locale.ts` module doc). */
+/** Locale -> Dictionary lookup for tests. A route file imports its one dictionary directly: this barrel would put all five into the route's chunk. */
 export const DICTIONARIES: Record<Locale, Dictionary> = { en, uk, ru, es, pt }
 
 export function getDictionary(locale: Locale): Dictionary {

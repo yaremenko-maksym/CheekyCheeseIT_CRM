@@ -14,7 +14,7 @@
   "scripts": {
     "typecheck": "tsc-rs --noEmit -p tsconfig.typecheck.json",
     "lint": "eslint src",
-    "build": "tsc --outDir dist",
+    "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
     "test:watch": "vitest"
   },

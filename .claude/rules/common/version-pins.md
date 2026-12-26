@@ -91,10 +91,10 @@ Root `pnpm.overrides` holds more entries than this file names. List them all wit
 `node -p "Object.keys(require('./package.json').pnpm.overrides).join('\n')"`. Recorded here (ranges live
 in `package.json`):
 
-- **`vite`:** GHSA-698v-4r3x-3vcv (moderate), id at adoption (PR #1066); floor raised later. Drop it when
-  the `vite` specifiers of `apps/web` and `apps/landing` reach the override's floor. Bumping those two
-  specifiers is the preferred end state; the override stays because PR #1066 unblocked the advisory gate
-  for every open PR without changing what two apps resolve (detail: rationale file).
+- **`vite`:** no override any more. The floor for GHSA-698v-4r3x-3vcv is the `^6.4.6` specifier of `apps/web`
+  and `apps/landing`: never lower it, and raise both together. After any lockfile change,
+  `grep '^  /vite/' pnpm-lock.yaml` must show 6.x at or above that floor only (`vitest` alone accepts
+  any `^6`, `^7` or `^8`).
 - **`es-toolkit`:** GHSA-mc5p-3gj7-h877 (high, `compat` `template`). In the `apps/web` bundle through
   `recharts` only. Drop it when `npm view recharts@<locked version> dependencies.es-toolkit` shows a floor
   at or above the override's floor.

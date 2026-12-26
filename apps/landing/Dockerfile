@@ -5,9 +5,8 @@
 # The nginx/Dockerfile COPYs --from=landing-builder dist/ to serve the landing
 # page under cheekycheese.tech.
 #
-# No VITE_API_URL: the landing is a public static page with no direct API
-# calls. If it ever needs API access, same-origin /api proxy on cheekycheese.tech
-# will handle it transparently (nginx is already configured for it).
+# No VITE_API_URL: the vacancy list and both public forms call the API through
+# the same-origin /api proxy on cheekycheese.tech (nginx).
 # ============================================================
 FROM node:22-alpine AS builder
 
@@ -19,10 +18,9 @@ WORKDIR /app
 ARG VITE_BUILD_VERSION=
 ENV VITE_BUILD_VERSION=$VITE_BUILD_VERSION
 
-# task-vacancies-api (PR #390, follow-up landing form): Cloudflare Turnstile
-# site key baked into the landing bundle at build time. Empty is a valid,
-# safe default — the form/widget do not exist in the bundle until #390
-# merges, so an unset key simply means "no Turnstile widget yet". Kept in
+# Cloudflare Turnstile site key of the contact and vacancy-apply forms, baked
+# into the landing bundle at build time. A build whose forms must work needs a
+# real key: without a token the forms refuse to submit. Kept in
 # sync with the equivalent ARG in nginx/Dockerfile's landing-builder stage
 # (the actual stage used by the production build in deploy.yml) — this file
 # is a standalone build path for local/manual landing-only builds.
