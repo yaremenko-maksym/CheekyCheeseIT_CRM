@@ -5,6 +5,7 @@
  */
 import { documentSchema } from '../../../packages/shared/src/schemas/documents'
 import { vacancySchema } from '../../../packages/shared/src/schemas/vacancies'
+import { takesPress } from '../fixtures/double-press'
 import { test, expect, USERS } from './fixtures'
 import { jsonValid } from './fixtures/route-helpers'
 
@@ -251,7 +252,8 @@ test('a "Download" button that waits looks disabled and keeps the focus', async 
   await item.press('Enter')
   await expect(item).toHaveCount(0)
   await expect(menu).toBeFocused()
-  await menu.press('Enter')
+  // The Enter that chose the item is over with the menu: the same key counts again half a second later.
+  await (await takesPress(menu)).press('Enter')
   await expect(item).toHaveCSS('opacity', '0.5')
   await expect(item).toHaveCSS('pointer-events', 'none')
   await page.keyboard.press('Escape')
