@@ -8,7 +8,7 @@ import { useReloadGuard } from '@/hooks/use-reload-guard'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
-import { focusFirstInvalid, scrollToReceiptError } from '@/lib/focus-first-invalid'
+import { focusFirstInvalidInDialog, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -387,10 +387,7 @@ export function CreateTransactionDialog({
     const wrongFields = Object.keys(errors)
     // The receipt stands below every other field. With no receipt error this does nothing.
     if (wrongFields.length === 1) scrollToReceiptError()
-    // In the next frame: the error of this press is not rendered yet.
-    if (errors.amount) {
-      requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
-    }
+    if (errors.amount || errors.backdateReason) focusFirstInvalidInDialog()
     if (wrongFields.length > 0) return
     mutation.mutate()
   }
@@ -652,6 +649,8 @@ export function CreateTransactionDialog({
               onChange={(day) => {
                 setTxDate(day)
                 clearFieldError('backdateReason')
+                // The server may have refused the old day.
+                if (mutation.isError) mutation.reset()
               }}
               className="h-9 text-sm"
             />
