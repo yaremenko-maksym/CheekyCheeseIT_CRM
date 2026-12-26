@@ -271,6 +271,8 @@ export interface CreateForm {
   receipt: ReceiptState
   notes: string
   txDate: string
+  /** Why the day is older than the backdating window; sent only when it is. */
+  backdateReason: string
 }
 
 /** What a kind starts from; switching the kind puts these back and keeps the rest. */
@@ -292,6 +294,7 @@ export const emptyCreateForm = (type: DialogTxType, isManager: boolean): CreateF
   receipt: emptyReceiptState(),
   notes: '',
   txDate: kyivToday(),
+  backdateReason: '',
 })
 
 /**

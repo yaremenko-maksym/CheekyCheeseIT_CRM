@@ -26,6 +26,7 @@ function user(role: SessionUser['role']): SessionUser {
     avatarUrl: null,
     avatarDocumentId: null,
     seniorSharePercent: 26,
+    locale: 'uk',
   }
 }
 

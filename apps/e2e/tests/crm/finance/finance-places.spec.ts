@@ -431,3 +431,33 @@ for (const locale of ['uk', 'en'] as const)
       expect(room, filters).toBeGreaterThanOrEqual(0)
     }
   })
+
+for (const width of [320, 375, 1440])
+  test(`${width}: the reason of an old day comes under the day and moves nothing above it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, [])
+    await page.getByTestId('finance-create-transaction-button').click()
+    const day = page.getByTestId('create-transaction-date')
+    await day.scrollIntoViewIfNeeded()
+    await day.click()
+    // Two months back is past the window on every day of the year.
+    for (let i = 0; i < 2; i++)
+      await page.getByRole('button', { name: 'Попередній місяць' }).click()
+    const before = await box(day)
+    await page.locator('[role="gridcell"]:not([data-outside="true"]) button').first().click()
+    const reason = page.getByLabel('Причина давньої дати')
+    await expect(reason).toBeVisible()
+    await expect(page.getByRole('grid')).toHaveCount(0)
+    const [above, field] = [await box(day), await box(reason)]
+    expect(above.y).toBe(before.y)
+    expect(field.y).toBeGreaterThanOrEqual(above.y + above.height)
+    expect(field.height).toBeGreaterThanOrEqual(width < 1024 ? 44 : 36)
+    expect(field.x).toBeGreaterThanOrEqual(16)
+    expect(field.x + field.width).toBeLessThanOrEqual(width - 16)
+
+    await page.getByTestId('create-transaction-submit').click()
+    await expect(reason).toHaveAttribute('aria-invalid', 'true')
+    await expect(reason).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
+  })

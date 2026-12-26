@@ -6,6 +6,7 @@ import type { TransactionDto } from '@crm/shared'
 import {
   kyivToday,
   latestSettleBusinessDay,
+  oldestUnexplainedDay,
   receiptMandatoryError,
   salaryPaidAmountDeviation,
   transactionAmountError,
@@ -55,6 +56,7 @@ import {
 } from './FundingSourceFields'
 import { ReceiptInput, emptyReceiptState, receiptFields, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
+import { BackdateReasonField } from './BackdateReasonField'
 
 export function PaySalaryDialog({
   tx,
@@ -92,6 +94,10 @@ export function PaySalaryDialog({
   const [receiptError, setReceiptError] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
   const [payoutDate, setPayoutDate] = useState(kyivToday)
+  const [backdateReason, setBackdateReason] = useState('')
+  const [backdateReasonError, setBackdateReasonError] = useState<string | null>(null)
+  // `selfPayer` = a MANAGER: the server refuses that far a day from them, reason or not.
+  const needsBackdateReason = !selfPayer && payoutDate < oldestUnexplainedDay(kyivToday())
 
   // Fix round 7 (owner decision 2026-12-08): the server marks a MANAGER's row whose pay keeps the
   // receipt already on it; then there is no receipt input, no receipt rule and none is sent.
@@ -179,6 +185,8 @@ export function PaySalaryDialog({
     setReceiptError(null)
     setNotes('')
     setPayoutDate(kyivToday())
+    setBackdateReason('')
+    setBackdateReasonError(null)
   }
 
   const mutation = useOneAtATime(
@@ -226,6 +234,7 @@ export function PaySalaryDialog({
         currency,
         paidAmount: parsedPaidAmount,
         txDate: payoutDate,
+        ...(needsBackdateReason && { backdateReason: backdateReason.trim() }),
         ...(keepsReceipt ? {} : receiptFields(receipt)),
         notes: notes || null,
       },
@@ -283,7 +292,9 @@ export function PaySalaryDialog({
     }
     // No payer picked (a viewer with no default payer): never send a request without one.
     if (!account) setAccountError(t`Виберіть рахунок, з якого оплачено`)
-    if (!tx || !account || !hasAmountInput || liveAmountError || receiptErr) {
+    const lacksReason = needsBackdateReason && !backdateReason.trim()
+    if (lacksReason) setBackdateReasonError(t`Вкажіть, чому дата така давня`)
+    if (!tx || !account || !hasAmountInput || liveAmountError || receiptErr || lacksReason) {
       focusRefusedField()
       return
     }
@@ -375,7 +386,10 @@ export function PaySalaryDialog({
             <DatePickerField
               id="pay-salary-date"
               value={payoutDate}
-              onChange={setPayoutDate}
+              onChange={(day) => {
+                setPayoutDate(day)
+                setBackdateReasonError(null)
+              }}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
               {...(sourceDateKey ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}
               className={FIELD}
@@ -389,6 +403,18 @@ export function PaySalaryDialog({
               </p>
             )}
           </div>
+          {needsBackdateReason && (
+            <BackdateReasonField
+              idPrefix="pay-salary"
+              look="dialog"
+              value={backdateReason}
+              onChange={(reason) => {
+                setBackdateReason(reason)
+                setBackdateReasonError(null)
+              }}
+              error={backdateReasonError}
+            />
+          )}
 
           {/* task-senior-settle-owner: account selection is the shared
           FundingSourceFields (same UI as SettleSeniorPayoutDialog). The parent

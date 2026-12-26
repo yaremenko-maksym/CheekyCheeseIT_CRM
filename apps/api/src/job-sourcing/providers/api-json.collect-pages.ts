@@ -365,7 +365,7 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
       const response = await ctx.fetchText(request)
       resolution = 'USED'
       status = response.status
-      const statusCode = classifyStatus(status)
+      const statusCode = classifyStatus(status, spec.type)
       if (statusCode !== null) {
         failure = { code: statusCode, message: `provider answered HTTP ${status}`, status }
       } else if (status === 304 && cached !== null) {

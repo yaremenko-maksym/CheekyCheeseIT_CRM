@@ -39,6 +39,14 @@ it('a salary: the sum, the kind, the time of the send, and its month', () => {
   ])
 })
 
+it('the reason of an old day stands under the day', () => {
+  show({ form: { txDate: '2025-01-02', backdateReason: 'Пізній рахунок' } })
+  expect(rows().slice(0, 2)).toEqual([
+    ['Дата', '02.01.2025'],
+    ['Причина давньої дати', 'Пізній рахунок'],
+  ])
+})
+
 it('an expense: its project, category and payer, no month; the link when there is no file', () => {
   show({
     type: 'EXPENSE',

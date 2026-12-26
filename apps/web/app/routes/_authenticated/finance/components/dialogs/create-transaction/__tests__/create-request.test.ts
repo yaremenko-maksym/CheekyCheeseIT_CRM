@@ -206,3 +206,22 @@ it('the body is frozen at the submit: a later change of the form is not sent, th
   expect(first).toMatchObject({ amount: 100, idempotencyKey: 'a' })
   expect(second).toEqual({ ...first, idempotencyKey: 'b' })
 })
+
+describe('the reason of an old day', () => {
+  it.each<[DialogTxType, Partial<CreateForm>, Partial<Context>]>([
+    ['ADMIN_INCOME', { currency: 'USDT' }, { isSelectedProjectUsdt: true }],
+    ['ADMIN_INCOME', {}, {}],
+    ['EXPENSE', {}, {}],
+    ['SALARY', {}, {}],
+    ['MANAGER_PAYOUT', {}, {}],
+  ])('%s %o sends it with the day', async (type, over, ctx) => {
+    const day = { txDate: '2025-01-02', backdateReason: 'late invoice' }
+    const { body } = await send(type, { ...over, ...day }, ctx)
+    expect(body).toMatchObject(day)
+  })
+
+  it('a day that needs none sends no such key', async () => {
+    const { body } = await send('SALARY', { txDate: '2025-01-02' })
+    expect(body).not.toHaveProperty('backdateReason')
+  })
+})

@@ -16,6 +16,7 @@ export function DetailsCard({
   txDate,
   setTxDate,
   dateError,
+  dateReason,
   notes,
   setNotes,
   children,
@@ -24,6 +25,8 @@ export function DetailsCard({
   setTxDate: (v: string) => void
   /** The server refused this day. */
   dateError?: string | undefined
+  /** The field for the reason of a day that needs one, right under it. */
+  dateReason?: ReactNode
   notes: string
   setNotes: (v: string) => void
   children: ReactNode
@@ -83,6 +86,7 @@ export function DetailsCard({
             {dateError}
           </p>
         )}
+        {dateReason && <div className="px-4 pt-1 pb-3">{dateReason}</div>}
         {children}
         <div className="flex items-start">
           <Label

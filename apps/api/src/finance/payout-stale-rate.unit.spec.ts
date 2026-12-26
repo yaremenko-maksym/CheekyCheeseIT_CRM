@@ -48,6 +48,7 @@ const SENIOR_USER: SessionUser = {
   avatarUrl: null,
   avatarDocumentId: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 /**

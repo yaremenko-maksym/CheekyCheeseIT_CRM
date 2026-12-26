@@ -587,7 +587,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(reportCutoff).toBe('2026-08-13 00:00:00+00')
       // Sanity: this is the SAME instant CUTOFF_ISO (used to build the MED-B
       // fixture above) represents.
-      expect(new Date(`${reportCutoff.replace(' ', 'T')}:00`).toISOString()).toBe(CUTOFF_ISO)
+      expect(new Date(`${reportCutoff!.replace(' ', 'T')}:00`).toISOString()).toBe(CUTOFF_ISO)
     })
 
     it('HIGH-1 (security-review round 2): an ADMIN_INCOME in a DIFFERENT currency (UAH) on a USDT-payment project is NEVER treated as USDT — excluded from the apply file', async () => {

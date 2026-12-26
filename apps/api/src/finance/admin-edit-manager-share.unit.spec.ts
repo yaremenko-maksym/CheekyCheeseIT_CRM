@@ -45,6 +45,7 @@ const ADMIN: SessionUser = {
   avatarUrl: null,
   seniorSharePercent: 0,
   legalFullName: null,
+  locale: 'uk',
 }
 const TX_ID = 'tx-1'
 const PROJECT_ID = 'e0000000-0000-4000-8000-000000000001'

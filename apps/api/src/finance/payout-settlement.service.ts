@@ -10,7 +10,7 @@ import {
 import { ConfigService } from '@nestjs/config'
 import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { ManualPayoutMethod, SessionUser } from '@crm/shared'
-import { extractOnChainTxHash } from '@crm/shared'
+import { extractOnChainTxHash, kyivDayOf } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DEFAULT_PAYOUT_CONFIRMATION_THRESHOLD, type Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
@@ -34,7 +34,7 @@ import {
 } from './payout-settlement-steps.util'
 import { resolveSoleAdmin } from './sole-admin'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
-import { sourceBusinessDay } from './transaction-date.util'
+import { resolveTransactionDate, sourceBusinessDay } from './transaction-date.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
 // `b` is the wallet being matched against, always known at both call sites.
@@ -195,6 +195,7 @@ export class PayoutSettlementService {
     // On-chain sender, resolved during verification and persisted on the payout
     // for audit. Stays null for dev-simulate settlements (no chain data).
     let onChainFromAddress: string | null = null
+    let minedAt: Date | undefined
 
     if (!isSimulating) {
       // Idempotency (HOLE 2): a txHash already consumed by ANY on-chain
@@ -281,6 +282,7 @@ export class PayoutSettlementService {
       // Record WHO sent it (observable, non-blocking — exchange withdrawals
       // legitimately show the exchange's wallet). Persisted by the cascade.
       onChainFromAddress = normalizeEthAddress(verification.fromAddress)
+      minedAt = verification.minedAt
     }
 
     // On-chain (or dev-simulate) settlement landed in the sole admin's wallet;
@@ -293,9 +295,11 @@ export class PayoutSettlementService {
       currentUser,
       false,
       onChainFromAddress,
-      txDate,
+      // Owner decision D-2: a verified transfer is dated by its block, never by the payer.
+      isSimulating ? txDate : undefined,
       undefined,
       adminWallet,
+      minedAt,
     )
   }
 
@@ -462,6 +466,9 @@ export class PayoutSettlementService {
     // When set, the sole admin's wallet must still equal it inside this
     // transaction. Manual paths pass nothing (no wallet rule).
     expectedWallet?: string,
+    // The block time of a verified transfer. It is a fact, so neither the floor nor the window of
+    // an operator's date applies: a payer who submits his hash late is not refused.
+    minedAt?: Date,
   ) {
     const requestId = req.id
 
@@ -522,15 +529,15 @@ export class PayoutSettlementService {
         // being settled. Validate inside the same transaction as the status
         // claim so no concurrent edit can make the decision stale.
         //
-        // SR-809-M-3 = CR-809-L-3: this lookup runs ONLY when a date was actually
-        // supplied. Its whole purpose is to find the lower bound, so with no date
-        // there is nothing to bound — and #809's unconditional throw made every
-        // payout request without a PAYOUT row (legacy data, a half-failed create)
-        // permanently unpayable, including through `manualConfirmPayout`, which
-        // IS the ADMIN recovery path. `isNull(deletedAt)` stops a
-        // soft-deleted row from governing the bound of a live payment.
+        // SR-809-M-3 = CR-809-L-3: this lookup runs ONLY when there is a date to
+        // write (for a block date it only feeds the audit row). Its whole purpose is
+        // to find the lower bound, so with no date there is nothing to bound, and
+        // #809's unconditional throw made every payout request without a PAYOUT row
+        // (legacy data, a half-failed create) permanently unpayable, including through
+        // `manualConfirmPayout`, which IS the ADMIN recovery path. `isNull(deletedAt)`
+        // stops a soft-deleted row from governing the bound of a live payment.
         let payoutSourceTxDate: Date | null = null
-        if (txDate) {
+        if (txDate || minedAt) {
           const [payoutSource] = await dbtx
             .select({
               id: transactions.id,
@@ -546,31 +553,34 @@ export class PayoutSettlementService {
               ),
             )
             .limit(1)
-          if (!payoutSource) {
-            throw apiError(
-              'FINANCE_PAYOUT_TRANSACTION_NOT_FOUND_FOR_REQUEST',
-              HttpStatus.BAD_REQUEST,
-            )
+          if (txDate) {
+            if (!payoutSource) {
+              throw apiError(
+                'FINANCE_PAYOUT_TRANSACTION_NOT_FOUND_FOR_REQUEST',
+                HttpStatus.BAD_REQUEST,
+              )
+            }
+            // Backlog 338: a NULL-txDate PAYOUT floors on the KYIV day of createdAt.
+            if (txDate < sourceBusinessDay(payoutSource)) {
+              throw apiError('FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', HttpStatus.BAD_REQUEST)
+            }
           }
-          payoutSourceTxDate = payoutSource.txDate
-          // Backlog 338: a NULL-txDate PAYOUT floors on the KYIV day of createdAt.
-          const sourceDate = sourceBusinessDay(payoutSource)
-          if (txDate < sourceDate) {
-            throw apiError('FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', HttpStatus.BAD_REQUEST)
-          }
+          payoutSourceTxDate = payoutSource?.txDate ?? null
         }
         // SR-809-H-1 Scenario 3 / owner decision D-2: this is the date that ends
         // up on the PAYOUT row, and `invoice-creation.service` stamps the invoice
         // from it — a legal document. EXECUTED: the payment has happened by the
         // time this cascade runs, so the date is never ahead of today, and a
         // self-service role cannot reach back past the window.
-        const dateDecision = txDate
-          ? resolveTransactionDateWithPolicy(txDate, {
-              role: currentUser.role,
-              flow: 'EXECUTED',
-              backdateReason,
-            })
-          : undefined
+        const dateDecision = minedAt
+          ? { txDate: resolveTransactionDate(kyivDayOf(minedAt)), backdateReason: null }
+          : txDate
+            ? resolveTransactionDateWithPolicy(txDate, {
+                role: currentUser.role,
+                flow: 'EXECUTED',
+                backdateReason,
+              })
+            : undefined
         // ── SECURITY (LOW #6, defense-in-depth): in-transaction txHash-reuse guard.
         // A manual confirmation with a real on-chain hash credits the sole admin,
         // so a hash already consumed by another PAID payout must be rejected. Running this SELECT INSIDE the serialized flip (after the claim,

@@ -85,8 +85,15 @@ vi.mock('../../../api', () => ({
   },
 }))
 
-import { getCreateDraft, openDraft, openPrefilled, resetCreateDrafts } from '../../../create-drafts'
-import { answers, http, noAnswer } from '../../../__tests__/draft-fixtures'
+import {
+  getCreateDraft,
+  openDraft,
+  openPrefilled,
+  resetCreateDrafts,
+  sendCreate,
+} from '../../../create-drafts'
+import { emptyReceiptState } from '../../ReceiptInput'
+import { answers, content, http, noAnswer } from '../../../__tests__/draft-fixtures'
 import { setSessionCheck } from '@/lib/session-check'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 import { pickKind } from './pick-kind'
@@ -584,6 +591,30 @@ describe('a failed draft, opened', () => {
       'Транзакція, з якої виникло зобов’язання, вже не очікує виплати',
     )
     expect(byId('submit-error')).not.toHaveTextContent('Raw server text')
+  })
+
+  it('a receipt another row already has: the text of the API, the form and the file stay', async () => {
+    const file = new File(['x'], 'чек.pdf', { type: 'application/pdf' })
+    const receipt = { ...emptyReceiptState(), documentId: 'doc-1', fileName: file.name, file }
+    let id = ''
+    act(() => {
+      id = sendCreate('adm', content({ type: 'EXPENSE', send: write, form: { receipt } }))
+    })
+    await server.fail(
+      http(409, {
+        statusCode: 409,
+        code: 'FINANCE_RECEIPT_DOCUMENT_ALREADY_BOUND',
+        message: 'Raw',
+      }),
+    )
+    open()
+    setOpen(false)
+    act(() => openDraft(id))
+    expect(byId('submit-error')).toHaveTextContent('Цей чек уже прикріплено до іншої транзакції')
+    expect(byId('submit-error')).not.toHaveTextContent('Raw')
+    expect(amount()).toHaveValue('100')
+    expect(screen.getByTestId('receipt-file')).toHaveTextContent('Чек додано')
+    expect(byId('submit')).toBeEnabled()
   })
 
   it.each([

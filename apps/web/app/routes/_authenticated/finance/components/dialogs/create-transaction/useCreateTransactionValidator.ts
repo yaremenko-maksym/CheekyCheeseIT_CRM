@@ -21,6 +21,8 @@ type CreateTransactionValidatorArgs = {
   /** A list that has not arrived yet: its picker cannot be filled, and says so. */
   projectsLoading: boolean
   usersLoading: boolean
+  /** The day is older than the backdating window and nothing says why. */
+  lacksBackdateReason: boolean
 }
 
 // AC4: collect ALL validation errors up front (keyed by field) so the user
@@ -39,6 +41,7 @@ export function useCreateTransactionValidator({
   category,
   projectsLoading,
   usersLoading,
+  lacksBackdateReason,
 }: CreateTransactionValidatorArgs) {
   const { t } = useLingui()
   return function validate(): Record<string, string> {
@@ -100,6 +103,7 @@ export function useCreateTransactionValidator({
     if (type === 'MANAGER_PAYOUT' && !receiverId) {
       errors.receiver = person(t`Виберіть менеджера`)
     }
+    if (lacksBackdateReason) errors.backdateReason = t`Вкажіть, чому дата така давня`
     return errors
   }
 }

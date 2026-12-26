@@ -1,4 +1,5 @@
 /** `DetailsCard`: the date row, the project row of the kinds that have one, the description. */
+import type { ReactNode } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { formatDate, kyivToday } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,10 +8,10 @@ import { DetailsCard } from '../DetailsCard'
 
 const dotted = (day: string) => day.split('-').reverse().join('.')
 
-function card(txDate: string, notes = '') {
+function card(txDate: string, notes = '', dateReason?: ReactNode) {
   const props = { txDate, setTxDate: vi.fn(), notes, setNotes: vi.fn() }
   render(
-    <DetailsCard {...props}>
+    <DetailsCard {...props} dateReason={dateReason}>
       <p>Рядок проєкту</p>
     </DetailsCard>,
     { wrapper: I18nTestProvider },
@@ -39,6 +40,17 @@ describe('DetailsCard', () => {
     expect(date).not.toHaveTextContent('Сьогодні')
     expect(date.getAttribute('aria-label')).toBe(`Дата: ${date.textContent}`)
     expect(date.textContent).toBe(formatDate('2026-04-07', 'uk', 'dayMonthYear'))
+  })
+
+  it('the reason of the day stands between the day and the next row', () => {
+    card('2025-01-02', '', <p>Причина</p>)
+    const reason = screen.getByText('Причина')
+    expect(screen.getByTestId('create-transaction-date').compareDocumentPosition(reason)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(reason.compareDocumentPosition(screen.getByText('Рядок проєкту'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
   })
 
   it('the description is named, reports its text and has a quiet placeholder', () => {

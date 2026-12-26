@@ -496,7 +496,7 @@ describe('expireRecordByWindow (Task 4.6 S8e, CR-M-3)', () => {
       kind: 'WINDOW_DROPPED',
     } as never)
     expect(ok).toBe(true)
-    const text = new PgDialect().sqlToQuery(execute.mock.calls[0][0] as SQL).sql
+    const text = new PgDialect().sqlToQuery(execute.mock.calls[0]![0] as SQL).sql
     expect(text).toContain(`'EXPIRED'::job_availability`)
     expect(text).not.toContain(`SET availability = 'CLOSED'`)
   })
@@ -535,7 +535,7 @@ describe('reopenRecord (Task 4.6 S8f)', () => {
     const execute = vi.fn(async (_q: unknown) => ({ rows: [{ id: 'r' }] }))
     expect(await reopenRecord({ execute } as never, base.runId, open)).toBe(true)
     expect(execute).toHaveBeenCalledTimes(1)
-    const { sql: text, params } = new PgDialect().sqlToQuery(execute.mock.calls[0][0] as SQL)
+    const { sql: text, params } = new PgDialect().sqlToQuery(execute.mock.calls[0]![0] as SQL)
     expect(text).toContain(`SET availability = 'OPEN'::job_availability`)
     expect(text).toContain(
       `availability IN ('CLOSED'::job_availability, 'EXPIRED'::job_availability)`,

@@ -19,6 +19,7 @@ export function DraftRecord({ draft }: { draft: CreateDraft }) {
   const time = clock(draft.sentAt, locale)
   const rows: [label: string, value: string | null][] = [
     [t`Дата`, form.txDate && formatDate(form.txDate, locale)],
+    [t`Причина давньої дати`, form.backdateReason],
     [t`Проєкт`, names.project],
     [t`Категорія`, type === 'EXPENSE' ? form.category : null],
     [t`Отримувач`, names.receiver],

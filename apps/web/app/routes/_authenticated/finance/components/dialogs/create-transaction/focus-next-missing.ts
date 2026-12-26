@@ -1,6 +1,7 @@
 /** The control of each field the validator names. */
 const CONTROL: Record<string, string> = {
   amount: '[inputmode="decimal"]',
+  backdateReason: '[data-testid="create-transaction-backdate-reason"]',
   receipt: '[data-receipt-picker], [data-testid="receipt-input-url-field"]',
   project: '[data-testid="create-transaction-project-trigger"]',
   receiver:

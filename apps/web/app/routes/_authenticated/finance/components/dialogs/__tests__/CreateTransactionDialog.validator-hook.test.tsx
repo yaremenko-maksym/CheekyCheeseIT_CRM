@@ -36,6 +36,7 @@ function validate(over: Partial<Args> = {}): Record<string, string> {
     category: 'Банк',
     projectsLoading: false,
     usersLoading: false,
+    lacksBackdateReason: false,
     ...over,
   }
   const { result } = renderHook(() => useCreateTransactionValidator(args), {

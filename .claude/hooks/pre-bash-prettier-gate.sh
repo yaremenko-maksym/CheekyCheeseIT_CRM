@@ -60,7 +60,15 @@ block() {
   exit 2
 }
 
-CMD=$(python3 -I -B -c "import json,sys; d=json.load(sys.stdin); print(d.get('tool_input',{}).get('command',''))" 2>/dev/null || true)
+# Hot path, before any python: no `push` in the raw payload = no push in the command. JSON can
+# only hide an ASCII letter as \u00xx, so that spelling goes on to the real check.
+INPUT=$(cat)
+case "$INPUT" in
+*push* | *\\u00*) ;;
+*) exit 0 ;;
+esac
+
+CMD=$(printf '%s' "$INPUT" | python3 -I -B -c "import json,sys; d=json.load(sys.stdin); print(d.get('tool_input',{}).get('command',''))" 2>/dev/null || true)
 
 # Fast exit: no `git` word or no `push` word anywhere in the command.
 [ -z "$CMD" ] && exit 0

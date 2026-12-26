@@ -6,6 +6,7 @@ const FORM = `
   <input inputmode="decimal" id="amount" />
   <button data-receipt-picker id="receipt"></button>
   <button data-testid="create-transaction-project-trigger" id="project"></button>
+  <input data-testid="create-transaction-backdate-reason" id="reason" />
   <input id="notes" />
   <button data-testid="admin-income-receiver-trigger" id="receiver"></button>
   <input data-testid="create-transaction-expense-category-input" id="category" />`
@@ -26,6 +27,7 @@ it.each([
   // The validator names the fields in its own order, the focus follows the form.
   ['amount', ['category', 'receiver', 'project'], 'project'],
   ['amount', ['project', 'category'], 'project'],
+  ['amount', ['receiver', 'backdateReason'], 'reason'],
   ['notes', ['amount', 'receiver'], 'receiver'],
   ['notes', ['category'], 'category'],
 ])('from %s with %j missing: %s', (from, missing, next) => {

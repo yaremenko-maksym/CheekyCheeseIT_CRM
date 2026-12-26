@@ -336,6 +336,123 @@ describe('PaySalaryDialog — ADMIN defaults to himself as payer', () => {
   })
 })
 
+describe('PaySalaryDialog: a day older than the backdating window', () => {
+  const daysAgo = (days: number) =>
+    new Date(Date.parse(kyivToday()) - days * 86_400_000).toISOString().slice(0, 10)
+  const reasonField = () => screen.queryByLabelText('Причина давньої дати')
+
+  async function openOldRow() {
+    renderDialog({ ...TX, txDate: `${daysAgo(60)}T00:00:00.000Z` })
+    fireEvent.change(await screen.findByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}` },
+    })
+  }
+  const pickDay = (day: string) =>
+    fireEvent.change(screen.getByTestId('pay-salary-txdate'), { target: { value: day } })
+
+  it('asks an ADMIN for the reason, pays only with one and sends it', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    const field = reasonField()!
+    expect(field).toHaveAttribute('placeholder', expect.stringContaining('31'))
+    expect(field).not.toHaveAttribute('aria-invalid')
+    expect(field).not.toHaveFocus()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(field).toBeInvalid()
+    expect(field).toHaveFocus()
+    expect(field).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
+    expect(screen.getByRole('alert')).toHaveTextContent('Вкажіть, чому дата така давня')
+    expect(paySalaryMock).not.toHaveBeenCalled()
+
+    fireEvent.change(reasonField()!, { target: { value: ' paid in cash ' } })
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect(paySalaryMock.mock.calls[0]![1]).toMatchObject({
+      txDate: daysAgo(40),
+      backdateReason: 'paid in cash',
+    })
+  })
+
+  it('takes spaces alone as no reason', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: '   ' } })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('asks from the first day outside the window, with no error before a submit without a reason', async () => {
+    currentUser = ADMIN
+    renderDialog({ ...TX, txDate: `${daysAgo(60)}T00:00:00.000Z` })
+    await screen.findByTestId('receipt-input-url-field')
+    pickDay(daysAgo(31))
+    expect(reasonField()).not.toBeInTheDocument()
+    // Refused for the missing receipt only.
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-error-receipt')).toBeInTheDocument()
+    pickDay(daysAgo(32))
+    expect(reasonField()).toBeValid()
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+  })
+
+  it('does not blame a typed reason when something else is missing', async () => {
+    currentUser = ADMIN
+    renderDialog({ ...TX, txDate: `${daysAgo(60)}T00:00:00.000Z` })
+    await screen.findByTestId('receipt-input-url-field')
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByTestId('pay-salary-error-receipt')).toBeInTheDocument()
+    expect(reasonField()).toBeValid()
+    expect(screen.queryByText('Вкажіть, чому дата така давня')).not.toBeInTheDocument()
+  })
+
+  it('cancel clears a typed reason', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    fireEvent.click(screen.getByTestId('pay-salary-cancel'))
+    expect(reasonField()).not.toBeInTheDocument()
+    pickDay(daysAgo(40))
+    expect(reasonField()).toHaveValue('')
+  })
+
+  it('drops the reason when the ADMIN goes back to a recent day', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.change(reasonField()!, { target: { value: 'paid in cash' } })
+    pickDay(daysAgo(3))
+    expect(reasonField()).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect(paySalaryMock.mock.calls[0]![1]).not.toHaveProperty('backdateReason')
+  })
+
+  it('forgets the missing reason when the day changes', async () => {
+    currentUser = ADMIN
+    await openOldRow()
+    pickDay(daysAgo(40))
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(await screen.findByText('Вкажіть, чому дата така давня')).toBeInTheDocument()
+    pickDay(daysAgo(3))
+    pickDay(daysAgo(40))
+    expect(reasonField()).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('never asks a MANAGER: the server refuses that day from them in any case', async () => {
+    await openOldRow()
+    pickDay(daysAgo(40))
+    expect(reasonField()).not.toBeInTheDocument()
+  })
+})
+
 describe('PaySalaryDialog — any other role gets no default payer', () => {
   it('an ACCOUNTANT viewer: nothing preselected, submit asks for a payer and sends nothing', async () => {
     currentUser = { id: 'acc-id', displayName: 'Бухгалтер', role: 'ACCOUNTANT' }

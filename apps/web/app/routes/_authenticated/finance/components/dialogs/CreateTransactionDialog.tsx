@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Trans } from '@lingui/react/macro'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
-import { SALARY_ELIGIBLE_ROLES, formatNumber } from '@crm/shared'
+import { SALARY_ELIGIBLE_ROLES, formatNumber, kyivToday, oldestUnexplainedDay } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-media-query'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
@@ -69,6 +69,7 @@ import { ProjectSelectSection } from './create-transaction/ProjectSelectSection'
 import { ExistingSalaryParts } from './create-transaction/ExistingSalaryParts'
 import { SalaryFields } from './create-transaction/SalaryFields'
 import { DetailsCard } from './create-transaction/DetailsCard'
+import { BackdateReasonField } from './BackdateReasonField'
 import { dateRefusal } from './TxDateField'
 import { DirtyCloseConfirm } from './create-transaction/DirtyCloseConfirm'
 import { KeyHint, OutcomeAlert, SubmitBar } from './create-transaction/SubmitBar'
@@ -270,6 +271,9 @@ function CreateTransactionForm({
   // What the form counts as untouched: its opening, and the defaults of a kind switched to.
   const [untouched, setUntouched] = useState(form)
   const { type, receiverId, amount, currency, category, salaryMonth, notes, txDate } = form
+  // Only an ADMIN may date a row this far back; anybody else gets the server's refusal.
+  const needsBackdateReason = isAdmin && txDate < oldestUnexplainedDay(kyivToday())
+  const backdateReason = needsBackdateReason ? form.backdateReason.trim() : ''
   // Renders again when an upload moves on; the document it made is read here.
   useUploads()
   const receipt = withUploadedDocument(form.receipt)
@@ -499,6 +503,7 @@ function CreateTransactionForm({
     usersLoading: isManager
       ? salaryRecipients.data === undefined && !salaryRecipients.isError
       : usersQuery.isPending,
+    lacksBackdateReason: needsBackdateReason && !backdateReason,
   })
   const errors = validate()
   const fieldErrors = Object.fromEntries(
@@ -510,7 +515,13 @@ function CreateTransactionForm({
   /** The submit as it stands, frozen: the request is built here and never again. */
   function content(sender: NonNullable<typeof user>): CreateContent {
     const userId = sender.id
-    const sent: CreateForm = { ...form, receipt, projectId, currency: effectiveCurrency }
+    const sent: CreateForm = {
+      ...form,
+      receipt,
+      projectId,
+      currency: effectiveCurrency,
+      backdateReason,
+    }
     const send = buildCreateRequest(sent, { isSelectedProjectUsdt, isAdmin, userId })
     // The sender stands first: the party list calls him «Я (…)». A MANAGER's salary recipient need
     // not be in his `/users`.
@@ -848,11 +859,25 @@ function CreateTransactionForm({
                 )}
                 <DetailsCard
                   txDate={txDate}
-                  setTxDate={(v) => patch({ txDate: v })}
+                  setTxDate={(v) => {
+                    clearFieldError('backdateReason')
+                    patch({ txDate: v })
+                  }}
                   dateError={
                     draft?.phase === 'failed' && draft.form.txDate === txDate
                       ? dateRefusal(draft.error)
                       : undefined
+                  }
+                  dateReason={
+                    needsBackdateReason && (
+                      <BackdateReasonField
+                        idPrefix="create-transaction"
+                        look="sheet"
+                        value={form.backdateReason}
+                        onChange={(v) => patch({ backdateReason: v })}
+                        error={fieldErrors.backdateReason}
+                      />
+                    )
                   }
                   notes={notes}
                   setNotes={(v) => patch({ notes: v })}

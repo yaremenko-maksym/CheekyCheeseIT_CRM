@@ -25,6 +25,7 @@ export function buildCreateRequest(form: CreateForm, context: RequestContext): C
     amount: parseStrictAmount(form.amount),
     notes: form.notes || null,
     txDate: form.txDate || null,
+    ...(form.backdateReason && { backdateReason: form.backdateReason }),
   }
   const receiptFields = receiptFieldsOf(form.receipt)
   const request =

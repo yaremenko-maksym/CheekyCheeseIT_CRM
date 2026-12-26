@@ -570,6 +570,9 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
       target: { value: `https://etherscan.io/tx/0x${'65'.padEnd(64, '0')}` },
     })
+    fireEvent.change(screen.getByTestId('pay-salary-backdate-reason'), {
+      target: { value: 'paid in June' },
+    })
     fireEvent.click(screen.getByTestId('pay-salary-submit'))
     await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
     expect(paySalaryMock.mock.calls[0]?.[1]).toEqual({
@@ -578,6 +581,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       currency: 'USDT',
       paidAmount: 500,
       txDate: '2026-06-15',
+      backdateReason: 'paid in June',
       receiptDocumentId: null,
       receiptExternalUrl: `https://etherscan.io/tx/0x${'65'.padEnd(64, '0')}`,
       notes: null,

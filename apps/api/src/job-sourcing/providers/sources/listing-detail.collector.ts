@@ -15,15 +15,16 @@ import {
   type CollectionBatch,
   type CollectionContext,
   type CollectionCounts,
+  type CollectionErrorCode,
   type InvalidSample,
   type RequestReport,
   type StopReason,
   type ValidatedCheckpoint,
 } from '../reporting-provider'
-import { createMeteredFetch, type Failure } from './metered-fetch'
+import { createMeteredFetch, isHostFailure, type Failure } from './metered-fetch'
 import {
+  goesOnAfterFailure,
   isNotRobotsFile,
-  MAX_FAILED_DETAILS,
   MAX_REDIRECTED_DETAILS,
   ROBOTS_MAX_BYTES,
   ROBOTS_PRODUCT_TOKEN,
@@ -31,6 +32,7 @@ import {
 import {
   countsTowardDrift,
   isDetailDrift,
+  isHostDown,
   siteIdentityKey,
   turningSelectionOf,
 } from './sitemap-jsonld'
@@ -393,13 +395,20 @@ export async function collectListingDetail<T extends ListingItem>(
   let tieTaken = false
   let redirects = 0
   let failed = 0
+  let lastFailure: CollectionErrorCode | null = null
+  // Stryker disable next-line ArrayDeclaration: a seeded string is no time, so `countsTowardDrift` never counts it.
+  const failedCreatedAtMs: (number | null)[] = []
   const nowMs = ctx.now().getTime()
   for (let item = due.shift(); item !== undefined; item = due.shift()) {
     const fetched = await politeFetch(item.url, source.detailMaxBytes, 'text/html', true)
     if (fetched === null) break
     if (!fetched.ok) {
       // Already reported. One page the host cannot serve must not hide every page after it.
-      if ((fetched.status ?? 0) >= 500 && ++failed < MAX_FAILED_DETAILS) continue
+      if (isHostFailure(fetched) && goesOnAfterFailure(++failed, due)) {
+        lastFailure = fetched.code
+        failedCreatedAtMs.push(source.createdAtMs(item))
+        continue
+      }
       stop = fetched.stop
       break
     }
@@ -497,6 +506,21 @@ export async function collectListingDetail<T extends ListingItem>(
     observations.push(built.observation)
     checkpoint = next
     pagesCompleted += 1
+  }
+  // Pages were stepped over and none was read: a host that is down, not a clean run. A 404 between
+  // them is an answer, but no page read. A page read without a usable posting is the drift rule's.
+  if (
+    stop === 'PAGE_CAP' &&
+    // Stryker disable next-line ConditionalExpression: only narrows the type; `isHostDown` is false without a failure.
+    lastFailure !== null &&
+    counts.raw === 0 &&
+    isHostDown(failedCreatedAtMs, nowMs)
+  ) {
+    fail(source.robotsUrl, {
+      code: lastFailure,
+      message: 'no job page could be read: the host failed to serve them',
+      status: null,
+    })
   }
   // Drift, not bad luck: most recent pages read had no usable posting (the sitemap loop's rule).
   if (stop === 'PAGE_CAP' && isDetailDrift(recentInvalid, counts.normalized)) {

@@ -157,7 +157,8 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
       'Копіювати адресу',
     )
     expect(screen.getByTestId('payout-detail-payable')).toBeInTheDocument()
-    expect(screen.getByTestId('payout-detail-txdate')).toBeInTheDocument()
+    // Backlog 329: the block dates a verified transfer, so the payer is not asked for a day.
+    expect(screen.queryByTestId('payout-detail-txdate')).not.toBeInTheDocument()
     expect(screen.getByTestId('payout-detail-tx-hash-input')).toBeInTheDocument()
     // Instruction line interpolates the payable amount into a fixed sentence.
     const instruction = screen.getByText(
@@ -214,9 +215,16 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     expect(screen.getByText('Зверніться до адміністратора.')).toBeInTheDocument()
   })
 
+  it('asks the payer for a day only when the payment is simulated', () => {
+    renderDialog()
+    fireEvent.click(screen.getByTestId('payout-detail-dev-simulate-success'))
+    expect(screen.getByTestId('payout-detail-txdate')).toBeInTheDocument()
+  })
+
   // Backlog 338: a NULL-txDate PAYOUT row's minimum is the KYIV day of
   // createdAt — the server floor — in every zone (21:30Z = next day in Kyiv).
   it('NULL txDate: the payout payment minimum is the Kyiv day of createdAt', () => {
+    currentRole = 'ADMIN'
     PAYOUT.transactions = [
       makePayoutLedgerTx({ txDate: null, createdAt: '2099-06-07T21:30:00.000Z' }),
     ]
@@ -231,6 +239,7 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
   // request's own createdAt — on the KYIV day (21:30Z = next day in Kyiv), not
   // its UTC day. Runs under both tz:* projects.
   it('no PAYOUT row: the minimum is the Kyiv day of the request createdAt', () => {
+    currentRole = 'ADMIN'
     const original = PAYOUT.createdAt
     PAYOUT.createdAt = '2099-06-07T21:30:00.000Z'
     try {
@@ -242,6 +251,7 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
   })
 
   it('binds the payout payment date to the payout source date and helper', () => {
+    currentRole = 'ADMIN'
     PAYOUT.transactions = [
       makePayoutLedgerTx({
         txDate: '2099-06-07T00:00:00.000Z',

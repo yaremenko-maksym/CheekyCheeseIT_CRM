@@ -75,6 +75,7 @@ const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 // MED-4 (security-review round on PR #598): the original spec only exercised
 // the SENIOR branch. The DROP branch is strictly more dangerous (MED-1's
