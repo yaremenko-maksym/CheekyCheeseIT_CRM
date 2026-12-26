@@ -28,7 +28,7 @@ export function txLinkError(value: string | null): string | null {
   }
   if (!value?.trim()) return null
   const link = attachReceiptSchema.shape.receiptExternalUrl.safeParse(value)
-  return translateZodMessage(link.error?.issues[0]?.message) ?? null
+  return translateZodMessage(link.error?.issues[0]!.message) ?? null
 }
 
 /**

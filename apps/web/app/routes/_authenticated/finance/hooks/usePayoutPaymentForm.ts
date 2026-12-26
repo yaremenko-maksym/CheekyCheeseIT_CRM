@@ -120,10 +120,10 @@ export function usePayoutPaymentForm(
   type Sent = ReturnType<typeof sentNow>
 
   /** Names the payout when the form on the screen is not the one that sent it. */
-  const lateName = (sent?: Sent) =>
-    sent?.payout && sent.opening !== openingRef.current ? payoutName(sent.payout) : undefined
+  const lateName = (sent: Sent) =>
+    sent.payout && sent.opening !== openingRef.current ? payoutName(sent.payout) : undefined
 
-  function errorDescription(err: Error, sent?: Sent) {
+  function errorDescription(err: Error, sent: Sent) {
     return [lateName(sent), getApiErrorMessage(err)].filter(Boolean).join(': ')
   }
 
@@ -167,10 +167,11 @@ export function usePayoutPaymentForm(
         onAutoCloseRef.current?.()
       }, CONFIRMED_AUTOCLOSE_MS)
     },
+    // `sent!`: it is missing only when `onMutate` throws, which it cannot.
     onError: (err, _variables, sent) => {
-      if (sent?.opening === openingRef.current) setOnChainStatus('rejected')
+      if (sent!.opening === openingRef.current) setOnChainStatus('rejected')
       toast.error(t`Не вдалося підтвердити оплату`, {
-        description: errorDescription(err, sent),
+        description: errorDescription(err, sent!),
       })
     },
   })
@@ -197,7 +198,7 @@ export function usePayoutPaymentForm(
     },
     onError: (err, _variables, sent) => {
       toast.error(t`Не вдалося підтвердити вручну`, {
-        description: errorDescription(err, sent),
+        description: errorDescription(err, sent!),
       })
     },
   })

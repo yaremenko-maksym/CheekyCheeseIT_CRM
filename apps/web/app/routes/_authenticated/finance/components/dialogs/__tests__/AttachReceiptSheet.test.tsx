@@ -214,6 +214,15 @@ describe('AttachReceiptSheet — replace flow (existing receipt)', () => {
     expect(screen.getByTestId('attach-receipt-sheet-submit')).toHaveTextContent('Замінити')
   })
 
+  it('clearing the existing receipt keeps the hint that says what the button waits for', () => {
+    renderSheet(EXISTING_RECEIPT_TX)
+    typeLink('')
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toBeDisabled()
+    expect(screen.getByTestId('attach-receipt-sheet-submit')).toHaveAccessibleDescription(
+      'Щоб замінити чек, виберіть інший файл або вкажіть інше посилання.',
+    )
+  })
+
   it('submitting opens the destructive confirm dialog FIRST — does not call attachReceipt yet', () => {
     renderSheet(EXISTING_RECEIPT_TX)
     typeLink(NEW_LINK)

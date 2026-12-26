@@ -469,7 +469,7 @@ export const EXEMPT_FIELDS: Record<string, string> = {
 
   // ---- components/projects/ProjectApprovalActions.tsx (task-project-status-filter-ui) ----
   'testid:project-approval-reject-reason':
-    'Free-text rejection reason typed by a project approver (senior/drop) declining a draft — same shape as ValidateDialog#1 above.',
+    'Free-text rejection reason typed by a project approver (senior/drop) declining a draft — same shape as the rejection reason in ValidateDialog.tsx.',
 
   // ---- routes/_authenticated/finance/index.tsx ----
   'testid:delete-tx-reason-input':

@@ -8,7 +8,7 @@ export type RowAtAnswer = 'open' | 'closed' | 'other'
 interface RowMutationOptions<TData, TVariables> {
   mutationFn: (variables: TVariables) => Promise<TData>
   onSuccess: (data: TData, row: RowAtAnswer) => void
-  onError?: (error: Error, row: RowAtAnswer) => void
+  onError: (error: Error, row: RowAtAnswer) => void
 }
 
 /**
@@ -35,6 +35,7 @@ export function useRowMutation<TData, TVariables = void>(
   }
 
   /** Every row on its way: `request` knows only the last one sent. */
+  // Stryker disable next-line ArrayDeclaration: equivalent — a seeded string is never the id of a row.
   const [sending, setSending] = useState<readonly (string | undefined)[]>([])
   /** The press whose state `request` shows. */
   const shown = useRef<object | null>(null)
@@ -49,14 +50,14 @@ export function useRowMutation<TData, TVariables = void>(
       return press
     },
     onSuccess: (data, _variables, press) => press.onSuccess(data, rowAtAnswer(press.sent)),
+    // `press!` below: it is missing only when `onMutate` throws, which it cannot.
     onError: (error, _variables, press) => {
-      if (!press) return
-      const row = rowAtAnswer(press.sent)
+      const row = rowAtAnswer(press!.sent)
       // A form that was left for another row and opened again does not show this refusal.
-      press.onError?.(error, row === 'open' && shown.current !== press ? 'other' : row)
+      press!.onError(error, row === 'open' && shown.current !== press ? 'other' : row)
     },
     onSettled: (_data, _error, _variables, press) =>
-      setSending((rows) => rows.filter((row) => row !== press?.sent)),
+      setSending((rows) => rows.filter((row) => row !== press!.sent)),
   })
 
   const { reset, isPending, context } = request

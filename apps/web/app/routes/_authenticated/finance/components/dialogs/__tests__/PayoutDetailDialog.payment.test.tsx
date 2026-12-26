@@ -392,6 +392,10 @@ describe('a refusal belongs to its own payout', () => {
     const text = await refuseOnce()
     show('payout-a')
     expect(screen.getByRole('alert')).toHaveTextContent(text)
+    // The payout is on the screen, so the toast does not name it.
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося підтвердити оплату', {
+      description: text,
+    })
   })
 
   it('is gone in the dialog of the next payout', async () => {

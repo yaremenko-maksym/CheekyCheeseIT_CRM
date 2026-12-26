@@ -3,7 +3,7 @@
  * The answer belongs to A: it must not close B or keep B's button disabled, and it names A.
  */
 import type { ComponentType } from 'react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
@@ -23,6 +23,7 @@ vi.mock('../../../api', () => ({
     restoreTransaction: send,
     validateTransaction: send,
     settleSeniorPayoutFromTransaction: send,
+    paySalary: send,
     attachReceipt: send,
     updateSeniorIncome: send,
     adminUpdateTransaction: send,
@@ -36,6 +37,7 @@ import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
 import { AttachReceiptSheet } from '../AttachReceiptSheet'
 import { DeleteTransactionDialog } from '../DeleteTransactionDialog'
 import { EditSeniorIncomeDialog } from '../EditSeniorIncomeDialog'
+import { PaySalaryDialog } from '../PaySalaryDialog'
 import { RestoreTransactionDialog } from '../RestoreTransactionDialog'
 import { SettleSeniorPayoutDialog } from '../SettleSeniorPayoutDialog'
 import { ValidateDialog } from '../ValidateDialog'
@@ -82,6 +84,8 @@ interface Case {
   button: string
   /** What a success says; the rest of the dialogs say nothing. */
   says?: string
+  /** A refusal of the row on the screen is a toast here; the other dialogs show it in the form. */
+  toastsOwnRefusal?: true
 }
 
 const CASES: Record<string, Case> = {
@@ -92,6 +96,7 @@ const CASES: Record<string, Case> = {
       click('delete-tx-confirm-button')
     },
     button: 'delete-tx-confirm-button',
+    toastsOwnRefusal: true,
   },
   restore: {
     Dialog: RestoreTransactionDialog,
@@ -100,6 +105,7 @@ const CASES: Record<string, Case> = {
       click('restore-tx-confirm-button')
     },
     button: 'restore-tx-confirm-button',
+    toastsOwnRefusal: true,
   },
   validate: {
     Dialog: Validate,
@@ -115,6 +121,18 @@ const CASES: Record<string, Case> = {
     press: () => click('settle-senior-submit'),
     button: 'settle-senior-submit',
     says: 'Розрахунок із сеньйором проведено',
+    toastsOwnRefusal: true,
+  },
+  'pay a salary': {
+    Dialog: PaySalaryDialog,
+    row: { type: 'SALARY', status: 'PENDING', currency: 'USDT' },
+    press: async () => {
+      const amount = screen.getByTestId('pay-salary-amount-field')
+      await waitFor(() => expect(within(amount).getByRole('textbox')).toHaveValue('500.00'))
+      await screen.findByTestId('pay-salary-account-admin-manager-id')
+      click('pay-salary-submit')
+    },
+    button: 'pay-salary-submit',
   },
   attach: {
     Dialog: AttachReceiptSheet,
@@ -151,6 +169,7 @@ const CASES: Record<string, Case> = {
     },
     button: 'confirm-payout-submit',
     says: 'Оплату підтверджено',
+    toastsOwnRefusal: true,
   },
 }
 
@@ -167,7 +186,8 @@ beforeEach(async () => {
   )
 })
 
-describe.each(Object.entries(CASES))('%s', (_name, { Dialog, row, press, button, says }) => {
+describe.each(Object.entries(CASES))('%s', (_name, dialogCase) => {
+  const { Dialog, row, press, button, says, toastsOwnRefusal } = dialogCase
   const onClose = vi.fn()
   const rowA = { ...ROW, ...row } as unknown as TransactionDto
   const rowB = { ...rowA, id: 'row-b', amount: '777' } as TransactionDto
@@ -193,6 +213,17 @@ describe.each(Object.entries(CASES))('%s', (_name, { Dialog, row, press, button,
     await act(async () => answer.resolve({}))
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(vi.mocked(toast.success).mock.calls).toEqual(says ? [[says]] : [])
+  })
+
+  it('its own refusal is told once, in the form or as a toast without a name', async () => {
+    await sendRowA()
+    await act(async () => answer.reject(new Error('Row A refused')))
+    await waitFor(() => expect(screen.getByTestId(button)).toBeEnabled())
+    // One argument: the text alone, without the name of the row.
+    expect(vi.mocked(toast.error).mock.calls.map((args) => args.length)).toEqual(
+      toastsOwnRefusal ? [1] : [],
+    )
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('a success that comes over another row leaves that row open and names its own', async () => {

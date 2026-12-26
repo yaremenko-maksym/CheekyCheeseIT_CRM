@@ -240,6 +240,7 @@ export function CompanySharePayoutModal({
 
   function handleClose() {
     paymentState.resetLocal()
+    // Stryker disable next-line ArithmeticOperator: equivalent — openings are only compared for equality, so counting down tells them apart as well.
     setOpening((n) => n + 1)
     onClose()
     setStep('select')

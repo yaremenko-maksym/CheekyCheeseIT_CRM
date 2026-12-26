@@ -102,7 +102,7 @@ export function AttachReceiptSheet({ tx, onClose }: AttachReceiptSheetProps) {
   const receiptChanged =
     nextReceiptDocId !== (tx?.receiptDocumentId ?? null) ||
     nextReceiptExternalUrl !== (tx?.receiptExternalUrl ?? null)
-  const waitsForChange = hasExisting && !receiptChanged
+  const waitsForChange = hasExisting && (!hasNewReceipt || !receiptChanged)
 
   const mutation = useRowMutation(tx?.id, {
     mutationFn: () =>

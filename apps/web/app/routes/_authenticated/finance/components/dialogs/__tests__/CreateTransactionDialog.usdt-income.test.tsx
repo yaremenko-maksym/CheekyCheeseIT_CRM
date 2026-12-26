@@ -433,6 +433,26 @@ describe('CreateTransactionDialog — routing: selected project decides the endp
     expect(payload.notes).toBeNull()
   })
 
+  it('the late answer of a USDT project income names it in USDT', async () => {
+    let declared = (_row: object) => {}
+    declareUsdtProjectIncomeMock.mockReturnValueOnce(new Promise((resolve) => (declared = resolve)))
+    renderDialog()
+    await screen.findByTestId('create-transaction-type-admin_income')
+    await selectProject('USDT Own Project')
+    await selectReceiver('Admin Two')
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: `https://etherscan.io/tx/0x${'51'.padEnd(64, '0')}` },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+    await waitFor(() => expect(declareUsdtProjectIncomeMock).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    await act(async () => declared({}))
+    expect(toast.success).toHaveBeenLastCalledWith(expect.any(String), {
+      description: expect.stringMatching(/ · 500,00\u00a0USDT$/),
+    })
+  })
+
   it('sends notes and txDate through EXACTLY as typed, not silently nulled (USDT payload)', async () => {
     renderDialog()
     await screen.findByTestId('create-transaction-type-admin_income')

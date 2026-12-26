@@ -128,6 +128,46 @@ describe('useRowMutation', () => {
     expect(result.current.isError).toBe(false)
   })
 
+  it('a row left for another and then closed is closed at the refusal, not another form', async () => {
+    const { result, rerender } = renderRow('A')
+    await press(result)
+    rerender({ row: 'B' })
+    rerender({ row: undefined })
+    await act(async () => answers[0]!.reject(new Error('refused')))
+    expect(onError).toHaveBeenCalledExactlyOnceWith('A', 'refused', 'closed')
+  })
+
+  it('a form closed and opened again before the refusal shows it', async () => {
+    const { result, rerender } = renderRow('A')
+    await press(result)
+    rerender({ row: undefined })
+    rerender({ row: 'A' })
+    await act(async () => answers[0]!.reject(new Error('refused')))
+    expect(onError).toHaveBeenCalledExactlyOnceWith('A', 'refused', 'open')
+    await waitFor(() => expect(result.current.isError).toBe(true))
+  })
+
+  it('the answer of one row does not free another one that is still being sent', async () => {
+    const { result, rerender } = renderRow('A')
+    await press(result)
+    rerender({ row: 'B' })
+    await waitFor(() => expect(result.current.isPending).toBe(false))
+    await press(result)
+    rerender({ row: 'C' })
+    await act(async () => answers[0]!.resolve('one'))
+    expect(result.current.isPending).toBe(false)
+    rerender({ row: 'B' })
+    expect(result.current.isPending).toBe(true)
+    rerender({ row: 'A' })
+    expect(result.current.isPending).toBe(false)
+  })
+
+  it('another row in the same tick as the press does not break the form', () => {
+    const { result, rerender } = renderRow('A')
+    act(() => result.current.mutate('x'))
+    expect(() => rerender({ row: 'B' })).not.toThrow()
+  })
+
   it('a refusal that came while the form was closed is not shown when it opens again', async () => {
     const { result, rerender } = renderRow('A')
     await press(result)
