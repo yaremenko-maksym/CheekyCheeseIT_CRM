@@ -156,6 +156,16 @@ describe('sharedTransferIds', () => {
     expect((await ids([income('a', a), income('b', b)])).shared).toEqual([])
   })
 
+  it.each([
+    ['senior', { type: 'SENIOR_INCOME', fundingSource: 'ADMIN_PERSONAL' }, 'SALARY'],
+    ['senior', { type: 'SENIOR_INCOME', fundingSource: 'ADMIN_PERSONAL' }, 'PAYOUT'],
+    ['drop', { type: 'PAYOUT_DROP', fundingSource: 'ADMIN_PERSONAL' }, 'PAYOUT'],
+    ['drop', { type: 'PAYOUT_DROP', fundingSource: 'ADMIN_PERSONAL' }, 'COMPANY_DEPOSIT'],
+  ])('a paid %s share beside a claiming record names both (%s, %s)', async (_who, share, type) => {
+    const rows = [income('a', share), income('b', { type })]
+    expect((await ids(rows)).shared).toEqual(['a', 'b'])
+  })
+
   it('a paid senior share on the transfer of a client income names both', async () => {
     const paid = income('s', { type: 'SENIOR_INCOME', fundingSource: 'ADMIN_PERSONAL' })
     expect((await ids([income('a'), paid])).shared).toEqual(['a', 's'])
