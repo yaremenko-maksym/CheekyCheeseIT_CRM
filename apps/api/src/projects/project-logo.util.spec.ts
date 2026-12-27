@@ -81,8 +81,10 @@ describe('assertLogoDocument', () => {
     }
   })
 
-  it('a draft or a non-logo of someone else does not exist, whatever its state', async () => {
+  it('a draft, an archived file or a non-logo of someone else does not exist', async () => {
     for (const hidden of [
+      { ...okRow, deletedAt: new Date() },
+      { ...okRow, projectId: 'proj-2', deletedAt: new Date() },
       { ...okRow, projectId: null, deletedAt: new Date() },
       { ...okRow, projectId: null, category: 'RECEIPT' },
       { ...okRow, category: 'RECEIPT' },
@@ -95,7 +97,7 @@ describe('assertLogoDocument', () => {
     }
   })
 
-  it('an ADMIN gets the real reason, and so does anyone for the logo of the project', async () => {
+  it('an ADMIN gets the real reason', async () => {
     const { db } = stubDb({ ...okRow, projectId: null, category: 'RECEIPT' })
     await expectRejects(
       assertLogoDocument(db, 'doc-1', 'proj-1', ADMIN),
@@ -103,7 +105,7 @@ describe('assertLogoDocument', () => {
     )
     const { db: archived } = stubDb({ ...okRow, deletedAt: new Date() })
     await expectRejects(
-      assertLogoDocument(archived, 'doc-1', 'proj-1', OTHER_HR),
+      assertLogoDocument(archived, 'doc-1', 'proj-1', ADMIN),
       'LOGO_DOCUMENT_DELETED',
     )
   })

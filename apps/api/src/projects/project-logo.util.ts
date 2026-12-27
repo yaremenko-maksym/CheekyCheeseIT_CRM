@@ -13,8 +13,8 @@ type LogoActor = Pick<SessionUser, 'id' | 'role'>
  * The one rule for a file that becomes the logo of a project, used before the transaction and in it.
  * A file bound to a project fits that project only; on creation `projectId` is null and no bound file
  * fits. A file of no project is a draft of the person who uploaded it: only they and an ADMIN may use
- * it. For anyone else a draft, and any file that is not a logo, does not exist: that answer comes
- * first, so a refusal does not tell what the file of another person is.
+ * it. For anyone else a draft, an archived file and any file that is not a logo do not exist: that
+ * answer comes first, so a refusal does not tell what the file of another person is.
  */
 function assertUsableLogo(
   row: typeof documents.$inferSelect | undefined,
@@ -25,7 +25,7 @@ function assertUsableLogo(
     row !== undefined &&
     actor.role !== 'ADMIN' &&
     row.uploadedBy !== actor.id &&
-    (row.projectId === null || row.category !== 'LOGO')
+    (row.projectId === null || row.category !== 'LOGO' || row.deletedAt !== null)
   if (!row || hidden) throw apiError('LOGO_DOCUMENT_NOT_FOUND', HttpStatus.BAD_REQUEST)
   if (row.category !== 'LOGO') {
     throw apiError('LOGO_DOCUMENT_WRONG_CATEGORY', HttpStatus.BAD_REQUEST)
@@ -93,6 +93,19 @@ export async function clearLogoDocument(
 ): Promise<void> {
   await tx
     .update(projects)
-    .set({ logoDocumentId: null })
+    .set({ logoDocumentId: null, updatedAt: new Date() })
     .where(eq(projects.logoDocumentId, documentId))
+}
+
+/** Reads without a lock: the caller holds the lock of the document, which every new logo needs. */
+export async function isShownAsLogo(
+  tx: Pick<DrizzleTx, 'select'>,
+  documentId: string,
+): Promise<boolean> {
+  const [project] = await tx
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.logoDocumentId, documentId))
+    .limit(1)
+  return project !== undefined
 }

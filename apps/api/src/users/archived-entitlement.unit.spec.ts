@@ -534,7 +534,7 @@ describe('archived-entitlement — the inventory of everything that writes `user
     'users/user-archive.service.ts::archiveDrop': 'archived_at only',
     'teams/teams.service.ts::archiveDropTeam': 'archived_at only, paired drop-team archive',
     'documents/document-hard-delete.util.ts::clearShownFile':
-      'avatar_document_id only — the file is deleted for good',
+      'avatar_document_id and updated_at only — the file is deleted for good',
     // company-account removal S2 (D11): test-only fixture, never imported by product code.
     'finance/__test-helpers__/sole-admin-fixture.ts::isolateSoleAdmin':
       'archived_at only — test-only isolation of the sole ADMIN, restore() undoes it',

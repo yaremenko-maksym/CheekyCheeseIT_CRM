@@ -1005,6 +1005,41 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
         expect(outcome).toMatchObject(refused(400, 'LOGO_DOCUMENT_NOT_FOUND'))
         expect(await shown()).toMatchObject({ name, logo: null, files: 0 })
       })
+
+      // A save that shows the file and an archive of it, both committed after the delete cleared the two
+      // columns and before it had the lock of the file. One transaction stands for the two here.
+      it.each<[string, (tx: DrizzleTx) => Promise<unknown>]>([
+        [
+          'logo',
+          (tx) =>
+            tx.update(projects).set({ logoDocumentId: LOGO_ID }).where(eq(projects.id, PROJECT_ID)),
+        ],
+        [
+          'avatar',
+          (tx) =>
+            tx.update(users).set({ avatarDocumentId: LOGO_ID }).where(eq(users.id, MANAGER_ID)),
+        ],
+      ])(
+        'shown again as the %s while the delete waits: it is cleared as well',
+        async (_as, show) => {
+          await archive(null)
+          await edit(first, { logoDocumentId: null }, ADMIN)
+          const db = first.svc.db
+          await db.update(users).set({ avatarDocumentId: null }).where(eq(users.id, MANAGER_ID))
+          const outcome = await race(
+            concurrently(async (tx) => {
+              await tx
+                .update(documents)
+                .set({ deletedAt: new Date() })
+                .where(eq(documents.id, LOGO_ID))
+              await show(tx)
+            }),
+            () => remove(second),
+          )
+          expect(outcome).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+          expect(await shown()).toMatchObject({ logo: null, avatar: null, files: 0 })
+        },
+      )
     })
 
     it('an edit while a create takes the file: the edit is refused and changes nothing', async () => {

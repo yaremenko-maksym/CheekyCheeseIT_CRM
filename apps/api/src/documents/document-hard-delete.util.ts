@@ -8,9 +8,11 @@
 import { HttpStatus, type Logger } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
+import type { DrizzleTx } from '../database/types'
 import { documents, users } from '../database/schema'
 import { apiError } from '../common/api-error'
-import { clearLogoDocument } from '../projects/project-logo.util'
+import { RestartTransaction } from '../database/pg-errors'
+import { clearLogoDocument, isShownAsLogo } from '../projects/project-logo.util'
 import { keyWithoutName, type S3Service } from './s3.service'
 
 type HardDeletableDoc = Pick<typeof documents.$inferSelect, 'id' | 's3Key' | 'thumbnailS3Key'>
@@ -53,15 +55,32 @@ export async function executeHardDelete(
  * transaction of the delete, BEFORE the lock of the document, because a save of a project takes the
  * project first and its logo last. A refused delete rolls it back.
  *
- * A logo does not come back in between: only an archived file is deleted for good, and
- * `bindLogoDocument` refuses an archived file under its row lock.
+ * Until the document is locked, a save that began earlier can still show the file and archive it:
+ * `restartIfShown` finds that.
  */
 export async function clearShownFile(
   tx: Pick<DatabaseService['db'], 'update'>,
   docId: string,
 ): Promise<void> {
-  await tx.update(users).set({ avatarDocumentId: null }).where(eq(users.avatarDocumentId, docId))
+  await tx
+    .update(users)
+    .set({ avatarDocumentId: null, updatedAt: new Date() })
+    .where(eq(users.avatarDocumentId, docId))
   await clearLogoDocument(tx, docId)
+}
+
+/**
+ * The file is shown again although `clearShownFile` ran: runs the whole delete again. Clearing here
+ * would take the project after its document, the wrong order. Call it with the document locked and
+ * before `executeHardDelete`, which removes the stored file first.
+ */
+export async function restartIfShown(tx: Pick<DrizzleTx, 'select'>, docId: string): Promise<void> {
+  const [user] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.avatarDocumentId, docId))
+    .limit(1)
+  if (user || (await isShownAsLogo(tx, docId))) throw new RestartTransaction('the file is shown')
 }
 
 /**

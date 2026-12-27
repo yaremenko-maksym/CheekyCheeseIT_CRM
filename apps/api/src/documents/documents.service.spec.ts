@@ -138,6 +138,8 @@ interface HarnessOptions {
   honorSoftDeleteFilter?: boolean
   /** The transaction that points at the document, for the delete guard. */
   owningTransaction?: { deletedAt: Date | null }
+  /** How many attempts of the permanent delete find the file shown again, and where. */
+  shownAgain?: { as: 'avatar' | 'logo'; times: number }
 }
 
 // task-project-draft-status: captures the LAST `select({...})` columns
@@ -284,6 +286,19 @@ function makeHarness(opts: HarnessOptions = {}) {
                 }),
               }
             }
+            if (_table === users || _table === projects) {
+              const as = _table === users ? 'avatar' : 'logo'
+              return {
+                where: () => ({
+                  limit: async () => {
+                    steps.push(`${via}: ${as} check`)
+                    if (opts.shownAgain?.as !== as || opts.shownAgain.times === 0) return []
+                    opts.shownAgain.times -= 1
+                    return [{ id: 'shows-it' }]
+                  },
+                }),
+              }
+            }
             // Fallback (documents, etc.): the list()-style builder, plus the row
             // lock softDelete/hardDelete read the document with.
             const builder = {
@@ -341,7 +356,9 @@ function makeHarness(opts: HarnessOptions = {}) {
         set: (values: Record<string, unknown>) => ({
           where: (_pred: unknown) => {
             if (table === users || table === projects) {
-              steps.push(`${via}: set ${JSON.stringify(values)}`)
+              expect(values['updatedAt']).toBeInstanceOf(Date)
+              const { updatedAt: _now, ...shown } = values
+              steps.push(`${via}: set ${JSON.stringify(shown)}`)
               return Promise.resolve()
             }
             const apply = () => {
@@ -797,9 +814,37 @@ describe('DocumentsService.hardDelete', () => {
       'tx: lock',
       'tx: link check',
       'tx: journal check',
+      'tx: avatar check',
+      'tx: logo check',
       'storage',
       'tx: row delete',
     ])
+  })
+
+  it.each(['avatar', 'logo'] as const)(
+    'shown again as the %s after the clear → the whole delete runs again, storage once',
+    async (as) => {
+      const h = makeHarness({
+        docs: [{ id: 'd1', deletedAt: new Date() }],
+        shownAgain: { as, times: 1 },
+      })
+      await h.service.hardDelete(ADMIN, 'd1')
+      expect(h.steps.filter((step) => step === 'tx: set {"logoDocumentId":null}')).toHaveLength(2)
+      expect(h.s3.deleteOrThrow).toHaveBeenCalledTimes(1)
+      expect(h.docsRows).toHaveLength(0)
+    },
+  )
+
+  it('shown again every time → 409, file and row stay', async () => {
+    const h = makeHarness({
+      docs: [{ id: 'd1', deletedAt: new Date() }],
+      shownAgain: { as: 'logo', times: Infinity },
+    })
+    await expect(h.service.hardDelete(ADMIN, 'd1')).rejects.toMatchObject({
+      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', statusCode: 409 },
+    })
+    expect(h.s3.deleteOrThrow).not.toHaveBeenCalled()
+    expect(h.docsRows).toHaveLength(1)
   })
 
   it('storage fails → 503, the row stays', async () => {
