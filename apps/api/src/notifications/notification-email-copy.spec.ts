@@ -121,8 +121,9 @@ const SUBJECT_TYPE: Record<NewNotificationType, NotificationEmailSource['subject
   DOCUMENT_SIGN_REQUIRED: 'EMPLOYEE_CONTRACT',
   APPROVAL_CONFIRMED: 'PROJECT',
   APPROVAL_REJECTED: 'PROJECT',
-  // Реальные производители (invoices.service.ts, applications.service.ts) не задают
-  // `subjectType`/`subjectId` для этих трёх типов — кнопка идёт по сохранённой `link`.
+  // No object here, so the button follows the stored `link`. The producers of `INVOICE_SIGNED` and
+  // `VACANCY_APPLICATION` store none; `INVOICE_SIGN_REQUIRED` stores its transaction, and only its
+  // older rows are without one.
   INVOICE_SIGNED: null,
   INVOICE_SIGN_REQUIRED: null,
   VACANCY_APPLICATION: null,
@@ -389,8 +390,8 @@ const GOLDEN: Record<Locale, Golden> = {
       text: 'Співробітник відмовився від зміни частки за проєктом «Mobile Bank».\nПричина — у CRM.',
       button: 'Відкрити проєкт',
     },
-    // Эти три типа без `subjectType`: кнопка идёт по сохранённой `link`, подпись — общее
-    // «Відкрити» (`emailAction()` для типа без записи среди пяти информирующих).
+    // These three have no `subjectType` in this spec: the button follows the stored `link` and has
+    // the general label «Відкрити» (`emailAction()`).
     INVOICE_SIGNED: {
       subject: 'Рахунок підписано',
       text: 'Деталі — у CRM.',

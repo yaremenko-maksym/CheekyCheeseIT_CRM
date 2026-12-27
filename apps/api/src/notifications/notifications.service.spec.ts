@@ -36,8 +36,8 @@ interface NotifRow {
   link: string | null
   readAt: Date | null
   createdAt: Date
-  // Позиция 6 — структурные идентификаторы. Три старых типа несут null во всех,
-  // и именно так они и переносятся: без потери и без переписывания.
+  // The object of the event; null for a type that stores only a link
+  // (`INVOICE_SIGNED`, `VACANCY_APPLICATION`).
   subjectType: string | null
   subjectId: string | null
   secondaryId: string | null

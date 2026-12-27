@@ -89,8 +89,10 @@ export const notificationSchema = z.object({
   // ── §7.1: тип события и идентификаторы объектов ──────────────────────────
   // `link` перестал быть источником правды для действия: кнопки и их подписи
   // клиент выводит из `type` + `subjectType` + `subjectId`
-  // (`notification-registry.ts`). Колонка `link` осталась ради трёх старых
-  // типов и как запасной путь для типа, которого клиент ещё не знает.
+  // (`notification-registry.ts`).
+  // The column `link` stays for `INVOICE_SIGNED` and `VACANCY_APPLICATION`, which store
+  // no object, for `INVOICE_SIGN_REQUIRED`, whose link names the invoice of its
+  // transaction, and as the way out for a type that the client does not know yet.
   subjectType: notificationSubjectTypeSchema.nullable(),
   subjectId: z.string().uuid().nullable(),
   /**
