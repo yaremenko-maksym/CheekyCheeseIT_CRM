@@ -1,8 +1,10 @@
 /** Desktop «…» menu (§6.3, P11, A-4): one order, the primary money action first, key hints. */
+import { useState } from 'react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { TransactionDto } from '@crm/shared'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { RowActionMenu, type RowActionHandlers } from '../RowActionButtons'
 
@@ -93,6 +95,35 @@ describe('RowActionMenu', () => {
 
   it('closed with Escape: the focus goes back to its button', async () => {
     const { user } = await openMenu(tx({}), 'ADMIN', handlers())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Інші дії' })).toHaveFocus())
+  })
+
+  it('a dialog opened from the menu gives the focus back to its button', async () => {
+    const user = userEvent.setup()
+    function Row() {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <RowActionMenu
+            tx={tx({})}
+            role="ADMIN"
+            currentUserId="me"
+            {...handlers()}
+            onOpen={() => setOpen(true)}
+          />
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent aria-describedby={undefined}>
+              <DialogTitle>Деталі</DialogTitle>
+            </DialogContent>
+          </Dialog>
+        </>
+      )
+    }
+    render(<Row />, { wrapper: I18nTestProvider })
+    await user.click(screen.getByRole('button', { name: 'Інші дії' }))
+    await user.click(screen.getByRole('menuitem', { name: /Відкрити/ }))
+    await screen.findByRole('dialog', { name: 'Деталі' })
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Інші дії' })).toHaveFocus())
   })
