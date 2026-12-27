@@ -272,7 +272,7 @@ instead of piling findings onto an old monolithic `coder` via `t3_thread_send`.
    only, Master pushes/merges", in which case report `Stage commit: <sha> (branch: <branch>)`. Never write
    `Skip-<Step>:` lines for review/QA/design steps in the PR body: Master owns the review set and any skips.
 7. **Forbidden for a stage planner:** never spawn another `stage-planner` (max depth = 2), never run
-   `second-opinion` / `council`, never dispatch project reviewers, never write `Skip-*` lines for review
+   `review` / `tournament` skills, never dispatch project reviewers, never write `Skip-*` lines for review
    steps, and never merge PRs or set `merge-approved`.
 8. **Final report:** `Worktree: <path> (verified)`, routing line per leaf, each leaf's acceptance
    result, outside-file changes workers reported, open questions, `Pushed: <branch> @ <sha>` (or
@@ -292,7 +292,7 @@ Overrides the monolithic PR/push sections of `coder.md` / `autotest.md` / `devop
   command, and make one clean local commit on the leaf branch (`git add <owned files and any reported
   in-zone outside-file edit>` — explicit paths, never `git add .`).
 - **Skip:** `wip-push` / `git push` to `origin`, creating or editing a PR, adding labels, running full-repo
-  E2E (unless the leaf acceptance command explicitly runs E2E), running `second-opinion` / `council`, and
+  E2E (unless the leaf acceptance command explicitly runs E2E), running `review` / `tournament` skills, and
   spawning any sub-agents (including ECC sub-agents).
 - **Report:** `Worktree: <path> (verified)`, `Leaf commit: <sha> (branch: <branch>)`,
   `Pushed: nothing — swarm leaf (planner integrates)`, acceptance command + exact pass output,
@@ -303,7 +303,7 @@ Overrides the monolithic PR/push sections of `coder.md` / `autotest.md` / `devop
 The review unit is the integrated PR (whole swarm tree or integrated stage PR), **never** an individual
 leaf. Master runs the complete project review set (§3–§4, including mandatory `security-reviewer` on §2.1
 PRs and mandatory `copy-reviewer` whenever Lingui `uk`/`en` catalogs change per §4.1) and one
-`second-opinion` per integrated PR. For a multi-file fix round executed by a `stage-planner` or depth-1
+run of the `review` skill per integrated PR. For a multi-file fix round executed by a `stage-planner` or depth-1
 swarm, the stage planner (or Master in depth-1 swarm) owns the current `### Round <R>` block (§4.2 device
 1), pushes the integrated fix commit(s) to the PR branch, and Master closes each finding row with
 `@ <sha>` of the pushed PR-branch commit (and remains sole owner of the §4.2 LOW-race check and ledger).
@@ -681,7 +681,7 @@ format: `review-findings-transfer.md` §1.
 1. **One fix round per complete review set.** The set for a head is every review the PR actually
    requires: code; security (its §4.1 Security-Review trigger, workflows / hooks / settings included,
    not only §2.1); spec; copy (its §4.1 trigger); manual-qa / ui-ux-designer when dispatched; Master's
-   second opinion. A review skipped through a light-track or Flow Gate `Skip-<Step>:` line is out of
+   `review` skill run. A review skipped through a light-track or Flow Gate `Skip-<Step>:` line is out of
    the set. A reviewer that dies or is rate-limited is re-dispatched (same role, model per routing),
    never waited on. Only a posted security-reviewer finding of severity HIGH / MED (a `[CONC]` one included, whatever its
    `conf=`) starts the round before the set is complete; an early-started round is still a review round on that
@@ -705,7 +705,7 @@ format: `review-findings-transfer.md` §1.
    - review: security — <GitHub review id> — design checked
    - review: spec — <GitHub review id>
    - review: copy — <GitHub review id>
-   - review: second opinion — <jev verdict line>
+   - review: `review` skill — <jev verdict line>
    - review: manual-qa — <report path>
    - review: design — <report path>
    - finding: CR-M-1 — class: lock-order — fix item 2 @ <sha>
@@ -716,12 +716,12 @@ format: `review-findings-transfer.md` §1.
    ```
 
    A review row names its artifact: the GitHub review id (code / security / spec / copy), the
-   `jev verdict` line (second opinion), or the report path (manual-qa / ui-ux-designer). On a PR with a
+   `jev verdict` line (`review` skill), or the report path (manual-qa / ui-ux-designer). On a PR with a
    Concurrency design, the code and security rows name the review whose body carries the device 2
    scope line, and say `design checked`. A finding row carries a stable class id (a short kebab-case
    name of the invariant or row family, e.g. `class: lock-order`), reused unchanged in later rounds for
    the same class. The ledger row copies a `[CONC ...]` tag verbatim from the originating reviewer's
-   review; on any mismatch the review body wins (device 3). A second-opinion finding has no
+   review; on any mismatch the review body wins (device 3). A `review`-skill finding has no
    reviewer tag: Master writes its tag (device 3). **Done when** every review row names its
    artifact and every finding row names its class and its resolution. A Coder item's resolution is the
    commit that fixed it: Master appends `@ <sha>` to the row on accepting the push
@@ -752,10 +752,10 @@ format: `review-findings-transfer.md` §1.
    decides only what a LOW race does to the verdict. **Eligibility is one tag
    check:** severity L (the identifier's `<SEV>`) **and** the originating reviewer's tag reads
    `[CONC writer=ADMIN impact=none conf=<level>]`. ADMIN means the ADMIN role only, never SENIOR,
-   MANAGER or another privileged role. A finding of severity M or H is never eligible. A second-opinion
+   MANAGER or another privileged role. A finding of severity M or H is never eligible. A `review`-skill
    `[CONC]` finding carries no reviewer tag: Master verifies it and tags it (writer / impact / conf)
    before the check; that is the only tag Master writes. The ledger finding row (device 1) carries the
-   full tag, a verbatim copy of the originating reviewer's tag (for a second-opinion finding, the tag
+   full tag, a verbatim copy of the originating reviewer's tag (for a `review`-skill finding, the tag
    Master wrote); on any mismatch the review body wins. The eligibility check reads that row. A missing
    or unclear tag fails the check. An eligible finding never counts toward `Verdict: BLOCK` or
    `review_rounds`. Eligible or not, every `[CONC]` finding goes into the fix task whatever its

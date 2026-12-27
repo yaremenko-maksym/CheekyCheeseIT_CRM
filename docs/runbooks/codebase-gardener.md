@@ -76,7 +76,7 @@ Work the frontier until it is empty of FIX items.
 - **Critical zones** (auth, RBAC, money, migrations, prod data, `.claude/hooks/**`) keep a Claude
   writer and a mandatory security-reviewer. A known defect with one obvious fix there is fixed in the
   run; a fork there (two defensible behaviours) is A3 by `autonomy-levels.md` and goes to Phase 3.
-- **Reviews:** code-reviewer on every PR, security-reviewer on critical zones, `second-opinion` per PR.
+- **Reviews:** code-reviewer on every PR, security-reviewer on critical zones, the `review` skill per PR.
   Every H/M/L finding is fixed, refuted with evidence, or decided by the owner (`contracts.md` §4) — never dropped.
 - **Merge on ready:** CI green + clean reviewers → merge (label `merge-approved`; a PR touching
   `.github/workflows/**` merges manually with `gh pr merge --squash`). Check CI yourself with
@@ -125,7 +125,7 @@ are never asked.
 
 Merged PRs (number, one line each); intake counts per bucket and what moved; owner answers applied;
 EXTERNAL / BLOCKED list with the unblocking condition; BEFORE/AFTER measurements (incl. CI wall time
-and the 3 slowest jobs); routing and `second-opinion` lines.
+and the 3 slowest jobs); routing and `review:` lines.
 
 ## Categories (what it does per run)
 
