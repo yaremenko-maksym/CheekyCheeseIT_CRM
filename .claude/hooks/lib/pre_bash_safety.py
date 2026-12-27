@@ -329,7 +329,21 @@ NEAR_ROOT = re.compile(
 )  # in any case: a Mac's disk does not tell `/users` from `/Users`
 visited = [posix_path(str(data.get("cwd") or "."))]
 wrapped = []  # the folders `env -C` and `sudo -D` give one command, and the code it starts
-chain = not re.search(r"[;|&!\n)`]", cmd.replace("&&", " ").rstrip(") \t\n"))
+# `cd <a plain word>` moves where the text says, these programs do not move the shell, and any
+# other command may (`popd`, `eval`, `. file`, zsh's `noglob cd` and `..`).
+STAYS = {"rm", "rmdir", "ls", "pwd", "echo", "true", "mkdir", "touch", "cp", "mv", "git", "npm", "npx", "pnpm", "node"}
+
+
+def stays_plain(seg):
+    if seg.dynamic or seg.wrappers or seg.env or seg.depth:
+        return False
+    if seg.name in STAYS:
+        return True
+    to = [a for a in seg.argv if a not in ("-P", "-L")]
+    return seg.name == "cd" and len(to) == 1 and bool(re.fullmatch(r"(\$HOME|~(?=/)|[\w./])[\w./ @-]*", to[0]))
+
+
+chain = not re.search(r"[;|&!\n)`]", cmd.replace("&&", " ").rstrip(") \t\n")) and all(map(stays_plain, scan.segments))
 
 
 def near_root(path):
@@ -375,15 +389,9 @@ for seg in scan.segments:
     if len(visited) + len(wrapped) <= 200:
         wrapped += [d for w in wrapper_dirs(seg) for d in folders(w)]
         words = cmdscan._strip_redirects(seg.argv)[0]
-        chain = chain and seg.name != "popd"
         # with a redirection before its words a command is read twice: the reading with the words first counts
         if seg.name in ("cd", "pushd") and words[:1] == seg.argv[:len(words[:1])]:
-            to = [a for a in words if a == "-" or a[:1] != "-"] or ["~"]
-            # `bash -c 'cd x'` moves only itself; `cd -`, `~2`, `+1`, `$x` and zsh's `cd old new` lead
-            # where the text does not say.
-            chain = chain and not seg.depth and not seg.wrappers and len(to) == 1 and not re.search(
-                r"^~?[-+]|^~\d|[$`]", re.sub(r"^\$\{?(HOME|USERPROFILE)\}?(?=/|$)", "", to[0]))
-            new = folders(to[0])
+            new = folders(next((a for a in words if a == "-" or a[:1] != "-"), "~"))
             visited = [v for v in visited if v not in new] + new
     for cand in candidates(seg):
         if cand.name not in ("rm", "rmdir"):

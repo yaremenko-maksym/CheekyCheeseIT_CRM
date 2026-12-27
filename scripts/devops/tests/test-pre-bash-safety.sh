@@ -1521,6 +1521,17 @@ pushd a/b/c && cd ~1 && rm -rf ../*
 pushd a/b/c && p"opd" && rm -rf ../*
 cd a/b/c && cd a/b/c . && rm -rf ../*
 ! cd a/b/c && rm -rf ../../../../../*
+cd a/b/c/d && noglob cd .. && rm -rf ../../../../../*
+cd a/b/c/d && $x && rm -rf ../../../../../*
+cd a/b/c/d && . ./up.sh && rm -rf ../../../../../*
+cd a/b/c/d && eval "$x" && rm -rf ../../../../../*
+cd a/b/c/d && chdir .. && rm -rf ../../../../../*
+cd a/b/c/d && .. && rm -rf ../../../../../*
+cd a/b/c/d && CDPATH=/ cd etc && rm -rf ../../../../../*
+CDPATH=/ && cd a/b/c/d && rm -rf ../../../../../*
+cd a/b/c/d && cd $x && rm -rf ../../../../../*
+cd a/b/c/d && cd {..,x} && rm -rf ../../../../../*
+pushd -n a/b/c/d && rm -rf ../../../../../*
 ROWS
 while IFS= read -r c <&3; do
   assert_green "a relative rm inside the project: $c" -- at /Users/dev /Users/dev/proj "$c"
@@ -1528,6 +1539,7 @@ done 3<<'ROWS'
 cd a/b/c/d && rm -rf ../../../*
 cd -P 2026/x && rm -rf ../dist
 cd "$HOME/proj/a/b" && rm -rf ../dist
+cd apps/web && pnpm build && cp a b && rm -rf ../dist
 cd apps && rm -rf ../dist && (cd web && rm -rf ../dist)
 for i in a b; do cd ../$i; ls; cd ../x; rm -rf dist; done
 ROWS

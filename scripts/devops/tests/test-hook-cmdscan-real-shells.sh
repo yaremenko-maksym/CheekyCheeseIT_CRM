@@ -37,6 +37,7 @@ PAYLOADS = [
 # Where a `$( )` ends and which quotes hide it. `zqx` is no program: a shell that runs it says "not found".
 TEXTS = [
     "((zqx))", "((zqx -rf /etc))", "((i++ ; zqx ${#a}))",
+    "((cat <<E))\nit's\nE\nzqx", '((cat <<E))\n"\nE\nzqx', "((cat <<E))\n$(\nE\nzqx",
     "((cat <<E\n; zqx))\nzqx\nE\n", "((\\cat <<-E\n\"))\nzqx", "((case x in (x) cat <<-E\n))\nzqx",
     "cat <(true # )'\n) ; zqx #'", "echo $(true # )'\n) ; zqx #'", "echo \"$(true # )'\n)\" ; zqx #'",
     "echo $(cat <<E\n)'\nE\n) ; zqx #'", "echo $(cat <<'E'\n)'\nE\n) ; zqx #'", "echo $(cat <<-E\n\t)'\n\tE\n) ; zqx #'",

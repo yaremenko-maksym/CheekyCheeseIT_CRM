@@ -1742,8 +1742,9 @@ def _glob_group_end(text, i):
     return None
 
 
-def _split_segments(text, glob_words=False):
+def _split_segments(text, glob_words=False, math=True):
     segs = []
+    reread = False  # a heredoc opens inside a `((...))`
     # fix round 6: a space-preceded glob group seen (`command (r)m`); see the branch below
     spaced_group = False
     cur = []
@@ -1840,13 +1841,15 @@ def _split_segments(text, glob_words=False):
 
         # `((...))` in the place of a command: bash and zsh compute it, so a `<<` in it opens no
         # heredoc. dash runs it as a command, and a variable in it can hold code: it is read as
-        # commands too. A count is a number.
-        if text.startswith("((", i) and all(w == "for" or w in SHELL_KEYWORDS for w in "".join(cur).split()):
+        # commands too, and with a `<<` in it the whole text once more as dash reads it. A count
+        # is a number.
+        if math and text.startswith("((", i) and all(w == "for" or w in SHELL_KEYWORDS for w in "".join(cur).split()):
             end = _math_end(text, i)
             if end is not None:
                 inside, inner_code = _split_segments(_COUNT_RE.sub("0", text[i + 2 : end - 2]), glob_words)
                 substituted += inside
                 code.append("((%s))" % inner_code)
+                reread = reread or "<<" in text[i:end]
                 i = end
                 continue
 
@@ -1978,6 +1981,8 @@ def _split_segments(text, glob_words=False):
 
     flush()
     segs.extend(substituted)
+    if reread:
+        segs.extend(_split_segments(text, glob_words, False)[0])
     for inner in extra:
         segs.extend(_split_segments(inner, glob_words)[0])
     if spaced_group:
