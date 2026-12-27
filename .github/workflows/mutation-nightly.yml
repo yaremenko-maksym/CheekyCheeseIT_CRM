@@ -62,8 +62,8 @@ jobs:
         package:
           # `rotate: true` (backlog 150): the leg mutates one slice of 7 of its files
           # per night (MUTATION_ROTATION, see "Compute rotation slice" below), so a
-          # 7-night cycle covers the whole package. shared / inference finish in
-          # minutes and stay full.
+          # 7-night cycle covers the whole package. shared / inference fit
+          # into one night whole.
           - { name: '@crm/shared', slug: 'shared', rotate: false }
           # Added by backlog 461 (2026-11-19) together with the PR-gate leg in
           # ci.yml. The `--full` sweep of a package the gate never mutated before
@@ -148,16 +148,13 @@ jobs:
       # from "the sweep could not run". Budget exhaustion and Stryker crashes
       # still exit non-zero, which is exactly the distinction wanted.
       #
-      # 18000s is a CEILING, not a measurement. Measured before this shipped:
-      # `packages/shared` sweeps 2291 mutants in 140s; `apps/web` instruments to
-      # 27947 mutants and was NOT run to completion, so its wall clock on a
-      # 2-core runner is unknown and may exceed this. Deliberately left as-is
-      # rather than padded to a number nobody has seen: exhausting the budget
-      # produces a specific red naming the package and the elapsed time — a real
-      # measurement — while a guess here would just look authoritative. Set these
-      # per leg from what the first nightly run reports; if apps/web cannot
-      # finish in one night, split that leg by directory rather than pushing the
-      # budget towards GitHub's 6h job ceiling.
+      # 18000s is a CEILING. Measured on nights of December 2026, one 1/7 slice:
+      # `apps/web` 216 to 311 minutes, `apps/api` 217 minutes in one night and
+      # stopped by this budget in two others. The full legs: `packages/shared`
+      # 48 to 60, `packages/inference` 19 to 30. Exhausting the budget gives a
+      # red that names the package and the elapsed time. If a slice does not
+      # fit, cut it into smaller slices; do not push the budget towards
+      # GitHub's 6h job ceiling.
       # k = (days since the Unix epoch, UTC) % 7 + 1, N = 7: consecutive nights take
       # consecutive slices. The dispatch input overrides it; mutation-gate.mjs
       # validates the k/N format and refuses a malformed value.

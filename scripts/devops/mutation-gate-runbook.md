@@ -788,7 +788,7 @@ summary.
   legs (`rotate: true`): `k = (days since the Unix epoch, UTC) % 7 + 1`, `N = 7`,
   so seven consecutive nights cover every file present for the whole week,
   whatever else is added or removed meanwhile. `@crm/shared` and
-  `@crm/inference` finish in minutes and stay full.
+  `@crm/inference` fit into one night (about an hour and half an hour) and stay full.
 - **Manual run.** The `workflow_dispatch` input `rotation`: empty = tonight's
   computed slice, `full` = no rotation, `k/7` = that slice, e.g.
   `gh workflow run mutation-nightly.yml --ref main -f rotation=3/7`.
@@ -848,7 +848,8 @@ diff that deletes the render-side XSS defence. The self-check's assertions
 were never weakened to accommodate this; the failure stood, and it was the
 finding that ended the prototype.
 
-**Current status of each leg, verified live after the revert:**
+**Status of each leg right after the revert.** This list is history: the `@crm/api` leg is no longer blocked, and on
+2026-12-23 all four legs swept their share to the end.
 
 - `@crm/shared` — green every night since 2026-08-12; its statics have been
   verified throughout.
@@ -878,9 +879,7 @@ finding that ended the prototype.
   this and remains red until AutoTest's separate fix lands; `resume-perf-guard`
   is what makes that redness no longer load-bearing for verifying the guard.
 
-So after this revert, a green full nightly needs exactly one thing it did
-not need before: AutoTest's `api`-leg fix landing. `@crm/shared` and
-`@crm/web` are no longer blockers.
+So at that time a green full nightly needed one more thing, the fix for the `api` leg. It has landed since.
 
 `.claude/tasks/BACKLOG-followups.md` #137 covers a related, separate finding:
 even the (previously miscategorized) nightly alert issue went three-plus
