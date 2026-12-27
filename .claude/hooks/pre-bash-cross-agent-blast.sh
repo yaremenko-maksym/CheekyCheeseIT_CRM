@@ -98,12 +98,15 @@
 #   SHARED-CHECKOUT  marker. Not finding one is not a safety claim — it is the
 #                    same silence as for `ls`. Deliberately NOT extended to
 #                    non-literals: see gap 1.
-#   OWNER-SWEEP      decides on the NAME, as BROADCAST-KILL: scripts/devops/
-#                    sweep-orphan-worktrees.sh in command position, or as the script
-#                    argument of a shell (a matching glob counts). Every caller of this
-#                    hook is an agent; the owner runs the sweep from a plain terminal.
-#                    A path held in a variable is not read (the script's own
-#                    agent-marker check remains, but `env -i` clears it).
+#   OWNER-SWEEP      a command that names scripts/devops/sweep-orphan-worktrees.sh as a
+#                    word (a glob or a brace list that gives the name counts) is refused
+#                    unless the program that gets the word only reads, moves or edits
+#                    files (READERS in the analyzer; `bash -n`, `perl -e`). Every caller
+#                    of this hook is an agent; the owner runs the sweep from a plain
+#                    terminal. The code of `trap`, `eval`, `-c` and `ssh` is read too. A
+#                    word the shell fills in (`$S`, `$1`, the `{}` of find or xargs) is
+#                    refused as a program or script when the command names the sweep.
+#                    What stays open is gap 6.
 #   LEDGER-WRITE     a redirect, tee, mutator or `dd of=` naming the ownership
 #                    ledger or the pending snapshots, also through split quotes,
 #                    a backslash, or a glob/brace expanding to them (backlog 423).
@@ -151,16 +154,29 @@
 #      one class of miss at the price of the false positive this hook's own
 #      budget below forbids. Pinned by a silence case in the smoke test, so
 #      widening the rule is a deliberate act and not a drift.
-#   2. Indirection through an interpreter: `eval "$CMD"`, `bash -c '...'`,
-#      `./cleanup.sh`, a python/node one-liner that unlinks files. The inner
-#      program is not parsed.
+#   2. Code this hook cannot see: a command held in a variable (`C=...; eval "$C"`),
+#      a file (`./cleanup.sh`), a python/node one-liner that unlinks files. The
+#      literal code of `eval`, `bash -c`, `trap` and `ssh` IS read.
 #   3. Relative traversal that never spells the marker path:
 #      `cd <my worktree> && rm ../agent-OTHER/f` — the `.claude/worktrees/<seg>`
 #      literal is what identifies a foreign tree.
-#   4. `xargs -I {} rm {}` — the `-I` form puts the command after a
-#      placeholder; only the plain `xargs rm` shape is unwrapped.
+#   4. `xargs -I {} rm {}` when nothing on the line names a foreign tree: the
+#      paths arrive on stdin. A spelled path (`xargs -I {} rm <other>/{}`) is judged.
 #   5. Symlinks pointing out of the worktree; paths reached through `$TMPDIR`
 #      or similar env indirection.
+#   6. The owner's sweep under another name or started by another program: a copy, a
+#      link or a `cat > x` and then a run of that file, BASH_ENV or ENV set to it, a
+#      group that reads it and starts with another command (`cat x | (cd y; bash)`), a name
+#      built from pieces (`$D-orphan-worktrees.sh`), a name only a command gives
+#      (`for f in $(ls scripts/devops)`), code in another language (`python3 -c`,
+#      `perl -e`, the `e` of sed, `system()` of awk), text piped to `at`, a reader told
+#      to start a program on the file (`git grep -Obash`, `git -c diff.external=bash`,
+#      `sort --compress-program=bash`, `vim '+!bash %'`), `fd` with a pattern or a folder
+#      that finds it (`fd . scripts/devops -x bash`; `fd sweep-orphan-worktrees -x bash` is caught).
+#   7. A broadcast kill whose program word is a glob or a brace list (`pk*ll`,
+#      `p{kill,} -f x`), or in the code of a shell named by a glob
+#      (`/bin/b?sh -c ...`): `pre:bash:safety` refuses such a command word. One
+#      behind a wrapper cmdscan does not know (`gnice pkill ...`) passes.
 #
 # WHY THESE ARE LEFT OPEN: closing them means either evaluating the shell
 # (impossible from a PreToolUse hook) or matching on the raw line, which is
@@ -172,6 +188,10 @@
 # a miss costs one incident. Every gap above requires the agent to actively
 # construct indirection; all seven real incidents used the direct forms, which
 # are caught.
+#
+# BOUNDARY: the hooks stop an ACCIDENT, a command an agent would really write, not
+# an agent that hides a command on purpose: that one can always write a script file
+# and run it.
 #
 # THEREFORE: this hook is a backstop for the honest mistake, NOT a security
 # boundary against a determined caller. The primary control is structural —
@@ -308,7 +328,7 @@ REASONS=$(printf '%s' "$CMD" | CWD="$CWD" MSYS2_ENV_CONV_EXCL=CWD AGENT_ID="$AGE
 RC=$?
 
 if [ "$RC" -ne 0 ]; then
-  echo "[pre:bash:cross-agent-blast] INTERNAL ERROR: the analyzer did not run (rc=$RC), so this command was not read. Refused. Fix it first: python3 must run on PATH and the hook library must load. Bash stays refused until then." >&2
+  echo "[pre:bash:cross-agent-blast] INTERNAL ERROR: the analyzer did not run to its end (rc=$RC; 142 is its 45 s limit: split the command), so this command was not read. Refused. Fix it first: python3 must run on PATH and the hook library must load. Bash stays refused until then." >&2
   exit 2
 fi
 

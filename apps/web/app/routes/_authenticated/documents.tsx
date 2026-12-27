@@ -25,7 +25,7 @@
  * document automatically once the list query resolves. Used by external
  * links (Finance → receipts, audit log → archived doc, etc.).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
@@ -175,10 +175,12 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
   // entirely — straight to the dialog by tx id.
   const [invoiceTxId, setInvoiceTxId] = useState<string | undefined>(undefined)
   const [invoiceOpen, setInvoiceOpen] = useState(false)
+  const [archivedInvoiceId, setArchivedInvoiceId] = useState<string | undefined>(undefined)
 
   function openDetail(doc: Document) {
     if (doc.category === 'INVOICE' && doc.invoiceTransactionId) {
       openInvoice(doc.invoiceTransactionId)
+      setArchivedInvoiceId(doc.deletedAt ? doc.id : undefined)
       return
     }
     setDetailDoc(doc)
@@ -198,6 +200,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
   function openInvoice(txId: string) {
     setInvoiceTxId(txId)
     setInvoiceOpen(true)
+    setArchivedInvoiceId(undefined)
     void navigate({
       search: (prev) => ({ ...prev, openTx: txId }),
       replace: true,
@@ -232,12 +235,16 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
     }
   }
 
+  const openInvoiceFromUrl = useEffectEvent((txId: string) => {
+    // The list writes the URL itself: only then what it knows about the invoice still holds.
+    if (!invoiceOpen || invoiceTxId !== txId) setArchivedInvoiceId(undefined)
+    setInvoiceTxId(txId)
+    setInvoiceOpen(true)
+  })
+
   // Auto-open invoice dialog when `?openTx=<uuid>` deep-link arrives.
   useEffect(() => {
-    if (search.openTx) {
-      setInvoiceTxId(search.openTx)
-      setInvoiceOpen(true)
-    }
+    if (search.openTx) openInvoiceFromUrl(search.openTx)
   }, [search.openTx])
 
   // Empty-access state — no categories at all.
@@ -351,6 +358,8 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
             onOpenChange={closeInvoice}
             transactionId={invoiceTxId}
             viewer={viewer}
+            archivedDocumentId={archivedInvoiceId}
+            onRestored={() => setArchivedInvoiceId(undefined)}
           />
           {/* uploadedByDisplayName comes embedded in each doc DTO (API LEFT JOIN),
           so no /api/users round-trip is needed here. */}
