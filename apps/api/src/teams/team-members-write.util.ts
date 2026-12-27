@@ -140,12 +140,13 @@ export async function lockJoinedTeam(
 }
 
 /**
- * The regular teams these users are on keep their manager and stay live until the caller's commit. The
- * caller holds the `users` rows, so none of them joins a team meanwhile. In id order, before the drop
- * team, as user archive takes them.
+ * The teams these users are on, `teamId` aside, keep their manager and stay live until the caller's
+ * commit. The caller holds the `users` rows, so none of them joins a team meanwhile, and locks
+ * `teamId` itself next, in a stronger mode. In id order, as user archive takes them.
  */
-export async function lockRegularTeamsOf(
+export async function lockOtherTeamsOf(
   handle: DrizzleTx,
+  teamId: string,
   userIds: readonly string[],
 ): Promise<void> {
   const joined = handle
@@ -155,7 +156,7 @@ export async function lockRegularTeamsOf(
   await handle
     .select({ id: teams.id })
     .from(teams)
-    .where(and(inArray(teams.id, joined), ne(teams.type, 'DROP')))
+    .where(and(inArray(teams.id, joined), ne(teams.id, teamId)))
     .orderBy(asc(teams.id))
     .for('share')
 }

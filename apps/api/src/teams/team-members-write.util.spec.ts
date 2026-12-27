@@ -8,7 +8,7 @@ import { render } from '../test/__test-helpers__/team-membership-deps'
 import {
   addTeamMembers,
   lockJoiningUsers,
-  lockRegularTeamsOf,
+  lockOtherTeamsOf,
   lockTiedProjectsOf,
   reactivateTeamMember,
 } from './team-members-write.util'
@@ -95,15 +95,15 @@ describe('lockTiedProjectsOf', () => {
   })
 })
 
-describe('lockRegularTeamsOf', () => {
-  it('locks the regular teams these users are active on for share, in id order', async () => {
-    expect(await queriesOf((tx) => lockRegularTeamsOf(tx, ['d1', 'd2']))).toEqual([
+describe('lockOtherTeamsOf', () => {
+  it('locks the other teams these users are active on for share, in id order', async () => {
+    expect(await queriesOf((tx) => lockOtherTeamsOf(tx, 't1', ['d1', 'd2']))).toEqual([
       {
         sql:
           'select "id" from "teams" where ("teams"."id" in (select "team_id" from "team_members"' +
           ' where ("team_members"."user_id" in ($1, $2) and "team_members"."left_at" is null))' +
-          ' and "teams"."type" <> $3) order by "teams"."id" asc for share',
-        params: ['d1', 'd2', 'DROP'],
+          ' and "teams"."id" <> $3) order by "teams"."id" asc for share',
+        params: ['d1', 'd2', 't1'],
       },
     ])
   })

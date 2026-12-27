@@ -2,7 +2,7 @@
  * #1615 g3 (review round 1 on PR #1623, CR-H-2 / SR-H-1): a MANAGER's DROP team archive checks the
  * drop cascade inside `archiveDropTeam`, after the drop `users` row and the `teams` row are locked
  * FOR UPDATE and before any write. A drop replaced since the early check answers 409; a drop added
- * since it is checked under the lock. The race on the drop's regular teams is proven in
+ * since it is checked under the lock. The race on the drop's other teams is proven in
  * `teams.locked-decisions.realdb.integration.spec.ts`, the serial HTTP path (his own DROP team archives
  * and unarchives, another manager's is refused) in `projects/manager-archive.rbac.integration.spec.ts`.
  */
@@ -14,7 +14,7 @@ import { RestartTransaction } from '../database/pg-errors'
 import { projects, teams, users } from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { assertArchiveCascadeInScope } from '../users/manager-user-writes'
-import { lockRegularTeamsOf, lockTiedProjectsOf } from './team-members-write.util'
+import { lockOtherTeamsOf, lockTiedProjectsOf } from './team-members-write.util'
 import { TeamsService } from './teams.service'
 
 vi.mock('../users/manager-user-writes', async (importOriginal) => ({
@@ -33,7 +33,7 @@ const dropTeam = { id: 't1', type: 'DROP', archivedAt: null, managerId: 'm-1' }
 /**
  * Scripted tx; `log` records row locks, the share cancel, the cascade gate and writes in call order.
  * Select results, in the order `archiveDropTeam` awaits them (a MANAGER's `FOR SHARE` lock of the
- * regular teams and of the drop's other projects takes none): locked drops, live projects of each locked
+ * other teams and projects of the drop takes none): locked drops, live projects of each locked
  * drop, team, active drop rows, active senior. `archived`: the projects its UPDATE returns.
  */
 function harness(selects: unknown[][], archived: string[] = []) {
@@ -89,7 +89,7 @@ const OUT = apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403)
 
 beforeEach(() => {
   cascadeGate.mockReset()
-  vi.mocked(lockRegularTeamsOf).mockClear()
+  vi.mocked(lockOtherTeamsOf).mockClear()
   vi.mocked(lockTiedProjectsOf).mockClear()
 })
 
@@ -98,8 +98,8 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
     const h = harness([[{ id: 'drop-1' }], [], [dropTeam], [{ userId: 'drop-1' }], []])
     await h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', mgr)
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'm-1', 'drop-1')
-    // The regular teams of the drops are locked before the first write and before the drop team.
-    expect(vi.mocked(lockRegularTeamsOf).mock.calls).toEqual([[h.tx, ['drop-1']]])
+    // The other teams of the drops are locked before the first write and before the drop team.
+    expect(vi.mocked(lockOtherTeamsOf).mock.calls).toEqual([[h.tx, 't1', ['drop-1']]])
     // The other projects of the drop after the team row, before the check that reads them.
     expect(vi.mocked(lockTiedProjectsOf).mock.calls).toEqual([[h.tx, 'drop-1']])
     expect(h.log.slice(0, 7)).toEqual([

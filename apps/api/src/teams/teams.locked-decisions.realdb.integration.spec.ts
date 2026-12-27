@@ -277,7 +277,11 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
       },
     )
 
-    it('a regular team of the drop handed over meanwhile: out of the scope of the MANAGER', async () => {
+    it.each([
+      ['a regular team', 'SENIOR'],
+      ['another drop team', 'DROP'],
+    ] as const)('%s of the drop handed over meanwhile: out of scope', async (_l, type) => {
+      await svc.db.update(teams).set({ type }).where(eq(teams.id, TEAM_ID))
       const answer = await answerAfter(
         `UPDATE teams SET manager_id = $2 WHERE id = $1`,
         [TEAM_ID, MANAGER2_ID],

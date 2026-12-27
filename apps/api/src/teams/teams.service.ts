@@ -26,7 +26,7 @@ import {
   addTeamMembers,
   lockJoinedTeam,
   lockJoiningUsers,
-  lockRegularTeamsOf,
+  lockOtherTeamsOf,
   lockTiedProjectsOf,
 } from './team-members-write.util'
 import {
@@ -523,10 +523,11 @@ export class TeamsService {
       )
       .orderBy(asc(users.id))
       .for('update')
-    // The scope check of a MANAGER below reads the drops' regular teams too.
+    // The scope check of a MANAGER below reads the other teams of the drops too.
     if (actor?.role === 'MANAGER') {
-      await lockRegularTeamsOf(
+      await lockOtherTeamsOf(
         handle,
+        teamId,
         lockedDrops.map((drop) => drop.id),
       )
     }
@@ -579,7 +580,8 @@ export class TeamsService {
       throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
     }
     // #1615 g3 (CR-H-2 / SR-H-1): a MANAGER's drop cascade is checked here, under the drop + team
-    // locks and before any write, so no drop project added or reassigned since a pre-check escapes it.
+    // locks and before any row of the cascade changes, so no drop project added or reassigned since a
+    // pre-check escapes it. A refusal rolls back the proposals cancelled above.
     // The team itself is checked with or without a drop: it may have been handed over meanwhile.
     if (actor?.role === 'MANAGER') {
       if (dropId) {
