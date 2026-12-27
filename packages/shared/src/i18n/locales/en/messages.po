@@ -12839,10 +12839,6 @@ msgstr "The “{field}” field is empty or over the limit."
 msgid "Іваненко Іван Іванович"
 msgstr "Ivan Ivanenko"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-msgid "Хто створив"
-msgstr "Created by"
-
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Перемістити місце роботи {position} вниз"
 msgstr "Move job {position} down"
@@ -15881,6 +15877,7 @@ msgstr "Could not reset the binding"
 msgid "Підписант"
 msgstr "Signatory"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx

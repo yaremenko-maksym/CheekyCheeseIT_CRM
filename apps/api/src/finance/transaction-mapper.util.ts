@@ -241,6 +241,9 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     tx.deletedAt === null &&
     tx.createdBy === viewer.id &&
     tx.senderId === viewer.id
+  const adminPaidExpense =
+    tx.type === 'EXPENSE' &&
+    isInternalCompanySide(tx.senderId, tx.senderLabel, tx.sender?.role, tx.fundingSource)
   const hideProject = isSalaryProjectHidden(facts, viewer.id)
   const blank = Object.fromEntries(Object.keys(full).map((k) => [k, null])) as {
     [K in keyof typeof full]: null
@@ -259,6 +262,8 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
     projectName: hideProject ? null : full.projectName,
     senderId: ownExpense ? viewer.id : null,
     senderName: ownHandover || ownExpense ? (tx.sender?.displayName ?? null) : null,
+    // Owner 2026-12-27: an expense an ADMIN paid names the company, never the person.
+    senderLabel: isManager && adminPaidExpense ? 'CheekyCheeseIT' : null,
     receiverLabel: ownExpense ? full.receiverLabel : null,
     // Owner D-PAYEE / D-PAY-SCOPE: the receiver of a salary he may pay.
     receiverName:

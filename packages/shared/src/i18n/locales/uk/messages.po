@@ -12839,10 +12839,6 @@ msgstr "Поле «{field}» порожнє або перевищує ліміт
 msgid "Іваненко Іван Іванович"
 msgstr "Іваненко Іван Іванович"
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
-msgid "Хто створив"
-msgstr "Хто створив"
-
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Перемістити місце роботи {position} вниз"
 msgstr "Перемістити місце роботи {position} вниз"
@@ -15881,6 +15877,7 @@ msgstr "Не вдалося скинути прив’язку"
 msgid "Підписант"
 msgstr "Підписант"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx

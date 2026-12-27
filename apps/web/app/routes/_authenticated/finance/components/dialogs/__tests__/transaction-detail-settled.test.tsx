@@ -342,7 +342,7 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
     expect(await screen.findByText('Нотатка')).toBeInTheDocument()
   })
 
-  it('EXPENSE: Хто створив / Категорія / Примітки', async () => {
+  it('EXPENSE: Відправник / Категорія / Примітки', async () => {
     renderDetail(
       {
         ...TX,
@@ -355,7 +355,7 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
       'ADMIN',
     )
     await screen.findByText('Дата')
-    expect(await screen.findByText('Хто створив')).toBeInTheDocument()
+    expect(await screen.findByText('Відправник')).toBeInTheDocument()
     expect(await screen.findByText('Категорія')).toBeInTheDocument()
     expect(await screen.findByText('Банківський збір')).toBeInTheDocument()
     expect(await screen.findByText('Примітки')).toBeInTheDocument()

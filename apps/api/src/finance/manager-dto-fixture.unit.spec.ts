@@ -216,7 +216,7 @@ const ROWS = {
     senderId: ME,
     sender: { displayName: 'Manager Name', role: 'MANAGER' },
   }),
-  // An expense an ADMIN booked and paid: masked.
+  // An expense an ADMIN booked and paid: the company is its sender, the rest is masked.
   foreignExpense: row({
     ...EXPENSE,
     id: '00000000-0000-4000-8000-000000000015',
@@ -330,6 +330,10 @@ describe('the manager-mapped DTO fixture (SO-7)', () => {
     expect(f.ownExpense?.senderName).toBe('Manager Name')
     expect(f.ownExpense?.receiverLabel).toBe('Office rent')
     expect(f.foreignExpense?.senderName).toBeNull()
+    expect(f.foreignExpense?.senderId).toBeNull()
+    expect(f.foreignExpense?.senderLabel).toBe('CheekyCheeseIT')
+    expect(f.ownExpense?.senderLabel).toBeNull()
+    expect(f.otherManagerPaidSalary?.senderLabel).toBeNull()
     expect(f.foreignExpense?.receiverLabel).toBeNull()
     expect(f.payableSalaryAdminFile?.payKeepsReceipt).toBe(true)
     expect(f.payableSalaryAdminFile?.receiptDocumentId).toBeNull()

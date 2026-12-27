@@ -252,8 +252,8 @@ function ExpenseContent({ tx }: { tx: TransactionDto }) {
   const { t } = useLingui()
   return (
     <>
-      <Row icon={<User className="h-4 w-4" />} label={t`Хто створив`}>
-        <UserLink id={tx.senderId} name={tx.senderName} />
+      <Row icon={<User className="h-4 w-4" />} label={t`Відправник`}>
+        <UserLink id={tx.senderId} name={tx.senderName ?? tx.senderLabel} />
       </Row>
       <Row icon={<FileText className="h-4 w-4" />} label={t`Категорія`}>
         <span>{tx.receiverLabel ?? '—'}</span>
