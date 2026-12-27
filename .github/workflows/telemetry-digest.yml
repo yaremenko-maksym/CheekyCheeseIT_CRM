@@ -20,18 +20,11 @@ name: Telemetry Digest
 # run — including an explicit "0 violations" issue when the window is empty
 # — so silence is never ambiguous again.
 #
-# ── Merge order (critical — see scripts/devops/telemetry-digest-runbook.md) ─
-# This infra-PR (T3, infra/telemetry-digest) is designed to merge BEFORE
-# task-telemetry-api (T1, PR #412, feature/telemetry-api) lands the actual
-# `GET /api/telemetry/digest` endpoint. Every guard below exists so this
-# workflow runs GREEN from day one — on a schedule — with a ::notice/
-# ::warning instead of a red run, until BOTH #412 (endpoint) and
-# TELEMETRY_ISSUES_PAT (owner-provided secret, may be absent indefinitely)
-# are in place:
+# ── Guards (details: scripts/devops/telemetry-digest-runbook.md §4) ─────────
 #   1. TELEMETRY_ISSUES_PAT unset            → ::warning + skip (exit 0)
-#   2. digest endpoint returns 404 (pre-#412) → ::notice + skip (exit 0)
-#   3. digest endpoint returns 401/403        → ::error + fail (token drift)
-#   4. network error / 5xx                    → ::error + fail
+#   2. digest endpoint returns 401/403        → ::error + fail (token drift)
+#   3. network error / 5xx / 404              → ::error + fail (the endpoint is
+#      in the API since 2026-07-24, so a 404 is a broken route, not a skip)
 #
 # ── Privacy (hard rule — see design spec "Owner decisions" + §5) ──────────
 # Error payloads carry stack traces / route / userRole — repro context that
@@ -119,9 +112,8 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # ── Guard 2/3/4: fetch the digest, classify the response ─────────────
+      # ── Guard 2/3: fetch the digest, classify the response ─────────────
       - name: Fetch error digest
-        id: fetch
         if: steps.pat-check.outputs.skip != 'true'
         env:
           TOKEN: ${{ secrets.TELEMETRY_DIGEST_TOKEN }}
@@ -133,20 +125,14 @@ jobs:
             "${DIGEST_URL}?since=${SINCE}" || echo "000")
           echo "==> http_code=${HTTP_CODE}"
 
-          if [ "$HTTP_CODE" = "404" ]; then
-            echo "::notice::GET ${DIGEST_URL} returned 404 — the endpoint is not deployed yet (task-telemetry-api / PR #412 has not merged to main). Skipping this run."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; then
             echo "::error::GET ${DIGEST_URL} returned ${HTTP_CODE} — TELEMETRY_DIGEST_TOKEN mismatch between this GitHub secret and the deployed prod API. Check both are in sync — see scripts/devops/telemetry-digest-runbook.md."
             exit 1
           fi
           if [ "$HTTP_CODE" != "200" ]; then
-            echo "::error::GET ${DIGEST_URL} failed — http_code=${HTTP_CODE} (network error or API 5xx). Check prod API health."
+            echo "::error::GET ${DIGEST_URL} failed — http_code=${HTTP_CODE} (network error, API 5xx or a missing route). Check prod API health."
             exit 1
           fi
-          echo "skip=false" >> "$GITHUB_OUTPUT"
 
       # ── Dedup + create/comment issues for each new/regressed error ───────
       # Dedup between hourly runs is two-layer:
@@ -160,7 +146,7 @@ jobs:
       #      new issue.
       # Title format (fixed contract, see runbook): `[<fingerprint:12>] <message ≤80 chars>`.
       - name: Create / update GitHub issues for new & regressed errors
-        if: steps.pat-check.outputs.skip != 'true' && steps.fetch.outputs.skip != 'true'
+        if: steps.pat-check.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.TELEMETRY_ISSUES_PAT }}
         run: |
@@ -276,7 +262,6 @@ jobs:
           fi
 
       - name: Fetch weekly UX digest
-        id: fetch
         if: steps.pat-check.outputs.skip != 'true'
         env:
           TOKEN: ${{ secrets.TELEMETRY_DIGEST_TOKEN }}
@@ -288,23 +273,17 @@ jobs:
             "${DIGEST_URL}?since=${SINCE}&ux=1" || echo "000")
           echo "==> http_code=${HTTP_CODE}"
 
-          if [ "$HTTP_CODE" = "404" ]; then
-            echo "::notice::GET ${DIGEST_URL} returned 404 — the endpoint is not deployed yet (task-telemetry-api / PR #412 has not merged to main). Skipping this run."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; then
             echo "::error::GET ${DIGEST_URL} returned ${HTTP_CODE} — TELEMETRY_DIGEST_TOKEN mismatch between this GitHub secret and the deployed prod API. Check both are in sync — see scripts/devops/telemetry-digest-runbook.md."
             exit 1
           fi
           if [ "$HTTP_CODE" != "200" ]; then
-            echo "::error::GET ${DIGEST_URL} failed — http_code=${HTTP_CODE} (network error or API 5xx). Check prod API health."
+            echo "::error::GET ${DIGEST_URL} failed — http_code=${HTTP_CODE} (network error, API 5xx or a missing route). Check prod API health."
             exit 1
           fi
-          echo "skip=false" >> "$GITHUB_OUTPUT"
 
       - name: Create weekly UX-insights issue
-        if: steps.pat-check.outputs.skip != 'true' && steps.fetch.outputs.skip != 'true'
+        if: steps.pat-check.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.TELEMETRY_ISSUES_PAT }}
         run: |
@@ -391,7 +370,6 @@ jobs:
           fi
 
       - name: Fetch CSP violations digest
-        id: fetch
         if: steps.pat-check.outputs.skip != 'true'
         env:
           TOKEN: ${{ secrets.TELEMETRY_DIGEST_TOKEN }}
@@ -403,20 +381,14 @@ jobs:
             "${DIGEST_URL}?since=${SINCE}" || echo "000")
           echo "==> http_code=${HTTP_CODE}"
 
-          if [ "$HTTP_CODE" = "404" ]; then
-            echo "::notice::GET ${DIGEST_URL} returned 404 — the endpoint is not deployed yet (task-telemetry-api / PR #412 has not merged to main, or the cspViolations fields predate this checkout). Skipping this run."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           if [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ]; then
             echo "::error::GET ${DIGEST_URL} returned ${HTTP_CODE} — TELEMETRY_DIGEST_TOKEN mismatch between this GitHub secret and the deployed prod API. Check both are in sync — see scripts/devops/telemetry-digest-runbook.md."
             exit 1
           fi
           if [ "$HTTP_CODE" != "200" ]; then
-            echo "::error::GET ${DIGEST_URL} failed — http_code=${HTTP_CODE} (network error or API 5xx). Check prod API health."
+            echo "::error::GET ${DIGEST_URL} failed — http_code=${HTTP_CODE} (network error, API 5xx or a missing route). Check prod API health."
             exit 1
           fi
-          echo "skip=false" >> "$GITHUB_OUTPUT"
 
       # ── Build + create the weekly CSP-violations issue ───────────────────
       # ALWAYS creates an issue, even when `cspViolations` is empty (0 rows in
@@ -424,7 +396,7 @@ jobs:
       # exists" header comment): silence must never be mistaken for "zero
       # violations" again.
       - name: Create weekly CSP-violations issue
-        if: steps.pat-check.outputs.skip != 'true' && steps.fetch.outputs.skip != 'true'
+        if: steps.pat-check.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.TELEMETRY_ISSUES_PAT }}
         run: |

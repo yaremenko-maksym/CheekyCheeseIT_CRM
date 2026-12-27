@@ -16,9 +16,9 @@ secrets (`TELEMETRY_DIGEST_TOKEN` / `TELEMETRY_SESSION_SALT`) and the DDL step h
 in place when the API image with `/api/telemetry/digest` was deployed for the first
 time, or the API would crash on start (the fail-fast `refine()` in `env.ts`).
 
-That is why every telemetry step is **guarded**: without the DDL file or the endpoint it
-skips with a notice, and the workflow stays green. #412 is in `main` now, so the guards
-let the work through; §4 lists them.
+The API with the endpoint is in `main` since 2026-07-24. Since then a missing endpoint is
+a fault and fails the run; a missing DDL file means a rollback to an older commit and is
+skipped with a notice. §4 lists all the guards.
 
 ---
 
@@ -92,8 +92,9 @@ gh run view <run-id> --log
 - `TELEMETRY_ISSUES_PAT` is not set → the job ends with **success** and a `::warning`
   in the log ("TELEMETRY_ISSUES_PAT secret is not set — skipping"). Nothing after it
   (fetch / issue create) runs.
-- The PAT is set, but the deployed API has no digest endpoint → the request to
-  `/api/telemetry/digest` returns 404 → the job ends with **success** and a `::notice`.
+- The PAT is set, but the request to `/api/telemetry/digest` returns 404 → the job
+  **fails** with an `::error`: the API has this route, so a 404 means that the route is
+  broken and production errors do not reach the private repo.
 
 ### 3.3 Expected behaviour when everything is in place
 
@@ -119,7 +120,7 @@ gh run view <run-id> --log
 | The DDL file `apps/api/drizzle/manual/2026-07-24_telemetry.sql` is not on the server | `deploy-stack-on-vps.sh` (Step 2f)         | `::notice` + the step is skipped. NOT a failure.                                                                   |
 | `TELEMETRY_DIGEST_TOKEN` / `TELEMETRY_SESSION_SALT` are not set                      | `deploy.yml` write-env                     | `ERROR` + `exit 1` (fail-loud): the deploy stops.                                                                  |
 | `TELEMETRY_ISSUES_PAT` is not set                                                    | `telemetry-digest.yml` (every job)         | `::warning` + `exit 0`. The job is green and does nothing.                                                         |
-| The digest endpoint returned 404                                                     | `telemetry-digest.yml` (jobs that call it) | `::notice` + `exit 0`. The job is green.                                                                           |
+| The digest endpoint returned 404                                                     | `telemetry-digest.yml` (jobs that call it) | `::error` + `exit 1`. Fail-loud: the route is missing or the proxy does not pass it on.                            |
 | The digest endpoint returned 401/403                                                 | `telemetry-digest.yml` (jobs that call it) | `::error` + `exit 1`. Fail-loud: `TELEMETRY_DIGEST_TOKEN` differs between the GitHub secret and `.env.production`. |
 | Network error / 5xx from the digest endpoint                                         | `telemetry-digest.yml` (jobs that call it) | `::error` + `exit 1`. Fail-loud.                                                                                   |
 

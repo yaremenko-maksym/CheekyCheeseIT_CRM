@@ -859,11 +859,9 @@ jobs:
 
       # ── Landing Turnstile site key — warn (do not fail) if unset ────────
       # task-vacancies-api (PR #390) adds a Cloudflare Turnstile widget to the
-      # public vacancy-apply form on the landing page. That PR has not merged
-      # yet at the time this infra-PR lands, so the form/widget do not exist
-      # in the bundle either — an empty build-arg here is expected and safe
-      # until #390 merges and the VITE_TURNSTILE_SITE_KEY secret is created
-      # (see docs/runbooks/deployment.md "Turnstile secrets").
+      # public vacancy-apply form on the landing page. The secret exists, so an
+      # empty build-arg is drift: the form would ship without its widget (see
+      # docs/runbooks/deployment.md "Turnstile secrets").
       #
       # task-infra-rollback-deploys-not-rebuilds: gated the same as the two
       # `docker/build-push-action` steps around it — this warning is about a
@@ -877,7 +875,7 @@ jobs:
           SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
         run: |
           if [ -z "$SITE_KEY" ]; then
-            echo "::warning::VITE_TURNSTILE_SITE_KEY secret is not set — landing bundle will build WITHOUT a Turnstile site key. Expected until PR #390 (vacancy-apply form) merges; see docs/runbooks/deployment.md 'Turnstile secrets'."
+            echo "::warning::VITE_TURNSTILE_SITE_KEY secret is not set — landing bundle will build WITHOUT a Turnstile site key, so the vacancy-apply form has no widget; see docs/runbooks/deployment.md 'Turnstile secrets'."
           fi
 
       # ── Build nginx image (includes Landing + CRM SPA) ──────────────────
@@ -893,27 +891,21 @@ jobs:
       # it carries no sensitive value, just a feature switch) that flips the
       # CRM telemetry SDK from its default-DENY no-op to active. See
       # nginx/Dockerfile's crm-builder stage comment for the full
-      # isTelemetryEnabled() contract. Safe regardless of merge order with
-      # #415: before #415 merges the telemetry/ module doesn't exist yet, so
-      # this arg is simply unused by the build.
+      # isTelemetryEnabled() contract.
       #
       # task-infra-locale-edge: four MORE optional build-args, same no-op-
       # when-unset pattern as VITE_TURNSTILE_SITE_KEY above — the IndexNow
-      # key file + Bing/Yandex verification files (AC B6/B7). None of these
-      # secrets exist yet at the time this PR lands (the owner sets them up
-      # per scripts/devops/locale-routing-runbook.md §7/§8) — an empty value
+      # key file + Bing/Yandex verification files (AC B6/B7). The owner sets
+      # these secrets up per scripts/devops/locale-routing-runbook.md §7/§8 — an empty value
       # here is expected and safe: nginx/Dockerfile's generation step prints
       # an explicit ::warning:: and leaves the corresponding endpoint absent
       # (404) rather than serving anything broken.
       #
-      # task-infra-contact-email-env (this infra-PR) / feature/landing-contact-form
-      # (parallel branch, not yet merged at the time this PR lands): the
+      # task-infra-contact-email-env / feature/landing-contact-form: the
       # public contact-email address shown on the landing page as a fallback
       # channel. This is a plain build-time CONSTANT, not a GitHub secret —
-      # it carries no sensitive value (see scripts/devops/contact-email-runbook.md).
-      # An unused build-arg is harmless if the parallel branch ends up wiring
-      # this differently (e.g. hardcoding the address instead of reading a
-      # Vite env var) — see nginx/Dockerfile's landing-builder stage comment.
+      # it carries no sensitive value (see scripts/devops/contact-email-runbook.md
+      # and nginx/Dockerfile's landing-builder stage comment).
       #
       # task-csp-reports-and-flip (Part B): CRM_CSP_MODE reads from THIS
       # workflow's own top-level `env:` block (see comment there) — the
@@ -1053,13 +1045,10 @@ jobs:
           # as an opaque container crash-loop later. See
           # docs/runbooks/deployment.md "Turnstile secrets".
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
-          # task-infra-telemetry-digest (T3) / task-telemetry-api (T1, PR #412,
-          # NOT yet merged to main at the time this infra-PR lands): same
-          # fail-fast refine() pattern as TURNSTILE_SECRET_KEY above —
+          # task-infra-telemetry-digest (T3) / task-telemetry-api (T1, PR #412):
+          # same fail-fast refine() pattern as TURNSTILE_SECRET_KEY above —
           # apps/api/src/config/env.ts crash-loops in production without
-          # real values for these two. Both GH secrets already exist (created
-          # ahead of #412 on purpose), so the fail-loud check below passes
-          # today and simply keeps passing once #412 merges. See
+          # real values for these two, hence the fail-loud check below. See
           # scripts/devops/telemetry-digest-runbook.md.
           TELEMETRY_DIGEST_TOKEN: ${{ secrets.TELEMETRY_DIGEST_TOKEN }}
           TELEMETRY_SESSION_SALT: ${{ secrets.TELEMETRY_SESSION_SALT }}
@@ -1071,8 +1060,7 @@ jobs:
           GOOGLE_INDEXING_SA_EMAIL: ${{ secrets.GOOGLE_INDEXING_SA_EMAIL }}
           GOOGLE_INDEXING_SA_KEY_B64: ${{ secrets.GOOGLE_INDEXING_SA_KEY_B64 }}
           PUBLIC_LANDING_ORIGIN: ${{ secrets.PUBLIC_LANDING_ORIGIN }}
-          # task-infra-contact-email-env (this infra-PR) / feature/landing-contact-form
-          # (parallel branch, not yet merged at the time this PR lands): the
+          # task-infra-contact-email-env / feature/landing-contact-form: the
           # public contact-form endpoint (POST /api/public/contact) sends
           # email via the Resend HTTP API. OPTIONAL like GOOGLE_INDEXING_SA_*
           # above (NOT fail-loud like TURNSTILE_SECRET_KEY) — per the task
@@ -1085,11 +1073,9 @@ jobs:
           # below (still non-fatal).
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           # task-infra-wire-cloudflare-ai: both OPTIONAL, same class as
-          # GOOGLE_INDEXING_SA_*/PUBLIC_LANDING_ORIGIN above — the resume-
-          # generation layer that will actually call Cloudflare Workers AI
-          # (POST .../ai/run/<model>) has not merged yet, so apps/api does not
-          # read either var today; a future deploy simply starts picking them
-          # up once that layer lands. No fail-loud check here on purpose. The
+          # GOOGLE_INDEXING_SA_*/PUBLIC_LANDING_ORIGIN above — @crm/inference
+          # reads them to call Cloudflare Workers AI and works without that
+          # provider when they are unset. No fail-loud check here on purpose. The
           # `deploy` job's own "Verify Cloudflare Workers AI token" step (runs
           # on the runner, before this job even starts pulling images) is the
           # only place these two are checked for validity — see that step's
@@ -1156,9 +1142,7 @@ jobs:
             fi
 
             # task-infra-telemetry-digest (T3) / task-telemetry-api (T1, PR #412):
-            # same fail-loud pattern as TURNSTILE_SECRET_KEY above. Both secrets
-            # already exist in GitHub Actions (created ahead of #412 on purpose),
-            # so this check passes today and keeps passing once #412 merges.
+            # same fail-loud pattern as TURNSTILE_SECRET_KEY above.
             if [ -z "$TELEMETRY_DIGEST_TOKEN" ]; then
               echo "ERROR: TELEMETRY_DIGEST_TOKEN secret is not set in GitHub Actions."
               echo "The production API fails fast on boot without it (apps/api/src/config/env.ts refine, task-telemetry-api PR #412)."
@@ -1285,13 +1269,10 @@ jobs:
 
             # task-infra-wire-cloudflare-ai: same conditional-write pattern as
             # GOOGLE_INDEXING_SA_*/RESEND_API_KEY above — skip the line entirely
-            # when unset rather than writing an empty `CLOUDFLARE_AI_TOKEN=`. The
-            # resume-generation layer that reads these has not merged yet, so an
-            # unset value here is today's expected steady state, not drift (no
-            # ::warning:: needed, unlike RESEND_API_KEY which the owner had
-            # already provisioned ahead of its consumer). The `deploy` job's
-            # "Verify Cloudflare Workers AI token" step is where these two are
-            # actually validated — see that step's header comment.
+            # when unset rather than writing an empty `CLOUDFLARE_AI_TOKEN=`. No
+            # ::warning:: here: the `deploy` job's "Verify Cloudflare Workers AI
+            # token" step reports an unset pair and validates a set one — see that
+            # step's header comment.
             if [ -n "$CLOUDFLARE_AI_TOKEN" ]; then
               printf 'CLOUDFLARE_AI_TOKEN=%s\n' "$CLOUDFLARE_AI_TOKEN" >> /opt/crm/.env.production
             fi
@@ -1434,9 +1415,7 @@ jobs:
       # `deploy` job's SSH script) already check `[ -f <file> ]` before applying —
       # pinning the checkout here means a file that did not exist yet AT the
       # target commit simply is not present, and those guards soft-skip it
-      # exactly the way they already soft-skip a DDL file whose owning PR
-      # "has not merged to main yet" — same code path, no new logic needed
-      # for the common case.
+      # with a notice that the deployed commit is older than the file.
       #
       # ASYMMETRY, not a bug: a HANDFUL of DDL-apply steps in the `deploy`
       # job's SSH script (Step 2/2b-2e, 2ab-2af — see their own
@@ -1678,13 +1657,11 @@ jobs:
 
     steps:
       # ── 0. Cloudflare Workers AI token check (task-infra-wire-cloudflare-ai) ──
-      # The resume-generation layer of the job-application feature will call the Workers
-      # AI REST API directly from apps/api (POST .../ai/run/<model> — no Worker to
-      # deploy, see the task file) once it merges. This step verifies the two
-      # GitHub Secrets it will need (CLOUDFLARE_AI_TOKEN, CLOUDFLARE_ACCOUNT_ID)
-      # are actually usable, catching a bad paste/insufficient scope at deploy
-      # time instead of as a mystery 401/403 the first time that future code path
-      # runs in prod.
+      # apps/api calls the Workers AI REST API directly, through @crm/inference (no
+      # Worker to deploy). This step verifies that the two GitHub Secrets it needs
+      # (CLOUDFLARE_AI_TOKEN, CLOUDFLARE_ACCOUNT_ID) are actually usable, catching a
+      # bad paste/insufficient scope at deploy time instead of as a mystery 401/403
+      # the first time that code path runs in prod.
       #
       # RUNS ON THE RUNNER, not via SSH — unlike the backup-freshness check further
       # down this job, there is no VPS-locality constraint here (nothing analogous
@@ -1698,8 +1675,8 @@ jobs:
       # free tier's 10,000/day budget on every single deploy). models/search only
       # lists catalog metadata, so this step costs nothing per run.
       #
-      # SOFT-SKIP when unset: the resume-generation layer has not merged yet, so
-      # today both secrets may legitimately be absent — same ::notice:: + skip
+      # SOFT-SKIP when unset: both are optional in the API, which then works
+      # without this provider — same ::notice:: + skip
       # convention as the guarded DDL-file checks earlier in this workflow, not a
       # fail-loud check like TURNSTILE_SECRET_KEY in the write-env job.
       #
@@ -1736,7 +1713,7 @@ jobs:
           set -uo pipefail
 
           if [ -z "$CLOUDFLARE_AI_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::notice::CLOUDFLARE_AI_TOKEN/CLOUDFLARE_ACCOUNT_ID secret(s) not set — skipping the Workers AI token check. Expected until the resume-generation layer merges; see docs/runbooks/deployment.md 'Cloudflare Workers AI'."
+            echo "::notice::CLOUDFLARE_AI_TOKEN/CLOUDFLARE_ACCOUNT_ID secret(s) not set — skipping the Workers AI token check; the API works without this provider. See docs/runbooks/deployment.md 'Cloudflare Workers AI'."
             exit 0
           fi
 

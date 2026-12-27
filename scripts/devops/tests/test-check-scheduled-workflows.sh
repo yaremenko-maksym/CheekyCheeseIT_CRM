@@ -509,4 +509,29 @@ sed 's/-f dry-run=false//' "$WF/owner-verdict-merge.yml" >"$WS/owner-dry.yml"
 assert_red "label sync: a merge workflow dispatches only a dry run" --contains "owner-verdict-merge.yml does not dispatch" \
   -- python3 "$WS/sync-check.py" "$WF/labels-sync.yml" "$WF/auto-merge-on-label.yml" "$WS/owner-dry.yml"
 
+# --- telemetry digest: a missing route is a failure, never a quiet green run --
+# Runs the real "Fetch ... digest" steps with a curl that only prints a status.
+cat >"$WS/fetch-steps.py" <<'PY'
+import re, sys, textwrap
+text = open(sys.argv[1], encoding="utf-8").read()
+steps = re.findall(r"\n      - name: (Fetch [^\n]*digest)\n(.*?)(?=\n      - name: |\n      #|\Z)", text, re.S)
+if len(steps) != 3:
+    sys.exit(f"expected 3 fetch steps, found {len(steps)}")
+name, body = steps[int(sys.argv[2])]
+print(textwrap.dedent(body.split("        run: |\n", 1)[1]))
+PY
+mkdir -p "$WS/fakebin"
+printf '#!/usr/bin/env bash\nprintf %%s "$FAKE_HTTP_CODE"\n' >"$WS/fakebin/curl"
+chmod +x "$WS/fakebin/curl"
+for i in 0 1 2; do
+  python3 "$WS/fetch-steps.py" "$WF/telemetry-digest.yml" "$i" >"$WS/fetch-$i.sh" || printf 'exit 99\n' >"$WS/fetch-$i.sh"
+  : >"$WS/fetch-out"
+  assert_red "telemetry digest, fetch step $i: a 404 fails the run" --contains "http_code=404" --contains "::error::" \
+    -- env PATH="$WS/fakebin:$PATH" FAKE_HTTP_CODE=404 TOKEN=x DIGEST_URL=https://example.test GITHUB_OUTPUT="$WS/fetch-out" \
+    bash -e "$WS/fetch-$i.sh"
+  assert_green "telemetry digest, fetch step $i: a 200 passes" --contains "http_code=200" \
+    -- env PATH="$WS/fakebin:$PATH" FAKE_HTTP_CODE=200 TOKEN=x DIGEST_URL=https://example.test GITHUB_OUTPUT="$WS/fetch-out" \
+    bash -e "$WS/fetch-$i.sh"
+done
+
 guard_test_summary "test-check-scheduled-workflows.sh"

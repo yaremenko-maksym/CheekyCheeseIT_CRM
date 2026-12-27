@@ -98,8 +98,8 @@ firstSeen | lastSeen` (значения `blockedUri`/`documentPath` — недо
   → `gh run view <run-id> --log`, затем issue в
   `yaremenko-maksym/cheekycheese-telemetry` с лейблом `csp-violations`.
 - **Guard'ы** — те же, что у `errors`/`weekly-ux` job'ов: `TELEMETRY_ISSUES_PAT`
-  не задан → `::warning` + skip; `404` от эндпоинта → `::notice` + skip;
-  `401`/`403` → fail-loud (рассинхрон токена); сеть/5xx → fail-loud.
+  не задан → `::warning` + skip; `401`/`403` → fail-loud (рассинхрон токена);
+  сеть/5xx/404 → fail-loud.
 
 ### 2.2 Прямой запрос к БД (ручная проверка / расследование конкретного случая)
 
