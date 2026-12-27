@@ -1009,11 +1009,13 @@ is active only when `NODE_ENV=development`).
      the dispatch step fires; on a manual merge the push fires, dispatch does not participate.
    - Two deploys never run at the same time: `concurrency: deploy-production` with
      `cancel-in-progress: false` makes the next run wait (of several waiting runs only the newest
-     one lands), and `deploy-stack-on-vps.sh` takes `/opt/crm/.deploy.lock` on the server. A run
-     cancelled by hand can leave its script working on the server: the next run waits for
-     it up to 10 minutes before it replaces any file there, then stops with
-     `an earlier deploy script is still running`. "Re-run failed jobs" waits too. When another
-     deploy ran since the failed one, start a new run instead: a re-run skips the jobs that
+     one lands), and `deploy-stack-on-vps.sh` takes `/opt/crm/.deploy.lock` on the server. The
+     salary month shift (`salary-month-shift.yml`) takes the same lock, so it never runs beside a
+     deploy. A run cancelled by hand can leave its script working on the server: the next deploy
+     waits for it up to 10 minutes before it replaces any file there, then stops with
+     `an earlier deploy script or a salary month shift is still running on this server`.
+     The shift waits up to 5 minutes and stops with its own message. "Re-run failed jobs" waits
+     too. When another deploy ran since the failed one, start a new run instead: a re-run skips the jobs that
      passed, so it would keep the files of the other deploy.
      An urgent rollback: start the rollback first, then cancel the running deploy by hand. In
      the other order the cancel starts the run that already waits and the rollback queues behind

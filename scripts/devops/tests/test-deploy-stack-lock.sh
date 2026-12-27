@@ -28,6 +28,7 @@ build() { # <wait seconds> <file>
     sed -e "s#/opt/crm#$WS/opt#g" -e "s/flock -w 600 /flock -w $1 /" >"$2"
   cat >>"$2" <<'STEPS'
 echo "$1 first DDL" >>steps.log
+while [ -e hold ]; do sleep 0.1; done
 sleep "$2"
 echo "$1 second DDL" >>steps.log
 STEPS
@@ -38,18 +39,24 @@ assert_green "the first write of the deploy script was found" \
   -- grep -qF "$WS/opt/.last-ddl-summary.txt" "$WS/waits.sh"
 
 run() { PATH="$WS/bin:$PATH" bash "$@"; }
+# A script that must still run when a check ends is held by this file, not by a number of seconds.
+hold() { touch "$WS/opt/hold"; }
+release() { rm "$WS/opt/hold"; }
+wait_until() { # <command...>
+  for _ in $(seq 1 600); do
+    "$@" && return 0
+    sleep 0.1
+  done
+  echo "FAIL  never came true: $*" >&2
+  cat "$WS"/*.log >&2
+  exit 1
+}
 # Starts deploy A and returns when it is inside its steps.
 start_a() { # <seconds between its two steps>
   rm -f "$WS/opt/steps.log"
   run "$WS/waits.sh" A "$1" >"$WS/a.log" 2>&1 &
   A_PID=$!
-  for _ in $(seq 1 100); do
-    [ -s "$WS/opt/steps.log" ] && return 0
-    sleep 0.1
-  done
-  echo "FAIL  deploy A never started"
-  cat "$WS/a.log"
-  exit 1
+  wait_until test -s "$WS/opt/steps.log"
 }
 steps() { paste -sd, "$WS/opt/steps.log"; }
 
@@ -59,10 +66,12 @@ wait "$A_PID"
 assert_green "the second deploy waits: the steps of the two never mix" \
   -- test "$(steps)" = "A first DDL,A second DDL,B first DDL,B second DDL"
 
-start_a 4
+hold
+start_a 0
 assert_red "a deploy that cannot get the lock says so and exits" \
   --contains "another deploy or a salary month shift is still running on this server" \
   -- run "$WS/gives-up.sh" B 0
+release
 wait "$A_PID"
 assert_green "the refused deploy did no step" -- test "$(steps)" = "A first DDL,A second DDL"
 
@@ -144,10 +153,12 @@ assert_green "the command line that deploy.yml starts is one the step finds" \
   -- grep -qE "^          script: $SCRIPT_PATTERN\$" "$DEPLOY_YML"
 assert_green "the step goes on at once when no script is left" -- run_step "$WS/env-gives-up.sh"
 
-start_a 4
+hold
+start_a 2
 assert_red "a run that finds the lock held says so and exits" \
   --contains "an earlier deploy script or a salary month shift is still running on this server" \
   -- run_step "$WS/env-gives-up.sh"
+release
 run_step "$WS/env-waits.sh" >"$WS/b.log" 2>&1
 assert_green "the next run goes on only after the running script ended" \
   -- test "$(steps)" = "A first DDL,A second DDL"
@@ -155,14 +166,16 @@ wait "$A_PID"
 
 # A connection lost in the first lines leaves a script that has not taken the lock yet.
 mkdir "$WS/early"
-sed "s#^exec 9>#sleep 3; exec 9>#" "$WS/waits.sh" >"$WS/early/deploy-stack-on-vps.sh"
+sed "s#^exec 9>#touch early; while [ -e hold ]; do sleep 0.1; done; sleep 1; exec 9>#" "$WS/waits.sh" >"$WS/early/deploy-stack-on-vps.sh"
 rm -f "$WS/opt/steps.log"
+hold
 run "$WS/early/deploy-stack-on-vps.sh" E 0 >"$WS/e.log" 2>&1 &
 E_PID=$!
-sleep 0.5
+wait_until test -e "$WS/opt/early"
 assert_red "a script that has not reached the lock is seen" \
   --contains "an earlier deploy script or a salary month shift is still running on this server" \
   -- run_step "$WS/env-gives-up.sh"
+release
 run_step "$WS/env-waits.sh" >"$WS/b.log" 2>&1
 assert_green "the next run goes on only after that script ended" \
   -- test "$(steps)" = "E first DDL,E second DDL"
@@ -171,9 +184,12 @@ wait "$E_PID"
 # Two scripts are left: one works, one waits for its lock. The step must not slip in between.
 mkdir "$WS/queued"
 cp "$WS/waits.sh" "$WS/queued/deploy-stack-on-vps.sh"
+hold
 start_a 2
 run "$WS/queued/deploy-stack-on-vps.sh" Q 1 >"$WS/q.log" 2>&1 &
 Q_PID=$!
+wait_until pgrep -f "bash $WS/queued/deploy" >/dev/null
+release
 run_step "$WS/env-waits.sh" >"$WS/b.log" 2>&1
 assert_green "the next run goes on only after the script that waited ended" \
   -- test "$(steps)" = "A first DDL,A second DDL,Q first DDL,Q second DDL"
@@ -205,18 +221,22 @@ assert_green "the numbers of this run are shown" \
 export INPUT_MODE=dry-run
 printf 'POSTGRES_USER=crm\nPOSTGRES_DB=crm\n' >"$WS/opt/.env.production"
 sed -e '/docker/,$d' -e "s#/opt/crm#$WS/opt#g" -e "s/flock -w 300 /flock -w 1 /" "$WS/shift.txt" >"$WS/shift.sh"
-echo 'echo "shift first query" >>steps.log; sleep "$1"; echo "shift last query" >>steps.log' >>"$WS/shift.sh"
-start_a 4
+echo 'echo "shift first query" >>steps.log; while [ -e hold ]; do sleep 0.1; done; sleep "$1"; echo "shift last query" >>steps.log' >>"$WS/shift.sh"
+hold
+start_a 0
 assert_red "the salary shift does not start while a deploy runs" \
   --contains "a deploy is still running on this server" -- run "$WS/shift.sh" 0
+release
 wait "$A_PID"
 assert_green "the refused shift ran no query" -- test "$(steps)" = "A first DDL,A second DDL"
 rm "$WS/opt/steps.log"
-run "$WS/shift.sh" 3 >"$WS/s.log" 2>&1 &
+hold
+run "$WS/shift.sh" 1 >"$WS/s.log" 2>&1 &
 S_PID=$!
-sleep 0.5
+wait_until test -s "$WS/opt/steps.log"
 assert_red "a deploy does not start while the salary shift runs" \
   --contains "a salary month shift is still running on this server" -- run "$WS/gives-up.sh" B 0
+release
 run_step "$WS/env-waits.sh" >"$WS/b.log" 2>&1
 assert_green "the wait of deploy.yml goes on only after the shift ended" \
   -- test "$(steps)" = "shift first query,shift last query"

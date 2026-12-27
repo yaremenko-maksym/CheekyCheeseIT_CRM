@@ -1902,7 +1902,7 @@ jobs:
           # used. `bash <file>` and not `./<file>`: no dependence on scp-action
           # preserving the execute bit.
           #
-          # The four `envs:` above still reach the script: drone-ssh prepends
+          # The `envs:` above still reach the script: drone-ssh prepends
           # real `export NAME=value` lines (its default envs_format), and an
           # exported variable is inherited by this `bash` child. Verified in
           # drone-ssh v1.8.0's plugin.go, not assumed — a plain assignment
@@ -1968,7 +1968,7 @@ jobs:
       # EXACT SAME latent bug — `DDL_SUMMARY` in the job summary has been silently empty
       # since PR #443, just with no alert wired to it to notice (the money-numbers header
       # prints, the code block is blank). Bumping this one step's pin is low-risk: its script
-      # only `cat`s an already-written file and always exits 0, unlike the actual rollout
+      # only reads an already-written file and always exits 0, unlike the actual rollout
       # steps this file deliberately leaves on v1.2.0 (see that same comment for why those
       # stay put).
       - name: Fetch drop-share-pending-parity DDL summary via SSH

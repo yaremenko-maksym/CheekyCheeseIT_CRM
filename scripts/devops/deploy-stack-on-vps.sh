@@ -65,7 +65,7 @@
 #     environment does not.
 #   * drone-ssh prepends `export` lines for the variables named in the step's
 #     `envs:` list (IMAGE_TAG, GH_ACTOR, GHCR_TOKEN, CRM_CSP_MODE,
-#     DEPLOY_IS_ROLLBACK). A variable
+#     DEPLOY_IS_ROLLBACK, DEPLOY_RUN). A variable
 #     newly used here must be added to BOTH that step's `env:` block and its
 #     `envs:` list in deploy.yml, or it arrives unset and `set -u` kills the
 #     deploy. That coupling is the one thing this split made easier to overlook.
