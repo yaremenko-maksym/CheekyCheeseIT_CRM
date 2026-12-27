@@ -19,7 +19,6 @@ LOG="$WS/docker.log"
 mkdir -p "$WS/tmp" "$WS/dockerroot"
 # The real timeout, resolved before any shim is on PATH.
 REAL_TIMEOUT="$(command -v timeout)"
-[ -n "$REAL_TIMEOUT" ] || { echo "FAIL  no timeout on PATH"; exit 1; }
 
 guard_test_shim "$SHIMS" docker '#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$FAKE_DOCKER_LOG"
@@ -31,10 +30,10 @@ printf "%s\n" "$*" >>"$FAKE_DOCKER_LOG"
 if [ "$1" = rm ] && [ "${FAKE_TERM_ON_RM:-}" = 1 ]; then
   p=$PPID
   for _ in 1 2 3 4; do
-    case "$(tr "\0" " " <"/proc/$p/cmdline" 2>/dev/null)" in
+    case "$(ps -ww -o command= -p "$p")" in
       *check-backup-restore.sh*) kill -TERM "$p" && echo "TERM $p" >>"$FAKE_DOCKER_LOG.term"; break ;;
     esac
-    p="$(awk "{print \$4}" "/proc/$p/stat" 2>/dev/null)"
+    p="$(ps -o ppid= -p "$p" | tr -d " ")"
     [ -n "$p" ] || break
   done
 fi
@@ -109,6 +108,23 @@ echo "$$" >"$FAKE_SETSID_LOG.pid"
 exec "$@"'
 
 # Records every timeout call, then runs the real one.
+# macOS has none: the same deadline and exit codes for the options the drill uses.
+if [ -z "$REAL_TIMEOUT" ]; then
+  REAL_TIMEOUT="$WS/timeout"
+  cat >"$REAL_TIMEOUT" <<'PL'
+#!/usr/bin/perl
+shift while $ARGV[0] eq '--foreground';
+splice @ARGV, 0, 2 if $ARGV[0] eq '-k';
+my $limit = shift;
+my $pid = fork // die;
+if (!$pid) { exec @ARGV or exit 127 }
+$SIG{ALRM} = sub { kill 'TERM', $pid; waitpid $pid, 0; exit 124 };
+alarm $limit;
+waitpid $pid, 0;
+exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+PL
+  chmod +x "$REAL_TIMEOUT"
+fi
 guard_test_shim "$SHIMS" timeout "#!/usr/bin/env bash
 printf '%s\n' \"\$*\" >>\"\$FAKE_TIMEOUT_LOG\"
 exec '$REAL_TIMEOUT' \"\$@\""
@@ -338,11 +354,9 @@ watchdog_kept() {
   local pid c kids=()
   pid="$(watchdog_pid)"
   if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then echo "watchdog not running"; return 1; fi
-  tr '\0' ' ' <"/proc/$pid/cmdline" | grep -q -- "$WS/tmp/crm-restore-drill" ||
+  ps -ww -o command= -p "$pid" | grep -q -- "$WS/tmp/crm-restore-drill" ||
     { echo "pid $pid is not this test's watchdog"; return 1; }
-  for c in /proc/[0-9]*/stat; do
-    [ "$(awk '{print $4}' "$c" 2>/dev/null)" = "$pid" ] && kids+=("$(awk '{print $1}' "$c")")
-  done
+  for c in $(pgrep -P "$pid"); do kids+=("$c"); done
   kill "$pid"
   [ "${#kids[@]}" = 0 ] || kill "${kids[@]}" 2>/dev/null || true
   echo "watchdog kept; stopped by the test"
@@ -492,7 +506,7 @@ assert_green "an empty DECLARED_TABLES list: not_run bad_input" \
 # ── leftovers of a killed run (host reboot) ───────────────────────────────────
 NOW=$(date +%s)
 mkdir -p "$WS/tmp/crm-restore-drill.OLDdir" "$WS/tmp/crm-restore-drill.NEWdir" "$WS/tmp/keep-me"
-touch -d '2 hours ago' "$WS/tmp/crm-restore-drill.OLDdir" "$WS/tmp/keep-me"
+perl -e 'utime time - 7200, time - 7200, @ARGV' "$WS/tmp/crm-restore-drill.OLDdir" "$WS/tmp/keep-me"
 drill FAKE_PS_NAMES="crm-restore-drill-1000-11 crm-restore-drill-${NOW}-22 crm-restore-drill-x crm-postgres-1" \
   FAKE_VOL_NAMES="crm-restore-drill-1000-11 crm-restore-drill-${NOW}-22 crm_pgdata" >"$WS/sweep.out"
 assert_green "sweep: a stale drill container and volume are removed by exact name" \
@@ -1060,7 +1074,7 @@ assert_green "every line of the drill job is guarded or allow-listed (deleted, t
 # The walk itself: one pin dropped from the guard, or one entry dropped from the
 # allow-list, is red; an entry the guard already covers is red too.
 DRILL_ARGS_LESS=()
-for a in "${DRILL_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "DRILL_ARGS_LESS[-1]" || DRILL_ARGS_LESS+=("$a"); done
+for a in "${DRILL_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "DRILL_ARGS_LESS[${#DRILL_ARGS_LESS[@]}-1]" || DRILL_ARGS_LESS+=("$a"); done
 assert_red "walk: a guard missing one pin is red" --contains "runs-on: ubuntu-latest" \
   -- python3 "$LIB_DIR/wiring-walk.py" "$DRILL_YML" drill "$WS/drill-allow.txt" -- "${DRILL_ARGS_LESS[@]}"
 grep -v '^name: Restore drill$' "$WS/drill-allow.txt" >"$WS/drill-allow-less.txt"
