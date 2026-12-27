@@ -68,8 +68,7 @@ export const PAID_INCOME_TX_COLUMNS = {
 /**
  * Drop role - phase 2 (AC3). Resolve whether the linked SENIOR_INCOMEs
  * belong to a drop-project. Senior-projects (project.dropId === null)
- * keep the legacy 50/50 split untouched — this is the regression-safe
- * path (nothing is written). Drop-projects book the senior + drop
+ * need no extra rows — nothing is written here. Drop-projects book the senior + drop
  * pending IOUs via `bookAdminObligations`.
  *
  * `db` is the BASE connection (needed by `resolveSeniorShareSnapshot`, which

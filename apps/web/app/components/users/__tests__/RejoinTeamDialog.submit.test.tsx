@@ -386,6 +386,65 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
   })
 })
 
+describe('RejoinTeamDialog: a second failure of a list', () => {
+  const HR = {
+    url: '/teams/hr-options',
+    failed: 'Не вдалося завантажити список HR.',
+    empty: 'HR ще немає. Зверніться до адміністратора',
+  }
+  const TEAMS = {
+    url: '/teams/rejoin-options',
+    failed: 'Не вдалося завантажити команди.',
+    empty: 'Немає вільної команди дропа, у якій ви були сеньйором.',
+  }
+  const original = vi.mocked(api.get).getMockImplementation()!
+
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    await fresh()
+  })
+  afterEach(() => {
+    vi.mocked(api.get).mockImplementation(original)
+  })
+
+  it.each([
+    { ...HR, held: undefined },
+    { ...HR, held: [] },
+    { ...TEAMS, held: undefined },
+    { ...TEAMS, held: [] },
+  ])(
+    '$url, held list $held: it is announced again and the button keeps the focus',
+    async ({ url, failed, empty, held }) => {
+      const list = vi.fn().mockRejectedValue(new Error('down'))
+      // The other list fails too: each button is told apart by its description.
+      vi.mocked(api.get).mockImplementation(((asked: string) =>
+        asked === url ? list() : Promise.reject(new Error('down'))) as typeof api.get)
+      if (held) list.mockResolvedValueOnce({ data: held })
+      const { qc } = renderDialog()
+      if (held) {
+        await screen.findByText(empty)
+        await act(() => qc.refetchQueries({ queryKey: url.slice(1).split('/') }))
+      }
+      const first = await screen.findByText(failed)
+      const retry = await screen.findByRole('button', { description: failed })
+
+      let fail!: (reason: unknown) => void
+      list.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)))
+      retry.focus()
+      fireEvent.click(retry)
+      await waitFor(() => expect(first).not.toBeInTheDocument())
+      expect(retry).toHaveAccessibleDescription('Завантаження')
+      expect(retry).toHaveFocus()
+
+      await act(async () => fail(new Error('down')))
+      await screen.findByText(failed)
+      expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain(failed)
+      expect(retry).toHaveAccessibleDescription(failed)
+      expect(retry).toHaveFocus()
+    },
+  )
+})
+
 describe('RejoinTeamDialog: the HR list', () => {
   const NO_HR = 'HR ще немає. Зверніться до адміністратора'
   const A = { id: '11111111-1111-4111-8111-111111111111', displayName: 'Olena HR' }
@@ -409,11 +468,19 @@ describe('RejoinTeamDialog: the HR list', () => {
     hrList = () => new Promise((resolve) => (answer = resolve))
     renderDialog()
     expect(await screen.findByText('Завантаження')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Повторити' })).not.toBeInTheDocument()
     expect(screen.queryByText(NO_HR)).not.toBeInTheDocument()
 
     answer({ data: [] })
     expect(await screen.findByText(NO_HR)).toBeInTheDocument()
     expect(screen.queryByText('Завантаження')).not.toBeInTheDocument()
+  })
+
+  it('in English both lists say that they load, not that they upload', async () => {
+    await loadCatalog('en')
+    vi.mocked(api.get).mockImplementation(() => new Promise(() => {}))
+    renderDialog()
+    expect(await screen.findAllByText('Loading')).toHaveLength(2)
   })
 
   it('says that the request failed, and the retry button loads the list', async () => {

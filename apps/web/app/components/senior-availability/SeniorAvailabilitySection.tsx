@@ -79,7 +79,7 @@ function AvailabilitySkeleton({ form }: { form: boolean }) {
   return (
     <div
       role="status"
-      aria-label={t`Завантаження`}
+      aria-label={t({ message: `Завантаження`, context: `loading data` })}
       data-testid="senior-availability-loading"
       className="space-y-3"
     >

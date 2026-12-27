@@ -227,7 +227,11 @@ export function SectionFailed({ query }: { query: { refetch: () => Promise<unkno
 export function SectionRowsSkeleton() {
   const { t } = useLingui()
   return (
-    <div role="status" aria-label={t`Завантаження`} className="pt-11">
+    <div
+      role="status"
+      aria-label={t({ message: `Завантаження`, context: `loading data` })}
+      className="pt-11"
+    >
       <div className="divide-y divide-border rounded-xl border border-border bg-card">
         {
           // Stryker disable next-line ArrayDeclaration,ArrowFunction: a hidden placeholder, only its shape

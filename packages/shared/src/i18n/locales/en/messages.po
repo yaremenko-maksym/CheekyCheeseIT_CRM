@@ -6386,8 +6386,6 @@ msgstr "Recognize the text"
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Завантаження…"
 msgstr "Uploading…"
 
@@ -8904,6 +8902,14 @@ msgstr "Add a note"
 msgid "Фінальна"
 msgstr "Final"
 
+#: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
+#: apps/web/app/components/user-profile/ProfileStates.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgctxt "loading data"
+msgid "Завантаження"
+msgstr "Loading"
+
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "PDF-документ"
 msgstr "PDF document"
@@ -10896,6 +10902,12 @@ msgstr "Wallet label (optional)"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Збої"
 msgstr "Failing"
+
+#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
+msgctxt "loading data"
+msgid "Завантаження…"
+msgstr "Loading…"
 
 #: apps/web/app/components/users/user-dialog/UserForm.tsx
 msgid "Створити користувача"
@@ -13727,11 +13739,7 @@ msgstr "Transcript"
 msgid "Змінити аватар"
 msgstr "Change avatar"
 
-#: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/shell/UploadIndicator.tsx
-#: apps/web/app/components/user-profile/ProfileStates.tsx
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Завантаження"
 msgstr "Uploading"
 

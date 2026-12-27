@@ -1,5 +1,5 @@
 import { useForm } from '@tanstack/react-form'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
 import { Sparkles, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -37,6 +37,16 @@ import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
 import { NEVER_PARKED } from '@/lib/never-parked'
+
+/**
+ * While a failed read is tried again its error text is gone, so a second failure is announced again,
+ * and the button stays, so it keeps the focus. With no list held react-query is "pending" then, with
+ * a held one it still says "error".
+ */
+const readState = (query: UseQueryResult) => ({
+  loading: query.isPending || (query.isError && query.isFetching),
+  canRetry: !query.isSuccess && query.errorUpdateCount > 0,
+})
 
 /**
  * Drop role - phase 1 (AC7) — «Создать/выбрать команду» dialog for a
@@ -83,6 +93,9 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     refetchOnReconnect: true,
   })
   const vacantDropTeams = dropTeamsQuery.data ?? []
+
+  const hrRead = readState(hrQuery)
+  const dropTeamsRead = readState(dropTeamsQuery)
 
   // Stryker disable next-line ArrayDeclaration: an id that is not in the HR list is filtered out below.
   const [chosenHrIds, setSelectedHrIds] = useState<string[]>([])
@@ -247,8 +260,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                         <Trans>Приєднатися до команди дропа</Trans>
                       </div>
                       <p id="rejoin-drop-teams-status" className="text-muted-foreground mt-0.5">
-                        {dropTeamsQuery.isPending ? (
-                          <Trans>Завантаження</Trans>
+                        {dropTeamsRead.loading ? (
+                          <Trans context="loading data">Завантаження</Trans>
                         ) : dropTeamsQuery.isError ? (
                           <span role="alert">
                             <Trans>Не вдалося завантажити команди.</Trans>
@@ -268,7 +281,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                     </div>
                   </label>
                   {/* Beside the choice, not in its label: a press here chooses nothing. */}
-                  {dropTeamsQuery.isError ? (
+                  {dropTeamsRead.canRetry ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                       <p>
                         <Trans>Спробуйте ще раз. Створити свою команду можна й зараз.</Trans>
@@ -334,28 +347,33 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
                     // can create users, so the empty state must not tell
                     // the SENIOR reader to add one themselves.
                     emptyStateText={
-                      hrQuery.isPending ? (
-                        <Trans>Завантаження</Trans>
-                      ) : hrQuery.isError ? (
-                        <>
-                          <span role="alert">
-                            <Trans>Не вдалося завантажити список HR.</Trans>
-                          </span>{' '}
+                      <>
+                        <span id="rejoin-hr-status">
+                          {hrRead.loading ? (
+                            <Trans context="loading data">Завантаження</Trans>
+                          ) : hrQuery.isError ? (
+                            <span role="alert">
+                              <Trans>Не вдалося завантажити список HR.</Trans>
+                            </span>
+                          ) : (
+                            <Trans>HR ще немає. Зверніться до адміністратора</Trans>
+                          )}
+                        </span>{' '}
+                        {hrRead.canRetry ? (
                           <Button
                             type="button"
                             variant="secondary"
                             className="h-11 not-italic lg:pointer-fine:h-9"
                             aria-busy={hrQuery.isFetching || undefined}
+                            aria-describedby="rejoin-hr-status"
                             // As above: an empty list can be held too.
                             onClick={() => void hrQuery.refetch({ cancelRefetch: false })}
                             data-testid="rejoin-hr-retry"
                           >
                             <Trans>Повторити</Trans>
                           </Button>
-                        </>
-                      ) : (
-                        <Trans>HR ще немає. Зверніться до адміністратора</Trans>
-                      )
+                        ) : null}
+                      </>
                     }
                   />
                 </>

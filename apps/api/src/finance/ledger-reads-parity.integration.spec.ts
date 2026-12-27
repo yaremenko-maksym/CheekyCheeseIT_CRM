@@ -57,7 +57,7 @@ const rate = (usdUah: string, eurUah: string, stale = false): ExchangeRateResult
 const live = rate('10', '30')
 const DAY_RATES = new Map([
   ['20261116', rate('40', '44')], // 1 EUR = 1.1 USD
-  ['20261117', rate('40', '48')], // 1 EUR = 1.2 USD
+  ['20261117', rate('50', '60')], // 1 EUR = 1.2 USD
   ['20261118', rate('40', '40', true)],
 ])
 const nbu = {
@@ -335,6 +335,11 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL', () => {
         ...eur,
         row({ ...toAdmin, amount: '100.000001' }),
         row({ ...toAdmin, amount: '200.000002' }),
+        // Two people on one row: the balance goes by the recipient, the holding by the receiver.
+        // No write path sets a recipient on ADMIN_INCOME; the reader supports it.
+        row({ ...toAdmin, amount: '50', receiverId: FORMER_PARTNER.id, recipientId: ADMIN.id }),
+        // Unpaid, but the admin balance has no status rule. Both writers insert ADMIN_INCOME as PAID.
+        row({ ...toAdmin, amount: '6', status: 'PENDING' }),
         // Income, but not in the hands of the partner.
         row({ ...toAdmin, amount: '4', fundingSource: 'COMPANY_ACCOUNT' }),
         // The period after the last legacy one: income, but not in the legacy holding.
@@ -347,6 +352,8 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL', () => {
         }),
         // Alike but for the obligation it closes, so it is no income of the company.
         closing,
+        // Only a sender: the senior himself. Both writers of SENIOR_INCOME set the receiver.
+        row({ type: 'SENIOR_INCOME', amount: '70', senderId: SENIORS[1].id }),
         row({ type: 'DROP_INCOME', amount: '300', senderId: ADMIN.id, recipientId: DROPS[1].id }),
         // 10 USD at the stale rate of its day.
         row({
@@ -355,6 +362,14 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL', () => {
           currency: 'UAH',
           senderId: ADMIN.id,
           ...day('2026-11-18T00:00:00Z'),
+        }),
+        // Alike but for its day, whose rate makes it 10 USD too.
+        row({
+          type: 'EXPENSE',
+          amount: '500',
+          currency: 'UAH',
+          senderId: ADMIN.id,
+          ...day('2026-11-17T00:00:00Z'),
         }),
         // One salary period, paid in two months of UTC; the third row is already December in Kyiv.
         row({ ...november, amount: '20' }),
@@ -385,27 +400,27 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL', () => {
 
       const { totals, of } = await readSummary()
       expect(totals).toEqual({
-        // 11 + 12 + 300.000003 + 4 + 7 + 1000 + 300
-        totalIncome: 1634.000003,
-        totalExpenses: 10,
+        // 11 + 12 + 300.000003 + 50 + 4 + 7 + 1000 + 70 + 300
+        totalIncome: 1754.000003,
+        totalExpenses: 20,
         totalSalaries: 95,
-        netBalance: expect.closeTo(1529.000003, 6),
+        netBalance: expect.closeTo(1639.000003, 6),
         stale: true,
         monthly: [
           {
             month: '2026-11',
-            income: 1627.000003,
-            expenses: 10,
+            income: 1747.000003,
+            expenses: 20,
             salaries: 53,
-            profit: 1564.000003,
+            profit: 1674.000003,
             stale: true,
           },
           { month: '2026-12', income: 7, expenses: 0, salaries: 42, profit: -35, stale: false },
         ],
       })
-      // In: 11 + 12 + 300.000003. Out: expense 10, salaries 95, drop income 300, drop payout 60.
-      expect(of(ADMIN)).toMatchObject({ balance: -141.999997, stale: true })
-      expect(of(FORMER_PARTNER)).toMatchObject({ balance: 60, stale: false })
+      // In: 11 + 12 + 300.000003. Out: expenses 20, salaries 95, drop income 300, drop payout 60.
+      expect(of(ADMIN)).toMatchObject({ balance: -151.999997, stale: true })
+      expect(of(FORMER_PARTNER)).toMatchObject({ balance: 110, stale: false })
       expect(of(DROPS[0])).toMatchObject({ balance: 40, pendingCount: 3, stale: false })
       expect(of(DROPS[1])).toMatchObject({ balance: 0, pendingCount: 0, stale: false })
 
@@ -420,9 +435,10 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL', () => {
       )
 
       expect(await balances.getAdminBalance(ADMIN.id)).toEqual({
-        balance: 335.000003,
+        balance: 381.000003,
         currency: 'USD',
-        breakdown: { income: 330.000003, dividends: 15, expenses: 10 },
+        // 11 + 12 + 300.000003 + 7, the 50 as the recipient, and the unpaid 6
+        breakdown: { income: 386.000003, dividends: 15, expenses: 20 },
         stale: true,
       })
       expect(await balances.getSeniorBalance(SENIORS[0].id)).toMatchObject({
@@ -436,7 +452,7 @@ describe.skipIf(!hasDatabaseUrl())('ledger reads in SQL', () => {
         35, // FORMER_PARTNER
         0, // MANAGER
         760, // SENIORS[0]: 26% of 1000, and the 500 whole
-        0, // SENIORS[1]
+        70, // SENIORS[1], as the sender
         40, // DROPS[0]: 60 in, 20 out
         300, // DROPS[1], as the recipient
         65, // JUNIOR: 20 + 3 + 2 + 40

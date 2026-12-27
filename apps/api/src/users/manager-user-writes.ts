@@ -9,7 +9,7 @@ import type { DrizzleTx } from '../database/types'
 /**
  * Manager-role plan PR 3, part 2a (design §5 "Edit / archive users, user-level defaults"): the
  * `PATCH /users/:id` keys a MANAGER may send. Everything else is refused 403 — the login email,
- * payout requisites (plan "Not granted here"), the senior's HR / accountant wiring, and any key
+ * payout requisites (plan "Not granted here"), the senior's HR wiring, and any key
  * added to `adminUpdateUserSchema` later (default-deny).
  */
 export const MANAGER_EDITABLE_USER_FIELDS: ReadonlySet<string> = new Set([

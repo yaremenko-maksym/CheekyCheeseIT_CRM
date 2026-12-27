@@ -70,9 +70,9 @@ export const userProfileSchema = z.object({
    *
    * task-648-fix-round-2 (SR-bm-1): gated by `fields.sharePending`, NOT by
    * `fields.share` as this doc previously claimed. The two differ on purpose
-   * and the difference is the whole point of QA-HIGH-1: ACCOUNTANT and HR
-   * DO get `fields.share` (payroll need-to-know for the ACTIVE percent) but
-   * must NOT learn that a change is even proposed. See
+   * (QA-HIGH-1): a pending change is a narrower surface than the ACTIVE
+   * percent. ADMIN (for another person) and the person themselves get both
+   * flags; every other viewer, HR included, gets neither. See
    * `UsersAccessService.getViewPermissions` and `UsersService.
    * buildProfileView`.
    *
@@ -333,7 +333,7 @@ export const createUserSchema = z
     bankUahBankName: z.string().nullable().optional(),
     /**
      * Legal full name (Cyrillic, order: Surname First Patronymic).
-     * REQUIRED at creation for contract-eligible roles (SENIOR/HR/JUNIOR/ACCOUNTANT/DROP)
+     * REQUIRED at creation for contract-eligible roles (SENIOR/HR/JUNIOR/DROP)
      * via superRefine below (A3-3 / A2c). When set, used in MSA contract
      * interpolation instead of displayName.
      */
@@ -515,9 +515,8 @@ export const managerCreateUserSchema = z
  * Create-drop payload. Mirrors `createUserSchema` for SENIOR but adds the
  * `dropSharePercent` (default 5) and locks the role to DROP. The drop is
  * always paired with its drop-team at creation time (spec §5.1). HR is
- * required (≥1) per owner decision; `accountantId` is OPTIONAL (nullable) —
- * an accountant may not exist yet (e.g. 0 accountants in the workspace) and
- * a drop-team is a valid state without one, identical to `createTeamSchema`.
+ * required (≥1) per owner decision; `accountantId` belongs to a
+ * retired role: still accepted, read by nothing.
  */
 export const createDropSchema = z
   .object({
