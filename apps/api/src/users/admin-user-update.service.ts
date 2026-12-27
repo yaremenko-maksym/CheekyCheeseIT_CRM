@@ -193,12 +193,13 @@ export class AdminUserUpdateService {
       set.avatarDocumentId = data.avatarDocumentId ?? null
     }
 
-    // The strongest lock this edit takes on the target, so an edit that sends HRs or makes a SENIOR
-    // never raises it later: `users.email` is a unique key, so its UPDATE locks `FOR UPDATE`, as the
-    // MANAGER gate does. An ADMIN edit of the e-mail together with the wallet or a resume field does
-    // raise it: the reads before the UPDATE take `FOR NO KEY UPDATE` (`withDeadlockRetry` covers it).
+    // The strongest lock this edit takes on the target, so it is never raised later: `users.email` is
+    // a unique key, so its UPDATE locks `FOR UPDATE`, as the MANAGER gate and the cancel of the share
+    // proposals of a leaving SENIOR do.
     const targetLock =
-      actor.role === 'MANAGER' || (data.email !== undefined && data.email !== existing.email)
+      actor.role === 'MANAGER' ||
+      (data.email !== undefined && data.email !== existing.email) ||
+      (existing.role === 'SENIOR' && effectiveRole !== 'SENIOR')
         ? 'update'
         : 'no key update'
 
@@ -212,19 +213,24 @@ export class AdminUserUpdateService {
         // or a role change of one of the HRs has then committed or waits, so the `assertTeamStaffRoles`
         // read of the reconcile is binding. Only locked here: that read refuses the added HRs alone,
         // not an existing member.
-        if (effectiveRole === 'SENIOR' && data.hrIds?.length) {
-          const hrs = data.hrIds.map((hrId) => [hrId, 'share'] as const)
-          await lockUserRowsFirst(tx, [...hrs, [id, targetLock]])
-        }
+        const hrIds = effectiveRole === 'SENIOR' ? (data.hrIds ?? []) : []
+        const locked = await lockUserRowsFirst(tx, [
+          ...hrIds.map((hrId) => [hrId, 'share'] as const),
+          [id, targetLock],
+        ])
+        const lockedRole = locked.find((user) => user.id === id.toLowerCase())?.role
         // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
-        const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id)
-        // Round 6 (SO-R5-6): the role read under the lock is the one every check above used.
-        assertRoleUnchangedUnderLock(lockedRole, existing.role)
+        await lockAndAssertActorMayWriteUser(tx, actor, id)
+        // Round 6 (SO-R5-6): the role read under the lock is the one every check above used. An ADMIN
+        // who really changes the role decided nothing on the role before: the last change wins.
+        if (actor.role === 'MANAGER' || effectiveRole === existing.role) {
+          assertRoleUnchangedUnderLock(lockedRole, existing.role)
+        }
         // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock,
         // from the role read under it (round 4, SO-R3-2).
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
         await assertMayBecomeSenior(tx, id, existing.role, data.role, targetLock)
-        await this.cancelShareProposalsOnLeavingSenior(
+        const roleNow = await this.cancelShareProposalsOnLeavingSenior(
           tx,
           id,
           existing.role,
@@ -294,7 +300,7 @@ export class AdminUserUpdateService {
         }
 
         // Round 7 (SR-R7-L-1): last, after the team writes, so the order is user, team, advisory lock.
-        await markUserEditDirty(tx, id, existing, set)
+        await markUserEditDirty(tx, id, { ...existing, role: roleNow }, set)
         return u
       }),
     )
@@ -377,9 +383,16 @@ export class AdminUserUpdateService {
         assertRoleUnchangedUnderLock(lockedRole, existing.role) // SO-R5-6
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
         await assertMayBecomeSenior(tx, id, existing.role, role)
-        await this.cancelShareProposalsOnLeavingSenior(tx, id, existing.role, role, actor)
+        const roleNow = await this.cancelShareProposalsOnLeavingSenior(
+          tx,
+          id,
+          existing.role,
+          role,
+          actor,
+        )
         const updated = await updateUserRow(tx, id, existing, set)
-        await markUserEditDirty(tx, id, existing, set) // r5 4.6 S5: in the write's tx
+        // r5 4.6 S5: in the write's tx, from the role this write replaces.
+        await markUserEditDirty(tx, id, { ...existing, role: roleNow }, set)
         return updated
       }),
     )
@@ -402,7 +415,8 @@ export class AdminUserUpdateService {
    * pending share proposals, the person's own and those of their projects. Decided by the role read
    * under the lock, not by `existing` (an ADMIN's can be stale). Before the users UPDATE: after it
    * that read would see the new role, not the old one. A person known as a SENIOR is locked
-   * `FOR UPDATE` at once, as the cancel does: no lock upgrade.
+   * `FOR UPDATE` at once, as the cancel does: no lock upgrade. Returns the role read under the lock;
+   * `roleBefore` for a write that leaves the person a SENIOR, which `assertMayBecomeSenior` compared.
    */
   private async cancelShareProposalsOnLeavingSenior(
     tx: DrizzleTx,
@@ -411,13 +425,14 @@ export class AdminUserUpdateService {
     role: User['role'] | undefined,
     actor: WriteActor,
     strength: 'no key update' | 'update' = 'no key update',
-  ): Promise<void> {
-    if (role === undefined || role === 'SENIOR') return
+  ): Promise<User['role']> {
+    if (role === undefined || role === 'SENIOR') return roleBefore
     const lock = roleBefore === 'SENIOR' ? 'update' : strength
     const [locked] = await lockUserRowsFirst(tx, [[id, lock]])
     if (locked?.role === 'SENIOR') {
       await this.helpers.cancelShareProposalsInTx(tx, id, actor.impersonatorId ?? actor.id)
     }
+    return locked?.role ?? roleBefore
   }
 
   async setAdminNote(id: string, note: string | null, actor: WriteActor): Promise<User> {
@@ -437,9 +452,9 @@ export class AdminUserUpdateService {
 }
 
 /**
- * Review round 6 on PR #1559 (SO-R5-6): a MANAGER write locks the user row and reads his role under
- * the lock (`lockedRole`; `undefined` for other actors, who take no lock there). A role changed since
- * `existing` was read makes the checks made on `existing.role` stale: refuse, the caller retries.
+ * Review round 6 on PR #1559 (SO-R5-6): `lockedRole` is the role read under the row lock (`undefined`:
+ * no such row, or not read there). A role changed since `existing` was read makes the checks made on
+ * `existing.role` stale: refuse, the caller retries.
  */
 function assertRoleUnchangedUnderLock(
   lockedRole: User['role'] | undefined,

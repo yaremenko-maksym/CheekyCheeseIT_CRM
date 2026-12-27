@@ -1,7 +1,9 @@
-import { HttpStatus } from '@nestjs/common'
+import { HttpStatus, Logger } from '@nestjs/common'
 import { isMonthlySalaryMissing, type Locale } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { assertAssignableManager } from '../common/manager-assign'
+import { errorName } from '../common/error-name'
+import { lockUserRowsFirst } from '../common/lock-order'
+import { assertAssignableManager, isAssignableManager } from '../common/manager-assign'
 import type { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 import { teams, userEmails, users, type User } from '../database/schema'
@@ -130,6 +132,8 @@ function assertManagerShareOnCreate(data: CreateUserInput): void {
 }
 
 export class UserCreationService {
+  private readonly logger = new Logger(UserCreationService.name)
+
   constructor(
     private db: DatabaseService,
     private teamsService: TeamsService,
@@ -232,10 +236,21 @@ export class UserCreationService {
     // validate ordering already follows).
     let personalInviteToken: string | undefined
 
-    const hrIds =
-      data.role === 'SENIOR' && data.teamMode !== 'JOIN_DROP_TEAM' ? enrolledHrIds(data) : []
+    const ownTeam = data.role === 'SENIOR' && data.teamMode !== 'JOIN_DROP_TEAM'
+    const hrIds = ownTeam ? enrolledHrIds(data) : []
+    const teamManagerId = ownTeam ? data.teamManagerId?.toLowerCase() : undefined
 
     const createRows = async (tx: DrizzleTx): Promise<User[]> => {
+      // The chosen manager and the HRs in one id order (`lockUserRowsFirst`), the manager re-checked.
+      if (teamManagerId) {
+        const staff = await lockUserRowsFirst(
+          tx,
+          [teamManagerId, ...hrIds].map((id) => [id, 'share'] as const),
+        )
+        if (!isAssignableManager(staff.find((user) => user.id === teamManagerId))) {
+          throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
+        }
+      }
       // PR #1690 (SR-L-3): the HRs `assertTeamStaff` read unlocked, re-checked under their row locks.
       // Archived meanwhile: refused before the first write.
       await lockJoiningUsers(tx, { HR: hrIds })
@@ -283,6 +298,24 @@ export class UserCreationService {
         const actor = { id: data.actorId, role: data.actorRole }
         await joinJuniorProject(tx, createdUser.id, data.projectId, actor)
       }
+      // The first audit record commits with the user, as in `DropCreationService.createDrop`. It always
+      // has changes, so record() won't skip it.
+      await this.auditLogService.record(
+        {
+          actorId: null,
+          targetId: createdUser.id,
+          action: 'profile_created',
+          changes: {
+            displayName: { before: null, after: createdUser.displayName },
+            role: { before: null, after: createdUser.role },
+            // A MANAGER's share is set at creation, so the first trail entry carries it.
+            ...(createdUser.role === 'MANAGER' && {
+              managerSharePercent: { before: null, after: createdUser.managerSharePercent },
+            }),
+          },
+        },
+        tx,
+      )
       return insertedRows
     }
     const rows = await withDeadlockRetry(() => this.db.db.transaction(createRows))
@@ -290,33 +323,22 @@ export class UserCreationService {
     const created = rows[0]
     if (!created) throw new Error('Failed to create user')
 
-    // Seed initial audit event — always has changes so record() won't skip it
-    await this.auditLogService.record({
-      actorId: null,
-      targetId: created.id,
-      action: 'profile_created',
-      changes: {
-        displayName: { before: null, after: created.displayName },
-        role: { before: null, after: created.role },
-        // A MANAGER's share is set at creation, so the first trail entry carries it.
-        ...(created.role === 'MANAGER' && {
-          managerSharePercent: { before: null, after: created.managerSharePercent },
-        }),
-      },
-    })
-
     // task-user-emails-invite: best-effort, AFTER the transaction has
     // committed — see PersonalEmailInviteMailerService's doc for why a
     // delivery failure here must never fail user creation (the row + token
     // already exist; "resend invite" is the recovery path).
     if (data.personalEmail && personalInviteToken) {
-      await this.inviteMailer.sendInvite({
-        to: data.personalEmail,
-        displayName: data.displayName,
-        rawToken: personalInviteToken,
-        // The INVITEE's locale — the same const as the inserted `users.locale` column; never the admin's.
-        locale,
-      })
+      try {
+        await this.inviteMailer.sendInvite({
+          to: data.personalEmail,
+          displayName: data.displayName,
+          rawToken: personalInviteToken,
+          // The INVITEE's locale — the same const as the inserted `users.locale` column; never the admin's.
+          locale,
+        })
+      } catch (err) {
+        this.logger.error(`invite mail of user ${created.id} failed: ${errorName(err)}`)
+      }
     }
 
     return created

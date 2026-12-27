@@ -1,5 +1,5 @@
 import { ForbiddenException, HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import type { ArchiveImpact, ArchivePendingTransaction, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -22,6 +22,7 @@ import { AuditLogService } from './audit-log.service'
 import { SeniorShareChangeService } from './senior-share-change.service'
 import { loadUserById } from './user-read.util'
 import { managerSnapshotScope } from '../finance/manager-money-scope.util'
+import { lockArchiveScope, lockTeamsOf } from './archive-scope-lock.util'
 import {
   assertArchiveCascadeInScope,
   assertUnarchiveCascadeInScope,
@@ -93,9 +94,7 @@ export class UserArchiveService {
         if (user.archivedAt) throw apiError('USER_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
         // Review round 1 on PR #1559 (CR-M-2): the MANAGER cascade gate, inside the tx under the lock.
         if (actor.role === 'MANAGER') {
-          if (user.role === 'HR' || user.role === 'DROP') {
-            await this.lockTeamsLeft(tx, id, user.role)
-          }
+          await lockArchiveScope(tx, id, user.role)
           await assertArchiveCascadeInScope({ db: tx }, actor.id, id)
         }
         // Defense-in-depth: ADMIN cannot archive another ADMIN. The controller
@@ -410,7 +409,11 @@ export class UserArchiveService {
       .then((rows) => rows[0])
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     // #1615 g3: a MANAGER brings back only a user whose team(s) are his, under the row lock.
-    if (actor?.role === 'MANAGER') await assertUnarchiveCascadeInScope({ db: tx }, actor.id, id)
+    if (actor?.role === 'MANAGER') {
+      // In the strength of the team restore below.
+      await lockTeamsOf(tx, id, 'no key update')
+      await assertUnarchiveCascadeInScope({ db: tx }, actor.id, id)
+    }
 
     // Pair-unarchive: the team follows its paired user, found by his ACTIVE membership (it stays
     // active while he is archived; a row with `leftAt` is stale). SENIOR: his archived regular team,
@@ -689,7 +692,7 @@ export class UserArchiveService {
         }
         if (user.archivedAt) throw apiError('DROP_ARCHIVED', HttpStatus.BAD_REQUEST)
         if (actor.role === 'MANAGER') {
-          await this.lockTeamsLeft(tx, dropId, 'DROP')
+          await lockArchiveScope(tx, dropId, 'DROP')
           await assertArchiveCascadeInScope({ db: tx }, actor.id, dropId)
         }
 
@@ -724,26 +727,6 @@ export class UserArchiveService {
         return result
       }),
     )
-  }
-
-  /**
-   * The teams an HR or a DROP leaves keep their manager and stay live from the scope check to the
-   * commit. The caller holds the person's row, so no membership is added meanwhile. An HR leaves drop
-   * teams too; the drop team of a DROP is left to `archiveDropTeam`, which locks it after the
-   * approvals.
-   */
-  private async lockTeamsLeft(tx: DrizzleTx, userId: string, role: 'HR' | 'DROP'): Promise<void> {
-    await tx
-      .select({ id: teams.id })
-      .from(teams)
-      .where(
-        and(
-          sql`${teams.id} in (select ${teamMembers.teamId} from ${teamMembers} where ${teamMembers.userId} = ${userId} and ${teamMembers.leftAt} is null)`,
-          role === 'DROP' ? ne(teams.type, 'DROP') : undefined,
-        ),
-      )
-      .orderBy(asc(teams.id))
-      .for('share')
   }
 
   /**
