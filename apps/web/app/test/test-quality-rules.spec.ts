@@ -30,8 +30,11 @@ import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 import { describe, expect, it } from 'vitest'
 
+import { findMonorepoRoot } from '../../vite.shared-root'
+
 const here = dirname(fileURLToPath(import.meta.url))
-const webRoot = resolve(here, '../..')
+// The mutation run copies apps/web deeper, where the config cannot import the root rule file.
+const webRoot = resolve(findMonorepoRoot(here)!, 'apps/web')
 
 /**
  * Lint `code` under a package's real flat config (apps/web unless told otherwise), as if it lived at
