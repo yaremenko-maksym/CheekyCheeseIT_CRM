@@ -795,7 +795,6 @@ export function DropFinancePage({ search, onSearchChange }: DropFilterProps) {
   // shortcut for when the DROP is already on the finance page.
   const [showCreate, setShowCreate] = useState(false)
   const { user } = useAuth()
-  const isTouch = useDeviceClass() !== 'desktop'
 
   return (
     // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
@@ -805,12 +804,8 @@ export function DropFinancePage({ search, onSearchChange }: DropFilterProps) {
       data-testid="drop-finance-page"
     >
       <div
-        // By touch the edge of the lists; they take the full width back themselves.
-        className={cn(
-          'flex-1 min-h-0 overflow-y-auto pt-4 pb-[calc(24px+var(--corner-room,0px))]',
-          // Stryker disable next-line ConditionalExpression,StringLiteral: layout only; happy-dom computes no layout.
-          isTouch ? 'px-4' : 'px-6',
-        )}
+        // Below `lg` the edge of the lists; they take the full width back themselves.
+        className="flex-1 min-h-0 overflow-y-auto px-4 pt-4 pb-[calc(24px+var(--corner-room,0px))] lg:px-6"
         style={{ scrollbarGutter: 'stable' }}
         data-testid="drop-finance-scroll"
       >

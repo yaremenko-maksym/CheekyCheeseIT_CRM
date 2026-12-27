@@ -321,6 +321,17 @@ describe('«Сьогодні» under the month', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('a chosen yesterday stays yesterday just after midnight, over the end of a year too', async () => {
+    // 00:30 of 1 January in Kyiv.
+    vi.setSystemTime(new Date('2026-12-31T22:30:00Z'))
+    const onChange = vi.fn()
+    renderPicker({ value: '2026-12-30', onChange })
+    const user = userEvent.setup({ delay: null })
+    await user.click(screen.getByRole('button'))
+    await user.click(screen.getByRole('button', { name: /, 31-е грудня 2026/ }))
+    expect(onChange.mock.calls).toEqual([['2026-12-31']])
+  })
+
   it.each([
     ['the first allowed day', { minDate: '2026-12-06' }, true],
     ['the last allowed day', { maxDate: '2026-12-06' }, true],
