@@ -153,7 +153,7 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     expect(screen.getByTestId('payout-detail-payable')).toBeInTheDocument()
     // Backlog 329: the block dates a verified transfer, so the payer is not asked for a day.
     expect(screen.queryByTestId('payout-detail-txdate')).not.toBeInTheDocument()
-    expect(screen.getByTestId('payout-detail-tx-hash-input')).toBeInTheDocument()
+    expect(screen.getByTestId('payout-detail-tx-hash-input')).toHaveClass('h-11', 'lg:h-9')
     // Instruction line interpolates the payable amount into a fixed sentence.
     const instruction = screen.getByText(
       /на адресу гаманця адміністратора \(ERC-20\), потім вставте хеш транзакції/,
@@ -303,7 +303,7 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
     currentRole = 'ADMIN'
     renderDialog()
     const cash = screen.getByRole('radio', { name: 'Готівка' })
-    const usdt = screen.getByRole('radio', { name: 'USDT партнера' })
+    const usdt = screen.getByRole('radio', { name: 'USDT' })
     expect(usdt).toBeChecked()
     expect(cash).toHaveAttribute('tabindex', '-1')
     usdt.focus()
@@ -354,9 +354,9 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
 
     const cashBtn = screen.getByTestId('payout-detail-manual-method-cash')
     const usdtBtn = screen.getByTestId('payout-detail-manual-method-admin_usdt')
-    expect(screen.getAllByRole('radio', { name: /Готівка|USDT партнера/ })).toHaveLength(2)
+    expect(screen.getAllByRole('radio', { name: /^(Готівка|USDT)$/ })).toHaveLength(2)
     expect(cashBtn).toHaveTextContent('Готівка')
-    expect(usdtBtn).toHaveTextContent('USDT партнера')
+    expect(usdtBtn).toHaveTextContent(/^USDT$/)
     // task-i18n-3d-pr4-fixround-cont (mutation gate): `MANUAL_METHOD_ICONS`
     // is a separate object literal from the label map above — mutating it to
     // `{}` leaves every label assertion untouched (icons carry no text), so

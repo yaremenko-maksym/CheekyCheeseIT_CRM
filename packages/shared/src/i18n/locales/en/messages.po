@@ -5023,6 +5023,10 @@ msgstr "Edit account"
 msgid "Не вдалося зберегти — недостатньо прав"
 msgstr "Could not save — insufficient permissions"
 
+#: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
+msgid "Не вдалося завантажити транзакції."
+msgstr "Could not load the transactions."
+
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Команду оновлено"
@@ -6094,6 +6098,7 @@ msgid "Перевірено"
 msgstr "Verified"
 
 #: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 #: apps/web/app/routes/_authenticated/projects/constants.ts
 msgid "USDT"
 msgstr "USDT"
@@ -11424,10 +11429,6 @@ msgstr "Vacancies where your team has submitted seniors will show up here."
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Мінімум на місяць"
 msgstr "Minimum per month"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "USDT партнера"
-msgstr "Partner's USDT"
 
 #: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
 msgid "Збережіть — і вхід за поточною адресою закриється одразу, навіть якщо співробітник уже підтвердив її — на нову адресу піде запрошення"

@@ -5,10 +5,14 @@ const PAYOUT_QUERIES = [
   'transactions',
   'transaction',
   'profile-transactions',
+  'profile-total-earned',
   'payout-requests',
   'payout-request',
   'pending-obligations',
   'finance-summary',
+  // The server writes the payout's invoice before it answers.
+  'documents',
+  'invoices',
   'notifications',
 ]
 

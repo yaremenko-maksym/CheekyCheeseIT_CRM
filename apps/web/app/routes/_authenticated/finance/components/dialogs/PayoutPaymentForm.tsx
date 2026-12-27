@@ -47,7 +47,7 @@ import {
  */
 const MANUAL_METHOD_MESSAGES = {
   CASH: msg`Готівка`, // en: Cash
-  ADMIN_USDT: msg`USDT партнера`, // en: Partner's USDT
+  ADMIN_USDT: msg`USDT`, // en: USDT
 } satisfies Record<ManualMethod, MessageDescriptor>
 
 const MANUAL_METHODS = [
@@ -475,7 +475,7 @@ export function PayoutPaymentForm({
                 autoCorrect="off"
                 spellCheck={false}
                 autoComplete="off"
-                className="h-9 text-sm font-mono"
+                className="h-11 text-sm font-mono lg:h-9"
                 disabled={payMutation.isPending || onChainStatus === 'confirmed'}
               />
               {txHashError && (

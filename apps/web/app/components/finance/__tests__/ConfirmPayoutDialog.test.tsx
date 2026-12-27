@@ -164,10 +164,13 @@ const PAYOUT_VIEWS = [
   ['transactions'],
   ['transaction'],
   ['profile-transactions'],
+  ['profile-total-earned'],
   ['payout-requests'],
   ['payout-request'],
   ['pending-obligations'],
   ['finance-summary'],
+  ['documents'],
+  ['invoices'],
   ['notifications'],
 ]
 const invalidatedKeys = () =>
