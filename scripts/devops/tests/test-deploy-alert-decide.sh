@@ -121,10 +121,10 @@ assert_green "a superseded run with a really failed job -> failure, the job name
 assert_green "annotations are read with per_page=100" --contains "check-runs/5/annotations?per_page=100" -- \
   cat "$CASE/calls.log"
 # A run replaced while it waited has no jobs (run 51761818303 shape): only a newer run proves it.
-waited() { # waited <case> <run_started_at of the other run> [its id]; run 42 waited 10:00 to 10:05
+waited() { # waited <case> <run_started_at of the other run> [its id] [its branch]; run 42 waited 10:00 to 10:05
   new_case "$1" "[]"
-  printf '{"id":42,"workflow_id":7,"run_started_at":"2026-12-25T10:00:00Z","updated_at":"2026-12-25T10:05:00Z"}' >"$CASE/run.json"
-  printf '{"workflow_runs":[{"id":42,"run_started_at":"2026-12-25T10:00:00Z"},{"id":%s,"run_started_at":"%s"}]}' "${3:-43}" "$2" >"$CASE/runs.json"
+  printf '{"id":42,"workflow_id":7,"head_branch":"main","run_started_at":"2026-12-25T10:00:00Z","updated_at":"2026-12-25T10:05:00Z"}' >"$CASE/run.json"
+  printf '{"workflow_runs":[{"id":42,"head_branch":"main","run_started_at":"2026-12-25T10:00:00Z"},{"id":%s,"head_branch":"%s","run_started_at":"%s"}]}' "${3:-43}" "${4:-main}" "$2" >"$CASE/runs.json"
 }
 waited zero-jobs 2026-12-25T09:59:00Z
 assert_green "cancelled with zero jobs, no newer run -> failure (supersession unproven)" \
@@ -142,6 +142,11 @@ assert_green "cancelled with zero jobs, an OLDER run started in the same second 
 waited zero-jobs-replaced 2026-12-25T10:04:58Z
 assert_green "cancelled with zero jobs, a newer run started while it waited -> skip" \
   --contains "result=skip" --contains "EXIT=0" --not-contains "result=failure" -- decide cancelled
+# deploy.yml gives a run from another branch its own group, so it replaces nothing.
+waited zero-jobs-other-branch 2026-12-25T10:04:58Z 43 feat/x
+assert_green "cancelled with zero jobs, the newer run is from another branch -> failure" \
+  --contains "result=failure" --not-contains "::warning::" -- decide cancelled
+waited zero-jobs-replaced-failed 2026-12-25T10:04:58Z
 assert_green "a FAILED run with zero jobs still alerts beside a newer run" --contains "result=failure" -- decide failure
 for part in run runs; do
   waited "zero-jobs-lookup-$part" 2026-12-25T10:04:58Z
@@ -177,7 +182,10 @@ assert_red "a missing env value is an error" --contains "missing RUN_ID" -- \
 cat >"$WS/wiring.py" <<'PY'
 import json, re, sys
 alert, deploy = (open(p, encoding="utf-8").read() for p in sys.argv[1:3])
-group = re.search(r"(?m)^concurrency:\n(?:  .*\n)*?  group: (\S+)", deploy)
+# The group of a main run: the text before the suffix that only another ref gets.
+group = re.search(
+    r"(?m)^concurrency:\n(?:  .*\n)*?  group: ([\w-]+)"
+    r"\$\{\{ github\.ref != 'refs/heads/main' && '-refused' \|\| '' \}\}$", deploy)
 allow = re.search(r"contains\(fromJSON\('(\[[^']*\])'\), github\.event\.workflow_run\.event\) &&", alert)
 on = re.search(r"(?m)^on:\n((?:  .*\n|[ \t]*\n)*)", deploy)
 events = set(re.findall(r"(?m)^  ([a-z_]+):", on.group(1))) if on else set()

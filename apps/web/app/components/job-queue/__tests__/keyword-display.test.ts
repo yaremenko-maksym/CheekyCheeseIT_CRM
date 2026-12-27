@@ -17,6 +17,11 @@ describe('displayKeyword (backlog 415)', () => {
     ['c#', 'C#'],
     ['c++', 'C++'],
     ['REACT', 'React'],
+    ['csharp', 'C#'],
+    ['cplusplus', 'C++'],
+    ['dotnet', '.NET'],
+    ['k8s', 'Kubernetes'],
+    ['golang', 'Go'],
   ])('maps the known keyword %s to %s', (raw, shown) => {
     expect(displayKeyword(raw)).toBe(shown)
   })

@@ -109,7 +109,7 @@ When the global routing (jev) and the tiers above disagree, jev wins for the rol
 | `delegate_task` (direct role)   | first line of `task` is the `brief` jev prints (project docs + role file + their rules). Write roles get `isolation: "worktree"`                  |
 | `delegate_task` (stage planner) | first line `role: stage-planner`, second line `brief`, `role: "implementation"`, `isolation: "worktree"`; spawns leaf workers via `delegate_task` |
 | `delegate_task` (swarm leaf)    | `brief` + `Mode: swarm-leaf` (`contracts.md` §2.4), `isolation: "worktree"`, commits locally without push/PR/sub-agents                           |
-| second-opinion panel reviewer   | none: panel reviewers stay generic and read-only (they never post a PR review)                                                                    |
+| `review`-skill reviewer         | none: panel reviewers stay generic and read-only (they never post a PR review)                                                                    |
 
 `brief` gives a `delegate_task` child the role prompt and the project context, not the `tools:` allowlist. jev prints `brief` with no role too (including for `--stage`): every `delegate_task` in this repo starts with it (after `role: stage-planner` for a stage planner). Zone-of-write
 still holds: the pre-edit hook judges the path and the worktree, not the role. `agent: null` on a non-stage route means
