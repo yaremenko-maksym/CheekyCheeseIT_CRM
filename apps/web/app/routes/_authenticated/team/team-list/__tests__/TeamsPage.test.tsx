@@ -55,7 +55,7 @@ vi.mock('@/components/users/UserDialog', () => ({
 }))
 vi.mock('../components/HrCreateSeniorDialog', () => ({
   HrCreateSeniorDialog: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
-    open ? <button onClick={onClose}>close-senior</button> : null,
+    open ? <button onClick={onClose}>close-senior</button> : <i data-testid="senior-kept" />,
 }))
 
 import { teamInitials } from '../components/TeamRows'
@@ -545,6 +545,9 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('create a senior on a %s
     const user = userEvent.setup()
     renderPage({ as: 'HR', on })
     const button = screen.getByRole('button', { name: 'Створити сеньйора' })
+    // The form is loaded by the press, not with the page.
+    await act(async () => void (await import('../components/HrCreateSeniorDialog')))
+    expect(screen.queryByTestId('senior-kept')).toBeNull()
     await user.click(button)
     await user.click(await screen.findByRole('button', { name: 'close-senior' }))
     await waitFor(() => expect(button).toHaveFocus())

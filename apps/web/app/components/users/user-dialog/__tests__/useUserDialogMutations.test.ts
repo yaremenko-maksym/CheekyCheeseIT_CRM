@@ -817,6 +817,8 @@ describe('the entry of a write', () => {
       await check()
       expect(findWrite(WRITE)).toMatchObject({ state: 'unknown', stillRunning: true })
       expect(view.args.onUnchanged).not.toHaveBeenCalled()
+      expect(view.refreshed().at(-1)).toEqual(expect.arrayContaining(['created-1']))
+      expect(view.refreshed()).toHaveLength(4)
       // An edit of the same person is another request, and so is the contract of another one.
       expect(mayStillRun('created-1')).toBe(false)
       expect(mayStillRun('contract created-1')).toBe(true)

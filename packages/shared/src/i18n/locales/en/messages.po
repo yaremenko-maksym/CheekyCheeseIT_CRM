@@ -8974,7 +8974,6 @@ msgstr "Not counted in the figures ({count, plural, one {# entry} other {# entri
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 msgid "Додати учасника"
 msgstr "Add member"
 
