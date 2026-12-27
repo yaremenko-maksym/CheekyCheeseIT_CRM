@@ -33,6 +33,7 @@ export function AboutTeam({
       className={cn(
         // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
         'block w-fit max-w-full',
+        // Stryker disable next-line BooleanLiteral,ConditionalExpression,LogicalOperator: look only, `ProfileNameLink` decides who gets a link
         !plain &&
           // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
           'rounded-sm text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:-my-[11px] pointer-coarse:py-[11px]',

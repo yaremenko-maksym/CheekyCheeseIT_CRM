@@ -59,7 +59,11 @@ export function MemberFacts({ member }: { member: TeamMember }) {
         <p>{telegram}</p>
       ) : null}
       {hasRealPhone(phone) ? (
-        <a href={`tel:${phone}`} className={cn(LINK, 'tabular-nums')}>
+        <a
+          href={`tel:${phone}`}
+          // Stryker disable next-line StringLiteral: look only, the width of the digits
+          className={cn(LINK, 'tabular-nums')}
+        >
           <span className="min-w-0">{phone}</span>
         </a>
       ) : null}
