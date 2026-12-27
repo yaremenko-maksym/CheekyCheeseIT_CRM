@@ -22,11 +22,7 @@ import { ArrowRight, Bell, CheckCheck, Inbox, Trash2 } from 'lucide-react'
 import type { Notification } from '@crm/shared'
 import { renderNotification, formatRelativeTime } from '@crm/shared'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
@@ -113,8 +109,10 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
   }
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
+    // A popover, not a menu: a menu keeps Tab for itself, so its buttons were out of keyboard reach.
+    // `modal` keeps the page behind it still and returns the focus when a deleted row takes it away.
+    <Popover modal open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
@@ -132,9 +130,10 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
             </span>
           ) : null}
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
+      </PopoverTrigger>
+      <PopoverContent
         align="end"
+        aria-label={t`Сповіщення`}
         className="w-80 p-0"
         data-testid="notifications-bell-dropdown"
       >
@@ -225,7 +224,7 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
                       // семейство, что чинил #620, только на уровень выше:
                       // там лечили перенос слов, здесь — способность
                       // контейнера сжаться.
-                      className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 px-4 py-3 text-left"
+                      className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       data-testid={`notification-item-${n.id}-open`}
                     >
                       <TypeIcon type={n.type} />
@@ -309,7 +308,8 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
                       disabled={deleteNotification.isPending}
                       aria-label={t`Видалити сповіщення`}
                       title={t`Видалити сповіщення`}
-                      className="mr-2 mt-3 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover/notif:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
+                      // A touch screen has no hover: there the button is always visible and 44 px.
+                      className="mr-2 mt-3 inline-flex h-7 w-7 cursor-pointer max-lg:mr-0 max-lg:mt-1 max-lg:h-11 max-lg:w-11 max-lg:opacity-100 items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover/notif:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
                       data-testid={`notification-item-${n.id}-delete`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -334,14 +334,14 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
           <Link
             to="/pending"
             onClick={() => setOpen(false)}
-            className="flex min-h-11 items-center justify-center gap-1 px-4 py-2.5 text-xs font-medium text-primary hover:underline"
+            className="flex min-h-11 items-center justify-center gap-1 px-4 py-2.5 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             data-testid="notifications-bell-footer-pending-link"
           >
             <Trans>Усе, що чекає рішення</Trans>
             <ArrowRight className="h-3 w-3" aria-hidden />
           </Link>
         </footer>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverContent>
+    </Popover>
   )
 }

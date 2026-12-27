@@ -68,11 +68,11 @@ function useTeamlessSeniorGate(isSenior: boolean) {
 // link to the «Ждут решения» queue. `archived=true` is kept
 // working (NOT removed) for old bookmarks/links — `?archived=true` resolves
 // to `status: 'ARCHIVED'` below, same behaviour as before this task shipped.
-// `z.coerce.boolean()` on `archived` accepts both `boolean` and string
-// query-string forms safely, matching the pre-existing contract.
+// The router has already parsed `?archived=true` into a boolean. Any other value is dropped: a
+// coerced one would open the archive for `?archived=abc` too.
 const projectsSearchSchema = z.object({
   status: z.enum(PROJECT_STATUS_FILTERS).optional().catch(undefined),
-  archived: z.coerce.boolean().optional(),
+  archived: z.boolean().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/projects/')({

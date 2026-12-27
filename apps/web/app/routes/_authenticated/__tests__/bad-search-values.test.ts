@@ -4,10 +4,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { Route as documents } from '../documents'
+import { Route as finance } from '../finance/index'
 import { Route as interviews } from '../interviews/index'
 import { Route as onboarding } from '../onboarding/index'
 import { Route as projects } from '../projects/index'
 import { Route as team } from '../team/index'
+import { Route as users } from '../users/index'
 import { Route as vacancy } from '../vacancies/$vacancyId'
 
 const ID = '11111111-2222-4333-8444-555555555555'
@@ -30,16 +32,21 @@ describe('a bad search value is dropped, the good ones stay', () => {
     expect(read(documents, { ...good, [key]: bad })).toEqual(good)
   })
 
+  // The router puts the raw search under the checked one, so a dropped key has to be there, empty.
   it.each([
-    ['/interviews', interviews, { seniorId: 1 }, { seniorId: ID }],
-    ['/onboarding', onboarding, { step: 'NOPE' }, { step: 'tos' }],
-    ['/onboarding', onboarding, { step: 'NOPE' }, { step: 'contract' }],
-    ['/projects', projects, { status: 'NOPE' }, { status: 'ARCHIVED' }],
-    ['/team', team, { archived: 'NOPE' }, { archived: true }],
-    ['/vacancies/$vacancyId', vacancy, { tab: 'NOPE' }, { tab: 'applications' }],
-    ['/vacancies/$vacancyId', vacancy, { tab: 'NOPE' }, { tab: 'details' }],
-  ])('%s', (_, route, bad, good) => {
-    expect(read(route, bad)).toEqual({})
-    expect(read(route, good)).toEqual(good)
+    ['/finance', finance, 'status', ['x', 'pending', 1, true], ['PENDING', 'PENDING_CASH_CONFIRM']],
+    ['/interviews', interviews, 'seniorId', [1, 'abc', 'ALL', ID.slice(0, -1)], [ID, 'all']],
+    ['/onboarding', onboarding, 'step', ['NOPE'], ['tos', 'contract']],
+    ['/projects', projects, 'status', ['NOPE'], ['ARCHIVED']],
+    ['/projects', projects, 'archived', ['NOPE', 'true', 1, 0, null], [true, false]],
+    ['/team', team, 'archived', ['NOPE', 'true', 1, 0, null], [true, false]],
+    ['/users', users, 'archived', ['NOPE', 'true', 1, 0, null], [true, false]],
+    ['/vacancies/$vacancyId', vacancy, 'tab', ['NOPE'], ['applications', 'details']],
+  ])('%s %#', (_, route, key, bad, good) => {
+    for (const value of bad) {
+      expect(read(route, { [key]: value })).toStrictEqual({ [key]: undefined })
+    }
+    for (const value of good) expect(read(route, { [key]: value })).toStrictEqual({ [key]: value })
+    expect(read(route, {})).toStrictEqual({})
   })
 })

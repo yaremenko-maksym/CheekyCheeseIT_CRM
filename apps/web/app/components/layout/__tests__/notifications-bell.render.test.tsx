@@ -12,7 +12,7 @@
  * Хуки данных замоканы: проверяется рендер, а не сеть.
  */
 import type { ReactNode } from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { Notification } from '@crm/shared'
@@ -23,6 +23,7 @@ const mockNavigate = vi.fn()
 const mockDelete = vi.fn()
 const mockMarkRead = vi.fn()
 let items: Notification[] = []
+let unreadCount = 0
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mockNavigate,
@@ -48,7 +49,7 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 vi.mock('@/hooks/use-notifications-api', () => ({
-  useNotificationsList: () => ({ data: { items, unreadCount: 0 }, isLoading: false }),
+  useNotificationsList: () => ({ data: { items, unreadCount }, isLoading: false }),
   useMarkNotificationRead: () => ({ mutate: mockMarkRead, isPending: false }),
   useMarkAllNotificationsRead: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteNotification: () => ({ mutate: mockDelete, isPending: false }),
@@ -90,6 +91,7 @@ beforeEach(async () => {
   mockNavigate.mockClear()
   mockDelete.mockClear()
   mockMarkRead.mockClear()
+  unreadCount = 0
   await loadCatalog('uk')
 })
 
@@ -645,5 +647,78 @@ describe('согласование по живому объекту больше
     )
     await userEvent.click(screen.getByTestId(`notification-item-${UUID}-open`))
     expect(mockNavigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('the bell from the keyboard', () => {
+  const DEAD = '22222222-2222-4333-8444-555555555555'
+
+  function bell() {
+    return (
+      <I18nTestProvider>
+        <NotificationsBell />
+      </I18nTestProvider>
+    )
+  }
+
+  it('Tab reaches every control in turn, Escape gives the focus back to the bell', async () => {
+    unreadCount = 1
+    items = [makeNotification({}), makeNotification({ id: DEAD, subjectMissing: true })]
+    render(bell())
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByRole('dialog', { name: 'Сповіщення' })).toBeVisible()
+
+    expect(screen.getByTestId('notifications-mark-all-read')).toHaveFocus()
+    for (const id of [
+      `notification-item-${UUID}-open`,
+      `notification-item-${UUID}-delete`,
+      `notification-item-${DEAD}-open`,
+      `notification-item-${DEAD}-delete`,
+      'notifications-bell-footer-pending-link',
+    ]) {
+      await userEvent.tab()
+      expect(screen.getByTestId(id)).toHaveFocus()
+    }
+
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('notifications-bell-trigger')).toHaveFocus()
+  })
+
+  it('Enter opens a live row and closes the popup', async () => {
+    items = [makeNotification({})]
+    await openBell()
+    expect(screen.getByTestId(`notification-item-${UUID}-open`)).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+
+    expect(mockNavigate).toHaveBeenCalledWith({ to: `/projects/${UUID}` })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a dead row says why, and Enter only marks it as read', async () => {
+    items = [makeNotification({ subjectMissing: true })]
+    await openBell()
+    expect(screen.getByRole('button', { name: /Проєкт видалено/ })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+
+    expect(mockMarkRead).toHaveBeenCalledWith(UUID)
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('the focus stays in the popup when the row under it is deleted', async () => {
+    items = [makeNotification({}), makeNotification({ id: DEAD })]
+    const { rerender } = render(bell())
+    await userEvent.click(screen.getByTestId('notifications-bell-trigger'))
+    await userEvent.tab()
+    await userEvent.keyboard('{Enter}')
+    expect(mockDelete).toHaveBeenCalledWith(UUID)
+
+    items = items.slice(1)
+    rerender(bell())
+    const popup = screen.getByRole('dialog')
+    await waitFor(() => expect(popup).toHaveFocus())
+    await userEvent.tab()
+    expect(screen.getByTestId(`notification-item-${DEAD}-open`)).toHaveFocus()
   })
 })

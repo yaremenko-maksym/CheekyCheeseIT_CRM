@@ -158,8 +158,9 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
   }, [availableCategories, categoryFilter])
 
   // includeDeleted: only ADMIN can ask for deleted docs; non-ADMINs never
-  // get the ARCHIVED tab so the flag is unconditionally `false` for them.
-  const includeDeleted = isAdmin && statusTab === 'ARCHIVED'
+  // get the status tabs so the flag is unconditionally `false` for them.
+  // «Усі» is active plus archived, as on the users page.
+  const includeDeleted = isAdmin && statusTab !== 'ACTIVE'
 
   // Detail dialog wiring. The deep-link `?openDocId=…` opens the dialog
   // as soon as the matching doc shows up in the list query.

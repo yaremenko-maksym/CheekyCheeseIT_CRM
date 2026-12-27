@@ -21,7 +21,7 @@ import { BrandMark } from '@/components/brand-mark'
 // `account_disabled`, nobody added them here, and `z.enum([...])` — which
 // `validateSearch` calls `.parse()` on internally — threw `SearchParamError`
 // on a REAL redirect, crashing to the generic error boundary. That is the
-// exact same crash class `?invited=1` hit (see the coercion comment below) —
+// exact same crash class `?invited=1` hit (see the comment on `searchSchema` below) —
 // this time from the accepted-values list going stale, not the value shape.
 // A single source of truth makes that specific divergence impossible: a
 // code cannot be "in ERROR_MESSAGES but not in the schema" or vice versa,
@@ -111,9 +111,7 @@ const ERROR_CODES = Object.keys(ERROR_MESSAGES) as [
 // before this schema ever sees it (confirmed live: `z.enum(['1'])` threw
 // `SearchParamError` and crashed the route on a real `?invited=1` redirect —
 // no test caught it because nothing exercised the schema against the
-// router's actual parsed shape). `z.coerce.boolean()` is the same fix
-// already used for `archived` in `_authenticated/users/index.tsx` for the
-// identical reason.
+// router's actual parsed shape).
 export const searchSchema = z.object({
   // An unknown code (a cut link, a code this page does not know yet) is dropped, so the person can
   // still sign in. The raw code is never shown.
@@ -122,10 +120,10 @@ export const searchSchema = z.object({
   // invite branch. Deliberately NOT an error: task §2 — "Токен НЕ выдаёт
   // сессию", so the person still has to click "Войти с Google" below to
   // actually sign in; this banner just confirms the accept step worked.
-  // `z.coerce.boolean()`, not `z.enum(['1'])`: the router's default search
-  // parser turns `?invited=1` into the NUMBER 1 before this schema runs
-  // (see the module doc comment above and `login.search-schema.spec.ts`).
-  invited: z.coerce.boolean().optional(),
+  // The NUMBER 1, not '1': the router's default search parser turns `?invited=1`
+  // into a number before this schema runs (see the module doc comment above and
+  // `login.search-schema.spec.ts`). Any other value shows no banner.
+  invited: z.literal(1).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/login')({
