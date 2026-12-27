@@ -16528,6 +16528,10 @@ msgstr "Частка в проєкті «{projectName}»: пропозицію �
 msgid "Дохід з проєкту (готівка)"
 msgstr "Дохід з проєкту (готівка)"
 
+#: apps/web/app/components/job-sourcing/SourceBudgetPanel.tsx
+msgid "{stopped} зупинено"
+msgstr "{stopped} зупинено"
+
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Немає вільної команди дропа, у якій ви були сеньйором."
 msgstr "Немає вільної команди дропа, у якій ви були сеньйором."
