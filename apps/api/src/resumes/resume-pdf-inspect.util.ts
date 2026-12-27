@@ -54,9 +54,9 @@ export const MAX_PDF_PAGES = 30
  *   - content that begins like a font or colour profile (`true `, `OTTO `, `acsp` at byte 36): it
  *     passes `isReadOnce` and the parser still reads it as page text;
  *   - a chain of filters (Flate twice, ASCIIHex then Flate): only one Flate layer is unpacked;
- *   - Flate data that zlib refuses and the parser still reads (a window size over 32 KB, a match that
- *     points before the start of the data, an empty block with a wrong length check): only the raw
- *     size, or what zlib gave before that place, is charged;
+ *   - Flate data that zlib refuses and the parser still reads (for example a window size over 32 KB,
+ *     a match that points before the start of the data, an empty block with a wrong length check):
+ *     only the raw size, or what zlib gave before that place, is charged;
  *   - a file built to mislead this byte scan.
  * `pages x all content` would refuse real documents, so for those shapes the sandbox deadline stays
  * the bound.
@@ -66,7 +66,8 @@ export const MAX_PDF_CONTENT_BYTES = 32 * 1024 * 1024
 /**
  * Max streams of a PDF that are unpacked, so images do not count. Each costs an unpack call in the API
  * process, before the sandbox deadline starts: 3 MiB of tiny streams took 34 s, 9 500 streams take
- * about 0.6 s. A PDF printed by Chrome can hold thousands: a designed CV of nine pages has 3 116.
+ * about 0.6 s. A PDF printed by Chrome can hold thousands: two pages with 3 000 different Chinese
+ * characters have 3 224.
  */
 export const MAX_PDF_STREAMS = 10_000
 

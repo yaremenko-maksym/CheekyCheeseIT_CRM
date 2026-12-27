@@ -167,10 +167,10 @@ describe('inspectPdfContent: what a stream is charged', () => {
     ).rejects.toThrow('RESUME_FILE_TOO_COMPLEX')
   })
 
-  // The number of streams in a designed CV of nine pages that Chrome printed.
-  it('a real file with 3 116 streams is accepted', async () => {
-    const pdf = Buffer.concat(Array.from({ length: 3116 }, () => stream('x')))
-    await expect(inspectPdfContent(pdf, 9)).resolves.toMatchObject({ streams: 3116 })
+  // The number of streams in two pages with 3 000 different Chinese characters that Chrome printed.
+  it('a file with the 3 224 streams of a real print is accepted', async () => {
+    const pdf = Buffer.concat(Array.from({ length: 3224 }, () => stream('x')))
+    await expect(inspectPdfContent(pdf, 2)).resolves.toMatchObject({ streams: 3224 })
   })
 
   it('image data is never unpacked, so it does not count towards the limit', async () => {
