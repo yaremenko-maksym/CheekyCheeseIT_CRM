@@ -427,6 +427,8 @@ describe('InvoiceCreationService.autoCreate (via the SENIOR_INCOME / SALARY trig
       type: 'INVOICE_SIGN_REQUIRED',
       title: NOTIFICATION_TITLES.INVOICE_SIGN_REQUIRED,
       data: { amount: '1000.000000', currency: 'USDT' },
+      subjectType: 'TRANSACTION',
+      subjectId: 'aaaaaaaa-1111-2222-3333-444444444444',
       link: '/documents?category=INVOICE&openTx=aaaaaaaa-1111-2222-3333-444444444444',
     })
     expect(h.logger.log).toHaveBeenCalledWith(
@@ -823,6 +825,8 @@ describe('InvoiceCreationService.autoCreateForPayout', () => {
       type: 'INVOICE_SIGN_REQUIRED',
       title: NOTIFICATION_TITLES.INVOICE_SIGN_REQUIRED,
       data: { amount: '1500.000000', currency: 'USDT' },
+      subjectType: 'TRANSACTION',
+      subjectId: PAYOUT_ID,
       link: `/documents?category=INVOICE&openTx=${PAYOUT_ID}`,
     })
     expect(h.logger.log).toHaveBeenCalledWith(

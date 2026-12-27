@@ -14,7 +14,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 GUARD="check-actions-pinned-sha.py"
 READER="workflow_yaml.py"
-SHA="11d5960a326750d5838078e36cf38b85af677262"
+SHA="3d3c42e5aac5ba805825da76410c181273ba90b1"
 
 WS="$(guard_test_workspace)"
 trap 'rm -rf "$WS"' EXIT
@@ -61,7 +61,7 @@ echo
 # ── positive ───────────────────────────────────────────────────────────────────
 assert_green "SHA + '# vX.Y.Z' comment passes" \
   --contains "uses: lines found:            1" --contains "Violations found:             0" \
-  -- run_guard "$(make_case sha-ok "${HEAD}      - uses: actions/checkout@$SHA # v4.4.0
+  -- run_guard "$(make_case sha-ok "${HEAD}      - uses: actions/checkout@$SHA # v7.0.1
 ")"
 
 assert_green "SHA + '# vX' (major-only) comment, subpath action passes" \
@@ -102,7 +102,7 @@ assert_red "pin-exempt with an empty reason -> red" \
 
 assert_red "one bad ref among good ones is still caught -> red" \
   --contains "uses: lines found:            3" --contains "Violations found:             1" \
-  -- run_guard "$(make_case mixed "${HEAD}      - uses: actions/checkout@$SHA # v4.4.0
+  -- run_guard "$(make_case mixed "${HEAD}      - uses: actions/checkout@$SHA # v7.0.1
       - uses: ./.github/actions/setup
       - uses: actions/setup-node@v4
 ")"
@@ -111,7 +111,7 @@ assert_red "one bad ref among good ones is still caught -> red" \
 # Flow style sits in a variable: the bash 3.2 of macOS brace-expands it inside "$(...)".
 FLOW_TAG="${HEAD}      - { uses: actions/checkout@v4 }
 "
-FLOW_SHA="${HEAD}      - { uses: actions/checkout@$SHA } # v4.4.0
+FLOW_SHA="${HEAD}      - { uses: actions/checkout@$SHA } # v7.0.1
 "
 assert_red "tag ref in a one-line step -> red" \
   --contains "uses: lines found:            1" --contains "not pinned to a 40-hex" \
@@ -128,7 +128,7 @@ assert_red "tag ref under a quoted key -> red" \
 
 assert_green "a uses: line inside a script is not a ref" \
   --contains "uses: lines found:            1" --contains "Violations found:             0" \
-  -- run_guard "$(make_case in-script "${HEAD}      - uses: actions/checkout@$SHA # v4.4.0
+  -- run_guard "$(make_case in-script "${HEAD}      - uses: actions/checkout@$SHA # v7.0.1
       - run: |
           printf '%s' '
           uses: actions/checkout@v4'
@@ -140,7 +140,7 @@ assert_red "broken YAML -> red" \
 ")"
 
 # ── checkout under a permissions block without contents (audit F follow-up) ────
-CO="      - uses: actions/checkout@$SHA # v4.4.0
+CO="      - uses: actions/checkout@$SHA # v7.0.1
 "
 JOB='jobs:
   alert:
@@ -176,7 +176,7 @@ FLOW_CO="name: A
 on: [push]
 ${JOB}    permissions: { issues: write }
     steps:
-      - { uses: actions/checkout@$SHA } # v4.4.0
+      - { uses: actions/checkout@$SHA } # v7.0.1
 "
 assert_red "one-line checkout step under a block without contents -> red" \
   --contains "Checkout jobs without contents: 1" \
@@ -285,11 +285,11 @@ assert_red "an action.yaml is read like an action.yml -> red" \
 
 assert_green "a tag comment on a last line without a line end counts" \
   --contains "Violations found:             0" \
-  -- run_guard "$(make_case no-line-end "${HEAD}      - uses: actions/checkout@$SHA # v4.4.0")"
+  -- run_guard "$(make_case no-line-end "${HEAD}      - uses: actions/checkout@$SHA # v7.0.1")"
 
 assert_red "a # that touches the value is no comment -> red" \
   --contains "without a trailing \`# vX.Y.Z\` tag comment" \
-  -- run_guard "$(make_case no-blank "${HEAD}      - uses: \"actions/checkout@$SHA\"# v4.4.0
+  -- run_guard "$(make_case no-blank "${HEAD}      - uses: \"actions/checkout@$SHA\"# v7.0.1
 ")"
 
 # ── names and keys ─────────────────────────────────────────────────────────────
@@ -300,18 +300,18 @@ on: [push]
 ${JOB}    permissions:
       issues: write
     steps:
-      - uses: Actions/Checkout@$SHA # v4.4.0
+      - uses: Actions/Checkout@$SHA # v7.0.1
 ")"
 
 assert_red "actions/checkout/. is refused, so no rule can miss it -> red" \
   --contains "not pinned to a 40-hex commit SHA" \
-  -- run_guard "$(make_case dot-path "${HEAD}      - uses: actions/checkout/.@$SHA # v4.4.0
+  -- run_guard "$(make_case dot-path "${HEAD}      - uses: actions/checkout/.@$SHA # v7.0.1
 ")"
 
 assert_red "a key written twice in another case -> red" \
   --contains "has the key \`uses\` twice" \
   -- run_guard "$(make_case double-key-case "${HEAD}      - Uses: evil/x@main
-        uses: actions/checkout@$SHA # v4.4.0
+        uses: actions/checkout@$SHA # v7.0.1
 ")"
 
 assert_red "a \`|\` value does not take the exemption of the next step -> red" \
@@ -326,7 +326,7 @@ assert_green "a local workflow is named by its file" \
 assert_red "a key written twice -> red" \
   --contains "has the key \`uses\` twice" \
   -- run_guard "$(make_case double-key "${HEAD}      - uses: evil/x@main
-        uses: actions/checkout@$SHA # v4.4.0
+        uses: actions/checkout@$SHA # v7.0.1
 ")"
 
 utf16="$(make_case utf16 "")"

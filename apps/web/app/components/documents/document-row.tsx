@@ -85,7 +85,7 @@ export function DocumentRow({ doc, viewer, onOpen }: DocumentRowProps) {
   const canSoftDelete =
     !isDeleted && !isReceipt && !isInvoice && !isContractVirtual && (isOwner || isAdmin)
   const canRestore = isDeleted && isAdmin && !isContractVirtual
-  const canHardDelete = isDeleted && isAdmin && !isContractVirtual
+  const canHardDelete = canRestore && !doc.heldByTransaction
 
   const uploaderLabel = doc.uploadedByDisplayName ?? t`Видалений користувач`
   const displayName = getDocumentDisplayName(i18n, doc)
