@@ -231,10 +231,10 @@ SSH_VALUE_FLAGS = "BbcDEeFIiJLlmOoPpQRSWw"
 
 
 def ssh_command(args):
-    """The command line ssh hands to the shell of the host, "" when it opens a login shell. Two
-    readings, a line each: `h '>/dev/null bash x'` is one quoted word, and looks like a redirection."""
+    """The command line ssh hands to the shell of the host, "" when it opens a login shell, in two
+    readings:`h '>/dev/null bash x'` is one quoted word, and looks like a redirection."""
     plain = cmdscan._strip_redirects(args)[0]
-    return "\n".join(_ssh_command(a) for a in ([args, plain] if plain != args else [args]))
+    return [_ssh_command(a) for a in ([args, plain] if plain != args else [args])]
 
 
 def _ssh_command(args):
@@ -271,7 +271,7 @@ def scan_all(work, over_ssh=False):
             runs_file = runs_file or runs
             work += strings + trap_code(g)
             if over_ssh and cmd_name(g.name) == "ssh":
-                work.append(ssh_command(g.argv))
+                work += ssh_command(g.argv)
             prev[g.depth] = g
         if shell_reads:
             work += [b for g in sc.segments for b in g.heredocs]
@@ -543,7 +543,11 @@ def first_token(seg):
     return cmd_name(parts[0]), parts[1:]
 
 
-toks = [first_token(s) for s in segments]
+# The split cuts `sed 's/a: /b: /; s/c/d/' f` at the quoted `;`, and `/` looks like a path. The
+# half of a sed that cmdscan read whole is left out; its whole words follow below.
+seds = [g.raw.strip() for g in scanned if cmd_name(g.name) == "sed"]
+toks = [first_token(s) for s in segments
+        if not any(r != s.strip() and s.strip() and r.startswith(s.strip()) for r in seds)]
 toks += [first_token(g.raw) for g in scanned]
 toks += [(cmd_name(g.name), list(g.argv)) for g in scanned if g.name]
 # `git worktree 2>&1 remove x`: a redirection may stand between any two words. Added, not
@@ -683,7 +687,7 @@ def names_sweep_as_data(g, in_devops):
 def xargs_holes(raw):
     """The words `xargs -I%` / `-J %` / `-iX` / `--replace=X` replaces in this segment."""
     try:
-        words = shlex.split(raw, comments=True)
+        words = shlex.split(raw)
     except ValueError:
         words = raw.split()
     found = []
@@ -696,7 +700,7 @@ def xargs_holes(raw):
     return found
 
 
-remote, far_opaque, _ = scan_all([ssh_command(g.argv) for g in scanned if cmd_name(g.name) == "ssh"], over_ssh=True)
+remote, far_opaque, _ = scan_all([c for g in scanned if cmd_name(g.name) == "ssh" for c in ssh_command(g.argv)], over_ssh=True)
 run_toks = [first_token(s) for s in segments] + [
     t for g in scanned + remote if g.raw.split()[:1] != ["}"]
     for t in (first_token(g.raw), (cmd_name(g.name), list(g.argv)))
@@ -706,7 +710,10 @@ holes = list(dict.fromkeys(h for raw in segments + [g.raw for g in scanned + rem
 plain_toks = list(run_toks)
 for some in [[h] for h in holes] + [holes] * (len(holes) > 1):  # each alone, and all together
     fill = lambda w: w if names_owner_sweep(w) else re.sub("|".join(map(re.escape, some)), "{}", w or "")
-    run_toks += [(fill(n), [fill(a) for a in args]) for n, args in plain_toks if any(h in (w or "") for w in [n] + args for h in some)]
+    for n, args in plain_toks:  # the program also as written: `xargs -I s bash s` runs bash
+        if any(h in (w or "") for w in [n] + args for h in some):
+            filled = [fill(a) for a in args]
+            run_toks += [(fill(n), filled), (n, filled)]
 in_devops = any(
     posixpath.basename(a.rstrip("/")) == "devops"
     for g in scanned + remote if g.name in ("cd", "pushd", "find") for a in g.argv

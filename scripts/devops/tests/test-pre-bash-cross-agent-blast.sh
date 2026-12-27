@@ -533,7 +533,7 @@ done
 # Backlog 582: a quoted sed program is not a file, so its `.*` and its `/…/` name nothing. A
 # program that names the ledger (`w <file>`), and every real operand, are still judged.
 for c in "sed -i '' '141,142s/.*//' ./a.txt" "sed -i '' -e '/^msgid \"x\"\$/,/^\$/d' ./a.txt" \
-  "sed -n 's/.*/X/p' ./a.txt"; do
+  "sed -n 's/.*/X/p' ./a.txt" "sed -i '' 's/a: /b: /; s/c/d/' ./te.txt" "sed -i '' 's/^p = .*/&/' ./te.txt"; do
   assert_green "a sed program is not a path: $c" --not-contains '"decision": "block"' \
     -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
 done
@@ -724,7 +724,7 @@ for c in "sed -i 's/a/b/' $T3_CHECKOUT/apps/x" "sed -i '' $T3_CHECKOUT/apps/x a"
   "sed -i '' 's/now/x/w $T3_CHECKOUT/apps/x' a"; do
   assert_red "T3 worktree: $c" --contains 'SHARED-CHECKOUT' -- run_hook "$T3_WT" "$c"
 done
-for c in "sed -i 's/a/b/' ../t3-xyz/f" "sed -i '' ../t3-xyz/f a" "sed -i '' 's/a/b/w ../t3-xyz/f' a"; do
+for c in "sed -i 's/a/b/' ../t3-xyz/f" "sed -i '' 's/a: /b: /; s/c/d/' ../t3-xyz/f" "sed -i '' 's/a: /b: /; s/c/d/' .." "sed -i '' ../t3-xyz/f a" "sed -i '' 's/a/b/w ../t3-xyz/f' a"; do
   assert_red "T3 worktree: $c" --contains 'FOREIGN-WORKTREE' -- run_hook "$T3_WT" "$c"
 done
 for c in "sed -i '' 's/x/w/' a" "sed -i 's/now/later/' ./a" "sed -i '' -e '/^w \"x\"/,/^\$/d' ./a.txt"; do
@@ -913,7 +913,11 @@ for c in "ssh h '>/dev/null bash @S --yes'" "ssh h '2>/dev/null; bash @S'" 'ssh 
          'a=(@S); bash ${a[0]}' 'a=(x "@S"); "${a[1]}" --yes' \
          "ls @S | xargs -I X sh -c 'bash X --yes'" "ls @S | xargs -IX sh -c 'env -i bash X'" \
          "ls @S | xargs -0I {x} bash -c '. {x}'" "ls @S | xargs --repl=X sh -c X" "ls @S | xargs -I 'a b' bash 'a b'" \
-         "ls @S | xargs -I X xargs -I Y bash X/Y" "ls a | xargs -I s cat s; ls @S | xargs -I X bash X"; do
+         "ls @S | xargs -I X xargs -I Y bash X/Y" "ls a | xargs -I s cat s; ls @S | xargs -I X bash X" \
+         "ls @S | xargs -I s bash s" "ls @S | xargs -I h sh h" "ls @S | xargs -I %# bash %#" \
+         "ls @S | xargs -d a#b -I X bash X" "ssh host <<EOF -p 22 bash @S
+x
+EOF"; do
   c="${c//@S/$S}"
   assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
 done
