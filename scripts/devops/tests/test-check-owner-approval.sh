@@ -12,6 +12,9 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUBJECT="$GUARD_DIR/check-owner-approval.mjs"
 ZONES="$GUARD_DIR/owner-verdict-zones.json"
 REPO="$(cd "$GUARD_DIR/../.." && pwd)"
+# import() takes a URL: Node refuses a Windows path.
+as_url() { node -p 'require("node:url").pathToFileURL(process.argv[1]).href' "$1"; }
+SUBJECT_URL="$(as_url "$SUBJECT")"
 CO="$REPO/.github/CODEOWNERS"
 OWNER=yaremenko-maksym
 AUTHOR=some-manager
@@ -84,7 +87,7 @@ zones_check() { # <mode> [zones file]
     const miss = web.filter((r) => !zones.includes(r.file ?? `${r.dir}**`))
     console.log(`web re-protect lines=${web.length} missing=${miss.length} ${miss.map((r) => r.pattern).join(" ")}`)
     process.exit(miss.length || web.length === 0 ? 1 : 0)
-  ' "$1" "${2:-$ZONES}" "$REPO/scripts/architect/flow-gate.mjs" "$SUBJECT" "$CO"
+  ' "$1" "${2:-$ZONES}" "$(as_url "$REPO/scripts/architect/flow-gate.mjs")" "$SUBJECT_URL" "$CO"
 }
 assert_green "every zone name in the data file is a known one" --contains "unknown-zones=0" -- zones_check names
 sed 's/"zone": "rbac", "glob": "apps\/api\/src\/onboarding/"zone": "rbca", "glob": "apps\/api\/src\/onboarding/' "$ZONES" >"$T/misspelled-zones.json"
@@ -227,7 +230,7 @@ import { randomUUID } from 'node:crypto'"
 mk e2eok apps/e2e/helpers/ok.ts modified
 assert_green "e2e: fs / fs/promises / path / url / os / crypto are allowed" --contains "[not-required]" -- run e2eok
 assert_green "E2E_BUILTINS is exactly fs, path, url, os, crypto" --contains '["fs","path","url","os","crypto"]' \
-  -- env S="$SUBJECT" node --input-type=module -e "const m = await import(process.env.S); console.log(JSON.stringify(m.E2E_BUILTINS))"
+  -- env S="$SUBJECT_URL" node --input-type=module -e "const m = await import(process.env.S); console.log(JSON.stringify(m.E2E_BUILTINS))"
 case_red rget apps/web/app/lib/rg.ts modified "const r = Reflect.get(o, k)" "denied name \`Reflect\`" "Reflect.get -> refused"
 case_red rapply apps/web/app/lib/rp.ts modified "Reflect.apply(f, null, [])" "denied name \`Reflect\`" "Reflect.apply -> refused"
 case_red rcons apps/web/app/lib/rc.ts modified "Reflect.construct(F, [])" "denied name \`Reflect\`" "Reflect.construct -> refused"
@@ -383,7 +386,7 @@ for n in setPrototypeOf __proto__ defineProperty defineProperties __defineGetter
 done
 assert_green "DENIED_NAMES is exactly the addendum-10 list" \
   --contains '["constructor","Reflect","Function","eval","globalThis","getOwnPropertyDescriptor","getOwnPropertyDescriptors","getOwnPropertyNames","getPrototypeOf","setPrototypeOf","__proto__","defineProperty","defineProperties","__defineGetter__","__defineSetter__","__lookupGetter__","__lookupSetter__","process"]' \
-  -- env S="$SUBJECT" node --input-type=module -e "const m = await import(process.env.S); console.log(JSON.stringify(m.DENIED_NAMES))"
+  -- env S="$SUBJECT_URL" node --input-type=module -e "const m = await import(process.env.S); console.log(JSON.stringify(m.DENIED_NAMES))"
 # Computed keys in destructuring / assignment patterns.
 CK='computed key in a destructuring pattern'
 case_red p1 apps/web/app/lib/p1.ts modified "const k = 'x'; const { [k]: v } = o" "$CK" "const { [k]: v } = o -> refused"
@@ -1005,7 +1008,7 @@ rm -f "$FX/graphql.raw"
 
 # Flow Gate reviews (SR-M-4): GraphQL, and an edited review is never positive evidence.
 FGR="$GUARD_DIR/flow-gate-reviews.sh"
-FG_MJS="$REPO/scripts/architect/flow-gate.mjs"
+FG_MJS="$(as_url "$REPO/scripts/architect/flow-gate.mjs")"
 fgr_node() { # <author> <body> <edited> [submittedAt]
   node -e 'const [a, b, e, t] = process.argv.slice(1); console.log(JSON.stringify({ author: { login: a }, authorAssociation: "OWNER", state: "COMMENTED", body: b, submittedAt: t || "2026-11-28T00:00:00Z", commit: { oid: "'"$HEAD"'" }, lastEditedAt: e === "true" ? "2026-11-28T01:00:00Z" : null, includesCreatedEdit: false, userContentEdits: { totalCount: 0 } }))' "$1" "$2" "$3" "${4:-}"
 }
@@ -1190,7 +1193,7 @@ zone_cover() {
     const out = [...seen].filter((p) => zoneHits(zones, [{ filename: p }]).length === 0)
     console.log(`gate inputs=${seen.size} outside-zones=${out.length} ${out.join(" ")} | ${[...seen].sort().join(" ")}`)
     process.exit(out.length || seen.size < 8 ? 1 : 0)
-  ' "$REPO" "$SUBJECT" "$ZONES" .github/workflows/owner-verdict-merge.yml .github/workflows/flow-gate.yml
+  ' "$REPO" "$SUBJECT_URL" "$ZONES" .github/workflows/owner-verdict-merge.yml .github/workflows/flow-gate.yml
 }
 assert_green "SR-H-2: every script / sourced file / tsconfig input of both gate workflows is in a zone" \
   --contains "outside-zones=0" --contains "scripts/devops/lib/run-with-timeout.sh" \

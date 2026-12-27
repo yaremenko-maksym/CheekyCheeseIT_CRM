@@ -258,7 +258,10 @@ assert_red "a workflow run without run_started_at -> a failed poll" --contains "
 jq '.workflow_runs[0].status = null' "$T/runs.json" >"$T/runs-nostatus.json"
 assert_red "a pull_request run without a status -> a failed poll" --contains "workflow-runs read failed" \
   -- wait_checks "$GREEN" RUNS_OUT="$T/runs-nostatus.json"
-# `status` and `run_started_at` are read for pull_request runs only, so another event may lack them.
+jq '.workflow_runs[1].status = null' "$T/runs.json" >"$T/runs-nostatus-target.json"
+assert_red "a pull_request_target run without a status -> a failed poll" --contains "workflow-runs read failed" \
+  -- wait_checks "$GREEN" RUNS_OUT="$T/runs-nostatus-target.json"
+# `status` and `run_started_at` are read for pull_request(_target) runs only, so another event may lack them.
 jq '.workflow_runs[2].status = null | del(.workflow_runs[2].run_started_at)' "$T/runs.json" >"$T/runs-other-bare.json"
 assert_green "another event's run without them does not block the merge" --contains "all required checks are green" \
   -- wait_checks "$GREEN" RUNS_OUT="$T/runs-other-bare.json"

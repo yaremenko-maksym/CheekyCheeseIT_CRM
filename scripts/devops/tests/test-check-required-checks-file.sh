@@ -619,7 +619,7 @@ case "$*" in
     state=$(awk -v n="$n" '{ print $(n < NF ? n : NF) }' <<<"$PR_STATE")
     [ -n "$state" ] && [ "$state" != fail ] || exit 1; echo "$state" ;;
   *"--json mergeCommit"*) echo 1111111111111111111111111111111111111111 ;;
-  "api "*) echo apps/api/src/x.ts ;;
+  "api "*) echo "${PR_FILE:-apps/api/src/x.ts}" ;;
   "workflow run "*) echo "started $3" >>"$CALLS"; [ -z "${FAIL_RUN:-}" ] || exit 1 ;;
   "run list"*) echo "looked for the run" >>"$CALLS"; echo 1 ;;
 esac
@@ -638,6 +638,9 @@ assert_green "auto-merge: an ordinary merge starts the deploy" --contains "start
 assert_green "auto-merge: after a cancel both start, and the CI run is not looked up" \
   --contains "started deploy.yml" --contains "started ci.yml" --not-contains "looked for the run" \
   -- after_merge cancelled
+calls_in_order() { after_merge success PR_FILE=.github/labels.yml >/dev/null && tr '\n' ' ' <"$WS/calls"; }
+assert_green "auto-merge: every dispatch goes out before the CI run is looked up" \
+  --contains "started deploy.yml started ci.yml started labels-sync.yml looked for the run" -- calls_in_order
 assert_red "auto-merge: after a cancel a failed dispatch is named with its command" \
   --contains "gh workflow run deploy.yml --ref main" -- after_merge cancelled FAIL_RUN=1
 assert_green "  ...with one try each" -- test "$(sort "$WS/calls" | uniq -c | awk '{ print $1 }' | sort -u)" = 1

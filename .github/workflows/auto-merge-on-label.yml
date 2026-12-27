@@ -385,23 +385,6 @@ jobs:
           fi
           echo "::error::Auto-merge did not complete for PR #$PR_NUMBER while merge-approved is set — see the PR comment for the named cause. This is a genuine auto-merge failure, not the pipeline-files boundary case."
 
-      # One step for every post-merge dispatch (backlog 262). Its name says the merge already
-      # succeeded, so a red run here is never read as "the merge failed". GITHUB_TOKEN squash
-      # merges raise no push event (GitHub anti-recursion), so three workflows are dispatched
-      # explicitly (workflow_dispatch is the documented exception): deploy.yml unless the PR is
-      # docs-only, ci.yml always, and labels-sync.yml when the PR changed .github/labels.yml or its
-      # file list could not be read. On #1063 the ci.yml dispatch got HTTP 500 once; each dispatch
-      # now gets 3 tries (sleep 10 s, then 30 s). The dispatches stay independent: one failing does
-      # not skip the others (review PR #441, HIGH), and the step fails only after all were tried.
-      # For ci.yml a successful API call is not enough: the step polls (bounded, 6 x 10 s) until
-      # a workflow_dispatch run on main created at or after the dispatch time exists.
-      # Every call has its own limit (`timeout`, KILL 5 s after TERM), so one that hangs costs one
-      # try and not the whole step.
-      # Gated on the squash step explicitly, not on success() of every earlier step; `merged` is set
-      # only after a merge, because a called-off merge ends green too. A run that is cancelled during
-      # the merge call can have merged without that output, so a cancelled merge step asks the PR.
-      # DISPATCH_RETRY_SLEEPS / RUN_POLL_SLEEP exist so the script can be run locally with a
-      # stubbed `gh` and no real waits.
       # A run that is cancelled during the merge call can have merged without the `merged` output, so
       # a cancelled merge step asks the PR before the dispatches below. GitHub ends a cancelled job
       # 5 minutes after the cancel: 6 x (10 s + a read of 15 s) = 150 s here leaves them the rest.
@@ -429,6 +412,23 @@ jobs:
             *) echo "::error title=Cancelled during the merge::PR #$PR_NUMBER could not be read. $AFTER" && exit 1 ;;
           esac
 
+      # One step for every post-merge dispatch (backlog 262). Its name says the merge already
+      # succeeded, so a red run here is never read as "the merge failed". GITHUB_TOKEN squash
+      # merges raise no push event (GitHub anti-recursion), so three workflows are dispatched
+      # explicitly (workflow_dispatch is the documented exception): deploy.yml unless the PR is
+      # docs-only, ci.yml always, and labels-sync.yml when the PR changed .github/labels.yml or its
+      # file list could not be read. On #1063 the ci.yml dispatch got HTTP 500 once; each dispatch
+      # now gets 3 tries (sleep 10 s, then 30 s). The dispatches stay independent: one failing does
+      # not skip the others (review PR #441, HIGH), and the step fails only after all were tried.
+      # For ci.yml a successful API call is not enough: the step polls (bounded, 6 x 10 s) until
+      # a workflow_dispatch run on the merge commit exists. That look-up is the last part of the step:
+      # it only checks, so a cancel during it drops no dispatch.
+      # Every call has its own limit (`timeout`, KILL 5 s after TERM), so one that hangs costs one
+      # try and not the whole step.
+      # Gated on the squash step explicitly, not on success() of every earlier step; `merged` is set
+      # only after a merge, because a called-off merge ends green too.
+      # DISPATCH_RETRY_SLEEPS / RUN_POLL_SLEEP exist so the script can be run locally with a
+      # stubbed `gh` and no real waits.
       - name: Dispatch post-merge runs (merge already succeeded)
         timeout-minutes: 12
         if: always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.landed.outputs.merged == 'true')
@@ -493,9 +493,21 @@ jobs:
             dispatch deploy.yml gh workflow run deploy.yml --repo "$REPO" --ref main || FAILED="$FAILED deploy.yml"
           fi
 
+          CI_SENT=true
           if ! dispatch ci.yml gh workflow run ci.yml --repo "$REPO" --ref main; then
+            CI_SENT=false
             FAILED="$FAILED ci.yml"
             echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; post-merge CI did not start — run: gh workflow run ci.yml --ref main"
+          fi
+
+          # A bot merge raises no push event, so labels-sync.yml does not see a changed label list. It
+          # deletes nothing, so an unreadable file list dispatches it too.
+          if [ -z "$FILES" ] || grep -qxF '.github/labels.yml' <<<"$FILES"; then
+            dispatch labels-sync.yml gh workflow run labels-sync.yml --repo "$REPO" --ref main -f dry-run=false || FAILED="$FAILED labels-sync.yml"
+          fi
+
+          if [ "$CI_SENT" = false ]; then
+            : # nothing to look up
           elif [ "$SQUASH_OUTCOME" = cancelled ]; then
             echo "::notice::PR #$PR_NUMBER: post-merge CI dispatched; the run is not looked up after a cancel"
           else
@@ -518,12 +530,6 @@ jobs:
               FAILED="$FAILED ci.yml"
               echo "::error title=Merged, post-merge CI not validated::PR #$PR_NUMBER merged as $MERGE_SHA; no ci.yml run confirmed on that commit (a later merge may have moved main first) — check, or run: gh workflow run ci.yml --ref main"
             fi
-          fi
-
-          # A bot merge raises no push event, so labels-sync.yml does not see a changed label list. It
-          # deletes nothing, so an unreadable file list dispatches it too.
-          if [ -z "$FILES" ] || grep -qxF '.github/labels.yml' <<<"$FILES"; then
-            dispatch labels-sync.yml gh workflow run labels-sync.yml --repo "$REPO" --ref main -f dry-run=false || FAILED="$FAILED labels-sync.yml"
           fi
 
           if [ -n "$FAILED" ]; then

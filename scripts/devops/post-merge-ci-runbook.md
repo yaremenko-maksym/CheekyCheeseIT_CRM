@@ -73,7 +73,8 @@ commands to run by hand, because GitHub may still finish the merge call. GitHub 
 cancelled job 5 minutes after the cancel, and these step limits fit inside that. In the label
 workflow, a cancel that arrives while the ordinary dispatches are already running gets the same
 5 minutes, which is less than their worst case. `deploy.yml` is dispatched first for that
-reason.
+reason, then `ci.yml` and `labels-sync.yml`. The label workflow looks the CI run up last, so a
+cancel during that check drops no dispatch.
 
 A label merge that was called off (the label is gone, a blocking label was added, the PR is
 closed, its base is no longer `main` or its head moved) says so on the PR and dispatches
