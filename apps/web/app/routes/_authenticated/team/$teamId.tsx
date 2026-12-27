@@ -42,10 +42,11 @@ export const Route = createFileRoute('/_authenticated/team/$teamId')({
   component: TeamDetailPage,
 })
 
-/** The address answers another team: every open form belongs to the team it was opened for. */
+/** Every open form belongs to the team it was opened for, and to who opened it. */
 function TeamDetailPage() {
   const { teamId } = Route.useParams()
-  return <TeamDetail key={teamId} teamId={teamId} />
+  const { user } = useAuth()
+  return <TeamDetail key={`${teamId} ${user?.id}`} teamId={teamId} />
 }
 
 type OpenForm = 'edit' | 'add' | 'rotate' | 'archive' | 'leave' | null

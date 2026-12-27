@@ -2,15 +2,28 @@
 /* Node access: what only holds a place on the page has no role or label. */
 /* eslint-disable testing-library/no-node-access */
 import { onlineManager } from '@tanstack/react-query'
+import { useSyncExternalStore } from 'react'
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog } from '@/test/i18n'
 import { firstSkeletonBlock } from '@/test/route-pending'
 
-const { viewer } = vi.hoisted(() => ({ viewer: { id: 'admin', role: 'ADMIN' } }))
+const { viewer, readers } = vi.hoisted(() => ({
+  viewer: { id: 'admin', role: 'ADMIN' },
+  readers: new Set<() => void>(),
+}))
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: viewer.id ? { ...viewer } : null, isLoading: false }),
+  useAuth: () => {
+    useSyncExternalStore(
+      (read) => {
+        readers.add(read)
+        return () => readers.delete(read)
+      },
+      () => viewer.id,
+    )
+    return { user: viewer.id ? { ...viewer } : null, isLoading: false }
+  },
   isStillSignedInAs: vi.fn(async () => true),
 }))
 vi.mock('@/lib/axios', async () => ({
@@ -338,6 +351,20 @@ describe('picking and closing', () => {
     expect(
       await screen.findByText('Денис Мороз', { selector: '[data-testid="member-name"]' }),
     ).toBeTruthy()
+    expect(screen.queryByTestId('team-add-member-dialog')).toBeNull()
+  })
+
+  it('an open form belongs to its account: another one in this tab closes it', async () => {
+    const { client } = renderTeams('/team/alpha')
+    const user = userEvent.setup()
+    await user.click(await screen.findByTestId('team-add-member-button'))
+    await screen.findByTestId('team-add-member-dialog')
+    as('ADMIN', 'admin-2')
+    await act(() => {
+      readers.forEach((read) => read())
+      return client.resetQueries()
+    })
+    expect(await screen.findByText('Про команду')).toBeTruthy()
     expect(screen.queryByTestId('team-add-member-dialog')).toBeNull()
   })
 

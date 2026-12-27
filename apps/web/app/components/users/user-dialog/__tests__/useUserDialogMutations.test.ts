@@ -531,6 +531,21 @@ describe('the entry of a write', () => {
     expect(findWrite(WRITE)).toBeUndefined()
   })
 
+  it('another person signs in while the payout details are read: nothing is sent', async () => {
+    let read!: (value: unknown) => void
+    get.mockReturnValue(new Promise((resolve) => (read = resolve)))
+    const before = { displayName: 'X', walletUsdtLabel: 'old' } as never
+    const sent = run(setup(), ({ result }) =>
+      result.current.updateMutation.mutateAsync(edit({ walletUsdtLabel: 'new' }, { before })),
+    )
+    await vi.waitFor(() => expect(get).toHaveBeenCalledOnce())
+    clearSnackbars()
+    read({ data: { user: before } })
+    await sent
+    expect(patch).not.toHaveBeenCalled()
+    expect(findWrite(WRITE)).toBeUndefined()
+  })
+
   // R3-CR-L-2: the live share did not change, so the check says what the answer would have said.
   it.each([
     ['the share', { seniorSharePercent: 40 }, true],

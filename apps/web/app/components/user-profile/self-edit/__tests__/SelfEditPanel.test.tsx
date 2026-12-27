@@ -169,6 +169,20 @@ describe('contacts', () => {
     expect(cachedUser().telegram).toBe('@oleh_new')
   })
 
+  it('an undo that fails after another account signed in says nothing to them', async () => {
+    open('contacts')
+    type('Telegram', 'oleh_new')
+    await save()
+    await waitFor(() => expect(feedback()).toHaveLength(1))
+    let fail!: (error: unknown) => void
+    http.patch.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    await undo()
+    await waitFor(() => expect(http.patch).toHaveBeenCalledTimes(2))
+    act(() => clearSnackbars())
+    await act(async () => fail(refused('Ні')))
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['Ім’я та прізвище', 'Олег Новий', { displayName: 'Олег Новий' }, 'Ім’я збережено'],
     ['Telegram', 'oleh_new', { telegram: '@oleh_new' }, 'Telegram збережено'],
@@ -548,6 +562,7 @@ describe('requisites', () => {
 
   const OTHER_WALLET = `0x${'c'.repeat(40)}`
   const confirm = () => userEvent.click(screen.getByRole('button', { name: 'Зберегти зміну' }))
+  type Answers = { done: (value: unknown) => void; fail: (error: unknown) => void }
 
   it('the own details are read again after the question, and the kept address is in it', async () => {
     open('requisites')
@@ -635,6 +650,29 @@ describe('requisites', () => {
     await confirm()
     await waitFor(() => expect(http.patch).toHaveBeenCalledOnce())
   })
+
+  it.each([
+    ['the same details', (answer: Answers, user: unknown) => answer.done({ data: { user } })],
+    ['no answer', (answer: Answers) => answer.fail(noAnswer())],
+  ])(
+    'another account signs in while they are read (%s): nothing goes or is said',
+    async (_, end) => {
+      const view = open('requisites')
+      let answer!: Answers
+      http.get.mockReturnValueOnce(new Promise((done, fail) => (answer = { done, fail })))
+      type(/^Гаманець USDT/, NEW_WALLET)
+      await save()
+      await confirm()
+      await waitFor(() => expect(http.get).toHaveBeenCalledOnce())
+      const user = cachedUser()
+      act(() => clearSnackbars())
+      view.unmount()
+      await act(async () => end(answer, user))
+      expect(http.patch).not.toHaveBeenCalled()
+      expect(toastError).not.toHaveBeenCalled()
+      expect(feedback()).toHaveLength(0)
+    },
+  )
 
   // R2-CR-M-1: a double tap answers no question it did not see.
   it('the second tap on «Зберегти» does not save the money nobody read; a later one does', async () => {

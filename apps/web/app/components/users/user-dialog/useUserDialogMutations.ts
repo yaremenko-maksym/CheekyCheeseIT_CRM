@@ -1,7 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
-import { useLingui } from '@lingui/react/macro'
 import {
   employeeContractSchema,
   type CreateDropResponseDto,
@@ -164,7 +163,6 @@ export function useUserDialogMutations({
   onStartAgain: () => void
   onClose: () => void
 }) {
-  const { t } = useLingui()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   // ut-40: `['users']` too, the key of the project and team pickers.
@@ -398,7 +396,11 @@ export function useUserDialogMutations({
       const { managerSharePercent, ...data } = request
       // Never after an unknown outcome: such a form stays shut until a check has settled it.
       await assertRepeated(false)
-      if (carriesPayout(data)) await assertSamePayout(`/users/${userId}`, before)
+      const session = feedbackSession()
+      if (carriesPayout(data))
+        await assertSamePayout(`/users/${userId}`, before).finally(() => {
+          if (session !== feedbackSession()) throw new OtherViewerError()
+        })
       let user: UserProfileDto | null = before
       /** The answer of a saved PATCH that the server could not show. */
       let notShown: unknown

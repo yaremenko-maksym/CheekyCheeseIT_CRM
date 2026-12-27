@@ -419,7 +419,7 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
 
 /** The undo of an archive that somebody has taken back or repeated since: nothing was sent. */
 class ArchivedAnewError extends Error {}
-/** Nobody could say when the person was archived, so no restore was sent. */
+/** Nobody could say when the person was archived, or somebody else asks by now: no restore was sent. */
 class ArchiveNotReadError extends Error {}
 
 /** `made`: when the archive was made that is to be taken back. */
@@ -587,7 +587,9 @@ export function useGuardedUnarchive(
   const restore = useOneRestore(userId, {
     mutationFn: async () => {
       const made = opts.archivedAt?.()
+      const session = feedbackSession()
       if (made) await assertSameArchive(userId, made)
+      if (session !== feedbackSession()) throw new ArchiveNotReadError()
       return mutationFn()
     },
     onMutate,

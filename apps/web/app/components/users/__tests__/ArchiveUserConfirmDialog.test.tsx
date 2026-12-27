@@ -997,6 +997,22 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       expect(findWrite('restore-u-1')).toBeUndefined()
     })
 
+    it('another account signs in while the person is read: nothing is sent or said', async () => {
+      let read!: (value: unknown) => void
+      get.mockImplementation((url: string) =>
+        url.endsWith('/archive-impact')
+          ? Promise.resolve({ data: EMPTY_HR })
+          : new Promise((resolve) => (read = resolve)),
+      )
+      await undo()
+      await vi.waitFor(() => expect(get).toHaveBeenLastCalledWith('/users/u-1'))
+      act(() => clearSnackbars())
+      await act(async () => read({ data: { user: { archivedAt: MADE } } }))
+      expect(post).not.toHaveBeenCalled()
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(findWrite('restore-u-1')).toBeUndefined()
+    })
+
     it('the person could not be read: nothing is sent, and it can be tried again', async () => {
       get.mockImplementation((url: string) =>
         url.endsWith('/archive-impact')
@@ -1607,6 +1623,17 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       expect(await undoButton()).toBeInTheDocument()
       await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
       expect(del).toHaveBeenCalledTimes(1)
+    })
+
+    it('the undo after a check takes back the archive that the check found', async () => {
+      await lost()
+      get.mockResolvedValue(list('2026-12-23T10:00:00Z'))
+      fireEvent.click(check())
+      const undo = await undoButton()
+      get.mockResolvedValue({ data: { user: { archivedAt: '2026-12-23T10:00:09Z' } } })
+      fireEvent.click(undo)
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledOnce())
+      expect(post).not.toHaveBeenCalled()
     })
 
     it('not archived: the failure alert, a fresh impact, and the same confirm again', async () => {

@@ -77,28 +77,32 @@ export function useSectionSave() {
   ) => {
     const session = feedbackSession()
     const isMine = () => session === feedbackSession()
-    assertOnline()
-    // Stryker disable next-line ArrowFunction: equivalent, `undefined` refuses like `false`
-    if (mayGo && !(await mayGo().catch(() => false))) throw new NotSentError(false)
-    await check?.()
-    dismissUndoOf(target)
     try {
-      await sendRequest(target, send)
-    } finally {
-      // After a lost answer too: it may have been saved.
-      if (isMine()) for (const queryKey of refresh) void qc.invalidateQueries({ queryKey })
+      assertOnline()
+      // Stryker disable next-line ArrowFunction: equivalent, `undefined` refuses like `false`
+      if (mayGo && !(await mayGo().catch(() => false))) throw new NotSentError(false)
+      await check?.()
+      if (!isMine()) return false
+      dismissUndoOf(target)
+      try {
+        await sendRequest(target, send)
+      } finally {
+        // After a lost answer too: it may have been saved.
+        if (isMine()) for (const queryKey of refresh) void qc.invalidateQueries({ queryKey })
+      }
+    } catch (error) {
+      if (isMine()) throw error
     }
     return isMine()
   }
 
   const save = async (one: SectionSave): Promise<void> => {
-    const session = feedbackSession()
     try {
       if (!(await run(one, one.send, one.check))) return
     } catch (error) {
       if (!isUserSavedViewUnavailable(error)) throw error
       // Saved, only not shown: the form closes, and nothing says that it failed.
-      if (session === feedbackSession()) onError(error)
+      onError(error)
       return
     }
     const { undo, undone, saved: message, target: subject } = one
