@@ -2168,6 +2168,7 @@ msgid "Змінити факти"
 msgstr "Change the facts"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "Підтвердити вручну"
 msgstr "Confirm manually"
 
@@ -5505,10 +5506,6 @@ msgstr "No new vacancies"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Повторити"
 msgstr "Retry"
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням."
-msgstr "Check the hash and try again, or use manual confirmation."
 
 #. placeholder {0}: formatDate(connection.mediaTokenUpdatedAt)
 #. placeholder {0}: formatDate(connection.signingSecretUpdatedAt)
@@ -9152,10 +9149,6 @@ msgstr "+{moreKeywords}"
 #: apps/web/app/routes/_authenticated/admin/contracts.index.tsx
 msgid "Шаблони договорів для кожної ролі. Натисніть «Редагувати», щоб змінити текст."
 msgstr "Contract templates for each role. Click “Edit” to change the text."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
-msgid "Або скористайтеся ручним підтвердженням."
-msgstr "Or use manual confirmation."
 
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Попросіть адміністратора створити шаблон договору для цієї ролі"

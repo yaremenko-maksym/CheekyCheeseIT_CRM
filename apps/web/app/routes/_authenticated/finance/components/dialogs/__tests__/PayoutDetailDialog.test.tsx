@@ -350,12 +350,19 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
   })
 
   it('the dev-simulate radiogroup (vitest runs as a DEV build) carries its exact aria-label', () => {
-    currentRole = 'ADMIN'
+    currentRole = 'SENIOR'
     renderDialog()
     expect(screen.getByTestId('payout-detail-dev-simulate')).toHaveAttribute(
       'aria-label',
       'Dev-режим: результат валідації',
     )
+  })
+
+  it('an ADMIN has no dev-simulate: it belongs to the payment of the payer', () => {
+    currentRole = 'ADMIN'
+    renderDialog()
+    expect(screen.getByTestId('payout-detail-manual-section')).toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-dev-simulate')).not.toBeInTheDocument()
   })
 })
 

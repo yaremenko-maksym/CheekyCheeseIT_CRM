@@ -92,7 +92,8 @@ export function PayoutDetailDialog({
               state.isPaid || onChainStatus === 'confirmed' ? t`Закрити` : t`Скасувати`
             }
           </Button>
-          {!state.isPaid && payout && onChainStatus !== 'confirmed' && (
+          {/* Only the payer may send a hash; an ADMIN has the manual section. */}
+          {!canManualConfirm && !state.isPaid && payout && onChainStatus !== 'confirmed' && (
             <Button
               data-testid="payout-detail-submit"
               onClick={state.submitPayment}

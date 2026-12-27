@@ -299,45 +299,13 @@ describe('the optional hash of a manual confirmation', () => {
     await expectClickReports(field, screen.getByTestId('payout-detail-manual-submit'))
   })
 
-  it('goes to its own malformed hash, not to an error of the payment above it', async () => {
-    renderDialog()
-    const field = await manualField()
-    const paymentField = screen.getByTestId('payout-detail-tx-hash-input')
-    type(paymentField, '0xabc')
-    fireEvent.blur(paymentField)
-    type(field, '0xabc')
-    submitManual()
-    await waitFor(() => expect(field).toHaveFocus())
-    expect(paymentField).toHaveAttribute('aria-invalid', 'true')
-  })
-
-  it('the payment goes to its own hash, not to the reason that only the confirmation needs', async () => {
-    renderDialog()
-    await manualField()
-    const paymentField = screen.getByTestId('payout-detail-tx-hash-input')
-    type(screen.getByTestId('payout-detail-txdate'), '2026-06-21')
-    submitManual()
-    const reason = screen.getByTestId('payout-payment-backdate-reason')
-    await waitFor(() => expect(reason).toHaveFocus())
-
-    type(paymentField, SHORT_HASH)
-    submit()
-    await waitFor(() => expect(paymentField).toHaveFocus())
-    expect(reason).toHaveAttribute('aria-invalid', 'true')
-  })
-
   it('a malformed hash shows its error when the person leaves the field', async () => {
     renderDialog()
     const field = await manualField()
     type(field, '0xabc')
     fireEvent.blur(field)
     expectFieldError(field)
-    expectNoErrorOnPaymentField()
   })
-
-  function expectNoErrorOnPaymentField() {
-    expect(screen.getByTestId('payout-detail-tx-hash-input')).not.toHaveAttribute('aria-invalid')
-  }
 
   it('a valid hash is sent', async () => {
     renderDialog()
@@ -436,7 +404,6 @@ describe('the optional hash of a manual confirmation', () => {
 })
 
 describe('the refusal panel', () => {
-  const ADMIN_TEXT = 'Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням.'
   const PAYER_TEXT = 'Перевірте хеш і спробуйте знову.'
 
   async function refuse(reply: Reply) {
@@ -454,12 +421,13 @@ describe('the refusal panel', () => {
     expect(panel).not.toHaveTextContent('ручним підтвердженням')
   })
 
-  it('tells an ADMIN about manual confirmation', async () => {
+  // The API takes a payment from the payer only, so an ADMIN gets the manual section alone.
+  it('gives an ADMIN no payment of the payer', async () => {
     role = 'ADMIN'
     renderDialog()
-    const panel = await refuse(refusal('FINANCE_TX_NOT_FOUND_ONCHAIN', 400))
-    expect(panel).toHaveTextContent(ADMIN_TEXT)
-    expect(screen.queryByText(PAYER_TEXT)).not.toBeInTheDocument()
+    expect(await screen.findByTestId('payout-detail-manual-submit')).toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-tx-hash-input')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-submit')).not.toBeInTheDocument()
   })
 
   it.each([
@@ -479,23 +447,16 @@ describe('the refusal panel', () => {
 
   // Nobody looked at the hash: the service that checks it did not answer. The
   // panel must not call the transaction refused or send the payer to the hash.
-  it.each([
-    ['SENIOR', false],
-    ['DROP', false],
-    ['ADMIN', true],
-  ])(
-    'does not blame the hash when the verifier is unavailable (%s, manual hint: %s)',
-    async (viewer, manualHint) => {
+  it.each(['SENIOR', 'DROP'])(
+    'does not blame the hash when the verifier is unavailable (%s)',
+    async (viewer) => {
       role = viewer
       renderDialog()
       const panel = await refuse(refusal('FINANCE_TX_VERIFIER_UNAVAILABLE', 503))
       expect(panel).toHaveTextContent('Транзакцію не перевірено')
       expect(panel).not.toHaveTextContent('Транзакцію не прийнято')
       expect(panel).not.toHaveTextContent('Перевірте хеш')
-      expect(panel.textContent.includes('Або скористайтеся ручним підтвердженням.')).toBe(
-        manualHint,
-      )
-      expect(panel.textContent.includes('ручним підтвердженням')).toBe(manualHint)
+      expect(panel).not.toHaveTextContent('ручним підтвердженням')
     },
   )
 
@@ -507,20 +468,15 @@ describe('the refusal panel', () => {
         'FINANCE_TX_NOT_CONFIRMED_ONCHAIN',
         'FINANCE_TX_REVERTED_ONCHAIN',
       ] as const
-    ).flatMap((code) => [
-      [code, 'SENIOR', false] as const,
-      [code, 'DROP', false] as const,
-      [code, 'ADMIN', true] as const,
-    ]),
-  )('%s does not send a %s back to the hash (manual hint: %s)', async (code, viewer, hint) => {
+    ).flatMap((code) => [[code, 'SENIOR'] as const, [code, 'DROP'] as const]),
+  )('%s does not send a %s back to the hash', async (code, viewer) => {
     role = viewer
     renderDialog()
     const panel = await refuse(refusal(code, 400))
     expect(panel).toHaveTextContent('Транзакцію не прийнято')
     expect(panel).not.toHaveTextContent('Перевірте хеш')
-    expect(panel.textContent.includes('Або скористайтеся ручним підтвердженням.')).toBe(hint)
-    // The title, the text of the code and, for an ADMIN, the hint: no empty line for the others.
-    expect(within(panel).getAllByRole('paragraph')).toHaveLength(hint ? 3 : 2)
+    // The title and the text of the code: no empty line for the hint that is not there.
+    expect(within(panel).getAllByRole('paragraph')).toHaveLength(2)
   })
 
   it('keeps the refusal title for a hash that was checked and refused', async () => {
@@ -630,12 +586,10 @@ describe('a refusal belongs to its own payout', () => {
         answer = resolve
       })
     const { show, onClose } = renderDialog()
-    await hashField()
-    fireEvent.click(screen.getByTestId('payout-detail-manual-submit'))
+    fireEvent.click(await screen.findByTestId('payout-detail-manual-submit'))
     await waitFor(() => expect(writes).toHaveLength(1))
     show('payout-b')
-    await hashField()
-    expect(screen.getByTestId('payout-detail-manual-submit')).toBeEnabled()
+    await waitFor(() => expect(screen.getByTestId('payout-detail-manual-submit')).toBeEnabled())
 
     await act(async () => answer({ status: 200, data: {} }))
     await waitFor(() =>
@@ -649,8 +603,7 @@ describe('a refusal belongs to its own payout', () => {
   it('a success in the open dialog still closes it', async () => {
     role = 'ADMIN'
     const { onClose } = renderDialog()
-    await hashField()
-    fireEvent.click(screen.getByTestId('payout-detail-manual-submit'))
+    fireEvent.click(await screen.findByTestId('payout-detail-manual-submit'))
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 

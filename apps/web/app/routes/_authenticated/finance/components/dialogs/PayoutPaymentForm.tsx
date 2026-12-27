@@ -400,7 +400,8 @@ export function PayoutPaymentForm({
             />
           )}
 
-          {/* TX hash — input (PENDING) or read-only display (PAID) */}
+          {/* TX hash — the payer's input (PENDING) or read-only display (PAID).
+              An ADMIN cannot pay for the payer: the manual section has its own hash. */}
           {isPaid ? (
             <div className="space-y-1.5">
               <Label className="text-xs">
@@ -421,7 +422,7 @@ export function PayoutPaymentForm({
                 )}
               </div>
             </div>
-          ) : (
+          ) : canManualConfirm ? null : (
             <div className="space-y-1.5">
               <Label className="text-xs" htmlFor="payout-tx-hash-input">
                 <Trans>Хеш транзакції</Trans>
@@ -477,7 +478,7 @@ export function PayoutPaymentForm({
             </div>
           )}
 
-          {SHOW_DEV_SIMULATE && !isPaid && (
+          {SHOW_DEV_SIMULATE && !isPaid && !canManualConfirm && (
             <div
               className="space-y-1.5 rounded-md border border-dashed border-amber-500/40 bg-amber-500/5 p-2.5"
               data-testid="payout-detail-dev-simulate"
@@ -608,17 +609,9 @@ export function PayoutPaymentForm({
                   <p className="text-[11px] text-muted-foreground pl-6">
                     {payError ?? t`Не вдалося підтвердити оплату.`}
                   </p>
-                  {(canManualConfirm || askToCheckHash) && (
+                  {askToCheckHash && (
                     <p className="text-[11px] text-muted-foreground/60 pl-6">
-                      {!askToCheckHash ? (
-                        <Trans>Або скористайтеся ручним підтвердженням.</Trans>
-                      ) : canManualConfirm ? (
-                        <Trans>
-                          Перевірте хеш і спробуйте знову, або скористайтеся ручним підтвердженням.
-                        </Trans>
-                      ) : (
-                        <Trans>Перевірте хеш і спробуйте знову.</Trans>
-                      )}
+                      <Trans>Перевірте хеш і спробуйте знову.</Trans>
                     </p>
                   )}
                 </div>
