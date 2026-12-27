@@ -391,8 +391,8 @@ export function SettleSeniorPayoutDialog({
     const receiptExternalUrl = receipt.mode === 'url' ? receipt.externalUrl || null : null
     const err = keepsReceipt
       ? null
-      : (receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency) ??
-        txLinkError(receiptExternalUrl))
+      : (txLinkError(receiptExternalUrl, currency === 'USDT') ??
+        receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency))
     if (err) {
       // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
       // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).

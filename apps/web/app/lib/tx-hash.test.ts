@@ -85,6 +85,28 @@ describe('txLinkError', () => {
   )
 })
 
+describe('txLinkError where only an explorer link is taken', () => {
+  it.each([
+    ['a file', 'https://drive.google.com/file/d/1'],
+    ['a hash in a link of another site', 'https://example.com/tx/0xabc'],
+    ['upper case', 'HTTPS://EXAMPLE.COM/1'],
+  ])('names the wrong site: %s', (_name, value) => {
+    expect(txLinkError(value, true)).toMatch(/Посилання має вести на etherscan.io/)
+    expect(txLinkError(value)).not.toEqual(
+      expect.stringMatching(/Посилання має вести на etherscan.io/),
+    )
+  })
+
+  it('leaves everything else to the rules of a link', () => {
+    expect(txLinkError(`https://etherscan.io/tx/${HASH}`, true)).toBeNull()
+    expect(txLinkError('', true)).toBeNull()
+    expect(txLinkError(null, true)).toBeNull()
+    expect(txLinkError(HASH, true)).toBe(LINK_TEXT)
+    expect(txLinkError(`http://etherscan.io/tx/${HASH}`, true)).toBe(LINK_TEXT)
+    expect(txLinkError('https://etherscan.io/tx/0xabc', true)).toBe(LINK_TEXT)
+  })
+})
+
 describe('useCheckedError', () => {
   function render() {
     return renderHook(({ value }) => useCheckedError(value, txHashError), {

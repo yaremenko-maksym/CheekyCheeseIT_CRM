@@ -426,6 +426,26 @@ describe('ReceiptInput — the error under the field', () => {
     expect(field()).toHaveAccessibleDescription('Додайте чек')
   })
 
+  it('a link pasted with spaces around it is taken without them', () => {
+    renderField()
+    type(` https://etherscan.io/tx/0x${'ab'.repeat(32)} `)
+    expect(field()).toHaveValue(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
+    fireEvent.blur(field())
+    expect(screen.queryByTestId('receipt-input-error')).not.toBeInTheDocument()
+    type(' https://etherscan.io/tx/0xabc ')
+    fireEvent.blur(field())
+    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(MALFORMED_TEXT)
+  })
+
+  it('a link to another site is named as that where only an explorer link is taken', () => {
+    renderField({ explorerOnly: true })
+    type('https://drive.google.com/file/d/1')
+    fireEvent.blur(field())
+    expect(screen.getByTestId('receipt-input-error')).toHaveTextContent(
+      /Посилання має вести на etherscan.io/,
+    )
+  })
+
   // Leaving the field by a press on a button: a scroll between the press and the release moves
   // the button away and the click is lost.
   it('an error shown on blur does not scroll the form', async () => {

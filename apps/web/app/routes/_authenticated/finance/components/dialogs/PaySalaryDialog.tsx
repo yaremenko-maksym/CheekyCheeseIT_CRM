@@ -247,8 +247,8 @@ export function PaySalaryDialog({
     // consulted here — it must never block a payment.
     const receiptErr = keepsReceipt
       ? null
-      : (receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency) ??
-        txLinkError(receiptExternalUrl))
+      : (txLinkError(receiptExternalUrl, currency === 'USDT') ??
+        receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency))
     // fix-round 1 (CR-M-1 sweep): `receiptErr` is now a `zod.<CODE>` key —
     // translate before rendering (this dialog already imports
     // `translateZodMessage` for `transactionAmountError` above; same fix).

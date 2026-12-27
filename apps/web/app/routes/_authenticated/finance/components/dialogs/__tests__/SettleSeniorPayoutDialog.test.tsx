@@ -210,10 +210,13 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
     expect(screen.getByTestId('settle-senior-error-account')).toHaveTextContent(ACCOUNT_ERROR)
   })
 
-  it('a malformed transaction link is refused under the field and nothing is sent', async () => {
+  it.each([
+    ['a malformed transaction link', 'https://etherscan.io/tx/0xabc'],
+    ['a bare hash', `0x${'ab'.repeat(32)}`],
+  ])('%s is refused under the field and nothing is sent', async (_case, value) => {
     renderDialog()
     await pickPayer()
-    await fillReceipt('https://etherscan.io/tx/0xabc')
+    await fillReceipt(value)
     // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
     expect(fireEvent.mouseDown(screen.getByTestId('settle-senior-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))

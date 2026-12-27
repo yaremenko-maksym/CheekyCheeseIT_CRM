@@ -349,11 +349,14 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     })
   })
 
-  it('a malformed transaction link is refused under the field and nothing is sent', async () => {
+  it.each([
+    ['a malformed transaction link', 'https://etherscan.io/tx/0xabc'],
+    ['a bare hash', `0x${'ab'.repeat(32)}`],
+  ])('%s is refused under the field and nothing is sent', async (_case, value) => {
     renderDialog()
     await pickPayer()
     const field = screen.getByTestId('receipt-input-url-field')
-    fireEvent.change(field, { target: { value: 'https://etherscan.io/tx/0xabc' } })
+    fireEvent.change(field, { target: { value } })
     // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
     expect(fireEvent.mouseDown(screen.getByTestId('pay-salary-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('pay-salary-submit'))

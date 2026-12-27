@@ -123,7 +123,7 @@ PR #1715, fix round 2
     every form that uses `ReceiptInput`.
 41. An Etherscan answer that says "rate limit" in `message` with an empty `result` is "verifier
     unavailable", never "not found" or "pending", also when the one repeat is already spent.
-42. A link field refuses a bare hash locally and asks for the full transaction link, in uk and en. No raw
+42. A link field refuses bare hashes and malformed transaction links locally and asks for the full transaction link, in uk and en. No raw
     server text is shown. Hash fields still accept a bare hash.
 43. The refusal panel does not ask to check the hash when the hash is right: not in a block yet, too few
     confirmations, or reverted. An ADMIN still sees the hint about manual confirmation.
