@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common'
 import { type SQL, sql } from 'drizzle-orm'
 import { dbErrorLogSuffix, safeErrorStack } from '../../database/pg-errors'
 import { deriveOpportunityAvailability } from '../availability/derive-availability'
+import { WINDOW_NEVER_EXPIRES_TYPES } from '../health/provider-facts'
 import type { MeterDb } from '../metering/account-meter.store'
 import {
   UNPROVEN_VACANCY_RETENTION_DAYS,
@@ -321,18 +322,30 @@ export const isRemoved = (outcome: InlinePurgeOutcome): boolean =>
   outcome === 'DELETED' || outcome === 'TOMBSTONED'
 
 /**
- * A source whose succeeded runs of the last `UNPROVEN_VACANCY_RETENTION_DAYS` all ended PARTIAL: it
- * never read a whole inventory or a whole window, so a posting missing from it proves nothing.
- * Read from the runs, not from a list of types: a source that starts to finish its reads gets the
- * full limit by itself. No succeeded run (new, paused or failing source, unknown `source_id`) is no
- * evidence either way and keeps the full limit.
+ * A source that reads its list but can never show that a posting is gone. Both must hold:
+ * - it read a list in the last `UNPROVEN_VACANCY_RETENTION_DAYS`: a succeeded run that received
+ *   items. A 304 and a `DETAIL_ONLY` run also succeed as PARTIAL but receive nothing (their list was
+ *   not read), so they are no evidence either way;
+ * - no run of the last `VACANCY_RETENTION_DAYS` was a closure proof: a whole inventory, or a whole
+ *   window of a type whose feed reaches far enough back to expire a posting. The longer look-back is
+ *   on purpose: a source that proved closures, then answered 304 for a month, must not lose its open
+ *   vacancies to the first incomplete list it reads.
+ * In doubt keep: without such a list (new, paused, failing or unchanged source, unknown `source_id`)
+ * the full limit stays. Read from the runs, so a source that starts to finish its reads gets the
+ * full limit by itself.
  */
 export const cannotProveClosure = (sourceId: SQL): SQL => {
-  const recentRun = sql`SELECT 1 FROM job_collection_runs run
+  const runWithin = (days: number) => sql`SELECT 1 FROM job_collection_runs run
      WHERE run.source_id = ${sourceId} AND run.outcome = 'SUCCEEDED'
-       AND run.started_at > clock_timestamp() - make_interval(days => ${UNPROVEN_VACANCY_RETENTION_DAYS})`
-  return sql`(EXISTS (${recentRun})
-    AND NOT EXISTS (${recentRun} AND run.coverage IN ('FULL_INVENTORY', 'WINDOW')))`
+       AND run.started_at > clock_timestamp() - make_interval(days => ${days})`
+  return sql`(EXISTS (${runWithin(UNPROVEN_VACANCY_RETENTION_DAYS)} AND run.received > 0)
+    AND NOT EXISTS (${runWithin(VACANCY_RETENTION_DAYS)}
+       AND (run.coverage = 'FULL_INVENTORY' OR (run.coverage = 'WINDOW'
+            AND NOT EXISTS (SELECT 1 FROM job_sources src WHERE src.id = run.source_id
+                             AND src.type IN (${sql.join(
+                               WINDOW_NEVER_EXPIRES_TYPES.map((type) => sql`${type}`),
+                               sql`, `,
+                             )}))))))`
 }
 
 const pastRetention = (since: SQL, unproven: SQL): SQL =>

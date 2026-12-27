@@ -75,7 +75,8 @@ import { type HostBan, banTargetOf } from '../scheduling/host-state'
  * LATE BANS (CR-M-6 / SR-L-3). The worker `drain`s the context before it reads `state`, so a ban
  * write still retrying is finished first. A refusal that arrives after the drain (a request still on
  * the wire when the run ended) is nobody's to read any more: its failed write is logged and retried
- * once more after `LATE_BAN_RETRY_MS`, then said to remain unrecorded.
+ * once more after `LATE_BAN_RETRY_MS`, then said to remain unrecorded. Every ban is in
+ * `ContextDeps.lateBans` from its first attempt until its last write ended, so a shutdown can wait.
  */
 
 export type ClosedReason = 'BANNED' | 'FENCED' | 'DEADLINE' | 'CANCELLED'
@@ -135,7 +136,10 @@ export interface ContextDeps {
   readonly now?: (() => Date) | undefined
   /** Where an unrecorded ban is said. Only our own sentences reach it, never exception text. */
   readonly logger?: { error(message: string): void } | undefined
-  /** The late ban retries still waiting; the owner runs them at shutdown, before the pool closes. */
+  /**
+   * The ban writes not ended yet. A call skips the wait before the late retry and resolves when the
+   * ban is written or given up; the owner calls them at shutdown, before the pool closes.
+   */
   readonly lateBans?: Set<() => Promise<void>> | undefined
   /** Sources-12: the read-only held-records lookup `ctx.heldIdentityKeys` answers from. */
   readonly heldIdentityKeys?:
@@ -355,25 +359,39 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
       retryAfter: error.retryAfter,
       floorHours: input.floorHours,
     }
+    let hurried = false
+    let endWait = () => {}
     writing.add(ban)
-    const failed = await recordWithRetry(ban).finally(() => writing.delete(ban))
-    if (failed === null) return
-    if (!drained) {
-      unrecordedBan = failed
-      return
+    const first = recordWithRetry(ban).finally(() => writing.delete(ban))
+    const ended = first
+      .then(async (failed) => {
+        if (failed === null) return
+        if (!drained) unrecordedBan = failed
+        // Late, or the process stops: nobody else will retry this ban.
+        if (!drained && !hurried) return
+        if (!hurried) {
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, LATE_BAN_RETRY_MS).unref()
+            endWait = () => {
+              clearTimeout(timer)
+              resolve()
+            }
+          })
+        }
+        if ((await recordWithRetry(ban)) !== null) {
+          logger?.error(
+            `host ${ban.hostKey}: ban ${ban.reason} for run ${run.runId} remains unrecorded after its late retry`,
+          )
+        }
+      })
+      .finally(() => deps.lateBans?.delete(finish))
+    const finish = () => {
+      hurried = true
+      endWait()
+      return ended
     }
-    // Late: the worker has read `state` already, so nobody else will retry this ban.
-    const retry = async () => {
-      clearTimeout(timer)
-      deps.lateBans?.delete(retry)
-      if ((await recordWithRetry(ban)) !== null) {
-        logger?.error(
-          `host ${ban.hostKey}: ban ${ban.reason} for run ${run.runId} remains unrecorded after its late retry`,
-        )
-      }
-    }
-    const timer = setTimeout(() => void retry(), LATE_BAN_RETRY_MS).unref()
-    deps.lateBans?.add(retry)
+    deps.lateBans?.add(finish)
+    await first
   }
 
   /** The ban, or null once written; after the last failed attempt the ban itself, logged. */

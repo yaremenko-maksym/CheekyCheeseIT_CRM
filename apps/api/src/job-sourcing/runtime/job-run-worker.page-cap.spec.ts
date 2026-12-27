@@ -79,7 +79,7 @@ describe('JobRunWorker.startDue: only the tick is capped', () => {
     await (
       await worker.startDue({ cycleId: 'cyc', routine: true })
     ).settled
-    expect(runClaimed).toHaveBeenCalledWith(run, undefined, true)
+    expect(runClaimed).toHaveBeenCalledWith(run, undefined, true, expect.any(Number))
   })
 
   it('an unmarked pass (the daily HTML window) runs its claims uncapped', async () => {
@@ -87,7 +87,7 @@ describe('JobRunWorker.startDue: only the tick is capped', () => {
     await (
       await worker.startDue({ cycleId: 'cyc' })
     ).settled
-    expect(runClaimed).toHaveBeenCalledWith(run, undefined, false)
+    expect(runClaimed).toHaveBeenCalledWith(run, undefined, false, expect.any(Number))
   })
 
   it('a sweep runs its claims uncapped', async () => {
@@ -95,7 +95,7 @@ describe('JobRunWorker.startDue: only the tick is capped', () => {
     await (
       await worker.startDue({ cycleId: 'cyc', sweep: { cycleId: 'cyc', skipIds: [] } })
     ).settled
-    expect(runClaimed).toHaveBeenCalledWith(run, undefined, false)
+    expect(runClaimed).toHaveBeenCalledWith(run, undefined, false, expect.any(Number))
   })
 
   it('a detail pass runs its claims uncapped', async () => {
@@ -103,7 +103,7 @@ describe('JobRunWorker.startDue: only the tick is capped', () => {
     await (
       await worker.startDue({ cycleId: 'cyc', detailPass: {} as never })
     ).settled
-    expect(runClaimed).toHaveBeenCalledWith(run, undefined, false)
+    expect(runClaimed).toHaveBeenCalledWith(run, undefined, false, expect.any(Number))
   })
 })
 
@@ -128,6 +128,6 @@ describe('JobRunWorker.runClaimed: uncapped unless the caller marks the run rout
       .spyOn(worker as never as { execute: () => Promise<RunReport> }, 'execute')
       .mockResolvedValue(report)
     await expect(worker.runClaimed(run)).resolves.toBe(report)
-    expect(execute).toHaveBeenCalledWith(run, undefined, false)
+    expect(execute).toHaveBeenCalledWith(run, undefined, false, expect.any(Number))
   })
 })

@@ -37,6 +37,7 @@ import {
   shutdownEnding,
   validateWorkerOptions,
 } from './job-run-worker'
+import { SHUTDOWN_BAN_BUDGET_MS } from './job-run-worker.options'
 
 /**
  * r5 Task 2.5 T7 — the worker through its interface, with the ledger and the database as
@@ -1650,45 +1651,133 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
     ])
   })
 
-  it('a ban refused after its run ended, still unwritten at the shutdown, is written before close', async () => {
-    let refuse: (e: unknown) => void = () => undefined
-    let failures = 3
-    let attempts = 0
-    const written: HostBan[] = []
-    let atClose = -1
-    const w = world({
-      collect: async (_c, ctx) => {
-        await ctx.fetchText({ url: 'https://h.example/x' }).catch(() => undefined)
-        return batch('ERROR', 'DEADLINE')
-      },
-      deps: {
-        transport: () =>
-          new Promise<string>((_resolve, reject) => {
-            refuse = reject
-          }),
-        recordBan: async (ban) => {
-          attempts += 1
-          if (failures > 0) {
-            failures -= 1
-            throw new Error('db down')
-          }
-          written.push(ban)
+  describe('a ban refused after its run ended is written before close', () => {
+    /** Cycle 1's requests answer after their run ended (`refuse`); any later cycle hangs. */
+    function lateBans(opts: {
+      failures?: number
+      requests?: number
+      shutdownBudgetMs?: number
+      onWrite?: (n: number) => Promise<unknown>
+    }) {
+      const refusals: ((e: unknown) => void)[] = []
+      const state = { attempts: 0, written: [] as HostBan[], atClose: -1, warns: [] as string[] }
+      let failures = opts.failures ?? 0
+      let collected = 0
+      const w = world({
+        options: { ...longRun, shutdownBudgetMs: opts.shutdownBudgetMs ?? 45_000 },
+        collect: async (_c, ctx) => {
+          collected += 1
+          if (collected > 1) return new Promise(() => {})
+          await Promise.all(
+            Array.from({ length: opts.requests ?? 1 }, (_, i) =>
+              ctx.fetchText({ url: `https://h.example/${i}` }).catch(() => undefined),
+            ),
+          )
+          return batch('ERROR', 'DEADLINE')
         },
-        close: async () => {
-          atClose = written.length
+        deps: {
+          logger: { warn: (m: string) => state.warns.push(m), error: () => undefined },
+          transport: () =>
+            new Promise<string>((_resolve, reject) => {
+              refusals.push(reject)
+            }),
+          recordBan: async (ban) => {
+            state.attempts += 1
+            if (failures > 0) {
+              failures -= 1
+              throw new Error('db down')
+            }
+            await opts.onWrite?.(state.attempts)
+            state.written.push(ban)
+          },
+          close: async () => {
+            state.atClose = state.written.length
+          },
         },
-      },
+      })
+      const refuse = (i = 0) => refusals[i]?.(new SourceRateLimitedError('h.example'))
+      return { w, state, refuse }
+    }
+
+    it('when only the late retry is left', async () => {
+      const { w, state, refuse } = lateBans({ failures: 3 })
+      await w.worker.runDue({ cycleId: uuid(1) })
+      refuse()
+      // its three attempts fail; the next one is due only after half a minute
+      await vi.waitFor(() => expect(state.attempts).toBe(3), { timeout: 4_000 })
+      await sleep(10)
+      expect(state.written).toEqual([])
+      await w.worker.onModuleDestroy()
+      expect(state.atClose).toBe(1)
+      expect(state.written).toEqual([
+        expect.objectContaining({ hostKey: 'h.example', reason: 'HTTP_429' }),
+      ])
+    }, 8_000)
+
+    it('when its first attempts still run', async () => {
+      const { w, state, refuse } = lateBans({ failures: 1 })
+      await w.worker.runDue({ cycleId: uuid(1) })
+      refuse()
+      await vi.waitFor(() => expect(state.attempts).toBe(1))
+      expect(state.written).toEqual([])
+      await w.worker.onModuleDestroy()
+      expect(state.atClose).toBe(1)
+      expect(state.warns).toEqual([])
     })
-    await w.worker.runDue({ cycleId: uuid(1) })
-    refuse(new SourceRateLimitedError('h.example'))
-    // its three attempts fail; the next one is due only after half a minute
-    await vi.waitFor(() => expect(attempts).toBe(3), { timeout: 4_000 })
-    await sleep(10)
-    expect(written).toEqual([])
-    await w.worker.onModuleDestroy()
-    expect(atClose).toBe(1)
-    expect(written).toEqual([expect.objectContaining({ hostKey: 'h.example', reason: 'HTTP_429' })])
-  }, 8_000)
+
+    it('when it arrives while the shutdown writes another one', async () => {
+      let firstWritten = () => {}
+      const first = new Promise<void>((resolve) => {
+        firstWritten = resolve
+      })
+      const { w, state, refuse } = lateBans({
+        requests: 2,
+        onWrite: (n) => (n === 1 ? first : sleep(20)),
+      })
+      await w.worker.runDue({ cycleId: uuid(1) })
+      refuse(0)
+      await vi.waitFor(() => expect(state.attempts).toBe(1))
+      const stop = w.worker.onModuleDestroy()
+      await sleep(5)
+      refuse(1)
+      await sleep(5)
+      firstWritten()
+      await stop
+      expect(state.atClose).toBe(2)
+    })
+
+    it('when the runs have used up the shutdown budget', async () => {
+      const { w, state, refuse } = lateBans({ failures: 1, shutdownBudgetMs: 20 })
+      await w.worker.runDue({ cycleId: uuid(1) })
+      await w.worker.startDue({ cycleId: uuid(2) }) // never settles
+      refuse()
+      await vi.waitFor(() => expect(state.attempts).toBe(1))
+      await w.worker.onModuleDestroy()
+      expect(state.warns).toEqual([expect.stringContaining('did not finish within 20 ms')])
+      expect(state.atClose).toBe(1)
+    })
+
+    it('and a write that never settles holds the close for its own budget only', async () => {
+      const { w, state, refuse } = lateBans({ onWrite: () => new Promise(() => {}) })
+      await w.worker.runDue({ cycleId: uuid(1) })
+      refuse()
+      await vi.waitFor(() => expect(state.attempts).toBe(1))
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const stop = w.worker.onModuleDestroy()
+        await vi.advanceTimersByTimeAsync(SHUTDOWN_BAN_BUDGET_MS - 1)
+        expect(state.atClose).toBe(-1)
+        await vi.advanceTimersByTimeAsync(1)
+        await stop
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(state.atClose).toBe(0)
+      expect(state.warns).toEqual([
+        `run worker shutdown: 1 host ban(s) not recorded within ${SHUTDOWN_BAN_BUDGET_MS} ms`,
+      ])
+    })
+  })
 
   it('fix round 1: a shutdown with nothing in flight closes at once and warns nothing', async () => {
     const warns: string[] = []

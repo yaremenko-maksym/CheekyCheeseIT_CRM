@@ -30,8 +30,9 @@ export const HOUSEKEEPING_PURGE_FAILURE_MARKER = 'job_sourcing_housekeeping_purg
 
 /**
  * The daily vacancy sweep (owner 2026-11-25): removes every sourced opportunity past
- * `VACANCY_RETENTION_DAYS` by publication date, and any CLOSED/EXPIRED one a closer left behind
- * (closures purge inline; this is the safety net). Bounded per tick by the sweep's own batch
+ * `VACANCY_RETENTION_DAYS` by publication date (`UNPROVEN_VACANCY_RETENTION_DAYS` when only sources
+ * that cannot prove a closure still list it, owner 2026-12-27), and any CLOSED/EXPIRED one a closer
+ * left behind (closures purge inline; this is the safety net). Bounded per tick by the sweep's batch
  * limits. Never rethrows: a failure is logged with a grep-able marker and retried next night.
  * Off while `VACANCY_RETENTION_ENABLED` is false (SR-M-3).
  *

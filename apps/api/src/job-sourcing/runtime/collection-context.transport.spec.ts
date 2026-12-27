@@ -452,6 +452,46 @@ describe('a ban write that fails is never lost silently (CR-M-6 / SR-L-3)', () =
     await vi.advanceTimersByTimeAsync(10 * LATE_BAN_RETRY_MS)
     expect(w.attempts.count).toBe(BAN_WRITE_ATTEMPTS + 1)
   })
+
+  it('a ban stays with the owner while its late retry writes, and leaves once written', async () => {
+    vi.useFakeTimers()
+    let refuse: (e: unknown) => void = () => undefined
+    const lateBans = new Set<() => Promise<void>>()
+    const w = world({
+      deps: { lateBans },
+      transport: () =>
+        new Promise<string>((_resolve, reject) => {
+          refuse = reject
+        }),
+    })
+    const pending = w.ctx.fetchText(REQ).catch(() => undefined)
+    w.close('DEADLINE')
+    await pending
+    await w.drain(60_000)
+    w.failBans(BAN_WRITE_ATTEMPTS + 1)
+    refuse(new SourceRateLimitedError(HOST))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(lateBans.size).toBe(1) // the first attempts run
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS + LATE_BAN_RETRY_MS)
+    expect(w.attempts.count).toBe(BAN_WRITE_ATTEMPTS + 1)
+    expect(lateBans.size).toBe(1) // the timer fired, its first attempt failed
+    const ended = Promise.all([...lateBans].map((finish) => finish()))
+    await vi.advanceTimersByTimeAsync(BAN_WRITE_BACKOFF_MS)
+    await ended
+    expect(w.bans).toHaveLength(1)
+    expect(lateBans.size).toBe(0)
+  })
+
+  it('a ban written during its run leaves the owner nothing to finish', async () => {
+    const lateBans = new Set<() => Promise<void>>()
+    const w = world({
+      deps: { lateBans },
+      transport: () => Promise.reject(new SourceRateLimitedError(HOST)),
+    })
+    await w.ctx.fetchText(REQ).catch(() => undefined)
+    await vi.waitFor(() => expect(lateBans.size).toBe(0))
+    expect(w.bans).toHaveLength(1)
+  })
 })
 
 describe('the lease counts from before the claim', () => {

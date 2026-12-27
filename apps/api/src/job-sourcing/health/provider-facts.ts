@@ -94,6 +94,15 @@ export function feedDepthMsFor(type: JobSourceType): number | undefined {
 }
 
 /**
+ * Types whose WINDOW run can never expire a posting: the feed forgets a posting (its depth) before
+ * the posting has been unseen long enough to count as gone (the expiry window). A WINDOW run of
+ * such a source is therefore no closure proof (`store/opportunity-purge.ts`, owner 2026-12-27).
+ */
+export const WINDOW_NEVER_EXPIRES_TYPES: readonly JobSourceType[] = (
+  Object.keys(FEED_DEPTH_MS) as JobSourceType[]
+).filter((type) => (feedDepthMsFor(type) ?? Infinity) <= expiryWindowMsFor(type))
+
+/**
  * A provider's known policy deadline after which it may stop serving us (ADR section 10: Recruitee
  * 2027-02-10). `DEADLINE_NEAR` fires within 30 days of it. A `type` with no known deadline yields
  * null.

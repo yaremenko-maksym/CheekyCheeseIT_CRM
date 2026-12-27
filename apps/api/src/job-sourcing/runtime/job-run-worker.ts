@@ -40,7 +40,11 @@ import {
   shutdownEnding,
 } from './job-run-ending'
 import type { RunReport, Settled } from './job-run-ending'
-import { DEFAULT_WORKER_OPTIONS, validateWorkerOptions } from './job-run-worker.options'
+import {
+  DEFAULT_WORKER_OPTIONS,
+  SHUTDOWN_BAN_BUDGET_MS,
+  validateWorkerOptions,
+} from './job-run-worker.options'
 import type { WorkerOptions } from './job-run-worker.options'
 
 export { POOL_SIZE_CEILING, validateWorkerOptions } from './job-run-worker.options'
@@ -210,7 +214,7 @@ export class JobRunWorker {
   /** The heartbeat / deadline / grace timers of each run inside `collect`, by run id. */
   private readonly runTimers = new Map<string, Set<ReturnType<typeof setTimeout>>>()
 
-  /** Bans whose late retry still waits (`ContextDeps.lateBans`): a shutdown tries each once. */
+  /** Ban writes not ended yet (`ContextDeps.lateBans`): a shutdown finishes them before `close`. */
   private readonly lateBans = new Set<() => Promise<void>>()
 
   private readonly now: () => Date
@@ -234,7 +238,8 @@ export class JobRunWorker {
    * Nest calls this at shutdown, before the database pool closes (destroy hooks run in reverse
    * module order). Refuse new claims, cancel every live run, wait at most `shutdownBudgetMs` for
    * the runs to finish through `finish` (so a deploy ends them `CANCELLED`, not `LEASE_EXPIRED`),
-   * then close. A run still unfinished at the budget is left to start-up recovery, as before.
+   * then at most `SHUTDOWN_BAN_BUDGET_MS` for the ban writes still open, then close. A run still
+   * unfinished at the budget is left to start-up recovery, as before.
    */
   async onModuleDestroy(): Promise<void> {
     this.stopping = true
@@ -258,9 +263,30 @@ export class JobRunWorker {
         break
       }
     }
-    await Promise.race([Promise.all([...this.lateBans].map((retry) => retry())), budget])
     clearTimeout(timer)
+    await this.finishBans()
     await this.deps.close?.()
+  }
+
+  /**
+   * A lost ban means the next process asks a host that refused us. Its own budget, because the runs
+   * may have used up theirs; a loop, because a refusal may still arrive while the first ones write.
+   */
+  private async finishBans(): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const budget = new Promise<'TIMEOUT'>((resolve) => {
+      timer = setTimeout(() => resolve('TIMEOUT'), SHUTDOWN_BAN_BUDGET_MS)
+    })
+    while (this.lateBans.size > 0) {
+      const writes = Promise.all([...this.lateBans].map((finish) => finish()))
+      if ((await Promise.race([writes, budget])) === 'TIMEOUT') {
+        this.logger.warn(
+          `run worker shutdown: ${this.lateBans.size} host ban(s) not recorded within ${SHUTDOWN_BAN_BUDGET_MS} ms`,
+        )
+        break
+      }
+    }
+    clearTimeout(timer)
   }
 
   /** The budget ran out: stop every run timer so none fires against the pool `close` releases. */

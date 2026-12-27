@@ -116,9 +116,9 @@ export const NEW_STORE_CLEANUP_DISABLED: RetentionPolicy = { newStoreCleanupEnab
  * SENIOR / EXCLUSION / PROJECT_CLIENT entity is DERIVED as the highest `target_version` among its
  * own rows (DERIVED VERSION in `ownership/dirty-work.store.ts`). A cleanup that removed an entity's
  * newest row would reset that counter, so an older row could look current or a new one be
- * swallowed by `ON CONFLICT`. Both rules therefore name `entity_kind IN ('SOURCE_RECORD',
- * 'OPPORTUNITY')` explicitly, so they can never
- * reach those three kinds. A later rule MUST keep the newest row per (entity_kind, entity_id) of
+ * swallowed by `ON CONFLICT`. Both rules therefore name the kinds SOURCE_RECORD and OPPORTUNITY
+ * explicitly (one with `IN`, one with a branch for each), so they can never reach those three
+ * kinds. A later rule MUST keep the newest row per (entity_kind, entity_id) of
  * those three kinds, may delete only terminal rows (DONE / DEFERRED / FAILED), and updates the guard
  * spec with it. Fan-out OPPORTUNITY rows (`fanout:<root>`) are the bulk of the growth and are safe
  * to purge once terminal.

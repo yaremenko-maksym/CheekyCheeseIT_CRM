@@ -44,15 +44,20 @@ async function newRecord(
   return { id: String(rows[0].id), key }
 }
 
-/** A source with one succeeded run per entry: how much it covered, and how many days ago. */
-async function newSource(runs: [coverage: string, daysAgo: number][]): Promise<string> {
+/** One run: how much it covered, how many days ago, how many items its list gave, how it ended. */
+type RunSeed = [coverage: string, daysAgo: number, received?: number, outcome?: string]
+/** A 304 and a `DETAIL_ONLY` run leave the same row: SUCCEEDED, PARTIAL, nothing received. */
+const noList = (daysAgo: number): RunSeed => ['PARTIAL', daysAgo, 0]
+
+/** A source with one run per entry. */
+async function newSource(runs: RunSeed[], type = 'GREENHOUSE_ATS'): Promise<string> {
   const { rows } = await q(
     `INSERT INTO job_sources (type, namespace, config)
-     VALUES ('GREENHOUSE_ATS', $1, jsonb_build_object('tag', $1::text)) RETURNING id`,
-    [`vr60-${TAG}-${tag()}`],
+     VALUES ($2::job_source_type, $1, jsonb_build_object('tag', $1::text)) RETURNING id`,
+    [`vr60-${TAG}-${tag()}`, type],
   )
   const sourceId = String(rows[0].id)
-  for (const [coverage, daysAgo] of runs) {
+  for (const [coverage, daysAgo, received = 1, outcome = 'SUCCEEDED'] of runs) {
     const { rows: cycle } = await q(
       `INSERT INTO job_collection_cycles (trigger, trigger_key) VALUES ('SCHEDULED', $1) RETURNING id`,
       [`vr60-${TAG}-${tag()}`],
@@ -61,9 +66,18 @@ async function newSource(runs: [coverage: string, daysAgo: number][]): Promise<s
       `INSERT INTO job_collection_runs
          (source_id, cycle_id, attempt_id, config_version, adapter_version, trigger, coverage, outcome,
           received, created, started_at, ended_at, account_key)
-       VALUES ($1, $2, $3, 1, 'v1', 'SCHEDULED', $4::job_collection_coverage, 'SUCCEEDED',
-               1, 1, $5::timestamptz, $5::timestamptz, $6)`,
-      [sourceId, cycle[0].id, `attempt-${tag()}`, coverage, ago(daysAgo), `acct-${tag()}`],
+       VALUES ($1, $2, $3, 1, 'v1', 'SCHEDULED', $4::job_collection_coverage,
+               $7::job_collection_outcome, $8, $8, $5::timestamptz, $5::timestamptz, $6)`,
+      [
+        sourceId,
+        cycle[0].id,
+        `attempt-${tag()}`,
+        coverage,
+        ago(daysAgo),
+        `acct-${tag()}`,
+        outcome,
+        received,
+      ],
     )
   }
   return sourceId
@@ -192,7 +206,8 @@ describe.skipIf(!hasDatabaseUrl())('vacancy retention purge (owner 2026-11-25)',
   it('backlog 470: a vacancy only sources without closure proof still list leaves after 30 days', async () => {
     const never = await newSource([
       ['PARTIAL', 1],
-      ['FULL_INVENTORY', 40],
+      noList(2),
+      ['FULL_INVENTORY', 61], // past the look-back over the proofs
     ])
     const full = await newSource([
       ['PARTIAL', 1],
@@ -200,6 +215,17 @@ describe.skipIf(!hasDatabaseUrl())('vacancy retention purge (owner 2026-11-25)',
     ])
     const windowed = await newSource([['WINDOW', 1]])
     const silent = await newSource([])
+    // CR-H-1: a list that was not read says nothing about what the source can prove.
+    const unchanged = await newSource([['FULL_INVENTORY', 40], noList(20), noList(1)])
+    const longUnchanged = await newSource([['FULL_INVENTORY', 70], noList(20), noList(1)])
+    const failing = await newSource([
+      ['PARTIAL', 40],
+      ['PARTIAL', 10, 0, 'FAILED'],
+      noList(1), // the detail pass still works
+    ])
+    const changedOnce = await newSource([['FULL_INVENTORY', 40], noList(20), ['PARTIAL', 1]])
+    // SPEC-L-4: the feed forgets a posting before the expiry window ends, so its WINDOW is no proof.
+    const shortFeed = await newSource([['WINDOW', 1]], 'THEIRSTACK_API')
     const listedBy = async (days: number, ...members: [string | null, string?][]) => {
       const oppId = await newOpportunity({ publishedAt: ago(days) })
       const ids: string[] = []
@@ -214,12 +240,17 @@ describe.skipIf(!hasDatabaseUrl())('vacancy retention purge (owner 2026-11-25)',
       await listedBy(31, [never]),
       await listedBy(31, [never], [never]),
       await listedBy(31, [never], [full, 'CLOSED']),
+      await listedBy(31, [shortFeed]),
     ]
     const kept = [
       await listedBy(29, [never]),
       await listedBy(31, [full]),
       await listedBy(31, [windowed]),
       await listedBy(31, [silent]),
+      await listedBy(59, [unchanged]),
+      await listedBy(59, [longUnchanged]),
+      await listedBy(59, [failing]),
+      await listedBy(59, [changedOnce]),
       await listedBy(31, [never], [full]),
       await listedBy(31, [never], [null]),
     ]
@@ -232,7 +263,12 @@ describe.skipIf(!hasDatabaseUrl())('vacancy retention purge (owner 2026-11-25)',
       return id
     }
     const looseGone = await loose(never, 31)
-    const looseKept = [await loose(never, 29), await loose(full, 31)]
+    const looseKept = [
+      await loose(never, 29),
+      await loose(full, 31),
+      await loose(unchanged, 59),
+      await loose(failing, 59),
+    ]
 
     await purgeRetiredOpportunities(db)
 
@@ -240,7 +276,15 @@ describe.skipIf(!hasDatabaseUrl())('vacancy retention purge (owner 2026-11-25)',
       expect(await exists('job_opportunities', oppId)).toBe(false)
       for (const id of ids) expect(await exists('job_source_records', id)).toBe(false)
     }
-    for (const { oppId } of kept) expect(await exists('job_opportunities', oppId)).toBe(true)
+    for (const { oppId, ids } of kept) {
+      const { rows } = await q(
+        `SELECT field_revisions @> '{"retention":"TOMBSTONE"}'::jsonb AS emptied
+           FROM job_opportunities WHERE id = $1`,
+        [oppId],
+      )
+      expect(rows).toEqual([{ emptied: false }])
+      for (const id of ids) expect(await exists('job_source_records', id)).toBe(true)
+    }
     expect(await exists('job_source_records', looseGone)).toBe(false)
     for (const id of looseKept) expect(await exists('job_source_records', id)).toBe(true)
   })

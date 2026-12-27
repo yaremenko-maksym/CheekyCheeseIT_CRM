@@ -12,6 +12,7 @@ import type { FetchProfile } from '../scheduling/next-slot'
 import {
   declaredCapBytesFor,
   expiryWindowMsFor,
+  WINDOW_NEVER_EXPIRES_TYPES,
   feedDepthMsFor,
   freshnessMaxAgeMsFor,
   policyDeadlineFor,
@@ -42,6 +43,12 @@ describe('feedDepthMsFor (CR-M-3)', () => {
     expect(feedDepthMsFor('ARBEITNOW_API')).toBe(7 * 24 * HOUR)
     expect(feedDepthMsFor('THEIRSTACK_API')).toBe(7 * 24 * HOUR)
     expect(feedDepthMsFor('REMOTIVE_API')).toBeUndefined()
+  })
+})
+
+describe('WINDOW_NEVER_EXPIRES_TYPES (owner 2026-12-27)', () => {
+  it('names the types whose feed forgets a posting before its expiry window ends', () => {
+    expect([...WINDOW_NEVER_EXPIRES_TYPES].sort()).toEqual(['ARBEITNOW_API', 'THEIRSTACK_API'])
   })
 })
 

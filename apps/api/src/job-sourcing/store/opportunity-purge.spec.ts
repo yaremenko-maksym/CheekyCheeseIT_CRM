@@ -73,8 +73,11 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-/** Backlog 470: 60 days, or 30 (also the look-back over the runs) without closure proof. */
-const AGE_LIMITS = [60, 30, 30, 30]
+/**
+ * Backlog 470: 60 days, or 30 without closure proof: a list read in the last 30 days, and in the
+ * last 60 no proof (the two types are those whose WINDOW proves nothing).
+ */
+const AGE_LIMITS = [60, 30, 30, 60, 'ARBEITNOW_API', 'THEIRSTACK_API']
 
 describe('isGoneAvailability', () => {
   it('is true only for CLOSED and EXPIRED', () => {
@@ -595,7 +598,10 @@ describe('retiredOpportunityPredicate', () => {
   it('selects non-manual, unsuppressed opportunities past 60 days by publication date, or closed/expired; a tombstone only once nothing keeps it', () => {
     const q = dialect.sqlToQuery(retiredOpportunityPredicate)
     expect(q.params).toEqual(AGE_LIMITS)
-    expect(q.sql).toContain("run.coverage IN ('FULL_INVENTORY', 'WINDOW')")
+    expect(q.sql).toContain('AND run.received > 0)')
+    expect(q.sql).toMatch(
+      /run\.coverage = 'FULL_INVENTORY' OR \(run\.coverage = 'WINDOW'\s+AND NOT EXISTS \(SELECT 1 FROM job_sources src/,
+    )
     expect(q.sql).toContain(
       'o.manual_team_id IS NULL AND NOT EXISTS (SELECT 1 FROM job_queue_actions sup',
     )
@@ -614,7 +620,7 @@ describe('retiredOpportunityPredicate', () => {
 describe('retiredRecordPredicate', () => {
   it('selects unretired records with no ACTIVE link, past 60 days by revision date, or closed/expired', () => {
     const q = dialect.sqlToQuery(retiredRecordPredicate)
-    expect(q.params).toEqual(['retired:%', 60, 30, 30, 30])
+    expect(q.params).toEqual(['retired:%', ...AGE_LIMITS])
     expect(q.sql).toContain('r.namespace NOT LIKE')
     expect(q.sql).toContain('s.source_record_id = r.id AND s.unlinked_at IS NULL')
     expect(q.sql).toContain("r.availability IN ('CLOSED', 'EXPIRED')")
@@ -732,7 +738,7 @@ describe('purgeRetiredOpportunities', () => {
     )
     await purgeRetiredOpportunities(db, { batchSize: 2 })
     expect(selects[0]?.sql).not.toContain('o.id >')
-    expect(selects[1]?.sql).toContain('o.id > $5::uuid')
+    expect(selects[1]?.sql).toContain('o.id > $7::uuid')
     expect(selects[1]?.params).toEqual([...AGE_LIMITS, ids[1], 2])
   })
 
@@ -809,7 +815,7 @@ describe('purgeRetiredOpportunities', () => {
     })
     await purgeRetiredOpportunities(db, { batchSize: 2 })
     expect(recordSelects[0]?.sql).not.toContain('r.id >')
-    expect(recordSelects[1]?.sql).toContain('AND r.id > $6::uuid')
+    expect(recordSelects[1]?.sql).toContain('AND r.id > $8::uuid')
     expect(recordSelects[1]?.params).toEqual(['retired:%', ...AGE_LIMITS, recs[1], 2])
   })
 
