@@ -99,6 +99,16 @@ describe('useListedDetail: a row the address asks for', () => {
     expect(result.current[3].isMissing).toBe(false)
   })
 
+  it('after a listed row, one the list does not have yet is waited for', () => {
+    const a = { id: 'a', status: 'PAID' }
+    const b = { id: 'b', status: 'PAID' }
+    const { result, rerender } = show({ ...NONE, rows: [a], isFetching: true })
+    act(() => result.current[1](b))
+    expect(result.current[2]).toBe('b')
+    rerender({ ...NONE, rows: [a, b] })
+    expect(result.current[0]).toEqual(b)
+  })
+
   it('a row that was open and left the list is closed, not missing', () => {
     const { result, rerender } = show({ ...NONE, rows: [{ id: 'a', status: 'PAID' }] })
     rerender({ ...NONE, isFetching: true })

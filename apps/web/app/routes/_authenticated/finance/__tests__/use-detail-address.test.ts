@@ -71,11 +71,37 @@ describe('useDetailAddress', () => {
     })
   })
 
+  it('another row in place of one opened by its address: closing never leaves the page', () => {
+    const { rerender } = setup('a', { tx: 'a' })
+    rerender({ id: 'b', search: { tx: 'a' }, isPage: true })
+    rerender({ id: 'b', search: { tx: 'b' }, isPage: true })
+    rerender({ id: null, search: { tx: 'b' }, isPage: true })
+    expect(back).not.toHaveBeenCalled()
+    expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ search: {} }))
+  })
+
+  it('Back past an opened row to the address the page began with: closing never leaves it', () => {
+    const { rerender } = setup(null, LIST)
+    rerender({ id: 'b', search: LIST, isPage: true })
+    rerender({ id: 'b', search: { page: 2, tx: 'b' }, isPage: true })
+    rerender({ id: 'b', search: LIST, isPage: true })
+    rerender({ id: null, search: LIST, isPage: true })
+    rerender({ id: null, search: { tx: 'a' }, isPage: true })
+    expect(open).toHaveBeenLastCalledWith('a')
+    rerender({ id: 'a', search: { tx: 'a' }, isPage: true })
+    rerender({ id: null, search: { tx: 'a' }, isPage: true })
+    expect(back).not.toHaveBeenCalled()
+    expect(navigate).toHaveBeenLastCalledWith(expect.objectContaining({ search: {} }))
+  })
+
   it('a tablet turned beside the list: the row pressed before the step is back stays open', () => {
     const { rerender } = setup(null, LIST)
     rerender({ id: 'a', search: LIST, isPage: true })
     rerender({ id: 'a', search: { page: 2, tx: 'a' }, isPage: true })
     rerender({ id: 'b', search: { page: 2, tx: 'a' }, isPage: false })
+    expect(back).toHaveBeenCalledTimes(1)
+    // Closed too before the step is back: one more would leave the page.
+    rerender({ id: null, search: { page: 2, tx: 'a' }, isPage: false })
     expect(back).toHaveBeenCalledTimes(1)
     rerender({ id: 'b', search: LIST, isPage: false })
     expect(open).not.toHaveBeenCalled()

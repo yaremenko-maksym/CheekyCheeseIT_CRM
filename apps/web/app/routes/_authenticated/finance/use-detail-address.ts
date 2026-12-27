@@ -24,8 +24,9 @@ export function useDetailAddress({
   const shown = search.tx ?? null
 
   const follow = useEffectEvent((next: string | null) => {
-    if (next === null) added.current = false
-    if (next !== id) open(next)
+    // An address this page did not write: the step before it may be another page.
+    added.current = false
+    open(next)
   })
   // The first address is the state the detail starts with.
   const last = useRef(shown)

@@ -22,6 +22,7 @@ export const openSavedRow = (id: string, userId: string, { isDeleted = false } =
 export const clearSavedRow = (): void => set(null)
 
 /** Read in an effect that follows `useSavedRowRequest`, never while rendering. */
+// Stryker disable next-line OptionalChaining: asked only after `useSavedRowRequest` named a row, so there is one.
 export const isSavedRowDeleted = (): boolean => savedRow?.isDeleted === true
 
 export function useSavedRowRequest(): string | null {

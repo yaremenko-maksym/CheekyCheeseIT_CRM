@@ -51,8 +51,9 @@ async function open(
   rows: ReturnType<typeof row>[],
   hold?: Promise<void>,
   ratesFail = false,
+  user = USERS.admin,
 ) {
-  await mockAuthAs(page, USERS.admin)
+  await mockAuthAs(page, user)
   if (ratesFail)
     await page.route(RATES, (r) =>
       jsonValid(r, apiErrorEnvelopeSchema, { ...REFUSED, statusCode: 503 }, 503),
@@ -857,3 +858,52 @@ for (const width of [375, 1440])
     expect([await box(hash), await box(submit)]).toEqual(before)
     await shot(page, `hash-after-${width}`)
   })
+
+// A scrollbar that takes room, as on Linux and Windows, and letters about 8 % wider than ours.
+const OTHER_SYSTEM =
+  '::-webkit-scrollbar { width: 15px } * { letter-spacing: 0.04em !important; transition: none !important }'
+const LARGE_TEXT = `${OTHER_SYSTEM} html { font-size: 200% }`
+for (const locale of ['uk', 'en'] as const)
+  for (const [width, name, css] of [
+    [640, 'wider letters', OTHER_SYSTEM],
+    [700, 'wider letters', OTHER_SYSTEM],
+    [768, 'wider letters', OTHER_SYSTEM],
+    [1024, 'wider letters', OTHER_SYSTEM],
+    [1440, 'wider letters', OTHER_SYSTEM],
+    [640, 'text of 200 %', LARGE_TEXT],
+  ] as const)
+    test(`${width}, ${locale}, ${name}: the buttons of the header and the filters stay over the list`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 720 })
+      await open(page, [row(1), row(2)], undefined, false, {
+        ...USERS.admin,
+        locale,
+      } as typeof USERS.admin)
+      await expect(page.getByText('Розробник 1').first()).toBeVisible()
+      await expect(page.getByTestId('finance-create-transaction-button')).toContainText(
+        locale === 'uk' ? 'Нова транзакція' : 'New transaction',
+      )
+      await page.addStyleTag({ content: css })
+      await shot(page, `system-${width}-${locale}-${css === LARGE_TEXT ? 'large' : 'wide'}`)
+      const places = await page.getByTestId('finance-page').evaluate((root) => {
+        const list = root.querySelector(':scope > .flex-1 .overflow-y-auto')!
+        const { left, width: outer } = list.getBoundingClientRect()
+        // On the desktop the list has the margin itself, by touch its cards have 1 rem.
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+        const margin = parseFloat(getComputedStyle(list).paddingRight) || rem
+        const buttons = ['salary-gap', 'check-hash', 'create-transaction'].map((id) =>
+          root.querySelector(`[data-testid="finance-${id}-button"]`)!.getBoundingClientRect(),
+        )
+        const end = left + list.clientWidth - margin
+        return {
+          scrollbar: outer - list.clientWidth,
+          startsInside: Math.min(...buttons.map((b) => b.left)) >= left + margin,
+          pastTheEnd: Math.round(Math.max(...buttons.map((b) => b.right)) - end),
+          outside: [...root.querySelectorAll('button')]
+            .filter((b) => b.getBoundingClientRect().right > end + 1)
+            .map((b) => b.textContent),
+        }
+      })
+      expect(places).toEqual({ scrollbar: 15, startsInside: true, pastTheEnd: 0, outside: [] })
+    })

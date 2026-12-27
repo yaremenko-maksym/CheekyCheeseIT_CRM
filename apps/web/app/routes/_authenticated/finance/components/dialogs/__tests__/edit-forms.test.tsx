@@ -986,6 +986,17 @@ describe('a saved edit', () => {
     expect(asked.mock.calls.map(([filter]) => filter!.queryKey)).toEqual(keys)
   })
 
+  it('the first save goes out at once, also when nobody can say who is signed in', async () => {
+    setSessionCheck({
+      confirmUserId: () => Promise.resolve(undefined),
+      knownUserId: () => 'u1',
+    })
+    open(ADMIN, row())
+    change(ADMIN)
+    press('admin-edit-save')
+    await waitFor(() => expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(1))
+  })
+
   it('details can be taken back: the undo is one more edit, of these fields only', async () => {
     open(ADMIN, row())
     send.adminUpdateTransaction.mockResolvedValue(row({ notes: 'Новий опис', updatedAt: 't2' }))

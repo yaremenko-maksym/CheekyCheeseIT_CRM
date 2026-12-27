@@ -443,7 +443,11 @@ describe.sequential('cascade preview — the client half of the loop', () => {
     const err = await screen.findByTestId('cascade-preview-error')
 
     expect(err.textContent).toContain('Перевірте з’єднання')
-    expect(screen.getByTestId('cascade-preview-retry')).toBeTruthy()
+    getEditCascadePreviewMock.mockResolvedValue(planWith([SENIOR_SHARE]))
+    fireEvent.click(screen.getByTestId('cascade-preview-retry'))
+
+    await screen.findByTestId('cascade-derivative-der-1')
+    expect(screen.queryByTestId('cascade-preview-error')).toBeNull()
   })
 
   it('CP-16. a zero amount asks nothing — there is no cascade for "nothing"', async () => {
@@ -712,6 +716,8 @@ describe.sequential('cascade preview — the client half of the loop', () => {
           .getByTestId<HTMLInputElement>('amount-currency-amount-input')
           .value.replace(/\s/g, ''),
       ).toBe('22000,00')
+      // The plan was one for the amount that is no longer in the field.
+      expect(screen.queryByTestId('cascade-impact-panel')).toBeNull()
       expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
     })
   })

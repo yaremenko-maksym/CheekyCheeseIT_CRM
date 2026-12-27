@@ -311,8 +311,11 @@ describe('/finance roles', () => {
   it('ADMIN on the phone: the icon-only tools are 44 by 44 px', async () => {
     device.current = 'mobile'
     renderPage()
-    expect(await screen.findByTestId('finance-check-hash-button')).toHaveClass('h-11', 'min-w-11')
-    expect(screen.getByTestId('finance-salary-gap-button')).toHaveClass('h-11', 'min-w-11')
+    expect(await screen.findByTestId('finance-check-hash-button')).toHaveClass(
+      'min-h-11',
+      'min-w-11',
+    )
+    expect(screen.getByTestId('finance-salary-gap-button')).toHaveClass('min-h-11', 'min-w-11')
   })
 
   it('SENIOR: the strip above the list opens the payout of every income', async () => {

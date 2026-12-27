@@ -78,6 +78,13 @@ import { useDetailAddress } from './use-detail-address'
 import { useListedDetail } from './use-listed-detail'
 import { settleRowWrites } from './row-writes'
 
+/** The header does not scroll, but keeps the room of the scrollbar that the list under it has. */
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+const LIST_GUTTER = 'overflow-hidden [scrollbar-gutter:stable]'
+/** A button of the header takes a second line before it is wider than the page (large text). */
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+const HEADER_BUTTON = 'h-auto max-w-full py-1 whitespace-normal'
+
 export const Route = createFileRoute('/_authenticated/finance/')({
   component: FinancePage,
   // Full width at ≥ 1440: the docked detail panel sits flush right (spec §3.3).
@@ -538,6 +545,8 @@ function FinancePage() {
     />
   )
 
+  // Stryker disable next-line ConditionalExpression,StringLiteral: layout only; happy-dom computes no layout.
+  const headerButton = cn(HEADER_BUTTON, touchList ? 'min-h-11 min-w-11' : 'min-h-9')
   const createButton = canCreate && (
     <Button
       onClick={openNewForm}
@@ -547,7 +556,7 @@ function FinancePage() {
         isPhone
           ? // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
             'h-12 w-full gap-2 text-base font-semibold [@media(max-height:599px)]:h-11'
-          : touchList && 'h-11 min-w-11',
+          : headerButton,
       )}
       aria-keyshortcuts={touchList ? undefined : 'C'}
     >
@@ -573,9 +582,11 @@ function FinancePage() {
     >
       {/* On the phone only the tools of the ADMIN are left here. */}
       {(!isPhone || isAdmin) && (
-        // The same gutter as the search and the cards under it.
-        // Stryker disable next-line ConditionalExpression,StringLiteral: layout only; happy-dom computes no layout.
-        <StickyPageHeader className={touchList ? 'px-4' : ''}>
+        // The same gutter as the search and the cards under it, the room of their scrollbar included.
+        <StickyPageHeader
+          // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,StringLiteral: layout only; happy-dom computes no layout.
+          className={cn(touchList && 'px-4', !split && !isPhone && LIST_GUTTER)}
+        >
           {/* Header */}
           <div className="flex items-start justify-between">
             <div />
@@ -586,7 +597,7 @@ function FinancePage() {
                 <Button
                   variant="outline"
                   onClick={() => setSalaryGapOpen(true)}
-                  className={touchList ? 'h-11 min-w-11' : undefined}
+                  className={headerButton}
                   data-testid="finance-salary-gap-button"
                   aria-label={t`Пропущені зарплати`}
                 >
@@ -598,7 +609,7 @@ function FinancePage() {
                 <Button
                   variant="outline"
                   onClick={() => setCheckHashOpen(true)}
-                  className={touchList ? 'h-11 min-w-11' : undefined}
+                  className={headerButton}
                   data-testid="finance-check-hash-button"
                   aria-label={t`Перевірити хеш`}
                 >

@@ -212,6 +212,14 @@ describe('useOpenSavedRow: «Відкрити» on the snackbar', () => {
     expect(openDetail).not.toHaveBeenCalled()
   })
 
+  it('the deleted row of another person turns nothing on', () => {
+    const showDeleted = vi.fn()
+    act(() => openSavedRow('tx-9', 'someone-else', { isDeleted: true }))
+    renderHook(() => useOpenSavedRow([OLD], true, openDetail, showDeleted))
+    expect(showDeleted).not.toHaveBeenCalled()
+    act(() => clearSavedRow())
+  })
+
   it('gives up on a row the read list does not have', () => {
     const { rerender } = setup([OLD], false)
     act(() => openSavedRow('tx-9', 'adm'))

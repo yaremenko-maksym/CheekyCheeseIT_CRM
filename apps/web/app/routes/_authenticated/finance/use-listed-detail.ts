@@ -32,12 +32,15 @@ export function useListedDetail<T extends { id: string }>(
   useEffect(() => {
     if (goneCount > 0) onGone?.()
   }, [goneCount, onGone])
-  // Stryker disable next-line ArrayDeclaration: any constant deps array keeps the callback stable, so no test can tell them apart
-  const open = useCallback((next: { id: string } | null) => {
-    setId(next?.id ?? null)
-    setWasListed(false)
-    if (next) setMissing(false)
-  }, [])
+  const open = useCallback(
+    (next: { id: string } | null) => {
+      setId(next?.id ?? null)
+      setWasListed(false)
+      setMissing(false)
+    },
+    // Stryker disable next-line ArrayDeclaration: any constant deps array keeps the callback stable, so no test can tell them apart
+    [],
+  )
   // Stryker disable next-line ArrayDeclaration: any constant deps array keeps the callback stable, so no test can tell them apart
   const forgetMissing = useCallback(() => setMissing(false), [])
   return [row, open, id, { isMissing, forgetMissing }] as const

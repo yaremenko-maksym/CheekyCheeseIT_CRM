@@ -10,11 +10,11 @@ import { useTellWritten } from './useTellWritten'
 export function useTellGoneRows(rows: readonly TransactionDto[] | undefined): void {
   const writes = useRowWritesSnapshot()
   const tell = useTellWritten()
-  /** The rows of this list with a write that is not settled, as last seen. */
+  /** The rows of this list as last seen; `look` lets go of those without an open write. */
   const watched = useRef(new Map<string, TransactionDto>())
   const look = useEffectEvent(
     (listed: readonly TransactionDto[], now: ReadonlyMap<string, RowWrite>) => {
-      for (const row of listed) if (now.has(row.id)) watched.current.set(row.id, row)
+      for (const row of listed) watched.current.set(row.id, row)
       for (const [id, row] of watched.current) {
         const phase = now.get(id)?.phase
         if (phase === 'pending' || (phase && listed.some((other) => other.id === id))) continue

@@ -501,7 +501,8 @@ export function TransactionList({
       </div>
 
       <div className="flex flex-col gap-3 px-4">
-        <div className="flex items-center gap-2">
+        {/* Large text: the second chip goes under the first. */}
+        <div className="flex flex-wrap items-center gap-2">
           <div
             className={cn(
               'flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:none]',
