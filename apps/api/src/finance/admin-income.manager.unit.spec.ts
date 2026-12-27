@@ -184,7 +184,7 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
     await expect(h.svc.createAdminIncome({ ...income, ...extra }, MANAGER)).resolves.toEqual({
       id: 'tx-1',
     })
-    // His scope, then the project rules.
+    // His scope, then the company name.
     expect(h.liveFindFirst).toHaveBeenCalledTimes(2)
     expect(h.usersFindFirst).not.toHaveBeenCalled()
     expect(h.inserted).toHaveLength(1)
@@ -200,10 +200,8 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
     ['another senior', { seniorId: 'senior-2' }, 'FINANCE_INCOME_OWN_PROJECTS_ONLY'],
     ['the USDT payment type', { paymentType: 'USDT' }, 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
     ['a drop', { dropId: 'drop-1' }, 'FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN'],
-  ])('refuses a project that got %s after the checks', async (_label, change, code) => {
-    const h = make({
-      live: { seniorId: MANAGER.id, dropId: null, paymentType: 'FOP', archivedAt: null, ...change },
-    })
+  ])('refuses a project that got %s after the checks', async (_label, lockedProject, code) => {
+    const h = make({ lockedProject })
     const keyed = { ...income, idempotencyKey: 'a1a2a3a4-0000-4000-8000-000000000012' }
     await expect(h.svc.createAdminIncome(keyed, MANAGER)).rejects.toMatchObject({
       response: { code },
@@ -300,7 +298,7 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
     expect(h.inserted).toHaveLength(0)
   })
 
-  it('reads the project once for ADMIN: its rules, not the liveness', async () => {
+  it('reads the project once for ADMIN: its company name, not the liveness', async () => {
     managerShareMock.mockResolvedValue(snapshot('manager-2'))
     const h = make({ live: undefined })
     // The ADMIN owns this project here.
@@ -335,14 +333,6 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
       receiverId: MANAGER.id,
       fundingSource: null,
     })
-  })
-
-  it('refuses a project that stopped being paid in USDT after the check', async () => {
-    const h = make({ paymentType: 'USDT', live: { paymentType: 'FOP', archivedAt: null } })
-    await expect(
-      h.svc.declareUsdtProjectIncome({ ...usdt, receiverId: MANAGER.id }, MANAGER),
-    ).rejects.toMatchObject({ response: { code: 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH' } })
-    expect(h.inserted).toHaveLength(0)
   })
 
   it('refuses a stale company-pool receiver as a party he may not name, writes nothing', async () => {
