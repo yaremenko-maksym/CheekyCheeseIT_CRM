@@ -15,24 +15,13 @@
  * It also pins that the CI job which runs them still exists, because deleting the job would
  * otherwise turn the timing guarantees off without a single red check.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { REPO_ROOT } from './__test-helpers__/repo-root'
 
 const SRC_ROOT = resolve(__dirname, '..')
 const CI_YML = '.github/workflows/ci.yml'
-
-/** Walk up to the checkout root (also correct inside a Stryker sandbox, which nests deeper). */
-function findRepoRoot(from: string): string {
-  let dir = from
-  while (!existsSync(join(dir, CI_YML))) {
-    const parent = resolve(dir, '..')
-    if (parent === dir) throw new Error(`${CI_YML} not found above ${from}`)
-    dir = parent
-  }
-  return dir
-}
-const REPO_ROOT = findRepoRoot(SRC_ROOT)
 
 /** Paths relative to `apps/api/src`, sorted. */
 const PINNED_TIMING_SPECS = [

@@ -936,10 +936,6 @@ Initial test run timed out!` at exactly 5:00 and zero mutants actually tried.
   data, and the unit suite does not boot the application, so its mutants would be
   survivors nobody can kill. Wiring that matters gets a spec that names it, as
   `app.module.spec.ts` does for the order of the global guards (backlog 47).
-- **A mutant whose only killers assert on a rejection can read as `Survived`**
-  (backlog 313). Apply the mutation by hand and run the unit suite. If tests fail,
-  suppress the line and write the measurement into the reason: which mutation,
-  which tests failed, how many.
 - **A per-package `vitest.config` that computes its own repo root by a FIXED
   `path.resolve(__dirname, '../..')` walk-up breaks the moment Stryker's
   sandbox reloads it from two levels deeper** (`apps/<pkg>/.stryker-tmp/
