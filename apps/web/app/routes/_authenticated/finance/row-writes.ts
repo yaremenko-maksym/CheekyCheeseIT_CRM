@@ -295,7 +295,7 @@ export function acknowledgeRowWrite(id: string): void {
 
 /** An edit is settled by its values. */
 export function endRowWrite(id: string): void {
-  if (writes.has(id)) set(id, undefined)
+  set(id, undefined)
 }
 
 /** The values of an edit are gone from this tab too: only time can end its marker now. */

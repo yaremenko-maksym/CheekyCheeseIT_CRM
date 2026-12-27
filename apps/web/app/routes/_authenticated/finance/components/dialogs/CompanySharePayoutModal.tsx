@@ -264,7 +264,6 @@ export function CompanySharePayoutModal({
   }, [step])
 
   function handleClose() {
-    paymentState.resetLocal()
     onClose()
     setStep('select')
     setSelected(new Set())

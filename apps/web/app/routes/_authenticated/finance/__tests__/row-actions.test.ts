@@ -227,6 +227,18 @@ describe('getRowActions — attachReceipt (canAttachReceipt, never on a deleted 
     expect(on(tx({ deletedAt: DELETED }), 'ADMIN')).not.toContain('attachReceipt'))
 })
 
+describe('getRowActions — attribution (ADMIN, an unpaid salary, live)', () => {
+  const ok = { type: 'SALARY', status: 'PENDING', salaryMonth: '2027-01' } as const
+  it.each<[string, Partial<TransactionDto>, string, boolean]>([
+    ['all true', {}, 'ADMIN', true],
+    ['another role', {}, 'SENIOR', false],
+    ['deleted', { deletedAt: DELETED }, 'ADMIN', false],
+    ['another row', { type: 'PAYOUT' }, 'ADMIN', false],
+  ])('%s', (_name, over, role, isOffered) => {
+    expect(on(tx({ ...ok, ...over }), role).includes('attribution')).toBe(isOffered)
+  })
+})
+
 // Manager-role plan PR 7b: a MANAGER pays the salaries the server lets a manager pay (the DTO
 // names their receiver) and settles a company IOU. Every other row offers no action: the parties
 // and the author arrive nulled (`mapTxForManager`).

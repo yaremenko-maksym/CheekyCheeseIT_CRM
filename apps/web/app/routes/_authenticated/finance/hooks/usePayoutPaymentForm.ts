@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
@@ -58,11 +58,16 @@ export function usePayoutPaymentForm(
   const { t } = useLingui()
   const qc = useQueryClient()
 
+  // The effect below sets all of these when the form opens.
+  // Stryker disable next-line StringLiteral: equivalent, the effect below sets it on mount
   const [txHash, setTxHash] = useState('')
+  // Stryker disable next-line BooleanLiteral: equivalent, the effect below sets it on mount
   const [copied, setCopied] = useState(false)
+  // Stryker disable next-line StringLiteral: equivalent, the effect below sets it on mount
   const [onChainStatus, setOnChainStatus] = useState<OnChainStatus>('idle')
   // Default to «real» — see original PayoutDetailDialog comment: forces a
   // conscious dev-mode choice instead of accidentally submitting a stub.
+  // Stryker disable next-line StringLiteral: equivalent, the effect below sets it on mount
   const [simulateMode, setSimulateMode] = useState<SimulateMode>('real')
 
   const [payoutDate, setPayoutDate] = useState(kyivToday)
@@ -88,16 +93,13 @@ export function usePayoutPaymentForm(
       ? transactionBusinessDay(payoutTx.txDate, payoutTx.createdAt)
       : payout && transactionBusinessDay(null, payout.createdAt)) ?? undefined
 
-  // Reset local state whenever this sub-screen becomes active with a
-  // (possibly new) payout id — mirrors the original open→open-with-new-id effect.
+  // The form starts empty for every payout, and what was typed is gone once it is closed.
   useEffect(() => {
-    if (active) {
-      setTxHash('')
-      setCopied(false)
-      setOnChainStatus('idle')
-      setSimulateMode('real')
-      setPayoutDate(kyivToday())
-    }
+    setTxHash('')
+    setCopied(false)
+    setOnChainStatus('idle')
+    setSimulateMode('real')
+    setPayoutDate(kyivToday())
   }, [active, payoutId])
 
   useEffect(() => {
@@ -182,16 +184,6 @@ export function usePayoutPaymentForm(
     clearTimeout(copiedTimerRef.current)
   })
 
-  const resetLocal = useCallback(() => {
-    if (autoCloseRef.current) {
-      clearTimeout(autoCloseRef.current)
-      autoCloseRef.current = null
-    }
-    setTxHash('')
-    setCopied(false)
-    setOnChainStatus('idle')
-  }, [])
-
   async function copyAddress(address: string) {
     // SOL-R2-L-1: a late clipboard answer belongs to the payout it was asked for.
     const isCurrent = startWrite()
@@ -214,10 +206,8 @@ export function usePayoutPaymentForm(
   const isPaid = payout?.status === 'PAID'
   // Submit gate (PR #56 logic preserved) — shared so callers' footer buttons
   // never re-derive/duplicate this condition (design spec §7.6).
-  const isSimulate = SHOW_DEV_SIMULATE && (simulateMode === 'success' || simulateMode === 'error')
-  const realModeBlocked = SHOW_DEV_SIMULATE && simulateMode === 'real'
   // A malformed hash keeps the button enabled: the attempt to submit shows the error.
-  const submitDisabled = realModeBlocked || (!isSimulate && !txHash.trim())
+  const submitDisabled = SHOW_DEV_SIMULATE ? simulateMode === 'real' : !txHash.trim()
 
   function submitPayment() {
     if (!payoutId || payMutation.isPending) return
@@ -262,7 +252,6 @@ export function usePayoutPaymentForm(
     isPaid,
     submitDisabled,
     submitPayment,
-    resetLocal,
   }
 }
 

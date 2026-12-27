@@ -4,6 +4,7 @@ import {
   buildAmountLabel,
   buildPreviewRows,
   groupByProject,
+  isPayoutObligationTransaction,
   resolveSharePercent,
   payableByCurrency,
   sumMoney,
@@ -174,7 +175,40 @@ describe('groupByProject', () => {
   })
 })
 
+describe('the newest income of a project places it', () => {
+  it('not its oldest one', () => {
+    const groups = groupByProject([
+      makeTx({ id: 'a1', projectId: 'p1', txDate: '2026-01-01T00:00:00.000Z' }),
+      makeTx({ id: 'b1', projectId: 'p2', txDate: '2026-06-01T00:00:00.000Z' }),
+      makeTx({ id: 'a2', projectId: 'p1', txDate: '2026-07-01T00:00:00.000Z' }),
+    ])
+    expect(groups.map((g) => g.projectId)).toEqual(['p1', 'p2'])
+  })
+})
+
+describe('isPayoutObligationTransaction', () => {
+  it.each([
+    ['a row of this payout', 'pr-1', false],
+    ['a row of another one', 'pr-2', true],
+    ['a row of none', null, true],
+  ])('%s', (_name, payoutRequestId, isObligation) => {
+    expect(isPayoutObligationTransaction({ payoutRequestId }, 'pr-1')).toBe(isObligation)
+  })
+})
+
 describe('buildAmountLabel', () => {
+  it('three currencies are still written out', () => {
+    const label = buildAmountLabel(
+      new Map([
+        ['USDT', 820],
+        ['EUR', 300],
+        ['USD', 5],
+      ]),
+    )
+    expect(label.split(' + ')).toHaveLength(3)
+    expect(label).toMatch(/820.*300.*5/)
+  })
+
   it('single currency — plain formatted amount', () => {
     expect(buildAmountLabel(new Map([['USDT', 1240]]))).toContain('USDT')
   })

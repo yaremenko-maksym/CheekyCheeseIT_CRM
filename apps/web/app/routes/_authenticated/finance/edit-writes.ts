@@ -165,7 +165,6 @@ export async function checkEdit(txId: string): Promise<void> {
   try {
     now = await financeApi.getTransaction(txId)
   } catch (error) {
-    if (!isCurrent(write)) return
     const status = getAxiosStatus(error)
     // The answer is about this person only when nobody else has signed in from another tab.
     const isGone = (status === 404 || status === 403) && (await confirmUserId()) === write.userId

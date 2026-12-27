@@ -43,8 +43,7 @@ export function addRowFailure(failure: RowFailure): void {
 
 /** The row was opened or written again: the refusal is no longer news. */
 export function forgetRowFailures(ids: readonly string[]): void {
-  const next = failures.filter((failure) => !ids.some((id) => covers(failure, id)))
-  if (next.length !== failures.length) commit(next)
+  commit(failures.filter((failure) => !ids.some((id) => covers(failure, id))))
 }
 
 /** Test seam: forget everything. */
@@ -52,6 +51,7 @@ export const resetRowFailures = (): void => commit([])
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
+  // Stryker disable next-line ArrowFunction: a listener left after unmount only re-reads a snapshot nobody renders; React does nothing with it
   return () => listeners.delete(listener)
 }
 

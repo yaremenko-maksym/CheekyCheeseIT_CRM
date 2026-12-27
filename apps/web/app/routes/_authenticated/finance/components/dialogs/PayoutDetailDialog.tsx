@@ -47,19 +47,14 @@ export function PayoutDetailDialog({
 }) {
   const { t } = useLingui()
 
-  function handleClose() {
-    state.resetLocal()
-    onClose()
-  }
-
-  const state = usePayoutPaymentForm(payoutId, open, { onAutoClose: handleClose })
+  const state = usePayoutPaymentForm(payoutId, open, { onAutoClose: onClose })
   const { payout, onChainStatus, submitDisabled, payMutation } = state
 
   return (
     <Dialog
       open={open}
       onOpenChange={(v) => {
-        if (!v) handleClose()
+        if (!v) onClose()
       }}
     >
       <CrmDialogContent quietStart maxWidth="sm:max-w-xl" data-testid="payout-detail-dialog">
@@ -80,7 +75,7 @@ export function PayoutDetailDialog({
         </CrmDialogBody>
 
         <WriteDialogFooter>
-          <Button variant="outline" onClick={handleClose}>
+          <Button variant="outline" onClick={onClose}>
             {
               // Stryker disable next-line ConditionalExpression,StringLiteral: the `state.isPaid` half of this OR is covered by a real render test (PAID vs PENDING payout); the `onChainStatus === 'confirmed'` half is a `usePayoutPaymentForm` INTERNAL state reached only through a real on-chain polling/tx-hash-submit flow this unit test's shallow `useQuery`/`useMutation` mocks do not drive — reaching it would mean re-implementing that hook's timers here rather than testing this component
               state.isPaid || onChainStatus === 'confirmed' ? t`Закрити` : t`Скасувати`

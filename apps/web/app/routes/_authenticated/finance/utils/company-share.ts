@@ -198,6 +198,7 @@ export interface ProjectIncomeGroup {
 export function groupByProject(txs: TransactionDto[]): ProjectIncomeGroup[] {
   const map = new Map<string, ProjectIncomeGroup>()
   for (const tx of txs) {
+    // Stryker disable next-line StringLiteral: equivalent, any key that is no id keeps these incomes together
     const projectId = tx.projectId ?? 'unassigned'
     const projectName = tx.projectName ?? i18n._(msg`Без проєкту`)
     const existing = map.get(projectId)
@@ -223,11 +224,6 @@ export function groupByProject(txs: TransactionDto[]): ProjectIncomeGroup[] {
  */
 export function buildAmountLabel(byCurrency: Map<string, number>): string {
   const entries = [...byCurrency.entries()]
-  if (entries.length === 0) return fmtAmount(0, 'USDT')
-  if (entries.length === 1) {
-    const [currency, sum] = entries[0]!
-    return fmtAmount(sum, currency)
-  }
   if (entries.length <= 3) {
     return entries.map(([currency, sum]) => fmtAmount(sum, currency)).join(' + ')
   }

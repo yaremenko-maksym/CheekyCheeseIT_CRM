@@ -7,7 +7,9 @@ import { ROW_WRITES_STORAGE_KEY } from '@/lib/persister'
 import {
   HELD_PENDING,
   HELD_UNKNOWN,
+  RowChangedError,
   SERVER_LIMIT_MS,
+  afterFailedWrite,
   OfflineWriteError,
   RowWriteHeldError,
   UnknownOutcomeError,
@@ -23,9 +25,11 @@ import {
   rowWriteKey,
   settleRowWrites,
   readRowAgain,
+  refreshRows,
   settleRowWriteWithLists,
   trackRowWrite,
   useRowWritesSnapshot,
+  useSettleRowWrites,
 } from '../row-writes'
 
 const axiosErr = (status?: number, data?: unknown, code?: string) =>
@@ -36,6 +40,88 @@ const axiosErr = (status?: number, data?: unknown, code?: string) =>
   })
 
 const envelope = { statusCode: 409, code: 'GENERIC', message: 'no' }
+
+describe('what is read again', () => {
+  const ROWS = [['transactions'], ['transaction'], ['drop'], ['admin', 'summary']]
+  function setup() {
+    const client = new QueryClient()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    return { client, asked: () => invalidate.mock.calls.map(([filter]) => filter?.queryKey) }
+  }
+
+  it('after a write that landed: every place that shows its row', () => {
+    const { client, asked } = setup()
+    refreshRows(client)
+    expect(asked()).toEqual(ROWS)
+  })
+
+  it.each([
+    ['refused by the server: the rows and the debts', axiosErr(409, envelope), true, true, 0],
+    ['never sent: nothing', new OfflineWriteError(), true, false, 0],
+    ['unknown: nothing, and the form closes', new UnknownOutcomeError(null), true, false, 1],
+    ['unknown, the form is gone: nothing at all', new UnknownOutcomeError(null), false, false, 0],
+  ])('after a write that is %s', (_name, error, isCurrent, isRead, closes) => {
+    const { client, asked } = setup()
+    const close = vi.fn()
+    afterFailedWrite(error, client, () => isCurrent, close)
+    expect(asked()).toEqual(isRead ? [...ROWS, ['pending-obligations']] : [])
+    expect(close).toHaveBeenCalledTimes(closes)
+  })
+
+  it('«Оновити»: the lists and the open record, nothing else', async () => {
+    const { client, asked } = setup()
+    expect(await readRowAgain(client)).toBe(true)
+    expect(asked()).toEqual([['transactions'], ['transaction']])
+  })
+
+  it('a record read on its own: the lists only', async () => {
+    await trackRowWrite({ id: 'r1', status: 'PENDING' }, () => Promise.reject(axiosErr())).catch(
+      () => undefined,
+    )
+    const { client, asked } = setup()
+    await settleRowWriteWithLists({ id: 'r1', status: 'PAID' }, Date.now() + 1, client)
+    expect(asked()).toEqual([['transactions']])
+    expect(getRowWrite('r1')).toBeUndefined()
+  })
+
+  // Without a connection a read waits.
+  it.each([
+    ['the open record', ['transaction', 'r1'], true, false],
+    ['a page of something else', ['projects'], true, true],
+    ['a list nobody looks at', ['transactions'], false, true],
+  ])('«Оновити» while %s waits', async (_name, queryKey, isShown, isRead) => {
+    const { client } = setup()
+    onlineManager.setOnline(false)
+    try {
+      const stop = new QueryObserver(client, { queryKey, queryFn: () => 1 }).subscribe(() => {})
+      if (!isShown) stop()
+      expect(client.getQueryState(queryKey)?.fetchStatus).toBe('paused')
+      expect(await readRowAgain(client)).toBe(isRead)
+      stop()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it('another list ends the marker of its row once it has read it', async () => {
+    await trackRowWrite({ id: 'r1', status: 'PENDING' }, () => Promise.reject(axiosErr())).catch(
+      () => undefined,
+    )
+    type Rows = { id: string; status: string }[] | undefined
+    const { rerender } = renderHook(({ rows, at }) => useSettleRowWrites(rows, at), {
+      initialProps: { rows: undefined as Rows, at: 0 },
+    })
+    expect(getRowWrite('r1')?.phase).toBe('unknown')
+    act(() => rerender({ rows: [{ id: 'r1', status: 'PAID' }], at: Date.now() + 1 }))
+    expect(getRowWrite('r1')).toBeUndefined()
+  })
+
+  it('a row that is not the one of the form says that nothing was changed', () => {
+    expect(new RowChangedError().message).toBe(
+      'Нічого не змінено. Дані у формі залишились. Спробуйте ще раз.',
+    )
+  })
+})
 
 describe('classifyWriteError (§9.2 definite vs unknown)', () => {
   it('a 4xx is definite', () => {

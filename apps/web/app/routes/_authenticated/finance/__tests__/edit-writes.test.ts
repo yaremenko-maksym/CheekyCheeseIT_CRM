@@ -22,6 +22,7 @@ import {
   dropEdit,
   forgetForeignEdits,
   getEdit,
+  isStalePlan,
   isUnresolvedEdit,
   openEdit,
   resetEdits,
@@ -32,6 +33,7 @@ import {
   useHiddenEdits,
   useShownEdit,
   type EditContent,
+  type EditWrite,
 } from '../edit-writes'
 import { listenersOf } from './draft-fixtures'
 import {
@@ -415,6 +417,23 @@ describe('no answer', () => {
     fail(lost)
     await settle()
     expect(getEdit('a')).toBeUndefined()
+  })
+})
+
+describe('the plan a save was made with', () => {
+  const answer = (code: number, name?: string) => ({
+    isAxiosError: true,
+    response: { status: code, data: name ? { statusCode: code, code: name, message: 'x' } : {} },
+  })
+  it.each([
+    ['is told to be old', answer(409, 'FINANCE_CASCADE_PREVIEW_STALE'), true, true],
+    ['met a conflict without a code', answer(409), true, true],
+    ['met a conflict of another kind', answer(409, 'FINANCE_TRANSACTION_NOT_PENDING'), true, false],
+    ['was refused without a code', answer(400), true, false],
+    ['was never sent with the save', answer(409, 'FINANCE_CASCADE_PREVIEW_STALE'), false, false],
+  ])('%s', (_name, error, hasPlan, isStale) => {
+    const request = (hasPlan ? { cascadeVersion: 'v1' } : {}) as unknown as EditWrite['request']
+    expect(isStalePlan({ error, request })).toBe(isStale)
   })
 })
 

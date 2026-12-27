@@ -121,6 +121,63 @@ describe('a payout with no linked rows: its own pending state holds the second s
 const definite = () => Object.assign(new Error('x'), { response: { status: 400, data: {} } })
 
 describe('usePayoutPaymentForm payloads and outcomes', () => {
+  it('while the payment is checked the form says so; then all that shows it is read again', async () => {
+    let answer = (_: unknown) => {}
+    payPayoutRequest.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const read = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    const { result } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    expect(result.current.onChainStatus).toBe('idle')
+    act(() => result.current.submitPayment())
+    await waitFor(() => expect(result.current.onChainStatus).toBe('validating'))
+    expect(read).not.toHaveBeenCalled()
+    await act(async () => answer({}))
+    expect(read.mock.calls.map(([filter]) => filter?.queryKey)).toEqual([
+      ['transactions'],
+      ['transaction'],
+      ['drop'],
+      ['admin', 'summary'],
+      ['payout-requests'],
+      ['payout-request', 'payout-1'],
+      ['finance-summary'],
+      ['notifications'],
+    ])
+    // The payout on the screen itself.
+    await waitFor(() => expect(getPayoutRequest).toHaveBeenCalledTimes(2))
+  })
+
+  it.each([
+    ['closed', 'payout-1', false],
+    ['open before its payout is made', null, true],
+  ])('a form that is %s asks for no payout', async (_name, id, isActive) => {
+    const qc = new QueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>
+        <I18nTestProvider>{children}</I18nTestProvider>
+      </QueryClientProvider>
+    )
+    renderHook(() => usePayoutPaymentForm(id, isActive), { wrapper })
+    await act(async () => {})
+    expect(getPayoutRequest).not.toHaveBeenCalled()
+  })
+
+  it('a confirmed payment needs no one to close', async () => {
+    payPayoutRequest.mockResolvedValue({})
+    const later = vi.spyOn(globalThis, 'setTimeout')
+    const qc = new QueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>
+        <I18nTestProvider>{children}</I18nTestProvider>
+      </QueryClientProvider>
+    )
+    const { result } = renderHook(() => usePayoutPaymentForm('payout-1', true), { wrapper })
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current.submitPayment())
+    await waitFor(() => expect(result.current.onChainStatus).toBe('confirmed'))
+    const close = later.mock.calls.find(([, ms]) => ms === 1500)![0] as () => void
+    expect(close).not.toThrow()
+  })
+
   it('a real pay sends the trimmed hash and the date, nothing else', async () => {
     payPayoutRequest.mockResolvedValue({})
     const { result } = setup()
