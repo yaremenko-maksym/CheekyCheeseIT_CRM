@@ -299,6 +299,20 @@ export type ExchangeRates = {
   stale?: boolean
 }
 
+/**
+ * How long a loaded rate is used again without a new request. A stand-in (`stale`) lasts five
+ * minutes only: the real rate of that day can appear at any time.
+ */
+const rateStaleTime =
+  (hours: number) =>
+  (query: { state: { data: ExchangeRates | undefined } }): number =>
+    (query.state.data?.stale ? 5 : hours * 60) * 60_000
+
+/** For a rate asked by day. */
+export const dayRateStaleTime = rateStaleTime(24)
+/** For the rate of "now". */
+export const todayRateStaleTime = rateStaleTime(1)
+
 export function toUsd(amount: string | number, currency: string, rates: ExchangeRates): number {
   const n = typeof amount === 'string' ? parseFloat(amount) : amount
   if (currency === 'USD' || currency === 'USDT') return n

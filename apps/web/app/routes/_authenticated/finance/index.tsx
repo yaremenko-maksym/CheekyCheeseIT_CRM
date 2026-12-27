@@ -19,7 +19,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 
 import { api } from '@/lib/axios'
 import { financeApi } from './api'
-import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES, type ExchangeRates } from './constants'
+import {
+  fmtAmount,
+  STATUS_COLORS,
+  STATUS_LABEL_MESSAGES,
+  todayRateStaleTime,
+  type ExchangeRates,
+} from './constants'
 import { TransactionsTable } from './components/TransactionsTable'
 import { CreateTransactionDialog } from './components/dialogs/CreateTransactionDialog'
 import { resolveSalaryPrefillCurrency } from './components/dialogs/create-transaction/shared'
@@ -201,7 +207,7 @@ function FinancePage() {
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   // Payout-requests query is not needed here — the SENIOR initiates a payout

@@ -33,7 +33,7 @@ import { financeApi } from '../../api'
 import { settlementSplit } from '../../cascade-preview'
 import { lateNote } from '../../utils/late-answer'
 import { formatTxOrCreated } from '../../utils/tx-date'
-import { fmtAmount, convertAmount, type ExchangeRates } from '../../constants'
+import { fmtAmount, convertAmount, dayRateStaleTime, type ExchangeRates } from '../../constants'
 import { useRateDateNote } from './use-rate-date-note'
 import {
   FundingSourceFields,
@@ -158,7 +158,8 @@ export function SettleSeniorPayoutDialog({
   // CreateTransactionDialog's `rateDateParam` pattern byte-for-byte (date
   // with dashes → NBU's own "YYYYMMDD" query param). `staleTime` 24h is safe
   // for BOTH a past date (a historical rate never changes) and today's date
-  // (today's rate is quoted once published and does not change intraday) —
+  // (today's rate is quoted once published and does not change intraday; a
+  // stand-in is asked again after five minutes) —
   // was already the pre-existing assumption for the "always today" query
   // this replaces. Only fetched for a DROP payout (a SENIOR settle never
   // shows the currency-conversion field, and never sends a date either).
@@ -205,8 +206,7 @@ export function SettleSeniorPayoutDialog({
     queryKey: ['exchange-rate', rateDateParam],
     queryFn: () =>
       api.get<ExchangeRates>(`/finance/exchange-rate?date=${rateDateParam}`).then((r) => r.data),
-    // Stryker disable next-line ArithmeticOperator: cache-freshness WINDOW (24h) — affects only whether a background refetch happens after a long-idle tab, not any single-render output a unit test observes; same untested-by-design shape as the identical literal in PaySalaryDialog.tsx and amount-currency-input.tsx (pre-existing, not part of this diff)
-    staleTime: 1000 * 60 * 60 * 24,
+    staleTime: dayRateStaleTime,
     enabled: !!tx && isDropPayout && !!txDate,
   })
 

@@ -18,7 +18,11 @@ import { api } from '@/lib/axios'
 import { amountTextError, UNFINISHED_GROUP } from '@/lib/amount-text-error'
 import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn, parseStrictAmount, parseWholeNumber } from '@/lib/utils'
-import { convertAmount, type ExchangeRates } from '@/routes/_authenticated/finance/constants'
+import {
+  convertAmount,
+  dayRateStaleTime,
+  type ExchangeRates,
+} from '@/routes/_authenticated/finance/constants'
 
 export const CURRENCIES = ['USDT', 'USD', 'EUR', 'UAH'] as const
 export type Currency = (typeof CURRENCIES)[number]
@@ -143,7 +147,7 @@ export function AmountCurrencyInput({
       api
         .get<ExchangeRates>(`/finance/exchange-rate${dayParam ? `?date=${dayParam}` : ''}`)
         .then((r) => r.data),
-    staleTime: 1000 * 60 * 60 * 24,
+    staleTime: dayRateStaleTime,
     enabled: needsRate && dayParam !== '',
   })
 

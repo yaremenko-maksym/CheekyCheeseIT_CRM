@@ -44,6 +44,7 @@ import {
   TYPE_COLORS,
   STATUS_COLORS,
   STATUS_LABEL_MESSAGES,
+  todayRateStaleTime,
   type ExchangeRates,
 } from '../../constants'
 import { financeApi } from '../../api'
@@ -489,7 +490,7 @@ export function TransactionDetailDialog({
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     enabled: !!tx,
-    staleTime: 1000 * 60 * 60,
+    staleTime: todayRateStaleTime,
   })
 
   // Renamed from bare `t` (pre-existing) — `useLingui()`'s own `t` macro

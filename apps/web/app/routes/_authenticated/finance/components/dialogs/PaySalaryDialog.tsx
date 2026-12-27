@@ -43,7 +43,7 @@ import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { lateNote } from '../../utils/late-answer'
-import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
+import { convertAmount, dayRateStaleTime, fmtAmount, type ExchangeRates } from '../../constants'
 import {
   FundingSourceFields,
   useDefaultPayerId,
@@ -122,7 +122,7 @@ export function PaySalaryDialog({
     queryKey: ['exchange-rate', rateDateParam],
     queryFn: () =>
       api.get<ExchangeRates>(`/finance/exchange-rate?date=${rateDateParam}`).then((r) => r.data),
-    staleTime: 1000 * 60 * 60 * 24,
+    staleTime: dayRateStaleTime,
     enabled: !!tx && !!payoutDate,
   })
   const rateNote = useRateDateNote(rates, rateDateParam)

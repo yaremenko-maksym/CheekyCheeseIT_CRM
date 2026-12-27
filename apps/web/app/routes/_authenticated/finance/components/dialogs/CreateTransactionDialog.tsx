@@ -30,6 +30,7 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { Textarea } from '@/components/ui/textarea'
 import { DatePickerField } from '@/components/ui/date-picker'
 import { financeApi } from '../../api'
+import { dayRateStaleTime } from '../../constants'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 import { emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import { BackdateReasonField } from './BackdateReasonField'
@@ -64,6 +65,7 @@ import { SalaryFields } from './create-transaction/SalaryFields'
 import { TypeSelector } from './create-transaction/TypeSelector'
 import { useCreateTransactionMutation } from './create-transaction/useCreateTransactionMutation'
 import { useCreateTransactionValidator } from './create-transaction/useCreateTransactionValidator'
+import { useRateDateNote } from './use-rate-date-note'
 
 // Kept importable from here (the obligation-preview unit test imports them).
 export {
@@ -323,8 +325,9 @@ export function CreateTransactionDialog({
     queryFn: () =>
       api.get<ExchangeRate>(`/finance/exchange-rate?date=${rateDateParam}`).then((r) => r.data),
     enabled: open && needsRate,
-    staleTime: 1000 * 60 * 60 * 24, // 24h — historical rates don't change
+    staleTime: dayRateStaleTime,
   })
+  const rateDateNote = useRateDateNote(exchangeRate, rateDateParam)
 
   // task-salary-no-admin-receiver: mirror backend allow-list via shared constant —
   // ADMIN excluded (income via shares); all salaried roles eligible.
@@ -659,6 +662,14 @@ export function CreateTransactionDialog({
               }}
               className="h-9 text-sm"
             />
+            {needsRate && currency !== 'USD' && rateDateNote && (
+              <p
+                className="text-[11px] text-muted-foreground"
+                data-testid="create-transaction-rate-date-note"
+              >
+                {rateDateNote}
+              </p>
+            )}
           </div>
           {needsBackdateReason && (
             <BackdateReasonField
