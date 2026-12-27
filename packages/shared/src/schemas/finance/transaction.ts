@@ -219,10 +219,11 @@ export const transactionSchema = z.object({
    */
   isDateLocked: z.boolean().optional(),
   /**
-   * Another live record names the same on-chain transfer, and at least one of them is an income.
-   * Left out: the admin's and the manager's share of one project (owner decision 2026-12-27, #1721)
-   * and an income with its own payout. The rows are accepted; the flag is the warning. Set for an
-   * ADMIN viewer only, absent for everybody else.
+   * Another live record, of any kind, names the same on-chain transfer. Four cases are normal and
+   * carry no flag (owner decision 2026-12-27, #1721): the admin's and the manager's share of one
+   * project's income, an income with its own payout, owed shares paid together, and expenses with
+   * nothing but expenses. The rows are accepted; the flag is the warning. Set for an ADMIN viewer
+   * only, absent for everybody else.
    */
   isTransferShared: z.boolean().optional(),
   // Drop role - phase 2. Optional, nullable explicit recipient pointer for

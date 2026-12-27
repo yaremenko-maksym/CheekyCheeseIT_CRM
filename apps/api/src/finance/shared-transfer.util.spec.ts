@@ -117,10 +117,8 @@ describe('sharedTransferIds', () => {
       income(id, { type: 'PAYOUT', payoutRequestId })
     expect((await ids([senior, payout('own', 'req-1')])).shared).toEqual([])
     expect((await ids([senior, payout('x', 'req-2')])).shared).toEqual(['s', 'x'])
-    expect((await ids([senior, payout('own', 'req-1'), payout('x', null)])).shared).toEqual([
-      's',
-      'x',
-    ])
+    const withThird = await ids([senior, payout('own', 'req-1'), payout('x', null)])
+    expect(withThird.shared).toEqual(['own', 's', 'x'])
   })
 
   it('two incomes of one payout request are still two incomes', async () => {
@@ -133,6 +131,12 @@ describe('sharedTransferIds', () => {
     ['SALARY', 'EXPENSE'],
     ['ADMIN_TRANSFER', 'PAYOUT_DROP'],
     ['MANAGER_PAYOUT', 'COMPANY_DEPOSIT'],
+    ['PAYOUT', 'SALARY'],
+    ['PAYOUT', 'PAYOUT'],
+    ['SALARY', 'SALARY'],
+    ['COMPANY_DEPOSIT', 'COMPANY_DEPOSIT'],
+    ['ADMIN_TRANSFER', 'ADMIN_TRANSFER'],
+    ['MANAGER_PAYOUT', 'MANAGER_PAYOUT'],
   ])('a %s and a %s on one transfer are named without an income', async (a, b) => {
     const rows = [income('a', { type: a }), income('b', { type: b })]
     expect((await ids(rows)).shared).toEqual(['a', 'b'])
@@ -140,7 +144,6 @@ describe('sharedTransferIds', () => {
 
   it.each([
     ['two expenses', { type: 'EXPENSE' }, { type: 'EXPENSE' }],
-    ['a payout and a salary, which both claim', { type: 'PAYOUT' }, { type: 'SALARY' }],
     ['two paid drop shares', { type: 'PAYOUT_DROP' }, { type: 'PAYOUT_DROP' }],
     [
       'two paid senior shares',
@@ -164,6 +167,12 @@ describe('sharedTransferIds', () => {
   ])('a paid %s share beside a claiming record names both (%s, %s)', async (_who, share, type) => {
     const rows = [income('a', share), income('b', { type })]
     expect((await ids(rows)).shared).toEqual(['a', 'b'])
+  })
+
+  it('two expenses beside a record of another kind are named with it', async () => {
+    const expense = (id: string) => income(id, { type: 'EXPENSE' })
+    const rows = [expense('a'), expense('b'), income('c', { type: 'SALARY' })]
+    expect((await ids(rows)).shared).toEqual(['a', 'b', 'c'])
   })
 
   it('a paid senior share on the transfer of a client income names both', async () => {

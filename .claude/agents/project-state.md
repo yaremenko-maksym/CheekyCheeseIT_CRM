@@ -124,13 +124,12 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
 - **Incoming confirmation:** the sender sends a **link to the transaction** → the backend verifies it via `etherscan.service.ts` (already exists). Confirmed (≥ the block threshold) → credit; pending → a **block-resolution progress bar** in the UI. Idempotent by `txHash`.
 - **One transfer, one settlement** (`consumed_tx_hashes`): a payout, a salary and a company deposit each need a
   transfer that no other record holds. Incomes are the exception (owner decision 2026-12-27, #1721): two or more
-  incomes may name one transfer and none is refused. The incomes of the ADMIN and of the MANAGER of one project
-  are the normal case, without a warning, but only as exactly one share each; any other second income shows the
-  ADMIN a warning in the list and in the windows. An income of a SENIOR or a DROP never claims its transfer, so a
-  payout, a salary or another record may name it too: accepted, with the same warning, except for the payout of
-  that same income. The same warning shows on an expense, an admin transfer or a manager payout beside a record
-  of another type. Owed shares that the ADMIN pays with one transfer carry no warning. One ADMIN_INCOME holds the
-  claim; a release passes it to another live ADMIN_INCOME.
+  incomes may name one transfer and none is refused. An income of a SENIOR or a DROP, an expense, an admin
+  transfer, a manager payout and a paid owed share never claim their transfer. Whatever the kinds, two live records
+  on one transfer show the ADMIN a warning in the list and in the windows. Four cases are normal and show none: the
+  incomes of the ADMIN and of the MANAGER of one project, exactly one share each; an income with its own payout;
+  owed shares that the ADMIN pays together; expenses with nothing but expenses. One ADMIN_INCOME holds the claim; a
+  release passes it to another live ADMIN_INCOME.
 - **ADMIN dividends:** withdrawal from the company account as dividends (the business logic on the Finance page); 50/50 between ADMINs is preserved + a **shared company account** for salaries/expenses.
 - **Safety:** no auto-credit without confirmed; RBAC (withdrawal only by ADMIN); a Legal pre-check (UA crypto/AML/taxes); integration guard tests (FM-5). The design — Mode A.
 

@@ -447,8 +447,9 @@ export const transactions = pgTable(
     //                       its derived balance); always USDT.
     //   'ADMIN_PERSONAL'  — paid from an admin partner's personal account; does
     //                       NOT touch the company balance.
-    // NULL on every non-SALARY row (and on legacy SALARY rows, treated as
-    // admin-personal for balance purposes). varchar (not a pg enum) to keep the
+    // Paid shares (SENIOR_INCOME, PAYOUT_DROP) and expenses carry it too, and a retained share has
+    // a value of its own. New rows of any other type leave it NULL. A legacy SALARY row
+    // with NULL counts as admin-personal for balance purposes. varchar (not a pg enum) to keep the
     // additive migration push-friendly and the nullable semantics simple.
     fundingSource: varchar('funding_source', { length: 16 }),
     /**

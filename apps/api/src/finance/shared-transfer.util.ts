@@ -3,9 +3,11 @@ import type { DatabaseService } from '../database/database.service'
 import { transactions } from '../database/schema'
 import { namedTransferHash, namesTransferIn } from './onchain-tx'
 
-const INCOME_TYPES = ['ADMIN_INCOME', 'SENIOR_INCOME', 'DROP_INCOME'] as const
-/** Every other record booked with its own proof. `PAYOUT_CONFIRMED` only copies its payout's hash. */
-const OTHER_TYPES = [
+/** The records booked with their own proof. `PAYOUT_CONFIRMED` only copies its payout's hash. */
+const BOOKED_TYPES = [
+  'ADMIN_INCOME',
+  'SENIOR_INCOME',
+  'DROP_INCOME',
   'PAYOUT',
   'PAYOUT_DROP',
   'SALARY',
@@ -15,21 +17,6 @@ const OTHER_TYPES = [
   'MANAGER_PAYOUT',
 ] as const
 
-/**
- * An owed share the admin paid is one kind for a senior and a drop: one transfer may pay several.
- * A SENIOR_INCOME is such a share when it has a funding source, and an income when it has none.
- */
-const kindOf = (row: { type: string; fundingSource: string | null }) =>
-  row.type === 'PAYOUT_DROP' || (row.type === 'SENIOR_INCOME' && row.fundingSource)
-    ? 'PAID_SHARE'
-    : row.type
-
-/** These never claim their transfer, so beside a record of another kind only the mark shows it. */
-const NEVER_CLAIMS = ['EXPENSE', 'ADMIN_TRANSFER', 'MANAGER_PAYOUT', 'PAID_SHARE']
-
-const isIncome = (row: { type: string; fundingSource: string | null }) =>
-  (INCOME_TYPES as readonly string[]).includes(kindOf(row))
-
 type NamingRow = Pick<typeof transactions.$inferSelect, 'id' | 'txHash' | 'receiptExternalUrl'>
 
 interface IncomeRow {
@@ -38,6 +25,11 @@ interface IncomeRow {
   receiverId: string | null
   managerId: string | null
   receiver: { role: string } | null
+}
+
+interface BookedRow extends IncomeRow {
+  fundingSource: string | null
+  payoutRequestId: string | null
 }
 
 /** The row's own snapshot first; the role covers rows older than the snapshot. */
@@ -56,10 +48,31 @@ export function areSharesOfOneProject(a: IncomeRow, b: IncomeRow): boolean {
 }
 
 /**
- * Which of `rows` name an on-chain transfer that another live record names too. One of them is an
- * income, or a record that never claims stands beside another kind. Left out: an income with its own
- * payout, the normal pair above, and owed shares paid together. Reads every record on those
- * transfers: `rows` may be a filtered list.
+ * A share the admin owed to a senior or a drop and paid. A SENIOR_INCOME is such a share when it
+ * has a funding source, and an income when it has none.
+ */
+const isPaidShare = (row: BookedRow) =>
+  row.type === 'PAYOUT_DROP' || (row.type === 'SENIOR_INCOME' && row.fundingSource !== null)
+
+const isIncome = (row: BookedRow) =>
+  ['ADMIN_INCOME', 'SENIOR_INCOME', 'DROP_INCOME'].includes(row.type) && !isPaidShare(row)
+
+const isOwnPayout = (a: BookedRow, b: BookedRow) =>
+  a.payoutRequestId !== null &&
+  a.payoutRequestId === b.payoutRequestId &&
+  isIncome(a) !== isIncome(b)
+
+/** The two records normally stand on one transfer. The last case is one receipt split by category. */
+const isNormalPair = (a: BookedRow, b: BookedRow) =>
+  areSharesOfOneProject(a, b) ||
+  isOwnPayout(a, b) ||
+  (isPaidShare(a) && isPaidShare(b)) ||
+  (a.type === 'EXPENSE' && b.type === 'EXPENSE')
+
+/**
+ * Which of `rows` name an on-chain transfer that another live record names too, whatever the kinds.
+ * One pair outside the four cases of `isNormalPair` marks every record on the transfer. Reads all
+ * records on those transfers: `rows` may be a filtered list.
  */
 export async function sharedTransferIds(
   db: DatabaseService['db'],
@@ -70,7 +83,7 @@ export async function sharedTransferIds(
 
   const named = await db.query.transactions.findMany({
     where: and(
-      inArray(transactions.type, [...INCOME_TYPES, ...OTHER_TYPES]),
+      inArray(transactions.type, [...BOOKED_TYPES]),
       isNull(transactions.deletedAt),
       ne(transactions.status, 'REJECTED'),
       namesTransferIn([...hashes]),
@@ -95,19 +108,11 @@ export async function sharedTransferIds(
     if (group) group.push(row)
     else byHash.set(hash, [row])
   }
+
   const shared = new Set<string>()
   for (const group of byHash.values()) {
-    const incomes = group.filter(isIncome)
-    const requests = new Set(incomes.map((row) => row.payoutRequestId).filter((id) => id !== null))
-    const rest = group.filter(
-      (row) => isIncome(row) || row.payoutRequestId === null || !requests.has(row.payoutRequestId),
-    )
-    const [first, second] = rest
-    const kinds = new Set(group.map(kindOf))
-    const unclaimed = kinds.size > 1 && NEVER_CLAIMS.some((kind) => kinds.has(kind))
-    if ((incomes.length === 0 && !unclaimed) || !first || !second) continue
-    if (rest.length === 2 && areSharesOfOneProject(first, second)) continue
-    for (const row of rest) shared.add(row.id)
+    if (group.every((a, i) => group.slice(i + 1).every((b) => isNormalPair(a, b)))) continue
+    for (const row of group) shared.add(row.id)
   }
   return shared
 }

@@ -346,8 +346,18 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
   it('only the ADMIN list says which incomes share one transfer (#1721)', async () => {
     const receiptExternalUrl = `0x${'a'.repeat(64)}`
     const rows = [
-      { ...tx('t-a', 'SENIOR_INCOME', 'p-1'), receiverId: 'sen-1', receiptExternalUrl },
-      { ...tx('t-b', 'SENIOR_INCOME', 'p-1'), receiverId: 'sen-1', receiptExternalUrl },
+      {
+        ...tx('t-a', 'SENIOR_INCOME', 'p-1'),
+        receiverId: 'sen-1',
+        fundingSource: null,
+        receiptExternalUrl,
+      },
+      {
+        ...tx('t-b', 'SENIOR_INCOME', 'p-1'),
+        receiverId: 'sen-1',
+        fundingSource: null,
+        receiptExternalUrl,
+      },
       { ...tx('t-c', 'SENIOR_INCOME', 'p-1'), receiverId: 'sen-1' },
     ]
     const as = (role: string, id: string) => ({ ...manager, id, role }) as SessionUser
