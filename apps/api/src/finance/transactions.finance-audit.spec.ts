@@ -236,6 +236,8 @@ describe('adminUpdateTransaction — multipart salary marker migration', () => {
             if (table !== transactions) throw new Error('unexpected select table')
             return {
               where: (whereArg: unknown) => ({
+                // The edited row, re-read under its lock.
+                for: () => ({ limit: () => Promise.resolve([row]) }),
                 limit: () => {
                   oldEvidenceWhere.push(whereArg)
                   return Promise.resolve(opts.oldAutomaticEvidence ? [{ id: 'old-auto' }] : [])
@@ -1162,6 +1164,12 @@ describe('adminUpdateTransaction — L3/L11: pending_obligations sync + salaryMo
         },
         transaction: (cb: (dbtx: unknown) => Promise<unknown>) =>
           cb({
+            // The edited row, re-read under its lock.
+            select: () => ({
+              from: () => ({
+                where: () => ({ for: () => ({ limit: () => Promise.resolve([row]) }) }),
+              }),
+            }),
             // Distinguishes the `transactions` UPDATE from the
             // `pending_obligations` one by the actual table object Drizzle
             // was called with — a permissive stub that ignores its argument

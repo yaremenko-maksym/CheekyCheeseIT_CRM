@@ -233,4 +233,140 @@ rm -f "$WS/pre-count"
 assert_green "PRE_ATTEMPT passing: merges on attempt 1" --contains "Merged PR #551 on attempt 1/4" \
   -- run_merge "0" "" "$WS/counter-pre1" PRE_ATTEMPT="$PRE_ONCE" PRE_COUNT="$WS/pre-count"
 
+# Several checks: each runs before every attempt, in the given order; one refusal is enough.
+printf 'echo first >>"$ORDER"\n' >"$WS/pre-first.sh"
+printf 'echo second >>"$ORDER"\necho "::error::second says no: check Lint is pending"\nexit "${SECOND_RC:-0}"\n' >"$WS/pre-second.sh"
+BOTH="$WS/pre-first.sh $WS/pre-second.sh"
+assert_green "two PRE_ATTEMPT checks that pass: merges after the race" --contains "Merged PR #551 on attempt 2/4" \
+  -- run_merge "1:0" "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)|ok" \
+  "$WS/counter-both" PRE_ATTEMPT="$BOTH" ORDER="$WS/order"
+assert_green "both checks ran before each of the two attempts, in order" \
+  -- test "$(paste -sd, "$WS/order")" = first,second,first,second
+assert_red "the second check refuses: named, and no merge call" \
+  --contains "pre-attempt check ($WS/pre-second.sh) refused attempt 1/4" \
+  -- run_merge "0" "" "$WS/counter-second" PRE_ATTEMPT="$BOTH" ORDER="$WS/order2" SECOND_RC=1 REPORT_FILE="$WS/report-pre"
+assert_green "the second check refused: gh pr merge never called" -- test ! -e "$WS/counter-second"
+printf 'echo first >>"$ORDER"\nexit 1\n' >"$WS/pre-refuses.sh"
+assert_red "the first check refuses: named" --contains "pre-attempt check ($WS/pre-refuses.sh) refused attempt 1/4" \
+  -- run_merge "0" "" "$WS/counter-first" PRE_ATTEMPT="$WS/pre-refuses.sh $WS/pre-second.sh" ORDER="$WS/order3"
+assert_green "the first check refused: the second never ran and nothing merged" \
+  -- test "$(cat "$WS/order3")/$(ls "$WS" | grep -c '^counter-first$')" = first/0
+
+# ── REPORT_FILE: the reason of every stop, for the PR comment of the calling workflow ──
+assert_green "REPORT_FILE: a refused re-check leaves its own words" \
+  --contains "refused attempt 1/4" --contains "second says no: check Lint is pending" --not-contains "::error::" \
+  -- cat "$WS/report-pre"
+report_of() { # <rc sequence> <messages> [env…]: runs a merge that stops and prints its report
+  rm -f "$WS/report" "$WS/counter-report"
+  run_merge "$1" "$2" "$WS/counter-report" REPORT_FILE="$WS/report" MAX_ATTEMPTS=1 "${@:3}" >/dev/null && return 1
+  cat "$WS/report"
+}
+assert_green "REPORT_FILE: a policy refusal is named with GitHub's text" \
+  --contains "refused by branch protection policy" --contains "$POLICY_MSG" -- report_of "1" "$POLICY_MSG"
+assert_green "REPORT_FILE: the base-branch race is named" \
+  --contains "kept hitting the 'Base branch was modified' race" \
+  -- report_of "1" "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)"
+assert_green "REPORT_FILE: a moved head is named with GitHub's text" --contains "Head branch was modified" \
+  -- report_of "1" "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"
+assert_green "REPORT_FILE: a hung call is named" --contains "HUNG CALL" \
+  -- report_of "0" "" CALL_TIMEOUT_SECONDS=1 FAKE_GH_MERGE_SLEEP_SECONDS=3
+assert_green "REPORT_FILE: a bad pin is named" --contains "MATCH_HEAD is not a 40-hex sha" \
+  -- report_of "0" "" MATCH_HEAD=main
+
+# The report holds only the reason of the stop: a check cannot write into it, the "pass" lines of the
+# check that refused stay out, and no backtick can end the code block the PR comment puts it in.
+printf 'printf "pass Lint\\n" >"$REPORT_FILE"\n' >"$WS/pre-writes.sh"
+printf 'cat "$REPORT_AT" >"$SEEN" 2>&1 || true\n' >"$WS/pre-looks.sh"
+rm -f "$WS/report-seen"
+assert_green "two checks pass, the first one writes a report of its own" --contains "Merged PR #551" \
+  -- run_merge "0" "" "$WS/counter-writes" PRE_ATTEMPT="$WS/pre-writes.sh $WS/pre-looks.sh" \
+  REPORT_FILE="$WS/report-seen" REPORT_AT="$WS/report-seen" SEEN="$WS/seen"
+assert_green "REPORT_FILE: ...and the merge report holds nothing of it" --not-contains "pass Lint" -- cat "$WS/seen"
+printf 'printf "pass Lint\\npending Flow Gate (queued)\\n  file: \\140\\140\\140 x.ts\\n"\nexit 1\n' >"$WS/pre-mixed.sh"
+assert_green "REPORT_FILE: only what stopped the merge, without pass lines and backticks" \
+  --contains "pending Flow Gate (queued)" --contains "''' x.ts" --not-contains "pass Lint" --not-contains '`' \
+  -- report_of "0" "" PRE_ATTEMPT="$WS/pre-mixed.sh"
+
+# ── merge-approval-recheck.sh: the PR is read again before each attempt ──
+APPROVAL="$GUARD_DIR/merge-approval-recheck.sh"
+OTHER_SHA=0123456789abcdef0123456789abcdef01234567
+cat >"$WS/pr-gh" <<'STUB'
+#!/usr/bin/env bash
+# `gh api repos/<repo>/pulls/<n> --jq <expr>`: the n-th word of $PR_SEQ is the answer file (the last one
+# repeats), `fail` an API error, `hang` a call that never answers.
+n=$(($(cat "$PR_READS" 2>/dev/null || echo 0) + 1)); echo "$n" >"$PR_READS"
+set -- "$4" $PR_SEQ; expr="$1"; shift
+[ "$n" -le "$#" ] || n=$#
+case "${!n}" in
+  fail) echo "gh: Server Error (HTTP 502)"; exit 1 ;;
+  hang) sleep 30 ;;
+  *) jq -r "$expr" <"${!n}" ;;
+esac
+STUB
+chmod +x "$WS/pr-gh"
+pr_state() { # <name> <state> <merged> <head> <labels…>: an answer of the pulls API
+  local f="$WS/pr-$1.json" state="$2" merged="$3" head="$4" l="" sep=""
+  shift 4
+  for x in "$@"; do l="$l$sep{\"name\":\"$x\"}"; sep=","; done
+  printf '{"state":"%s","merged":%s,"head":{"sha":"%s"},"labels":[%s]}\n' "$state" "$merged" "$head" "$l" >"$f"
+  printf '%s' "$f"
+}
+approval() { # <answers> [env…]
+  rm -f "$WS/pr-reads"
+  env REPO=acme/crm PR_NUMBER=551 HEAD_SHA="$PIN_SHA" GH_BIN="$WS/pr-gh" PR_READS="$WS/pr-reads" PR_SEQ="$1" \
+    READ_RETRY_SECONDS=0 "${@:2}" bash "$APPROVAL"
+  echo "exit=$?"
+}
+PR_OK="$(pr_state ok open false "$PIN_SHA" merge-approved ready)"
+assert_green "approval: open, same head, label set -> go" --contains "exit=0" -- approval "$PR_OK"
+assert_green "approval: the label was removed -> called off" --contains "exit=20" --contains "merge-approved" \
+  -- approval "$(pr_state nolabel open false "$PIN_SHA" ready)"
+assert_green "approval: a label that only starts with the same words does not count" --contains "exit=20" \
+  -- approval "$(pr_state lookalike open false "$PIN_SHA" merge-approved-later)"
+for label in do-not-merge awaiting-pm-review; do
+  assert_green "approval: $label was added -> called off" --contains "exit=20" --contains "$label" \
+    -- approval "$(pr_state "$label" open false "$PIN_SHA" merge-approved "$label")"
+done
+assert_green "approval: the PR was closed -> called off" --contains "exit=20" --contains "closed" \
+  -- approval "$(pr_state closed closed false "$PIN_SHA" merge-approved)"
+assert_green "approval: the head moved -> called off" --contains "exit=20" --contains "new commit" \
+  -- approval "$(pr_state moved open false "$OTHER_SHA" merge-approved)"
+PR_MERGED="$(pr_state merged closed true "$PIN_SHA" merge-approved)"
+assert_green "approval: already merged before the first attempt -> called off" --contains "exit=20" \
+  --contains "already merged" -- approval "$PR_MERGED" ATTEMPT=1
+assert_green "approval: merged after an attempt of this run -> go, the merge call reports it" --contains "exit=0" \
+  -- approval "$PR_MERGED" ATTEMPT=2
+assert_green "approval: one failed read is tried again" --contains "exit=0" -- approval "fail $PR_OK"
+assert_green "approval: two failed reads -> an ordinary failure, never a go" --contains "exit=1" \
+  --contains "HTTP 502" -- approval "fail"
+assert_green "approval: a hung read is cut and tried again" --contains "exit=0" \
+  -- approval "hang $PR_OK" CALL_TIMEOUT_SECONDS=1
+printf '{"message":"x"}\n' >"$WS/pr-odd.json"
+assert_green "approval: an answer that is not a PR -> an ordinary failure" --contains "exit=1" -- approval "$WS/pr-odd.json"
+
+# The merge loop: a called-off merge ends the step without an error, without a merge call, and without
+# the `merged` output that the post-merge dispatches need.
+RACE="GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)|merged ok"
+called_off() { # <counter> <answers> <rc sequence> <messages>
+  rm -f "$WS/pr-reads" "$WS/$1" "$WS/out" "$WS/report"
+  : >"$WS/out"
+  run_merge "$3" "$4" "$WS/$1" GH_BIN="$WS/both-gh" FAKE_GH="$FAKE_GH" PR_GH="$WS/pr-gh" PR_READS="$WS/pr-reads" \
+    PR_SEQ="$2" HEAD_SHA="$PIN_SHA" PRE_ATTEMPT="$APPROVAL" REPORT_FILE="$WS/report" GITHUB_OUTPUT="$WS/out"
+}
+printf '#!/usr/bin/env bash\n[ "$1" = api ] && exec "$PR_GH" "$@"\nexec "$FAKE_GH" "$@"\n' >"$WS/both-gh"
+chmod +x "$WS/both-gh"
+assert_green "the label is gone before the first attempt: no error, no merge" --contains "merge-approved" \
+  --not-contains "::error::" --not-contains "Merged PR" -- called_off counter-off "$WS/pr-nolabel.json" 0 ""
+assert_green "  ...no merge call, no merged output" -- test "$(ls "$WS" | grep -c '^counter-off$')/$(wc -c <"$WS/out" | tr -d ' ')" = 0/0
+assert_green "  ...and the reason is in the report" --contains "merge-approved" -- cat "$WS/report"
+assert_green "the label is removed between two attempts: the second merge call is never made" \
+  --contains "merge-approved" --not-contains "::error::" --not-contains "Merged PR" \
+  -- called_off counter-off2 "$PR_OK $WS/pr-nolabel.json" 1:0 "$RACE"
+assert_green "  ...exactly one merge call" -- test "$(cat "$WS/counter-off2")" = 1
+assert_green "the label stays: the merge goes through and says so in its output" --contains "Merged PR #551 on attempt 2/4" \
+  -- called_off counter-on "$PR_OK" 1:0 "$RACE"
+assert_green "  ...merged=true" -- grep -qx 'merged=true' "$WS/out"
+assert_red "the PR cannot be read: an ordinary failure with its reason" --contains "refused attempt 1/4" \
+  -- called_off counter-unread fail 0 ""
+
 guard_test_summary "test-gh-merge-pr-with-retry.sh"
