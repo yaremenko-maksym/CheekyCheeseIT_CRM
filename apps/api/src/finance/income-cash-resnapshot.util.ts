@@ -1,7 +1,5 @@
-import { HttpStatus } from '@nestjs/common'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 
-import { apiError } from '../common/api-error'
 import { pendingObligations, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import type { CashManagerSnapshot } from './cash-manager-snapshot.util'
@@ -24,9 +22,9 @@ export function hasIncomeCashRows(type: string): boolean {
 /**
  * Manager-role plan PR 7a, AC 6 (PR 5a AC 4): when an ADMIN edit re-snapshots an income's manager,
  * the IOUs booked from that income (`sourceIncomeTransactionId`, the admin USDT declaration) take
- * the same snapshot in the same transaction. An IOU that real money touched is history, so the
- * edit is refused instead (400) and nothing is written: its obligation is `PAID` (a settle or a
- * payout closed it), the row itself is `PAID` by anything but retention, or the row carries a
+ * the same snapshot in the same transaction. An IOU that real money touched is history
+ * (`moneyMoved`), so the caller refuses an edit that would re-snapshot it: its obligation is `PAID`
+ * (a settle or a payout closed it), the row itself is `PAID` by anything but retention, or it carries a
  * `settled_amount` (SR-M-1 / SO2-1): the edit-cascade revert reopens a settled IOU to
  * `PENDING_PAYMENT` / obligation `PENDING` but keeps that settle accumulator, so statuses alone
  * would read it as unpaid. Record-only rows take the new snapshot like a pending one: a
@@ -34,7 +32,7 @@ export function hasIncomeCashRows(type: string): boolean {
  * with money, `settled_amount` null: neither the booking nor the prod retained close writes it) and
  * a `CANCELLED` obligation (CR-M-2 / SO1-4).
  *
- * Returns the ids to rewrite, or `null` when the edited row is itself an IOU (some
+ * Returns those ids with `moneyMoved`, or `null` when the edited row is itself an IOU (some
  * `pending_obligations` row points at it, e.g. a SENIOR_PENDING_PAYOUT settled in place into a
  * SENIOR_INCOME): an IOU keeps the snapshot of the income it was booked for, so the caller skips
  * the re-snapshot entirely.
@@ -52,7 +50,7 @@ export function hasIncomeCashRows(type: string): boolean {
 export async function lockIncomeCashRowsForResnapshot(
   dbtx: DrizzleTx,
   incomeId: string,
-): Promise<string[] | null> {
+): Promise<{ ids: string[]; moneyMoved: boolean } | null> {
   const ownObligation = await dbtx
     .select({ id: pendingObligations.id })
     .from(pendingObligations)
@@ -66,7 +64,7 @@ export async function lockIncomeCashRowsForResnapshot(
       and(eq(transactions.sourceIncomeTransactionId, incomeId), isNull(transactions.deletedAt)),
     )
   const ids = linked.map((row) => row.id)
-  if (ids.length === 0) return ids
+  if (ids.length === 0) return { ids, moneyMoved: false }
   const obligations = await dbtx
     .select({ status: pendingObligations.status })
     .from(pendingObligations)
@@ -88,8 +86,7 @@ export async function lockIncomeCashRowsForResnapshot(
         row.settledAmount !== null ||
         (row.status === 'PAID' && row.fundingSource !== RETAINED_SHARE_FUNDING_SOURCE),
     )
-  if (moneyMoved) throw apiError('FINANCE_EDIT_INCOME_CASH_SETTLED', HttpStatus.BAD_REQUEST)
-  return ids
+  return { ids, moneyMoved }
 }
 
 /**

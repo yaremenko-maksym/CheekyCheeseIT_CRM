@@ -31,7 +31,12 @@ vi.mock('./receipt.util', async (orig) => ({
 }))
 // Manager-role plan PR 7a (AC 6): the income's IOU cascade has its own spec
 // (`income-cash-resnapshot.util.spec.ts`); this file pins only where the edit calls it.
-const cashLockMock = vi.hoisted(() => vi.fn(async (): Promise<string[] | null> => []))
+const cashLockMock = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ ids: string[]; moneyMoved: boolean } | null> => ({
+    ids: [],
+    moneyMoved: false,
+  })),
+)
 const cashWriteMock = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('./income-cash-resnapshot.util', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./income-cash-resnapshot.util')>()),
@@ -323,7 +328,7 @@ describe('AdminEditService.adminUpdateTransaction — income IOU re-snapshot cas
     const ctx = makeCtx({})
     cashLockMock.mockImplementationOnce(async () => {
       ctx.ops.push('lock:cash')
-      return ['iou-1', 'iou-2']
+      return { ids: ['iou-1', 'iou-2'], moneyMoved: false }
     })
     await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
     expect(cashLockMock).toHaveBeenCalledWith(expect.anything(), TX_ID)
@@ -371,11 +376,14 @@ describe('AdminEditService.adminUpdateTransaction — income IOU re-snapshot cas
   })
 
   it('a settled IOU refuses the edit before anything is written', async () => {
-    cashLockMock.mockRejectedValueOnce(new Error('FINANCE_EDIT_INCOME_CASH_SETTLED'))
+    cashLockMock.mockResolvedValueOnce({ ids: ['iou-1'], moneyMoved: true })
     const ctx = makeCtx({})
     await expect(
       ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN),
-    ).rejects.toThrow('FINANCE_EDIT_INCOME_CASH_SETTLED')
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_EDIT_INCOME_CASH_SETTLED' },
+    })
     expect(ctx.updates).toEqual([])
     expect(cashWriteMock).not.toHaveBeenCalled()
   })
@@ -470,9 +478,9 @@ describe('AdminEditService.adminUpdateTransaction: the row changed before the lo
     expect(ctx.invoices.voidAndReissueInvoiceForAmountEdit).not.toHaveBeenCalled()
   })
 
-  it('takes no new manager share for a cutoff the locked income already crossed', async () => {
+  it('takes no new manager share for a cutoff the locked income already crossed, settled IOU or not', async () => {
     const ctx = makeCtx({}, { txDate: new Date('2026-12-04T00:00:00.000Z') })
-    cashLockMock.mockResolvedValueOnce(['iou-1'])
+    cashLockMock.mockResolvedValueOnce({ ids: ['iou-1'], moneyMoved: true })
     await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-04', notes: 'n' }, ADMIN)
     expect(cashLockMock).toHaveBeenCalledTimes(1)
     expect(cashWriteMock).not.toHaveBeenCalled()
@@ -524,6 +532,37 @@ describe('AdminEditService.adminUpdateTransaction: the row changed before the lo
     )
     expect(ctx.updates[0]).not.toHaveProperty('receiverLabel')
     expect(ctx.updates[0]).not.toHaveProperty('salaryMonth')
+  })
+
+  it.each([
+    ['the stored note', 'stored', 'stored', {}],
+    ['no note over none', null, null, {}],
+    ['an empty note over none', null, '', {}],
+    ['no note over an empty one', '', null, {}],
+    ['another note', 'stored', 'new', { notes: 'new' }],
+    ['no note over a stored one', 'stored', null, { notes: null }],
+    ['a first note', null, 'new', { notes: 'new' }],
+  ])('writes the note only when it changes: %s', async (_what, stored, sent, written) => {
+    const ctx = makeCtx({ notes: stored }, { notes: 'first' })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-11-26', notes: sent }, ADMIN)
+    const { txDate: _txDate, updatedAt: _updatedAt, ...rest } = ctx.updates[0]!
+    expect(rest).toEqual(written)
+  })
+
+  it('an edit without a note writes none', async () => {
+    const ctx = makeCtx({ notes: 'stored' })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-11-26' }, ADMIN)
+    expect(ctx.updates[0]).not.toHaveProperty('notes')
+  })
+
+  // 23:00 UTC on the last day of November is December in Kyiv.
+  it('a day the locked row already holds moves no period', async () => {
+    const ctx = makeCtx(
+      { type: 'EXPENSE', projectId: null, txDate: DECEMBER },
+      { txDate: new Date('2026-11-30T23:00:00.000Z') },
+    )
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-11-30', notes: 'n' }, ADMIN)
+    expect(ctx.updates).toEqual([{ notes: 'n', updatedAt: expect.any(Date) }])
   })
 
   it('moves the period from the side of the cutoff the locked row is on', async () => {
@@ -581,7 +620,7 @@ describe('AdminEditService.adminUpdateTransaction: the row changed before the lo
   })
 
   it('keeps the stored manager share when the locked row is already on the new side', async () => {
-    cashLockMock.mockResolvedValueOnce(['iou-1'])
+    cashLockMock.mockResolvedValueOnce({ ids: ['iou-1'], moneyMoved: false })
     const ctx = makeCtx({ txDate: NOVEMBER }, { txDate: DECEMBER })
     await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-03' }, ADMIN)
     expect(ctx.updates[0]).not.toHaveProperty('managerId')

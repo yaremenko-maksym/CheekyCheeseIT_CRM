@@ -353,13 +353,16 @@ export class AdminEditService {
 
     assertTxDateNotClaimedInRequest(txDate, transition.claimHash)
 
-    // The form re-sends every field: only a changed month is an edit of the month.
+    // Only a changed month is an edit of the month.
     const nextSalaryMonth = salaryMonthChanged ? data.salaryMonth : undefined
+    // `''` and `null` are both an empty note. The journal holds no notes, so a change needs no lock.
+    const notesChanged = data.notes !== undefined && (data.notes || null) !== (tx.notes || null)
     // The amount and the currency need no locked read: the UPDATE binds the values read here.
     const beforeNeedsLock = receiverLabelChanged || salaryMonthChanged || !!dateDecision
+    let dateMove = dateDecision
     // manager-role plan PR 4: the period moves only on an edit across the cutoff.
     const periodPatchOf = (row: typeof tx) =>
-      periodMonthEditPatch(row, { salaryMonth: nextSalaryMonth, txDate: dateDecision?.txDate })
+      periodMonthEditPatch(row, { salaryMonth: nextSalaryMonth, txDate: dateMove?.txDate })
     const resnapshotAppliesTo = (row: typeof tx) =>
       managerShareResnapshotApplies(row, {
         periodMonthMoved: periodPatchOf(row).periodMonth !== undefined,
@@ -370,7 +373,6 @@ export class AdminEditService {
     // separate flag to keep in step.
     let cascadeApplied: { changedDerivativeIds: string[] } | undefined
     let reclaimed: ReclaimRecord | null = null
-    let dateMove = dateDecision
 
     try {
       cascadeApplied = await this.db.db.transaction(async (dbtx) => {
@@ -435,13 +437,13 @@ export class AdminEditService {
         // from its project as it is now; any other edit keeps the stored manager share (AC 3).
         // Resolved on this transaction, so the project and manager rows are read inside it (#1578).
         // PR 7a (AC 6): the income's IOUs are locked first (obligation, then row) and take the new
-        // snapshot and period with it; one closed by real money refuses the edit. `null`: the edited
-        // row is itself an IOU, which keeps its income's snapshot.
+        // snapshot and period with it; one closed by real money refuses that move, decided below on
+        // the locked row. `null`: the edited row is itself an IOU, which keeps its income's snapshot.
         const resnapshotExpected = resnapshotAppliesTo(tx)
-        const cashRowIds =
+        const cashRows =
           resnapshotExpected && hasIncomeCashRows(tx.type)
             ? await lockIncomeCashRowsForResnapshot(dbtx, id)
-            : []
+            : { ids: [], moneyMoved: false }
         // CD-2 (#1990): `tx` was read before this transaction opened, and a concurrent ADMIN edit may
         // have committed since. The period, the re-snapshot and the journal's `before` come from the
         // row under its lock. The lock sits after every `pending_obligations` lock and right before
@@ -459,18 +461,21 @@ export class AdminEditService {
         if (needsCashLock && resnapshotAppliesTo(before)) {
           throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
         }
+        if (cashRows?.moneyMoved && resnapshotAppliesTo(before)) {
+          throw apiError('FINANCE_EDIT_INCOME_CASH_SETTLED', HttpStatus.BAD_REQUEST)
+        }
         const periodPatch = periodPatchOf(before)
-        const managerShare = cashRowIds
+        const managerShare = cashRows
           ? await resnapshotManagerShare(dbtx, before, {
               periodMonthMoved: periodPatch.periodMonth !== undefined,
               salaryMonth: nextSalaryMonth,
             })
           : null
-        // Stryker disable next-line OptionalChaining: `managerShare` is resolved only when `cashRowIds` is set, so this `?.` never short-circuits; it exists for the type checker
-        if (managerShare && cashRowIds?.length) {
+        // Stryker disable next-line OptionalChaining: `managerShare` is resolved only when `cashRows` is set, so this `?.` never short-circuits; it exists for the type checker
+        if (managerShare && cashRows?.ids.length) {
           await resnapshotIncomeCashRows(
             dbtx,
-            cashRowIds,
+            cashRows.ids,
             managerShare.patch,
             periodPatch.periodMonth,
           )
@@ -511,12 +516,12 @@ export class AdminEditService {
             ...(paymentFact?.recomputed && {
               originalAmount: String(paymentFact.newOriginalAmount),
             }),
-            // Only a change: the form re-sends these with every edit, and a re-sent value would undo
-            // a concurrent one.
+            // Only a change: the form re-sends the currency, the category and the notes with every
+            // edit, and a re-sent value would undo a concurrent one.
             ...(currencyChanged && { currency: rowCurrency }),
             ...(labelMoves && { receiverLabel: data.category }),
             ...(monthMoves && { salaryMonth: data.salaryMonth }),
-            ...(data.notes !== undefined && { notes: data.notes }),
+            ...(notesChanged && { notes: data.notes }),
             ...receiptPatch,
             ...transition.txHashPatch,
             ...(dateMove && { txDate: dateMove.txDate }),

@@ -55,11 +55,6 @@ function makeDbtx(answers: unknown[][]) {
   }
 }
 
-function codeOf(error: unknown): { status: number; code: string } {
-  const e = error as { getStatus: () => number; getResponse: () => { code: string } }
-  return { status: e.getStatus(), code: e.getResponse().code }
-}
-
 describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
   it('returns null and locks nothing when the edited row is itself an IOU', async () => {
     const { dbtx, calls } = makeDbtx([[{ id: 'obligation-of-the-row' }]])
@@ -69,7 +64,10 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
 
   it('an income with no IOUs: nothing to rewrite, nothing locked', async () => {
     const { dbtx, calls } = makeDbtx([[], []])
-    await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual([])
+    await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual({
+      ids: [],
+      moneyMoved: false,
+    })
     expect(calls.some((c) => c.lock)).toBe(false)
   })
 
@@ -83,7 +81,10 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
         { status: 'PENDING_PAYMENT', fundingSource: null, settledAmount: null },
       ],
     ])
-    await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual(['iou-1', 'iou-2'])
+    await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual({
+      ids: ['iou-1', 'iou-2'],
+      moneyMoved: false,
+    })
     expect(calls).toEqual([
       { table: pendingObligations, fields: ['id'] },
       { table: transactions, fields: ['id'] },
@@ -96,7 +97,7 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
     ])
   })
 
-  it('one IOU row already PAID among unpaid ones is enough to refuse', async () => {
+  it('one IOU row already PAID among unpaid ones is enough', async () => {
     const { dbtx } = makeDbtx([
       [],
       [{ id: 'iou-1' }, { id: 'iou-2' }],
@@ -106,8 +107,10 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
         { status: 'PAID', fundingSource: null, settledAmount: null },
       ],
     ])
-    const error = await lockIncomeCashRowsForResnapshot(dbtx, 'tx').catch((e: unknown) => e)
-    expect(codeOf(error).code).toBe('FINANCE_EDIT_INCOME_CASH_SETTLED')
+    await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual({
+      ids: ['iou-1', 'iou-2'],
+      moneyMoved: true,
+    })
   })
 
   // CR-M-2 / SO1-4: only money that really moved freezes an IOU. A retained-share IOU is booked
@@ -131,7 +134,10 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
     ],
   ])('rewrites %s (no money moved)', async (_label, obligations, rows) => {
     const { dbtx } = makeDbtx([[], [{ id: 'iou-1' }], obligations, rows])
-    await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual(['iou-1'])
+    await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual({
+      ids: ['iou-1'],
+      moneyMoved: false,
+    })
   })
 
   it.each([
@@ -162,16 +168,15 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
       [{ status: 'CANCELLED' }],
       [{ status: 'PAID', fundingSource: 'RETAINED', settledAmount: '40.000000' }],
     ],
-  ])(
-    'refuses with 400 FINANCE_EDIT_INCOME_CASH_SETTLED on %s',
-    async (_label, obligations, rows) => {
-      const { dbtx } = makeDbtx([[], [{ id: 'iou-1' }], obligations, rows])
-      const error = await lockIncomeCashRowsForResnapshot(dbtx, 'tx').catch((e: unknown) => e)
-      expect(codeOf(error)).toEqual({ status: 400, code: 'FINANCE_EDIT_INCOME_CASH_SETTLED' })
-    },
-  )
+  ])('reports %s: money moved', async (_label, obligations, rows) => {
+    const { dbtx } = makeDbtx([[], [{ id: 'iou-1' }], obligations, rows])
+    await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual({
+      ids: ['iou-1'],
+      moneyMoved: true,
+    })
+  })
 
-  it('one settled IOU among unsettled ones is enough to refuse', async () => {
+  it('one settled IOU among unsettled ones is enough', async () => {
     const { dbtx } = makeDbtx([
       [],
       [{ id: 'iou-1' }, { id: 'iou-2' }],
@@ -181,8 +186,10 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
         { status: 'PENDING_PAYMENT', fundingSource: null, settledAmount: null },
       ],
     ])
-    const error = await lockIncomeCashRowsForResnapshot(dbtx, 'tx').catch((e: unknown) => e)
-    expect(codeOf(error).code).toBe('FINANCE_EDIT_INCOME_CASH_SETTLED')
+    await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual({
+      ids: ['iou-1', 'iou-2'],
+      moneyMoved: true,
+    })
   })
 })
 
