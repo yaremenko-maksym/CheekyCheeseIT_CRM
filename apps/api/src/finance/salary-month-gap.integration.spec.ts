@@ -180,6 +180,20 @@ const HR_AUDIT_PROOF: SessionUser = {
   locale: 'uk',
 }
 
+// Owner decision 2026-12-27: paid on a project of any state, or on none.
+const JUNIOR_NO_PROJECT: SessionUser = {
+  ...JUNIOR_MISSING,
+  id: 'f1000000-0000-4000-aa00-00000000000b',
+  email: 'sal-gap-junior-no-project@test.spec',
+  displayName: 'Sal Gap Junior No Project',
+}
+const JUNIOR_DRAFT_PROJECT: SessionUser = {
+  ...JUNIOR_MISSING,
+  id: 'f1000000-0000-4000-aa00-00000000000c',
+  email: 'sal-gap-junior-draft@test.spec',
+  displayName: 'Sal Gap Junior Draft',
+}
+
 const TEST_USER_IDS = [
   ADMIN.id,
   ADMIN.id,
@@ -191,12 +205,15 @@ const TEST_USER_IDS = [
   HR_SOFT_DELETED.id,
   JUNIOR_MULTI_PROJECT.id,
   HR_AUDIT_PROOF.id,
+  JUNIOR_NO_PROJECT.id,
+  JUNIOR_DRAFT_PROJECT.id,
 ]
 
 const PROJ_JUNIOR = 'f2000000-0000-4000-bb00-000000000001'
 const PROJ_JUNIOR_MULTI_A = 'f2000000-0000-4000-bb00-000000000002'
 const PROJ_JUNIOR_MULTI_B = 'f2000000-0000-4000-bb00-000000000003'
-const TEST_PROJECT_IDS = [PROJ_JUNIOR, PROJ_JUNIOR_MULTI_A, PROJ_JUNIOR_MULTI_B]
+const PROJ_DRAFT = 'f2000000-0000-4000-bb00-000000000004'
+const TEST_PROJECT_IDS = [PROJ_JUNIOR, PROJ_JUNIOR_MULTI_A, PROJ_JUNIOR_MULTI_B, PROJ_DRAFT]
 
 // Far-future month namespaced to this spec — never collides with other specs'
 // fixtures or a real cron run.
@@ -364,6 +381,8 @@ describe.skipIf(!hasDatabaseUrl())(
             { ...HR_SOFT_DELETED, monthlySalary: '1700' },
             { ...JUNIOR_MULTI_PROJECT, monthlySalary: '900' }, // user default; both projects override it
             { ...HR_AUDIT_PROOF, monthlySalary: '1800' },
+            { ...JUNIOR_NO_PROJECT, monthlySalary: '700' },
+            { ...JUNIOR_DRAFT_PROJECT, monthlySalary: '800' },
           ].map((u) => ({
             id: u.id,
             email: u.email,
@@ -405,6 +424,16 @@ describe.skipIf(!hasDatabaseUrl())(
           seniorId: SENIOR.id,
           rate: 50,
         },
+        {
+          id: PROJ_DRAFT,
+          name: 'Sal Gap Draft Project',
+          companyName: 'Sal Gap Co',
+          domain: 'AI',
+          startDate: new Date('2026-01-01T00:00:00.000Z'),
+          seniorId: SENIOR.id,
+          rate: 50,
+          status: 'DRAFT',
+        },
       ])
       // security-review MED-2: two DIFFERENT overrides on the two projects —
       // if the report ever counted both memberships, the amounts would be
@@ -417,6 +446,9 @@ describe.skipIf(!hasDatabaseUrl())(
         { projectId: PROJ_JUNIOR, userId: JUNIOR_MISSING.id, leftAt: null },
         { projectId: PROJ_JUNIOR_MULTI_A, userId: JUNIOR_MULTI_PROJECT.id, leftAt: null },
         { projectId: PROJ_JUNIOR_MULTI_B, userId: JUNIOR_MULTI_PROJECT.id, leftAt: null },
+        { projectId: PROJ_DRAFT, userId: JUNIOR_DRAFT_PROJECT.id, leftAt: null },
+        // Was on a project once and is on none now.
+        { projectId: PROJ_JUNIOR, userId: JUNIOR_NO_PROJECT.id, leftAt: new Date() },
       ])
 
       // ── Seed an EXISTING SALARY row for HR_COVERED, target month ─────────
@@ -646,6 +678,18 @@ describe.skipIf(!hasDatabaseUrl())(
       const multiEntries = body.missing.filter((m) => m.userId === JUNIOR_MULTI_PROJECT.id)
       expect(multiEntries).toHaveLength(1)
       expect(multiEntries[0]?.expectedAmount).toBe(900)
+
+      expect(body.missing.find((m) => m.userId === JUNIOR_NO_PROJECT.id)).toMatchObject({
+        expectedAmount: 700,
+        projectId: null,
+        projectName: null,
+        reason: null,
+      })
+      expect(body.missing.find((m) => m.userId === JUNIOR_DRAFT_PROJECT.id)).toMatchObject({
+        expectedAmount: 800,
+        projectId: null,
+        reason: null,
+      })
     })
 
     // security-review HIGH-2: real end-to-end proof that the DEFAULT (no
@@ -730,6 +774,12 @@ describe.skipIf(!hasDatabaseUrl())(
       const juniorRows = rows.filter((r) => r.receiverId === JUNIOR_MISSING.id)
       expect(hrMissingRows).toHaveLength(1)
       expect(juniorRows).toHaveLength(1)
+      // One salary per junior and month: on two projects, on none, on one that is not active.
+      const amountsOf = (id: string) =>
+        rows.filter((r) => r.receiverId === id).map((r) => Number(r.amount))
+      expect(amountsOf(JUNIOR_MULTI_PROJECT.id)).toEqual([900])
+      expect(amountsOf(JUNIOR_NO_PROJECT.id)).toEqual([700])
+      expect(amountsOf(JUNIOR_DRAFT_PROJECT.id)).toEqual([800])
 
       // Second backfill for the SAME month — idempotent, no duplicate row.
       const second = await app.inject({
@@ -749,18 +799,13 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('CR-M-1: someone who started after the month is neither listed nor accrued', async () => {
       const month = '2020-02'
-      // Two of the seeded people worked that month; every other one starts today.
-      const worked = [HR_AUDIT_PROOF.id, JUNIOR_MULTI_PROJECT.id]
+      // These accounts are old enough; every other one starts today.
+      const worked = [HR_AUDIT_PROOF.id, JUNIOR_MULTI_PROJECT.id, JUNIOR_NO_PROJECT.id]
       const late = [HR_MISSING.id, JUNIOR_MISSING.id]
-      // The late junior has an old account too: only their project membership starts today.
       await dbSvc.db
         .update(users)
         .set({ createdAt: new Date('2020-01-10T10:00:00.000Z') })
-        .where(inArray(users.id, [...worked, JUNIOR_MISSING.id]))
-      await dbSvc.db
-        .update(projectMembers)
-        .set({ joinedAt: new Date('2020-02-20T10:00:00.000Z') })
-        .where(eq(projectMembers.projectId, PROJ_JUNIOR_MULTI_A))
+        .where(inArray(users.id, worked))
 
       const list = await app.inject({
         method: 'GET',

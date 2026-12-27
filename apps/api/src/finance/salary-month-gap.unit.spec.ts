@@ -241,20 +241,6 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
     expect(entries[0]?.projectId).toBe('proj-multi-a')
   })
 
-  it('an ARCHIVED junior is NEVER missing (legitimately absent — a re-opened membership must not count)', async () => {
-    const jr = {
-      id: 'jr-archived',
-      email: 'jr-archived@test.spec',
-      displayName: 'Junior Archived',
-      role: 'JUNIOR',
-      monthlySalary: '900',
-      archivedAt: new Date('2026-01-01T00:00:00.000Z'),
-    }
-    const { svc } = makeService({ activeMembers: [juniorMember(jr)] })
-    const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
-    expect(report.missing).toHaveLength(0)
-  })
-
   // Owner decision 2026-12-06 (PR 5c, SPEC-H-1 / SR-H-1): flipped. Before, a junior with no
   // override and no user default was skipped silently; now no row is written and the junior is
   // listed with no amount and reason MISSING_MONTHLY_SALARY ("every junior MUST have a salary").
@@ -280,20 +266,6 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
         reason: 'MISSING_MONTHLY_SALARY',
       },
     ])
-  })
-
-  it('a non-JUNIOR on a project membership (e.g. SENIOR) is NEVER counted here', async () => {
-    const senior = {
-      id: 'sr-1',
-      email: 'sr-1@test.spec',
-      displayName: 'Senior One',
-      role: 'SENIOR',
-      monthlySalary: '5000',
-      archivedAt: null,
-    }
-    const { svc } = makeService({ activeMembers: [juniorMember(senior)] })
-    const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
-    expect(report.missing).toHaveLength(0)
   })
 
   // security-review HIGH-2: this test used to pin a HARD-CODED "current UTC
@@ -359,14 +331,12 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
   // mutation-gate: pins the JUNIOR resolver's relational-query SHAPE itself —
   // a stub that ignores `findMany`'s arguments and returns canned rows
   // regardless cannot tell an emptied `with` from the real one.
-  it('resolveJuniorSalaryPopulation requests the isNull(leftAt) filter and the user+project(+financeSettings) relational shape', async () => {
-    const { svc, getProjectMembersArgs } = makeService({ activeMembers: [] })
+  it('the junior read asks for JUNIORs who are not archived (an archived one, or another role on a project, is never missing)', async () => {
+    const { svc, getJuniorsArgs } = makeService({ activeMembers: [] })
     await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
-    const args = getProjectMembersArgs()
-    expect(args).toBeDefined()
-    const { sql } = compileWhere(args!.where)
-    expect(sql).toContain('"left_at" is null')
-    expect(args!.with).toEqual({ user: true, project: { with: { financeSettings: true } } })
+    const { sql, params } = compileWhere(getJuniorsArgs()!.where)
+    expect(sql).toContain('"archived_at" is null')
+    expect(params).toEqual(['JUNIOR'])
   })
 
   // mutation-gate: pins that the "existing SALARY rows" read actually scopes

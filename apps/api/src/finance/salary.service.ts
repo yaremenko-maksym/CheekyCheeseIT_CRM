@@ -16,9 +16,7 @@ import { MANAGER_SALARY_RECEIVER_ROLES, salaryRecipientsResponseSchema } from '@
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import {
-  projectFinanceSettings,
   projectMembers,
-  projects,
   nonDeletedTransactions,
   salaryMonthInitializations,
   transactionAuditLog,
@@ -26,7 +24,7 @@ import {
   users,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import { membershipCoversMonth, resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
+import { resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
 import { isManagerSalaryReceiver } from './manager-cash-write.policy'
 import { managerReadScope } from './manager-money-scope.util'
 import { createdAfterMonth, previousSalaryMonthKey } from './salary-month.util'
@@ -41,8 +39,9 @@ export type JuniorSalaryReceiver = {
   email: string
   displayName: string
   monthlySalary: string
-  projectId: string
-  projectName: string
+  /** An ACTIVE project the junior is on; null when there is none. */
+  projectId: string | null
+  projectName: string | null
   /** PR 5c, AC 2: the active projects carry differing `juniorSalaryOverride`s. */
   salaryOverrideConflict: boolean
 }
@@ -200,9 +199,7 @@ export class SalaryService {
    * The filter belongs in the QUERY, not in the loop below: the loop's only
    * guard is about a MISSING salary figure, and a reader adding the next
    * condition there would have no reason to suspect archival is handled
-   * elsewhere. (The JUNIOR resolver needs no equivalent QUERY term — it
-   * selects through `projectMembers` with `isNull(projectMembers.leftAt)`,
-   * and archiving a junior sets that `leftAt`. See that resolver's comment.)
+   * elsewhere. The JUNIOR resolver has the same term.
    *
    * A person whose account was created after `month` ended did not work in it, so neither
    * resolver returns them (`createdAfterMonth`). An ADMIN can still record that salary by hand.
@@ -266,131 +263,51 @@ export class SalaryService {
   /**
    * The cron's junior population, split: `receivers` the cron accrues, `withoutSalary` the ones
    * it must not (no resolvable amount) and the gap report must still list. One read, so the two
-   * lists can never disagree about who is an active junior. JUNIORs on an active membership of an
-   * ACTIVE project; the amount follows the AC 2 rule (`resolveJuniorSalaryAmount`).
+   * lists can never disagree.
    *
-   * task-salary-company-account: the LOCKED-until-validated-income mechanic is
-   * GONE — juniors always get a PENDING salary regardless of whether the
-   * project's senior/drop income has been validated yet. (The
-   * unlockJuniorSalaryForProject method + its callers were removed.)
-   *
-   * task-finance-fix-wave1 (E-1), round-2 correction (MED-1). The first
-   * version of this fix left the JUNIOR branch alone, reasoning that
-   * archiving a junior sets `leftAt` on their memberships and
-   * `isNull(projectMembers.leftAt)` below therefore excludes them. A reviewer
-   * showed that holds only AT THE MOMENT of archiving: `ProjectsService`
-   * re-opens a membership (`leftAt = null`) when someone is added to a
-   * project, without consulting `archivedAt` — so an archived junior can be
-   * re-attached and start collecting monthly salaries again. `leftAt` tracks
-   * PROJECT membership; `archivedAt` tracks EMPLOYMENT. They are not
-   * interchangeable, and the salary decision belongs to the second one.
-   *
-   * The archival term sits in the LOOP here, not in the query as it does for
-   * HR, for a mechanical reason: this query selects
-   * `project_members` and reaches the person through a `with: { user }`
-   * relation, and Drizzle's relational API cannot filter parent rows by a
-   * related table's column. The loop below is already where every USER-level
-   * condition is applied (`user.role !== 'JUNIOR'`), so the check is next to
-   * its siblings rather than in a place a reader would not look.
-   *
-   * Not fixed here (deliberately, different zone + PR #541, since merged): the
-   * re-attach itself in `ProjectsService.addMember`. Tracked separately.
-   *
-   * security-review round 3 (SR-H-1, task-project-draft-status): same shape
-   * of gap, one door over. `ProjectsService.addMember` does not gate on
-   * `project.status` either — a JUNIOR can be seated on a DRAFT (or
-   * REJECTED) project, and until this check existed this resolver minted
-   * them a fresh PENDING salary every month regardless, bypassing
-   * `assertProjectActive` entirely (that guard only sits on the 4
-   * income-CREATION entry points in `admin-income.service.ts` and
-   * `senior-drop-income.service.ts` — the salary cron is a 5th
-   * door with no fetch+check call site to fuse it into). Per the SAME
-   * precedent as the archival check three paragraphs up: the fix belongs in
-   * THIS resolver's loop, not in `addMember` — Drizzle's relational API
-   * cannot filter `project_members` parent rows by the related `project`'s
-   * `status` column either, so the check joins its sibling `user.archivedAt`
-   * check below rather than living in the query. `project.status` is read
-   * off the SAME already-fetched `with: { project }` relation this resolver
-   * already loads — no extra query.
+   * Owner decision 2026-12-27: the same rule as for HR. Every JUNIOR who is not archived and whose
+   * account is not younger than `month`; projects, their status and the memberships do not decide
+   * who is paid. One entry per person, so a junior on two projects gets one salary. Projects only
+   * supply the amount rule (`resolveJuniorSalaryAmount`): the overrides of the ACTIVE projects the
+   * junior is on, or of all of them when none is active, so a project that stops being active does
+   * not change the pay. The salary is booked on an ACTIVE project only, or on none.
    *
    * `one`: see `resolveHrSalaryReceivers`.
-   *
-   * @param workedOnly CR-M-1: the ADMIN gap list and backfill can reach any past month: keeps only a
-   *   junior with a membership that covers `month`, one that has ended since included. The monthly
-   *   cron and its failure check leave it off: they take everybody active on the run day whose
-   *   account is not younger than `month`.
    */
   async resolveJuniorSalaryPopulation(
     month: string,
     one?: OneSalaryReceiver,
-    workedOnly = false,
   ): Promise<{
     receivers: JuniorSalaryReceiver[]
     withoutSalary: JuniorWithoutSalary[]
   }> {
-    const activeMembers = await (one?.dbtx ?? this.db.db).query.projectMembers.findMany({
-      where: and(isNull(projectMembers.leftAt), one && eq(projectMembers.userId, one.receiverId)),
+    const juniors = await (one?.dbtx ?? this.db.db).query.users.findMany({
+      where: and(
+        eq(users.role, 'JUNIOR'),
+        isNull(users.archivedAt),
+        one && eq(users.id, one.receiverId),
+      ),
       with: {
-        user: true,
-        project: { with: { financeSettings: true } },
+        projectMemberships: {
+          where: isNull(projectMembers.leftAt),
+          with: { project: { with: { financeSettings: true } } },
+        },
       },
     })
 
-    type ActiveProject = typeof projects.$inferSelect & {
-      financeSettings: typeof projectFinanceSettings.$inferSelect | null
-    }
-    // security-review MED-2: one entry per junior, never one per membership — the E-5 gap
-    // report SUMS `expectedAmount` across the entries it is handed, so a junior on 2 projects
-    // listed twice inflated the reported total by a full salary (measured on real data: +21%).
-    // Manager-role plan PR 5c, AC 2: the amount now reads EVERY active project of the junior
-    // (`resolveJuniorSalaryAmount`), so memberships are grouped per junior first; `projectId` /
-    // `projectName` stay the first membership's, in iteration order, as before.
-    const byJunior = new Map<
-      string,
-      { user: typeof users.$inferSelect; projects: ActiveProject[] }
-    >()
-    for (const member of activeMembers) {
-      const user = (member as typeof member & { user: typeof users.$inferSelect | null }).user
-      const project = (member as typeof member & { project: ActiveProject | null }).project
-
-      // `user.archivedAt` — see the method comment: a dismissed junior whose
-      // membership was re-opened must not be accrued a new salary.
-      if (!user || user.role !== 'JUNIOR' || user.archivedAt || !project) continue
-      if (createdAfterMonth(user, month)) continue
-      // SR-H-1 — see the method comment: a DRAFT (never agreed) or REJECTED
-      // (explicitly declined) project must not mint money, same Д2 rule
-      // `assertProjectActive` enforces on the 4 income-creation entry
-      // points (`admin-income.service.ts`, `senior-drop-income.service.ts`).
-      // `project.status` comes off the relation already loaded above — no
-      // extra fetch.
-      if (project.status !== 'ACTIVE') continue
-      const entry = byJunior.get(user.id) ?? { user, projects: [] }
-      entry.projects.push(project)
-      byJunior.set(user.id, entry)
-    }
-
-    const worked = new Set<string>()
-    if (workedOnly) {
-      const memberships = await (one?.dbtx ?? this.db.db).query.projectMembers.findMany({
-        where: inArray(projectMembers.userId, [...byJunior.keys()]),
-        columns: { userId: true, joinedAt: true, leftAt: true },
-      })
-      for (const m of memberships) if (membershipCoversMonth(m, month)) worked.add(m.userId)
-    }
-
     const receivers: JuniorSalaryReceiver[] = []
     const withoutSalary: JuniorWithoutSalary[] = []
-    for (const { user, projects: active } of byJunior.values()) {
-      if (workedOnly && !worked.has(user.id)) continue
+    for (const user of juniors) {
+      if (createdAfterMonth(user, month)) continue
+      const all = user.projectMemberships.map((m) => m.project)
+      const active = all.filter((p) => p.status === 'ACTIVE')
+      const counted = active.length > 0 ? active : all
       const { amount, conflict } = resolveJuniorSalaryAmount(
         user.monthlySalary,
-        active.map((p) => p.financeSettings?.juniorSalaryOverride ?? null),
+        counted.map((p) => p.financeSettings?.juniorSalaryOverride ?? null),
       )
-      const [first] = active
-      const project = { projectId: first!.id, projectName: first!.name }
-      // Owner decision 2026-12-06: no amount -> no row, but listed by the gap report. Before
-      // PR 5c the cron took the first active membership with a value (`override ?? monthlySalary`)
-      // and paid that project's override; a junior with neither was skipped silently.
+      const project = { projectId: active[0]?.id ?? null, projectName: active[0]?.name ?? null }
+      // Owner decision 2026-12-06: no amount -> no row, but listed by the gap report.
       if (!amount) {
         withoutSalary.push({ id: user.id, displayName: user.displayName, ...project })
         continue
@@ -417,15 +334,11 @@ export class SalaryService {
    * `missing` stays non-empty after a backfill until a salary is set.
    * No RBAC here — both public callers below gate first, this is shared,
    * unauthenticated-by-itself plumbing.
-   *
-   * CR-M-1: lists only people who worked in `month`, the same population an ADMIN backfill
-   * accrues. `everyone` is for the cron's own failure check: whoever the cron accrues
-   * (`resolveFailedSalaryReceiverIds` drops the entries with a reason).
    */
-  async resolveSalaryMonthGap(month: string, everyone = false): Promise<SalaryMonthGapReportDto> {
+  async resolveSalaryMonthGap(month: string): Promise<SalaryMonthGapReportDto> {
     const [hr, juniors] = await Promise.all([
       this.hrSalaryPopulation(month),
-      this.resolveJuniorSalaryPopulation(month, undefined, !everyone),
+      this.resolveJuniorSalaryPopulation(month),
     ])
 
     const expected: SalaryMonthGapReceiverDto[] = [
@@ -548,7 +461,7 @@ export class SalaryService {
    * amount (`MISSING_MONTHLY_SALARY`) and a salary an ADMIN moved to another month.
    */
   async resolveFailedSalaryReceiverIds(month: string, since: Date): Promise<string[]> {
-    const { missing } = await this.resolveSalaryMonthGap(month, true)
+    const { missing } = await this.resolveSalaryMonthGap(month)
     const moved = await this.movedSalaryReceiverIds(this.db.db, month, since)
     return missing.filter((r) => r.reason === null && !moved.has(r.userId)).map((r) => r.userId)
   }

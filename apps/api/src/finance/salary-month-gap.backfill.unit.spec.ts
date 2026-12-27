@@ -394,102 +394,63 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
   })
 })
 
-describe('CR-M-1: only people who worked in the month', () => {
+describe('CR-M-1: nobody whose account is younger than the month', () => {
   // November 2026 in Kyiv (UTC+2) ends at 2026-11-30T22:00Z.
   const NOVEMBER = '2026-11'
   const LAST_INSTANT = new Date('2026-11-30T21:59:59.999Z')
   const DECEMBER_START = new Date('2026-11-30T22:00:00.000Z')
-  const jun = (id: string) => ({
+  const jun = (id: string, createdAt?: Date) => ({
     id,
     email: `${id}@test.spec`,
     displayName: id,
     role: 'JUNIOR',
     monthlySalary: '900',
     archivedAt: null,
+    ...(createdAt && { createdAt }),
   })
-  const joined = (userId: string, joinedAt: Date, leftAt: Date | null = null) => ({
-    userId,
-    joinedAt,
-    leftAt,
-  })
+  const other = { id: 'proj-2', name: 'Proj Two', financeSettings: null }
 
   const data = (): StubData => ({
     hrEmployees: [
       hrEmployee({ id: 'hr-before', createdAt: new Date('2026-10-05T10:00:00Z') }),
-      hrEmployee({ id: 'hr-inside', createdAt: new Date('2026-11-20T10:00:00Z') }),
       hrEmployee({ id: 'hr-last-instant', createdAt: LAST_INSTANT }),
       hrEmployee({ id: 'hr-first-instant-after', createdAt: DECEMBER_START }),
-      hrEmployee({ id: 'hr-after', createdAt: new Date('2026-12-10T10:00:00Z') }),
     ],
     activeMembers: [
-      'jun-before',
-      'jun-inside',
-      'jun-last-instant',
-      'jun-first-instant-after',
-      'jun-after',
-      'jun-changed-project',
-      'jun-gap-between-projects',
-      'jun-no-salary-after',
-    ].map((id) =>
-      juniorMember({ ...jun(id), monthlySalary: id === 'jun-no-salary-after' ? null : '900' }),
-    ),
-    memberships: [
-      joined('jun-before', new Date('2026-10-05T10:00:00Z')),
-      joined('jun-inside', new Date('2026-11-20T10:00:00Z')),
-      joined('jun-last-instant', LAST_INSTANT),
-      joined('jun-first-instant-after', DECEMBER_START),
-      joined('jun-after', new Date('2026-12-10T10:00:00Z')),
-      // Worked in November on a project they have since left.
-      joined(
-        'jun-changed-project',
-        new Date('2026-10-05T10:00:00Z'),
-        new Date('2026-12-05T10:00:00Z'),
-      ),
-      joined('jun-changed-project', new Date('2026-12-05T10:00:00Z')),
-      joined(
-        'jun-gap-between-projects',
-        new Date('2026-08-05T10:00:00Z'),
-        new Date('2026-10-05T10:00:00Z'),
-      ),
-      joined('jun-gap-between-projects', new Date('2026-12-05T10:00:00Z')),
-      joined('jun-no-salary-after', new Date('2026-12-05T10:00:00Z')),
+      juniorMember(jun('jun-two-projects')),
+      juniorMember(jun('jun-two-projects'), other),
+      juniorMember(jun('jun-draft-project'), { ...other, status: 'DRAFT' }),
+      juniorMember(jun('jun-no-project'), null),
+      juniorMember(jun('jun-last-instant', LAST_INSTANT)),
+      juniorMember(jun('jun-first-instant-after', DECEMBER_START)),
     ],
   })
-  const WORKED = [
+  // Owner decision 2026-12-27: juniors on any project or on none, one salary each.
+  const PAID = [
     'hr-before',
-    'hr-inside',
     'hr-last-instant',
-    'jun-before',
-    'jun-inside',
+    'jun-two-projects',
+    'jun-draft-project',
+    'jun-no-project',
     'jun-last-instant',
-    'jun-changed-project',
   ]
 
-  it('the gap lists them and nobody who started after the month', async () => {
-    const { svc, getMembershipDatesWhere } = makeService(data())
+  it('the gap lists them', async () => {
+    const { svc } = makeService(data())
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), NOVEMBER)
-    expect(report.missing.map((m) => m.userId)).toEqual(WORKED)
-    const where = compileWhere(getMembershipDatesWhere())
-    expect(where.sql).toBe('"project_members"."user_id" in ($1, $2, $3, $4, $5, $6, $7, $8)')
-    expect(where.params).toContain('jun-changed-project')
+    expect(report.missing.map((m) => m.userId)).toEqual(PAID)
   })
 
   it('the backfill accrues exactly the people the gap listed', async () => {
     const { svc, insertedValues } = makeService(data())
     const result = await svc.backfillSalaryMonth(user('ADMIN'), NOVEMBER)
-    expect(insertedValues.map((v) => v['receiverId'])).toEqual(WORKED)
+    expect(insertedValues.map((v) => v['receiverId'])).toEqual(PAID)
     expect(result.missing).toEqual([])
   })
 
-  it('the monthly cron does not ask who worked, only whose account is younger than the month', async () => {
-    const { svc, insertedValues, getMembershipDatesWhere } = makeService(data())
+  it('and so does the monthly cron', async () => {
+    const { svc, insertedValues } = makeService(data())
     await svc.createMonthlySalaries(NOVEMBER)
-    const accrued = [...data().hrEmployees!, ...data().activeMembers!]
-      .map((e) => (e['user'] as { id: string } | undefined)?.id ?? e['id'])
-      .filter(
-        (id) => !['hr-first-instant-after', 'hr-after', 'jun-no-salary-after'].includes(String(id)),
-      )
-    expect(insertedValues.map((v) => v['receiverId'])).toEqual(accrued)
-    expect(getMembershipDatesWhere()).toBeUndefined()
+    expect(insertedValues.map((v) => v['receiverId'])).toEqual(PAID)
   })
 })

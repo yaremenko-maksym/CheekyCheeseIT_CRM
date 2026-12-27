@@ -34,7 +34,7 @@ export function membershipCoversMonth(
 }
 
 /**
- * AC 2: `monthlySalary`, unless every active project carries the same `juniorSalaryOverride`
+ * AC 2: `monthlySalary`, unless every counted project carries the same `juniorSalaryOverride`
  * (compared as numbers: `800` and `800.00` agree). An override on one project and none, or
  * another, on the next differs: the row takes `monthlySalary` and is flagged for ADMIN.
  */

@@ -7,6 +7,7 @@
  * mocks that module itself (`vi.mock` is hoisted per spec file).
  */
 import type { SessionUser } from '@crm/shared'
+import { juniorRows } from './junior-rows'
 import { makeTransactionsService } from './make-transactions-service'
 import { salaryMonthInitializations, transactions } from '../../database/schema'
 
@@ -32,10 +33,8 @@ export interface StubData {
   // salary-archived-receiver.cron.unit.spec.ts (compiled WHERE inspection); this
   // stub tests the JS layer ON TOP of that (monthlySalary truthiness).
   hrEmployees?: AnyRow[]
-  // Already correctly SQL-scoped (isNull(leftAt)) active project memberships.
+  // The juniors, one entry per open membership; `project: null` = on no project.
   activeMembers?: AnyRow[]
-  // Every membership of those juniors, ended ones included. Default: joined long before.
-  memberships?: { userId: string; joinedAt: Date; leftAt: Date | null }[]
   // Existing non-deleted SALARY rows for the target month (receiverId only —
   // matches the `.select({ receiverId: ... })` projection).
   existingSalaryReceiverIds?: string[]
@@ -52,8 +51,7 @@ export function makeService(data: StubData = {}): {
   svc: TransactionsService
   insertedValues: Record<string, unknown>[]
   auditValues: Record<string, unknown>[]
-  getProjectMembersArgs: () => { where: unknown; with: unknown } | undefined
-  getMembershipDatesWhere: () => unknown
+  getJuniorsArgs: () => { where: unknown; with: unknown } | undefined
   getSelectColumns: () => Record<string, unknown> | undefined
   getExistingRowsWhere: () => unknown
   getMarkerSelectColumns: () => Record<string, unknown> | undefined
@@ -76,13 +74,7 @@ export function makeService(data: StubData = {}): {
   let automaticFindFirstArgs: { where: unknown; columns?: Record<string, unknown> } | undefined
   let transactionReturningProjection: Record<string, unknown> | undefined
 
-  const membershipDates = () =>
-    data.memberships ??
-    (data.activeMembers ?? []).map((m) => ({
-      userId: (m['user'] as { id: string } | null)?.id,
-      joinedAt: LONG_AGO,
-      leftAt: null,
-    }))
+  const juniors = () => juniorRows(data.activeMembers ?? [])
 
   const dbtx = {
     query: {
@@ -97,15 +89,10 @@ export function makeService(data: StubData = {}): {
         },
       },
       users: {
-        findMany: async () => (data.hrEmployees ?? []).filter((u) => u.id === claimedReceiverId),
-      },
-      projectMembers: {
         findMany: async (args: { with?: unknown }) =>
-          args.with
-            ? (data.activeMembers ?? []).filter(
-                (m) => (m['user'] as { id: string } | null)?.id === claimedReceiverId,
-              )
-            : membershipDates().filter((m) => m.userId === claimedReceiverId),
+          (args.with ? juniors() : (data.hrEmployees ?? [])).filter(
+            (u) => u['id'] === claimedReceiverId,
+          ),
       },
     },
     insert: (table: unknown) => ({
@@ -146,8 +133,7 @@ export function makeService(data: StubData = {}): {
     }),
   }
 
-  let projectMembersArgs: { where: unknown; with: unknown } | undefined
-  let membershipDatesWhere: unknown
+  let juniorsArgs: { where: unknown; with: unknown } | undefined
   let selectColumns: Record<string, unknown> | undefined
   let existingRowsWhere: unknown
   let markerSelectColumns: Record<string, unknown> | undefined
@@ -158,19 +144,16 @@ export function makeService(data: StubData = {}): {
     db: {
       query: {
         users: {
-          findMany: () =>
-            Promise.resolve((data.hrEmployees ?? []).map((e) => ({ createdAt: LONG_AGO, ...e }))),
-          findFirst: () => Promise.resolve(data.admin ?? { id: 'admin-1', role: 'ADMIN' }),
-        },
-        projectMembers: {
-          findMany: (args: { where: unknown; with: unknown }) => {
-            if (!args.with) {
-              membershipDatesWhere = args.where
-              return Promise.resolve(membershipDates())
+          findMany: (args: { where: unknown; with?: unknown }) => {
+            if (args.with) {
+              juniorsArgs = { where: args.where, with: args.with }
+              return Promise.resolve(juniors())
             }
-            projectMembersArgs = args
-            return Promise.resolve(data.activeMembers ?? [])
+            return Promise.resolve(
+              (data.hrEmployees ?? []).map((e) => ({ createdAt: LONG_AGO, ...e })),
+            )
           },
+          findFirst: () => Promise.resolve(data.admin ?? { id: 'admin-1', role: 'ADMIN' }),
         },
       },
       select: (columns: Record<string, unknown>) => {
@@ -210,8 +193,7 @@ export function makeService(data: StubData = {}): {
     svc: makeTransactionsService({ db: dbStub as never }),
     insertedValues,
     auditValues,
-    getProjectMembersArgs: () => projectMembersArgs,
-    getMembershipDatesWhere: () => membershipDatesWhere,
+    getJuniorsArgs: () => juniorsArgs,
     getSelectCallCount: () => selectCallCount,
     getSelectColumns: () => selectColumns,
     getExistingRowsWhere: () => existingRowsWhere,
@@ -238,18 +220,12 @@ export function hrEmployee(overrides: Partial<AnyRow> = {}): AnyRow {
 
 export function juniorMember(
   user: AnyRow,
-  project: AnyRow = { id: 'proj-1', name: 'Proj One', financeSettings: null },
+  project: AnyRow | null = { id: 'proj-1', name: 'Proj One', financeSettings: null },
 ): AnyRow {
-  // SR-H-1 (task-project-draft-status): `resolveJuniorSalaryPopulation` now
-  // skips a membership whose project is not ACTIVE. Every fixture in this
-  // file predates that check and means "a confirmed, ordinary project" —
-  // defaulting `status` here (merged so an explicit caller override, e.g. a
-  // future DRAFT/REJECTED-specific test, still wins) keeps all of them
-  // meaning what they already say instead of editing 9 call sites.
   return {
     leftAt: null,
     user: { createdAt: LONG_AGO, ...user },
-    project: { status: 'ACTIVE', ...project },
+    project: project && { status: 'ACTIVE', ...project },
   }
 }
 
