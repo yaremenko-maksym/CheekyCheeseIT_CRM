@@ -296,6 +296,8 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
         isLoading: false,
         isFetching: false,
         isError: isRecipients && failed,
+        errorUpdateCount: isRecipients && failed ? 1 : 0,
+        isSuccess: !(isRecipients && failed),
         error: null,
         refetch,
       }
