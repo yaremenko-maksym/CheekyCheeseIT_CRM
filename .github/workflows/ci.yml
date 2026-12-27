@@ -2214,19 +2214,20 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     permissions:
       contents: read
-    # 22 for every shard (round 4 review, items 1/16). Addendum 3 set it back to
-    # 15 and that number did not survive its own arithmetic: the step budgets
+    # 27 for every shard: 22 (round 4 review, items 1/16) plus the 5 minutes of
+    # `Download the Playwright browser`, which had no bound of its own.
+    # Addendum 3 had set it back to 15 and that number did not survive its own arithmetic: the step budgets
     # under `Install Playwright system deps` plus the four steps this PR adds
     # ahead of it sum to more than 900s in the worst case, so the ceiling was
     # claiming a bound the terms exceeded. The worst case is spelled out term by
     # term at DEPS_STEP_DEADLINE_SECONDS below and comes to 1127s for the webkit
     # leg and 1278s for the longest chromium leg (`misc`, 487s sampled), both
-    # under 1320s.
+    # under 1320s; the browser download adds at most 300s to each: under 1620s.
     #
     # THIS IS NOT THE EARLIER "RAISE THE JOB BUDGET" FIX. An earlier round of
     # this PR raised this leg to 25 so that a 125 MB `install-deps webkit` could
     # finish over the ec2 mirror; the sampled evidence refuted that reading and
-    # the byte source changed instead (below). What 22 buys is an honest ceiling
+    # the byte source changed instead (below). What 27 buys is an honest ceiling
     # over bounds that already exist — nothing here lengthens an install, and a
     # hang is still cut by the step budgets long before this number.
     # The AWS-region runners fetch from `*.ec2.archive.ubuntu.com` at ~100 KB/s
@@ -2240,9 +2241,9 @@ jobs:
     # restore the .debs from actions/cache (the same job restored 177 MB of
     # cache at 22-41 MB/s, two orders of magnitude faster than that mirror). The
     # budgets under that step are sized for an install that fetches little or
-    # nothing, and their sum is checked against this 22-minute (1320s) ceiling
-    # there.
-    timeout-minutes: 22
+    # nothing, and their sum is checked there against 1320s: this ceiling minus
+    # the 300s of the browser download.
+    timeout-minutes: 27
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
@@ -2539,10 +2540,10 @@ jobs:
           #     runs it: it taps, and the `chromium` project has no touch. It
           #     adds ~74 s.
           # Two shard-specific branches below are the only extra behaviour:
-          #   * Install Playwright browsers (and the cached-run deps step)
+          #   * Download the Playwright browser and Install Playwright system deps
           #     install WebKit instead of Chromium. The browser cache key
           #     above is browser-scoped for the same reason — a shared key
-          #     would let a Chromium-only cache make the install step skip
+          #     would let a Chromium-only cache make the download step skip
           #     and leave `browserType.launch: WebKit` failing.
           #   * Run E2E tests uses `--project=webkit-iphone` instead of the
           #     `files:` list.
@@ -2758,14 +2759,12 @@ jobs:
         if: steps.scope.outputs.code == 'true' && matrix.shard.name != 'landing'
         run: timeout 30 bash -c 'until curl -sf http://localhost:3000; do sleep 2; done'
 
-      # BOTH deps paths below run plain `apt-get` (playwright-core builds
+      # The deps step below runs plain `apt-get` (playwright-core builds
       # `apt-get update` + `apt-get install` and spawns them through sudo with
-      # no `-o` overrides and no APT_CONFIG), so the only seams that reach them
+      # no `-o` overrides and no APT_CONFIG), so the only seams that reach it
       # are apt's own files: the mirror list (next step) and the archives
-      # directory the .deb cache fills (the two steps after it). Both therefore
-      # serve the cache-MISS path (`playwright install --with-deps`, which has
-      # no budget of its own at all) and the cache-HIT path (the wrapper step)
-      # alike, and both are no-ops on a runner whose layout does not match.
+      # directory the .deb cache fills (the two steps after it). Both are no-ops
+      # on a runner whose layout does not match.
       #
       # Round 4 measured why the webkit leg failed: the AWS-region runners fetch
       # from `*.ec2.archive.ubuntu.com` at ~100 KB/s steady (125 MB => ~21 min),
@@ -2832,14 +2831,21 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: bash scripts/devops/apt-deb-cache.sh restore ~/.cache/apt-debs
 
-      - name: Install Playwright browsers
+      # No `--with-deps`: that runs an unbounded `apt-get` inside this step. The
+      # next step installs the system packages for a cached and a fresh browser alike.
+      # `timeout` signals the whole process group, so a cut attempt leaves no child behind.
+      - name: Download the Playwright browser
         if: steps.scope.outputs.code == 'true' && steps.pw-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 5
+        env:
+          BROWSER: ${{ matrix.shard.name == 'webkit-iphone' && 'webkit' || 'chromium' }}
         run: |
-          if [ "${{ matrix.shard.name }}" = "webkit-iphone" ]; then
-            pnpm --filter @crm/e2e exec playwright install --with-deps webkit
-          else
-            pnpm --filter @crm/e2e exec playwright install --with-deps chromium
-          fi
+          for attempt in 1 2; do
+            timeout --kill-after=10 130 pnpm --filter @crm/e2e exec playwright install "$BROWSER" && exit 0
+            echo "::warning::Download attempt $attempt of $BROWSER failed or passed its 130s limit"
+          done
+          echo "::error::Playwright could not download $BROWSER in 2 attempts"
+          exit 1
 
       # backlog item 122 (.claude/tasks/BACKLOG-followups.md, 2026-08-18):
       # this step used to be a bare `run:` with no cap of its own and hung
@@ -2857,12 +2863,14 @@ jobs:
       # reasoning (including the #562 live run that first exposed the lock
       # as the actual cause) and why the step stays on the healthy path
       # rather than being removed.
-      - name: Install Playwright system deps (cached run)
-        if: steps.scope.outputs.code == 'true' && steps.pw-cache.outputs.cache-hit == 'true'
+      - name: Install Playwright system deps
+        if: steps.scope.outputs.code == 'true'
+        # Above the 570s worst case worked out below: a last stop, which reports `failure`.
+        timeout-minutes: 10
         env:
           # The wrapper defaults to `install-deps chromium`; the WebKit leg
           # needs WebKit's own shared libraries instead (same browser split as
-          # the install step above and the browser-scoped cache key).
+          # the download step above and the browser-scoped cache key).
           PLAYWRIGHT_DEPS_CMD: ${{ matrix.shard.name == 'webkit-iphone' && 'pnpm --filter @crm/e2e exec playwright install-deps webkit' || 'pnpm --filter @crm/e2e exec playwright install-deps chromium' }}
           # webkit's package set is far larger than chromium's: `181 newly
           # installed` / `Need to get 125 MB of archives.` against chromium's
@@ -2911,9 +2919,9 @@ jobs:
           HOLDER_WAIT_MAX_SECONDS: ${{ matrix.shard.name == 'webkit-iphone' && '180' || '0' }}
           # The step budget, both legs (round 4 review, items 1/10/16). Written
           # out rather than leaning on the script's 420 default, because this
-          # number is only defensible next to the job's own
-          # `timeout-minutes: 22` (1320s), and the reader needs to see which leg
-          # gets what.
+          # number is only defensible next to the job's own ceiling. The sums
+          # below are checked against 1320s: `timeout-minutes: 27` (1620s) minus
+          # the 300s limit of `Download the Playwright browser`.
           #
           # 480 -> 360 for webkit, 420 -> 360 for chromium. 480 and 420 were
           # sized against a 900s ceiling whose arithmetic did not include the
@@ -2966,7 +2974,7 @@ jobs:
           #   * "Stage apt .debs for the cache" + actions/cache/save: 1s + 0s
           #     measured on a hit; 90s bound for a MISS that uploads ~125 MB
           #   => 140 + 190 + 1 + 60 + 60 + 570 + 10 + 6 + 90 = 1127s, leaving
-          #      193s of slack under the 1320s job ceiling.
+          #      193s of slack under those 1320s.
           #
           # THE LONGEST CHROMIUM LEG (`misc`, 487s on that same run, dominated
           # by its own test run): 487 measured, minus the 11s its four new
@@ -2974,7 +2982,7 @@ jobs:
           # (401s incl. the save — 190 + 1 + 60 + 60 + 90 — and 360 + 60 = 420s
           # here)
           #   => 487 - 30 + 401 + 420 = 1278s, leaving 42s of slack under the
-          #      same 1320s ceiling. `misc` is the leg with the least room, so
+          #      same 1320s. `misc` is the leg with the least room, so
           #      this is the slack the arithmetic is checked against.
           # So round 4 DOES touch the chromium legs — the mirror step and both
           # cache steps run on every shard — and the earlier claim that it does

@@ -9,7 +9,7 @@
 # --------------------------
 # The "Install Playwright system deps (cached run)" step in
 # .github/workflows/ci.yml had NO cap of its own — the JOB's
-# `timeout-minutes` — 15 at the time, 22 since round 4 — was the only
+# `timeout-minutes` — 15 at the time, 27 now — was the only
 # thing that could ever stop it. That
 # step hung indefinitely three times overnight (gh run 32084626391 on PR
 # #560, its rerun, and PR #558 an hour earlier): 3 of 6 shards sat idle for
@@ -147,7 +147,8 @@
 # seen verbatim in the #562 transcript above; `dpkg frontend lock` folded
 # in too, same family of contention, different lock file).
 #
-# BUDGET, WORKED OUT SO TESTS STILL HAVE ROOM WITHIN THE JOB'S 22 MINUTES:
+# BUDGET, WORKED OUT SO TESTS STILL HAVE ROOM. The job's ceiling is 27 minutes;
+# 5 of them belong to the browser download step, so 22 (1320s) are counted here:
 #   tier 1 worst case: FAST_MAX_ATTEMPTS×CALL_TIMEOUT_SECONDS +
 #     (FAST_MAX_ATTEMPTS-1)×FAST_RETRY_SLEEP_SECONDS = 2×90 + 1×15 = 195s
 #   tier 2 worst case: LOCK_MAX_ATTEMPTS×CALL_TIMEOUT_SECONDS +
@@ -155,7 +156,7 @@
 #   combined worst case (the "warn and continue" path): 195+240 = 435s
 #   = 7m15s. This is the ONLY path where the extra time matters (a real
 #   failure or a quick recovery both end long before this) — it leaves
-#   1320-435 = 885s = 14m45s of the job's 22-minute ceiling (round 4 review,
+#   1320-435 = 885s = 14m45s of those 22 minutes (round 4 review,
 #   items 1/16 — it was 15 minutes when this sum was written) for every other
 #   step, comfortably above this same script's own round-1 measurement
 #   that a HEALTHY shard runs 3.5–6 minutes end to end (a figure that
@@ -180,7 +181,7 @@
 # write that itself fails must never be what fails the gate.
 #
 # WHY THE FAILURE MESSAGE STILL MATTERS AS MUCH AS THE TIMEOUT: a job
-# killed by its OWN `timeout-minutes` (22) gets GitHub conclusion
+# killed by its OWN `timeout-minutes` (27) gets GitHub conclusion
 # `cancelled` — the SAME conclusion a run gets when a new push preempts it
 # under this workflow's `concurrency: cancel-in-progress: true` (routine,
 # no action needed). Both this script's own retry budgets are far smaller
@@ -268,7 +269,7 @@
 # ever useful to a leg whose own install can outlive its per-attempt budget
 # and orphan an apt-get. Unscoped, it turned the chromium legs'
 # fast-refusal path (two flat pauses, ~75s) into ~420s on jobs whose own
-# ceiling is the e2e job's `timeout-minutes` (22 since round 4 review items
+# ceiling is the e2e job's `timeout-minutes` (raised in round 4 review items
 # 1/16) — a cost paid by legs that opted into
 # none of this. Three corrections, all about the BOUNDARY of the new
 # behaviour rather than the behaviour itself:
@@ -517,7 +518,7 @@ _fail_real() {
 # WHY A DEADLINE EXISTS AT ALL (round 3): raising CALL_TIMEOUT_SECONDS for a
 # slow browser leg multiplies by the attempt count — at the 480s webkit was
 # first given, its 4 attempts across both tiers came to 32 minutes, far past
-# the e2e job's own `timeout-minutes` (22 since round 4). webkit is wired at
+# the e2e job's own `timeout-minutes` (27). webkit is wired at
 # 240s now, i.e. 16 minutes across 4 attempts: under the job ceiling, but
 # still well over the 360s step deadline that is what actually bounds it.
 # Unbounded per-attempt growth would resurrect exactly the ambiguous

@@ -8,7 +8,7 @@
 #      attempt, no retry, no extra delay.
 #   2. AN ORDINARY (non-lock) TRANSIENT FAILURE STILL RECOVERS within the
 #      fast tier, same as round 1 — round 2 must not have narrowed this.
-#   3. A HANG IS CUT OFF WELL UNDER THE JOB'S 22-MINUTE TIMEOUT and can
+#   3. A HANG IS CUT OFF WELL UNDER THE JOB'S 27-MINUTE TIMEOUT and can
 #      recover within the fast tier.
 #   4. (a) A LOCK HELD THROUGH THE FAST TIER BUT RELEASED DURING THE
 #      PATIENT TIER SUCCEEDS QUIETLY — no ::warning::, no step-summary
@@ -1663,5 +1663,21 @@ assert_green "(round 8 review, SPEC-L-8) a CR in the holder's comm is flattened 
        HOLDER_POLL_INTERVAL_SECONDS=1
 ORPHAN_PID_Q="$(cat "$ORPHAN_PIDFILE_Q" 2> /dev/null || echo '')"
 [ -n "$ORPHAN_PID_Q" ] && kill "$ORPHAN_PID_Q" 2> /dev/null
+
+# ── 41: AN ATTEMPT THAT IGNORES TERM ────────────────────────────────────────
+# The timeout sent TERM once and then waited for the child, so a child that
+# ignores TERM ran for as long as it liked. It gets KILL now. The child sleeps
+# 90s; the watchdog and the elapsed-time check both sit far below that.
+STUBBORN="$WS/ignores-term.sh"
+printf '#!/usr/bin/env bash\ntrap "" TERM\nfor _ in $(seq 90); do sleep 1; done\n' >"$STUBBORN"
+chmod +x "$STUBBORN"
+STUBBORN_STARTED="$(date +%s)"
+run_stubborn() {
+  run_with_timeout 1 "$STUBBORN"
+  echo "rc=$_TIMEOUT_RC elapsed_ok=$([ $(($(date +%s) - STUBBORN_STARTED)) -lt 45 ] && echo yes || echo no)"
+}
+assert_green "(lib) a command that ignores TERM is killed, not waited for" \
+  --contains "rc=124 elapsed_ok=yes" \
+  -- run_stubborn
 
 guard_test_summary "test-install-playwright-system-deps.sh"

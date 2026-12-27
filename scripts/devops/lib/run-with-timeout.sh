@@ -37,6 +37,8 @@
 #                   <seconds> (matches GNU `timeout`'s own convention, so a
 #                   caller that already knows that convention needs no new
 #                   one to learn).
+# A command that ignores TERM gets KILL 5 seconds later: a plain `wait` on it
+# would block for as long as it lives, past every limit the caller computed.
 #
 # Bash-3.2 compatible on purpose (macOS default /bin/bash — same constraint
 # as tests/lib/harness.sh): no
@@ -64,6 +66,12 @@ run_with_timeout() {
   while kill -0 "$pid" 2>/dev/null; do
     if [ "$waited" -ge "$secs" ]; then
       kill "$pid" 2>/dev/null
+      waited=0
+      while [ "$waited" -lt 5 ] && kill -0 "$pid" 2>/dev/null; do
+        sleep 1
+        waited=$((waited + 1))
+      done
+      kill -9 "$pid" 2>/dev/null
       wait "$pid" 2>/dev/null
       _TIMEOUT_OUT="$(cat "$tmp")"
       _TIMEOUT_RC=124
