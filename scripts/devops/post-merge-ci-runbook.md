@@ -56,11 +56,13 @@ with a `pull_request` trigger holds no write permission it does not need. The
 reason and a checklist are in the comment at the place of the removed job.
 
 **Every dispatch is gated on the result of the squash explicitly** (`if: always() &&
-steps.squash.outcome == 'success'`), not on the default `success()` of the earlier
-steps, and a failed dispatch does not stop the others. They used to form a chain: the
-deploy dispatch failed → the CI dispatch step did not run at all → there was no
+steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'`), not on the
+default `success()` of the earlier steps, and a failed dispatch does not stop the others.
+They used to form a chain: the deploy dispatch failed → the CI dispatch step did not run at all → there was no
 post-merge validation and nothing said so. `auto-merge-on-label.yml` also retries each
-dispatch and confirms that the CI run started.
+dispatch and confirms that the CI run started. The merge script sets `merged=true` only
+after a merge. A label merge that was called off (the label is gone, a blocking label
+was added, the PR is closed or its head moved) ends green, says so on the PR and dispatches nothing.
 
 There is no double run: a squash by `GITHUB_TOKEN` gives no push event (only the
 dispatch works), and a manual push gives a push event (no dispatch). The header of
@@ -305,7 +307,9 @@ gh workflow run ci.yml --ref main
 **Symptom: no post-merge runs.** Check the dispatch step (named above) in the latest run
 of the workflow that merged the PR. In `auto-merge-on-label` it retries each dispatch,
 confirms the CI run started, and fails loudly (`Merged, dispatch failed`), so a silent
-loss should not happen; in `owner-verdict-merge` a failed dispatch is a red step.
+loss should not happen; in `owner-verdict-merge` a failed dispatch is a red step. A green
+`auto-merge-on-label` run whose dispatch step was skipped called the merge off: the reason is
+in its comment on the PR.
 
 **Symptom: the run is green but suspiciously fast.** Open the Job Summary →
 `### CI scope`. `work-steps enabled: false` on a push or a dispatch means a regression
