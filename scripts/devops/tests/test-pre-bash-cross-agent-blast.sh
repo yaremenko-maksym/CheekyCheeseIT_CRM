@@ -878,6 +878,37 @@ for c in "S=$S; cat \$S" "S=$S; shellcheck \"\$S\"" "S=$S; bash -n \$S" "bash -n
          "find scripts -name 'test-*.sh' -exec bash {} \\;" "find scripts -name 'sweep-orphan*' | xargs cat"; do
   assert_green "OWNER-SWEEP stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
 done
+# The next round of the same class: a redirection, a flag the shell fills in, options after the
+# ssh host, an xargs replacement word other than {}, a cut `${S#./}`, ssh inside ssh, and a glob
+# on another part of the name. `@S` stands for the script.
+for c in 'S=@S; bash -n >/dev/null +n $S' 'x=+n; bash -n $x @S' 'bash -n >/dev/null +n @S' 'bash -n {+n,@S}' \
+         'bash -n `echo +n` @S' 'S=@S; bash -n $x $S' 'ssh h -p 22 bash @S' 'ssh h -t @S' \
+         'ssh h -o BatchMode=yes -- bash @S' 'ssh -t h -p 22 -- @S --yes' 'S=@S; bash >/dev/null $S' \
+         'S=@S; bash 2>&1 $S' 'S=@S; bash </dev/null $S --yes' 'S=@S; . >/dev/null $S' 'ls @S | xargs -I% bash %' \
+         'ls @S | xargs -I % bash %' 'ls @S | xargs -I% %' 'ls @S | xargs -IFOO bash FOO --yes' \
+         'ls @S | xargs --replace=X bash X' 'ls @S | xargs -i bash {}' 'ls @S | xargs -J % bash % --yes' \
+         'S=./@S; ${S#./} --yes' 'S=@S; ${S%/} --yes' 'S=@S; ${S:-/x/y} --yes' 'S=@S; "${S/x/y}" --yes' \
+         'S=@S; bash ${S#./} --yes' "ssh h 'ssh g @S'" "ssh h \"trap 'bash @S' EXIT\"" "trap 'ssh h @S' EXIT" \
+         "ssh h 'ssh g \"ssh i bash @S\"'" "find scripts -name '*orphan-worktrees.sh' -exec bash {} \\;" \
+         "find scripts -name '*worktrees*' -exec bash {} \\;" "find . -name '*orphan*.sh' -exec bash {} +" \
+         'for s in scripts/*/*orphan*.sh; do bash $s; done'; do
+  c="${c//@S/$S}"
+  assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
+done
+for c in 'bash -n @S 2>&1' 'bash -n @S && echo ok' 'S=@S; bash -n "$S"' 'ssh h -p 22 cat @S' 'ssh h -t uptime' \
+         "ssh -o X=y h 'cat @S'" "ssh h 'ssh g cat @S'" 'S=@S; cat >/dev/null $S' 'ls @S | xargs -I% cat %' \
+         'ls @S | xargs -I% shellcheck %' 'ls @S | xargs -I% bash -n %' 'S=@S; echo ${S#./}' \
+         'ls a | xargs -I% bash %' "find . -name '*' -exec cat {} +" 'S=@S; cat $S; bash >/dev/null other.sh' \
+         "git worktree list | grep '*worktree*'" 'git worktree list; H=x; bash $H/other.sh' \
+         "grep -rn 'worktree' @S; bash /tmp/x.sh"; do
+  c="${c//@S/$S}"
+  assert_green "OWNER-SWEEP stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done
+# A redirection in front of the command word, or between it and its flags, is not the command.
+for c in '2>&1 pkill -f node' '>/dev/null pkill -f node' 'pkill 2>&1 -f node' 'pkill >&2 -f node' \
+         'pkill &>/dev/null -f node'; do
+  assert_red "a kill by pattern behind a redirection: $c" --contains 'BROADCAST-KILL' -- run_hook "$MINE" "$c"
+done
 # The code of a trap is judged by every predicate, not only this one; a remote command is not.
 assert_red "a trap that kills by pattern is refused" --contains 'BROADCAST-KILL' \
   -- run_hook "$MINE" "trap 'pkill -f node' EXIT"

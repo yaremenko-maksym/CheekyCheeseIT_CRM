@@ -1418,6 +1418,22 @@ block	safety	bash -c "\$'rm' -rf /etc"
 block	safety	ksh -c "\$'rm' -rf /etc"
 block	safety	zsh -c "\$'rm' -rf /etc"
 allow	safety	bash +x scripts/devops/check.sh
+# S9: a duplicated descriptor (`2>&1`, `>&2`), `&>` or `>|` cut the command in two, so its flags or
+# its target went unread; and three xargs flags (-i, -J, -R) were read with the wrong arity.
+block	safety	rm 2>&1 -rf /etc
+block	safety	rm >&2 -rf /etc
+block	safety	rm &>/dev/null -rf /etc
+block	safety	rm &>>/tmp/x -rf /etc
+block	safety	rm >|/tmp/x -rf /etc
+block	safety	rm -rf 2>&1 /etc
+block	safety	2>&1 rm -rf /etc
+block	safety	ls | xargs -i rm -rf /etc
+block	safety	ls | xargs -J % rm -rf % /etc
+block	safety	ls | xargs -R 5 rm -rf /etc
+allow	all	ls 2>&1 | cat
+allow	all	ls &>/dev/null
+allow	safety	rm -f /tmp/a.txt 2>&1 >/dev/null
+allow	safety	ls | xargs -J % cp % /tmp/x
 # Backlog 250: the shell-option operands (-o, -O, --init-file, --rcfile) with the TTL
 # wrapper after them. A spaced payload is read as code in every one of them, for both
 # families and for a launch; a one-word launcher name is read as a command only after

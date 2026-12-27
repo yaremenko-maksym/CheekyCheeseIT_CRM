@@ -227,32 +227,54 @@ def trap_code(g):
     return [ops[0]] if g.name == "trap" and len(ops) > 1 and ops[0][:1] != "-" else []
 
 
-scanned, work, opaque, runs_file = [], [cmd], False, False
-for _ in range(64):
-    if not work:
-        break
-    sc = cmdscan.scan(work.pop())
-    opaque = opaque or sc.truncated
-    shell_reads = blind = False
-    prev = {}  # depth -> the segment before, at that depth
-    for g in sc.segments:
-        scanned.append(g)
-        reads, strings, runs, fd = stdin_reader(g)
-        if reads:
-            shell_reads = True
-            feed = stdin_feed(g.argv, fd)
-            if feed == "redir" or (feed is None and fd != 0):
-                blind = True
-            elif feed is None and g.piped and not strings:
-                p = prev.get(g.depth)
-                blind = blind or p is None or not heredoc_pass_through(p)
-        runs_file = runs_file or runs
-        work += strings + trap_code(g)
-        prev[g.depth] = g
-    if shell_reads:
-        work += [b for g in sc.segments for b in g.heredocs]
-    opaque = opaque or blind
-opaque = opaque or bool(work)
+SSH_VALUE_FLAGS = "BbcDEeFIiJLlmOoPpQRSWw"
+
+
+def ssh_command(args):
+    """The command line ssh hands to the shell of the host, "" when it opens a login shell."""
+    args = cmdscan._strip_redirects(args)[0]
+    for word in ("host", "command"):  # options may stand on both sides of the host
+        while args and args[0][:1] == "-" and args[0] != "--":
+            at = next((k for k, ch in enumerate(args[0]) if k and ch in SSH_VALUE_FLAGS), 0)
+            args = args[2 if at and at == len(args[0]) - 1 else 1:]
+        args = args[1:] if args[:1] == ["--"] else args
+        args = args[1:] if word == "host" else args
+    return " ".join(args)
+
+
+def scan_all(work, over_ssh=False):
+    """(segments, opaque, runs_file) of these command lines and of the code they nest."""
+    scanned, opaque, runs_file = [], False, False
+    for _ in range(64):
+        if not work:
+            break
+        sc = cmdscan.scan(work.pop())
+        opaque = opaque or sc.truncated
+        shell_reads = blind = False
+        prev = {}  # depth -> the segment before, at that depth
+        for g in sc.segments:
+            scanned.append(g)
+            reads, strings, runs, fd = stdin_reader(g)
+            if reads:
+                shell_reads = True
+                feed = stdin_feed(g.argv, fd)
+                if feed == "redir" or (feed is None and fd != 0):
+                    blind = True
+                elif feed is None and g.piped and not strings:
+                    p = prev.get(g.depth)
+                    blind = blind or p is None or not heredoc_pass_through(p)
+            runs_file = runs_file or runs
+            work += strings + trap_code(g)
+            if over_ssh and cmd_name(g.name) == "ssh":
+                work.append(ssh_command(g.argv))
+            prev[g.depth] = g
+        if shell_reads:
+            work += [b for g in sc.segments for b in g.heredocs]
+        opaque = opaque or blind
+    return scanned, opaque or bool(work), runs_file
+
+
+scanned, opaque, runs_file = scan_all([cmd])
 
 # ---- split into command segments --------------------------------------------
 # Decisions are made on the FIRST TOKEN of a segment, so a pattern quoted as an
@@ -408,11 +430,15 @@ def first_token(seg):
         parts = seg.split()
 
     for _ in range(4):  # bounded: `sudo env xargs rm` and the like
-        # drop leading env assignments (FOO=bar cmd) and shell keywords (do cmd)
-        while parts and (
-            re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", parts[0]) or parts[0] in KEYWORDS
-        ):
-            parts.pop(0)
+        # drop leading env assignments (FOO=bar cmd), shell keywords (do cmd) and redirections
+        while parts:
+            redirect = cmdscan.STDIN_REDIRECT_RE.match(parts[0])
+            if redirect:
+                parts = parts[2 if redirect.end() == len(parts[0]) else 1:]
+            elif re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", parts[0]) or parts[0] in KEYWORDS:
+                parts.pop(0)
+            else:
+                break
         if not parts or cmd_name(parts[0]) not in WRAPPERS:
             break
         wrapper = cmd_name(parts.pop(0))
@@ -570,7 +596,7 @@ for name, args in toks:
 # script from a plain terminal. Decided on the NAME, as BROADCAST-KILL: the script in
 # command position, or as the script a shell runs (`bash -n` only parses it); a glob that
 # matches the name counts, and so does the command line handed to ssh.
-# A word the shell fills in (`$S`, `$1`, the `{}` of find and xargs) is refused in those
+# A word the shell fills in (`$S`, `$1`, the `{}` of find, the word of `xargs -I`) is refused in those
 # places when the command names the script anywhere else as a word of its own. Not read:
 # a name put together from pieces, or a script started by another program or a file.
 # A command name made only of `*` runs the first file of its directory, which is not this
@@ -578,8 +604,8 @@ for name, args in toks:
 # heredoc starts with one. `bash *` stays refused.
 OWNER_SWEEP = ("sweep-orphan-worktrees.sh", "sweep-orphan-worktrees")
 SCRIPT_RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "source", ".", "exec"}
-FILLED_IN = re.compile(r"\$\{[^}]*\}|\$\([^)]*\)|\$[A-Za-z_]\w*|\$[0-9@*]|`[^`]*`|\{\}")
-SSH_VALUE_FLAGS = "BbcDEeFIiJLlmOoPpQRSWw"
+# The last form is `${S#./}` after its directory part was cut off.
+FILLED_IN = re.compile(r"\$\{[^}]*\}|\$\([^)]*\)|\$[A-Za-z_]\w*|\$[0-9@*]|`[^`]*`|\{\}|^[^{]*\}")
 FIND_NAME_TESTS = ("-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex")
 
 
@@ -591,32 +617,25 @@ def names_owner_sweep(word):
     return bool(base) and any(fnmatch.fnmatchcase(n, base) for n in OWNER_SWEEP)
 
 
-def ssh_command(args):
-    """The command line ssh hands to the shell of the host, "" when it opens a login shell."""
-    i = 0
-    while i < len(args) and args[i][:1] == "-" and args[i] != "--":
-        at = next((k for k, ch in enumerate(args[i]) if k and ch in SSH_VALUE_FLAGS), 0)
-        i += 2 if at and at == len(args[i]) - 1 else 1
-    rest = args[i + 1:] if args[i:i + 1] == ["--"] else args[i:]
-    rest = rest[1:]  # the host
-    return " ".join(rest[1:] if rest[:1] == ["--"] else rest)
-
-
 def parses_only(args):
-    """`bash -n <script>` checks the syntax and runs nothing (`+n` turns that off again)."""
-    return args[:1] == ["-n"] and args[1:2] != [] and args[1][:1] not in ("-", "+")
+    """`bash -n <script>` checks the syntax and runs nothing, unless a later word is `+n`: so
+    the script must be a literal, or a filled-in word with nothing behind it."""
+    args = cmdscan._strip_redirects(args)[0]
+    if args[:1] != ["-n"] or len(args) < 2 or args[1][:1] in ("-", "+") or re.search(r"\{.*,", args[1]):
+        return False
+    return len(args) == 2 or not re.search(r"[$`{]", args[1])
 
 
 def names_script(name, args):
     """The sweep, spelled out or as a glob, as the program or in the words of a shell."""
     if names_owner_sweep(name):
         return bool(posixpath.basename(name).strip("*"))
-    return name in SCRIPT_RUNNERS and not parses_only(args) and any(names_owner_sweep(a) for a in args)
+    return name in SCRIPT_RUNNERS and not parses_only(args) and any(names_owner_sweep(p) for a in args for p in re.split("[{},]", a))
 
 
 def runs_filled_in(name, args):
     """Is the program, or the script of a shell, a word the shell fills in that could be the sweep?"""
-    word = name
+    word, args = name, cmdscan._strip_redirects(args)[0]
     if name in ("source", ".", "exec"):
         word = next((a for a in args if a[:1] != "-"), "")
     elif name in SCRIPT_RUNNERS:
@@ -636,7 +655,7 @@ def names_sweep_as_data(g, in_devops):
     return any(
         names_owner_sweep(w)
         and (
-            "sweep" in posixpath.basename(w)
+            re.sub(r"\[[^]]*\]|[*?]|\.\w*$", "", posixpath.basename(w))
             or posixpath.basename(posixpath.dirname(w)) == "devops"
             or (in_devops and "/" not in w)
         )
@@ -644,10 +663,17 @@ def names_sweep_as_data(g, in_devops):
     )
 
 
-remote = [
-    r for g in scanned if cmd_name(g.name) == "ssh" for r in cmdscan.scan(ssh_command(list(g.argv))).segments
+def with_holes(raw, tok):
+    """The word `xargs -I%` replaces is a hole like the `{}` of find."""
+    holes = re.findall(r"\s(?:-\w*[IJ]\s*|-i|--replace=)['\"]?([^\s'\"]+)", raw) if "xargs" in raw else []
+    fill = lambda w: "{}" if any(h in w for h in holes) and not names_owner_sweep(w) else w
+    return (fill(tok[0]), [fill(a) for a in tok[1]]) if holes else tok
+
+
+remote, far_opaque, _ = scan_all([ssh_command(g.argv) for g in scanned if cmd_name(g.name) == "ssh"], over_ssh=True)
+run_toks = [with_holes(s, first_token(s)) for s in segments] + [
+    with_holes(g.raw, t) for g in scanned + remote for t in (first_token(g.raw), (cmd_name(g.name), list(g.argv)))
 ]
-run_toks = toks + [t for r in remote for t in (first_token(r.raw), (cmd_name(r.name), list(r.argv)))]
 in_devops = any(
     posixpath.basename(a.rstrip("/")) == "devops"
     for g in scanned + remote if g.name in ("cd", "pushd", "find") for a in g.argv
@@ -655,7 +681,7 @@ in_devops = any(
 named = any(names_sweep_as_data(g, in_devops) for g in scanned + remote)
 
 for name, args in run_toks:
-    if names_script(name, args) or (named and runs_filled_in(name, args)):
+    if names_script(name, args) or (named and (far_opaque or runs_filled_in(name, args))):
         reasons.append(
             "OWNER-SWEEP|scripts/devops/sweep-orphan-worktrees.sh removes the old scratch "
             "checkouts of EVERY session, live siblings included. It is the owner's, run from "

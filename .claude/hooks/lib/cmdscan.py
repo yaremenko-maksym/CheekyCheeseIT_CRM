@@ -268,9 +268,10 @@ WRAPPER_SPEC = {
         value_flags=("-s", "--signal", "-k", "--kill-after"), operands="duration",
     ),
     "xargs": _w(value_flags=(
-        "-I", "-i", "--replace", "-L", "--max-lines", "-n", "--max-args",
-        "-P", "--max-procs", "-s", "--max-chars", "-a", "--arg-file",
-        "-E", "-e", "--eof", "-d", "--delimiter",
+        # -i, -e, -l and their long forms take a value only when it is attached (GNU);
+        # -J, -R and -S are the macOS ones
+        "-I", "-J", "-R", "-S", "-L", "-n", "--max-args", "-P", "--max-procs",
+        "-s", "--max-chars", "-a", "--arg-file", "-E", "-d", "--delimiter",
     )),
     "npx": _w(value_flags=("-p", "--package", "--node-arg"), code_flags=("-c", "--call")),
     "bunx": _w(),
@@ -1491,6 +1492,8 @@ def _split_segments(text, glob_words=False):
     code = []
     pending = []
     extra = []  # the text inside a glob group glued to a word, scanned as commands too
+    redirect = -2  # where the last unquoted `<` or `>` stands
+    both = []  # where in `cur` a `&>` stands: dash ends the command there, bash does not
     quote = None
     i = 0
     n = len(text)
@@ -1500,6 +1503,8 @@ def _split_segments(text, glob_words=False):
         if raw or cur_heredocs:
             segs.append((raw, list(cur_heredocs), opened[0], piped[0]))
             piped[0] = False
+            segs.extend(("".join(cur[at:]).strip(), list(cur_heredocs), opened[0], False) for at in both)
+        del both[:]
         del cur[:]
         del cur_heredocs[:]
         opened[0] = 0
@@ -1625,6 +1630,17 @@ def _split_segments(text, glob_words=False):
             if text.startswith(cand, i):
                 op = cand
                 break
+        # `2>&1`, `>|f`, `&>f`: part of a redirection, and the words behind it are still
+        # arguments (`rm 2>&1 -rf /etc`). `code` keeps the operator, for the callers that
+        # ask whether a line holds more than one command.
+        amp_out = op == "&" and text.startswith(">", i + 1)
+        if amp_out or (op in ("&", "|") and redirect == i - 1):
+            cur.append(op)
+            code.append(" %s " % op)
+            i += 1
+            if amp_out:
+                both.append(len(cur))
+            continue
         if op is not None:
             flush()
             # `a | (b)`: the paren flushes nothing, so b keeps the pipe; `a |& b` too
@@ -1644,6 +1660,8 @@ def _split_segments(text, glob_words=False):
             i = n if j < 0 else j
             continue
 
+        if ch in "<>":
+            redirect = i
         cur.append(ch)
         code.append(ch)
         i += 1
