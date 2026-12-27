@@ -16,7 +16,7 @@ export function SubmitBar({
   onDiscard,
 }: {
   draft: CreateDraft | undefined
-  /** Another create is on its way: the button waits for its answer, the form stays free. */
+  /** A create is on its way, this one or another: the button waits for its answer. */
   isHeld: boolean
   finePointer: boolean
   onPrimary: () => void

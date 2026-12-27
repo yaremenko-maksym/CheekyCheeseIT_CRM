@@ -594,9 +594,10 @@ export function TransactionList({
           </DropdownMenu>
         </div>
 
-        {narrowed && hasData ? (
+        {narrowed ? (
           <p role="status" data-match className="text-sm text-muted-foreground tabular-nums">
-            {t`Показано ${view.total} з ${transactions.length}`}
+            {/* A no-break space keeps the line, so the rows do not move down when they arrive. */}
+            {hasData ? t`Показано ${view.total} з ${transactions.length}` : '\u00a0'}
           </p>
         ) : null}
       </div>

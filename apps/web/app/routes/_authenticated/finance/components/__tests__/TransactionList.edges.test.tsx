@@ -310,6 +310,11 @@ describe('TransactionList match line', () => {
     expect(screen.getByText('Показано 0 з 0')).toBeInTheDocument()
   })
 
+  it('while the rows load the match line has its place and no words', () => {
+    setup({ transactions: [], loading: true, search: { q: 'x' } })
+    expect(screen.getAllByRole('status')[0]!.textContent).toBe('\u00a0')
+  })
+
   it('no match line on the full-page error', () => {
     setup({ transactions: [], error: true, search: { q: 'x' } })
     expect(screen.queryByText(/^Показано /)).toBeNull()

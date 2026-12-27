@@ -1697,6 +1697,26 @@ describe('a refusal because the row has changed', () => {
   })
 
   it.each([
+    ['got the receipt of somebody else', {}, 'Немає прав прикріпити чек'],
+    [
+      'was paid with his receipt',
+      { status: 'PAID', receiptExternalUrl: 'https://example.com/his' } as const,
+      'Замінити чек після оплати може лише адміністратор',
+    ],
+  ])('a MANAGER, the row %s meanwhile: no receipt can be attached', async (_, now, says) => {
+    auth.user = { id: 'u1', role: 'MANAGER' }
+    send.attachReceipt.mockRejectedValueOnce(refused('FINANCE_MANAGER_CASH_OUT_OF_SCOPE'))
+    // A receipt that is not his own is never shown to him.
+    send.getTransaction.mockResolvedValue(row({ ...theirs, ...now, canAttachReceipt: false }))
+    open(RECEIPT, row({ canAttachReceipt: true }))
+    change(RECEIPT)
+    press(RECEIPT.submit)
+    expect(await screen.findByTestId('attach-receipt-not-editable')).toHaveTextContent(says)
+    expect(outcome()).toHaveAttribute('data-phase', 'check')
+    expect(screen.queryByTestId(RECEIPT.submit)).toBeNull()
+  })
+
+  it.each([
     ['a receipt, not paid yet', { receiptDocumentId: DOC }],
     ['paid, without a receipt', { status: 'PAID' } as const],
   ])('a SENIOR may still send a receipt for a row that is %s', (_, over) => {
@@ -1885,7 +1905,7 @@ describe('the money confirm tells the values apart', () => {
 
 it('a MANAGER attaches a file to a row that exists', () => {
   auth.user = { id: 'u1', role: 'MANAGER' }
-  open(RECEIPT, row())
+  open(RECEIPT, row({ canAttachReceipt: true }))
   expect(screen.getByTestId('receipt-pick')).toBeInTheDocument()
   expect(screen.getByTestId('receipt-input-mode-url')).toBeInTheDocument()
 })

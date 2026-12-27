@@ -30,8 +30,8 @@ export function useFormSession(
   )
   return useCallback(
     () => {
-    const mine = session.current
-    return () => session.current === mine
+      const mine = session.current
+      return () => session.current === mine
     },
     // Stryker disable next-line ArrayDeclaration: any constant deps array keeps the callback stable, so no test can tell them apart
     [],

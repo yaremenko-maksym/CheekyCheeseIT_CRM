@@ -531,14 +531,21 @@ for (const locale of ['uk', 'en'] as const)
     expect(edges).toEqual([true, true])
   })
 
-for (const width of [320, 375, 768])
-  test(`${width}: the first day and its first row stand where the grey ones stood`, async ({
+for (const [width, filter] of [
+  [320, ''],
+  [375, ''],
+  [768, ''],
+  [375, '?status=PENDING'],
+  [768, '?status=PENDING'],
+] as const)
+  test(`${width}${filter}: the first day and its first row stand where the grey ones stood`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
     let answer = () => {}
     const held = new Promise<void>((done) => (answer = done))
     await open(page, [row(1), row(2)], held)
+    if (filter) await page.goto(`/finance${filter}`)
     const list = page.getByTestId('finance-list')
     await expect(page.getByTestId('finance-list-skeleton-day')).toBeVisible()
     const day = await box(page.getByTestId('finance-list-skeleton-day'))

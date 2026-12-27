@@ -59,12 +59,15 @@ function AttachReceiptForm({
   const isPicked = !!(receipt?.uploadId || receipt?.documentId || receipt?.externalUrl)
   const common = useCommonErrors(base, form)
   const isReplace = hasStoredReceipt(base)
-  // The row was deleted, or paid with a receipt, while this form was open.
+  // The row was deleted, or paid with a receipt, while this form was open. A MANAGER does not see the
+  // receipt of somebody else: the row then only says that he can attach none.
   const closedBy: ApiErrorCode | null = base.deletedAt
     ? 'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST'
     : isReplace && base.status === 'PAID' && viewer.role !== 'ADMIN'
       ? 'FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN'
-      : null
+      : viewer.role === 'MANAGER' && !base.canAttachReceipt
+        ? 'FINANCE_RECEIPT_ATTACH_FORBIDDEN'
+        : null
   const request = receiptPatch(base, receipt)
   // Nothing was chosen, or the link that is stored already: there is nothing to replace.
   const waitsForChange = isReplace && !request && !receipt?.uploadId
