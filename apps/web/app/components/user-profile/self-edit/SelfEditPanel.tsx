@@ -2,7 +2,12 @@ import { useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { PaymentRequisites, UserProfileDto, UserWithPermissionsResponse } from '@crm/shared'
+import type {
+  PaymentRequisites,
+  UpdateProfileDto,
+  UserProfileDto,
+  UserWithPermissionsResponse,
+} from '@crm/shared'
 import { FieldNotesContext, type FieldNotes } from '@/components/users/form-issues'
 import { ContactsSection } from '@/components/users/user-dialog/ContactsSection'
 import { conflictNotes } from '@/components/users/user-dialog/edit-outcome'
@@ -84,7 +89,7 @@ export function SelfEditPanel({
         ? {
             still: async () => {
               const { data } = await api.get<UserWithPermissionsResponse>('/users/me')
-              return holdsSent(request.body, data.user)
+              return holdsSent(request.body as UpdateProfileDto, data.user)
             },
             send: () => write({ path: '/users/me', body: previous }),
           }

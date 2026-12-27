@@ -89,7 +89,7 @@ describe('CreateInterviewDialog — client-side checks are localized', () => {
   }
 
   it.each([
-    ['Наприклад, Northwind Pay', 'a'.repeat(256), 'Один із текстів задовгий. Скоротіть його'],
+    ['Наприклад, Northwind Pay', 'a'.repeat(256), 'Один із текстів задовгий — скоротіть його'],
     ['Наприклад, Northwind Pay', '  ', 'Вкажіть назву компанії'],
     ['https://', 'nope', 'Введіть повне посилання, яке починається з https://'],
     ['https://meet.google.com/...', 'nope', 'Введіть повне посилання, яке починається з https://'],

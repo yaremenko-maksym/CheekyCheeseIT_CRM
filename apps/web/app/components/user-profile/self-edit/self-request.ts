@@ -121,9 +121,9 @@ export const selfRequest = (
   user: UserProfileDto,
 ): CheckedSelfRequest => GROUPS[group](value, user)
 
-/** Does the profile hold what `body` sent? */
-export const holdsSent = (body: SelfRequest['body'], user: UserProfileDto): boolean =>
-  Object.entries(body).every(
+/** Does the profile hold what `body` sent, in the form the API stores (the roles in one order)? */
+export const holdsSent = (body: UpdateProfileDto, user: UserProfileDto): boolean =>
+  Object.entries(updateProfileSchema.parse(body)).every(
     ([field, sent]) =>
       JSON.stringify(user[field as keyof UserProfileDto] ?? null) === JSON.stringify(sent),
   )

@@ -2881,12 +2881,12 @@ msgstr "You don't have access to this user's passwords"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_TYPE_MISMATCH"
-msgstr "The file's content doesn't match its extension. Re-save it and try again"
+msgstr "The file's content doesn't match its extension — re-save it and try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_UNRECOGNIZED"
-msgstr "Could not process this file. It may be damaged, so try a different one"
+msgstr "Couldn't process this file — it may be damaged. Try a different one"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2901,7 +2901,7 @@ msgstr "File storage is not responding, so the document was not deleted. Try aga
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_FILE_FIELD_MISSING"
-msgstr "No file was received. Choose a file and try again"
+msgstr "No file was received — choose a file and try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2921,7 +2921,7 @@ msgstr "This file type isn't supported. Allowed formats: PDF, JPEG, PNG, WEBP, H
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_MULTIPART_REQUIRED"
-msgstr "No file was received. Choose a file and try again"
+msgstr "No file was received — choose a file and try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -5957,6 +5957,10 @@ msgstr "The text is still in the editor. Try again."
 msgid "Додано {added}"
 msgstr "Added {added}"
 
+#: apps/web/app/components/documents/pdf-preview.tsx
+msgid "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
+msgstr "Couldn’t load the PDF — try opening the file again"
+
 #. placeholder {0}: tx.seniorSharePercentSource === 'PROJECT' ? t`задано в проєкті` : tx.seniorSharePercentSource === 'TEAM' ? t`задано в команді` : t`особистий відсоток сеньйора за замовчуванням`
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Джерело відсотка частки: {0}"
@@ -7377,6 +7381,7 @@ msgid "<0>{{{key}}}</0> — використовується, але не зар
 msgstr "<0>{{{key}}}</0> — used, but not registered"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
+#: apps/web/app/components/documents/pdf-preview.tsx
 msgid "Завантаження PDF…"
 msgstr "Loading PDF…"
 
@@ -8495,7 +8500,6 @@ msgstr "The invoice is out of step with the amount — it needs a manual check"
 msgid "Дохід від {0}"
 msgstr "Income from {0}"
 
-#: apps/web/app/components/documents/pdf-preview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Завантаження PDF"
 msgstr "Loading PDF"
@@ -8931,10 +8935,6 @@ msgstr "Company name"
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "Розбіжності змінних"
 msgstr "Variable mismatches"
-
-#: apps/web/app/components/documents/pdf-preview.tsx
-msgid "Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз"
-msgstr "Could not load the PDF. Try opening the file again"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перегляньте текст резюме"
@@ -10411,6 +10411,10 @@ msgstr "Period"
 #: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
 msgid "Запит ще може виконуватися. Зачекайте хвилину і оновіть сторінку."
 msgstr "The request may still be running. Wait a minute and reload the page."
+
+#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
+msgid "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
+msgstr "An unexpected error occurred. We've been notified — try reloading the page."
 
 #. placeholder {0}: formatDate(vacancy.createdAt, locale, 'long')
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -14266,10 +14270,6 @@ msgstr "Sign in with Google"
 msgid "Контракт підписано, тому редагування заблоковано. Повернення в чернетку скине підпис і онбординг"
 msgstr "The contract is signed, so editing is locked. Reverting it to draft will reset the signature and onboarding"
 
-#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
-msgid "Сталася непередбачена помилка, і ми вже знаємо про неї. Спробуйте оновити сторінку."
-msgstr "An unexpected error occurred, and we already know about it. Try reloading the page."
-
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Немає перевіреного базового резюме"
 msgstr "No verified base resume"
@@ -17698,7 +17698,7 @@ msgstr "Telegram handle: 5–32 characters (Latin letters, digits or _)"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TEXT_TOO_LONG"
-msgstr "One of the texts is too long. Shorten it"
+msgstr "One of the texts is too long — shorten it"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

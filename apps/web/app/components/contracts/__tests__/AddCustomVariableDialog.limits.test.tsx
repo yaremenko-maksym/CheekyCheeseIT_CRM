@@ -7,7 +7,7 @@ beforeEach(async () => {
   await loadCatalog('uk')
 })
 
-const TOO_LONG = 'Один із текстів задовгий. Скоротіть його'
+const TOO_LONG = 'Один із текстів задовгий — скоротіть його'
 
 it.each([
   ['name', 'cv-label-input', 201],

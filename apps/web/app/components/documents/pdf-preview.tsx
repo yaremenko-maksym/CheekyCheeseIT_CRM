@@ -102,7 +102,7 @@ export function PdfPreview({
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-xl bg-muted/80">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground motion-reduce:animate-none" />
           <p className="text-sm text-muted-foreground">
-            <Trans>Завантаження PDF</Trans>
+            <Trans>Завантаження PDF…</Trans>
           </p>
         </div>
       )}
@@ -179,7 +179,7 @@ export function PdfPreview({
         >
           <AlertTriangle className="h-8 w-8 text-destructive/60" />
           <p className="text-sm text-balance text-muted-foreground">
-            <Trans>Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз</Trans>
+            <Trans>Не вдалося завантажити PDF — спробуйте відкрити файл ще раз</Trans>
           </p>
         </div>
       )}

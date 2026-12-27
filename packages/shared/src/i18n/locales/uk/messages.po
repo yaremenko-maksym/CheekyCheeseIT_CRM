@@ -2881,12 +2881,12 @@ msgstr "Немає доступу до паролів цього користу�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_TYPE_MISMATCH"
-msgstr "Вміст файлу не збігається з його розширенням. Збережіть його заново й спробуйте ще раз"
+msgstr "Вміст файлу не збігається з його розширенням — збережіть його заново й спробуйте ще раз"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_UNRECOGNIZED"
-msgstr "Не вдалося обробити файл. Можливо, він пошкоджений: спробуйте інший"
+msgstr "Не вдалося обробити файл — можливо, він пошкоджений. Спробуйте інший"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2901,7 +2901,7 @@ msgstr "Сховище файлів не відповідає, тому доку
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_FILE_FIELD_MISSING"
-msgstr "Файл не передано. Виберіть файл і спробуйте ще раз"
+msgstr "Файл не передано — виберіть файл і спробуйте ще раз"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2921,7 +2921,7 @@ msgstr "Такий тип файлу не підтримується. Дозво
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_MULTIPART_REQUIRED"
-msgstr "Файл не передано. Виберіть файл і спробуйте ще раз"
+msgstr "Файл не передано — виберіть файл і спробуйте ще раз"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -5957,6 +5957,10 @@ msgstr "Текст залишився в редакторі. Спробуйте 
 msgid "Додано {added}"
 msgstr "Додано {added}"
 
+#: apps/web/app/components/documents/pdf-preview.tsx
+msgid "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
+msgstr "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
+
 #. placeholder {0}: tx.seniorSharePercentSource === 'PROJECT' ? t`задано в проєкті` : tx.seniorSharePercentSource === 'TEAM' ? t`задано в команді` : t`особистий відсоток сеньйора за замовчуванням`
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Джерело відсотка частки: {0}"
@@ -7377,6 +7381,7 @@ msgid "<0>{{{key}}}</0> — використовується, але не зар
 msgstr "<0>{{{key}}}</0> — використовується, але не зареєстрована"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
+#: apps/web/app/components/documents/pdf-preview.tsx
 msgid "Завантаження PDF…"
 msgstr "Завантаження PDF…"
 
@@ -8495,7 +8500,6 @@ msgstr "Рахунок розійшовся із сумою — потрібна
 msgid "Дохід від {0}"
 msgstr "Дохід від {0}"
 
-#: apps/web/app/components/documents/pdf-preview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Завантаження PDF"
 msgstr "Завантаження PDF"
@@ -8931,10 +8935,6 @@ msgstr "Назва компанії"
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "Розбіжності змінних"
 msgstr "Розбіжності змінних"
-
-#: apps/web/app/components/documents/pdf-preview.tsx
-msgid "Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз"
-msgstr "Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перегляньте текст резюме"
@@ -10411,6 +10411,10 @@ msgstr "Період"
 #: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
 msgid "Запит ще може виконуватися. Зачекайте хвилину і оновіть сторінку."
 msgstr "Запит ще може виконуватися. Зачекайте хвилину і оновіть сторінку."
+
+#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
+msgid "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
+msgstr "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
 
 #. placeholder {0}: formatDate(vacancy.createdAt, locale, 'long')
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -14266,10 +14270,6 @@ msgstr "Увійдіть через Google"
 msgid "Контракт підписано, тому редагування заблоковано. Повернення в чернетку скине підпис і онбординг"
 msgstr "Контракт підписано, тому редагування заблоковано. Повернення в чернетку скине підпис і онбординг"
 
-#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
-msgid "Сталася непередбачена помилка, і ми вже знаємо про неї. Спробуйте оновити сторінку."
-msgstr "Сталася непередбачена помилка, і ми вже знаємо про неї. Спробуйте оновити сторінку."
-
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Немає перевіреного базового резюме"
 msgstr "Немає перевіреного базового резюме"
@@ -17698,7 +17698,7 @@ msgstr "Нік у Telegram: 5–32 символи (латиниця, цифри 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TEXT_TOO_LONG"
-msgstr "Один із текстів задовгий. Скоротіть його"
+msgstr "Один із текстів задовгий — скоротіть його"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

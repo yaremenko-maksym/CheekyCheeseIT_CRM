@@ -399,7 +399,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   TEXT_TOO_LONG: /* i18n */ {
     id: 'zod-error.TEXT_TOO_LONG',
-    message: 'Один із текстів задовгий. Скоротіть його',
+    message: 'Один із текстів задовгий — скоротіть його',
   },
   SALARY_MONTH_FORMAT: /* i18n */ {
     id: 'zod-error.SALARY_MONTH_FORMAT',
@@ -615,7 +615,7 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
     'Enter the handle with @ and 5–32 characters after it: Latin letters, digits or _. The first one must be a letter',
   LINK_FORMAT: 'Enter a full link that starts with https://',
   COMPANY_NAME_REQUIRED: 'Enter the company name',
-  TEXT_TOO_LONG: 'One of the texts is too long. Shorten it',
+  TEXT_TOO_LONG: 'One of the texts is too long — shorten it',
   SALARY_MONTH_FORMAT: 'The month must be in YYYY-MM format',
   SHARE_PERCENT_RANGE_1_100: 'Enter a value from 1 to 100',
   SHARE_PERCENT_RANGE_0_100: 'Enter a value from 0 to 100',

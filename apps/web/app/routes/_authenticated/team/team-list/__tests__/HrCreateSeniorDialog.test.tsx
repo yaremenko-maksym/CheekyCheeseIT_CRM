@@ -258,7 +258,7 @@ describe('HrCreateSeniorDialog field validation on blur', () => {
     expect(name).not.toHaveClass('border-destructive')
     fireEvent.change(name, { target: { value: 'a'.repeat(256) } })
     fireEvent.blur(name)
-    expect(await screen.findByText('Один із текстів задовгий. Скоротіть його')).toBeInTheDocument()
+    expect(await screen.findByText('Один із текстів задовгий — скоротіть його')).toBeInTheDocument()
   })
 
   it('accepts an empty telegram and flags an over-long one', async () => {

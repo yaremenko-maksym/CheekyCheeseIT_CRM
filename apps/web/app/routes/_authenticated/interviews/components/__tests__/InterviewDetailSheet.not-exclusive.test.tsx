@@ -196,7 +196,7 @@ describe('InterviewDetailSheet — a failed save or delete tells the user', () =
 
 describe('InterviewDetailSheet — client-side checks are localized', () => {
   it.each([
-    ['a too long company', 'Acme', 'a'.repeat(256), 'Один із текстів задовгий. Скоротіть його'],
+    ['a too long company', 'Acme', 'a'.repeat(256), 'Один із текстів задовгий — скоротіть його'],
     ['no company', 'Acme', '', 'Вкажіть назву компанії'],
     [
       'a broken link',
@@ -204,7 +204,7 @@ describe('InterviewDetailSheet — client-side checks are localized', () => {
       'nope',
       'Введіть повне посилання, яке починається з https://',
     ],
-    ['a too long note', 'stack', 'a'.repeat(501), 'Один із текстів задовгий. Скоротіть його'],
+    ['a too long note', 'stack', 'a'.repeat(501), 'Один із текстів задовгий — скоротіть його'],
   ])('%s', async (_name, shown, value, text) => {
     renderSheet(FILLED)
     const input = await openEdit(userEvent.setup(), shown)

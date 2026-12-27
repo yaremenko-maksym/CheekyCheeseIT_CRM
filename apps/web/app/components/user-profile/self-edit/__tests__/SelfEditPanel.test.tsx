@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { UserProfileDto } from '@crm/shared'
+import { updateProfileSchema, type UserProfileDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { clearSnackbars } from '@/lib/undo-toast'
 import { SelfEditPanel } from '../SelfEditPanel'
@@ -482,6 +482,25 @@ const addRole = async (role: string) => {
 }
 
 describe('work', () => {
+  it('roles that lie in an older order are stored in the order of the catalog: the undo still knows them', async () => {
+    open('work', {
+      role: 'SENIOR',
+      technicalRoles: ['QA_ENGINEER', 'FRONTEND_ENGINEER', 'BACKEND_ENGINEER'],
+    })
+    await userEvent.click(screen.getByTestId('roles-section-remove-FRONTEND_ENGINEER'))
+    await save()
+    await waitFor(() => expect(feedback()).toHaveLength(1))
+    const [, sent] = http.patch.mock.calls[0]!
+    const stored = updateProfileSchema.parse(sent)
+    expect(stored).not.toEqual(sent)
+    http.get.mockResolvedValue({ data: { user: { ...cachedUser(), ...stored } } })
+    await undo()
+    expect(toastError).not.toHaveBeenCalled()
+    expect(http.patch).toHaveBeenLastCalledWith('/users/me', {
+      technicalRoles: ['BACKEND_ENGINEER', 'FRONTEND_ENGINEER', 'QA_ENGINEER'],
+    })
+  })
+
   it('a SENIOR changes the roles; an empty choice is not saved', async () => {
     open('work', { role: 'SENIOR', technicalRoles: ['FRONTEND_ENGINEER'] })
     expect(screen.queryByText('Технології')).not.toBeInTheDocument()
@@ -773,7 +792,7 @@ describe('requisites', () => {
     type(/^Мітка гаманця/, 'а'.repeat(101))
     await save()
     expect(screen.queryByTestId('user-dialog-money-confirm')).not.toBeInTheDocument()
-    expect(screen.getByText('Один із текстів задовгий. Скоротіть його')).toBeInTheDocument()
+    expect(screen.getByText('Один із текстів задовгий — скоротіть його')).toBeInTheDocument()
     expect(http.patch).not.toHaveBeenCalled()
   })
 
