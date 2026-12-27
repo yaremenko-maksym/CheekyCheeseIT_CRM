@@ -10,6 +10,7 @@ import { documents, transactionAuditLog, transactions } from '../database/schema
 import type { DrizzleTx } from '../database/types'
 import {
   assertNotOwnedByTransaction,
+  findHeldByTransaction,
   isEarlierReceipt,
   lockDocumentForDelete,
 } from './document-delete-guard.util'
@@ -119,5 +120,72 @@ describe('isEarlierReceipt', () => {
   it('an entry names it → true', async () => {
     const { tx } = makeTx([], [{ id: 'j1' }])
     await expect(isEarlierReceipt(tx, 'd1')).resolves.toBe(true)
+  })
+})
+
+describe('findHeldByTransaction', () => {
+  /** `links` answers the read of the transactions, `journal` the read of the journal. */
+  function makeDb(links: unknown[], journal: unknown[]) {
+    const where = vi.fn()
+    const innerJoin = vi.fn()
+    const from = (table: unknown) => {
+      const chain = {
+        innerJoin: (joined: unknown, on: SQL) => (
+          innerJoin(joined, new PgDialect().sqlToQuery(on).sql),
+          chain
+        ),
+        where: async (condition: SQL) => {
+          where(new PgDialect().sqlToQuery(condition))
+          return table === transactions ? links : journal
+        },
+      }
+      return chain
+    }
+    const select = vi.fn(() => ({ from }))
+    return { db: { select } as unknown as DrizzleTx, select, where, innerJoin }
+  }
+
+  it('no documents: nothing is read', async () => {
+    const { db, select } = makeDb([], [])
+    expect(await findHeldByTransaction(db, [])).toEqual(new Set())
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('names the receipt and the invoice of a transaction, and an earlier receipt of it', async () => {
+    const { db } = makeDb(
+      [{ receipt: 'd1', invoice: 'd2' }],
+      [
+        { replaced: 'd3', reopened: null },
+        { replaced: null, reopened: 'd4' },
+      ],
+    )
+    const held = await findHeldByTransaction(db, ['d1', 'd2', 'd3', 'd4', 'd5'])
+    expect(['d1', 'd2', 'd3', 'd4', 'd5'].filter((id) => held.has(id))).toEqual([
+      'd1',
+      'd2',
+      'd3',
+      'd4',
+    ])
+  })
+
+  it('asks for the listed documents only, a deleted transaction included', async () => {
+    const { db, where, innerJoin } = makeDb([], [])
+    await findHeldByTransaction(db, ['d1', 'd2'])
+    expect(where.mock.calls.map(([query]) => query)).toMatchObject([
+      {
+        sql: '("transactions"."receipt_document_id" in ($1, $2) or "transactions"."invoice_document_id" in ($3, $4))',
+        params: ['d1', 'd2', 'd1', 'd2'],
+      },
+      {
+        sql:
+          `("transaction_audit_log"."metadata"->>'oldDocId' in ($1, $2)` +
+          ` or "transaction_audit_log"."metadata"->'before'->>'receiptDocumentId' in ($3, $4))`,
+        params: ['d1', 'd2', 'd1', 'd2'],
+      },
+    ])
+    expect(innerJoin).toHaveBeenCalledWith(
+      transactions,
+      '"transactions"."id" = "transaction_audit_log"."target_id"',
+    )
   })
 })

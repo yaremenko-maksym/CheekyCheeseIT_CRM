@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common'
-import { and, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 
 import { apiError } from '../common/api-error'
 import { documents, transactionAuditLog } from '../database/schema'
@@ -76,4 +76,36 @@ export async function isEarlierReceipt(
     )
     .limit(1)
   return entry !== undefined
+}
+
+/**
+ * The documents of `docIds` that `assertNotOwnedByTransaction` would refuse to delete permanently, so
+ * that a list does not offer that delete. One read for the whole list, without a lock.
+ */
+export async function findHeldByTransaction(
+  db: Pick<DrizzleTx, 'select'>,
+  docIds: string[],
+): Promise<Set<string | null>> {
+  if (docIds.length === 0) return new Set()
+  const links = await db
+    .select({ receipt: transactions.receiptDocumentId, invoice: transactions.invoiceDocumentId })
+    .from(transactions)
+    .where(
+      or(
+        inArray(transactions.receiptDocumentId, docIds),
+        inArray(transactions.invoiceDocumentId, docIds),
+      ),
+    )
+  const { metadata } = transactionAuditLog
+  const replaced = sql<string | null>`${metadata}->>'oldDocId'`
+  const reopened = sql<string | null>`${metadata}->'before'->>'receiptDocumentId'`
+  const entries = await db
+    .select({ replaced, reopened })
+    .from(transactionAuditLog)
+    .innerJoin(transactions, eq(transactions.id, transactionAuditLog.targetId))
+    .where(or(inArray(replaced, docIds), inArray(reopened, docIds)))
+  return new Set([
+    ...links.flatMap((l) => [l.receipt, l.invoice]),
+    ...entries.flatMap((e) => [e.replaced, e.reopened]),
+  ])
 }
