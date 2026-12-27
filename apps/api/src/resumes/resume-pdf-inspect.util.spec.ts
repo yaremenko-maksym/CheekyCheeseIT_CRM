@@ -1,4 +1,5 @@
 import { deflateSync } from 'node:zlib'
+import { encodeResumeMessage } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
 import { countTextOperators, inspectPdfContent } from './resume-pdf-inspect.util'
 
@@ -97,6 +98,47 @@ describe('inspectPdfContent: what a stream is charged', () => {
       amplifiedOperators: 6,
     })
   })
+})
+
+describe('inspectPdfContent: a stream that every page may read', () => {
+  const tenBytes = '0123456789'
+  // Three pages of ten bytes: 30 read, 10 stored.
+  it('is charged once per page, up to the budget', async () => {
+    await expect(inspectPdfContent(stream(tenBytes), 3, 30)).resolves.toMatchObject({
+      contentBytes: 10,
+      amplifiedBytes: 30,
+    })
+    await expect(inspectPdfContent(stream(tenBytes), 3, 29)).rejects.toThrow(
+      encodeResumeMessage('RESUME_FILE_TOO_COMPLEX'),
+    )
+  })
+
+  it('counts the largest stream, not the last one, and a document without pages as one page', async () => {
+    const pdf = Buffer.concat([stream(tenBytes), stream('abc')])
+    await expect(inspectPdfContent(pdf, 0, 13)).resolves.toMatchObject({ amplifiedBytes: 10 })
+  })
+
+  it.each([
+    '/Length1 9000',
+    '/Subtype /Type1C',
+    '/Subtype/Type1C',
+    '/Subtype /CIDFontType0C',
+    '/Subtype /OpenType',
+  ])('%s: a font program is read once, whatever the page count', async (dict) => {
+    await expect(inspectPdfContent(stream(tenBytes, dict), 30, 10)).resolves.toMatchObject({
+      contentBytes: 10,
+      amplifiedBytes: 0,
+    })
+  })
+
+  it.each(['/Length 10', '/Length10 1', '/Subtype /Form', '/Subtype /Type1Cx'])(
+    '%s: not a font program',
+    async (dict) => {
+      await expect(inspectPdfContent(stream(tenBytes, dict), 30, 10)).rejects.toThrow(
+        encodeResumeMessage('RESUME_FILE_TOO_COMPLEX'),
+      )
+    },
+  )
 })
 
 describe('countTextOperators: what is a text operator', () => {

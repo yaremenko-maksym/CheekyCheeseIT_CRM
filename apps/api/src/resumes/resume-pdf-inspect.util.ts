@@ -42,6 +42,11 @@ export const MAX_PDF_PAGES = 30
  * (This used to name a test that no longer exists — the earlier timing gate,
  * removed when the always-on assertions became functional. A comment citing a
  * deleted test is the same defect as a comment citing an unmeasured number.)
+ *
+ * It bounds `pages x largest stream` too (owner decision 2026-12-27): the parser reads a stream that
+ * all pages share once per page, and 31 MiB shared by 30 pages did not finish in 240 s. The price is
+ * that a long file with one very large content stream is refused even when only one page uses it:
+ * over about 1 MB on 30 pages.
  */
 export const MAX_PDF_CONTENT_BYTES = 32 * 1024 * 1024
 
@@ -99,6 +104,9 @@ export const MAX_PDF_TEXT_OPERATORS = 80_000
  */
 const PDF_IMAGE_FILTERS = ['DCTDecode', 'JPXDecode', 'JBIG2Decode', 'CCITTFaxDecode']
 
+/** An embedded font program: read once per document, so the page count does not multiply it. */
+const PDF_FONT_PROGRAM = /\/Length1\b|\/Subtype\s*\/(?:Type1C|CIDFontType0C|OpenType)\b/
+
 /**
  * True when the stream dictionary describes an image XObject rather than
  * something `extractText` walks. `/Subtype /Image` is the definitive signal;
@@ -117,6 +125,8 @@ export interface PdfInspection {
   streams: number
   /** Decoded bytes of everything that is not image data (memory). */
   contentBytes: number
+  /** `pages x the largest stream that is no font program`: the upper bound on bytes parsed. */
+  amplifiedBytes: number
   /** Text-showing operators across all content streams. */
   textOperators: number
   /** The busiest single stream — the unit the page count multiplies. */
@@ -152,6 +162,7 @@ export async function inspectPdfContent(
   let contentBytes = 0
   let textOperators = 0
   let largestStreamOperators = 0
+  let largestStreamBytes = 0
   let streams = 0
   let cursor = 0
 
@@ -205,6 +216,8 @@ export async function inspectPdfContent(
     contentBytes += decoded
     if (contentBytes > maxContentBytes) throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
 
+    if (!PDF_FONT_PROGRAM.test(dict)) largestStreamBytes = Math.max(largestStreamBytes, decoded)
+
     const ops = countTextOperators(decodedBuf, maxTextOperators)
     textOperators += ops
     // Stryker disable next-line EqualityOperator: an equal count assigns the same number.
@@ -217,8 +230,18 @@ export async function inspectPdfContent(
   const amplifiedOperators = Math.max(1, pages) * largestStreamOperators
   if (amplifiedOperators > maxTextOperators)
     throw new ResumeSourceRefusal(pdfTooBusy(maxTextOperators))
+  const amplifiedBytes = Math.max(1, pages) * largestStreamBytes
+  if (amplifiedBytes > maxContentBytes)
+    throw new ResumeSourceRefusal(encodeResumeMessage('RESUME_FILE_TOO_COMPLEX'))
 
-  return { streams, contentBytes, textOperators, largestStreamOperators, amplifiedOperators }
+  return {
+    streams,
+    contentBytes,
+    amplifiedBytes,
+    textOperators,
+    largestStreamOperators,
+    amplifiedOperators,
+  }
 }
 
 /**
