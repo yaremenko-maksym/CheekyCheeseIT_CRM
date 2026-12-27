@@ -92,7 +92,7 @@ jobs:
       # `main` for the schedule and the chosen branch for a `workflow_dispatch`.
       # The old `ref: main` ran a branch's YAML against main's scripts and
       # specs, so a fix to this sweep could not be proven before merge.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -237,7 +237,7 @@ jobs:
       AWS_SECRET_ACCESS_KEY: crmdevsecretkey
       PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
@@ -321,7 +321,7 @@ jobs:
       # (on a missing/expired PAT this falls back to a PUBLIC repo).
       PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 1
 

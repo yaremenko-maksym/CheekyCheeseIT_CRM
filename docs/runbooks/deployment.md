@@ -750,7 +750,7 @@ query; it keeps the fail-before-swap property that a single end-of-script check 
    `CRM_COLLECTOR_DB_PASSWORD` (GUC `crm_roles.collector_verifier`) follows the same way later.
    There is no owner secret: rotating `crm_user` is a deliberate manual owner step, not part of the
    deploy (roles file header, "WHY `crm_user`'s OWN PASSWORD IS NOT SET HERE").
-2. On the runner, in the deploy job: a sparse `actions/checkout` of
+2. On the runner, in the deploy job: a sparse `actions/checkout@v4` of
    `apps/api/src/database/privileges/scram-verifier.cli.mjs` (`persist-credentials: false`), then one
    step with the password in its own `env:` runs `printf %s "$CRM_APP_DB_PASSWORD" | node <cli>.mjs`
    (stdin, so no argv), masks the result with `::add-mask::`, and writes `CRM_APP_DB_VERIFIER` to
