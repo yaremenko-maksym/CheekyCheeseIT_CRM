@@ -135,8 +135,8 @@ describe('the list after a restore', () => {
     it('archived again within the double press: the end of the wait brings nothing back', () => {
       const { result, rerender } = restore()
       rerender({ rows: [user('a', '2026-12-02'), user('b')] })
-      act(() => vi.advanceTimersByTime(500))
       rerender({ rows: [user('b')] })
+      act(() => vi.advanceTimersByTime(500))
       expect(result.current.restored.size).toBe(0)
       expect(result.current.rows).toEqual([user('b')])
     })

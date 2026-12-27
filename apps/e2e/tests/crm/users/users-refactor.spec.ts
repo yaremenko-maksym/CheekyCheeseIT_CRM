@@ -422,10 +422,6 @@ test.describe('Users page refactor (PR 2)', () => {
           pendingTransactions: [],
         }),
       )
-      await page.route(new RegExp(`${API_RE}/users/${USERS.hr.id}$`), (r) =>
-        // Raw: the API answers with the `users` row, which no @crm/shared schema covers.
-        r.request().method() === 'DELETE' ? r.fulfill({ json: {} }) : r.fallback(),
-      )
       await page.goto('/users')
       const dialog = await openConfirm(page, 1280, USERS.hr)
       await answerable(page)

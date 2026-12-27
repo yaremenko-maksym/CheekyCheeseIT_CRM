@@ -622,6 +622,11 @@ describe('requisites', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
     expect(screen.getByText('Вийти без збереження?')).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Залишитися' }))
+    type(/^Гаманець USDT/, '0x1')
+    expect(screen.getByTestId('user-dialog-wallet')).toBeValid()
+    await save()
+    expect(screen.getByTestId('user-dialog-wallet')).toBeInvalid()
   })
 
   it('a bank account instead of the wallet, stored meanwhile: nothing goes', async () => {
