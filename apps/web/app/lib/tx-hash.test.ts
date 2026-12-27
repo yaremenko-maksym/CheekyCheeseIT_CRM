@@ -62,6 +62,10 @@ describe('txLinkError', () => {
     ['a hash in front of a link', `${HASH} https://etherscan.io`],
     ['a bare TRON hash', HEX],
     ['a TRON transaction link with a short hash', 'https://tronscan.org/#/transaction/abc123'],
+    [
+      'a TRON link with two hashes',
+      `https://tronscan.org/#/transaction/${HEX}?x=${'c'.repeat(64)}`,
+    ],
     ['a bare short hash', '0xabc'],
     ['a bare short hash with spaces and 0X', '  0Xabc'],
     ['a short hash in a transaction link', 'https://etherscan.io/tx/0xabc'],

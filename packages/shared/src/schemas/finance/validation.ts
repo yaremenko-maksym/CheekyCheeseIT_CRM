@@ -489,7 +489,10 @@ export function extractTransferHash(raw: string | null | undefined): string | nu
  */
 export function looksLikeMalformedTxHash(raw: string | null | undefined): boolean {
   const value = raw?.trim()
-  if (!value || extractTransferHash(value)) return false
+  if (!value) return false
+  // Two hashes in one Tronscan link: the page shows one of them, the claim could take the other.
+  if (/tronscan\.org.*[0-9a-f]{64}.*[0-9a-f]{64}/i.test(value)) return true
+  if (extractTransferHash(value)) return false
   return (
     /^0x/i.test(value) ||
     // Longer than an address, so it was meant to be a hash.

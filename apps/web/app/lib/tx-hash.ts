@@ -26,9 +26,9 @@ export function txHashError(value: string): string | null {
  * other value the API refuses as a link gets the API's own text here.
  */
 export function txLinkError(value: string | null): string | null {
-  const refused = extractTransferHash(value)
-    ? !/^https:\/\//i.test(String(value))
-    : looksLikeMalformedTxHash(value)
+  const refused =
+    looksLikeMalformedTxHash(value) ||
+    (extractTransferHash(value) && !/^https:\/\//i.test(String(value)))
   if (refused) {
     return i18n._(msg`Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…`)
   }

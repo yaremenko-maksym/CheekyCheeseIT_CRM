@@ -284,6 +284,14 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
       `https://tronscan.org/#/transaction/${'a'.repeat(65)}`,
     ],
     ['a TRON transaction link with no hash', 'https://tronscan.org/#/transaction/'],
+    [
+      'a TRON link with a second hash',
+      `https://tronscan.org/#/transaction/${'a'.repeat(64)}?x=${'b'.repeat(64)}`,
+    ],
+    [
+      'a TRON link with a second hash before the page',
+      `https://tronscan.org/?x=0x${'b'.repeat(64)}#/transaction/${'a'.repeat(64)}`,
+    ],
     ['an explorer link whose case is mixed', 'https://etherscan.io/TX/0xabc'],
     ['a short hash on an explorer outside the allow-list', 'https://blockscout.com/eth/tx/0xabc'],
     ['a mangled hash outside a /tx/ path', `https://etherscan.io/search?q=${short}`],
