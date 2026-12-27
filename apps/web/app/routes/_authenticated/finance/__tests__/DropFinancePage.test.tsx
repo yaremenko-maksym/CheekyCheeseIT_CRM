@@ -122,7 +122,7 @@ describe('DropFinancePage — page frame (QA-LOW-11)', () => {
     })
     renderPage()
     const scroller = screen.getByTestId('drop-finance-scroll')
-    expect(scroller).toHaveClass('overflow-y-auto', 'px-6', 'pt-4')
+    expect(scroller).toHaveClass('overflow-y-auto', 'px-4', 'lg:px-6', 'pt-4')
     // A message that stays in the corner gets its room at the end.
     expect(scroller).toHaveClass('pb-[calc(24px+var(--corner-room,0px))]')
     expect(scroller).toHaveStyle({ scrollbarGutter: 'stable' })
