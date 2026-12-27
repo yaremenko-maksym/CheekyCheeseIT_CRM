@@ -219,6 +219,7 @@ function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
   const stack = card.stackKeywords.length > 0 ? card.stackKeywords : card.matchedKeywords
   if (stack.length === 0) return null
   // By the name on the chip: `nodejs` of the vacancy and `Node.js` of a resume are one skill.
+  // Stryker disable next-line MethodExpression: a key that is only compared with keys folded the same way; upper and lower case pair the same skill names
   const skillOf = (keyword: string) => displayKeyword(keyword).toLowerCase()
   const hits = new Set(card.matchedKeywords.map(skillOf))
   return (
