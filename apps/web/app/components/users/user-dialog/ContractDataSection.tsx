@@ -82,19 +82,22 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
                     error={showError ? err : undefined}
                     hint={t`Використовується в MSA-контракті замість імені та прізвища. Формат, як у паспорті: прізвище, ім’я, по батькові.`}
                   >
-                    <Input
-                      placeholder={t`Іваненко Іван Іванович`}
-                      value={field.state.value}
-                      onChange={(e) => field.handleChange(e.target.value)}
-                      onBlur={field.handleBlur}
-                      aria-invalid={showError ? true : undefined}
-                      autoCapitalize="words"
-                      autoComplete="off"
-                      className={cn(
-                        showError && 'border-destructive focus-visible:ring-destructive/30',
-                      )}
-                      data-testid="user-dialog-legal-full-name"
-                    />
+                    {(control) => (
+                      <Input
+                        {...control}
+                        placeholder={t`Іваненко Іван Іванович`}
+                        value={field.state.value}
+                        onChange={(e) => field.handleChange(e.target.value)}
+                        onBlur={field.handleBlur}
+                        aria-invalid={showError ? true : undefined}
+                        autoCapitalize="words"
+                        autoComplete="off"
+                        className={cn(
+                          showError && 'border-destructive focus-visible:ring-destructive/30',
+                        )}
+                        data-testid="user-dialog-legal-full-name"
+                      />
+                    )}
                   </Field>
                 )
               }}
@@ -107,13 +110,16 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
                   label={t`Адреса реєстрації (ФОП)`}
                   hint={t`Ця адреса підставляється в текст контракту`}
                 >
-                  <Input
-                    placeholder={t`м. Київ, вул. Хрещатик, 1`}
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    data-testid="user-dialog-registration-address"
-                  />
+                  {(control) => (
+                    <Input
+                      {...control}
+                      placeholder={t`м. Київ, вул. Хрещатик, 1`}
+                      value={field.state.value}
+                      onChange={(e) => field.handleChange(e.target.value)}
+                      onBlur={field.handleBlur}
+                      data-testid="user-dialog-registration-address"
+                    />
+                  )}
                 </Field>
               )}
             </form.Field>

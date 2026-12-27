@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/lib/axios'
-import { contractTargetRoleSchema, CONTRACT_VARIABLE_DESCRIPTIONS } from '@crm/shared'
+import { contractTemplateEditorRoleSchema, CONTRACT_VARIABLE_DESCRIPTIONS } from '@crm/shared'
 import type { ContractTemplateRow, CustomVariable } from '@crm/shared'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import ReactMarkdown from 'react-markdown'
@@ -232,7 +232,7 @@ function ContractEditorPage() {
   const qc = useQueryClient()
 
   const roleUpper = roleParam.toUpperCase()
-  const parsed = contractTargetRoleSchema.safeParse(roleUpper)
+  const parsed = contractTemplateEditorRoleSchema.safeParse(roleUpper)
   // Rules of Hooks: every hook below must run on every render regardless of
   // whether `roleParam` parses, so `role` falls back to an arbitrary valid
   // role for the hook declarations themselves — `enabled: parsed.success`

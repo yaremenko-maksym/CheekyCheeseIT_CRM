@@ -25,6 +25,7 @@ import type { PendingShareScope } from '@/components/pending-share/cancel-pendin
 // rename of the key must reach these two invalidations too, and a literal
 // would have survived one silently (`use-project-approvals.ts` and
 // `cancel-pending-share.tsx` already imported it).
+import { refreshAfterUserArchive } from '@/hooks/use-archive'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { PENDING_QUERY_KEY } from '@/hooks/use-pending-items'
 
@@ -158,15 +159,7 @@ export function useArchiveUser(userId: string, archivedRole: UserProfileDto['rol
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
     mutationFn: () => api.delete(`/users/${userId}`).then((r) => r.data),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', userId] })
-      qc.invalidateQueries({ queryKey: ['users'] })
-      qc.invalidateQueries({ queryKey: ['users-admin'] })
-      if (archivedRole === 'SENIOR' || archivedRole === 'DROP') {
-        qc.invalidateQueries({ queryKey: ['teams'] })
-        qc.invalidateQueries({ queryKey: ['projects'] })
-      }
-    },
+    onSettled: () => refreshAfterUserArchive(qc),
     onSuccess: () =>
       toast.success(
         // Stryker disable next-line ObjectLiteral,StringLiteral: the select() macro must read these options at compile time, a changed one fails the transform before any test
@@ -438,14 +431,7 @@ export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
     // 'always': offline it fails at once with the toast. The default would hold it and send it after the reconnect.
     networkMode: 'always',
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['user-profile', userId] })
-      qc.invalidateQueries({ queryKey: ['users'] })
-      qc.invalidateQueries({ queryKey: ['users-admin'] })
-      if (role === 'SENIOR' || role === 'DROP') {
-        qc.invalidateQueries({ queryKey: ['teams'] })
-      }
-    },
+    onSettled: () => refreshAfterUserArchive(qc),
     onSuccess: () => {
       const toastMessage =
         role === 'SENIOR'

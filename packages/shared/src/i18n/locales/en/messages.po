@@ -12118,8 +12118,8 @@ msgid "Місяць зарплати"
 msgstr "Salary month"
 
 #: apps/web/app/components/job-sourcing/QuotaBar.tsx
-msgid "Використано {usedText}, зарезервовано {reservedText}, невизначено {uncertainText} з {totalText}"
-msgstr "Used {usedText}, reserved {reservedText}, uncertain {uncertainText} of {totalText}"
+msgid "Використано {usedText}, зарезервовано {reservedText}, не підтверджено {uncertainText} з {totalText}"
+msgstr "Used {usedText}, reserved {reservedText}, unconfirmed {uncertainText} of {totalText}"
 
 #: apps/web/app/lib/nav-model.ts
 msgid "Користувачі"

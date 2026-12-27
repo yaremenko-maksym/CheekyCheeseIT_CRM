@@ -26,6 +26,9 @@ import type { MessageDescriptor } from '@lingui/core'
  */
 export const contractTargetRoleSchema = z.enum(['HR', 'SENIOR', 'JUNIOR', 'DROP', 'MANAGER'])
 
+/** Roles whose template is offered for editing: a MANAGER signs no contract (owner 2026-12-09). */
+export const contractTemplateEditorRoleSchema = contractTargetRoleSchema.exclude(['MANAGER'])
+
 export const contractTemplateSchema = z.object({
   id: z.string().uuid(),
   targetRole: contractTargetRoleSchema,

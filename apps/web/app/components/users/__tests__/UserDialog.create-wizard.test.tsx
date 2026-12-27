@@ -975,6 +975,17 @@ describe('UserDialog — email/displayName field errors (fix-round 2, CI-5/CR-H-
     expect(screen.getByText('Ім’я — мінімум 2 символи')).toBeInTheDocument()
     expect(name).toHaveAttribute('aria-invalid', 'true')
     await waitFor(() => expect(email).toHaveFocus())
+    // Every error of the step is announced, and each field says its own name and error.
+    expect(screen.getAllByRole('alert').map((line) => line.textContent)).toEqual([
+      'Введіть email',
+      'Ім’я — мінімум 2 символи',
+      'ПІБ обов’язкове для контракту',
+      'Вкажіть місячну зарплату більше нуля для джуніора та HR',
+    ])
+    expect(email).toHaveAccessibleName(/Email/i)
+    expect(email).toHaveAccessibleDescription('Введіть email')
+    expect(name).toHaveAccessibleName(/Ім’я/)
+    expect(name).toHaveAccessibleDescription('Ім’я — мінімум 2 символи')
 
     await user.type(email, 'new@example.com')
     expect(screen.queryByText('Введіть email')).toBeNull()

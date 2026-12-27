@@ -70,6 +70,7 @@ import { ProfileNameLink } from '@/components/users/ProfileNameLink'
 import { useDeleteDocument, useHardDeleteDocument, useRestoreDocument } from '@/hooks/use-documents'
 import { saveBlobUrl, useDocumentDownload } from '@/hooks/use-document-download'
 import { useDocumentBlob } from '@/hooks/use-document-blob'
+import { useRetryWhenOnline } from '@/hooks/use-retry-when-online'
 import { fetchContractPdfBlob } from '@/components/user-profile/contract/useEmployeeContract'
 import { DocumentImage } from './document-image'
 import { getDocumentDisplayName } from './document-display-name'
@@ -120,6 +121,7 @@ function formatMessageFor(mimeType: string): MessageDescriptor {
 function useContractBlob(userId: string | undefined, open: boolean) {
   // `blobUrl: null`: it did not load.
   const [result, setResult] = useState<{ userId: string; blobUrl: string | null } | null>(null)
+  const attempt = useRetryWhenOnline(result !== null && result.blobUrl === null)
 
   useEffect(() => {
     if (!open || !userId) return
@@ -140,7 +142,7 @@ function useContractBlob(userId: string | undefined, open: boolean) {
       revokeBlob?.()
       setResult(null)
     }
-  }, [open, userId])
+  }, [open, userId, attempt])
 
   // The render that brings another person still holds the result of the one before.
   const own = result?.userId === userId ? result : null

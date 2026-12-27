@@ -80,7 +80,7 @@ export function QuotaBar({
       </p>
       <div
         role="img"
-        aria-label={t`Використано ${usedText}, зарезервовано ${reservedText}, невизначено ${uncertainText} з ${totalText}`}
+        aria-label={t`Використано ${usedText}, зарезервовано ${reservedText}, не підтверджено ${uncertainText} з ${totalText}`}
         className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted"
       >
         <div

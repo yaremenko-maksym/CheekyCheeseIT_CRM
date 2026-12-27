@@ -33,6 +33,10 @@ import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import { RejoinTeamDialog } from '../RejoinTeamDialog'
 
+const refusal = (statusCode: number, code: string) => ({
+  response: { status: statusCode, data: { statusCode, code, message: code } },
+})
+
 function renderDialog() {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -150,7 +154,7 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
       .mockResolvedValueOnce({ data: [TEAM] })
       .mockResolvedValue({ data: [] })
     answer(list)
-    vi.mocked(api.post).mockRejectedValueOnce({ response: { status: 409, data: {} } })
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(400, 'TEAM_ALREADY_HAS_SENIOR'))
     renderDialog()
     const join = screen.getByTestId('rejoin-team-mode-join-drop')
     await waitFor(() => expect(join).toBeEnabled())
@@ -167,6 +171,29 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     fireEvent.click(screen.getByTestId('rejoin-team-submit'))
     await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith('Оберіть команду дропа'))
     expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a server failure', () => ({ response: { status: 502, data: {} } })],
+    ['a request limit', () => ({ response: { status: 429, data: {} } })],
+    [
+      'a refusal about something else',
+      () => refusal(409, 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'),
+    ],
+  ])('%s keeps the chosen team', async (_, error) => {
+    answer(() => Promise.resolve({ data: [TEAM] }))
+    vi.mocked(api.post).mockRejectedValueOnce(error()).mockResolvedValueOnce({ data: {} })
+    renderDialog()
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    await waitFor(() => expect(join).toBeEnabled())
+    fireEvent.click(join)
+    fireEvent.keyDown(await screen.findByTestId('rejoin-drop-team-trigger'), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: TEAM.name }))
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(api.post).mock.calls[1]![1]).toMatchObject({ dropTeamId: TEAM.id })
   })
 
   it('tells an empty list from a failed read', async () => {

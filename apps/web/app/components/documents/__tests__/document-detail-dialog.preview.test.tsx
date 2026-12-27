@@ -265,6 +265,31 @@ it('an uploaded file opened without a network says so, and loads when the networ
   expect(pane()).toMatchObject({ error: false, file: 'blob:1' })
 })
 
+it('a contract opened without a network loads when the network is back', async () => {
+  await openDetails()
+  await fails(0)
+  expect(pane()).toEqual(FAILED)
+  act(() => void window.dispatchEvent(new Event('online')))
+  expect(pane()).toEqual(LOADING)
+  await arrives(1)
+  expect(pane()).toMatchObject({ error: false, file: 'blob:1' })
+  // A loaded contract is left alone.
+  act(() => void window.dispatchEvent(new Event('online')))
+  expect(requests).toHaveLength(2)
+})
+
+it('a file whose link was known loads when the network is back', async () => {
+  await openDetails(upload)
+  await arrives(0, link())
+  await fails(1)
+  expect(pane()).toEqual(FAILED)
+  act(() => void window.dispatchEvent(new Event('online')))
+  await arrives(2, file())
+  expect(pane()).toMatchObject({ error: false, file: 'blob:1' })
+  act(() => void window.dispatchEvent(new Event('online')))
+  expect(requests).toHaveLength(3)
+})
+
 // The API answers 404 for the file of an archived document.
 it.each(['application/pdf', 'image/png'])('an archived %s is not asked for', async (mimeType) => {
   const { switchTo } = await openDetails(upload)

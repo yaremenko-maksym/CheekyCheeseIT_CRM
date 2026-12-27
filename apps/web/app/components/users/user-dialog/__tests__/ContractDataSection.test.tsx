@@ -105,6 +105,7 @@ describe('ContractDataSection', () => {
     fireEvent.blur(legal())
     await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBe('true'))
     expect(legal()).toHaveClass('border-destructive')
+    expect(legal()).toHaveAccessibleDescription(screen.getByRole('alert').textContent ?? '')
   })
 
   // The update leaves an empty name out, so the old one stayed after a "saved" message.

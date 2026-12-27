@@ -67,7 +67,8 @@ vi.mock('@/components/admin/MarkdownDiff', () => ({
 
 // TanStack Router — stub createFileRoute so Route.options.component is accessible.
 // createFileRoute(path) → returns a function that accepts { component } config
-// and stores it in `.options`. useNavigate returns a no-op stub.
+// and stores it in `.options`. useNavigate returns one shared stub.
+const navigate = vi.hoisted(() => vi.fn())
 vi.mock('@tanstack/react-router', async (importActual) => {
   const actual = await importActual<typeof import('@tanstack/react-router')>()
   return {
@@ -76,7 +77,7 @@ vi.mock('@tanstack/react-router', async (importActual) => {
       options: opts,
       useParams: vi.fn(() => ({ role: 'senior' })),
     }),
-    useNavigate: () => vi.fn(),
+    useNavigate: () => navigate,
   }
 })
 
@@ -276,14 +277,17 @@ describe('ContractEditorPage layout', () => {
   // the page renders the SENIOR editor — `role` falls back to 'SENIOR' so the
   // hooks can be declared unconditionally — which would silently serve the
   // wrong template for a bogus URL.
-  it.each(['bogus', 'admin', ''])(
-    'renders nothing when the :role param does not parse (%j)',
+  // `manager` is a real role that signs no contract: its template would have no reader.
+  it.each(['bogus', 'admin', '', 'manager'])(
+    'goes back to the list when the :role param names no template (%j)',
     async (badRole) => {
+      navigate.mockClear()
       await renderContractEditor(badRole)
       await resolveFlushPromises()
 
       expect(screen.queryByTestId('contract-editor-wrapper')).not.toBeInTheDocument()
       expect(screen.queryByTestId('variables-panel-wrapper')).not.toBeInTheDocument()
+      expect(navigate).toHaveBeenCalledWith({ to: '/admin/contracts' })
     },
   )
 

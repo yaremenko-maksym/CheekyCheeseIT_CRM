@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDocumentDownloadUrl } from './use-documents'
+import { useRetryWhenOnline } from './use-retry-when-online'
 
 export interface UseDocumentBlobResult {
   /** ObjectURL готов для <iframe src> и <a href download>. */
@@ -51,6 +52,7 @@ export function useDocumentBlob(
   })
 
   const presignedUrl = urlQuery.data?.url ?? null
+  const attempt = useRetryWhenOnline(failedId !== null)
 
   const revokeCurrent = useCallback(() => {
     revokeRef.current?.()
@@ -117,7 +119,7 @@ export function useDocumentBlob(
       return
     }
     void fetchBlob(presignedUrl, docId)
-  }, [open, presignedUrl, docId, fetchBlob])
+  }, [open, presignedUrl, docId, fetchBlob, attempt])
 
   // Сброс при смене документа или закрытии
   useEffect(() => {

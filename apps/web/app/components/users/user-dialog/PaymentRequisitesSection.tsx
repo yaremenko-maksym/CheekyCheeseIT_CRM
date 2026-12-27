@@ -96,20 +96,23 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         const err = showError ? field.state.meta.errors[0] : undefined
                         return (
                           <Field label={t`Гаманець USDT (ERC-20)`} error={err} required>
-                            <Input
-                              placeholder="0x..."
-                              value={field.state.value}
-                              onChange={(e) => field.handleChange(e.target.value)}
-                              onBlur={field.handleBlur}
-                              autoComplete="off"
-                              autoCapitalize="off"
-                              autoCorrect="off"
-                              spellCheck={false}
-                              className={cn(
-                                err && 'border-destructive focus-visible:ring-destructive/30',
-                              )}
-                              data-testid="user-dialog-wallet"
-                            />
+                            {(control) => (
+                              <Input
+                                {...control}
+                                placeholder="0x..."
+                                value={field.state.value}
+                                onChange={(e) => field.handleChange(e.target.value)}
+                                onBlur={field.handleBlur}
+                                autoComplete="off"
+                                autoCapitalize="off"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                className={cn(
+                                  err && 'border-destructive focus-visible:ring-destructive/30',
+                                )}
+                                data-testid="user-dialog-wallet"
+                              />
+                            )}
                           </Field>
                         )
                       }}
@@ -117,12 +120,15 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                     <form.Field name="walletUsdtLabel">
                       {(field) => (
                         <Field label={t`Мітка гаманця (необов’язково)`}>
-                          <Input
-                            placeholder={t`наприклад: основний`}
-                            value={field.state.value}
-                            onChange={(e) => field.handleChange(e.target.value)}
-                            onBlur={field.handleBlur}
-                          />
+                          {(control) => (
+                            <Input
+                              {...control}
+                              placeholder={t`наприклад: основний`}
+                              value={field.state.value}
+                              onChange={(e) => field.handleChange(e.target.value)}
+                              onBlur={field.handleBlur}
+                            />
+                          )}
                         </Field>
                       )}
                     </form.Field>
@@ -145,18 +151,21 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         const err = showError ? field.state.meta.errors[0] : undefined
                         return (
                           <Field label={t`ПІБ отримувача (ФОП)`} error={err} required>
-                            <Input
-                              placeholder={t`Іваненко Іван Іванович`}
-                              value={field.state.value}
-                              onChange={(e) => field.handleChange(e.target.value)}
-                              onBlur={field.handleBlur}
-                              autoCapitalize="words"
-                              autoComplete="off"
-                              data-testid="user-dialog-bank-recipient"
-                              className={cn(
-                                err && 'border-destructive focus-visible:ring-destructive/30',
-                              )}
-                            />
+                            {(control) => (
+                              <Input
+                                {...control}
+                                placeholder={t`Іваненко Іван Іванович`}
+                                value={field.state.value}
+                                onChange={(e) => field.handleChange(e.target.value)}
+                                onBlur={field.handleBlur}
+                                autoCapitalize="words"
+                                autoComplete="off"
+                                data-testid="user-dialog-bank-recipient"
+                                className={cn(
+                                  err && 'border-destructive focus-visible:ring-destructive/30',
+                                )}
+                              />
+                            )}
                           </Field>
                         )
                       }}
@@ -177,19 +186,22 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         const err = showError ? field.state.meta.errors[0] : undefined
                         return (
                           <Field label="IBAN" error={err} required>
-                            <Input
-                              placeholder="UA000000000000000000000000000"
-                              value={field.state.value}
-                              onChange={(e) => field.handleChange(e.target.value)}
-                              onBlur={field.handleBlur}
-                              autoCapitalize="characters"
-                              autoCorrect="off"
-                              spellCheck={false}
-                              data-testid="user-dialog-bank-iban"
-                              className={cn(
-                                err && 'border-destructive focus-visible:ring-destructive/30',
-                              )}
-                            />
+                            {(control) => (
+                              <Input
+                                {...control}
+                                placeholder="UA000000000000000000000000000"
+                                value={field.state.value}
+                                onChange={(e) => field.handleChange(e.target.value)}
+                                onBlur={field.handleBlur}
+                                autoCapitalize="characters"
+                                autoCorrect="off"
+                                spellCheck={false}
+                                data-testid="user-dialog-bank-iban"
+                                className={cn(
+                                  err && 'border-destructive focus-visible:ring-destructive/30',
+                                )}
+                              />
+                            )}
                           </Field>
                         )
                       }}
@@ -210,18 +222,21 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         const err = showError ? field.state.meta.errors[0] : undefined
                         return (
                           <Field label={t`РНОКПП`} error={err} required>
-                            <Input
-                              placeholder="1234567890"
-                              value={field.state.value}
-                              onChange={(e) => field.handleChange(e.target.value)}
-                              onBlur={field.handleBlur}
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              data-testid="user-dialog-bank-rnokpp"
-                              className={cn(
-                                err && 'border-destructive focus-visible:ring-destructive/30',
-                              )}
-                            />
+                            {(control) => (
+                              <Input
+                                {...control}
+                                placeholder="1234567890"
+                                value={field.state.value}
+                                onChange={(e) => field.handleChange(e.target.value)}
+                                onBlur={field.handleBlur}
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                data-testid="user-dialog-bank-rnokpp"
+                                className={cn(
+                                  err && 'border-destructive focus-visible:ring-destructive/30',
+                                )}
+                              />
+                            )}
                           </Field>
                         )
                       }}
@@ -229,12 +244,15 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                     <form.Field name="bankUahBankName">
                       {(field) => (
                         <Field label={t`Банк (необов’язково)`}>
-                          <Input
-                            placeholder={t`ПриватБанк`}
-                            value={field.state.value}
-                            onChange={(e) => field.handleChange(e.target.value)}
-                            onBlur={field.handleBlur}
-                          />
+                          {(control) => (
+                            <Input
+                              {...control}
+                              placeholder={t`ПриватБанк`}
+                              value={field.state.value}
+                              onChange={(e) => field.handleChange(e.target.value)}
+                              onBlur={field.handleBlur}
+                            />
+                          )}
                         </Field>
                       )}
                     </form.Field>

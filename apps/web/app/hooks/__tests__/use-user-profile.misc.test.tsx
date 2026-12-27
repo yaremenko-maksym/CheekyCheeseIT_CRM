@@ -129,20 +129,35 @@ describe('useAdminSetNote', () => {
   })
 })
 
+const ARCHIVE_KEYS = [
+  ['user-profile'],
+  ['user-team'],
+  ['user-projects'],
+  ['users'],
+  ['users-admin'],
+  ['users-all'],
+  ['login-as-users'],
+  ['finance-salary-recipients'],
+  ['teams'],
+  ['team'],
+  ['projects'],
+  ['interviews', 'seniors'],
+]
+
 describe('useArchiveUser', () => {
   it.each([
-    ['SENIOR', 'Сеньйора й команду заархівовано', true],
-    ['DROP', 'Дропа й команду заархівовано', true],
-    ['HR', 'Користувача заархівовано', false],
-  ] as const)('%s: the toast is "%s", team lists refresh: %s', async (role, expected, teams) => {
+    ['SENIOR', 'Сеньйора й команду заархівовано'],
+    ['DROP', 'Дропа й команду заархівовано'],
+    ['HR', 'Користувача заархівовано'],
+  ] as const)('%s: the toast is "%s", every read it changes refreshes', async (role, expected) => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
     const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     renderProbe(() => useArchiveUser('user-1', role), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
-    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey?.[0])
+    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey)
     refresh.mockRestore()
-    expect([keys.includes('teams'), keys.includes('projects')]).toEqual([teams, teams])
+    expect(keys).toEqual(ARCHIVE_KEYS)
   })
 
   it('a refusal without a code shows the archive fallback text', async () => {
@@ -157,18 +172,18 @@ describe('useArchiveUser', () => {
 
 describe('useUnarchiveUser', () => {
   it.each([
-    ['SENIOR', 'Сеньйора та команду відновлено', true],
-    ['DROP', 'Дропа та команду відновлено', true],
-    ['HR', 'Користувача відновлено', false],
-  ] as const)('%s: the toast is "%s", team lists refresh: %s', async (role, expected, teams) => {
+    ['SENIOR', 'Сеньйора та команду відновлено'],
+    ['DROP', 'Дропа та команду відновлено'],
+    ['HR', 'Користувача відновлено'],
+  ] as const)('%s: the toast is "%s", every read it changes refreshes', async (role, expected) => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
     const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     renderProbe(() => useUnarchiveUser('user-1', role), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
-    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey?.[0])
+    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey)
     refresh.mockRestore()
-    expect(keys.includes('teams')).toBe(teams)
+    expect(keys).toEqual(ARCHIVE_KEYS)
   })
 
   it('error toast', async () => {
@@ -188,7 +203,6 @@ describe('saved, but the answer is unavailable (#1880)', () => {
     paymentMethod: 'USDT_ERC20',
     walletUsdtErc20: '0x0000000000000000000000000000000000dEaD',
   } as const
-  const ARCHIVE_KEYS = [['user-profile', 'user-1'], ['users'], ['users-admin']]
 
   it.each([
     [
@@ -228,7 +242,7 @@ describe('saved, but the answer is unavailable (#1880)', () => {
       'post',
       () => useUnarchiveUser('user-1', 'DROP'),
       undefined,
-      [...ARCHIVE_KEYS, ['teams']],
+      ARCHIVE_KEYS,
     ],
   ] as const)(
     '%s: shows the catalog text and refetches',
