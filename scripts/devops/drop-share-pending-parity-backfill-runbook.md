@@ -1,4 +1,4 @@
-# Drop-share pending parity backfill — runbook
+# Drop-share pending-parity — DDL apply runbook (task-infra-drop-share-pending-parity-ddl, PR #443)
 
 > **Scope:** deploy wiring for DDL files from security-review PR #443
 > (`fix/drop-share-pending-parity`). Two files stay hardwired into
@@ -38,8 +38,9 @@ the same .sql (STEP 1 — singleton state table `drop_cascade_origin_marker_stat
 STEP 2 — schema/column, STEP 3 — the `UPDATE` itself). This file must be applied
 **twice** in a single rollout — see §4.
 
-**Round 6 review (self-referential boundary, not a calendar date).** The predicate
-`created_at < first_applied_at + INTERVAL '24 hours'`, where `first_applied_at` is
+**Round 6 review (self-referential boundary, not a calendar date).** The STEP 3
+predicate is `WHERE drop_cascade_origin IS NULL AND type = 'DROP_PENDING_PAYOUT' AND
+created_at < first_applied_at + INTERVAL '24 hours'`, where `first_applied_at` is
 the moment of first-ever application of this file to THIS DB (written once, in STEP 1,
 `ON CONFLICT DO NOTHING`). The cutoff is NOT calendar and deliberately catches rows
 created AFTER the column was added — that's not a bug, that's exactly what the second

@@ -71,7 +71,7 @@ SKIP_UNIT_TESTS="${SKIP_UNIT_TESTS:-0}"
 TUNNEL_LOG=""
 TUNNEL_URL=""
 # Steps: 1=checkout, 2=pnpm install, 3=.env setup, 4=shared build, 5=database,
-#        6=db:push + seed, 7=unit tests, 8=build + start, 9=wait for ready, 10=tunnel.
+#       6=db:push + seed, 7=unit tests, 8=build + start, 9=wait for ready, 10=tunnel.
 TOTAL_STEPS="10"
 [ "$SKIP_TUNNEL" = "1" ] && TOTAL_STEPS="9"
 
@@ -284,7 +284,7 @@ if ! pnpm --filter @crm/shared build; then
   exit 1
 fi
 
-# 5. The scratch database: create it when missing.
+# 5. The scratch database: create it when it is missing.
 echo "[5/$TOTAL_STEPS] Database $PG_DB"
 if ! psql_q "SELECT 1" >/dev/null; then
   if ! PGPASSWORD="$PG_PW" createdb -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" "$PG_DB"; then

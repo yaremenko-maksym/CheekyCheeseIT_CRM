@@ -620,7 +620,7 @@ the header of `check-mutation-tally.mjs`.
 (task-mutation-gate nightly-alert-fidelity, 2026-09-03). Before this, every
 `KIND=mutation` failure — a leg crashing before Stryker even started, a
 corrupt report, zero reports produced, OR real survivors — produced the SAME
-issue body ("surviving mutants — what to do"). The nightly was red on
+issue body ("surviving mutants — here is what to do"). The nightly was red on
 every single scheduled run from its first trigger (2026-08-12) through at
 least 2026-09-03, and for most of that window the cause was a leg failing
 before any mutant ran — yet the open issue read, every night, as ordinary

@@ -68,7 +68,7 @@ for (const name of readdirSync(SKILLS_DIR).sort()) {
     problems.push(`${name}: frontmatter name = «${declared}», does not match directory name`)
   }
   if (!whenToUse || whenToUse.replace(/^['"]|['"]$/g, '').length === 0) {
-    problems.push(`${name}: no when_to_use — skill-loader won't auto-invoke by trigger`)
+    problems.push(`${name}: no when_to_use — the skill loader cannot invoke it by trigger`)
   }
   onDisk.set(name, { declared, whenToUse })
 }

@@ -105,7 +105,7 @@ BASE_BRANCH="${BASE_BRANCH:-main}"
 PR_BRANCH="${PR_BRANCH:-infra/cloudflare-ips-auto-update}"
 DRY_RUN="${DRY_RUN:-0}"
 RUNBOOK_PATH="docs/runbooks/origin-mtls-and-firewall.md"
-ISSUE_TITLE_MARKER="Диапазоны Cloudflare изменились"
+ISSUE_TITLE_MARKER="Cloudflare ranges changed"
 
 for var in REPO OWNER_LOGIN; do
   if [ -z "${!var:-}" ]; then
@@ -124,9 +124,9 @@ trap 'rm -rf "$WORKDIR"' EXIT
 
 # NOTE: deliberately NOT `%q`-quoted (unlike post-merge-alert.sh's run_gh).
 # `%q` byte-escapes anything it treats as needing quoting, which for a
-# multi-byte UTF-8 string (every non-ASCII body/title this script builds)
+# multi-byte UTF-8 string (every Cyrillic body/title this script builds)
 # means each byte comes out as an individual `\NNN` octal escape — a
-# multi-paragraph issue body turns into a wall of octal digits, in
+# multi-paragraph Russian issue body turns into a wall of octal digits, in
 # both a human's terminal AND in `grep` matching against this output. This
 # is a PREVIEW of intent, not a paste-able command (the bodies are pages
 # long) — plain `$*` keeps the actual title/body text legible, which matters

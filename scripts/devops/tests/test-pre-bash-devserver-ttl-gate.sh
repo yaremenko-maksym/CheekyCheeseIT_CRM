@@ -6,7 +6,7 @@
 # WHY THIS FILE EXISTS AT ALL. This hook was not in the original scope: the
 # reported false positive named only pre-bash-live-db-guard. But both hooks
 # carried the SAME launcher regex, copy-pasted, so narrowing one left
-# `git show :pnpm-lock.yaml | grep -n vite` still blocked — reproduced on
+# `git show <ref>:pnpm-lock.yaml | grep -n vite` still blocked — reproduced on
 # 2026-08-18 with the narrowed live-db-guard already in place. "The scoped hook
 # now allows it" would have been a true statement and a useless fix.
 #
@@ -48,7 +48,7 @@ assert_green "wrapped launch passes correctly" \
 assert_green "wrapped launch with environment variable prefix" \
   -- h "$TTL -- DATABASE_URL=postgresql://h:5432/crm_qa API_PORT=3011 pnpm --filter @crm/api dev"
 
-assert_green "outside worktree/scratchpad — owner's stack is not gated" \
+assert_green "outside a worktree/scratchpad — the owner's stack is not gated" \
   -- h "pnpm --filter @crm/api dev" "$WS"
 
 # ── red ───────────────────────────────────────────────────────────────────────
@@ -77,7 +77,7 @@ assert_red "DECOY: dev-ttl.sh mentioned in another segment, launch not wrapped" 
   --contains '"decision": "block"' \
   -- h "echo $TTL && pnpm --filter @crm/api dev"
 
-assert_red "quotes don't parse — degraded parsing still catches the launch" \
+assert_red "quotes do not parse — the degraded parse still catches the launch" \
   --contains '"decision": "block"' \
   -- h "pnpm --filter @crm/api dev \"unbalanced"
 
@@ -175,7 +175,7 @@ assert_red "TTL gate: quote, then escaped space" \
 
 assert_red "TTL gate: escaped newline does not end a word" \
   --contains '"decision": "block"' \
-  -- h "echo a\
+  -- h "echo a\\
 # && pnpm --filter @crm/api dev"
 
 assert_green "TTL gate: real comment still not a launch" \
@@ -219,7 +219,7 @@ assert_red "TTL gate SR-H-20 form 2: <(true)# then launch" \
 for form in "bash -c 'pnpm --filter @crm/api dev' dev-ttl.sh" "sh -c 'pnpm --filter @crm/api dev' x dev-ttl.sh" \
             "bash -ec 'pnpm --filter @crm/api dev' x dev-ttl.sh" \
             "bash -o pipefail -c 'pnpm --filter @crm/api dev' dev-ttl.sh"; do
-  assert_red "TTL gate: payload after -c — bare launch, dev-ttl.sh is $0 here: $form" \
+  assert_red "TTL gate: the payload after -c is a bare launch, dev-ttl.sh here is \$0: $form" \
     --contains '"decision": "block"' \
     -- h "$form"
 done
@@ -292,7 +292,7 @@ assert_red "REPRO-1 other side: pnpm dlx vite (no inline port)" \
   --contains '"decision": "block"' \
   -- h "pnpm dlx vite"
 
-assert_red "REPRO-1 other side: npm exec -- vite (`--` used to swallow the command word)" \
+assert_red "REPRO-1 other side: npm exec -- vite (\`--\` used to eat the command word)" \
   --contains '"decision": "block"' \
   -- h "npm exec -- vite"
 
@@ -435,7 +435,7 @@ assert_green "REPRO-4: python string literals in heredoc (2 false positives)" \
 # bash, which prints the text unexpanded). HEREDOC_RE never matched this form,
 # so such a body used to be read as ordinary code.
 ESC_DELIM=$'cat > notes.md <<\\EOF\n$(pnpm --filter @crm/api dev)\nEOF'
-assert_green "REPRO-2/4 related form: <<\\EOF also escapes the delimiter — body is inert" \
+assert_green "REPRO-2/4 related form: <<\\\\EOF also escapes the delimiter — the body is inert" \
   -- h "$ESC_DELIM"
 
 # Found by attacking the span scanner rather than by reading it: an escaped
@@ -509,7 +509,7 @@ assert_red "QUOTE PARITY: quoted body, then unquoted with launch" \
 # comment rule is shared, a span needs its terminator, and every span is
 # confirmed against the bodies the segmenter actually captured.
 CMT_SUBST=$'# cat > note.md <<\'EOF\'\n$(pnpm --filter @crm/api dev)\nEOF'
-assert_red "DIFFERENTIAL: heredoc opener hidden in comment — $() form" \
+assert_red "DIFFERENTIAL: the heredoc opener is hidden in a comment — \$() form" \
   --contains '"decision": "block"' \
   -- h "$CMT_SUBST"
 
@@ -567,7 +567,7 @@ assert_red "CR-M-3 fail-open: same with pnpm dev in the body" \
   -- h "$CMT_IN_SUBST2"
 
 CMT_IN_BACKTICK=$'cat <<\'EOF\' `true #`\n`vite`\nEOF\n`'
-assert_red "CR-M-3 fail-open: backticks instead of $()" \
+assert_red "CR-M-3 fail-open: backticks instead of \$()" \
   --contains '"decision": "block"' \
   -- h "$CMT_IN_BACKTICK"
 
@@ -592,7 +592,7 @@ assert_red "attempt-3 b: case template paren \$(case x in x) true #)" \
 # verified by execution: nothing runs). The crude rule refuses it too:
 # that's overpayment, not a finding, and it's cheaper than parsing quote state.
 CMT_IN_DQUOTE=$'cat <<\'EOF\' "$(true #)"\n`vite`\nEOF\n)'
-assert_red "attempt-3 c: $() inside double quotes (overpayment, form does not execute)" \
+assert_red "attempt-3 c: \$( inside double quotes (overcautious, the form does not run)" \
   --contains '"decision": "block"' \
   -- h "$CMT_IN_DQUOTE"
 
@@ -600,27 +600,27 @@ assert_red "attempt-3 c: $() inside double quotes (overpayment, form does not ex
 # them contains `(` or backtick in the opener line — exactly why the denylist
 # was replaced with the allowlist.
 CONT_SUBST=$'cat <<\'EOF\' \\\n$(true #)\n`vite`\nEOF\n)'
-assert_red "attempt-4 a: line continuation carries $() to the next physical line" \
+assert_red "attempt-4 a: a line continuation moves \$( to the next physical line" \
   --contains '"decision": "block"' \
   -- h "$CONT_SUBST"
 
 CONT_DOLLAR=$'cat <<\'EOF\' $\\\n(true #)\n`vite`\nEOF\n)'
-assert_red "attempt-4 b: $ before continuation, paren on next line" \
+assert_red "attempt-4 b: \$ before the continuation, the bracket on the next line" \
   --contains '"decision": "block"' \
   -- h "$CONT_DOLLAR"
 
 BRACE_EXP=$'cat <<\'EOF\' ${x:-#}\n`vite`\nEOF'
-assert_red "attempt-4 c: ${…} in the opener line" \
+assert_red "attempt-4 c: \${…} in the opener line" \
   --contains '"decision": "block"' \
   -- h "$BRACE_EXP"
 
 BARE_DOLLAR=$'cat <<\'EOF\' $\n`vite`\nEOF'
-assert_red "attempt-4 d: lone $ in the opener line" \
+assert_red "attempt-4 d: a lone \$ in the opener line" \
   --contains '"decision": "block"' \
   -- h "$BARE_DOLLAR"
 
 SEMI_LAUNCH=$'cat <<\'EOF\' ; pnpm --filter @crm/api dev\nnote\nEOF'
-assert_red "allowlist: `;` not in list — launch on opener line not hidden" \
+assert_red "allowlist: \`;\` is not listed — a launch on the opener line does not hide" \
   --contains '"decision": "block"' \
   -- h "$SEMI_LAUNCH"
 
@@ -669,7 +669,7 @@ assert_red "DIFFERENTIAL: heredoc without terminator — uncertainty grants no e
   -- h "$UNTERMINATED"
 
 DELIM_PAREN=$'echo "$(cat <<\'EOF\'\nnote\nEOF)" && $(pnpm --filter @crm/api dev)'
-assert_red "DIFFERENTIAL: terminator in the form `EOF)`, then launch" \
+assert_red "DIFFERENTIAL: the terminator has the form \`EOF)\`, then a launch" \
   --contains '"decision": "block"' \
   -- h "$DELIM_PAREN"
 
@@ -861,6 +861,8 @@ BASH -c 'echo hi'
 ROWS
 
 # ── fix round 6 (#1659 SR-M-1 / CR-M-1): a glob that starts the command word after a word ──
+# `(` is a subshell only at command position; after a wrapper (`command (v)ite`) zsh globs it.
+# Every wrapper cmdscan knows x every round-5 glob spelling (helper in lib/hook-harness.sh);
 # `dev-ttl.sh vite` is allowed literally, so 28 of 29 wrappers are kept.
 glob_wrapper_table h '"decision": "block"' vite "" 252 \
   '(v)ite' '(v|x)ite' '^x' '*ite' '?ite' '[v]ite' 'vite<1-2>' 'vite#' 'vite~x'

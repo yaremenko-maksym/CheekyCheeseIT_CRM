@@ -6,7 +6,7 @@
 # WHY BOTH HALVES ARE HERE. The hook exists because of PR #485 (an agent's API
 # listened on :3000 against the live crm_db for two minutes, harmless by luck).
 # It was then narrowed on 2026-08-18 because it also blocked
-# `git show :pnpm-lock.yaml | grep -n vite` — a pure read. A narrowing is
+# `git show <ref>:pnpm-lock.yaml | grep -n vite` — a pure read. A narrowing is
 # only trustworthy if the dangerous corpus is re-run against it, so the RED half
 # below is written as "every shape #485 could have arrived in": env-var prefix,
 # behind `&&`, through `sh -c`, absolute path to the binary, a wrapper, a
@@ -96,7 +96,7 @@ assert_green "NOT a dev server: pnpm --filter @crm/web build" \
 # NB: cwd is the scratch dir, not $REPO_ROOT — when these tests run from inside
 # an agent worktree, $REPO_ROOT itself matches the worktree context and the case
 # would pass or fail depending on where the suite was started from.
-assert_green "outside worktree/scratchpad — owner's session is not gated" \
+assert_green "outside a worktree/scratchpad — the owner's session is not gated" \
   -- h "pnpm --filter @crm/api dev" "$WS"
 
 assert_launch_green "explicitly safe values: crm_qa + free port" \
@@ -223,7 +223,7 @@ assert_red "query dbname without name" \
 # `DATABASE_URL=` (explicit empty) is an idiom this hook allows.
 assert_red "DATABASE_URL= + PGDATABASE=crm_db" \
   --contains "PGDATABASE names the live database" \
-  -- h "DATABASE_URL= PGDATABASE=crm_db API_PORT=3010"
+  -- h "DATABASE_URL= PGDATABASE=crm_db API_PORT=3011 vite --port 3010"
 assert_red "safe URL + PGDATABASE=crm_db" \
   --contains "PGDATABASE names the live database" \
   -- h "DATABASE_URL=$SAFE_DB PGDATABASE=crm_db API_PORT=3011 pnpm --filter @crm/api dev"
@@ -254,7 +254,7 @@ assert_red "PGUSER=crm_db + empty URL (user name = database name)" \
 assert_red "PGUSER=crm_db + empty PGDATABASE (empty means fallback to user)" \
   --contains "cannot determine the database name from PGDATABASE" \
   -- h "DATABASE_URL= PGUSER=crm_db PGDATABASE= vite --port 3010"
-assert_red "bare PGDATABASE= no longer a way to 'reset' the value" \
+assert_red "a bare PGDATABASE= is no longer a way to 'reset' the value" \
   --contains "cannot determine the database name from PGDATABASE" \
   -- h "DATABASE_URL= PGDATABASE= vite --port 3010"
 
@@ -304,7 +304,7 @@ for pre in 'export PGDATABASE=qa; PGDATABASE=crm_db;' 'declare -x PGDATABASE=qa;
     --contains "PGDATABASE" \
     -- h "$pre DATABASE_URL= vite --port 3010"
 done
-assert_red "exported (not inline) PGDATABASE: reason — 'only via export/load'" \
+assert_red "an exported (not inline) PGDATABASE: the reason is 'only through export/loading'" \
   --contains "reaches the launch only through an earlier export" \
   --contains 'or `DATABASE_URL= PGDATABASE=crm_qa API_PORT=3011 pnpm --filter @crm/api dev` (api)' \
   -- h "export PGDATABASE=crm_qa; DATABASE_URL= vite --port 3010"
@@ -401,9 +401,9 @@ for cw in '$E' '$HOME/bin/vite' '{env,-u,PGDATABASE}' '/usr/bin/en?' '"$(which e
     --contains '"decision": "block"' \
     -- h "E=env; DATABASE_URL= PGDATABASE=crm_qa PGUSER=crm_db $cw -u PGDATABASE vite --port 3010"
 done
-assert_red "the same for DATABASE_URL: $E -u DATABASE_URL" \
+assert_red "the same for DATABASE_URL: \$E -u DATABASE_URL" \
   --contains '"decision": "block"' \
-  -- h "E=env; DATABASE_URL=$SAFE_DB API_PORT=3011 $E -u DATABASE_URL pnpm --filter @crm/api dev"
+  -- h "E=env; DATABASE_URL=$SAFE_DB API_PORT=3011 \$E -u DATABASE_URL pnpm --filter @crm/api dev"
 # SR-M-12 — wrappers the hook does not model, and that rewrite the environment or privilege.
 for wrap in 'exec -c' 'sudo' 'command' 'npx' 'nice' 'time' 'nohup' 'command env -u PGDATABASE'; do
   assert_red "wrapper the hook does not model: $wrap" \
@@ -416,7 +416,7 @@ done
 # cross-env load or rewrite an environment (a .env may carry PGDATABASE=crm_db), and
 # nothing else refused them: the written word is plain and no wrapper is recorded.
 for tool in 'dotenv --' 'dotenvx run --' 'doppler run --' 'env-cmd' 'cross-env A=1' 'yarn' 'ssh host'; do
-  assert_red "tool through which the analyzer 'sees' the launch: $tool" \
+  assert_red "a tool through which the analyzer 'sees' the launch: $tool" \
     --contains "not the launcher the analyzer resolved" \
     -- h "DATABASE_URL= PGDATABASE=crm_qa $tool vite --port 3010"
 done
@@ -599,7 +599,7 @@ assert_red "live-db: escaped newline does not end a word" \
 assert_red "live-db: three backslashes — space stays escaped" \
   --contains '"decision": "block"' \
   -- h "echo \\\\\\ # && $BARE_API"
-assert_not_a_launch "live-db: two backslashes — slash itself escaped, space splits words, it's a comment" \
+assert_not_a_launch "live-db: two backslashes — the slash itself is escaped, the space splits words, this is a comment" \
   -- h "echo a\\\\ # $BARE_API"
 
 # The fail-closed half: launches() also reads the command WITHOUT comment stripping, so a
@@ -625,7 +625,7 @@ assert_green "union: with broken stripper real comment still not launch" \
 assert_green "union: with broken stripper comment line not launch" \
   -- without_broken_stripper "# pnpm --filter @crm/api dev"
 
-# ═══ SR-M-22 - the word-boundary rule must be observable HERE, not masked ═══
+# ═══ SR-M-22 - the word-boundary rule must be observable HERE, not masked ═══════
 # The comment-free second reading finds a launch the stripper hid, so a regression in the
 # stripper's word-boundary rule left every case above green (measured: with the backslash
 # check disabled this file stayed 429/0). A launch found ONLY by the second reading carries
@@ -674,7 +674,7 @@ done
 for form in "bash -c '$BARE_API' dev-ttl.sh" "sh -c '$BARE_API' x dev-ttl.sh" "bash -ec '$BARE_API' x dev-ttl.sh" \
             "bash -o pipefail -c '$BARE_API' dev-ttl.sh"; do
   assert_green "payload behind -c found as launch: $form" -- recognised "$form"
-  assert_red "payload behind -c — refusal, dev-ttl.sh is $0 here, not wrapper: $form" \
+  assert_red "a payload after -c is refused, dev-ttl.sh here is \$0, not a wrapper: $form" \
     --contains '"decision": "block"' \
     -- h "$form"
 done
@@ -750,6 +750,7 @@ assert_red "--env-file + empty DATABASE_URL without PGDATABASE" \
   --contains "PGDATABASE is not pinned inline" \
   -- h "DATABASE_URL= node --env-file=.env apps/api/dist/main.js"
 
+
 # PINNED GREENS: a guard that refuses legitimate scratch URLs gets switched off,
 # which is as bad as one that admits the live database.
 for ok in crm_qa crm_db_scratch crm_dbx xcrm_db CRM_DB Crm_Db crm_db1 crm qa1 'crm%5Fqa' '%63rm_qa'; do
@@ -776,7 +777,7 @@ assert_red "ANY option after env — refusal, even harmless -v: option operands 
   -- h "env -v DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
 assert_launch_green "env -- limits options, only assignments after" \
   -- h "env -- DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
-assert_red "env --null — refusal too: closed definition of 'simple' launch, not a dangerous-options list" \
+assert_red "env --null is refused too: a closed definition of a 'plain' launch, not a list of dangerous options" \
   --contains "is followed by the option" \
   -- h "env --null DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
 assert_launch_green "env with assignment whose value looks like a flag: FOO=-i" \
@@ -807,7 +808,7 @@ assert_launch_green "encoded but NOT live name: crm%5Fqa" \
 assert_launch_green "safe name with query: crm_qa?sslmode=disable" \
   -- h "DATABASE_URL=$LIVE_BASE/crm_qa?sslmode=disable API_PORT=3011 pnpm --filter @crm/api dev"
 
-assert_red "safe DB, but owner's live port 3001" \
+assert_red "safe DB, but the owner's live port 3001" \
   --contains "3001" \
   -- h "DATABASE_URL=$SAFE_DB API_PORT=3001 pnpm --filter @crm/api dev"
 
@@ -843,7 +844,7 @@ assert_red "substitution in command position: \$(echo pnpm) dev" \
   --contains '"decision": "block"' \
   -- h "\$(echo pnpm) dev"
 
-assert_red "quotes don't parse — degraded parse, but launch still caught" \
+assert_red "quotes do not parse — the parse is degraded, but the launch is still caught" \
   --contains '"decision": "block"' \
   -- h "pnpm --filter @crm/api dev \"unbalanced"
 
@@ -893,7 +894,7 @@ assert_red "REVIEW HIGH-1: sudo -s (-s does not take a value)" \
   --contains '"decision": "block"' \
   -- h "sudo -s pnpm dev"
 
-assert_red "REVIEW HIGH-2: { pnpm dev ; } — '{' as command word" \
+assert_red "REVIEW HIGH-2: { pnpm dev ; } — '{' as a command word" \
   --contains '"decision": "block"' \
   -- h "{ pnpm dev ; }"
 
@@ -985,11 +986,11 @@ assert_red "TRAP: hook with broken bash also gives rc≠0 — but no decision co
 # guard exited 0 for every agent on that OS.
 WIN_WT='C:\Users\dev\CheekyCheeseIT_CRM\.claude\worktrees\agent-guard-test'
 
-assert_red "Windows payload: launch against live DB from backslash worktree cwd" \
+assert_red "Windows payload: launch against the live DB from a backslash worktree cwd" \
   --contains '"decision": "block"' \
   -- h "DATABASE_URL=$LIVE_DB API_PORT=3011 pnpm --filter @crm/api dev" "$WIN_WT"
 
-assert_red "Windows payload: launch with inherited DATABASE_URL" \
+assert_red "Windows payload: launch with an inherited DATABASE_URL" \
   --contains '"decision": "block"' \
   -- h "pnpm --filter @crm/api dev" "$WIN_WT"
 
@@ -999,11 +1000,11 @@ assert_launch_green "Windows payload: pinned safe values pass" \
 assert_green "Windows payload: a checkout outside worktrees is not gated" \
   -- h "pnpm --filter @crm/api dev" 'C:\Users\dev\CheekyCheeseIT_CRM'
 
-assert_red "Windows payload: BROKEN analyzer in backslash worktree cwd still blocks" \
+assert_red "Windows payload: BROKEN analyzer in a backslash worktree cwd still blocks" \
   --contains "DEGRADED MODE" \
   -- hook_at "$BROKEN" "pnpm --filter @crm/api dev" "$WIN_WT"
 
-assert_red "Windows payload: cd into backslash worktree path from main checkout" \
+assert_red "Windows payload: cd into a backslash worktree path from the main checkout" \
   --contains '"decision": "block"' \
   -- h "cd '$WIN_WT' && pnpm --filter @crm/api dev" 'C:\Users\dev\CheekyCheeseIT_CRM'
 
