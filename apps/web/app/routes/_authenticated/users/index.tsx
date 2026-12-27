@@ -150,11 +150,7 @@ function UsersPageContent({
     rows: users,
     restored,
     onRestored,
-  } = useRestoredRows(
-    data,
-    JSON.stringify([search.status, search.role, search.q, search.sort]),
-    search.status === 'all',
-  )
+  } = useRestoredRows(data, JSON.stringify([search.status, search.role, search.q, search.sort]))
 
   const filtered = useMemo(
     () =>
@@ -391,6 +387,7 @@ function UsersPageContent({
     >
       <ByDevice
         mobile={touchList('mobile')}
+        // Stryker disable next-line StringLiteral: equivalent, whatever is not `mobile` is drawn as a tablet
         tablet={twoPanes ? panes : touchList('tablet')}
         desktop={desktop}
       />

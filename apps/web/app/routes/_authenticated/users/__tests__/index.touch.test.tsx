@@ -1222,6 +1222,41 @@ describe('/users on a wide tablet', () => {
     expect(screen.getByTestId('users-touch-search')).toHaveFocus()
   })
 
+  it('does not call the picked user missing before the other list has come', async () => {
+    renderRoute(960)
+    await pick('h-1')
+    const gone = 'Цього користувача немає в поточних результатах.'
+    let land = (_: { data: unknown[] }) => {}
+    apiGet.mockImplementation(() => new Promise((resolve) => (land = resolve)))
+    const asked = apiGet.mock.calls.length
+    act(() => address.set({ status: 'archived' }))
+    await waitFor(() => expect(apiGet.mock.calls.length).toBeGreaterThan(asked))
+    expect(pane()).toHaveAccessibleName('Ганна Кадри')
+    expect(screen.queryByText(gone)).toBeNull()
+    await act(async () => land({ data: [] }))
+    expect(await screen.findByText(gone)).toBeInTheDocument()
+  })
+
+  it('brought back in the pane, the user is named so there', async () => {
+    rows.push(ARCHIVED)
+    try {
+      address.search = { status: 'all' }
+      renderRoute(960)
+      await pick('a-1')
+      expect(within(pane()).queryByText('Відновлено')).toBeNull()
+      askUnarchive.mockClear()
+      // The search takes the row away, so only the pane is left to ask.
+      act(() => address.set({ status: 'all', q: 'Ганна' }))
+      await waitFor(() => expect(screen.queryByTestId('user-row-a-1')).toBeNull())
+      const [, asked] = askUnarchive.mock.calls.findLast(([id]) => id === 'a-1')!
+      act(() => (asked as { onRestored: () => void }).onRestored())
+      expect(within(pane()).getByText('Відновлено')).toBeInTheDocument()
+      expect(within(pane()).queryByTestId('user-pane-restore')).toBeNull()
+    } finally {
+      rows.length = 2
+    }
+  })
+
   it('edits and archives from the pane', async () => {
     renderRoute(960)
     await pick('h-1')
@@ -1490,6 +1525,31 @@ describe('a person brought back from the archive', () => {
     expect(row('b')).not.toHaveTextContent('Відновлено')
     expect(restoreIn('b')).not.toBeNull()
     expect(screen.getByTestId('users-count')).toHaveTextContent(/^3 в архіві$/)
+  })
+
+  it('among the active ones the row is an ordinary one as soon as a double press is over', async () => {
+    renderRoute(375)
+    const user = await screen.findByTestId('user-row-u-1')
+    const [, asked] = askUnarchive.mock.calls.findLast(([id]) => id === 'u-1')!
+    act(() => (asked as { onRestored: () => void }).onRestored())
+    expect(user).toHaveTextContent('Відновлено')
+    await waitFor(() => expect(user).not.toHaveTextContent('Відновлено'), { timeout: 3_000 })
+    expect(screen.getByTestId('user-row-u-1')).toBeInTheDocument()
+  })
+
+  it('a list that is asked for anew has only who belongs to it', async () => {
+    apiGet.mockResolvedValue({ data: archived })
+    address.search = { status: 'archived' }
+    const qc = renderRoute(375)
+    await screen.findByTestId('user-row-b')
+    const [, asked] = askUnarchive.mock.calls.findLast(([id]) => id === 'b')!
+    act(() => (asked as { onRestored: () => void }).onRestored())
+    apiGet.mockResolvedValue({ data: archived.filter(({ id }) => id !== 'b') })
+    await act(() => qc.invalidateQueries())
+    expect(row('b')).toBeInTheDocument()
+    act(() => address.set({ status: 'archived', q: 'Архівна' }))
+    await waitFor(() => expect(screen.queryByTestId('user-row-b')).toBeNull())
+    expect(order()).toEqual(['user-row-a', 'user-row-c'])
   })
 
   it.each([

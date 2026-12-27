@@ -16,7 +16,7 @@ export function useHeldFocus(surface: RefObject<HTMLElement | null>) {
   return {
     onFocus: (e: FocusEvent) => {
       // A menu of the surface is its child for React only, and gives the focus back by itself.
-      if (surface.current?.contains(e.target)) held.current = e.target
+      if (surface.current!.contains(e.target)) held.current = e.target
     },
     onBlur: () => {
       held.current = null

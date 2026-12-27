@@ -160,6 +160,37 @@ describe('useArchiveEntity — error toast', () => {
   })
 })
 
+describe('a write of a team', () => {
+  const noAnswer = { isAxiosError: true, code: 'ECONNABORTED', message: 'timeout' }
+  const fire = () => userEvent.click(screen.getByTestId('fire'))
+
+  it('refused without a reason: names the team', async () => {
+    ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { status: 400 } })
+    renderProbe(() => useArchiveEntity('team', 'e-refused'), undefined)
+    await fire()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Не вдалося архівувати команду. Спробуйте ще раз трохи пізніше.',
+      ),
+    )
+  })
+
+  it('without an answer holds the next one of the same team, not of another', async () => {
+    const send = api.delete as ReturnType<typeof vi.fn>
+    send.mockRejectedValueOnce(noAnswer).mockResolvedValue({ data: null })
+    const { unmount } = renderProbe(() => useArchiveEntity('team', 'e-lost'), undefined)
+    await fire()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    await fire()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
+    unmount()
+    renderProbe(() => useArchiveEntity('team', 'e-other'), undefined)
+    await fire()
+    await waitFor(() => expect(said()).toEqual(['Команду та сеньйора архівовано']))
+    expect(send.mock.calls).toEqual([['/teams/e-lost'], ['/teams/e-other']])
+  })
+})
+
 describe('useUnarchiveEntity — success toast per entity type', () => {
   it('user', async () => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
@@ -184,9 +215,9 @@ describe('useUnarchiveEntity — success toast per entity type', () => {
     )
   })
 
-  it('project, no cascade', async () => {
+  it.each([{}, undefined])('project, no cascade (%j)', async (asked) => {
     ;(api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: null })
-    renderProbe(() => useUnarchiveEntity('project', 'e-1'), {})
+    renderProbe<never>(() => useUnarchiveEntity('project', 'e-1'), asked as never)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Проєкт відновлено'))
   })

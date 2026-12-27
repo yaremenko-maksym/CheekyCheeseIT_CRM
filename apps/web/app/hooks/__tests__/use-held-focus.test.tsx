@@ -15,6 +15,7 @@ function Surface() {
   useEffect(() => {
     control.set = setRows
   }, [])
+  if (rows.includes('gone')) return null
   return (
     <>
       <div ref={ref} tabIndex={-1} data-testid="surface" {...held}>
@@ -51,6 +52,13 @@ describe('useHeldFocus', () => {
     focus('other')
     set(['b'])
     expect(button('other')).toHaveFocus()
+  })
+
+  it('the surface goes away with the focused row: there is nothing to focus', () => {
+    render(<Surface />)
+    focus('a')
+    set(['gone'])
+    expect(document.body).toHaveFocus()
   })
 
   it('a menu drawn elsewhere on the page gives the focus back by itself', () => {

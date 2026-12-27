@@ -64,14 +64,34 @@ describe('useSearchText', () => {
     expect(search.text()).toBe('a')
   })
 
-  it('what the address never took is forgotten', () => {
+  it('back to a text the address has passed is a change from outside, while the rest is on its way', () => {
     const search = field()
     for (const text of ['a', 'ab', 'abc']) search.type(text)
     search.address('ab')
-    act(() => vi.advanceTimersByTime(2000))
-    search.address('')
-    expect(search.text()).toBe('')
-    search.address('abc')
+    search.address('a')
+    expect(search.text()).toBe('a')
+  })
+
+  it('after a change from outside the field follows the address again', () => {
+    const search = field()
+    for (const text of ['a', 'ab', 'abc']) search.type(text)
+    search.address('senior')
+    search.address('ab')
+    expect(search.text()).toBe('ab')
+  })
+
+  it('what the address never took is forgotten two seconds after the last letter', () => {
+    const search = field()
+    // The field was open for a while before.
+    act(() => vi.advanceTimersByTime(5000))
+    search.type('a')
+    act(() => vi.advanceTimersByTime(1900))
+    for (const text of ['ab', 'abc']) search.type(text)
+    act(() => vi.advanceTimersByTime(1900))
+    search.address('a')
     expect(search.text()).toBe('abc')
+    act(() => vi.advanceTimersByTime(2000))
+    search.address('ab')
+    expect(search.text()).toBe('ab')
   })
 })

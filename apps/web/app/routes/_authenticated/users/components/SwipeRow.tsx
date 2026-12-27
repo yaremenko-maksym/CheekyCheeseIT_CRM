@@ -66,13 +66,9 @@ export function SwipeRow({
   // runs it eats the next tap: the open row would not close and its buttons would not answer.
   useEffect(
     () =>
-      row.current!.addEventListener(
-        'touchmove',
-        (e) => {
-          if (touch.current?.swipes) e.preventDefault()
-        },
-        { passive: false },
-      ),
+      row.current!.addEventListener('touchmove', (e) => {
+        if (touch.current?.swipes) e.preventDefault()
+      }),
     // Stryker disable next-line ArrayDeclaration: equivalent, a constant list runs once
     [],
   )

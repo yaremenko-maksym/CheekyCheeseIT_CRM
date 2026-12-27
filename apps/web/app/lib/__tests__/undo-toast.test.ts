@@ -55,6 +55,20 @@ describe('undo-toast store', () => {
     ])
   })
 
+  it('different words without values all get their turn', async () => {
+    const store = await import('@/lib/undo-toast')
+    const { result } = renderHook(() => store.useVisibleFeedback())
+    const words = [msg`Готово`, msg`Збережено`, msg`Видалено`]
+    act(() => words.forEach((message) => store.snackbar({ message })))
+    const told: string[] = []
+    while (result.current[0]) {
+      const { id, message } = result.current[0]
+      told.push(message.id)
+      act(() => store.dismissFeedback(id))
+    }
+    expect(told).toEqual(words.map(({ id }) => id))
+  })
+
   it('with globalThis.reportError undefined, a rejected undo() without onError does not throw and reaches the telemetry funnel', async () => {
     const telemetry = await import('@/lib/telemetry/errors')
     const spy = vi.spyOn(telemetry, 'reportCaughtError').mockImplementation(() => {})

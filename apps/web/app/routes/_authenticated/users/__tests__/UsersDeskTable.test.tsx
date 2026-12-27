@@ -2,7 +2,7 @@
  * Desktop Users table (Task 2.1 slice 3, spec `docs/design/screens/users/users.md` §2.1, §2.4
  * and §3): toolbar, columns, row anatomy and actions per role, sort headers, states matrix.
  */
-import { fireEvent, render, renderHook, screen, within } from '@testing-library/react'
+import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
@@ -482,6 +482,12 @@ describe('desktop table: row actions', () => {
     expect(h.onEdit).toHaveBeenCalledTimes(2)
     // The menu names its trigger as the opener: the item itself is gone once the menu closes.
     expect(h.onEdit).toHaveBeenLastCalledWith(user, 'user-row-menu-u-1')
+
+    // Opened again and only closed, the menu opens no form.
+    await userEvent.click(row().getByRole('button', { name: 'Дії: Олена Коваль' }))
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(h.onEdit).toHaveBeenCalledTimes(2)
 
     await userEvent.click(row().getByRole('button', { name: 'Дії: Олена Коваль' }))
     const archive = screen.getByRole('menuitem', { name: 'Архівувати' })

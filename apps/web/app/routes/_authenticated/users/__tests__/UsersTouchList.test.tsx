@@ -1661,6 +1661,7 @@ describe('UsersTouchList: review fixes', () => {
     expect(match('kube')).toBe('Технології: React, Go, Kubernetes')
     expect(match(' KUBE ')).toBe('Технології: React, Go, Kubernetes')
     expect(match('react')).toBeUndefined()
+    expect(match(' react ')).toBeUndefined()
     expect(match('olena_k')).toBeUndefined()
     expect(match('')).toBeUndefined()
   })
@@ -1904,6 +1905,19 @@ describe('UsersTouchList: swipe on a phone row', () => {
     expect(content()).toHaveStyle({ transform: 'translateX(-5px)' })
     fireEvent.pointerMove(content(), at(160, 600))
     expect(content()).toHaveStyle({ transform: 'translateX(-40px)' })
+  })
+
+  it('a touch that scrolls is let go: the rest of it moves nothing and fails nowhere', () => {
+    setup()
+    const failed = vi.fn()
+    window.addEventListener('error', failed)
+    fireEvent.pointerDown(content(), at(200))
+    fireEvent.pointerMove(content(), at(200, 60))
+    fireEvent.pointerMove(content(), at(50, 60))
+    fireEvent.pointerUp(content(), at(50, 60))
+    window.removeEventListener('error', failed)
+    expect(failed).not.toHaveBeenCalled()
+    expect(isOpen()).toBe(false)
   })
 
   it('a second finger does not take the row over', () => {

@@ -373,6 +373,7 @@ export function UsersTouchList({
   // The pane is as narrow as a phone, so it has the rows of one.
   const phoneRows = mobile || onPick !== undefined
   const status: UsersStatus = search.status ?? 'active'
+  // Stryker disable next-line StringLiteral: equivalent, words that match nothing name no field either
   const query = (search.q ?? '').trim()
   const roleLabel = search.role ? i18n._(ROLE_LABEL_MESSAGES[search.role]) : null
   // Stryker disable next-line StringLiteral: equivalent, an unmatched value falls back to SORTS[0], which is the name sort

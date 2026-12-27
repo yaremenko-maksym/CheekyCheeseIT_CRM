@@ -490,6 +490,7 @@ export function UsersTouchRow({
         <div
           data-testid="user-actions-slot"
           className={cn(
+            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
             'col-start-4 row-start-1 flex h-11 w-11 items-center justify-center md:col-start-5',
             // The place of the button: a second press there does not open the profile.
             restored && 'relative z-10',
@@ -627,7 +628,7 @@ export function UsersTouchRow({
           <>
             <span className="block text-sm font-normal text-muted-foreground">
               <Trans>Дії з користувачем</Trans>
-            </span>{' '}
+            </span>
             <span className="block [overflow-wrap:anywhere]">{name}</span>
           </>
         }

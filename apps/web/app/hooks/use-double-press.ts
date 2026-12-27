@@ -62,7 +62,7 @@ function startQuestion() {
     },
     onKeyDownCapture: (e: KeyboardEvent) => {
       // A held key goes on pressing the button that has the focus.
-      if (e.repeat && /^(Enter| )$/.test(e.key) && (e.target as Element).closest('button'))
+      if (e.repeat && ['Enter', ' '].includes(e.key) && (e.target as Element).closest('button'))
         e.preventDefault()
       else begin(e)
     },

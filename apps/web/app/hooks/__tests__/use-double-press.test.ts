@@ -78,6 +78,62 @@ it.each(['alertdialog', 'button'])(
   },
 )
 
+it('a refused click beside a sheet closes nothing, and the next way out of it does', () => {
+  let now = 10_000
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const refused: boolean[] = []
+  let question!: ReturnType<typeof useQuestion>
+  function Sheet() {
+    question = useQuestion(true)
+    return createElement('div', question.sheet, createElement('div', { role: 'presentation' }))
+  }
+  render(createElement(Sheet))
+  const backdrop = screen.getByRole('presentation')
+  backdrop.addEventListener('click', () => refused.push(question.refused()))
+  now = 10_100
+  fireEvent.click(backdrop)
+  // Escape asks to close it, too, and has no click.
+  refused.push(question.refused())
+  now = 10_600
+  fireEvent.click(backdrop)
+  expect(refused).toEqual([true, false, false])
+})
+
+it.each([
+  ['Enter', false],
+  [' ', false],
+  ['Tab', true],
+])('a held %j on a button of a question goes on to the page: %s', (key, goesOn) => {
+  function Question() {
+    const { onInteractOutside: _outside, ...guard } = useQuestionGuard(true)
+    return createElement('div', guard, createElement('button'))
+  }
+  render(createElement(Question))
+  expect(fireEvent.keyDown(screen.getByRole('button'), { key, repeat: true })).toBe(goesOn)
+})
+
+it('the half second starts when the question comes, not when it goes', () => {
+  let now = 10_000
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const { result, rerender } = renderHook(({ open }) => useQuestionGuard(open), {
+    initialProps: { open: true },
+  })
+  const refuses = () => {
+    const preventDefault = vi.fn()
+    const detail = { originalEvent: { timeStamp: now } as Event }
+    result.current.onInteractOutside({ detail, preventDefault } as never)
+    return preventDefault.mock.calls.length > 0
+  }
+  expect(refuses()).toBe(true)
+  now = 10_600
+  rerender({ open: false })
+  expect(refuses()).toBe(false)
+  rerender({ open: true })
+  expect(refuses()).toBe(true)
+})
+
 // A screen reader clicks without a press before it.
 it.each([
   ['Tab', (on: Element) => fireEvent.keyDown(on, { key: 'Tab' }), 'keyup'],
@@ -96,7 +152,9 @@ it.each([
   const button = screen.getByRole('button')
   now = 10_100
   start(button)
-  fireEvent(document, new Event(release))
+  // A control may keep the end of a press to itself.
+  button.addEventListener(release, (e) => e.stopPropagation())
+  fireEvent(button, new Event(release, { bubbles: true }))
   await new Promise((over) => setTimeout(over, 120))
   now = 11_000
   fireEvent.click(button)
