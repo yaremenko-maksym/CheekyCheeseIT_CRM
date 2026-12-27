@@ -193,6 +193,7 @@ export function CreateTransactionDialog({
     queryFn: () => api.get<ProjectOption[]>('/projects').then((r) => r.data),
     enabled: open && (isAdmin || isSenior || isDrop || isManager),
   })
+  // Stryker disable next-line ArrayDeclaration: the list before the answer; a dummy string has no `id`, `status`, `seniorId` or `dropId`, and every reader matches on one of them, so it is never offered
   const projects = projectsQuery.data ?? []
   // Archived projects live under the projects page's own key, never under the shared `['projects']`
   // one: every other reader of that list expects no archived project in it.
