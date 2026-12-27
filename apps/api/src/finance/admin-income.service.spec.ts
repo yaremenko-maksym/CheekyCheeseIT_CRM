@@ -1590,6 +1590,64 @@ describe('AdminIncomeService — project manager as the income receiver', () => 
       expect(h.transaction).toHaveBeenCalledTimes(1)
       expect(h.inserted).toEqual([])
     })
+
+    // The first submit of the key commits after the second looked it up, then the project changes.
+    describe.each([
+      ['createAdminIncome', 'FOP', 'USDT', 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
+      ['declareUsdtProjectIncome', 'USDT', 'FOP', 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH'],
+    ] as const)('%s refused under the lock', (route, paymentType, changedTo, code) => {
+      const submitRefusedUnderTheLock = (committedAfterRace?: Record<string, unknown>) => {
+        const h = make({
+          projectRow: project({ paymentType }),
+          users: [NAMED],
+          lockedProject: { paymentType: changedTo },
+          committedAfterRace,
+        })
+        const answer = h.svc[route](
+          {
+            idempotencyKey: KEY,
+            projectId: PROJECT_ID,
+            amount: 250,
+            currency: 'USDT',
+            receiverId: NAMED.id,
+            receiptExternalUrl: EXPLORER_URL,
+          },
+          ADMIN,
+        )
+        return { h, answer }
+      }
+
+      it('answers with the income the first submit of the key committed', async () => {
+        const { h, answer } = submitRefusedUnderTheLock({
+          id: 'winner-id',
+          createdBy: ADMIN.id,
+          projectId: PROJECT_ID,
+          receiverId: NAMED.id,
+          fundingSource: null,
+          amount: '250.00000000',
+          currency: 'USDT',
+          notes: null,
+          receiptDocumentId: null,
+          receiptExternalUrl: EXPLORER_URL,
+          deletedAt: null,
+        })
+        await expect(answer).resolves.toEqual({ id: 'winner-id' })
+        const [args] = h.txFindFirst.mock.calls[1] as unknown as [{ where: unknown }]
+        expect(paramsOf(args.where)).toEqual(['ADMIN_INCOME', KEY])
+        expect(h.inserted).toEqual([])
+      })
+
+      it("another person's income under the key → 403, never its id", async () => {
+        const { answer } = submitRefusedUnderTheLock({ id: 'winner-id', createdBy: 'admin-3' })
+        await expect(answer).rejects.toBeInstanceOf(ForbiddenException)
+      })
+
+      it('keeps the refusal when the key has no income', async () => {
+        const { h, answer } = submitRefusedUnderTheLock()
+        await expect(answer).rejects.toMatchObject({ response: { code } })
+        expect(h.txFindFirst).toHaveBeenCalledTimes(2)
+      })
+    })
   })
 
   it.each([

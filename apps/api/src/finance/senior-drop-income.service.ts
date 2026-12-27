@@ -14,6 +14,7 @@ import { OnChainClaimService } from './onchain-claim.service'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { resolveDropShare } from './drop-share-resolver'
+import { isLockedRefusal } from './transaction-create-replay'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import {
   assertReceiptDocumentBindable,
@@ -305,7 +306,8 @@ export class SeniorDropIncomeService {
       // receipt file is bound to another transaction (409).
       if (
         uniqueViolationConstraint(err) === 'uq_transactions_senior_income_idempotency_key' ||
-        isReceiptAlreadyBound(err)
+        isReceiptAlreadyBound(err) ||
+        isLockedRefusal(err)
       ) {
         const committed = await this.db.db.query.transactions.findFirst({
           where: and(
@@ -485,7 +487,8 @@ export class SeniorDropIncomeService {
       // rethrows instead of being misattributed as an idempotency race.
       if (
         uniqueViolationConstraint(err) === 'uq_transactions_drop_income_idempotency_key' ||
-        isReceiptAlreadyBound(err)
+        isReceiptAlreadyBound(err) ||
+        isLockedRefusal(err)
       ) {
         const committed = await this.db.db.query.transactions.findFirst({
           where: and(

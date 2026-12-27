@@ -739,6 +739,47 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
     expect(h.afterCreated).not.toHaveBeenCalled()
   })
 
+  // The first submit of the key commits after the second looked it up, then the project or the caller
+  // changes.
+  it.each([
+    [
+      'the project was archived',
+      'lockProject',
+      { ...k.project, archivedAt: new Date() },
+      'PROJECT_NOT_ACTIVE',
+    ],
+    [
+      'the project became USDT',
+      'lockProject',
+      { ...k.project, paymentType: 'USDT' },
+      'FINANCE_USDT_PROJECT_INCOME_ADMIN_ONLY',
+    ],
+    [
+      'the caller was archived',
+      'lockCaller',
+      { archivedAt: new Date() },
+      'FINANCE_INCOME_RECEIVER_ARCHIVED',
+    ],
+  ] as const)(
+    '%s under the lock → a committed income of the key answers, else the refusal',
+    async (_what, lock, locked, code) => {
+      const h = build({ project: k.project, user: k.user })
+      h[lock].mockResolvedValue([locked])
+      h.txFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ id: 'winner-1' })
+
+      await expect(call(h, k, payload())).resolves.toBe('FOUND:winner-1')
+      const compiled = compileWhere(h.txFindFirst.mock.calls[1]![0].where)
+      expect(compiled.params).toEqual([k.type, KEY])
+      expect(h.findOne).toHaveBeenCalledWith('winner-1', k.session)
+      expect(h.insert).not.toHaveBeenCalled()
+      expect(h.afterCreated).not.toHaveBeenCalled()
+
+      h.txFindFirst.mockClear()
+      await expect(call(h, k, payload())).rejects.toMatchObject({ response: { code } })
+      expect(h.txFindFirst).toHaveBeenCalledTimes(2)
+    },
+  )
+
   it('no row under the lock → not the archived refusal, the insert decides', async () => {
     const h = build({ project: k.project, user: k.user })
     h.lockCaller.mockResolvedValue([])
@@ -834,6 +875,7 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
     failInsertWith(h, err)
 
     await expect(call(h, k, payload())).rejects.toBe(err)
+    expect(h.txFindFirst).toHaveBeenCalledTimes(1)
     expect(h.afterCreated).not.toHaveBeenCalled()
   })
 

@@ -578,14 +578,14 @@ describe('the percentages are read on the transaction of the income (#1982)', ()
     })
 
     it.each([
-      ['another refusal', apiError('PROJECT_NOT_ACTIVE', HttpStatus.BAD_REQUEST)],
-      ['a failure without a code', new Error('connection lost')],
-    ])('looks for no such income on %s inside the transaction', async (_what, failure) => {
+      ['another refusal', apiError('PROJECT_NOT_ACTIVE', HttpStatus.BAD_REQUEST), 2],
+      ['a failure that is no refusal', new Error('connection lost'), 1],
+    ])('with no such income keeps %s from the transaction', async (_what, failure, lookups) => {
       const h = makeUsdtDb(BEFORE)
       h.db.db.transaction.mockRejectedValueOnce(failure)
       await expect(declareUsdt(h.db)).rejects.toBe(failure)
-      // Only the lookup before the transaction.
-      expect(h.replay).toHaveBeenCalledTimes(1)
+      // One lookup before the transaction, one more only after a refusal.
+      expect(h.replay).toHaveBeenCalledTimes(lookups)
     })
   })
 })

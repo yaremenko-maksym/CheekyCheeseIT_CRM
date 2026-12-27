@@ -370,6 +370,7 @@ export class AdminEditService {
     // separate flag to keep in step.
     let cascadeApplied: { changedDerivativeIds: string[] } | undefined
     let reclaimed: ReclaimRecord | null = null
+    let dateMove = dateDecision
 
     try {
       cascadeApplied = await this.db.db.transaction(async (dbtx) => {
@@ -445,17 +446,17 @@ export class AdminEditService {
         // have committed since. The period, the re-snapshot and the journal's `before` come from the
         // row under its lock. The lock sits after every `pending_obligations` lock and right before
         // the `transactions` UPDATE: the order `settleByAdmin` and the cascade take.
-        const [locked] = beforeNeedsLock
-          ? await dbtx
-              .select()
-              .from(transactions)
-              .where(eq(transactions.id, id))
-              .for('update')
-              .limit(1)
-          : []
-        const before = locked ?? tx
-        // The IOUs are not locked, and locking them after the row would invert the order.
-        if (!resnapshotExpected && resnapshotAppliesTo(before)) {
+        const lockRow = () =>
+          dbtx.select().from(transactions).where(eq(transactions.id, id)).for('update').limit(1)
+        const before = beforeNeedsLock ? ((await lockRow())[0] ?? tx) : tx
+        // What that edit already stored is no change any more: not written, not journaled again.
+        const labelMoves = receiverLabelChanged && before.receiverLabel !== data.category
+        const monthMoves = salaryMonthChanged && before.salaryMonth !== data.salaryMonth
+        if (dateMove && data.txDate === sourceBusinessDay(before)) dateMove = undefined
+        // Only an income has IOUs (or is one, which only their lock would tell). They are not
+        // locked, and locking them after the row would invert the order.
+        const needsCashLock = !resnapshotExpected && hasIncomeCashRows(before.type)
+        if (needsCashLock && resnapshotAppliesTo(before)) {
           throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
         }
         const periodPatch = periodPatchOf(before)
@@ -485,7 +486,7 @@ export class AdminEditService {
         // source month and origin observed; NULL is meaningful for legacy
         // automatic rows, hence IS NOT DISTINCT FROM rather than `=`.
         const sourceMonthSnapshotPredicates =
-          salaryMonthChanged && tx.type === 'SALARY'
+          monthMoves && tx.type === 'SALARY'
             ? [
                 sql`${transactions.salaryMonth} IS NOT DISTINCT FROM ${tx.salaryMonth}`,
                 sql`${transactions.salaryOrigin} IS NOT DISTINCT FROM ${tx.salaryOrigin}`,
@@ -513,12 +514,12 @@ export class AdminEditService {
             // Only a change: the form re-sends these with every edit, and a re-sent value would undo
             // a concurrent one.
             ...(currencyChanged && { currency: rowCurrency }),
-            ...(receiverLabelChanged && { receiverLabel: data.category }),
-            ...(salaryMonthChanged && { salaryMonth: data.salaryMonth }),
+            ...(labelMoves && { receiverLabel: data.category }),
+            ...(monthMoves && { salaryMonth: data.salaryMonth }),
             ...(data.notes !== undefined && { notes: data.notes }),
             ...receiptPatch,
             ...transition.txHashPatch,
-            ...(dateDecision && { txDate: dateDecision.txDate }),
+            ...(dateMove && { txDate: dateMove.txDate }),
             ...periodPatch,
             ...managerShare?.patch,
             updatedAt: new Date(),
@@ -607,7 +608,7 @@ export class AdminEditService {
           dbtx,
           tx,
           data.salaryMonth,
-          salaryMonthChanged,
+          monthMoves,
           currentUser.impersonatorId ?? currentUser.id,
         )
 
@@ -621,7 +622,7 @@ export class AdminEditService {
         // above but never reached this condition — a salary moved between
         // months left no journal trail at all. Added to both the condition
         // and the metadata below.
-        if (amountChanged || currencyChanged || beforeNeedsLock) {
+        if (amountChanged || currencyChanged || labelMoves || monthMoves || dateMove) {
           await dbtx.insert(transactionAuditLog).values({
             actorId: currentUser.impersonatorId ?? currentUser.id,
             targetId: id,
@@ -665,16 +666,16 @@ export class AdminEditService {
               ...(currencyChanged && {
                 currency: { before: tx.currency, after: data.currency },
               }),
-              ...(receiverLabelChanged && {
+              ...(labelMoves && {
                 receiverLabel: { before: before.receiverLabel, after: data.category },
               }),
-              ...(salaryMonthChanged && {
+              ...(monthMoves && {
                 salaryMonth: { before: before.salaryMonth, after: data.salaryMonth },
               }),
-              ...(dateDecision && {
+              ...(dateMove && {
                 txDate: {
                   before: sourceBusinessDay(before),
-                  after: formatTransactionBusinessDate(dateDecision.txDate),
+                  after: formatTransactionBusinessDate(dateMove.txDate),
                 },
               }),
               // PR 5a (AC 4): a re-snapshot only follows a period move, and every period move
@@ -724,13 +725,13 @@ export class AdminEditService {
 
         // D-2: an out-of-window backdate carries its justification on the
         // trail, in the same transaction as the date it justifies.
-        if (dateDecision?.backdateReason) {
+        if (dateMove?.backdateReason) {
           await dbtx.insert(transactionAuditLog).values(
             backdateAuditRow({
               targetId: id,
               actor: currentUser,
-              txDate: dateDecision.txDate,
-              backdateReason: dateDecision.backdateReason,
+              txDate: dateMove.txDate,
+              backdateReason: dateMove.backdateReason,
             }),
           )
         }
@@ -783,7 +784,7 @@ export class AdminEditService {
         tx,
         actorId: currentUser.impersonatorId ?? currentUser.id,
         cascadeApplied,
-        dateMoved: !!dateDecision,
+        dateMoved: !!dateMove,
       },
     )
   }

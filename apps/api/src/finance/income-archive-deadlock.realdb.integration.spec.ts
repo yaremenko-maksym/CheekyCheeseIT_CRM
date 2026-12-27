@@ -151,8 +151,9 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
     caller: SessionUser,
     hash = `0x${randomUUID().replaceAll('-', '').padEnd(64, 'a')}`,
     namedReceiverId?: string,
+    idempotencyKey: string = randomUUID(),
   ): Promise<unknown> => {
-    const common = { idempotencyKey: randomUUID(), projectId, amount: 1000 }
+    const common = { idempotencyKey, projectId, amount: 1000 }
     return route === 'declareUsdtProjectIncome'
       ? svc.declareUsdtProjectIncome(
           {
@@ -167,7 +168,7 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
             ...common,
             ...(namedReceiverId && { receiverId: namedReceiverId }),
             currency: 'EUR',
-            receiptExternalUrl: `https://example.com/receipt/${randomUUID()}`,
+            receiptExternalUrl: `https://example.com/receipt/${hash}`,
           },
           caller,
         )
@@ -467,6 +468,43 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
           : 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH'
       expect(refusal).toMatchObject({ status: 400, response: { code } })
       await expectNothingWritten(projectId, hash)
+    },
+  )
+
+  it.for([
+    ['createSeniorIncome', 'SENIOR_INCOME', P_FOP, SENIOR, 'archived_at = now()'],
+    ['createDropIncome', 'DROP_INCOME', P_FOP, DROP, 'archived_at = now()'],
+    ['createAdminIncome', 'ADMIN_INCOME', P_ADMIN, ADMIN, `payment_type = 'USDT'`],
+    ['declareUsdtProjectIncome', 'ADMIN_INCOME', P_USDT, ADMIN, `payment_type = 'FOP'`],
+  ] as const)(
+    '%s: a duplicate refused behind the lock answers with the income the first submit committed',
+    { timeout: 30_000 },
+    async ([route, type, projectId, caller, set]) => {
+      const hash = `0x${randomUUID().replaceAll('-', '').padEnd(64, 'f')}`
+      const key = randomUUID()
+      // The first submit's income. It gets the key only while the duplicate waits, as if it had
+      // committed then; without its claim, which would stop the duplicate before the lock.
+      await declare(route, projectId, caller, hash)
+      const first = (await rowsOn(projectId)).find((r) => r.type === type)!
+      await dbSvc.db.delete(consumedTxHashes).where(eq(consumedTxHashes.referenceId, first.id))
+      const rival = await pool.connect()
+      try {
+        await rival.query('BEGIN')
+        await rival.query(`UPDATE projects SET ${set} WHERE id = $1`, [projectId])
+        const duplicate = declare(route, projectId, caller, hash, undefined, key)
+        const refusal = outcomeOf(duplicate)
+        await waitUntilBlockedBy(pool, rival)
+        await dbSvc.db
+          .update(transactions)
+          .set({ idempotencyKey: key })
+          .where(eq(transactions.id, first.id))
+        await rival.query('COMMIT')
+        expect(await refusal).toBeNull()
+        expect(await duplicate).toMatchObject({ id: first.id })
+      } finally {
+        rival.release(true)
+      }
+      await expectBookedOnce(type, projectId, caller.id)
     },
   )
 

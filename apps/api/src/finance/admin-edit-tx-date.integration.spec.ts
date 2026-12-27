@@ -10,7 +10,7 @@ import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { outcomeOf, waitUntilBlockedBy } from './__test-helpers__/real-locks'
-import { transactionAuditLog, transactions, users } from '../database/schema'
+import { projects, transactionAuditLog, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { withPeriodMonth } from './period-month.util'
 
@@ -57,7 +57,14 @@ const GHOST_ADMIN: SessionUser = {
   id: 'fa5a1e00-0000-4000-bb00-0000000000ff',
   email: 'txd-ghost@test.spec',
 }
-const PERSISTED = [ADMIN, SENIOR, HR]
+const MANAGER: SessionUser = {
+  ...HR,
+  id: 'fa5a1e00-0000-4000-bb00-000000000004',
+  email: 'txd-manager@test.spec',
+  displayName: 'TXD Manager',
+  role: 'MANAGER',
+}
+const PERSISTED = [ADMIN, SENIOR, HR, MANAGER]
 const TEST_USER_IDS = [...PERSISTED, GHOST_ADMIN].map((u) => u.id)
 
 const invoicesSpy = {
@@ -457,6 +464,74 @@ describe.skipIf(!HAS_DB_URL)(
         expect(await changesOf(id)).toContainEqual({
           txDate: { before: STORED_DAY, after: dayAgo(14) },
         })
+      })
+
+      it('the values the first already stored are not journaled again by the second', async () => {
+        const id = await seedExpense({
+          status: 'PENDING',
+          receiverLabel: 'stored',
+          salaryMonth: '2026-08',
+        })
+        const edit = {
+          txDate: OUT_OF_WINDOW_DAY,
+          backdateReason,
+          category: 'same',
+          salaryMonth: '2026-09',
+        }
+        expect(await editAtOnce(id, edit, { ...edit, notes: 'second' })).toBeNull()
+        expect(await row(id)).toMatchObject({
+          receiverLabel: 'same',
+          salaryMonth: '2026-09',
+          notes: 'second',
+        })
+        expect(await storedDay(id)).toBe(OUT_OF_WINDOW_DAY)
+        expect(await changesOf(id)).toEqual([
+          {
+            txDate: { before: STORED_DAY, after: OUT_OF_WINDOW_DAY },
+            receiverLabel: { before: 'stored', after: 'same' },
+            salaryMonth: { before: '2026-08', after: '2026-09' },
+          },
+        ])
+        expect(await journal(id, 'TX_DATE_BACKDATED')).toHaveLength(1)
+      })
+
+      it('a PROJECT expense the first moved across the cutoff moves back with its manager share', async () => {
+        const projectId = 'fa5a1e00-0000-4000-bb00-000000000010'
+        await dbSvc.db.insert(projects).values({
+          id: projectId,
+          name: 'TXD Project',
+          companyName: 'TXD Corp',
+          domain: 'fintech',
+          startDate: new Date('2025-01-01'),
+          currency: 'USDT',
+          rate: 1000,
+          status: 'ACTIVE',
+          paymentType: 'FOP',
+          seniorId: SENIOR.id,
+          managerId: MANAGER.id,
+          managerSharePercentOverride: 40,
+        })
+        try {
+          const id = await seedExpense({
+            projectId,
+            expenseScope: 'PROJECT',
+            txDate: noonUtc('2026-11-20'),
+          })
+          const second = await editAtOnce(
+            id,
+            { txDate: '2026-12-05', backdateReason },
+            { txDate: '2026-11-25', backdateReason },
+          )
+          expect(second).toBeNull()
+          expect(await row(id)).toMatchObject({
+            periodMonth: '2026-11',
+            managerId: MANAGER.id,
+            managerSharePercent: 40,
+          })
+        } finally {
+          await cleanup()
+          await dbSvc.db.delete(projects).where(eq(projects.id, projectId))
+        }
       })
 
       it('the period follows the date the second writes, when the first crossed the cutoff', async () => {

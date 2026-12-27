@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common'
+import { HttpStatus, Injectable, Optional } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { receiptMandatoryError } from '@crm/shared'
@@ -40,7 +40,7 @@ import {
 } from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
-import { findTransactionCreateReplay } from './transaction-create-replay'
+import { findTransactionCreateReplay, isLockedRefusal } from './transaction-create-replay'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { kyivPeriodMonth, periodMonthAtInsert, withPeriodMonth } from './period-month.util'
@@ -83,10 +83,6 @@ function namedIncomeReceiver(
   }
   throw apiError('FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN', HttpStatus.BAD_REQUEST)
 }
-
-const isShareSumRefusal = (err: unknown): boolean =>
-  err instanceof HttpException &&
-  (err.getResponse() as { code?: unknown }).code === 'FINANCE_SHARES_SUM_EXCEEDS_100'
 
 /**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
@@ -488,7 +484,8 @@ export class AdminIncomeService {
       const constraint = uniqueViolationConstraint(err)
       if (
         constraint === 'uq_transactions_admin_income_idempotency_key' ||
-        constraint === 'uq_transactions_receipt_document_id'
+        constraint === 'uq_transactions_receipt_document_id' ||
+        isLockedRefusal(err)
       ) {
         const winner = await findReplay()
         if (winner) return { id: winner.id }
@@ -819,8 +816,7 @@ export class AdminIncomeService {
         // deposit or another income). Clean 400, never a 500.
         throw await this.onChainClaim.consumedRefusal(onChainTxHash, currentUser)
       }
-      // The shares passed 100 since the check above: a replay answers here as it does there.
-      if (isShareSumRefusal(err)) {
+      if (isLockedRefusal(err)) {
         const committed = await findReplay()
         if (committed) return { id: committed.id }
       }
