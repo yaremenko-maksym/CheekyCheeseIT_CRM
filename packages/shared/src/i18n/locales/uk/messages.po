@@ -5734,7 +5734,6 @@ msgstr "Проєкт (необов’язково)"
 
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Редагувати команду"
 msgstr "Редагувати команду"
 
@@ -7385,6 +7384,10 @@ msgstr "Завантаження PDF…"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Оплата"
 msgstr "Оплата"
+
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Нічого не змінено: користувача {name} тим часом відновили або архівували ще раз"
+msgstr "Нічого не змінено: користувача {name} тим часом відновили або архівували ще раз"
 
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
@@ -9410,11 +9413,6 @@ msgstr "Скасувати"
 msgid "У сеньйора немає резюме — подати не можна."
 msgstr "У сеньйора немає резюме — подати не можна."
 
-#: apps/web/app/hooks/use-user-profile.ts
-#: apps/web/app/hooks/use-user-profile.ts
-msgid "Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин"
-msgstr "Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин"
-
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgid "Підтверджує {senior}"
 msgstr "Підтверджує {senior}"
@@ -9891,6 +9889,10 @@ msgstr "Редагувати користувача"
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Вашу частку по проєкту пропонують змінити: зараз <0>{currentPercent}%</0>, нова — <1>{0}%</1>. "
 msgstr "Вашу частку по проєкту пропонують змінити: зараз <0>{currentPercent}%</0>, нова — <1>{0}%</1>. "
+
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Особистий email видалено. Увійти через нього більше не можна"
+msgstr "Особистий email видалено. Увійти через нього більше не можна"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Переприв’язати"
@@ -12361,6 +12363,10 @@ msgstr "Потрібна повторна перевірка"
 msgid "Відкрити рахунок {typeLabel} на {0}"
 msgstr "Відкрити рахунок {typeLabel} на {0}"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Команду змінили, поки форма була відкрита"
+msgstr "Команду змінили, поки форма була відкрита"
+
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 msgid "Нічого не знайдено. Скиньте фільтри"
 msgstr "Нічого не знайдено. Скиньте фільтри"
@@ -13440,10 +13446,6 @@ msgstr "Змінити"
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Нічого не змінено. Введене ім’я залишилось."
 msgstr "Нічого не змінено. Введене ім’я залишилось."
-
-#: apps/web/app/hooks/use-user-profile.ts
-msgid "Особистий email видалено — увійти через нього більше не можна"
-msgstr "Особистий email видалено — увійти через нього більше не можна"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
 msgid "Виходимо з команди"
@@ -16707,6 +16709,11 @@ msgstr "Заповніть усі обов’язкові поля"
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Немає проєктів, що очікують вашого рішення"
 msgstr "Немає проєктів, що очікують вашого рішення"
+
+#: apps/web/app/hooks/use-user-profile.ts
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Запрошення не надіслано. Поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин"
+msgstr "Запрошення не надіслано. Поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин"
 
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 msgid "Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»"

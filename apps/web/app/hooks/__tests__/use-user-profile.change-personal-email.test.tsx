@@ -84,7 +84,7 @@ describe('useChangePersonalEmail — onSuccess toast branches', () => {
     renderProbe(() => useChangePersonalEmail('u-1'), null)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(said()).toEqual(['Особистий email видалено — увійти через нього більше не можна']),
+      expect(said()).toEqual(['Особистий email видалено. Увійти через нього більше не можна']),
     )
   })
 
@@ -107,7 +107,7 @@ describe('useChangePersonalEmail — onSuccess toast branches', () => {
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин',
+        'Запрошення не надіслано. Поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин',
       ),
     )
     expect(said()).toEqual([])
@@ -185,7 +185,7 @@ describe('useResendPersonalEmailInvite — onSuccess toast branches', () => {
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин',
+        'Запрошення не надіслано. Поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин',
       ),
     )
     expect(said()).toEqual([])

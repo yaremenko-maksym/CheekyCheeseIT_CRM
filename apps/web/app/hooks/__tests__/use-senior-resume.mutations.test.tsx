@@ -34,6 +34,8 @@ import {
   useDeleteResume,
   useSubmitResume,
   useSaveResumeFacts,
+  useSaveResumeHeader,
+  useSetResumeTemplate,
 } from '../use-senior-resume'
 import { EMPTY_RESUME_FACTS } from '@crm/shared'
 
@@ -88,6 +90,35 @@ describe('useSaveResumeLayout', () => {
     })
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(said()).toEqual(['Оформлення оновлено']))
+  })
+})
+
+describe.each<[string, () => { mutate: (arg: never) => void }, unknown]>([
+  ['the layout', () => useSaveResumeLayout('user-1'), DEFAULT_RESUME_LAYOUT],
+  ['the header', () => useSaveResumeHeader('user-1'), {}],
+  ['the facts', () => useSaveResumeFacts('user-1'), { facts: EMPTY_RESUME_FACTS }],
+  ['the submit', () => useSubmitResume('user-1'), undefined],
+  ['the template', () => useSetResumeTemplate('user-1'), 'classic'],
+  ['the text', () => useIngestResumeText('user-1'), 'text'],
+  ['the removal', () => useDeleteResume('user-1'), undefined],
+])('a late answer belongs to the person who asked: %s', (_name, hook, arg) => {
+  it.each(['resolve', 'reject'] as const)('%s', async (how) => {
+    let end!: () => void
+    const answer = () =>
+      new Promise((resolve, reject) => {
+        end = () => (how === 'resolve' ? resolve({ data: EMPTY_RESPONSE }) : reject(new Error()))
+      })
+    for (const send of [api.put, api.post, api.delete]) vi.mocked(send).mockImplementation(answer)
+    renderProbe(hook, arg as never)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(end).toBeDefined())
+    // What `auth.tsx` does on a changed account.
+    act(() => clearSnackbars())
+    await act(async () => end())
+    await act(() => new Promise((done) => setTimeout(done)))
+    expect(said()).toEqual([])
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(probeClient.getQueryData(resumeQueryKey('user-1'))).toBeUndefined()
   })
 })
 

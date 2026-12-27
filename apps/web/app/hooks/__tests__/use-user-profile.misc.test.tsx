@@ -23,7 +23,15 @@ vi.mock('sonner', () => ({
 import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import { clearSnackbars } from '@/lib/undo-toast'
-import { seniorShareErrorMessage, useUnarchiveUser, useUser } from '../use-user-profile'
+import {
+  seniorShareErrorMessage,
+  useApproveSeniorShareChange,
+  useChangePersonalEmail,
+  useRejectSeniorShareChange,
+  useResendPersonalEmailInvite,
+  useUnarchiveUser,
+  useUser,
+} from '../use-user-profile'
 
 function MutationProbe<TVariables>({
   hook,
@@ -62,6 +70,33 @@ beforeEach(async () => {
 })
 
 afterEach(() => onlineManager.setOnline(true))
+
+// What `auth.tsx` does on a changed account is `clearSnackbars`.
+describe.each<[string, () => { mutate: (arg: never) => void }, unknown]>([
+  ['the invitation again', () => useResendPersonalEmailInvite('u-1'), undefined],
+  ['a changed personal email', () => useChangePersonalEmail('u-1'), 'own@example.com'],
+  ['a confirmed share', () => useApproveSeniorShareChange('project', 'p-1'), undefined],
+  ['a refused share', () => useRejectSeniorShareChange('project', 'p-1'), 'Замало'],
+  ['a restore from the profile menu', () => useUnarchiveUser('u-1', 'HR'), undefined],
+])('a late message belongs to the person who asked: %s', (_name, hook, arg) => {
+  it.each(['resolve', 'reject'] as const)('%s', async (how) => {
+    let end!: () => void
+    const answer = () =>
+      new Promise((resolve, reject) => {
+        end = () => (how === 'resolve' ? resolve({ data: { delivered: true } }) : reject(new Error()))
+      })
+    vi.mocked(api.post).mockImplementation(answer)
+    vi.mocked(api.patch).mockImplementation(answer)
+    renderProbe(hook, arg as never)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(end).toBeDefined())
+    act(() => clearSnackbars())
+    await act(async () => end())
+    await act(() => new Promise((done) => setTimeout(done)))
+    expect(said()).toEqual([])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+})
 
 describe('seniorShareErrorMessage — own default fallback (no `fallback` argument passed)', () => {
   it('a non-404/409 error with no message at all falls through to the OWN generic fallback', () => {

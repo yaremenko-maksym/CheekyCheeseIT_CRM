@@ -117,6 +117,28 @@ describe.each([
     await waitFor(() => expect(api.delete).toHaveBeenCalledOnce())
   })
 
+  it('who has typed the name has read the question: the press is taken at once', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { ...PLAIN, teamsCount: 1 } })
+    dropWrite('archive-u-1')
+    cleanup()
+    show()
+    const name = await screen.findByTestId('archive-confirm-name-input')
+    fireEvent.change(name, { target: { value: 'Ірина Мельник' } })
+    press(submit())
+    await waitFor(() => expect(api.delete).toHaveBeenCalledOnce())
+  })
+
+  it('a count that failed asks nothing: «Повторити» takes a press at once', async () => {
+    now += 600
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('down'))
+    press(submit())
+    await screen.findByTestId('archive-impact-error')
+    expect(api.get).toHaveBeenCalledTimes(2)
+    press(screen.getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(3))
+    expect(api.delete).not.toHaveBeenCalled()
+  })
+
   it('opened again for the same person, it counts from the new consequences too', async () => {
     dropWrite('archive-u-1')
     cleanup()

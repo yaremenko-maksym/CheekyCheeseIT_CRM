@@ -28,6 +28,7 @@ import {
   pendingShareAudience,
 } from '../cancel-pending-share'
 import { said } from '@/test/feedback'
+import { clearSnackbars } from '@/lib/undo-toast'
 
 function renderWithClient(ui: React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -84,6 +85,31 @@ describe('CancelPendingShareButton — the URL each scope posts to', () => {
     )
   })
 })
+
+it.each(['resolve', 'reject'] as const)(
+  'a late answer (%s) belongs to the person who asked',
+  async (how) => {
+    vi.clearAllMocks()
+    let end!: () => void
+    mockPost.mockReturnValue(
+      new Promise((resolve, reject) => {
+        end = () =>
+          how === 'resolve'
+            ? resolve({ data: { effectiveSeniorSharePercent: 30 } })
+            : reject(new Error())
+      }),
+    )
+    renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
+    await withdraw(userEvent.setup(), 'project')
+    await waitFor(() => expect(mockPost).toHaveBeenCalled())
+    // What `auth.tsx` does on a changed account.
+    act(() => clearSnackbars())
+    await act(async () => end())
+    await act(() => new Promise((done) => setTimeout(done)))
+    expect(said()).toEqual([])
+    expect(toastError).not.toHaveBeenCalled()
+  },
+)
 
 describe('CancelPendingShareButton — what the operator is told', () => {
   beforeEach(() => {

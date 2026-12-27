@@ -105,6 +105,48 @@ describe('«Редагувати команду»', () => {
     expect(await screen.findByRole('heading', { name: 'Альфа' })).toBeTruthy()
   })
 
+  it('the form and its fields are named; what is not stored is empty', async () => {
+    server.teams = [{ ...ALPHA, notes: null, seniorSharePercentOverride: null }]
+    await open('/team/alpha', 'team-edit-button')
+    expect(await screen.findByRole('dialog', { name: 'Редагувати команду' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Назва/)).toHaveAttribute('placeholder', 'Назва команди')
+    expect(screen.getByLabelText('Нотатки')).toHaveValue('')
+    const share = screen.getByLabelText('Частка сеньйора в команді, %')
+    expect(share).toHaveValue('')
+    expect(share).toHaveAccessibleDescription('Порожньо: діє частка з профілю сеньйора')
+  })
+
+  it('a save asks again for the team and the list, and for nothing else', async () => {
+    const { user } = await open('/team/alpha', 'team-edit-button')
+    const before = reads('/projects')
+    await user.type(await screen.findByLabelText(/^Назва/), 'а')
+    await user.click(save())
+    await waitFor(() => expect(said()).toEqual(['Зміни збережено']))
+    await settle()
+    expect(before).toBeGreaterThan(0)
+    expect(reads('/projects')).toBe(before)
+  })
+
+  it('a save without an answer holds the next one of this team, not of another', async () => {
+    server.answers['PATCH /teams/alpha'] = () => {
+      throw noAnswer()
+    }
+    const { user } = await open('/team/alpha', 'team-edit-button')
+    await user.type(await screen.findByLabelText(/^Назва/), 'а')
+    await user.click(save())
+    await screen.findByTestId('section-edit-unknown')
+    await user.click(screen.getByTestId('user-dialog-cancel'))
+    await user.click(await screen.findByTestId('user-dialog-leave-act'))
+    await user.click(await screen.findByTestId('team-card-beta'))
+    await screen.findByRole('heading', { name: 'Бета' })
+    await user.click(screen.getByTestId('team-edit-button'))
+    await user.type(await screen.findByLabelText(/^Назва/), 'а')
+    await user.click(save())
+    await waitFor(() =>
+      expect(writes().map(({ url }) => url)).toEqual(['/teams/alpha', '/teams/beta']),
+    )
+  })
+
   it('nothing changed: the form closes and nothing is sent', async () => {
     const { user } = await open('/team/alpha', 'team-edit-button')
     await user.click(save())
@@ -128,15 +170,67 @@ describe('«Редагувати команду»', () => {
     ])
   })
 
-  it('the name could not be read again: the change still goes', async () => {
+  it('the team could not be read before the send: nothing goes, and the text stays', async () => {
     const { user } = await open('/team/alpha', 'team-edit-button')
-    await user.type(await screen.findByLabelText(/^Нотатки/), '!')
+    const notes = await screen.findByLabelText(/^Нотатки/)
+    await user.type(notes, '!')
     server.answers['GET /teams/alpha'] = () => {
       throw httpError(500)
     }
     await user.click(save())
-    await waitFor(() => expect(writes()).toHaveLength(1))
-    expect(writes()[0]!.body).toMatchObject({ name: 'Альфа' })
+    expect(await screen.findByTestId('section-edit-error')).toHaveTextContent(
+      'Дані залишилися у формі, спробуйте ще раз.',
+    )
+    expect(writes()).toEqual([])
+    expect(notes).toHaveValue(`${ALPHA.notes ?? ''}!`)
+  })
+
+  it('what another person changed meanwhile is shown, with the typed value under it', async () => {
+    const { user } = await open('/team/alpha', 'team-edit-button')
+    const name = await screen.findByLabelText(/^Назва/)
+    const share = screen.getByTestId('team-edit-senior-share-override-input')
+    await user.clear(name)
+    await user.type(name, 'Омега')
+    await user.clear(share)
+    server.teams = [{ ...ALPHA, name: 'Сигма', seniorSharePercentOverride: 41 }]
+    await user.click(save())
+    await user.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+    const notice = await screen.findByTestId('team-moved')
+    expect(notice).toHaveTextContent('Команду змінили, поки форма була відкрита')
+    expect(notice).toHaveTextContent('Нічого не надіслано.')
+    expect(writes()).toEqual([])
+    expect(name).toHaveValue('Сигма')
+    expect(share).toHaveValue('41')
+    expect(screen.getByTestId('field-note-name')).toHaveTextContent('Ваше: Омега')
+    expect(screen.getByTestId('field-note-share')).toHaveTextContent('Ваше: Частка з профілю')
+
+    // The person decides again: now it goes out over the newer name.
+    await user.clear(name)
+    await user.type(name, 'Омега')
+    await user.click(save())
+    await waitFor(() => expect(writes().map(({ body }) => body)).toEqual([{ name: 'Омега' }]))
+  })
+
+  it('a change that is left as it stands now closes the form only after a question', async () => {
+    const { user } = await open('/team/alpha', 'team-edit-button')
+    await user.type(await screen.findByLabelText(/^Нотатки/), '!')
+    server.teams = [{ ...ALPHA, notes: 'Нові' }]
+    await user.click(save())
+    await screen.findByTestId('team-moved')
+    expect(screen.getByTestId('field-note-notes')).toHaveTextContent('!')
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    expect(await screen.findByTestId('user-dialog-leave')).toBeInTheDocument()
+    expect(writes()).toEqual([])
+  })
+
+  it('another person made the same change: it is no conflict', async () => {
+    const { user } = await open('/team/alpha', 'team-edit-button')
+    const name = await screen.findByLabelText(/^Назва/)
+    await user.clear(name)
+    await user.type(name, 'Омега')
+    server.teams = [{ ...ALPHA, name: 'Омега', notes: 'Нові' }]
+    await user.click(save())
+    await waitFor(() => expect(writes().map(({ body }) => body)).toEqual([{ name: 'Омега' }]))
   })
 
   it('an empty name is refused in the form', async () => {
@@ -166,6 +260,7 @@ describe('«Редагувати команду»', () => {
   it.each([
     ['45', '45%', 45],
     ['', 'Частка з профілю', null],
+    [' 45 ', '45%', 45],
     ['0', '0%', 0],
     ['100', '100%', 100],
   ])('the share «%s» asks with «Було» and «Стане» before it goes', async (typed, now, sent) => {
@@ -176,6 +271,9 @@ describe('«Редагувати команду»', () => {
     if (typed) await user.type(share, typed)
     await user.click(save())
     const question = await screen.findByTestId('user-dialog-money-confirm')
+    expect(screen.getByTestId('money-change-seniorSharePercentOverride')).toHaveTextContent(
+      'Частка сеньйора в команді',
+    )
     const [was, next] = within(question).getAllByRole('definition')
     expect([was!.textContent, next!.textContent]).toEqual(['30%', now])
     expect(writes()).toEqual([])
@@ -257,7 +355,8 @@ describe('«Редагувати команду»', () => {
     const before = reads('/teams/alpha')
     await user.click(save())
     expect(await screen.findByTestId('section-edit-unknown')).toBeTruthy()
-    await waitFor(() => expect(reads('/teams/alpha')).toBe(before + 1))
+    // Read before the send and again after it.
+    await waitFor(() => expect(reads('/teams/alpha')).toBe(before + 2))
     await user.click(save())
     await settle()
     expect(writes()).toHaveLength(1)

@@ -132,7 +132,9 @@ export function useResendPersonalEmailInvite(userId: string) {
       )
       return res.data
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       // COPY-M-1 (copy-review PR #623 round 4): the API now reports whether
       // the mail actually left the process — `sendInvite` swallows delivery
@@ -143,12 +145,14 @@ export function useResendPersonalEmailInvite(userId: string) {
         snackbar({ message: msg`Запрошення надіслано на особистий email` })
       } else {
         toast.error(
-          t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
+          t`Запрошення не надіслано. Поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
         )
       }
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося надіслати запрошення. Спробуйте ще раз`)),
+    onError: (e: Error, _, session) => {
+      if (session !== feedbackSession()) return
+      toast.error(getApiErrorMessage(e, t`Не вдалося надіслати запрошення. Спробуйте ще раз`))
+    },
   })
   return useOneAtATime(mutation)
 }
@@ -173,7 +177,9 @@ export function useChangePersonalEmail(userId: string) {
       )
       return res.data
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       qc.invalidateQueries({ queryKey: ['user-profile', userId] })
       if (data.delivered === null) {
         // COPY-M-13 (copy-review PR #623 round 5): this branch's own comment
@@ -182,17 +188,19 @@ export function useChangePersonalEmail(userId: string) {
         // practice this IS the removal branch, and a generic "saved" toast
         // (the same word an admin-note edit gets) said nothing about the
         // access that was just revoked.
-        snackbar({ message: msg`Особистий email видалено — увійти через нього більше не можна` })
+        snackbar({ message: msg`Особистий email видалено. Увійти через нього більше не можна` })
       } else if (data.delivered) {
         snackbar({ message: msg`Запрошення надіслано на особистий email` })
       } else {
         toast.error(
-          t`Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
+          t`Запрошення не надіслано. Поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин`,
         )
       }
     },
-    onError: (e: Error) =>
-      toast.error(getApiErrorMessage(e, t`Не вдалося змінити особистий email. Спробуйте ще раз`)),
+    onError: (e: Error, _, session) => {
+      if (session !== feedbackSession()) return
+      toast.error(getApiErrorMessage(e, t`Не вдалося змінити особистий email. Спробуйте ще раз`))
+    },
   })
   return useOneAtATime(mutation)
 }
@@ -310,7 +318,9 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
       )
       return response.data
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       invalidate()
       const percent = confirmedPercentOf(scope, data)
       // task-648-fix-round-1 (COPY-M-3): names the ACTUAL confirmed value —
@@ -336,7 +346,8 @@ export function useApproveSeniorShareChange(scope: PendingShareScope, id: string
     // task-648-fix-round-1 (QA-MED-5): refetch on failure too — a stale
     // banner/row from a proposal already resolved elsewhere (409/404) must
     // not stay clickable, showing a number that no longer means anything.
-    onError: (e: unknown) => {
+    onError: (e: unknown, _, session) => {
+      if (session !== feedbackSession()) return
       toast.error(seniorShareErrorMessage(e, t`Не вдалося підтвердити. Спробуйте ще раз`))
       invalidate()
     },
@@ -372,7 +383,9 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
       )
       return response.data
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       invalidate()
       // task-648-fix-round-5 (COPY-M-20) kept ONE sentence for both scopes,
       // because the only two callers then were pages about a single subject.
@@ -395,12 +408,30 @@ export function useRejectSeniorShareChange(scope: PendingShareScope, id: string)
               : msg`Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину`,
       })
     },
-    onError: (e: unknown) => {
+    onError: (e: unknown, _, session) => {
+      if (session !== feedbackSession()) return
       toast.error(seniorShareErrorMessage(e, t`Не вдалося відхилити. Спробуйте ще раз`))
       invalidate()
     },
   })
   return useOneAnswer(scope, id, mutation)
+}
+
+/** The undo of an archive that somebody has taken back or repeated since: nothing was sent. */
+class ArchivedAnewError extends Error {}
+/** Nobody could say when the person was archived, so no restore was sent. */
+class ArchiveNotReadError extends Error {}
+
+/** `made`: when the archive was made that is to be taken back. */
+async function assertSameArchive(userId: string, made: string): Promise<void> {
+  const { user } = await api
+    .get<UserWithPermissionsResponse>(`/users/${userId}`)
+    .then(({ data }) => data)
+    .catch(() => {
+      throw new ArchiveNotReadError()
+    })
+  // shortcut: a change in the milliseconds between this read and the restore is not seen.
+  if (user.archivedAt?.toString() !== made) throw new ArchivedAnewError()
 }
 
 // Stryker disable next-line StringLiteral: the first element is only a namespace; any constant keeps the per-user key
@@ -424,7 +455,10 @@ function useUnarchiveOptions(
   return {
     mutationFn: () => api.post(`/users/${userId}/unarchive`).then((r) => r.data),
     // At the start: the archive snackbar must not send a second restore behind this one.
-    onMutate: () => dismissUndoOf(userId),
+    onMutate: () => {
+      dismissUndoOf(userId)
+      return feedbackSession()
+    },
     /**
      * On any outcome: an error can follow a saved restore (USER_SAVED_VIEW_UNAVAILABLE).
      * @returns the Users list refetch, for a caller that waits for it
@@ -486,9 +520,15 @@ function useOneRestore(
 
 /** The profile menu's restore: pending for the write alone, as before the Users list was rebuilt. */
 export function useUnarchiveUser(userId: string, role: UserProfileDto['role']) {
-  const { refresh, ...options } = useUnarchiveOptions(userId, role)
+  const { refresh, onSuccess, onError, ...options } = useUnarchiveOptions(userId, role)
   return useOneRestore(userId, {
     ...options,
+    onSuccess: (_data, _, session) => {
+      if (session === feedbackSession()) onSuccess()
+    },
+    onError: (error, _, session) => {
+      if (session === feedbackSession()) onError(error)
+    },
     onSettled: () => {
       void refresh()
     },
@@ -514,9 +554,12 @@ export function useGuardedUnarchive(
     role?: UserProfileDto['role']
     /** Before the person leaves the cached archive: the list that shows them keeps the row. */
     onRestored?: () => void
+    /** For an undo: when its archive was made, if that is known. */
+    archivedAt?: () => string | undefined
   },
 ) {
   const qc = useQueryClient()
+  const { i18n } = useLingui()
   const { mutationFn, onMutate, onSuccess, onError, refresh } = useUnarchiveOptions(
     userId,
     opts.role,
@@ -542,14 +585,22 @@ export function useGuardedUnarchive(
     }
   }
   const restore = useOneRestore(userId, {
-    mutationFn,
-    onMutate: () => {
-      onMutate()
-      return feedbackSession()
+    mutationFn: async () => {
+      const made = opts.archivedAt?.()
+      if (made) await assertSameArchive(userId, made)
+      return mutationFn()
     },
+    onMutate,
     onError: (error, _, session) => {
       // The account changed meanwhile: the name is not for the new one.
       if (session !== feedbackSession()) return
+      if (error instanceof ArchivedAnewError) {
+        const { name } = opts
+        toast.error(
+          i18n._(msg`Нічого не змінено: користувача ${name} тим часом відновили або архівували ще раз`),
+        )
+        return
+      }
       if (isUserSavedViewUnavailable(error)) {
         markRestored()
         onError(error)
@@ -558,7 +609,8 @@ export function useGuardedUnarchive(
       putWrite({
         id: writeId,
         kind: 'restore',
-        state: hasNoAnswer(error) ? 'unknown' : 'failed',
+        state:
+          !(error instanceof ArchiveNotReadError) && hasNoAnswer(error) ? 'unknown' : 'failed',
         userId,
         name: opts.name,
         open: false,

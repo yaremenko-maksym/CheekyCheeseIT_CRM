@@ -175,7 +175,9 @@ export function useSaveResumeLayout(userId: string) {
       assertOnline()
       return parseResponse(await api.put(`/users/${userId}/resume/layout`, { layout }))
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
       snackbar({ message: msg`Оформлення оновлено` })
@@ -197,7 +199,9 @@ export function useSaveResumeHeader(userId: string) {
       assertOnline()
       return parseResponse(await api.put(`/users/${userId}/resume/header`, { header }))
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
       snackbar({ message: msg`Шапку резюме оновлено` })
@@ -216,7 +220,8 @@ export function useSaveResumeHeader(userId: string) {
  */
 function useResumeWriteError(userId: string) {
   const qc = useQueryClient()
-  return (e: unknown) => {
+  return (e: unknown, _: unknown, session: unknown) => {
+    if (session !== feedbackSession()) return
     toast.error(getUserFacingErrorMessage(e))
     void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
   }
@@ -234,7 +239,9 @@ export function useSaveResumeFacts(userId: string) {
       assertOnline()
       return parseResponse(await api.put(`/users/${userId}/resume/facts`, { facts }))
     },
-    onSuccess: (data, { silent }) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, { silent }, session) => {
+      if (session !== feedbackSession()) return
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
       if (!silent) snackbar({ message: msg`Чернетку збережено` })
@@ -256,7 +263,9 @@ export function useSubmitResume(userId: string) {
       assertOnline()
       return parseResponse(await api.post(`/users/${userId}/resume/submit`))
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
       snackbar({ message: msg`Резюме надіслано на перевірку` })
@@ -289,12 +298,14 @@ function useStagedAction<TInput>(
       assertOnline()
       return parseResponse(await send(input))
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       qc.setQueryData(resumeQueryKey(userId), data)
       void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
       if (successText) snackbar({ message: successText })
     },
-    onError: (e: unknown) => {
+    onError: (e: unknown, input, session) => {
       const code = getApiErrorCode(e)
       // `code` is a string or null, never undefined, so an unset inlineCode never matches.
       if (code === inlineCode) return
@@ -303,7 +314,7 @@ function useStagedAction<TInput>(
         void qc.invalidateQueries({ queryKey: resumeQueryKey(userId) })
         return
       }
-      onWriteError(e)
+      onWriteError(e, input, session)
     },
   })
   return useOneAtATime(mutation)
@@ -394,7 +405,7 @@ export function useUploadResumeSource(userId: string) {
           qc.setQueryData(resumeQueryKey(userId), data)
           snackbar({ message: msg`Файл завантажено, розпізнаємо резюме` })
         } catch (e) {
-          if (isMine()) onError(e)
+          onError(e, file, session)
           throw e
         }
       },
@@ -416,7 +427,9 @@ export function useIngestResumeText(userId: string) {
       assertOnline()
       return parseResponse(await api.post(`/users/${userId}/resume/text`, { text }))
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       qc.setQueryData(resumeQueryKey(userId), data)
       dismissFailedUploads(uploadSubject(userId))
       snackbar({ message: msg`Текст прийнято, розпізнаємо резюме` })
@@ -445,7 +458,9 @@ export function useDeleteResume(userId: string) {
       assertOnline()
       return parseResponse(await api.delete(`/users/${userId}/resume`))
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       qc.setQueryData(resumeQueryKey(userId), data)
       qc.removeQueries({ queryKey: ['senior-resume-source', userId] })
       dismissFailedUploads(uploadSubject(userId))

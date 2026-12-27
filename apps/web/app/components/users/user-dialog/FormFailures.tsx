@@ -207,22 +207,28 @@ export function HeldNotice() {
   )
 }
 
-/**
- * Someone else changed the same fields while this save had no answer; `payout`: the payout details,
- * found before the send.
- */
-export function ConflictNotice({ payout = false }: { payout?: boolean }) {
-  return payout ? (
-    <FormAlert
-      tone="unknown"
-      testId="payout-moved"
-      title={<Trans>Реквізити змінили, поки форма була відкрита</Trans>}
-    >
+/** Someone else changed the same fields since the form was opened; it was found before the send. */
+export function MovedNotice({ testId, title }: { testId: string; title: React.ReactNode }) {
+  return (
+    <FormAlert tone="unknown" testId={testId} title={title}>
       <Trans>
         Нічого не надіслано. Поля показують поточні значення з сервера. Ваше значення стоїть під
         кожним зміненим полем. Перевірте й збережіть.
       </Trans>
     </FormAlert>
+  )
+}
+
+/**
+ * Someone else changed the same fields while this save had no answer; `payout`: the payout details,
+ * found before the send.
+ */
+export function ConflictNotice({ payout }: { payout: boolean }) {
+  return payout ? (
+    <MovedNotice
+      testId="payout-moved"
+      title={<Trans>Реквізити змінили, поки форма була відкрита</Trans>}
+    />
   ) : (
     <FormAlert
       tone="unknown"

@@ -88,8 +88,10 @@ export function UploadIndicator() {
       ))}
       <UploadPill announce={announce} guard={guard} />
       {/* The one polite region for the whole corner: mounted empty, so every message is a change
-          inside an existing region (a region inserted with its text is not reliably announced). */}
-      <span role="status" data-testid="feedback-live" className="sr-only">
+          inside an existing region (a region inserted with its text is not reliably announced).
+          `aria-live` though `status` implies it: a modal dialog hides from a reader whatever has no
+          such attribute, and goes on doing so while it closes. */}
+      <span role="status" aria-live="polite" data-testid="feedback-live" className="sr-only">
         {live}
       </span>
     </div>,

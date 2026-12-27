@@ -410,6 +410,45 @@ test.describe('Users page refactor (PR 2)', () => {
       })
     }
 
+    test('a screen reader hears of the archive once, also while the dialog closes', async ({
+      asAdmin: page,
+    }) => {
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.route(new RegExp(`${API_RE}/users/${USERS.hr.id}/archive-impact$`), (r) =>
+        jsonValid(r, archiveImpactSchema, {
+          type: 'user',
+          role: 'HR',
+          teamsCount: 0,
+          pendingTransactions: [],
+        }),
+      )
+      await page.route(new RegExp(`${API_RE}/users/${USERS.hr.id}$`), (r) =>
+        // Raw: the API answers with the `users` row, which no @crm/shared schema covers.
+        r.request().method() === 'DELETE' ? r.fulfill({ json: {} }) : r.fallback(),
+      )
+      await page.goto('/users')
+      const dialog = await openConfirm(page, 1280, USERS.hr)
+      await answerable(page)
+      const heard = await page.getByTestId('feedback-live').evaluateHandle((live) => {
+        const said: { text: string; hidden: boolean }[] = []
+        new MutationObserver(() => {
+          if (live.textContent)
+            said.push({
+              text: live.textContent,
+              hidden: live.closest('[aria-hidden="true"]') !== null,
+            })
+        }).observe(live, { childList: true, characterData: true, subtree: true })
+        return said
+      })
+      await page.getByTestId('archive-confirm-submit').click()
+      await expect(dialog).toHaveCount(0)
+      const once = [{ text: `Архівовано: ${USERS.hr.displayName}`, hidden: false }]
+      await expect.poll(() => heard.jsonValue()).toEqual(once)
+      // Long enough for a second one.
+      await page.waitForTimeout(500)
+      expect(await heard.jsonValue()).toEqual(once)
+    })
+
     for (const width of [320, 375, 1280]) {
       test(`an impact that changed sends nothing and asks again in place (${width})`, async ({
         asAdmin: page,

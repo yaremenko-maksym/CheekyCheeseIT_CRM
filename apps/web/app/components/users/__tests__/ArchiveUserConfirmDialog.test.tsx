@@ -957,6 +957,61 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     expect(screen.queryByRole('group', { name: ARCHIVED })).not.toBeInTheDocument()
   })
 
+  describe('the undo takes back its own archive only', () => {
+    const MADE = '2026-12-27T10:00:00.000Z'
+    const now = (archivedAt: string | null) =>
+      get.mockImplementation((url: string) =>
+        Promise.resolve({
+          data: url.endsWith('/archive-impact') ? EMPTY_HR : { user: { archivedAt } },
+        }),
+      )
+    beforeEach(() => {
+      del.mockResolvedValue({ data: { id: 'u-1', archivedAt: MADE } })
+    })
+    const undo = async () => {
+      renderPage()
+      await confirmPlain()
+      fireEvent.click(await undoButton())
+    }
+
+    it('still the same one: the person is restored', async () => {
+      now(MADE)
+      await undo()
+      await vi.waitFor(() => expect(post).toHaveBeenCalledOnce())
+      expect(get).toHaveBeenLastCalledWith('/users/u-1')
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['archived again since', '2026-12-27T10:00:03.000Z'],
+      ['restored already', null],
+    ])('%s: nothing is sent, and it says so', async (_name, archivedAt) => {
+      now(archivedAt)
+      await undo()
+      await vi.waitFor(() =>
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+          'Нічого не змінено: користувача Oleksiy Kovalenko тим часом відновили або архівували ще раз',
+        ),
+      )
+      expect(post).not.toHaveBeenCalled()
+      expect(findWrite('restore-u-1')).toBeUndefined()
+    })
+
+    it('the person could not be read: nothing is sent, and it can be tried again', async () => {
+      get.mockImplementation((url: string) =>
+        url.endsWith('/archive-impact')
+          ? Promise.resolve({ data: EMPTY_HR })
+          : Promise.reject(new Error('down')),
+      )
+      await undo()
+      await vi.waitFor(() => expect(findWrite('restore-u-1')?.state).toBe('failed'))
+      expect(post).not.toHaveBeenCalled()
+      now(MADE)
+      act(() => findWrite('restore-u-1')!.onRetry!())
+      await vi.waitFor(() => expect(post).toHaveBeenCalledOnce())
+    })
+  })
+
   it('each undo restores its own person, whoever the dialog shows now', async () => {
     renderPage()
     await confirmPlain()
@@ -1047,6 +1102,47 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
     fireEvent.click(screen.getByText('open'))
     expect(await screen.findByTestId('archive-impact-loading')).toBeInTheDocument()
     expect(status()).toBeEmptyDOMElement()
+  })
+
+  // R9-CR-L-1: the name stands for the consequences it was typed under.
+  it('a refused archive whose consequences changed meanwhile asks for the name again', async () => {
+    const teams = (teamsCount: number) => ({ data: { ...EMPTY_HR, teamsCount } })
+    get.mockResolvedValue(teams(1))
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    fireEvent.change(input, { target: { value: 'Oleksiy Kovalenko' } })
+    del.mockRejectedValueOnce(REFUSED)
+    get.mockResolvedValueOnce(teams(1)).mockResolvedValue(teams(2))
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await screen.findByTestId('archive-failed')
+    await vi.waitFor(() => expect(status()).toHaveTextContent(CHANGED))
+    expect(input).toHaveValue('')
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    expect(del).toHaveBeenCalledOnce()
+
+    // Typed for these ones, it archives, and the notice is done.
+    del.mockReturnValue(new Promise(() => {}))
+    fireEvent.change(input, { target: { value: 'Oleksiy Kovalenko' } })
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await vi.waitFor(() => expect(del).toHaveBeenCalledTimes(2))
+    expect(status()).not.toHaveTextContent(CHANGED)
+  })
+
+  it('a refused archive with the same consequences keeps the typed name', async () => {
+    get.mockResolvedValue({ data: { ...EMPTY_HR, teamsCount: 1 } })
+    del.mockRejectedValueOnce(REFUSED)
+    renderPage()
+    fireEvent.click(screen.getByText('open'))
+    const input = await screen.findByTestId('archive-confirm-name-input')
+    fireEvent.change(input, { target: { value: 'Oleksiy Kovalenko' } })
+    fireEvent.click(screen.getByTestId('archive-confirm-submit'))
+    await screen.findByTestId('archive-failed')
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('archive-confirm-submit')).not.toHaveAttribute('aria-disabled'),
+    )
+    expect(input).toHaveValue('Oleksiy Kovalenko')
+    expect(status()).not.toHaveTextContent(CHANGED)
   })
 
   it('two Enter presses before the next render send one DELETE', async () => {

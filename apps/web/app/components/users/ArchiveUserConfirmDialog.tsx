@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Loader2, RefreshCw } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ArchiveImpact, UserProfileDto } from '@crm/shared'
@@ -27,7 +27,7 @@ import {
   dropWrite,
   patchWrite,
   putWrite,
-  readArchived,
+  readAllUsers,
   useContainerWrite,
 } from '@/lib/user-writes'
 import { cn, isImeKey } from '@/lib/utils'
@@ -46,7 +46,8 @@ import { LeaveConfirm } from './user-dialog/UserFormConfirms'
 /** The name is typed at once only when that scrolls away none of the consequences above it. */
 const focusInView = (field: HTMLInputElement | null) => {
   const body = field?.closest('[data-testid="archive-body"]')
-  if (body && body.scrollHeight <= body.clientHeight) field?.focus({ preventScroll: true })
+  // Stryker disable next-line ObjectLiteral,BooleanLiteral: happy-dom scrolls nothing
+  if (body && body.scrollHeight <= body.clientHeight) field!.focus({ preventScroll: true })
 }
 
 const archiveWriteId = (userId: string) => `archive-${userId}`
@@ -121,8 +122,13 @@ function ArchiveDialog({
     setWasOpen(open)
     if (open) setTyping(false)
   }
+  /** When the last archive of this dialog was made: the undo takes back that one and no later one. */
+  const archivedAt = useRef<string>(undefined)
   // No `role`: the undo exists only when no team went along, so its text names the person alone.
-  const restore = useGuardedUnarchive(user.id, { name: user.displayName })
+  const restore = useGuardedUnarchive(user.id, {
+    name: user.displayName,
+    archivedAt: () => archivedAt.current,
+  })
 
   const writeId = archiveWriteId(user.id)
   const { write, isOpen } = useContainerWrite(writeId, open)
@@ -164,7 +170,8 @@ function ArchiveDialog({
       const checked = queryClient.setQueryData(impactQuery.queryKey, answer)
       // shortcut: the milliseconds between this check and the DELETE stay open, close them with an API precondition.
       if (checked !== shown) return 'changed'
-      await api.delete(`/users/${user.id}`)
+      const { data } = await api.delete<Pick<UserProfileDto, 'archivedAt'>>(`/users/${user.id}`)
+      archivedAt.current = data.archivedAt?.toString()
       return undefined
     },
     onMutate: () =>
@@ -186,7 +193,6 @@ function ArchiveDialog({
       // A failed check shows the impact error, a changed one its notice; both stay in the dialog.
       if (isOpen.current) dropWrite(writeId)
       else fail(outcome === 'unchecked' ? sent.shown : undefined)
-      if (outcome === 'changed') setTyped('')
     },
     // Whatever stopped the archive, the impact is read in full again.
     onSettled: (outcome, error) => {
@@ -207,11 +213,13 @@ function ArchiveDialog({
         patchWrite(writeId, {
           state: 'unknown',
           onCheck: async () => {
-            const done = await readArchived(queryClient, user.id)
+            const now = (await readAllUsers(queryClient)).find(({ id }) => id === user.id)
             return () => {
-              if (done === null) patchWrite(writeId, { notListed: true })
-              else if (done) archived(sent)
-              else fail(sent.shown)
+              if (!now) patchWrite(writeId, { notListed: true })
+              else if (now.archivedAt) {
+                archivedAt.current = now.archivedAt.toString()
+                archived(sent)
+              } else fail(sent.shown)
             }
           },
         })
@@ -282,18 +290,25 @@ function ArchiveDialog({
     }
   }
 
+  /** The last consequences that were told, also before a failure or a close that keeps the typed name. */
+  const [seen, setSeen] = useState<UserImpact | null>(null)
+  const [moved, setMoved] = useState(false)
+  const forget = () => {
+    setTyped('')
+    setSeen(null)
+    setMoved(false)
+    mutation.reset()
+  }
   /** Nothing is left to wait for: the dialog starts afresh next time. */
   const dismiss = () => {
-    setTyped('')
-    mutation.reset()
+    forget()
     dropWrite(writeId)
     if (isOpen.current) onClose()
   }
   // Its banner was hidden: the next open knows nothing of that archive.
   useEffect(() => {
     if (open || write) return
-    setTyped('')
-    mutation.reset()
+    forget()
   }, [open, write])
   const handleClose = () => {
     if (mutation.isPending || unknown) onClose()
@@ -306,6 +321,14 @@ function ArchiveDialog({
   const ready = userImpact !== null && fetchStatus === 'idle' && !failed
   // Consequences that come late, or in the place of others, are a new question under the same finger.
   const told = open && !loading && !failed ? userImpact : null
+  if (told && told !== seen) {
+    setSeen(told)
+    // The name was typed for others, whatever read these: a check, a failure or a reload.
+    if (seen) {
+      setTyped('')
+      setMoved(true)
+    }
+  }
   useLayoutEffect(() => {
     if (told) question.shown()
   }, [told, question])
@@ -316,6 +339,7 @@ function ArchiveDialog({
     if (!open || blocked || unknown || queryClient.isMutating({ mutationKey }) > 0) return
     // A press from the keyboard has left the field: the impact stays folded until the answer.
     setTyping(true)
+    setMoved(false)
     mutation.mutate({ shown: userImpact, session: feedbackSession() })
   }
 
@@ -428,6 +452,7 @@ function ArchiveDialog({
             id={nameId}
             // On a phone the keyboard would cover the impact: it is read first, then tapped.
             ref={phone ? undefined : focusInView}
+            // Stryker disable next-line all: layout only; happy-dom computes no layout
             className={cn('h-11 lg:pointer-fine:h-9', phone && 'scroll-mb-14')}
             data-testid="archive-confirm-name-input"
             value={typed}
@@ -450,9 +475,7 @@ function ArchiveDialog({
   const status = (
     <>
       {mutation.isPending ? <span className="sr-only">{t`Архівуємо`}</span> : null}
-      {mutation.data === 'changed' ? (
-        <Trans>Дані змінилися. Перевірте їх і підтвердьте ще раз.</Trans>
-      ) : null}
+      {moved ? <Trans>Дані змінилися. Перевірте їх і підтвердьте ще раз.</Trans> : null}
     </>
   )
   const submitButton = unknown ? (
@@ -523,7 +546,7 @@ function ArchiveDialog({
               className={cn(
                 // Stryker disable next-line StringLiteral: layout only, the E2E measures the sheet
                 'sticky -bottom-4 mt-1 -mb-4 min-h-12 pb-2 text-sm text-amber-300',
-                mutation.data === 'changed' ? 'bg-card' : 'pointer-events-none',
+                moved ? 'bg-card' : 'pointer-events-none',
               )}
             >
               {status}

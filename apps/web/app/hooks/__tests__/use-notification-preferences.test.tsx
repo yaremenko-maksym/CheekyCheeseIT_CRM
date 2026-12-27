@@ -30,6 +30,7 @@ import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { said } from '@/test/feedback'
+import { clearSnackbars } from '@/lib/undo-toast'
 
 const mockGet = api.get as ReturnType<typeof vi.fn>
 const mockPut = api.put as ReturnType<typeof vi.fn>
@@ -71,6 +72,36 @@ describe('useNotificationPreferences', () => {
 })
 
 describe('useUpdateNotificationPreference', () => {
+  it.each(['resolve', 'reject'] as const)(
+    'a late answer (%s) belongs to the person who asked',
+    async (how) => {
+      let end!: () => void
+      mockPut.mockReturnValueOnce(
+        new Promise<void>((resolve, reject) => {
+          end = () => (how === 'resolve' ? resolve() : reject(new Error()))
+        }),
+      )
+      const qc = new QueryClient()
+      qc.setQueryData(NOTIFICATION_PREFERENCES_QUERY_KEY, RESPONSE)
+      const { result } = renderHook(() => useUpdateNotificationPreference(), {
+        wrapper: wrapper(qc),
+      })
+      act(() => result.current.mutate({ type: 'TRANSACTION_ADDED', emailEnabled: false }))
+      await waitFor(() => expect(mockPut).toHaveBeenCalled())
+      // What `auth.tsx` does on a changed account: its own settings are read anew.
+      const theirs = { items: [{ type: 'TRANSACTION_ADDED', emailEnabled: false, locked: false }] }
+      act(() => {
+        clearSnackbars()
+        qc.setQueryData(NOTIFICATION_PREFERENCES_QUERY_KEY, theirs)
+      })
+      await act(async () => end())
+      await waitFor(() => expect(result.current.isPending).toBe(false))
+      expect(said()).toEqual([])
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(qc.getQueryData(NOTIFICATION_PREFERENCES_QUERY_KEY)).toEqual(theirs)
+    },
+  )
+
   it('optimistically flips the switch in cache immediately (before the PUT resolves)', async () => {
     mockGet.mockResolvedValueOnce({ data: RESPONSE })
     let resolvePut!: () => void

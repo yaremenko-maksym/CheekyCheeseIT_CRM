@@ -12,8 +12,11 @@ export const PAYOUT_FIELDS = [
   'bankUahBankName',
 ] as const satisfies readonly (keyof UserProfileDto)[]
 
-/** The details are not the ones the form was opened with; nothing was sent. */
-export class PayoutMovedError extends Error {
+/** Something is not what the form was opened with; nothing was sent, and the form shows it. */
+export class MovedError extends Error {}
+
+/** The payout details are not the ones the form was opened with; nothing was sent. */
+export class PayoutMovedError extends MovedError {
   constructor(readonly now: UserProfileDto) {
     super()
   }

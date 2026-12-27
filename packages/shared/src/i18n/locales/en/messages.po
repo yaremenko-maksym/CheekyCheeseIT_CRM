@@ -5734,7 +5734,6 @@ msgstr "Project (optional)"
 
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
 msgid "Редагувати команду"
 msgstr "Edit team"
 
@@ -7385,6 +7384,10 @@ msgstr "Loading PDF…"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Оплата"
 msgstr "Payment"
+
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Нічого не змінено: користувача {name} тим часом відновили або архівували ще раз"
+msgstr "Nothing was changed: {name} was restored or archived again in the meantime"
 
 #: apps/web/app/components/archive/CascadeUnarchiveModal.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/RestoreTransactionDialog.tsx
@@ -9410,11 +9413,6 @@ msgstr "Undo"
 msgid "У сеньйора немає резюме — подати не можна."
 msgstr "The senior has no resume — can't submit."
 
-#: apps/web/app/hooks/use-user-profile.ts
-#: apps/web/app/hooks/use-user-profile.ts
-msgid "Запрошення не надіслано — поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин"
-msgstr "The invitation wasn’t sent — the mail service didn’t respond. Try again in a few minutes"
-
 #: apps/web/app/components/projects/project-approval-caption.ts
 msgid "Підтверджує {senior}"
 msgstr "Awaiting {senior}"
@@ -9891,6 +9889,10 @@ msgstr "Edit the user"
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Вашу частку по проєкту пропонують змінити: зараз <0>{currentPercent}%</0>, нова — <1>{0}%</1>. "
 msgstr "A change to your project share is proposed: currently <0>{currentPercent}%</0>, new — <1>{0}%</1>. "
+
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Особистий email видалено. Увійти через нього більше не можна"
+msgstr "Personal email removed. It can no longer be used to sign in"
 
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Переприв’язати"
@@ -12361,6 +12363,10 @@ msgstr "Re-check needed"
 msgid "Відкрити рахунок {typeLabel} на {0}"
 msgstr "Open the {typeLabel} invoice for {0}"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Команду змінили, поки форма була відкрита"
+msgstr "The team was changed while the form was open"
+
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 msgid "Нічого не знайдено. Скиньте фільтри"
 msgstr "Nothing found. Reset the filters"
@@ -13440,10 +13446,6 @@ msgstr "Change"
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "Нічого не змінено. Введене ім’я залишилось."
 msgstr "Nothing was changed. The name you typed is still there."
-
-#: apps/web/app/hooks/use-user-profile.ts
-msgid "Особистий email видалено — увійти через нього більше не можна"
-msgstr "Personal email removed — it can no longer be used to sign in"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
 msgid "Виходимо з команди"
@@ -16707,6 +16709,11 @@ msgstr "Fill in all required fields"
 #: apps/web/app/routes/_authenticated/projects/index.tsx
 msgid "Немає проєктів, що очікують вашого рішення"
 msgstr "No projects awaiting your decision"
+
+#: apps/web/app/hooks/use-user-profile.ts
+#: apps/web/app/hooks/use-user-profile.ts
+msgid "Запрошення не надіслано. Поштовий сервіс не відповів. Спробуйте ще раз за кілька хвилин"
+msgstr "The invitation wasn’t sent. The mail service didn’t respond. Try again in a few minutes"
 
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 msgid "Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»"

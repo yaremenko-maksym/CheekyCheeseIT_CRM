@@ -11,6 +11,7 @@ import type { MoneyChange } from '@/components/users/user-dialog/money-changes'
 import { useDoublePress } from '@/hooks/use-double-press'
 import { PayoutNotCheckedAlert } from '@/components/users/user-dialog/FormFailures'
 import {
+  MovedError,
   PayoutMovedError,
   PayoutNotCheckedError,
 } from '@/components/users/user-dialog/payout-check'
@@ -123,7 +124,7 @@ export function useSectionSave() {
  */
 export function SectionEditPanel({
   title,
-  name,
+  name = title,
   // Stryker disable next-line StringLiteral: equivalent, read only by a money question, and its caller names him
   person = '',
   dirty,
@@ -135,8 +136,8 @@ export function SectionEditPanel({
   children,
 }: {
   title: string
-  /** The accessible name. */
-  name: string
+  /** The accessible name of a side panel, if its title says too little. */
+  name?: string
   /** Whose money the question is about. */
   person?: string
   dirty: boolean
@@ -178,10 +179,11 @@ export function SectionEditPanel({
       },
       onError: (error) => {
         if (!body.current) onError(error)
-        else if (error instanceof PayoutMovedError) {
+        else if (error instanceof MovedError) {
           mutation.reset()
           setPressed(false)
-          onPayoutMoved?.(error.now)
+          // Stryker disable next-line OptionalChaining: equivalent, whoever checks the payout details hears of them
+          if (error instanceof PayoutMovedError) onPayoutMoved?.(error.now)
         }
       },
     }),
@@ -256,7 +258,11 @@ export function SectionEditPanel({
         </FormAlert>
       ) : null}
       <FormIssuesContext value={pressed ? issues : {}}>
-        <HeldFieldset held={mutation.isPending} className={`space-y-6 ${TOUCH_CONTROLS}`}>
+        <HeldFieldset
+          held={mutation.isPending}
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+          className={`space-y-6 ${TOUCH_CONTROLS}`}
+        >
           {children}
         </HeldFieldset>
       </FormIssuesContext>

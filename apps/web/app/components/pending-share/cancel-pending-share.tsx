@@ -5,7 +5,7 @@ import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { toast } from 'sonner'
-import { snackbar } from '@/lib/undo-toast'
+import { feedbackSession, snackbar } from '@/lib/undo-toast'
 import type { PendingSeniorShare, ProjectDetailDto, UserWithPermissionsResponse } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import {
@@ -114,7 +114,9 @@ export function useCancelPendingShare(scope: PendingShareScope, id: string) {
       )
       return response.data
     },
-    onSuccess: (data) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (data, _, session) => {
+      if (session !== feedbackSession()) return
       const percent = effectivePercentOf(scope, data)
       snackbar({
         message:
@@ -124,7 +126,8 @@ export function useCancelPendingShare(scope: PendingShareScope, id: string) {
       })
       invalidate()
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, _, session) => {
+      if (session !== feedbackSession()) return
       // Same 404/409 mapping the approve/reject pair uses, and the same
       // refetch-on-failure (QA-MED-5, round 1): a proposal someone else
       // already resolved must not leave a live-looking button on screen.
