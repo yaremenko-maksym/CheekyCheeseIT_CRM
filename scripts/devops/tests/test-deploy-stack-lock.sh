@@ -22,15 +22,17 @@ exit 1;'
 fi
 
 FIRST_WRITE='echo "run ${DEPLOY_RUN:-unknown}" > /opt/crm/.last-ddl-summary.txt'
+# A held script goes on by itself after 30 seconds: without the lock a check would wait for it forever.
+HELD='for _ in $(seq 300); do [ -e hold ] || break; sleep 0.1; done'
 build() { # <wait seconds> <file>
   sed -n '/^set -euo pipefail$/,$p' "$GUARD_DIR/deploy-stack-on-vps.sh" |
     awk -v stop="$FIRST_WRITE" '{ print } $0 == stop { found = 1; exit } END { exit !found }' |
     sed -e "s#/opt/crm#$WS/opt#g" -e "s/flock -w 600 /flock -w $1 /" >"$2"
-  cat >>"$2" <<'STEPS'
-echo "$1 first DDL" >>steps.log
-while [ -e hold ]; do sleep 0.1; done
-sleep "$2"
-echo "$1 second DDL" >>steps.log
+  cat >>"$2" <<STEPS
+echo "\$1 first DDL" >>steps.log
+$HELD
+sleep "\$2"
+echo "\$1 second DDL" >>steps.log
 STEPS
 }
 build 30 "$WS/waits.sh"
@@ -166,7 +168,7 @@ wait "$A_PID"
 
 # A connection lost in the first lines leaves a script that has not taken the lock yet.
 mkdir "$WS/early"
-sed "s#^exec 9>#touch early; while [ -e hold ]; do sleep 0.1; done; sleep 1; exec 9>#" "$WS/waits.sh" >"$WS/early/deploy-stack-on-vps.sh"
+sed "s#^exec 9>#touch early; $HELD; sleep 1; exec 9>#" "$WS/waits.sh" >"$WS/early/deploy-stack-on-vps.sh"
 rm -f "$WS/opt/steps.log"
 hold
 run "$WS/early/deploy-stack-on-vps.sh" E 0 >"$WS/e.log" 2>&1 &
@@ -221,7 +223,7 @@ assert_green "the numbers of this run are shown" \
 export INPUT_MODE=dry-run
 printf 'POSTGRES_USER=crm\nPOSTGRES_DB=crm\n' >"$WS/opt/.env.production"
 sed -e '/docker/,$d' -e "s#/opt/crm#$WS/opt#g" -e "s/flock -w 300 /flock -w 1 /" "$WS/shift.txt" >"$WS/shift.sh"
-echo 'echo "shift first query" >>steps.log; while [ -e hold ]; do sleep 0.1; done; sleep "$1"; echo "shift last query" >>steps.log' >>"$WS/shift.sh"
+echo 'echo "shift first query" >>steps.log; '"$HELD"'; sleep "$1"; echo "shift last query" >>steps.log' >>"$WS/shift.sh"
 hold
 start_a 0
 assert_red "the salary shift does not start while a deploy runs" \
