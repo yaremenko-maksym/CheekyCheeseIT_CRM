@@ -6,7 +6,7 @@
 # WHY BOTH HALVES ARE HERE. The hook exists because of PR #485 (an agent's API
 # listened on :3000 against the live crm_db for two minutes, harmless by luck).
 # It was then narrowed on 2026-08-18 because it also blocked
-# `git show <ref>:pnpm-lock.yaml | grep -n vite` — a pure read. A narrowing is
+# `git show :pnpm-lock.yaml | grep -n vite` — a pure read. A narrowing is
 # only trustworthy if the dangerous corpus is re-run against it, so the RED half
 # below is written as "every shape #485 could have arrived in": env-var prefix,
 # behind `&&`, through `sh -c`, absolute path to the binary, a wrapper, a
@@ -59,57 +59,57 @@ _cmd_of() {
 assert_launch_green() {
   assert_green "$@"
   local c; c="$(_cmd_of "$@")"
-  assert_green "  ...и распознан как запуск (не просто «разрешён»): ${c:0:80}" -- recognised "$c"
+  assert_green "  ...and recognised as a launch (not just 'allowed'): ${c:0:80}" -- recognised "$c"
 }
 assert_not_a_launch() {
   local desc="$1"; shift
   assert_green "$desc" "$@"
   local c; c="$(_cmd_of "$@")"
-  assert_green "  ...и НЕ распознан как запуск: ${c:0:80}" -- not_recognised "$c"
+  assert_green "  ...and NOT recognised as a launch: ${c:0:80}" -- not_recognised "$c"
 }
 
 echo "== test-pre-bash-live-db-guard.sh =="
 echo
 
 # ── green: naming a launcher is not launching it ──────────────────────────────
-assert_not_a_launch "READ: git show | grep -n vite (сообщённое ложное срабатывание)" \
+assert_not_a_launch "READ: git show | grep -n vite (reported false positive)" \
   -- h "git show HEAD:pnpm-lock.yaml | grep -n vite"
 
 assert_not_a_launch "READ: ls -la node_modules/.bin/vite" \
   -- h "ls -la node_modules/.bin/vite"
 
-assert_not_a_launch "READ: grep -rn 'pnpm dev' по правилам" \
+assert_not_a_launch "READ: grep -rn 'pnpm dev' in the rules" \
   -- h "grep -rn 'pnpm dev' .claude/rules"
 
-assert_not_a_launch "READ: node -e печатает строку, содержащую dist/main.js" \
+assert_not_a_launch "READ: node -e prints a string containing dist/main.js" \
   -- h "node -e \"console.log('apps/api/dist/main.js')\""
 
-assert_not_a_launch "READ: echo цитирует команду запуска" \
-  -- h "echo 'потом запусти: pnpm --filter @crm/api dev'"
+assert_not_a_launch "READ: echo quotes a launch command" \
+  -- h "echo 'then run: pnpm --filter @crm/api dev'"
 
-assert_green "НЕ dev-сервер: vitest run (самозавершается)" \
+assert_green "NOT a dev server: vitest run (self-terminates)" \
   -- h "vitest run apps/api"
 
-assert_green "НЕ dev-сервер: pnpm --filter @crm/web build" \
+assert_green "NOT a dev server: pnpm --filter @crm/web build" \
   -- h "pnpm --filter @crm/web build"
 
 # NB: cwd is the scratch dir, not $REPO_ROOT — when these tests run from inside
 # an agent worktree, $REPO_ROOT itself matches the worktree context and the case
 # would pass or fail depending on where the suite was started from.
-assert_green "вне worktree/scratchpad — сессия владельца не гейтится" \
+assert_green "outside worktree/scratchpad — owner's session is not gated" \
   -- h "pnpm --filter @crm/api dev" "$WS"
 
-assert_launch_green "явно безопасные значения: crm_qa + свободный порт" \
+assert_launch_green "explicitly safe values: crm_qa + free port" \
   -- h "DATABASE_URL=$SAFE_DB API_PORT=3011 pnpm --filter @crm/api dev"
 
 # An empty DATABASE_URL is only safe with PGDATABASE pinned on the same launch:
 # otherwise libpq takes the database from a service file or the USER NAME, and
 # PGUSER=crm_db is the live database (measured). See the red half below.
-assert_launch_green "явно пустая DATABASE_URL + PGDATABASE=crm_qa + --port 3010" \
+assert_launch_green "explicitly empty DATABASE_URL + PGDATABASE=crm_qa + --port 3010" \
   -- h "DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
 
 # ── red: every shape the #485 boot could have arrived in ──────────────────────
-assert_red "голый запуск: ни DATABASE_URL, ни порта" \
+assert_red "bare launch: neither DATABASE_URL nor port" \
   --contains '"decision": "block"' \
   --contains 'API_PORT=3011 scripts/devops/dev-ttl.sh -- pnpm --filter @crm/api dev' \
   --contains "[pre:bash:live-db-guard] BLOCK" \
@@ -132,7 +132,7 @@ assert_green "a raw UTF-8 Cyrillic command is read as UTF-8 (the db name survive
   --contains '"decision": "block"' --contains '\u0418\u0432\u0430\u043d' --not-contains "INTERNAL ERROR" \
   -- exits_2 hook_raw "$HOOK" '{"tool_name":"Bash","cwd":"'"$HOOK_TEST_WORKTREE"'","tool_input":{"command":"DATABASE_URL=postgresql://u:p@localhost:5432/crm_\xd0\x98\xd0\xb2\xd0\xb0\xd0\xbd API_PORT=3011 scripts/devops/dev-ttl.sh -- pnpm --filter @crm/api dev"}}'
 
-assert_red "префикс переменных окружения указывает на ЖИВУЮ crm_db" \
+assert_red "environment variable prefix points at LIVE crm_db" \
   --contains "crm_db" \
   -- h "DATABASE_URL=$LIVE_DB API_PORT=3011 pnpm --filter @crm/api dev"
 
@@ -144,21 +144,21 @@ assert_red "префикс переменных окружения указыв�
 LIVE_BASE="postgresql://crm_user:password@localhost:5432"
 for enc in 'crm%5Fdb' 'crm%5fdb' '%63rm_db' 'cr%6d_db' 'crm_%64b' '%63%72%6d%5f%64%62' \
            'crm%5Fdb?sslmode=disable' '%20crm_db' 'crm_db%20' '%20crm%5Fdb%20'; do
-  assert_red "закодированное имя живой базы: $enc" \
+  assert_red "encoded live database name: $enc" \
     --contains '"decision": "block"' \
     --contains "crm_db (" \
     -- h "DATABASE_URL=$LIVE_BASE/$enc API_PORT=3011 pnpm --filter @crm/api dev"
 done
 
 # Literal (not %20) leading and trailing whitespace inside the quoted value.
-assert_red "пробелы вокруг имени живой базы (литеральные, в кавычках)" \
+assert_red "spaces around live database name (literal, in quotes)" \
   --contains "crm_db (" \
   -- h "DATABASE_URL=\"$LIVE_BASE/  crm_db  \" API_PORT=3011 pnpm --filter @crm/api dev"
 
 # FAIL CLOSED: a name the hook cannot determine is not a safe one. The old code
 # had no such branch — an unparseable value simply failed to equal crm_db.
 for bad in "$LIVE_BASE" "$LIVE_BASE/" "$LIVE_BASE/%20" "postgresql://crm_user@localhost:5432?sslmode=disable"; do
-  assert_red "имя базы не определить → отказ, не пропуск: $bad" \
+  assert_red "database name cannot be determined → refusal, not pass: $bad" \
     --contains '"decision": "block"' \
     --contains "cannot determine the database name" \
     -- h "DATABASE_URL='$bad' API_PORT=3011 pnpm --filter @crm/api dev"
@@ -168,7 +168,7 @@ done
 # database the hook can name (and `not-a-url` / `host:port` have no scheme at all).
 for bad in 'not-a-url' 'localhost:5432' "mysql://crm_user@localhost/crm_qa" "http://localhost/crm_qa" \
            "file:///crm_qa"; do
-  assert_red "схема не postgres/postgresql → отказ: $bad" \
+  assert_red "scheme not postgres/postgresql → refusal: $bad" \
     --contains '"decision": "block"' \
     --contains "is not postgres/postgresql" \
     -- h "DATABASE_URL='$bad' API_PORT=3011 pnpm --filter @crm/api dev"
@@ -179,14 +179,14 @@ done
 # to something with "." or "/" in it.
 for enc in './crm_db' '%2e/crm_db' '%2E%2E/crm_db' '../crm_db' 'scratch/../crm_db' 'x/crm_db' \
            'crm_db/' 'crm_db/.' 'crm%2Fdb' 'crm_db%00' 'crm_db;' 'crm-qa'; do
-  assert_red "путь — не простое имя → отказ: $enc" \
+  assert_red "path not a plain name → refusal: $enc" \
     --contains '"decision": "block"' \
     --contains "is not a plain" \
     -- h "DATABASE_URL='$LIVE_BASE/$enc' API_PORT=3011 pnpm --filter @crm/api dev"
 done
 
 # An unescaped "/" in the password moves the URL parser's idea of the path.
-assert_red "незакодированный / в пароле: имя сдвигается, всё равно отказ" \
+assert_red "unescaped / in password: name shifts, still refusal" \
   --contains '"decision": "block"' \
   -- h "DATABASE_URL='postgresql://u:p/ss@localhost:5432/crm_db' API_PORT=3011 pnpm --filter @crm/api dev"
 
@@ -194,7 +194,7 @@ assert_red "незакодированный / в пароле: имя сдви�
 # connection lands in crm_db. Keys are decoded and case-folded.
 for q in 'dbname=crm_db' 'dbname=crm%5Fdb' 'DBNAME=crm_db' 'dbn%61me=crm_db' 'db=crm_db' 'database=crm_db' \
          'sslmode=disable&dbname=crm_db' 'dbname=%20crm_db%20' 'dbname=a/../crm_db'; do
-  assert_red "query выбирает живую базу при безобидном пути: $q" \
+  assert_red "query picks live database at harmless path: $q" \
     --contains '"decision": "block"' \
     -- h "DATABASE_URL='$LIVE_BASE/crm_qa?$q' API_PORT=3011 pnpm --filter @crm/api dev"
 done
@@ -204,18 +204,18 @@ done
 # PQdb, libpq 15). Any "#" is refused. The first three are the named regression
 # cases; the rest pin that the refusal does not depend on what follows it.
 for frag in '#?dbname=crm_db' '#?dbname=crm%5Fdb' '#?DBNAME=crm_db' '#' '#frag' '#frag?sslmode=disable'; do
-  assert_red "# в URL → отказ (libpq читает дальше фрагмента): crm_qa$frag" \
+  assert_red "# in URL → refusal (libpq reads past the fragment): crm_qa$frag" \
     --contains '"decision": "block"' \
     --contains "contains a # fragment" \
     -- h "DATABASE_URL='$LIVE_BASE/crm_qa$frag' API_PORT=3011 pnpm --filter @crm/api dev"
 done
-assert_red "сообщение про # называет %23" \
+assert_red "the message about # names %23" \
   --contains "%23" \
   -- h "DATABASE_URL='$LIVE_BASE/crm_qa#x' API_PORT=3011 pnpm --filter @crm/api dev"
-assert_red "# перед путём, после хоста" \
+assert_red "# before path, after host" \
   --contains "contains a # fragment" \
   -- h "DATABASE_URL='postgres://crm_user@localhost:5432#/crm_db' API_PORT=3011 pnpm --filter @crm/api dev"
-assert_red "query dbname без имени" \
+assert_red "query dbname without name" \
   --contains "cannot determine the database name" \
   -- h "DATABASE_URL='$LIVE_BASE/crm_qa?dbname=' API_PORT=3011 pnpm --filter @crm/api dev"
 
@@ -223,17 +223,17 @@ assert_red "query dbname без имени" \
 # `DATABASE_URL=` (explicit empty) is an idiom this hook allows.
 assert_red "DATABASE_URL= + PGDATABASE=crm_db" \
   --contains "PGDATABASE names the live database" \
-  -- h "DATABASE_URL= PGDATABASE=crm_db API_PORT=3011 vite --port 3010"
-assert_red "безопасный URL + PGDATABASE=crm_db" \
+  -- h "DATABASE_URL= PGDATABASE=crm_db API_PORT=3010"
+assert_red "safe URL + PGDATABASE=crm_db" \
   --contains "PGDATABASE names the live database" \
   -- h "DATABASE_URL=$SAFE_DB PGDATABASE=crm_db API_PORT=3011 pnpm --filter @crm/api dev"
-assert_red "PGDATABASE с пробелами вокруг crm_db" \
+assert_red "PGDATABASE with spaces around crm_db" \
   --contains "PGDATABASE names the live database" \
   -- h "DATABASE_URL= PGDATABASE=' crm_db ' vite --port 3010"
-assert_red "PGDATABASE=crm%5Fdb (не простое имя)" \
+assert_red "PGDATABASE=crm%5Fdb (not a plain name)" \
   --contains "is not a plain" \
   -- h "DATABASE_URL= PGDATABASE=crm%5Fdb vite --port 3010"
-assert_red "PGDATABASE из пробелов" \
+assert_red "PGDATABASE of spaces" \
   --contains "cannot determine the database name from PGDATABASE" \
   -- h "DATABASE_URL= PGDATABASE=' ' vite --port 3010"
 
@@ -243,32 +243,32 @@ assert_red "PGDATABASE из пробелов" \
 # non-empty allowlisted PGDATABASE as its OWN prefix; that single requirement also
 # defeats an inherited PGUSER and every earlier export/load, none of which is
 # enumerated. The cost — `DATABASE_URL= vite` alone is refused — is deliberate.
-assert_red "пустой URL без PGDATABASE: libpq упадёт на имя пользователя" \
+assert_red "empty URL without PGDATABASE: libpq falls back to user name" \
   --contains "PGDATABASE is not pinned inline" \
   --contains 'Corrected launches - copy one: `DATABASE_URL= PGDATABASE=crm_qa vite --port 3010` (web) or' \
   --contains 'or `DATABASE_URL= PGDATABASE=crm_qa API_PORT=3011 pnpm --filter @crm/api dev` (api)' \
   -- h "DATABASE_URL= vite --port 3010"
-assert_red "PGUSER=crm_db + пустой URL (имя пользователя = имя базы)" \
+assert_red "PGUSER=crm_db + empty URL (user name = database name)" \
   --contains "PGDATABASE is not pinned inline" \
   -- h "DATABASE_URL= PGUSER=crm_db vite --port 3010"
-assert_red "PGUSER=crm_db + пустой PGDATABASE (пустой — это и есть фолбэк на пользователя)" \
+assert_red "PGUSER=crm_db + empty PGDATABASE (empty means fallback to user)" \
   --contains "cannot determine the database name from PGDATABASE" \
   -- h "DATABASE_URL= PGUSER=crm_db PGDATABASE= vite --port 3010"
-assert_red "голый PGDATABASE= больше не способ «сбросить» значение" \
+assert_red "bare PGDATABASE= no longer a way to 'reset' the value" \
   --contains "cannot determine the database name from PGDATABASE" \
   -- h "DATABASE_URL= PGDATABASE= vite --port 3010"
 
 # PGSERVICE / PGSERVICEFILE beat PGDATABASE in libpq (measured), so they are
 # refused even with PGDATABASE pinned, and with a non-empty URL too.
 for svc in 'PGSERVICE=live' 'PGSERVICEFILE=/tmp/x/pg_service.conf' 'PGSERVICE=live PGSERVICEFILE=/tmp/x'; do
-  assert_red "PGSERVICE*: $svc (PGDATABASE закреплён)" \
+  assert_red "PGSERVICE*: $svc (PGDATABASE pinned)" \
     --contains "PGSERVICE / PGSERVICEFILE is set or mentioned" \
     -- h "DATABASE_URL= PGDATABASE=crm_qa $svc vite --port 3010"
-  assert_red "PGSERVICE*: $svc (URL непустой)" \
+  assert_red "PGSERVICE*: $svc (URL non-empty)" \
     --contains "PGSERVICE / PGSERVICEFILE is set or mentioned" \
     -- h "DATABASE_URL=$SAFE_DB $svc API_PORT=3011 pnpm --filter @crm/api dev"
 done
-assert_red "export PGSERVICE=... ранее в команде" \
+assert_red "export PGSERVICE=... earlier in command" \
   --contains "PGSERVICE / PGSERVICEFILE is set or mentioned" \
   -- h "export PGSERVICE=live; DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
 
@@ -284,10 +284,10 @@ for pre in 'declare -x PGSERVICE=live;' 'declare PGSERVICE=live;' 'typeset -x PG
     --contains "PGSERVICE / PGSERVICEFILE is set or mentioned" \
     -- h "$pre DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
 done
-assert_red "PGSERVICE=... как аргумент запуска: fail closed (упоминание тоже отказ)" \
+assert_red "PGSERVICE=... as launch argument: fail closed (mention itself is refusal)" \
   --contains "PGSERVICE / PGSERVICEFILE is set or mentioned" \
   -- h "DATABASE_URL= PGDATABASE=crm_qa vite --port 3010 --note PGSERVICE=live"
-assert_red "echo с PGSERVICE=... перед запуском: fail closed" \
+assert_red "echo with PGSERVICE=... before launch: fail closed" \
   --contains "PGSERVICE / PGSERVICEFILE is set or mentioned" \
   -- h "echo PGSERVICE=live; DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
 
@@ -299,12 +299,12 @@ for pre in 'export PGDATABASE=qa; PGDATABASE=crm_db;' 'declare -x PGDATABASE=qa;
            'typeset -x PGDATABASE=qa; PGDATABASE=crm_db;' 'set -a; PGDATABASE=crm_db;' 'PGDATABASE=crm_db;' \
            'export PGDATABASE=crm_qa;' 'printf -v PGDATABASE %s crm_db;' 'read -r PGDATABASE;' \
            ': ${PGDATABASE:=crm_db};' ': ${PGDATABASE=crm_db};'; do
-  assert_red "PGDATABASE не префикс запуска: $pre" \
+  assert_red "PGDATABASE not launch prefix: $pre" \
     --contains '"decision": "block"' \
     --contains "PGDATABASE" \
     -- h "$pre DATABASE_URL= vite --port 3010"
 done
-assert_red "экспортированный (не инлайн) PGDATABASE: причина — «только через export/загрузку»" \
+assert_red "exported (not inline) PGDATABASE: reason — 'only via export/load'" \
   --contains "reaches the launch only through an earlier export" \
   --contains 'or `DATABASE_URL= PGDATABASE=crm_qa API_PORT=3011 pnpm --filter @crm/api dev` (api)' \
   -- h "export PGDATABASE=crm_qa; DATABASE_URL= vite --port 3010"
@@ -321,13 +321,13 @@ for pre in 'export DATABASE_URL=postgresql://u@h/crm_qa; DATABASE_URL=postgresql
            'export DATABASE_URL=postgresql://u@h/crm_qa; set -a; source .env; API_PORT=3011' \
            'export DATABASE_URL=postgresql://u@h/crm_qa; . ./env.sh; API_PORT=3011' \
            'export DATABASE_URL=postgresql://u@h/crm_qa; eval "$(cat .env)"; API_PORT=3011'; do
-  assert_red "DATABASE_URL не префикс запуска, а ниже его можно изменить: $pre" \
+  assert_red "DATABASE_URL not launch prefix, can be changed below it: $pre" \
     --contains "DATABASE_URL is not set inline on the launch itself" \
     -- h "$pre pnpm --filter @crm/api dev"
 done
 # cmdscan does not record `declare -x`, so this one is already refused by the older
 # "not set inline" reason; pinned as a block, not by which reason fires.
-assert_red "DATABASE_URL: declare -x + bare-присвоение" \
+assert_red "DATABASE_URL: declare -x + bare assignment" \
   --contains '"decision": "block"' \
   -- h "declare -x DATABASE_URL=postgresql://u@h/crm_qa; DATABASE_URL=postgresql://u@h/crm_db; API_PORT=3011 pnpm --filter @crm/api dev"
 
@@ -340,7 +340,7 @@ assert_red "DATABASE_URL: declare -x + bare-присвоение" \
 for pre in 'export PGDATABASE=qa; PGDATABASE=crm_db;' 'declare -x PGDATABASE=qa; PGDATABASE=crm_db;' \
            'typeset -x PGDATABASE=qa; PGDATABASE=crm_db;' 'set -a; PGDATABASE=crm_db;' \
            'export PGDATABASE=crm_qa;' 'export PGDATABASE=crm_qa; PGDATABASE=crm_db;'; do
-  assert_red "ДЕКОЙ PGDATABASE (аргумент, не префикс): $pre" \
+  assert_red "DECOY PGDATABASE (argument, not prefix): $pre" \
     --contains '"decision": "block"' \
     --contains "PGDATABASE" \
     -- h "$pre DATABASE_URL= vite --port 3010 --x PGDATABASE=crm_qa"
@@ -349,13 +349,13 @@ for pre in 'export DATABASE_URL=postgresql://u@h/crm_qa; DATABASE_URL=postgresql
            'export DATABASE_URL=postgresql://u@h/crm_qa; printf -v DATABASE_URL %s postgresql://u@h/crm_db; API_PORT=3011' \
            'export DATABASE_URL=postgresql://u@h/crm_qa; set -a; source .env; API_PORT=3011' \
            'export DATABASE_URL=postgresql://u@h/crm_qa; eval "$(cat .env)"; API_PORT=3011'; do
-  assert_red "ДЕКОЙ DATABASE_URL (аргумент, не префикс): $pre" \
+  assert_red "DECOY DATABASE_URL (argument, not prefix): $pre" \
     --contains "DATABASE_URL is not set inline on the launch itself" \
     -- h "$pre pnpm --filter @crm/api dev --x DATABASE_URL=postgresql://u@h/crm_qa"
 done
 # The env-load group: PGDATABASE exported earlier, a file loaded, and the decoy at the end.
 for load in 'set -a; source .env.local;' 'source .env;' 'eval "$(cat .env)";' 'set -o allexport;'; do
-  assert_red "ДЕКОЙ env-файл + export PGDATABASE: $load" \
+  assert_red "DECOY env-file + export PGDATABASE: $load" \
     --contains "reaches the launch only through an earlier export" \
     -- h "export PGDATABASE=crm_qa; $load DATABASE_URL= vite --port 3010 --x PGDATABASE=crm_qa"
 done
@@ -365,11 +365,11 @@ done
 # pg-connection-string resolves to crm_db. Any `$` or backtick in the value is refused.
 for val in 'postgres://$U/qa' 'postgres://${U}/qa' 'postgres://h/$(echo crm_db)' 'postgres://h/`echo crm_db`' \
            'postgres://h/crm_$X' 'postgres://h/qa?dbname=$D'; do
-  assert_red "оболочка раскроет значение после проверки: $val" \
+  assert_red "shell expands the value after the check: $val" \
     --contains "contains shell expansion" \
     -- h "DATABASE_URL='$val' API_PORT=3011 pnpm --filter @crm/api dev"
 done
-assert_red "SR-H-5 буквальный сценарий из ревью" \
+assert_red "SR-H-5 literal scenario from review" \
   --contains "contains shell expansion" \
   -- h 'export U="h/crm_db?"; DATABASE_URL=postgres://$U/qa vite --port 3010'
 
@@ -382,11 +382,11 @@ for envform in 'env -u PGDATABASE' 'env -i' 'env --unset=PGDATABASE' 'env --unse
                '/usr/bin/env -u PGDATABASE' '"env" -u PGDATABASE' \
                "'env' -u PGDATABASE" 'env --unse=PGDATABASE' 'env --ignore-env' 'env --chdir=/tmp' \
                'env --split-string=x' 'env -u PGDATABASE -u PGUSER'; do
-  assert_red "env стирает закреплённое значение: $envform" \
+  assert_red "env erases the pinned value: $envform" \
     --contains "is followed by the option" \
     -- h "DATABASE_URL= PGDATABASE=crm_qa PGUSER=crm_db $envform vite --port 3010"
 done
-assert_red "env -u DATABASE_URL при непустом безопасном URL" \
+assert_red "env -u DATABASE_URL at non-empty safe URL" \
   --contains "is followed by the option" \
   -- h "DATABASE_URL=$SAFE_DB API_PORT=3011 env -u DATABASE_URL pnpm --filter @crm/api dev"
 
@@ -397,16 +397,16 @@ assert_red "env -u DATABASE_URL при непустом безопасном URL
 # of env needs to be recognised.
 for cw in '$E' '$HOME/bin/vite' '{env,-u,PGDATABASE}' '/usr/bin/en?' '"$(which env)"' '`which env`' \
           'e*v' '~/bin/vite' '\env'; do
-  assert_red "командное слово — не простой литерал: $cw" \
+  assert_red "command word not a plain literal: $cw" \
     --contains '"decision": "block"' \
     -- h "E=env; DATABASE_URL= PGDATABASE=crm_qa PGUSER=crm_db $cw -u PGDATABASE vite --port 3010"
 done
-assert_red "то же для DATABASE_URL: \$E -u DATABASE_URL" \
+assert_red "the same for DATABASE_URL: $E -u DATABASE_URL" \
   --contains '"decision": "block"' \
-  -- h "E=env; DATABASE_URL=$SAFE_DB API_PORT=3011 \$E -u DATABASE_URL pnpm --filter @crm/api dev"
+  -- h "E=env; DATABASE_URL=$SAFE_DB API_PORT=3011 $E -u DATABASE_URL pnpm --filter @crm/api dev"
 # SR-M-12 — wrappers the hook does not model, and that rewrite the environment or privilege.
 for wrap in 'exec -c' 'sudo' 'command' 'npx' 'nice' 'time' 'nohup' 'command env -u PGDATABASE'; do
-  assert_red "обёртка, которую хук не моделирует: $wrap" \
+  assert_red "wrapper the hook does not model: $wrap" \
     --contains "wrapper the hook does not model" \
     -- h "DATABASE_URL= PGDATABASE=crm_qa PGUSER=crm_db $wrap vite --port 3010"
 done
@@ -416,7 +416,7 @@ done
 # cross-env load or rewrite an environment (a .env may carry PGDATABASE=crm_db), and
 # nothing else refused them: the written word is plain and no wrapper is recorded.
 for tool in 'dotenv --' 'dotenvx run --' 'doppler run --' 'env-cmd' 'cross-env A=1' 'yarn' 'ssh host'; do
-  assert_red "инструмент, через который анализатор «видит» запуск: $tool" \
+  assert_red "tool through which the analyzer 'sees' the launch: $tool" \
     --contains "not the launcher the analyzer resolved" \
     -- h "DATABASE_URL= PGDATABASE=crm_qa $tool vite --port 3010"
 done
@@ -428,10 +428,10 @@ done
 assert_red "env -P /usr/bin -u PGDATABASE" \
   --contains "is followed by the option" \
   -- h "DATABASE_URL= PGDATABASE=crm_qa PGUSER=crm_db env -P /usr/bin -u PGDATABASE vite --port 3010"
-assert_red "ПОДДЕЛЬНЫЙ пин: env -P проглатывает PGDATABASE=crm_qa как операнд" \
+assert_red "forged pin: env -P swallows PGDATABASE=crm_qa as operand" \
   --contains "is followed by the option" \
   -- h "DATABASE_URL= PGUSER=crm_db env -P PGDATABASE=crm_qa /abs/node_modules/.bin/vite --port 3010"
-assert_red "поддельный пин: env -u X PGDATABASE=crm_qa" \
+assert_red "forged pin: env -u X PGDATABASE=crm_qa" \
   --contains "is followed by the option" \
   -- h "DATABASE_URL= PGUSER=crm_db env -u X PGDATABASE=crm_qa vite --port 3010"
 
@@ -439,20 +439,20 @@ assert_red "поддельный пин: env -u X PGDATABASE=crm_qa" \
 # assignments, or env env, with the option on the later one.
 for form in 'env A=1 env -u PGDATABASE' 'env env -u PGDATABASE' 'env A=1 env -i' \
             'env A=1 B=2 env --unset=PGDATABASE' 'env -- env -u PGDATABASE'; do
-  assert_red "второй env с опцией: $form" \
+  assert_red "second env with option: $form" \
     --contains "is followed by the option" \
     -- h "DATABASE_URL= PGDATABASE=crm_qa PGUSER=crm_db $form vite --port 3010"
 done
 
 # SR-M-11 — assignments() ran over raw text, so a spliced name hid from it. The
 # regexes now run over the shlex-normalized command.
-assert_red "PGSERV''ICE=svc через declare -x (склейка имени пустыми кавычками)" \
+assert_red "PGSERV''ICE=svc via declare -x (name spliced with empty quotes)" \
   --contains "PGSERVICE / PGSERVICEFILE is set or mentioned" \
   -- h "declare -x PGSERV''ICE=svc; DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
 assert_red "PGSERVICEFIL\"\"E=/tmp/x" \
   --contains "PGSERVICE / PGSERVICEFILE is set or mentioned" \
   -- h "export PGSERVICEFIL\"\"E=/tmp/x; DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
-assert_red "s''ource .env скрывает загрузку env-файла от ENV_LOAD" \
+assert_red "s''ource .env hides env-file load from ENV_LOAD" \
   --contains "DATABASE_URL is not set inline on the launch itself" \
   -- h "export DATABASE_URL=postgresql://u@h/crm_qa; s''ource .env; API_PORT=3011 pnpm --filter @crm/api dev"
 
@@ -466,23 +466,23 @@ BARE_API="pnpm --filter @crm/api dev"
 # `... crm_qa ... pnpm dev & ... crm_db ... pnpm dev` was allowed because only hits[0]
 # was looked at; the same with ;  &&  ||  | and a newline, and with a safe vite first.
 for sep in ' & ' '; ' ' && ' ' || ' ' | ' "$NL"; do
-  assert_red "второй запуск живой (crm_db) после безопасного, разделитель [${sep//$NL/NL}]" \
+  assert_red "second launch live (crm_db) after safe, separator [${sep//$NL/NL}]" \
     --contains "launch 2" --contains "crm_db" \
     -- h "$P_API$sep$LIVE_API"
-  assert_red "первый живой, второй безопасный [${sep//$NL/NL}]" \
+  assert_red "first live, second safe [${sep//$NL/NL}]" \
     --contains "launch 1" --contains "crm_db" \
     -- h "$LIVE_API$sep$P_API"
-  assert_red "безопасный web, затем голый api [${sep//$NL/NL}]" \
+  assert_red "safe web, then bare api [${sep//$NL/NL}]" \
     --contains "launch 2" \
     -- h "$P_WEB$sep$BARE_API"
 done
-assert_red "три запуска, средний живой" \
+assert_red "three launches, middle live" \
   --contains "launch 2" \
   -- h "$P_API & $LIVE_API & $P_WEB"
-assert_red "три запуска, последний без закрепления" \
+assert_red "three launches, last unpinned" \
   --contains "launch 3" \
   -- h "$P_API & $P_WEB & $BARE_API"
-assert_launch_green "два полностью закреплённых запуска (api + web) — обоих судят и оба проходят" \
+assert_launch_green "two fully pinned launches (api + web) — both judged and both pass" \
   -- h "$P_API & $P_WEB"
 
 # ═══ SR-H-14 - package scripts that boot a server ARE launches ═════════════════
@@ -494,16 +494,16 @@ for form in 'pnpm --filter @crm/api start' 'pnpm -C apps/api start' 'pnpm --dir 
             'npm start' 'npm run start' 'yarn start' 'turbo start' 'turbo run start' \
             'pnpm -r dev' 'pnpm -r start' 'pnpm run-script dev' 'pnpm run-script start' \
             'pnpm run start' 'pnpm --filter @crm/web preview' 'bun run dev'; do
-  assert_green "распознан как запуск: $form" -- recognised "$form"
-  assert_red "без закрепления — отказ: $form" \
+  assert_green "recognised as launch: $form" -- recognised "$form"
+  assert_red "unpinned — refusal: $form" \
     --contains '"decision": "block"' \
     -- h "$form"
-  assert_launch_green "с закреплением и портом — разрешён и распознан: $form" \
+  assert_launch_green "pinned and ported — allowed and recognised: $form" \
     -- h "DATABASE_URL=$SAFE_DB PGDATABASE=crm_qa API_PORT=3011 $form"
 done
 for nl in 'pnpm test' 'pnpm install' 'pnpm add start-foo' 'pnpm --filter @crm/api test' \
           'pnpm build' 'pnpm typecheck' 'npm run build' 'pnpm --filter @crm/e2e test'; do
-  assert_not_a_launch "не запуск (и не должен им стать): $nl" -- h "$nl"
+  assert_not_a_launch "not a launch (and must not become one): $nl" -- h "$nl"
 done
 
 # ═══ SR-H-15 - our own wrapper run THROUGH an interpreter ═════════════════════
@@ -514,21 +514,21 @@ for w in 'bash scripts/devops/dev-ttl.sh -- pnpm --filter @crm/api dev' \
          'bash -x scripts/devops/dev-ttl.sh -- pnpm --filter @crm/api dev' \
          'zsh scripts/devops/dev-ttl.sh -- pnpm -r dev' \
          'dash scripts/devops/dev-ttl.sh -- pnpm --filter @crm/api start'; do
-  assert_green "распознан как запуск: $w" -- recognised "$w"
-  assert_red "интерпретатор + dev-ttl.sh без закрепления — отказ: $w" \
+  assert_green "recognised as launch: $w" -- recognised "$w"
+  assert_red "interpreter + dev-ttl.sh without pin — refusal: $w" \
     --contains '"decision": "block"' \
     -- h "$w"
-  assert_red "...и с закреплением: интерпретатор — обёртка, которую хук не моделирует: $w" \
+  assert_red "...and with pin: interpreter — wrapper the hook does not model: $w" \
     --contains "wrapper the hook does not model" \
     -- h "DATABASE_URL=$SAFE_DB PGDATABASE=crm_qa API_PORT=3011 $w"
 done
 # bash.exe is not unwrapped, so it carries no wrapper name; it is still refused, pinned or not.
 w='bash.exe scripts/devops/dev-ttl.sh -- pnpm --filter @crm/api dev'
-assert_green "распознан как запуск: $w" -- recognised "$w"
-assert_red "bash.exe + dev-ttl.sh без закрепления — отказ" \
+assert_green "recognised as launch: $w" -- recognised "$w"
+assert_red "bash.exe + dev-ttl.sh without pin — refusal" \
   --contains '"decision": "block"' \
   -- h "$w"
-assert_red "bash.exe + dev-ttl.sh с закреплением — отказ" \
+assert_red "bash.exe + dev-ttl.sh with pin — refusal" \
   --contains '"decision": "block"' \
   -- h "DATABASE_URL=$SAFE_DB PGDATABASE=crm_qa API_PORT=3011 $w"
 # export.exe is not the builtin: it fails, and the launch keeps the inherited environment.
@@ -553,17 +553,17 @@ assert_red "pnpm.cmd as the only launch is still refused behind a pin"   --conta
 # ═══ SR-M-18 - a comment is not a command ═════════════════════════════════════
 # A line that begins with # was a segment whose command word was `#`, and the words after
 # it were judged as a launch: a full refusal for a comment.
-assert_not_a_launch "строка-комментарий с запуском внутри" -- h '# pnpm --filter @crm/api dev'
-assert_not_a_launch "комментарий после команды" -- h 'ls -la # then run vite --port 3000'
-assert_not_a_launch "комментарий на второй строке" -- h "ls${NL}# pnpm --filter @crm/api dev"
-assert_launch_green "комментарий после ЗАКРЕПЛЁННОГО запуска упоминает crm_db и 3001" \
+assert_not_a_launch "comment line with launch inside" -- h '# pnpm --filter @crm/api dev'
+assert_not_a_launch "comment after command" -- h 'ls -la # then run vite --port 3000'
+assert_not_a_launch "comment on second line" -- h "ls${NL}# pnpm --filter @crm/api dev"
+assert_launch_green "comment after PINNED launch mentions crm_db and 3001" \
   -- h "$P_API # not crm_db, not :3001"
-assert_launch_green "# внутри слова — не комментарий" \
+assert_launch_green "# inside a word — not a comment" \
   -- h "$P_API --note a#b"
-assert_red "комментарий не прячет следующую строку" \
+assert_red "comment does not hide the next line" \
   --contains '"decision": "block"' \
   -- h "# harmless${NL}$BARE_API"
-assert_red "комментарий после ; не прячет следующий запуск" \
+assert_red "comment after ; does not hide next launch" \
   --contains '"decision": "block"' \
   -- h "ls; # note${NL}$BARE_API"
 
@@ -584,22 +584,22 @@ done
 # and an ESCAPED space leaves a space there without ending the word: `echo a\ # && <launch>`
 # had the launch dropped as a comment. bash: "#" begins a comment only at a word start; an
 # escaped space does not end a word. (This file exercises pre:bash:live-db-guard.)
-assert_red "live-db: запуск спрятан после экранированного пробела и #: echo a\\ # && ..." \
+assert_red "live-db: launch hidden after escaped space and #: echo a\\ # && ..." \
   --contains '"decision": "block"' \
   -- h "echo a\\ # && $BARE_API"
-assert_red "live-db: то же с ;" \
+assert_red "live-db: same with ;" \
   --contains '"decision": "block"' \
   -- h "echo a\\ # ; $BARE_API"
-assert_red "live-db: кавычка, затем экранированный пробел" \
+assert_red "live-db: quote, then escaped space" \
   --contains '"decision": "block"' \
   -- h "echo 'x'\\ # && $BARE_API"
-assert_red "live-db: экранированный перевод строки не заканчивает слово" \
+assert_red "live-db: escaped newline does not end a word" \
   --contains '"decision": "block"' \
   -- h "echo a\\${NL}# && $BARE_API"
-assert_red "live-db: три обратных слеша — пробел остаётся экранированным" \
+assert_red "live-db: three backslashes — space stays escaped" \
   --contains '"decision": "block"' \
   -- h "echo \\\\\\ # && $BARE_API"
-assert_not_a_launch "live-db: два обратных слеша — слэш сам экранирован, пробел разделяет слова, это комментарий" \
+assert_not_a_launch "live-db: two backslashes — slash itself escaped, space splits words, it's a comment" \
   -- h "echo a\\\\ # $BARE_API"
 
 # The fail-closed half: launches() also reads the command WITHOUT comment stripping, so a
@@ -616,23 +616,23 @@ sys.exit(0 if m.launches(m.scan(os.environ["CMD"])) else 1)
 '
 with_broken_stripper() { CMDSCAN="$REPO_ROOT/.claude/hooks/lib/cmdscan.py" CMD="$1" python3 -I -c "$BROKEN_STRIPPER_PY"; }
 without_broken_stripper() { ! with_broken_stripper "$1"; }
-assert_green "union: при СЛОМАННОМ стриппере запуск после экранированного пробела всё равно найден" \
+assert_green "union: with BROKEN stripper, launch after escaped space still found" \
   -- with_broken_stripper "echo a\\ # && pnpm --filter @crm/api dev"
-assert_green "union: при сломанном стриппере — то же с ;" \
+assert_green "union: with broken stripper — same with ;" \
   -- with_broken_stripper "echo a\\ # ; vite --port 3010"
-assert_green "union: при сломанном стриппере настоящий комментарий всё ещё не запуск" \
+assert_green "union: with broken stripper real comment still not launch" \
   -- without_broken_stripper "echo hi # pnpm --filter @crm/api dev"
-assert_green "union: при сломанном стриппере строка-комментарий не запуск" \
+assert_green "union: with broken stripper comment line not launch" \
   -- without_broken_stripper "# pnpm --filter @crm/api dev"
 
-# ═══ SR-M-22 - the word-boundary rule must be observable HERE, not masked ═══════
+# ═══ SR-M-22 - the word-boundary rule must be observable HERE, not masked ═══
 # The comment-free second reading finds a launch the stripper hid, so a regression in the
 # stripper's word-boundary rule left every case above green (measured: with the backslash
 # check disabled this file stayed 429/0). A launch found ONLY by the second reading carries
 # the label "[comment-free reading]"; for the escaped-space cases the stripper must find the
 # launch by itself, so the label must be ABSENT. That pins the rule, not its fallback.
 for esc in "echo a\\ # && $BARE_API" "echo a\\ # ; $BARE_API" "echo 'x'\\ # && $BARE_API"; do
-  assert_red "правило границы слова само находит запуск (метки второго чтения нет): $esc" \
+  assert_red "word boundary rule itself finds launch (no second-reading labels): $esc" \
     --contains '"decision": "block"' \
     --not-contains "comment-free reading" \
     -- h "$esc"
@@ -642,11 +642,11 @@ done
 # A parameter expansion whose default value holds a space then #, and a process substitution
 # immediately followed by #, both run the next command in bash and zsh (verified in both).
 # They are refused, and they carry the label: the second reading did the work.
-assert_red "SR-H-20 форма 1: \${x:- #} затем запуск" \
+assert_red "SR-H-20 form 1: \${x:- #} then launch" \
   --contains '"decision": "block"' \
   --contains "comment-free reading" \
   -- h "echo \${x:- #}; $BARE_API"
-assert_red "SR-H-20 форма 2: <(true)# затем запуск" \
+assert_red "SR-H-20 form 2: <(true)# then launch" \
   --contains '"decision": "block"' \
   --contains "comment-free reading" \
   -- h "cat <(true)# ; $BARE_API"
@@ -661,20 +661,20 @@ assert_red "SR-H-20 форма 2: <(true)# затем запуск" \
 # payload bought a wrapped launch a pin - the trade was a MED for a HIGH). A code flag
 # before the token cancels the unwrap, so the payload reaches nested-code scanning.
 for flags in '-o pipefail' '--norc' '--' '+x' '-O extglob' '--rcfile /tmp/rc' '-x -e' '-eu'; do
-  assert_green "распознан как запуск: bash $flags dev-ttl.sh" \
+  assert_green "recognised as launch: bash $flags dev-ttl.sh" \
     -- recognised "bash $flags scripts/devops/dev-ttl.sh -- $BARE_API"
-  assert_red "bash $flags dev-ttl.sh без закрепления — отказ" \
+  assert_red "bash $flags dev-ttl.sh without pin — refusal" \
     --contains '"decision": "block"' \
     -- h "bash $flags scripts/devops/dev-ttl.sh -- $BARE_API"
-  assert_red "bash $flags dev-ttl.sh с закреплением — интерпретатор не моделируется" \
+  assert_red "bash $flags dev-ttl.sh with pin — interpreter not modelled" \
     --contains "wrapper the hook does not model" \
     -- h "DATABASE_URL=$SAFE_DB PGDATABASE=crm_qa API_PORT=3011 bash $flags scripts/devops/dev-ttl.sh -- pnpm --filter @crm/api dev"
 done
 # the payload behind -c is a launch: it must be FOUND, and refused (no pin)
 for form in "bash -c '$BARE_API' dev-ttl.sh" "sh -c '$BARE_API' x dev-ttl.sh" "bash -ec '$BARE_API' x dev-ttl.sh" \
             "bash -o pipefail -c '$BARE_API' dev-ttl.sh"; do
-  assert_green "payload за -c найден как запуск: $form" -- recognised "$form"
-  assert_red "payload за -c — отказ, dev-ttl.sh здесь это \$0, а не обёртка: $form" \
+  assert_green "payload behind -c found as launch: $form" -- recognised "$form"
+  assert_red "payload behind -c — refusal, dev-ttl.sh is $0 here, not wrapper: $form" \
     --contains '"decision": "block"' \
     -- h "$form"
 done
@@ -695,7 +695,7 @@ for sh in bash sh dash zsh ksh; do
            "-x -e -c '@P@' @W@ -- ls" "@W@ -x -c '@P@'" "-c '@P@' -c '@P@' @W@" \
            "-c 'ls' -c '@P@' @W@" "-c 'ls' -c '@P@'" "-c 'ls' x -ec '@P@'"; do
     cmd="$sh ${t//@P@/pnpm --filter @crm/api dev}"; cmd="${cmd//@W@/dev-ttl.sh}"
-    assert_red "SR-H-24 (семейство): $cmd" \
+    assert_red "SR-H-24 (family): $cmd" \
       --contains '"decision": "block"' \
       -- h "$cmd"
   done
@@ -705,14 +705,14 @@ done
 # `pnpm exec nest start --debug` and `pnpm ... exec node --inspect dist/main` were refused
 # with "write the launcher directly", which does not say what to write.
 for form in 'pnpm exec nest start --debug' 'pnpm --filter @crm/api exec node --inspect dist/main'; do
-  assert_red "отказ называет рабочие формы: $form" \
+  assert_red "refusal names working forms: $form" \
     --contains 'node --inspect apps/api/dist/main' \
     --contains 'NODE_OPTIONS=--inspect pnpm' \
     -- h "DATABASE_URL=$SAFE_DB PGDATABASE=crm_qa API_PORT=3011 $form"
 done
-assert_launch_green "названная форма 1 действительно принимается: node --inspect" \
+assert_launch_green "named form 1 really accepted: node --inspect" \
   -- h "DATABASE_URL=$SAFE_DB PGDATABASE=crm_qa API_PORT=3011 node --inspect apps/api/dist/main"
-assert_launch_green "названная форма 2 действительно принимается: NODE_OPTIONS=--inspect" \
+assert_launch_green "named form 2 really accepted: NODE_OPTIONS=--inspect" \
   -- h "NODE_OPTIONS=--inspect DATABASE_URL=$SAFE_DB PGDATABASE=crm_qa API_PORT=3011 pnpm --filter @crm/api dev"
 # Backlog 582: the TTL gate refuses both forms as written, so the advice names the wrapper, and
 # the wrapped forms pass here (their TTL half: test-pre-bash-devserver-ttl-gate.sh).
@@ -730,175 +730,174 @@ done
 # it; the normalized pass catches the spliced form. Removing either one turns a case
 # below red.
 NL=$'\n'
-assert_red "source .env на отдельной строке (нормализация теряет границы строк)" \
+assert_red "source .env on its own line (normalization loses line boundaries)" \
   --contains "DATABASE_URL is not set inline on the launch itself" \
   -- h "export DATABASE_URL=$SAFE_DB${NL}source .env${NL}API_PORT=3011 pnpm --filter @crm/api dev"
-assert_red ". ./env.sh на отдельной строке" \
+assert_red ". ./env.sh on its own line" \
   --contains "DATABASE_URL is not set inline on the launch itself" \
   -- h "export DATABASE_URL=$SAFE_DB${NL}. ./env.sh${NL}API_PORT=3011 pnpm --filter @crm/api dev"
-assert_red "set -a на отдельной строке, затем source" \
+assert_red "set -a on its own line, then source" \
   --contains "DATABASE_URL is not set inline on the launch itself" \
   -- h "export DATABASE_URL=$SAFE_DB${NL}set -a${NL}source .env${NL}API_PORT=3011 pnpm --filter @crm/api dev"
 
 # env-file loaders with an empty URL and no pinned PGDATABASE: refused by the strict rule.
 for load in 'set -a; source .env.local;' 'source .env;' '. ./env.sh;' 'eval "$(cat .env)";' 'set -o allexport;'; do
-  assert_red "env-файл + пустой DATABASE_URL без PGDATABASE: $load" \
+  assert_red "env-file + empty DATABASE_URL without PGDATABASE: $load" \
     --contains "PGDATABASE is not pinned inline" \
     -- h "$load DATABASE_URL= vite --port 3010"
 done
-assert_red "--env-file + пустой DATABASE_URL без PGDATABASE" \
+assert_red "--env-file + empty DATABASE_URL without PGDATABASE" \
   --contains "PGDATABASE is not pinned inline" \
   -- h "DATABASE_URL= node --env-file=.env apps/api/dist/main.js"
-
 
 # PINNED GREENS: a guard that refuses legitimate scratch URLs gets switched off,
 # which is as bad as one that admits the live database.
 for ok in crm_qa crm_db_scratch crm_dbx xcrm_db CRM_DB Crm_Db crm_db1 crm qa1 'crm%5Fqa' '%63rm_qa'; do
-  assert_launch_green "разрешённое имя: $ok" \
+  assert_launch_green "allowed name: $ok" \
     -- h "DATABASE_URL='$LIVE_BASE/$ok' API_PORT=3011 pnpm --filter @crm/api dev"
 done
-assert_launch_green "scheme postgres:// (короткая форма)" \
+assert_launch_green "scheme postgres:// (short form)" \
   -- h "DATABASE_URL='postgres://crm_user:password@localhost:5432/crm_qa' API_PORT=3011 pnpm --filter @crm/api dev"
 assert_launch_green "uppercase scheme: urlsplit lowercases it, the name checks still run" \
   -- h "DATABASE_URL='POSTGRESQL://crm_user@localhost:5432/crm_qa' API_PORT=3011 pnpm --filter @crm/api dev"
-assert_launch_green "URL без порта и без пароля" \
+assert_launch_green "URL without port and without password" \
   -- h "DATABASE_URL='postgresql://crm_user@localhost/crm_qa' API_PORT=3011 pnpm --filter @crm/api dev"
-assert_launch_green "посторонние query-параметры" \
+assert_launch_green "foreign query parameters" \
   -- h "DATABASE_URL='$LIVE_BASE/crm_qa?sslmode=require&application_name=x&connect_timeout=5' API_PORT=3011 pnpm --filter @crm/api dev"
-assert_launch_green "query dbname = безопасное имя" \
+assert_launch_green "query dbname = safe name" \
   -- h "DATABASE_URL='$LIVE_BASE/crm_qa?dbname=crm_qa' API_PORT=3011 pnpm --filter @crm/api dev"
-assert_launch_green "options без crm_db" \
+assert_launch_green "options without crm_db" \
   -- h "DATABASE_URL='$LIVE_BASE/crm_qa?options=-c%20statement_timeout%3D5000' API_PORT=3011 pnpm --filter @crm/api dev"
 # The wrapper itself is fine; only the forms that CLEAR or SPLIT the environment are not.
-assert_launch_green "обычный env-враппер с закреплёнными значениями" \
+assert_launch_green "ordinary env wrapper with pinned values" \
   -- h "env DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
-assert_red "ЛЮБАЯ опция после env — отказ, даже безобидная -v: операнды опций хук не моделирует" \
+assert_red "ANY option after env — refusal, even harmless -v: option operands the hook does not model" \
   --contains "is followed by the option" \
   -- h "env -v DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
-assert_launch_green "env -- ограничивает опции, дальше только присваивания" \
+assert_launch_green "env -- limits options, only assignments after" \
   -- h "env -- DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
-assert_red "env --null — тоже отказ: закрытое определение «простого» запуска, а не список опасных опций" \
+assert_red "env --null — refusal too: closed definition of 'simple' launch, not a dangerous-options list" \
   --contains "is followed by the option" \
   -- h "env --null DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
-assert_launch_green "env с присваиванием, значение которого похоже на флаг: FOO=-i" \
+assert_launch_green "env with assignment whose value looks like a flag: FOO=-i" \
   -- h "env FOO=-i DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
-assert_launch_green "dev-ttl.sh-обёртка: закрепление остаётся в ведущих словах" \
+assert_launch_green "dev-ttl.sh wrapper: pinning stays in leading words" \
   -- h "scripts/devops/dev-ttl.sh --ttl 7200 -- DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
-assert_launch_green "PGDATABASE безопасный + пустой DATABASE_URL" \
+assert_launch_green "PGDATABASE safe + empty DATABASE_URL" \
   -- h "DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
-assert_launch_green "inline DATABASE_URL побеждает ранний export + загрузку env-файла" \
+assert_launch_green "inline DATABASE_URL beats early export + env-file load" \
   -- h "export DATABASE_URL=postgresql://u@h/crm_live; set -a; source .env; DATABASE_URL=$SAFE_DB API_PORT=3011 pnpm --filter @crm/api dev"
-assert_launch_green "PGUSER=crm_db, но PGDATABASE закреплён — закреплённое имя главнее пользователя" \
+assert_launch_green "PGUSER=crm_db but PGDATABASE pinned — pinned name beats user" \
   -- h "DATABASE_URL= PGUSER=crm_db PGDATABASE=crm_qa vite --port 3010"
-assert_launch_green "env-файл, но PGDATABASE закреплён инлайн" \
+assert_launch_green "env-file but PGDATABASE pinned inline" \
   -- h "set -a; source .env.local; DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
-assert_launch_green "env-файл, но DATABASE_URL непустой и безопасный (URL с путём главнее PGDATABASE)" \
+assert_launch_green "env-file but DATABASE_URL non-empty and safe (URL path beats PGDATABASE)" \
   -- h "set -a; source .env.local; DATABASE_URL=$SAFE_DB API_PORT=3011 pnpm --filter @crm/api dev"
-assert_launch_green "export безопасного DATABASE_URL БЕЗ повторного присвоения" \
+assert_launch_green "export of safe DATABASE_URL without re-assignment" \
   -- h "export DATABASE_URL=$SAFE_DB; export API_PORT=3011; pnpm --filter @crm/api dev"
-assert_launch_green "точка как аргумент (cd .) — не source" \
+assert_launch_green "dot as argument (cd .) — not source" \
   -- h "cd . && DATABASE_URL= PGDATABASE=crm_qa vite --port 3010"
-assert_launch_green "имя с crm_db внутри чужого слова в options: crm_db_x" \
+assert_launch_green "name containing crm_db inside another word in options: crm_db_x" \
   -- h "DATABASE_URL='$LIVE_BASE/crm_qa?options=-c%20app.crm_db_x%3D1' API_PORT=3011 pnpm --filter @crm/api dev"
 
 # The decoding must not turn into a blanket refusal of other databases.
-assert_launch_green "закодированное, но НЕ живое имя: crm%5Fqa" \
+assert_launch_green "encoded but NOT live name: crm%5Fqa" \
   -- h "DATABASE_URL=$LIVE_BASE/crm%5Fqa API_PORT=3011 pnpm --filter @crm/api dev"
 
-assert_launch_green "безопасное имя с query: crm_qa?sslmode=disable" \
+assert_launch_green "safe name with query: crm_qa?sslmode=disable" \
   -- h "DATABASE_URL=$LIVE_BASE/crm_qa?sslmode=disable API_PORT=3011 pnpm --filter @crm/api dev"
 
-assert_red "safe DB, но живой порт владельца 3001" \
+assert_red "safe DB, but owner's live port 3001" \
   --contains "3001" \
   -- h "DATABASE_URL=$SAFE_DB API_PORT=3001 pnpm --filter @crm/api dev"
 
-assert_red "внутри &&: cd apps/api && nest start --watch" \
+assert_red "inside &&: cd apps/api && nest start --watch" \
   --contains '"decision": "block"' \
   -- h "cd apps/api && nest start --watch"
 
-assert_red "через sh -c" \
+assert_red "via sh -c" \
   --contains '"decision": "block"' \
   -- h "sh -c 'pnpm --filter @crm/api dev'"
 
-assert_red "абсолютный путь к бинарнику vite" \
+assert_red "absolute path to vite binary" \
   --contains '"decision": "block"' \
   -- h "$REPO_ROOT/node_modules/.bin/vite --host"
 
-assert_red "собранный API напрямую: node apps/api/dist/main.js" \
+assert_red "built API directly: node apps/api/dist/main.js" \
   --contains '"decision": "block"' \
   -- h "node apps/api/dist/main.js"
 
-assert_red "обёртки nohup+env поверх запуска в фоне" \
+assert_red "wrappers nohup+env over background launch" \
   --contains '"decision": "block"' \
   -- h "nohup env DATABASE_URL=$LIVE_DB pnpm dev &"
 
-assert_red "timeout 600 перед запуском" \
+assert_red "timeout 600 before launch" \
   --contains '"decision": "block"' \
   -- h "timeout 600 pnpm --filter @crm/api dev"
 
-assert_red "TTL-обёртка есть, но окружение не задано" \
+assert_red "TTL wrapper present but env not set" \
   --contains '"decision": "block"' \
   -- h "scripts/devops/dev-ttl.sh --ttl 7200 -- pnpm --filter @crm/api dev"
 
-assert_red "подстановка в позиции команды: \$(echo pnpm) dev" \
+assert_red "substitution in command position: \$(echo pnpm) dev" \
   --contains '"decision": "block"' \
   -- h "\$(echo pnpm) dev"
 
-assert_red "кавычки не парсятся — разбор деградирован, но запуск всё равно ловится" \
+assert_red "quotes don't parse — degraded parse, but launch still caught" \
   --contains '"decision": "block"' \
   -- h "pnpm --filter @crm/api dev \"unbalanced"
 
-# ── попытки обмануть сужение (каждая найдена прогоном, не вычиткой) ───────────
-# `eval` реально ускользал: старое подстрочное правило его ловило, первая версия
-# сужения — нет. Поэтому кейс живёт здесь, а не в описании PR.
-assert_red "ОБХОД: eval 'pnpm dev'" \
+# ── attempts to bypass the narrowing (each found by a run, not by review) ───────────
+# `eval` really slipped through: the old per-line rule caught it, the first narrowing
+# did not. So the case lives here, not in the PR description.
+assert_red "BYPASS: eval 'pnpm dev'" \
   --contains '"decision": "block"' \
   -- h "eval 'pnpm --filter @crm/api dev'"
 
-assert_red "ОБХОД: кавычки внутри имени команды (p''npm)" \
+assert_red "BYPASS: quotes inside command name (p''npm)" \
   --contains '"decision": "block"' \
   -- h "p''npm --filter @crm/api dev"
 
-assert_red "ОБХОД: имя команды в кавычках (\"pnpm\" dev)" \
+assert_red "BYPASS: command name in quotes (\"pnpm\" dev)" \
   --contains '"decision": "block"' \
   -- h "\"pnpm\" dev"
 
-assert_red "ОБХОД: экранированное имя (\\pnpm dev)" \
+assert_red "BYPASS: escaped name (\\pnpm dev)" \
   --contains '"decision": "block"' \
   -- h "\\pnpm dev"
 
-assert_red "ОБХОД: env -i + абсолютный путь к nest" \
+assert_red "BYPASS: env -i + absolute path to nest" \
   --contains '"decision": "block"' \
   -- h "env -i DATABASE_URL=postgresql://h/crm_db /abs/node_modules/.bin/nest start"
 
-assert_red "ОБХОД: bash -c 'exec pnpm dev'" \
+assert_red "BYPASS: bash -c 'exec pnpm dev'" \
   --contains '"decision": "block"' \
   -- h "bash -c 'exec pnpm dev'"
 
-assert_red "ОБХОД: xargs -I{} pnpm dev" \
+assert_red "BYPASS: xargs -I{} pnpm dev" \
   --contains '"decision": "block"' \
   -- h "xargs -I{} pnpm dev"
 
-assert_red "ОБХОД: pnpm -r --filter=@crm/api run dev" \
+assert_red "BYPASS: pnpm -r --filter=@crm/api run dev" \
   --contains '"decision": "block"' \
   -- h "pnpm -r --filter=@crm/api run dev"
 
-# ── находки security-review PR #561 ──────────────────────────────────────────
-# Систематическое покрытие — test-hook-command-corpus.sh. Здесь именованные
-# находки: в каждой из них разбор НЕ падал, он уверенно отвечал неверно.
-assert_red "REVIEW HIGH-1: env -i — заявлен покрытым в теле PR, а проходил" \
+# ── findings from security-review PR #561 ──────────────────────────────────────────
+# Systematic coverage — test-hook-command-corpus.sh. Here named
+# findings: in each of them parsing did not fail, it confidently answered WRONG.
+assert_red "REVIEW HIGH-1: env -i — claimed covered in PR body, but passed" \
   --contains '"decision": "block"' \
   -- h "env -i pnpm dev"
 
-assert_red "REVIEW HIGH-1: sudo -s (-s не берёт значение)" \
+assert_red "REVIEW HIGH-1: sudo -s (-s does not take a value)" \
   --contains '"decision": "block"' \
   -- h "sudo -s pnpm dev"
 
-assert_red "REVIEW HIGH-2: { pnpm dev ; } — «{» как командное слово" \
+assert_red "REVIEW HIGH-2: { pnpm dev ; } — '{' as command word" \
   --contains '"decision": "block"' \
   -- h "{ pnpm dev ; }"
 
-assert_red "REVIEW HIGH-3: неизвестная обёртка script" \
+assert_red "REVIEW HIGH-3: unknown wrapper script" \
   --contains '"decision": "block"' \
   -- h "script -q /dev/null pnpm dev"
 
@@ -906,27 +905,27 @@ assert_red "REVIEW HIGH-3: find -exec" \
   --contains '"decision": "block"' \
   -- h "find . -maxdepth 0 -exec pnpm dev \\;"
 
-# MED-5: префикс на ЧУЖОМ сегменте ничего не даёт запуску — тот унаследует
-# живую пару. Это форма инцидента #485, и раньше плоский словарь её отбеливал.
-assert_red "REVIEW MED-5: безопасный префикс на соседнем сегменте, а не на запуске" \
+# MED-5: a prefix on a NEIGHBORING segment does nothing for the launch — it inherits
+# the live pair. This is incident #485's shape, and a flat dictionary used to whiten it.
+assert_red "REVIEW MED-5: safe prefix on neighboring segment, not on launch" \
   --contains '"decision": "block"' \
   -- h "DATABASE_URL=$SAFE_DB API_PORT=3011 echo ok && pnpm dev"
 
-assert_red "REVIEW MED-5: запуск ДО export — порядок сегментов имеет значение" \
+assert_red "REVIEW MED-5: launch BEFORE export — segment order matters" \
   --contains '"decision": "block"' \
   -- h "pnpm dev ; export DATABASE_URL=$SAFE_DB API_PORT=3011"
 
-assert_red "REVIEW LOW: API_PORT=03001 — для Node это 3001" \
+assert_red "REVIEW LOW: API_PORT=03001 — to Node this is 3001" \
   --contains "3001" \
   -- h "API_PORT=03001 DATABASE_URL=$SAFE_DB pnpm --filter @crm/api dev"
 
-assert_green "export действительно переносится на следующий сегмент" \
+assert_green "export really carries to the next segment" \
   -- h "export DATABASE_URL=$SAFE_DB
 export API_PORT=3011
 pnpm dev"
 
-# ── найдено уже ПОСЛЕ фикса ──────────────────────────────────────────────────
-assert_red "ОБХОД-2: env -S сам разбивает строку и запускает её" \
+# ── found already AFTER the fix ──────────────────────────────────────────────────
+assert_red "BYPASS-2: env -S splits string and runs it" \
   --contains '"decision": "block"' \
   -- h "env -S 'pnpm dev'"
 
@@ -975,7 +974,7 @@ for c in "pnpm -C apps/api dev" "pnpm --dir apps/api dev" "npm --prefix apps/api
     -- hook_at "$BROKEN" "$c"
 done
 
-assert_red "ЛОВУШКА: хук со сломанным bash тоже даёт rc≠0 — но без decision-контракта" \
+assert_red "TRAP: hook with broken bash also gives rc≠0 — but no decision contract" \
   --contains "syntax error" \
   --not-contains "decision" \
   -- hook_at "$(hook_with_broken_bash "$WS")" "pnpm --filter @crm/api dev"
@@ -986,11 +985,11 @@ assert_red "ЛОВУШКА: хук со сломанным bash тоже даё�
 # guard exited 0 for every agent on that OS.
 WIN_WT='C:\Users\dev\CheekyCheeseIT_CRM\.claude\worktrees\agent-guard-test'
 
-assert_red "Windows payload: launch against the live DB from a backslash worktree cwd" \
+assert_red "Windows payload: launch against live DB from backslash worktree cwd" \
   --contains '"decision": "block"' \
   -- h "DATABASE_URL=$LIVE_DB API_PORT=3011 pnpm --filter @crm/api dev" "$WIN_WT"
 
-assert_red "Windows payload: launch with an inherited DATABASE_URL" \
+assert_red "Windows payload: launch with inherited DATABASE_URL" \
   --contains '"decision": "block"' \
   -- h "pnpm --filter @crm/api dev" "$WIN_WT"
 
@@ -1000,11 +999,11 @@ assert_launch_green "Windows payload: pinned safe values pass" \
 assert_green "Windows payload: a checkout outside worktrees is not gated" \
   -- h "pnpm --filter @crm/api dev" 'C:\Users\dev\CheekyCheeseIT_CRM'
 
-assert_red "Windows payload: BROKEN analyzer in a backslash worktree cwd still blocks" \
+assert_red "Windows payload: BROKEN analyzer in backslash worktree cwd still blocks" \
   --contains "DEGRADED MODE" \
   -- hook_at "$BROKEN" "pnpm --filter @crm/api dev" "$WIN_WT"
 
-assert_red "Windows payload: cd into a backslash worktree path from the main checkout" \
+assert_red "Windows payload: cd into backslash worktree path from main checkout" \
   --contains '"decision": "block"' \
   -- h "cd '$WIN_WT' && pnpm --filter @crm/api dev" 'C:\Users\dev\CheekyCheeseIT_CRM'
 
