@@ -242,7 +242,7 @@ test.describe('PR-2: employee_contract virtual entries', () => {
     )
   })
 
-  test('AC5b: CONTRACT/ready virtual entry → "Готовий до підпису" badge visible', async ({
+  test('AC5b: CONTRACT/ready virtual entry → "Готовий до підписання" badge visible', async ({
     page,
   }) => {
     await mockAuthAs(page, USERS.admin)
@@ -254,7 +254,7 @@ test.describe('PR-2: employee_contract virtual entries', () => {
     await expect(badge).toBeVisible()
     await expect(badge).toHaveAttribute('data-badge-kind', 'contract')
     await expect(badge).toHaveAttribute('data-badge-state', 'ready')
-    await expect(badge).toHaveText(assertInCatalog(uk, 'Готовий до підпису'))
+    await expect(badge).toHaveText(assertInCatalog(uk, 'Готовий до підписання'))
     await expect(page.getByTestId('document-row-title').first()).toHaveText(
       assertInCatalog(uk, 'Трудовий договір (очікує підпису)'),
     )

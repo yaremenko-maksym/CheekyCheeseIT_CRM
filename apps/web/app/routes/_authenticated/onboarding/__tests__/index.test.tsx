@@ -374,7 +374,7 @@ describe('the frame', () => {
     expect(await screen.findByText('Cheeky Cheese')).toBeInTheDocument()
     expect(screen.getByText('Щоб почати роботу, виконайте кілька кроків')).toBeInTheDocument()
     expect(
-      screen.getByText(`© ${new Date().getFullYear()} Cheeky Cheese IT. Усі права захищено.`),
+      screen.getByText(`© ${new Date().getFullYear()} CheekyCheeseIT. Усі права захищено.`),
     ).toBeInTheDocument()
   })
 

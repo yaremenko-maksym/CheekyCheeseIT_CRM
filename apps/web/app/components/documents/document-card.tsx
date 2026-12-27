@@ -264,7 +264,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
               size="sm"
               variant="outline"
               onClick={() => void download()}
-              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
               aria-disabled={isDownloading || undefined}
               data-testid="document-download"
               data-track="document-download"

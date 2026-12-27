@@ -287,7 +287,7 @@ export function SignContractStep({ user }: { user: SessionUser }) {
         hint={<Trans>Спершу відкрийте контракт</Trans>}
         onChange={setConfirmed}
       >
-        <Trans>Умови персонального контракту прочитано, підтверджую</Trans>
+        <Trans>Умови персонального контракту прочитано, погоджуюся з ними</Trans>
       </Consent>
 
       {name === '' ? (

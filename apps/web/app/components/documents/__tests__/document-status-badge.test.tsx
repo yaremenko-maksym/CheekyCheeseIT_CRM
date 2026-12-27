@@ -4,7 +4,7 @@
  * Every {kind, state} combination maps to the right label on BOTH locales
  * (resolved through the real compiled catalog), the right tone class, and
  * the data-badge-* attributes. The labels are asserted against independent
- * literals — `READY_TO_SIGN` must read «Готовий до підпису» for a contract
+ * literals — `READY_TO_SIGN` must read «Готовий до підписання» for a contract
  * (COPY-H-docs-4 one canon) and the invoice's «ready» state reads
  * «Очікує підпису», never the contract wording.
  */
@@ -25,7 +25,7 @@ function renderBadge(badge: StatusBadge) {
 // [badge, uk label, en label, tone class]
 const CASES: Array<[StatusBadge, string, string, RegExp]> = [
   [{ kind: 'contract', state: 'draft' }, 'Чернетка', 'Draft', /muted-foreground/],
-  [{ kind: 'contract', state: 'ready' }, 'Готовий до підпису', 'Ready to sign', /amber/],
+  [{ kind: 'contract', state: 'ready' }, 'Готовий до підписання', 'Ready to sign', /amber/],
   [{ kind: 'contract', state: 'signed' }, 'Підписано', 'Signed', /emerald/],
   [{ kind: 'invoice', state: 'ready' }, 'Очікує підпису', 'Awaiting signature', /amber/],
   [{ kind: 'invoice', state: 'signed' }, 'Підписано', 'Signed', /emerald/],

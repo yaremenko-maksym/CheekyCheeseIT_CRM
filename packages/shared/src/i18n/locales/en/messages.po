@@ -647,10 +647,6 @@ msgstr "By signing this document you confirm agreement with its content. Once si
 msgid "Потребує розгляду"
 msgstr "Needs review"
 
-#: apps/web/app/components/documents/document-labels.ts
-msgid "Готовий до підпису"
-msgstr "Ready to sign"
-
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "м. Київ, вул. Хрещатик, 1"
 msgstr "1 Khreshchatyk St, Kyiv"
@@ -947,6 +943,7 @@ msgstr "{0, plural, one {# application} other {# applications}}"
 msgid "Продовжити"
 msgstr "Continue"
 
+#: apps/web/app/components/documents/document-labels.ts
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Готовий до підписання"
@@ -6493,6 +6490,11 @@ msgstr "Page not found"
 msgid "Дохід з проєкту"
 msgstr "Project income"
 
+#. placeholder {0}: new Date().getFullYear()
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
+msgid "© {0} CheekyCheeseIT. Усі права захищено."
+msgstr "© {0} CheekyCheeseIT. All rights reserved."
+
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Тип команди"
 msgstr "Team type"
@@ -11189,6 +11191,11 @@ msgstr "The form contains errors"
 msgid "Немає з’єднання"
 msgstr "No connection"
 
+#. placeholder {0}: variable.key
+#: apps/web/app/components/contracts/VariablesPanel.tsx
+msgid "Змінити назву для форми: {0}"
+msgstr "Change the label of {0}"
+
 #: apps/web/app/routes/_authenticated/documents/DocumentsPage.tsx
 msgid "Немає з’єднання. Показано останні завантажені документи. Додати чи видалити файл зараз не вдасться."
 msgstr "No connection. Showing the documents loaded last. Adding or deleting a file is not possible now."
@@ -12695,6 +12702,10 @@ msgid "Немає команд дропа без активного сеньйо
 msgstr "No drop teams without an active senior. Create a drop or choose “Create your own team”."
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Умови персонального контракту прочитано, погоджуюся з ними"
+msgstr "I have read the terms of my personal contract and confirm them"
+
+#: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Не вдалося підписати контракт"
 msgstr "Could not sign the contract"
 
@@ -14056,11 +14067,6 @@ msgstr "Template text"
 msgid "Не вдалося завантажити профіль"
 msgstr "Couldn’t load the profile"
 
-#. placeholder {0}: new Date().getFullYear()
-#: apps/web/app/components/onboarding/OnboardingFrame.tsx
-msgid "© {0} Cheeky Cheese IT. Усі права захищено."
-msgstr "© {0} Cheeky Cheese IT. All rights reserved."
-
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Нотатку збережено"
 msgstr "Note saved"
@@ -14541,11 +14547,6 @@ msgstr "Could not clear the avatar"
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
 msgid "Створити заявку на виплату"
 msgstr "Create payout request"
-
-#. placeholder {0}: variable.key
-#: apps/web/app/components/contracts/VariablesPanel.tsx
-msgid "Змінити мітку {0}"
-msgstr "Change the label {0}"
 
 #: apps/web/app/components/job-queue/ExternalSourcesBlock.tsx
 msgid "{seniorName}: ролей не вказано, тому фільтри загальні"
@@ -15843,10 +15844,6 @@ msgstr "Version {version} was published while you were editing. Your text is sti
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "До CRM"
 msgstr "To CRM"
-
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Умови персонального контракту прочитано, підтверджую"
-msgstr "I have read the terms of my personal contract and confirm them"
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Зміна оформлення запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попереднє оформлення."

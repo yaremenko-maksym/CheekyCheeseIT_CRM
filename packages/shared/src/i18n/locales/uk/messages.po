@@ -647,10 +647,6 @@ msgstr "Підписуючи цей документ, ви підтверджу�
 msgid "Потребує розгляду"
 msgstr "Потребує розгляду"
 
-#: apps/web/app/components/documents/document-labels.ts
-msgid "Готовий до підпису"
-msgstr "Готовий до підпису"
-
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "м. Київ, вул. Хрещатик, 1"
 msgstr "м. Київ, вул. Хрещатик, 1"
@@ -947,6 +943,7 @@ msgstr "{0, plural, one {# відгук} few {# відгуки} many {# відг
 msgid "Продовжити"
 msgstr "Продовжити"
 
+#: apps/web/app/components/documents/document-labels.ts
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Готовий до підписання"
@@ -2696,7 +2693,7 @@ msgstr "Не вдалося надіслати заявку. Напишіть н
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_ADMIN_NOT_ALLOWED"
-msgstr "Адміністратор не може мати трудовий контракт"
+msgstr "Адміністратор не може мати контракт співробітника"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2716,7 +2713,7 @@ msgstr "У реквізитах компанії не заповнено: {field
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_MANAGER_NOT_ALLOWED"
-msgstr "Менеджеру не потрібен трудовий контракт"
+msgstr "Менеджеру не потрібен контракт співробітника"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2986,7 +2983,7 @@ msgstr "Ця електронна адреса вже зайнята. Введі
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.EMPLOYEE_CONTRACT_NOT_FOUND"
-msgstr "Активний трудовий контракт для цього користувача не знайдено"
+msgstr "Активний контракт співробітника для цього користувача не знайдено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -6492,6 +6489,11 @@ msgstr "Сторінку не знайдено"
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід з проєкту"
 msgstr "Дохід з проєкту"
+
+#. placeholder {0}: new Date().getFullYear()
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
+msgid "© {0} CheekyCheeseIT. Усі права захищено."
+msgstr "© {0} CheekyCheeseIT. Усі права захищено."
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Тип команди"
@@ -11189,6 +11191,11 @@ msgstr "Форма містить помилки"
 msgid "Немає з’єднання"
 msgstr "Немає з’єднання"
 
+#. placeholder {0}: variable.key
+#: apps/web/app/components/contracts/VariablesPanel.tsx
+msgid "Змінити назву для форми: {0}"
+msgstr "Змінити назву для форми: {0}"
+
 #: apps/web/app/routes/_authenticated/documents/DocumentsPage.tsx
 msgid "Немає з’єднання. Показано останні завантажені документи. Додати чи видалити файл зараз не вдасться."
 msgstr "Немає з’єднання. Показано останні завантажені документи. Додати чи видалити файл зараз не вдасться."
@@ -12695,6 +12702,10 @@ msgid "Немає команд дропа без активного сеньйо
 msgstr "Немає команд дропа без активного сеньйора. Створіть дропа або оберіть «Створити свою команду»."
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Умови персонального контракту прочитано, погоджуюся з ними"
+msgstr "Умови персонального контракту прочитано, погоджуюся з ними"
+
+#: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Не вдалося підписати контракт"
 msgstr "Не вдалося підписати контракт"
 
@@ -14056,11 +14067,6 @@ msgstr "Текст шаблону"
 msgid "Не вдалося завантажити профіль"
 msgstr "Не вдалося завантажити профіль"
 
-#. placeholder {0}: new Date().getFullYear()
-#: apps/web/app/components/onboarding/OnboardingFrame.tsx
-msgid "© {0} Cheeky Cheese IT. Усі права захищено."
-msgstr "© {0} Cheeky Cheese IT. Усі права захищено."
-
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Нотатку збережено"
 msgstr "Нотатку збережено"
@@ -14541,11 +14547,6 @@ msgstr "Не вдалося очистити аватар"
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
 msgid "Створити заявку на виплату"
 msgstr "Створити заявку на виплату"
-
-#. placeholder {0}: variable.key
-#: apps/web/app/components/contracts/VariablesPanel.tsx
-msgid "Змінити мітку {0}"
-msgstr "Змінити мітку {0}"
 
 #: apps/web/app/components/job-queue/ExternalSourcesBlock.tsx
 msgid "{seniorName}: ролей не вказано, тому фільтри загальні"
@@ -15843,10 +15844,6 @@ msgstr "Поки ви редагували, опубліковано версі�
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "До CRM"
 msgstr "До CRM"
-
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Умови персонального контракту прочитано, підтверджую"
-msgstr "Умови персонального контракту прочитано, підтверджую"
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Зміна оформлення запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попереднє оформлення."

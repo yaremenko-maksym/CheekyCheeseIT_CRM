@@ -441,7 +441,7 @@ export function DocumentDetailDialog({
             {!isDeleted ? (
               <Button
                 onClick={handleDownload}
-                className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                 aria-disabled={isDownloading || isPreviewLoading || undefined}
                 data-testid="document-detail-download"
               >

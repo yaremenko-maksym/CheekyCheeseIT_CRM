@@ -211,7 +211,7 @@ export function DocumentPreview({
             type="button"
             data-testid="document-detail-download"
             // Not `disabled`: a browser drops the focus of a disabled button to <body>.
-            className={cn(ACTION, 'aria-disabled:pointer-events-none aria-disabled:opacity-50')}
+            className={cn(ACTION, 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50')}
             // While the preview reads a PDF it is on its way to the same file.
             aria-disabled={file.fetching || isDownloading || undefined}
             onClick={() => {
