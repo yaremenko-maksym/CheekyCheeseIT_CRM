@@ -288,10 +288,11 @@ function makeHarness(opts: HarnessOptions = {}) {
             }
             if (_table === users || _table === projects) {
               const as = _table === users ? 'avatar' : 'logo'
+              const read = Object.keys((arg as object | undefined) ?? {}).join()
               return {
                 where: () => ({
                   limit: async () => {
-                    steps.push(`${via}: ${as} check`)
+                    steps.push(`${via}: ${as} check by ${read}`)
                     if (opts.shownAgain?.as !== as || opts.shownAgain.times === 0) return []
                     opts.shownAgain.times -= 1
                     return [{ id: 'shows-it' }]
@@ -814,8 +815,8 @@ describe('DocumentsService.hardDelete', () => {
       'tx: lock',
       'tx: link check',
       'tx: journal check',
-      'tx: avatar check',
-      'tx: logo check',
+      'tx: avatar check by id',
+      'tx: logo check by id',
       'storage',
       'tx: row delete',
     ])
