@@ -39,10 +39,10 @@ export function useFailureText(): (failure: RowFailure) => FailureText {
   const viewer = useViewer()
   const company = t`Рахунок компанії`
   return ({ action, rows, sentAt, error }) => {
-    const [first] = rows
-    // Stryker disable next-line ConditionalExpression: a write always covers a row.
-    const isOne = first && !(action === 'payoutRequest' && rows.length > 1)
+    const first = rows[0]!
+    const isOne = action !== 'payoutRequest' || rows.length === 1
     const amount = isOne ? rowMoney(first, viewer, locale) : tValues(INCOMES, { n: rows.length })
+    // Stryker disable next-line StringLiteral: equivalent, a refusal is shown to the person who sent it, who has a role.
     const party = isOne ? counterpartyTitle(first, viewer.role ?? '', viewer.id, company) : ''
     const what = [i18n._(ACTION[action]), party].filter(Boolean).join(', ')
     const time = clock(sentAt, locale)
@@ -75,9 +75,7 @@ export function RowFailurePill({
   const dismiss = () => forgetRowFailures(rows.map((row) => row.id))
   const open = () => {
     dismiss()
-    // Stryker disable next-line OptionalChaining: a write always covers a row.
-    const id = rows[0]?.id
-    if (id) openSavedRow(id, userId, { isDeleted: action === 'restore' })
+    openSavedRow(rows[0]!.id, userId, { isDeleted: action === 'restore' })
   }
   return (
     <button

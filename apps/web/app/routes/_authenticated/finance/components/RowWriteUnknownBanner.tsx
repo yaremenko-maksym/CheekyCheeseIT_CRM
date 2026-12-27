@@ -22,6 +22,7 @@ export function RowWriteUnknownBanner({
   // An edit is settled by a check of its own; after a reload only the fresh row can tell.
   const check = async () => {
     await checkEdit(txId)
+    // Stryker disable next-line OptionalChaining: equivalent, an edit that is gone has taken this notice with it.
     return !getEdit(txId)?.isCheckFailed
   }
   return (

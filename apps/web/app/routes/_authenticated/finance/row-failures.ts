@@ -17,7 +17,7 @@ export type RowAction =
 /** A write that was refused after its form was closed. The row and the pill say it. */
 export interface RowFailure {
   action: RowAction
-  /** Every row the write covers; the first one names it. */
+  /** Every row the write covers, one at least; the first one names it. */
   rows: readonly TransactionDto[]
   sentAt: number
   userId: string

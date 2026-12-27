@@ -241,6 +241,9 @@ describe('CompanySharePayoutModal — step 1 selection (AC2)', () => {
     renderModal({ validatedTxs: [tx], preselectedTxIds: [tx.id] })
     const notice = screen.getByTestId('company-share-unknown')
     expect(within(notice).getByRole('alert')).toHaveTextContent('Невідомо, чи збережено зміни')
+    expect(screen.getByTestId('company-share-unknown-text')).toHaveTextContent(
+      'Не повторюйте дію, доки статус не оновиться.',
+    )
     fireEvent.click(within(notice).getByRole('button', { name: 'Зрозуміло' }))
     expect(getRowWrite('held-inc')).toBeUndefined()
     expect(screen.queryByTestId('company-share-unknown')).toBeNull()
@@ -1062,6 +1065,17 @@ describe('CompanySharePayoutModal — create outcomes (mutation round 4)', () =>
       within(screen.getByTestId('company-share-unknown')).getByRole('button', { name: 'Оновити' }),
     )
     expect(spy).toHaveBeenCalledWith({ queryKey: ['transactions'] }, { throwOnError: true })
+  })
+
+  it('a new request: the lists, the requests and the summary are read again', async () => {
+    createPayoutRequestMock.mockResolvedValue(makePayout())
+    getPayoutRequestMock.mockResolvedValue(makePayout())
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    renderModal()
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    for (const key of ['transactions', 'payout-requests', 'finance-summary'])
+      await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: [key] }))
+    spy.mockRestore()
   })
 
   it('a refusal after the window was closed is kept for the pill, with every income (RF-M-3)', async () => {

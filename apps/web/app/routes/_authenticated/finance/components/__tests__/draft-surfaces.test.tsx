@@ -18,7 +18,12 @@ vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: me }) }))
 vi.mock('@/lib/reload-guard', () => ({ holdReload: () => () => {} }))
 
 import { resetCreateDrafts, sendAgain, sendCreate, useSheetRequest } from '../../create-drafts'
-import { clearSavedRow, openSavedRow } from '../../open-saved-row'
+import {
+  clearSavedRow,
+  isSavedRowDeleted,
+  openSavedRow,
+  useSavedRowRequest,
+} from '../../open-saved-row'
 import { addRowFailure, resetRowFailures, type RowFailure } from '../../row-failures'
 import { MoneyPill } from '../MoneyPill'
 import { DraftsBadge, PinnedDrafts } from '../PinnedDrafts'
@@ -42,6 +47,7 @@ function Page({ pinned = true }: { pinned?: boolean }) {
       {pinned && <PinnedDrafts className="pinned" />}
       <MoneyPill />
       <output data-testid="requested">{JSON.stringify(request)}</output>
+      <output data-testid="saved-row">{useSavedRowRequest()}</output>
     </>
   )
 }
@@ -343,6 +349,46 @@ describe('a refused write on a row, whose form was closed (RF-M-3)', () => {
     expect(plain(live())).toBe(
       'Не збережено: −70,00 USD, Виплата зарплати, Олег, о 14:32. Дата раніше за дату транзакції',
     )
+  })
+
+  it.each([
+    ['reject', 'Відхилення доходу'],
+    ['attribution', 'Зміна менеджера'],
+  ] as const)('%s is named «%s»', (action, name) => {
+    show()
+    refused(5, { action })
+    expect(plain(failure()!)).toContain(`${name}, Олег, о 14:05`)
+  })
+
+  it('a payment of several rows is named by the first', () => {
+    show()
+    const second = { ...PAID, id: 'b', amount: '5', receiverName: 'Ніна' }
+    refused(5, { action: 'confirm', rows: [{ ...PAID, id: 'a' }, second] as TransactionDto[] })
+    expect(plain(failure()!)).toContain('Не збережено: −70,00 USDПідтвердження оплати, Олег,')
+  })
+
+  it('the other side is the one this person sees in the list', () => {
+    show()
+    const own = { ...PAID, id: 'a', senderName: 'Ніна', receiverId: 'adm', receiverName: 'Віктор' }
+    refused(5, { rows: [own as TransactionDto] })
+    expect(plain(failure()!)).toContain('Виплата зарплати, Віктор,')
+    me.role = 'SENIOR'
+    const share = { type: 'SENIOR_INCOME', amount: '70', currency: 'USD', senderId: 'adm' }
+    refused(6, { action: 'payoutRequest', rows: [{ ...share, id: 'b' } as TransactionDto] })
+    expect(plain(failure()!)).toContain('70,00 USDЗаявка на виплату, Рахунок компанії, о 14:06')
+  })
+
+  it.each([
+    ['restore', true],
+    ['salary', false],
+  ] as const)('a press after %s asks for the row; it is still deleted: %s', (action, isDeleted) => {
+    route.path = '/finance'
+    show()
+    refused(5, { action })
+    fireEvent.click(failure()!)
+    expect(failure()).not.toBeInTheDocument()
+    expect(screen.getByTestId('saved-row')).toHaveTextContent('row')
+    expect(isSavedRowDeleted()).toBe(isDeleted)
   })
 
   it('several incomes of one request are counted', () => {

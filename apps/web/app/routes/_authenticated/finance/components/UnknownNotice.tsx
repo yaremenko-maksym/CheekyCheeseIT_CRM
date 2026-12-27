@@ -46,7 +46,6 @@ export function UnknownNotice({
     setFound({ isRead, at: Date.now() })
     setChecking(false)
   }
-  const Icon = isChecking ? Loader2 : RotateCw
   return (
     <div
       data-testid={testId}
@@ -62,14 +61,14 @@ export function UnknownNotice({
           <p role="alert" className="font-medium">
             {t`Невідомо, чи збережено зміни`}
           </p>
-          <div className="grid text-muted-foreground">
+          <div className="grid text-muted-foreground [&>p]:[grid-area:1/1]">
             {Object.entries(texts).map(([key, text]) => (
               <p
                 key={key}
                 data-testid={key === shown ? `${testId}-text` : undefined}
                 // What a check found is read out by the region below, once.
                 aria-hidden={key !== 'advice' || shown !== 'advice'}
-                className={cn('[grid-area:1/1]', key !== shown && 'invisible')}
+                className={key === shown ? undefined : 'invisible'}
               >
                 {text}
               </p>
@@ -90,10 +89,14 @@ export function UnknownNotice({
           aria-disabled={isChecking || undefined}
           aria-busy={isChecking || undefined}
         >
-          <Icon
-            aria-hidden="true"
-            className={cn('size-4', isChecking && 'animate-spin motion-reduce:animate-none')}
-          />
+          {isChecking ? (
+            <Loader2
+              aria-hidden="true"
+              className="size-4 animate-spin motion-reduce:animate-none"
+            />
+          ) : (
+            <RotateCw aria-hidden="true" className="size-4" />
+          )}
           {t`Оновити`}
         </Button>
         {onAcknowledge && (

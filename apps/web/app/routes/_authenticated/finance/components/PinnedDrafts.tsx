@@ -76,6 +76,7 @@ export function PinnedDrafts({ className }: { className?: string }) {
 function DraftRow({ draft }: { draft: CreateDraft }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
+  // Stryker disable next-line OptionalChaining: equivalent, without a user there are no drafts to show.
   const amount = draftMoney(draft, locale, useAuth().user?.role)
   const time = clock(draft.sentAt, locale)
   const isUnknown = draft.phase === 'unknown'

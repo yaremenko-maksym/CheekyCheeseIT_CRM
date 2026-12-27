@@ -5,6 +5,7 @@ import type { TransactionDto } from '@crm/shared'
 import type { MessageDescriptor } from '@lingui/core'
 import { i18n } from '@/lib/i18n'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { optimisticRowId } from '../../draft-view'
 import { getRowWrite, resetRowWrites, trackRowWrite } from '../../row-writes'
 import { RowStatusPill } from '../RowStatusPill'
 import { swipeTilesFor } from '../TransactionList'
@@ -43,6 +44,15 @@ describe('RowStatusPill with a row write', () => {
   it('shows the status when no write runs', () => {
     wrap(<RowStatusPill tx={pendingIncome} />)
     expect(screen.getByTestId('tx-status-badge-pending')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a deleted row', { status: 'PAID', deletedAt: '2026-12-01T00:00:00.000Z' }, 'Видалено'],
+    ['a paid row', { status: 'PAID' }, ''],
+    ['a create on its way', { id: optimisticRowId('d1') }, 'Зберігаємо'],
+  ] as const)('%s says «$2»', (_, over, says) => {
+    const { container } = wrap(<RowStatusPill tx={{ ...pendingIncome, ...over }} />)
+    expect(container.textContent).toBe(says)
   })
 
   it('shows «Зберігається» while the write runs', async () => {
@@ -162,6 +172,29 @@ describe('RowWriteUnknownBanner', () => {
     wrap(<RowWriteUnknownBanner txId="tx-1" onRefresh={onRefresh} />)
     return { onRefresh, answer: (isRead: boolean) => act(async () => answer(isRead)) }
   }
+
+  it('one text is seen at a time, in the place of all three; what a check found is read out once', async () => {
+    const texts = [/^Оновіть: статус/, /^Поки невідомо/, /^Не вдалося перевірити/].map(
+      (name) => () => screen.getByText(name, { selector: 'p' }),
+    )
+    const seen = () => texts.map((el) => !el().classList.contains('invisible'))
+    const spoken = () => texts.map((el) => el().getAttribute('aria-hidden') === 'false')
+    const { answer } = await open()
+    expect(seen()).toEqual([true, false, false])
+    expect(spoken()).toEqual([true, false, false])
+    expect(again()).not.toHaveAttribute('aria-disabled')
+    vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 11, 20, 14, 32).getTime())
+    fireEvent.click(again())
+    await answer(true)
+    vi.mocked(Date.now).mockRestore()
+    expect(text()).toHaveTextContent('Перевірено о 14:32.')
+    expect(seen()).toEqual([false, true, false])
+    expect(spoken()).toEqual([false, false, false])
+    fireEvent.click(again())
+    await answer(false)
+    expect(seen()).toEqual([false, false, true])
+    expect(spoken()).toEqual([false, false, false])
+  })
 
   it('says what to do, and nothing is read out but the title', async () => {
     await open()
