@@ -99,14 +99,20 @@ describe('useUpdateMe', () => {
 describe('useUpdateMeRequisites', () => {
   it('success toast', async () => {
     ;(api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    renderProbe(() => useUpdateMeRequisites(), { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0x0000000000000000000000000000000000dEaD' })
+    renderProbe(() => useUpdateMeRequisites(), {
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: '0x0000000000000000000000000000000000dEaD',
+    })
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Реквізити оновлено'))
   })
 
   it('error toast', async () => {
     ;(api.patch as ReturnType<typeof vi.fn>).mockRejectedValue({})
-    renderProbe(() => useUpdateMeRequisites(), { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0x0000000000000000000000000000000000dEaD' })
+    renderProbe(() => useUpdateMeRequisites(), {
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: '0x0000000000000000000000000000000000dEaD',
+    })
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося оновити реквізити. Спробуйте ще раз'),
@@ -124,9 +130,24 @@ describe('useAdminSetNote', () => {
 })
 
 describe('useArchiveUser', () => {
+  it.each([
+    ['SENIOR', 'Сеньйора й команду заархівовано', true],
+    ['DROP', 'Дропа й команду заархівовано', true],
+    ['HR', 'Користувача заархівовано', false],
+  ] as const)('%s: the toast is "%s", team lists refresh: %s', async (role, expected, teams) => {
+    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
+    const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    renderProbe(() => useArchiveUser('user-1', role), undefined)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expected))
+    const keys = refresh.mock.calls.map(([filters]) => filters?.queryKey?.[0])
+    refresh.mockRestore()
+    expect([keys.includes('teams'), keys.includes('projects')]).toEqual([teams, teams])
+  })
+
   it('a refusal without a code shows the archive fallback text', async () => {
     ;(api.delete as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network down'))
-    renderProbe(() => useArchiveUser('user-1'), undefined)
+    renderProbe(() => useArchiveUser('user-1', 'HR'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося заархівувати. Спробуйте ще раз'),
@@ -155,7 +176,9 @@ describe('useUnarchiveUser', () => {
     renderProbe(() => useUnarchiveUser('user-1', 'HR'), undefined)
     await userEvent.click(screen.getByTestId('fire'))
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Не вдалося відновити користувача. Спробуйте ще раз'),
+      expect(toast.error).toHaveBeenCalledWith(
+        'Не вдалося відновити користувача. Спробуйте ще раз',
+      ),
     )
   })
 })
@@ -192,7 +215,7 @@ describe('saved, but the answer is unavailable (#1880)', () => {
       { note: 'n' },
       [['user-profile', 'user-1']],
     ],
-    ['useArchiveUser', 'delete', () => useArchiveUser('user-1'), undefined, ARCHIVE_KEYS],
+    ['useArchiveUser', 'delete', () => useArchiveUser('user-1', 'HR'), undefined, ARCHIVE_KEYS],
     [
       'useUnarchiveUser HR',
       'post',
@@ -207,18 +230,21 @@ describe('saved, but the answer is unavailable (#1880)', () => {
       undefined,
       [...ARCHIVE_KEYS, ['teams']],
     ],
-  ] as const)('%s: shows the catalog text and refetches', async (_name, method, hook, arg, keys) => {
-    ;(api[method] as ReturnType<typeof vi.fn>).mockRejectedValue(SAVED_VIEW_ERROR)
-    const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
-    renderProbe(hook as () => { mutate: (variables: unknown) => void }, arg)
-    await userEvent.click(screen.getByTestId('fire'))
-    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(keys.length))
-    const refreshed = refresh.mock.calls.map(([filters]) => filters?.queryKey)
-    refresh.mockRestore()
-    expect(refreshed).toEqual(keys)
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
-    expect(toast.success).not.toHaveBeenCalled()
-  })
+  ] as const)(
+    '%s: shows the catalog text and refetches',
+    async (_name, method, hook, arg, keys) => {
+      ;(api[method] as ReturnType<typeof vi.fn>).mockRejectedValue(SAVED_VIEW_ERROR)
+      const refresh = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+      renderProbe(hook as () => { mutate: (variables: unknown) => void }, arg)
+      await userEvent.click(screen.getByTestId('fire'))
+      await waitFor(() => expect(refresh).toHaveBeenCalledTimes(keys.length))
+      const refreshed = refresh.mock.calls.map(([filters]) => filters?.queryKey)
+      refresh.mockRestore()
+      expect(refreshed).toEqual(keys)
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT)
+      expect(toast.success).not.toHaveBeenCalled()
+    },
+  )
 })
 
 // TanStack Query waits for a promise that `onSettled` returns, so a returned refetch keeps the form busy.
@@ -264,7 +290,7 @@ describe('offline', () => {
     [
       'useArchiveUser',
       'delete',
-      () => useArchiveUser('user-1'),
+      () => useArchiveUser('user-1', 'HR'),
       'Не вдалося заархівувати. Спробуйте ще раз',
     ],
     [

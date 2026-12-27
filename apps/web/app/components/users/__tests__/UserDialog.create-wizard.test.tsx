@@ -963,6 +963,25 @@ describe('UserDialog — locale field (task-i18n-stage2)', () => {
 // or blanking the `zod.EMAIL_INVALID`/`zod.DISPLAY_NAME_MIN` string
 // literals, left every existing test green.
 describe('UserDialog — email/displayName field errors (fix-round 2, CI-5/CR-H-2)', () => {
+  it('a submit with an empty email and name marks both and goes to the email', async () => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+
+    await user.click(screen.getByTestId('wizard-next-btn'))
+
+    const email = screen.getByTestId('user-dialog-email')
+    const name = screen.getByTestId('user-dialog-name')
+    expect(await screen.findByText('Введіть email')).toBeInTheDocument()
+    expect(screen.getByText('Ім’я — мінімум 2 символи')).toBeInTheDocument()
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => expect(email).toHaveFocus())
+
+    await user.type(email, 'new@example.com')
+    expect(screen.queryByText('Введіть email')).toBeNull()
+    expect(email).not.toHaveAttribute('aria-invalid')
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('shows EMAIL_REQUIRED once the work email is touched and cleared', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)

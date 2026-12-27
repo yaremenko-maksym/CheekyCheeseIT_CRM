@@ -101,15 +101,12 @@ export function IdentitySection({
             const r = z.string().email('zod.EMAIL_INVALID').safeParse(trimmed)
             return r.success ? undefined : translateZodIssue(r.error.issues[0])
           },
+          onSubmit: ({ value }) => (value.trim() ? undefined : translateZodCode('EMAIL_REQUIRED')),
         }}
       >
         {(field) => {
-          // ut-8: hide error until the field has been edited at least
-          // once. `isDirty` flips after the first change — pure focus
-          // + blur (no value change) keeps the error suppressed.
-          // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only validators are onBlur, so `errors[0]` can exist only after a blur (isTouched) and the validator itself bails on !isDirty; the gate cannot change what is rendered
-          const showError = field.state.meta.isTouched && field.state.meta.isDirty
-          const err = showError ? field.state.meta.errors[0] : undefined
+          // Set only by a blur after an edit or by a submit, so a pure focus and blur shows nothing.
+          const err = field.state.meta.errors[0]
           return (
             <Field label="Email" error={err} required>
               <Input
@@ -148,6 +145,7 @@ export function IdentitySection({
                 className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
                 autoComplete="off"
                 disabled={locked}
+                aria-invalid={err ? true : undefined}
                 data-testid="user-dialog-email"
               />
             </Field>
@@ -257,12 +255,12 @@ export function IdentitySection({
             const r = z.string().min(2, 'zod.DISPLAY_NAME_MIN').max(255).safeParse(value.trim())
             return r.success ? undefined : translateZodIssue(r.error.issues[0])
           },
+          onSubmit: ({ value }) =>
+            value.trim() ? undefined : translateZodCode('DISPLAY_NAME_MIN'),
         }}
       >
         {(field) => {
-          // Stryker disable next-line ConditionalExpression,LogicalOperator: unobservable — the only validators are onBlur, so `errors[0]` can exist only after a blur (isTouched) and the validator itself bails on !isDirty; the gate cannot change what is rendered
-          const showError = field.state.meta.isTouched && field.state.meta.isDirty
-          const err = showError ? field.state.meta.errors[0] : undefined
+          const err = field.state.meta.errors[0]
           return (
             <Field label={t`Ім’я та прізвище`} error={err} required>
               <Input
@@ -273,6 +271,7 @@ export function IdentitySection({
                 autoCapitalize="words"
                 autoComplete="off"
                 className={cn(err && 'border-destructive focus-visible:ring-destructive/30')}
+                aria-invalid={err ? true : undefined}
                 data-testid="user-dialog-name"
               />
             </Field>
