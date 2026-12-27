@@ -140,7 +140,7 @@ test('Escape straight from the changed email asks first and keeps the dialog', a
   await warning.getByRole('button', { name: 'Скасувати' }).click()
   await expect(warning).toHaveCount(0)
   await expect(email).toHaveValue(USERS.senior.email)
-  await expect(dialog).toBeFocused()
+  await expect(dialog.getByTestId('dialog-close')).toBeFocused()
   await dialog.press('Escape')
   await expect(dialog).toHaveCount(0)
 })
