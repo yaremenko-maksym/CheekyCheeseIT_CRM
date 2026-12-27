@@ -1,5 +1,5 @@
 -- =============================================================================
--- Record store side tables (r5 Task 4.5) — prod forward DDL (STAGED)
+-- Record store side tables (r5 Task 4.5) — prod forward DDL
 -- =============================================================================
 --
 -- WHAT THIS FILE DOES
@@ -38,19 +38,11 @@
 -- job-record-store-forward-ddl.integration.spec.ts applies this file (twice) and compares the
 -- catalog with `db:push`.
 --
--- WHY THIS FILE IS STAGED, NOT IN manual/
--- ---------------------------------------
--- Same reason as the T1 and T8 files before their wiring: scripts/devops/check-prod-ddl-wiring.py
--- fails a build holding a manual/ file the deploy does not copy and apply, and wiring the deploy
--- is DevOps work. The text names no directory, so the move changes no byte of it.
---
 -- APPLY ORDER (load-bearing)
 -- --------------------------
 -- AFTER 2026-10-17_job_opportunities_store.sql (it creates `job_source_records`,
 -- `job_source_record_revisions`, `job_opportunities` and `job_collection_runs`; `users` is
--- older). The grants file `2026-10-18_db_grants.sql` grants these three tables ONLY where they exist (they are
--- STAGED_RELATIONS in privilege-classes.ts), so it may run before or after this file; re-run
--- it after this file to grant them (every deploy does).
+-- older). BEFORE 2026-10-18_db_grants.sql, which names these three tables and fails without them.
 --
 -- HOW TO APPLY
 -- ------------
@@ -59,12 +51,9 @@
 -- final check raises if the result is not the intended shape.
 --
 -- PRIVILEGES: this file grants nothing. All three tables are class A in
--- apps/api/src/database/privileges/privilege-classes.ts (STAGED_RELATIONS), granted by the
+-- apps/api/src/database/privileges/privilege-classes.ts, granted by the
 -- generated grants file. Every object here is created by the applying role, so `crm_app` owns
 -- nothing new.
---
--- WHEN DEVOPS WIRES IT: move the file to manual/, remove the three names from STAGED_RELATIONS and
--- regenerate the privilege files (`pnpm --filter @crm/api db:privileges:generate`) in the same PR.
 --
 -- ROLLBACK (one transaction):
 --   DROP TABLE IF EXISTS job_opportunity_identity_tokens;
