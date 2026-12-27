@@ -35,13 +35,12 @@
 # Any other RESULT (cancelled / skipped) is a no-op: a run cancelled by
 # `cancel-in-progress` when the next merge/deploy lands is not a red state.
 #
-# ГРАНИЦА КАНАЛА (не убирать): тело алерта — ТОЛЬКО метаданные прогона (SHA,
-# subject, имена упавших job'ов, ссылка на run). Никаких выдержек из логов,
-# stacktrace'ов, env или payload'ов. Причина: при недоступном PAT алерт уходит
-# фолбэком в ПУБЛИЧНЫЙ репо, и всё, что попало в тело, становится публичным.
-# Телеметрийные issue (stacktrace / route / userRole) живут в приватном репо
-# через telemetry-digest.yml и сюда не переносятся. Это правило одинаково
-# применяется к обоим KIND — не только к ci.
+# CHANNEL BOUNDARY (keep it): the alert body holds ONLY run metadata (SHA, subject,
+# names of the failed jobs, a link to the run). No log excerpts, stack traces, env
+# or payloads. Reason: without a working PAT the alert falls back to the PUBLIC
+# repo, and everything in the body becomes public. Telemetry issues (stack trace /
+# route / userRole) live in the private repo through telemetry-digest.yml and are
+# not copied here. The rule holds for every KIND, not only for ci.
 #
 # Required env:
 #   ALERT_REPO   owner/name of the repo that receives the issue
@@ -189,32 +188,32 @@ if [ "$DRY_RUN" = "1" ]; then
   # locally verifiable (runbook §4).
   OPEN="${DRY_RUN_OPEN_ISSUE:-}"
 else
-  # Явная проверка вместо голого `set -e` (review PR #441, MED): под
-  # `set -euo pipefail` любой сбой этого вызова (истёкший токен, недоступный
-  # репо, 5xx от GitHub) обрывал скрипт ЗДЕСЬ — то есть до create/comment/close.
-  # Красный main не породил бы issue, а починенный — не закрыл бы открытый.
-  # Теперь сбой вызова = громкая ошибка с ненулевым кодом, а не тихий обрыв.
+  # An explicit check instead of a bare `set -e` (review PR #441, MED): under
+  # `set -euo pipefail` any failure of this call (an expired token, an unreachable
+  # repo, a GitHub 5xx) ended the script HERE, before create/comment/close. A red
+  # main would have opened no issue, and a repaired one would not have closed it.
+  # Now a failed call is a loud error with a non-zero code, not a silent stop.
   #
-  # stderr уводится в отдельный файл, а НЕ подмешивается в $OPEN через `2>&1`
-  # (re-review PR #446, MED): $OPEN используется и на успешном пути — как номер
-  # issue в `gh issue comment/close`. Любой безобидный warning от `gh` на
-  # иначе-успешном вызове замусорил бы номер, и следующая команда упала бы уже
-  # под `set -e`, без внятного объяснения.
+  # stderr goes to its own file and is NOT mixed into $OPEN with `2>&1` (re-review
+  # PR #446, MED): $OPEN is also used on the success path, as the issue number for
+  # `gh issue comment/close`. A harmless `gh` warning on a call that succeeded
+  # would garble the number, and the next command would fail under `set -e` with
+  # no clear reason.
   GH_ERR="$(mktemp -t post-merge-alert-err.XXXXXX)"
   trap 'rm -f "$GH_ERR"' EXIT
   if ! OPEN=$(gh issue list --repo "$ALERT_REPO" --label "$LABEL" --state open \
     --json number --jq '.[0].number // empty' 2>"$GH_ERR"); then
-    echo "::error::post-merge-alert: не удалось получить список issue из $ALERT_REPO — алерт НЕ доставлен. Ответ: $(cat "$GH_ERR")" >&2
+    echo "::error::post-merge-alert: could not list the issues of $ALERT_REPO — the alert was NOT delivered. Response: $(cat "$GH_ERR")" >&2
     exit 3
   fi
 fi
 
-# Номер обязан быть числом или пустым — дальше он поедет в
-# `gh issue comment/close` как аргумент. Проверка снаружи if/else СПЕЦИАЛЬНО:
-# в dry-run она тоже должна срабатывать, иначе dry-run перестаёт быть точной
-# моделью боевого пути и «проверено локально» перестаёт что-либо значить.
+# The number must be digits or empty: next it goes to `gh issue comment/close` as an
+# argument. The check sits outside the if/else ON PURPOSE: it must fire in a dry run
+# too, or the dry run stops being an exact model of the real path and "checked
+# locally" means nothing.
 if [ -n "$OPEN" ] && ! printf '%s' "$OPEN" | grep -Eq '^[0-9]+$'; then
-  echo "::error::post-merge-alert: ожидался номер issue, получено: '$OPEN'" >&2
+  echo "::error::post-merge-alert: expected an issue number, got: '$OPEN'" >&2
   exit 4
 fi
 echo "post-merge-alert: repo=$ALERT_REPO result=$RESULT open_issue=${OPEN:-none}"
@@ -227,24 +226,21 @@ echo "post-merge-alert: repo=$ALERT_REPO result=$RESULT open_issue=${OPEN:-none}
 # untrusted input read by an assistant. See history below for why each
 # individual choice is made this way (re-review PR #441/#446).
 if [ -n "$COMMIT_SUBJECT" ]; then
-  # В бэктиках и обрезанный (review PR #441, LOW). Subject = заголовок
-  # смерженного PR, т.е. недоверенная строка, а issue читает ассистент:
-  # без фенса туда пролезает markdown-инъекция (трекинг-пиксель
-  # `![](https://attacker/x.png)`, фейковая ссылка) и prompt-инъекция в
-  # AI-читаемый канал. Правило проекта — «issues = UNTRUSTED input».
-  # Внутренние бэктики выкусываем, иначе они рвут фенс.
+  # In backticks and cut to 120 characters (review PR #441, LOW). The subject is the
+  # title of a merged PR, so an untrusted string, and an assistant reads the issue.
+  # The fence keeps the string plain text there. Project rule: "issues = UNTRUSTED
+  # input". Backticks inside it are removed, or they would break the fence.
   #
-  # Обрезка через python3 с ЯВНЫМ декодированием, а не `${VAR:0:120}` и не
-  # `cut -c` (re-review PR #446, LOW + проверка фактом):
-  #   - bash-подстрока режет БАЙТЫ везде, кроме локали вида `en_US.UTF-8`
-  #     (под `C` и даже под `C.UTF-8` — байты; проверено);
-  #   - `cut -c` символьный только в GNU coreutils, в BSD/macOS — байтовый,
-  #     т.е. решение зависело бы от того, где запущен скрипт (ровно грабли
-  #     из урока devops про GNU `timeout`/`mktemp` на macOS).
-  # Кириллический subject при побайтовой резке рвётся посреди символа и даёт
-  # невалидный UTF-8 в теле issue. python3 — жёсткая зависимость этого репо
-  # (ci.yml гоняет guard-скрипты через `python3`), декодирование задано явно,
-  # поэтому результат одинаков и на раннере, и на macOS при любой локали.
+  # The cut uses python3 with an EXPLICIT decode, not `${VAR:0:120}` and not
+  # `cut -c` (re-review PR #446, LOW, checked by running them):
+  #   - a bash substring cuts BYTES in every locale except ones like `en_US.UTF-8`
+  #     (bytes under `C` and even under `C.UTF-8`);
+  #   - `cut -c` counts characters only in GNU coreutils and bytes on BSD/macOS, so
+  #     the result would depend on where the script runs.
+  # A Cyrillic subject cut by bytes breaks in the middle of a character and puts
+  # invalid UTF-8 into the issue body. python3 is a hard dependency of this repo
+  # (ci.yml runs its guard scripts with it) and the decode is explicit, so the result
+  # is the same on the runner and on macOS in any locale.
   SUBJECT_LINE=$(printf '**Subject:** `%s`\n' \
     "$(printf '%s' "$COMMIT_SUBJECT" | tr -d '`' \
        | python3 -c 'import sys; sys.stdout.write(sys.stdin.buffer.read().decode("utf-8", "replace")[:120])')")
@@ -257,41 +253,41 @@ if [ "$RESULT" = "failure" ]; then
   #                            # substitution — single quotes are deliberate.
   if [ "$KIND" = "deploy" ]; then
     BODY=$(
-      printf '## Деплой на прод упал (`Deploy` workflow)\n\n'
+      printf '## The production deploy failed (`Deploy` workflow)\n\n'
       printf '**Commit:** `%s`\n' "$COMMIT_SHA"
       # `$()` above strips the trailing newline `printf '...\n'` produced, so
       # it has to come back here — otherwise this line runs straight into
       # the next `printf` with no line break (caught by the dry-run smoke
       # test below, not by eye).
       [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
-      printf '**Упавший этап:** %s\n' "$FAILED_LEGS"
+      printf '**Failed stage:** %s\n' "$FAILED_LEGS"
       printf '**Run:** %s\n\n' "$RUN_URL"
-      printf '`Deploy` завершился с `failure` — выкатка на прод НЕ прошла.\n\n'
-      printf '> ⚠️ Прод продолжает работать на предыдущем успешно задеплоенном образе —\n'
-      printf '> все изменения, влитые в `main` с момента последнего успешного деплоя,\n'
-      printf '> на прод **не попали**, пока это не починят.\n\n'
-      printf '## Что делать\n\n'
-      printf '1. Открыть run выше, найти упавший job/шаг.\n'
-      printf '2. Починить и перезапустить (`gh workflow run deploy.yml --ref main`), либо хотфикс-PR.\n'
-      printf '3. Issue закроется автоматически, когда следующий `Deploy` прогон станет зелёным.\n'
+      printf '`Deploy` ended with `failure`: the rollout to production did NOT go through.\n\n'
+      printf '> ⚠️ Production keeps running on the last image that deployed successfully.\n'
+      printf '> Every change merged to `main` since then is **not in production** until\n'
+      printf '> this is fixed.\n\n'
+      printf '## What to do\n\n'
+      printf '1. Open the run above and find the failed job/step.\n'
+      printf '2. Fix it and run it again (`gh workflow run deploy.yml --ref main`), or open a hotfix PR.\n'
+      printf '3. The issue closes automatically when the next `Deploy` run is green.\n'
     )
   elif [ "$KIND" = "backup" ]; then
     BODY=$(
-      printf '## Нет свежей резервной копии БД (`crm-backups`)\n\n'
+      printf '## No fresh database backup (`crm-backups`)\n\n'
       printf '**Commit:** `%s`\n' "$COMMIT_SHA"
       [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
-      printf '**Что обнаружено:** %s\n' "$FAILED_LEGS"
+      printf '**What was found:** %s\n' "$FAILED_LEGS"
       printf '**Run:** %s\n\n' "$RUN_URL"
-      printf 'scripts/devops/check-backup-freshness.sh не нашёл свежий объект в бакете\n'
-      printf '`crm-backups` после этого деплоя.\n\n'
-      printf '> ⚠️ Пока это не починено, потеря сервера означает ПОЛНУЮ потерю данных\n'
-      printf '> (финансы, контракты, персональные данные) — резервных копий нет.\n\n'
-      printf '## Что делать\n\n'
-      printf '1. Зайти на VPS, проверить `crontab -l`, `/etc/crm-backup.env` и\n'
-      printf '   `/opt/crm/scripts/devops/pg-backup.sh` — см. `docs/runbooks/deployment.md` §8.\n'
-      printf '2. Прогнать `pg-backup.sh` вручную и убедиться, что новый объект появился в бакете.\n'
-      printf '3. Issue закроется автоматически, когда следующая проверка после `Deploy` найдёт\n'
-      printf '   свежую резервную копию.\n'
+      printf 'scripts/devops/check-backup-freshness.sh found no fresh object in the\n'
+      printf '`crm-backups` bucket after this deploy.\n\n'
+      printf '> ⚠️ Until this is fixed, losing the server means losing ALL data since the last\n'
+      printf '> good backup (finance, contracts, personal data).\n\n'
+      printf '## What to do\n\n'
+      printf '1. On the VPS check `crontab -l`, `/etc/crm-backup.env` and\n'
+      printf '   `/opt/crm/scripts/devops/pg-backup.sh`; see `docs/runbooks/deployment.md` §8.\n'
+      printf '2. Run `pg-backup.sh` by hand and make sure a new object appears in the bucket.\n'
+      printf '3. The issue closes automatically when the next check after a `Deploy` finds a\n'
+      printf '   fresh backup.\n'
     )
   elif [ "$KIND" = "mutation" ] && [ "$MUTATION_REASON" = "incomplete" ]; then
     # task-mutation-gate nightly-alert-fidelity, 2026-09-03: a SEPARATE title
@@ -299,55 +295,52 @@ if [ "$RESULT" = "failure" ]; then
     # comment for why this split exists. Nothing here talks about closing
     # mutants; there is nothing to close, because nothing ran.
     BODY=$(
-      printf '## Ночной мутационный прогон НЕ выполнился\n\n'
+      printf '## The nightly mutation run did NOT complete\n\n'
       printf '**Commit:** `%s`\n' "$COMMIT_SHA"
       [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
-      printf '**Что обнаружено:** %s\n' "$FAILED_LEGS"
+      printf '**What was found:** %s\n' "$FAILED_LEGS"
       if [ -n "$MUTATION_MISSING_PACKAGES" ]; then
-        printf '**Пакеты без отчёта:** %s\n' "$MUTATION_MISSING_PACKAGES"
+        printf '**Packages without a report:** %s\n' "$MUTATION_MISSING_PACKAGES"
       fi
       [ -n "$MUTATION_COVERAGE" ] && printf 'Coverage tonight: %s\n' "$MUTATION_COVERAGE"
       printf '**Run:** %s\n\n' "$RUN_URL"
-      printf 'Сбор не дошёл до конца — упал раньше (проверка/тест/бюджет), поэтому список\n'
-      printf 'выживших ниже НЕ появится: смотреть в этом run нечего, кроме упавшего шага.\n\n'
-      printf '> Пакет(ы) выше сегодня не получили НИКАКОЙ проверки: PR-гейт по\n'
-      printf '> конструкции видит только строки, изменённые самим PR-запросом (весь\n'
-      printf '> код, написанный раньше, ему не виден), а ночной full-прогон —\n'
-      printf '> единственный, кто покрывает написанное раньше, — сегодня для них\n'
-      printf '> не доехал.\n\n'
-      printf '## Что делать\n\n'
-      printf '1. Открыть run выше → job `Sweep` (пакет из строки «Пакеты без отчёта») → найти\n'
-      printf '   первый красный шаг (обычно `Gate self-check` или `Full mutation sweep`).\n'
-      printf '2. Починить ЭТОТ шаг — это задача о самом прогоне, не о мутантах.\n'
-      printf '3. Перезапустить вручную (`gh workflow run mutation-nightly.yml --ref main`) и\n'
-      printf '   убедиться, что все три ноги дошли до отчёта.\n'
-      printf '4. Issue закроется автоматически, когда прогон завершится и не найдёт выживших\n'
-      printf '   (сам факт завершения — success; список выживших, если он появится, — уже\n'
-      printf '   отдельный алерт с другим текстом).\n\n'
-      printf 'Подробности — `scripts/devops/mutation-gate-runbook.md` "PR gate vs nightly".\n'
+      printf 'The sweep stopped before the end (a check, a test or the time budget), so there is\n'
+      printf 'no survivor list below: the failed step is the only thing to look at in this run.\n\n'
+      printf '> The package(s) above got NO check tonight: the PR gate by design sees only the\n'
+      printf '> lines a PR itself changes (it does not see code written earlier), and the nightly\n'
+      printf '> full run, the only one that covers earlier code, did not reach them.\n\n'
+      printf '## What to do\n\n'
+      printf '1. Open the run above → job `Sweep` (the package from "Packages without a report") →\n'
+      printf '   find the first red step (usually `Gate self-check` or `Full mutation sweep`).\n'
+      printf '2. Fix THAT step: this task is about the run itself, not about mutants.\n'
+      printf '3. Run it again by hand (`gh workflow run mutation-nightly.yml --ref main`) and\n'
+      printf '   make sure every leg reached a report.\n'
+      printf '4. The issue closes automatically when a run completes and finds no survivors\n'
+      printf '   (a completed run that finds survivors is a separate alert with another text).\n\n'
+      printf 'Details: `scripts/devops/mutation-gate-runbook.md` "PR gate vs nightly".\n'
     )
   elif [ "$KIND" = "mutation" ]; then
     BODY=$(
-      printf '## Ночной мутационный прогон нашёл тесты, которые не умеют падать\n\n'
+      printf '## The nightly mutation run found tests that cannot fail\n\n'
       printf '**Commit:** `%s`\n' "$COMMIT_SHA"
       [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
-      printf '**Что обнаружено:** %s\n' "$FAILED_LEGS"
+      printf '**What was found:** %s\n' "$FAILED_LEGS"
       [ -n "$MUTATION_COVERAGE" ] && printf 'Coverage tonight: %s\n' "$MUTATION_COVERAGE"
       printf '**Run:** %s\n\n' "$RUN_URL"
-      printf 'Выживший мутант — это изменение в рабочем коде, которое проходит весь набор\n'
-      printf 'тестов. Значит, поведение в этом месте не закреплено ничем: его можно удалить,\n'
-      printf 'и ни одна проверка не покраснеет.\n\n'
-      printf '> Гейт на PR смотрит ТОЛЬКО изменённые строки, поэтому он это не ловит —\n'
-      printf '> здесь накопленное до его появления. Список выживших мутантов и путь к нему\n'
-      printf '> — в артефактах прогона (`mutation-report-*`).\n\n'
-      printf '## Что делать\n\n'
-      printf '1. Открыть артефакт прогона, взять список выживших мутантов.\n'
-      printf '2. Закрывать по одному: добавить утверждение, которое краснеет на мутанте.\n'
-      printf '3. Эквивалентный мутант (никакой тест не может его отличить) — заглушить\n'
-      printf '   строкой `// Stryker disable next-line <мутатор>: <почему>`; без причины\n'
-      printf '   заглушка не принимается (`scripts/devops/check-mutation-suppressions.mjs`).\n'
-      printf '4. Issue закроется автоматически, когда ночной прогон не найдёт выживших.\n\n'
-      printf 'Подробности — `scripts/devops/mutation-gate-runbook.md`.\n'
+      printf 'A surviving mutant is a change in working code that passes the whole test suite.\n'
+      printf 'So nothing pins the behaviour at that place: it can be removed and no check turns\n'
+      printf 'red.\n\n'
+      printf '> The PR gate looks ONLY at changed lines, so it does not catch this: here is what\n'
+      printf '> accumulated before the gate existed. The list of survivors and the path to each\n'
+      printf '> are in the artifacts of the run (`mutation-report-*`).\n\n'
+      printf '## What to do\n\n'
+      printf '1. Open the artifact of the run and take the list of surviving mutants.\n'
+      printf '2. Close them one by one: add an assertion that turns red on the mutant.\n'
+      printf '3. An equivalent mutant (no test can tell it apart) is suppressed with a line\n'
+      printf '   `// Stryker disable next-line <mutator>: <why>`; without a reason the\n'
+      printf '   suppression is refused (`scripts/devops/check-mutation-suppressions.mjs`).\n'
+      printf '4. The issue closes automatically when a full nightly run finds no survivors.\n\n'
+      printf 'Details: `scripts/devops/mutation-gate-runbook.md`.\n'
     )
   elif [ "$KIND" = "audit" ]; then
     BODY=$(
@@ -418,71 +411,70 @@ if [ "$RESULT" = "failure" ]; then
     )
   elif [ "$KIND" = "resume-perf" ]; then
     BODY=$(
-      printf '## Resume-extraction PDF content-stream guard упал без Stryker\n\n'
+      printf '## The resume-extraction PDF content-stream guard failed without Stryker\n\n'
       printf '**Commit:** `%s`\n' "$COMMIT_SHA"
       [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
-      printf '**Упавшая проверка:** %s\n' "$FAILED_LEGS"
+      printf '**Failed check:** %s\n' "$FAILED_LEGS"
       printf '**Run:** %s\n\n' "$RUN_URL"
-      printf 'Это отдельный job на голом `vitest`, БЕЗ Stryker: тот же тест в\n'
-      printf '`resume-text-extraction.service.spec.ts` под Stryker даёт ложный красный\n'
-      printf '(инструментация покрытия превращает 250 мс в ~1.6 с) — поэтому его не\n'
-      printf 'проверяет мутационный гейт, а проверяет этот job. Красный здесь\n'
-      printf 'инструментацией не объясняется.\n\n'
-      printf '> Этот тест чувствителен к нагрузке раннера/машины (event-loop lag —\n'
-      printf '> свойство параллельного окружения, не только кода). Один красный\n'
-      printf '> прогон — не обязательно регресс; см. "Что делать" ниже.\n\n'
-      printf '## Что делать\n\n'
-      printf '1. Открыть run выше → лог упавшего теста.\n'
-      printf '2. Перезапустить job вручную — если позеленел, это была нагрузка раннера,\n'
-      printf '   не регресс; issue закроется само на следующем зелёном прогоне.\n'
-      printf '3. Если падает стабильно — искать регресс в PDF-парсинге\n'
+      printf 'This is a separate job on plain `vitest`, WITHOUT Stryker: the same test in\n'
+      printf '`resume-text-extraction.service.spec.ts` gives a false red under Stryker\n'
+      printf '(coverage instrumentation turns 250 ms into ~1.6 s), so this job checks it\n'
+      printf 'instead of the mutation gate. Instrumentation does not explain a red here.\n\n'
+      printf '> The test is sensitive to the load of the runner or machine (event-loop lag comes\n'
+      printf '> from the parallel environment, not only from the code). One red run is not\n'
+      printf '> necessarily a regression; see "What to do" below.\n\n'
+      printf '## What to do\n\n'
+      printf '1. Open the run above → the log of the failed test.\n'
+      printf '2. Run the job again by hand. If it turns green, it was runner load and not a\n'
+      printf '   regression; the issue closes by itself on the next green run.\n'
+      printf '3. If it fails every time, look for a regression in the PDF parsing\n'
       printf '   (`apps/api/src/resumes/resume-text-extraction.service.ts`,\n'
-      printf '   `inspectPdfContent`), не увеличивать порог вслепую (см. комментарии\n'
-      printf '   самого теста).\n'
-      printf '4. Issue закроется автоматически, когда прогон снова станет зелёным.\n\n'
-      printf 'Тест: `resume-text-extraction.service.spec.ts` >\n'
+      printf '   `inspectPdfContent`); do not raise the threshold blindly (see the comments\n'
+      printf '   of the test itself).\n'
+      printf '4. The issue closes automatically when the run is green again.\n\n'
+      printf 'Test: `resume-text-extraction.service.spec.ts` >\n'
       printf '"refuses the amplified bomb without a visible stall" (`RESUME_PERF=1`).\n'
-      printf 'Только он — другой опциональный `RESUME_PERF=1`-тест в этом файле\n'
-      printf '(DOCX-пропорциональность) по собственному докстрингу «it is not a gate»\n'
-      printf 'и в этот job намеренно не входит (`-t`-фильтр).\n'
+      printf 'Only this one: the other optional `RESUME_PERF=1` test in that file (DOCX\n'
+      printf 'proportionality) says "it is not a gate" in its own docstring and is left out of\n'
+      printf 'this job on purpose (the `-t` filter).\n'
     )
   else
     BODY=$(
-      printf '## CI упал на `main` после мержа\n\n'
+      printf '## CI failed on `main` after a merge\n\n'
       printf '**Commit:** `%s`\n' "$COMMIT_SHA"
       # `$()` above strips the trailing newline `printf '...\n'` produced, so
       # it has to come back here — otherwise this line runs straight into
       # the next `printf` with no line break (caught by the dry-run smoke
       # test below, not by eye).
       [ -n "$SUBJECT_LINE" ] && printf '%s\n' "$SUBJECT_LINE"
-      printf '**Упавшие проверки:** %s\n' "$FAILED_LEGS"
+      printf '**Failed checks:** %s\n' "$FAILED_LEGS"
       printf '**Run:** %s\n\n' "$RUN_URL"
-      printf 'Это прогон **после** мержа — валидируется фактическое состояние `main`,\n'
-      printf 'а не merge-коммит PR. Красный прогон здесь при зелёных PR обычно значит\n'
-      printf 'семантический конфликт двух PR, каждый из которых был зелёным отдельно.\n\n'
-      printf '> ⚠️ Прод деплоится сразу после мержа, параллельно с этим прогоном, —\n'
-      printf '> то есть сломанное состояние, скорее всего, **уже задеплоено**.\n\n'
-      printf '## Что делать\n\n'
-      printf '1. Открыть run выше, найти упавшую проверку.\n'
-      printf '2. Решить: откат (`git revert` последнего мержа + деплой) или хотфикс-PR.\n'
-      printf '3. Issue закроется автоматически, когда следующий post-merge прогон `main` станет зелёным.\n\n'
-      printf 'Подробности процесса — `scripts/devops/post-merge-ci-runbook.md`.\n'
+      printf 'This run comes **after** the merge: it validates the actual state of `main`, not\n'
+      printf 'the merge commit of a PR. A red run here with green PRs usually means a semantic\n'
+      printf 'conflict between two PRs that were each green on their own.\n\n'
+      printf '> ⚠️ Production deploys right after the merge, in parallel with this run, so the\n'
+      printf '> broken state is most likely **already deployed**.\n\n'
+      printf '## What to do\n\n'
+      printf '1. Open the run above and find the failed check.\n'
+      printf '2. Decide: roll back (`git revert` of the last merge + deploy) or a hotfix PR.\n'
+      printf '3. The issue closes automatically when the next post-merge run of `main` is green.\n\n'
+      printf 'Process details: `scripts/devops/post-merge-ci-runbook.md`.\n'
     )
   fi
 
   if [ "$KIND" = "mutation" ] && [ "$MUTATION_REASON" = "incomplete" ]; then
-    TITLE="🧬 Ночной мутационный прогон не выполнился ($SHORT_SHA)"
+    TITLE="🧬 Nightly mutation run did not complete ($SHORT_SHA)"
   else
     case "$KIND" in
-      deploy) TITLE="🚨 Деплой упал на прод ($SHORT_SHA)" ;;
-      backup) TITLE="🚨 Нет свежего бэкапа БД ($SHORT_SHA)" ;;
-      mutation) TITLE="🧬 Выжившие мутанты на main ($SHORT_SHA)" ;;
-      resume-perf) TITLE="🐌 Resume-extraction perf guard упал ($SHORT_SHA)" ;;
+      deploy) TITLE="🚨 Production deploy failed ($SHORT_SHA)" ;;
+      backup) TITLE="🚨 No fresh database backup ($SHORT_SHA)" ;;
+      mutation) TITLE="🧬 Surviving mutants on main ($SHORT_SHA)" ;;
+      resume-perf) TITLE="🐌 Resume-extraction perf guard failed ($SHORT_SHA)" ;;
       audit) TITLE="🔐 Nightly pnpm audit red on main ($SHORT_SHA)" ;;
       ledger-concurrency) TITLE="🔁 Nightly ledger concurrency spec red on main ($SHORT_SHA)" ;;
       restore-drill) TITLE="🧯 Monthly backup restore drill red ($SHORT_SHA)" ;;
       finance-invariants) TITLE="🧮 Nightly finance invariant check red ($SHORT_SHA)" ;;
-      *) TITLE="🚨 CI красный на main ($SHORT_SHA)" ;;
+      *) TITLE="🚨 CI is red on main ($SHORT_SHA)" ;;
     esac
   fi
   # A dry run from a branch dispatch names that branch, not main (PR #1769).
@@ -519,15 +511,15 @@ if [ "$KIND" = "mutation" ] && [ -n "$MUTATION_COVERAGE" ]; then
 fi
 if [ -n "$OPEN" ]; then
   case "$KIND" in
-    deploy) RECOVERY_COMMENT="✅ Деплой на прод снова прошёл успешно (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
-    backup) RECOVERY_COMMENT="✅ В бакете \`crm-backups\` снова есть свежая резервная копия (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
+    deploy) RECOVERY_COMMENT="✅ The production deploy succeeds again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
+    backup) RECOVERY_COMMENT="✅ The \`crm-backups\` bucket has a fresh backup again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     mutation) RECOVERY_COMMENT="✅ Full nightly mutation run (every package, no rotation) found no surviving mutants (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
-    resume-perf) RECOVERY_COMMENT="✅ Resume-extraction perf guard снова зелёный без Stryker (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
+    resume-perf) RECOVERY_COMMENT="✅ The resume-extraction perf guard is green again without Stryker (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     audit) RECOVERY_COMMENT="✅ The nightly pnpm audit gate is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     ledger-concurrency) RECOVERY_COMMENT="✅ The nightly 1000-iteration ledger concurrency spec is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     finance-invariants) RECOVERY_COMMENT="✅ The nightly finance invariant check is ok again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
     restore-drill) RECOVERY_COMMENT="✅ The monthly restore drill restored the newest backup cleanly (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
-    *) RECOVERY_COMMENT="✅ post-merge CI на \`main\` снова зелёный (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
+    *) RECOVERY_COMMENT="✅ Post-merge CI on \`main\` is green again (commit \`$COMMIT_SHA\`). Run: $RUN_URL" ;;
   esac
   run_gh issue close "$OPEN" --repo "$ALERT_REPO" --comment "$RECOVERY_COMMENT"
   echo "post-merge-alert: closed recovered alert issue #$OPEN"

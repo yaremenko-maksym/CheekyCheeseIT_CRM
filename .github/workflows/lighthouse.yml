@@ -38,7 +38,8 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     # 15 (was 10): numberOfRuns 3 -> 5 adds ~1.5-2 min per leg (observed total
     # ~3 min at 3 runs incl. install+build); headroom for slow shared runners.
-    timeout-minutes: 15
+    # 20: the two Playwright steps below may use up to 11 minutes (5 + 6) together.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -67,8 +68,23 @@ jobs:
       # workspace `playwright` package — the CI runner has no browser binaries
       # by default, so install exactly the one browser the script needs.
       # Without this, chromium.launch() throws in CI (PR #398 review HIGH).
-      - name: Install Playwright chromium
-        run: pnpm --filter @crm/e2e exec playwright install --with-deps chromium
+      # Same two bounded steps as the e2e job in ci.yml, for the same reason.
+      - name: Download the Playwright browser
+        timeout-minutes: 5
+        run: |
+          for attempt in 1 2; do
+            timeout --kill-after=10 130 pnpm --filter @crm/e2e exec playwright install chromium && exit 0
+            echo "::warning::Download attempt $attempt of chromium failed or passed its 130s limit"
+          done
+          echo "::error::Playwright could not download chromium in 2 attempts"
+          exit 1
+
+      - name: Install Playwright system deps
+        timeout-minutes: 6
+        env:
+          HOLDER_WAIT_MAX_SECONDS: '0'
+          DEPS_STEP_DEADLINE_SECONDS: '240'
+        run: scripts/devops/install-playwright-system-deps.sh
 
       - run: pnpm --filter @crm/shared build
 
