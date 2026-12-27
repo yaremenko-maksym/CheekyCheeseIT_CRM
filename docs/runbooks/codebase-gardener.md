@@ -77,7 +77,7 @@ Work the frontier until it is empty of FIX items.
   writer and a mandatory security-reviewer. A known defect with one obvious fix there is fixed in the
   run; a fork there (two defensible behaviours) is A3 by `autonomy-levels.md` and goes to Phase 3.
 - **Reviews:** code-reviewer on every PR, security-reviewer on critical zones, `second-opinion` per PR.
-  Every H/M/L finding is fixed, answered, or `Accepted (stop rule)` (`contracts.md` §4.2) — never dropped.
+  Every H/M/L finding is fixed, refuted with evidence, or decided by the owner (`contracts.md` §4) — never dropped.
 - **Merge on ready:** CI green + clean reviewers → merge (label `merge-approved`; a PR touching
   `.github/workflows/**` merges manually with `gh pr merge --squash`). Check CI yourself with
   `gh pr checks`; a red check is investigated in the same run, not left for next week.
@@ -96,7 +96,7 @@ Work the frontier until it is empty of FIX items.
   - Cancel the queued runs of a superseded head so the queue serves the new one:
     `gh run list --commit <old-sha> --status queued --json databaseId`, then `gh run cancel <id>` each.
   - Adding `merge-approved` re-queues Flow Gate, and the auto-merge job can time out waiting for it
-    under a busy runner queue (it then posts "Автомерж НЕ выполнился" naming Flow Gate pending). Once
+    under a busy runner queue (it then posts "Auto-merge did NOT complete" naming Flow Gate pending). Once
     `gh pr checks` shows Flow Gate pass, merge it yourself with `gh pr merge <N> --squash` (never `--admin`).
 - **Backlog bookkeeping:** only the orchestrator edits `BACKLOG-followups.md`, in one PR per run
   (`git fetch` right before committing — numbering collides with parallel sessions). A closed item
@@ -192,7 +192,7 @@ and the 3 slowest jobs); routing and `second-opinion` lines.
     `CONTEXT.md`): keep **precise and thin**. Scope rules by paths (`paths:` frontmatter —
     honored for `rules/common`, verified on the trawl); remove dead docs; cut status snapshots.
     **Highest ROI — do it first** (on the trawl it gave ~30k tokens/session).
-14. **TODO/FIXME triage:** resolve or move to the backlog.
+14. **TODO/FIXME triage:** resolve now; ask the owner when it needs a decision.
 
 ## Comment philosophy (owner decision)
 

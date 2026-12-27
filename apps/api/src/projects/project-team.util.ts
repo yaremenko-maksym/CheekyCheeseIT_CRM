@@ -28,9 +28,8 @@ export function buildEffectiveTeam(
   teamRows: EffectiveTeamRow[],
 ): EffectiveTeam {
   const viewerRole = viewer.role
-  // task-admin-as-senior: when the project's senior is an ADMIN user,
-  // non-privileged viewers (SENIOR/HR/DROP) must not receive PII (email)
-  // or a navigable profile link. ADMIN see everything as-is.
+  // task-admin-as-senior: when the project's senior is an ADMIN user, only an ADMIN
+  // viewer receives PII (email) and a navigable profile link.
   const isAdminSeniorProject = project.senior?.role === 'ADMIN'
   const isPrivilegedViewerForSenior = viewerRole === 'ADMIN'
   const maskAdminSenior = isAdminSeniorProject && !isPrivilegedViewerForSenior

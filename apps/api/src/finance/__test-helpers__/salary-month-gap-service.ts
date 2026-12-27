@@ -31,7 +31,7 @@ export interface StubData {
   // resolver's OWN archival/role SQL filter is pinned separately in
   // salary-archived-receiver.cron.unit.spec.ts (compiled WHERE inspection); this
   // stub tests the JS layer ON TOP of that (monthlySalary truthiness).
-  hrAccountantEmployees?: AnyRow[]
+  hrEmployees?: AnyRow[]
   // Already correctly SQL-scoped (isNull(leftAt)) active project memberships.
   activeMembers?: AnyRow[]
   // Every membership of those juniors, ended ones included. Default: joined long before.
@@ -97,8 +97,7 @@ export function makeService(data: StubData = {}): {
         },
       },
       users: {
-        findMany: async () =>
-          (data.hrAccountantEmployees ?? []).filter((u) => u.id === claimedReceiverId),
+        findMany: async () => (data.hrEmployees ?? []).filter((u) => u.id === claimedReceiverId),
       },
       projectMembers: {
         findMany: async (args: { with?: unknown }) =>
@@ -160,9 +159,7 @@ export function makeService(data: StubData = {}): {
       query: {
         users: {
           findMany: () =>
-            Promise.resolve(
-              (data.hrAccountantEmployees ?? []).map((e) => ({ createdAt: LONG_AGO, ...e })),
-            ),
+            Promise.resolve((data.hrEmployees ?? []).map((e) => ({ createdAt: LONG_AGO, ...e }))),
           findFirst: () => Promise.resolve(data.admin ?? { id: 'admin-1', role: 'ADMIN' }),
         },
         projectMembers: {

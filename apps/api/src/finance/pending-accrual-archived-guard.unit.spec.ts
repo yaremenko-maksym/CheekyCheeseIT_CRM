@@ -420,9 +420,11 @@ describe('createSeniorIncome — AC1: an archived senior is refused before any I
           vi.fn(() => {
             throw new Error('INSERT REACHED')
           }),
-        // The caller's row under the lock: live.
+        // The caller's row and the project under the locks: live, unchanged.
         select: () => ({
-          from: () => ({ where: () => ({ for: async () => [{ archivedAt: null }] }) }),
+          from: () => ({
+            where: () => ({ for: async () => [{ ...(project as object), archivedAt: null }] }),
+          }),
         }),
         // The income insert runs in its own transaction (#1578): same executor handed in.
         transaction(cb: (tx: unknown) => unknown) {
@@ -594,16 +596,21 @@ describe('createDropIncome — AC1: an archived drop is refused before any INSER
         query: {
           transactions: { findFirst: transactionsFindFirst },
           projects: { findFirst: vi.fn().mockResolvedValue(project) },
-          users: { findFirst: vi.fn().mockResolvedValue(dropUser) },
+          // The guard's read, then the one behind the lock, where the row exists.
+          users: {
+            findFirst: vi.fn().mockResolvedValue(ACTIVE_DROP).mockResolvedValueOnce(dropUser),
+          },
         },
         insert:
           onInsert ??
           vi.fn(() => {
             throw new Error('INSERT REACHED')
           }),
-        // The caller's row under the lock: live.
+        // The caller's row and the project under the locks: live, unchanged.
         select: () => ({
-          from: () => ({ where: () => ({ for: async () => [{ archivedAt: null }] }) }),
+          from: () => ({
+            where: () => ({ for: async () => [{ ...(project as object), archivedAt: null }] }),
+          }),
         }),
         // The income insert runs in its own transaction (#1578): same executor handed in.
         transaction(cb: (tx: unknown) => unknown) {

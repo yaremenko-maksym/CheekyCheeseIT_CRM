@@ -209,7 +209,7 @@ export class SalaryService {
    *
    * `one` asks the same question about a single person on the caller's transaction (backlog 505).
    */
-  async resolveHrAccountantSalaryReceivers(
+  async resolveHrSalaryReceivers(
     month: string,
     one?: OneSalaryReceiver,
   ): Promise<
@@ -313,7 +313,7 @@ export class SalaryService {
    * off the SAME already-fetched `with: { project }` relation this resolver
    * already loads — no extra query.
    *
-   * `one`: see `resolveHrAccountantSalaryReceivers`.
+   * `one`: see `resolveHrSalaryReceivers`.
    *
    * @param workedOnly CR-M-1: the ADMIN gap list and backfill can reach any past month: keeps only a
    *   junior with a membership that covers `month`, one that has ended since included. The monthly

@@ -11,7 +11,7 @@
 
 The review → fix-task channel had no gate and rested on attentiveness; it failed (PR #504).
 
-The rule "all H/M/L findings are resolved before merge" (`contracts.md` §4; "resolved" includes `Accepted (stop rule)` + a backlog item, §4.2) covers the _result_; this file covers the _channel_ — a lost finding is not in the list that gets reconciled.
+The rule "all H/M/L findings are resolved before merge" (`contracts.md` §4; "resolved" = fixed, refuted with evidence, or decided by the owner) covers the _result_; this file covers the _channel_ — a lost finding is not in the list that gets reconciled.
 
 ---
 
@@ -29,6 +29,7 @@ SPEC-H-1 spec-reviewer, HIGH
 UX-M-2   ui-ux-designer (Mode B), MED
 QA-H-1   manual-qa, HIGH
 COPY-L-3 copy-reviewer, LOW
+CR-LC-1  code-reviewer, low confidence: only on the `Low:` line of the summary to Master
 ```
 
 **The full list of prefixes — one per aggregate axis.** A UI PR collects up to six verdicts, and until
@@ -54,11 +55,11 @@ SR-H-1 [CONC writer=SENIOR impact=rbac conf=HIGH]
 `writer` = the role of the concurrent writer the race needs (`ADMIN` means the ADMIN role only);
 `impact` = `none | data | rbac | money`; `conf` = the reviewer's confidence, `HIGH | MED | LOW`. For a
 `[CONC]` finding `<SEV>` follows impact, and every one is posted whatever its confidence. A
-stop-rule-eligible one (severity L, `writer=ADMIN`, `impact=none`) never counts toward
+LOW-race one (severity L, `writer=ADMIN`, `impact=none`) never counts toward
 `Verdict: BLOCK`, whatever its `conf=`; any other counts only at `conf=HIGH` (`contracts.md` §4.2). An `impact=none` finding whose effect still rates above L
-(e.g. a user-visible 500) carries that higher severity and is not stop-rule eligible. The
+(e.g. a user-visible 500) carries that higher severity and is not LOW-race eligible. The
 `Findings:` control line carries bare identifiers, never the tag, so its count stays arithmetic.
-Master applies the stop rule only on the originating reviewer's tag, copied verbatim into the ledger
+Master applies the LOW-race rule only on the originating reviewer's tag, copied verbatim into the ledger
 finding row (on any mismatch the review body wins); only a second-opinion finding gets its tag from
 Master after verification (`contracts.md` §4.2).
 
@@ -77,8 +78,10 @@ A finding states the channel and the invariant to restore, not the mechanics: th
 
 ### 2. The orchestrator transfers as a list, not a retelling
 
-The fix task contains **all** identifiers from the control line — including those it was decided not
-to do. A "do not do" decision is legitimate; a silent disappearance is not.
+The fix task contains **all** identifiers from the control line, plus the confirmed ones from the
+`Low:` line of each reviewer's summary to Master (every id on that line gets a ledger outcome). Only a refuted
+finding or an owner decision leaves one undone, and its line says so; a silent disappearance is not
+legitimate.
 
 ### 3. The executor reports on each one
 
@@ -87,13 +90,14 @@ In the report and in the PR body — a line for **each** identifier, including r
 ```
 CR-H-1  done   — <what was done>
 CR-H-2  done   — <what was done>
-CR-M-1  not done — <reason: not reproducible / out of scope / separate task #N>
-CR-L-2  not done — Accepted (stop rule), backlog <ref>
+CR-M-1  not done — refuted: <evidence it is not a defect>
+CR-L-2  not done — owner decision <ref>
 ```
 
-"Did not do it, because…" is a valid answer. The absence of a line is not.
+These are the only two reasons not to do one. "Out of scope", "separate task", "pre-existing" and "minor"
+are not reasons (owner decision 2026-12-27). A missing line is not an answer either.
 
-A deferred requirement names a backlog item or task file that explicitly owns it — never a plan section; the reviewer checks that the target exists **and** that the target's own description contains the deferred item. A target without the item is a drop, not a deferral.
+Only the owner defers a requirement. One the owner deferred names the decision and the backlog item or task file that explicitly owns it — never a plan section; the reviewer checks that the target exists **and** that the target's own description contains the deferred item. A target without the item is a drop, not a deferral.
 
 ## How we know it is violated
 
@@ -115,5 +119,5 @@ A mismatch is not "probably a trifle" but an unclosed finding until proof to the
 
 - `.claude/rules/common/agent-isolation.md` — an adjacent channel without a gate (the same family of defects).
 - `.claude/skills/code-review-discipline/SKILL.md` §7 — how to number when writing a review.
-- `.claude/agents/contracts.md` §4 — aggregate verdict; "all H/M/L closed before merge" (the result, not the channel); §4.2 — fix-round convergence and the stop rule.
+- `.claude/agents/contracts.md` §4 — aggregate verdict; "all H/M/L closed before merge" (the result, not the channel); §4.2 — fix-round convergence and the LOW-race rule.
 - `.claude/rules/common/verification-integrity.md` — the `Findings: … (N)` line as a checkable assertion.

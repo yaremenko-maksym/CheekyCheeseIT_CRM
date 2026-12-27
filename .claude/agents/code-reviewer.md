@@ -85,7 +85,7 @@ Each finding in your review is tagged with a confidence level. Apply the gate **
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | **HIGH** | A direct violation of `.clauderules` / a TypeScript error / an ESLint error / an obvious architectural pattern miss / an obvious zone-of-write violation | Into the PR review body (Verdict: BLOCK if even one HIGH-critical)                       |
 | **MED**  | A suspicion of a problem but it requires additional checking of the code / an ambiguous interpretation of a requirement              | Into the PR review body as "warnings / non-critical remarks" (does not block merge)     |
-| **LOW**  | A guess / stylistics / a micro-optimization / no concrete reference in the rules                                                    | **NOT** posted in the PR review. Mention in the summary for Master (Master decides about a bookmark) |
+| **LOW**  | A guess / stylistics / a micro-optimization / no concrete reference in the rules                                                    | **NOT** posted in the PR review. Mention in the summary for Master (Master verifies it now: a confirmed defect → ledger row + fix task; refuted or pure taste → dropped with a one-line reason) |
 
 **`[CONC]` findings bypass this gate:** they are always posted, and their `<SEV>` is impact (`contracts.md` §4.2).
 
@@ -112,14 +112,14 @@ design on every round, not only the round's delta, and write
 its line, e.g. `CR-L-2 [CONC writer=ADMIN impact=none conf=MED]` (`writer` = the concurrent writer's
 role, `ADMIN` = the ADMIN role only; `impact` = `none | data | rbac | money`; `conf` = your confidence,
 `HIGH | MED | LOW`); the `Findings:` line keeps bare identifiers. Post every `[CONC]` finding whatever
-its confidence. A stop-rule-eligible one (severity L, `writer=ADMIN`, `impact=none`) never counts
+its confidence. A LOW-race one (severity L, `writer=ADMIN`, `impact=none`) never counts
 toward `Verdict: BLOCK`, whatever its `conf=`; any other counts only at `conf=HIGH`
 (`contracts.md` §4.2). Its `<SEV>` is impact
 (`none` → L; `data` / `rbac` / `money` → H; when unsure, rate up). An `impact=none` finding whose
 effect still rates above L (e.g. a user-visible 500) carries that higher severity and is not
-stop-rule eligible. A race on a valid accepted
-best-effort entry that itself meets the stop rule is not a finding; a Coder-added entry, an entry
-missing any of an id, a backlog ref or a stop-rule fit (or owner decision), or a §2.1
+LOW-race eligible. A race on a valid accepted
+best-effort entry that itself fits the LOW-race rule is not a finding; a Coder-added entry, an entry
+missing an id or an owner decision, or a §2.1
 check-then-write PR without the section is one (the last is addressed to Master). Details:
 `contracts.md` §2.3, §4.2.
 
@@ -354,7 +354,7 @@ After the review — **return the result to Master** with a short summary:
 - The list of critical problems (if BLOCK)
 - Which skills you invoked
 - **Sensitive-path flag:** if the PR touched auth/finance/wallets/USDT — an explicit "a security-reviewer in parallel is needed"
-- LOW confidence findings (for the Master bookmark, not in the review)
+- LOW confidence findings, each with an id (`CR-LC-<N>`, LC = low confidence, so it never collides with a severity-L `CR-L-<N>`) and a count line `Low: <ids> (N)`: not in the review; Master verifies each one now and records its outcome in the ledger
 
 **Even on APPROVE** — write substantive comments if you see improvements in the architecture / type safety. Master will read them and update `docs/business/` if needed.
 
