@@ -209,7 +209,7 @@ function CustomVariableRow({
               size="icon"
               className="h-11 w-11 lg:pointer-fine:h-7 lg:pointer-fine:w-7"
               onClick={() => setEditing(true)}
-              aria-label={t`Змінити мітку ${variable.key}`}
+              aria-label={t`Змінити назву для форми: ${variable.key}`}
               data-testid={`edit-cv-label-${variable.key}`}
             >
               <Pencil className="h-3 w-3" />

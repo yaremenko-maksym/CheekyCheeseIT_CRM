@@ -215,7 +215,7 @@ function RowsSkeleton() {
   return (
     <>
       <p role="status" className="sr-only">
-        <Trans>Завантаження…</Trans>
+        <Trans context="loading data">Завантаження…</Trans>
       </p>
       <div aria-hidden className={LIST_CLASS}>
         {[0, 1, 2].map((item) => (

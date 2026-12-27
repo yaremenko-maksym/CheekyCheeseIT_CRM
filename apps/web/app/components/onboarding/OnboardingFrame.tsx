@@ -172,7 +172,7 @@ export function OnboardingFrame({
             {email}
             {signOut}
             <p className="text-xs text-muted-foreground">
-              <Trans>© {new Date().getFullYear()} Cheeky Cheese IT. Усі права захищено.</Trans>
+              <Trans>© {new Date().getFullYear()} CheekyCheeseIT. Усі права захищено.</Trans>
             </p>
           </div>
         </aside>

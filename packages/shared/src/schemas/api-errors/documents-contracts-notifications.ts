@@ -338,11 +338,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   CONTRACT_ADMIN_NOT_ALLOWED: /* i18n */ {
     id: 'api-error.CONTRACT_ADMIN_NOT_ALLOWED',
-    message: 'Адміністратор не може мати трудовий контракт',
+    message: 'Адміністратор не може мати контракт співробітника',
   },
   CONTRACT_MANAGER_NOT_ALLOWED: /* i18n */ {
     id: 'api-error.CONTRACT_MANAGER_NOT_ALLOWED',
-    message: 'Менеджеру не потрібен трудовий контракт',
+    message: 'Менеджеру не потрібен контракт співробітника',
   },
   CONTRACT_NOT_EDITABLE: /* i18n */ {
     id: 'api-error.CONTRACT_NOT_EDITABLE',
@@ -401,7 +401,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   EMPLOYEE_CONTRACT_NOT_FOUND: /* i18n */ {
     id: 'api-error.EMPLOYEE_CONTRACT_NOT_FOUND',
-    message: 'Активний трудовий контракт для цього користувача не знайдено',
+    message: 'Активний контракт співробітника для цього користувача не знайдено',
   },
   ADMIN_DOES_NOT_SIGN_CONTRACTS: /* i18n */ {
     id: 'api-error.ADMIN_DOES_NOT_SIGN_CONTRACTS',

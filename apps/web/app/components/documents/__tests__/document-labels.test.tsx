@@ -38,7 +38,7 @@ const CATEGORY_EXPECTED: Record<DocumentCategory, [uk: string, en: string]> = {
 
 const STATUS_EXPECTED: Record<DocumentStatusMessageKey, [uk: string, en: string]> = {
   DRAFT: ['Чернетка', 'Draft'],
-  READY_TO_SIGN: ['Готовий до підпису', 'Ready to sign'],
+  READY_TO_SIGN: ['Готовий до підписання', 'Ready to sign'],
   SIGNED: ['Підписано', 'Signed'],
   AWAITING_SIGNATURE: ['Очікує підпису', 'Awaiting signature'],
   ARCHIVED: ['В архіві', 'Archived'],

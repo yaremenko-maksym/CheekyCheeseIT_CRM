@@ -62,18 +62,16 @@ export const transactionTypeEnum = pgEnum('transaction_type', [
   'SALARY', // Salary to employee (HR/JUNIOR)
   'ADMIN_TRANSFER', // Balance transfer between Maksym and Kostya
   'PAYOUT', // Senior pays CheekyCheeseIT (from payout_request)
-  'PAYOUT_ADMIN', // Auto-created: 50/50 split to each admin after payout
+  'PAYOUT_ADMIN', // Past rows only: the removed automatic split between two admins
   // Drop role - phase 2. New types for the drop-project distribution flow.
   // Migration 0021 adds these enum values; existing senior-only flows do not
   // emit them.
   'DROP_INCOME', // Drop income from drop-project — requires validation flow
   'PAYOUT_DROP', // Auto-created drop share after payPayoutRequest on a drop-project
   // Drop role - phase 3 (manual payout confirmation, spec §8.4). Migration 0022
-  // adds this enum value. Distinct from PAYOUT_ADMIN (which is the automated
-  // 50/50 partner split from `payPayoutRequest`) so the manual confirmation
-  // safety net stays separable in reports / filters / balance computation.
-  // ADMIN confirms a PAYOUT actually landed on a chosen admin and
-  // a PAYOUT_CONFIRMED row is inserted alongside the now-PAID PAYOUT row.
+  // adds this enum value. It replaced the PAYOUT_ADMIN split: a settled PAYOUT
+  // books ONE PAYOUT_CONFIRMED row that credits the admin who received it,
+  // both from `payPayoutRequest` and from the manual confirmation.
   'PAYOUT_CONFIRMED',
   // Drop role - phase 4-A. New balance infrastructure types — emitted by the
   // future Phase 4-B payment channels and consumed by BalanceService for
@@ -159,9 +157,9 @@ export const pendingObligationStatusEnum = pgEnum('pending_obligation_status', [
 
 export const transactionStatusEnum = pgEnum('transaction_status', [
   'PENDING', // Awaiting action (senior_income awaits validation; salary awaits payment)
-  'VALIDATED', // Accountant/admin confirmed senior_income; senior can now create payout
+  'VALIDATED', // ADMIN confirmed senior_income; senior can now create payout
   'PENDING_PAYMENT', // Senior created payout request, awaiting payment
-  'REJECTED', // Accountant/admin rejected; senior must edit and resubmit
+  'REJECTED', // ADMIN rejected; senior must edit and resubmit
   'PAID', // Completed/paid
   'LOCKED', // Junior salary locked until senior has validated income for the month
   // Drop role - phase 4-B round 2. Cash channel placeholder — set on the PAYOUT

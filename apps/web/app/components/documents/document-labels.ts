@@ -76,7 +76,7 @@ export type DocumentStatusMessageKey =
 
 export const DOCUMENT_STATUS_MESSAGES = {
   DRAFT: msg`Чернетка`,
-  READY_TO_SIGN: msg`Готовий до підпису`,
+  READY_TO_SIGN: msg`Готовий до підписання`,
   SIGNED: msg`Підписано`,
   AWAITING_SIGNATURE: msg`Очікує підпису`,
   // A soft-deleted document lives in the «Архів» view (task-i18n-stage3e-pr2):

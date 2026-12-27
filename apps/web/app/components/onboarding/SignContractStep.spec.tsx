@@ -81,7 +81,7 @@ describe('what is shown', () => {
     expect(byId('signature-block')).toHaveTextContent('ПідписантІванов Іван Іванович')
     expect(byId('signature-block')).toHaveTextContent('ПідписЮридичне ПІБ з профілю')
     expect(byId('confirm-checkbox-label')).toHaveTextContent(
-      /^Умови персонального контракту прочитано, підтверджую$/,
+      /^Умови персонального контракту прочитано, погоджуюся з ними$/,
     )
     expect(byId('consent-hint')).toHaveTextContent('Спершу відкрийте контракт')
     expect(screen.queryAllByRole('alert')).toEqual([])

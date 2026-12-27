@@ -72,7 +72,7 @@ it('the default value has a line of its own, and only where there is one', () =>
 
 describe('the name of a variable', () => {
   const edit = (typed: string) => {
-    press('Змінити мітку city')
+    press('Змінити назву для форми: city')
     const input = screen.getByTestId('cv-label-edit-city')
     fireEvent.change(input, { target: { value: typed } })
     return input
@@ -80,7 +80,7 @@ describe('the name of a variable', () => {
 
   it('can be typed at once after the press', () => {
     show()
-    press('Змінити мітку city')
+    press('Змінити назву для форми: city')
     expect(screen.getByTestId('cv-label-edit-city')).toHaveFocus()
     expect(screen.getByTestId('cv-label-edit-city')).toHaveValue('Місто')
   })

@@ -667,10 +667,6 @@ msgstr "Підписуючи цей документ, ви підтверджу�
 msgid "Потребує розгляду"
 msgstr "Потребує розгляду"
 
-#: apps/web/app/components/documents/document-labels.ts
-msgid "Готовий до підпису"
-msgstr "Готовий до підпису"
-
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "м. Київ, вул. Хрещатик, 1"
 msgstr "м. Київ, вул. Хрещатик, 1"
@@ -969,6 +965,7 @@ msgstr "{0, plural, one {# відгук} few {# відгуки} many {# відг
 msgid "Продовжити"
 msgstr "Продовжити"
 
+#: apps/web/app/components/documents/document-labels.ts
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Готовий до підписання"
@@ -2727,7 +2724,7 @@ msgstr "Не вдалося надіслати заявку. Напишіть н
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_ADMIN_NOT_ALLOWED"
-msgstr "Адміністратор не може мати трудовий контракт"
+msgstr "Адміністратор не може мати контракт співробітника"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2747,7 +2744,7 @@ msgstr "У реквізитах компанії не заповнено: {field
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_MANAGER_NOT_ALLOWED"
-msgstr "Менеджеру не потрібен трудовий контракт"
+msgstr "Менеджеру не потрібен контракт співробітника"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -3017,7 +3014,7 @@ msgstr "Ця електронна адреса вже зайнята. Введі
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.EMPLOYEE_CONTRACT_NOT_FOUND"
-msgstr "Активний трудовий контракт для цього користувача не знайдено"
+msgstr "Активний контракт співробітника для цього користувача не знайдено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -3228,6 +3225,11 @@ msgstr "Отримувачем може бути лише активний ад�
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_INCOME_RECEIVER_NOT_ALLOWED"
 msgstr "Отримати дохід може лише активний адміністратор або менеджер цього проєкту"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE"
+msgstr "Змінити менеджера можна лише для невиплаченої зарплати джуніора з грудня 2026 року або для витрати, спільної з менеджером. Прибрати менеджера зі спільної витрати не можна."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3518,6 +3520,11 @@ msgstr "Заповнити пропущені місяці зарплати мо
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_MONTH_GAP_FORBIDDEN"
 msgstr "Звіт про пропущені місяці зарплати бачить лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_SALARY_MONTH_NOT_FINISHED"
+msgstr "Нарахувати зарплати можна лише за місяць, який уже завершився"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -6255,11 +6262,6 @@ msgstr "Розпізнати текст"
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-#: apps/web/app/components/users/RejoinTeamDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
-#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Завантаження…"
 msgstr "Завантаження…"
 
@@ -6519,6 +6521,11 @@ msgstr "Сторінку не знайдено"
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід з проєкту"
 msgstr "Дохід з проєкту"
+
+#. placeholder {0}: new Date().getFullYear()
+#: apps/web/app/components/onboarding/OnboardingFrame.tsx
+msgid "© {0} CheekyCheeseIT. Усі права захищено."
+msgstr "© {0} CheekyCheeseIT. Усі права захищено."
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Тип команди"
@@ -10654,6 +10661,15 @@ msgstr "Мітка гаманця (необов’язково)"
 msgid "Збої"
 msgstr "Збої"
 
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+#: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
+#: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
+msgctxt "loading data"
+msgid "Завантаження…"
+msgstr "Завантаження…"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ObligationPreviewBanner.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -11221,6 +11237,11 @@ msgstr "Форма містить помилки"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsState.tsx
 msgid "Немає з’єднання"
 msgstr "Немає з’єднання"
+
+#. placeholder {0}: variable.key
+#: apps/web/app/components/contracts/VariablesPanel.tsx
+msgid "Змінити назву для форми: {0}"
+msgstr "Змінити назву для форми: {0}"
 
 #: apps/web/app/routes/_authenticated/documents/DocumentsPage.tsx
 msgid "Немає з’єднання. Показано останні завантажені документи. Додати чи видалити файл зараз не вдасться."
@@ -12737,6 +12758,10 @@ msgid "Немає команд дропа без активного сеньйо
 msgstr "Немає команд дропа без активного сеньйора. Створіть дропа або оберіть «Створити свою команду»."
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
+msgid "Умови персонального контракту прочитано, погоджуюся з ними"
+msgstr "Умови персонального контракту прочитано, погоджуюся з ними"
+
+#: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Не вдалося підписати контракт"
 msgstr "Не вдалося підписати контракт"
 
@@ -14105,11 +14130,6 @@ msgstr "Підключення створено. Невідомо, чи збер
 msgid "Не вдалося завантажити профіль"
 msgstr "Не вдалося завантажити профіль"
 
-#. placeholder {0}: new Date().getFullYear()
-#: apps/web/app/components/onboarding/OnboardingFrame.tsx
-msgid "© {0} Cheeky Cheese IT. Усі права захищено."
-msgstr "© {0} Cheeky Cheese IT. Усі права захищено."
-
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Нотатку збережено"
 msgstr "Нотатку збережено"
@@ -14586,11 +14606,6 @@ msgstr "Не вдалося очистити аватар"
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
 msgid "Створити заявку на виплату"
 msgstr "Створити заявку на виплату"
-
-#. placeholder {0}: variable.key
-#: apps/web/app/components/contracts/VariablesPanel.tsx
-msgid "Змінити мітку {0}"
-msgstr "Змінити мітку {0}"
 
 #: apps/web/app/components/job-queue/ExternalSourcesBlock.tsx
 msgid "{seniorName}: ролей не вказано, тому фільтри загальні"
@@ -15901,10 +15916,6 @@ msgstr "Поки ви редагували, опубліковано версі�
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "До CRM"
 msgstr "До CRM"
-
-#: apps/web/app/components/onboarding/SignContractStep.tsx
-msgid "Умови персонального контракту прочитано, підтверджую"
-msgstr "Умови персонального контракту прочитано, підтверджую"
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Зміна оформлення запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попереднє оформлення."

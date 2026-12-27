@@ -12,9 +12,9 @@ import { transactionStatusSchema, transactionTypeSchema } from './finance'
  *                            in-flight statuses), rendered in a finance-style table.
  *
  * The `activeTransactions` shape is intentionally a SLIM projection of the
- * finance transaction row: it reuses the SAME `transactionType` / `transactionStatus`
- * / `currencyEnum` shared schemas the finance `TransactionDto` uses (the web client
- * maps them to the SAME finance labels/colours via `TYPE_LABELS` / `STATUS_LABELS`
+ * finance transaction row: it reuses the SAME `transactionTypeSchema` / `transactionStatusSchema`
+ * / `currencyEnumSchema` shared schemas the finance `TransactionDto` uses (the web client
+ * maps them to the SAME finance labels/colours via `finance/constants.ts`
  * and formats the amount with the SAME `fmtUsd`/`fmtAmount` helpers), resolved party
  * labels, and a `canPay` flag the row uses to show the «Выплатить» action — so the
  * admin table reuses the exact finance `TransactionRow` look (incl. the real

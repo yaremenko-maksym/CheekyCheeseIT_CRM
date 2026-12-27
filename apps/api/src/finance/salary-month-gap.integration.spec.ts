@@ -7,7 +7,7 @@ import cookie from '@fastify/cookie'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { salaryPartsResponseSchema } from '@crm/shared'
 
@@ -23,6 +23,7 @@ import {
   projectFinanceSettings,
   projectMembers,
   projects,
+  salaryMonthInitializations,
   transactionAuditLog,
   transactions,
   users,
@@ -473,6 +474,15 @@ describe.skipIf(!hasDatabaseUrl())(
       return jwt.sign(user)
     }
 
+    // The backfill takes finished months only; the far-future months need the clock moved. Call it
+    // before `tokenFor`: a token signed under the real clock has expired by then.
+    function setClock(now: string): void {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+    }
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
     // ── RBAC: report (ADMIN) ───────────────────────────────────
     const forbiddenForReport: Array<[string, SessionUser]> = [
       ['SENIOR', SENIOR],
@@ -653,8 +663,45 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(body.month).toBe(previousSalaryMonthKey())
     })
 
+    // ── A month that is not over in Kyiv is refused, and nothing is booked ───
+    it('backfill refuses the present and the next month with 400 and books nothing', async () => {
+      // The last instant of November 2099 in Kyiv (UTC+2).
+      setClock('2099-11-30T21:59:59.999Z')
+      const months = [TARGET_MONTH, '2099-12']
+      const missing = [HR_MISSING.id, JUNIOR_MISSING.id]
+      for (const month of months) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/api/finance/salary-month-backfill',
+          cookies: { jwt: tokenFor(ADMIN) },
+          payload: { month },
+        })
+        expect(res.statusCode).toBe(400)
+        expect(res.json()).toMatchObject({ code: 'FINANCE_SALARY_MONTH_NOT_FINISHED' })
+      }
+      const rows = await dbSvc.db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(
+          and(inArray(transactions.receiverId, missing), inArray(transactions.salaryMonth, months)),
+        )
+      expect(rows).toEqual([])
+      const markers = await dbSvc.db
+        .select({ receiverId: salaryMonthInitializations.receiverId })
+        .from(salaryMonthInitializations)
+        .where(
+          and(
+            inArray(salaryMonthInitializations.receiverId, missing),
+            inArray(salaryMonthInitializations.salaryMonth, months),
+          ),
+        )
+      expect(markers).toEqual([])
+    })
+
     // ── AC4 — backfill closes the gap, idempotently ─────────────────────────
     it('backfill creates the missing SALARY rows and the report goes clean; a second backfill is a no-op (real ON CONFLICT DO NOTHING)', async () => {
+      // November 2099 has just ended in Kyiv; UTC is still in it.
+      setClock('2099-11-30T22:00:00.000Z')
       const before = await app.inject({
         method: 'POST',
         url: '/api/finance/salary-month-backfill',
@@ -750,6 +797,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // entry point (createSalary etc.), which the unaudited CRON path
     // (createMonthlySalaries called with no actor) deliberately is not.
     it('backfill attributes createdBy to the calling ADMIN and journals a CREATE audit entry', async () => {
+      setClock('2099-11-15T10:00:00.000Z')
       const res = await app.inject({
         method: 'POST',
         url: '/api/finance/salary-month-backfill',

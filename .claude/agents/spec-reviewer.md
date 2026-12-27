@@ -132,6 +132,9 @@ and it is important to distinguish them:
 - **A violation of `## Do not touch`** — `H` always, no discussion.
 
 Cosmetics and typos in touched lines — not scope creep, do not file.
+A defect fixed on the way (owner decision 2026-12-27: found defects are fixed, never deferred) — not scope
+creep when the PR body lists it under `### Found on the way`; an unlisted one is `L`: add the line, keep
+the fix.
 
 **(c) Looks done, but wrong.** An AC is formally closed, but the implementation does not do what was
 asked: the wrong data slice, the wrong role, the wrong order, the wrong payment type. Here you **look

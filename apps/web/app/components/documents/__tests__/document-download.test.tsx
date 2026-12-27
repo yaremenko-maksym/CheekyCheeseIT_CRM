@@ -192,10 +192,15 @@ describe.each(VIEWS)('download from the %s', (_name, testId, view) => {
     const button = await clickDownload(view(image), testId, () => {
       get.mockReset().mockReturnValue(new Promise(() => undefined))
     })
+    act(() => button.focus())
     await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
     expect(button).toBeEnabled()
+    // The pointer stays on the button too: a second click lands here, not on what lies behind.
+    expect(button).toHaveClass('aria-disabled:cursor-not-allowed', 'aria-disabled:opacity-50')
+    expect(button).not.toHaveClass('aria-disabled:pointer-events-none')
     fireEvent.click(button)
     expect(get).toHaveBeenCalledTimes(1)
+    expect(button).toHaveFocus()
   })
 })
 

@@ -457,7 +457,7 @@ describe('PendingItemRow — SHARE_APPROVAL', () => {
 })
 
 describe('PendingItemRow — CONTRACT_TO_SIGN', () => {
-  it('title + "Готовий до підпису" badge as SEPARATE flex items, meta is давность only, single primary Відкрити, no approve/reject', () => {
+  it('title + "Готовий до підписання" badge as SEPARATE flex items, meta is давность only, single primary Відкрити, no approve/reject', () => {
     render(
       <PendingItemRow
         item={item({ kind: 'CONTRACT_TO_SIGN', titleKind: 'CONTRACT', actions: ['open'] })}
@@ -468,8 +468,8 @@ describe('PendingItemRow — CONTRACT_TO_SIGN', () => {
     expect(screen.getByText('Ваш контракт')).toBeInTheDocument()
     expect(screen.getByText('Ваш контракт')).toHaveAttribute('title', 'Ваш контракт')
     // COPY-M-2: same capitalisation as the same status in `ContractTab`
-    // («Готовий до підпису») — one status, one spelling.
-    expect(screen.getByText('Готовий до підпису')).toBeInTheDocument()
+    // («Готовий до підписання») — one status, one spelling.
+    expect(screen.getByText('Готовий до підписання')).toBeInTheDocument()
     expect(metaText()).not.toMatch(/Пропонує/)
     expect(screen.getByTestId('pending-item-open-subj-1')).toBeInTheDocument()
     expect(screen.queryByTestId('stub-project-approval-actions')).not.toBeInTheDocument()
@@ -492,9 +492,9 @@ describe('PendingItemRow — CONTRACT_TO_SIGN', () => {
     expect(metaText()).not.toMatch(/Пропонують/)
   })
 
-  it('neither PROJECT_APPROVAL nor SHARE_APPROVAL ever shows the CONTRACT_TO_SIGN "Готовий до підпису" badge', () => {
+  it('neither PROJECT_APPROVAL nor SHARE_APPROVAL ever shows the CONTRACT_TO_SIGN "Готовий до підписання" badge', () => {
     const { unmount } = render(<PendingItemRow item={item({})} zone="mine" onActed={vi.fn()} />)
-    expect(screen.queryByText('Готовий до підпису')).not.toBeInTheDocument()
+    expect(screen.queryByText('Готовий до підписання')).not.toBeInTheDocument()
     unmount()
 
     render(
@@ -504,7 +504,7 @@ describe('PendingItemRow — CONTRACT_TO_SIGN', () => {
         onActed={vi.fn()}
       />,
     )
-    expect(screen.queryByText('Готовий до підпису')).not.toBeInTheDocument()
+    expect(screen.queryByText('Готовий до підписання')).not.toBeInTheDocument()
   })
 })
 
@@ -664,7 +664,7 @@ describe('PendingItemRow — M-14 / H-4 copy in both languages', () => {
   it('uk + en: the contract status is the ONE canon from the documents hub', async () => {
     const contract = item({ kind: 'CONTRACT_TO_SIGN', titleKind: 'CONTRACT', actions: ['open'] })
     const { unmount } = render(<PendingItemRow item={contract} zone="mine" onActed={vi.fn()} />)
-    expect(screen.getByText('Готовий до підпису')).toBeInTheDocument()
+    expect(screen.getByText('Готовий до підписання')).toBeInTheDocument()
     unmount()
     await loadCatalog('en')
     render(<PendingItemRow item={contract} zone="mine" onActed={vi.fn()} />)
