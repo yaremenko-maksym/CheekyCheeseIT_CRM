@@ -553,6 +553,26 @@ describe.each(['EXPENSE', 'ADMIN_INCOME', 'MANAGER_PAYOUT'] as const)('the key o
     expect(fourth).toBe(third)
   })
 
+  it('and only that key: the form still finds the key of its other kind', async () => {
+    const other = type === 'EXPENSE' ? 'ADMIN_INCOME' : 'EXPENSE'
+    const server = answers()
+    const refused = create(server.send, { type: other })
+    await server.fail(http(400))
+    const lost = create(server.send)
+    await server.fail(noAnswer(), 1)
+    const { amount, currency, form } = content({ type })
+    keepDraftEdits(refused, { type, amount, currency, form })
+    await correct(refused, server.send)
+    await server.fail(http(400), 2)
+    sendAgain(lost)
+    await settle()
+    await server.ok(3)
+    await correct(refused, server.send, other)
+    const [own, shared, third, , last] = keys(server)
+    expect(third).toBe(shared)
+    expect(last).toBe(own)
+  })
+
   it('a row written under a shared key retires it for the refused form beside it', async () => {
     const server = answers()
     const lost = create(server.send)
@@ -831,6 +851,15 @@ describe('the file of a receipt stays with the session that picked it', () => {
     const { result } = renderHook(() => uploads.useUploads())
     expect(result.current).toEqual([])
     dismiss.mockRestore()
+  })
+
+  it('nobody has said yet who is signed in: the file stays', async () => {
+    const server = answers()
+    const id = sendCreate('adm', content({ send: server.send, form: withFile() }))
+    session.knownUserId.mockReturnValue(undefined)
+    await server.fail(http(400))
+    expect(phaseOf(id)).toBe('failed')
+    expect(receiptOf(id).file).toBe(file)
   })
 
   it('an answer that comes after the switch does not bring the file back', async () => {

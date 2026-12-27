@@ -172,6 +172,11 @@ describe('applyFinanceSearch', () => {
     expect(applyFinanceSearch([a, b, c], { q: 'БЕТА' }, ctx).rows).toEqual([b])
   })
 
+  it('finds a text that goes on from one name into the next, whatever is empty between them', () => {
+    const both = tx({ senderName: 'Іван Тестовий', receiverName: null, receiverLabel: 'Хостинг' })
+    expect(applyFinanceSearch([both], { q: 'тестовий хостинг' }, ctx).rows).toEqual([both])
+  })
+
   it('filters by type and status', () => {
     const a = tx({ type: 'SALARY', status: 'PENDING' })
     const b = tx({ type: 'SALARY', status: 'PAID' })
@@ -341,6 +346,8 @@ describe('DROP filters in the URL (SOL-M-4)', () => {
       period: 'prev',
     })
     expect(parseFinanceSearch({ income: 'PAID', period: 'week' })).toEqual({})
+    for (const period of ['current', '3m'])
+      expect(parseFinanceSearch({ period })).toEqual({ period })
   })
 })
 
@@ -372,6 +379,7 @@ describe('finance-search edges (mutation round 2)', () => {
   })
 
   it('status, month and deleted each count as an active filter on their own', () => {
+    expect(hasActiveFilters({ type: 'SALARY' })).toBe(true)
     expect(hasActiveFilters({ status: 'PENDING' })).toBe(true)
     expect(hasActiveFilters({ month: '2026-11' })).toBe(true)
     expect(hasActiveFilters({ deleted: '1' })).toBe(true)

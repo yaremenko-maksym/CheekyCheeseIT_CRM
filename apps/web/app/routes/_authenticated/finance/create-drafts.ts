@@ -78,6 +78,7 @@ const holds = new Map<string, () => void>()
  * or answers 409 to other data, and never books a second one.
  */
 const KEPT_KINDS: ReadonlySet<DialogTxType> = new Set(['EXPENSE', 'ADMIN_INCOME', 'MANAGER_PAYOUT'])
+// Stryker disable next-line ArrayDeclaration: equivalent, what the mutant puts there has no slot and no key, so nothing ever finds it
 let openKeys: readonly { slot: string; key: string; unanswered: number }[] = []
 const slotOf = (draft: CreateDraft): string => `${draft.userId} ${draft.type}`
 
@@ -100,6 +101,7 @@ function countAttempt(draft: CreateDraft, by: 1 | -1): void {
   const next = { ...open, unanswered: open.unanswered + by }
   openKeys = [
     ...openKeys.filter((other) => other !== found),
+    // Stryker disable next-line ArrayDeclaration: equivalent, what the mutant puts there has no slot and no key, so nothing ever finds it
     ...(next.unanswered > 0 ? [next] : []),
   ]
 }
@@ -346,6 +348,7 @@ export const clearSheetRequest = (): void => {
 export function resetCreateDrafts(): void {
   for (const release of holds.values()) release()
   holds.clear()
+  // Stryker disable next-line ArrayDeclaration: equivalent, what the mutant puts there has no slot and no key, so nothing ever finds it
   openKeys = []
   commit(EMPTY)
 }

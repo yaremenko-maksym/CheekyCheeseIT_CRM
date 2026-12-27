@@ -153,7 +153,7 @@ export function shortDay(
   today: string,
   locale: Locale,
 ): { day: string; year: string } {
-  const [year = '', month, day] = dayOf(row).split('-')
+  const [year, month, day] = dayOf(row).split('-')
   const mark = locale === 'en' ? '/' : '.'
   return year
     ? { day: `${day}${mark}${month}`, year: today.startsWith(year) ? '' : `${mark}${year}` }
