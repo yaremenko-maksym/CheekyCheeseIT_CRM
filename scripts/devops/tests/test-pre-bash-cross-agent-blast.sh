@@ -1125,6 +1125,9 @@ gtimeout 20 bash @S
 fd sweep-orphan-worktrees -x bash
 fd sweep-orphan-worktrees --exec bash {}
 sg docker -c @S
+sg docker -c @S -p
+sg run -c @S -p
+sg - docker -c @S -p
 git bisect run @S
 rsync -e @S a b:c
 rsync --rsh=@S a b:c
@@ -1185,6 +1188,8 @@ dos2unix @S
 fd -e sh sweep-orphan-worktrees
 ast-grep -p x @S
 sg run -p x @S
+sg run --lang bash --pattern x @S
+sg -p x @S
 codegraph query sweep-orphan-worktrees
 git bisect start -- @S
 rsync -av @S /tmp/x

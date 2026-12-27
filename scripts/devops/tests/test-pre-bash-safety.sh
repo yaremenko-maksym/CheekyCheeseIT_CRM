@@ -1572,6 +1572,7 @@ for c in "rm -rf dist &> /dev/null" "rm -rf dist &> \$HOME/x.log" "rm -rf dist >
   assert_green "rm with a redirection of its own: $c" -- h "$c"
 done
 for c in "rm -rf '>' /etc" "rm -rf \\> /etc" "rm -rf '2>' /etc" "rm -rf \$'>' /etc" "bash -c 'rm -rf \">\" /etc'" "rm -rf > /dev/null /etc" \
+  "rm -rf dist >! /etc" "rm -rf dist &>! /etc" \
   $'rm -rf <(cat <<E\nx\n) /etc'; do
   assert_red "a target behind something like a redirection: $c" --contains "rm -rf on root" -- h "$c"
 done

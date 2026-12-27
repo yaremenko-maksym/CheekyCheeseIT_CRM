@@ -711,8 +711,9 @@ def only_reads(g):
         return False
     if name in RUNS_ANYTHING and any(re.match(RUNS_ANYTHING[name], a) for a in args):
         return False
-    if name == "sg":  # ast-grep; on Linux another `sg` runs a command under a group
-        return bool({"-p", "--pattern"}.intersection(args))
+    if name == "sg":  # ast-grep; on Linux another `sg` runs a command: `sg [-] group [-c] command`
+        own = args[args[:1] == ["run"]:]
+        return bool(own and re.match(r"--\w|-[^c-]", own[0]) and {"-p", "--pattern"}.intersection(own))
     if name == "open":  # in the text editor; plain `open` starts what the Mac has for the file
         return args[:1] in (["-t"], ["-e"]) and not any(re.match(r"-\w*[ab]", a) for a in args[1:])
     if name == "git":
