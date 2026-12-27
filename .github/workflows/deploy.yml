@@ -213,7 +213,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Resolve image tag
         id: meta
@@ -338,7 +338,7 @@ jobs:
           echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -353,7 +353,7 @@ jobs:
       - name: Set up Docker Buildx
         id: buildx
         continue-on-error: true
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         # Docker Hub mirror, same settings as ci.yml (backlog 581).
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
@@ -362,7 +362,7 @@ jobs:
               mirrors = ["mirror.gcr.io"]
       - name: Set up Docker Buildx (default image, when the mirror is down)
         if: steps.buildx.outcome == 'failure'
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # ── Rollback path: verify the requested tag actually exists ─────────
       # task-infra-rollback-deploys-not-rebuilds: when INPUT_TAG is set (see
@@ -635,7 +635,7 @@ jobs:
       # (possibly abbreviated) rollback target locally.
       - name: Checkout (rollback target file verification) — full history
         if: ${{ inputs.image_tag != '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -843,7 +843,7 @@ jobs:
       # job (above `build:`) before adding a new build-arg.
       - name: Build & push API image
         if: ${{ inputs.image_tag == '' }}
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/api/Dockerfile
@@ -927,7 +927,7 @@ jobs:
       # before adding a new build-arg.
       - name: Build & push nginx image
         if: ${{ inputs.image_tag == '' }}
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: nginx/Dockerfile
@@ -974,7 +974,7 @@ jobs:
       # required media dependency even though the Workers-AI integration also
       # happens to consume the same GitHub secret.
       - name: Checkout deployment validation
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validate meeting recorder media R2 deployment inputs
         env:
@@ -1389,7 +1389,7 @@ jobs:
       # commit this run started on. ────────────────────────────────────────
       - name: Checkout (for compose files)
         if: ${{ inputs.image_tag == '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # ── Rollback path: pin the checkout to the ACTUAL commit being
       # redeployed, not whatever `main` happens to be right now ───────────
@@ -1415,7 +1415,7 @@ jobs:
       # resolve the (possibly abbreviated) sha locally sidesteps that limit.
       - name: Checkout (for compose files) — rollback, full history
         if: ${{ inputs.image_tag != '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -1788,7 +1788,7 @@ jobs:
       # unlike the two deliberately `if: always()` checkouts later in this job
       # that exist so their post-mortem steps survive a failed deploy.
       - name: Checkout (for the deploy script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The reason is at the same step of write-env.
       - name: Wait for a deploy script left on the server
@@ -2024,7 +2024,7 @@ jobs:
       # prerendered content yet simply serves the EN fallback (still a valid
       # 200), so notifying it early is harmless, not incorrect.
       - name: Checkout (for IndexNow ping script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Ping IndexNow (Bing + Yandex)
         env:
@@ -2116,7 +2116,7 @@ jobs:
       # so this block gets its own always-run checkout rather than depending on that one.
       - name: Checkout (for backup-freshness + alert scripts)
         if: always()
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check backup freshness on VPS (SSH)
         id: backup_freshness_ssh
@@ -2212,7 +2212,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout (smoke script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Smoke-check production from outside (no credentials)
         env:
