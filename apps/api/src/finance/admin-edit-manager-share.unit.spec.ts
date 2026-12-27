@@ -470,6 +470,16 @@ describe('AdminEditService.adminUpdateTransaction: the row changed before the lo
     expect(ctx.invoices.voidAndReissueInvoiceForAmountEdit).not.toHaveBeenCalled()
   })
 
+  it('takes no new manager share for a cutoff the locked income already crossed', async () => {
+    const ctx = makeCtx({}, { txDate: new Date('2026-12-04T00:00:00.000Z') })
+    cashLockMock.mockResolvedValueOnce(['iou-1'])
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-04', notes: 'n' }, ADMIN)
+    expect(cashLockMock).toHaveBeenCalledTimes(1)
+    expect(cashWriteMock).not.toHaveBeenCalled()
+    expect(ctx.updates).toEqual([{ notes: 'n', updatedAt: expect.any(Date) }])
+    expect(ctx.inserts).toEqual([])
+  })
+
   it.each([
     ['txDate', NOVEMBER, { before: '2026-11-25', after: '2026-08-10' }],
     ['receiverLabel', 'first', { before: 'first', after: 'second' }],
