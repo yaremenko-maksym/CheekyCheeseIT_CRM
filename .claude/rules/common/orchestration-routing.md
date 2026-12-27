@@ -65,8 +65,8 @@ An ambiguous-but-bounded single-leaf task → first the cheapest routed tier (`m
 
 ## Coupling agents + swarm + workflows (integration model)
 
-- **Master (USER session) is the sole owner** of the top-level pipeline: global plan, user approval, PR review sets, `second-opinion` / `council`, aggregate verdict, User Testing, and `merge-approved`.
-- **Stage planners (`role: stage-planner`, depth 2)** own ONLY intra-stage decomposition, leaf routing/dispatch via `delegate_task`, leaf integration by commit SHA, and stage-level verification (`contracts.md` §2.4). They never spawn stage planners (max depth = 2), never alter cross-stage contracts, never run `second-opinion` / project reviewers, and never merge.
+- **Master (USER session) is the sole owner** of the top-level pipeline: global plan, user approval, PR review sets, `review` / `tournament` skills, aggregate verdict, User Testing, and `merge-approved`.
+- **Stage planners (`role: stage-planner`, depth 2)** own ONLY intra-stage decomposition, leaf routing/dispatch via `delegate_task`, leaf integration by commit SHA, and stage-level verification (`contracts.md` §2.4). They never spawn stage planners (max depth = 2), never alter cross-stage contracts, never run `review` / project reviewers, and never merge.
 - **Leaf workers (`Mode: swarm-leaf`)** own ONLY their disjoint files and local leaf commit; they start no agents and open no PRs.
 - **The Workflow tool / audit fan-out is a narrow instrument UNDER the orchestrator** — read-only audit /
   research. **We do NOT encode the dev pipeline in a JS workflow** (a second executable source of
