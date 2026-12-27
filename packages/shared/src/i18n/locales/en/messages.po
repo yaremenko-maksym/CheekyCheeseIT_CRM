@@ -6107,7 +6107,6 @@ msgstr "From validated income not yet included in a payout request"
 msgid "Доступність"
 msgstr "Availability"
 
-#: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Завантажуємо чергу"
 msgstr "Loading the queue"

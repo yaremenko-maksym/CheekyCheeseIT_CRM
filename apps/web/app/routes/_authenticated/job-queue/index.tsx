@@ -7,7 +7,7 @@
  * `?card=<id>`, which opens the card (Task 7.3); closing it clears `card`. Layout and copy:
  * docs/design/vacancy-queue.md.
  */
-import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { Trans } from '@lingui/react/macro'
 import { AlertTriangle, CloudAlert, Lock, RefreshCw, Users, WifiOff } from 'lucide-react'
@@ -33,6 +33,7 @@ import { useDeviceClass } from '@/hooks/use-device-class'
 import { useFocusRescue } from '@/hooks/use-focus-rescue'
 import { useOnline } from '@/hooks/use-online'
 import { useRoleGuard } from '@/hooks/use-role-guard'
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { useQuery } from '@tanstack/react-query'
 import { TEAMS_QUERY, useActiveTeams } from '@/hooks/use-active-team'
 import {
@@ -156,6 +157,11 @@ function JobQueueScreen() {
     if (noTeam) takeStashedPrefill()
   }, [noTeam])
 
+  // the teams and then the first page are one load, so one line says it once, from its start
+  const [listLoading, setListLoading] = useState(false)
+  const teamsLoading = user?.role !== 'ADMIN' && teams === null && online && !teamsFailed
+  const { showSkeleton: saysLoading } = useRoutePending(teamsLoading || listLoading)
+
   if (denied || !user || (user.role !== 'ADMIN' && user.role !== 'HR' && !isManager)) return null
 
   // the refresh buttons (list foot and top notice) unmount on click, and the list is replaced from the top
@@ -175,6 +181,7 @@ function JobQueueScreen() {
         scrollRoot={scrollRoot}
         focusPark={bodyRef}
         onReturnToTop={returnToTop}
+        onLoading={setListLoading}
       />
     )
   } else if (teams === null) {
@@ -209,19 +216,13 @@ function JobQueueScreen() {
         </Button>
       </StateBlock>
     ) : (
-      <>
-        {/* Not a live region: the list has its own, and two would say the same line twice. */}
-        <p className="sr-only">
-          <Trans>Завантажуємо чергу</Trans>
-        </p>
-        <QueueFrame
-          tab={search.tab}
-          search={search.search ?? ''}
-          value={filterValueOf(search)}
-          sort={sortOf(search)}
-          desk={device === 'desktop'}
-        />
-      </>
+      <QueueFrame
+        tab={search.tab}
+        search={search.search ?? ''}
+        value={filterValueOf(search)}
+        sort={sortOf(search)}
+        desk={device === 'desktop'}
+      />
     )
   } else if (teams.length === 0) {
     body = (
@@ -258,6 +259,7 @@ function JobQueueScreen() {
         scrollRoot={scrollRoot}
         focusPark={bodyRef}
         onReturnToTop={returnToTop}
+        onLoading={setListLoading}
       />
     )
   }
@@ -284,6 +286,10 @@ function JobQueueScreen() {
         <h1 id={headingId} className="text-[28px] leading-9 font-bold sm:sr-only">
           <Trans>Черга вакансій</Trans>
         </h1>
+        {/* backlog 381: always mounted, so the loading line is announced; only its text changes */}
+        <p data-testid="job-queue-status" role="status" className="sr-only">
+          {saysLoading && <Trans>Завантажуємо чергу</Trans>}
+        </p>
         <div
           ref={bodyRef}
           tabIndex={-1}
@@ -304,6 +310,7 @@ function QueueBody({
   scrollRoot,
   focusPark,
   onReturnToTop,
+  onLoading,
 }: {
   scope: QueueScopeSignature & { role: QueueRole }
   search: QueueSearch
@@ -311,6 +318,8 @@ function QueueBody({
   scrollRoot: HTMLElement | null
   focusPark: RefObject<HTMLDivElement | null>
   onReturnToTop: () => void
+  /** Whether the first page is on its way. */
+  onLoading: (loading: boolean) => void
 }) {
   const navigate = useNavigate()
   const device = useDeviceClass()
@@ -371,6 +380,12 @@ function QueueBody({
   const base = { tab: search.tab, sort: search.sort }
   const page = queue.data?.pages[0]
   const items = queue.data?.pages.flatMap((p) => p.items)
+  const loading = queue.isPending && online
+  // before the paint: between the teams and the first page the load never looks finished
+  useLayoutEffect(() => {
+    onLoading(loading)
+    return () => onLoading(false)
+  }, [loading, onLoading])
   const clearSearch = () => go({ ...search, search: undefined })
   const resetFilters = () => go({ ...base, search: search.search })
 

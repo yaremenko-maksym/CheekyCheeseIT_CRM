@@ -6107,7 +6107,6 @@ msgstr "За підтвердженими доходами, які ще не в�
 msgid "Доступність"
 msgstr "Доступність"
 
-#: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Завантажуємо чергу"
 msgstr "Завантажуємо чергу"

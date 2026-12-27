@@ -129,8 +129,6 @@ describe('JobQueueList', () => {
     // A fast load must not flash the skeleton: nothing shows before the pending delay.
     expect(screen.queryByTestId('job-queue-loading')).not.toBeInTheDocument()
     await screen.findByTestId('job-queue-loading')
-    expect(screen.getByTestId('job-queue-status')).toHaveTextContent('Завантажуємо чергу')
-    expect(screen.getByText('Завантажуємо чергу')).toHaveClass('sr-only')
     expect(screen.queryByTestId('job-queue-list')).toBeNull()
     // under the same header as the rows, so nothing moves when they arrive
     expect(screen.getByTestId('job-queue-loading')).toHaveTextContent('Вакансія')
@@ -363,9 +361,7 @@ describe('JobQueueList', () => {
     expect(screen.queryByTestId('job-queue-append-error')).toBeNull()
     expect(screen.queryByTestId('job-queue-sentinel')).toBeNull()
     // the page's notice above the list is the one that announces
-    // backlog 381: only the always-mounted first-load region, silent here
-    expect(screen.getByRole('status')).toBe(screen.getByTestId('job-queue-status'))
-    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(screen.queryByRole('status')).toBeNull()
     const restart = screen.getByRole('button', { name: 'Показати' })
     expect(restart).toHaveAttribute('data-testid', 'job-queue-refresh-foot')
     expect(restart).toHaveClass('min-h-11', 'w-full', '@min-[560px]:w-auto')
@@ -819,20 +815,7 @@ describe('JobQueueList', () => {
   })
 })
 
-describe('backlog 381: first-load status and retry focus', () => {
-  it('keeps one status region mounted and changes only its text', async () => {
-    const view = renderList({ items: undefined, status: 'pending' })
-    const status = screen.getByTestId('job-queue-status')
-    expect(status).toHaveAttribute('role', 'status')
-    expect(status).not.toHaveAttribute('aria-busy')
-    expect(status).toBeEmptyDOMElement()
-    await waitFor(() => expect(status).toHaveTextContent('Завантажуємо чергу'))
-    view.rerender({ items: [A, B], status: 'success' })
-    expect(screen.getByTestId('job-queue-status')).toBe(status)
-    // the skeleton's minimum display time passes first
-    await waitFor(() => expect(status).toBeEmptyDOMElement())
-  })
-
+describe('backlog 381: retry focus', () => {
   it('a successful first-load retry parks focus on the list, never on <body>', async () => {
     const view = renderList({ items: undefined, status: 'error' })
     await userEvent.click(screen.getByRole('button', { name: 'Повторити' }))
@@ -904,8 +887,9 @@ describe('backlog 381: first-load status and retry focus', () => {
   it('neither the list nor its focus anchor is a Tab stop', async () => {
     renderList()
     const list = screen.getByTestId('job-queue-list')
-    // the anchor the retry focuses is the root that also holds the status region
-    const anchor = screen.getByTestId('job-queue-status').parentElement!
+    // the anchor the retry focuses is the root around the list
+    const anchor = list.parentElement!.closest('[tabindex="-1"]')
+    expect(anchor).not.toBeNull()
     for (let i = 0; i < 10; i++) {
       await userEvent.tab()
       expect(document.activeElement).not.toBe(list)

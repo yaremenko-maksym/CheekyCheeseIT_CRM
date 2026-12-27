@@ -84,6 +84,7 @@ vi.mock('@/components/job-queue/JobQueueCard', () => ({
 
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
+import { TEAMS_QUERY } from '@/hooks/use-active-team'
 import { Route } from '../index'
 
 // The first render lazily loads the route and its components; under machine load that took longer
@@ -616,6 +617,103 @@ describe('/job-queue page', () => {
     expect(screen.getByTestId('job-queue-search')).toHaveValue('react')
   })
 
+  describe('the loading line', () => {
+    const never = () => new Promise<never>(() => {})
+    const LINE = 'Завантажуємо чергу'
+    /** Longer than the delay before the line and than its shortest stay. */
+    const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    const speaking = () => screen.getAllByRole('status').filter((el) => el.textContent !== '')
+    /** The line, and every text it has had since. */
+    function listen() {
+      const region = screen.getByTestId('job-queue-status')
+      const said: string[] = []
+      const observer = new MutationObserver(() => said.push(region.textContent))
+      observer.observe(region, { childList: true, characterData: true, subtree: true })
+      onTestFinished(() => observer.disconnect())
+      return { region, said }
+    }
+
+    it('is said once over a whole cold load, in one live region', async () => {
+      let teams: (v: { data: unknown }) => void = () => {}
+      let list: (v: { data: unknown }) => void = () => {}
+      serve({
+        teamsCall: () => new Promise((resolve) => (teams = resolve)),
+        queue: () => new Promise((resolve) => (list = resolve)),
+      })
+      renderPage()
+      const { region, said } = listen()
+      expect(region).toBeEmptyDOMElement()
+      expect(region).toHaveClass('sr-only')
+      await pause()
+      expect(speaking()).toEqual([region])
+      expect(said).toEqual([LINE])
+      await act(async () => teams({ data: [team(TEAM_A, 'Alpha')] }))
+      await pause()
+      expect(queueCalls()).toHaveLength(1)
+      expect(speaking()).toEqual([region])
+      expect(said).toEqual([LINE])
+      await act(async () => list({ data: page() }))
+      expect(await screen.findByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
+      await pause()
+      expect(screen.getByTestId('job-queue-status')).toBe(region)
+      expect(said).toEqual([LINE, ''])
+    })
+
+    it('is said again for another tab', async () => {
+      serve({ queue: ({ tab }) => (tab === 'NEW' ? Promise.resolve({ data: page() }) : never()) })
+      renderPage()
+      await screen.findByTestId(`job-queue-row-${ITEM_ID}`)
+      const { said } = listen()
+      goTo({ tab: 'SUBMITTED' })
+      await pause()
+      expect(said).toEqual([LINE])
+    })
+
+    it.each([
+      ['a quick load', {}, `job-queue-row-${ITEM_ID}`],
+      [
+        'the teams failed',
+        { teamsCall: () => Promise.reject(new Error('boom')) },
+        'job-queue-error',
+      ],
+      [
+        'an ADMIN has the list before the teams',
+        { role: 'ADMIN', teamsCall: never },
+        `job-queue-row-${ITEM_ID}`,
+      ],
+    ] as const)('stays silent: %s', async (_, server, shown) => {
+      serve(server)
+      renderPage()
+      const { said } = listen()
+      expect(await screen.findByTestId(shown)).toBeInTheDocument()
+      await pause()
+      expect(said).toEqual([])
+    })
+
+    it.each([
+      ['the teams', { teamsCall: never }],
+      ['the list', { role: 'ADMIN', queue: never }],
+    ] as const)('stays silent without a connection, before %s', async (_, server) => {
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+      onTestFinished(() => online.mockRestore())
+      serve(server)
+      renderPage()
+      const { said } = listen()
+      await pause()
+      expect(said).toEqual([])
+    })
+
+    it('ends when the last team goes before the list came', async () => {
+      serve({ queue: never })
+      const { qc } = renderPage()
+      const { region } = listen()
+      await waitFor(() => expect(region).toHaveTextContent(LINE))
+      act(() => void qc.setQueryData(TEAMS_QUERY.queryKey, []))
+      expect(await screen.findByTestId('job-queue-no-team')).toBeInTheDocument()
+      await waitFor(() => expect(region).toBeEmptyDOMElement())
+    })
+  })
+
   it('replaces the teams error with the loading skeleton while the retry is in flight (CR-M-1)', async () => {
     let fail = true
     let release: (v: { data: unknown }) => void = () => {}
@@ -641,9 +739,8 @@ describe('/job-queue page', () => {
     expect(screen.getByTestId('job-queue-body')).toHaveFocus()
     expect(screen.getByTestId('job-queue-body')).toHaveAttribute('tabindex', '-1')
     expect(loading).toHaveAttribute('aria-busy', 'true')
-    // Readable, but not a live region: the list that comes next has the only one.
-    expect(screen.getByText('Завантажуємо чергу')).toHaveClass('sr-only')
-    expect(screen.queryByRole('status')).toBeNull()
+    // UX-L-9: the teams load announces itself
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Завантажуємо чергу'))
     release({ data: [team(TEAM_A, 'Alpha')] })
     expect(await screen.findByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
     expect(screen.queryByTestId('job-queue-error')).toBeNull()

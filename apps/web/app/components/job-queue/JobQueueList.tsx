@@ -160,10 +160,6 @@ export function JobQueueList(props: JobQueueListProps) {
 
   return (
     <div ref={root} tabIndex={-1} className="outline-none">
-      {/* backlog 381: always mounted, so the loading line is announced; only its text changes */}
-      <p data-testid="job-queue-status" role="status" className="sr-only">
-        {showSkeleton && <Trans>Завантажуємо чергу</Trans>}
-      </p>
       <ListBody
         {...props}
         pending={pending}

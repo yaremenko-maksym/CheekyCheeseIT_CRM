@@ -196,7 +196,7 @@ describe('/job-queue — MANAGER', () => {
     expect(await screen.findByTestId('job-queue-error')).toBeInTheDocument()
   })
 
-  it('shows a skeleton while his team list loads', () => {
+  it('shows a skeleton while his team list loads', async () => {
     serve('MANAGER', () => new Promise(() => {}))
     renderPage()
     const loading = screen.getByTestId('job-queue-loading')
@@ -209,7 +209,7 @@ describe('/job-queue — MANAGER', () => {
     expect(within(frame).getByTestId('job-queue-filters-button')).toBeInTheDocument()
     expect(within(frame).getByTestId('job-queue-sort')).toBeInTheDocument()
     expect(within(loading).getAllByTestId('job-queue-skeleton-row')).toHaveLength(5)
-    expect(screen.getByText('Завантажуємо чергу')).toBeInTheDocument()
+    expect(await screen.findByText('Завантажуємо чергу')).toHaveAttribute('role', 'status')
     expect(urls).not.toContain('/job-queue')
   })
 })
