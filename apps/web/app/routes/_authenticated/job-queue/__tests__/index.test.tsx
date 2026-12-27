@@ -687,7 +687,7 @@ describe('/job-queue page', () => {
       'ліміти AI-моделей вичерпано',
     )
     expect(screen.getByTestId('job-queue-partial')).toBeInTheDocument()
-    expect(screen.getByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
+    expect(await screen.findByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
   })
 
   it('has no AI-limits notice when the field is null', async () => {
