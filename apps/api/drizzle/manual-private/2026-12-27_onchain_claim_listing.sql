@@ -1,18 +1,21 @@
--- #1688: the settled rows that name an on-chain transfer nobody claimed.
--- READ-ONLY, one statement, run BY HAND before the deploy that carries
--- drizzle/manual/2026-12-27_onchain_claim_backfill.sql. Prints row ids and dates, never a hash, a
--- name or an amount. Its output stays out of the repo, PRs and logs.
+-- #1688: the settled rows that name an on-chain transfer they do not hold.
+-- READ-ONLY, two statements, run BY HAND right before the deploy that carries
+-- drizzle/manual/2026-12-27_onchain_claim_backfill.sql, and once more after it. Prints row ids and
+-- dates, never a hash, a name or an amount. Its output stays out of the repo, PRs and logs.
 --   psql -v ON_ERROR_STOP=1 < <this file>
 --
 -- How to read it
+--   held_by, held_by_id    empty = nobody holds the transfer: the row belongs to the set the write
+--                          file claims. Filled = another record holds it already: nothing is written
+--                          for this row, a person looks at the pair.
 --   shared = true          two live rows name one transfer; the write file leaves them out.
---   transfer_no            the same number = the same transfer.
---   released_before        must be false everywhere: a released claim was an ADMIN's decision.
---   claims_without_submitter  must be 0: the write file recognises its own claims by the empty
---                          submitter.
+--   transfer_no            the same number = the same transfer (rows without a holder).
+--   released_before        must be false where held_by is empty: a released claim was an ADMIN's
+--                          decision, and the write file refuses the whole set.
 --   fingerprint            the value the write file will require. It covers ids, transfers and the
---                          shared mark, so any other set of rows gives another value.
---   No rows at all = nothing to claim.
+--                          shared mark of the rows without a holder.
+--   claims_of_the_backfill (second statement) 0 before the deploy. After it: the number of rows that
+--                          the first run showed with no holder and shared = false.
 BEGIN READ ONLY;
 
 WITH named AS (
@@ -34,16 +37,27 @@ unclaimed AS (
     AND NOT EXISTS (
       SELECT 1 FROM consumed_tx_hashes c WHERE c.tx_hash = n.hash AND c.released_at IS NULL
     )
+),
+listed AS (
+  SELECT u.*, NULL::text AS held_by, NULL::uuid AS held_by_id FROM unclaimed u
+  UNION ALL
+  SELECT n.*, NULL, NULL, c.purpose, c.reference_id
+  FROM named n
+  JOIN consumed_tx_hashes c ON c.tx_hash = n.hash AND c.released_at IS NULL
+  WHERE c.reference_id IS DISTINCT FROM n.id
 )
-SELECT u.type, u.id, u.tx_date, u.created_at, u.in_column, u.shared, u.transfer_no,
-       EXISTS (SELECT 1 FROM consumed_tx_hashes c WHERE c.tx_hash = u.hash) AS released_before,
-       (SELECT count(*) FROM consumed_tx_hashes
-         WHERE purpose IN ('ADMIN_INCOME', 'SALARY') AND consumed_by_user_id IS NULL)
-         AS claims_without_submitter,
+SELECT u.type, u.id, u.tx_date, u.created_at, u.in_column, u.held_by, u.held_by_id, u.shared,
+       u.transfer_no,
+       EXISTS (SELECT 1 FROM consumed_tx_hashes c
+                WHERE c.tx_hash = u.hash AND c.released_at IS NOT NULL) AS released_before,
        (SELECT encode(sha256(convert_to(
                  string_agg(f.type || ':' || f.id || ':' || f.hash || ':' || f.shared, ',' ORDER BY f.id),
                  'UTF8')), 'hex') FROM unclaimed f) AS fingerprint
-FROM unclaimed u
-ORDER BY u.type, u.tx_date, u.id;
+FROM listed u
+ORDER BY u.held_by NULLS FIRST, u.type, u.tx_date, u.id;
+
+SELECT count(*) AS claims_of_the_backfill
+FROM consumed_tx_hashes
+WHERE id = md5('onchain-claim-backfill-2026-12-27:' || tx_hash)::uuid;
 
 ROLLBACK;

@@ -20,6 +20,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 const read = (file: string) => readFileSync(path.resolve(__dirname, '../../drizzle', file), 'utf8')
 const WRITE_SQL = read('manual/2026-12-27_onchain_claim_backfill.sql')
 const LISTING_SQL = read('manual-private/2026-12-27_onchain_claim_listing.sql')
+const SKIPPED = 'onchain claim backfill: already applied, skipped'
 const APPROVED = /(approved constant text := ')[0-9a-f]{64}'/
 
 const hash = (byte: string) => `0x${byte.repeat(32)}`
@@ -81,19 +82,34 @@ describe.skipIf(!hasDatabaseUrl())('on-chain claim backfill (#1688)', () => {
     return id
   }
 
-  async function claim(txHash: string, purpose: string, over: { released?: boolean } = {}) {
+  async function claim(
+    txHash: string,
+    purpose: string,
+    over: { released?: boolean; submitter?: null; reference?: string } = {},
+  ): Promise<string> {
+    const reference = over.reference ?? randomUUID()
     await client.query(
       `INSERT INTO consumed_tx_hashes (tx_hash, purpose, reference_id, consumed_by_user_id, released_at)
-       VALUES ($1, $2, $3, $3, $4)`,
-      [txHash, purpose, randomUUID(), over.released ? new Date() : null],
+       VALUES ($1, $2, $3, $4, $5)`,
+      [
+        txHash,
+        purpose,
+        reference,
+        over.submitter === null ? null : reference,
+        over.released ? new Date() : null,
+      ],
     )
+    return reference
   }
 
   /** The rows of the read-only listing, as Master runs it. */
-  async function listing(): Promise<{ id: string; shared: boolean; fingerprint: string }[]> {
+  async function selects(): Promise<QueryResult[]> {
     const results = (await client.query(LISTING_SQL)) as unknown as QueryResult[]
-    return results.find((r) => r.command === 'SELECT')!.rows
+    return results.filter((r) => r.command === 'SELECT')
   }
+  const listing = async () => (await selects())[0]!.rows
+  const claimsOfTheBackfill = async () =>
+    Number((await selects())[1]!.rows[0].claims_of_the_backfill)
 
   /** The write file, approved for the set the listing shows now unless another value is given. */
   async function backfill(approved?: string): Promise<void> {
@@ -127,6 +143,8 @@ describe.skipIf(!hasDatabaseUrl())('on-chain claim backfill (#1688)', () => {
       { tx_hash: hash('bb'), purpose: 'SALARY', reference_id: salary, consumed_by_user_id: null },
     ])
     expect(notices).toEqual(['onchain claim backfill: claims written'])
+    expect(await claimsOfTheBackfill()).toBe(2)
+    expect(await listing()).toEqual([])
   })
 
   it('leaves out two salaries that name one transfer, and claims the rest', async () => {
@@ -143,8 +161,8 @@ describe.skipIf(!hasDatabaseUrl())('on-chain claim backfill (#1688)', () => {
     await add({ txHash: hash('01'), deleted: true })
     await add({ type: 'SALARY', status: 'PENDING', url: link(hash('02')) })
     await add({ type: 'SENIOR_INCOME', txHash: hash('03') })
-    await add({ txHash: hash('04') })
-    await claim(hash('04'), 'ADMIN_INCOME')
+    const claimed = await add({ txHash: hash('04') })
+    await claim(hash('04'), 'ADMIN_INCOME', { reference: claimed })
 
     expect(await listing()).toEqual([])
     await backfill()
@@ -177,17 +195,53 @@ describe.skipIf(!hasDatabaseUrl())('on-chain claim backfill (#1688)', () => {
     await backfill(approved)
 
     expect(await claims()).toEqual(before)
-    expect(notices.slice(1)).toEqual([
-      'onchain claim backfill: nothing to claim',
-      'onchain claim backfill: already applied, skipped',
-    ])
+    expect(notices.slice(1)).toEqual([SKIPPED, SKIPPED])
   })
 
-  it('claims a transfer whose earlier claim was released', async () => {
-    const income = await add({ txHash: hash('aa') })
+  it('does not write its claims again after an ADMIN released all of them', async () => {
+    await add({ txHash: hash('aa') })
+    const approved = (await listing())[0]!.fingerprint
+    await backfill(approved)
+    await client.query('UPDATE consumed_tx_hashes SET released_at = now()')
+
+    await backfill(approved)
+
+    expect(await claims()).toHaveLength(1)
+    expect(notices.slice(1)).toEqual([SKIPPED])
+  })
+
+  it('refuses the whole approved set when one transfer was released before', async () => {
+    await add({ txHash: hash('aa') })
+    await add({ txHash: hash('bb') })
     await claim(hash('aa'), 'ADMIN_INCOME', { released: true })
+
+    expect((await listing()).map((row) => row.released_before).sort()).toEqual([false, true])
+    await expect(backfill()).rejects.toThrow('was released by an ADMIN')
+    expect(await claims()).toEqual([])
+  })
+
+  it('does not take an unrelated claim without a submitter for its own', async () => {
+    await claim(hash('01'), 'SALARY', { submitter: null })
+    await add({ txHash: hash('aa') })
+
+    expect(await claimsOfTheBackfill()).toBe(0)
+    await expect(backfill('f'.repeat(64))).rejects.toThrow('not the approved set')
     await backfill()
-    expect((await claims()).map((c) => c.reference_id)).toEqual([income])
+    expect((await claims()).map((c) => c.tx_hash)).toEqual([hash('01'), hash('aa')])
+  })
+
+  it('lists a row whose transfer another record holds, and claims nothing for it', async () => {
+    const income = await add({ txHash: hash('aa') })
+    const payout = await claim(hash('aa'), 'PAYOUT')
+    const free = await add({ txHash: hash('bb') })
+    const fingerprint = (await listing())[0]!.fingerprint
+
+    expect(await listing()).toEqual([
+      expect.objectContaining({ id: free, held_by: null, held_by_id: null }),
+      expect.objectContaining({ id: income, held_by: 'PAYOUT', held_by_id: payout }),
+    ])
+    await backfill(fingerprint)
+    expect((await claims()).map((c) => c.reference_id)).toEqual([free])
   })
 
   it('reads a hash from a link by the rule of the API', async () => {

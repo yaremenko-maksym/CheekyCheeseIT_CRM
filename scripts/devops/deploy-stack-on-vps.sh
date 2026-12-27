@@ -4430,8 +4430,9 @@ fi
 # Source: apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql
 # Writes the missing consumed_tx_hashes claims of old settled incomes and salaries. After the
 # container swap and the health check, with the other one-time data-fixes. One transaction; any
-# other set of rows than the approved one raises and rolls everything back. A replay writes
-# nothing. SKIPPED on a rollback deploy. De-wire into KNOWN_NOT_WIRED after the prod run.
+# other set of rows than the approved one raises and rolls everything back: the new code is live by
+# then, and later deploys stop here too until it is solved ("WHEN IT REFUSES" in the file). A replay
+# writes nothing. SKIPPED on a rollback deploy. De-wire into KNOWN_NOT_WIRED after the prod run.
 ONCHAIN_CLAIM_BACKFILL_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql"
 
 if [ "$DEPLOY_IS_ROLLBACK" = "true" ]; then

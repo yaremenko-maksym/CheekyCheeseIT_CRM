@@ -950,6 +950,26 @@ describe('resolveReceiptHashTransition', () => {
     ).toEqual(NOOP)
   })
 
+  it('a row that records no hash drops its link → staleClaim only for a transfer it holds', async () => {
+    const linked = ownRow({ txHash: null, receiptExternalUrl: H1_URL_UPPER })
+    for (const [owner, staleClaim] of [
+      ['tx-own', true],
+      ['tx-other', false],
+      [null, false],
+    ] as const) {
+      const h = makeHarness()
+      h.consumedFindFirst.mockResolvedValue(
+        owner ? { purpose: 'SALARY', referenceId: owner } : undefined,
+      )
+      for (const next of ['https://example.com/receipt.pdf', null]) {
+        expect(await h.priv.resolveReceiptHashTransition(linked, next, ADMIN)).toEqual({
+          ...NOOP,
+          staleClaim,
+        })
+      }
+    }
+  })
+
   it('new evidence drops the hash while a claim stands → staleClaim, recorded hash and claim both kept', async () => {
     const h = makeHarness()
     // The old link names the hash in another notation: the comparison is by value.

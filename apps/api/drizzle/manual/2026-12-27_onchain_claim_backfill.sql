@@ -22,6 +22,15 @@
 --   The fingerprint covers the id, the type, the transfer and the shared mark of every row found.
 --   Any other set than the one the owner approved raises, and everything rolls back. A claim that
 --   the live API writes in between hits the unique index of active claims, with the same result.
+--   A transfer whose earlier claim was released raises too: the release was an ADMIN's decision.
+--
+-- WHEN IT REFUSES
+--   The step runs after the container swap, so the new code is already live and works; only the old
+--   rows stay unclaimed. The deploy is red, its final privileges check did not run, and every later
+--   deploy stops here too (a rollback deploy skips the step) until one of these is merged:
+--   - the listing was run again, the owner approved its set, and `approved` holds its fingerprint;
+--   - for a released transfer: the row is left out of both files, then the same;
+--   - the step is taken out of the deploy (KNOWN_NOT_WIRED in check-prod-ddl-wiring.py).
 --
 -- LOCKS
 --   lock_timeout 5s. The candidate rows are locked FOR SHARE, by id, before they are read for the
@@ -29,11 +38,15 @@
 --   every settlement in the API.
 --
 -- RUNS ONCE
---   Nothing left to claim (a fresh database too), or claims of this file already there: one NOTICE,
---   nothing written. The deploy log is public: no counts, ids or hashes are printed.
+--   The id of every claim written here is derived from its transfer, so the file knows its own claims
+--   from any other. If one exists, released or not, the run is over: "already applied, skipped".
+--   The first production run must print "claims written". "nothing to claim" is right only on a
+--   database without such rows. The deploy log is public: no counts, ids or hashes are printed.
 --
--- DATA ROLLBACK: delete the `consumed_tx_hashes` rows this run wrote (`consumed_by_user_id IS NULL`,
---   purpose ADMIN_INCOME or SALARY, one shared `created_at`).
+-- DATA ROLLBACK (take the step out of the deploy first, or the next one writes the claims again).
+--   Released claims stay: they are the record of an ADMIN's decision.
+--     DELETE FROM consumed_tx_hashes
+--      WHERE id = md5('onchain-claim-backfill-2026-12-27:' || tx_hash)::uuid AND released_at IS NULL;
 -- =============================================================================
 
 DO $$
@@ -43,7 +56,16 @@ DECLARE
   claim_types text[];
   claim_ids uuid[];
   claim_hashes text[];
+  any_released boolean;
 BEGIN
+  IF EXISTS (
+    SELECT 1 FROM consumed_tx_hashes
+     WHERE id = md5('onchain-claim-backfill-2026-12-27:' || tx_hash)::uuid
+  ) THEN
+    RAISE NOTICE 'onchain claim backfill: already applied, skipped';
+    RETURN;
+  END IF;
+
   SET LOCAL lock_timeout = '5s';
 
   PERFORM 1
@@ -79,22 +101,21 @@ BEGIN
            'UTF8')), 'hex'),
          array_agg(f.type ORDER BY f.id) FILTER (WHERE NOT f.shared),
          array_agg(f.id ORDER BY f.id) FILTER (WHERE NOT f.shared),
-         array_agg(f.hash ORDER BY f.id) FILTER (WHERE NOT f.shared)
-    INTO found, claim_types, claim_ids, claim_hashes
+         array_agg(f.hash ORDER BY f.id) FILTER (WHERE NOT f.shared),
+         -- An active claim already took the row out, so any claim left is a released one.
+         bool_or(EXISTS (SELECT 1 FROM consumed_tx_hashes c WHERE c.tx_hash = f.hash))
+    INTO found, claim_types, claim_ids, claim_hashes, any_released
     FROM unclaimed f;
 
   IF claim_ids IS NULL THEN
     RAISE NOTICE 'onchain claim backfill: nothing to claim';
+  ELSIF any_released THEN
+    RAISE EXCEPTION 'onchain claim backfill: a transfer found was released by an ADMIN; nothing was written. Run the listing again.';
   ELSIF found = approved THEN
-    INSERT INTO consumed_tx_hashes (tx_hash, purpose, reference_id)
-    SELECT c.hash, c.type, c.id
+    INSERT INTO consumed_tx_hashes (id, tx_hash, purpose, reference_id)
+    SELECT md5('onchain-claim-backfill-2026-12-27:' || c.hash)::uuid, c.hash, c.type, c.id
       FROM unnest(claim_hashes, claim_types, claim_ids) AS c(hash, type, id);
     RAISE NOTICE 'onchain claim backfill: claims written';
-  ELSIF EXISTS (
-    SELECT 1 FROM consumed_tx_hashes
-     WHERE purpose IN ('ADMIN_INCOME', 'SALARY') AND consumed_by_user_id IS NULL
-  ) THEN
-    RAISE NOTICE 'onchain claim backfill: already applied, skipped';
   ELSE
     RAISE EXCEPTION 'onchain claim backfill: the rows found are not the approved set; nothing was written. Run the listing again.';
   END IF;

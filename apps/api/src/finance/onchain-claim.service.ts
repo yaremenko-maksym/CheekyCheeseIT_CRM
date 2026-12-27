@@ -103,7 +103,8 @@ export class OnChainClaimService {
    * Returns what the caller must apply:
    *   • `txHashPatch` — the recorded-hash column change (may be empty),
    *   • `claimHash`   — a hash to claim inside the caller's transaction,
-   *   • `staleClaim`  — the old receipt link named the recorded hash and the new
+   *   • `staleClaim`  — the old receipt link named the recorded hash (or, on a row
+   *                     that records none, a hash this row claimed) and the new
    *                     evidence dropped it while the claim stands; the claim is
    *                     KEPT (the transfer really was consumed by this credit) and
    *                     the divergence is recorded. False when the hash was typed
@@ -147,7 +148,7 @@ export class OnChainClaimService {
       return { txHashPatch: {}, claimHash: null, staleClaim: false }
     }
 
-    if (nextHash === currentHash) {
+    if (nextHash && nextHash === currentHash) {
       // Unchanged evidence (including re-attaching the same link) — no-op.
       return { txHashPatch: {}, claimHash: null, staleClaim: false }
     }
@@ -157,8 +158,14 @@ export class OnChainClaimService {
       // that transfer really did fund this credit and must not become
       // re-spendable — so the recorded hash stays too (column and registry
       // agree). The evidence/hash divergence is what gets recorded, if the old link carried
-      // the hash. currentHash is non-null here: the equal-hash case returned above.
-      const staleClaim = normalizeOnChainTxHash(tx.receiptExternalUrl) === currentHash
+      // the hash. A row with no recorded hash may still hold the claim of its link: the claim
+      // backfill (#1688) and a restore from the trash write one.
+      const linkHash = normalizeOnChainTxHash(tx.receiptExternalUrl)
+      const staleClaim =
+        linkHash !== null &&
+        (currentHash
+          ? linkHash === currentHash
+          : (await findConsumedTxHash(this.db.db, linkHash))?.referenceId === tx.id)
       return { txHashPatch: {}, claimHash: null, staleClaim }
     }
 

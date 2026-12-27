@@ -4,7 +4,7 @@
  * (transaction-soft-delete.spec.ts) run through a permissive mock and so cannot
  * observe.
  */
-import { and, eq, ilike, inArray, isNotNull, isNull, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
@@ -55,8 +55,6 @@ function makeDb(opts: {
   const insert = vi.fn().mockReturnValue({ values })
   const obligationFindFirst = vi.fn().mockResolvedValue(null)
   const txFindFirst = vi.fn().mockResolvedValue(opts.txRow)
-  // The restore's read of a second salary that names the same transfer.
-  const twinFindFirst = vi.fn().mockResolvedValue(undefined)
   // The restore's locked read of the row it undoes.
   const rowLock = vi.fn(async () => [{ deletionReason: 'the reason under the lock' }])
   const lockedWhere = vi.fn(() => ({ for: rowLock }))
@@ -65,10 +63,7 @@ function makeDb(opts: {
     select,
     update,
     insert,
-    query: {
-      pendingObligations: { findFirst: obligationFindFirst },
-      transactions: { findFirst: twinFindFirst },
-    },
+    query: { pendingObligations: { findFirst: obligationFindFirst } },
   }
   const transaction = vi.fn((fn: (t: unknown) => Promise<unknown>) => fn(dbtx))
   const db = {
@@ -80,7 +75,6 @@ function makeDb(opts: {
     transaction,
     txFindFirst,
     obligationFindFirst,
-    twinFindFirst,
     update,
     where,
     returning,
@@ -288,6 +282,7 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
   it.each([
     ['an income', 'ADMIN_INCOME', { txHash: null, receiptExternalUrl: LINK }],
     ['a deposit', 'COMPANY_DEPOSIT', { txHash: null, receiptExternalUrl: LINK }],
+    ['a salary', 'SALARY', { txHash: null, receiptExternalUrl: LINK }],
     ['a deposit with a recorded hash', 'COMPANY_DEPOSIT', {}],
     // The recorded hash wins over a link that names another transfer.
     [
@@ -305,48 +300,13 @@ describe('TransactionTrashService.restoreTransactionRow — on-chain claim (QA-L
     })
   })
 
-  const LINK_SALARY = { type: 'SALARY', txHash: null, receiptExternalUrl: LINK }
-  it('claims the transfer of a link-only salary that no other salary names', async () => {
-    const m = harness(LINK_SALARY)
-    await restore(m)
-    expect(m.twinFindFirst).toHaveBeenCalledExactlyOnceWith({
-      columns: { id: true },
-      where: and(
-        ne(transactions.id, TX_ID),
-        eq(transactions.type, 'SALARY'),
-        ilike(transactions.receiptExternalUrl, `%${HASH}%`),
-      ),
-    })
-    expect(consumeTxHashMock).toHaveBeenCalledExactlyOnceWith(m.dbtx, {
-      txHash: HASH,
-      purpose: 'SALARY',
-      referenceId: TX_ID,
-      consumedByUserId: 'admin-1',
-    })
-  })
-
-  it('looks for a second salary only when the hash is only in the link', async () => {
-    const m = harness({ type: 'SALARY' })
-    await restore(m)
-    const income = harness({ txHash: null, receiptExternalUrl: LINK })
-    await restore(income)
-    expect(m.twinFindFirst).not.toHaveBeenCalled()
-    expect(income.twinFindFirst).not.toHaveBeenCalled()
-  })
-
-  it('checks the transfer of a link-only salary that shares it and claims nothing', async () => {
-    const m = harness(LINK_SALARY)
-    m.twinFindFirst.mockResolvedValue({ id: 'the-other-salary' })
-    await restore(m)
-    expect(findConsumedMock).toHaveBeenCalledExactlyOnceWith(m.dbtx, HASH)
-    expect(consumeTxHashMock).not.toHaveBeenCalled()
-    expect(journalled(m)).toEqual(['RESTORE'])
-  })
-
   it.each([
     ['an income whose hash is only in the link', { txHash: null, receiptExternalUrl: LINK }],
     ['a deposit', { type: 'COMPANY_DEPOSIT' }],
-    ['a salary whose hash is only in the link', LINK_SALARY],
+    [
+      'a salary whose hash is only in the link',
+      { type: 'SALARY', txHash: null, receiptExternalUrl: LINK },
+    ],
   ])('refuses %s when another record holds the transfer', async (_case, over) => {
     findConsumedMock.mockResolvedValueOnce({ purpose: 'PAYOUT', referenceId: 'request-9' })
     const m = harness(over)
