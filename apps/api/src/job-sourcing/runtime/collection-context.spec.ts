@@ -357,7 +357,7 @@ describe('run metrics (U2 AC 2)', () => {
       input: { meter: null },
       transport: async (_url, opts) => {
         call += 1
-        opts.onValidators?.(call === 1, { etag: null, lastModified: null })
+        opts.onValidators?.(call === 1, { etag: null, lastModified: null }, call === 1 ? 200 : 503)
         if (call === 2) throw new SourceHttpStatusError('jsearch.p.rapidapi.com', 503)
         return 'ok'
       },
@@ -370,6 +370,18 @@ describe('run metrics (U2 AC 2)', () => {
       lastHttpStatus: 503,
       validatorsSeen: true,
     })
+  })
+
+  it('an answered request keeps its real status: a 202 is not recorded as 200', async () => {
+    const w = world({
+      input: { meter: null },
+      transport: async (_url, opts) => {
+        opts.onValidators?.(false, { etag: null, lastModified: null }, 202)
+        return 'ok'
+      },
+    })
+    await w.ctx.fetchText(REQ)
+    expect(w.metrics()).toMatchObject({ requestCount: 1, bytesRead: 2, lastHttpStatus: 202 })
   })
 
   it.each([

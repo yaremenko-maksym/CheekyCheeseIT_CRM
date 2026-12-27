@@ -65,7 +65,7 @@
 #     environment does not.
 #   * drone-ssh prepends `export` lines for the variables named in the step's
 #     `envs:` list (IMAGE_TAG, GH_ACTOR, GHCR_TOKEN, CRM_CSP_MODE,
-#     DEPLOY_IS_ROLLBACK). A variable
+#     DEPLOY_IS_ROLLBACK, DEPLOY_RUN). A variable
 #     newly used here must be added to BOTH that step's `env:` block and its
 #     `envs:` list in deploy.yml, or it arrives unset and `set -u` kills the
 #     deploy. That coupling is the one thing this split made easier to overlook.
@@ -89,7 +89,7 @@ cd /opt/crm
 # lock when the script ends, however it ends. Taken before the first write.
 exec 9>/opt/crm/.deploy.lock
 flock -w 600 9 || {
-  echo "ERROR: another deploy is still running on this server (/opt/crm/.deploy.lock is held). This deploy script changed nothing. Wait for the other one to end, then re-run this deploy."
+  echo "ERROR: another deploy or a salary month shift is still running on this server (/opt/crm/.deploy.lock is held). This deploy script changed nothing. Wait for the other one to end, then re-run this deploy."
   exit 1
 }
 
@@ -105,7 +105,8 @@ flock -w 600 9 || {
 # run still leaves a fresh, not-stale, file for the summary step (which runs with
 # `if: always()`) to read — never a leftover from a PREVIOUS run's numbers
 # misattributed to this one.
-: > /opt/crm/.last-ddl-summary.txt
+# The first line names the run: that step prints the file only for its own run.
+echo "run ${DEPLOY_RUN:-unknown}" > /opt/crm/.last-ddl-summary.txt
 
 # DEPLOY_IS_ROLLBACK: "true" on a workflow_dispatch with image_tag set (a rollback that
 # redeploys an existing image), "false" otherwise. A one-time step that must run only
@@ -245,7 +246,7 @@ done
 # not invent one in this step.
 #
 # THE HANDOFF rollout step 5 (PR B) adds, end to end (runbook §5.1 is the long form):
-#   1. RUNNER, in this job, before this ssh step: `actions/checkout@v4` with
+#   1. RUNNER, in this job, before this ssh step: `actions/checkout@v7` with
 #      `sparse-checkout: apps/api/src/database/privileges/scram-verifier.cli.mjs` and
 #      `persist-credentials: false`; the secret CRM_APP_DB_PASSWORD (owner adds it,
 #      ADR §4 step 1) enters ONLY that one step's `env:`; the step runs
