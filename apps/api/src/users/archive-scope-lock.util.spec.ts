@@ -76,7 +76,7 @@ describe('lockTeamsOf', () => {
 })
 
 describe('lockArchiveScope: the teams, then the live projects, FOR SHARE', () => {
-  const REGULAR = teamsRead(`(${MINE} and "teams"."type" <> $2)`, ['u1', 'DROP'])
+  const OTHER_TEAMS = teamsRead(`(${MINE} and "teams"."id" <> $2)`, ['u1', 't9'])
   const SENIOR_OR_MEMBER = projectsRead(`("projects"."senior_id" = $1 or ${memberOf(2)})`, [
     'u1',
     'u1',
@@ -98,12 +98,17 @@ describe('lockArchiveScope: the teams, then the live projects, FOR SHARE', () =>
       ],
     ],
     ['JUNIOR: the teams only', 'JUNIOR', null, [teamsRead(MINE, ['u1'])]],
-    ['DROP without a drop team: every tie', 'DROP', null, [REGULAR, ANY_TIE]],
     [
-      'DROP with a drop team: not the projects as the drop',
+      'DROP without a drop team: every team and every tie',
+      'DROP',
+      null,
+      [teamsRead(MINE, ['u1']), ANY_TIE],
+    ],
+    [
+      'DROP with a drop team: the other teams, not the projects as the drop',
       'DROP',
       't9',
-      [REGULAR, SENIOR_OR_MEMBER],
+      [OTHER_TEAMS, SENIOR_OR_MEMBER],
     ],
   ])('%s', async (_name, role, dropTeamId, expected) => {
     vi.mocked(dropTeamIdOf).mockResolvedValue(dropTeamId)

@@ -38,13 +38,11 @@ export async function lockArchiveScope(
   userId: string,
   role: User['role'],
 ): Promise<void> {
-  const teamType: Partial<Record<User['role'], SQL>> = {
-    SENIOR: eq(teams.type, 'DROP'),
-    DROP: ne(teams.type, 'DROP'),
-  }
-  await lockTeamsOf(tx, userId, 'share', teamType[role])
+  const dropTeamId = role === 'DROP' ? await dropTeamIdOf(tx, userId) : null
+  const lockedHere =
+    role === 'SENIOR' ? eq(teams.type, 'DROP') : dropTeamId ? ne(teams.id, dropTeamId) : undefined
+  await lockTeamsOf(tx, userId, 'share', lockedHere)
   if (role === 'JUNIOR') return
-  const hasDropTeam = role === 'DROP' && (await dropTeamIdOf(tx, userId)) !== null
   await tx
     .select({ id: projects.id })
     .from(projects)
@@ -53,7 +51,7 @@ export async function lockArchiveScope(
         isNull(projects.archivedAt),
         or(
           role === 'SENIOR' ? undefined : eq(projects.seniorId, userId),
-          hasDropTeam ? undefined : eq(projects.dropId, userId),
+          dropTeamId ? undefined : eq(projects.dropId, userId),
           sql`${projects.id} in (select ${projectMembers.projectId} from ${projectMembers} where ${projectMembers.userId} = ${userId} and ${projectMembers.leftAt} is null)`,
         ),
       ),

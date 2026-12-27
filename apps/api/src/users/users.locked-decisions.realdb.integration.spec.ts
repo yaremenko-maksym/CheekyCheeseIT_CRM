@@ -36,6 +36,7 @@ import { lockRace } from '../test/lock-race'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { AdminUserUpdateService } from './admin-user-update.service'
 import { AuditLogService } from './audit-log.service'
+import { dropTeamIdOf } from './team-lookup.util'
 import { UserArchiveService } from './user-archive.service'
 import { UserCreationService, type CreateUserInput } from './user-creation.service'
 
@@ -213,6 +214,21 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
     ])('%s: a project of a DROP without a drop team', async (_door, call) => {
       await addProject()
       const answer = await answerAfter(HAND_OVER_PROJECT, [PROJECT_ID, MANAGER2_ID], call)
+      expect(answer).toBe('MANAGER_ARCHIVE_OUT_OF_SCOPE')
+      expect((await userRow(DROP_ID)).archivedAt).toBeNull()
+    })
+
+    it('another drop team of a DROP', async () => {
+      await svc.db.update(teams).set({ type: 'DROP' }).where(eq(teams.id, TEAM_ID))
+      await svc.db.insert(teamMembers).values([
+        { teamId: TEAM_ID, userId: DROP_ID },
+        { teamId: DROP_TEAM_ID, userId: DROP_ID },
+      ])
+      const own = await dropTeamIdOf(svc.db, DROP_ID)
+      const other = own === TEAM_ID ? DROP_TEAM_ID : TEAM_ID
+      const answer = await answerAfter(HAND_OVER_TEAM, [other, MANAGER2_ID], () =>
+        archiveService().archive(DROP_ID, MANAGER_ID, MANAGER),
+      )
       expect(answer).toBe('MANAGER_ARCHIVE_OUT_OF_SCOPE')
       expect((await userRow(DROP_ID)).archivedAt).toBeNull()
     })
