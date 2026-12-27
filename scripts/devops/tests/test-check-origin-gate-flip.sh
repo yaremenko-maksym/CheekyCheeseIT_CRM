@@ -247,7 +247,7 @@ assert_red "a freshness command that is not on PATH is named" \
   --contains "could not look" --contains "is not on PATH" \
   -- env ORIGIN_GATE_FRESHNESS_CMD=no-such-shell-for-this-case bash -c 'guard "$0" --base base' "$WS/flip_ok"
 
-# `.cmd`, so that the same two lines also run on Windows.
+# The stub is named fresh.cmd because Windows runs a file by its extension; Linux runs it by the shebang and chmod.
 printf '#!/bin/sh\nexit 0\n' >"$WS/flip_ok/fresh.cmd"
 chmod +x "$WS/flip_ok/fresh.cmd"
 assert_green "a relative freshness command is looked up under --root" --contains "range check clean" \
