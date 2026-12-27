@@ -321,6 +321,27 @@ describe('the dirty-work producer (Task 4.6 S4a, AC 8)', () => {
       }
     })
 
+    it.each([
+      ['a source without closure proof stops at 30 days', true, 31 * DAY, 0],
+      ['and still takes a 29-day-old posting', true, 29 * DAY, 1],
+      ['any other source takes it up to 60 days', false, 31 * DAY, 1],
+    ])('%s (owner 2026-12-27)', async (_name, unproven, age, count) => {
+      vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+      try {
+        const first = firstObservation(CYCLE)
+        const { db, seen } = recordingDb((q) =>
+          / AS unproven/.test(q.sql) ? { rows: [{ unproven }] } : first(q),
+        )
+        await saveObservationPage(db, H, {
+          observations: [published('aged', new Date(NOW.getTime() - age))],
+          checkpoint: specCheckpoint(1),
+        })
+        expect(recordInserts(seen.statements)).toHaveLength(count)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('ERN-1: with VACANCY_RETENTION_ENABLED=false a 61-day-old posting is written (intake as before)', async () => {
       vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
       vi.stubEnv('VACANCY_RETENTION_ENABLED', 'false')

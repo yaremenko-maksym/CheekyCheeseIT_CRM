@@ -13,6 +13,7 @@ import {
   NEW_STORE_CLEANUP_DISABLED,
   NEW_STORE_CLEANUP_ENABLED,
   type ObservationContext,
+  UNPROVEN_VACANCY_RETENTION_DAYS,
   VACANCY_RETENTION_DAYS,
   isPastRetention,
   shouldKeepPosting,
@@ -208,6 +209,14 @@ describe('isPastRetention — the 60-day limit by publication date (owner 2026-1
   const now = new Date('2026-11-25T12:00:00.000Z')
 
   it('the limit is 60 days', () => expect(VACANCY_RETENTION_DAYS).toBe(60))
+
+  it('a source without closure proof has 30 days (owner 2026-12-27)', () => {
+    expect(UNPROVEN_VACANCY_RETENTION_DAYS).toBe(30)
+    const past = (iso: string) =>
+      isPastRetention(new Date(iso), now, UNPROVEN_VACANCY_RETENTION_DAYS)
+    expect(past('2026-10-26T12:00:00.000Z')).toBe(false)
+    expect(past('2026-10-26T11:59:59.999Z')).toBe(true)
+  })
 
   it('a posting published 61 days ago is past it', () =>
     expect(isPastRetention(new Date('2026-09-25T12:00:00.000Z'), now)).toBe(true))

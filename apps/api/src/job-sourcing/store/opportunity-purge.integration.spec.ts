@@ -31,14 +31,42 @@ const q = (text: string, params: unknown[] = []) => session.admin.query(text, pa
 const tag = () => randomUUID().slice(0, 12)
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString()
 
-async function newRecord(availability = 'OPEN'): Promise<{ id: string; key: string }> {
+async function newRecord(
+  availability = 'OPEN',
+  sourceId: string | null = null,
+): Promise<{ id: string; key: string }> {
   const key = `key-${tag()}`
   const { rows } = await q(
-    `INSERT INTO job_source_records (source_type, namespace, identity_kind, identity_key, availability)
-     VALUES ('GREENHOUSE_ATS', $1, 'NATIVE_ID', $2, $3::job_availability) RETURNING id`,
-    [NAMESPACE, key, availability],
+    `INSERT INTO job_source_records (source_type, namespace, identity_kind, identity_key, availability, source_id)
+     VALUES ('GREENHOUSE_ATS', $1, 'NATIVE_ID', $2, $3::job_availability, $4) RETURNING id`,
+    [NAMESPACE, key, availability, sourceId],
   )
   return { id: String(rows[0].id), key }
+}
+
+/** A source with one succeeded run per entry: how much it covered, and how many days ago. */
+async function newSource(runs: [coverage: string, daysAgo: number][]): Promise<string> {
+  const { rows } = await q(
+    `INSERT INTO job_sources (type, namespace, config)
+     VALUES ('GREENHOUSE_ATS', $1, jsonb_build_object('tag', $1::text)) RETURNING id`,
+    [`vr60-${TAG}-${tag()}`],
+  )
+  const sourceId = String(rows[0].id)
+  for (const [coverage, daysAgo] of runs) {
+    const { rows: cycle } = await q(
+      `INSERT INTO job_collection_cycles (trigger, trigger_key) VALUES ('SCHEDULED', $1) RETURNING id`,
+      [`vr60-${TAG}-${tag()}`],
+    )
+    await q(
+      `INSERT INTO job_collection_runs
+         (source_id, cycle_id, attempt_id, config_version, adapter_version, trigger, coverage, outcome,
+          received, created, started_at, ended_at, account_key)
+       VALUES ($1, $2, $3, 1, 'v1', 'SCHEDULED', $4::job_collection_coverage, 'SUCCEEDED',
+               1, 1, $5::timestamptz, $5::timestamptz, $6)`,
+      [sourceId, cycle[0].id, `attempt-${tag()}`, coverage, ago(daysAgo), `acct-${tag()}`],
+    )
+  }
+  return sourceId
 }
 
 async function newOpportunity(opts: {
@@ -126,6 +154,14 @@ describe.skipIf(!hasDatabaseUrl())('vacancy retention purge (owner 2026-11-25)',
             AND NOT EXISTS (SELECT 1 FROM job_queue_actions a WHERE a.source_record_id = r.id)`,
         [NAMESPACE],
       )
+      const own = `vr60-${TAG}-%`
+      await q(
+        `DELETE FROM job_collection_runs WHERE source_id IN
+           (SELECT id FROM job_sources WHERE namespace LIKE $1)`,
+        [own],
+      )
+      await q(`DELETE FROM job_sources WHERE namespace LIKE $1`, [own])
+      await q(`DELETE FROM job_collection_cycles WHERE trigger_key LIKE $1`, [own])
     } finally {
       await session.close()
     }
@@ -151,6 +187,62 @@ describe.skipIf(!hasDatabaseUrl())('vacancy retention purge (owner 2026-11-25)',
       expect(await exists('job_opportunities', kept.oppId)).toBe(true)
       expect(await exists('job_source_records', kept.record.id)).toBe(true)
     }
+  })
+
+  it('backlog 470: a vacancy only sources without closure proof still list leaves after 30 days', async () => {
+    const never = await newSource([
+      ['PARTIAL', 1],
+      ['FULL_INVENTORY', 40],
+    ])
+    const full = await newSource([
+      ['PARTIAL', 1],
+      ['FULL_INVENTORY', 5],
+    ])
+    const windowed = await newSource([['WINDOW', 1]])
+    const silent = await newSource([])
+    const listedBy = async (days: number, ...members: [string | null, string?][]) => {
+      const oppId = await newOpportunity({ publishedAt: ago(days) })
+      const ids: string[] = []
+      for (const [sourceId, availability] of members) {
+        const record = await newRecord(availability, sourceId)
+        await link(record.id, oppId)
+        ids.push(record.id)
+      }
+      return { oppId, ids }
+    }
+    const gone = [
+      await listedBy(31, [never]),
+      await listedBy(31, [never], [never]),
+      await listedBy(31, [never], [full, 'CLOSED']),
+    ]
+    const kept = [
+      await listedBy(29, [never]),
+      await listedBy(31, [full]),
+      await listedBy(31, [windowed]),
+      await listedBy(31, [silent]),
+      await listedBy(31, [never], [full]),
+      await listedBy(31, [never], [null]),
+    ]
+    const loose = async (sourceId: string, days: number) => {
+      const { id } = await newRecord('OPEN', sourceId)
+      await q(`UPDATE job_source_records SET first_seen_at = $2::timestamptz WHERE id = $1`, [
+        id,
+        ago(days),
+      ])
+      return id
+    }
+    const looseGone = await loose(never, 31)
+    const looseKept = [await loose(never, 29), await loose(full, 31)]
+
+    await purgeRetiredOpportunities(db)
+
+    for (const { oppId, ids } of gone) {
+      expect(await exists('job_opportunities', oppId)).toBe(false)
+      for (const id of ids) expect(await exists('job_source_records', id)).toBe(false)
+    }
+    for (const { oppId } of kept) expect(await exists('job_opportunities', oppId)).toBe(true)
+    expect(await exists('job_source_records', looseGone)).toBe(false)
+    for (const id of looseKept) expect(await exists('job_source_records', id)).toBe(true)
   })
 
   it('an opportunity the action log names is tombstoned: row, title and log kept, text and links gone, marked', async () => {

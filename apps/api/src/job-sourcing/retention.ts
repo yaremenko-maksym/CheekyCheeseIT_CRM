@@ -44,12 +44,23 @@ export interface ObservationContext {
  */
 export const VACANCY_RETENTION_DAYS = 60
 
+/**
+ * Owner decision 2026-12-27 (backlog 470): the limit of a vacancy only sources without closure
+ * proof still list. Such a source shows us its newest postings only, so nothing else ever notices
+ * that a posting there was taken down. Which sources: `store/opportunity-purge.ts`.
+ */
+export const UNPROVEN_VACANCY_RETENTION_DAYS = 30
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** A publication date older than `VACANCY_RETENTION_DAYS` before `now`; no date is never past it. */
-export function isPastRetention(publishedAt: Date | null | undefined, now: Date): boolean {
+/** A publication date older than `days` before `now`; no date is never past it. */
+export function isPastRetention(
+  publishedAt: Date | null | undefined,
+  now: Date,
+  days: number = VACANCY_RETENTION_DAYS,
+): boolean {
   if (publishedAt == null) return false
-  return publishedAt.getTime() < now.getTime() - VACANCY_RETENTION_DAYS * DAY_MS
+  return publishedAt.getTime() < now.getTime() - days * DAY_MS
 }
 
 /**

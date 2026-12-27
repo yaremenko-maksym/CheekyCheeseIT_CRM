@@ -4,7 +4,11 @@ import { type SQL, sql } from 'drizzle-orm'
 import { dbErrorLogSuffix, safeErrorStack } from '../../database/pg-errors'
 import { deriveOpportunityAvailability } from '../availability/derive-availability'
 import type { MeterDb } from '../metering/account-meter.store'
-import { VACANCY_RETENTION_DAYS, vacancyRetentionEnabled } from '../retention'
+import {
+  UNPROVEN_VACANCY_RETENTION_DAYS,
+  VACANCY_RETENTION_DAYS,
+  vacancyRetentionEnabled,
+} from '../retention'
 import type { SqlExecutor } from '../scheduling/host-state'
 
 /**
@@ -12,8 +16,9 @@ import type { SqlExecutor } from '../scheduling/host-state'
  * `VACANCY_RETENTION_DAYS` from its publication date (`published_at`, else `first_seen_at`), and a
  * vacancy that becomes CLOSED or EXPIRED is removed AT THE MOMENT OF DETECTION, inside the
  * transaction that closed it (`purgeClosedOwners`, called by every record closer, and the
- * opportunity re-derive). The daily sweep (`purgeRetiredOpportunities`) is the 60-day rule plus a
- * safety net for anything a closer left behind.
+ * opportunity re-derive). The daily sweep (`purgeRetiredOpportunities`) is the age rule plus a
+ * safety net for anything a closer left behind. A vacancy only sources without closure proof still
+ * list lives `UNPROVEN_VACANCY_RETENTION_DAYS` (owner decision 2026-12-27, `cannotProveClosure`).
  *
  * DELETE OR TOMBSTONE. `job_queue_actions` is append-only with RESTRICT parent FKs (two-year legal
  * retention, `docs/legal/2026-10-17-job-queue-actions-erasure.md`), so an opportunity or a record
@@ -138,8 +143,7 @@ export async function purgeOpportunity(
     sql`SELECT o.manual_team_id IS NOT NULL AS manual, o.availability,
                ${retentionTombstone(sql`o`)} AS tombstone, ${suppressed(sql`o`)} AS suppressed,
                ${keepReason(sql`o.id`)} AS retained,
-               COALESCE(o.published_at, o.first_seen_at)
-                 < clock_timestamp() - make_interval(days => ${VACANCY_RETENTION_DAYS}) AS old
+               ${opportunityPastRetention} AS old
           FROM job_opportunities o WHERE o.id = ${id} FOR UPDATE OF o SKIP LOCKED`,
   )
   const opp = found[0]
@@ -317,6 +321,35 @@ export const isRemoved = (outcome: InlinePurgeOutcome): boolean =>
   outcome === 'DELETED' || outcome === 'TOMBSTONED'
 
 /**
+ * A source whose succeeded runs of the last `UNPROVEN_VACANCY_RETENTION_DAYS` all ended PARTIAL: it
+ * never read a whole inventory or a whole window, so a posting missing from it proves nothing.
+ * Read from the runs, not from a list of types: a source that starts to finish its reads gets the
+ * full limit by itself. No succeeded run (new, paused or failing source, unknown `source_id`) is no
+ * evidence either way and keeps the full limit.
+ */
+export const cannotProveClosure = (sourceId: SQL): SQL => {
+  const recentRun = sql`SELECT 1 FROM job_collection_runs run
+     WHERE run.source_id = ${sourceId} AND run.outcome = 'SUCCEEDED'
+       AND run.started_at > clock_timestamp() - make_interval(days => ${UNPROVEN_VACANCY_RETENTION_DAYS})`
+  return sql`(EXISTS (${recentRun})
+    AND NOT EXISTS (${recentRun} AND run.coverage IN ('FULL_INVENTORY', 'WINDOW')))`
+}
+
+const pastRetention = (since: SQL, unproven: SQL): SQL =>
+  sql`(${since} < clock_timestamp() - make_interval(days => ${VACANCY_RETENTION_DAYS})
+    OR (${since} < clock_timestamp() - make_interval(days => ${UNPROVEN_VACANCY_RETENTION_DAYS})
+        AND ${unproven}))`
+
+/** `o` is past its age limit: the short one only when every still open member lacks closure proof. */
+const opportunityPastRetention = pastRetention(
+  sql`COALESCE(o.published_at, o.first_seen_at)`,
+  sql`COALESCE((SELECT bool_and(${cannotProveClosure(sql`mr.source_id`)})
+                  FROM job_opportunity_sources m JOIN job_source_records mr ON mr.id = m.source_record_id
+                 WHERE m.opportunity_id = o.id AND m.unlinked_at IS NULL
+                   AND mr.availability NOT IN ('CLOSED', 'EXPIRED')), FALSE)`,
+)
+
+/**
  * The sweep's predicate: a sourced opportunity (not a manual card, not ADMIN suppressed; with or
  * without link rows left, SR-M-1) past the retention limit by publication date, or left
  * CLOSED/EXPIRED; or a tombstone nothing keeps any more (SR-M-4: its action-log rows aged out
@@ -324,8 +357,7 @@ export const isRemoved = (outcome: InlinePurgeOutcome): boolean =>
  */
 export const retiredOpportunityPredicate = sql`o.manual_team_id IS NULL AND NOT ${suppressed(sql`o`)}
   AND (CASE WHEN ${retentionTombstone(sql`o`)} THEN NOT ${keepReason(sql`o.id`)}
-            ELSE COALESCE(o.published_at, o.first_seen_at)
-                   < clock_timestamp() - make_interval(days => ${VACANCY_RETENTION_DAYS})
+            ELSE ${opportunityPastRetention}
                  OR o.availability IN ('CLOSED', 'EXPIRED') END)`
 
 /**
@@ -338,9 +370,11 @@ export const retiredRecordPredicate = sql`r.namespace NOT LIKE ${`${RETIRED_NAME
   AND NOT EXISTS (SELECT 1 FROM job_opportunity_sources s
                    WHERE s.source_record_id = r.id AND s.unlinked_at IS NULL)
   AND (r.availability IN ('CLOSED', 'EXPIRED')
-       OR COALESCE((SELECT v.published_at FROM job_source_record_revisions v
-                     WHERE v.id = r.latest_revision_id), r.first_seen_at)
-            < clock_timestamp() - make_interval(days => ${VACANCY_RETENTION_DAYS}))`
+       OR ${pastRetention(
+         sql`COALESCE((SELECT v.published_at FROM job_source_record_revisions v
+                     WHERE v.id = r.latest_revision_id), r.first_seen_at)`,
+         cannotProveClosure(sql`r.source_id`),
+       )})`
 
 /** One unlinked record, re-tested under its lock (SKIP LOCKED: a busy one waits for next night). */
 async function purgeUnlinkedRecord(tx: SqlExecutor, recordId: string): Promise<boolean> {

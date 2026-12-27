@@ -7,9 +7,15 @@ import { enqueueDirty } from '../ownership/dirty-work.store'
 import { type SavedPage, writePageProgress } from '../ownership/job-run-ledger'
 import { type OwnedRun, type RunHandle, assertOwned } from '../ownership/run-ownership'
 import type { SqlExecutor } from '../scheduling/host-state'
+import { cannotProveClosure } from './opportunity-purge'
 import { byNaturalKey, setLockTimeout, withLockRetry } from './lock-order'
 import { purgeClosedOwners } from './opportunity-purge'
-import { isPastRetention, vacancyRetentionEnabled } from '../retention'
+import {
+  UNPROVEN_VACANCY_RETENTION_DAYS,
+  VACANCY_RETENTION_DAYS,
+  isPastRetention,
+  vacancyRetentionEnabled,
+} from '../retention'
 import { revisionPayload, validateObservation } from './record-payload'
 
 /**
@@ -404,12 +410,28 @@ export async function saveObservations(
   const now = new Date()
   // ERN-1: the kill switch gates the intake age skip too; off = intake as before this work.
   const retentionOn = vacancyRetentionEnabled()
+  // Owner 2026-11-25 and 2026-12-27: a posting past the age limit of its source is not collected at
+  // all, or the nightly sweep would remove it and the next run would bring it back as new. The
+  // source is read only when a posting is old enough for the answer to matter.
+  const inDoubt = observations.some((o) =>
+    isPastRetention(o.normalized.publishedAt, now, UNPROVEN_VACANCY_RETENTION_DAYS),
+  )
+  const days =
+    retentionOn && inDoubt
+      ? await sourceRetentionDays(tx, ctx.owned.sourceId)
+      : VACANCY_RETENTION_DAYS
   for (const o of byNaturalKey(observations)) {
-    // Owner 2026-11-25: a posting published over VACANCY_RETENTION_DAYS ago is not collected at all.
-    if (retentionOn && isPastRetention(o.normalized.publishedAt, now)) continue
+    if (retentionOn && isPastRetention(o.normalized.publishedAt, now, days)) continue
     saved.push(await writeObservation(tx, ctx, o))
   }
   return saved.map((s, i) => ({ ...s, superseded: saved[i + 1]?.recordId === s.recordId }))
+}
+
+async function sourceRetentionDays(tx: SqlExecutor, sourceId: string): Promise<number> {
+  const { rows } = await tx.execute(
+    sql`SELECT ${cannotProveClosure(sql`${sourceId}::uuid`)} AS unproven`,
+  )
+  return rows[0]?.['unproven'] === true ? UNPROVEN_VACANCY_RETENTION_DAYS : VACANCY_RETENTION_DAYS
 }
 
 /** A page, or a chunk of one: `checkpoint: null` adds the counters and keeps the checkpoint. */

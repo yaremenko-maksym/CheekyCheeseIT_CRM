@@ -591,13 +591,15 @@ describe('purgeClosedOwners', () => {
 describe('retiredOpportunityPredicate', () => {
   it('selects non-manual, unsuppressed opportunities past 60 days by publication date, or closed/expired; a tombstone only once nothing keeps it', () => {
     const q = dialect.sqlToQuery(retiredOpportunityPredicate)
-    expect(q.params).toEqual([60])
+    // Backlog 470: 60 days, or 30 (also the look-back over the runs) without closure proof.
+    expect(q.params).toEqual([60, 30, 30, 30])
+    expect(q.sql).toContain("run.coverage IN ('FULL_INVENTORY', 'WINDOW')")
     expect(q.sql).toContain(
       'o.manual_team_id IS NULL AND NOT EXISTS (SELECT 1 FROM job_queue_actions sup',
     )
-    // SR-M-1: no link-row test, so an opportunity that lost its last link is still swept; the
+    // SR-M-1: no link row is required, so an opportunity that lost its last link is still swept; the
     // tombstone is recognised by its marker instead, and an ADMIN takedown is never selected.
-    expect(q.sql).not.toContain('job_opportunity_sources')
+    expect(q.sql).toMatch(/COALESCE\(\(SELECT bool_and\([\s\S]+\), FALSE\)/)
     expect(q.sql).toContain("sup.opportunity_id = o.id AND sup.kind = 'SUPPRESSED')")
     // SR-M-4: a tombstone is selected by its keep reason alone, never by age or availability.
     expect(q.sql).toMatch(
@@ -610,7 +612,7 @@ describe('retiredOpportunityPredicate', () => {
 describe('retiredRecordPredicate', () => {
   it('selects unretired records with no ACTIVE link, past 60 days by revision date, or closed/expired', () => {
     const q = dialect.sqlToQuery(retiredRecordPredicate)
-    expect(q.params).toEqual(['retired:%', 60])
+    expect(q.params).toEqual(['retired:%', 60, 30, 30, 30])
     expect(q.sql).toContain('r.namespace NOT LIKE')
     expect(q.sql).toContain('s.source_record_id = r.id AND s.unlinked_at IS NULL')
     expect(q.sql).toContain("r.availability IN ('CLOSED', 'EXPIRED')")
