@@ -81,24 +81,30 @@ const answerOf = (call: Promise<unknown>): Promise<string> =>
     (err: Error & NonNullable<Refusal>) => err.response?.code ?? err.name,
   )
 
-/** Runs `call` while `statement` is applied and not committed, commits it, and returns the answer. */
-async function answerAfter(
+/**
+ * Runs `call` while `statement` is applied and not committed, then commits it. `first` is what came
+ * first: the answer, or 'queued' behind the raw session.
+ */
+async function runAgainst(
   statement: string,
   params: unknown[],
   call: () => Promise<unknown>,
-): Promise<string> {
+): Promise<{ first: string; answer: string }> {
   const client = await raw.connect()
   try {
     await client.query('BEGIN')
     await client.query(statement, params)
     const answer = answerOf(call())
-    await Promise.race([answer, race.untilQueued(1)])
+    const first = await Promise.race([answer, race.untilQueued(1).then(() => 'queued')])
     await client.query('COMMIT')
-    return await answer
+    return { first, answer: await answer }
   } finally {
     client.release()
   }
 }
+
+const answerAfter = async (...args: Parameters<typeof runAgainst>): Promise<string> =>
+  (await runAgainst(...args)).answer
 
 async function wipe(): Promise<void> {
   await svc.db.delete(projects).where(eq(projects.id, PROJECT_ID)) // cascades to its members
@@ -346,5 +352,70 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
       expect(answer).toBe('MANAGER_ASSIGN_NOT_A_MANAGER')
       expect((await teamRow(TEAM_ID))?.managerId).toBe(MANAGER_ID)
     })
+  })
+
+  const writes = {
+    update: (user: SessionUser, teamId = TEAM_ID) =>
+      service().update(teamId, 'Renamed', undefined, user),
+    removeMember: (user: SessionUser, teamId = TEAM_ID) =>
+      service().removeMember(teamId, teamId === TEAM_ID ? JUNIOR_ID : DROP_ID, user),
+    archive: (user: SessionUser) => service().archive(DROP_TEAM_ID, user),
+  }
+  type Write = keyof typeof writes
+  const everyWrite: Write[] = ['update', 'removeMember', 'archive']
+
+  async function expectNothingWritten(): Promise<void> {
+    expect(await teamRow(TEAM_ID)).toMatchObject({ name: 'Locked team' })
+    expect(await teamRow(DROP_TEAM_ID)).toMatchObject({ archivedAt: null })
+    expect(await activeMembers(TEAM_ID)).toContain(JUNIOR_ID)
+    expect([...(await auditRows(TEAM_ID)), ...(await auditRows(DROP_TEAM_ID))]).toEqual([])
+  }
+
+  describe.each(everyWrite)('%s: the session user is read under the lock', (write) => {
+    it.each([
+      ['demoted', ADMIN, `role = 'JUNIOR'`],
+      ['archived', ADMIN, `archived_at = now()`],
+      [
+        'demoted under impersonation',
+        { ...MANAGER, impersonatorId: ADMIN_ID } as SessionUser,
+        `role = 'JUNIOR'`,
+      ],
+    ])('%s meanwhile: refused, nothing written', async (_l, user, change) => {
+      const answer = await answerAfter(`UPDATE users SET ${change} WHERE id = $1`, [user.id], () =>
+        writes[write](user),
+      )
+      expect(answer).toBe('ForbiddenException')
+      await expectNothingWritten()
+    })
+  })
+
+  it.each(['update', 'removeMember'] as const)(
+    '%s by an HR whose membership ended meanwhile: refused, nothing written',
+    async (write) => {
+      const answer = await answerAfter(
+        `WITH gone AS (UPDATE team_members SET left_at = now() WHERE team_id = $1 AND user_id = $2)
+         UPDATE teams SET notes = 'held' WHERE id = $1`,
+        [TEAM_ID, HR1_ID],
+        () => writes[write](HR1),
+      )
+      expect(answer).toBe('ForbiddenException')
+      await expectNothingWritten()
+    },
+  )
+
+  it.each([
+    ['update', 'ForbiddenException', () => writes.update(HR1, DROP_TEAM_ID)],
+    ['removeMember', 'ForbiddenException', () => writes.removeMember(HR1, DROP_TEAM_ID)],
+    ['archive', 'MANAGER_ARCHIVE_OUT_OF_SCOPE', () => writes.archive(MANAGER)],
+  ])('a refused %s waits for no locked row', async (_l, code, call) => {
+    // The drop is in a team of another manager too, so his archive is out of scope.
+    await svc.db.update(teams).set({ managerId: MANAGER2_ID }).where(eq(teams.id, TEAM_ID))
+    const { first } = await runAgainst(
+      `SELECT 1 FROM teams t, users u WHERE t.id = ANY($1) AND u.id = ANY($2) FOR UPDATE`,
+      [TEAM_IDS, USER_IDS],
+      call,
+    )
+    expect(first).toBe(code)
+    await expectNothingWritten()
   })
 })

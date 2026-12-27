@@ -107,11 +107,8 @@ function makeDb({
   // handle mirrors the real Drizzle surface used in removeMember: update(...) and
   // insert(...) (insert = the audit row, via teamAuditLogService.record(tx)).
   const txInsertValues = vi.fn().mockResolvedValue([])
-  const joinLock = makeJoinLock()
+  const joinLock = makeJoinLock({ [adminUser.id]: 'ADMIN' })
   if (user) joinLock.roles[(user as { id: string }).id] = (user as { role: string }).role
-  joinLock.teamHrIds = (team?.members ?? [])
-    .filter((m) => m.user?.role === 'HR' && m.leftAt === null)
-    .map((m) => m.userId)
   const tx = {
     query: {
       teams: { findFirst: async () => team },

@@ -162,10 +162,22 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
       await expect(
         h.service.archiveDropTeam('t1', h.tx as never, undefined, mgr),
       ).rejects.toMatchObject({ status: 403, response: { code: 'MANAGER_TEAM_OUT_OF_SCOPE' } })
-      expect(cascadeGate).toHaveBeenCalledTimes(drops.length)
+      expect(cascadeGate).not.toHaveBeenCalled()
       expect(h.tx.update).not.toHaveBeenCalled()
     },
   )
+
+  // The scope of the team is answered before its state.
+  it.each([
+    ['archived', { archivedAt: new Date() }, []],
+    ['no longer a drop team', { type: 'SENIOR' }, []],
+    ['with two drops', {}, [{ userId: 'drop-1' }, { userId: 'drop-2' }]],
+  ])('the locked team of another manager, %s, answers its scope', async (_l, state, rows) => {
+    const h = harness([[], [{ ...dropTeam, managerId: 'm-2', ...state }], rows])
+    await expect(
+      h.service.archiveDropTeam('t1', h.tx as never, undefined, mgr),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'MANAGER_TEAM_OUT_OF_SCOPE' } })
+  })
 
   it('an ADMIN actor, or none, skips the gate', async () => {
     for (const actor of [admin, undefined]) {

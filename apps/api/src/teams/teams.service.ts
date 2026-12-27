@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus, Inject, Injectable, forwardRef } from '
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser, TeamHrOptionDto, TeamRejoinOptionDto } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { asLockedUser } from '../common/as-locked-user'
 import { lockUserRowsFirst } from '../common/lock-order'
 import { DatabaseService } from '../database/database.service'
 import { RestartTransaction, isDeadlock, withDeadlockRetry } from '../database/pg-errors'
@@ -276,37 +277,49 @@ export class TeamsService {
     // SPEC-M-1 (AC 4): `managerId` is ADMIN only, refused before any other check.
     const managerId = await resolveManagerAssignment(this.db, extra?.managerId, currentUser)
     const actorId = currentUser.impersonatorId ?? currentUser.id
-    // Every check below reads locked rows: the users first (the audit actor and the chosen manager, who
-    // stays an active MANAGER until the commit), then the team.
+    // HIGH-1 (security-review #328): gate on REAL VALUE CHANGE, not key presence. The
+    // controller always passes the key; `undefined` = not sent (leave it), null = clear.
+    const incomingOverride = extra?.seniorSharePercentOverride
+    const assertMayUpdate = async (tx: DrizzleTx, user: SessionUser, lock?: 'no key update') => {
+      // General mutations require ADMIN, an HR of the team or a MANAGER on his own live team.
+      const team = await loadWritableTeam(tx, id, user, lock)
+      const storedOverride = team.seniorSharePercentOverride ?? null
+      const overrideChanged = incomingOverride !== undefined && incomingOverride !== storedOverride
+
+      // SEC-04 (MED): seniorSharePercentOverride gates separately from general
+      // team-update RBAC. The override is snapshotted into
+      // transactions.senior_share_percent at income-creation time, so it has
+      // direct financial impact. Mirrors the project-level override guard in
+      // ProjectsService. HR may update name/notes but CANNOT change the financial override.
+      if (overrideChanged && user.role !== 'ADMIN') {
+        throw apiError('TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN', HttpStatus.FORBIDDEN)
+      }
+      return { team, storedOverride, overrideChanged }
+    }
     return withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
+        // No lock until the request is known to be allowed (as in `rotateSenior`). Then the users: the
+        // session user, whose locked role decides from here on, the audit actor and the chosen manager.
+        // Then the team, and every check again.
+        await assertMayUpdate(tx, currentUser)
         const lockedUsers = await lockUserRowsFirst(
           tx,
-          [actorId, ...(managerId ? [managerId] : [])].map((userId) => [userId, 'share'] as const),
+          [currentUser.id, actorId, ...(managerId ? [managerId] : [])].map(
+            (userId) => [userId, 'share'] as const,
+          ),
         )
+        const operator = asLockedUser(currentUser, lockedUsers)
+        if (managerId !== undefined && operator.role !== 'ADMIN') {
+          throw apiError('MANAGER_ASSIGN_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+        }
         if (managerId && !isAssignableManager(lockedUsers.find((u) => u.id === managerId))) {
           throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
         }
-        // General mutations require ADMIN, an HR of the team or a MANAGER on his own live team.
-        const team = await loadWritableTeam(tx, id, currentUser, 'no key update')
-
-        // HIGH-1 (security-review #328): gate on REAL VALUE CHANGE, not key presence. The
-        // controller always passes the key; `undefined` = not sent (leave it), null = clear.
-        const incomingOverride = extra?.seniorSharePercentOverride
-
-        const storedOverride = team.seniorSharePercentOverride ?? null
-        const overrideChanged =
-          incomingOverride !== undefined && incomingOverride !== storedOverride
-
-        // SEC-04 (MED): seniorSharePercentOverride gates separately from general
-        // team-update RBAC. The override is snapshotted into
-        // transactions.senior_share_percent at income-creation time, so it has
-        // direct financial impact. Mirrors the project-level override guard in
-        // ProjectsService (~:610-618). HR may update name/notes but
-        // CANNOT change the financial override.
-        if (overrideChanged && currentUser.role !== 'ADMIN') {
-          throw apiError('TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN', HttpStatus.FORBIDDEN)
-        }
+        const { team, storedOverride, overrideChanged } = await assertMayUpdate(
+          tx,
+          operator,
+          'no key update',
+        )
 
         const [updated] = await tx
           .update(teams)
@@ -553,6 +566,8 @@ export class TeamsService {
       .for('update')
       .then((rows) => rows[0])
     if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // Before any state answer, with or without a drop: the team may have been handed over meanwhile.
+    if (actor) assertManagerArchiveScope(team, actor)
     if (team.type !== 'DROP') {
       throw apiError('TEAM_DROP_TEAMS_ONLY', HttpStatus.BAD_REQUEST)
     }
@@ -582,13 +597,9 @@ export class TeamsService {
     // #1615 g3 (CR-H-2 / SR-H-1): a MANAGER's drop cascade is checked here, under the drop + team
     // locks and before any row of the cascade changes, so no drop project added or reassigned since a
     // pre-check escapes it. A refusal rolls back the proposals cancelled above.
-    // The team itself is checked with or without a drop: it may have been handed over meanwhile.
-    if (actor?.role === 'MANAGER') {
-      if (dropId) {
-        await lockTiedProjectsOf(handle, dropId) // his own drop projects are locked above
-        await assertArchiveCascadeInScope({ db: handle }, actor.id, dropId)
-      }
-      assertManagerArchiveScope(team, actor)
+    if (actor?.role === 'MANAGER' && dropId) {
+      await lockTiedProjectsOf(handle, dropId) // his own drop projects are locked above
+      await assertArchiveCascadeInScope({ db: handle }, actor.id, dropId)
     }
 
     // `actorId: null`: no SessionUser in scope here. The audit row proves WHAT happened (a senior was

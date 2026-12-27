@@ -105,7 +105,7 @@ function makeDb(teamData: ReturnType<typeof makeTeamWithHr>) {
   const tx = {
     query: { teams: { findFirst: findFirstFn } },
     update: updateFn,
-    select: makeJoinLock().select,
+    select: makeJoinLock({ [ADMIN_ID]: 'ADMIN' }).select,
   }
   // DatabaseService-shaped object: the service accesses `this.db.db.transaction`.
   // We pass the whole dbSvc object (not just the inner db) to TeamsService ctor.

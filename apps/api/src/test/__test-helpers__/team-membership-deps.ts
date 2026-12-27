@@ -54,6 +54,11 @@ export function makeDeps(opts: {
   txRows?: unknown[][]
   /** The members an add reads again under the team lock: the active ones of `team` by default. */
   lockedMembers?: unknown[]
+  /**
+   * The `users` rows a removal locks, by id, over the defaults: the shared `admin` and `manager`,
+   * `hr-1`, and `imp-as`, an ADMIN someone else acts as.
+   */
+  lockedUsers?: Record<string, { role: string; archivedAt?: Date }>
   /** Another add brought the member back first: the reactivation changes no row. */
   alreadyBack?: boolean
 }) {
@@ -94,6 +99,13 @@ export function makeDeps(opts: {
     order?: unknown
   }> = []
   const txQueue = [...(opts.txRows ?? [])]
+  const lockedUsers: Record<string, { role: string; archivedAt?: Date }> = {
+    'admin-1': { role: 'ADMIN' },
+    'mgr-1': { role: 'MANAGER' },
+    'hr-1': { role: 'HR' },
+    'imp-as': { role: 'ADMIN' },
+    ...opts.lockedUsers,
+  }
   const txSelect = vi.fn((fields?: Record<string, unknown>) => ({
     from: (table: unknown) => {
       const s: (typeof txSelects)[number] = { fields: Object.keys(fields ?? {}), table }
@@ -109,6 +121,10 @@ export function makeDeps(opts: {
         const lockRows = (lock: string, cfg?: { of?: unknown }) => {
           s.lock = lock
           if (cfg) s.lockOf = cfg.of
+          const known = lockedUsers[render(w).params[0] as string]
+          if (isUserLock && lock === 'share' && known) {
+            return Promise.resolve([{ archivedAt: null, ...known }])
+          }
           return rows
         }
         return {

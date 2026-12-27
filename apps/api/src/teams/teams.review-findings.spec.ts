@@ -118,7 +118,7 @@ function makeUpdateDb(storedOverride: number | null = null) {
   const tx = {
     query: { teams: { findFirst: findFirstFn } },
     update: updateFn,
-    select: makeJoinLock().select,
+    select: makeJoinLock({ [ADMIN_ID]: 'ADMIN' }).select,
   }
   const dbSvc: DbSvc = {
     db: {

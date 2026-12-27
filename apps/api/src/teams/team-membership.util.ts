@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { asLockedUser } from '../common/as-locked-user'
 import { lockUserRowsFirst } from '../common/lock-order'
 import { RestartTransaction, withDeadlockRetry } from '../database/pg-errors'
 import { projectMembers, teamMembers, teams, users } from '../database/schema'
@@ -419,50 +420,49 @@ export async function removeTeamMember(
   const userId = rawUserId.toLowerCase() // as in `addTeamMember`
   const actorId = currentUser.impersonatorId ?? currentUser.id
   const now = new Date()
-  // The whole decision is made on locked rows. The users first (global lock order), under `share`: the
-  // role of the member and his account stay as read until the commit, and the audit row below finds its
-  // actor locked already. The HRs of the team too: the minimum below counts them by role. Then the
-  // team, which every change of its roster or its manager waits for.
+  const assertMayRemove = async (tx: DrizzleTx, user: SessionUser, lock?: 'no key update') => {
+    const team = await loadWritableTeam(tx, teamId, user, lock)
+
+    // The `members` relation returns ALL rows including soft-deleted ones
+    // (leftAt != null). Since removeMember now soft-deletes, every check below
+    // must consider only ACTIVE members — otherwise a previously-removed row
+    // would (a) be re-"found" as removable, and (b) inflate the HR
+    // minimum-count guards.
+    const activeMembers = team.members.filter((m) => m.leftAt === null)
+
+    const memberToRemove = activeMembers.find((m) => m.userId === userId)
+    if (!memberToRemove) throw apiError('TEAM_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
+
+    const removedRole = memberToRemove.user?.role
+    if (removedRole === 'SENIOR') {
+      throw apiError('TEAM_CANNOT_REMOVE_SENIOR', HttpStatus.BAD_REQUEST)
+    }
+
+    // Owner decision 2026-11-29 (SR-M-1 / CR3-M-2): who sits on a roster as MANAGER is an ADMIN
+    // call both ways — the mirror of the add gate (`TEAM_ADD_MANAGER_ADMIN_ONLY`), refused before
+    // any write.
+    if (removedRole === 'MANAGER' && user.role !== 'ADMIN') {
+      throw apiError('TEAM_REMOVE_MANAGER_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+    }
+    return { removedRole, hrs: activeMembers.filter((m) => m.user?.role === 'HR') }
+  }
+  // No lock until the request is known to be allowed (as in `rotateSenior`). Then the users (global
+  // lock order), under `share`: the roles stay as read until the commit. They are the session user,
+  // whose locked role decides from here on, the audit actor, the member, and the HRs of the team, whom
+  // the minimum below counts. Then the team, which every change of its roster or its manager waits
+  // for, and every check again.
   await withDeadlockRetry(() =>
     deps.db.transaction(async (tx) => {
-      const seatedHrs = await tx
-        .select({ id: users.id })
-        .from(teamMembers)
-        .innerJoin(users, eq(users.id, teamMembers.userId))
-        .where(
-          and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt), eq(users.role, 'HR')),
-        )
-      const hrIds = seatedHrs.map((hr) => hr.id)
-      await lockUserRowsFirst(
+      const seen = await assertMayRemove(tx, currentUser)
+      const hrIds = seen.hrs.map((m) => m.userId)
+      const lockedUsers = await lockUserRowsFirst(
         tx,
-        [actorId, userId, ...hrIds].map((id) => [id, 'share'] as const),
+        [currentUser.id, actorId, userId, ...hrIds].map((id) => [id, 'share'] as const),
       )
-      const team = await loadWritableTeam(tx, teamId, currentUser, 'no key update')
-
-      // The `members` relation returns ALL rows including soft-deleted ones
-      // (leftAt != null). Since removeMember now soft-deletes, every check below
-      // must consider only ACTIVE members — otherwise a previously-removed row
-      // would (a) be re-"found" as removable, and (b) inflate the HR
-      // minimum-count guards.
-      const activeMembers = team.members.filter((m) => m.leftAt === null)
-
-      const memberToRemove = activeMembers.find((m) => m.userId === userId)
-      if (!memberToRemove) throw apiError('TEAM_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
-
-      const removedRole = memberToRemove.user?.role
-      if (removedRole === 'SENIOR') {
-        throw apiError('TEAM_CANNOT_REMOVE_SENIOR', HttpStatus.BAD_REQUEST)
-      }
-
-      // Owner decision 2026-11-29 (SR-M-1 / CR3-M-2): who sits on a roster as MANAGER is an ADMIN
-      // call both ways — the mirror of the add gate (`TEAM_ADD_MANAGER_ADMIN_ONLY`), refused before
-      // any write.
-      if (removedRole === 'MANAGER' && currentUser.role !== 'ADMIN') {
-        throw apiError('TEAM_REMOVE_MANAGER_ADMIN_ONLY', HttpStatus.FORBIDDEN)
-      }
+      const operator = asLockedUser(currentUser, lockedUsers)
+      const { removedRole, hrs } = await assertMayRemove(tx, operator, 'no key update')
 
       if (removedRole === 'HR') {
-        const hrs = activeMembers.filter((m) => m.user?.role === 'HR')
         // A user row is never locked after a team: an HR who came since the read above needs a new start.
         if (!hrs.every((m) => hrIds.includes(m.userId))) {
           throw new RestartTransaction('the HRs of the team changed while the removal waited')
