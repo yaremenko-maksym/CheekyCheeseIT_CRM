@@ -31,7 +31,8 @@
 # scripts/devops/tests/test-landing-playwright-image.sh fails otherwise.
 FROM mcr.microsoft.com/playwright:v1.66.1-noble AS landing-builder
 
-RUN corepack enable && corepack prepare pnpm@7.32.4 --activate
+# npm, not corepack as in the other stages: this image has Node 26, which ships no corepack.
+RUN npm install -g pnpm@7.32.4
 
 WORKDIR /app
 
