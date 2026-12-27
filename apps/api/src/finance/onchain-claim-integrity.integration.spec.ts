@@ -652,6 +652,31 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       for (const id of [income, salary]) expect(await sharedMark(app.admin, id)).toBe(true)
     })
 
+    it('an expense on the transfer of a payout: both carry the mark', async () => {
+      const hash = newHash()
+      const payout = await seedPayout()
+      okay(await confirm(payout, hash))
+      const expense = randomUUID()
+      await q(
+        `INSERT INTO transactions (id, type, status, amount, currency, sender_id, period_month, tx_date, created_by, receipt_external_url)
+         VALUES ($1, 'EXPENSE', 'PAID', 500, 'USDT', $2, '2026-12', now(), $2, $3)`,
+        [expense, SENIOR, linkOf(hash)],
+      )
+      for (const id of [payout, expense]) expect(await sharedMark(app.admin, id)).toBe(true)
+    })
+
+    it('two owed senior shares paid with one transfer carry no mark, a client income on it does', async () => {
+      const hash = newHash()
+      const shares = [await seniorIncome(hash), await seniorIncome(hash)]
+      for (const id of shares) expect(await sharedMark(app.admin, id)).toBe(true)
+      await q(`UPDATE transactions SET funding_source = 'ADMIN_PERSONAL' WHERE id = ANY($1)`, [
+        shares,
+      ])
+      for (const id of shares) expect(await sharedMark(app.admin, id)).toBe(false)
+      const income = await seedIncome(linkOf(hash))
+      for (const id of [...shares, income]) expect(await sharedMark(app.admin, id)).toBe(true)
+    })
+
     it('the payout of a senior income on the same transfer carries no mark, a foreign one does', async () => {
       const hash = newHash()
       const [request] = await q<{ id: string }>(

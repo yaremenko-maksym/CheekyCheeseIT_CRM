@@ -15,7 +15,13 @@ const OTHER_TYPES = [
   'MANAGER_PAYOUT',
 ] as const
 
-const isIncome = (row: { type: string }) => (INCOME_TYPES as readonly string[]).includes(row.type)
+/** These never claim their transfer, so beside a record of another type only the mark shows it. */
+const NEVER_CLAIMS: readonly string[] = ['EXPENSE', 'ADMIN_TRANSFER', 'MANAGER_PAYOUT']
+
+/** A SENIOR_INCOME with a funding source is an owed share the admin paid: a payout, not an income. */
+const isIncome = (row: { type: string; fundingSource: string | null }) =>
+  (INCOME_TYPES as readonly string[]).includes(row.type) &&
+  !(row.type === 'SENIOR_INCOME' && row.fundingSource)
 
 type NamingRow = Pick<typeof transactions.$inferSelect, 'id' | 'txHash' | 'receiptExternalUrl'>
 
@@ -43,9 +49,10 @@ export function areSharesOfOneProject(a: IncomeRow, b: IncomeRow): boolean {
 }
 
 /**
- * Which of `rows` name an on-chain transfer that another live record names too, at least one of
- * them an income. Left out: an income with its own payout, and the normal pair above. Reads every
- * record on those transfers: `rows` may be a filtered list.
+ * Which of `rows` name an on-chain transfer that another live record names too. One of them is an
+ * income, or an expense or a transfer beside a record of another type. Left out: an income with its
+ * own payout, the normal pair above, and owed shares paid together. Reads every record on those
+ * transfers: `rows` may be a filtered list.
  */
 export async function sharedTransferIds(
   db: DatabaseService['db'],
@@ -65,6 +72,7 @@ export async function sharedTransferIds(
       id: true,
       type: true,
       projectId: true,
+      fundingSource: true,
       receiverId: true,
       managerId: true,
       payoutRequestId: true,
@@ -88,7 +96,10 @@ export async function sharedTransferIds(
       (row) => isIncome(row) || row.payoutRequestId === null || !requests.has(row.payoutRequestId),
     )
     const [first, second] = rest
-    if (incomes.length === 0 || !first || !second) continue
+    const unclaimed =
+      group.some((row) => NEVER_CLAIMS.includes(row.type)) &&
+      group.some((row) => row.type !== group[0]?.type)
+    if ((incomes.length === 0 && !unclaimed) || !first || !second) continue
     if (rest.length === 2 && areSharesOfOneProject(first, second)) continue
     for (const row of rest) shared.add(row.id)
   }

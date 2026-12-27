@@ -73,7 +73,11 @@ export function namedTransferHash(row: {
   return normalizeOnChainTxHash(row.txHash) ?? normalizeOnChainTxHash(row.receiptExternalUrl)
 }
 
-/** `namedTransferHash` as a condition, by the same regex: ledger rows that name one of `hashes`. */
+/**
+ * `namedTransferHash` as a condition, by the same regex: ledger rows that name one of `hashes`.
+ * shortcut: a scan of all rows with a hash or a link, add an expression index over the pattern (as a
+ * literal) from about 20,000 rows.
+ */
 export function namesTransferIn(hashes: string[]): SQL {
   const inColumn = (column: typeof transactions.txHash | typeof transactions.receiptExternalUrl) =>
     sql`substring(lower(${column}) from ${ON_CHAIN_TX_HASH_RE.source})`
@@ -270,9 +274,6 @@ export function settlementConsumesTransfer(settlement: OnChainSettlement): boole
  * the input carried no on-chain hash (synthetic `0xSIM…`/`0xMANUAL…` markers, or
  * a receipt link without a hash), or another income holds the transfer (last
  * paragraph).
- (last
- * paragraph). Callers on CREDITING paths must record the first case — see
- * `OnChainClaimService.recordUnclaimedCredit`.
  *
  * Owner decision 2026-12-27 (#1721): one client transfer may stand behind several incomes. So an
  * `ADMIN_INCOME` whose transfer another income already holds is accepted and claims nothing

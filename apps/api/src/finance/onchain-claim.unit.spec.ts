@@ -4,8 +4,6 @@
  *   public   releaseOnChainHash, inspectOnChainHash
  *   private  describeReferent, resolveReceiptHashTransition,
  *            recordReclaimAfterRelease, recordReceiptClaimDivergence
-recordReceiptClaimDivergence,
- *            recordUnclaimedCredit
  *
  * Their only collaborators are `this.db` and `this.logger`. Real-DB behaviour is
  * covered by onchain-tx-cross-path.integration.spec.ts; THESE unit tests pin the
@@ -146,7 +144,6 @@ function makeHarness(d: Doubles = {}) {
     ) => Promise<Record<string, unknown>>
     recordReclaimAfterRelease: (tx: unknown, p: Record<string, unknown>) => Promise<void>
     recordReceiptClaimDivergence: (tx: unknown, p: Record<string, unknown>) => Promise<void>
-    recordUnclaimedCredit: (tx: unknown, p: Record<string, unknown>) => Promise<void>
   }
   return {
     svc,

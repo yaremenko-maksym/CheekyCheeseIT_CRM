@@ -128,7 +128,9 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   are the normal case, without a warning, but only as exactly one share each; any other second income shows the
   ADMIN a warning in the list and in the windows. An income of a SENIOR or a DROP never claims its transfer, so a
   payout, a salary or another record may name it too: accepted, with the same warning, except for the payout of
-  that same income. One ADMIN_INCOME holds the claim; a release passes it to another live ADMIN_INCOME.
+  that same income. The same warning shows on an expense, an admin transfer or a manager payout beside a record
+  of another type. Owed shares that the ADMIN pays with one transfer carry no warning. One ADMIN_INCOME holds the
+  claim; a release passes it to another live ADMIN_INCOME.
 - **ADMIN dividends:** withdrawal from the company account as dividends (the business logic on the Finance page); 50/50 between ADMINs is preserved + a **shared company account** for salaries/expenses.
 - **Safety:** no auto-credit without confirmed; RBAC (withdrawal only by ADMIN); a Legal pre-check (UA crypto/AML/taxes); integration guard tests (FM-5). The design — Mode A.
 

@@ -115,7 +115,7 @@ function makeService(initial: Partial<MockState> = {}) {
     values: (row: Record<string, unknown>) => {
       const insertedRow = { id: 'generated-tx-id', ...row }
       state.inserts.push({ table: classify(insertedRow), row: insertedRow })
-      // Supports BOTH call shapes createAdminIncome uses:createAdminIncome/recordUnclaimedCredit use:
+      // Supports BOTH call shapes createAdminIncome uses:
       //   await dbtx.insert(transactions).values({...}).returning()
       //   await dbtx.insert(transactionAuditLog).values({...})            (no .returning())
       return { returning: async () => [insertedRow] }

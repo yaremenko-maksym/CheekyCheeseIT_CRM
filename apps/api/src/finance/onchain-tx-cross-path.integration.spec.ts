@@ -1415,7 +1415,6 @@ describe.skipIf(!hasDatabaseUrl())(
           .from(consumedTxHashes)
           .where(eq(consumedTxHashes.referenceId, income.id))
         expect(rows.length).toBe(0)
-        // S2: the CREDIT_WITHOUT_ONCHAIN_CLAIM audit came from the removed company write path.
       })
     })
 

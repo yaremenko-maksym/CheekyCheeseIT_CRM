@@ -185,7 +185,7 @@ export class OnChainClaimService {
    * the payout of that same income may be paid with it. So a NEW link is refused when its hash is
    * malformed, or when a payout, a salary or a deposit holds the transfer. The income's own payout
    * does not count, and neither does another income (owner decision 2026-12-27): the ADMIN sees a
-   * warning instead (`sharedTransferIncomeIds`). The link `row` already stores is no new evidence;
+   * warning instead (`sharedTransferIds`). The link `row` already stores is no new evidence;
    * `validateTransaction` checks it.
    */
   async assertIncomeLinkFree(

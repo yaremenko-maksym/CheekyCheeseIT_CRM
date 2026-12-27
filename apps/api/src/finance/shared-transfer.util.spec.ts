@@ -11,6 +11,7 @@ const LINK = `https://etherscan.io/tx/0x${'A'.repeat(64)}`
 const income = (id: string, over: Record<string, unknown> = {}) => ({
   id,
   type: 'ADMIN_INCOME' as const,
+  fundingSource: null as string | null,
   projectId: 'p-1',
   receiverId: 'admin-1',
   managerId: null as string | null,
@@ -127,9 +128,37 @@ describe('sharedTransferIds', () => {
     expect((await ids([senior('a'), senior('b')])).shared).toEqual(['a', 'b'])
   })
 
-  it('records without an income between them are not named', async () => {
-    const rows = [income('a', { type: 'EXPENSE' }), income('b', { type: 'SALARY' })]
-    expect((await ids(rows)).shared).toEqual([])
+  it.each([
+    ['EXPENSE', 'PAYOUT'],
+    ['SALARY', 'EXPENSE'],
+    ['ADMIN_TRANSFER', 'PAYOUT_DROP'],
+    ['MANAGER_PAYOUT', 'COMPANY_DEPOSIT'],
+  ])('a %s and a %s on one transfer are named without an income', async (a, b) => {
+    const rows = [income('a', { type: a }), income('b', { type: b })]
+    expect((await ids(rows)).shared).toEqual(['a', 'b'])
+  })
+
+  it.each([
+    ['two expenses', { type: 'EXPENSE' }, { type: 'EXPENSE' }],
+    ['a payout and a salary, which both claim', { type: 'PAYOUT' }, { type: 'SALARY' }],
+    ['two paid drop shares', { type: 'PAYOUT_DROP' }, { type: 'PAYOUT_DROP' }],
+    [
+      'two paid senior shares',
+      { type: 'SENIOR_INCOME', fundingSource: 'ADMIN_PERSONAL' },
+      { type: 'SENIOR_INCOME', fundingSource: 'ADMIN_PERSONAL' },
+    ],
+    [
+      'a paid senior share and a paid drop share',
+      { type: 'SENIOR_INCOME', fundingSource: 'ADMIN_PERSONAL' },
+      { type: 'PAYOUT_DROP', fundingSource: 'ADMIN_PERSONAL' },
+    ],
+  ])('%s on one transfer are not named', async (_case, a, b) => {
+    expect((await ids([income('a', a), income('b', b)])).shared).toEqual([])
+  })
+
+  it('a paid senior share on the transfer of a client income names both', async () => {
+    const paid = income('s', { type: 'SENIOR_INCOME', fundingSource: 'ADMIN_PERSONAL' })
+    expect((await ids([income('a'), paid])).shared).toEqual(['a', 's'])
   })
 
   it('finds the other income when the page shows only one of them', async () => {
@@ -157,6 +186,7 @@ describe('sharedTransferIds', () => {
         id: true,
         type: true,
         projectId: true,
+        fundingSource: true,
         receiverId: true,
         managerId: true,
         payoutRequestId: true,
