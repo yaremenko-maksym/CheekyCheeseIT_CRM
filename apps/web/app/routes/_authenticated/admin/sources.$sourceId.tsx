@@ -210,7 +210,7 @@ function NoteForm({ sourceId }: { sourceId: string }) {
                 </p>
                 <Button
                   type="submit"
-                  variant={field.state.value.trim() ? 'default' : 'secondary'}
+                  variant={field.state.value.trim() ? undefined : 'secondary'}
                   // Not `disabled`: the focus stays on it while the request runs.
                   aria-disabled={addNote.isPending || undefined}
                   aria-busy={addNote.isPending || undefined}

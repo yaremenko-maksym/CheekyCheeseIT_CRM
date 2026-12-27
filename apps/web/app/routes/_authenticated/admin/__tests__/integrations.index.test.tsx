@@ -179,7 +179,22 @@ async function expectBusy(control: HTMLElement) {
   expect(control).toBeEnabled()
 }
 
+/** A dialog gives the focus back in a timer after the page is gone: only the process hears it break. */
+async function expectNothingBreaksOnLeave() {
+  const broken = vi.fn()
+  process.on('uncaughtException', broken)
+  leave()
+  await act(() => new Promise((done) => setTimeout(done, 20)))
+  process.off('uncaughtException', broken)
+  expect(broken).not.toHaveBeenCalled()
+}
+
 describe('create dialog', () => {
+  it('leaving the page with the form open breaks nothing', async () => {
+    await openCreate(setup())
+    await expectNothingBreaksOnLeave()
+  })
+
   it('shows both errors on submit and clears each one when its field changes', async () => {
     const user = setup()
     const dialog = await openCreate(user)
@@ -749,15 +764,10 @@ describe('the menu', () => {
 
   it('leaving the page with the sheet open breaks nothing', async () => {
     installMatchMedia(375)
-    const broken = vi.fn()
-    window.addEventListener('error', broken)
     const user = setup()
     await openMenu(user)
     await screen.findByRole('dialog', { name: 'Alpha' })
-    leave()
-    await act(() => new Promise((done) => setTimeout(done, 20)))
-    window.removeEventListener('error', broken)
-    expect(broken).not.toHaveBeenCalled()
+    await expectNothingBreaksOnLeave()
   })
 
   it('the sheet closes without an action too', async () => {
@@ -906,6 +916,15 @@ describe('the media token', () => {
       await waitFor(() => expect(menu).toHaveFocus())
     },
   )
+
+  it('leaving the page with its dialog open breaks nothing', async () => {
+    recorderApi.issueMediaToken.mockResolvedValueOnce({ token: TOKEN })
+    const user = setup()
+    await press(user, 'Створити media token')
+    await screen.findByRole('dialog', { name: 'Media token для Meeting Recorder' })
+    await expectNothingBreaksOnLeave()
+    expect(token()).toBeNull()
+  })
 
   it('when its card is gone the focus is on the title', async () => {
     query.data = [{ ...connections[0]!, mediaProvisioned: true }]

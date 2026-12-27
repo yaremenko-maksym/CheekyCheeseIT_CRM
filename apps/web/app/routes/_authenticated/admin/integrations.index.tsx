@@ -295,6 +295,7 @@ function MeetingRecorderIntegrationsPage() {
           const menu = document.querySelector<HTMLElement>(
             `[data-connection-menu="${issuedFor.current}"]`,
           )
+          // Both are gone when the whole page is left.
           ;(menu ?? title.current)?.focus()
         }}
       />

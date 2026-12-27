@@ -239,7 +239,12 @@ describe('/admin/sources — each row links to its own source and shows the runt
     expect(row).toHaveTextContent('Падіння обсягу')
     expect(row).toHaveTextContent('Остання вакансія:')
     // The same orange as on the page of the source.
-    expect(within(row).getByText('Погіршення')).toHaveClass('text-orange-400')
+    // As high and as round as its grey placeholder, so that nothing jumps.
+    expect(within(row).getByText('Погіршення')).toHaveClass(
+      'text-orange-400',
+      'h-[22px]',
+      'rounded-full',
+    )
   })
 
   it('omits the reason and the newest-item line for a healthy source with no items yet', async () => {
