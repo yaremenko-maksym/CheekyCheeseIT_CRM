@@ -46,6 +46,26 @@ describe('inspectPdfContent: which bytes are the stream', () => {
     })
   })
 
+  it.each([
+    ['in a title', '<< /Title (Live stream engineer) >>\n'],
+    ['inside a word of a title', '<< /Title (upstream) >>\n'],
+  ])('the word stream %s starts no stream', async (_name, info) => {
+    const image = stream('0123456789', '/Subtype /Image')
+    await expect(
+      inspectPdfContent(Buffer.concat([latin1(info), image]), 30, 10),
+    ).resolves.toMatchObject({ streams: 1, contentBytes: 0, amplifiedBytes: 0 })
+  })
+
+  it.each([
+    ['right after the dictionary', '>>'],
+    ['after spaces and a zero byte', '>> \0 '],
+    ['on its own line after a comment', '>> % note\r'],
+    ['after more blanks than the check reads', `>>${' '.repeat(40)}`],
+  ])('the keyword %s starts a stream', async (_name, gap) => {
+    const pdf = latin1(`<< ${gap}stream\nabcendstream`)
+    await expect(inspectPdfContent(pdf, 1)).resolves.toMatchObject({ streams: 1, contentBytes: 3 })
+  })
+
   it('the word stream at the end of a body starts no second stream', async () => {
     await expect(inspectPdfContent(stream('a stream'), 1, 1000)).resolves.toMatchObject({
       streams: 1,
@@ -70,14 +90,25 @@ describe('inspectPdfContent: what a stream is charged', () => {
     })
   })
 
-  it('compressed bytes without a FlateDecode filter are charged as they are', async () => {
+  // `/Fl` is the short name the parser accepts; the string moves the filter far from the keyword.
+  it.each([
+    ['the full filter name', '/Filter /FlateDecode'],
+    ['the short filter name', '/Filter /Fl'],
+    ['an endobj in a string', '/Filter /FlateDecode /X (endobj)'],
+    ['a long string after the filter', `/Filter /FlateDecode /X (${'x'.repeat(600)})`],
+  ])('compressed bytes are charged unpacked: %s', async (_name, dict) => {
     const packed = deflateSync(latin1(' Tj'.repeat(1000)))
-    await expect(inspectPdfContent(stream(packed), 1)).resolves.toMatchObject({
-      contentBytes: packed.length,
+    await expect(inspectPdfContent(stream(packed, dict), 1)).resolves.toMatchObject({
+      contentBytes: 3000,
+      textOperators: 1000,
     })
-    await expect(
-      inspectPdfContent(stream(packed, '/Filter /FlateDecode'), 1),
-    ).resolves.toMatchObject({ contentBytes: 3000 })
+  })
+
+  it('an image with a long palette in its dictionary is still an image', async () => {
+    const dict = `/Subtype /Image /ColorSpace [/Indexed /DeviceRGB 255 (${'x'.repeat(768)})]`
+    await expect(inspectPdfContent(stream('0123456789', dict), 30, 5)).resolves.toMatchObject({
+      contentBytes: 0,
+    })
   })
 
   it('stops unpacking at the budget: the damaged tail behind it is never reached', async () => {
@@ -125,33 +156,46 @@ describe('inspectPdfContent: a stream that every page may read', () => {
     '/Subtype/Type1C',
     '/Subtype /CIDFontType0C',
     '/Subtype /OpenType',
-  ])('%s: a font program is read once, whatever the page count', async (dict) => {
+    '/Type /EmbeddedFile',
+    '/Type/EmbeddedFile',
+    '/Type /Metadata /Subtype /XML',
+  ])('%s: read once, whatever the page count', async (dict) => {
     await expect(inspectPdfContent(stream(tenBytes, dict), 30, 10)).resolves.toMatchObject({
       contentBytes: 10,
       amplifiedBytes: 0,
     })
   })
 
+  it.each([
+    ['TrueType', '\0\x01\0\0'],
+    ['TrueType of old Macs', 'true'],
+    ['a TrueType collection', 'ttcf'],
+    ['OpenType', 'OTTO'],
+    ['a colour profile', `${' '.repeat(36)}acsp`],
+  ])('%s without a mark in its dictionary is known by its first bytes', async (_name, start) => {
+    const body = latin1(start.padEnd(50))
+    await expect(
+      inspectPdfContent(stream(deflateSync(body), '/Filter /FlateDecode'), 30, 50),
+    ).resolves.toMatchObject({ contentBytes: 50, amplifiedBytes: 0 })
+    // The same bytes later in the stream are no signature.
+    await expect(
+      inspectPdfContent(stream(Buffer.concat([latin1('q'), body])), 30, 51),
+    ).rejects.toThrow(encodeResumeMessage('RESUME_FILE_TOO_COMPLEX'))
+  })
+
   it.each(['/Length1 9', '/Subtype /Image'])(
     '%s in the object before it exempts nothing',
     async (dict) => {
       const pdf = Buffer.concat([
-        latin1('4 0 obj\n'),
-        stream('ab', dict),
-        latin1('endobj\n5 0 obj\n'),
+        latin1(`4 0 obj\n<< ${dict} >>\nendobj\n5 0 obj\n`),
         stream(tenBytes),
       ])
       await expect(inspectPdfContent(pdf, 1)).resolves.toMatchObject({ amplifiedBytes: 10 })
     },
   )
 
-  it('an endobj inside a string does not hide the filter', async () => {
-    const pdf = stream(deflateSync(latin1('a'.repeat(5000))), '/Filter /FlateDecode /X (endobj)')
-    await expect(inspectPdfContent(pdf, 1)).resolves.toMatchObject({ contentBytes: 5000 })
-  })
-
-  it.each(['/Length 10', '/Length10 1', '/Subtype /Form', '/Subtype /Type1Cx'])(
-    '%s: not a font program',
+  it.each(['/Length 10', '/Length10 1', '/Subtype /Form', '/Subtype /Type1Cx', '/Type /MetadataX'])(
+    '%s: read by every page',
     async (dict) => {
       await expect(inspectPdfContent(stream(tenBytes, dict), 30, 10)).rejects.toThrow(
         encodeResumeMessage('RESUME_FILE_TOO_COMPLEX'),

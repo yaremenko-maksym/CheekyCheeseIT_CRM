@@ -44,10 +44,12 @@ export const MAX_PDF_PAGES = 30
  * deleted test is the same defect as a comment citing an unmeasured number.)
  *
  * It bounds `pages x largest stream` too (owner decision 2026-12-27): the parser reads a stream that
- * all pages share once per page, and 31 MiB shared by 30 pages did not finish in 240 s. The price is
- * that a long file with one very large content stream is refused even when only one page uses it:
- * over about 1 MB on 30 pages. It is no proof: a stream marked as a font, or many streams that all
- * pages share, get past it. `pages x all content` would refuse real documents, so for those shapes
+ * all pages share once per page, and 31 MiB shared by 30 pages did not finish in 240 s. Every stream
+ * counts there except images and what `isReadOnce` names. The price is that a long file with one very
+ * large stream is refused even when only one page uses it: over about 1 MB on 30 pages.
+ * It is no proof. Many streams that all pages share get past it, and so does content marked as an
+ * image (`/Subtype /Image`: not charged at all), a font, an attachment or metadata, and a file built
+ * to mislead this byte scan. `pages x all content` would refuse real documents, so for those shapes
  * the sandbox deadline stays the bound.
  */
 export const MAX_PDF_CONTENT_BYTES = 32 * 1024 * 1024
@@ -106,8 +108,33 @@ export const MAX_PDF_TEXT_OPERATORS = 80_000
  */
 const PDF_IMAGE_FILTERS = ['DCTDecode', 'JPXDecode', 'JBIG2Decode', 'CCITTFaxDecode']
 
-/** An embedded font program: read once per document, so the page count does not multiply it. */
-const PDF_FONT_PROGRAM = /\/Length1\b|\/Subtype\s*\/(?:Type1C|CIDFontType0C|OpenType)\b/
+/** Dictionary marks of an embedded font program, an attachment and XMP metadata. */
+const PDF_READ_ONCE_MARK =
+  /\/Length1\b|\/Subtype\s*\/(?:Type1C|CIDFontType0C|OpenType)\b|\/Type\s*\/(?:EmbeddedFile|Metadata)\b/
+
+/** First bytes of TrueType and OpenType files: `pdf-lib` embeds a whole font without any mark. */
+const FONT_FILE_STARTS = ['\0\x01\0\0', 'true', 'ttcf', 'OTTO']
+
+/**
+ * True for a stream that is read once per document, so the page count does not multiply it: a font
+ * program, a colour profile (`acsp` at byte 36), an attachment, metadata.
+ */
+function isReadOnce(dict: string, decoded: Buffer): boolean {
+  const head = decoded.toString('latin1', 0, 40)
+  return (
+    PDF_READ_ONCE_MARK.test(dict) ||
+    FONT_FILE_STARTS.some((start) => head.startsWith(start)) ||
+    head.startsWith('acsp', 36)
+  )
+}
+
+/**
+ * True when the word `stream` after `before` is the keyword: it follows a dictionary or starts a line.
+ * `endstream` is not, and neither is the word in a document title.
+ */
+function isStreamKeyword(before: string): boolean {
+  return /(?:^|>>|[\r\n])[\s\0]*$/.test(before)
+}
 
 /**
  * True when the stream dictionary describes an image XObject rather than
@@ -127,7 +154,7 @@ export interface PdfInspection {
   streams: number
   /** Decoded bytes of everything that is not image data (memory). */
   contentBytes: number
-  /** `pages x the largest stream that is no font program`: the upper bound on bytes parsed. */
+  /** `pages x the largest stream that is not read once`: the upper bound on bytes parsed. */
   amplifiedBytes: number
   /** Text-showing operators across all content streams. */
   textOperators: number
@@ -146,9 +173,10 @@ export interface PdfInspection {
  * `stream ... endstream` span is decoded under the remaining budget, so a
  * document over the cap is refused while most of it is still compressed.
  *
- * Image streams are skipped (see `PDF_IMAGE_FILTERS`); a stream that does not
- * inflate is charged its raw length, because an uncompressed content stream is
- * content the parser will still walk.
+ * Image streams are skipped (see `PDF_IMAGE_FILTERS`). Every other stream is
+ * inflated whatever its dictionary says: the parser also takes `/Fl` for
+ * `/FlateDecode`. One that does not inflate is charged its raw length, because
+ * an uncompressed content stream is content the parser will still walk.
  *
  * `pages` comes from pdf.js itself (`getDocumentProxy`, which reads the xref and
  * catalogue but no content), so the amplification factor is a fact rather than
@@ -167,24 +195,23 @@ export async function inspectPdfContent(
   let largestStreamBytes = 0
   let streams = 0
   let cursor = 0
+  let previousEnd = 0
 
   for (;;) {
     const start = buf.indexOf('stream', cursor, 'latin1')
     // Stryker disable next-line ConditionalExpression: at -1 the next search begins on the last byte, finds no `endstream`, and breaks too.
     if (start < 0) break
-    // Skip the `endstream` keyword, which also contains "stream".
-    // Stryker disable next-line ConditionalExpression: without `start >= 3` a negative begin counts from the end of the file, so the slice is empty and never 'end'.
-    if (start >= 3 && buf.subarray(start - 3, start).toString('latin1') === 'end') {
-      cursor = start + 6
+    if (!isStreamKeyword(buf.toString('latin1', start - 16, start))) {
+      cursor = start + 'stream'.length
       continue
     }
     const end = buf.indexOf('endstream', start, 'latin1')
     // Stryker disable next-line EqualityOperator: `end` is never 0, the byte at `start` is the `s` of `stream`.
     if (end < 0) break
 
-    // The stream dictionary sits immediately before the keyword; an earlier object is not part of it.
-    // Only the exemptions read the cut text: `endobj` inside a string must not hide a filter.
-    const before = buf.subarray(Math.max(0, start - 512), start).toString('latin1')
+    // The dictionary may be long (a palette, an attacker's string), so it is read back to the previous
+    // stream: each byte of the file once. An earlier object is not part of it.
+    const before = buf.toString('latin1', previousEnd, start)
     const dict = before.slice(before.lastIndexOf('endobj') + 1)
     let dataStart = start + 'stream'.length
     if (buf[dataStart] === 0x0d) dataStart += 1
@@ -192,6 +219,7 @@ export async function inspectPdfContent(
 
     // Stryker disable next-line StringLiteral: a cursor left on `endstream` is moved past it by the check above.
     cursor = end + 'endstream'.length
+    previousEnd = cursor
     streams += 1
 
     if (isPdfImageStream(dict)) continue
@@ -201,18 +229,13 @@ export async function inspectPdfContent(
     if (remaining <= 0) throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
 
     let decodedBuf: Buffer
-    if (before.includes('FlateDecode')) {
-      try {
-        decodedBuf = await inflateAsync(raw, { maxOutputLength: remaining })
-      } catch (err: unknown) {
-        // Stryker disable next-line OptionalChaining: zlib rejects with an Error, never with null.
-        const code = (err as { code?: string } | null)?.code
-        if (code === 'ERR_BUFFER_TOO_LARGE')
-          throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
-        // Not really Flate (or truncated): charge what is physically there.
-        decodedBuf = raw
-      }
-    } else {
+    try {
+      decodedBuf = await inflateAsync(raw, { maxOutputLength: remaining })
+    } catch (err: unknown) {
+      // Stryker disable next-line OptionalChaining: zlib rejects with an Error, never with null.
+      const code = (err as { code?: string } | null)?.code
+      if (code === 'ERR_BUFFER_TOO_LARGE') throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
+      // Not Flate (or truncated): charge what is physically there.
       decodedBuf = raw
     }
     const decoded = decodedBuf.length
@@ -220,7 +243,7 @@ export async function inspectPdfContent(
     contentBytes += decoded
     if (contentBytes > maxContentBytes) throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
 
-    if (!PDF_FONT_PROGRAM.test(dict)) largestStreamBytes = Math.max(largestStreamBytes, decoded)
+    if (!isReadOnce(dict, decodedBuf)) largestStreamBytes = Math.max(largestStreamBytes, decoded)
 
     const ops = countTextOperators(decodedBuf, maxTextOperators)
     textOperators += ops
