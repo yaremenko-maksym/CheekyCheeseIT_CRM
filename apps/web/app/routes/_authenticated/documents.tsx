@@ -172,10 +172,12 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
   // entirely — straight to the dialog by tx id.
   const [invoiceTxId, setInvoiceTxId] = useState<string | undefined>(undefined)
   const [invoiceOpen, setInvoiceOpen] = useState(false)
+  const [archivedInvoiceId, setArchivedInvoiceId] = useState<string | undefined>(undefined)
 
   function openDetail(doc: Document) {
     if (doc.category === 'INVOICE' && doc.invoiceTransactionId) {
       openInvoice(doc.invoiceTransactionId)
+      setArchivedInvoiceId(doc.deletedAt ? doc.id : undefined)
       return
     }
     setDetailDoc(doc)
@@ -196,6 +198,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
   function openInvoice(txId: string) {
     setInvoiceTxId(txId)
     setInvoiceOpen(true)
+    setArchivedInvoiceId(undefined)
     void navigate({
       search: (prev) => ({ ...prev, openTx: txId }),
       replace: true,
@@ -349,6 +352,8 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
             onOpenChange={closeInvoice}
             transactionId={invoiceTxId}
             viewer={viewer}
+            archivedDocumentId={archivedInvoiceId}
+            onRestored={() => setArchivedInvoiceId(undefined)}
           />
           {/* uploadedByDisplayName comes embedded in each doc DTO (API LEFT JOIN),
           so no /api/users round-trip is needed here. */}
