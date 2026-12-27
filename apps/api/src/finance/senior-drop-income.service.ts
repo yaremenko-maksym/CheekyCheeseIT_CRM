@@ -38,9 +38,9 @@ const OWN_PROJECT_REFUSAL = {
 
 /**
  * The project rules of a self-declared income: ACTIVE, the caller's own as its `side`, and not a USDT
- * project. There only an ADMIN declares (`declareUsdtProjectIncome`), and the company books the senior
- * and drop shares as obligations (task-drop-share-override-and-receiver D2). Each route runs them twice:
- * before its transaction, and on the locked row.
+ * project. There an ADMIN or a MANAGER declares (`declareUsdtProjectIncome`), and the company books the
+ * senior and drop shares as obligations (task-drop-share-override-and-receiver D2). Each route runs them
+ * twice: before its transaction, and on the locked row.
  */
 function assertDeclarableProject<T extends typeof projects.$inferSelect>(
   row: T | undefined,
@@ -82,9 +82,11 @@ export class SeniorDropIncomeService {
 
   /**
    * First statements of the insert's transaction: the declaring person's `users` row `FOR SHARE`, then
-   * the project (`lock-order.ts`), and the refusals made before the transaction again on the locked rows.
-   * The locks hold until commit, so an archive or a change of the project either waits for the income or
-   * is seen by it. Every share the income books comes from the returned project row.
+   * the project (`lock-order.ts`), and the archived and project refusals again on the locked rows. The
+   * locks hold until commit, so an archive of that person or a change of the project row either waits for
+   * the income or is seen by it. The project's people and its share overrides come from the returned row;
+   * the team overrides and the other people's percentages are read after it, on the same transaction,
+   * without a lock.
    */
   private async lockIncomeRows(
     dbtx: DrizzleTx,
@@ -206,7 +208,7 @@ export class SeniorDropIncomeService {
     let tx: typeof transactions.$inferSelect | undefined
     try {
       // Manager-role plan PR 5a (AC 2): the manager share is resolved on the insert's own
-      // transaction, from the locked project row (#1578).
+      // transaction, after the project is locked (#1578).
       const book = async (dbtx: DrizzleTx) => {
         const live = await this.lockIncomeRows(dbtx, project.id, 'seniorId', currentUser.id)
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
@@ -215,7 +217,8 @@ export class SeniorDropIncomeService {
           role: currentUser.role,
           flow: 'EXECUTED',
         })
-        // #1982: read behind the lock, on every attempt; the lock proves that the row exists.
+        // #1982: read behind the lock, on every attempt. The locked project names this person, so its
+        // foreign key keeps the row.
         const declarer = await dbtx.query.users.findFirst({ where: eq(users.id, currentUser.id) })
         // task-team-senior-share-override. Hierarchy resolution:
         //   project.seniorSharePercentOverride
@@ -399,7 +402,7 @@ export class SeniorDropIncomeService {
     let tx: typeof transactions.$inferSelect | undefined
     try {
       // Manager-role plan PR 5a (AC 2): the manager share is resolved on the insert's own
-      // transaction, from the locked project row (#1578).
+      // transaction, after the project is locked (#1578).
       const book = async (dbtx: DrizzleTx) => {
         const live = await this.lockIncomeRows(dbtx, project.id, 'dropId', currentUser.id)
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
@@ -408,7 +411,8 @@ export class SeniorDropIncomeService {
           role: currentUser.role,
           flow: 'EXECUTED',
         })
-        // #1982: read behind the lock, on every attempt; the lock proves that the row exists.
+        // #1982: read behind the lock, on every attempt. The locked project names this person, so its
+        // foreign key keeps the row.
         const declarer = await dbtx.query.users.findFirst({ where: eq(users.id, currentUser.id) })
         // task-drop-share-override-and-receiver (Part A). Snapshot the effective drop
         // share % (project override → drop user default → 5) so the distribution is

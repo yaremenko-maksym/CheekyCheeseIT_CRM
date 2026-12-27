@@ -10,8 +10,8 @@
  *  - the project gets another senior or drop meanwhile: his own income is refused, and a USDT income
  *    books the shares and the debts of the new person.
  *
- * The share percentages follow the same locks: the income books the ones committed while it waited, and
- * reads them again on the attempt after a deadlock.
+ * The share percentages are read after those locks: the income books the ones committed while it waited,
+ * and reads them again on the attempt after a deadlock.
  *
  * No archive takes the two rows the other way round, so the deadlock cases use a rival that does: they
  * prove the retry on a real 40P01, whatever order the database checks the foreign keys of an insert in.
