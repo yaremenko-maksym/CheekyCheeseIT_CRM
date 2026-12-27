@@ -12,8 +12,9 @@ name: Owner Verdict Merge
 #
 # Merge path, shared with auto-merge-on-label.yml: resolve-required-checks.sh reads the required
 # check names (.github/required-checks.json on main), wait-required-checks.sh waits on the check
-# runs of the verified head, gh-merge-pr-with-retry.sh merges pinned to it (MATCH_HEAD), then
-# deploy + post-merge CI are dispatched. PRs touching .github/workflows/** keep the manual-merge
+# runs of the verified head, gh-merge-pr-with-retry.sh merges pinned to it (MATCH_HEAD) and repeats
+# the check of the required checks and of the verdict before every attempt, then deploy (not for a
+# docs-only PR), post-merge CI and, when the label list changed, the label sync are dispatched. PRs touching .github/workflows/** keep the manual-merge
 # rule (GITHUB_TOKEN cannot write workflow files). Labels `do-not-merge` / `awaiting-pm-review` stop it.
 #
 # NEVER checks out or runs PR code: main is checked out sparse, the PR is read through the REST API
@@ -40,9 +41,16 @@ jobs:
   merge:
     name: Merge on Owner Verdict
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    timeout-minutes: 30
+    # Every step has its own limit and the job limit covers their sum, so the comment that names the
+    # reason is still posted. Worst cases, with 65 s for a hung API call:
+    #   the wait: 600 s + a 15 s pause + a last poll of 2 calls = 745 s (limit 13 min);
+    #   the merge: 4 attempts of (checks 60 + 15 + 130 s, verdict 160 s, merge call 65 s), plus 40 s of
+    #   pauses = 1760 s (limit 30 min).
+    # All limits together: 84 min. test-check-required-checks-file.sh recomputes this.
+    timeout-minutes: 88
     steps:
       - name: Find the open PR for this head
+        timeout-minutes: 2
         id: pr
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,6 +67,7 @@ jobs:
           echo "number=$n" >>"$GITHUB_OUTPUT"
 
       - name: Checkout main (gate logic only — never the PR's code)
+        timeout-minutes: 5
         if: steps.pr.outputs.number != ''
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -73,17 +82,20 @@ jobs:
             /apps/*/tsconfig.json
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        timeout-minutes: 3
         if: steps.pr.outputs.number != ''
         with:
           node-version: 22
 
       - name: Install the TypeScript parser
+        timeout-minutes: 3
         if: steps.pr.outputs.number != ''
         env:
           TS_DIR: ${{ runner.temp }}/ts
         run: bash scripts/devops/install-owner-gate-ts.sh
 
       - name: Fetch PR data (REST API, read-only)
+        timeout-minutes: 3
         if: steps.pr.outputs.number != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,6 +107,7 @@ jobs:
       # Proceeds only on `approved` — the owner's fresh verdict on this exact head. `owner-authored`
       # and `not-required` PRs keep the `merge-approved` label path; this workflow never merges them.
       - name: Decide
+        timeout-minutes: 3
         id: decide
         if: steps.pr.outputs.number != ''
         env:
@@ -110,6 +123,7 @@ jobs:
       # until flow-gate-recheck.yml has re-run it (seconds), and wait-required-checks.sh
       # stops at the first failure — so first wait, bounded, for that one context to be green.
       - name: Wait for the re-run Owner Verdict check
+        timeout-minutes: 10
         id: verdict_check
         if: steps.decide.outputs.go == 'true'
         env:
@@ -132,6 +146,7 @@ jobs:
       # of main; resolve-required-checks.sh compares it with branch protection (ADMIN_PAT, one read)
       # while that API answers. Same script as auto-merge-on-label.yml.
       - name: Read required status check contexts
+        timeout-minutes: 3
         id: required_contexts
         if: steps.verdict_check.outputs.state == 'completed/success'
         env:
@@ -143,6 +158,7 @@ jobs:
       # own workflow (CI, which carries the required E2E Tests job, or Flow Gate) starts this workflow again and merges then. Waits on the
       # check runs of HEAD_SHA — the commit the verdict names — not on the PR's current head.
       - name: Wait for required checks
+        timeout-minutes: 13
         id: wait_checks
         if: steps.required_contexts.outcome == 'success'
         continue-on-error: true
@@ -156,12 +172,16 @@ jobs:
           TIMEOUT_SECONDS: '600'
         run: bash scripts/devops/wait-required-checks.sh
 
-      # The verdict is evaluated AGAIN here, on a fresh fetch, before EACH merge attempt
-      # (owner-verdict-recheck.sh as PRE_ATTEMPT; SR-M-2 + the merge-window LOW): a BLOCK, an edit
-      # or a label posted while this run waited on the checks or between retries stops it. Then
-      # pinned twice: the PR head is re-read, and the merge itself carries --match-head-commit
-      # HEAD_SHA (MATCH_HEAD), so a push in between makes GitHub refuse it.
+      # Two checks run before EACH merge attempt (PRE_ATTEMPT, in this order), and both must pass:
+      # wait-required-checks.sh, because a label or a body edit after the wait above starts Flow Gate
+      # again, and owner-verdict-recheck.sh (SR-M-2 + the merge-window LOW), which evaluates the
+      # verdict again on a fresh fetch: a BLOCK, an edit or a label posted while this run waited on
+      # the checks or between retries stops it. Then pinned twice: the PR head is re-read, and the
+      # merge itself carries --match-head-commit HEAD_SHA (MATCH_HEAD), so a push in between makes
+      # GitHub refuse it. The checks get only 60 s: a run still going then starts this workflow again
+      # when it completes.
       - name: Squash and merge
+        timeout-minutes: 30
         id: squash
         if: steps.wait_checks.outcome == 'success'
         env:
@@ -169,17 +189,23 @@ jobs:
           PR_NUMBER: ${{ steps.pr.outputs.number }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          MATCH_HEAD: ${{ github.event.workflow_run.head_sha }}
+          PRE_ATTEMPT: scripts/devops/wait-required-checks.sh scripts/devops/owner-verdict-recheck.sh
+          REQUIRED_CONTEXTS: ${{ steps.required_contexts.outputs.list }}
+          TIMEOUT_SECONDS: '60'
+          # Not the report of the wait step: that one holds the "pass" lines of the first wait.
+          REPORT_FILE: ${{ runner.temp }}/merge-report.txt
           D: ${{ runner.temp }}/owner-verdict-final
           OWNER: yaremenko-maksym
-        run: |
-          set -euo pipefail
-          MATCH_HEAD="$HEAD_SHA" PRE_ATTEMPT=scripts/devops/owner-verdict-recheck.sh \
-            bash scripts/devops/gh-merge-pr-with-retry.sh
+        run: bash scripts/devops/gh-merge-pr-with-retry.sh
 
-      # One comment per head AND kind (list-stopped / pending / check-failed / merge-stopped), saying what happened —
-      # later runs for the same head and kind find the marker and stay silent; a pending comment
-      # does not hide a later failure. always(): a failed Squash step must still be reported.
+      # One comment per head AND kind (list-stopped / check-failed / pending / merge-stopped), saying
+      # what happened: later runs for the same head and kind find the marker, in a comment by this
+      # workflow's own bot, and stay silent. The kind comes from the report, also after a stopped merge
+      # step: a stop that only waits for a check is `pending`, so it does not hide a later failure.
+      # always(): a failed Squash step must still be reported.
       - name: Say what is pending or failed (once per head and kind)
+        timeout-minutes: 3
         if: always() && steps.decide.outputs.go == 'true' && steps.squash.outcome != 'success'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -190,25 +216,31 @@ jobs:
           SQUASH_OUTCOME: ${{ steps.squash.outcome }}
           REQUIRED_CONTEXTS_OUTCOME: ${{ steps.required_contexts.outcome }}
           REPORT_FILE: ${{ runner.temp }}/required-checks-report.txt
+          MERGE_REPORT_FILE: ${{ runner.temp }}/merge-report.txt
         run: |
           set -euo pipefail
           report="Owner Verdict check: $VERDICT_STATE"
+          # After a stopped merge only the reason of the merge step counts, not the first wait.
+          [ "$SQUASH_OUTCOME" = "failure" ] && REPORT_FILE="$MERGE_REPORT_FILE"
           [ -s "$REPORT_FILE" ] && report="$report"$'\n'"$(cat "$REPORT_FILE")"
           if [ "$REQUIRED_CONTEXTS_OUTCOME" = "failure" ]; then
             kind=list-stopped
             next="Reading the required check list stopped the merge before any check was read: the branch protection list and .github/required-checks.json differ (they must be equal sets), branch protection could not be read, or the file on main is unreadable; see the Owner Verdict Merge run log. It does not retry on this head by itself."
-          elif [ "$SQUASH_OUTCOME" = "failure" ]; then
-            kind=merge-stopped
-            next="The merge step stopped (the verdict re-read right before the merge was not a go, the head moved, or GitHub refused the merge); see the Owner Verdict Merge run log. It does not retry on this head by itself."
-          elif printf '%s\n' "$report" | grep -q '^fail'; then
+          elif grep -q '^fail:' <<<"$report"; then # the waiter prints fail:<conclusion> <name>
             kind=check-failed
             next="A required check FAILED on this commit, so it will NOT merge automatically on this head. A fix is a new push, which needs a new owner verdict for the new head."
+          elif [ "$SQUASH_OUTCOME" = "failure" ] && ! grep -q '^pending ' <<<"$report"; then
+            kind=merge-stopped
+            next="The merge step stopped for the reason above (without one, see the Owner Verdict Merge run log). It tries again on this head only when CI or Flow Gate completes on it again."
           else
             kind=pending
             next="It merges automatically when the pending workflow (CI or Flow Gate) completes green."
           fi
           marker="<!-- owner-verdict-merge:$HEAD_SHA:$kind -->"
-          if gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" --jq '.[].body' | grep -qF "$marker"; then
+          # An unreadable list counts as "not said yet": a second comment is better than none.
+          said=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and ((.body // \"\") | startswith(\"$marker\"))) | .id") || said=""
+          if [ -n "$said" ]; then
             echo "already commented ($kind) for $HEAD_SHA"
             exit 0
           fi
@@ -221,7 +253,8 @@ jobs:
       # dispatch (same DOCS_ONLY_RE = deploy.yml `paths-ignore`). Old names of renames count too.
       # Fail toward deploying: an unreadable/empty files.json or a grep error (rc 2) deploys.
       - name: Dispatch production deploy
-        if: always() && steps.squash.outcome == 'success'
+        timeout-minutes: 2
+        if: always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -242,8 +275,24 @@ jobs:
           fi
 
       - name: Dispatch post-merge CI on main
-        if: always() && steps.squash.outcome == 'success'
+        timeout-minutes: 2
+        if: always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: gh workflow run ci.yml --repo "$REPO" --ref main
+
+      # Same reason and same rule as auto-merge-on-label.yml: this merge raises no push event, and
+      # the sync deletes nothing, so an unreadable file list dispatches it too.
+      - name: Dispatch the label sync
+        timeout-minutes: 2
+        if: always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          D: ${{ runner.temp }}/owner-verdict
+        run: |
+          FILES=$(jq -r '.[] | .filename, (.previous_filename // empty)' "$D/files.json") || FILES=""
+          if [ -z "$FILES" ] || grep -qxF '.github/labels.yml' <<<"$FILES"; then
+            gh workflow run labels-sync.yml --repo "$REPO" --ref main -f dry-run=false
+          fi

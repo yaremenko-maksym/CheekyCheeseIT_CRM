@@ -42,7 +42,7 @@ if [ -z "${PAT:-}" ]; then
 elif GH_TOKEN="$PAT" gh issue list --repo "$PRIVATE_REPO" --limit 1 >/dev/null 2>&1; then
   use_pat=true
 else
-  echo "::warning::TELEMETRY_ISSUES_PAT is set but cannot reach $PRIVATE_REPO (expired / revoked / insufficient scope) — falling back to an issue on $PUBLIC_REPO. See post-merge-ci-runbook.md §2.2 / telemetry-digest-runbook.md §2.2 (rotation)."
+  echo "::warning::TELEMETRY_ISSUES_PAT is set but cannot reach $PRIVATE_REPO (expired / revoked / insufficient scope) — falling back to an issue on $PUBLIC_REPO. See post-merge-ci-runbook.md §4 / telemetry-digest-runbook.md §2.2 (rotation)."
 fi
 
 if [ "$use_pat" = "true" ]; then
