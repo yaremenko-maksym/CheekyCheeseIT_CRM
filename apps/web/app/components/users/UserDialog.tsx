@@ -393,29 +393,28 @@ export function UserDialog(props: UserDialogProps) {
           t({ message: 'Завантаження…', context: 'job source list' })
         : t`Зберегти`
 
+  // Escape and the corner X leave the focus in the field, and a changed email asks its question on blur.
+  const askEmailOrClose = () => {
+    const field = document.activeElement
+    if (
+      isEdit &&
+      field instanceof HTMLInputElement &&
+      field.type === 'email' &&
+      field.value !== '' &&
+      field.value !== originalEmail
+    ) {
+      field.blur()
+    } else {
+      handleClose()
+    }
+  }
+
   // ── Render ───────────────────────────────────────────────────────────────
   return (
     <>
       {/* A click outside also opens the email warning; the dialog under it stays until that is answered. */}
-      <Dialog open={open} onOpenChange={(o) => !o && !pendingEmailChange && handleClose()}>
-        <CrmDialogContent
-          maxWidth="sm:max-w-lg"
-          data-testid="user-dialog"
-          onEscapeKeyDown={(e) => {
-            // A changed email asks its question on blur, and Escape alone causes none.
-            const field = document.activeElement
-            if (
-              isEdit &&
-              field instanceof HTMLInputElement &&
-              field.type === 'email' &&
-              field.value !== '' &&
-              field.value !== originalEmail
-            ) {
-              e.preventDefault()
-              field.blur()
-            }
-          }}
-        >
+      <Dialog open={open} onOpenChange={(o) => !o && !pendingEmailChange && askEmailOrClose()}>
+        <CrmDialogContent maxWidth="sm:max-w-lg" data-testid="user-dialog">
           <CrmDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {isCreate ? (

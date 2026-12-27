@@ -187,7 +187,17 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     expect(screen.getByTestId('user-dialog-bank-recipient')).toHaveValue('Іваненко Іван')
   })
 
-  it('Escape in a changed email asks about it first and keeps the dialog', () => {
+  const pressEscape = (field: HTMLElement) => fireEvent.keyDown(field, { key: 'Escape' })
+  const pressCornerX = () => {
+    const x = screen.getByTestId('dialog-close')
+    expect(fireEvent.mouseDown(x)).toBe(false)
+    fireEvent.click(x)
+  }
+
+  it.each([
+    ['Escape', pressEscape],
+    ['the corner X', pressCornerX],
+  ])('%s in a changed email asks about it first and keeps the dialog', (_what, press) => {
     mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
     const onClose = vi.fn()
     render(<UserDialog mode="edit" user={slimListItem as never} onClose={onClose} />)
@@ -196,7 +206,7 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     fireEvent.change(email, { target: { value: 'new@example.com' } })
     expect(screen.queryByTestId('email-change-warning')).toBeNull()
 
-    fireEvent.keyDown(email, { key: 'Escape' })
+    press(email)
     expect(screen.getByTestId('email-change-warning')).toHaveTextContent('new@example.com')
     expect(onClose).not.toHaveBeenCalled()
   })
@@ -205,15 +215,17 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     ['the stored email', 'user-dialog-email', null],
     ['an emptied email', 'user-dialog-email', ''],
     ['a changed name', 'user-dialog-name', 'Інше імʼя'],
-  ])('Escape in %s closes the dialog at once', (_what, testId, value) => {
+  ])('Escape and the corner X in %s close the dialog at once', (_what, testId, value) => {
     mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
     const onClose = vi.fn()
     render(<UserDialog mode="edit" user={slimListItem as never} onClose={onClose} />)
     const field = screen.getByTestId(testId)
     field.focus()
     if (value !== null) fireEvent.change(field, { target: { value } })
-    fireEvent.keyDown(field, { key: 'Escape' })
+    pressEscape(field)
     expect(onClose).toHaveBeenCalledTimes(1)
+    pressCornerX()
+    expect(onClose).toHaveBeenCalledTimes(2)
     expect(screen.queryByTestId('email-change-warning')).toBeNull()
   })
 
@@ -223,7 +235,7 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     const email = screen.getByTestId('user-dialog-email')
     email.focus()
     fireEvent.change(email, { target: { value: 'new@example.com' } })
-    fireEvent.keyDown(email, { key: 'Escape' })
+    pressEscape(email)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
