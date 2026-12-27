@@ -277,6 +277,59 @@ describe('consumeTxHash / findConsumedTxHash — registry plumbing', () => {
     expect(result).toEqual({ claimed: true, reclaimedAfterRelease: false })
   })
 
+  describe('an income on a transfer that is already claimed (owner decision 2026-12-27)', () => {
+    /** The partial unique index as a double: DO NOTHING returns no row, a plain insert raises. */
+    function heldBy(purpose: string) {
+      const dup = Object.assign(new Error('dup'), { code: '23505' })
+      const plain = vi.fn().mockRejectedValue(dup)
+      const lock = vi.fn().mockResolvedValue([{ purpose }])
+      const handle = {
+        insert: () => ({
+          values: () => ({
+            returning: plain,
+            onConflictDoNothing: () => ({ returning: async () => [] }),
+          }),
+        }),
+        select: () => ({ from: () => ({ where: () => ({ for: lock }) }) }),
+      } as unknown as DrizzleTx
+      const claim = (as: 'ADMIN_INCOME' | 'SALARY' | 'PAYOUT' | 'COMPANY_DEPOSIT') =>
+        consumeTxHash(handle, {
+          txHash: '0x' + 'b'.repeat(64),
+          purpose: as,
+          referenceId: 'ref-2',
+          consumedByUserId: 'user-1',
+        })
+      return { claim, plain, lock, dup }
+    }
+
+    it('an income claims nothing when another income holds it', async () => {
+      const h = heldBy('ADMIN_INCOME')
+      await expect(h.claim('ADMIN_INCOME')).resolves.toEqual({
+        claimed: false,
+        reclaimedAfterRelease: false,
+      })
+      expect(h.lock).toHaveBeenCalledExactlyOnceWith('share')
+      expect(h.plain).not.toHaveBeenCalled()
+    })
+
+    it.each(['PAYOUT', 'SALARY', 'COMPANY_DEPOSIT'])(
+      'an income meets the unique index when a %s holds it',
+      async (purpose) => {
+        const h = heldBy(purpose)
+        await expect(h.claim('ADMIN_INCOME')).rejects.toBe(h.dup)
+      },
+    )
+
+    it.each(['PAYOUT', 'SALARY', 'COMPANY_DEPOSIT'] as const)(
+      'a %s meets the unique index when an income holds it',
+      async (purpose) => {
+        const h = heldBy('ADMIN_INCOME')
+        await expect(h.claim(purpose)).rejects.toBe(h.dup)
+        expect(h.lock).not.toHaveBeenCalled()
+      },
+    )
+  })
+
   it('findConsumedTxHash normalises before looking up, and skips markers', async () => {
     const findFirst = vi.fn().mockResolvedValue({ purpose: 'COMPANY_DEPOSIT' })
     const db = { query: { consumedTxHashes: { findFirst } } } as unknown as Pick<DrizzleTx, 'query'>

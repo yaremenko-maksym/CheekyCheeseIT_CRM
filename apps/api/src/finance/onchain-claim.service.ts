@@ -5,15 +5,17 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, ilike, isNull, ne, or, sql } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { payoutRequests, transactionAuditLog, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import {
+  consumeTxHash,
   describeTxHashClaim,
   findConsumedTxHash,
+  namedTransferHash,
   normalizeOnChainTxHash,
   releaseConsumedTxHash,
   settlementConsumesTransfer,
@@ -110,7 +112,7 @@ export class OnChainClaimService {
    *                     separately from the old receipt: that receipt never named it.
    *
    * Throws 400 when the new evidence points at a transfer owned by a DIFFERENT
-   * row. Ownership, not value: re-attaching this row's own receipt is fine
+   * row, unless both are incomes (`consumeTxHash`). Ownership, not value: re-attaching this row's own receipt is fine
    * (MED-G — the value-only comparison rejected honest users on their own data).
    *
    * Throws 400 FINANCE_TX_HASH_INVALID when a NEW link names a malformed hash: read as "no hash"
@@ -163,14 +165,16 @@ export class OnChainClaimService {
     }
 
     const consumed = await findConsumedTxHash(this.db.db, nextHash)
-    if (consumed && consumed.referenceId !== tx.id) {
+    const own = consumed?.referenceId === tx.id
+    const sharedIncome = tx.type === 'ADMIN_INCOME' && consumed?.purpose === 'ADMIN_INCOME'
+    if (consumed && !own && !sharedIncome) {
       throw await this.consumedRefusal(nextHash, currentUser)
     }
 
     return {
       txHashPatch: { txHash: nextHash },
       // Already ours (referenceId === tx.id) → nothing to claim again.
-      claimHash: consumed ? null : nextHash,
+      claimHash: own ? null : nextHash,
       staleClaim: false,
     }
   }
@@ -178,8 +182,9 @@ export class OnChainClaimService {
   /**
    * Issue #1721: a SENIOR or DROP income names the client's transfer but never claims it, because
    * the payout of that same income may be paid with it. So a NEW link is refused when its hash is
-   * malformed, or when another record holds the transfer. The income's own payout is no other
-   * record. The link `row` already stores is no new evidence; `validateTransaction` checks it.
+   * malformed, or when a payout, a salary or a deposit holds the transfer. The income's own payout
+   * does not count, and neither does another income (owner decision 2026-12-27): the ADMIN sees a
+   * warning instead (`sharedTransferIncomeIds`). The link `row` already stores is no new evidence; `validateTransaction` checks it.
    */
   async assertIncomeLinkFree(
     nextExternalUrl: string | null | undefined,
@@ -189,7 +194,8 @@ export class OnChainClaimService {
     if (row && nextExternalUrl === row.receiptExternalUrl) return
     const txHash = txHashOrRefuse(nextExternalUrl)
     const holder = await findConsumedTxHash(this.db.db, txHash)
-    if (!holder || (row?.payoutRequestId && holder.referenceId === row.payoutRequestId)) return
+    if (!holder || holder.purpose === 'ADMIN_INCOME') return
+    if (row?.payoutRequestId && holder.referenceId === row.payoutRequestId) return
     throw await this.consumedRefusal(txHash, currentUser)
   }
 
@@ -248,6 +254,8 @@ export class OnChainClaimService {
      * never entered the pool. Read both fields.
      */
     referent: ClaimReferent
+    /** The other live income that names this transfer and holds the claim now; null = free. */
+    heldBy: string | null
   }> {
     if (currentUser.role !== 'ADMIN') throw new ForbiddenException()
 
@@ -275,6 +283,16 @@ export class OnChainClaimService {
       // without ever crediting the pool.
       const referent = await this.describeReferent(dbtx, released.purpose, released.referenceId)
 
+      const heldBy = await this.findOtherIncome(dbtx, normalized, released.referenceId)
+      if (heldBy) {
+        await consumeTxHash(dbtx, {
+          txHash: normalized,
+          purpose: 'ADMIN_INCOME',
+          referenceId: heldBy,
+          consumedByUserId: currentUser.id,
+        })
+      }
+
       // Journal INSIDE the same transaction — a release without its record must
       // be impossible. `targetId` points at the row that held the claim when
       // known, else at the actor (the audit table takes a bare uuid, no FK).
@@ -288,10 +306,11 @@ export class OnChainClaimService {
           referenceId: released.referenceId,
           reason: trimmedReason,
           referent,
+          heldBy,
         },
       })
 
-      return { ...released, referent }
+      return { ...released, referent, heldBy }
     })
 
     // LOW (round 5): log AFTER the commit. Logging inside the transaction
@@ -303,10 +322,34 @@ export class OnChainClaimService {
         `purpose=${result.purpose} referenceId=${result.referenceId ?? 'none'} ` +
         `referentSettled=${result.referent.settled} ` +
         `referentCreditsCompanyAccount=${result.referent.creditsCompanyAccount}. ` +
-        `The transfer can be settled again.`,
+        (result.heldBy
+          ? `The claim moved to income ${result.heldBy}.`
+          : `The transfer can be settled again.`),
     )
 
     return result
+  }
+
+  /** Another live income that names the transfer: it credits the same money, so it keeps the claim. */
+  private async findOtherIncome(
+    dbtx: DrizzleTx,
+    txHash: string,
+    exceptId: string | null,
+  ): Promise<string | null> {
+    const rows = await dbtx.query.transactions.findMany({
+      where: and(
+        eq(transactions.type, 'ADMIN_INCOME'),
+        isNull(transactions.deletedAt),
+        exceptId ? ne(transactions.id, exceptId) : undefined,
+        or(
+          ilike(transactions.txHash, `%${txHash}%`),
+          ilike(transactions.receiptExternalUrl, `%${txHash}%`),
+        ),
+      ),
+      orderBy: [transactions.createdAt],
+      columns: { id: true, txHash: true, receiptExternalUrl: true },
+    })
+    return rows.find((row) => namedTransferHash(row) === txHash)?.id ?? null
   }
 
   /**

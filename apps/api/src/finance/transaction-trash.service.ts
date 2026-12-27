@@ -289,7 +289,7 @@ export class TransactionTrashService {
    * QA-LOW-3 (#1689 fix round 2): an ADMIN may release the hash of a deleted record (an income, a
    * salary since #1697, a deposit), and another record may spend that transfer before this one
    * comes back. The restored row claims its hash again, or the restore is refused: a transfer
-   * claimed by one record never has a second live row.
+   * claimed by one record never has a second live row, except that several incomes may share one.
    */
   private async claimRestoredTxHash(
     dbtx: DrizzleTx,
@@ -299,7 +299,9 @@ export class TransactionTrashService {
     const { id, purpose, txHash } = row
     const owner = await findConsumedTxHash(dbtx, txHash)
     if (owner?.referenceId === id) return null
-    if (owner) throw apiError('FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
+    // Another income may keep the claim; `consumeTxHash` below then claims nothing for this one.
+    if (owner && !(purpose === 'ADMIN_INCOME' && owner.purpose === 'ADMIN_INCOME'))
+      throw apiError('FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
     if (!row.claims) return null
     try {
       const claim = await consumeTxHash(dbtx, {

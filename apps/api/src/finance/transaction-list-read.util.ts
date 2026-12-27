@@ -11,6 +11,7 @@ import type { DatabaseService } from '../database/database.service'
 import { transactions } from '../database/schema'
 import { managerPaidRowSql, receiptAttachActorSql } from './manager-cash-write.policy'
 import { isFormerPartner, managerReadScope, managerSnapshotScope } from './manager-money-scope.util'
+import { sharedTransferIncomeIds } from './shared-transfer.util'
 import { mapTx, mapTxsForManagerRead, type TxWithRelations } from './transaction-mapper.util'
 
 export interface TransactionListFilters {
@@ -217,5 +218,7 @@ export async function listTransactionsForViewer(
     // Filtered again on the mapped rows: a project his row hides never matches.
     return projectId ? rows.filter((tx) => tx.projectId === projectId) : rows
   }
-  return result.map((tx) => mapTx(tx, currentUser))
+  if (!privileged) return result.map((tx) => mapTx(tx, currentUser))
+  const shared = await sharedTransferIncomeIds(db, result)
+  return result.map((tx) => ({ ...mapTx(tx, currentUser), isTransferShared: shared.has(tx.id) }))
 }

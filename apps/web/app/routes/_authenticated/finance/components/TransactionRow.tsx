@@ -34,6 +34,7 @@ import { FromTo } from './transaction-row/FromTo'
 import { isManagerAttributionRow } from './transaction-row/manager-attribution'
 import { ManagerAttributionAction } from './transaction-row/ManagerAttributionAction'
 import { SalaryConflictBadge } from './transaction-row/SalaryConflictBadge'
+import { SharedTransferBadge } from './transaction-row/SharedTransfer'
 
 function TypeBadge({ type }: { type: TransactionDto['type'] }) {
   const { i18n } = useLingui()
@@ -493,6 +494,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
             {isAdmin && tx.type === 'SALARY' && tx.salaryOverrideConflict && (
               <SalaryConflictBadge />
             )}
+            {tx.isTransferShared && <SharedTransferBadge />}
           </div>
           {tx.rejectionReason && (
             <p

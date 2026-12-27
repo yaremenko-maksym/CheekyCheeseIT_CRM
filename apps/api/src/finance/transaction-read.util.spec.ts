@@ -39,8 +39,12 @@ function row(over: Record<string, unknown> = {}) {
 /** Stub db: first findFirst -> the tx row, second -> the first SENIOR_INCOME. */
 function stubDb(txRow: unknown, income?: unknown) {
   const findFirst = vi.fn().mockResolvedValueOnce(txRow).mockResolvedValueOnce(income)
-  const db = { query: { transactions: { findFirst } } } as unknown as NodePgDatabase<typeof schema>
-  return { db, findFirst }
+  // The live incomes the shared-transfer check compares the row with.
+  const findMany = vi.fn(async () => [txRow, { ...(txRow as object), id: 'tx-2' }])
+  const db = { query: { transactions: { findFirst, findMany } } } as unknown as NodePgDatabase<
+    typeof schema
+  >
+  return { db, findFirst, findMany }
 }
 
 describe('loadTransactionForViewer', () => {
@@ -80,6 +84,19 @@ describe('loadTransactionForViewer', () => {
     expect(open.senderId).toBe(OTHER)
     expect(masked.senderId).toBeNull()
     expect(masked.senderLabel).toBe('CheekyCheeseIT')
+  })
+
+  it('tells only an ADMIN that another income names the same transfer', async () => {
+    const income = row({ type: 'SENIOR_INCOME', receiptExternalUrl: `0x${'a'.repeat(64)}` })
+    const admin = await loadTransactionForViewer(stubDb(income).db, 'tx-1', user('ADMIN'))
+    expect(admin.isTransferShared).toBe(true)
+    const noLink = await loadTransactionForViewer(stubDb(row()).db, 'tx-1', user('ADMIN'))
+    expect(noLink.isTransferShared).toBe(false)
+
+    const { db, findMany } = stubDb(income)
+    const own = await loadTransactionForViewer(db, 'tx-1', user('SENIOR'))
+    expect(own).not.toHaveProperty('isTransferShared')
+    expect(findMany).not.toHaveBeenCalled()
   })
 
   it('enriches payoutRequest with the first SENIOR_INCOME share and source', async () => {

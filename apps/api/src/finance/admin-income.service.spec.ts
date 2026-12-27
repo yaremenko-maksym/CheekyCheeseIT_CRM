@@ -600,8 +600,23 @@ describe('AdminIncomeService.createAdminIncome', () => {
       expect(consumeTxHashMock).not.toHaveBeenCalled()
     })
 
-    it('a spent transfer whose key a concurrent request just committed answers as the replay', async () => {
+    it('a transfer another income already holds is accepted (owner decision 2026-12-27)', async () => {
+      findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'other-income' })
+      consumeTxHashMock.mockResolvedValue({ claimed: false, reclaimedAfterRelease: false })
+      const h = make()
+      await expect(h.svc.createAdminIncome(data, ADMIN)).resolves.toEqual({ id: 'new-tx-id' })
+      expect(h.consumedRefusal).not.toHaveBeenCalled()
+      expect(consumeTxHashMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('a key a concurrent request committed after the first lookup answers as the replay', async () => {
       findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'winner-id' })
+      consumeTxHashMock.mockRejectedValue(
+        Object.assign(new Error('dup'), {
+          code: '23505',
+          constraint: 'uq_transactions_admin_income_idempotency_key',
+        }),
+      )
       const h = make({
         committedAfterRace: {
           id: 'winner-id',
@@ -619,7 +634,6 @@ describe('AdminIncomeService.createAdminIncome', () => {
       })
       await expect(h.svc.createAdminIncome(data, ADMIN)).resolves.toEqual({ id: 'winner-id' })
       expect(h.txFindFirst).toHaveBeenCalledTimes(2)
-      expect(h.transaction).not.toHaveBeenCalled()
     })
 
     it('a replay found by the first lookup neither pre-checks nor claims', async () => {
@@ -1030,8 +1044,22 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     expect(h.transaction).not.toHaveBeenCalled()
   })
 
-  it('a spent transfer whose key a concurrent submit just committed answers as the replay', async () => {
+  it('a transfer another income already holds is accepted (owner decision 2026-12-27)', async () => {
+    findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'other-income' })
+    consumeTxHashMock.mockResolvedValue({ claimed: false, reclaimedAfterRelease: false })
+    const h = mk({ projectRow: usdtProject })
+    await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({ id: 'new-tx-id' })
+    expect(consumeTxHashMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('a key a concurrent submit committed after the first lookup answers as the replay', async () => {
     findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'winner-id' })
+    consumeTxHashMock.mockRejectedValue(
+      Object.assign(new Error('dup'), {
+        code: '23505',
+        constraint: 'uq_transactions_admin_income_idempotency_key',
+      }),
+    )
     const h = mk({
       projectRow: usdtProject,
       committedAfterRace: { id: 'winner-id', ...storedBase },
@@ -1039,7 +1067,6 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).resolves.toEqual({ id: 'winner-id' })
     const [args] = h.txFindFirst.mock.calls[1] as unknown as [{ where: unknown }]
     expect(paramsOf(args.where)).toEqual(['ADMIN_INCOME', KEY])
-    expect(h.transaction).not.toHaveBeenCalled()
   })
 
   describe('obligation parties', () => {

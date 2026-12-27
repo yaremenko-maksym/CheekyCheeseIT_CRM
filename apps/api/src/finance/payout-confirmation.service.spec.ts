@@ -238,6 +238,15 @@ describe('validateTransaction — the transfer the receipt link names (#1721)', 
     expect(h.notify).toHaveBeenCalledTimes(1)
   })
 
+  it('validates when another income holds it (owner decision 2026-12-27)', async () => {
+    findConsumedMock.mockResolvedValue({ purpose: 'ADMIN_INCOME', referenceId: 'inc-2' })
+    const h = harness()
+    await expect(
+      h.svc.validateTransaction('inc-1', 'validate', null, ADMIN),
+    ).resolves.toBeUndefined()
+    expect(h.notify).toHaveBeenCalledTimes(1)
+  })
+
   it('a reject never asks: a held transfer is a reason to reject', async () => {
     findConsumedMock.mockResolvedValue({ purpose: 'SALARY', referenceId: 'sal-1' })
     await harness().svc.validateTransaction('inc-1', 'reject', 'spent', ADMIN)

@@ -115,7 +115,12 @@ export function CheckHashDialog({ open, onClose }: { open: boolean; onClose: () 
   const release = useMutation({
     mutationFn: (data: ReleaseOnChainHashDto) => financeApi.releaseOnChainHash(data),
     // On the mutation itself, so the outcome is reported even if the window was closed.
-    onSuccess: () => toast.success(t`Хеш звільнено`),
+    onSuccess: ({ heldBy }) =>
+      toast.success(
+        heldBy
+          ? t`Хеш звільнено. Тепер цей переказ закріплено за іншим доходом, у якому його вказано`
+          : t`Хеш звільнено`,
+      ),
     onError: (err) => {
       releasingRef.current = false
       toast.error(getApiErrorMessage(err, t`Не вдалося звільнити хеш`))
