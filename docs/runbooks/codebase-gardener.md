@@ -76,7 +76,7 @@ Work the frontier until it is empty of FIX items.
 - **Critical zones** (auth, RBAC, money, migrations, prod data, `.claude/hooks/**`) keep a Claude
   writer and a mandatory security-reviewer. A known defect with one obvious fix there is fixed in the
   run; a fork there (two defensible behaviours) is A3 by `autonomy-levels.md` and goes to Phase 3.
-- **Reviews:** code-reviewer on every PR, security-reviewer on critical zones, `second-opinion` per PR.
+- **Reviews:** code-reviewer on every PR, security-reviewer on critical zones, the `review` skill per PR.
   Every H/M/L finding is fixed, refuted with evidence, or decided by the owner (`contracts.md` §4) — never dropped.
 - **Merge on ready:** CI green + clean reviewers → merge (label `merge-approved`; a PR touching
   `.github/workflows/**` merges manually with `gh pr merge --squash`). Check CI yourself with
@@ -96,7 +96,7 @@ Work the frontier until it is empty of FIX items.
   - Cancel the queued runs of a superseded head so the queue serves the new one:
     `gh run list --commit <old-sha> --status queued --json databaseId`, then `gh run cancel <id>` each.
   - Adding `merge-approved` re-queues Flow Gate, and the auto-merge job can time out waiting for it
-    under a busy runner queue (it then posts "Автомерж НЕ выполнился" naming Flow Gate pending). Once
+    under a busy runner queue (it then posts "Auto-merge did NOT complete" naming Flow Gate pending). Once
     `gh pr checks` shows Flow Gate pass, merge it yourself with `gh pr merge <N> --squash` (never `--admin`).
 - **Backlog bookkeeping:** only the orchestrator edits `BACKLOG-followups.md`, in one PR per run
   (`git fetch` right before committing — numbering collides with parallel sessions). A closed item
@@ -125,7 +125,7 @@ are never asked.
 
 Merged PRs (number, one line each); intake counts per bucket and what moved; owner answers applied;
 EXTERNAL / BLOCKED list with the unblocking condition; BEFORE/AFTER measurements (incl. CI wall time
-and the 3 slowest jobs); routing and `second-opinion` lines.
+and the 3 slowest jobs); routing and `review:` lines.
 
 ## Categories (what it does per run)
 

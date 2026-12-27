@@ -19,6 +19,7 @@ import {
   detectVolumeDrop,
   durationMs,
   median,
+  receivedPerDay,
   runDetectors,
 } from './detectors'
 import { classifyHealth } from './classify-health'
@@ -165,6 +166,37 @@ describe('detectVolumeDrop', () => {
     // Yesterday was healthy (100); today is a steep drop. Only today must count.
     const runs = daily(14, (i) => ({ received: i === 0 ? 5 : 100 }))
     expect(detectVolumeDrop(snap(runs))).toContain('VOLUME_DROP')
+  })
+
+  it('counts a run in the 24 h window of its age; exactly 24 h old opens the next one', () => {
+    const at = (ageMs: number, received: number) =>
+      run({ startedAt: new Date(NOW.getTime() - ageMs), received })
+    const runs = [
+      at(0, 1),
+      at(DAY_MS - 1, 2),
+      at(DAY_MS, 4),
+      at(2 * DAY_MS - 1, 8),
+      at(7 * DAY_MS, 16),
+    ]
+    expect([...receivedPerDay(runs, NOW)]).toEqual([
+      [0, 3],
+      [1, 12],
+      [7, 16],
+    ])
+  })
+
+  it('compares the last 24 h with the same hours a week ago, whatever the calendar day', () => {
+    // A source with a quiet Sunday, one run every 6 h. At 03:00 on a Monday the last 24 h are the
+    // Sunday: they are compared with the last Sunday, not with the full Monday before.
+    const monday = new Date('2026-01-19T03:00:00.000Z')
+    const history = (lastSunday: number) =>
+      Array.from({ length: 14 * 4 }, (_, i) => {
+        const startedAt = new Date(monday.getTime() - i * 6 * 60 * 60 * 1000 - 1)
+        const received = startedAt.getUTCDay() === 0 ? 10 : 100
+        return run({ startedAt, received: i < 4 ? lastSunday : received })
+      })
+    expect(detectVolumeDrop({ ...snap(history(10)), now: monday })).toEqual([])
+    expect(detectVolumeDrop({ ...snap(history(2)), now: monday })).toEqual(['VOLUME_DROP'])
   })
 })
 
