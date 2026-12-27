@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
@@ -479,6 +479,9 @@ export function TransactionDetailDialog({
   const [attachOpen, setAttachOpen] = useState(false)
   // The payout window with the manual confirmation, opened from the footer by an ADMIN.
   const [payoutId, setPayoutId] = useState<string | null>(null)
+  // Asked for in the footer. It opens once the details are gone and focus is back on the row, so
+  // that the payout window returns focus there and not to the button that left with the details.
+  const nextPayoutId = useRef<string | null>(null)
 
   // Fetch fresh single transaction (includes payoutRequest details)
   const { data: detail, isLoading } = useQuery({
@@ -545,7 +548,13 @@ export function TransactionDetailDialog({
   return (
     <>
       <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
-        <CrmDialogContent maxWidth={showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}>
+        <CrmDialogContent
+          maxWidth={showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}
+          onCloseAutoFocus={() => {
+            setPayoutId(nextPayoutId.current)
+            nextPayoutId.current = null
+          }}
+        >
           <CrmDialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pr-10 text-base">
               {row && (
@@ -626,7 +635,7 @@ export function TransactionDetailDialog({
               <Button
                 variant="outline"
                 size="sm"
-                className="min-h-11 sm:min-h-8"
+                className="min-h-11 lg:min-h-8"
                 onClick={onClose}
                 data-testid="detail-close"
               >
@@ -635,7 +644,7 @@ export function TransactionDetailDialog({
               {!readOnly && canQuickPayout && onQuickPayout && (
                 <Button
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
+                  className="min-h-11 lg:min-h-8"
                   onClick={() => onQuickPayout(row)}
                   data-testid="detail-quick-payout"
                 >
@@ -646,9 +655,9 @@ export function TransactionDetailDialog({
               {manualPayoutId && (
                 <Button
                   size="sm"
-                  className="min-h-11 sm:min-h-8"
+                  className="min-h-11 lg:min-h-8"
                   onClick={() => {
-                    setPayoutId(manualPayoutId)
+                    nextPayoutId.current = manualPayoutId
                     onClose()
                   }}
                   data-testid="detail-manual-confirm-payout"

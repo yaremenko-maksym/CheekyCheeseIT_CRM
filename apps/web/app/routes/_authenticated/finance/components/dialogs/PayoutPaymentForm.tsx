@@ -9,6 +9,7 @@ import {
   Settings2,
   Wallet,
   XCircle,
+  type LucideIcon,
 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
@@ -24,6 +25,7 @@ import { DatePickerField } from '@/components/ui/date-picker'
 import { BackdateReasonField } from './BackdateReasonField'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES } from '../../constants'
@@ -48,12 +50,10 @@ const MANUAL_METHOD_MESSAGES = {
   ADMIN_USDT: msg`USDT партнера`, // en: Partner's USDT
 } satisfies Record<ManualMethod, MessageDescriptor>
 
-const MANUAL_METHOD_ICONS: Record<ManualMethod, React.ReactNode> = {
-  CASH: <Banknote className="h-3.5 w-3.5" />,
-  ADMIN_USDT: <Wallet className="h-3.5 w-3.5" />,
-}
-
-const MANUAL_METHODS: ManualMethod[] = ['CASH', 'ADMIN_USDT']
+const MANUAL_METHODS = [
+  { value: 'CASH', icon: Banknote, testId: 'payout-detail-manual-method-cash' },
+  { value: 'ADMIN_USDT', icon: Wallet, testId: 'payout-detail-manual-method-admin_usdt' },
+] satisfies { value: ManualMethod; icon: LucideIcon; testId: string }[]
 
 /**
  * PayoutPaymentForm — the BODY of "step 2" of the payout flow, extracted
@@ -72,10 +72,11 @@ const MANUAL_METHODS: ManualMethod[] = ['CASH', 'ADMIN_USDT']
  */
 export function PayoutPaymentForm({
   state,
-  canManualConfirm,
+  canManualConfirm = false,
 }: {
   state: PayoutPaymentFormState
-  canManualConfirm: boolean
+  /** The viewer confirms the payout by hand instead of paying it: an ADMIN. */
+  canManualConfirm?: boolean
 }) {
   const { t } = useLingui()
   const locale = useLocale()
@@ -160,64 +161,81 @@ export function PayoutPaymentForm({
               </span>
             </div>
 
-            {/* Divider */}
-            <div className="border-t border-border/40" />
+            {canManualConfirm ? (
+              !isPaid && (
+                <p
+                  className="border-t border-border/40 pt-3 text-xs text-muted-foreground"
+                  data-testid="payout-detail-manual-hint"
+                >
+                  <Trans>
+                    Підтверджуйте лише виплату, яку ви вже отримали: переказ у мережі не
+                    перевіряється. Виплата стане оплаченою вибраною датою, а спосіб, примітка й хеш
+                    збережуться.
+                  </Trans>
+                </p>
+              )
+            ) : (
+              <>
+                {/* Divider */}
+                <div className="border-t border-border/40" />
 
-            {/* Address row */}
-            <div className="space-y-1">
-              <p
-                className="text-xs text-muted-foreground"
-                data-testid="payout-detail-contract-address-label"
-              >
-                <Trans>Адреса гаманця адміністратора (USDT ERC-20):</Trans>
-              </p>
-              {payout.contractAddress ? (
-                <div className="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2">
-                  <code
-                    className="flex-1 text-xs font-mono break-all min-w-0 text-foreground/90"
-                    data-testid="payout-detail-contract-address"
+                {/* Address row */}
+                <div className="space-y-1">
+                  <p
+                    className="text-xs text-muted-foreground"
+                    data-testid="payout-detail-contract-address-label"
                   >
-                    {payout.contractAddress}
-                  </code>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 w-7 px-0 shrink-0"
-                    onClick={() => copyAddress(payout.contractAddress)}
-                    aria-label={t`Копіювати адресу`}
-                    data-testid="payout-detail-copy-address"
-                  >
-                    {copied ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-500" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
-                  </Button>
-                </div>
-              ) : (
-                <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2">
-                  <p className="text-xs text-destructive/80">
-                    <Trans>Адміністратор ще не вказав гаманець</Trans>
+                    <Trans>Адреса гаманця адміністратора (USDT ERC-20):</Trans>
                   </p>
+                  {payout.contractAddress ? (
+                    <div className="flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2">
+                      <code
+                        className="flex-1 text-xs font-mono break-all min-w-0 text-foreground/90"
+                        data-testid="payout-detail-contract-address"
+                      >
+                        {payout.contractAddress}
+                      </code>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-11 w-11 px-0 shrink-0 lg:h-7 lg:w-7"
+                        onClick={() => copyAddress(payout.contractAddress)}
+                        aria-label={t`Копіювати адресу`}
+                        data-testid="payout-detail-copy-address"
+                      >
+                        {copied ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-500" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2">
+                      <p className="text-xs text-destructive/80">
+                        <Trans>Адміністратор ще не вказав гаманець</Trans>
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        <Trans>Зверніться до адміністратора.</Trans>
+                      </p>
+                    </div>
+                  )}
                   <p className="text-[11px] text-muted-foreground">
-                    <Trans>Зверніться до адміністратора.</Trans>
-                  </p>
-                </div>
-              )}
-              <p className="text-[11px] text-muted-foreground">
-                <Trans>
-                  Переведіть {fmtAmount(payout.payableAmount, 'USDT')}{' '}
-                  {/* Stryker disable next-line StringLiteral: `PayoutDetailDialog.test.tsx`'s
+                    <Trans>
+                      Переведіть {fmtAmount(payout.payableAmount, 'USDT')}{' '}
+                      {/* Stryker disable next-line StringLiteral: `PayoutDetailDialog.test.tsx`'s
                       "renders the admin wallet address..." test asserts this exact
                       sentence via `getByText(/на адресу гаманця адміністратора \(ERC-20\).../)` —
                       hand-verified by temporarily mutating this text and re-running that
                       test file, which fails as expected. Stryker's per-test coverage
                       attribution reports this line as unreached/survived regardless. */}
-                  на адресу гаманця адміністратора (ERC-20), потім вставте хеш транзакції.
-                </Trans>
-              </p>
-            </div>
+                      на адресу гаманця адміністратора (ERC-20), потім вставте хеш транзакції.
+                    </Trans>
+                  </p>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Transactions in this payout. Originally SENIOR_INCOME-only (PR
@@ -377,7 +395,7 @@ export function PayoutPaymentForm({
                 onChange={setPayoutDate}
                 {...(payoutMinDate ? { minDate: payoutMinDate } : {})}
                 {...(payoutMinDate ? { 'aria-describedby': 'payout-payment-date-helper' } : {})}
-                className="h-9 text-sm"
+                className="h-11 text-sm lg:h-9"
                 data-testid="payout-detail-txdate"
               />
               {payoutMinDate && (
@@ -638,34 +656,18 @@ export function PayoutPaymentForm({
                 <Label className="text-xs text-muted-foreground">
                   <Trans>Спосіб виплати</Trans>
                 </Label>
-                <div
-                  role="radiogroup"
-                  aria-label={t`Метод ручного підтвердження`}
-                  className="grid grid-cols-2 gap-2 max-sm:grid-cols-1"
-                >
-                  {MANUAL_METHODS.map((m) => {
-                    const active = manualMethod === m
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => setManualMethod(m)}
-                        data-testid={`payout-detail-manual-method-${m.toLowerCase()}`}
-                        className={cn(
-                          'flex flex-col items-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-medium transition-colors cursor-pointer',
-                          active
-                            ? 'border-primary bg-primary/10 text-foreground'
-                            : 'border-border bg-muted/20 text-muted-foreground hover:bg-muted/40',
-                        )}
-                      >
-                        {MANUAL_METHOD_ICONS[m]}
-                        <span>{i18n._(MANUAL_METHOD_MESSAGES[m])}</span>
-                      </button>
-                    )
-                  })}
-                </div>
+                <SegmentedToggle
+                  size="sm"
+                  value={manualMethod}
+                  onChange={setManualMethod}
+                  ariaLabel={t`Метод ручного підтвердження`}
+                  options={MANUAL_METHODS.map((method) => ({
+                    ...method,
+                    label: i18n._(MANUAL_METHOD_MESSAGES[method.value]),
+                  }))}
+                  className="flex w-full"
+                  itemClassName="flex-1"
+                />
               </div>
 
               <div className="space-y-1">
@@ -705,7 +707,7 @@ export function PayoutPaymentForm({
                     autoCorrect="off"
                     spellCheck={false}
                     autoComplete="off"
-                    className="h-8 text-xs font-mono"
+                    className="h-11 text-xs font-mono lg:h-8"
                   />
                   {manualTxHashError && (
                     <p id="payout-manual-tx-hash-error" className="text-[11px] text-destructive">
@@ -721,7 +723,7 @@ export function PayoutPaymentForm({
                 onMouseDown={keepFieldFocus}
                 onClick={submitManual}
                 disabled={manualMutation.isPending}
-                className="w-full mt-1"
+                className="w-full mt-1 min-h-11 lg:min-h-8"
                 data-testid="payout-detail-manual-submit"
               >
                 {manualMutation.isPending ? (

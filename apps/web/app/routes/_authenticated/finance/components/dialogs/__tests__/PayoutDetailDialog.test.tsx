@@ -299,13 +299,50 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
     expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
   })
 
-  it('shows no company-account hint and lays the two methods out in two columns', () => {
+  it('is one radio group: an arrow key picks the other method and moves focus to it', () => {
     currentRole = 'ADMIN'
     renderDialog()
-    expect(screen.queryByText(/рахунку компанії/i)).not.toBeInTheDocument()
-    const group = screen.getByRole('radiogroup', { name: 'Метод ручного підтвердження' })
-    expect(group).toHaveClass('grid', 'gap-2', 'grid-cols-2', 'max-sm:grid-cols-1')
-    expect(group).not.toHaveClass('grid-cols-3')
+    const cash = screen.getByRole('radio', { name: 'Готівка' })
+    const usdt = screen.getByRole('radio', { name: 'USDT партнера' })
+    expect(usdt).toBeChecked()
+    expect(cash).toHaveAttribute('tabindex', '-1')
+    usdt.focus()
+    fireEvent.keyDown(usdt, { key: 'ArrowRight' })
+    expect(cash).toBeChecked()
+    expect(cash).toHaveFocus()
+  })
+
+  it('tells an ADMIN what is confirmed instead of how to pay', () => {
+    currentRole = 'ADMIN'
+    renderDialog()
+    expect(screen.getByTestId('payout-detail-manual-hint')).toHaveTextContent(
+      'Підтверджуйте лише виплату, яку ви вже отримали',
+    )
+    expect(screen.queryByTestId('payout-detail-contract-address-label')).not.toBeInTheDocument()
+    expect(screen.queryByText(/потім вставте хеш транзакції/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('payout-detail-payable')).toBeInTheDocument()
+  })
+
+  it.each(UNPRIVILEGED)(
+    'gives a %s the payment instruction and not the text for an ADMIN',
+    (role) => {
+      currentRole = role
+      renderDialog()
+      expect(screen.queryByTestId('payout-detail-manual-hint')).not.toBeInTheDocument()
+      expect(screen.getByTestId('payout-detail-contract-address-label')).toBeInTheDocument()
+    },
+  )
+
+  it('has targets of 44 px below 1024 px', () => {
+    currentRole = 'ADMIN'
+    renderDialog()
+    for (const el of [
+      screen.getByRole('radio', { name: 'Готівка' }),
+      screen.getByTestId('payout-detail-manual-submit'),
+      screen.getByRole('button', { name: 'Скасувати' }),
+    ])
+      expect(el).toHaveClass('min-h-11')
+    expect(screen.getByTestId('payout-detail-manual-tx-hash')).toHaveClass('h-11')
   })
 
   it('the method radiogroup carries its aria-label; each button shows its own short label and toggles aria-checked on click', () => {

@@ -3,11 +3,12 @@
  * in the details of a payout the endpoint accepts, and nobody else sees it.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState, type ReactNode } from 'react'
 
 import type { TransactionDto } from '@crm/shared'
+import { FinanceTab } from '@/components/user-profile/tabs/FinanceTab'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 import { TransactionDetailDialog } from '../TransactionDetailDialog'
@@ -17,7 +18,9 @@ let role = 'ADMIN'
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'viewer-1', role } }) }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  useNavigate: () => vi.fn(),
 }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const REQUEST = '00000000-0000-4000-8000-0000000000aa'
 const PAYOUT_REQUEST = {
@@ -32,14 +35,26 @@ const PAYOUT_REQUEST = {
   createdAt: '2026-06-20T00:00:00.000Z',
 }
 let currentTx: TransactionDto
+/** The payout is paid on the server: by the press of the test, or by somebody else before it. */
+let paid = false
+let refused = false
+const serverTx = () => (paid ? { ...currentTx, status: 'PAID' } : currentTx)
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn((url: string) => {
-      if (url === `/payout-requests/${REQUEST}`) return Promise.resolve({ data: PAYOUT_REQUEST })
-      if (url === `/transactions/${currentTx.id}`) return Promise.resolve({ data: currentTx })
+      if (url === `/payout-requests/${REQUEST}`)
+        return Promise.resolve({ data: { ...PAYOUT_REQUEST, status: paid ? 'PAID' : 'PENDING' } })
+      if (url === `/transactions/${currentTx.id}`) return Promise.resolve({ data: serverTx() })
+      if (url === '/users/senior-1/transactions') return Promise.resolve({ data: [serverTx()] })
+      if (url.startsWith('/balances/total-earned/'))
+        return Promise.resolve({ data: { total: 0, breakdown: {} } })
       return Promise.resolve({
         data: { usdUah: '41', usdtUah: '41', eurUah: '45', date: '2026-12-01' },
       })
+    }),
+    post: vi.fn(() => {
+      paid = true
+      return refused ? Promise.reject(new Error('already paid')) : Promise.resolve({ data: {} })
     }),
   },
 }))
@@ -79,6 +94,8 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   role = 'ADMIN'
+  paid = false
+  refused = false
 })
 
 describe('manual confirmation from the details of a payout', () => {
@@ -118,5 +135,54 @@ describe('manual confirmation from the details of a payout', () => {
   ] as [string, Partial<TransactionDto>][])('is not there for %s', async (_name, over) => {
     await openDetail(over)
     expect(control()).not.toBeInTheDocument()
+  })
+})
+
+describe('after a manual confirmation', () => {
+  /** The finance tab of a profile: a real list whose row opens the details. */
+  async function confirmFromProfile() {
+    currentTx = PAYOUT
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <FinanceTab userId="senior-1" targetRole="SENIOR" />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    await openFromRow()
+    fireEvent.click(await screen.findByTestId('detail-manual-confirm-payout'))
+    fireEvent.click(await screen.findByTestId('payout-detail-manual-submit'))
+  }
+  const row = () => screen.getByTestId(`tx-row-${PAYOUT.id}`)
+  async function openFromRow() {
+    await screen.findByTestId(`tx-row-${PAYOUT.id}`)
+    row().focus()
+    fireEvent.click(row())
+  }
+
+  it('the row of the profile is paid, has focus, and its details have no button', async () => {
+    await confirmFromProfile()
+    await waitFor(() => {
+      expect(row()).toHaveTextContent('Оплачено')
+    })
+    expect(screen.queryByTestId('payout-detail-dialog')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(row()).toHaveFocus()
+    })
+    await openFromRow()
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toHaveTextContent('Оплачено')
+    })
+    expect(control()).not.toBeInTheDocument()
+  })
+
+  it('a refusal reads the payout again: a payout paid meanwhile has no form', async () => {
+    refused = true
+    await confirmFromProfile()
+    expect(await screen.findByText('Виплата (оплачена)')).toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('payout-detail-manual-hint')).not.toBeInTheDocument()
   })
 })

@@ -566,7 +566,7 @@ describe('a refusal belongs to its own payout', () => {
             description: expect.stringMatching(/^Senior payout-a · 1\D300,00\D?USDT$/),
           }),
         )
-        expect(reread).toHaveBeenCalledWith({ queryKey: ['payout-request', 'payout-a'] })
+        expect(reread).toHaveBeenCalledWith({ queryKey: ['payout-request'] })
         act(() => {
           vi.advanceTimersByTime(5000)
         })

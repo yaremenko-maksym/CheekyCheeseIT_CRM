@@ -159,6 +159,17 @@ async function submit() {
   })
 }
 
+/** What a confirmation or its refusal reads again. */
+const PAYOUT_VIEWS = [
+  ['transactions'],
+  ['transaction'],
+  ['profile-transactions'],
+  ['payout-requests'],
+  ['payout-request'],
+  ['pending-obligations'],
+  ['finance-summary'],
+  ['notifications'],
+]
 const invalidatedKeys = () =>
   invalidateQueriesMock.mock.calls.map((c) => (c[0] as { queryKey: string[] }).queryKey)
 
@@ -487,13 +498,7 @@ describe('ConfirmPayoutDialog', () => {
     fireEvent.click(screen.getByTestId('confirm-payout-method-cash'))
     await submit()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(invalidatedKeys()).toEqual([
-      ['transactions'],
-      ['finance-summary'],
-      ['payout-requests'],
-      ['payout-request'],
-      ['pending-obligations'],
-    ])
+    expect(invalidatedKeys()).toEqual(PAYOUT_VIEWS)
     expect(toast.success).toHaveBeenCalledWith('Оплату підтверджено')
   })
 
@@ -513,7 +518,7 @@ describe('ConfirmPayoutDialog', () => {
         response: { status: 403, data: { statusCode: 403, code: 'FORBIDDEN', message: 'x' } },
       }),
     )
-    expect(invalidatedKeys()).toEqual([['transactions'], ['pending-obligations']])
+    expect(invalidatedKeys()).toEqual(PAYOUT_VIEWS)
   })
 
   // QA-LOW-1 (#1689): the API's `message` is the English fallback of `code`.
