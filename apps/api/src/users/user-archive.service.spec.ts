@@ -8,6 +8,7 @@ import { getTableName, type SQL, type Table } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { projectMembers, projects, teamMembers, teams, users, type User } from '../database/schema'
+import { lockArchiveScope } from './archive-scope-lock.util'
 import { UserArchiveService } from './user-archive.service'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { lockUserRowFirst } from '../common/lock-order'
@@ -20,6 +21,8 @@ const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 vi.mock('../job-sourcing/dirty-producers')
 // PR #1623 fix round 3: the global lock-order helper is proven in common/lock-order.spec.ts.
 vi.mock('../common/lock-order')
+// What it locks is pinned in `archive-scope-lock.util.spec.ts`; here: when it runs.
+vi.mock('./archive-scope-lock.util')
 vi.mock('./manager-user-writes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./manager-user-writes')>()),
   assertArchiveCascadeInScope: vi.fn(),
@@ -502,6 +505,7 @@ describe('UserArchiveService.archive: the scope is checked again on the locked r
   const MANAGER_ACTOR = { id: 'm1', role: 'MANAGER' } as const
   const OUT = apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403)
   const gate = vi.mocked(assertArchiveCascadeInScope)
+  const scopeLock = vi.mocked(lockArchiveScope)
   const SENIOR_ROWS = [
     [user('SENIOR')],
     [{ teamId: 't1' }],
@@ -520,11 +524,13 @@ describe('UserArchiveService.archive: the scope is checked again on the locked r
   beforeEach(() => {
     gate.mockReset()
     gate.mockResolvedValue(undefined)
+    scopeLock.mockClear()
   })
 
   it('SENIOR by a MANAGER: the locks, the team row, the check, then the writes', async () => {
     const { svc, tx, reads, forCalls, updates, cancelShares } = makeService(SENIOR_ROWS)
     await svc.archive('u1', 'm1', MANAGER_ACTOR)
+    expect(scopeLock.mock.calls).toEqual([[tx, 'u1', 'SENIOR']])
     expect(gate.mock.calls).toEqual([
       [{ db: tx }, 'm1', 'u1'],
       [{ db: tx }, 'm1', 'u1'],
@@ -557,6 +563,7 @@ describe('UserArchiveService.archive: the scope is checked again on the locked r
   it('JUNIOR by a MANAGER: his projects FOR SHARE, the check, then the memberships', async () => {
     const { svc, tx, forCalls, updates } = makeService(JUNIOR_ROWS)
     await svc.archive('u1', 'm1', MANAGER_ACTOR)
+    expect(scopeLock.mock.calls).toEqual([[tx, 'u1', 'JUNIOR']])
     expect(forCalls).toEqual(['update', 'share'])
     expect(gate.mock.calls[1]).toEqual([{ db: tx }, 'm1', 'u1'])
     const second = gate.mock.invocationCallOrder[1]!
@@ -572,37 +579,25 @@ describe('UserArchiveService.archive: the scope is checked again on the locked r
     expect(updates.map((u) => u.table)).toEqual([users])
   })
 
-  // The teams of the memberships the archive closes: every one of an HR; for a DROP all but the drop
-  // team, which `archiveDropTeam` locks.
-  const MINE = (n: number) =>
-    `"teams"."id" in (select "team_members"."team_id" from "team_members" where "team_members"."user_id" = $${n} and "team_members"."left_at" is null)`
-  const HR_TEAMS: Read = { fields: ['id'], where: MINE(1), params: ['u1'], order: [BY_ID] }
-  const DROP_TEAMS: Read = {
-    fields: ['id'],
-    where: `(${MINE(1)} and "teams"."type" <> $2)`,
-    params: ['u1', 'DROP'],
-    order: [BY_ID],
-  }
-  const LOCKED = [{ id: 't-reg' }]
   const DROP_ROWS = [[{ teamId: 't9' }], [{ teamId: 't-reg' }], [user('DROP')]]
   const LEAVERS = [
     {
       name: 'HR',
-      lock: HR_TEAMS,
+      role: 'HR',
       row: [user('HR')],
       rest: [[{ id: 'm1', teamId: 't-reg' }], [user('HR')]],
       fire: (svc: UserArchiveService, as: WriteActor) => svc.archive('u1', as.id, as),
     },
     {
       name: 'DROP',
-      lock: DROP_TEAMS,
+      role: 'DROP',
       row: [user('DROP')],
       rest: DROP_ROWS,
       fire: (svc: UserArchiveService, as: WriteActor) => svc.archive('u1', as.id, as),
     },
     {
       name: 'DROP through archiveDrop',
-      lock: DROP_TEAMS,
+      role: 'DROP',
       row: [user('DROP')],
       rest: DROP_ROWS,
       fire: (svc: UserArchiveService, as: WriteActor) => svc.archiveDrop('u1', as as SessionUser),
@@ -610,39 +605,42 @@ describe('UserArchiveService.archive: the scope is checked again on the locked r
   ]
 
   it.each(LEAVERS)(
-    '$name by a MANAGER: the teams left FOR SHARE by ascending id, then the check, then the writes',
-    async ({ lock, row, rest, fire }) => {
-      const { svc, tx, reads, forCalls, updates } = makeService([row, LOCKED, ...rest], {
+    '$name by a MANAGER: the scope is locked, then the check, then the writes',
+    async ({ role, row, rest, fire }) => {
+      const { svc, tx, forCalls, updates } = makeService([row, ...rest], {
         returns: [[{ teamId: 't-reg' }]],
       })
       await fire(svc, MANAGER_ACTOR)
-      expect(reads[1]).toEqual(lock)
-      expect(forCalls).toEqual(['update', 'share'])
+      expect(scopeLock.mock.calls).toEqual([[tx, 'u1', role]])
+      expect(forCalls).toEqual(['update'])
       expect(gate.mock.calls).toEqual([[{ db: tx }, 'm1', 'u1']])
       const checked = gate.mock.invocationCallOrder[0]!
-      expect(checked).toBeGreaterThan(tx.select.mock.invocationCallOrder[1]!)
+      const locked = scopeLock.mock.invocationCallOrder[0]!
+      expect(locked).toBeGreaterThan(tx.select.mock.invocationCallOrder[0]!)
+      expect(checked).toBeGreaterThan(locked)
       expect(checked).toBeLessThan(tx.update.mock.invocationCallOrder[0]!)
       expect(updates.map((u) => u.table)).toContain(teamMembers)
     },
   )
 
   it.each(LEAVERS)(
-    '$name by a MANAGER, out of scope on the locked teams: nothing is written',
+    '$name by a MANAGER, out of scope on the locked rows: nothing is written',
     async ({ row, rest, fire }) => {
       gate.mockRejectedValueOnce(OUT)
-      const { svc, updates, teamAudit } = makeService([row, LOCKED, ...rest])
+      const { svc, updates, teamAudit } = makeService([row, ...rest])
       await expect(fire(svc, MANAGER_ACTOR)).rejects.toBe(OUT)
       expect(updates).toEqual([])
       expect(teamAudit.record).not.toHaveBeenCalled()
     },
   )
 
-  it.each(LEAVERS)('$name by an ADMIN: no team lock, no check', async ({ row, rest, fire }) => {
+  it.each(LEAVERS)('$name by an ADMIN: no scope lock, no check', async ({ row, rest, fire }) => {
     const { svc, forCalls } = makeService([row, ...rest], {
       returns: [[{ teamId: 't-reg' }]],
     })
     await fire(svc, ADMIN_ACTOR)
     expect(forCalls).toEqual(['update'])
+    expect(scopeLock).not.toHaveBeenCalled()
     expect(gate).not.toHaveBeenCalled()
   })
 
@@ -659,6 +657,7 @@ describe('UserArchiveService.archive: the scope is checked again on the locked r
     const junior = makeService(JUNIOR_ROWS)
     await junior.svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(junior.forCalls).toEqual(['update', 'key share'])
+    expect(scopeLock).not.toHaveBeenCalled()
     expect(gate).not.toHaveBeenCalled()
   })
 

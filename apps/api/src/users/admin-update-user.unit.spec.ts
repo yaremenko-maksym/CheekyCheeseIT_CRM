@@ -512,7 +512,7 @@ describe('UsersService.adminUpdateUser — email change checks', () => {
   it('no email in the body: no email probes', async () => {
     const h = makeHarness()
     await edit(h, { displayName: 'N' }, 'admin-1')
-    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'update', 'tx-end'])
+    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'update', 'tx-end'])
   })
 
   it('409 USER_EMAIL_EXISTS when findByEmail returns ANOTHER user; nothing after the probe', async () => {
@@ -599,6 +599,7 @@ describe('UsersService.adminUpdateUser — WORK-row sync (upsertWorkEmail) on an
     const idx = ops(h.log).indexOf('tx-begin')
     expect(h.log.slice(idx)).toEqual([
       { op: 'tx-begin' },
+      expect.objectContaining({ op: 'lock', on: 'tx', table: 'users', strength: 'update' }),
       expect.objectContaining({ op: 'update', on: 'tx', table: 'users' }),
       {
         op: 'findFirst',
@@ -1043,7 +1044,7 @@ describe('UsersService.adminUpdateUser — base-share change (pending-share flow
       shareResult: { pendingSeniorSharePercent: 31 },
     })
     const out = await edit(h, { seniorSharePercent: 31 }, 'admin-1')
-    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'update', 'propose', 'tx-end'])
+    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'update', 'propose', 'tx-end'])
     expect(h.proposeSeniorShareChangeInTx).toHaveBeenCalledWith(h.tx, h.existing, 31, 'admin-1')
     // the PRE-update snapshot (findById row), not the UPDATE ... RETURNING row
     expect(h.proposeSeniorShareChangeInTx.mock.calls[0]![1]).toBe(h.existing)
@@ -1363,6 +1364,45 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
     })
   })
 
+  describe('the role read under the lock', () => {
+    it.each([
+      ['an edit without a role', { displayName: 'N' }],
+      ['the stored role again', { role: 'SENIOR' as const }],
+    ])('%s: another role by now is refused with 409, nothing written', async (_name, data) => {
+      const h = makeHarness({ ...senior(), lockedRole: 'JUNIOR' })
+      await expect(edit(h, data, 'admin-1')).rejects.toMatchObject(
+        code('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', 409),
+      )
+      expect(userUpdate(h.log)).toBeUndefined()
+    })
+
+    it('an ADMIN who sets another role overrides it; the dirty mark carries the replaced role', async () => {
+      const h = makeHarness({ lockedRole: 'SENIOR', updated: [makeUser({ role: 'HR' })] })
+      await edit(h, { role: 'HR' }, 'admin-1')
+      expect(vi.mocked(markUserEditDirty)).toHaveBeenLastCalledWith(
+        h.tx,
+        'target-1',
+        { ...h.existing, role: 'SENIOR' },
+        expect.objectContaining({ role: 'HR' }),
+      )
+    })
+
+    it.each([
+      ['a SENIOR who stays one', senior(), { displayName: 'N' }, 'no key update'],
+      ['the same e-mail', {}, { email: 'old@cc.com' }, 'no key update'],
+      ['a new e-mail', {}, { email: 'new@cc.com' }, 'update'],
+      ['a leaving SENIOR', senior(), { role: 'HR' as const }, 'update'],
+    ])(
+      '%s: locked once, in the strongest lock the edit needs',
+      async (_name, harness, data, strength) => {
+        const h = makeHarness(harness)
+        await edit(h, data, 'admin-1')
+        const locks = h.log.filter((e) => e.op === 'lock')
+        expect(locks.map((e) => [e.params, e.strength])).toEqual([[['target-1'], strength]])
+      },
+    )
+  })
+
   it('SR-L-4: a SENIOR demoted in the same PATCH locks no requested HR', async () => {
     const h = makeHarness(senior())
     await edit(h, { role: 'HR', hrIds: ['h'] }, 'admin-1')
@@ -1373,10 +1413,10 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
     ['an empty HR list', senior(), { hrIds: [] }],
     ['no HR list', senior(), { displayName: 'N' }],
     ['a non-SENIOR target', {}, { hrIds: ['h'] }],
-  ])('SR-L-4: %s takes no user lock', async (_name, harness, data) => {
+  ])('SR-L-4: %s locks the target only', async (_name, harness, data) => {
     const h = makeHarness(harness)
     await edit(h, data, 'admin-1')
-    expect(h.log.some((e) => e.op === 'lock')).toBe(false)
+    expect(h.log.filter((e) => e.op === 'lock').map((e) => e.params)).toEqual([['target-1']])
   })
 
   it('actorId is forwarded as null when omitted (system caller)', async () => {
@@ -1475,15 +1515,22 @@ describe('UsersService.adminUpdateUser — ADMIN wallet locked by a PENDING payo
       code('FINANCE_ADMIN_WALLET_LOCKED_PENDING_PAYOUT', 409),
     )
     const steps = fromTx(h.log)
-    expect(steps.map((e) => e.op)).toEqual(['tx-begin', 'select', 'lock', 'update', 'select'])
-    expect(steps[1]).toMatchObject({
+    expect(steps.map((e) => e.op)).toEqual([
+      'tx-begin',
+      'lock',
+      'select',
+      'lock',
+      'update',
+      'select',
+    ])
+    expect(steps[2]).toMatchObject({
       on: 'tx',
       table: 'users',
       fields: ['role', 'walletUsdtErc20'],
       params: ['target-1'],
     })
-    expect(steps[2]).toEqual({ op: 'lock', on: 'tx', table: 'users', mode: 'no key update' })
-    expect(steps[4]).toMatchObject({
+    expect(steps[3]).toEqual({ op: 'lock', on: 'tx', table: 'users', mode: 'no key update' })
+    expect(steps[5]).toMatchObject({
       on: 'tx',
       table: 'payout_requests',
       where: '"payout_requests"."status" = $1',
@@ -1509,6 +1556,7 @@ describe('UsersService.adminUpdateUser — ADMIN wallet locked by a PENDING payo
     await expect(edit(h, { walletUsdtErc20: '0xOLD' }, 'target-1')).resolves.toBeDefined()
     expect(fromTx(h.log).map((e) => e.op)).toEqual([
       'tx-begin',
+      'lock',
       'select',
       'lock',
       'update',
@@ -1519,6 +1567,6 @@ describe('UsersService.adminUpdateUser — ADMIN wallet locked by a PENDING payo
   it('an edit that does not touch the wallet: no wallet lock, no PENDING probe', async () => {
     const h = lockedHarness(true)
     await expect(edit(h, { displayName: 'New' }, 'target-1')).resolves.toBeDefined()
-    expect(fromTx(h.log).map((e) => e.op)).toEqual(['tx-begin', 'update', 'tx-end'])
+    expect(fromTx(h.log).map((e) => e.op)).toEqual(['tx-begin', 'lock', 'update', 'tx-end'])
   })
 })

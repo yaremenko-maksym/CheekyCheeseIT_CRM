@@ -248,8 +248,8 @@ describe('UsersService — SR-M-6: uniform lock order (users → approvals) on e
     const h = buildHarness({ seniorSharePercent: 26, pendingSeniorSharePercent: null })
     await h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1', ADMIN_ACTOR)
     // The reference order every other path must now match.
-    expect(h.lockOrder).toEqual(['users:for-update', 'approvals:proposeInTx'])
-    expect(h.selectForCalls).toEqual(['no key update'])
+    expect(h.lockOrder).toEqual(['users:for-update', 'users:for-update', 'approvals:proposeInTx'])
+    expect(h.selectForCalls).toEqual(['no key update', 'no key update'])
     expect(h.txUpdateCalls.length).toBeGreaterThan(0)
   })
 

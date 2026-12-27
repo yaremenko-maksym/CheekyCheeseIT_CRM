@@ -4,7 +4,7 @@
  * after the row lock. Unit doubles for the mutation gate; the HTTP proof is
  * `users.manager-writes.rbac.integration.spec.ts`.
  */
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
 import { lockUserRowsFirst } from '../common/lock-order'
@@ -23,6 +23,8 @@ import { UsersService } from './users.service'
 vi.mock('../job-sourcing/dirty-producers')
 // PR #1623 fix round 3: the lock-order helper is proven in common/lock-order.spec.ts; inert here.
 vi.mock('../common/lock-order')
+// Pinned in `archive-scope-lock.util.spec.ts`; inert here.
+vi.mock('./archive-scope-lock.util')
 vi.mock('./manager-user-writes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./manager-user-writes')>()),
   assertActorMayWriteUser: vi.fn(),
@@ -46,7 +48,12 @@ beforeEach(() => {
   cascadeGate.mockResolvedValue(undefined)
   dropRoleGate.mockResolvedValue(undefined)
   lockGate.mockResolvedValue(undefined)
+  vi.mocked(lockUserRowsFirst).mockResolvedValue([])
 })
+
+/** The next locked read of the person finds this role. */
+const lockedRole = (role: Role) =>
+  vi.mocked(lockUserRowsFirst).mockResolvedValueOnce([{ id: 'u-1', role, archivedAt: null }])
 
 // A transaction whose tx records writes; the drop role-change gate must follow the row lock.
 function lockedTx() {
@@ -95,7 +102,7 @@ describe('UsersService.changeRole', () => {
   it('the drop role-change gate gets the locked role and the new role, under the lock; refused, no write', async () => {
     const h = lockedTx()
     const svc = usersService(h.db)
-    lockGate.mockResolvedValueOnce('JUNIOR')
+    lockedRole('JUNIOR')
     vi.spyOn(svc, 'findById').mockResolvedValue({
       id: 'u-1',
       role: 'JUNIOR',
@@ -104,6 +111,7 @@ describe('UsersService.changeRole', () => {
     } as never)
     dropRoleGate.mockRejectedValueOnce(STOP)
     await expect(svc.changeRole('u-1', 'HR', 'mgr-1', MANAGER)).rejects.toBe(STOP)
+    expect(vi.mocked(lockUserRowsFirst).mock.calls).toEqual([[h.tx, [['u-1', 'update']]]])
     expect(dropRoleGate).toHaveBeenCalledTimes(1)
     expect(dropRoleGate).toHaveBeenCalledWith({ db: h.tx }, MANAGER, 'u-1', 'JUNIOR', 'HR')
     expectAfterLock()
@@ -256,7 +264,7 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
   // Round 4 (SO-R3-2): the locked role wins over the stored read (JUNIOR here, DROP under the lock).
   it('the drop role-change gate gets the locked and the requested role, under the lock (SR-L-5)', async () => {
     const h = lockedTx()
-    lockGate.mockResolvedValueOnce('JUNIOR') // the stored role, unchanged under the lock (SO-R5-6)
+    lockedRole('JUNIOR') // the stored role, unchanged under the lock (SO-R5-6)
     dropRoleGate.mockRejectedValueOnce(STOP)
     await expect(
       new AdminUserUpdateService(
@@ -277,7 +285,7 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
   // (409, the caller retries), before the drop gate and any write.
   it('the locked role differs from the stored one: 409, no drop gate, no write', async () => {
     const h = lockedTx()
-    lockGate.mockResolvedValueOnce('JUNIOR')
+    lockedRole('JUNIOR')
     await expect(
       new AdminUserUpdateService(
         h.db as never,
@@ -295,7 +303,7 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
 describe('AdminUserUpdateService.changeRole: the role read under the lock (SO-R4-4, SO-R5-6)', () => {
   it('the locked role differs from the stored one (now MANAGER): 409, no write', async () => {
     const h = lockedTx()
-    lockGate.mockResolvedValueOnce('MANAGER')
+    lockedRole('MANAGER')
     await expect(
       new AdminUserUpdateService(
         h.db as never,
@@ -355,9 +363,8 @@ describe('UserArchiveService: the cascade gate runs inside the transaction, afte
       { status: 403 },
     )
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'mgr-1', 'd-1')
-    // The drop, then his regular teams.
-    expect(h.forUpdate.mock.calls).toEqual([['update'], ['share']])
-    expect(h.tx.select).toHaveBeenCalledTimes(2)
+    expect(h.forUpdate.mock.calls).toEqual([['update']])
+    expect(h.tx.select).toHaveBeenCalledTimes(1)
   })
 
   it('archiveDrop by an ADMIN: no cascade gate', async () => {

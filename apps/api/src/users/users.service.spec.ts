@@ -186,13 +186,13 @@ interface MakeDbOptions {
   deletedRows?: ReturnType<typeof makeUser>[]
   /** SR-M-1: rows returned by the team-staff role probe, which now runs FIRST in createUser. */
   staffRoles?: Array<{ id: string; role: string }>
-  /** The role `lockUserRowsFirst` reads under the row lock. */
+  /** The role `lockUserRowsFirst` reads under the row lock; default: the stored one. */
   lockedRole?: string
 }
 
 function makeDb({
-  lockedRole = 'HR',
   existingUser = undefined,
+  lockedRole = existingUser?.role ?? 'HR',
   createdUser = makeUser(),
   insertedTeam = { id: 'team-1', name: 'Команда Senior Dev' },
   updatedUser = makeUser(),

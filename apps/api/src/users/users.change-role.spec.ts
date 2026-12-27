@@ -331,6 +331,11 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     it('the role read under the lock decides, not the read before it', async () => {
       await change({ from: 'JUNIOR', lockedRole: 'SENIOR' })
       expect(cancelInTx).toHaveBeenCalledOnce()
+      expect(vi.mocked(markUserEditDirty).mock.calls.at(-1)!.slice(1)).toEqual([
+        SENIOR_ID,
+        { ...hrRow, role: 'SENIOR' },
+        { role: 'HR', updatedAt: expect.any(Date) },
+      ])
     })
 
     it('a deadlock is retried', async () => {
