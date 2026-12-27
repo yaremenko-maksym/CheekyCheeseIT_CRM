@@ -6,6 +6,7 @@ import { AlertTriangle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import {
+  earliestSalaryPaymentDay,
   kyivToday,
   latestSettleBusinessDay,
   oldestUnexplainedDay,
@@ -106,13 +107,14 @@ export function PaySalaryDialog({
   // SERVER prices by (backlog 148), or this pre-fills the amount from a rate
   // a stale-by-up-to-3-hours cache thinks is still "today's".
   const todayKey = kyivToday()
-  // The picker bound, hint, default and the "Date" cell all name the day the
-  // SERVER floors on (`SalaryPaymentService`): the row's business day — its
-  // `txDate` day, or the KYIV day of `createdAt` for a NULL-`txDate` row
-  // (backlog 338, QA-LOW-1). One shared helper, so the picker can never offer
-  // a date the API refuses (FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION; QA-MED-1).
+  // The picker bound, hint and default all name the day the SERVER floors on
+  // (`SalaryPaymentService`), through the same shared helpers, so the picker can
+  // never offer a date the API refuses (FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION;
+  // QA-MED-1). An ADMIN may pay a planned salary early, on the real day; a
+  // MANAGER (`selfPayer`) waits for the salary's own day.
   // `null` for an unparseable row: no bound, and no RangeError (item e).
-  const sourceDateKey = tx ? transactionBusinessDay(tx.txDate, tx.createdAt) : todayKey
+  const earliestDay = selfPayer ? transactionBusinessDay : earliestSalaryPaymentDay
+  const sourceDateKey = tx ? earliestDay(tx.txDate, tx.createdAt) : todayKey
 
   useEffect(() => {
     // item (b): max(Kyiv today, Kyiv source day) — the one shared definition.
