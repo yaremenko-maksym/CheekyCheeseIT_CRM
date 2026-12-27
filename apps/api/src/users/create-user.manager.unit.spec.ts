@@ -216,10 +216,38 @@ describe('UserCreationService.createUser — HR picks the manager of the new tea
   it('an assignable manager: checked, and the new team is his', async () => {
     assignable.mockReset().mockResolvedValue(undefined)
     const h = harness()
-    await hrSenior(h, MGR)
+    h.joinLock.roles[MGR] = 'MANAGER'
+    await hrSenior(h, MGR.toUpperCase())
     expect(assignable).toHaveBeenCalledTimes(1)
-    expect(assignable.mock.calls[0]![1]).toBe(MGR)
-    expect(inserts(h.log, 'teams')[0]!.values).toMatchObject({ managerId: MGR })
+    expect(assignable.mock.calls[0]![1]).toBe(MGR.toUpperCase())
+    // The manager and the HRs in one id order; `lockJoiningUsers` then finds its HR locked.
+    expect(h.joinLock.locks).toEqual([
+      ['share', MGR],
+      ['share', 'hr-1'],
+      ['share', 'hr-1'],
+    ])
+    expect(inserts(h.log, 'teams')[0]!.values).toMatchObject({ managerId: MGR.toUpperCase() })
+  })
+
+  it('no manager any more under his row lock: 400, nothing is written', async () => {
+    assignable.mockReset().mockResolvedValue(undefined)
+    const h = harness()
+    h.joinLock.roles[MGR] = 'HR'
+    await expect(hrSenior(h, MGR)).rejects.toMatchObject(code('MANAGER_ASSIGN_NOT_A_MANAGER', 400))
+    expect(h.log.filter((e) => e.op === 'insert')).toEqual([])
+  })
+
+  it('a senior who joins a drop team gets no new team: the manager is not locked', async () => {
+    assignable.mockReset().mockResolvedValue(undefined)
+    const h = harness()
+    await create(h, {
+      role: 'SENIOR',
+      actorRole: 'ADMIN',
+      teamMode: 'JOIN_DROP_TEAM',
+      dropTeamId: 'dt-1',
+      teamManagerId: MGR,
+    })
+    expect(h.joinLock.locks).toEqual([])
   })
 
   it('a refused manager: nothing is written', async () => {

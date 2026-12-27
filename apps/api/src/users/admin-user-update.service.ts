@@ -229,15 +229,8 @@ export class AdminUserUpdateService {
         // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock,
         // from the role read under it (round 4, SO-R3-2).
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
-        await assertMayBecomeSenior(tx, id, existing.role, data.role, targetLock)
-        const roleNow = await this.cancelShareProposalsOnLeavingSenior(
-          tx,
-          id,
-          existing.role,
-          data.role,
-          actor,
-          targetLock,
-        )
+        await assertMayBecomeSenior(tx, id, existing.role, lockedRole, data.role)
+        await this.cancelShareProposalsOnLeavingSenior(tx, id, lockedRole, data.role, actor)
         // task-archived-user-completeness (AC2): routed through `updateUserRow`
         // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
         // it refuses on an ACTUAL change only — an admin fixing an archived
@@ -300,7 +293,7 @@ export class AdminUserUpdateService {
         }
 
         // Round 7 (SR-R7-L-1): last, after the team writes, so the order is user, team, advisory lock.
-        await markUserEditDirty(tx, id, { ...existing, role: roleNow }, set)
+        await markUserEditDirty(tx, id, { ...existing, role: lockedRole ?? existing.role }, set)
         return u
       }),
     )
@@ -379,20 +372,19 @@ export class AdminUserUpdateService {
     return withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
         await this.lockOperatorFirst(tx, id, role, actor)
-        const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1, under the lock
-        assertRoleUnchangedUnderLock(lockedRole, existing.role) // SO-R5-6
+        // In the strongest lock this write takes, as in `adminUpdateUser`.
+        const leavesSenior = existing.role === 'SENIOR' && role !== 'SENIOR'
+        const targetLock = actor.role === 'MANAGER' || leavesSenior ? 'update' : 'no key update'
+        const [locked] = await lockUserRowsFirst(tx, [[id, targetLock]])
+        const lockedRole = locked?.role
+        await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1, under the lock
+        if (actor.role === 'MANAGER') assertRoleUnchangedUnderLock(lockedRole, existing.role) // SO-R5-6
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
-        await assertMayBecomeSenior(tx, id, existing.role, role)
-        const roleNow = await this.cancelShareProposalsOnLeavingSenior(
-          tx,
-          id,
-          existing.role,
-          role,
-          actor,
-        )
+        await assertMayBecomeSenior(tx, id, existing.role, lockedRole, role)
+        await this.cancelShareProposalsOnLeavingSenior(tx, id, lockedRole, role, actor)
         const updated = await updateUserRow(tx, id, existing, set)
         // r5 4.6 S5: in the write's tx, from the role this write replaces.
-        await markUserEditDirty(tx, id, { ...existing, role: roleNow }, set)
+        await markUserEditDirty(tx, id, { ...existing, role: lockedRole ?? existing.role }, set)
         return updated
       }),
     )
@@ -411,28 +403,20 @@ export class AdminUserUpdateService {
   }
 
   /**
-   * Owner decisions 2026-12-25 and 2026-12-26: a write that takes the role SENIOR away cancels the
-   * pending share proposals, the person's own and those of their projects. Decided by the role read
-   * under the lock, not by `existing` (an ADMIN's can be stale). Before the users UPDATE: after it
-   * that read would see the new role, not the old one. A person known as a SENIOR is locked
-   * `FOR UPDATE` at once, as the cancel does: no lock upgrade. Returns the role read under the lock;
-   * `roleBefore` for a write that leaves the person a SENIOR, which `assertMayBecomeSenior` compared.
+   * Owner decisions 2026-12-25 and 2026-12-26: a person who stops being a SENIOR leaves the pending
+   * share proposals behind, the person's own and those of their projects: they are cancelled.
+   * `lockedRole` is the role read under the row lock, not the one of `existing` (an ADMIN's can be
+   * stale).
    */
   private async cancelShareProposalsOnLeavingSenior(
     tx: DrizzleTx,
     id: string,
-    roleBefore: User['role'],
+    lockedRole: User['role'] | undefined,
     role: User['role'] | undefined,
     actor: WriteActor,
-    strength: 'no key update' | 'update' = 'no key update',
-  ): Promise<User['role']> {
-    if (role === undefined || role === 'SENIOR') return roleBefore
-    const lock = roleBefore === 'SENIOR' ? 'update' : strength
-    const [locked] = await lockUserRowsFirst(tx, [[id, lock]])
-    if (locked?.role === 'SENIOR') {
-      await this.helpers.cancelShareProposalsInTx(tx, id, actor.impersonatorId ?? actor.id)
-    }
-    return locked?.role ?? roleBefore
+  ): Promise<void> {
+    if (role === undefined || role === 'SENIOR' || lockedRole !== 'SENIOR') return
+    await this.helpers.cancelShareProposalsInTx(tx, id, actor.impersonatorId ?? actor.id)
   }
 
   async setAdminNote(id: string, note: string | null, actor: WriteActor): Promise<User> {
@@ -453,7 +437,7 @@ export class AdminUserUpdateService {
 
 /**
  * Review round 6 on PR #1559 (SO-R5-6): `lockedRole` is the role read under the row lock (`undefined`:
- * no such row, or not read there). A role changed since `existing` was read makes the checks made on
+ * no such row, so the UPDATE answers 404). A role changed since `existing` was read makes the checks made on
  * `existing.role` stale: refuse, the caller retries.
  */
 function assertRoleUnchangedUnderLock(
@@ -514,20 +498,19 @@ export async function assertAdminWalletUnlocked(
 /**
  * A write of the role SENIOR (owner decision 2026-12-19): refused when the user becomes one while on
  * more than one regular team. Every team join of a non-SENIOR holds `FOR SHARE` on the user's row
- * (`lockUserRowsFirst`), so this lock waits for it and the count below sees its row, or the join waits
- * and then reads the new role. It is the lock the UPDATE takes next anyway. The role read under it must
- * be the one `existing` had, for every actor: a user who stopped being a SENIOR meanwhile would
- * otherwise skip the count.
+ * (`lockUserRowsFirst`), so the lock the caller holds waited for it and the count below sees its row, or
+ * the join waits and then reads the new role. The role read under the lock (`lockedRole`) must be the
+ * one `existing` had, for every actor: a user who stopped being a SENIOR meanwhile would otherwise skip
+ * the count.
  */
 async function assertMayBecomeSenior(
   tx: DrizzleTx,
   id: string,
   roleBefore: User['role'],
+  lockedRole: User['role'] | undefined,
   role: User['role'] | undefined,
-  strength: 'no key update' | 'update' = 'no key update',
 ): Promise<void> {
   if (role !== 'SENIOR') return
-  const [locked] = await lockUserRowsFirst(tx, [[id, strength]])
-  assertRoleUnchangedUnderLock(locked?.role, roleBefore)
+  assertRoleUnchangedUnderLock(lockedRole, roleBefore)
   if (roleBefore !== 'SENIOR') await assertOnAtMostOneRegularTeam(tx, id)
 }

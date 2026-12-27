@@ -240,7 +240,7 @@ export class UserCreationService {
     const hrIds = ownTeam ? enrolledHrIds(data) : []
     const teamManagerId = ownTeam ? data.teamManagerId?.toLowerCase() : undefined
 
-    const createRows = async (tx: DrizzleTx): Promise<User[]> => {
+    const createRows = async (tx: DrizzleTx): Promise<User> => {
       // The chosen manager and the HRs in one id order (`lockUserRowsFirst`), the manager re-checked.
       if (teamManagerId) {
         const staff = await lockUserRowsFirst(
@@ -256,10 +256,9 @@ export class UserCreationService {
       await lockJoiningUsers(tx, { HR: hrIds })
       // The checks above read before this transaction: of two creations with one email the second
       // fails on the unique index here.
-      const insertedRows = await this.helpers.writeUserEmailOrConflict(() =>
+      const [createdUser] = await this.helpers.writeUserEmailOrConflict(() =>
         tx.insert(users).values(insertValues).returning(),
       )
-      const createdUser = insertedRows[0]
       if (!createdUser) throw new Error('Failed to create user')
 
       // §4.4: the WORK row is what login now actually reads (see
@@ -316,12 +315,9 @@ export class UserCreationService {
         },
         tx,
       )
-      return insertedRows
+      return createdUser
     }
-    const rows = await withDeadlockRetry(() => this.db.db.transaction(createRows))
-
-    const created = rows[0]
-    if (!created) throw new Error('Failed to create user')
+    const created = await withDeadlockRetry(() => this.db.db.transaction(createRows))
 
     // task-user-emails-invite: best-effort, AFTER the transaction has
     // committed — see PersonalEmailInviteMailerService's doc for why a

@@ -35,7 +35,6 @@ export interface HarnessOpts {
   staffRoles?: Record<string, string>
   /** ids in `staffRoles` that are archived: returned by the probe ONLY if its WHERE lacks `archived_at IS NULL` */
   archivedStaffIds?: string[]
-  txReturnsEmpty?: boolean
 }
 
 export const CREATED = {
@@ -143,7 +142,7 @@ export function makeHarness(opts: HarnessOpts = {}) {
       log.push({ op: 'tx-begin' })
       const out = await fn(tx)
       log.push({ op: 'tx-end' })
-      return opts.txReturnsEmpty ? [] : out
+      return out
     }),
   }
 

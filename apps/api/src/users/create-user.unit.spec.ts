@@ -16,6 +16,7 @@
  * NOT stubbed: they run for real over the double, so their observable effect
  * (the lower(email) probe, 23505 -> 409) is pinned too.
  */
+import { Logger } from '@nestjs/common'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import {
   CREATED,
@@ -434,7 +435,6 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
           verifiedAt: FIXED_NOW,
         },
       },
-      { op: 'tx-end' },
       {
         op: 'audit',
         args: [
@@ -447,8 +447,10 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
               role: { before: null, after: 'JUNIOR' },
             },
           },
+          h.tx,
         ],
       },
+      { op: 'tx-end' },
     ])
     // the lower(email) probe runs on the plain db handle, not the tx
     expect(h.db.query.userEmails.findFirst).toHaveBeenCalledTimes(1)
@@ -469,6 +471,7 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
           role: { before: null, after: 'HR' },
         },
       },
+      h.tx,
     ])
   })
 
@@ -485,8 +488,8 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
       'insert',
       'insert',
       'issueInvite',
-      'tx-end',
       'audit',
+      'tx-end',
       'sendInvite',
     ])
     const emailInserts = inserts(h.log, 'user_emails')
@@ -590,10 +593,25 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
     expect(h.auditRecord).not.toHaveBeenCalled()
   })
 
-  it('transaction yielding no rows -> Error "Failed to create user" before audit', async () => {
-    const h = makeHarness({ txReturnsEmpty: true })
-    await expect(h.service.createUser(baseInput())).rejects.toThrow('Failed to create user')
-    expect(h.auditRecord).not.toHaveBeenCalled()
+  it('a failed audit record fails the creation inside the transaction: no mail', async () => {
+    const h = makeHarness()
+    h.auditRecord.mockRejectedValueOnce(new Error('audit down'))
+    await expect(h.service.createUser(baseInput({ personalEmail: 'me@home.com' }))).rejects.toThrow(
+      'audit down',
+    )
+    expect(h.log.at(-1)).toMatchObject({ op: 'issueInvite' })
+    expect(h.sendInvite).not.toHaveBeenCalled()
+  })
+
+  it('a failed invite mail: the user is returned, the log names the user and the error only', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockReturnValue(undefined)
+    const h = makeHarness()
+    h.sendInvite.mockRejectedValueOnce(new TypeError('me@home.com refused'))
+    await expect(h.service.createUser(baseInput({ personalEmail: 'me@home.com' }))).resolves.toBe(
+      CREATED,
+    )
+    expect(error.mock.calls).toEqual([['invite mail of user user-new failed: TypeError']])
+    error.mockRestore()
   })
 })
 
@@ -627,8 +645,8 @@ describe('UsersService.createUser — team linkage (in the creation transaction)
       'user_emails',
       'teams',
       'team_members',
-      'tx-end',
       'audit',
+      'tx-end',
     ])
     expect(h.joinLock.locks).toEqual([
       ['share', 'hr-1'],
@@ -748,8 +766,8 @@ describe('UsersService.createUser — team linkage (in the creation transaction)
       'insert',
       'insert',
       'join-project',
-      'tx-end',
       'audit',
+      'tx-end',
     ])
   })
 

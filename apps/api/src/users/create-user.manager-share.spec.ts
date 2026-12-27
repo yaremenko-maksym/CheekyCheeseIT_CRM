@@ -76,16 +76,19 @@ describe('UsersService.createUser — a MANAGER carries a share of net profit', 
     await h.service.createUser(
       baseInput({ role: 'MANAGER', monthlySalary: null, managerSharePercent: 40 }),
     )
-    expect(h.auditRecord).toHaveBeenCalledWith({
-      actorId: null,
-      targetId: CREATED.id,
-      action: 'profile_created',
-      changes: {
-        displayName: { before: null, after: CREATED.displayName },
-        role: { before: null, after: 'MANAGER' },
-        managerSharePercent: { before: null, after: 40 },
+    expect(h.auditRecord).toHaveBeenCalledWith(
+      {
+        actorId: null,
+        targetId: CREATED.id,
+        action: 'profile_created',
+        changes: {
+          displayName: { before: null, after: CREATED.displayName },
+          role: { before: null, after: 'MANAGER' },
+          managerSharePercent: { before: null, after: 40 },
+        },
       },
-    })
+      h.tx,
+    )
   })
 
   it('keeps the share out of the profile_created audit entry of any other role', async () => {
@@ -99,6 +102,7 @@ describe('UsersService.createUser — a MANAGER carries a share of net profit', 
           role: { before: null, after: 'JUNIOR' },
         },
       }),
+      h.tx,
     )
   })
 })
