@@ -104,24 +104,27 @@ it('the other fields come back with «Скасувати»', async () => {
   })
   expect(feedback()[0]?.message.message).toBe('Дані для входу збережено')
   // The name is another one by now: this save did not touch it, so it is no obstacle.
-  http.get.mockResolvedValue({
-    data: [
-      { ...CREDENTIAL, id: '33333333-3333-4333-8333-333333333333' },
-      { ...CREDENTIAL, label: 'GitLab', login: null, notes: 'двофакторний вхід' },
-    ],
-  })
+  const now = [
+    { ...CREDENTIAL, id: '33333333-3333-4333-8333-333333333333' },
+    { ...CREDENTIAL, label: 'GitLab', login: null, notes: 'двофакторний вхід' },
+  ]
+  http.get.mockImplementation(async (url: string) => ({
+    data: url === '/users/u1/credentials' ? now : null,
+  }))
   const run = feedback()[0]?.action?.run
   await act(async () => run?.())
   expect(http.patch).toHaveBeenLastCalledWith(URL_, { login: 'danylo', notes: null })
 })
 
 it.each([
-  ['saved anew since', [{ ...CREDENTIAL, login: 'marta' }]],
+  // The note still stands: one field that moved is enough.
+  ['saved anew since', [{ ...CREDENTIAL, login: 'marta', notes: 'двофакторний вхід' }]],
   ['deleted since', []],
 ])('a login that was %s: the undo sends nothing and says so', async (_, now) => {
   await show()
   await edit()
   type(/^Логін/, 'oleh')
+  type(/^Примітки/, 'двофакторний вхід')
   await save()
   await waitFor(() => expect(feedback()).toHaveLength(1))
   http.get.mockResolvedValue({ data: now })

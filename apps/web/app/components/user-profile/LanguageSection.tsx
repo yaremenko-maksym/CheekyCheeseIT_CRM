@@ -127,6 +127,7 @@ export function LanguageSection({ current }: { current: Locale }) {
         subject: 'locale',
         undo: async () => {
           const { data: now } = await api.get<SessionUser>('/auth/me')
+          // Stryker disable next-line OptionalChaining: equivalent, the switch stands only on the page of who is signed in
           if (now.id !== user?.id || now.locale !== locale) {
             invalidate()
             toast.error(i18n._(UNDO_MOVED))

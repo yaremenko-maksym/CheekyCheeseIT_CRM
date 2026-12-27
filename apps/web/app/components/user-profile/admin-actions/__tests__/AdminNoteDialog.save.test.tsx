@@ -75,12 +75,15 @@ it('a note that was saved anew since: the undo sends nothing and says so', async
   await save()
   await waitFor(() => expect(feedback()).toHaveLength(1))
   http.get.mockResolvedValue({ data: { user: { adminNote: 'Ще новіша' } } })
+  client.setQueryData(['another list'], [])
   const run = feedback()[0]?.action?.run
   await act(async () => run?.())
   expect(toastError).toHaveBeenCalledExactlyOnceWith(
     'Нічого не змінено: відтоді тут уже зберегли інше значення',
   )
   expect(http.patch).toHaveBeenCalledTimes(1)
+  // Only this person is read again.
+  expect(client.getQueryState(['another list'])?.isInvalidated).toBe(false)
 })
 
 it('saved, but the answer is unavailable: the catalog text, a refetch, the form closes (#1880)', async () => {

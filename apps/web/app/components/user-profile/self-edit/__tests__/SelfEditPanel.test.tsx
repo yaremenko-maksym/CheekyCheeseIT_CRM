@@ -70,7 +70,9 @@ let seq = 0
 function open(group: SelfEditGroup, over: Partial<UserProfileDto> = {}) {
   const user = { ...OLEH, id: `u${++seq}`, ...over }
   // Like the server: what was saved is read back.
-  http.get.mockReset().mockImplementation(async () => ({ data: { user: cachedUser() } }))
+  http.get.mockReset().mockImplementation(async (url: string) => ({
+    data: url === '/users/me' ? { user: cachedUser() } : null,
+  }))
   client = new QueryClient()
   client.setQueryData(['user-profile', 'me'], { user, viewPermissions: 'kept' })
   return render(<SelfEditPanel user={user} group={group} onClose={onClose} />, {
@@ -145,6 +147,8 @@ describe('contacts', () => {
   it('a value that was saved anew since: the undo sends nothing and says so', async () => {
     open('contacts')
     type('Телефон', '+380501112233')
+    // This one still stands: one that moved is enough.
+    type('Telegram', 'oleh_new')
     await save()
     await waitFor(() => expect(feedback()).toHaveLength(1))
     http.get.mockResolvedValue({ data: { user: { ...cachedUser(), phone: '+380670000000' } } })

@@ -202,7 +202,7 @@ export function SectionEditPanel({
         else if (error instanceof MovedError) {
           mutation.reset()
           setPressed(false)
-          // Stryker disable next-line OptionalChaining: equivalent, whoever checks the payout details hears of them
+          // Stryker disable next-line OptionalChaining,ConditionalExpression: equivalent, `onPayoutMoved` is given only by the form whose check throws this one
           if (error instanceof PayoutMovedError) onPayoutMoved?.(error.now)
         }
       },
