@@ -183,7 +183,7 @@ export async function purgeClosedTickCycles(db: SqlExecutor): Promise<number> {
 }
 
 /**
- * Runs `UNCLAIMED_AVAILABILITY_PURGE_SQL`, batch after batch until one comes back short, unless the
+ * Runs `UNCLAIMED_AVAILABILITY_PURGE_SQL` batch after batch (`purgeInBatches`), unless the
  * availability consumer is on; returns how many rows were removed (0 when skipped). With the flag
  * on the worker drains the partition itself.
  */
@@ -195,19 +195,29 @@ export async function purgeUnclaimedAvailabilityWork(
   return purgeInBatches(db, UNCLAIMED_AVAILABILITY_PURGE_SQL, UNCLAIMED_AVAILABILITY_PURGE_BATCH)
 }
 
-/** Runs `FINISHED_WORK_PURGE_SQL` until a batch comes back short; returns how many rows went. */
+/** Runs `FINISHED_WORK_PURGE_SQL` batch after batch; returns how many rows went. */
 export async function purgeFinishedWork(db: SqlExecutor): Promise<number> {
   return purgeInBatches(db, FINISHED_WORK_PURGE_SQL, FINISHED_WORK_PURGE_BATCH)
 }
 
-/** One statement per batch, each its own transaction, until one removes fewer than a full batch. */
+/**
+ * Batches one purge runs per night, the cap the vacancy sweep has too (`SweepOptions.maxBatches`): a
+ * large backlog takes a few nights instead of running into the next job.
+ */
+const PURGE_MAX_BATCHES = 50
+
+/**
+ * One statement per batch, each its own transaction, until one removes fewer than a full batch or
+ * `PURGE_MAX_BATCHES` ran.
+ */
 async function purgeInBatches(db: SqlExecutor, statement: string, batch: number): Promise<number> {
   let removed = 0
-  for (;;) {
+  for (let run = 0; run < PURGE_MAX_BATCHES; run += 1) {
     const { rows } = await db.execute(sql.raw(statement))
     removed += rows.length
-    if (rows.length < batch) return removed
+    if (rows.length < batch) break
   }
+  return removed
 }
 
 export interface RetentionRow {

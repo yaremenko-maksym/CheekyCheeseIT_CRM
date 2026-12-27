@@ -337,4 +337,13 @@ describe('housekeeping retention (owner 2026-12-15)', () => {
     expect(FINISHED_WORK_PURGE_SQL).toContain('LIMIT 1000')
     expect(FINISHED_WORK_PURGE_SQL).toContain("completed_at < now() - interval '30 days'")
   })
+
+  it('a purge stops after 50 full batches; the next night goes on (470)', async () => {
+    const full = { rows: Array.from({ length: FINISHED_WORK_PURGE_BATCH }, () => ({})) }
+    // The rows run out only after batch 60, so a purge without the cap returns 60 000.
+    let batches = 0
+    const execute = vi.fn(async () => ((batches += 1) <= 60 ? full : { rows: [] }))
+    await expect(purgeFinishedWork({ execute })).resolves.toBe(50_000)
+    expect(execute).toHaveBeenCalledTimes(50)
+  })
 })
