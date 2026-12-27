@@ -7,6 +7,9 @@
  *  - the archive rolls back: the income is booked once, in one transaction;
  *  - the archive commits: an income of the archived person is refused and nothing is written;
  *  - the project leaves ACTIVE meanwhile: the income is refused and nothing is written;
+ *  - the project is archived meanwhile: a senior's and a drop's income is refused, an ADMIN's is booked;
+ *  - the payment type changes meanwhile, or an ADMIN's own project gets a drop or another senior: his
+ *    income is refused and nothing is written;
  *  - the project gets another senior or drop meanwhile: his own income is refused, and a USDT income
  *    books the shares and the debts of the new person.
  *
@@ -147,13 +150,14 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
     projectId: string,
     caller: SessionUser,
     hash = `0x${randomUUID().replaceAll('-', '').padEnd(64, 'a')}`,
+    namedReceiverId?: string,
   ): Promise<unknown> => {
     const common = { idempotencyKey: randomUUID(), projectId, amount: 1000 }
     return route === 'declareUsdtProjectIncome'
       ? svc.declareUsdtProjectIncome(
           {
             ...common,
-            receiverId: caller.id,
+            receiverId: namedReceiverId ?? caller.id,
             receiptExternalUrl: `https://etherscan.io/tx/${hash}`,
           },
           caller,
@@ -161,6 +165,7 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
       : svc[route](
           {
             ...common,
+            ...(namedReceiverId && { receiverId: namedReceiverId }),
             currency: 'EUR',
             receiptExternalUrl: `https://example.com/receipt/${randomUUID()}`,
           },
@@ -411,6 +416,74 @@ describe.skipIf(!hasDatabaseUrl())('project income against a person archive (rea
       rival.release(true)
     }
   }
+
+  it.for([
+    ['createSeniorIncome', P_FOP, SENIOR],
+    ['createDropIncome', P_FOP, DROP],
+  ] as const)(
+    '%s waits for an archive of the project → 400 PROJECT_NOT_ACTIVE, nothing is written',
+    { timeout: 30_000 },
+    async ([route, projectId, caller]) => {
+      const refusal = await whileProjectChanges(projectId, 'archived_at = now()', [], () =>
+        declare(route, projectId, caller),
+      )
+      expect(refusal).toMatchObject({ status: 400, response: { code: 'PROJECT_NOT_ACTIVE' } })
+      expect(await rowsOn(projectId)).toEqual([])
+    },
+  )
+
+  it.for([
+    ['createAdminIncome', P_ADMIN],
+    ['declareUsdtProjectIncome', P_USDT],
+  ] as const)(
+    '%s of an ADMIN waits for an archive of the project → it is booked once',
+    { timeout: 30_000 },
+    async ([route, projectId]) => {
+      const outcome = await whileProjectChanges(projectId, 'archived_at = now()', [], () =>
+        declare(route, projectId, ADMIN),
+      )
+      expect(outcome).toBeNull()
+      await expectBookedOnce('ADMIN_INCOME', projectId, ADMIN.id)
+    },
+  )
+
+  // Without a named receiver: `createAdminIncome` as sent, `declareUsdtProjectIncome` of a MANAGER to himself.
+  it.for([
+    ['createAdminIncome', P_ADMIN, ADMIN, undefined, 'USDT'],
+    ['createAdminIncome', P_ADMIN, ADMIN, ADMIN.id, 'USDT'],
+    ['declareUsdtProjectIncome', P_MANAGED, MANAGER, undefined, 'FOP'],
+    ['declareUsdtProjectIncome', P_USDT, ADMIN, ADMIN.id, 'FOP'],
+  ] as const)(
+    '%s waits for a change of the payment type → 400, nothing is written (%#)',
+    { timeout: 30_000 },
+    async ([route, projectId, caller, namedReceiverId, paymentType]) => {
+      const hash = `0x${randomUUID().replaceAll('-', '').padEnd(64, 'e')}`
+      const refusal = await whileProjectChanges(projectId, 'payment_type = $2', [paymentType], () =>
+        declare(route, projectId, caller, hash, namedReceiverId),
+      )
+      const code =
+        route === 'createAdminIncome'
+          ? 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'
+          : 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH'
+      expect(refusal).toMatchObject({ status: 400, response: { code } })
+      await expectNothingWritten(projectId, hash)
+    },
+  )
+
+  it.for([
+    ['drop_id', NEXT_DROP, 400, 'FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN'],
+    ['senior_id', NEXT_SENIOR, 403, 'FINANCE_INCOME_OWN_PROJECTS_ONLY'],
+  ] as const)(
+    'createAdminIncome waits for a new %s of the project → refused, nothing is written',
+    { timeout: 30_000 },
+    async ([column, next, status, code]) => {
+      const refusal = await whileProjectChanges(P_ADMIN, `${column} = $2`, [next.id], () =>
+        declare('createAdminIncome', P_ADMIN, ADMIN),
+      )
+      expect(refusal).toMatchObject({ status, response: { code } })
+      expect(await rowsOn(P_ADMIN)).toEqual([])
+    },
+  )
 
   it.for([
     [
