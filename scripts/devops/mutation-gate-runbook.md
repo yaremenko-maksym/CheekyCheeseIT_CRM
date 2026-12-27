@@ -916,7 +916,8 @@ Everything lives in `scripts/devops/mutation-gate.mjs`:
   (which bounds the WHOLE per-package Stryker run — dry run and mutation testing
   together — from outside, by killing the child process). Default 20, overridable
   via `MUTATION_DRY_RUN_TIMEOUT_MINUTES` (positive integer; anything else falls
-  back to the default with a warning). Task-mutation-gate-dryrun-timeout,
+  back to the default with a warning); the nightly sweep sets 40.
+  Task-mutation-gate-dryrun-timeout,
   2026-09-24: Stryker's own built-in default (5) stopped covering the `@crm/web`
   leg's ~2900-test dry run under `coverageAnalysis: perTest` on a shared CI
   runner — PR #706 went red twice on the same commit with `DryRunExecutor

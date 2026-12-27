@@ -177,6 +177,9 @@ jobs:
         id: sweep
         env:
           MUTATION_BUDGET_SECONDS: '18000'
+          # The initial run of a web slice takes 13 to over 20 minutes, and the default limit of 20
+          # stopped whole nights. It counts inside the budget above.
+          MUTATION_DRY_RUN_TIMEOUT_MINUTES: '40'
           MUTATION_SURVIVOR_BUDGET: '999999'
           MUTATION_PACKAGES: ${{ inputs.packages || matrix.package.name }}
           MUTATION_ROTATION: ${{ matrix.package.rotate && steps.rotation.outputs.value || '' }}

@@ -112,4 +112,9 @@ console.log(r.warning)
 process.exit(r.value === 20 && r.warning && r.warning.includes('not-a-number') ? 0 : 1)
 "
 
+# A web slice of the nightly sweep outgrew the default of 20 minutes.
+assert_green "the nightly sweep raises the initial-run limit" \
+  --contains "MUTATION_DRY_RUN_TIMEOUT_MINUTES: '40'" \
+  -- grep 'MUTATION_DRY_RUN_TIMEOUT_MINUTES:' "$GUARD_DIR/../../.github/workflows/mutation-nightly.yml"
+
 guard_test_summary "test-mutation-gate-dry-run-timeout.sh"
