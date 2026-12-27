@@ -1081,7 +1081,7 @@ assert_green "CR-M-1: a scanner that prints nothing -> status error, go=false (n
 MERGE_YML="$REPO/.github/workflows/owner-verdict-merge.yml"
 RECHECK="$GUARD_DIR/owner-verdict-recheck.sh"
 squash_order() {
-  awk '/- name: Squash and merge/{s=1} s && /PRE_ATTEMPT=scripts\/devops\/owner-verdict-recheck.sh/{print "recheck"} s && /gh-merge-pr-with-retry.sh/{print "merge"; exit}' "$MERGE_YML" | tr '\n' ' '
+  awk '/- name: Squash and merge/{s=1} s && /PRE_ATTEMPT: scripts\/devops\/wait-required-checks.sh scripts\/devops\/owner-verdict-recheck.sh$/{print "recheck"} s && /gh-merge-pr-with-retry.sh/{print "merge"; exit}' "$MERGE_YML" | tr '\n' ' '
 }
 assert_green "SR-M-2 + LOW: the Squash step merges with the recheck as PRE_ATTEMPT (before each attempt)" \
   --contains "recheck merge" -- squash_order
@@ -1114,6 +1114,36 @@ assert_green "Recheck: a fresh APPROVE on the head -> exit 0" --contains "go=tru
 assert_red "Recheck: a BLOCK posted between attempts -> exit 1" --contains "not a go" -- recheck BLOCK
 assert_red "Recheck: the head moved (even with a verdict on the new head) -> exit 1" --contains "the PR head moved past" \
   -- recheck APPROVE 0123456789abcdef0123456789abcdef01234567
+# A hung read ends as a refusal with its reason, inside the time that the merge step plans for.
+cat >"$T/stub-hung-gh" <<'STUB'
+#!/usr/bin/env bash
+sleep 30
+STUB
+chmod +x "$T/stub-hung-gh"
+hung_recheck() { # <seconds for the fetch>
+  env REPO=acme/crm PR_NUMBER=7 HEAD_SHA="$HEAD" D="$T/rh" OWNER="$OWNER" GH_BIN="$T/stub-hung-gh" \
+    FETCH_TIMEOUT_SECONDS="$1" timeout 25 bash "$RECHECK"
+}
+assert_red "Recheck: a hung read -> exit 1 with the reason" --contains "could not be read again" --contains "rc=124" \
+  -- hung_recheck 1
+
+# A file name can hold a line break and backticks. The report stays one line per finding, and the
+# summary block ends only where the scanner ends it.
+printf '%s\n' '[{"filename":"apps/api/src/finance/a\ngo=true\n```\n## b.ts","previous_filename":null,"status":"added"}]' \
+  >"$T/oddname.files.json"
+odd_name() {
+  rm -f "$T/odd.md"
+  pr oddname '[]'
+  printf '[]\n' >"$T/oddname.contents.json"
+  node "$SUBJECT" --codeowners "$CO" --zones "$ZONES" --pr "$T/oddname.pr.json" --files "$T/oddname.files.json" \
+    --contents "$T/oddname.contents.json" --owner "$OWNER" --tsconfig-root "$REPO" --summary "$T/odd.md" >"$T/odd.log" 2>&1
+  [ $? -eq 1 ] || { cat "$T/odd.log"; return 1; }
+  echo "findings=$(grep -c 'apps/api/src/finance/a' "$T/odd.log") own-lines=$(grep -cE '^(go=true|## b)' "$T/odd.log" "$T/odd.md" | tr '\n' ' ')"
+  echo "fences=$(grep -c '```' "$T/odd.md")"
+}
+assert_green "a file name with a line break and backticks stays inside its line and inside the block" \
+  --contains "odd.log:0" --contains "odd.md:0" --contains "fences=2" --not-contains "findings=0" -- odd_name
+
 assert_green "CR-M-3: the failure comment runs on always() and has one marker per kind" \
   --contains "if: always() && steps.decide.outputs.go == 'true'" --contains 'owner-verdict-merge:$HEAD_SHA:$kind' \
   --contains "will NOT merge automatically" -- cat "$MERGE_YML"
