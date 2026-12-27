@@ -4516,7 +4516,7 @@ msgstr "Не вдалося зібрати PDF за шаблоном резюм�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_RENDER_TIMEOUT"
-msgstr "Не вдалося зібрати PDF: верстка не вклалася в {seconds} с."
+msgstr "PDF не вдалося зібрати за {seconds} с. Спробуйте ще раз або скоротіть резюме."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
@@ -6281,22 +6281,22 @@ msgstr "Сторінка {n}"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT"
-msgstr "Трудовий договір"
+msgstr "Контракт співробітника"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_DRAFT"
-msgstr "Трудовий договір (чернетка)"
+msgstr "Контракт співробітника (чернетка)"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_SIGNED"
-msgstr "Трудовий договір {contractNumber}"
+msgstr "Контракт співробітника {contractNumber}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_TO_SIGN"
-msgstr "Трудовий договір (очікує підпису)"
+msgstr "Контракт співробітника (очікує підпису)"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
@@ -12674,8 +12674,8 @@ msgid "Прибрати роль {0}"
 msgstr "Прибрати роль {0}"
 
 #: apps/web/app/components/job-sourcing/QuotaBar.tsx
-msgid "Невизначено <0>{uncertainText}</0>"
-msgstr "Невизначено <0>{uncertainText}</0>"
+msgid "Не підтверджено <0>{uncertainText}</0>"
+msgstr "Не підтверджено <0>{uncertainText}</0>"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 msgid "Пароль *"

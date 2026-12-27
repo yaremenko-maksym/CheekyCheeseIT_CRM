@@ -121,7 +121,7 @@ export function QuotaBar({
             className="size-2 rounded-sm bg-[repeating-linear-gradient(135deg,var(--color-muted-foreground)_0_2px,transparent_2px_4px)]"
           />
           <Trans>
-            Невизначено <span className={FIGURE}>{uncertainText}</span>
+            Не підтверджено <span className={FIGURE}>{uncertainText}</span>
           </Trans>
         </li>
       </ul>

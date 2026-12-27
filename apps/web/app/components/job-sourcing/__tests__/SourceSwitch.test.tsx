@@ -521,7 +521,7 @@ describe('AC3 — three-segment quota bar', () => {
       'Зарезервовано 10',
     )
     expect(screen.getByTestId('job-source-quota-legend-uncertain')).toHaveTextContent(
-      'Невизначено 5',
+      'Не підтверджено 5',
     )
   })
 
@@ -1465,7 +1465,7 @@ describe('AC7 — English', () => {
       'Reserved 0',
     )
     expect(screen.getAllByTestId('job-source-quota-legend-uncertain')[0]).toHaveTextContent(
-      'Uncertain 0',
+      'Unconfirmed 0',
     )
   })
 })
