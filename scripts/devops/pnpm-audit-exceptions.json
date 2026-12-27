@@ -1,5 +1,5 @@
 {
-  "_comment": "Accepted pnpm-audit exceptions. Read scripts/devops/pnpm-audit-runbook.md first: it has a sample group and says when a group is allowed. A group is keyed by exact GHSA id, so a new id for a listed package still fails CI. A group without `reason`, `expires`, `verified` or `check` counts as absent. How earlier advisories were closed is in the git history of this file.",
+  "_comment": "Accepted pnpm-audit exceptions. Read scripts/devops/pnpm-audit-runbook.md first: it has a sample group and says when a group is allowed. A group is keyed by exact GHSA id, so a new id for a listed package still fails CI. A group without `tier`, `reason`, `expires`, `verified` or `check` counts as absent. How earlier advisories were closed is in the git history of this file.",
   "audit_level": "moderate",
   "exceptions": []
 }

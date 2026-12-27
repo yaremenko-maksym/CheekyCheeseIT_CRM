@@ -212,6 +212,11 @@ re-check it. A missing or malformed date invalidates the group. Past the date
 the gate fails naming the group in every mode, pull requests included: the
 expiry is the exceptions file's own validity, not a new advisory.
 
+`verified` is the day the reason was last proven, and `check` the command that
+proved it. When `verified` is more than 90 days old, the gate fails: run
+`check` again and write the new day. An id that the audit no longer reports
+fails too: delete it, and the group with it when no id is left.
+
 **Which runs gate.** On a pull request the guard compares the audit inputs
 (`pnpm-lock.yaml`, any `package.json`, `pnpm-workspace.yaml`, `.npmrc`, the
 exceptions file, the guard itself) against the merge commit's base. If your
@@ -248,9 +253,9 @@ pnpm --filter @crm/web build                  # confirm bundle output is
                                                # unchanged if the touched
                                                # package could plausibly reach
                                                # the shipped SPA (PWA precache
-                                               # entry count + size is the
-                                               # existing evidence shape —
-                                               # see pnpm-audit-exceptions.json)
+                                               # entry count + size, for example
+                                               # "precache 99 entries (3700 KiB)",
+                                               # the same before and after)
 ```
 
 `GATED (unaccepted, >= moderate): 0` in the second run, quoted in the PR body
