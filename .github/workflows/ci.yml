@@ -340,9 +340,9 @@ jobs:
 
       # Also here, not only in guard_tests: that job skips a PR that touches just apps/api/src,
       # and such a PR is the one that can import a `__test-helpers__` file into product code.
-      - name: Mutation gate scope guard
+      - name: API test-only import guard
         if: steps.scope.outputs.code == 'true'
-        run: bash scripts/devops/tests/test-mutation-gate-scope.sh
+        run: node scripts/devops/check-api-test-only-imports.mjs
 
       # Incident guard (task-infra-vacancy-i18n-ddl, 2026-07-25): PR #422 shipped
       # apps/api/drizzle/manual/2026-07-25_vacancy_i18n_seo.sql, but deploy.yml was

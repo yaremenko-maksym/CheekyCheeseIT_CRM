@@ -416,7 +416,7 @@ const PACKAGES = [
       // ATS suite fixtures + helpers (verified-base-resume Task 7): test-only, run by `test:ats`, not the unit suite.
       'src/**/__ats__/**',
       // Test doubles the specs import, as `__fixtures__` in @crm/shared below (backlog 261).
-      // test-mutation-gate-scope.sh fails when product code imports from such a folder.
+      // check-api-test-only-imports.mjs fails when product code imports from such a folder.
       'src/**/__test-helpers__/**',
       'src/db/**',
       // ── DECLARATIVE DRIZZLE SCHEMA DEFINITIONS — PATH-SCOPED EXCLUSION ────────
