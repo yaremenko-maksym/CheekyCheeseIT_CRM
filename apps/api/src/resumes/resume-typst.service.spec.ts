@@ -122,7 +122,7 @@ async function readBack(
 }
 
 beforeAll(() => {
-  assertTypstAvailable()
+  if (REAL_SANDBOX) assertTypstAvailable() // elsewhere the render cases skip
 })
 
 /**
@@ -883,12 +883,19 @@ describe('the sandbox', () => {
     120_000,
   )
 
-  it('refuses a template that reads outside its scratch directory', async () => {
-    const escaping = '#let render(data) = [#read("/etc/hosts")]'
-    await expect(service.render(input({ templateSource: escaping }))).rejects.toBeInstanceOf(
-      ResumeRenderError,
-    )
-  }, 120_000)
+  it.skipIf(!REAL_SANDBOX)(
+    'refuses a template that reads outside its scratch directory',
+    async () => {
+      const escaping = '#let render(data) = [#read("/etc/hosts")]'
+      const refusal = service.render(input({ templateSource: escaping }))
+      await expect(refusal).rejects.toBeInstanceOf(ResumeRenderError)
+      // Typst itself looked inside the scratch directory. A process that never started says no such thing.
+      await expect(refusal).rejects.toMatchObject({
+        detail: expect.stringMatching(/file not found \(searched at .+\/etc\/hosts\)/),
+      })
+    },
+    120_000,
+  )
 
   it.skipIf(!REAL_SANDBOX)(
     'kills a template that outruns its deadline, and says so',

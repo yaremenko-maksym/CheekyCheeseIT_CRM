@@ -874,7 +874,7 @@ describe('on a real render', () => {
   const extraction = new ResumeTextExtractionService()
 
   beforeAll(() => {
-    assertTypstAvailable()
+    if (REAL_SANDBOX) assertTypstAvailable() // elsewhere the render cases skip
   })
   afterAll(() => {
     rmSync(scratch, { recursive: true, force: true })

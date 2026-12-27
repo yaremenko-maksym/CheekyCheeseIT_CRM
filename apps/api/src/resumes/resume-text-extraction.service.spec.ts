@@ -342,11 +342,13 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
     // that costs in coverage — a quiet skip is how a suite starts reporting
     // green for work it never did.
     console.warn(
-      '[resume-text-extraction.spec] пропущено: эта платформа не применяет ' +
-        'ограничение CPU (`ulimit -t`) — процесс с бюджетом в одну секунду ' +
-        `вернулся как code=${String(cpuRlimitProbe.code)}, timedOut=${String(cpuRlimitProbe.timedOut)} ` +
-        'вместо смерти от сигнала. Ветка «воркер убит, а не истёк по времени» ' +
-        'здесь непроверяема; на Linux она выполняется.',
+      '[resume-text-extraction.spec] skipped: ' +
+        (REAL_SANDBOX
+          ? 'this platform does not apply the CPU limit (`ulimit -t`): a process with a ' +
+            `one-second budget came back as code=${String(cpuRlimitProbe.code)}, ` +
+            `timedOut=${String(cpuRlimitProbe.timedOut)} instead of dying from a signal.`
+          : 'this platform cannot start the sandbox, so no shell started and no CPU limit was tried.') +
+        ' The branch "worker killed, not timed out" is not tested here; Linux runs it.',
     )
   }
 
@@ -992,22 +994,33 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
    * the deadline in a child process, costs one failed upload, and never touches
    * the event loop.
    */
-  it('kills a paragraph-dense document rather than letting it run for ever', async () => {
-    const pathological = buildDocxDeflated(Array.from({ length: 60_000 }, (_, i) => `p${i}`))
-    const impatient = new ResumeTextExtractionService()
+  it.skipIf(!REAL_SANDBOX)(
+    'kills a paragraph-dense document rather than letting it run for ever',
+    async () => {
+      const pathological = buildDocxDeflated(Array.from({ length: 60_000 }, (_, i) => `p${i}`))
+      const impatient = new ResumeTextExtractionService()
 
-    // 50 ms stands in for "whatever the deadline is, it ends". Shorter than
-    // any machine can parse this document, so the assertion is about the
-    // deadline PATH, not about a duration — the real one is 60 s and this test
-    // is not going to wait for it. (1 s was tried first and the laptop finished
-    // the parse inside it, which would have made this pass for the wrong
-    // reason on fast hardware and fail on slow.)
-    const started = Date.now()
-    await expect(
-      impatient.extract(pathological, RESUME_DOCX_MIME, { timeoutMs: 50 }),
-    ).rejects.toThrow(/RESUME_FILE_TOO_COMPLEX/)
-    expect(Date.now() - started).toBeLessThan(20_000)
-  }, 60_000)
+      // 50 ms stands in for "whatever the deadline is, it ends". Shorter than
+      // any machine can parse this document, so the assertion is about the
+      // deadline PATH, not about a duration — the real one is 60 s and this test
+      // is not going to wait for it. (1 s was tried first and the laptop finished
+      // the parse inside it, which would have made this pass for the wrong
+      // reason on fast hardware and fail on slow.)
+      const sandbox = vi.spyOn(sandboxedProcess, 'runSandboxed')
+      try {
+        const started = Date.now()
+        await expect(
+          impatient.extract(pathological, RESUME_DOCX_MIME, { timeoutMs: 50 }),
+        ).rejects.toThrow(/RESUME_FILE_TOO_COMPLEX/)
+        expect(Date.now() - started).toBeLessThan(20_000)
+        // A worker that never started gets the same message, but no deadline ends it.
+        await expect(sandbox.mock.results[0]?.value).resolves.toMatchObject({ timedOut: true })
+      } finally {
+        sandbox.mockRestore()
+      }
+    },
+    60_000,
+  )
 
   /**
    * TYPICAL documents must clear faster than intake. Pathological ones need not,
@@ -1356,7 +1369,7 @@ describe('ResumeTextExtractionService.extract', () => {
     120_000,
   )
 
-  it.skipIf(!REAL_SANDBOX)('releases its slot when extraction throws', async () => {
+  it('releases its slot when extraction throws', async () => {
     await expect(service.extract(Buffer.from('not a docx'), RESUME_DOCX_MIME)).rejects.toThrow()
     expect(service.activeExtractions).toBe(0)
     expect(service.queuedExtractions).toBe(0)
