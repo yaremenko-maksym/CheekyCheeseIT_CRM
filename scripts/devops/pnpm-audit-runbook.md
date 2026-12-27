@@ -132,9 +132,8 @@ a package that only ever appears under a `devDependencies:` heading, through a
 chain that bottoms out in a build/test tool (`vitest`, `@stryker-mutator/*`,
 `@babel/*` used only by the mutation gate, …), never reaches the shipped SPA or
 the API runtime. A package under plain `dependencies:` — or reachable from one
-— does. This is exactly the distinction the `undici` and `@xmldom/xmldom`
-groups in `pnpm-audit-exceptions.json` each open with, and it is the one fact
-every later step depends on: it decides both urgency (prod-reachable is not a
+— does. An exception group opens with this fact, because every later step
+depends on it: it decides both urgency (prod-reachable is not a
 "later" problem) and whether an exception is even defensible (Step 4).
 
 ## Step 2 — update first, exception second
@@ -189,18 +188,34 @@ packages, or a listed module with no lockfile entry (prune the stale group)
 also fails. Only the exact tier `build/dev-only` opts in. Write what Step 1 found: the reachability tier (prod-runtime /
 build-only / test-only), the exact command that proved it (`pnpm why <pkg>
 -r` output, quoted or summarized), and — if the vulnerable code path is
-technically reachable but never exercised (like the `@xmldom/xmldom` case:
-production-reachable, but only through a parse-only call shape that never
-triggers the serialization-side defect) — which specific call shape in the
-vulnerable package this application never makes. "Pending a future fix" is not
-a reason by itself; "pending a future fix, deferred because X" is. Match the
-existing groups in `scripts/devops/pnpm-audit-exceptions.json` for shape and
-level of detail — they set the bar a reviewer will hold a new one to.
+technically reachable but never exercised (for example a parser whose defect
+sits in its serializer) — which specific call shape in the vulnerable package
+this application never makes. "Pending a future fix" is not a reason by itself;
+"pending a future fix, deferred because X" is.
+
+The shape of a group, with the level of detail a reviewer expects:
+
+```json
+{
+  "module": "minimatch",
+  "tier": "build/dev-only",
+  "expires": "2027-01-15",
+  "verified": "2026-12-16",
+  "check": "pnpm why minimatch -r && pnpm audit --json",
+  "reason": "Dev-only: `pnpm why minimatch -r` shows it only under devDependencies, through @stryker-mutator/core. The advisory needs a pattern from an attacker; here every pattern comes from this repository. No patched release on the 10.x line. Re-check by the `expires` date.",
+  "ghsa_ids": ["GHSA-xxxx-xxxx-xxxx"]
+}
+```
 
 Every group also carries `expires` (`YYYY-MM-DD`, UTC): the date you will
 re-check it. A missing or malformed date invalidates the group. Past the date
 the gate fails naming the group in every mode, pull requests included: the
 expiry is the exceptions file's own validity, not a new advisory.
+
+`verified` is the day the reason was last proven, and `check` the command that
+proved it. When `verified` is more than 90 days old, the gate fails: run
+`check` again and write the new day. An id that the audit no longer reports
+fails too: delete it, and the group with it when no id is left.
 
 **Which runs gate.** On a pull request the guard compares the audit inputs
 (`pnpm-lock.yaml`, any `package.json`, `pnpm-workspace.yaml`, `.npmrc`, the
@@ -238,9 +253,9 @@ pnpm --filter @crm/web build                  # confirm bundle output is
                                                # unchanged if the touched
                                                # package could plausibly reach
                                                # the shipped SPA (PWA precache
-                                               # entry count + size is the
-                                               # existing evidence shape —
-                                               # see pnpm-audit-exceptions.json)
+                                               # entry count + size, for example
+                                               # "precache 99 entries (3700 KiB)",
+                                               # the same before and after)
 ```
 
 `GATED (unaccepted, >= moderate): 0` in the second run, quoted in the PR body
@@ -267,7 +282,7 @@ to touch it: you are not, and now you know why without re-deriving it.
   header has the full mechanics (retry/registry-failure handling, the
   per-GHSA-id exception model, the fail-loud-on-unrecognized-shape history).
 - `scripts/devops/pnpm-audit-exceptions.json` — the accepted exceptions, each
-  with its own reasoning; read the existing groups before writing a new one.
+  with its own reasoning; the list can be empty.
 - `scripts/devops/tests/test-check-pnpm-audit.sh` — the gate's own test suite,
   including the exact "unaccepted advisory → red, properly excepted → green"
   round-trip AC7 asks for.
