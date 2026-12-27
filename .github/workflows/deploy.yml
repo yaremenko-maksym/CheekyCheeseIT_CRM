@@ -987,7 +987,8 @@ jobs:
       # its first server write. A step of its own that writes nothing: a cancelled run can leave
       # this shell waiting too, and it must not write old values after the next run. The lock is
       # free again when the step ends: `concurrency` lets no other run write meanwhile.
-      # `pgrep` finds a script that has not taken the lock yet or still waits for it. The `[.]`
+      # `pgrep` finds a script that has not taken the lock yet or still waits for it. Only its exit
+      # code 1 says "no such script": 2 and 3 mean that it could not look. The `[.]`
       # keeps this step, whose text is in its own command line, from finding itself.
       # copy-compose and `deploy` start with the same step, because "Re-run failed jobs" skips
       # the jobs that passed (test-deploy-stack-lock.sh compares the three).
@@ -1007,10 +1008,11 @@ jobs:
             mkdir -p /opt/crm
             exec 9>/opt/crm/.deploy.lock
             for _ in $(seq 1 120); do
-              if ! pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null && flock -n 9; then exit 0; fi
+              found=0; pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null || found=$?
+              if [ "$found" = 1 ] && flock -n 9; then exit 0; fi
               sleep 5
             done
-            echo "ERROR: an earlier deploy script is still running on this server. This step changed nothing. Wait for that script to end, then start the deploy again."
+            echo "ERROR: an earlier deploy script or a salary month shift is still running on this server, or pgrep fails (its last exit code: $found, 0 = a deploy script runs, 2 or 3 = pgrep failed). This step changed nothing. Wait for that job to end, then start the deploy again."
             exit 1
 
       - name: Write .env.production via SSH
@@ -1650,10 +1652,11 @@ jobs:
             mkdir -p /opt/crm
             exec 9>/opt/crm/.deploy.lock
             for _ in $(seq 1 120); do
-              if ! pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null && flock -n 9; then exit 0; fi
+              found=0; pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null || found=$?
+              if [ "$found" = 1 ] && flock -n 9; then exit 0; fi
               sleep 5
             done
-            echo "ERROR: an earlier deploy script is still running on this server. This step changed nothing. Wait for that script to end, then start the deploy again."
+            echo "ERROR: an earlier deploy script or a salary month shift is still running on this server, or pgrep fails (its last exit code: $found, 0 = a deploy script runs, 2 or 3 = pgrep failed). This step changed nothing. Wait for that job to end, then start the deploy again."
             exit 1
 
       # scp-action keeps the source directory tree under the target:
@@ -1810,10 +1813,11 @@ jobs:
             mkdir -p /opt/crm
             exec 9>/opt/crm/.deploy.lock
             for _ in $(seq 1 120); do
-              if ! pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null && flock -n 9; then exit 0; fi
+              found=0; pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null || found=$?
+              if [ "$found" = 1 ] && flock -n 9; then exit 0; fi
               sleep 5
             done
-            echo "ERROR: an earlier deploy script is still running on this server. This step changed nothing. Wait for that script to end, then start the deploy again."
+            echo "ERROR: an earlier deploy script or a salary month shift is still running on this server, or pgrep fails (its last exit code: $found, 0 = a deploy script runs, 2 or 3 = pgrep failed). This step changed nothing. Wait for that job to end, then start the deploy again."
             exit 1
 
       # Same scp-action pattern as scripts/devops/check-backup-freshness.sh and
@@ -1855,13 +1859,15 @@ jobs:
           # any other value up front and skips the one-time retained IOU close
           # on 'true' (PR #1596, CR-M-2).
           DEPLOY_IS_ROLLBACK: ${{ inputs.image_tag != '' && 'true' || 'false' }}
+          # The script writes it on top of its DDL summary, for the fetch step below.
+          DEPLOY_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
           fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: IMAGE_TAG,GH_ACTOR,GHCR_TOKEN,CRM_CSP_MODE,DEPLOY_IS_ROLLBACK
+          envs: IMAGE_TAG,GH_ACTOR,GHCR_TOKEN,CRM_CSP_MODE,DEPLOY_IS_ROLLBACK,DEPLOY_RUN
           # 30m replaces the 10 m default: each CIC lock wait is capped at 5 min, but a build waits once per older
           # transaction, so only statement_timeout (30min per build) caps a build's waits. A cut step's build may run
           # on in the background; once it has ended, the next deploy's sweep drops and rebuilds an INVALID index.
@@ -1952,6 +1958,8 @@ jobs:
       # multi-minute output, hiding progress during the health-check retry loops — an
       # unrelated regression for a summary-only feature. `if: always()` on both — even a
       # failed main deploy step should still surface whatever was captured before the failure.
+      # But only this run's: after a refused wait or lock the file still holds the numbers of the
+      # script that runs, so its first line must name this run.
       #
       # VERSION PIN: v1.2.3, NOT v1.2.0 — found via fix/backup-freshness-wiring's
       # check-ssh-action-capture-stdout-version.py guard (see the "Backup freshness signal"
@@ -1975,8 +1983,8 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           capture_stdout: true
           script: |
-            if [ -f /opt/crm/.last-ddl-summary.txt ]; then
-              cat /opt/crm/.last-ddl-summary.txt
+            if [ "$(head -n 1 /opt/crm/.last-ddl-summary.txt)" = "run ${{ github.run_id }}-${{ github.run_attempt }}" ]; then
+              tail -n +2 /opt/crm/.last-ddl-summary.txt
             else
               echo "(no output captured — the main deploy step likely failed before reaching its scratch-file reset; see the 'Pull, up, migrate, health-check via SSH' step's own log for the actual failure)"
             fi

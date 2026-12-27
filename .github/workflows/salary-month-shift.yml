@@ -46,6 +46,14 @@ jobs:
             set -euo pipefail
             cd /opt/crm
 
+            # The deploy script changes the same database: one of the two at a time, for as long as
+            # this script runs. Shorter than the 10 minutes of the SSH step.
+            exec 9>/opt/crm/.deploy.lock
+            flock -w 300 9 || {
+              echo "ERROR: a deploy is still running on this server (/opt/crm/.deploy.lock is held). Nothing was read or changed. Wait for it to end, then run this again."
+              exit 1
+            }
+
             # ── Parse DB credentials from .env.production (same pattern as deploy.yml) ──
             PGUSER=$(grep '^POSTGRES_USER=' /opt/crm/.env.production | cut -d= -f2)
             PGDB=$(grep '^POSTGRES_DB='   /opt/crm/.env.production | cut -d= -f2)
