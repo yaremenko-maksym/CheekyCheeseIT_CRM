@@ -42,8 +42,7 @@ import { PayoutDetailDialog } from '../PayoutDetailDialog'
 
 const HASH = `0x${'ab'.repeat(32)}`
 const SHORT_HASH = HASH.slice(0, -1)
-const MALFORMED =
-  'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи'
+const MALFORMED = 'Некоректний хеш транзакції — вставте посилання на транзакцію або її повний хеш'
 
 type Reply = { status: number; data?: unknown }
 /** What the stub answers to a write; a test replaces it. */

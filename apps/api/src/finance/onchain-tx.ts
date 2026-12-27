@@ -1,8 +1,9 @@
-import { HttpStatus } from '@nestjs/common'
+import { HttpStatus, type HttpException } from '@nestjs/common'
 import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm'
 import {
   extractTransferHash,
   looksLikeMalformedTxHash,
+  namesTwoTransfers,
   ON_CHAIN_TX_HASH_RE,
   TRON_TX_HASH_RE,
 } from '@crm/shared'
@@ -43,9 +44,9 @@ import { consumedTxHashes, transactions } from '../database/schema'
  * Normalise a submitted tx hash for the consumed-hash registry.
  *
  * Delegates to `extractTransferHash` from `@crm/shared` — the SINGLE rule for
- * "which transfer does this name", on Ethereum-like chains and on Tron. The payout
- * fields that go to the on-chain check read their hash with `extractOnChainTxHash`,
- * the same rule without Tron.
+ * "which transfer does this name", on Ethereum-like chains and on Tron. The typed
+ * hash fields of payouts and salaries read theirs with `extractOnChainTxHash`, the
+ * same rule for a value that names one transfer of an Ethereum-like chain.
  *
  * SECURITY (security-review PR #438, HIGH-1): this used to be an ANCHORED
  * `^0x[0-9a-f]{64}$` while the since-removed deposit path extracted with a NON-anchored regex
@@ -92,11 +93,17 @@ export function namesTransferIn(hashes: string[]): SQL {
   )
 }
 
+/** The 400 for a value that names no transfer, or not clearly one. */
+export function txHashRefusal(raw: string | null | undefined): HttpException {
+  return apiError(
+    namesTwoTransfers(raw) ? 'FINANCE_TX_LINK_TWO_TRANSFERS' : 'FINANCE_TX_HASH_INVALID',
+    HttpStatus.BAD_REQUEST,
+  )
+}
+
 /** The hash a receipt link or a typed hash names, null when it names none; 400 when malformed. */
 export function txHashOrRefuse(raw: string | null | undefined): string | null {
-  if (looksLikeMalformedTxHash(raw)) {
-    throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
-  }
+  if (looksLikeMalformedTxHash(raw)) throw txHashRefusal(raw)
   return extractTransferHash(raw)
 }
 

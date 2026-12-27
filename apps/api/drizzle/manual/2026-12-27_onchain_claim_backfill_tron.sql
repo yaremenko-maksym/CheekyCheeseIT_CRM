@@ -60,9 +60,9 @@ BEGIN
     SELECT t.id, t.type::text AS type, t.tx_date, t.created_at, t.tx_hash IS NOT NULL AS in_column,
            -- The rule of TRON_TX_HASH_RE (packages/shared), column first, then the link.
            coalesce(
-             substring(lower(t.tx_hash) from '^\s*(?:https://(?:[^/?#]*@)?(?:www\.)?tronscan\.org(?::[^/?#]*)?[/?#](?:.*(?:[^0-9a-f]|%[0-9a-f]{2}))?|(?=[0-9a-f]{64}\s*$))([0-9a-f]{64})(?![0-9a-f])'),
+             substring(lower(t.tx_hash) from '^\s*(?:https://(?:[^/?#\\]*@)?(?:www\.)?tronscan\.org(?::[0-9]*)?[/?#](?:.*(?:[^0-9a-f]|%[0-9a-f]{2}))?|(?=[0-9a-f]{64}\s*$))([0-9a-f]{64})(?![0-9a-f])'),
              CASE WHEN coalesce(t.tx_hash, '') !~* '(?<=^|[^0-9a-f]|%[0-9a-f]{2})0x[0-9a-f]{64}(?![0-9a-f])'
-               THEN substring(lower(t.receipt_external_url) from '^\s*(?:https://(?:[^/?#]*@)?(?:www\.)?tronscan\.org(?::[^/?#]*)?[/?#](?:.*(?:[^0-9a-f]|%[0-9a-f]{2}))?|(?=[0-9a-f]{64}\s*$))([0-9a-f]{64})(?![0-9a-f])')
+               THEN substring(lower(t.receipt_external_url) from '^\s*(?:https://(?:[^/?#\\]*@)?(?:www\.)?tronscan\.org(?::[0-9]*)?[/?#](?:.*(?:[^0-9a-f]|%[0-9a-f]{2}))?|(?=[0-9a-f]{64}\s*$))([0-9a-f]{64})(?![0-9a-f])')
              END
            ) AS hash
     FROM transactions t

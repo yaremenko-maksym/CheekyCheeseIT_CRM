@@ -130,7 +130,7 @@ function ProjectLink({
   )
 }
 
-function TxHashLink({ hash, receiptLink }: { hash: string; receiptLink: string | null }) {
+function TxHashLink({ hash, receiptLink = null }: { hash: string; receiptLink?: string | null }) {
   return (
     <a
       href={transferUrl(hash, receiptLink)}
@@ -290,7 +290,7 @@ function SalaryContent({ tx }: { tx: TransactionDto }) {
           above), so the two never show simultaneously. */}
       {tx.txHash && !tx.receiptDocumentId && !tx.receiptExternalUrl && (
         <Row icon={<Hash className="h-4 w-4" />} label={t`Хеш транзакції`}>
-          <TxHashLink hash={tx.txHash} receiptLink={tx.receiptExternalUrl} />
+          <TxHashLink hash={tx.txHash} />
         </Row>
       )}
       {tx.notes && (

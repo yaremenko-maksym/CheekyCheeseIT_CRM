@@ -1,3 +1,4 @@
+import { extractOnChainTxHash } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
@@ -7,6 +8,7 @@ import {
   normalizeOnChainTxHash,
   settlementConsumesTransfer,
   txHashOrRefuse,
+  txHashRefusal,
   usdtToMinorUnits,
 } from './onchain-tx'
 import type { DrizzleTx } from '../database/types'
@@ -158,8 +160,8 @@ describe('txHashOrRefuse — a hash attempt that is no valid hash', () => {
     ],
     ['a TRON transaction link with no hash', 'https://tronscan.org/#/transaction/'],
     [
-      'a TRON link with a second hash',
-      `https://tronscan.org/#/transaction/${'a'.repeat(64)}?x=${'b'.repeat(64)}`,
+      'a host in front of a backslash',
+      `https://evil.example\\@tronscan.org/#/transaction/${'a'.repeat(64)}`,
     ],
     ['an explorer link whose case is mixed', 'https://etherscan.io/TX/0xabc'],
     ['a short hash on an explorer outside the allow-list', 'https://blockscout.com/eth/tx/0xabc'],
@@ -373,5 +375,32 @@ describe('settlementConsumesTransfer — which settlement spends its transfer', 
   it('COMPANY_DEPOSIT consumes only once credited', () => {
     expect(settlementConsumesTransfer({ kind: 'COMPANY_DEPOSIT', credited: true })).toBe(true)
     expect(settlementConsumesTransfer({ kind: 'COMPANY_DEPOSIT', credited: false })).toBe(false)
+  })
+})
+
+describe('one transfer, one key', () => {
+  const hex = 'a'.repeat(64)
+
+  // Payouts and typed hashes read with extractOnChainTxHash, incomes and salary links with
+  // normalizeOnChainTxHash. A payout may refuse a link, but it never claims it under another key.
+  it.each([
+    ['a bare hash', `0x${hex}`, `0x${hex}`, `0x${hex}`],
+    ['an Etherscan link', `https://etherscan.io/tx/0x${hex.toUpperCase()}`, `0x${hex}`, `0x${hex}`],
+    ['a Tronscan link', `https://tronscan.org/#/transaction/${hex}`, hex, null],
+    ['a Tronscan link with 0x', `https://tronscan.org/#/transaction/0x${hex}`, hex, null],
+  ])('%s', (_case, raw, incomeKey, payoutKey) => {
+    expect(normalizeOnChainTxHash(raw)).toBe(incomeKey)
+    expect(extractOnChainTxHash(raw)).toBe(payoutKey)
+  })
+
+  it('a link that names two transfers is refused in its own words', () => {
+    const raw = `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${hex}`
+    expect(() => txHashOrRefuse(raw)).toThrow(
+      expect.objectContaining({
+        status: 400,
+        response: expect.objectContaining({ code: 'FINANCE_TX_LINK_TWO_TRANSFERS' }),
+      }),
+    )
+    expect(txHashRefusal('0xabc').getResponse()).toMatchObject({ code: 'FINANCE_TX_HASH_INVALID' })
   })
 })

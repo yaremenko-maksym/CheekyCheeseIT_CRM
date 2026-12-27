@@ -6,8 +6,7 @@ import { transferUrl, txHashError, txLinkError, useCheckedError } from './tx-has
 const HEX = 'ab'.repeat(32)
 const HASH = `0x${HEX}`
 const ADDRESS = `0x${'c'.repeat(40)}`
-const TEXT =
-  'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи'
+const TEXT = 'Некоректний хеш транзакції — вставте посилання на транзакцію або її повний хеш'
 const LINK_TEXT = 'Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…'
 
 beforeEach(() => loadCatalog('uk'))
@@ -62,10 +61,7 @@ describe('txLinkError', () => {
     ['a hash in front of a link', `${HASH} https://etherscan.io`],
     ['a bare TRON hash', HEX],
     ['a TRON transaction link with a short hash', 'https://tronscan.org/#/transaction/abc123'],
-    [
-      'a TRON link with two hashes',
-      `https://tronscan.org/#/transaction/${HEX}?x=${'c'.repeat(64)}`,
-    ],
+    ['a host in front of a backslash', `https://evil.example\\@tronscan.org/#/transaction/${HEX}`],
     ['a bare short hash', '0xabc'],
     ['a bare short hash with spaces and 0X', '  0Xabc'],
     ['a short hash in a transaction link', 'https://etherscan.io/tx/0xabc'],
@@ -81,6 +77,14 @@ describe('txLinkError', () => {
     ['a cut hash in a search link', `https://etherscan.io/search?q=0x${'A'.repeat(41)}`],
   ])('refuses %s', (_name, value) => {
     expect(txLinkError(value)).toBe(LINK_TEXT)
+  })
+
+  it('says that a link names two transfers, in a link field and in a hash field', () => {
+    const text = 'Посилання вказує на два перекази — вставте посилання лише на один'
+    const two = `https://tronscan.org/#/transaction/${HEX}?x=${'c'.repeat(64)}`
+    expect(txLinkError(two)).toBe(text)
+    expect(txHashError(two)).toBe(text)
+    expect(txHashError(`https://etherscan.io/?x=0x${'c'.repeat(64)}#/tx/${HASH}`)).toBe(text)
   })
 
   it.each(['javascript:alert(1)', 'http://drive.example.com/receipt', 'receipt'])(

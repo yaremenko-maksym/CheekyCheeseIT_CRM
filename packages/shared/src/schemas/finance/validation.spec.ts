@@ -11,9 +11,11 @@ import type { z } from 'zod'
 import {
   extractOnChainTxHash,
   extractTransferHash,
+  extractTypedTxHash,
   isExplorerUrl,
   looksLikeMalformedTxHash,
   mandatoryReceiptRefine,
+  namesTwoTransfers,
   receiptFields,
   receiptXorMessage,
   salaryPaidAmountDeviation,
@@ -89,6 +91,50 @@ describe('isExplorerUrl — authority parsing', () => {
   it('rejects a userinfo that names an allowlisted host but really points elsewhere', () => {
     expect(isExplorerUrl('https://etherscan.io@evil.example/tx/1')).toBe(false)
     expect(isExplorerUrl('https://evil.example:80@evil.example/tx/1')).toBe(false)
+  })
+
+  it.each(['etherscan.io', 'tronscan.org'])(
+    'takes a link for a page of %s only when a browser opens that host',
+    (host) => {
+      const hash = 'a'.repeat(64)
+      const links = [
+        `https://${host}/tx/${hash}`,
+        `https://www.${host}:443/tx/${hash}`,
+        `https://a:b@c@${host}/tx/${hash}`,
+        `https://evil.example\\@${host}/tx/${hash}`,
+        `https://evil.example\\\\@${host}/tx/${hash}`,
+        `https://evil.example/@${host}/tx/${hash}`,
+        `https://${host}:x@evil.example/tx/${hash}`,
+        `https://${host}:443@evil.example/tx/${hash}`,
+        `https://${host}\\@evil.example/tx/${hash}`,
+        `https://${host}.evil.example/tx/${hash}`,
+      ]
+      const opened = links.map((link) => new URL(link).hostname.replace('www.', '') === host)
+      // The next to last one opens the explorer, but nobody spells its page like that.
+      opened[8] = false
+      expect(links.map(isExplorerUrl)).toEqual(opened)
+      expect(opened.filter(Boolean)).toHaveLength(3)
+    },
+  )
+
+  it('reads no Tron hash from a link that a browser opens on another host', () => {
+    const hash = 'a'.repeat(64)
+    for (const start of [
+      'evil.example\\@tronscan.org',
+      'evil.example/@tronscan.org',
+      'tronscan.org:x@evil.example',
+      'tronscan.org:443@evil.example',
+      'tronscan.org.evil.example',
+    ]) {
+      expect(extractTransferHash(`https://${start}/#/transaction/${hash}`)).toBeNull()
+    }
+    expect(extractTransferHash(`https://a:b@c@tronscan.org:443/#/transaction/${hash}`)).toBe(hash)
+  })
+
+  it('refuses a host spelled so that only a browser reads it, and one no browser opens', () => {
+    expect(isExplorerUrl('https://tron%73can.org/#/transaction/1')).toBe(false)
+    expect(isExplorerUrl('https://\uFF45therscan.io/tx/1')).toBe(false)
+    expect(isExplorerUrl('https://etherscan.io:99999/tx/1')).toBe(false)
   })
 })
 
@@ -237,9 +283,19 @@ describe('extractTransferHash', () => {
     expect(extractTransferHash(`https://${host}/tx/0x${HEX.toUpperCase()}`)).toBe(`0x${HEX}`)
   })
 
-  it('keeps a Tron hash away from the on-chain check', () => {
+  it('keeps a Tron hash away from the on-chain check, with 0x or without', () => {
     expect(extractOnChainTxHash(`https://tronscan.org/#/transaction/${HEX}`)).toBeNull()
+    expect(extractOnChainTxHash(`https://tronscan.org/#/transaction/0x${HEX}`)).toBeNull()
     expect(extractOnChainTxHash(HEX)).toBeNull()
+  })
+
+  it('a typed hash or link must name one transfer', () => {
+    expect(extractTypedTxHash(`https://tronscan.org/#/transaction/0x${HEX}`)).toBe(HEX)
+    expect(extractTypedTxHash(`https://etherscan.io/tx/0x${HEX}`)).toBe(`0x${HEX}`)
+    const two = `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${HEX}`
+    expect(extractTransferHash(two)).toBe(`0x${'b'.repeat(64)}`)
+    expect(extractTypedTxHash(two)).toBeNull()
+    expect(extractOnChainTxHash(two)).toBeNull()
   })
 })
 
@@ -320,6 +376,22 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
       'a line break between two hashes',
       `https://tronscan.org/#/transaction/${'a'.repeat(64)}\n${'b'.repeat(64)}`,
     ],
+    [
+      'a link whose escapes hide the page and the hash',
+      `https://tronscan.org/#/tr%61nsaction/%61${'a'.repeat(63)}`,
+    ],
+    [
+      'a link of another site whose escapes hide the page and the hash',
+      `https://blockscout.com/t%78/0x%61${'a'.repeat(63)}`,
+    ],
+    ['a bare hash whose 0 is escaped', '%30xabc'],
+    ['a hash that an escape makes longer', `https://etherscan.io/tx/${real}%61`],
+    ['a host in front of a backslash, Etherscan', `https://evil.example\\@etherscan.io/tx/${real}`],
+    [
+      'a host in front of a backslash, Tronscan',
+      `https://evil.example\\@tronscan.org/#/transaction/${'a'.repeat(64)}`,
+    ],
+    ['a backslash later in the link', `https://etherscan.io\\tx/${real}`],
     ['an explorer link whose case is mixed', 'https://etherscan.io/TX/0xabc'],
     ['a short hash on an explorer outside the allow-list', 'https://blockscout.com/eth/tx/0xabc'],
     ['a mangled hash outside a /tx/ path', `https://etherscan.io/search?q=${short}`],
@@ -357,5 +429,51 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
     expect(
       looksLikeMalformedTxHash(`https://tronscan.org/#%2Ftransaction%2F${'a'.repeat(64)}`),
     ).toBe(false)
+  })
+
+  it.each([
+    [
+      'the same hash twice',
+      `https://tronscan.org/#/transaction/${'a'.repeat(64)}?tx=0x${'A'.repeat(64)}`,
+    ],
+    [
+      'a file link with a hash and a signature',
+      `https://files.example.com/${real}.pdf?sig=${'b'.repeat(64)}`,
+    ],
+    [
+      'a file link with a signature in front of the hash',
+      `https://files.example.com/?sig=${'b'.repeat(64)}&file=${real}`,
+    ],
+  ])('%s stays accepted', (_case, raw) => {
+    expect(extractTransferHash(raw)).not.toBeNull()
+    expect(looksLikeMalformedTxHash(raw)).toBe(false)
+    expect(namesTwoTransfers(raw)).toBe(false)
+  })
+})
+
+describe('namesTwoTransfers', () => {
+  const A = 'a'.repeat(64)
+  const B = 'b'.repeat(64)
+
+  it.each([
+    ['an Etherscan link', `https://etherscan.io/?x=0x${B}#/tx/0x${A}`],
+    ['a Tronscan link', ` https://tronscan.org/#/transaction/${A}?x=${B}`],
+    ['a link with an escaped hash', `https://tronscan.org/?x=${B}#/transaction/%61${A.slice(1)}`],
+    ['a link over http', `http://etherscan.io/tx/0x${A}?x=0x${B}`],
+    ['text', `0x${A} 0x${B}`],
+  ])('%s with two hashes: yes, and it is refused', (_case, raw) => {
+    expect(namesTwoTransfers(raw)).toBe(true)
+    expect(looksLikeMalformedTxHash(raw)).toBe(true)
+  })
+
+  it.each([
+    ['nothing', null],
+    ['no value', undefined],
+    ['one hash', `0x${A}`],
+    ['a short hash', '0xabc'],
+    ['a hash that an escape makes longer', `https://etherscan.io/tx/0x${A}%61`],
+    ['two checksums and no hash we read', `https://etherscan.io/file?a=${A}&b=${B}`],
+  ])('%s: no', (_case, raw) => {
+    expect(namesTwoTransfers(raw)).toBe(false)
   })
 })

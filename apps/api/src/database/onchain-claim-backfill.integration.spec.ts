@@ -275,6 +275,8 @@ describe.skipIf(!hasDatabaseUrl()).each(BACKFILLS)('$log', (files) => {
       `https://tronscan.org/#/transaction/${body}0`,
       `https://tronscan.org/#/transaction/a${body}`,
       `https://nottronscan.org/#/transaction/${body}`,
+      `https://evil.example\\@tronscan.org/#/transaction/${body}`,
+      `https://tronscan.org:x@evil.example/#/transaction/${body}`,
       `https://x.example/${body}`,
     ]
     const other = '7e'.repeat(32)

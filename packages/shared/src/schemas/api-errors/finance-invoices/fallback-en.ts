@@ -35,7 +35,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_SHARE_LEFT_PENDING_DURING_SAVE:
     'One of the shares changed status while saving — nothing was saved, refresh the page and try again',
   FINANCE_TX_HASH_INVALID:
-    'Invalid transaction hash — paste an Etherscan link or 0x followed by 64 hex characters',
+    'Invalid transaction hash — paste the link to the transaction or its full hash',
+  FINANCE_TX_LINK_TWO_TRANSFERS: 'The link names two transfers — paste a link that names only one',
   FINANCE_TX_HASH_ALREADY_CONSUMED:
     'This transaction hash is already recorded for another payment or income — check the hash or use the transfer that belongs to this payment',
   FINANCE_TX_HASH_RELEASE_REASON_REQUIRED:

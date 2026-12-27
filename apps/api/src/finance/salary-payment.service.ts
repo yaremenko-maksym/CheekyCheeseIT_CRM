@@ -1,7 +1,12 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { SalaryMonthGapReportDto, SessionUser } from '@crm/shared'
-import { receiptMandatoryError, selfPayError, transactionAmountError } from '@crm/shared'
+import {
+  extractOnChainTxHash,
+  receiptMandatoryError,
+  selfPayError,
+  transactionAmountError,
+} from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
@@ -24,7 +29,7 @@ import {
 } from './manager-cash-write.policy'
 import { managerPayableSalaryScope, managerReadScope } from './manager-money-scope.util'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
-import { consumeTxHash, normalizeOnChainTxHash, txHashOrRefuse } from './onchain-tx'
+import { consumeTxHash, normalizeOnChainTxHash, txHashOrRefuse, txHashRefusal } from './onchain-tx'
 import { kyivPeriodMonth } from './period-month.util'
 import {
   assertReceiptDocumentBindable,
@@ -145,9 +150,9 @@ export class SalaryPaymentService {
 
     // Issue #1697: an optional hash, but one that is given must be real, because it is claimed
     // below. After the status check, so a retry of a paid salary keeps its own answer.
-    const typedHash = normalizeOnChainTxHash(data.txHash)
+    const typedHash = extractOnChainTxHash(data.txHash)
     if (data.txHash && !typedHash) {
-      throw apiError('FINANCE_TX_HASH_INVALID', HttpStatus.BAD_REQUEST)
+      throw txHashRefusal(data.txHash)
     }
 
     // A salary payment can be entered later than it happened, but it cannot

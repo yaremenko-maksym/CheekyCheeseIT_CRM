@@ -3622,7 +3622,7 @@ msgstr "Цей хеш закріплено за видаленим записо�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_INVALID"
-msgstr "Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи"
+msgstr "Некоректний хеш транзакції — вставте посилання на транзакцію або її повний хеш"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3648,6 +3648,11 @@ msgstr "Вкажіть хеш транзакції"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT"
 msgstr "Цей хеш транзакції вже використано для іншої виплати"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_LINK_TWO_TRANSFERS"
+msgstr "Посилання вказує на два перекази — вставте посилання лише на один"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

@@ -3622,7 +3622,7 @@ msgstr "This hash belongs to a deleted record. You can release it in the “Chec
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_INVALID"
-msgstr "Invalid transaction hash — paste an Etherscan link or 0x followed by 64 hex characters"
+msgstr "Invalid transaction hash — paste the link to the transaction or its full hash"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3648,6 +3648,11 @@ msgstr "Enter the transaction hash"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_USED_FOR_OTHER_PAYOUT"
 msgstr "This transaction hash has already been used for another payout"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_TX_LINK_TWO_TRANSFERS"
+msgstr "The link names two transfers — paste a link that names only one"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

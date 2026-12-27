@@ -638,7 +638,23 @@ describe('payPayoutRequest — dev-simulate toggle is fail-closed', () => {
   })
 })
 
+const TWO_TRANSFERS = `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}`
+const TRON_WITH_0X = `https://tronscan.org/#/transaction/0x${'a'.repeat(64)}`
+
 describe('payPayoutRequest — hash shape', () => {
+  it.each([
+    ['a link with two transfers', TWO_TRANSFERS, 'FINANCE_TX_LINK_TWO_TRANSFERS'],
+    ['a Tron link with 0x', TRON_WITH_0X, 'FINANCE_TX_HASH_INVALID'],
+  ] as const)('%s → 400, nothing written', async (_case, raw, code) => {
+    const h = build()
+    await expectApiError(
+      h.svc.payPayoutRequest(REQUEST_ID, raw, SENIOR),
+      code,
+      HttpStatus.BAD_REQUEST,
+    )
+    expect(h.labels()).toEqual(['base query payoutRequests'])
+  })
+
   it('a supplied-but-unparseable hash fails LOUD with 400 TX_HASH_INVALID (even in dev-simulate)', async () => {
     vi.stubEnv('NODE_ENV', 'development')
     const h = build()
@@ -1005,6 +1021,19 @@ describe('manualConfirmPayout — gates', () => {
 })
 
 describe('manualConfirmPayout — hash handling and funding marker', () => {
+  it.each([
+    ['a link with two transfers', TWO_TRANSFERS, 'FINANCE_TX_LINK_TWO_TRANSFERS'],
+    ['a Tron link with 0x', TRON_WITH_0X, 'FINANCE_TX_HASH_INVALID'],
+  ] as const)('%s → 400, nothing written', async (_case, txHash, code) => {
+    const h = build()
+    await expectApiError(
+      h.svc.manualConfirmPayout(REQUEST_ID, 'ADMIN_USDT', ADMIN, { txHash }),
+      code,
+      HttpStatus.BAD_REQUEST,
+    )
+    expect(h.labels()).toEqual(['base query payoutRequests'])
+  })
+
   it('a supplied-but-unparseable hash → 400 TX_HASH_INVALID, nothing written', async () => {
     const h = build()
     await expectApiError(

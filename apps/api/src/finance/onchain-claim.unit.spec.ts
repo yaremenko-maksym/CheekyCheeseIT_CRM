@@ -415,6 +415,17 @@ describe('releaseOnChainHash', () => {
   })
 })
 
+describe('a link that names two transfers', () => {
+  it('releases and shows no claim: 400 in its own words', async () => {
+    const h = makeHarness()
+    const two = `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}`
+    const refused = { status: 400, response: { code: 'FINANCE_TX_LINK_TWO_TRANSFERS' } }
+    await expect(h.svc.releaseOnChainHash(two, 'reason', ADMIN)).rejects.toMatchObject(refused)
+    await expect(h.svc.inspectOnChainHash(two, ADMIN)).rejects.toMatchObject(refused)
+    expect(h.client.transaction).not.toHaveBeenCalled()
+  })
+})
+
 describe('inspectOnChainHash', () => {
   it.each([
     ['SENIOR', SENIOR],

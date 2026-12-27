@@ -142,23 +142,25 @@ describe('CheckHashDialog — lookup field', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it.each(['', '0x123', 'не хеш'])(
-    'refuses «%s» under the field and sends nothing',
-    async (bad) => {
-      renderDialog()
-      if (bad) await user.type(input(), bad)
-      await user.click(find())
-      expect(screen.getByText(FORMAT)).toBeInTheDocument()
-      expect(input()).toHaveAttribute('aria-invalid', 'true')
-      expect(input()).toHaveAccessibleDescription(FORMAT)
-      expect(inspectOnChainHash).not.toHaveBeenCalled()
-      expect(result()).toBeEmptyDOMElement()
+  it.each([
+    '',
+    '0x123',
+    'не хеш',
+    `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/0x${'a'.repeat(64)}`,
+  ])('refuses «%s» under the field and sends nothing', async (bad) => {
+    renderDialog()
+    if (bad) await user.type(input(), bad)
+    await user.click(find())
+    expect(screen.getByText(FORMAT)).toBeInTheDocument()
+    expect(input()).toHaveAttribute('aria-invalid', 'true')
+    expect(input()).toHaveAccessibleDescription(FORMAT)
+    expect(inspectOnChainHash).not.toHaveBeenCalled()
+    expect(result()).toBeEmptyDOMElement()
 
-      await user.type(input(), '0')
-      expect(screen.queryByText(FORMAT)).not.toBeInTheDocument()
-      expect(input()).toHaveAttribute('aria-invalid', 'false')
-    },
-  )
+    await user.type(input(), '0')
+    expect(screen.queryByText(FORMAT)).not.toBeInTheDocument()
+    expect(input()).toHaveAttribute('aria-invalid', 'false')
+  })
 
   it('Enter looks up the hash taken out of an Etherscan link', async () => {
     inspectOnChainHash.mockResolvedValueOnce({ txHash: HASH, claimed: false })

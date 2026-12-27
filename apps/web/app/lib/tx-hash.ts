@@ -7,17 +7,22 @@ import {
   extractTransferHash,
   isExplorerUrl,
   looksLikeMalformedTxHash,
+  namesTwoTransfers,
 } from '@crm/shared'
 import { translateApiError, translateZodMessage } from '@/lib/axios-utils'
 
-/** The text that the server's own refusal of the same input gets. */
-function malformedText(): string {
-  return translateApiError('FINANCE_TX_HASH_INVALID', undefined)
+/** The text that the server's own refusal of a value that names two transfers gets. */
+function twoTransfersText(): string {
+  return translateApiError('FINANCE_TX_LINK_TWO_TRANSFERS', undefined)
 }
 
 /** A field for a transaction hash: a bare hash, a link that carries one, or nothing. */
 export function txHashError(value: string): string | null {
-  return value.trim() && !extractOnChainTxHash(value) ? malformedText() : null
+  if (!value.trim() || extractOnChainTxHash(value)) return null
+  // The text that the server's own refusal of the same input gets.
+  return namesTwoTransfers(value)
+    ? twoTransfersText()
+    : translateApiError('FINANCE_TX_HASH_INVALID', undefined)
 }
 
 /**
@@ -26,6 +31,7 @@ export function txHashError(value: string): string | null {
  * other value the API refuses as a link gets the API's own text here.
  */
 export function txLinkError(value: string | null): string | null {
+  if (namesTwoTransfers(value)) return twoTransfersText()
   const refused =
     looksLikeMalformedTxHash(value) ||
     (extractTransferHash(value) && !/^https:\/\//i.test(String(value)))

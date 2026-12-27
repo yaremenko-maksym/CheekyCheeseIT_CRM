@@ -851,6 +851,8 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
         [null, tronLink(`a${hash}`)],
         [null, `https://files.example.com/${hash}`],
         [null, `https://nottronscan.org/${hash}`],
+        [null, `https://evil.example\\@tronscan.org/${hash}`],
+        [null, `https://tronscan.org:x@evil.example/${hash}`],
         [null, linkOf(`0x${hash}`)],
         [`0x${hash}`, null],
       ]
