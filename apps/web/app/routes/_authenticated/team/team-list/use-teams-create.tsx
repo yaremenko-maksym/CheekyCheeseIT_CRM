@@ -47,6 +47,6 @@ export function useTeamsCreate(): {
       setAsked(true)
       setOpen(true)
     },
-    forms: form && <Suspense fallback={null}>{form}</Suspense>,
+    forms: <Suspense fallback={null}>{form}</Suspense>,
   }
 }

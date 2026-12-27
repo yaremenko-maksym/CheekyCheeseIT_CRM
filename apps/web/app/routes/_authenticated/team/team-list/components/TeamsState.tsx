@@ -91,6 +91,7 @@ export function TeamsState({
       <div className="flex size-11 items-center justify-center rounded-xl border border-border bg-card">
         <Icon
           aria-hidden
+          // Stryker disable next-line all: look only, the words and the role of an alert say it
           className={cn('size-5', kind === 'error' ? 'text-destructive' : 'text-muted-foreground')}
         />
       </div>

@@ -39,6 +39,7 @@ const SORTS: ReadonlyArray<{
 const COUNT = msg`{n, plural, one {# команда} few {# команди} many {# команд} other {# команди}}`
 
 /** 44 px under a finger on any width, 36 px under a mouse on the desktop. */
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
 const CONTROL_HEIGHT = 'h-11 lg:pointer-fine:h-9'
 
 function StatusTabs({
@@ -77,12 +78,14 @@ function StatusTabs({
           onClick={() => value !== status && onChange(value)}
           className={cn(
             // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-            'flex flex-1 items-center justify-center gap-1.5 rounded-[10px] px-4 text-sm font-semibold text-muted-foreground lg:min-w-24 lg:pointer-fine:h-8',
-            'h-11 aria-selected:bg-accent aria-selected:text-foreground',
+            'flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-4 text-sm font-semibold text-muted-foreground aria-selected:bg-accent aria-selected:text-foreground lg:min-w-24 lg:pointer-fine:h-8',
             FOCUS_RING,
           )}
         >
-          {value === 'archived' ? <Archive aria-hidden className="size-4" /> : null}
+          {
+            // Stryker disable next-line all: look only, the icon is hidden from a reader and the word says it
+            value === 'archived' ? <Archive aria-hidden className="size-4" /> : null
+          }
           {i18n._(TAB_LABEL[value])}
         </button>
       ))}
@@ -176,7 +179,7 @@ export function TeamsToolbar({
               aria-label={t`Очистити пошук`}
               onClick={() => {
                 // The button goes away with the text: the focus stays in the field.
-                searchBox.current?.focus()
+                searchBox.current!.focus()
                 type('')
               }}
               className={cn(
@@ -214,8 +217,7 @@ export function TeamsToolbar({
             'data-testid': 'teams-sort',
             className: cn(
               // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-              'flex w-11 shrink-0 items-center justify-center rounded-xl border border-input-border bg-card lg:pointer-fine:w-9',
-              'hover:bg-accent',
+              'flex w-11 shrink-0 items-center justify-center rounded-xl border border-input-border bg-card hover:bg-accent lg:pointer-fine:w-9',
               CONTROL_HEIGHT,
               FOCUS_RING,
             ),

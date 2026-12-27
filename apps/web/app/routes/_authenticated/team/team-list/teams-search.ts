@@ -28,7 +28,8 @@ export const TEAMS_QUERY_MAX = 200
 // Each field drops an invalid value on its own, so one bad parameter never discards the others.
 const schema = z.object({
   status: z.enum(['active', 'archived', 'all']).optional().catch(undefined),
-  sort: z.enum(['name', 'members', 'projects']).optional().catch(undefined),
+  // `name` is the default: like an unknown value it leaves no trace in the address.
+  sort: z.enum(['members', 'projects']).optional().catch(undefined),
   // Not trimmed: the field is bound to it, and a space being typed must survive.
   q: z.coerce.string().min(1).max(TEAMS_QUERY_MAX).optional().catch(undefined),
   // Old links: `?archived=true`.
@@ -41,7 +42,7 @@ export function parseTeamsSearch(raw: Record<string, unknown>): TeamsSearch {
   const chosen = status ?? (String(archived) === 'true' ? 'archived' : 'active')
   return {
     ...(chosen === 'active' ? {} : { status: chosen }),
-    ...(sort === undefined || sort === 'name' ? {} : { sort }),
+    ...(sort === undefined ? {} : { sort }),
     ...(q === undefined ? {} : { q }),
   }
 }

@@ -1,12 +1,12 @@
 /** The team list on every device class: rows, states, address, focus. */
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeviceClass } from '@/hooks/use-device-class'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { skeletonOnScreen } from '@/test/route-pending'
+import { firstSkeletonBlock, skeletonOnScreen } from '@/test/route-pending'
 
 const { viewer, device, get, navigate, track } = vi.hoisted(() => ({
   viewer: { role: 'ADMIN' as string },
@@ -45,11 +45,17 @@ vi.mock('@tanstack/react-router', () => ({
     </a>
   ),
 }))
+vi.mock('@/components/users/UserDialog', () => ({
+  UserDialog: ({ onClose }: { onClose: () => void }) => (
+    <button onClick={onClose}>close-user</button>
+  ),
+}))
 vi.mock('../components/HrCreateSeniorDialog', () => ({
   HrCreateSeniorDialog: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
     open ? <button onClick={onClose}>close-senior</button> : null,
 }))
 
+import { teamInitials } from '../components/TeamRows'
 import { TeamsPage } from '../TeamsPage'
 import { patchTeamsSearch, type TeamsSearch } from '../teams-search'
 import { useTeamsCreate } from '../use-teams-create'
@@ -142,6 +148,12 @@ beforeEach(async () => {
 })
 afterEach(() => onlineManager.setOnline(true))
 
+/** A request that is answered when the test says so. */
+const held = (url: string) => {
+  let land = (_: unknown[]) => {}
+  replies[url] = new Promise<unknown[]>((resolve) => (land = resolve)) as Promise<never>
+  return (rows: unknown[]) => act(async () => land(rows))
+}
 const refused = () => {
   const reply = Promise.reject<never>(new Error('500'))
   reply.catch(() => {})
@@ -171,6 +183,42 @@ describe.each(['mobile', 'tablet'] as const)('the rows on a %s', (on) => {
     expect(old).toHaveTextContent('В архіві')
     expect(old).toHaveAttribute('data-archived', 'true')
     expect(await card('empty')).toHaveAttribute('data-archived', 'false')
+  })
+})
+
+it('a team is drawn by the first two letters of its name, not by the spaces before them', () => {
+  expect(teamInitials('  бета дев')).toBe('БЕ')
+})
+
+describe.each(['mobile', 'tablet', 'desktop'] as const)('the list on a %s', (on) => {
+  it('before the teams come: six rows, hidden from a reader', async () => {
+    const land = held('/teams')
+    renderPage({ on })
+    await waitFor(() => expect(skeletonOnScreen()).toBe(true))
+    // eslint-disable-next-line testing-library/no-node-access -- a hidden row has no role
+    expect(firstSkeletonBlock().closest('[aria-hidden="true"]')?.children).toHaveLength(6)
+    await land([ALPHA])
+    expect(within(await card('alpha')).getByRole('link', { name: /Альфа/ })).toBeInTheDocument()
+    expect(skeletonOnScreen()).toBe(false)
+  })
+
+  it('the open team is the current page, and no other one', async () => {
+    renderPage({ on, selectedId: 'beta' })
+    const link = async (id: string) => within(await card(id)).getByRole('link')
+    expect(await link('beta')).toHaveAttribute('aria-current', 'page')
+    expect(await link('alpha')).not.toHaveAttribute('aria-current')
+  })
+
+  it('is busy only while it is read again', async () => {
+    const { client } = renderPage({ on })
+    await card('alpha')
+    const list = screen.getByTestId(on === 'desktop' ? 'teams-table' : 'teams-list')
+    await waitFor(() => expect(list).not.toHaveAttribute('aria-busy'))
+    const land = held('/teams')
+    act(() => void client.invalidateQueries({ queryKey: ['teams'] }))
+    await waitFor(() => expect(list).toHaveAttribute('aria-busy', 'true'))
+    await land([ALPHA])
+    await waitFor(() => expect(list).not.toHaveAttribute('aria-busy'))
   })
 })
 
@@ -208,6 +256,14 @@ describe('the desktop table', () => {
       'Проєкти',
       'Статус',
     ])
+  })
+
+  it('only the name grows: every other column has a width of its own', async () => {
+    renderPage()
+    await card('alpha')
+    // eslint-disable-next-line testing-library/no-node-access -- a column has no role
+    const widths = Array.from(document.querySelectorAll('col'), (col) => col.style.width)
+    expect(widths).toEqual(['', '216px', '216px', '128px', '112px', '128px'])
   })
 
   it('claims no number of projects before they are loaded', async () => {
@@ -266,9 +322,10 @@ describe('the tools', () => {
   it('one tab stop; the arrows step, wrap and take the focus with them', async () => {
     const user = userEvent.setup()
     renderPage()
+    expect(screen.getByRole('tablist', { name: 'Фільтр команд' })).toBeInTheDocument()
     const tab = (name: string) => screen.getByRole('tab', { name })
     const stops = () => screen.getAllByRole('tab').map((one) => one.tabIndex)
-    expect(tab('Активні')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getAllByRole('tab', { selected: true })).toEqual([tab('Активні')])
     expect(stops()).toEqual([0, -1, -1])
     tab('Активні').focus()
     await user.keyboard('{ArrowLeft}')
@@ -277,8 +334,41 @@ describe('the tools', () => {
     expect(stops()).toEqual([-1, -1, 0])
     await user.keyboard('{ArrowRight}')
     expect(tab('Активні')).toHaveFocus()
-    await user.keyboard('a')
+    // Another key is not taken: the browser and the shortcuts have it.
+    expect(fireEvent.keyDown(tab('Активні'), { key: 'a' })).toBe(true)
     expect(tab('Активні')).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it.each([
+    ['mobile', 'listbox', 'option', 'Сортування'],
+    // A menu has the name of its button.
+    ['tablet', 'menu', 'menuitemradio', 'Сортування: Назва, А → Я'],
+    ['desktop', 'menu', 'menuitemradio', 'Сортування: Назва, А → Я'],
+  ] as const)('the sort on a %s is a named %s of three', async (on, list, item, name) => {
+    const user = userEvent.setup()
+    renderPage({ on })
+    await card('alpha')
+    await user.click(screen.getByRole('button', { name: 'Сортування: Назва, А → Я' }))
+    const options = within(await screen.findByRole(list, { name }))
+    expect(options.getAllByRole(item).map((one) => one.getAttribute('aria-label'))).toEqual([
+      'Назва А → Я',
+      'Учасники Спочатку найбільше',
+      'Проєкти Спочатку найбільше',
+    ])
+    // A phone has a sheet with a title; only the desktop marks the choice with a check.
+    expect(screen.queryByRole('dialog', { name: 'Сортування' }) !== null).toBe(on === 'mobile')
+    expect(screen.queryByTestId('option-check') !== null).toBe(on === 'desktop')
+  })
+
+  it.each([
+    ['аль', '1 з 2'],
+    // Spaces alone search for nothing.
+    [' ', '2 команди'],
+  ])('the search «%s» of the address stands in the field and is counted', async (q, count) => {
+    renderPage({ from: { q } })
+    await card('alpha')
+    expect(screen.getByRole('searchbox')).toHaveValue(q)
+    expect(screen.getByTestId('teams-count')).toHaveTextContent(count)
   })
 
   it('search and sort send no request', async () => {
@@ -360,16 +450,17 @@ describe('the states', () => {
     replies['/teams'] = refused()
     renderPage()
     expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити команди')
-    let land = (_: unknown[]) => {}
-    replies['/teams'] = new Promise<unknown[]>((resolve) => (land = resolve)) as Promise<never>
+    const land = held('/teams')
     const retry = screen.getByRole('button', { name: 'Повторити' })
     expect(retry).not.toHaveAttribute('aria-busy')
+    expect(retry).not.toHaveAttribute('aria-disabled')
     await user.click(retry)
     await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(retry).toHaveAttribute('aria-disabled', 'true')
     await user.click(retry)
     expect(screen.getByRole('alert')).toBeInTheDocument()
     expect(skeletonOnScreen()).toBe(false)
-    await act(async () => land([ALPHA]))
+    await land([ALPHA])
     expect(await card('alpha')).toBeInTheDocument()
     expect(urls().filter((url) => url === '/teams')).toHaveLength(2)
   })
@@ -387,6 +478,7 @@ describe('the states', () => {
     expect(await screen.findByTestId('teams-state-offline')).toHaveTextContent(
       'Список ще не завантажувався.',
     )
+    expect(screen.getByRole('button', { name: 'Повторити' })).toBeInTheDocument()
     expect(screen.queryByTestId('team-card-alpha')).toBeNull()
     expect(screen.queryByTestId('teams-offline')).toBeNull()
   })
@@ -441,6 +533,38 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('create a senior on a %s
     await user.click(await screen.findByRole('button', { name: 'close-senior' }))
     await waitFor(() => expect(button).toHaveFocus())
     expect(screen.queryByText('close-senior')).toBeNull()
+  })
+})
+
+describe('the create form of a MANAGER', () => {
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    renderPage({ as: 'MANAGER' })
+    await card('alpha')
+    // Gives a form that is there too early the time to show up.
+    await act(async () => void (await import('@/components/users/UserDialog')))
+    expect(screen.queryByText('close-user')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Додати користувача' }))
+    return screen.findByRole('button', { name: 'close-user' })
+  }
+
+  it('comes with the press, and is not kept for the account that signs in after', async () => {
+    const user = userEvent.setup()
+    expect(await open(user)).toBeInTheDocument()
+    viewer.role = 'ADMIN'
+    await user.click(screen.getByRole('tab', { name: 'Архів' }))
+    await waitFor(() => expect(screen.queryByText('close-user')).toBeNull())
+  })
+
+  it('closes also when nothing is left to take the focus', async () => {
+    const user = userEvent.setup()
+    const close = await open(user)
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0)
+    await user.click(close)
+    const back = frame.mock.calls.map(([run]) => run)
+    frame.mockRestore()
+    expect(back).not.toEqual([])
+    cleanup()
+    expect(() => back.forEach((run) => run(0))).not.toThrow()
   })
 })
 

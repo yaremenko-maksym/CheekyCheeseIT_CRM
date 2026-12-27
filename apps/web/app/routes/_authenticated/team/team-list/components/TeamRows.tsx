@@ -62,6 +62,7 @@ export const teamInitials = (name: string): string =>
 
 /** The one selection cue of a list beside its record; the link in the row says `aria-current`. */
 const SELECTED =
+  // Stryker disable next-line StringLiteral: colours only, the link says `aria-current`
   'data-[selected=true]:bg-accent data-[selected=true]:shadow-[inset_2px_0_0_var(--primary)]'
 
 interface RowProps {
@@ -93,9 +94,8 @@ function TouchRow({ team, selected, restored }: RowProps) {
         aria-current={selected ? 'page' : undefined}
         className={cn(
           // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-          'grid min-h-[88px] grid-cols-[36px_minmax(0,1fr)_minmax(88px,auto)] content-start gap-x-2 rounded-2xl px-4 py-3 text-[13px] leading-5 text-muted-foreground active:bg-accent',
+          'grid min-h-[88px] grid-cols-[36px_minmax(0,1fr)_minmax(88px,auto)] content-start gap-x-2 rounded-2xl px-4 py-3 text-[13px] leading-5 text-muted-foreground active:bg-accent focus-visible:ring-inset',
           FOCUS_RING,
-          'focus-visible:ring-inset',
         )}
       >
         <span
@@ -193,9 +193,13 @@ const HEAD: Record<TeamColumn, MessageDescriptor> = {
   projects: msg`Проєкти`,
   status: msg`Статус`,
 }
-const NUMERIC: readonly TeamColumn[] = ['members', 'projects']
-// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
-const TD = 'h-[52px] px-2 py-2 align-top text-sm leading-5 first:pl-4 last:pr-4'
+/** Numbers stand right, under a head that does the same. */
+const numeric = (key: TeamColumn) =>
+  // Stryker disable next-line all: layout only; happy-dom computes no layout
+  (key === 'members' || key === 'projects') && 'text-right tabular-nums'
+const TD =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+  'h-[52px] px-2 py-2 align-top text-sm leading-5 [overflow-wrap:anywhere] first:pl-4 last:pr-4'
 
 function DeskRow({
   team,
@@ -267,15 +271,7 @@ function DeskRow({
         </Link>
       </td>
       {columns.map((key) => (
-        <td
-          key={key}
-          data-column={key}
-          className={cn(
-            TD,
-            '[overflow-wrap:anywhere]',
-            NUMERIC.includes(key) && 'text-right tabular-nums',
-          )}
-        >
+        <td key={key} data-column={key} className={cn(TD, numeric(key))}>
           {cell[key]}
         </td>
       ))}
@@ -334,7 +330,7 @@ export function TeamsDeskTable({
                 className={cn(
                   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
                   'h-9 px-2 text-left font-medium last:pr-4',
-                  NUMERIC.includes(key) && 'text-right',
+                  numeric(key),
                 )}
               >
                 {i18n._(HEAD[key])}
@@ -356,8 +352,9 @@ export function TeamsDeskTable({
               ))
             : Array.from({ length: SKELETON_ROWS }, (_, at) => (
                 <tr key={at} className="border-b border-border/80 last:border-b-0">
-                  {['team', ...columns].map((key) => (
+                  {[null, ...columns].map((key) => (
                     // Two lines of the lead and the padding: the height of a loaded row.
+                    // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
                     <td key={key} className={cn(TD, 'h-14')}>
                       <Skeleton className="my-1 h-4 w-3/5" />
                     </td>

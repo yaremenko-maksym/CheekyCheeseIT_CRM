@@ -44,8 +44,10 @@ describe('the address of the team list', () => {
     [{ archived: false }, {}],
     [{ archived: {}, q: 'x' }, { q: 'x' }],
     [{ archived: true, status: 'all' }, { status: 'all' }],
+    [{ archived: true, status: 'active' }, {}],
   ])('%j is read as %j', (raw, parsed) => {
-    expect(parseTeamsSearch(raw)).toEqual(parsed)
+    // Strict: a key without a value is still a key.
+    expect(parseTeamsSearch(raw)).toStrictEqual(parsed)
   })
 
   it('a change keeps the rest, and a default or nothing removes the parameter', () => {
