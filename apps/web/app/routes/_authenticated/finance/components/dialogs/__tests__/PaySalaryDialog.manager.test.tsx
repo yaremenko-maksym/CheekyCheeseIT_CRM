@@ -531,6 +531,16 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     expect(await screen.findByTestId('pay-salary-submit')).toBeEnabled()
   })
 
+  it('does not stop an ADMIN whose clock is behind the day the salary was created on', async () => {
+    currentUser = ADMIN
+    renderDialog({
+      ...TX,
+      txDate: '2099-04-05T00:00:00.000Z',
+      createdAt: '2099-04-01T09:00:00.000Z',
+    })
+    expect(await screen.findByTestId('pay-salary-submit')).toBeEnabled()
+  })
+
   it('never asks a MANAGER: the server refuses that day from them in any case', async () => {
     await openOldRow()
     pickDay(daysAgo(40))

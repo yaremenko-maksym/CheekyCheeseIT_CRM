@@ -54,6 +54,7 @@ export function makeService(data: StubData = {}): {
   getJuniorsArgs: () => { where: unknown; with: unknown } | undefined
   getSelectColumns: () => Record<string, unknown> | undefined
   getExistingRowsWhere: () => unknown
+  getProjectLogWhere: () => unknown
   getMarkerSelectColumns: () => Record<string, unknown> | undefined
   getMarkerRowsWhere: () => unknown
   getMarkerConflictArgs: () => Record<string, unknown> | undefined
@@ -78,7 +79,13 @@ export function makeService(data: StubData = {}): {
 
   // Nobody and no project in these fixtures was ever archived and restored.
   const userAuditLog = { findMany: () => Promise.resolve([]) }
-  const projectAuditLog = { findMany: () => Promise.resolve([]) }
+  let projectLogWhere: unknown
+  const projectAuditLog = {
+    findMany: ({ where }: { where: unknown }) => {
+      projectLogWhere = where
+      return Promise.resolve([])
+    },
+  }
 
   const dbtx = {
     query: {
@@ -204,6 +211,7 @@ export function makeService(data: StubData = {}): {
     getJuniorsArgs: () => juniorsArgs,
     getSelectCallCount: () => selectCallCount,
     getSelectColumns: () => selectColumns,
+    getProjectLogWhere: () => projectLogWhere,
     getExistingRowsWhere: () => existingRowsWhere,
     getMarkerSelectColumns: () => markerSelectColumns,
     getMarkerRowsWhere: () => markerRowsWhere,

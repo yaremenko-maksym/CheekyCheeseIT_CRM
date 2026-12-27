@@ -116,7 +116,7 @@ export function PaySalaryDialog({
   // `null` for an unparseable row: no bound, and no RangeError (item e).
   const earliestDay = selfPayer ? transactionBusinessDay : earliestSalaryPaymentDay
   const sourceDateKey = tx ? earliestDay(tx.txDate, tx.createdAt) : todayKey
-  const tooEarly = selfPayer && sourceDateKey !== null && sourceDateKey > todayKey
+  const tooEarly = selfPayer && todayKey < (sourceDateKey ?? todayKey)
   const earliestDayHint = sourceDateKey && (
     <p id="pay-salary-date-helper" className="text-[11px] text-muted-foreground">
       <Trans>

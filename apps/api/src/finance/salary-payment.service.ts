@@ -166,7 +166,7 @@ export class SalaryPaymentService {
     const sourceDate =
       (currentUser.role === 'ADMIN' && earliestSalaryPaymentDay(tx.txDate, tx.createdAt)) ||
       sourceBusinessDay(tx)
-    const paymentDate = resolveCashWriteTxDate(currentUser, data, { flow: 'EXECUTED' })
+    const paymentDate = resolveCashWriteTxDate(currentUser, data)
     const paymentTxDate = paymentDate.txDate
     if (formatTransactionBusinessDate(paymentTxDate) < sourceDate) {
       throw apiError('FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION', HttpStatus.BAD_REQUEST)

@@ -243,14 +243,16 @@ export class SalaryService {
       columns: { targetId: true, changes: true, createdAt: true },
     })
     return new Set(
-      restores.flatMap((restore) => {
-        const archivedAt = archivedAtBeforeRestore(restore.changes)
-        const away =
-          archivedAt &&
-          kyivPeriodMonth(archivedAt) <= month &&
-          kyivPeriodMonth(restore.createdAt) > month
-        return away ? [restore.targetId] : []
-      }),
+      restores
+        .filter((restore) => {
+          const archivedAt = archivedAtBeforeRestore(restore.changes)
+          return (
+            archivedAt &&
+            kyivPeriodMonth(archivedAt) <= month &&
+            kyivPeriodMonth(restore.createdAt) > month
+          )
+        })
+        .map((restore) => restore.targetId),
     )
   }
 

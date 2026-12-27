@@ -263,7 +263,11 @@ describe('resolveJuniorSalaryAttribution', () => {
   it('a project away for the month does not make the managers mixed', async () => {
     const { db, logFindMany } = fakeDb({
       role: 'JUNIOR',
-      memberships: [on(MANAGER), on(OTHER, 'ACTIVE', OPEN_SINCE_JANUARY, null, 'project-2')],
+      memberships: [
+        on(MANAGER),
+        on(OTHER, 'ACTIVE', OPEN_SINCE_JANUARY, null, 'project-2'),
+        on(OTHER, 'ACTIVE', OPEN_SINCE_JANUARY, new Date('2026-03-10T09:00:00Z'), 'project-3'),
+      ],
       manager: manager(15),
       restores: [restore('project-2', '2026-11-10T09:00:00Z', '2027-01-05T09:00:00Z')],
     })
@@ -271,6 +275,12 @@ describe('resolveJuniorSalaryAttribution', () => {
       managerId: MANAGER,
     })
     expect(logFindMany).toHaveBeenCalledTimes(1)
+    // The log is asked about the projects of the month only: one that ended before it is not named.
+    expect(compileWhere(logFindMany.mock.calls[0]![0].where).params).toEqual([
+      'project_unarchived',
+      'project-1',
+      'project-2',
+    ])
   })
 
   it('mixed managers -> empty snapshot, no manager read', async () => {

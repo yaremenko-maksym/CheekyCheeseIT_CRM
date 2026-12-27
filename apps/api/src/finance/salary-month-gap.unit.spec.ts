@@ -158,7 +158,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
       monthlySalary: '900',
       archivedAt: null,
     }
-    const { svc } = makeService({
+    const { svc, getProjectLogWhere } = makeService({
       activeMembers: [juniorMember(jr, { id: 'proj-1', name: 'Proj One', financeSettings: null })],
     })
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
@@ -173,6 +173,8 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
         reason: null,
       },
     ])
+    // The archive log is asked about the junior's own project.
+    expect(compileWhere(getProjectLogWhere()).params).toEqual(['project_unarchived', 'proj-1'])
   })
 
   // Owner decision 2026-12-27: only the salary in the junior's own profile is paid.
