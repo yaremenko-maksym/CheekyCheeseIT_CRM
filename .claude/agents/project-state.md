@@ -128,8 +128,9 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   transfer, a manager payout and a paid owed share never claim their transfer. Whatever the kinds, two live records
   on one transfer show the ADMIN a warning in the list and in the windows. Four cases are normal and show none: the
   incomes of the ADMIN and of the MANAGER of one project, exactly one share each; an income with its own payout;
-  owed shares that the ADMIN pays together; expenses with nothing but expenses. One ADMIN_INCOME holds the claim; a
-  release passes it to another live ADMIN_INCOME.
+  owed shares that the ADMIN pays together, also after an edit reopened one; expenses with nothing but expenses.
+  `PAYOUT_CONFIRMED` and `PAYOUT_ADMIN` only repeat the transfer of their payout: they are not counted and carry no
+  warning, the payout does. One ADMIN_INCOME holds the claim; a release passes it to another live ADMIN_INCOME.
 - **ADMIN dividends:** withdrawal from the company account as dividends (the business logic on the Finance page); 50/50 between ADMINs is preserved + a **shared company account** for salaries/expenses.
 - **Safety:** no auto-credit without confirmed; RBAC (withdrawal only by ADMIN); a Legal pre-check (UA crypto/AML/taxes); integration guard tests (FM-5). The design — Mode A.
 

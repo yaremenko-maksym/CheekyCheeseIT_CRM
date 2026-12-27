@@ -3,13 +3,19 @@ import type { DatabaseService } from '../database/database.service'
 import { transactions } from '../database/schema'
 import { namedTransferHash, namesTransferIn } from './onchain-tx'
 
-/** The records booked with their own proof. `PAYOUT_CONFIRMED` only copies its payout's hash. */
+/**
+ * The records booked with their own proof. `PAYOUT_CONFIRMED` and `PAYOUT_ADMIN` only copy their
+ * payout's hash. A share reopened by an edit is pending again and keeps the proof of its payment.
+ */
 const BOOKED_TYPES = [
   'ADMIN_INCOME',
   'SENIOR_INCOME',
   'DROP_INCOME',
   'PAYOUT',
   'PAYOUT_DROP',
+  'SENIOR_PENDING_PAYOUT',
+  'DROP_PENDING_PAYOUT',
+  'DIVIDEND_TO_ADMIN',
   'SALARY',
   'COMPANY_DEPOSIT',
   'EXPENSE',
@@ -48,11 +54,12 @@ export function areSharesOfOneProject(a: IncomeRow, b: IncomeRow): boolean {
 }
 
 /**
- * A share the admin owed to a senior or a drop and paid. A SENIOR_INCOME is such a share when it
- * has a funding source, and an income when it has none.
+ * A share the admin owed to a senior or a drop and paid, reopened by an edit or not. A SENIOR_INCOME
+ * is such a share when it has a funding source, and an income when it has none.
  */
 const isPaidShare = (row: BookedRow) =>
-  row.type === 'PAYOUT_DROP' || (row.type === 'SENIOR_INCOME' && row.fundingSource !== null)
+  ['PAYOUT_DROP', 'SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT'].includes(row.type) ||
+  (row.type === 'SENIOR_INCOME' && row.fundingSource !== null)
 
 const isIncome = (row: BookedRow) =>
   ['ADMIN_INCOME', 'SENIOR_INCOME', 'DROP_INCOME'].includes(row.type) && !isPaidShare(row)
@@ -60,19 +67,25 @@ const isIncome = (row: BookedRow) =>
 const isOwnPayout = (a: BookedRow, b: BookedRow) =>
   a.payoutRequestId !== null &&
   a.payoutRequestId === b.payoutRequestId &&
-  isIncome(a) !== isIncome(b)
+  ((isIncome(a) && b.type === 'PAYOUT') || (a.type === 'PAYOUT' && isIncome(b)))
 
-/** The two records normally stand on one transfer. The last case is one receipt split by category. */
 const isNormalPair = (a: BookedRow, b: BookedRow) =>
-  areSharesOfOneProject(a, b) ||
-  isOwnPayout(a, b) ||
-  (isPaidShare(a) && isPaidShare(b)) ||
-  (a.type === 'EXPENSE' && b.type === 'EXPENSE')
+  areSharesOfOneProject(a, b) || isOwnPayout(a, b)
+
+/**
+ * The records normally stand on one transfer: any number of paid shares, one receipt split into
+ * expenses by category, the two shares of one project, or an income and its own payout.
+ */
+const isNormalGroup = (group: BookedRow[]) =>
+  group.length < 2 ||
+  group.every(isPaidShare) ||
+  group.every((row) => row.type === 'EXPENSE') ||
+  (group.length === 2 && isNormalPair(group[0]!, group[1]!))
 
 /**
  * Which of `rows` name an on-chain transfer that another live record names too, whatever the kinds.
- * One pair outside the four cases of `isNormalPair` marks every record on the transfer. Reads all
- * records on those transfers: `rows` may be a filtered list.
+ * A group outside the four cases of `isNormalGroup` is marked whole. Reads all records on those
+ * transfers: `rows` may be a filtered list.
  */
 export async function sharedTransferIds(
   db: DatabaseService['db'],
@@ -111,7 +124,7 @@ export async function sharedTransferIds(
 
   const shared = new Set<string>()
   for (const group of byHash.values()) {
-    if (group.every((a, i) => group.slice(i + 1).every((b) => isNormalPair(a, b)))) continue
+    if (isNormalGroup(group)) continue
     for (const row of group) shared.add(row.id)
   }
   return shared

@@ -121,6 +121,13 @@ describe('sharedTransferIds', () => {
     expect(withThird.shared).toEqual(['own', 's', 'x'])
   })
 
+  it('a share booked from the payout of the income is not its payout', async () => {
+    const senior = income('s', { type: 'SENIOR_INCOME', payoutRequestId: 'req-1' })
+    const share = income('x', { type: 'DROP_PENDING_PAYOUT', payoutRequestId: 'req-1' })
+    expect((await ids([senior, share])).shared).toEqual(['s', 'x'])
+    expect((await ids([share, senior])).shared).toEqual(['s', 'x'])
+  })
+
   it('two incomes of one payout request are still two incomes', async () => {
     const senior = (id: string) => income(id, { type: 'SENIOR_INCOME', payoutRequestId: 'req-1' })
     expect((await ids([senior('a'), senior('b')])).shared).toEqual(['a', 'b'])
@@ -169,6 +176,28 @@ describe('sharedTransferIds', () => {
     expect((await ids(rows)).shared).toEqual(['a', 'b'])
   })
 
+  // An edit of the source income reopens a paid share and keeps the receipt of its payment.
+  it.each(['SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT'])(
+    'a reopened share (%s) beside a salary names both, beside the shares paid with it nothing',
+    async (type) => {
+      const reopened = income('a', { type })
+      const drop = income('b', { type: 'PAYOUT_DROP', fundingSource: 'ADMIN_PERSONAL' })
+      const senior = income('c', { type: 'SENIOR_INCOME', fundingSource: 'ADMIN_PERSONAL' })
+      expect((await ids([reopened, income('b', { type: 'SALARY' })])).shared).toEqual(['a', 'b'])
+      expect((await ids([reopened, drop, senior])).shared).toEqual([])
+    },
+  )
+
+  it('three expenses of one receipt are not named', async () => {
+    const rows = ['a', 'b', 'c'].map((id) => income(id, { type: 'EXPENSE' }))
+    expect((await ids(rows)).shared).toEqual([])
+  })
+
+  it('a past dividend beside an income names both', async () => {
+    const rows = [income('a', { type: 'DIVIDEND_TO_ADMIN' }), income('b')]
+    expect((await ids(rows)).shared).toEqual(['a', 'b'])
+  })
+
   it('two expenses beside a record of another kind are named with it', async () => {
     const expense = (id: string) => income(id, { type: 'EXPENSE' })
     const rows = [expense('a'), expense('b'), income('c', { type: 'SALARY' })]
@@ -191,6 +220,9 @@ describe('sharedTransferIds', () => {
           'DROP_INCOME',
           'PAYOUT',
           'PAYOUT_DROP',
+          'SENIOR_PENDING_PAYOUT',
+          'DROP_PENDING_PAYOUT',
+          'DIVIDEND_TO_ADMIN',
           'SALARY',
           'COMPANY_DEPOSIT',
           'EXPENSE',
