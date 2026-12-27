@@ -378,7 +378,7 @@ function CredentialRow({
             </>
           ) : cooldownSeconds > 0 ? (
             <span className="text-[13px] tabular-nums text-muted-foreground">
-              {t`Доступно через ${cooldownSeconds}с`}
+              {t`Доступно через ${cooldownSeconds} с`}
             </span>
           ) : (
             // Static mask: never carries the password, not even its length.
@@ -398,7 +398,7 @@ function CredentialRow({
         )}
         <IconButton
           testId={`credentials-reveal-btn-${credential.id}`}
-          label={revealed ? t`Сховати пароль` : t`Показати пароль`}
+          label={revealed ? t`Приховати пароль` : t`Показати пароль`}
           ariaPressed={revealed}
           disabled={revealDisabled}
           onClick={() => void handleToggleReveal()}
@@ -566,7 +566,7 @@ function CredentialDialog({
                   <button
                     type="button"
                     onClick={() => setShowPassword((s) => !s)}
-                    aria-label={showPassword ? t`Сховати пароль` : t`Показати пароль`}
+                    aria-label={showPassword ? t`Приховати пароль` : t`Показати пароль`}
                     className="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:pointer-fine:size-9"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

@@ -44,8 +44,8 @@ export function PendingShareApprovalBanner({
   projectId: string
   /** task-648-fix-round-1 (COPY-M-6): the share in force, shown alongside the
    * proposed value. From `seniorShareInForce`, like `ProjectShareInfo`, so the
-   * number here always agrees with the badge on the same page. */
-  currentPercent: number
+   * number here always agrees with the badge on the same page. `null`: not known. */
+  currentPercent: number | null
   pending: NonNullable<ProjectDetailDto['pendingSeniorShare']>
 }) {
   const { t } = useLingui()
@@ -168,7 +168,7 @@ export function PendingShareApprovalBanner({
               <Trans>Частка сеньйора</Trans>
             </th>
             <td data-testid="pending-share-was" className="py-1">
-              {currentPercent}%
+              {currentPercent === null ? <Trans>Невідомо</Trans> : `${currentPercent}%`}
             </td>
             <td data-testid="pending-share-becomes" className="py-1 font-semibold">
               {pending.percent ?? pending.effectivePercentAfterApproval}%

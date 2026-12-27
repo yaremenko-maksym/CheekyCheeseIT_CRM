@@ -184,8 +184,8 @@ export function CancelPendingShareButton({
   id: string
   /** Whose share it is, or of which project: the question names it. */
   subject: string | undefined
-  /** The share in force, named beside the proposed one in the question. */
-  currentPercent?: number
+  /** The share in force, named beside the proposed one in the question. `null`: not known. */
+  currentPercent?: number | null
   /**
    * The proposed percent, named in the confirmation question. Always the
    * already-resolved number (`percent === null ? effectivePercentAfterApproval
@@ -239,7 +239,7 @@ function CancelPendingShareConfirm({
   /** Also a test id: an indicator button and its `…-in-dialog` twin can stand on one page. */
   scope: PendingShareScope | `${PendingShareScope}-in-dialog`
   subject: string | undefined
-  currentPercent: number | undefined
+  currentPercent: number | null | undefined
   pendingPercent: number
   onBack: () => void
   onConfirm: () => void
@@ -276,7 +276,9 @@ function CancelPendingShareConfirm({
               <th scope="row" className="py-1 font-normal wrap-anywhere">
                 {subject === undefined ? t`Частка сеньйора` : t`Частка сеньйора, ${subject}`}
               </th>
-              <td className="py-1 pl-3 text-right align-top">{currentPercent}%</td>
+              <td className="py-1 pl-3 text-right align-top">
+                {currentPercent === null ? t`Невідомо` : `${currentPercent}%`}
+              </td>
               <td className="py-1 pl-3 text-right align-top font-semibold">{pendingPercent}%</td>
             </tr>
           </tbody>
@@ -300,7 +302,7 @@ function CancelPendingShare({
   id: string
   testScope: PendingShareScope | `${PendingShareScope}-in-dialog`
   subject: string | undefined
-  currentPercent: number | undefined
+  currentPercent: number | null | undefined
   pendingPercent: number
   onActed?: (() => void) | undefined
 }) {
@@ -384,8 +386,8 @@ export function PendingShareEditNotice({
 }: {
   scope: PendingShareScope
   id: string
-  /** The share in force, named beside the proposed one in the question. */
-  currentPercent?: number
+  /** The share in force, named beside the proposed one in the question. `null`: not known. */
+  currentPercent?: number | null
   /** The proposed percent. Already resolved by the server for the project
    * half's "clear the override" case (`effectivePercentAfterApproval`), so
    * this component never guesses a number. */

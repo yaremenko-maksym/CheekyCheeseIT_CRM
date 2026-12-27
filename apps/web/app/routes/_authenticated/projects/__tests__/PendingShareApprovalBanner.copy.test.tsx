@@ -62,19 +62,39 @@ const PENDING: NonNullable<ProjectDetailDto['pendingSeniorShare']> = {
   approverName: 'Олексій Коваленко',
 }
 
-function renderBanner(pending: NonNullable<ProjectDetailDto['pendingSeniorShare']> = PENDING) {
+function renderBanner(
+  pending: NonNullable<ProjectDetailDto['pendingSeniorShare']> = PENDING,
+  currentPercent: number | null = 26,
+) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const invalidateQueries = vi.spyOn(qc, 'invalidateQueries')
   const utils = render(
     <QueryClientProvider client={qc}>
-      <PendingShareApprovalBanner projectId={PROJECT_ID} currentPercent={26} pending={pending} />
+      <PendingShareApprovalBanner
+        projectId={PROJECT_ID}
+        currentPercent={currentPercent}
+        pending={pending}
+      />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
   return { ...utils, invalidateQueries }
 }
+
+describe('PendingShareApprovalBanner: the share in force', () => {
+  it.each([
+    [0, 'uk', '0%'],
+    [null, 'uk', 'Невідомо'],
+    [null, 'en', 'Unknown'],
+  ] as const)('%s in %s', async (percent, locale, text) => {
+    await loadCatalog(locale)
+    renderBanner(PENDING, percent)
+    expect(screen.getByTestId('pending-share-was').textContent).toBe(text)
+    expect(screen.getByTestId('pending-share-becomes').textContent).toBe('55%')
+  })
+})
 
 describe('PendingShareApprovalBanner — the approve toast', () => {
   it.each([

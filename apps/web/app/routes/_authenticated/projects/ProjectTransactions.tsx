@@ -92,7 +92,7 @@ export function ProjectTransactions({
           </div>
         ) : list.data.length === 0 ? (
           <p className="border-t border-border/60 py-3 text-[15px] leading-5 text-muted-foreground">
-            <Trans>Транзакцій по проєкту ще немає</Trans>
+            <Trans>Транзакцій за проєктом ще немає</Trans>
           </p>
         ) : !roomForTable ? (
           <ProjectTransactionList

@@ -26,6 +26,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { IT_DOMAINS } from '@crm/shared'
 import { api } from '@/lib/axios'
+import type { SeniorShareInForce } from '@/components/projects/senior-share-in-force'
 import { ProjectEditFields } from '../ProjectEditFields'
 
 // task-i18n-stage3a (Task 1) blast-radius: `ProjectEditFields` renders
@@ -96,7 +97,9 @@ function Harness({
   mode = 'info',
   initial,
   noProject = false,
+  shareInForce = { percent: 26, source: 'USER_DEFAULT' },
 }: {
+  shareInForce?: SeniorShareInForce
   onSubmit: (values: HarnessValues) => void
   mode?: 'info' | 'members'
   /** Overrides for the form's default values (leaf-5 mutation coverage). */
@@ -127,6 +130,7 @@ function Harness({
           mode={mode}
           canEditOverride={canEditOverride}
           defaultSharePercent={26}
+          shareInForce={shareInForce}
           defaultDropSharePercent={defaultDropSharePercent}
           dropId={dropId}
           viewerRole={viewerRole}
@@ -140,6 +144,91 @@ function Harness({
     </I18nTestProvider>
   )
 }
+
+describe('ProjectEditFields: where the slider of the senior share starts', () => {
+  const setup = (shareInForce: SeniorShareInForce, own: number | null = null) => {
+    const onSubmit = vi.fn()
+    render(
+      <Harness
+        onSubmit={onSubmit}
+        canEditOverride
+        dropId={null}
+        viewerRole="ADMIN"
+        shareInForce={shareInForce}
+        initial={{ seniorSharePercentOverride: own }}
+      />,
+    )
+    const input = screen.getByTestId('project-edit-senior-share-override')
+    return {
+      input,
+      pick: (percent: number) => fireEvent.change(input, { target: { value: String(percent) } }),
+      stored: async () => {
+        onSubmit.mockClear()
+        fireEvent.click(screen.getByTestId('harness-submit'))
+        await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+        return onSubmit.mock.calls[0]![0].seniorSharePercentOverride
+      },
+    }
+  }
+  const TEAM = { percent: 35, source: 'TEAM' } as const
+  const TEAM_LINE = 'Зараз діє частка команди, 35%.'
+  const UNKNOWN_LINE =
+    'Частка, що діє зараз, невідома. Повзунок починається зі значення за замовчуванням.'
+
+  it.each([
+    ['an own share', { percent: 45, source: 'PROJECT' }, 45, 45, null],
+    ['the share of the team', TEAM, null, 35, TEAM_LINE],
+    ['the default', { percent: 26, source: 'USER_DEFAULT' }, null, 26, null],
+    ['a manager-owned project', { percent: 0, source: null }, null, 26, null],
+    ['an unknown share', { percent: null, source: null }, null, 26, UNKNOWN_LINE],
+  ] as const)('%s', async (_what, inForce, own, start, line) => {
+    const { input, stored } = setup(inForce, own)
+    expect(input).toHaveValue(start)
+    const lines = [TEAM_LINE, UNKNOWN_LINE].filter((text) => screen.queryByText(text))
+    expect(lines).toEqual(line ? [line] : [])
+    // Not touched: nothing of its own to store.
+    expect(await stored()).toBe(own)
+  })
+
+  it('says both states in English', async () => {
+    await loadCatalog('en')
+    setup(TEAM)
+    expect(screen.getByText('The team share applies now, 35%.')).toBeInTheDocument()
+    cleanup()
+    setup({ percent: null, source: null })
+    expect(
+      screen.getByText('The share that applies now is unknown. The slider starts at the default.'),
+    ).toBeInTheDocument()
+  })
+
+  it('beside the share of a team: the default is no share of its own, and the slider stays there', async () => {
+    const { input, pick, stored } = setup(TEAM)
+    pick(27)
+    expect(await stored()).toBe(27)
+    pick(26)
+    expect(input).toHaveValue(26)
+    expect(await stored()).toBeNull()
+    // On the way down it is passed, not a wall.
+    pick(25)
+    expect(input).toHaveValue(25)
+    expect(await stored()).toBe(25)
+  })
+
+  it('back at the share of the team is back at the start', async () => {
+    const { input, pick, stored } = setup(TEAM)
+    pick(26)
+    pick(35)
+    expect(input).toHaveValue(35)
+    expect(await stored()).toBeNull()
+  })
+
+  it('an own share goes back to the default as before', async () => {
+    const { input, pick, stored } = setup({ percent: 45, source: 'PROJECT' }, 45)
+    pick(26)
+    expect(input).toHaveValue(26)
+    expect(await stored()).toBeNull()
+  })
+})
 
 describe('ProjectEditFields — Surface A (drop-share ShareSlider)', () => {
   it('renders the section when dropId is set and viewer is ADMIN (editable)', () => {
@@ -477,7 +566,7 @@ describe('ProjectEditFields — live proposal notice', () => {
     )
     const section = screen.getByTestId('project-edit-senior-share-section')
     // Both claims about this save are in the FUTURE, because both are.
-    expect(section).toHaveTextContent('знімає індивідуальну частку по проєкту')
+    expect(section).toHaveTextContent('знімає індивідуальну частку за проєктом')
     expect(section).toHaveTextContent('Будь-яка зміна почне діяти після підтвердження')
     // The present tense promised something that does not happen on save.
     expect(section).not.toHaveTextContent('скидає')
@@ -494,7 +583,7 @@ describe('ProjectEditFields — live proposal notice', () => {
     // could not have caught it and cannot catch its return.
     const hint = section.textContent ?? ''
     const caveatAt = hint.indexOf('Будь-яка зміна почне діяти')
-    const clearsAt = hint.indexOf('знімає індивідуальну частку по проєкту')
+    const clearsAt = hint.indexOf('знімає індивідуальну частку за проєктом')
     expect(caveatAt).toBeGreaterThanOrEqual(0)
     expect(clearsAt).toBeGreaterThanOrEqual(0)
     expect(caveatAt).toBeLessThan(clearsAt)

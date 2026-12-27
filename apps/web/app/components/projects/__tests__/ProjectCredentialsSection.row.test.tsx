@@ -117,7 +117,7 @@ describe('a password of the project', () => {
     )
     expect(reveal).toHaveBeenCalledWith(`/projects/${PROJECT}/credentials/${ID}/reveal`)
     expect(screen.queryByText(MASK)).toBeNull()
-    expect(eye()).toHaveAccessibleName('Сховати пароль')
+    expect(eye()).toHaveAccessibleName('Приховати пароль')
 
     await userEvent.click(eye())
     expect(password()).toBeNull()

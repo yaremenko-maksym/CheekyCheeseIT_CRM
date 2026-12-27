@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import type { FieldApi, ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectDetailDto } from '@crm/shared'
 import { IT_DOMAINS, PROJECT_TEXT_MAX } from '@crm/shared'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
+import type { SeniorShareInForce } from '@/components/projects/senior-share-in-force'
 import { cn } from '@/lib/utils'
 import { useRoleLabel } from '@/components/ui/role-select'
 import { PendingShareEditNotice } from '@/components/pending-share/cancel-pending-share'
@@ -60,6 +62,7 @@ export function ProjectEditFields({
   mode,
   canEditOverride,
   defaultSharePercent,
+  shareInForce,
   defaultDropSharePercent,
   dropId,
   viewerRole,
@@ -70,6 +73,8 @@ export function ProjectEditFields({
   mode: 'info' | 'members'
   canEditOverride: boolean
   defaultSharePercent: number
+  /** The senior share the project has now. The slider starts at the one of the team. */
+  shareInForce: SeniorShareInForce
   // task-drop-share-override-and-receiver (Surface A). Analog of
   // defaultSharePercent for the DROP share slider — the drop's global default
   // (`project.dropSharePercentDefault ?? 5`), shown as the "reset" hint.
@@ -94,6 +99,10 @@ export function ProjectEditFields({
   // exemption list. Resolved once here, reused by the three "who can edit
   // this" hints below (paymentType / senior share / drop share).
   const adminLabel = useRoleLabel('ADMIN')
+  const startPercent = shareInForce.source === 'TEAM' ? shareInForce.percent : defaultSharePercent
+  // Beside a team share two places of the slider mean «no share of its own»: the start and the
+  // default. The form holds `null` for both, so this says which of them to show.
+  const [atDefault, setAtDefault] = useState(false)
   if (mode === 'info') {
     return (
       <div className="space-y-3">
@@ -356,8 +365,8 @@ export function ProjectEditFields({
               const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
               const raw = field.state.value as number | null
               const hasOverride = raw !== null && raw !== undefined
-              // Initial / current slider value — effective % (override OR default).
-              const sliderValue = hasOverride ? (raw as number) : defaultSharePercent
+              const withoutOwn = atDefault ? defaultSharePercent : startPercent
+              const sliderValue = hasOverride ? (raw as number) : withoutOwn
               return (
                 <div className="space-y-2" data-testid="project-edit-senior-share-section">
                   <Label
@@ -371,7 +380,10 @@ export function ProjectEditFields({
                     max={100}
                     disabled={!canEditOverride}
                     // The usual percent is «no share of its own»: the API stores it so.
-                    onChange={(v) => field.handleChange(v === defaultSharePercent ? null : v)}
+                    onChange={(v) => {
+                      setAtDefault(v === defaultSharePercent)
+                      field.handleChange(v === defaultSharePercent || v === startPercent ? null : v)
+                    }}
                     onBlur={field.handleBlur}
                     error={!!err}
                     inputTestId="project-edit-senior-share-override"
@@ -405,11 +417,24 @@ export function ProjectEditFields({
                       clauses stay in the FUTURE, which is what COPY-M-16
                       fixed one round ago and what «снимает» in the review's
                       suggested phrasing would have undone. */}
+                  {shareInForce.source === 'TEAM' ? (
+                    <p className="text-xs text-muted-foreground">
+                      <Trans>Зараз діє частка команди, {startPercent}%.</Trans>
+                    </p>
+                  ) : null}
+                  {shareInForce.percent === null ? (
+                    <p className="text-xs text-muted-foreground">
+                      <Trans>
+                        Частка, що діє зараз, невідома. Повзунок починається зі значення за
+                        замовчуванням.
+                      </Trans>
+                    </p>
+                  ) : null}
                   <p className="text-xs text-muted-foreground">
                     <Trans>
                       Будь-яка зміна почне діяти після підтвердження сеньйора. За замовчуванням{' '}
-                      {defaultSharePercent}%: те саме значення знімає індивідуальну частку по
-                      проєкту, і тоді діє частка команди, якщо її задано.
+                      {defaultSharePercent}%: те саме значення знімає індивідуальну частку за
+                      проєктом, і тоді діє частка команди, якщо її задано.
                     </Trans>
                   </p>
                   {/* task-648-fix-round-2 (UX-H-3(r2)): an ADMIN who opens
@@ -495,7 +520,7 @@ export function ProjectEditFields({
                   <p className="text-xs text-muted-foreground">
                     <Trans>
                       За замовчуванням {defaultDropSharePercent}%. Те саме значення знімає
-                      індивідуальну частку дропа по проєкту.
+                      індивідуальну частку дропа за проєктом.
                     </Trans>
                   </p>
                   {!canEditOverride && (

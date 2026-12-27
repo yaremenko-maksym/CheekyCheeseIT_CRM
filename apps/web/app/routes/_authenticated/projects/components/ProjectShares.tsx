@@ -54,7 +54,7 @@ export function ProjectShareInfo({
   return (
     <div data-testid={testId} className="flex min-w-0 flex-col items-start gap-1">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="tabular-nums">{inForce}%</span>
+        <span className="tabular-nums">{inForce === null ? t`Невідомо` : `${inForce}%`}</span>
         {source === 'PROJECT' ? (
           <Origin testId={badgeTestId}>
             <Trans>для цього проєкту, за замовчуванням {usual}%</Trans>
@@ -73,9 +73,13 @@ export function ProjectShareInfo({
           {/* The one who has to answer reads it in the banner above, addressed to them. */}
           {pendingShareAudience(viewerId, pending) === 'observer' ? (
             <p className="text-[13px] leading-[18px] text-muted-foreground">
-              <Trans>
-                Підтверджує {pending.approverName}. Поки діє {inForce}%.
-              </Trans>
+              {inForce === null ? (
+                <Trans>Підтверджує {pending.approverName}. До того діє нинішня частка.</Trans>
+              ) : (
+                <Trans>
+                  Підтверджує {pending.approverName}. Поки діє {inForce}%.
+                </Trans>
+              )}
             </p>
           ) : null}
           {canCancelPendingShare ? (

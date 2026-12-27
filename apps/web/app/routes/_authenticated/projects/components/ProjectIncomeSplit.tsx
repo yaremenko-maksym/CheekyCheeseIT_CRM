@@ -30,9 +30,10 @@ export function ProjectIncomeSplit({
 }) {
   const locale = useLocale()
   const title = <Trans>Розподіл доходу на прикладі</Trans>
+  const inForce = seniorShareInForce(project).percent
   // The team shares did not load: the stored default may not be the share that applies. A project
   // without a senior has no name in it (the id may be masked) and nothing to wait for.
-  if (project.effectiveSeniorSharePercent === null && project.seniorName) {
+  if (inForce === null && project.seniorName) {
     return (
       <Section testId="project-drop-distribution" title={title}>
         <BlockFailure testId="project-split-unknown" busy={busy} onRetry={onRetry}>
@@ -41,7 +42,7 @@ export function ProjectIncomeSplit({
       </Section>
     )
   }
-  const seniorPercent = seniorShareInForce(project).percent
+  const seniorPercent = inForce ?? project.seniorSharePercentDefault
   const dropPercent = dropShareInForce(project)
   const { senior, drop, rest } = splitIncome(EXAMPLE_INCOME, seniorPercent, dropPercent)
   const amount = (value: number) => formatNumber(value, locale, { maximumFractionDigits: 2 })

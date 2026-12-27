@@ -60,6 +60,10 @@ msgstr "Це замінить поточне CV і супровідний лис
 msgid "Не вдалося завантажити налаштування"
 msgstr "Не вдалося завантажити налаштування"
 
+#: apps/web/app/components/projects/ProjectCredentialsSection.tsx
+msgid "Доступно через {cooldownSeconds} с"
+msgstr "Доступно через {cooldownSeconds} с"
+
 #: apps/web/app/components/ui/calendar.tsx
 msgid "Попередній місяць"
 msgstr "Попередній місяць"
@@ -903,6 +907,11 @@ msgstr "Попередній баланс (половина різниці)"
 msgid "Дата народження"
 msgstr "Дата народження"
 
+#. placeholder {0}: pending.approverName
+#: apps/web/app/routes/_authenticated/projects/components/ProjectShares.tsx
+msgid "Підтверджує {0}. До того діє нинішня частка."
+msgstr "Підтверджує {0}. До того діє нинішня частка."
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Скопіювати media token"
 msgstr "Скопіювати media token"
@@ -1460,6 +1469,10 @@ msgstr "Редактор: <0>{roleLabel}</0>"
 msgid "Перевірка…"
 msgstr "Перевірка…"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectMarks.tsx
+msgid "Частка невідома"
+msgstr "Частка невідома"
+
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Ср"
 msgstr "Ср"
@@ -1841,6 +1854,10 @@ msgstr "Напрямок сортування: за зростанням"
 msgid "Не вдалося порахувати наслідки архівації"
 msgstr "Не вдалося порахувати наслідки архівації"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
+msgid "Зараз діє частка команди, {startPercent}%."
+msgstr "Зараз діє частка команди, {startPercent}%."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ReceiptField.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
@@ -1869,6 +1886,8 @@ msgstr "Підтверджено"
 msgid "Зберігаємо…"
 msgstr "Зберігаємо…"
 
+#: apps/web/app/components/projects/ProjectCredentialsSection.tsx
+#: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Приховати пароль"
 msgstr "Приховати пароль"
@@ -5501,6 +5520,10 @@ msgstr "усі скорочення"
 msgid "Не вдалося завантажити, що чекає на рішення"
 msgstr "Не вдалося завантажити, що чекає на рішення"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
+msgid "Дроп (необов’язково)"
+msgstr "Дроп (необов’язково)"
+
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx
 msgid "Джуніор"
@@ -6486,10 +6509,6 @@ msgstr "Стислий"
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "PDF рахунку"
 msgstr "PDF рахунку"
-
-#: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
-msgid "Транзакцій по проєкту ще немає"
-msgstr "Транзакцій по проєкту ще немає"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Видалити освіту {position}"
@@ -9342,10 +9361,6 @@ msgstr "Dev-режим: результат валідації"
 msgid "Завантажений файл"
 msgstr "Завантажений файл"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
-msgid "За замовчуванням {defaultDropSharePercent}%. Те саме значення знімає індивідуальну частку дропа по проєкту."
-msgstr "За замовчуванням {defaultDropSharePercent}%. Те саме значення знімає індивідуальну частку дропа по проєкту."
-
 #: apps/web/app/components/my-project/LegendForms.tsx
 msgid "Напишіть, що сталося"
 msgstr "Напишіть, що сталося"
@@ -9408,6 +9423,10 @@ msgstr "Суму «{text}» можна прочитати по-різному. �
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Не вдалося завантажити чергу"
 msgstr "Не вдалося завантажити чергу"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
+msgid "За замовчуванням {defaultDropSharePercent}%. Те саме значення знімає індивідуальну частку дропа за проєктом."
+msgstr "За замовчуванням {defaultDropSharePercent}%. Те саме значення знімає індивідуальну частку дропа за проєктом."
 
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
@@ -10065,10 +10084,6 @@ msgstr "Схоже, у файлі немає текстового шару (ск
 msgid "Аватар профілю"
 msgstr "Аватар профілю"
 
-#: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
-msgid "Будь-яка зміна почне діяти після підтвердження сеньйора. За замовчуванням {defaultSharePercent}%: те саме значення знімає індивідуальну частку по проєкту, і тоді діє частка команди, якщо її задано."
-msgstr "Будь-яка зміна почне діяти після підтвердження сеньйора. За замовчуванням {defaultSharePercent}%: те саме значення знімає індивідуальну частку по проєкту, і тоді діє частка команди, якщо її задано."
-
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 msgid "Не вдалося скасувати пропозицію. Спробуйте ще раз трохи пізніше."
 msgstr "Не вдалося скасувати пропозицію. Спробуйте ще раз трохи пізніше."
@@ -10160,10 +10175,6 @@ msgstr "Тип сповіщення"
 #: apps/web/app/components/user-profile/UserProfileHeader.tsx
 msgid "не підтверджено"
 msgstr "не підтверджено"
-
-#: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
-msgid "Дроп (опційно)"
-msgstr "Дроп (опційно)"
 
 #: apps/web/app/components/users/user-dialog/TeamSection.tsx
 msgid "Немає проєктів без активного джуніора"
@@ -12433,10 +12444,13 @@ msgid "Не вдалося видалити транзакцію"
 msgstr "Не вдалося видалити транзакцію"
 
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
+#: apps/web/app/components/pending-share/cancel-pending-share.tsx
 #: apps/web/app/components/pending/pending-title.ts
 #: apps/web/app/components/projects/legend-author.ts
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectShares.tsx
 #: apps/web/app/routes/_authenticated/projects/project-money-changes.ts
+#: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/partner-format.ts
 msgid "Невідомо"
 msgstr "Невідомо"
@@ -14495,6 +14509,10 @@ msgstr "За ім’ям"
 msgid "ФОП (UAH)"
 msgstr "ФОП (UAH)"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
+msgid "Будь-яка зміна почне діяти після підтвердження сеньйора. За замовчуванням {defaultSharePercent}%: те саме значення знімає індивідуальну частку за проєктом, і тоді діє частка команди, якщо її задано."
+msgstr "Будь-яка зміна почне діяти після підтвердження сеньйора. За замовчуванням {defaultSharePercent}%: те саме значення знімає індивідуальну частку за проєктом, і тоді діє частка команди, якщо її задано."
+
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Резюме перед підтвердженням.pdf"
 msgstr "Резюме перед підтвердженням.pdf"
@@ -14952,11 +14970,6 @@ msgstr "Профіль і команду можна відновити з арх
 #: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
 msgid "Видалити адресу"
 msgstr "Видалити адресу"
-
-#: apps/web/app/components/projects/ProjectCredentialsSection.tsx
-#: apps/web/app/components/projects/ProjectCredentialsSection.tsx
-msgid "Сховати пароль"
-msgstr "Сховати пароль"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "прихований розділ потрапив у PDF"
@@ -16046,6 +16059,10 @@ msgstr "Причина видалення (обов’язково)"
 msgid "Створити media token"
 msgstr "Створити media token"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
+msgid "Частка, що діє зараз, невідома. Повзунок починається зі значення за замовчуванням."
+msgstr "Частка, що діє зараз, невідома. Повзунок починається зі значення за замовчуванням."
+
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
 msgid "Скільки чистого прибутку отримує менеджер"
 msgstr "Скільки чистого прибутку отримує менеджер"
@@ -16240,6 +16257,10 @@ msgstr "Чернетку збережено"
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "Запис вкладки"
 msgstr "Запис вкладки"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
+msgid "Транзакцій за проєктом ще немає"
+msgstr "Транзакцій за проєктом ще немає"
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Податок на дивіденди"
@@ -16561,10 +16582,6 @@ msgstr "Авторизація до"
 #: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
 msgid "Перегляд недоступний"
 msgstr "Перегляд недоступний"
-
-#: apps/web/app/components/projects/ProjectCredentialsSection.tsx
-msgid "Доступно через {cooldownSeconds}с"
-msgstr "Доступно через {cooldownSeconds}с"
 
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Кожен запис уже прив’язано до співбесіди."

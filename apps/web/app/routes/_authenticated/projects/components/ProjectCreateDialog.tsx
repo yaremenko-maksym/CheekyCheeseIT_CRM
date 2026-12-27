@@ -323,7 +323,7 @@ export function ProjectCreateDialog({
         <createForm.Field name="dropId">
           {(field: AnyField) => (
             <div className="space-y-1.5">
-              <Label htmlFor="create-project-drop">{t`Дроп (опційно)`}</Label>
+              <Label htmlFor="create-project-drop">{t`Дроп (необов’язково)`}</Label>
               <select
                 id="create-project-drop"
                 data-testid="create-project-drop-select"

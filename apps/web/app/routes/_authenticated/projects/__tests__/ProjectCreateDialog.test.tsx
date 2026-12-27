@@ -187,7 +187,7 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
       'Компанія',
       'Домен',
       'Сеньйор',
-      'Дроп (опційно)',
+      'Дроп (необов’язково)',
       'Якщо обрано, надходження за проєктом підуть через дропа. Діє частка з профілю дропа (5%, якщо її не змінювали).',
       'Ставка',
       'Дата початку',
@@ -606,7 +606,7 @@ describe('ProjectCreateDialog — every label names its control (QA-L-1)', () =>
     expect(screen.getByLabelText('Компанія')).toHaveValue('My company')
     expect(screen.getByLabelText('Домен').tagName).toBe('SELECT')
     expect(screen.getByLabelText('Сеньйор')).toBe(seniorSelect())
-    expect(screen.getByLabelText('Дроп (опційно)')).toBe(
+    expect(screen.getByLabelText('Дроп (необов’язково)')).toBe(
       screen.getByTestId('create-project-drop-select'),
     )
     expect(screen.getByLabelText('Частка сеньйора (%)')).toBe(

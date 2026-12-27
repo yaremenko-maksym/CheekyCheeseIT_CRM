@@ -98,7 +98,10 @@ export function showsDrop(project: Pick<ProjectDto, 'dropId'>, role: Role | unde
   return project.dropId !== null && (role === 'ADMIN' || role === 'HR')
 }
 
-/** The share in force, for the senior's own list only. */
-export function listedSeniorShare(project: ProjectDto, role: Role | undefined): number | null {
-  return role === 'SENIOR' ? seniorShareInForce(project).percent : null
+/** The share in force, for the senior's own list only (`undefined` elsewhere). `null`: not known. */
+export function listedSeniorShare(
+  project: ProjectDto,
+  role: Role | undefined,
+): number | null | undefined {
+  return role === 'SENIOR' ? seniorShareInForce(project).percent : undefined
 }

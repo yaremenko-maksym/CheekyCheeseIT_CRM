@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
 import type { ProjectDetailDto, ProjectDto, UpdateProjectDto } from '@crm/shared'
+import { seniorShareInForce } from '@/components/projects/senior-share-in-force'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
@@ -220,6 +221,7 @@ export function ProjectEditDialog({
           mode="info"
           canEditOverride={canEditOverride}
           defaultSharePercent={project.seniorSharePercentDefault}
+          shareInForce={seniorShareInForce(project)}
           defaultDropSharePercent={project.dropSharePercentDefault ?? 5}
           dropId={project.dropId}
           viewerRole={viewerRole}

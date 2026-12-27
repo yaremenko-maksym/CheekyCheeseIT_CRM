@@ -148,6 +148,16 @@ describe.each(['desk', 'touch'] as const)('%s row', (layout) => {
     expect(part(p, 'senior-share')).toHaveTextContent('Частка 33%')
   })
 
+  it.each([
+    ['uk', 'Частка невідома'],
+    ['en', 'Share unknown'],
+  ] as const)('a share the server could not work out is named so (%s)', async (locale, text) => {
+    await loadCatalog(locale)
+    const p = project('Alpha', { effectiveSeniorSharePercent: null })
+    show(layout, p, { id: 'senior-anna', role: 'SENIOR' })
+    expect(part(p, 'senior-share')?.textContent).toBe(text)
+  })
+
   it('shows an ADMIN that a drop stands behind it, and no share', () => {
     const p = project('Alpha', { dropId: 'd', effectiveSeniorSharePercent: 33 })
     show(layout, p)

@@ -23,15 +23,19 @@ describe('seniorShareInForce', () => {
     ).toEqual({ percent: 0, source: null })
   })
 
-  it('when the team shares failed to load: the stored number, no source', () => {
+  it('a percent the API could not work out is unknown, but for an own share', () => {
     const failed = {
       ...project,
       effectiveSeniorSharePercent: null,
       effectiveSeniorShareSource: null,
     }
     expect(seniorShareInForce(failed)).toEqual({ percent: 30, source: null })
+    expect(seniorShareInForce({ ...failed, seniorSharePercentOverride: 0 })).toEqual({
+      percent: 0,
+      source: null,
+    })
     expect(seniorShareInForce({ ...failed, seniorSharePercentOverride: null })).toEqual({
-      percent: 26,
+      percent: null,
       source: null,
     })
   })

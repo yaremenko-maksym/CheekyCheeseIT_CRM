@@ -3,7 +3,7 @@
  * the senior's default), and names where it came from.
  */
 import type { ComponentProps } from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -87,6 +87,18 @@ describe('ProjectShareInfo', () => {
     expect(share).toHaveTextContent(/^30%$/)
   })
 
+  it.each([
+    ['uk', 'Невідомо'],
+    ['en', 'Unknown'],
+  ] as const)('a share the server could not work out is not made up (%s)', async (locale, text) => {
+    await loadCatalog(locale)
+    const share = renderShare({
+      effectiveSeniorSharePercent: null,
+      effectiveSeniorShareSource: null,
+    })
+    expect(share.textContent).toBe(text)
+  })
+
   it('a manager-owned project with an old override shows 0% and no project mark', () => {
     const share = renderShare({
       seniorSharePercentOverride: 30,
@@ -122,6 +134,30 @@ describe('ProjectShareInfo: a proposal that waits', () => {
     expect(share).toHaveTextContent('Підтверджує Anna Kit. Поки діє 26%.')
     expect(screen.queryByTestId('cancel-pending-share-project')).toBeNull()
   })
+
+  it.each([
+    ['uk', 'Підтверджує Anna Kit. До того діє нинішня частка.', 'Невідомо'],
+    ['en', 'Anna Kit has to confirm it. Until then the present share applies.', 'Unknown'],
+  ] as const)(
+    'with the present share unknown no percent is named (%s)',
+    async (locale, text, was) => {
+      await loadCatalog(locale)
+      const share = renderShare(
+        {
+          effectiveSeniorSharePercent: null,
+          effectiveSeniorShareSource: null,
+          pendingSeniorShare: proposal,
+        },
+        { viewerId: 'adm', canCancelPendingShare: true },
+      )
+      expect(share).toHaveTextContent(text)
+      expect(share).not.toHaveTextContent('40%')
+      fireEvent.click(screen.getByTestId('cancel-pending-share-project'))
+      const numbers = await screen.findByTestId('cancel-pending-share-numbers-project')
+      const cells = within(numbers).getAllByRole('cell')
+      expect(cells.slice(-2).map((cell) => cell.textContent)).toEqual([was, '35%'])
+    },
+  )
 
   it('a proposal to drop the project’s own share names the number that would follow', () => {
     renderShare({

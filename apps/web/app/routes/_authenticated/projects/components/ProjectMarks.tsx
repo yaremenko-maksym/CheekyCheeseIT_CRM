@@ -53,9 +53,9 @@ export function StatusPills({ project, viewer }: { project: ProjectDto; viewer: 
           {label}
         </ProjectPill>
       )}
-      {share === null ? null : (
+      {share === undefined ? null : (
         <ProjectPill testId={`project-row-${project.id}-senior-share`}>
-          <Trans>Частка {share}%</Trans>
+          {share === null ? <Trans>Частка невідома</Trans> : <Trans>Частка {share}%</Trans>}
         </ProjectPill>
       )}
     </>

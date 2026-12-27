@@ -37,14 +37,12 @@ export function moneyChanges(
   }
   const senior = request.seniorSharePercentOverride
   if (senior !== undefined) {
-    // The API gives null when it could not load the team shares: the usual number would be a guess.
-    const unknown =
-      project.effectiveSeniorSharePercent === null && project.seniorSharePercentOverride == null
+    const inForce = seniorShareInForce(project).percent
     const usual = project.seniorSharePercentDefault ?? 40
     changes.push({
       key: 'senior-share',
       label: i18n._(SENIOR_SHARE),
-      was: unknown ? i18n._(UNKNOWN) : `${seniorShareInForce(project).percent}%`,
+      was: inForce === null ? i18n._(UNKNOWN) : `${inForce}%`,
       // While the project has its own share, the page does not know the one of the team.
       becomes:
         senior === null

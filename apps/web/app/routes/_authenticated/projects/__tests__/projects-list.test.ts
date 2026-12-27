@@ -138,8 +138,14 @@ describe('what only some roles see in a row', () => {
     expect(listedSeniorShare(p, 'SENIOR')).toBe(33)
     expect(listedSeniorShare(project('A', { seniorSharePercentOverride: 31 }), 'SENIOR')).toBe(31)
     for (const role of ['ADMIN', 'MANAGER', 'HR', 'JUNIOR', 'DROP', undefined] as const) {
-      expect(listedSeniorShare(p, role)).toBeNull()
+      expect(listedSeniorShare(p, role)).toBeUndefined()
     }
+  })
+
+  it('a share the API could not work out is unknown, not left out', () => {
+    const p = project('A', { effectiveSeniorSharePercent: null, effectiveSeniorShareSource: null })
+    expect(listedSeniorShare(p, 'SENIOR')).toBeNull()
+    expect(listedSeniorShare(p, 'ADMIN')).toBeUndefined()
   })
 
   it('that a drop stands behind the project: ADMIN and HR alone', () => {

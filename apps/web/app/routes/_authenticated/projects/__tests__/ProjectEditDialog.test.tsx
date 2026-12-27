@@ -343,6 +343,20 @@ describe('ProjectEditDialog — open / reset-on-open', () => {
     expect(p.dropId).toBe('drop-1')
   })
 
+  it('tells the form which share of the senior is in force', () => {
+    setup({
+      project: makeProject({
+        seniorSharePercentOverride: null,
+        effectiveSeniorSharePercent: 35,
+        effectiveSeniorShareSource: 'TEAM',
+      }),
+    })
+    expect((h.fieldProps as Record<string, unknown>).shareInForce).toEqual({
+      percent: 35,
+      source: 'TEAM',
+    })
+  })
+
   it('passes the drop default share when the project has one', () => {
     setup({ project: makeProject({ dropSharePercentDefault: 9 }) })
     expect((h.fieldProps as Record<string, unknown>).defaultDropSharePercent).toBe(9)

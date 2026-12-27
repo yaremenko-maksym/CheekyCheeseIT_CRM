@@ -130,6 +130,17 @@ describe('ProjectTransactions: the split of an income', () => {
     await screen.findByTestId('tx-row-t-1')
   })
 
+  it('an own share of the project counts also when the shares of the team are not known', async () => {
+    setup({
+      ...drop,
+      seniorSharePercentOverride: 30,
+      effectiveSeniorSharePercent: null,
+      effectiveSeniorShareSource: null,
+    })
+    expect(screen.getByTestId('project-drop-distribution')).toHaveTextContent('Сеньйору, 30%')
+    await screen.findByTestId('tx-row-t-1')
+  })
+
   it('a share the server could not work out gives no example, and asks for the project again', async () => {
     onRetry.mockClear()
     // An admin leads it: a DROP gets the name without the id.
@@ -180,6 +191,46 @@ describe('ProjectTransactions: the split of an income', () => {
   })
 })
 
+describe('ProjectTransactions: the share in force reads the same to every role', () => {
+  const none = { effectiveSeniorSharePercent: null, effectiveSeniorShareSource: null }
+  const states: [string, Partial<ProjectDetailDto>, RegExp][] = [
+    [
+      'own share',
+      {
+        seniorSharePercentOverride: 30,
+        effectiveSeniorSharePercent: 30,
+        effectiveSeniorShareSource: 'PROJECT',
+      },
+      /^30%для цього проєкту/,
+    ],
+    [
+      'team share',
+      { effectiveSeniorSharePercent: 35, effectiveSeniorShareSource: 'TEAM' },
+      /^35%частка команди$/,
+    ],
+    [
+      'default',
+      { effectiveSeniorSharePercent: 26, effectiveSeniorShareSource: 'USER_DEFAULT' },
+      /^26%за замовчуванням$/,
+    ],
+    ['unknown', none, /^Невідомо$/],
+    ['own share, those of the team unknown', { ...none, seniorSharePercentOverride: 30 }, /^30%$/],
+  ]
+  const viewers = [
+    { role: 'ADMIN', id: 'viewer-1' },
+    { role: 'MANAGER', id: 'viewer-1' },
+    { role: 'SENIOR', id: 'senior-anna' },
+    { role: 'DROP', id: 'drop-1' },
+  ] as const
+  it.each(
+    viewers.flatMap((viewer) => states.map((state) => [viewer.role, viewer, ...state] as const)),
+  )('%s, %o: %s', async (_role, viewer, _state, over, text) => {
+    setup({ dropId: 'drop-1', ...over }, viewer)
+    expect(screen.getByTestId('project-transactions-senior-share').textContent).toMatch(text)
+    await screen.findByTestId('tx-row-t-1')
+  })
+})
+
 describe('ProjectTransactions: the list', () => {
   it('asks once, for this project', async () => {
     setup()
@@ -218,7 +269,7 @@ describe('ProjectTransactions: the list', () => {
   it('an empty answer says so', async () => {
     getTransactions.mockResolvedValue([])
     setup()
-    expect(await screen.findByText('Транзакцій по проєкту ще немає')).toBeInTheDocument()
+    expect(await screen.findByText('Транзакцій за проєктом ще немає')).toBeInTheDocument()
     expect(screen.queryByRole('table')).toBeNull()
   })
 })

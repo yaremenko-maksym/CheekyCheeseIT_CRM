@@ -262,7 +262,7 @@ describe('/projects/$projectId: finance tab', () => {
     await waitFor(() =>
       expect(get).toHaveBeenCalledWith('/transactions', { params: { projectId: 'p-1' } }),
     )
-    expect(await screen.findByText('Транзакцій по проєкту ще немає')).toBeInTheDocument()
+    expect(await screen.findByText('Транзакцій за проєктом ще немає')).toBeInTheDocument()
     expect(has('project-drop-distribution')).toBe(split)
     expect(has('project-transactions-senior-share')).toBe(true)
   })
