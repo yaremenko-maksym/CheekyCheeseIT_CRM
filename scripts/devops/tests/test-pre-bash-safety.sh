@@ -1666,8 +1666,23 @@ echo "${v:-"it's"}" && rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
 x="${v:-"don't"}" && rm -rf /etc && x="${v%'"'}" && echo "ok"
 echo "${@:-"it's"}" && rm -rf /etc;x="${v%'"'}"
 echo "${v[$i]-"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v:-\""it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v:-"it's 'a\'"}" && rm -rf /etc;x="${v%'"'}"
+echo '"${v:-"'; rm -rf /etc; echo '"'
+echo "${v:-${w:-"a"}"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v:-${w%"\"a"}"it's"}" && rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+echo "${v:-${a:-${b}}"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v:-"it's"}"; cd /; x="${v%'"'}"; rm -rf *
+echo "${v[a[0]]:-"it's"}"; rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+echo "${v:-{a"it's"}"; rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+echo "${v%"it's"}"; rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+echo "${v/"it's"}"; rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+echo "${v:-"$(echo 'q"q')it's"}"; rm -rf /etc;x="${v%'"'}"
+echo "${v:-"a})it's"}"; rm -rf /etc;x="${v%'"'}"
+echo "${v:-"it's"}"; cd '/'; x="${v%'"'}"; rm -rf *
+echo "${v:-"$(case a in a) echo 'q"q';; esac)"}"; rm -rf /etc; echo 'b'
+echo "${v:-"a"'it"s' }"; rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
 echo "${!v:-${w}"it's"}" && rm -rf /etc;x="${v%'"'}"
-echo "${v:?'"\"it's }"}" && rm -rf /etc;x="${v%'"'}"
 cd a && V=$(date "+%F") ; rm -rf ../b
 cd a && V=$(git log -1 --format='; %H') || rm -rf ../b
 cd a && V=$((V+1)) ; rm -rf ../b
@@ -1740,6 +1755,14 @@ echo "${v:-"it's"}" && echo 'never rm -rf /etc';x="${v%'"'}"
 x="${v:-"don't"}" && echo 'rm -rf /etc' && x="${v%'"'}" && echo "ok"
 echo ${v:-'"'} && echo 'never rm -rf /etc'
 echo ${v:-'a; rm -rf /etc'}
+x="${v:-"a"}"; echo 'a; rm -rf /etc'
+x="${v:-"a)"}"; echo 'a; rm -rf /etc'
+v="${v:-"$( (echo a); echo 'a; rm -rf /etc')"}"
+v="${v:-"$(echo 'q"q')"}"; echo 'a; rm -rf /etc'
+v="${v:-"$(jq -r '.a | select(. > 1)' f)"}"
+v="${v:-"`jq -r '.a | select(. > 1)' f`"}"
+PORT="${PORT:-"$(node -e 'console.log(require("./p").port)')"}"
+N="${N:-"$(python3 -c 'import json; print({"a": 1})')"}"
 cd a && V=$(git log -1 --format='%H') && rm -rf ../b
 cd a && V=$(basename "$PWD") && rm -rf ../b
 cd a && V=$(date "+%F") && rm -rf ../b

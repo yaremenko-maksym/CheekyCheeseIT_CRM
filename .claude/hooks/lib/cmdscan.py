@@ -431,12 +431,33 @@ _PATTERN_EXPANSION_RE = re.compile(r"\$\{!?(?:\w+|[@*])(?:\[[^\]]*\])?[#%/^,]")
 _CLOSED_PATTERN_RE = re.compile(
     r"""(?s)(?<!\$)\$\{!?\w+(?:\[[\w@*]+\])?[#%/^,](?:\\.|'(?=[^'{}(]*'|[^'\s$]*')[^'`]*'"""
     r"""|"(?=(?:\\.|[^"\\{}(])*"|[^"\\\s$]*")(?:\\.|[^"\\`])*"|[^\\'"{}(`$]|\$(?!['"]))*\}""")
-# `"${v:-"it's"}"`: a `'` in the inner quotes of a default is text to bash and dash. It opens a quote
-# here that hides what follows, so scan() reads the line once more without it. A default that never
-# closes matches up to the end: each start searched for its `}` alone made a long line slow.
-_INNER_QUOTES_RE = re.compile(r'''"(?:\\.|[^"\\])*"''')
-_DEFAULT_RE = re.compile(r"""\$\{!?(?:\w+|[@*?$!#-])(?:\[[^\]]*\])?:?[-=+?](?:"(?:\\.|[^"\\])*(?:"|\Z)"""
-                         r"""|\\.|\$\{[^{}"']*\}|[^"}\\])*(?:\}|\Z)""")
+
+
+def _flat_defaults(text):
+    """`text` without the apostrophes that bash and dash read as text in `"${v:-"it's"}"`.
+
+    To the scanner such an apostrophe opens a quote and hides what follows. In a `$( )` or backticks
+    inside the default it is a real quote and stays."""
+    out, stack, skip = list(text), [], 0  # stack: the open `"`, "`", "(" and "{"
+    for m in re.finditer(r"""\\.|\$[{(]|["'`()}]""", text):
+        t, top = m[0], stack[-1] if stack else ""
+        if m.start() < skip:
+            continue
+        if t in ('"', "`"):
+            stack.pop() if t == top else stack.append(t)
+        elif t in ("${", "$(") or t == top == "(":
+            stack.append(t[-1])
+        elif top + t in ("{}", "()"):
+            stack.pop()
+        elif t == "'" and top != '"':
+            skip = text.find("'", m.end()) + 1
+            if top == "{":  # nor may the `"` in `'it"s'` open one
+                out[m.start():skip] = "_" * (skip - m.start())
+        elif t == "'" and "{" in stack:
+            out[m.start()] = ""
+    return "".join(out)
+
+
 _CLOSER = {"{": "}", "[": "]", "(": ")"}
 
 
@@ -3074,10 +3095,12 @@ def scan(command_line, depth=0, env=None):
                 _merge(result, scan(command_line, depth, env))
         finally:
             _CLOSED_PATTERN_RE = closed
-    flat = _DEFAULT_RE.sub(
-        lambda m: _INNER_QUOTES_RE.sub(lambda q: q[0].replace("'", ""), m[0]), command_line)
+    flat = _flat_defaults(command_line)
     if flat != command_line:
-        _merge(result, scan(flat, depth, env))
+        # This reading is the right one, so its order counts: `cd /` in front of `rm -rf *`.
+        first = scan(flat, depth, env)
+        _merge(first, result)
+        result = first
     ansi = None if _ANSI_ALT else _ansi_c_alt(command_line)
     if ansi is not None:
         # SR-H-25: bash's reading of `$'...'` is merged like the comment-keeping one
