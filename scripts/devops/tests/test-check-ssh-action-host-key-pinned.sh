@@ -413,8 +413,8 @@ assert_green "'APPLEBOY/SSH-ACTION' with the literal is normalised and counted a
   --contains "Pinned (literal fingerprint): 1" --contains "Violations found:             0" \
   -- run_guard "$(make_case upper-owner-pinned "$UPPER_OWNER_PINNED_YML")"
 
-assert_red "subpath after the repo name is parsed, not dropped -> red" \
-  --contains "unclassified appleboy action/version" \
+assert_red "subpath after the repo name is refused, not dropped -> red" \
+  --contains "Unreadable appleboy mentions: 1" \
   -- run_guard "$(make_case subpath "$SUBPATH_YML")"
 
 assert_red "a one-line { ... } step is read and held to the rule -> red" \
@@ -442,10 +442,12 @@ assert_green "with: above uses: is read" \
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
 ")"
 
-assert_green "a name and a script that only mention the action are not a use of it" \
+assert_green "a name and a script comment that only mention the action are not a use of it" \
   --contains "appleboy steps found:         3" --contains "Unreadable appleboy mentions: 0" \
   -- run_guard "$(make_case mention "$ALL_PINNED_YML      - name: Restart (was appleboy/ssh-action@v1.0.0)
-        run: echo 'see appleboy/ssh-action'
+        run: |
+          # see appleboy/ssh-action
+          ls
 ")"
 
 n=0
@@ -453,13 +455,34 @@ for use in 'run: docker run --rm appleboy/drone-ssh:1.8.1' 'container: appleboy/
   'run: IMG=appleboy/drone-ssh; docker run "$IMG"' 'run: podman run ghcr.io/appleboy/ssh-action' \
   'env: { name: appleboy/drone-ssh }' 'matrix: [alpine, [a, appleboy/drone-scp]]' 'uses: [appleboy/drone-ssh]' \
   'container: appleboy/scp-action:1' 'run: gh repo clone appleboy/ssh-action' 'run: echo appleboy/drone-ssh > image' \
-  'run: curl -L https://github.com/appleboy/drone-ssh/releases/x -o x; ./x'; do
+  'run: curl -L https://github.com/appleboy/drone-ssh/releases/x -o x; ./x' \
+  $'run: |\n          echo start\n          docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
+  $'run: |\n          echo\n          docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
+  $'run: |\n          { echo IMG=appleboy/drone-ssh:1.8.1\n          } >> "$GITHUB_ENV"' \
+  $'run: |\n          IMG=$(\n          echo appleboy/drone-ssh:1.8.1\n          ); docker run "$IMG"'; do
   n=$((n + 1))
   assert_red "'$use' connects without the check -> red" \
     --contains "Unreadable appleboy mentions: 1" \
     -- run_guard "$(make_case "image-$n" "$ALL_PINNED_YML      - $use
 ")"
 done
+
+ONE_LINE_YML="$ALL_PINNED_YML      - { uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17, with: { fingerprint: \"$FP\", script: ls } } # v1.2.0
+"
+assert_green "a one-line step with its tag comment behind the brace passes" \
+  --contains "appleboy steps found:         4" --contains "Violations found:             0" \
+  -- run_guard "$(make_case one-line-tag "$ONE_LINE_YML")"
+
+assert_green "a description that mentions the action is prose" \
+  --contains "Unreadable appleboy mentions: 0" --contains "Violations found:             0" \
+  -- run_guard "$(make_case description "$ALL_PINNED_YML" "" "description: Wraps appleboy/ssh-action output.
+$ACTION_PINNED_YML")"
+
+assert_red "a second uses: in one step does not hide the first -> red" \
+  --contains "has the key \`uses\` twice" \
+  -- run_guard "$(make_case double-uses "$ALL_PINNED_YML      - uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        uses: a/b@7eaf76671a0d7eec5d98ee897acda4f968735a17
+")"
 
 assert_green "precision: a COMMENT that mentions appleboy is prose, stays green" \
   --contains "Unreadable appleboy mentions: 0" --contains "Violations found:             0" \

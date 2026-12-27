@@ -102,12 +102,12 @@ def find_violations(steps):
 
 def main():
     n_files, steps, unreadable = read_all(REPO_ROOT)
-    if not n_files:
-        print("ERROR: no workflow or action files found under {}".format(os.path.join(REPO_ROOT, ".github")))
-        return 1
     refuse_unreadable(unreadable)
 
     ssh_steps = [(rel, s) for rel, s in steps if s.action == "appleboy/ssh-action"]
+    if not ssh_steps:
+        print("ERROR: read 0 appleboy/ssh-action steps in {} files: a scan that finds nothing is not a pass".format(n_files))
+        return 1
     all_violations = find_violations(ssh_steps)
 
     print("ssh-action capture_stdout Version Guard")

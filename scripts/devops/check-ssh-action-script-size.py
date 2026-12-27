@@ -73,6 +73,7 @@ Run: python3 scripts/devops/check-ssh-action-script-size.py
 """
 
 import os
+import re
 import sys
 
 from workflow_yaml import read_all, refuse_unreadable
@@ -98,6 +99,10 @@ ENV_NAME_OVERHEAD = len("INPUT_SCRIPT=")
 MAX_INLINE_BYTES = 100000
 
 WORKSPACE_PREFIX = "${{ github.workspace }}/"
+
+# An expression in `script:` is replaced before the step runs, so its own length says nothing.
+# These values are short or limited by GitHub to 48 KB; any other (a step output) has no limit.
+BOUNDED_EXPRESSION_RE = re.compile(r"\$\{\{\s*(?:secrets|vars|github)\.[\w*-]+\s*\}\}")
 
 def measure_script_path(rel_path, line_no, ref):
     """Bytes of the FILE a `script_path:` names — that file is read and shipped
@@ -134,6 +139,11 @@ def measure_step(rel_path, step):
         if not value:
             continue
         if name == "script":
+            if "${{" in BOUNDED_EXPRESSION_RE.sub("", value):
+                raise SystemExit(
+                    "ERROR: {}:{} has an expression in `script:` whose length is known only when it runs.\n"
+                    "Pass the value through `env:` and `envs:`, or ship the script as a file.".format(rel_path, line)
+                )
             size = len(value.encode("utf-8")), len(value.splitlines())
         else:
             size = measure_script_path(rel_path, line, value)
@@ -144,12 +154,12 @@ def measure_step(rel_path, step):
 
 def main():
     n_files, steps, unreadable = read_all(REPO_ROOT)
-    if not n_files:
-        print("ERROR: no workflow or action files found under {}".format(os.path.join(REPO_ROOT, ".github")))
-        return 1
     refuse_unreadable(unreadable)
 
     ssh_steps = [(rel, s) for rel, s in steps if s.action == "appleboy/ssh-action"]
+    if not ssh_steps:
+        print("ERROR: read 0 appleboy/ssh-action steps in {} files: a scan that finds nothing is not a pass".format(n_files))
+        return 1
     measured = []
     for rel, step in ssh_steps:
         line_no, n_bytes, n_lines, kind = measure_step(rel, step)

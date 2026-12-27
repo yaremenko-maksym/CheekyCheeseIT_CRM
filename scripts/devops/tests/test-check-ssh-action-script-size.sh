@@ -224,9 +224,11 @@ assert_green "a big script: on a NON-ssh-action step is out of scope" \
   --contains "Violations found:              0" \
   -- run_guard "$(make_case neighbour "$NEIGHBOUR_YML")"
 
-assert_green "a big script: on a non-ssh-action step is not charged to an earlier ssh-action step" \
-  --contains "Violations found:              0" \
-  -- run_guard "$(make_big_case big-other-action 'not-appleboy/other-action@v3' '' 2600)"
+other_root="$(make_big_case big-other-action 'not-appleboy/other-action@v3' '' 2600)"
+printf '%s' "$SMALL_YML" >"$other_root/.github/workflows/small.yml"
+assert_green "a big script: on a non-ssh-action step is not charged to an ssh-action step" \
+  --contains "ssh-action steps read:         1" --contains "Violations found:              0" \
+  -- run_guard "$other_root"
 
 # ── negative ───────────────────────────────────────────────────────────────────
 assert_red "the incident: an inline script past the budget -> red" \
@@ -307,10 +309,12 @@ assert_red "a step in .github/actions is measured -> red" \
   --contains "ship/action.yml" --contains "over budget by" \
   -- run_guard "$action_root"
 
-assert_green "a name and a script that only mention the action are not a step" \
+assert_green "a name and a script comment that only mention the action are not a step" \
   --contains "ssh-action steps read:         1" \
   -- run_guard "$(make_case mention "$STEPS      - name: Restart (was appleboy/ssh-action@v1.0.0)
-        run: echo 'see appleboy/ssh-action'
+        run: |
+          # see appleboy/ssh-action
+          ls
       - uses: appleboy/ssh-action@v1.2.0
         with: { script: ls }
 ")"
@@ -326,6 +330,45 @@ $(printf '%s' "$BIG_BODY" | head -n 1000)
 assert_red "a script that runs the image itself -> red, not silently unmeasured" \
   --contains "cannot read" \
   -- run_guard "$(make_case docker-run "$STEPS      - run: docker run --rm appleboy/drone-ssh:1.8.1
+")"
+
+assert_red "no ssh-action step at all -> red, not a pass on nothing" \
+  --contains "read 0 appleboy/ssh-action steps in 1 files" \
+  -- run_guard "$(make_case no-steps "$STEPS      - run: ls
+")"
+
+assert_red "the action under another spelling of its path -> red" \
+  --contains "cannot read" \
+  -- run_guard "$(make_case dot-path "$STEPS      - uses: appleboy/ssh-action/.@v1.2.0
+        with: { script: ls }
+")"
+
+assert_red "a script: that comes from a step output -> red, its length is unknown" \
+  --contains "whose length is known only when it runs" \
+  -- run_guard "$(make_case open-expression "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          script: \${{ steps.b.outputs.script }}
+")"
+
+assert_green "a script: with a secret or a sha in it is measured" \
+  --contains "ssh-action command payloads:   1" \
+  -- run_guard "$(make_case bounded-expression "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          script: run \${{ secrets.NAME }} \${{ github.sha }}
+")"
+
+assert_red "a with: that is not a map -> red" \
+  --contains "cannot read" \
+  -- run_guard "$(make_case with-list "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with: [script, ls]
+")"
+
+assert_red "an input name in another case is the same input -> red" \
+  --contains "over budget by" \
+  -- run_guard "$(make_case input-case "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          SCRIPT: |
+$BIG_BODY
 ")"
 
 assert_red "a file that is not YAML -> red" \

@@ -11,7 +11,8 @@ every tag of a popular action). Only a full commit SHA is immutable. A trailing
 Every `uses:` line in `.github/workflows/*.yml|yaml` and `.github/actions/**/action.yml|yaml`
 must be one of:
 
-  ./local/path                                   a local action or reusable workflow
+  ./local/path                                   a local action or reusable workflow that this
+                                                 scan reads too
   docker://image@sha256:<64 hex>                 a container pinned by digest
   owner/repo[/path]@<40 hex> # vX[.Y[.Z]]        a commit SHA with its tag as a comment
 
@@ -36,20 +37,21 @@ import os
 import re
 import sys
 
-from workflow_yaml import compose, mappings, yaml, yaml_files
+from workflow_yaml import comment_behind, compose, mappings, yaml, yaml_files
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 
-LOCAL_RE = re.compile(r"^\./")
 DOCKER_RE = re.compile(r"^docker://[^@\s]+@sha256:[0-9a-f]{64}$")
-REMOTE_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[^@\s]+)?@(?P<sha>[0-9a-f]{40})$")
+# No `.` or `..` in the path: `actions/checkout/.` is actions/checkout under a name no guard knows.
+REMOTE_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/(?!\.{1,2}[/@])[^@/\s]+)*@(?P<sha>[0-9a-f]{40})$")
 TAG_COMMENT_RE = re.compile(r"^#\s*v\d+(?:\.\d+){0,2}(?:\s.*)?$")
 EXEMPT_RE = re.compile(r"#\s*pin-exempt:(?P<reason>.*)$")
 
 
-def classify(value, comment):
-    """Return (ok, exempt_reason, problem) for a `uses:` value and the comment behind it."""
+def classify(value, comment, scanned):
+    """Return (ok, exempt_reason, problem) for a `uses:` value and the comment behind it.
+    `scanned`: the relative paths of the files this scan reads."""
     em = EXEMPT_RE.search(comment)
     if em:
         reason = em.group("reason").strip()
@@ -57,8 +59,11 @@ def classify(value, comment):
             return True, reason, None
         return False, None, "`# pin-exempt:` without a reason (the reason is the whole point)"
 
-    if LOCAL_RE.match(value):
-        return True, None, None
+    if value.startswith("./"):
+        path = value[2:]
+        if scanned.intersection((path, os.path.join(path, "action.yml"), os.path.join(path, "action.yaml"))):
+            return True, None, None
+        return False, None, "local action this scan does not read (keep it under `.github/actions`, not behind a link)"
     if value.startswith("docker://"):
         if DOCKER_RE.match(value):
             return True, None, None
@@ -95,7 +100,7 @@ def checkout_without_contents(rel, root):
     found = []
     jobs = child(root, "jobs")
     for name, job in jobs.value if isinstance(jobs, yaml.MappingNode) else []:
-        if not any(scalars(m).get("uses", "").startswith("actions/checkout@") for m in mappings(child(job, "steps"))):
+        if not any(scalars(m).get("uses", "").lower().startswith("actions/checkout@") for m in mappings(child(job, "steps"))):
             continue
         perms = child(job, "permissions") or child(root, "permissions")  # no block: the repository default applies
         if perms is None or perms.value in ("read-all", "write-all"):
@@ -107,11 +112,12 @@ def checkout_without_contents(rel, root):
 
 def main():
     files = yaml_files(REPO_ROOT)
+    scanned = {os.path.relpath(path, REPO_ROOT) for path in files}
 
     total, violations, exemptions, perm_gaps = 0, [], [], []
     for path in files:
         rel = os.path.relpath(path, REPO_ROOT)
-        root, lines = compose(path)
+        root, lines, comments = compose(path)
         perm_gaps += checkout_without_contents(rel, root)
         for key, node in (pair for m in mappings(root) for pair in m.value):
             if key.value != "uses":
@@ -119,8 +125,7 @@ def main():
             total += 1
             n = node.start_mark.line + 1
             value = node.value if isinstance(node, yaml.ScalarNode) else ""
-            comment = re.search(r"(?:^|\s)(#.*)", lines[node.end_mark.line][node.end_mark.column:])
-            ok, reason, problem = classify(value, comment.group(1) if comment else "")
+            ok, reason, problem = classify(value, comment_behind(node, comments), scanned)
             if reason:
                 exemptions.append("{}:{} — {}".format(rel, n, reason))
             if not ok:

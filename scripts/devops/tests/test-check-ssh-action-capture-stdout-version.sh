@@ -237,10 +237,24 @@ assert_red "a step in .github/actions is read -> red" \
   --contains "read/action.yml:5" --contains "pinned @v1.2.0" \
   -- run_guard "$action_root"
 
-assert_green "a name and a script that only mention the action are not a step" \
-  --contains "ssh-action steps read:   0" \
-  -- run_guard "$(make_case mention "$STEPS      - name: Restart (was appleboy/ssh-action)
-        run: echo 'see appleboy/ssh-action@v1.2.0'
+assert_green "a name and a script comment that only mention the action are not a step" \
+  --contains "ssh-action steps read:   1" \
+  -- run_guard "$(make_case mention "$SUPPORTED_YML
+      - name: Restart (was appleboy/ssh-action)
+        run: |
+          # see appleboy/ssh-action@v1.2.0
+          ls
+")"
+
+assert_red "no ssh-action step at all -> red, not a pass on nothing" \
+  --contains "read 0 appleboy/ssh-action steps in 1 files" \
+  -- run_guard "$(make_case no-steps "$STEPS      - run: ls
+")"
+
+assert_red "the image instead of the action -> red, not silently unread" \
+  --contains "cannot read" \
+  -- run_guard "$(make_case docker-run "$SUPPORTED_YML
+      - run: docker run --rm appleboy/drone-ssh:1.8.1
 ")"
 
 guard_test_summary "test-check-ssh-action-capture-stdout-version.sh"
