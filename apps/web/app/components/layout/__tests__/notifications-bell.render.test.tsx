@@ -21,6 +21,7 @@ import { NotificationsBell } from '../notifications-bell'
 
 const mockNavigate = vi.fn()
 const mockDelete = vi.fn()
+const mockMarkRead = vi.fn()
 let items: Notification[] = []
 
 vi.mock('@tanstack/react-router', () => ({
@@ -48,7 +49,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('@/hooks/use-notifications-api', () => ({
   useNotificationsList: () => ({ data: { items, unreadCount: 0 }, isLoading: false }),
-  useMarkNotificationRead: () => ({ mutate: vi.fn(), isPending: false }),
+  useMarkNotificationRead: () => ({ mutate: mockMarkRead, isPending: false }),
   useMarkAllNotificationsRead: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteNotification: () => ({ mutate: mockDelete, isPending: false }),
 }))
@@ -88,6 +89,7 @@ async function openBell() {
 beforeEach(async () => {
   mockNavigate.mockClear()
   mockDelete.mockClear()
+  mockMarkRead.mockClear()
   await loadCatalog('uk')
 })
 
@@ -144,6 +146,34 @@ describe('попап рисует строку по типу', () => {
     )
     await userEvent.click(screen.getByTestId(`notification-item-${UUID}-open`))
     expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  // These flags come before the type in the registry, so the answer is the same for every notice type.
+  it.each([
+    ['is gone', { subjectMissing: true }],
+    ['is archived', { subjectArchived: true }],
+    ['is decided', { approvalDecided: true }],
+    ['is superseded', { approvalSuperseded: true }],
+  ])('a row whose object %s is announced as unavailable, but takes focus', async (_, over) => {
+    items = [makeNotification(over)]
+    await openBell()
+
+    const row = screen.getByTestId(`notification-item-${UUID}-open`)
+    expect(row).toHaveAttribute('aria-disabled', 'true')
+    row.focus()
+    expect(row).toHaveFocus()
+    await userEvent.click(row)
+    expect(mockMarkRead).toHaveBeenCalledWith(UUID)
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('a row that leads somewhere is a normal button', async () => {
+    items = [makeNotification({})]
+    await openBell()
+
+    expect(screen.getByTestId(`notification-item-${UUID}-open`)).not.toHaveAttribute(
+      'aria-disabled',
+    )
   })
 
   it('старый тип со ссылкой `/crm/...` по-прежнему ведёт в корень', async () => {

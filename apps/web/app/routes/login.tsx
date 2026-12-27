@@ -115,7 +115,9 @@ const ERROR_CODES = Object.keys(ERROR_MESSAGES) as [
 // already used for `archived` in `_authenticated/users/index.tsx` for the
 // identical reason.
 export const searchSchema = z.object({
-  error: z.enum(ERROR_CODES).optional(),
+  // An unknown code (a cut link, a code this page does not know yet) is dropped, so the person can
+  // still sign in. The raw code is never shown.
+  error: z.enum(ERROR_CODES).optional().catch(undefined),
   // Set on success by the SAME redirect — see AuthController.googleCallback's
   // invite branch. Deliberately NOT an error: task §2 — "Токен НЕ выдаёт
   // сессию", so the person still has to click "Войти с Google" below to

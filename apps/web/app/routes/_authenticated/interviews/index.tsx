@@ -38,7 +38,7 @@ import { StateBlock } from './components/StateBlock'
 
 // `seniorId=all` (or no param) is every board the viewer can open; a uuid is one senior's board.
 const searchSchema = z.object({
-  seniorId: z.string().optional(),
+  seniorId: z.string().optional().catch(undefined),
 })
 
 // task-sources-07c (owner, 2026-11-19): the board has NO entry point into the

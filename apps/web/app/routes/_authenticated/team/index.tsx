@@ -42,7 +42,7 @@ const UserDialog = lazy(() =>
 )
 
 const teamSearchSchema = z.object({
-  archived: z.boolean().optional(),
+  archived: z.boolean().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/team/')({

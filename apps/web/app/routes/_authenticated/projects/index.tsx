@@ -71,7 +71,7 @@ function useTeamlessSeniorGate(isSenior: boolean) {
 // `z.coerce.boolean()` on `archived` accepts both `boolean` and string
 // query-string forms safely, matching the pre-existing contract.
 const projectsSearchSchema = z.object({
-  status: z.enum(PROJECT_STATUS_FILTERS).optional(),
+  status: z.enum(PROJECT_STATUS_FILTERS).optional().catch(undefined),
   archived: z.coerce.boolean().optional(),
 })
 

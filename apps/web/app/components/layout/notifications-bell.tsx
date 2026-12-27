@@ -211,6 +211,8 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
                   >
                     <button
                       type="button"
+                      // Not `disabled`: the row stays focusable, and a press still marks it as read.
+                      aria-disabled={action?.disabled || undefined}
                       onClick={() => handleItemClick(n, action?.href ?? null)}
                       // `min-w-0` на САМОЙ кнопке, а не только на внутреннем
                       // блоке: кнопка — flex-элемент строки, и её

@@ -34,9 +34,8 @@ describe("login route searchSchema — invited param survives the router's JSON-
     expect(result.invited).toBeUndefined()
   })
 
-  it('rejects an unknown error code', () => {
-    const bad = searchSchema.safeParse({ error: 'not_a_real_code' })
-    expect(bad.success).toBe(false)
+  it('an unknown error code is dropped, the page opens', () => {
+    expect(searchSchema.parse({ error: 'not_a_real_code', invited: 1 })).toEqual({ invited: true })
   })
 
   // Mutation gate: each array element in the `error` enum was previously a

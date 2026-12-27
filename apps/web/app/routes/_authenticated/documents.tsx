@@ -57,13 +57,15 @@ import { DocumentsHeader } from './documents/components/DocumentsHeader'
 import { DocumentsListSection } from './documents/components/DocumentsListSection'
 import { DocumentsToolbar } from './documents/components/DocumentsToolbar'
 
+// A bad value (a typed or cut link) is dropped: a throw here replaces the whole page with an error.
 const searchSchema = z.object({
-  openDocId: z.string().uuid().optional(),
+  openDocId: z.string().uuid().optional().catch(undefined),
   category: z
     .enum(['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'AVATAR', 'LOGO', 'INVOICE'])
-    .optional(),
-  openTx: z.string().uuid().optional(),
-  view: z.enum(['list', 'grid']).optional(),
+    .optional()
+    .catch(undefined),
+  openTx: z.string().uuid().optional().catch(undefined),
+  view: z.enum(['list', 'grid']).optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/_authenticated/documents')({
@@ -182,8 +184,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
     setDetailOpen(true)
     // Mirror the open into the URL so users can copy the link.
     // Skip for virtual documents whose id is not a valid UUID4
-    // (e.g. employee_contract: "contract-<userId>") — validateSearch
-    // z.string().uuid() would throw a ZodError causing a route error boundary.
+    // (e.g. employee_contract: "contract-<userId>"): validateSearch drops them.
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
     if (UUID_RE.test(doc.id)) {
       void navigate({
