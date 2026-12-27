@@ -246,7 +246,7 @@ done
 # not invent one in this step.
 #
 # THE HANDOFF rollout step 5 (PR B) adds, end to end (runbook §5.1 is the long form):
-#   1. RUNNER, in this job, before this ssh step: `actions/checkout@v4` with
+#   1. RUNNER, in this job, before this ssh step: `actions/checkout@v7` with
 #      `sparse-checkout: apps/api/src/database/privileges/scram-verifier.cli.mjs` and
 #      `persist-credentials: false`; the secret CRM_APP_DB_PASSWORD (owner adds it,
 #      ADR §4 step 1) enters ONLY that one step's `env:`; the step runs
