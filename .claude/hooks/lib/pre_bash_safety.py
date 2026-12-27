@@ -343,8 +343,9 @@ wrapped = []  # the folders `env -C` and `sudo -D` give one command, and the cod
 MOVES = re.compile(r"pushd|popd|chdir|eval|source|noglob|\.+")
 
 
-# a whole `[[ … ]]`: a part of it that starts with a variable reads as a command
-TEST = re.compile(r"\[\[\s[^][()`;\n]*\s\]\]")
+# a whole `[[ … ]]`: a part of it that starts with a variable reads as a command. One with a `cd` in it may be
+# the words of an `echo`, so its `||` and `&&` count
+TEST = re.compile(r"\[\[\s(?![^]]*\bcd\s)[^][()`;\n]*\s\]\]")
 NO_TESTS = TEST.sub("]", cmd)
 
 

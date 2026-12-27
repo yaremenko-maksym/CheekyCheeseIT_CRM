@@ -427,7 +427,7 @@ _PATTERN_EXPANSION_RE = re.compile(r"\$\{!?(?:\w+|[@*])(?:\[[^\]]*\])?[#%/^,]")
 # One whose quotes are all closed in front of its `}`: bash and dash end it there. zsh reads a `'` in
 # it as text, so a `"` between two of them ends the outer quotes there (`unmatched "`): not read here.
 # Of any other (`"${v%it's}"`), and of one that may hold a substitution or a `$'`, the quotes stay
-# text. A quote with a brace or a parenthesis in it holds no blank, so no command either.
+# text. zsh ends one with a `}` in a quote at that `}`: scan() reads such a line that way too.
 _CLOSED_PATTERN_RE = re.compile(
     r"""(?s)(?<!\$)\$\{!?\w+(?:\[[\w@*]+\])?[#%/^,](?:\\.|'(?=[^'{}(]*'|[^'\s$]*')[^'`]*'"""
     r"""|"(?=(?:\\.|[^"\\{}(])*"|[^"\\\s$]*")(?:\\.|[^"\\`])*"|[^\\'"{}(`$]|\$(?!['"]))*\}""")
@@ -2903,7 +2903,7 @@ def candidates(seg, code=False):
 
 
 def scan(command_line, depth=0, env=None):
-    global _STRIP_COMMENTS, _ANSI_ALT, _NAIVE_JOIN
+    global _STRIP_COMMENTS, _ANSI_ALT, _NAIVE_JOIN, _CLOSED_PATTERN_RE
     if depth == 0:
         _EARLY_ENDS.clear()
     original = command_line or ""
@@ -3055,6 +3055,13 @@ def scan(command_line, depth=0, env=None):
     bare = original if depth else _math_quotes_off(original)
     if bare != original:
         _merge(result, scan(bare, 0, env))
+    closed = _CLOSED_PATTERN_RE
+    if any("}" in m[0][:-1] for m in closed.finditer(command_line)):
+        _CLOSED_PATTERN_RE = re.compile("(?!)")
+        try:
+            _merge(result, scan(command_line, depth, env))
+        finally:
+            _CLOSED_PATTERN_RE = closed
     ansi = None if _ANSI_ALT else _ansi_c_alt(command_line)
     if ansi is not None:
         # SR-H-25: bash's reading of `$'...'` is merged like the comment-keeping one

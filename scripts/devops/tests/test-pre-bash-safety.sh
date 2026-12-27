@@ -1644,6 +1644,10 @@ V=$(rm -rf ../b) && V=$(rm -rf ../b) && cd a
 cd a && [[ -n $x || $y == b ]] || rm -rf ../b
 cd a && [[ -n $x && $y ]] && $y && rm -rf ../b
 if [[ -d x || -d y ]] { cd a/b/c/d } && rm -rf ../../../../*
+echo "${v%'}";{rm,-rf,/etc};echo"'}"
+echo "${v%'}"'a';rm -rf /etc;echo "'}"
+echo "${v/x/'}"'''}"'; rm -rf /etc
+echo [[ a || cd b/c/d && echo ]] && rm -rf ../../../*
 ROWS
 while IFS= read -r c <&3; do
   assert_green "a relative rm inside the project: $c" -- at /Users/dev /Users/dev/proj "$c"
