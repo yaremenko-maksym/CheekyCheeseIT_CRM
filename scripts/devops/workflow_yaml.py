@@ -33,7 +33,10 @@ OWNER_RE = re.compile(r"(?<![\w-])appleboy/", re.IGNORECASE)
 # an image, in a `name:`, a `description:` or a comment line. A line that starts with `#` can still
 # run (`$(...)` in a heredoc, the end of a string), so an image in it is refused. An `echo` is
 # refused too: its output can be captured and run.
-NAME_TEXT_RE = re.compile(r"(?<![\w/:.-])appleboy/(?:ssh|scp)-action(?![\w/-]|[:.]\w)", re.IGNORECASE)
+NAME_TEXT_RE = re.compile(
+    r"(?<![\w/:.-])(?:https://github\.com/)?appleboy/(?:ssh|scp)-action(?:/issues/\d+)?(?![\w/-]|[:.]\w)",
+    re.IGNORECASE,
+)
 COMMENT_LINE_RE = re.compile(r"^\s*#.*$", re.MULTILINE)
 
 # `inputs`: lower-cased name (GitHub ignores the case) -> (value as the runner passes it, line).

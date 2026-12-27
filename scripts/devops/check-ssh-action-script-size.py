@@ -60,8 +60,10 @@ as a command is a path of tens of bytes and the content travelled by scp, where 
 argument limit applies. That is the escape hatch this guard pushes people toward,
 and it is the ONLY one.
 
-The steps come from a YAML parser (workflow_yaml.py), so the measured value is the one
-the runner passes. Both inputs in one step are added up: they are joined into one string.
+The steps come from a YAML parser (workflow_yaml.py), so the text measured is the one the
+runner reads. A secret or a variable in it is replaced before the step runs, and its length is
+not known here: STORED_VALUE_BYTES are added for each and shown apart from the script's own
+bytes. Both inputs in one step are added up: they are joined into one string.
 
 Tests: scripts/devops/tests/test-check-ssh-action-script-size.sh — positive AND
 negative cases, including the oversized inline script that caused the incident, a
@@ -102,8 +104,8 @@ WORKSPACE_PREFIX = "${{ github.workspace }}/"
 
 # An expression in `script:` is replaced before the step runs, so its own length says nothing.
 # A `github.x` is short, a secret or a variable is counted with the most GitHub stores in one;
-# any other (a step output) has no limit.
-BOUNDED_EXPRESSION_RE = re.compile(r"\$\{\{\s*(secrets|vars|github)\.[\w*-]+\s*\}\}")
+# any other (a step output) has no limit. `secrets.*` and `vars.*` become the word "Array".
+BOUNDED_EXPRESSION_RE = re.compile(r"\$\{\{\s*(secrets|vars|github)\.([\w-]+|\*)\s*\}\}")
 STORED_VALUE_BYTES = 48 * 1024
 
 def measure_script_path(rel_path, line_no, ref):
@@ -133,9 +135,9 @@ def measure_script_path(rel_path, line_no, ref):
 
 
 def measure_step(rel_path, step):
-    """(line_no, bytes, lines, kind) of what the step ships as a command string: `script:`, the
-    FILE named by `script_path:`, or both joined."""
-    line_no, n_bytes, n_lines, kinds = step.line, 0, 0, []
+    """(line_no, own bytes, bytes added for stored values, lines, kind) of what the step ships as
+    a command string: `script:`, the FILE named by `script_path:`, or both joined."""
+    line_no, n_bytes, n_added, n_lines, kinds = step.line, 0, 0, 0, []
     for name in ("script", "script_path"):
         value, line = step.inputs.get(name, ("", 0))
         if not value:
@@ -146,13 +148,18 @@ def measure_step(rel_path, step):
                     "ERROR: {}:{} has an expression in `script:` whose length is known only when it runs.\n"
                     "Pass the value through `env:` and `envs:`, or ship the script as a file.".format(rel_path, line)
                 )
-            stored = sum(context != "github" for context in BOUNDED_EXPRESSION_RE.findall(value))
-            size = len(value.encode("utf-8")) + stored * STORED_VALUE_BYTES, len(value.splitlines())
+            stored = sum(context != "github" and key != "*" for context, key in BOUNDED_EXPRESSION_RE.findall(value))
+            n_added = stored * STORED_VALUE_BYTES
+            size = len(value.encode("utf-8")), len(value.splitlines())
         else:
             size = measure_script_path(rel_path, line, value)
         line_no, n_bytes, n_lines = line, n_bytes + size[0], n_lines + size[1]
         kinds.append(name)
-    return line_no, n_bytes, n_lines, " + ".join(kinds)
+    return line_no, n_bytes, n_added, n_lines, " + ".join(kinds)
+
+
+def shown(n_bytes, n_added):
+    return "{}B".format(n_bytes) + (" + {}B for stored values".format(n_added) if n_added else "")
 
 
 def main():
@@ -165,26 +172,27 @@ def main():
         return 1
     measured = []
     for rel, step in ssh_steps:
-        line_no, n_bytes, n_lines, kind = measure_step(rel, step)
+        line_no, n_bytes, n_added, n_lines, kind = measure_step(rel, step)
         if kind:
-            measured.append((rel, line_no, step.line, n_bytes, n_lines, kind))
+            measured.append((rel, line_no, step.line, n_bytes, n_added, n_lines, kind))
 
-    violations = [m for m in measured if m[3] + ENV_NAME_OVERHEAD > MAX_INLINE_BYTES]
-    largest = max((m[3] for m in measured), default=0)
+    measured.sort(key=lambda m: -(m[3] + m[4]))
+    violations = [m for m in measured if m[3] + m[4] + ENV_NAME_OVERHEAD > MAX_INLINE_BYTES]
+    largest = shown(*measured[0][3:5]) if measured else "0B"
 
     print("ssh-action Remote Command Size Guard")
     print("  Workflow and action files:     {}".format(n_files))
     print("  ssh-action steps read:         {}".format(len(ssh_steps)))
     print("  ssh-action command payloads:   {}".format(len(measured)))
     print("  Budget per payload:            {} bytes (OS limit MAX_ARG_STRLEN = {})".format(MAX_INLINE_BYTES, MAX_ARG_STRLEN))
-    print("  Largest payload:               {} bytes".format(largest))
+    print("  Largest payload:               {}".format(largest))
     print("  Violations found:              {}".format(len(violations)))
 
     if measured:
         print()
         print("  Inventory (bytes shipped as the remote command string, largest first):")
-        for rel, line_no, _step, n_bytes, n_lines, kind in sorted(measured, key=lambda m: -m[3]):
-            print("    {:7d}B / {:5d} lines  {}:{} ({}:)".format(n_bytes, n_lines, rel, line_no, kind))
+        for rel, line_no, _step, n_bytes, n_added, n_lines, kind in measured:
+            print("    {:>8} / {:5d} lines  {}:{} ({}:)".format(shown(n_bytes, n_added), n_lines, rel, line_no, kind))
 
     if violations:
         print()
@@ -198,13 +206,18 @@ def main():
         print("  \"An error occurred trying to start process '/usr/bin/bash' ...")
         print("   Argument list too long\"           (runner, inline script:)")
         print("  \"/bin/bash: Argument list too long\"  (VPS, script_path: — PR #1035)")
-        for rel, line_no, step_line, n_bytes, n_lines, kind in violations:
+        for rel, line_no, step_line, n_bytes, n_added, n_lines, kind in violations:
             print(
-                "  {}:{} — {} bytes / {} lines via {}: (step at line {}), over budget by {} bytes".format(
-                    rel, line_no, n_bytes, n_lines, kind, step_line,
-                    n_bytes + ENV_NAME_OVERHEAD - MAX_INLINE_BYTES,
+                "  {}:{} — {} / {} lines via {}: (step at line {}), over budget by {} bytes".format(
+                    rel, line_no, shown(n_bytes, n_added), n_lines, kind, step_line,
+                    n_bytes + n_added + ENV_NAME_OVERHEAD - MAX_INLINE_BYTES,
                 )
             )
+        if any(m[4] for m in violations):
+            print()
+            print("\"for stored values\": each `secrets.X` or `vars.X` in a `script:` counts as {} bytes, the".format(STORED_VALUE_BYTES))
+            print("most GitHub stores in one, because its length is not known here. Pass the value")
+            print("through `env:` and `envs:` instead, and it no longer counts.")
         print()
         print("Fix: `script_path:` is NOT the fix — it is measured here for exactly that")
         print("reason. Ship the body as a FILE and keep the command short:")

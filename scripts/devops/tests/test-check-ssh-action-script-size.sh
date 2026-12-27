@@ -364,13 +364,30 @@ assert_red "a script: with the body of a pull request in it -> red, its length i
           script: \${{ github.event.pull_request.body }}
 ")"
 
-assert_red "a secret and a variable count with the most GitHub stores in one -> red" \
-  --contains "over budget by" \
+assert_red "a secret and a variable count with the most GitHub stores in one -> red, shown apart" \
+  --contains "B + 98304B for stored values" --contains "counts as 49152 bytes" \
   -- run_guard "$(make_case stored-values "$STEPS      - uses: appleboy/ssh-action@v1.2.0
         with:
           script: |
             echo \${{ secrets.A }} \${{ vars.B }}
-$(printf '%s' "$BIG_BODY" | head -n 40)
+$(head -n 40 <<<"$BIG_BODY")
+")"
+
+assert_green "the whole secrets or vars object in a script is one word, not a stored value" \
+  --contains "74B /     2 lines" --not-contains "stored values" \
+  -- run_guard "$(make_case stored-objects "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          script: |
+            # no \${{ secrets.* }} and no \${{ vars.* }} here, a value goes via env:
+            ls
+")"
+
+assert_green "a token, a sha or a ref of github is short, not a stored value" \
+  --contains "61B /     1 lines" --not-contains "stored values" \
+  -- run_guard "$(make_case github-values "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          script: |
+            echo \${{ github.token }} \${{ github.sha }} \${{ github.ref }}
 ")"
 
 assert_red "a with: that is not a map -> red" \

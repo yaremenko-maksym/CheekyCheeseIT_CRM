@@ -452,7 +452,8 @@ assert_green "a name and a script comment that only mention the action are not a
 
 n=0
 for text in 'name: "appleboy/ssh-action: wrapper"' 'name: Was appleboy/scp-action.' \
-  $'run: |\n          # Like appleboy/ssh-action: one step.\n          ls'; do
+  $'run: |\n          # Like appleboy/ssh-action: one step.\n          ls' \
+  $'run: |\n          # see https://github.com/appleboy/ssh-action/issues/1 and\n          # https://github.com/appleboy/scp-action\n          ls'; do
   n=$((n + 1))
   assert_green "'$text' is text" --contains "Unreadable appleboy mentions: 0" \
     -- run_guard "$(make_case "text-$n" "$ALL_PINNED_YML      - $text
@@ -471,6 +472,7 @@ for use in 'run: docker run --rm appleboy/drone-ssh:1.8.1' 'container: appleboy/
   $'run: |\n          { echo IMG=appleboy/drone-ssh:1.8.1\n          } >> "$GITHUB_ENV"' \
   $'run: |\n          IMG=$(\n          echo appleboy/drone-ssh:1.8.1\n          ); docker run "$IMG"' \
   $'run: |\n          cat <<E\n          # Deploy $(docker run --rm appleboy/drone-ssh:1.8.1 --host h)\n          E' \
+  $'run: |\n          cat <<E\n          # $(docker run ghcr.io/appleboy/ssh-action)\n          E' \
   $'run: |\n          echo a\\\n          # ; docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
   $'run: |\n          A="\n          # note"; docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
   $'run: |\n          ls\n          \xc2\xa0#x || docker run --rm appleboy/drone-ssh:1.8.1' \
