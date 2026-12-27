@@ -3,7 +3,14 @@
  * a change, and the evidence JSON (observed metrics against the baseline). Kept schema-free so it
  * is unit-testable without loading the Drizzle schema graph (CR-M-3 / SPEC-M-2).
  */
-import { avgPageBytes, durationMs, isNotModified, median } from './detectors'
+import {
+  avgPageBytes,
+  durationMs,
+  isNotModified,
+  median,
+  receivedPerDay,
+  sameWeekdayBaseline,
+} from './detectors'
 import type { RunFact } from './types'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -103,17 +110,6 @@ function reasonMetrics(
   const fetchedFinished = finished.filter(
     (r) => (r.outcome === 'SUCCEEDED' || r.outcome === 'PARTIAL') && !isNotModified(r),
   )
-  const perDay = new Map<string, { received: number; weekday: number }>()
-  for (const r of fetchedFinished) {
-    const key = r.startedAt.toISOString().slice(0, 10)
-    const entry = perDay.get(key) ?? { received: 0, weekday: r.startedAt.getUTCDay() }
-    entry.received += r.received
-    perDay.set(key, entry)
-  }
-  const todayKey = now.toISOString().slice(0, 10)
-  const sameWeekdayReceived = [...perDay.entries()]
-    .filter(([key, v]) => key !== todayKey && v.weekday === now.getUTCDay())
-    .map(([, v]) => v.received)
   const received24h = fetchedFinished
     .filter((r) => now.getTime() - r.startedAt.getTime() < DAY_MS)
     .reduce((sum, r) => sum + r.received, 0)
@@ -134,7 +130,7 @@ function reasonMetrics(
     },
     VOLUME_DROP: {
       observed24hReceived: received24h,
-      baselineSameWeekdayMedian: median(sameWeekdayReceived),
+      baselineSameWeekdayMedian: sameWeekdayBaseline(receivedPerDay(fetchedFinished, now)),
     },
   }
 }
