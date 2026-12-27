@@ -1,4 +1,4 @@
-import { BadRequestException, HttpStatus, Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import {
   managerSharePercentSourceSchema,
@@ -40,9 +40,7 @@ export function assertAttributionEditable(row: AttributionRow, managerId: string
   const isSettlement =
     row.type === 'EXPENSE' && row.expenseScope === 'MANAGER_SETTLEMENT' && managerId !== null
   if (!isJuniorSalary && !isSettlement) {
-    throw new BadRequestException(
-      'Only a junior SALARY after the cutoff that is not paid yet, or a manager settlement, takes a manager attribution',
-    )
+    throw apiError('FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE', HttpStatus.BAD_REQUEST)
   }
 }
 

@@ -15,11 +15,9 @@ export async function seedUsers({ db }: SeedCtx): Promise<void> {
   // the same truncation as a side effect, before this line ever existed. A
   // two-cycle db:seed rehearsal with a real credit+debit in between confirms
   // the derived company-account balance returns to 0 on the second run either
-  // way. Listed explicitly anyway: the single-row invariant `company_account`
-  // depends on (`CompanyAccountService.getRow`'s "single row, created in
-  // seed" comment) should not rest on an incidental FK that a later refactor
-  // could silently remove, re-opening exactly the accumulation this backlog
-  // item worried about with no test to catch it.
+  // way. Listed explicitly anyway: emptying the table should not rest on
+  // an incidental FK that a later refactor could silently remove. No row is
+  // seeded into it any more.
   console.log('\n[1/8] Truncating existing data...')
   await db.execute(
     'TRUNCATE TABLE tos_acceptances, employee_contracts, signed_contracts, tos_versions, contract_templates, notifications, user_audit_log, team_audit_log, project_audit_log, invoice_signatures, pending_obligations, company_account, transactions, payout_requests, project_credentials, legend_entries, legends, project_finance_settings, project_members, projects, interviews, team_members, teams, documents, users RESTART IDENTITY CASCADE' as unknown as Parameters<

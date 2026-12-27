@@ -8,7 +8,7 @@ import { api } from '@/lib/axios'
  * Namespaced as `['admin', 'summary']` and deliberately NOT in the persist
  * allow-list (__root.tsx) — it carries company-wide financial figures + active
  * transactions, which must never be written to IndexedDB. Mirrors the
- * accountant/senior summary hooks.
+ * senior summary hook.
  *
  * IMPORTANT: Do NOT add `'admin'` to the persist allow-list (финансы / PII).
  */

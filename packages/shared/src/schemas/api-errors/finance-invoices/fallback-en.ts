@@ -95,6 +95,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_MANAGER_CASH_ADMIN_ONLY: 'Only an admin can record this kind of entry.',
   FINANCE_MANAGER_PAYOUT_RECIPIENT_NOT_MANAGER: 'The recipient must be a manager.',
   FINANCE_MANAGER_PAYOUT_LEGACY_PERIOD: 'A settlement can only be dated from December 2026 onward.',
+  FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE:
+    "You can change the manager only on an unpaid junior salary from December 2026 onward or on an expense shared with a manager. A shared expense can't be left without a manager.",
   FINANCE_MANAGER_RECEIPT_CHANGED:
     "This entry's receipt doesn't allow this action. Refresh the page to see the entry's current state.",
   FINANCE_HANDOVER_NOT_PENDING: 'This handover is not waiting for your confirmation.',
@@ -195,6 +197,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_INCOME_COMPLIANCE_FORBIDDEN: 'Only an admin can see income tracking',
   FINANCE_SALARY_MONTH_GAP_FORBIDDEN: 'Only an admin can see the missed salary months report',
   FINANCE_SALARY_MONTH_BACKFILL_FORBIDDEN: 'Only an admin can fill in missed salary months',
+  FINANCE_SALARY_MONTH_NOT_FINISHED:
+    'Salaries can only be accrued for a month that is already over',
   FINANCE_ADMIN_BALANCE_FORBIDDEN: "Only that admin can see an admin's balance",
   FINANCE_SENIOR_BALANCE_FORBIDDEN: "Only an admin or the senior can see a senior's balance",
   FINANCE_TOTAL_EARNED_FORBIDDEN: 'Only an admin can see the “total earned” figure',

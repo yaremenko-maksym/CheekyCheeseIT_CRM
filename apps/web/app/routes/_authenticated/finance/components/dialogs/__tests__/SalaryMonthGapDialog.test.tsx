@@ -291,19 +291,20 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     expect(screen.queryByTestId('salary-gap-write-error')).not.toBeInTheDocument()
   })
 
-  it('shows the reason the server gives and keeps the list', async () => {
+  it.each([
+    ['FINANCE_TRANSACTION_NOT_PENDING', 'Транзакція не в статусі очікування'],
+    [
+      'FINANCE_SALARY_MONTH_NOT_FINISHED',
+      'Нарахувати зарплати можна лише за місяць, який уже завершився',
+    ],
+  ])('shows the reason the server gives and keeps the list: %s', async (code, reason) => {
     backfillSalaryMonth.mockRejectedValue({
-      response: {
-        status: 400,
-        data: { statusCode: 400, code: 'FINANCE_TRANSACTION_NOT_PENDING', message: 'x' },
-      },
+      response: { status: 400, data: { statusCode: 400, code, message: 'x' } },
     })
     renderDialog()
     fireEvent.click(await backfillButton())
     fireEvent.click(await confirmButton())
-    expect(await screen.findByTestId('salary-gap-write-error')).toHaveTextContent(
-      'Транзакція не в статусі очікування',
-    )
+    expect(await screen.findByTestId('salary-gap-write-error')).toHaveTextContent(reason)
     expect(screen.getByTestId('salary-gap-row-u-due')).toBeInTheDocument()
   })
 

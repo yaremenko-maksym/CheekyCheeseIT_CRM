@@ -98,11 +98,11 @@ export const manualConfirmPayoutSchema = z.object({
 })
 export type ManualConfirmPayoutDto = z.infer<typeof manualConfirmPayoutSchema>
 
-// Update project finance settings (ADMIN/ACCOUNTANT)
+// Update project finance settings (ADMIN)
 export const updateProjectFinanceSettingsSchema = z.object({
   seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
   // BIZ-14. task-money-floor-and-lying-comments: hand-entered by the
-  // ADMIN/ACCOUNTANT — feeds `createMonthlySalaries`' cron insert directly
+  // ADMIN — feeds `createMonthlySalaries`' cron insert directly
   // (bypasses createSalarySchema entirely), so an unfloored override here was
   // the SAME "obligation recorded as zero" bug at a different column scale
   // (numeric(10,2), not (18,6) — see `SALARY_AMOUNT_DECIMAL_PLACES` in
@@ -119,7 +119,7 @@ export const updateProjectFinanceSettingsSchema = z.object({
 })
 export type UpdateProjectFinanceSettingsDto = z.infer<typeof updateProjectFinanceSettingsSchema>
 
-// Drop role - phase 3 (spec §8.4). Manual payout confirmation — ACCOUNTANT/ADMIN
+// Drop role - phase 3 (spec §8.4). Manual payout confirmation — ADMIN/MANAGER
 // confirms a PAYOUT actually arrived to a selected admin partner. Body carries
 // the chosen admin id, the payment method (crypto vs cash — refactor task
 // task-drop-phase4-refactor-remove-tov.md AC4), and conditionally a txHash
@@ -187,10 +187,10 @@ export const balanceSchema = z.object({
 export type BalanceDto = z.infer<typeof balanceSchema>
 
 // Total earned — lifetime accumulated money the COMPANY actually PAID this
-// user, via `GET /api/balances/total-earned/:userId`. RBAC: ADMIN + ACCOUNTANT
+// user, via `GET /api/balances/total-earned/:userId`. RBAC: ADMIN
 // only (it is a privileged financial metric — see balance.service.ts
 // assertCanReadTotalEarned). Surfaced on the "Finance" tab of an employee
-// profile for those two viewer roles.
+// profile for that viewer role.
 //
 // Aggregation is over PAID transaction rows where the target user is the real
 // money recipient, mapped per the target's role (see BalanceService.getTotalEarned
@@ -226,7 +226,7 @@ export type TotalEarnedDto = z.infer<typeof totalEarnedSchema>
 // from drop-projects is now owed by **the COMPANY**, not the DROP user.
 // New cash + crypto flows insert SENIOR_PENDING_PAYOUT with
 // `debtorType='COMPANY'`; closure happens via `settleByAdmin` (ADMIN /
-// ACCOUNTANT only). Historical 'DROP'-debt rows are left untouched so the
+// MANAGER only). Historical 'DROP'-debt rows are left untouched so the
 // audit trail stays intact.
 export const pendingObligationDebtorTypeSchema = z.enum(['DROP', 'TOV', 'ADMIN', 'COMPANY'])
 export type PendingObligationDebtorType = z.infer<typeof pendingObligationDebtorTypeSchema>
@@ -255,27 +255,16 @@ export const pendingObligationSchema = z.object({
 export type PendingObligationDto = z.infer<typeof pendingObligationSchema>
 
 // ---------------------------------------------------------------------------
-// Phase 4-B — Payment Channels (crypto / bank / cash)
+// Phase 4-B — Payment Channels (REMOVED, schemas unused)
 // ---------------------------------------------------------------------------
 //
-// PaymentChannelService (apps/api/src/finance/payment-channel.service.ts) is
-// the entry point for drop-projects that need to settle a validated
-// DROP_INCOME with the company. Three alternative channels (crypto, bank,
-// cash) live alongside the legacy Phase 2 `payPayoutRequest` and Phase 3
-// `confirmPayout` flows — both remain functional. Phase 4-B does NOT replace
-// the existing paths.
-//
-// Numbers are spec-aligned for the canonical $3500 example:
-//   - 10% drop share ($350) — stays with the drop, no transaction recorded
-//   - 16% senior share ($560) — paid out (crypto direct OR senior IOU)
-//   - 37% / 37% admin partner shares ($1295 each)
-// Generic math: `senior = income * seniorPercent / 100`,
-//               `drop   = income * dropPercent / 100`,
-//               `partners = income - senior - drop`, split 50/50.
+// The payment-channel service and its `/api/payments/*` routes no longer
+// exist (PR #262). A drop settles a validated DROP_INCOME the same way as a
+// senior: `createPayoutRequest` → `payPayoutRequest`, or an off-platform
+// payout is recorded by `confirmPayout`. The three crypto-channel schemas
+// below have no consumer left except their own specs.
 
-// Recipient shape for the crypto channel — drop sees one row per wallet
-// transfer (senior + Maksym + Kostya). The frontend renders this as 3 cards
-// with "send $X USDT to 0x…" instructions.
+// Former crypto channel: one row per wallet transfer.
 export const cryptoRecipientSchema = z.object({
   userId: z.string().uuid(),
   displayName: z.string(),
@@ -293,10 +282,7 @@ export const initiateCryptoPaymentResponseSchema = z.object({
 })
 export type InitiateCryptoPaymentResponseDto = z.infer<typeof initiateCryptoPaymentResponseSchema>
 
-// Request body for /api/payments/confirm-crypto. txHashes is one hash per
-// recipient (3 today: senior + 2 admins) OR a single hash if Phase 5 routes
-// everything through one PaymentSplitter call. The backend just records what
-// it receives — no on-chain verification yet.
+// Former request body of the removed /api/payments/confirm-crypto.
 //
 // Note on UUID shape: payment-channel body ids use `UUID_LIKE_REGEX` instead
 // of Zod v4's strict `.uuid()` (which requires an RFC version digit 1-8 in
@@ -321,10 +307,10 @@ export type InitiateCryptoPaymentDto = z.infer<typeof initiateCryptoPaymentSchem
 //
 // Senior share from drop-projects is owed by **the COMPANY**, not the DROP:
 //
-//   debtorType='COMPANY': both crypto + cash channels create the senior IOU
-//   against the company (after sending the admin share via crypto, or after
-//   ADMIN/ACCOUNTANT logged the cash handoff). Closed by ACCOUNTANT/ADMIN
-//   via /api/pending-settlements/:id/settle-admin — never by DROP.
+//   debtorType='COMPANY': settling the drop's payout books the senior obligation
+//   against the company. Closed by ADMIN/MANAGER via
+//   /api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin
+//   — never by DROP.
 //
 // Settle-admin also auto-creates an INVOICE on the resulting SENIOR_INCOME
 // row, mirroring the Phase 2 `payPayoutRequest` trigger.
@@ -367,7 +353,7 @@ export type PendingSettlementListResponseDto = z.infer<typeof pendingSettlementL
 // SENIOR_PENDING_PAYOUT row — the row knows the transaction id, not the
 // obligation id. The backend resolves the PENDING obligation linked via
 // `pending_obligations.sourceTransactionId` and delegates to the SAME
-// (idempotent, ADMIN/ACCOUNTANT-only) settleByAdmin cascade. Same permissive
+// (idempotent, ADMIN/MANAGER-only) settleByAdmin cascade. Same permissive
 // UUID-like shape as the obligation-id param (seeded users carry version-nibble
 // 0 in their UUIDs).
 export const settleBySourceTransactionParamSchema = z.object({
@@ -385,7 +371,7 @@ export type SettleBySourceTransactionParamDto = z.infer<typeof settleBySourceTra
 //
 // task-remove-settle-currency (2026-07): the UI no longer lets the caller pick a
 // currency — every senior/drop obligation is denominated in USDT (see
-// transactions.service.ts createIous), and USD/USDT are treated 1:1 downstream
+// `bookAdminObligations`), and USD/USDT are treated 1:1 downstream
 // (convertToBase), so the choice was purely cosmetic. `currency` is now OPTIONAL:
 // when omitted the service defaults it to the obligation's own currency (always
 // USDT in practice). It stays in the schema (not removed) so legacy/defensive

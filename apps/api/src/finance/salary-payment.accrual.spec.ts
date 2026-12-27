@@ -49,11 +49,11 @@ installSalaryPaymentHooks({
 describe('SalaryPaymentService.backfillSalaryMonth', () => {
   it('refuses non-ADMIN callers with the backfill-specific code, running nothing', async () => {
     const h = make()
-    await expect(h.svc.backfillSalaryMonth(SENIOR, '2026-10')).rejects.toMatchObject({
+    await expect(h.svc.backfillSalaryMonth(SENIOR, '2026-09')).rejects.toMatchObject({
       response: { code: 'FINANCE_SALARY_MONTH_BACKFILL_FORBIDDEN' },
       status: 403,
     })
-    expect(h.salary.resolveHrAccountantSalaryReceivers).not.toHaveBeenCalled()
+    expect(h.salary.resolveHrSalaryReceivers).not.toHaveBeenCalled()
     expect(h.salary.resolveSalaryMonthGap).not.toHaveBeenCalled()
   })
 
@@ -62,13 +62,13 @@ describe('SalaryPaymentService.backfillSalaryMonth', () => {
       hr: [{ id: 'hr-1', email: 'hr@x', monthlySalary: '300' }],
       insertedSalaryIds: ['sal-1'],
     })
-    const gap = await h.svc.backfillSalaryMonth(IMPERSONATED, '2026-10')
+    const gap = await h.svc.backfillSalaryMonth(IMPERSONATED, '2026-09')
 
-    expect(gap).toEqual({ month: '2026-10', gap: true })
-    expect(h.salary.resolveSalaryMonthGap).toHaveBeenCalledWith('2026-10')
+    expect(gap).toEqual({ month: '2026-09', gap: true })
+    expect(h.salary.resolveSalaryMonthGap).toHaveBeenCalledWith('2026-09')
     expect(h.inserts.find((i) => 'initializedBy' in i.row)?.row).toMatchObject({
       initializedBy: 'real-admin',
-      salaryMonth: '2026-10',
+      salaryMonth: '2026-09',
     })
     expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledWith(
       'sal-1',
@@ -76,6 +76,71 @@ describe('SalaryPaymentService.backfillSalaryMonth', () => {
       IMPERSONATED,
     )
     expect(h.usersFindFirst).not.toHaveBeenCalled()
+  })
+
+  // Kyiv is UTC+2 in winter and UTC+3 in summer: the month there turns before the UTC one.
+  it.each([
+    ['the present month', '2026-10-22T10:00:00.000Z', '2026-10'],
+    ['the next month', '2026-10-22T10:00:00.000Z', '2026-11'],
+    ['a month of a later year', '2026-10-22T10:00:00.000Z', '2027-01'],
+    ['the month in its last instant in Kyiv', '2026-11-30T21:59:59.999Z', '2026-11'],
+    [
+      'the month Kyiv has just entered, UTC being a month behind',
+      '2026-11-30T22:00:00.000Z',
+      '2026-12',
+    ],
+    [
+      'January, entered in Kyiv while UTC is in the old year',
+      '2026-12-31T22:00:00.000Z',
+      '2027-01',
+    ],
+    ['a summer month Kyiv has just entered', '2026-07-31T21:00:00.000Z', '2026-08'],
+  ])('refuses %s, reading and writing nothing', async (_name, now, month) => {
+    vi.setSystemTime(new Date(now))
+    const h = make({
+      hr: [{ id: 'hr-1', email: 'hr@x', monthlySalary: '300' }],
+      insertedSalaryIds: ['sal-1'],
+    })
+    await expect(h.svc.backfillSalaryMonth(ADMIN, month)).rejects.toMatchObject({
+      response: { code: 'FINANCE_SALARY_MONTH_NOT_FINISHED' },
+      status: 400,
+    })
+    expect(h.salary.resolveHrSalaryReceivers).not.toHaveBeenCalled()
+    expect(h.salary.resolveSalaryMonthGap).not.toHaveBeenCalled()
+    expect(h.inserts).toEqual([])
+  })
+
+  it.each([
+    ['the last finished month', '2026-10-22T10:00:00.000Z', '2026-09'],
+    [
+      'the month that has just ended in Kyiv, UTC still being in it',
+      '2026-11-30T22:00:00.000Z',
+      '2026-11',
+    ],
+    [
+      'December from January, UTC still being in the old year',
+      '2026-12-31T22:00:00.000Z',
+      '2026-12',
+    ],
+    ['a summer month that has just ended in Kyiv', '2026-07-31T21:00:00.000Z', '2026-07'],
+  ])('fills in %s', async (_name, now, month) => {
+    vi.setSystemTime(new Date(now))
+    const h = make({
+      hr: [{ id: 'hr-1', email: 'hr@x', monthlySalary: '300' }],
+      insertedSalaryIds: ['sal-1'],
+    })
+    await expect(h.svc.backfillSalaryMonth(ADMIN, month)).resolves.toEqual({ month, gap: true })
+    expect(h.inserts.find((i) => 'initializedBy' in i.row)?.row).toMatchObject({
+      salaryMonth: month,
+    })
+  })
+
+  it('checks the role before the month', async () => {
+    const h = make()
+    await expect(h.svc.backfillSalaryMonth(SENIOR, '2027-01')).rejects.toMatchObject({
+      response: { code: 'FINANCE_SALARY_MONTH_BACKFILL_FORBIDDEN' },
+      status: 403,
+    })
   })
 })
 
@@ -369,7 +434,7 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
       hr: [{ ...hr[0]!, monthlySalary: '1' }],
       jr: [{ ...jr[0]!, monthlySalary: '1' }],
     }
-    h.salary.resolveHrAccountantSalaryReceivers.mockResolvedValueOnce(list.hr)
+    h.salary.resolveHrSalaryReceivers.mockResolvedValueOnce(list.hr)
     h.salary.resolveJuniorSalaryPopulation.mockResolvedValueOnce({
       receivers: list.jr,
       withoutSalary: [],
@@ -384,7 +449,7 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
         ([, tx]) => (tx as { amount: string }).amount,
       ),
     ).toEqual([hrNow, jrNow])
-    expect(h.salary.resolveHrAccountantSalaryReceivers).toHaveBeenLastCalledWith('2026-10', {
+    expect(h.salary.resolveHrSalaryReceivers).toHaveBeenLastCalledWith('2026-10', {
       dbtx: h.dbtx,
       receiverId: 'hr-1',
     })
@@ -397,7 +462,7 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
 
   it('creates nothing and gives the month back for a person who left since the list was read', async () => {
     const h = make({ admin: { id: 'a' }, claims: [[{ id: 'claim-hr' }], [{ id: 'claim-jr' }]] })
-    h.salary.resolveHrAccountantSalaryReceivers.mockResolvedValueOnce(hr)
+    h.salary.resolveHrSalaryReceivers.mockResolvedValueOnce(hr)
     h.salary.resolveJuniorSalaryPopulation.mockResolvedValueOnce({
       receivers: jr,
       withoutSalary: [],

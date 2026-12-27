@@ -25,7 +25,7 @@ export const teamMemberSchema = z.object({
 /**
  * Team type — discriminator between the legacy senior-team (SENIOR) and the
  * new drop-team (DROP). Senior-teams keep all existing behavior; drop-teams
- * carry a DROP owner + optional active SENIOR + HR(s) + accountant.
+ * carry a DROP owner + optional active SENIOR + HR(s).
  */
 export const teamTypeSchema = z.enum(['SENIOR', 'DROP'])
 export type TeamType = z.infer<typeof teamTypeSchema>

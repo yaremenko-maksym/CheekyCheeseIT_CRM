@@ -248,7 +248,11 @@ function RecordingMediaArtifactPlayer({
           onClick={() => void requestSource(false)}
           disabled={loading}
         >
-          {loading ? <Trans>Завантаження…</Trans> : <Trans>Відкрити програвач</Trans>}
+          {loading ? (
+            <Trans context="loading data">Завантаження…</Trans>
+          ) : (
+            <Trans>Відкрити програвач</Trans>
+          )}
         </Button>
       ) : artifact.mimeType.startsWith('video/') ? (
         <video
