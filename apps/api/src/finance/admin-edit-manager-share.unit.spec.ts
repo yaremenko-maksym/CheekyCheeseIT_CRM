@@ -488,6 +488,15 @@ describe('AdminEditService.adminUpdateTransaction: the row changed before the lo
     expect(ctx.inserts).toEqual([])
   })
 
+  it('a settled IOU does not refuse a new date on the side of the cutoff the locked income is on', async () => {
+    const ctx = makeCtx({}, { txDate: DECEMBER, periodMonth: '2026-12' })
+    cashLockMock.mockResolvedValueOnce({ ids: ['iou-1'], moneyMoved: true })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-04' }, ADMIN)
+    expect(cashWriteMock).not.toHaveBeenCalled()
+    expect(ctx.updates).toHaveLength(1)
+    expect(ctx.updates[0]).not.toHaveProperty('managerSharePercent')
+  })
+
   it.each([
     ['txDate', NOVEMBER, { before: '2026-11-25', after: '2026-08-10' }],
     ['receiverLabel', 'first', { before: 'first', after: 'second' }],
