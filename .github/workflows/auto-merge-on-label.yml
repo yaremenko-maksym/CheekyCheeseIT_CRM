@@ -6,12 +6,14 @@ name: Auto-Merge on Label
 #      .github/required-checks.json in the checkout of `main` (never from the PR). While the branch
 #      protection API answers, its list must equal the file; a difference stops the merge.
 #   2. scripts/devops/wait-required-checks.sh waits until every listed check has a GitHub Actions
-#      run on the labeled head SHA that completed with success, skipped or neutral (the newest run
-#      of a name decides). A failure, or a check still missing at the timeout, stops the merge and
+#      run on the labeled head SHA that completed with success, skipped or neutral. The label itself
+#      starts Flow Gate again, so the script also waits until no run of a workflow that reports a
+#      required check is queued or running. A failure, or a check still missing at the timeout, stops the merge and
 #      an `::error::` plus a PR comment name the reason (task-guards-that-do-not-guard, 2026-08-17;
 #      PR #503; task-audit-hardening §M2).
 #   3. `gh pr merge --squash --match-head-commit <that SHA>` merges, so a push during the wait
-#      cannot be merged unchecked; then `deploy.yml` is dispatched on main.
+#      cannot be merged unchecked. The same check runs again before every attempt, for a run that
+#      started after step 2; then `deploy.yml` is dispatched on main.
 #
 # The main CI (.github/workflows/ci.yml) runs on push/synchronize. This workflow runs ONLY on the
 # label, so typecheck/lint/e2e do not run again.
@@ -25,7 +27,7 @@ on:
     types: [labeled]
     branches: [main]
 
-# Один merge attempt на PR — повторный label add дискардит предыдущий.
+# One merge attempt per PR: adding the label again cancels the previous attempt.
 concurrency:
   group: auto-merge-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -34,7 +36,8 @@ jobs:
   merge:
     name: Squash merge if CI green
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    # 30 min for the wait, then at most 4 merge attempts of 5 min (re-check) + 1 min each.
+    timeout-minutes: 60
     if: |
       github.event.label.name == 'merge-approved' &&
       !contains(github.event.pull_request.labels.*.name, 'awaiting-pm-review') &&
@@ -180,6 +183,12 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           MATCH_HEAD: ${{ github.event.pull_request.head.sha }}
+          # Before each attempt: another label or a body edit after the wait above starts Flow Gate again,
+          # and GitHub refuses the merge until that run ends. A refusal here stops the merge.
+          PRE_ATTEMPT: scripts/devops/wait-required-checks.sh
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REQUIRED_CONTEXTS: ${{ steps.required_contexts.outputs.list }}
+          TIMEOUT_SECONDS: '300'
         run: bash scripts/devops/gh-merge-pr-with-retry.sh
 
       # Deliberately exits 0 — this is an expected boundary of the

@@ -3,7 +3,7 @@
 # required context has a newest check run on HEAD_SHA, from app 15368, in a check suite of a
 # `pull_request` / `pull_request_target` workflow run, completed with success / skipped / neutral;
 # RED (at once or at the timeout) on a failure, a missing or pending context, a run of another event
-# or app, and on any failed, hung or unparseable read (task-audit-hardening §M2).
+# or app, a newer run of the same workflow that is not finished, and on any failed, hung or unparseable read (task-audit-hardening §M2).
 set -u
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
@@ -45,11 +45,17 @@ chmod +x "$STUB"
 # Raw API answers. suite 10 = pull_request CI, 20 = pull_request_target Flow Gate, 30 = workflow_dispatch.
 cat >"$T/runs.json" <<'EOF'
 {"total_count":3,"workflow_runs":[
- {"id":1,"event":"pull_request","name":"CI","check_suite_id":10},
- {"id":2,"event":"pull_request_target","name":"Flow Gate","check_suite_id":20},
- {"id":3,"event":"workflow_dispatch","name":"CI","check_suite_id":30}]}
+ {"id":1,"event":"pull_request","name":"CI","status":"in_progress","workflow_id":7,"check_suite_id":10},
+ {"id":2,"event":"pull_request_target","name":"Flow Gate","status":"completed","workflow_id":8,"check_suite_id":20},
+ {"id":3,"event":"workflow_dispatch","name":"CI","status":"completed","workflow_id":7,"check_suite_id":30}]}
 EOF
-printf '{"total_count":1,"workflow_runs":[{"id":1,"event":"pull_request","name":"CI","check_suite_id":"x"}]}\n' >"$T/runs-bad.json"
+jq '.workflow_runs[0].check_suite_id = "x"' "$T/runs.json" >"$T/runs-bad.json"
+# The label started Flow Gate again: suite 40, with $1 as the status of that run.
+relabeled() {
+  jq --arg s "$1" '.workflow_runs = [{"id":4,"event":"pull_request_target","name":"Flow Gate","status":$s,
+    "workflow_id":8,"check_suite_id":40}] + .workflow_runs' "$T/runs.json" >"$T/runs-relabeled-$1.json"
+  printf '%s' "$T/runs-relabeled-$1.json"
+}
 
 # cr <file> <run>...: a check-runs answer; run = name|status|conclusion|started_at|app|suite
 cr() {
@@ -134,6 +140,45 @@ assert_red "the workflow runs list read fails -> a failed poll, not an empty fil
   -- wait_checks "$GREEN" RUNS_RC=1 RUNS_ERR="gh: Server Error (HTTP 502)"
 assert_red "the workflow runs list is unparseable -> a failed poll" --contains "workflow-runs read failed" \
   -- wait_checks "$GREEN" RUNS_OUT="$T/runs-bad.json"
+
+# The label starts Flow Gate again (runs of one workflow on one commit). Suite 40 is the newest run.
+QUEUED_RUNS="$(relabeled queued)"
+DONE_RUNS="$(relabeled completed)"
+assert_red "a newer Flow Gate run that has no check run yet -> pending, the older green one is not enough" \
+  --contains "pending Flow Gate (a new run has not reported it yet)" --not-contains "all required checks are green" \
+  -- wait_checks "$GREEN" RUNS_OUT="$QUEUED_RUNS"
+assert_red "a newer Flow Gate check run is queued since before the older one started -> pending" \
+  --contains "pending Flow Gate (queued)" --not-contains "all required checks are green" \
+  -- wait_checks "$(cr relabel-queued "CI|completed|success|$T0" "Flow Gate|completed|success|$T9|15368|20" \
+    "Flow Gate|queued|null|$T1|15368|40")" RUNS_OUT="$QUEUED_RUNS"
+assert_red "an older Flow Gate run is still running next to a newer green one -> pending" \
+  --contains "pending Flow Gate (in_progress)" \
+  -- wait_checks "$(cr older-running "CI|completed|success|$T0" "Flow Gate|in_progress|null|$T1|15368|20" \
+    "Flow Gate|completed|success|$T9|15368|40")" RUNS_OUT="$DONE_RUNS"
+assert_red "the newest Flow Gate run ended without the check -> not green" \
+  --contains "pending Flow Gate (the newest run did not report it)" -- wait_checks "$GREEN" RUNS_OUT="$DONE_RUNS"
+for concl in failure cancelled; do
+  assert_red "the newest Flow Gate run is $concl, an older one started later and is green -> red" \
+    --contains "fail:$concl Flow Gate" \
+    -- wait_checks "$(cr "newest-$concl" "CI|completed|success|$T0" "Flow Gate|completed|success|$T9|15368|20" \
+      "Flow Gate|completed|$concl|$T1|15368|40")" RUNS_OUT="$DONE_RUNS"
+done
+assert_red "an older run started later and failed, the newest is green -> red" --contains "fail:failure Flow Gate" \
+  -- wait_checks "$(cr older-red "CI|completed|success|$T0" "Flow Gate|completed|failure|$T9|15368|20" \
+    "Flow Gate|completed|success|$T1|15368|40")" RUNS_OUT="$DONE_RUNS"
+assert_red "an old failure waits for the newer run, it does not fail at once" --contains "pending Flow Gate (queued)" \
+  --not-contains "a required check failed" \
+  -- wait_checks "$(cr old-red-queued "CI|completed|success|$T0" "Flow Gate|completed|failure|$T9|15368|20" \
+    "Flow Gate|queued|null|$T1|15368|40")" RUNS_OUT="$QUEUED_RUNS"
+RELABEL_OK="$(cr relabel-ok "CI|completed|success|$T0" "$FG_OK" "Flow Gate|completed|success|$T9|15368|40")"
+assert_green "the newest Flow Gate run finishes green while the script waits -> merge" \
+  --contains "all required checks are green" -- wait_checks "$GREEN $RELABEL_OK" RUNS_OUT="$QUEUED_RUNS" TIMEOUT_SECONDS=30
+assert_green "a newer run of a workflow that reports no required check (the merge job itself) is not waited for" \
+  --contains "all required checks are green" -- wait_checks "$GREEN" RUNS_OUT="$(
+    jq '.workflow_runs = [{"id":5,"event":"pull_request","name":"Auto-Merge on Label","status":"in_progress",
+      "workflow_id":9,"check_suite_id":50}] + .workflow_runs' "$T/runs.json" >"$T/runs-self.json"
+    printf '%s' "$T/runs-self.json"
+  )"
 
 # Read failures and timing (CR-M-4, SR-M-1).
 assert_red "the check-runs read fails -> not green; the WARN line names the first error line" \

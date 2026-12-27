@@ -102,7 +102,9 @@
 #                  the first included. A non-zero exit stops the loop with exit
 #                  1 and no merge call (owner-verdict-merge.yml passes
 #                  owner-verdict-recheck.sh: the verdict is re-read before each
-#                  retry). Unset = no check (auto-merge-on-label.yml).
+#                  retry; auto-merge-on-label.yml passes wait-required-checks.sh:
+#                  a required check that started again is waited for). Unset = no
+#                  check.
 #
 # Exit codes:
 #   0  merged (first try or after a retry).
