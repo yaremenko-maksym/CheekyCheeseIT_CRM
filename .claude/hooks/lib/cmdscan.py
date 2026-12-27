@@ -431,6 +431,12 @@ _PATTERN_EXPANSION_RE = re.compile(r"\$\{!?(?:\w+|[@*])(?:\[[^\]]*\])?[#%/^,]")
 _CLOSED_PATTERN_RE = re.compile(
     r"""(?s)(?<!\$)\$\{!?\w+(?:\[[\w@*]+\])?[#%/^,](?:\\.|'(?=[^'{}(]*'|[^'\s$]*')[^'`]*'"""
     r"""|"(?=(?:\\.|[^"\\{}(])*"|[^"\\\s$]*")(?:\\.|[^"\\`])*"|[^\\'"{}(`$]|\$(?!['"]))*\}""")
+# `"${v:-"it's"}"`: a `'` in the inner quotes of a default is text to bash and dash. It opens a quote
+# here that hides what follows, so scan() reads the line once more without it. A default that never
+# closes matches up to the end: each start searched for its `}` alone made a long line slow.
+_INNER_QUOTES_RE = re.compile(r'''"(?:\\.|[^"\\])*"''')
+_DEFAULT_RE = re.compile(r"""\$\{!?(?:\w+|[@*?$!#-])(?:\[[^\]]*\])?:?[-=+?](?:"(?:\\.|[^"\\])*(?:"|\Z)"""
+                         r"""|\\.|\$\{[^{}"']*\}|[^"}\\])*(?:\}|\Z)""")
 _CLOSER = {"{": "}", "[": "]", "(": ")"}
 
 
@@ -3068,6 +3074,10 @@ def scan(command_line, depth=0, env=None):
                 _merge(result, scan(command_line, depth, env))
         finally:
             _CLOSED_PATTERN_RE = closed
+    flat = _DEFAULT_RE.sub(
+        lambda m: _INNER_QUOTES_RE.sub(lambda q: q[0].replace("'", ""), m[0]), command_line)
+    if flat != command_line:
+        _merge(result, scan(flat, depth, env))
     ansi = None if _ANSI_ALT else _ansi_c_alt(command_line)
     if ansi is not None:
         # SR-H-25: bash's reading of `$'...'` is merged like the comment-keeping one

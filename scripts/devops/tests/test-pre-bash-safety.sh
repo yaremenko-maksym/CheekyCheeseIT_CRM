@@ -1658,6 +1658,16 @@ echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${v:-"don't"}"
 echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${v:-x"don't"}"
 echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${a[0]:-"don't"}"
 echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${v%"don't"}"
+echo "${v:-"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v:="it's"}"; rm -rf /etc; x="${v#'"'}"; echo ok
+echo "${v:+\}"a'b"}" && rm -rf /etc && y="${v##'"'}"
+echo "$(echo "${v:-"it's"}")" && rm -rf /etc;x="${v%'"'}"
+echo "${v:-"it's"}" && rm -rf /etc;x="${v%'"'}" && [[ "$v" == x ]];
+x="${v:-"don't"}" && rm -rf /etc && x="${v%'"'}" && echo "ok"
+echo "${@:-"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v[$i]-"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${!v:-${w}"it's"}" && rm -rf /etc;x="${v%'"'}"
+echo "${v:?'"\"it's }"}" && rm -rf /etc;x="${v%'"'}"
 cd a && V=$(date "+%F") ; rm -rf ../b
 cd a && V=$(git log -1 --format='; %H') || rm -rf ../b
 cd a && V=$((V+1)) ; rm -rf ../b
@@ -1726,6 +1736,10 @@ cd a/b/c/d && echo "$(ls)" && rm -rf ../../../../*
 cd a/b/c/d && echo "$(echo "x")" && rm -rf ../../../../*
 cd a/b/c/d && echo "\\$(ls)" && rm -rf ../../../../*
 x="${v%'"}'}"; git commit -m "do not rm -rf /etc"
+echo "${v:-"it's"}" && echo 'never rm -rf /etc';x="${v%'"'}"
+x="${v:-"don't"}" && echo 'rm -rf /etc' && x="${v%'"'}" && echo "ok"
+echo ${v:-'"'} && echo 'never rm -rf /etc'
+echo ${v:-'a; rm -rf /etc'}
 cd a && V=$(git log -1 --format='%H') && rm -rf ../b
 cd a && V=$(basename "$PWD") && rm -rf ../b
 cd a && V=$(date "+%F") && rm -rf ../b
