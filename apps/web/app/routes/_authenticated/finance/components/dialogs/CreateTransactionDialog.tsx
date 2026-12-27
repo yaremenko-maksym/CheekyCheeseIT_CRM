@@ -194,6 +194,7 @@ export function CreateTransactionDialog({
   })
   // Archived projects live under the projects page's own key, never under the shared `['projects']`
   // one: every other reader of that list expects no archived project in it.
+  // Stryker disable next-line ArrayDeclaration: the list before the answer; a dummy string has no `status`, so the ACTIVE filter of `adminProjects`, its only reader, drops it
   const { data: archivedProjects = [] } = useQuery<ProjectOption[]>({
     queryKey: ['projects', { archived: 'true' }],
     queryFn: () => api.get<ProjectOption[]>('/projects?archived=true').then((r) => r.data),
