@@ -750,7 +750,9 @@ function resolveBase() {
  * lines has nothing left to mutate.
  */
 function changedRanges(baseSha) {
-  const res = git(['diff', '--unified=0', '--no-color', '--no-ext-diff', baseSha], {
+  // Prefixes spelled out: `diff.mnemonicPrefix` in a user's git config writes `w/` for `b/`.
+  const prefixes = ['--src-prefix=a/', '--dst-prefix=b/']
+  const res = git(['diff', '--unified=0', '--no-color', '--no-ext-diff', ...prefixes, baseSha], {
     allowFail: true,
   })
   if (res.code !== 0) {
@@ -782,6 +784,10 @@ function changedRanges(baseSha) {
     if (sawOldFileHeader && line.startsWith('+++ ')) {
       sawOldFileHeader = false
       const p = line.slice(4).trim()
+      // git quotes a name that holds a tab, a quote or a backslash, and no package matches it then.
+      if (/\.tsx?"$/.test(p) && PACKAGES.some((pkg) => p.startsWith(`"b/${pkg.dir}/`))) {
+        fail(`${p} holds a character that git quotes, so it cannot be mutated. Rename the file.`)
+      }
       current = p === '/dev/null' ? null : p.replace(/^b\//, '')
       if (current && !byFile.has(current)) byFile.set(current, [])
       continue
