@@ -33,10 +33,17 @@ vi.mock('../DocumentsPage', () => ({
 
 import { Route } from '../../documents'
 
-const Screen = (Route as unknown as { component: () => React.ReactNode }).component
+const { component: Screen, staticData } = Route as unknown as {
+  component: () => React.ReactNode
+  staticData: unknown
+}
 
 beforeEach(() => {
   state.navigate.mockClear()
+})
+
+it('takes the whole width of the shell', () => {
+  expect(staticData).toEqual({ fullWidth: true })
 })
 
 it('draws nothing until the session is known', () => {

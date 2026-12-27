@@ -19,6 +19,8 @@ const searchSchema = z.object({
 
 export const Route = createFileRoute('/_authenticated/documents')({
   validateSearch: searchSchema,
+  // The page keeps the cap of the other pages itself: a panel beside the list needs the room.
+  staticData: { fullWidth: true },
   component: DocumentsRoute,
 })
 

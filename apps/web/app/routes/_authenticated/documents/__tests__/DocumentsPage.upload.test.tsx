@@ -199,8 +199,8 @@ describe('upload', () => {
     const page = screen.getByTestId('documents-page')
     // Its left edge is where the closed panel leaves it.
     expect(box).toHaveClass(ROOM, 'min-[90rem]:pl-[calc(50%-572px)]')
-    // The shell gives the page its whole width by this mark.
-    expect(page).toHaveAttribute('data-beside-panel')
+    // The page keeps the cap of the other pages, and drops it where a panel stands beside the list.
+    expect(page).toHaveClass('mx-auto', 'w-full', 'max-w-6xl', 'min-[90rem]:max-w-none')
     fireEvent.click(await screen.findByRole('button', { name: 'Старе.pdf' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Новий файл' })).toBeNull())
     const panel = await screen.findByRole('dialog', { name: 'Старе.pdf' })
@@ -209,7 +209,8 @@ describe('upload', () => {
     expect(row).toHaveClass('bg-accent')
     fireEvent.click(within(panel).getByRole('button', { name: 'Закрити' }))
     await waitFor(() => expect(box).not.toHaveClass(ROOM))
-    expect(page).not.toHaveAttribute('data-beside-panel')
+    expect(page).toHaveClass('mx-auto', 'w-full', 'max-w-6xl')
+    expect(page).not.toHaveClass('min-[90rem]:max-w-none')
     expect(row).not.toHaveClass('bg-accent')
   })
 

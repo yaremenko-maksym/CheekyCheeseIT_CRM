@@ -468,9 +468,11 @@ export function DocumentsPage({
   return (
     <div
       data-testid="documents-page"
-      data-beside-panel={panelOpen || undefined}
       aria-busy={pending || undefined}
-      className="flex h-full flex-col"
+      className={cn(
+        'mx-auto flex h-full w-full max-w-6xl flex-col',
+        panelOpen && 'min-[90rem]:max-w-none',
+      )}
     >
       {live}
       {/* Both layouts have the same two boxes around the toolbar: its search field stays mounted, */}

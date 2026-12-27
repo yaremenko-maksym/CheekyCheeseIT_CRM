@@ -776,10 +776,16 @@ for (const [width, menu] of [
       const list = page.getByTestId('documents-scroller')
       await expect(list).toBeVisible()
       const alone = (await list.boundingBox())!
+      const menuWidth = (await page.getByTestId('desktop-sidebar').boundingBox())!.width
+      // Without a panel the page is 1152 px wide at most and stands in the middle.
+      const room = await page.getByTestId('app-content').evaluate((el) => el.clientWidth)
+      const cap = Math.min(room, 1152)
+      const edge = Math.min(24, Math.max(4, (1152 - cap) * 24))
+      expect(alone.width).toBe(cap - 2 * edge)
+      expect(alone.x).toBe(menuWidth + (room - cap) / 2 + edge)
       await rowsOf(page).first().getByTestId('document-row-title').click()
       const panel = page.getByRole('dialog')
       await page.waitForTimeout(600)
-      const menuWidth = (await page.getByTestId('desktop-sidebar').boundingBox())!.width
       const box = (await list.boundingBox())!
       expect(box.x).toBe(alone.x)
       // A classic scroll bar keeps its place between the list and the panel.
@@ -794,6 +800,26 @@ for (const [width, menu] of [
       await expect.poll(() => list.boundingBox()).toEqual(alone)
     })
   })
+
+test.describe('1280: the list under a panel', () => {
+  test.use({ viewport: { width: 1280, height: 900 } })
+  test('keeps its place and its width', async ({ page }) => {
+    await mockAuthAs(page, USERS.admin)
+    await mockDocumentsList(page, ALL_DOCS)
+    await page.goto('/documents')
+    const list = page.getByTestId('documents-scroller')
+    await expect(list).toBeVisible()
+    const alone = (await list.boundingBox())!
+    await rowsOf(page).first().getByTestId('document-row-title').click()
+    const panel = page.getByRole('dialog')
+    await expect(panel).toBeVisible()
+    await page.waitForTimeout(600)
+    expect(await list.boundingBox()).toEqual(alone)
+    await panel.getByRole('button', { name: 'Закрити' }).click()
+    await expect(panel).toHaveCount(0)
+    expect(await list.boundingBox()).toEqual(alone)
+  })
+})
 
 test.describe('1440: a double press on the cross of the panel', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
