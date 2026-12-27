@@ -35,6 +35,7 @@ import {
 } from './receipt.util'
 import { SalaryAccrualService } from './salary-accrual.service'
 import { SalaryService } from './salary.service'
+import { assertActiveAdminPayer, lockActiveAdminPayer } from './sole-admin'
 import { recordBackdate } from './transaction-date-audit.util'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
@@ -238,14 +239,11 @@ export class SalaryPaymentService {
       where: eq(users.id, payerAdminId),
     })
     // A MANAGER's payer was proved self-or-active-ADMIN above; an ADMIN actor's must be an ADMIN.
-    if (!payer || (!isManager && payer.role !== 'ADMIN')) {
-      throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
-    }
+    if (!payer) throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
     // QA-LOW-2, same rule as `settleByAdmin` (F5): an archived ADMIN can no longer pay. Only an
     // ADMIN actor's explicit `payerAdminId` can name one; a MANAGER's payer is limited above.
-    if (!isManager && payer.archivedAt) {
-      throw apiError('FINANCE_PAYER_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
-    }
+    // `flip` asks again under lock.
+    if (!isManager) assertActiveAdminPayer(payer)
     const senderId = payer.id
     const senderLabel = payer.displayName
     // Currency audit (LOW): SALARY has no fixed-currency obligation — unlike
@@ -460,6 +458,7 @@ export class SalaryPaymentService {
     // a delete racing this pay must not leave a PAID+deleted row.
     let reclaimed: ReclaimRecord | null = null
     const flip = async (conn: DrizzleTx) => {
+      if (!isManager) await lockActiveAdminPayer(conn, senderId)
       replaced = replacedReceipt(await lockStoredReceipt(conn, id), writtenReceipt)
       const rows = await conn
         .update(transactions)
@@ -503,7 +502,8 @@ export class SalaryPaymentService {
       }
       return rows
     }
-    // The claim locks the payer's `users` row after the salary row, as the payout paths do.
+    // An ADMIN's payer is locked before the salary row. A MANAGER's claim reads his payer after it, as
+    // the payout paths do.
     const flipped = await withDeadlockRetry(() => this.db.db.transaction(flip)).catch(
       async (err: unknown) => {
         if (isRegistryConflict(err)) {

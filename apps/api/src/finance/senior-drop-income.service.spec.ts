@@ -22,9 +22,10 @@
  * guarantees (real Postgres, real RBAC guards, the partial unique indexes) stay in
  * senior-drop-income-idempotency.integration.spec.ts and friends.
  */
-import { ForbiddenException } from '@nestjs/common'
+import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { apiError } from '../common/api-error'
 import { projects, teamMembers, transactions, users } from '../database/schema'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
@@ -793,6 +794,20 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
 
     await expect(call(h, k, payload())).rejects.toBe(err)
     expect(h.txFindFirst).toHaveBeenCalledTimes(1)
+  })
+
+  it('a refusal inside the transaction answers with the row a twin booked, else stands', async () => {
+    const refusal = apiError('PROJECT_NOT_ACTIVE', HttpStatus.BAD_REQUEST)
+    const twin = build({ project: k.project, user: k.user })
+    failInsertWith(twin, refusal)
+    twin.txFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ id: 'winner' })
+    await expect(call(twin, k, payload())).resolves.toBe('FOUND:winner')
+    expect(twin.afterCreated).not.toHaveBeenCalled()
+
+    const alone = build({ project: k.project, user: k.user })
+    failInsertWith(alone, refusal)
+    await expect(call(alone, k, payload())).rejects.toBe(refusal)
+    expect(alone.txFindFirst).toHaveBeenCalledTimes(2)
   })
 
   it('a non-unique-violation insert failure is rethrown untouched', async () => {

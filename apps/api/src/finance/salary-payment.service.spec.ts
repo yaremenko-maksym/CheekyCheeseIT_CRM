@@ -344,6 +344,30 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
     expect(h.setCalls).toHaveLength(0)
   })
 
+  it('locks the payer an ADMIN names before the row is written', async () => {
+    const h = make({ payer: { id: 'p', role: 'ADMIN', displayName: 'P', archivedAt: null } })
+    await h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'p' }, ADMIN)
+    expect(h.payerLocks).toEqual([{ strength: 'share', params: ['p'], writesBefore: 0 }])
+  })
+
+  it.each([
+    ['demoted', { role: 'SENIOR', archivedAt: null }, 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN'],
+    [
+      'archived',
+      { role: 'ADMIN', archivedAt: new Date('2026-12-01') },
+      'FINANCE_PAYER_ADMIN_ARCHIVED',
+    ],
+  ])('refuses a payer %s after the first read, nothing written', async (_state, locked, code) => {
+    const h = make({
+      payer: { id: 'p', role: 'ADMIN', displayName: 'P', archivedAt: null },
+      lockedPayer: locked,
+    })
+    await expect(
+      h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'p' }, ADMIN),
+    ).rejects.toMatchObject({ response: { code }, status: 400 })
+    expect(h.setCalls).toHaveLength(0)
+  })
+
   it('refuses a payer who is also the receiver (friendly 400 before the DB CHECK)', async () => {
     const h = make({
       tx: pendingSalary({ receiverId: 'p' }),

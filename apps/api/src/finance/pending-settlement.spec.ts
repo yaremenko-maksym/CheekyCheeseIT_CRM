@@ -32,7 +32,10 @@ import { resolveSoleAdmin } from './sole-admin'
 
 // S2 (company-account removal, D7): settle-by-admin resolves the sole active ADMIN
 // as the default payer (and re-checks it inside the settle tx). Stubbed here.
-vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
+vi.mock('./sole-admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sole-admin')>()),
+  resolveSoleAdmin: vi.fn(),
+}))
 const resolveSoleAdminMock = vi.mocked(resolveSoleAdmin)
 beforeEach(() => {
   resolveSoleAdminMock.mockReset()

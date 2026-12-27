@@ -75,6 +75,7 @@ interface Harness {
   insertValues: unknown[]
   returningCols: unknown[]
   selectedCols: unknown[]
+  authorLocks: Array<{ params: unknown[]; strength: string }>
   deleteS3Keys: ReturnType<typeof vi.fn>
   findOne: ReturnType<typeof vi.fn>
   debug: ReturnType<typeof vi.fn>
@@ -102,6 +103,8 @@ interface HarnessOpts {
   }
   /** The new receipt document was deleted before the write transaction. */
   receiptDeleted?: boolean
+  /** The author as the lock inside the transaction finds them; `null` = no such user. */
+  lockedAuthor?: { archivedAt: Date | null } | null
 }
 
 function makeHarness(opts: HarnessOpts = {}): Harness {
@@ -115,6 +118,7 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
   const insertValues: unknown[] = []
   const returningCols: unknown[] = []
   const selectedCols: unknown[] = []
+  const authorLocks: Harness['authorLocks'] = []
 
   const txFindFirst = vi.fn().mockImplementation(async () => {
     events.push('read:tx')
@@ -131,7 +135,23 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
   })
 
   const dbtx = {
-    select: (cols: unknown) => {
+    select: (cols: Record<string, unknown>) => {
+      // `lockUserRowsFirst`: the author of a resubmit, before the row is written.
+      if ('role' in cols) {
+        return {
+          from: () => ({
+            where: (w: unknown) => ({
+              for: async (strength: string) => {
+                events.push('tx:author-lock')
+                authorLocks.push({ params: compile(w).params, strength })
+                return opts.lockedAuthor === null
+                  ? []
+                  : [{ role: 'SENIOR', archivedAt: null, ...opts.lockedAuthor }]
+              },
+            }),
+          }),
+        }
+      }
       selectedCols.push(cols)
       return {
         from: () => ({
@@ -268,6 +288,7 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
     insertValues,
     returningCols,
     selectedCols,
+    authorLocks,
     deleteS3Keys,
     findOne,
     debug,
@@ -444,6 +465,20 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
         expect(h.transaction).toHaveBeenCalledTimes(1)
       }
     })
+
+    it('an author archived after the first read: refused under lock, nothing written', async () => {
+      const h = makeHarness({ tx: incomeRow(kind), lockedAuthor: { archivedAt: FROZEN_NOW } })
+      const err = await rejection(call(h, { amount: 5 }))
+      expect(apiCode(err)).toEqual({ code: 'FINANCE_INCOME_RECEIVER_ARCHIVED', status: 403 })
+      expect(h.authorLocks).toEqual([{ params: [owner.id], strength: 'share' }])
+      expect(h.events).toEqual(['read:tx', 'read:receiver', 'tx:begin', 'tx:author-lock'])
+    })
+
+    it('an author the lock does not find passes, like in the first read', async () => {
+      const h = makeHarness({ tx: incomeRow(kind), lockedAuthor: null })
+      await call(h, {})
+      expect(h.updateTables).toEqual([transactions])
+    })
   })
 
   describe('write payload (amount / currency / notes / reset-to-PENDING)', () => {
@@ -464,6 +499,39 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
           updatedAt: FROZEN_NOW,
         },
       ])
+    })
+
+    it('the form sent back unchanged -> writes and binds no amount/currency/notes', async () => {
+      const h = makeHarness({ tx: incomeRow(kind) })
+      await call(h, { amount: 1000, currency: 'USD', notes: 'old notes' })
+      const set = h.setPayloads[0] as object
+      expect(['amount', 'currency', 'notes'].filter((k) => k in set)).toEqual([])
+      expect(h.updateWheres[0]!.sql).not.toMatch(/"(amount|currency|notes)"/)
+    })
+
+    // An amount means nothing without its currency: changing one binds both to what was read.
+    it.each([
+      [{ amount: 5 }, ['amount']],
+      [{ currency: 'EUR' as const }, ['currency']],
+      [{ amount: 5, currency: 'EUR' as const }, ['amount', 'currency']],
+    ])('%o is bound to the amount and the currency read', async (data, written) => {
+      const h = makeHarness({ tx: incomeRow(kind) })
+      await call(h, data)
+      const set = h.setPayloads[0] as object
+      expect(['amount', 'currency', 'notes'].filter((k) => k in set)).toEqual(written)
+      expect(h.updateWheres[0]!.sql).toContain('"transactions"."amount" = ')
+      expect(h.updateWheres[0]!.sql).toContain('"transactions"."currency" = ')
+      expect(h.updateWheres[0]!.sql).not.toContain('"notes"')
+      expect(h.updateWheres[0]!.params).toEqual(expect.arrayContaining(['1000', 'USD']))
+    })
+
+    it('changed notes are bound to the notes read, and to nothing else', async () => {
+      const h = makeHarness({ tx: incomeRow(kind) })
+      await call(h, { amount: 1000, currency: 'USD', notes: 'new' })
+      expect(h.setPayloads[0]).toMatchObject({ notes: 'new' })
+      expect(h.updateWheres[0]!.sql).toContain('"notes"')
+      expect(h.updateWheres[0]!.sql).not.toMatch(/"(amount|currency)"/)
+      expect(h.updateWheres[0]!.params).toContain('old notes')
     })
 
     it('amount is stringified (incl. 0), currency overridden, notes overridden', async () => {
@@ -674,6 +742,7 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
         'read:doc:doc-new',
         'read:doc:doc-old',
         'tx:begin',
+        'tx:author-lock',
         'tx:update',
         'tx:receipt-lock',
         'tx:delete',
@@ -795,6 +864,7 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
         'read:tx',
         'read:receiver',
         'tx:begin',
+        'tx:author-lock',
         'tx:update',
         'tx:commit',
         'facade:findOne',
@@ -1137,6 +1207,9 @@ describe('attachOrReplaceReceipt', () => {
         'facade:findOne',
       ])
       expect(h.findOne).toHaveBeenCalledWith('tx-1', AUTHOR)
+      // The kind of receipt was checked against this currency.
+      expect(h.updateWheres[0]!.sql).toContain('"transactions"."currency" = ')
+      expect(h.updateWheres[0]!.params).toContain(existing.currency)
       // does NOT touch status / amount / review fields (unlike the resubmit path)
       expect(Object.keys(h.setPayloads[0] as object).sort()).toEqual([
         'receiptDocumentId',

@@ -92,6 +92,7 @@ function build(
       ],
     }),
   }
+  const payerLocks: string[] = []
   const select = vi.fn((cols?: Record<string, unknown>) => {
     if (cols && 'allowed' in cols) {
       partyReads.push(cols as { allowed: unknown })
@@ -100,6 +101,11 @@ function build(
     // `lockStoredReceipt`: the receipt the flip finds on the row.
     if (cols && 'receiptExternalUrl' in cols && !('status' in cols)) {
       return { from: () => ({ where: () => ({ for: async () => [facts] }) }) }
+    }
+    // `lockActiveAdminPayer`: the payer an ADMIN names, under lock.
+    if (cols && 'role' in cols) {
+      payerLocks.push(payer.id)
+      return { from: () => ({ where: () => ({ for: async () => [{ ...payer }] }) }) }
     }
     return factsChain
   })
@@ -197,6 +203,7 @@ function build(
     txInserts,
     select,
     partyReads,
+    payerLocks,
     usersFindFirst: db.db.query.users.findFirst,
   }
 }
@@ -266,6 +273,8 @@ describe('settle response rows (fix round 8, SO7 SO-1)', () => {
     const res = await h.svc.settleByAdminSourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
     expect(readBack).toHaveBeenCalledTimes(1)
     expect(readBack).toHaveBeenCalledWith(h.db, SRC_ID, MANAGER)
+    // His payer is re-checked by the party read, not by the lock an ADMIN's payer gets.
+    expect(h.payerLocks).toEqual([])
     expect(res.created).toEqual([{ id: SRC_ID, maskedFor: 'MANAGER' }])
   })
 
@@ -461,7 +470,8 @@ describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2
   it('an ADMIN settle reads no facts and compares no receipt (ADMIN unchanged)', async () => {
     const h = build(ADMIN, {}, adminLinked)
     await h.svc.settleByAdminSourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
-    expect(h.select).toHaveBeenCalledTimes(1) // the receipt it replaces
+    expect(h.select).toHaveBeenCalledTimes(2) // the payer's lock and the receipt it replaces
+    expect(h.payerLocks).toHaveLength(1)
     expect(h.flipWhere().sql).not.toContain('receipt_external_url')
     expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
   })
@@ -589,6 +599,7 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     const h = build(ADMIN)
     await h.svc.settleByAdminSourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
     expect(h.partyReads).toHaveLength(0)
+    expect(h.payerLocks).toEqual([ADMIN.id])
     expect(h.flipWhere().sql).not.toContain('cp.')
     // His PAY entry is written in the settle transaction too, never after it.
     expect(h.inserts).toHaveLength(0)

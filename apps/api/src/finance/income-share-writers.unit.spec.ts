@@ -580,15 +580,16 @@ describe('the percentages are read on the transaction of the income (#1982)', ()
       expect(h.inserted).toEqual([])
     })
 
+    // The first lookup runs before the transaction. A refusal inside it asks again: a twin may have
+    // booked this income first, and that is what made the refusal true.
     it.each([
-      ['another refusal', apiError('PROJECT_NOT_ACTIVE', HttpStatus.BAD_REQUEST)],
-      ['a failure without a code', new Error('connection lost')],
-    ])('looks for no such income on %s inside the transaction', async (_what, failure) => {
+      ['any refusal', apiError('PROJECT_NOT_ACTIVE', HttpStatus.BAD_REQUEST), 2],
+      ['no failure without a code', new Error('connection lost'), 1],
+    ])('looks for such an income after %s inside the transaction', async (_what, failure, n) => {
       const h = makeUsdtDb(BEFORE)
       h.db.db.transaction.mockRejectedValueOnce(failure)
       await expect(declareUsdt(h.db)).rejects.toBe(failure)
-      // Only the lookup before the transaction.
-      expect(h.replay).toHaveBeenCalledTimes(1)
+      expect(h.replay).toHaveBeenCalledTimes(n)
     })
   })
 })

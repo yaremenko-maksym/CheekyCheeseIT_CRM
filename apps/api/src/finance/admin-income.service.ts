@@ -45,10 +45,6 @@ import {
 } from './income-share-snapshot.util'
 import { lockIncomeRows, namedIncomeReceiver } from './income-receiver.util'
 
-const isShareSumRefusal = (err: unknown): boolean =>
-  err instanceof HttpException &&
-  (err.getResponse() as { code?: unknown }).code === 'FINANCE_SHARES_SUM_EXCEEDS_100'
-
 /**
  * The project rules of `createAdminIncome`, run before its transaction and again behind the locks:
  * the caller's own project, without a drop and not paid in USDT. This path books no obligations. A
@@ -387,6 +383,8 @@ export class AdminIncomeService {
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
+        // Refused behind the locks: the twin may have committed while this request waited for them.
+        err instanceof HttpException ||
         constraint === 'uq_transactions_admin_income_idempotency_key' ||
         constraint === 'uq_transactions_receipt_document_id'
       ) {
@@ -713,8 +711,8 @@ export class AdminIncomeService {
         // deposit or another income). Clean 400, never a 500.
         throw await this.onChainClaim.consumedRefusal(onChainTxHash, currentUser)
       }
-      // The shares passed 100 since the check above: a replay answers here as it does there.
-      if (isShareSumRefusal(err)) {
+      // Refused behind the locks: the twin may have committed while this request waited for them.
+      if (err instanceof HttpException) {
         const committed = await findReplay()
         if (committed) return { id: committed.id }
       }

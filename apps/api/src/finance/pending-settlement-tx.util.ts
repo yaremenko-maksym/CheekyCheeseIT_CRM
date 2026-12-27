@@ -4,7 +4,7 @@
  * `settleObligationInTx` is the IN-TRANSACTION sequence of
  * `PendingSettlementService.settleByAdmin`, moved here verbatim:
  *
- *   sole-admin re-check (default payer only) → claim (PENDING→PAID, zero-row
+ *   payer re-check (sole or named ADMIN) → claim (PENDING→PAID, zero-row
  *   abort) → amount-changed re-check → in-place flip (PENDING_PAYMENT guard +
  *   IS NOT DISTINCT FROM accumulator) → closing link.
  *
@@ -34,7 +34,7 @@ import {
 } from './manager-cash-write.policy'
 import { assertReceiptDocumentLive, lockStoredReceipt, replacedReceipt } from './receipt.util'
 import { sameStoredTxDate } from './finance-predicates.util'
-import { resolveSoleAdmin } from './sole-admin'
+import { lockActiveAdminPayer, resolveSoleAdmin } from './sole-admin'
 
 type SettleCurrency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 
@@ -204,6 +204,10 @@ export async function settleObligationInTx(
     (await resolveSoleAdmin(dbtx)).id !== plan.soleAdminPayerId
   ) {
     throw apiError('FINANCE_SOLE_ADMIN_REQUIRED', HttpStatus.CONFLICT)
+  }
+  // The payer an ADMIN named is checked again the same way; a MANAGER's, in the flip (D-CLAIM).
+  if (plan.soleAdminPayerId === undefined && !managerScopeId) {
+    await lockActiveAdminPayer(dbtx, senderId)
   }
   // SECURITY (TOCTOU, MED — PR #262): the PENDING→PAID transition is the
   // money gate and MUST be atomic + idempotent, else two concurrent / repeated

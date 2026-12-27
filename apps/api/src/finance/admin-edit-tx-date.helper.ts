@@ -3,7 +3,7 @@ import { isNull, sql, type SQL } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { transactions } from '../database/schema'
-import { isTxDateLocked } from './finance-predicates.util'
+import { isTxDateLocked, sameStoredTxDate } from './finance-predicates.util'
 import {
   resolveTransactionDateWithPolicy,
   type ResolvedTransactionDate,
@@ -78,11 +78,16 @@ export function assertTxDateNotClaimedInRequest(
  * SR-M-4 (LOW part): re-assert, in the UPDATE itself, the two lock facts the
  * decision was made on, so a claim or a company-funding that lands between the
  * read and the write cannot be overwritten with a moved day. (`settled_amount`
- * is already bound by the service's own snapshot predicate.)
+ * is already bound by the service's own snapshot predicate.) The day itself is bound too: of two
+ * edits that move it, the second is refused.
  */
-export function txDateSnapshotPredicates(txDate: AdminEditTxDate): SQL[] {
+export function txDateSnapshotPredicates(
+  tx: Pick<typeof transactions.$inferSelect, 'txDate'>,
+  txDate: AdminEditTxDate,
+): SQL[] {
   return txDate.decision
     ? [
+        sameStoredTxDate(tx.txDate),
         isNull(transactions.txHash),
         sql`${transactions.fundingSource} IS DISTINCT FROM ${'COMPANY_ACCOUNT'}`,
       ]

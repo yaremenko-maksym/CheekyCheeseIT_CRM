@@ -1,4 +1,4 @@
-import { ForbiddenException, HttpStatus, Injectable, Optional } from '@nestjs/common'
+import { ForbiddenException, HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import { receiptMandatoryError } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
@@ -252,7 +252,7 @@ export class SeniorDropIncomeService {
               amount: String(data.amount),
               currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
               senderId: null,
-              senderLabel: project.companyName,
+              senderLabel: live.companyName,
               receiverId: currentUser.id,
               projectId: data.projectId,
               ...shareSnapshots,
@@ -301,6 +301,7 @@ export class SeniorDropIncomeService {
       // the same key first, so it looks the winner up too; with none, the
       // receipt file is bound to another transaction (409).
       if (
+        err instanceof HttpException ||
         uniqueViolationConstraint(err) === 'uq_transactions_senior_income_idempotency_key' ||
         isReceiptAlreadyBound(err)
       ) {
@@ -439,7 +440,7 @@ export class SeniorDropIncomeService {
               amount: String(data.amount),
               currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
               senderId: null,
-              senderLabel: project.companyName,
+              senderLabel: live.companyName,
               receiverId: currentUser.id,
               recipientId: currentUser.id,
               projectId: data.projectId,
@@ -481,6 +482,7 @@ export class SeniorDropIncomeService {
       // match on the CONSTRAINT NAME so an unrelated collision on this table
       // rethrows instead of being misattributed as an idempotency race.
       if (
+        err instanceof HttpException ||
         uniqueViolationConstraint(err) === 'uq_transactions_drop_income_idempotency_key' ||
         isReceiptAlreadyBound(err)
       ) {

@@ -447,7 +447,7 @@ describe('adminUpdateTransaction — multipart salary marker migration', () => {
     expect(markerInsertValues).toHaveLength(0)
   })
 
-  it('does not bind salary snapshots when a non-salary row changes salaryMonth', async () => {
+  it('binds the month read when a non-salary row changes salaryMonth, and touches no marker', async () => {
     const { svc, sourceUpdateWhere, markerInsertValues } = makeSalaryMoveSvc({
       ...automaticSalary,
       type: 'EXPENSE',
@@ -462,8 +462,8 @@ describe('adminUpdateTransaction — multipart salary marker migration', () => {
 
     expect(sourceUpdateWhere).toHaveLength(1)
     const sourceWhere = compileWhere(sourceUpdateWhere[0])
-    expect(sourceWhere.sql).not.toContain('"salary_month" IS NOT DISTINCT FROM')
-    expect(sourceWhere.sql).not.toContain('"salary_origin" IS NOT DISTINCT FROM')
+    expect(sourceWhere.sql).toContain('"salary_month" IS NOT DISTINCT FROM')
+    expect(sourceWhere.params).toContain(automaticSalary.salaryMonth)
     expect(markerInsertValues).toHaveLength(0)
   })
 

@@ -16,6 +16,7 @@ import * as schema from '../database/schema'
 import { lockRace } from '../test/lock-race'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { PendingSettlementService } from './pending-settlement.service'
 import type { TransactionsService } from './transactions.service'
 
 const APP_NAME = 'stale-read-writes-spec'
@@ -23,12 +24,14 @@ const ADMIN_ID = '19580000-0000-4000-aa00-000000000001'
 const PARTNER_ID = '19580000-0000-4000-aa00-000000000002'
 const SENIOR_ID = '19580000-0000-4000-aa00-000000000003'
 const JUNIOR_ID = '19580000-0000-4000-aa00-000000000004'
+const DROP_ID = '19580000-0000-4000-aa00-000000000005'
 const NOBODY_ID = '19580000-0000-4000-aa00-0000000000ff'
 const USERS = [
   [ADMIN_ID, 'ADMIN'],
   [PARTNER_ID, 'ADMIN'],
   [SENIOR_ID, 'SENIOR'],
   [JUNIOR_ID, 'JUNIOR'],
+  [DROP_ID, 'DROP'],
 ] as const
 const USER_IDS = USERS.map(([id]) => id)
 const TX_ID = '19580000-0000-4000-cc00-000000000001'
@@ -36,6 +39,8 @@ const PROJECT_ID = '19580000-0000-4000-bb00-000000000001'
 const REQUEST_ID = '19580000-0000-4000-dd00-000000000001'
 const HASH = `0x${'58'.repeat(32)}`
 const RECEIPT = 'https://drive.google.com/file/stale-read'
+
+type Resubmit = Parameters<TransactionsService['updateSeniorIncome']>[1]
 
 const session = (id: string, role: SessionUser['role']): SessionUser => ({
   id,
@@ -49,12 +54,14 @@ const session = (id: string, role: SessionUser['role']): SessionUser => ({
 })
 const admin = session(ADMIN_ID, 'ADMIN')
 const senior = session(SENIOR_ID, 'SENIOR')
+const drop = session(DROP_ID, 'DROP')
 
 describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', () => {
   let raw: Pool
   let pool: Pool
   let race: ReturnType<typeof lockRace>
   let service: TransactionsService
+  let settlement: PendingSettlementService
 
   const clean = async () => {
     await raw.query('DELETE FROM consumed_tx_hashes WHERE tx_hash = $1', [HASH])
@@ -63,6 +70,8 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
          (SELECT id FROM transactions WHERE created_by = ANY($1::uuid[]))`,
       [USER_IDS],
     )
+    await raw.query('DELETE FROM pending_obligations WHERE creditor_user_id = $1', [SENIOR_ID])
+    await raw.query('DELETE FROM salary_month_initializations WHERE receiver_id = $1', [JUNIOR_ID])
     await raw.query('DELETE FROM transactions WHERE created_by = ANY($1::uuid[])', [USER_IDS])
     await raw.query('DELETE FROM payout_requests WHERE id = $1', [REQUEST_ID])
     await raw.query('DELETE FROM projects WHERE id = $1', [PROJECT_ID])
@@ -88,11 +97,18 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
 
   const stored = async () =>
     (
-      await raw.query<{ status: string; amount: string; notes: string | null }>(
-        'SELECT status, amount::float8::text AS amount, notes FROM transactions WHERE id = $1',
+      await raw.query<{ status: string; amount: string; currency: string; notes: string | null }>(
+        'SELECT status, amount::float8::text AS amount, currency, notes FROM transactions WHERE id = $1',
         [TX_ID],
       )
     ).rows[0]
+
+  const seedProject = (paymentType: string) =>
+    raw.query(
+      `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, currency, status, payment_type)
+       VALUES ($1, 'Stale read', 'Co', 'x.test', now(), $2, 100, 'USD', 'ACTIVE', $3)`,
+      [PROJECT_ID, ADMIN_ID, paymentType],
+    )
 
   const outcome = (write: Promise<unknown>) =>
     write.then(
@@ -131,6 +147,11 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
       db: drizzle(pool, { schema }),
     })
     service = makeTransactionsService({ db })
+    settlement = new PendingSettlementService(
+      db,
+      { autoCreateForSeniorPayout: () => Promise.resolve() } as never,
+      {} as never,
+    )
   })
 
   beforeEach(async () => {
@@ -171,18 +192,148 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
       ).toBe('ok')
       expect(await stored()).toMatchObject({ amount: '200', notes: 'the first edit' })
     })
+
+    it.each([
+      ['day', 'tx_date', '2026-12-20', { txDate: '2026-12-22', backdateReason: 'spec' }],
+      ['salary month', 'salary_month', '2026-10', { salaryMonth: '2026-11' }],
+    ])('the second edit of the same %s is refused', async (_field, column, first, second) => {
+      expect(
+        await afterCommitOf(
+          `UPDATE transactions SET ${column} = '${first}' WHERE id = $1`,
+          [TX_ID],
+          () => service.adminUpdateTransaction(TX_ID, second, admin),
+        ),
+      ).toBe('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')
+      const { rows } = await raw.query<{ value: string }>(
+        `SELECT ${column}::text AS value FROM transactions WHERE id = $1`,
+        [TX_ID],
+      )
+      expect(rows[0]!.value).toContain(first)
+    })
   })
 
-  it('a resubmitted income without an amount keeps the amount an ADMIN just wrote', async () => {
-    await seedTx({ type: 'SENIOR_INCOME', status: 'REJECTED', receiver: SENIOR_ID })
+  describe.each([
+    [
+      'SENIOR_INCOME',
+      SENIOR_ID,
+      (data: Resubmit) => service.updateSeniorIncome(TX_ID, data, senior),
+    ],
+    ['DROP_INCOME', DROP_ID, (data: Resubmit) => service.updateDropIncome(TX_ID, data, drop)],
+  ] as const)('a rejected %s is sent again', (type, receiver, resubmit) => {
+    beforeEach(() => seedTx({ type, status: 'REJECTED', receiver }))
+    const adminEdit = `UPDATE transactions SET amount = 175, notes = 'by the admin' WHERE id = $1`
+
+    it.each([
+      ['without the other fields', {}],
+      ['with every field as it was read', { amount: 100, currency: 'USD', notes: 'as read' }],
+    ])('%s: what an ADMIN just wrote stays', async (_what, fields) => {
+      expect(
+        await afterCommitOf(adminEdit, [TX_ID], () =>
+          resubmit({ ...fields, receiptExternalUrl: RECEIPT }),
+        ),
+      ).toBe('ok')
+      expect(await stored()).toEqual({
+        status: 'PENDING',
+        amount: '175',
+        currency: 'USD',
+        notes: 'by the admin',
+      })
+    })
+
+    it('a new amount is not booked in a currency its author never saw', async () => {
+      expect(
+        await afterCommitOf(
+          `UPDATE transactions SET amount = 4000, currency = 'UAH' WHERE id = $1`,
+          [TX_ID],
+          () => resubmit({ amount: 110, receiptExternalUrl: RECEIPT }),
+        ),
+      ).toBe('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')
+      expect(await stored()).toMatchObject({ status: 'REJECTED', amount: '4000', currency: 'UAH' })
+    })
+
+    it('an author archived meanwhile is refused', async () => {
+      expect(
+        await afterCommitOf(
+          `WITH u AS (UPDATE users SET archived_at = now() WHERE id = $2)
+           UPDATE transactions SET updated_at = now() WHERE id = $1`,
+          [TX_ID, receiver],
+          () => resubmit({ receiptExternalUrl: RECEIPT }),
+        ),
+      ).toBe('FINANCE_INCOME_RECEIVER_ARCHIVED')
+      expect(await stored()).toMatchObject({ status: 'REJECTED' })
+    })
+  })
+
+  it('a salary is not created for a person archived meanwhile', async () => {
     expect(
       await afterCommitOf(
-        `UPDATE transactions SET amount = 175, notes = 'by the admin' WHERE id = $1`,
-        [TX_ID],
-        () => service.updateSeniorIncome(TX_ID, { receiptExternalUrl: RECEIPT }, senior),
+        // FOR UPDATE, as the archive of a person takes the row.
+        `WITH l AS (SELECT id FROM users WHERE id = $1 FOR UPDATE)
+         UPDATE users SET archived_at = now() WHERE id IN (SELECT id FROM l)`,
+        [JUNIOR_ID],
+        () =>
+          service.createSalary(
+            {
+              receiverId: JUNIOR_ID,
+              amount: 100,
+              currency: 'USD',
+              salaryMonth: '2026-12',
+              idempotencyKey: crypto.randomUUID(),
+            },
+            admin,
+          ),
       ),
-    ).toBe('ok')
-    expect(await stored()).toEqual({ status: 'PENDING', amount: '175', notes: 'by the admin' })
+    ).toBe('FINANCE_SALARY_RECEIVER_ARCHIVED')
+    const { rows } = await raw.query('SELECT 1 FROM transactions WHERE receiver_id = $1', [
+      JUNIOR_ID,
+    ])
+    expect(rows).toHaveLength(0)
+  })
+
+  describe.each([
+    ['demoted', `role = 'SENIOR'`, 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN'],
+    ['archived', 'archived_at = now()', 'FINANCE_PAYER_ADMIN_ARCHIVED'],
+  ])('the paying ADMIN is %s after the check', (_change, set, code) => {
+    const change = `WITH u AS (UPDATE users SET ${set} WHERE id = $2)
+      UPDATE transactions SET updated_at = now() WHERE id = $1`
+    const payer = {
+      currency: 'USD',
+      payerAdminId: PARTNER_ID,
+      receiptExternalUrl: RECEIPT,
+    } as const
+
+    it('the salary stays unpaid', async () => {
+      await seedTx({ type: 'SALARY', status: 'PENDING', receiver: JUNIOR_ID })
+      expect(
+        await afterCommitOf(change, [TX_ID, PARTNER_ID], () =>
+          service.paySalary(TX_ID, payer, admin),
+        ),
+      ).toBe(code)
+      expect(await stored()).toMatchObject({ status: 'PENDING' })
+    })
+
+    it('the owed share stays unpaid', async () => {
+      await seedTx({
+        type: 'SENIOR_PENDING_PAYOUT',
+        status: 'PENDING_PAYMENT',
+        receiver: SENIOR_ID,
+      })
+      const { rows } = await raw.query<{ id: string }>(
+        `INSERT INTO pending_obligations (creditor_user_id, debtor_type, debtor_user_id,
+           source_transaction_id, amount, currency, status)
+         VALUES ($1, 'ADMIN', $2, $3, 100, 'USD', 'PENDING') RETURNING id`,
+        [SENIOR_ID, ADMIN_ID, TX_ID],
+      )
+      expect(
+        await afterCommitOf(change, [TX_ID, PARTNER_ID], () =>
+          settlement.settleByAdmin(rows[0]!.id, admin, {
+            fundingSource: 'ADMIN_PERSONAL',
+            ...payer,
+          }),
+        ),
+      ).toBe(code)
+      expect(await stored()).toMatchObject({ status: 'PENDING_PAYMENT' })
+    })
   })
 
   describe.each([
@@ -240,11 +391,7 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
     ['USDT', 'FOP', 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH'],
     ['FOP', 'USDT', 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
   ])('an income of a %s project that became %s is not booked', async (from, to, code) => {
-    await raw.query(
-      `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, currency, status, payment_type)
-       VALUES ($1, 'Stale read', 'Co', 'x.test', now(), $2, 100, 'USD', 'ACTIVE', $3)`,
-      [PROJECT_ID, ADMIN_ID, from],
-    )
+    await seedProject(from)
     const income = {
       projectId: PROJECT_ID,
       amount: 100,
@@ -264,6 +411,39 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
     ).toBe(code)
     const { rows } = await raw.query('SELECT 1 FROM transactions WHERE created_by = $1', [ADMIN_ID])
     expect(rows).toHaveLength(0)
+  })
+
+  it.each([
+    ['USDT', 'FOP'],
+    ['FOP', 'USDT'],
+  ])('the twin of a booked %s income gets that income, not the refusal', async (from, to) => {
+    await seedProject(from)
+    const link = `https://etherscan.io/tx/${HASH}`
+    const income = {
+      projectId: PROJECT_ID,
+      amount: 100,
+      receiverId: ADMIN_ID,
+      idempotencyKey: crypto.randomUUID(),
+      receiptExternalUrl: link,
+    }
+    const twin = async () =>
+      from === 'USDT'
+        ? service.declareUsdtProjectIncome(income, admin)
+        : service.createAdminIncome({ ...income, currency: 'USDT' }, admin)
+    let answer: unknown
+    expect(
+      await afterCommitOf(
+        `WITH p AS (UPDATE projects SET payment_type = $3 WHERE id = $2)
+         INSERT INTO transactions (id, type, status, amount, currency, receiver_id, project_id,
+           idempotency_key, period_month, tx_date, created_by, receipt_external_url)
+         VALUES ($1, 'ADMIN_INCOME', 'PAID', 100, 'USDT', $4, $2, $5, '2026-12', '2026-12-10', $4, $6)`,
+        [TX_ID, PROJECT_ID, to, ADMIN_ID, income.idempotencyKey, link],
+        async () => {
+          answer = await twin()
+        },
+      ),
+    ).toBe('ok')
+    expect(answer).toMatchObject({ id: TX_ID })
   })
 
   it('a salary whose PAY entry cannot be written stays unpaid', async () => {

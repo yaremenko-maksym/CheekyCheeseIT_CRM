@@ -63,7 +63,7 @@ import {
 } from './manager-cash-write.policy'
 import { settleObligationInTx } from './pending-settlement-tx.util'
 import { assertNotRetainedShareIou } from './retained-share.util'
-import { resolveSoleAdmin } from './sole-admin'
+import { assertActiveAdminPayer, resolveSoleAdmin } from './sole-admin'
 import { assertReceiptDocumentBindable, rethrowReceiptAlreadyBound } from './receipt.util'
 import { NbuCurrencyService } from './nbu-currency.service'
 import type { BalanceCurrency } from './balance.service'
@@ -349,16 +349,12 @@ export class PendingSettlementService {
     // D-PAYER: a MANAGER's payer passed `assertManagerCashPartyAllowed` at the top of `settleByAdmin`
     // (himself or an active ADMIN), so only the row must exist (`!payer` below); an ADMIN
     // actor's payer must be an ADMIN.
-    const payerAllowed = actor.role === 'MANAGER' || payer?.role === 'ADMIN'
-    if (!payer || !payerAllowed) {
-      throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
-    }
+    if (!payer) throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
     // F5: an archived ADMIN can no longer pay. Only an explicit `payerAdminId` can name one: the
     // sole-ADMIN default is active by construction, and a MANAGER's payer is already limited to
-    // himself or an active ADMIN by `assertManagerCashPartyAllowed`.
-    if (actor.role === 'ADMIN' && payer.archivedAt) {
-      throw apiError('FINANCE_PAYER_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
-    }
+    // himself or an active ADMIN by `assertManagerCashPartyAllowed`. The transaction asks again
+    // under lock.
+    if (actor.role !== 'MANAGER') assertActiveAdminPayer(payer)
     const senderId: string = payer.id
     const senderLabel: string = payer.displayName
     const currency = resolveSettleCurrency({
@@ -673,7 +669,7 @@ export class PendingSettlementService {
       throw apiError('FINANCE_SETTLEMENT_FUNDING_SOURCE_MUST_MATCH', HttpStatus.BAD_REQUEST)
     }
 
-    // ONE transaction; the in-tx sequence (sole-admin re-check → claim → amount
+    // ONE transaction; the in-tx sequence (payer re-check → claim → amount
     // re-check → flip → closing link) lives in settleObligationInTx. Post-commit steps below.
     const plan = {
       obligation,

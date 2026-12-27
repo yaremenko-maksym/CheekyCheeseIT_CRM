@@ -657,6 +657,7 @@ describe('AdminEditService.adminUpdateTransaction — business date', () => {
     const ctx = makeCtx({ row: { txDate: new Date('2025-01-05T00:00:00.000Z') } })
     await ctx.svc.adminUpdateTransaction(TX_ID, { notes: 'x', txDate: '2025-01-05' }, ADMIN)
     expect(txUpdate(ctx).set).not.toHaveProperty('txDate')
+    expect(dialect.sqlToQuery(txUpdate(ctx).where as never).sql).not.toContain('"tx_date"')
     expect(dateJournal(ctx)).toHaveLength(0)
     expect(journal(ctx, 'TX_DATE_BACKDATED')).toHaveLength(0)
   })
@@ -667,6 +668,10 @@ describe('AdminEditService.adminUpdateTransaction — business date', () => {
     const set = txUpdate(ctx).set
     expect((set.txDate as Date).toISOString().slice(0, 10)).toBe('2026-10-25')
     for (const col of MONEY_COLUMNS) expect(set).not.toHaveProperty(col)
+    // Of two edits that move the day, the second is refused: the UPDATE names the day it read.
+    const { sql: where, params } = dialect.sqlToQuery(txUpdate(ctx).where as never)
+    expect(where).toContain(`"tx_date") IS NOT DISTINCT FROM`)
+    expect(params).toContain('2026-10-20T00:00:00.000Z')
     expect(dateJournal(ctx)).toHaveLength(1)
     expect(dateJournal(ctx)[0]!.values.metadata).toMatchObject({
       txDate: { before: '2026-10-20', after: '2026-10-25' },

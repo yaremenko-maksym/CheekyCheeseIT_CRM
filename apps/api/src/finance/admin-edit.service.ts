@@ -486,9 +486,9 @@ export class AdminEditService {
         // cron-marker ownership below, decided from `tx.salaryMonth` /
         // `tx.salaryOrigin` read before this transaction opened. Bind the exact
         // source month and origin observed; NULL is meaningful for legacy
-        // automatic rows, hence IS NOT DISTINCT FROM rather than `=`.
+        // automatic rows, hence IS NOT DISTINCT FROM rather than `=`. (Only a SALARY has an origin.)
         const sourceMonthSnapshotPredicates =
-          salaryMonthChanged && tx.type === 'SALARY'
+          salaryMonthChanged || periodMonthMoved
             ? [
                 sql`${transactions.salaryMonth} IS NOT DISTINCT FROM ${tx.salaryMonth}`,
                 sql`${transactions.salaryOrigin} IS NOT DISTINCT FROM ${tx.salaryOrigin}`,
@@ -577,7 +577,7 @@ export class AdminEditService {
               // The journal below names the receipt this edit takes away.
               receiptDocChanged || receiptUrlChanged ? receiptUnchanged(tx) : undefined,
               ...sourceMonthSnapshotPredicates,
-              ...txDateSnapshotPredicates(txDate),
+              ...txDateSnapshotPredicates(tx, txDate),
               ...amountSnapshotPredicates(tx, { amountChanged, currencyChanged }),
               ...textSnapshotPredicates(tx, { notesChanged, receiverLabelChanged }),
             ),
