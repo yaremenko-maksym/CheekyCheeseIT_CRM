@@ -877,6 +877,40 @@ describe('a detail page that fails', () => {
     expect(down).toEqual(outcome === 'FAILED' ? [['UPSTREAM', HOST_DOWN]] : [])
   })
 
+  it.each([
+    ['the held page is read: the host is up', HOUR, 5, [page('held')], 'SUCCEEDED', ['a', 'held']],
+    ['the held page is gone (404): up', HOUR, 5, [{ status: 404 }], 'SUCCEEDED', ['a', 'held']],
+    ['the held page is gone (410): up', HOUR, 5, [{ status: 410 }], 'SUCCEEDED', ['a', 'held']],
+    ['the held page moved (301): up', HOUR, 5, [{ status: 301 }], 'SUCCEEDED', ['a', 'held']],
+    ['the held page fails too: it is down', HOUR, 5, [{ status: 503 }], 'FAILED', ['a', 'held']],
+    ['an old dead page asks for no second read', 50 * 24 * HOUR, 5, [], 'SUCCEEDED', ['a']],
+    ['no room left in the page bound', HOUR, 1, [], 'FAILED', ['a']],
+  ])(
+    'one new page fails and one posting is held: %s',
+    async (_label, ageMs, maxDetails, rest, outcome, read) => {
+      const { batch, f } = await run([robots(), sitemap('a', 'held'), { status: 503 }, ...rest], {
+        maxDetails,
+        heldKeys: new Set([siteIdentityKey(SITE, 'held')]),
+        site: { ...SITE, createdAtMs: () => NOW.getTime() - ageMs },
+      })
+      expect(batch.outcome).toBe(outcome)
+      expect(urls(f).slice(2)).toEqual(read.map(urlOf))
+      // The extra read is never asked for past the page bound.
+      expect(batch.requests.map((r) => r.error?.code)).not.toContain('PAGE_CAP')
+    },
+  )
+
+  it('a new page is read and a later one fails: the held page is not asked for', async () => {
+    const { f } = await run(
+      [robots(), sitemap('a', 'b', 'held'), page('a'), { status: 503 }, page('held')],
+      {
+        heldKeys: new Set([siteIdentityKey(SITE, 'held')]),
+        site: { ...SITE, createdAtMs: () => NOW.getTime() - HOUR },
+      },
+    )
+    expect(urls(f).slice(2)).toEqual(['a', 'b'].map(urlOf))
+  })
+
   it('a page read without its JSON-LD is a page read: the host is not reported as down', async () => {
     const { batch } = await run(
       [robots(), sitemap('a', 'b'), { status: 503 }, { bodyText: '<html></html>' }],

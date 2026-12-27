@@ -1113,6 +1113,13 @@ describe('boundedFetchText onValidators (U2)', () => {
     })
     expect(shown).toEqual([{ etag: 'W/"v1"', lastModified: null }])
   })
+
+  it('hands over the status of the final response, so a 202 is not taken for a 200', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(resp('{}', { status: 202, url })))
+    const onValidators = vi.fn()
+    await boundedFetchText(url, { allowedHosts: hosts, minGapMs: 0, onValidators })
+    expect(onValidators.mock.calls.map((call) => call[2])).toEqual([202])
+  })
 })
 
 describe('throttle — jitter and abort handling', () => {
