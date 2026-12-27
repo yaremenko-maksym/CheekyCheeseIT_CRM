@@ -321,7 +321,7 @@ def dangerous_rm_target(tok):
 # target is judged by its full path. Any other directory is a project, and stays free unless
 # a `..` leads to such a directory or straight into the home. Every directory the line has
 # been in counts: a later cd can fail, or sit in a subshell. In a plain `&&` chain (a
-# subshell may end it) it cannot, and there a `..` starts from the last one only (`cd apps && rm -rf ../dist` in ~/project).
+# subshell may end it, each cd names its folder) it cannot, and there a `..` starts from the last one only (`cd apps && rm -rf ../dist` in ~/project).
 # A link in the path is not followed: the text does not show it.
 HOME = posix_path(os.path.expanduser("~")).rstrip("/") or "/"
 NEAR_ROOT = re.compile(
@@ -329,7 +329,7 @@ NEAR_ROOT = re.compile(
 )  # in any case: a Mac's disk does not tell `/users` from `/Users`
 visited = [posix_path(str(data.get("cwd") or "."))]
 wrapped = []  # the folders `env -C` and `sudo -D` give one command, and the code it starts
-chain = not re.search(r"[;|&!\n)`]|\b(cd|pushd)[\s\x22\x27]+-|popd", cmd.replace("&&", " ").rstrip(") \t\n"))
+chain = not re.search(r"[;|&!\n)`]", cmd.replace("&&", " ").rstrip(") \t\n"))
 
 
 def near_root(path):
@@ -375,10 +375,15 @@ for seg in scan.segments:
     if len(visited) + len(wrapped) <= 200:
         wrapped += [d for w in wrapper_dirs(seg) for d in folders(w)]
         words = cmdscan._strip_redirects(seg.argv)[0]
+        chain = chain and seg.name != "popd"
         # with a redirection before its words a command is read twice: the reading with the words first counts
         if seg.name in ("cd", "pushd") and words[:1] == seg.argv[:len(words[:1])]:
-            chain = chain and not seg.depth and not seg.wrappers  # `bash -c 'cd x'` moves only itself
-            new = folders(next((a for a in words if a == "-" or a[:1] != "-"), "~"))
+            to = [a for a in words if a == "-" or a[:1] != "-"] or ["~"]
+            # `bash -c 'cd x'` moves only itself; `cd -`, `~2`, `+1`, `$x` and zsh's `cd old new` lead
+            # where the text does not say.
+            chain = chain and not seg.depth and not seg.wrappers and len(to) == 1 and not re.search(
+                r"^~?[-+]|^~\d|[$`]", re.sub(r"^\$\{?(HOME|USERPROFILE)\}?(?=/|$)", "", to[0]))
+            new = folders(to[0])
             visited = [v for v in visited if v not in new] + new
     for cand in candidates(seg):
         if cand.name not in ("rm", "rmdir"):

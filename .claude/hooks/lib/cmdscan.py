@@ -1213,7 +1213,8 @@ def _span_end(i, spans):
 
 # The shell runs an `a[$(cmd)]` it finds in a value, so a `$x` or a command's output is no plain
 # arithmetic: only a count and the clock are always numbers.
-_ARITHMETIC_RE = re.compile(r"(?:[\w \t+*/%<>=!&|^~?:,.()-]|\$\{#\w+(?:\[(?:[@*]|\d+)\])?\}|"
+_COUNT_RE = re.compile(r"\$\{#\w+(?:\[(?:[@*]|\d+)\])?\}")
+_ARITHMETIC_RE = re.compile(r"(?:[\w \t+*/%<>=!&|^~?:,.()-]|" + _COUNT_RE.pattern + "|"
                             + re.escape(SUBST_MARKER) + r")*")
 _CLOCK_RE = re.compile(r"[ \t]*date[ \t]+\+%s[ \t]*")
 
@@ -1837,13 +1838,15 @@ def _split_segments(text, glob_words=False):
             flush()
             continue
 
-        # `(( ${#a[@]} > 1 ))` in the place of a command holds numbers only. Another variable can
-        # hold code that arithmetic runs.
+        # `((...))` in the place of a command: bash and zsh compute it, so a `<<` in it opens no
+        # heredoc. dash runs it as a command, and a variable in it can hold code: it is read as
+        # commands too. A count is a number.
         if text.startswith("((", i) and all(w == "for" or w in SHELL_KEYWORDS for w in "".join(cur).split()):
             end = _math_end(text, i)
-            inner = "" if end is None else text[i + 2 : end - 2].replace(";", " ")
-            if inner and SUBST_MARKER not in inner and _ARITHMETIC_RE.fullmatch(inner):
-                code.append(text[i:end])
+            if end is not None:
+                inside, inner_code = _split_segments(_COUNT_RE.sub("0", text[i + 2 : end - 2]), glob_words)
+                substituted += inside
+                code.append("((%s))" % inner_code)
                 i = end
                 continue
 

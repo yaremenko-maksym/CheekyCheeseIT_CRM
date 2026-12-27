@@ -1512,15 +1512,31 @@ cd a/b/c/d || true; rm -rf ../../../../../*
 cd a/b/c/d | cat && rm -rf ../../../../../*
 (cd a/b/c); cd ../../../../.. && rm -rf *
 cd a/b/c && cd - && rm -rf ../../../../../*
+cd a/b/c && c"d" "-" && rm -rf ../*
+cd a/b/c && cd ~- && rm -rf ../*
+cd a/b/c && cd "$OLDPWD" && rm -rf ../*
+cd a/b/c && cd `pwd`/../../.. && rm -rf ../*
+pushd a/b/c && pushd +1 && rm -rf ../*
+pushd a/b/c && cd ~1 && rm -rf ../*
+pushd a/b/c && p"opd" && rm -rf ../*
+cd a/b/c && cd a/b/c . && rm -rf ../*
 ! cd a/b/c && rm -rf ../../../../../*
 ROWS
 while IFS= read -r c <&3; do
   assert_green "a relative rm inside the project: $c" -- at /Users/dev /Users/dev/proj "$c"
 done 3<<'ROWS'
 cd a/b/c/d && rm -rf ../../../*
+cd -P 2026/x && rm -rf ../dist
+cd "$HOME/proj/a/b" && rm -rf ../dist
 cd apps && rm -rf ../dist && (cd web && rm -rf ../dist)
 for i in a b; do cd ../$i; ls; cd ../x; rm -rf dist; done
 ROWS
 assert_green "the session stands in a scratch folder" -- at /srv/people/dev /private/tmp/a "rm -rf ../b"
+
+# bash and zsh compute `((...))`; dash runs it as a command in two subshells.
+for c in "((rm -rf /etc))" "dash -c '((rm -rf /etc))'" "((i++ ; rm -rf /etc \${#a}))"; do
+  assert_red "a command between double parentheses: $c" --contains "root/home path" -- h "$c"
+done
+assert_green "arithmetic between double parentheses" -- h 'for ((i=0; i<${#a[@]}; i++)); do ((n = i / 2)); done'
 
 guard_test_summary "test-pre-bash-safety.sh"
