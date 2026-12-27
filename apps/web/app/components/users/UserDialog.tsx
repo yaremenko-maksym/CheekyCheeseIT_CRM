@@ -404,7 +404,14 @@ export function UserDialog(props: UserDialogProps) {
           data-testid="user-dialog"
           onCloseMouseDown={(e) => {
             // A changed email asks its question on blur, so the press must take the focus from it.
-            if (!document.activeElement?.matches('[type="email"]')) keepFieldFocus(e)
+            const field = document.activeElement
+            const asksOnBlur =
+              isEdit &&
+              field instanceof HTMLInputElement &&
+              field.type === 'email' &&
+              field.value !== '' &&
+              field.value !== originalEmail
+            if (!asksOnBlur) keepFieldFocus(e)
           }}
         >
           <CrmDialogHeader>

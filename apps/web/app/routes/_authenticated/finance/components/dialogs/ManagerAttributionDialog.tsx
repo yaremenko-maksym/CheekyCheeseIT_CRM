@@ -78,6 +78,10 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
   const choice = picked || (stored ?? (canClear && tx.managerId === null ? NO_MANAGER : ''))
   const noManager = choice === NO_MANAGER
   const percent = parsePercent(percentText.trim())
+  const isUnchanged =
+    !!choice &&
+    (noManager ? null : choice) === tx.managerId &&
+    (noManager || (percent !== null && percent === tx.managerSharePercent))
   const managerError = submitted && !choice
   const percentError = submitted && !!choice && !noManager && percent === null
 
@@ -202,7 +206,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
                     <Trans>Виберіть менеджера</Trans>
                   </p>
                 )}
-                {isStoredGone && !picked && (
+                {isStoredGone && !picked && managers.length > 0 && (
                   <p className="text-xs text-muted-foreground">
                     <Trans>Поточного менеджера немає серед активних. Виберіть іншого.</Trans>
                   </p>
@@ -258,7 +262,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
             </Button>
             <Button
               type="submit"
-              disabled={save.isPending}
+              disabled={isUnchanged || save.isPending}
               className="max-lg:min-h-11"
               data-testid="manager-attribution-save"
             >

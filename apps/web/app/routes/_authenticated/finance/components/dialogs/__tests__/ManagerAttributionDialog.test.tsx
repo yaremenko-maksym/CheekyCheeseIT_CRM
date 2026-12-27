@@ -152,15 +152,40 @@ describe('ManagerAttributionDialog', () => {
     )
   })
 
+  it('has nothing to save while the stored values stand', async () => {
+    renderDialog({ ...SALARY, managerId: KOSTYA, managerSharePercent: 26 })
+    const percent = await screen.findByTestId(PERCENT)
+    expect(save()).toBeDisabled()
+    fireEvent.change(percent, { target: { value: '30' } })
+    expect(save()).toBeEnabled()
+    fireEvent.change(percent, { target: { value: ' 26 ' } })
+    expect(save()).toBeDisabled()
+    // An empty percent has to be named, so the button answers.
+    fireEvent.change(percent, { target: { value: '' } })
+    expect(save()).toBeEnabled()
+    fireEvent.change(percent, { target: { value: '26' } })
+    await choose('Без менеджера')
+    expect(save()).toBeEnabled()
+  })
+
+  it('a stored manager without a percent is asked for one', async () => {
+    renderDialog({ ...SALARY, managerId: KOSTYA, managerSharePercent: null })
+    const trigger = screen.getByTestId('manager-attribution-manager-trigger')
+    await waitFor(() => expect(trigger).toHaveTextContent('Kostya'))
+    expect(save()).toBeEnabled()
+  })
+
   it('a salary stored without a manager opens as "without a manager"', async () => {
     renderDialog({ ...SALARY, managerId: null, managerSharePercent: null })
     const trigger = screen.getByTestId('manager-attribution-manager-trigger')
     await waitFor(() => expect(trigger).toBeEnabled())
     expect(trigger).toHaveTextContent('Без менеджера')
     expect(screen.queryByText(GONE)).not.toBeInTheDocument()
+    expect(save()).toBeDisabled()
     // Another choice wins over the stored one.
     await choose('Kostya')
     expect(trigger).toHaveTextContent('Kostya')
+    expect(save()).toBeEnabled()
   })
 
   it('a settlement that lost its manager asks for one', async () => {
@@ -370,7 +395,9 @@ describe('ManagerAttributionDialog', () => {
 
   it('says when there is no manager to choose', async () => {
     get.mockResolvedValue({ data: [USERS[1]] })
-    renderDialog(SETTLEMENT)
+    renderDialog({ ...SETTLEMENT, managerId: 'gone' })
     expect(await screen.findByText('Активних менеджерів немає')).toBeInTheDocument()
+    // "Choose another" would contradict it.
+    expect(screen.queryByText(GONE)).not.toBeInTheDocument()
   })
 })

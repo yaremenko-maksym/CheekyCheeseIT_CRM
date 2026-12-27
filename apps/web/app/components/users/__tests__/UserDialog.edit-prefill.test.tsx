@@ -187,15 +187,38 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     expect(screen.getByTestId('user-dialog-bank-recipient')).toHaveValue('Іваненко Іван')
   })
 
-  it('a press on the close button takes the focus from the email only, whose question comes on blur', () => {
+  it('a press on the close button takes the focus only from a changed email, whose question comes on blur', () => {
     mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
     render(<UserDialog mode="edit" user={slimListItem as never} onClose={vi.fn()} />)
     const close = screen.getByTestId('dialog-close')
 
-    screen.getByTestId('user-dialog-email').focus()
-    expect(fireEvent.mouseDown(close)).toBe(true)
-    screen.getByTestId('user-dialog-name').focus()
+    const email = screen.getByTestId('user-dialog-email')
+    email.focus()
     expect(fireEvent.mouseDown(close)).toBe(false)
+    fireEvent.change(email, { target: { value: '' } })
+    expect(fireEvent.mouseDown(close)).toBe(false)
+    fireEvent.change(email, { target: { value: 'new@example.com' } })
+    expect(fireEvent.mouseDown(close)).toBe(true)
+  })
+
+  it.each(['user-dialog-name', 'user-dialog-email'])(
+    'a press on the close button keeps the focus in %s of a new user, who has no stored email',
+    (field) => {
+      render(<UserDialog mode="create" open onClose={vi.fn()} />)
+      const input = screen.getByTestId(field)
+      input.focus()
+      fireEvent.change(input, { target: { value: 'new@example.com' } })
+      expect(fireEvent.mouseDown(screen.getByTestId('dialog-close'))).toBe(false)
+    },
+  )
+
+  it('a press on the close button keeps the focus in a changed name', () => {
+    mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
+    render(<UserDialog mode="edit" user={slimListItem as never} onClose={vi.fn()} />)
+    const name = screen.getByTestId('user-dialog-name')
+    name.focus()
+    fireEvent.change(name, { target: { value: 'Інше імʼя' } })
+    expect(fireEvent.mouseDown(screen.getByTestId('dialog-close'))).toBe(false)
   })
 
   it('fetches the single-resource profile for the edited user', () => {
