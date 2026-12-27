@@ -281,25 +281,31 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
   )
 
   // ── Idempotency replay (early SELECT) ──────────────────────────────────
-  it('replay hit: reads by (type, idempotencyKey), returns findOne(existing.id, user) and does nothing else', async () => {
-    const h = build({ project: k.project, user: k.user })
-    h.txFindFirst.mockResolvedValueOnce({ id: 'existing-1' })
+  it.each([
+    ['a live project', null],
+    ['a project archived since', new Date()],
+  ])(
+    'replay hit on %s: reads by (type, idempotencyKey), returns findOne(existing.id, user) and does nothing else',
+    async (_what, archivedAt) => {
+      const h = build({ project: { ...k.project, archivedAt }, user: k.user })
+      h.txFindFirst.mockResolvedValueOnce({ id: 'existing-1' })
 
-    const result = await call(h, k, payload())
+      const result = await call(h, k, payload())
 
-    expect(result).toBe('FOUND:existing-1')
-    expect(h.findOne).toHaveBeenCalledTimes(1)
-    expect(h.findOne).toHaveBeenCalledWith('existing-1', k.session)
-    expect(h.txFindFirst).toHaveBeenCalledTimes(1)
-    const compiled = compileWhere(h.txFindFirst.mock.calls[0]![0].where)
-    expect(compiled.params).toEqual([k.type, KEY])
-    expect(compiled.sql).toMatch(/"type" = \$1 and .*"idempotency_key" = \$2/)
-    // Nothing downstream of the replay guard ran.
-    expect(h.projectsFindFirst).not.toHaveBeenCalled()
-    expect(h.usersFindFirst).not.toHaveBeenCalled()
-    expect(h.insert).not.toHaveBeenCalled()
-    expect(h.afterCreated).not.toHaveBeenCalled()
-  })
+      expect(result).toBe('FOUND:existing-1')
+      expect(h.findOne).toHaveBeenCalledTimes(1)
+      expect(h.findOne).toHaveBeenCalledWith('existing-1', k.session)
+      expect(h.txFindFirst).toHaveBeenCalledTimes(1)
+      const compiled = compileWhere(h.txFindFirst.mock.calls[0]![0].where)
+      expect(compiled.params).toEqual([k.type, KEY])
+      expect(compiled.sql).toMatch(/"type" = \$1 and .*"idempotency_key" = \$2/)
+      // Nothing downstream of the replay guard ran.
+      expect(h.projectsFindFirst).not.toHaveBeenCalled()
+      expect(h.usersFindFirst).not.toHaveBeenCalled()
+      expect(h.insert).not.toHaveBeenCalled()
+      expect(h.afterCreated).not.toHaveBeenCalled()
+    },
+  )
 
   it('replay miss: proceeds to the project read (the replay SELECT is not the only gate)', async () => {
     const h = build({ project: k.project, user: k.user })
@@ -361,6 +367,32 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
       response: { code: 'FINANCE_USDT_PROJECT_INCOME_ADMIN_ONLY', statusCode: 403 },
     })
     expect(h.insert).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['an archived project', {}],
+    ['an archived USDT project', { paymentType: 'USDT' }],
+  ])(
+    '%s → 400 PROJECT_NOT_ACTIVE; nothing is written (only an ADMIN declares there)',
+    async (_what, over) => {
+      const h = build({ project: { ...k.project, ...over, archivedAt: new Date() }, user: k.user })
+
+      await expect(call(h, k, payload())).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'PROJECT_NOT_ACTIVE' },
+      })
+      expect(h.transaction).not.toHaveBeenCalled()
+      expect(h.insert).not.toHaveBeenCalled()
+    },
+  )
+
+  it("someone else's archived project → the ownership code, not its state", async () => {
+    const h = build({ project: { ...k.wrongOwnerProject, archivedAt: new Date() }, user: k.user })
+
+    await expect(call(h, k, payload())).rejects.toMatchObject({
+      status: 403,
+      response: { code: k.wrongOwnerCode },
+    })
   })
 
   it('ownership is checked BEFORE the USDT rule (wrong owner + USDT → ownership code)', async () => {
@@ -674,6 +706,7 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
       403,
       k.wrongOwnerCode,
     ],
+    ['was archived', { ...k.project, archivedAt: new Date() }, 400, 'PROJECT_NOT_ACTIVE'],
     [
       'became USDT',
       { ...k.project, paymentType: 'USDT' },
