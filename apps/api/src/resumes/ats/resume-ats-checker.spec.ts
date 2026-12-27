@@ -34,6 +34,7 @@ import {
   type AtsCheckInput,
   type AtsFailureCode,
 } from './resume-ats-checker'
+import { REAL_SANDBOX } from '../../test/real-sandbox'
 
 const CONTENT: ResumeContent = {
   summary: 'Senior engineer with ten years of experience.',
@@ -908,39 +909,58 @@ describe('on a real render', () => {
     })
   }
 
-  it('extractRenderedPages keeps heading on its own line', async () => {
-    const pages = await extraction.extractRenderedPages(await renderClassic())
-    expect(pages).toHaveLength(1)
-    const lines = pages[0]!.split('\n')
-    for (const heading of ['Summary', 'Skills', 'Experience', 'Education', 'Languages', 'Links']) {
-      expect(lines).toContain(heading)
-    }
-    expect(lines.slice(0, 2)).toEqual([
-      'Jane Doe',
-      'jane@example.com | +380 67 000 0000 | Telegram: @jane_doe',
-    ])
-  }, 60_000)
+  it.skipIf(!REAL_SANDBOX)(
+    'extractRenderedPages keeps heading on its own line',
+    async () => {
+      const pages = await extraction.extractRenderedPages(await renderClassic())
+      expect(pages).toHaveLength(1)
+      const lines = pages[0]!.split('\n')
+      for (const heading of [
+        'Summary',
+        'Skills',
+        'Experience',
+        'Education',
+        'Languages',
+        'Links',
+      ]) {
+        expect(lines).toContain(heading)
+      }
+      expect(lines.slice(0, 2)).toEqual([
+        'Jane Doe',
+        'jane@example.com | +380 67 000 0000 | Telegram: @jane_doe',
+      ])
+    },
+    60_000,
+  )
 
-  it('the full classic render passes the ATS check end to end', async () => {
-    const pdf = await renderClassic()
-    const pages = await extraction.extractRenderedPages(pdf)
-    const report = checkResumeAts({
-      content: FULL,
-      layout: DEFAULT_RESUME_LAYOUT,
-      displayName: 'Jane Doe',
-      email: 'jane@example.com',
-      phone: '+380 67 000 0000',
-      telegram: '@jane_doe',
-      pages,
-      pdfBytes: pdf.length,
-    })
-    expect(report).toEqual({ ok: true, failures: [] })
-  }, 60_000)
+  it.skipIf(!REAL_SANDBOX)(
+    'the full classic render passes the ATS check end to end',
+    async () => {
+      const pdf = await renderClassic()
+      const pages = await extraction.extractRenderedPages(pdf)
+      const report = checkResumeAts({
+        content: FULL,
+        layout: DEFAULT_RESUME_LAYOUT,
+        displayName: 'Jane Doe',
+        email: 'jane@example.com',
+        phone: '+380 67 000 0000',
+        telegram: '@jane_doe',
+        pages,
+        pdfBytes: pdf.length,
+      })
+      expect(report).toEqual({ ok: true, failures: [] })
+    },
+    60_000,
+  )
 
-  it('extractRenderedPages returns one string per page', async () => {
-    const pages = await extraction.extractRenderedPages(await buildEmptyPdf(3))
-    expect(pages).toEqual(['', '', ''])
-  }, 60_000)
+  it.skipIf(!REAL_SANDBOX)(
+    'extractRenderedPages returns one string per page',
+    async () => {
+      const pages = await extraction.extractRenderedPages(await buildEmptyPdf(3))
+      expect(pages).toEqual(['', '', ''])
+    },
+    60_000,
+  )
 
   it('extractRenderedPages keeps the extraction page limit', async () => {
     await expect(extraction.extractRenderedPages(await buildEmptyPdf(31))).rejects.toBeInstanceOf(

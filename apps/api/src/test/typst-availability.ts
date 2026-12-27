@@ -14,6 +14,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { typstBinary } from '../resumes/resume-typst.service'
+import { REAL_SANDBOX } from './real-sandbox'
 
 let cached: { ok: true; version: string } | { ok: false; reason: string } | null = null
 
@@ -33,7 +34,8 @@ export function typstAvailability(): { ok: true; version: string } | { ok: false
 
 export function assertTypstAvailable(): void {
   const availability = typstAvailability()
-  if (availability.ok) return
+  // Every render goes through the sandbox, so where that is missing the render cases skip.
+  if (availability.ok || !REAL_SANDBOX) return
   throw new Error(
     [
       `The Typst binary ("${typstBinary()}") is not runnable, so the resume renderer cannot be tested.`,

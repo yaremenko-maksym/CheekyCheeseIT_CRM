@@ -55,6 +55,7 @@ import {
   buildWordDensityDocx,
   buildZip,
 } from '../test/resume-fixtures'
+import { REAL_SANDBOX } from '../test/real-sandbox'
 
 /**
  * Sample the event loop every 10 ms and report the worst gap.
@@ -333,7 +334,8 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
    * A process that ran its five seconds out and exited 0 means the limit was
    * accepted and ignored.
    */
-  const CPU_RLIMIT_ENFORCED = cpuRlimitProbe.code === null && !cpuRlimitProbe.timedOut
+  const CPU_RLIMIT_ENFORCED =
+    REAL_SANDBOX && cpuRlimitProbe.code === null && !cpuRlimitProbe.timedOut
 
   if (!CPU_RLIMIT_ENFORCED) {
     // Loud on purpose, and specific about WHICH mechanism is missing and what
@@ -748,74 +750,78 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
    * 1 287 ms on this machine inside one minute, which is what made the
    * previous version of this test a coin flip on a busy runner.
    */
-  it('contains an expensive document no budget can see', async () => {
-    // ~690 000 empty paragraphs: 4.15 MB of XML (just under the 4 MiB parsed
-    // budget). Cost is MEASURED on this machine and the deadline derived from
-    // it; see `calibrateExpensiveDocx`.
-    const calibration = await calibrateExpensiveDocx()
-    const unbudgetable = calibration.document
-    const deadlineMs = Math.ceil(
-      Math.max(
-        calibration.parseMs / DEADLINE_FRACTION_OF_PARSE,
-        calibration.startupMs * DEADLINE_OVER_STARTUP,
-      ),
-    )
-    assertPremise(
-      deadlineMs <= calibration.parseMs / MAX_DEADLINE_FRACTION_OF_PARSE,
-      `a deadline that clears process startup (${deadlineMs} ms) is no longer within the first half of the parse`,
-      calibration,
-    )
+  it.skipIf(!REAL_SANDBOX)(
+    'contains an expensive document no budget can see',
+    async () => {
+      // ~690 000 empty paragraphs: 4.15 MB of XML (just under the 4 MiB parsed
+      // budget). Cost is MEASURED on this machine and the deadline derived from
+      // it; see `calibrateExpensiveDocx`.
+      const calibration = await calibrateExpensiveDocx()
+      const unbudgetable = calibration.document
+      const deadlineMs = Math.ceil(
+        Math.max(
+          calibration.parseMs / DEADLINE_FRACTION_OF_PARSE,
+          calibration.startupMs * DEADLINE_OVER_STARTUP,
+        ),
+      )
+      assertPremise(
+        deadlineMs <= calibration.parseMs / MAX_DEADLINE_FRACTION_OF_PARSE,
+        `a deadline that clears process startup (${deadlineMs} ms) is no longer within the first half of the parse`,
+        calibration,
+      )
 
-    // Non-vacuity FIRST: prove every acceptance budget really does wave this
-    // through, so the containment below is doing the work rather than a budget
-    // quietly catching it (which is what made the old fixture prove nothing).
-    const info = await inspectDocxZip(unbudgetable)
-    expect(info.actualParsedBytes).toBeLessThan(MAX_DOCX_PARSED_BYTES)
-    expect(info.actualUncompressedBytes).toBeLessThan(MAX_DOCX_UNCOMPRESSED_BYTES)
+      // Non-vacuity FIRST: prove every acceptance budget really does wave this
+      // through, so the containment below is doing the work rather than a budget
+      // quietly catching it (which is what made the old fixture prove nothing).
+      const info = await inspectDocxZip(unbudgetable)
+      expect(info.actualParsedBytes).toBeLessThan(MAX_DOCX_PARSED_BYTES)
+      expect(info.actualUncompressedBytes).toBeLessThan(MAX_DOCX_UNCOMPRESSED_BYTES)
 
-    // THE GUARANTEE: the API thread stays free while it parses. Sampling the
-    // loop is the only assertion that speaks to "does the API keep answering",
-    // and it is a property of isolation, not of any budget.
-    // WHERE THE KILL LANDS IS OBSERVED, NOT ASSUMED. A kill during process
-    // startup gives the same message and the same quiet loop, so the outcome
-    // alone cannot tell "contained the parse" from "never got as far as
-    // parsing". The control: the SAME deadline lets a trivial document through
-    // right now, so the worker demonstrably starts inside it on this run.
-    // Outcome captured as a value, then asserted WITH the message: on a
-    // rejection `expect(promise, msg).resolves` reports only "promise rejected
-    // ... instead of resolving" and drops `msg` (observed in the negative
-    // control), which would hide exactly the pointer this check exists to give.
-    const control = await service
-      .extract(buildDocx(['резюме']), RESUME_DOCX_MIME, { timeoutMs: deadlineMs })
-      .then(() => 'resolved')
-      .catch((e: unknown) => (e as Error).message)
-    expect(
-      control,
-      `The deadline (${deadlineMs} ms) is too short for a trivial document: the kill would land ` +
-        `in process startup, not in the parse. Startup measured ${Math.round(calibration.startupMs)} ms.`,
-    ).toBe('resolved')
+      // THE GUARANTEE: the API thread stays free while it parses. Sampling the
+      // loop is the only assertion that speaks to "does the API keep answering",
+      // and it is a property of isolation, not of any budget.
+      // WHERE THE KILL LANDS IS OBSERVED, NOT ASSUMED. A kill during process
+      // startup gives the same message and the same quiet loop, so the outcome
+      // alone cannot tell "contained the parse" from "never got as far as
+      // parsing". The control: the SAME deadline lets a trivial document through
+      // right now, so the worker demonstrably starts inside it on this run.
+      // Outcome captured as a value, then asserted WITH the message: on a
+      // rejection `expect(promise, msg).resolves` reports only "promise rejected
+      // ... instead of resolving" and drops `msg` (observed in the negative
+      // control), which would hide exactly the pointer this check exists to give.
+      const control = await service
+        .extract(buildDocx(['резюме']), RESUME_DOCX_MIME, { timeoutMs: deadlineMs })
+        .then(() => 'resolved')
+        .catch((e: unknown) => (e as Error).message)
+      expect(
+        control,
+        `The deadline (${deadlineMs} ms) is too short for a trivial document: the kill would land ` +
+          `in process startup, not in the parse. Startup measured ${Math.round(calibration.startupMs)} ms.`,
+      ).toBe('resolved')
 
-    const meter = startLagMeter()
-    const outcome = await service
-      .extract(unbudgetable, RESUME_DOCX_MIME, { timeoutMs: deadlineMs })
-      .then(() => 'resolved')
-      .catch((e: unknown) => (e as Error).message)
-    const { worstStall } = meter.stop()
+      const meter = startLagMeter()
+      const outcome = await service
+        .extract(unbudgetable, RESUME_DOCX_MIME, { timeoutMs: deadlineMs })
+        .then(() => 'resolved')
+        .catch((e: unknown) => (e as Error).message)
+      const { worstStall } = meter.stop()
 
-    // Generous by two orders of magnitude against the 33 336 ms stall that the
-    // in-process version of this parser produced — this documents a class, not
-    // a budget, so it does not need to be tight to be meaningful.
-    expect(worstStall).toBeLessThan(500)
+      // Generous by two orders of magnitude against the 33 336 ms stall that the
+      // in-process version of this parser produced — this documents a class, not
+      // a budget, so it does not need to be tight to be meaningful.
+      expect(worstStall).toBeLessThan(500)
 
-    // UNCONDITIONALLY, because the outcome is not in doubt: the deadline is at
-    // most half of the parse measured a moment ago on this machine, and the
-    // control above has just shown it clears process startup.
-    // Wrapping these in `if (outcome !== 'resolved')` would have been a test
-    // that quietly asserts nothing on the day the containment breaks — which is
-    // the one day it matters.
-    expect(outcome).toMatch(/RESUME_FILE_TOO_COMPLEX/)
-    expect(outcome).not.toMatch(/UNREADABLE/)
-  }, 180_000)
+      // UNCONDITIONALLY, because the outcome is not in doubt: the deadline is at
+      // most half of the parse measured a moment ago on this machine, and the
+      // control above has just shown it clears process startup.
+      // Wrapping these in `if (outcome !== 'resolved')` would have been a test
+      // that quietly asserts nothing on the day the containment breaks — which is
+      // the one day it matters.
+      expect(outcome).toMatch(/RESUME_FILE_TOO_COMPLEX/)
+      expect(outcome).not.toMatch(/UNREADABLE/)
+    },
+    180_000,
+  )
 
   /**
    * EVERY WAY THE SANDBOX ENDS WORK SAYS THE SAME HUMAN THING.
@@ -946,15 +952,19 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
    * This is the regression guard: real documents of awkward shape are
    * accepted, and the only thing that may refuse a document is its SIZE.
    */
-  it('accepts a per-character-formatted CV, whatever its tag count', async () => {
-    const converted = buildPerCharacterFormattedDocx(20)
-    const info = await inspectDocxZip(converted)
+  it.skipIf(!REAL_SANDBOX)(
+    'accepts a per-character-formatted CV, whatever its tag count',
+    async () => {
+      const converted = buildPerCharacterFormattedDocx(20)
+      const info = await inspectDocxZip(converted)
 
-    // It really is the awkward shape, not a token fixture.
-    expect(info.actualParsedBytes).toBeLessThan(MAX_DOCX_PARSED_BYTES)
-    const text = await service.extract(converted, RESUME_DOCX_MIME)
-    expect(text.length).toBeGreaterThan(1_000)
-  }, 180_000)
+      // It really is the awkward shape, not a token fixture.
+      expect(info.actualParsedBytes).toBeLessThan(MAX_DOCX_PARSED_BYTES)
+      const text = await service.extract(converted, RESUME_DOCX_MIME)
+      expect(text.length).toBeGreaterThan(1_000)
+    },
+    180_000,
+  )
 
   /**
    * WHAT THIS TEST DELIBERATELY NO LONGER CLAIMS, and the finding behind it.
@@ -1015,27 +1025,35 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
    * The worst-case queue behaviour is a known, stated trade — see the comment
    * on EXTRACTION_TIMEOUT_MS and task-resume-followups.
    */
-  it('clears an ordinary resume far faster than uploads arrive', async () => {
-    const ordinary = buildWordDensityDocx(2) // a normal two-page CV
+  it.skipIf(!REAL_SANDBOX)(
+    'clears an ordinary resume far faster than uploads arrive',
+    async () => {
+      const ordinary = buildWordDensityDocx(2) // a normal two-page CV
 
-    const started = Date.now()
-    await expect(service.extract(ordinary, RESUME_DOCX_MIME)).resolves.toBeTypeOf('string')
-    const cost = Date.now() - started
+      const started = Date.now()
+      await expect(service.extract(ordinary, RESUME_DOCX_MIME)).resolves.toBeTypeOf('string')
+      const cost = Date.now() - started
 
-    // Intake is throttled at 10/min (resumes.controller.ts), i.e. one every 6 s
-    // per uploader. Two slots at this cost clear far more than that, so an
-    // ordinary queue drains rather than grows — on whatever machine this runs.
-    const perMinute = (60_000 / cost) * MAX_CONCURRENT_EXTRACTIONS
-    expect(perMinute).toBeGreaterThan(10)
-  }, 120_000)
+      // Intake is throttled at 10/min (resumes.controller.ts), i.e. one every 6 s
+      // per uploader. Two slots at this cost clear far more than that, so an
+      // ordinary queue drains rather than grows — on whatever machine this runs.
+      const perMinute = (60_000 / cost) * MAX_CONCURRENT_EXTRACTIONS
+      expect(perMinute).toBeGreaterThan(10)
+    },
+    120_000,
+  )
 
-  it('extracts an honest large document within the worker’s memory bound', async () => {
-    // The same 40-page-at-real-Word-density document AC5 uses — the case the
-    // 1 GiB address-space cap was killing.
-    const academicCv = buildWordDensityDocx(40)
-    const text = await service.extract(academicCv, RESUME_DOCX_MIME)
-    expect(text.length).toBeGreaterThan(1000)
-  }, 120_000)
+  it.skipIf(!REAL_SANDBOX)(
+    'extracts an honest large document within the worker’s memory bound',
+    async () => {
+      // The same 40-page-at-real-Word-density document AC5 uses — the case the
+      // 1 GiB address-space cap was killing.
+      const academicCv = buildWordDensityDocx(40)
+      const text = await service.extract(academicCv, RESUME_DOCX_MIME)
+      expect(text.length).toBeGreaterThan(1000)
+    },
+    120_000,
+  )
 
   it('bounds the worker with a V8 heap cap, not with RLIMIT_AS', () => {
     // A heap cap is enforced against real usage and surfaces as a catchable JS
@@ -1122,24 +1140,27 @@ describe('inspectDocxZip (zip-bomb guard)', async () => {
 })
 
 describe('ResumeTextExtractionService.extract', () => {
-  it('AC1: extracts text from a PDF', async () => {
+  it.skipIf(!REAL_SANDBOX)('AC1: extracts text from a PDF', async () => {
     const pdf = await buildPdfWithText(['Ivan Petrov', 'Senior Engineer at Acme', '2019-2024'])
     const text = await service.extract(pdf, RESUME_PDF_MIME)
     expect(text).toContain('Ivan Petrov')
     expect(text).toContain('Senior Engineer at Acme')
   })
 
-  it('AC1: extracts text from a DOCX', async () => {
+  it.skipIf(!REAL_SANDBOX)('AC1: extracts text from a DOCX', async () => {
     const docx = buildDocx(['Иван Петров', 'Синьор-разработчик, Acme', '2019–2024'])
     const text = await service.extract(docx, RESUME_DOCX_MIME)
     expect(text).toContain('Иван Петров')
     expect(text).toContain('Синьор-разработчик, Acme')
   })
 
-  it('returns EMPTY text for a scanned/image-only PDF (caller turns this into NO_TEXT)', async () => {
-    const text = await service.extract(await buildEmptyPdf(1), RESUME_PDF_MIME)
-    expect(text.trim()).toBe('')
-  })
+  it.skipIf(!REAL_SANDBOX)(
+    'returns EMPTY text for a scanned/image-only PDF (caller turns this into NO_TEXT)',
+    async () => {
+      const text = await service.extract(await buildEmptyPdf(1), RESUME_PDF_MIME)
+      expect(text.trim()).toBe('')
+    },
+  )
 
   it('refuses a PDF with more pages than the cap', async () => {
     const huge = await buildEmptyPdf(MAX_PDF_PAGES + 1)
@@ -1223,15 +1244,19 @@ describe('ResumeTextExtractionService.extract', () => {
    *
    * Recorded from the opt-in run: reference ~306 ms, worst permitted ~1 076 ms.
    */
-  it('accepts the densest permitted document and refuses the next step up', async () => {
-    const atTheCap = buildDocxDeflated(Array.from({ length: 60_000 }, (_, i) => `p${i}`))
-    await expect(service.extract(atTheCap, RESUME_DOCX_MIME)).resolves.toBeTypeOf('string')
+  it.skipIf(!REAL_SANDBOX)(
+    'accepts the densest permitted document and refuses the next step up',
+    async () => {
+      const atTheCap = buildDocxDeflated(Array.from({ length: 60_000 }, (_, i) => `p${i}`))
+      await expect(service.extract(atTheCap, RESUME_DOCX_MIME)).resolves.toBeTypeOf('string')
 
-    const overTheCap = buildDocxDeflated(Array.from({ length: 80_000 }, (_, i) => `p${i}`))
-    await expect(service.extract(overTheCap, RESUME_DOCX_MIME)).rejects.toBeInstanceOf(
-      ResumeFileUnreadableError,
-    )
-  }, 300_000)
+      const overTheCap = buildDocxDeflated(Array.from({ length: 80_000 }, (_, i) => `p${i}`))
+      await expect(service.extract(overTheCap, RESUME_DOCX_MIME)).rejects.toBeInstanceOf(
+        ResumeFileUnreadableError,
+      )
+    },
+    300_000,
+  )
 
   /**
    * AC5 — the cap judged against REAL Word documents, in both directions and
@@ -1245,27 +1270,31 @@ describe('ResumeTextExtractionService.extract', () => {
    * comes from inspecting genuine .docx files (see the fixture's comment for
    * the corpus and the per-page figures).
    */
-  it('AC5: a 40-page CV at real Word density passes, and the bypass bomb does not', async () => {
-    // --- measurement 1: the honest document -------------------------------
-    const academicCv = buildWordDensityDocx(40)
-    const cv = await inspectDocxZip(academicCv)
+  it.skipIf(!REAL_SANDBOX)(
+    'AC5: a 40-page CV at real Word density passes, and the bypass bomb does not',
+    async () => {
+      // --- measurement 1: the honest document -------------------------------
+      const academicCv = buildWordDensityDocx(40)
+      const cv = await inspectDocxZip(academicCv)
 
-    // It really is a 40-page document's worth of work, not a token fixture...
-    expect(cv.actualParsedBytes).toBeGreaterThan(3_000_000)
-    // ...and it fits, with the cap left meaningfully above it.
-    expect(cv.actualParsedBytes).toBeLessThan(MAX_DOCX_PARSED_BYTES)
-    await expect(service.extract(academicCv, RESUME_DOCX_MIME)).resolves.toBeTypeOf('string')
+      // It really is a 40-page document's worth of work, not a token fixture...
+      expect(cv.actualParsedBytes).toBeGreaterThan(3_000_000)
+      // ...and it fits, with the cap left meaningfully above it.
+      expect(cv.actualParsedBytes).toBeLessThan(MAX_DOCX_PARSED_BYTES)
+      await expect(service.extract(academicCv, RESUME_DOCX_MIME)).resolves.toBeTypeOf('string')
 
-    // --- measurement 2: the attack ----------------------------------------
-    // The body at a non-.xml path, with a 900-byte decoy at `word/document.xml`.
-    // A by-extension budget saw the decoy and let 17 MB of parsing through.
-    const bypass = buildDocxWithRenamedBody(Array.from({ length: 200_000 }, (_, i) => `p${i}`))
-    expect(bypass.length).toBeLessThan(1_000_000) // small on disk, as bombs are
-    await expect(inspectDocxZip(bypass)).rejects.toBeInstanceOf(RangeError)
-    await expect(service.extract(bypass, RESUME_DOCX_MIME)).rejects.toBeInstanceOf(
-      ResumeFileUnreadableError,
-    )
-  }, 300_000)
+      // --- measurement 2: the attack ----------------------------------------
+      // The body at a non-.xml path, with a 900-byte decoy at `word/document.xml`.
+      // A by-extension budget saw the decoy and let 17 MB of parsing through.
+      const bypass = buildDocxWithRenamedBody(Array.from({ length: 200_000 }, (_, i) => `p${i}`))
+      expect(bypass.length).toBeLessThan(1_000_000) // small on disk, as bombs are
+      await expect(inspectDocxZip(bypass)).rejects.toBeInstanceOf(RangeError)
+      await expect(service.extract(bypass, RESUME_DOCX_MIME)).rejects.toBeInstanceOf(
+        ResumeFileUnreadableError,
+      )
+    },
+    300_000,
+  )
 
   /**
    * Opt-in performance characterisation: `RESUME_PERF=1 pnpm --filter @crm/api
@@ -1296,34 +1325,38 @@ describe('ResumeTextExtractionService.extract', () => {
     300_000,
   )
 
-  it('never holds more than MAX_CONCURRENT_EXTRACTIONS parsers at once', async () => {
-    const docx = buildDocxDeflated(Array.from({ length: 4_000 }, (_, i) => `параллельность ${i}`))
-    let observedPeak = 0
-    const watch = setInterval(() => {
-      observedPeak = Math.max(observedPeak, service.activeExtractions)
-    }, 1)
-    watch.unref?.()
+  it.skipIf(!REAL_SANDBOX)(
+    'never holds more than MAX_CONCURRENT_EXTRACTIONS parsers at once',
+    async () => {
+      const docx = buildDocxDeflated(Array.from({ length: 4_000 }, (_, i) => `параллельность ${i}`))
+      let observedPeak = 0
+      const watch = setInterval(() => {
+        observedPeak = Math.max(observedPeak, service.activeExtractions)
+      }, 1)
+      watch.unref?.()
 
-    const texts = await Promise.all(
-      Array.from({ length: 10 }, () => service.extract(docx, RESUME_DOCX_MIME)),
-    )
-    clearInterval(watch)
+      const texts = await Promise.all(
+        Array.from({ length: 10 }, () => service.extract(docx, RESUME_DOCX_MIME)),
+      )
+      clearInterval(watch)
 
-    expect(texts).toHaveLength(10)
-    expect(observedPeak).toBeGreaterThan(0)
-    // A LITERAL 2, deliberately not `MAX_CONCURRENT_EXTRACTIONS`. Asserting
-    // against the constant is what made the first version of this test an
-    // equivalent mutant: raise the constant and the assertion raises with it,
-    // so the check can never fail. The number is part of the contract, so it
-    // is written out here and changing it has to be a conscious edit in two
-    // places.
-    expect(observedPeak).toBeLessThanOrEqual(2)
-    // Everything drains: no slot is leaked on the success path.
-    expect(service.activeExtractions).toBe(0)
-    expect(service.queuedExtractions).toBe(0)
-  }, 120_000)
+      expect(texts).toHaveLength(10)
+      expect(observedPeak).toBeGreaterThan(0)
+      // A LITERAL 2, deliberately not `MAX_CONCURRENT_EXTRACTIONS`. Asserting
+      // against the constant is what made the first version of this test an
+      // equivalent mutant: raise the constant and the assertion raises with it,
+      // so the check can never fail. The number is part of the contract, so it
+      // is written out here and changing it has to be a conscious edit in two
+      // places.
+      expect(observedPeak).toBeLessThanOrEqual(2)
+      // Everything drains: no slot is leaked on the success path.
+      expect(service.activeExtractions).toBe(0)
+      expect(service.queuedExtractions).toBe(0)
+    },
+    120_000,
+  )
 
-  it('releases its slot when extraction throws', async () => {
+  it.skipIf(!REAL_SANDBOX)('releases its slot when extraction throws', async () => {
     await expect(service.extract(Buffer.from('not a docx'), RESUME_DOCX_MIME)).rejects.toThrow()
     expect(service.activeExtractions).toBe(0)
     expect(service.queuedExtractions).toBe(0)
@@ -1509,14 +1542,18 @@ describe('PDF content-stream guard (HIGH-2)', () => {
     120_000,
   )
 
-  it('charges the page multiplier, not just the byte total', async () => {
-    // Same stream, one page: well inside the budget and accepted.
-    const single = buildPdfSharedContentStream(1, 20_000)
-    await expect(service.extract(single, RESUME_PDF_MIME)).resolves.toBeTypeOf('string')
-    // The identical content shared across 30 pages is 30x the work.
-    const shared = buildPdfSharedContentStream(30, 20_000)
-    await expect(service.extract(shared, RESUME_PDF_MIME)).rejects.toThrow(/RESUME_PDF_TOO_BUSY/)
-  }, 120_000)
+  it.skipIf(!REAL_SANDBOX)(
+    'charges the page multiplier, not just the byte total',
+    async () => {
+      // Same stream, one page: well inside the budget and accepted.
+      const single = buildPdfSharedContentStream(1, 20_000)
+      await expect(service.extract(single, RESUME_PDF_MIME)).resolves.toBeTypeOf('string')
+      // The identical content shared across 30 pages is 30x the work.
+      const shared = buildPdfSharedContentStream(30, 20_000)
+      await expect(service.extract(shared, RESUME_PDF_MIME)).rejects.toThrow(/RESUME_PDF_TOO_BUSY/)
+    },
+    120_000,
+  )
 
   /**
    * A byte budget was tried first and had to be abandoned: the most common
@@ -1527,23 +1564,27 @@ describe('PDF content-stream guard (HIGH-2)', () => {
    * MUTATION: drop the `/Subtype /Image` check from `isPdfImageStream` and this
    * goes red.
    */
-  it('does not charge image XObjects', async () => {
-    const withImage = buildPdfWithFlateImage(12 * 1024 * 1024)
+  it.skipIf(!REAL_SANDBOX)(
+    'does not charge image XObjects',
+    async () => {
+      const withImage = buildPdfWithFlateImage(12 * 1024 * 1024)
 
-    // Assert the ACCOUNTING, not just the outcome: a 12 MB image sits inside
-    // the file, and essentially none of it may reach the content budget. An
-    // end-to-end assertion passes either way while the caps are generous, which
-    // is precisely how a wrong classifier survives.
-    // The image decodes to 12 MB (it is compact on disk only because the test
-    // samples compress well). If it were charged, contentBytes would be ~12 MB.
-    const info = await inspectPdfContent(withImage, 1)
-    expect(info.contentBytes).toBeLessThan(64 * 1024)
+      // Assert the ACCOUNTING, not just the outcome: a 12 MB image sits inside
+      // the file, and essentially none of it may reach the content budget. An
+      // end-to-end assertion passes either way while the caps are generous, which
+      // is precisely how a wrong classifier survives.
+      // The image decodes to 12 MB (it is compact on disk only because the test
+      // samples compress well). If it were charged, contentBytes would be ~12 MB.
+      const info = await inspectPdfContent(withImage, 1)
+      expect(info.contentBytes).toBeLessThan(64 * 1024)
 
-    const text = await service.extract(withImage, RESUME_PDF_MIME)
-    expect(text).toContain('resume')
-  }, 120_000)
+      const text = await service.extract(withImage, RESUME_PDF_MIME)
+      expect(text).toContain('resume')
+    },
+    120_000,
+  )
 
-  it('still extracts an ordinary PDF', async () => {
+  it.skipIf(!REAL_SANDBOX)('still extracts an ordinary PDF', async () => {
     // Latin only: the fixture embeds StandardFonts.Helvetica, which has no
     // Cyrillic glyphs (the Cyrillic path is exercised by the DOCX tests).
     const pdf = await buildPdfWithText(['Ivan Petrov', 'Senior Engineer'])

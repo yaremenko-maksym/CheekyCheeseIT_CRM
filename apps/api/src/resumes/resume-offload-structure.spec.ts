@@ -32,6 +32,7 @@ import { slowTemplate } from '../test/resume-render-fixtures'
 import { assertTypstAvailable } from '../test/typst-availability'
 import { ResumeTextExtractionService } from './resume-text-extraction.service'
 import { ResumeTypstService, type TypstRunner } from './resume-typst.service'
+import { REAL_SANDBOX } from '../test/real-sandbox'
 
 /** Shared, hoisted state: the mocks below are factories that run before module evaluation. */
 const probe = vi.hoisted(() => ({
@@ -131,33 +132,36 @@ function resetProbe(): void {
 }
 
 describe('AC3 (deterministic) — the Typst render does not block the event loop', () => {
-  it('the DEFAULT runner spawns asynchronously and the loop turns while the child runs', async () => {
-    assertTypstAvailable()
-    resetProbe()
-    const service = new ResumeTypstService() // no injected runner: the production default
-    let pdf: Buffer | undefined
-    await loopTurnsDuring(async () => {
-      pdf = await service.render({
-        displayName: 'Іван Петренко',
-        email: 'ivan.petrenko@example.com',
-        phone: '',
-        telegram: '',
-        content: EMPTY_RESUME_CONTENT,
-        layout: DEFAULT_RESUME_LAYOUT,
-        templateName: 'classic',
-        templateSource: slowTemplate(200),
+  it.skipIf(!REAL_SANDBOX)(
+    'the DEFAULT runner spawns asynchronously and the loop turns while the child runs',
+    async () => {
+      assertTypstAvailable()
+      resetProbe()
+      const service = new ResumeTypstService() // no injected runner: the production default
+      let pdf: Buffer | undefined
+      await loopTurnsDuring(async () => {
+        pdf = await service.render({
+          displayName: 'Іван Петренко',
+          email: 'ivan.petrenko@example.com',
+          phone: '',
+          telegram: '',
+          content: EMPTY_RESUME_CONTENT,
+          layout: DEFAULT_RESUME_LAYOUT,
+          templateName: 'classic',
+          templateSource: slowTemplate(200),
+        })
       })
-    })
 
-    // Non-vacuity: a real PDF came back.
-    expect(pdf?.subarray(0, 4).toString('latin1')).toBe('%PDF')
-    expect(probe.syncChildProcessCalls).toBe(0)
-    expect(probe.spawns.length).toBeGreaterThanOrEqual(1)
-    for (const entry of probe.spawns) {
-      expect(entry.turnsAtClose, 'child exit observed').not.toBeNull()
-      expect((entry.turnsAtClose ?? 0) - entry.turnsAtSpawn).toBeGreaterThan(0)
-    }
-  })
+      // Non-vacuity: a real PDF came back.
+      expect(pdf?.subarray(0, 4).toString('latin1')).toBe('%PDF')
+      expect(probe.syncChildProcessCalls).toBe(0)
+      expect(probe.spawns.length).toBeGreaterThanOrEqual(1)
+      for (const entry of probe.spawns) {
+        expect(entry.turnsAtClose, 'child exit observed').not.toBeNull()
+        expect((entry.turnsAtClose ?? 0) - entry.turnsAtSpawn).toBeGreaterThan(0)
+      }
+    },
+  )
 
   it('TEETH: a synchronous runner spawns nothing asynchronously and trips the sync counter', async () => {
     resetProbe()
@@ -178,16 +182,19 @@ describe('AC3 (deterministic) — the Typst render does not block the event loop
 describe('AC3 (deterministic) — DOCX parsing stays out of the API process', () => {
   const docx = (): Buffer => buildDocxRawBody('<w:p><w:r><w:t>offload marker</w:t></w:r></w:p>')
 
-  it('extract() goes through the sandbox and never touches mammoth in this process', async () => {
-    resetProbe()
-    const text = await new ResumeTextExtractionService().extract(docx(), RESUME_DOCX_MIME)
+  it.skipIf(!REAL_SANDBOX)(
+    'extract() goes through the sandbox and never touches mammoth in this process',
+    async () => {
+      resetProbe()
+      const text = await new ResumeTextExtractionService().extract(docx(), RESUME_DOCX_MIME)
 
-    // Non-vacuity: the text really came back, via the sandbox.
-    expect(text).toContain('offload marker')
-    expect(probe.runSandboxedCalls).toBeGreaterThanOrEqual(1)
-    expect(probe.mammothAccesses).toBe(0)
-    expect(probe.syncChildProcessCalls).toBe(0)
-  })
+      // Non-vacuity: the text really came back, via the sandbox.
+      expect(text).toContain('offload marker')
+      expect(probe.runSandboxedCalls).toBeGreaterThanOrEqual(1)
+      expect(probe.mammothAccesses).toBe(0)
+      expect(probe.syncChildProcessCalls).toBe(0)
+    },
+  )
 
   it('TEETH: any in-process use of the module, not just one export, moves the counter', async () => {
     resetProbe()
