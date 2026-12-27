@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { afterQuietStart } from '@/test/quiet-start'
+import { clearSavedRow, openSavedRow } from '../open-saved-row'
+import { addRowFailure, resetRowFailures } from '../row-failures'
 import { getRowWrite, resetRowWrites, trackRowWrite } from '../row-writes'
 
 const { device, viewer, rows, url, navigate, fail } = vi.hoisted(() => ({
@@ -87,17 +89,18 @@ function renderPage() {
   const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
     .component
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const view = render(
+  const page = () => (
     <QueryClientProvider client={qc}>
       <Page />
-    </QueryClientProvider>,
-    { wrapper: I18nTestProvider },
+    </QueryClientProvider>
   )
-  return { ...view, qc }
+  const view = render(page(), { wrapper: I18nTestProvider })
+  return { ...view, qc, again: () => view.rerender(page()) }
 }
 
 beforeEach(() => {
   resetRowWrites()
+  resetRowFailures()
   rows.splice(0, rows.length)
   viewer.role = 'ADMIN'
   device.current = 'desktop'
@@ -438,6 +441,7 @@ describe('/finance round-4 leftovers', () => {
   it('a validation advances the dialog to the next queued row', async () => {
     rows.push(
       tx({ id: 'a', type: 'SENIOR_INCOME', status: 'PENDING', projectName: 'Перший' }),
+      tx({ id: 'c', projectName: 'Оплачений' }),
       tx({
         id: 'b',
         type: 'SENIOR_INCOME',
@@ -740,5 +744,177 @@ describe('a MANAGER is offered a payout action only where the server accepts it'
       renderPage()
       expect(await place.count(a)).toBe(count)
     })
+  })
+})
+
+describe('/finance: the open transaction and the address', () => {
+  const salary = { type: 'SALARY', receiverId: 'viewer-1', salaryMonth: '2026-11' }
+  const steps = () => navigate.mock.calls.filter(([to]) => to.search?.tx === 'tx-1')
+  const press = async () => {
+    const row = await screen.findByTestId(
+      /^(tx-row-tx-1|finance-list-row|salary-list-row|salary-row-tx-1)$/,
+    )
+    fireEvent.click(row.tagName === 'TR' ? row : within(row).getAllByRole('button')[0]!)
+  }
+
+  it.each([
+    ['ADMIN', 'mobile', false, 1],
+    ['ADMIN', 'tablet', false, 1],
+    ['ADMIN', 'tablet', true, 0],
+    ['HR', 'tablet', true, 1],
+    ['JUNIOR', 'tablet', true, 1],
+    ['ADMIN', 'desktop', false, 0],
+  ] as const)(
+    '%s, %s, list and detail side by side %s: opening adds %i steps to the history',
+    async (role, at, wide, count) => {
+      viewer.role = role
+      device.current = at
+      device.wide = wide
+      rows.push(tx(role === 'ADMIN' ? {} : salary))
+      renderPage()
+      await press()
+      expect(await screen.findByTestId('detail-facts')).toBeInTheDocument()
+      expect(steps()).toHaveLength(count)
+    },
+  )
+
+  it('the address changes under the page: the detail opens and closes with it', async () => {
+    device.current = 'mobile'
+    rows.push(tx({}))
+    const { again } = renderPage()
+    await screen.findByTestId('finance-list-row')
+    url.search = { tx: 'tx-1' }
+    again()
+    expect(await screen.findByTestId('detail-facts')).toBeInTheDocument()
+    url.search = {}
+    again()
+    await waitFor(() => expect(screen.queryByTestId('detail-facts')).not.toBeInTheDocument())
+  })
+
+  it.each([
+    ['mobile', { tx: 'tx-1' }, 1],
+    ['mobile', {}, 0],
+    ['desktop', { tx: 'tx-1' }, 0],
+  ] as const)('%s, address %o: %i details wait for the list', async (at, search, count) => {
+    device.current = at
+    url.search = search
+    apiGet.mockImplementation(() => new Promise(() => undefined))
+    renderPage()
+    await act(async () => {})
+    expect(screen.queryAllByRole('dialog')).toHaveLength(count)
+  })
+
+  it('the list did not load: no empty detail stands over its message', async () => {
+    device.current = 'mobile'
+    url.search = { tx: 'tx-1' }
+    fail.list = true
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Повторити' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('a list that could not be read again does not call the address wrong', async () => {
+    rows.push(tx({}))
+    const { again, qc } = renderPage()
+    await screen.findByTestId('tx-row-tx-1')
+    fail.list = true
+    await act(() => qc.invalidateQueries({ queryKey: ['transactions'] }))
+    url.search = { tx: 'tx-new' }
+    again()
+    await act(async () => {})
+    expect(screen.queryByTestId('finance-detail-missing')).not.toBeInTheDocument()
+  })
+})
+
+describe('/finance: what the page does for its list', () => {
+  it('opening a row ends the mark of its refused write', async () => {
+    const refused = tx({ status: 'PENDING' })
+    rows.push(refused)
+    addRowFailure({ action: 'validate', rows: [refused], sentAt: 1, userId: 'viewer-1', error: 0 })
+    renderPage()
+    expect(await screen.findByTestId('tx-row-write-failed-tx-1')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('tx-row-tx-1'))
+    await waitFor(() =>
+      expect(screen.queryByTestId('tx-row-write-failed-tx-1')).not.toBeInTheDocument(),
+    )
+  })
+
+  it.each([
+    ['a salary whose manager can change', { type: 'SALARY', status: 'PENDING' }, 1],
+    ['a paid salary', { type: 'SALARY' }, 0],
+    ['an expense shared with a manager', { expenseScope: 'MANAGER_SETTLEMENT' }, 0],
+  ] as const)('%s: the people are read ahead of the first menu %#', async (_, over, count) => {
+    rows.push(tx({ id: 'other' }), tx({ salaryMonth: '2026-12', ...over }))
+    renderPage()
+    await screen.findByTestId('tx-row-tx-1')
+    expect(apiGet.mock.calls.filter(([u]) => u === '/users')).toHaveLength(count)
+  })
+
+  it.each([
+    ['ADMIN', {}, 1],
+    ['ADMIN', { deleted: '1' }, 0],
+    ['SENIOR', {}, 0],
+  ] as const)(
+    '%s, address %o: «Відкрити» of a deleted row lists the deleted ones %i times',
+    async (role, search, count) => {
+      viewer.role = role
+      url.search = search
+      rows.push(tx({}))
+      renderPage()
+      await screen.findByTestId('tx-row-tx-1')
+      act(() => openSavedRow('gone', 'viewer-1', { isDeleted: true }))
+      const shown = navigate.mock.calls.filter(([to]) => to.search?.deleted === '1')
+      expect(shown.length > 0 ? 1 : 0).toBe(count)
+      act(() => clearSavedRow())
+    },
+  )
+
+  it('no rates: the list says so and «Повторити» asks for them again', async () => {
+    device.current = 'mobile'
+    rows.push(tx({ currency: 'EUR' }))
+    const answer = apiGet.getMockImplementation()!
+    const rates = vi.fn(() => Promise.reject(new Error('down')))
+    apiGet.mockImplementation((u: string) => (u === '/finance/exchange-rate' ? rates() : answer(u)))
+    renderPage()
+    const notice = await screen.findByTestId('finance-rates-unavailable')
+    fireEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
+    await waitFor(() => expect(rates).toHaveBeenCalledTimes(2))
+  })
+
+  it('rates that are still on their way are not called unavailable', async () => {
+    device.current = 'mobile'
+    rows.push(tx({}))
+    const answer = apiGet.getMockImplementation()!
+    apiGet.mockImplementation((u: string) =>
+      u === '/finance/exchange-rate' ? new Promise(() => undefined) : answer(u),
+    )
+    renderPage()
+    await screen.findByTestId('finance-list-row')
+    expect(screen.queryByTestId('finance-rates-unavailable')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['tablet', false, 1],
+    ['tablet', true, 0],
+    ['mobile', false, 0],
+  ] as const)('%s, side by side %s: %i «Інші дії» in a row', async (at, wide, count) => {
+    device.current = at
+    device.wide = wide
+    rows.push(tx({}))
+    renderPage()
+    await screen.findByTestId('finance-list-row')
+    expect(screen.queryAllByTestId('tx-row-menu-tx-1')).toHaveLength(count)
+  })
+
+  it.each(['HR', 'JUNIOR'])('%s on a desktop sees only their own salaries', async (role) => {
+    viewer.role = role
+    const salary = { type: 'SALARY', salaryMonth: '2026-11' }
+    rows.push(
+      tx({ id: 'mine', ...salary, receiverId: 'viewer-1' }),
+      tx({ id: 'other', ...salary, receiverId: 'someone' }),
+      tx({ id: 'expense', receiverId: 'viewer-1' }),
+    )
+    renderPage()
+    await waitFor(() => expect(screen.getAllByRole('row', { name: /Відкрити/ })).toHaveLength(1))
   })
 })

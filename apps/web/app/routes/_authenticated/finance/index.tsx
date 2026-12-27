@@ -272,20 +272,18 @@ function FinancePage() {
   const [detailTx, setDetailTx, detailId, { isMissing, forgetMissing }] = useListedDetail(
     transactions,
     // A first read that waits for the connection says nothing about the row either.
-    txLoading || txError || (!isDrop && !txUpdatedAt),
+    txError || (!isDrop && !txUpdatedAt),
     focusAfterDroppedDetail,
     urlSearch.tx ?? null,
     txFetching,
   )
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: with no detail open there is no failure to forget.
     if (detailId) forgetRowFailures([detailId])
   }, [detailId])
   // The menu of a salary asks this list whether its receiver is a JUNIOR: read ahead of the first menu.
   useAllUsers(
-    isAdmin &&
-      transactions.some(
-        (tx) => tx.type === 'SALARY' && getRowActions(tx, role, userId).attribution,
-      ),
+    transactions.some((tx) => tx.type === 'SALARY' && getRowActions(tx, role, userId).attribution),
   )
   const { rows: listedRows, onOpen: openRow } = useDraftRows(transactions, search, setDetailTx)
   const docked = useMediaQuery(DOCK_QUERY)
@@ -391,12 +389,12 @@ function FinancePage() {
   const isDetailPage = touchList && (!split || isHr || isJunior)
   useDetailAddress({
     id: detailId,
+    // Stryker disable next-line ConditionalExpression: a detail whose id is null is no detail.
     open: (id) => setDetailTx(id === null ? null : { id }),
     search: urlSearch,
     isPage: isDetailPage,
   })
-  const isDetailPending =
-    isDetailPage && detailId !== null && detailTx === null && (txLoading || txFetching)
+  const isDetailPending = isDetailPage && detailId !== null && txFetching
   const missingNotice = isMissing ? <MissingDetailNotice onDismiss={forgetMissing} /> : null
   // §3.3 / OP-20: the desktop panel docks (non-modal) from 1440, else it is a modal overlay.
   // One panel at a time: the form stands in the place of the detail.
@@ -552,6 +550,7 @@ function FinancePage() {
       onClick={openNewForm}
       data-testid="finance-create-transaction-button"
       className={cn(
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
         'relative',
         isPhone
           ? // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
