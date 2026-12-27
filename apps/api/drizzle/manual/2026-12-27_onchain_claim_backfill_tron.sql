@@ -31,8 +31,7 @@
 
 DO $$
 DECLARE
-  -- No set is approved yet: these zeros match none, so the file refuses until the listing is approved.
-  approved constant text := '0000000000000000000000000000000000000000000000000000000000000000';
+  approved constant text := 'dec690a05e045778fff3052eb42f3f64e0cfe51657b1ce501e2378ecfb339177';
   found text;
   claim_types text[];
   claim_ids uuid[];

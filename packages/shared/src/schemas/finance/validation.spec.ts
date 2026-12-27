@@ -292,6 +292,30 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
       'a TRON link with a second hash before the page',
       `https://tronscan.org/?x=0x${'b'.repeat(64)}#/transaction/${'a'.repeat(64)}`,
     ],
+    [
+      'an Ethereum link with a second hash in its path',
+      `https://etherscan.io/tx/0x${'b'.repeat(64)}/../${real}`,
+    ],
+    [
+      'an Ethereum link with a second hash before the fragment',
+      `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/${real}`,
+    ],
+    [
+      'a link whose second hash is percent-encoded',
+      `https://tronscan.org/?x=${'b'.repeat(64)}#/transaction/%61${'a'.repeat(63)}`,
+    ],
+    [
+      'a link whose percent sign takes the start of the hash',
+      `https://tronscan.org/%${'a'.repeat(64)}`,
+    ],
+    [
+      'a tab inside the second hash',
+      `https://tronscan.org/?x=${'b'.repeat(64)}#/transaction/aa\t${'a'.repeat(62)}`,
+    ],
+    [
+      'a line break between two hashes',
+      `https://tronscan.org/#/transaction/${'a'.repeat(64)}\n${'b'.repeat(64)}`,
+    ],
     ['an explorer link whose case is mixed', 'https://etherscan.io/TX/0xabc'],
     ['a short hash on an explorer outside the allow-list', 'https://blockscout.com/eth/tx/0xabc'],
     ['a mangled hash outside a /tx/ path', `https://etherscan.io/search?q=${short}`],
@@ -311,6 +335,10 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
     ['a TRON address page', 'https://tronscan.org/#/address/TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf'],
     ['a file link', 'https://files.example.com/receipt-0x1.pdf'],
     ["a bank's own transaction page", 'https://bank.example.com/tx/123'],
+    [
+      'a file link with two checksums',
+      `https://files.example.com/${'a'.repeat(64)}?sig=${'b'.repeat(64)}`,
+    ],
   ])('%s is no hash attempt and stays accepted', (_case, raw) => {
     expect(looksLikeMalformedTxHash(raw)).toBe(false)
   })
@@ -321,5 +349,8 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
     expect(looksLikeMalformedTxHash(`https://tronscan.org/#/transaction/${'a'.repeat(64)}`)).toBe(
       false,
     )
+    expect(
+      looksLikeMalformedTxHash(`https://tronscan.org/#%2Ftransaction%2F${'a'.repeat(64)}`),
+    ).toBe(false)
   })
 })
