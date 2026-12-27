@@ -9,6 +9,7 @@ import {
   txHashOrRefuse,
   usdtToMinorUnits,
 } from './onchain-tx'
+import { consumedTxHashes } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
 /**
@@ -283,14 +284,19 @@ describe('consumeTxHash / findConsumedTxHash — registry plumbing', () => {
       const dup = Object.assign(new Error('dup'), { code: '23505' })
       const plain = vi.fn().mockRejectedValue(dup)
       const lock = vi.fn().mockResolvedValue([{ purpose }])
+      const tried = vi.fn().mockResolvedValue([])
+      const limit = vi.fn().mockResolvedValue([])
+      const select = vi.fn((_columns: unknown) => ({
+        from: () => ({ where: () => ({ for: lock, orderBy: () => ({ limit }) }) }),
+      }))
       const handle = {
         insert: () => ({
           values: () => ({
             returning: plain,
-            onConflictDoNothing: () => ({ returning: async () => [] }),
+            onConflictDoNothing: () => ({ returning: tried }),
           }),
         }),
-        select: () => ({ from: () => ({ where: () => ({ for: lock }) }) }),
+        select,
       } as unknown as DrizzleTx
       const claim = (as: 'ADMIN_INCOME' | 'SALARY' | 'PAYOUT' | 'COMPANY_DEPOSIT') =>
         consumeTxHash(handle, {
@@ -299,7 +305,7 @@ describe('consumeTxHash / findConsumedTxHash — registry plumbing', () => {
           referenceId: 'ref-2',
           consumedByUserId: 'user-1',
         })
-      return { claim, plain, lock, dup }
+      return { claim, plain, lock, tried, select, dup }
     }
 
     it('an income claims nothing when another income holds it', async () => {
@@ -309,7 +315,20 @@ describe('consumeTxHash / findConsumedTxHash — registry plumbing', () => {
         reclaimedAfterRelease: false,
       })
       expect(h.lock).toHaveBeenCalledExactlyOnceWith('share')
+      expect(h.tried).toHaveBeenCalledExactlyOnceWith({ id: consumedTxHashes.id })
+      expect(h.select).toHaveBeenCalledExactlyOnceWith({ purpose: consumedTxHashes.purpose })
       expect(h.plain).not.toHaveBeenCalled()
+    })
+
+    it('an income claims a transfer whose holder was released in between', async () => {
+      const h = heldBy('PAYOUT')
+      h.lock.mockResolvedValue([])
+      h.plain.mockResolvedValue([{ id: 'claim-1' }])
+      await expect(h.claim('ADMIN_INCOME')).resolves.toEqual({
+        claimed: true,
+        reclaimedAfterRelease: false,
+      })
+      expect(h.plain).toHaveBeenCalledExactlyOnceWith({ id: consumedTxHashes.id })
     })
 
     it.each(['PAYOUT', 'SALARY', 'COMPANY_DEPOSIT'])(

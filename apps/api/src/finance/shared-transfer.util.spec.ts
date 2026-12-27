@@ -121,6 +121,25 @@ describe('sharedTransferIds', () => {
     expect(withThird.shared).toEqual(['own', 's', 'x'])
   })
 
+  it.each([
+    ['ADMIN_INCOME', []],
+    ['SENIOR_INCOME', []],
+    ['DROP_INCOME', []],
+    // Only an income has its own payout.
+    ['SALARY', ['a', 'b']],
+    ['PAYOUT', ['a', 'b']],
+  ])('a %s and the payout of the same request, in either order', async (type, expected) => {
+    const row = income('a', { type, payoutRequestId: 'req-1' })
+    const payout = income('b', { type: 'PAYOUT', payoutRequestId: 'req-1' })
+    expect((await ids([row, payout])).shared).toEqual(expected)
+    expect((await ids([payout, row])).shared).toEqual(expected)
+  })
+
+  it('a funding source alone does not make a record a paid share', async () => {
+    const salary = (id: string) => income(id, { type: 'SALARY', fundingSource: 'ADMIN_PERSONAL' })
+    expect((await ids([salary('a'), salary('b')])).shared).toEqual(['a', 'b'])
+  })
+
   it('a share booked from the payout of the income is not its payout', async () => {
     const senior = income('s', { type: 'SENIOR_INCOME', payoutRequestId: 'req-1' })
     const share = income('x', { type: 'DROP_PENDING_PAYOUT', payoutRequestId: 'req-1' })
