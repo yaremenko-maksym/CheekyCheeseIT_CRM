@@ -743,8 +743,9 @@ Measured in CI with 4 chunks on a PR of real size (wave 2, PR #1857, head `39077
 | 4/4   |    43 |    3370 | 6121 tests, 11:27  | budget exhausted at 3250 of 3277 tested, no report |
 
 A chunk over the 180-minute budget lists no survivors at all, and chunk 3 finished with 9% of the budget left. Two
-more chunks cost two more initial runs plus setup on a large PR, and little on a small one, where they are empty. The
-split goes by changed lines, not by mutants, so chunks with equal lines can still differ in time.
+more chunks cost two more setups, builds and initial runs. They cost little only on a PR with fewer changed web files
+than chunks, which leaves chunks empty: six files of equal size already fill all six. The split goes by changed lines,
+not by mutants, so chunks with equal lines can still differ in time.
 
 **What chunks do not fix.** A PR that changes a file imported almost everywhere keeps one chunk with nearly the
 full initial run, and that chunk can still hit the initial-run limit. No split helps: one such file alone
