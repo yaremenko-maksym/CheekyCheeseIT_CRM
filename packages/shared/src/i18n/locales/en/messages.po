@@ -1890,7 +1890,7 @@ msgstr "Saving…"
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Приховати пароль"
-msgstr "Hide the password"
+msgstr "Hide password"
 
 #: apps/web/app/routes/_authenticated/projects/components/ProjectsState.tsx
 msgid "Немає з’єднання. Показано останні завантажені проєкти. Зміни зараз не збережуться."
