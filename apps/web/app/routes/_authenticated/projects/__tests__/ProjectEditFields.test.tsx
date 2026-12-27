@@ -214,12 +214,26 @@ describe('ProjectEditFields: where the slider of the senior share starts', () =>
     expect(await stored()).toBe(25)
   })
 
-  it('back at the share of the team is back at the start', async () => {
+  it.each([
+    ['moved away and back', [30, 35]],
+    ['over the default and back', [26, 35]],
+    ['typed', [3, 35]],
+  ])('the number of the team share, %s, is an own share', async (_how, steps) => {
     const { input, pick, stored } = setup(TEAM)
-    pick(26)
-    pick(35)
+    steps.forEach(pick)
     expect(input).toHaveValue(35)
-    expect(await stored()).toBeNull()
+    expect(await stored()).toBe(35)
+  })
+
+  it('the arrow keys pass the team share and the default without a jump', () => {
+    const { input } = setup(TEAM)
+    const slider = screen.getByRole('slider')
+    const way = [36, 35, 34, 27, 26, 25, 26, 27, 34, 35, 36]
+    for (const percent of way) {
+      fireEvent.change(slider, { target: { value: String(percent) } })
+      expect(slider).toHaveValue(String(percent))
+      expect(input).toHaveValue(percent)
+    }
   })
 
   it('an own share goes back to the default as before', async () => {

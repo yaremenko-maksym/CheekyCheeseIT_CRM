@@ -48,6 +48,24 @@ describe('moneyChanges', () => {
     ).toEqual(['senior-share | Частка сеньйора | 33% | 0%', 'drop-share | Частка дропа | 5% | 7%'])
   })
 
+  it.each([
+    ['uk', '35%, частка команди | 35%, частка проєкту'],
+    ['en', '35%, team share | 35%, project share'],
+  ] as const)('an own share equal to the one of the team names both (%s)', async (locale, text) => {
+    await loadCatalog(locale)
+    const team = { effectiveSeniorSharePercent: 35, effectiveSeniorShareSource: 'TEAM' as const }
+    const [line] = lines({ seniorSharePercentOverride: 35 }, team)
+    const [other] = lines({ seniorSharePercentOverride: 36 }, team)
+    const [own] = lines(
+      { seniorSharePercentOverride: 35 },
+      { effectiveSeniorSharePercent: 35, effectiveSeniorShareSource: 'PROJECT' },
+    )
+    await loadCatalog('uk')
+    expect(line).toContain(text)
+    expect(other).toContain('| 35% | 36%')
+    expect(own).toContain('| 35% | 35%')
+  })
+
   it('no share in the request is no line', () => {
     expect(lines({ seniorSharePercentOverride: undefined })).toEqual([])
   })

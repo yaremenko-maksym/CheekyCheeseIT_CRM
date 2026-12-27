@@ -37,17 +37,26 @@ export function moneyChanges(
   }
   const senior = request.seniorSharePercentOverride
   if (senior !== undefined) {
-    const inForce = seniorShareInForce(project).percent
+    const { percent: inForce, source } = seniorShareInForce(project)
+    // The same number twice would read as no change: what changes is whose share it is.
+    const sameAsTeam = source === 'TEAM' && senior === inForce
     const usual = project.seniorSharePercentDefault ?? 40
     changes.push({
       key: 'senior-share',
       label: i18n._(SENIOR_SHARE),
-      was: inForce === null ? i18n._(UNKNOWN) : `${inForce}%`,
+      was:
+        inForce === null
+          ? i18n._(UNKNOWN)
+          : sameAsTeam
+            ? i18n._(msg`${inForce}%, частка команди`)
+            : `${inForce}%`,
       // While the project has its own share, the page does not know the one of the team.
       becomes:
         senior === null
           ? i18n._(msg`Без частки проєкту: частка команди, а якщо її немає, ${usual}%`)
-          : `${senior}%`,
+          : sameAsTeam
+            ? i18n._(msg`${senior}%, частка проєкту`)
+            : `${senior}%`,
     })
   }
   const drop = request.dropSharePercentOverride

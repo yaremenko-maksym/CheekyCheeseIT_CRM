@@ -100,9 +100,9 @@ export function ProjectEditFields({
   // this" hints below (paymentType / senior share / drop share).
   const adminLabel = useRoleLabel('ADMIN')
   const startPercent = shareInForce.source === 'TEAM' ? shareInForce.percent : defaultSharePercent
-  // Beside a team share two places of the slider mean «no share of its own»: the start and the
-  // default. The form holds `null` for both, so this says which of them to show.
-  const [atDefault, setAtDefault] = useState(false)
+  // The form holds `null` for a slider nobody touched and for one put on the default. Beside a team
+  // share these are two numbers, so this says which of them to show.
+  const [touched, setTouched] = useState(false)
   if (mode === 'info') {
     return (
       <div className="space-y-3">
@@ -365,7 +365,7 @@ export function ProjectEditFields({
               const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
               const raw = field.state.value as number | null
               const hasOverride = raw !== null && raw !== undefined
-              const withoutOwn = atDefault ? defaultSharePercent : startPercent
+              const withoutOwn = touched ? defaultSharePercent : startPercent
               const sliderValue = hasOverride ? (raw as number) : withoutOwn
               return (
                 <div className="space-y-2" data-testid="project-edit-senior-share-section">
@@ -381,8 +381,8 @@ export function ProjectEditFields({
                     disabled={!canEditOverride}
                     // The usual percent is «no share of its own»: the API stores it so.
                     onChange={(v) => {
-                      setAtDefault(v === defaultSharePercent)
-                      field.handleChange(v === defaultSharePercent || v === startPercent ? null : v)
+                      setTouched(true)
+                      field.handleChange(v === defaultSharePercent ? null : v)
                     }}
                     onBlur={field.handleBlur}
                     error={!!err}

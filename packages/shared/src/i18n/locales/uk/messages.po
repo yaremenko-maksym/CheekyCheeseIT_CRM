@@ -12557,6 +12557,10 @@ msgstr "— оберіть команду дропа —"
 msgid "Не вдалося перевірити хеш"
 msgstr "Не вдалося перевірити хеш"
 
+#: apps/web/app/routes/_authenticated/projects/project-money-changes.ts
+msgid "{senior}%, частка проєкту"
+msgstr "{senior}%, частка проєкту"
+
 #: apps/web/app/hooks/use-archive.ts
 #: apps/web/app/routes/_authenticated/projects/ProjectUnarchive.tsx
 msgid "Відновлено: проєкт, сеньйор, команда"
@@ -15360,6 +15364,10 @@ msgstr "Освіта {position}"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Чеки додаються в розділі «Фінанси» під час створення транзакції або пізніше, у самій транзакції."
 msgstr "Чеки додаються в розділі «Фінанси» під час створення транзакції або пізніше, у самій транзакції."
+
+#: apps/web/app/routes/_authenticated/projects/project-money-changes.ts
+msgid "{inForce}%, частка команди"
+msgstr "{inForce}%, частка команди"
 
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/CreateInterviewDialog.tsx
