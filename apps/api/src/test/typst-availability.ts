@@ -7,6 +7,10 @@
  * arrives from a user. So the specs that need Typst call `assertTypstAvailable`
  * and FAIL with an actionable message when it is absent.
  *
+ * Every render also goes through the resume sandbox, which native Windows cannot
+ * start (`real-sandbox.ts`). There this fails too, with that reason. A spec that
+ * skips its render cases on such a platform calls it only behind `REAL_SANDBOX`.
+ *
  * Production has it (PR #503 pins 0.15.1 at /usr/local/bin/typst in the API
  * image). A developer machine gets it with one `brew install typst`. CI needs
  * one step in the quality job — named in the failure message so the fix is not
@@ -14,6 +18,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { typstBinary } from '../resumes/resume-typst.service'
+import { REAL_SANDBOX } from './real-sandbox'
 
 let cached: { ok: true; version: string } | { ok: false; reason: string } | null = null
 
@@ -32,6 +37,12 @@ export function typstAvailability(): { ok: true; version: string } | { ok: false
 }
 
 export function assertTypstAvailable(): void {
+  if (!REAL_SANDBOX) {
+    throw new Error(
+      'This platform cannot start the resume sandbox (/bin/sh with ulimit), so no resume can be ' +
+        'rendered here. Run this spec on Linux, macOS or in WSL (docs/runbooks/wsl-git-push.md).',
+    )
+  }
   const availability = typstAvailability()
   if (availability.ok) return
   throw new Error(

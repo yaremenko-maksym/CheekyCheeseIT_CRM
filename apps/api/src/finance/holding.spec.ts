@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { addCalendarMonths } from '@crm/shared'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
@@ -535,7 +535,14 @@ describe('computeHolding has no caller but the two wrappers', () => {
     const files = sourceFiles(srcRoot)
     expect(files.length).toBeGreaterThan(100)
     const callers = files.filter((f) => /\bcomputeHolding\s*\(/.test(readFileSync(f, 'utf8')))
-    expect(callers.map((f) => f.slice(srcRoot.length + 1))).toEqual(['finance/holding.ts'])
+    expect(
+      callers.map((f) =>
+        f
+          .slice(srcRoot.length + 1)
+          .split(sep)
+          .join('/'),
+      ),
+    ).toEqual(['finance/holding.ts'])
     const own = readFileSync(join(__dirname, 'holding.ts'), 'utf8')
     // one definition + one call per wrapper
     expect(own.match(/\bcomputeHolding\s*\(/g)).toHaveLength(3)

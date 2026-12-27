@@ -16,6 +16,7 @@ import {
 import { RENDER_CPU_SECONDS, RENDER_TIMEOUT_MS } from './resume-typst.service'
 import { STUCK_EXTRACTION_TIMEOUT_MS, STUCK_RENDER_TIMEOUT_MS } from './resumes.service'
 import { runSandboxed } from './sandboxed-process'
+import { REAL_SANDBOX } from '../test/real-sandbox'
 
 // Call-through: the real sandbox runs, the spy only records the limits it was given.
 vi.mock('./sandboxed-process', async (importOriginal) => {
@@ -87,14 +88,17 @@ describe('resume limits: each one against the limit it must fit', () => {
     }
   })
 
-  it('the longest text the worker may emit fits the pipe cap, even fully escaped', async () => {
-    await new ResumeTextExtractionService().extract(buildDocx(['Ann Lee']), RESUME_DOCX_MIME)
+  it.skipIf(!REAL_SANDBOX)(
+    'the longest text the worker may emit fits the pipe cap, even fully escaped',
+    async () => {
+      await new ResumeTextExtractionService().extract(buildDocx(['Ann Lee']), RESUME_DOCX_MIME)
 
-    const pipeCap = vi.mocked(runSandboxed).mock.lastCall?.[0].maxStdoutBytes
-    // A control character is JSON's longest escape: six characters for one.
-    const text = '\u0001'.repeat(RESUME_LIMITS.extractionRawChars)
-    expect(pipeCap).toBeGreaterThanOrEqual(JSON.stringify({ ok: true, text }).length)
-  })
+      const pipeCap = vi.mocked(runSandboxed).mock.lastCall?.[0].maxStdoutBytes
+      // A control character is JSON's longest escape: six characters for one.
+      const text = '\u0001'.repeat(RESUME_LIMITS.extractionRawChars)
+      expect(pipeCap).toBeGreaterThanOrEqual(JSON.stringify({ ok: true, text }).length)
+    },
+  )
 
   it('each DOCX budget can be reached under the budget around it', () => {
     expect(MAX_DOCX_UNCOMPRESSED_BYTES).toBeGreaterThan(MAX_DOCX_PARSED_BYTES)
