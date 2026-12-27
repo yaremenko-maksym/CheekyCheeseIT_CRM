@@ -47,7 +47,7 @@ Diffs `nginx/cloudflare-ips.txt` against LIVE `cloudflare.com/ips-v4` / `ips-v6`
 
 ### 3.3 Gate variable regression check (MED-3)
 
-`scripts/devops/check-nginx-perimeter.sh`'s `check_gate_keyed_on_realip` — STATIC assertion via `nginx -T` that the gate's geo-block keys EXACTLY on `$realip_remote_addr` (not an HTTP check — see the script's own header comment for why a pure curl test CANNOT catch this regression class in the context where this script is actually called). Runs automatically on every deploy (`deploy.yml`'s FATAL smoke step, `NGINX_EXEC_CMD` already forwarded) — on a local dry-run without `docker exec` access, explicitly SKIP (not silent PASS).
+`scripts/devops/check-nginx-perimeter.sh`'s `check_gate_keyed_on_realip` — STATIC assertion via `nginx -T` that the gate's geo-block keys EXACTLY on `$realip_remote_addr` (not an HTTP check — see the function's own header comment for why a pure curl test CANNOT catch this regression class in the context where this script is actually called). Runs automatically on every deploy (`deploy.yml`'s FATAL smoke step, `NGINX_EXEC_CMD` already forwarded) — on a local dry-run without `docker exec` access, explicitly SKIP (not silent PASS).
 
 ### 3.4 Real client addresses reach nginx (review finding B — MANDATORY before the flip)
 

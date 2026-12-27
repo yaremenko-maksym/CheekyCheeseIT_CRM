@@ -149,7 +149,7 @@ register (exactly the harm HIGH-1 was written for).
 reopens on rollback of the api image back to a version without this column (the old
 image again serves traffic, nothing knowing about the column) — but if the rollback
 happens MORE than 24 hours after the marker's first application on this DB
-(`first_applied_at`), it falls OUTSIDE the Step 3 window
+(`first_applied_at`), it falls OUTSIDE the STEP 3 window
 (`first_applied_at + INTERVAL '24 hours'`): rows booked by the rolled-back image stay
 `NULL` and require manual setting (see
 `UPDATE transactions SET drop_cascade_origin = false WHERE ...` manually by specific

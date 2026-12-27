@@ -37,7 +37,7 @@ Like `GOOGLE_INDEXING_SA_*`, the value in `.env.production` is written **conditi
 ## 3. Changing domain / key
 
 - **Changing the `CONTACT_FROM_EMAIL` address (e.g. a different sending subdomain):**
-  1. Make sure the new domain is verified in Resend (Dashboard → Domains → SPF/DKIM/DMARC records added and confirmed).
+  1. Make sure the new domain is verified in Resend (Dashboard → Domains → SPF/DKIM/DMARC DNS records added and confirmed).
   2. Update the constant in `deploy.yml` write-env (heredoc `NODE_ENV=production` / `API_PORT=3001` block) — explicit PR, diff visible in review.
   3. Deploy — the next `deploy.yml` run picks up the new value.
 - **Changing `CONTACT_PUBLIC_EMAIL`:** likewise — update the constant in `deploy.yml` write-env AND (if the landing feature actually reads `VITE_CONTACT_PUBLIC_EMAIL` at build time, see §1) the build-arg in the block "Build & push nginx image" of the same workflow. Keep both places in sync manually — intentionally constants, not a single source of truth (see §1 "why not secrets").
