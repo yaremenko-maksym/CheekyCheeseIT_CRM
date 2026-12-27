@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { withDeadlockRetry } from '../database/pg-errors'
 import { projectMembers, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -50,7 +51,7 @@ export async function addTeamMember(
 ) {
   // Backlog 501, SO-R9-M1: the request accepts an uppercase uuid, Postgres returns them lowercase.
   const userId = rawUserId.toLowerCase()
-  const team = await loadWritableTeam(deps, teamId, currentUser)
+  const team = await loadWritableTeam(deps.db, teamId, currentUser)
 
   const user = await deps.db.query.users.findFirst({ where: eq(users.id, userId) })
   if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
@@ -416,47 +417,53 @@ export async function removeTeamMember(
   currentUser: SessionUser,
 ) {
   const userId = rawUserId.toLowerCase() // as in `addTeamMember`
-  const team = await loadWritableTeam(deps, teamId, currentUser)
-
-  // The `members` relation returns ALL rows including soft-deleted ones
-  // (leftAt != null). Since removeMember now soft-deletes, every check below
-  // must consider only ACTIVE members — otherwise a previously-removed row
-  // would (a) be re-"found" as removable, and (b) inflate the HR
-  // minimum-count guards.
-  const activeMembers = team.members.filter((m) => m.leftAt === null)
-
-  const memberToRemove = activeMembers.find((m) => m.userId === userId)
-  if (!memberToRemove) throw apiError('TEAM_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
-
-  const removedRole = memberToRemove.user?.role
-  if (removedRole === 'SENIOR') {
-    throw apiError('TEAM_CANNOT_REMOVE_SENIOR', HttpStatus.BAD_REQUEST)
-  }
-
-  // Owner decision 2026-11-29 (SR-M-1 / CR3-M-2): who sits on a roster as MANAGER is an ADMIN
-  // call both ways — the mirror of the add gate (`TEAM_ADD_MANAGER_ADMIN_ONLY`), refused before
-  // any write.
-  if (removedRole === 'MANAGER' && currentUser.role !== 'ADMIN') {
-    throw apiError('TEAM_REMOVE_MANAGER_ADMIN_ONLY', HttpStatus.FORBIDDEN)
-  }
-
-  if (removedRole === 'HR') {
-    const hrCount = activeMembers.filter((m) => m.user?.role === 'HR').length
-    if (hrCount <= 1) {
-      throw apiError('HR_REQUIRED_MINIMUM_ONE', HttpStatus.BAD_REQUEST)
-    }
-  }
-
-  // Soft-delete the membership (set leftAt=now) instead of a physical DELETE,
-  // so the row survives for audit/history — consistent with every other exit
-  // path (archiveDropTeam, rotateSenior). A physical delete erased the
-  // membership entirely and skipped the audit trail (pre-deploy MEDIUM).
-  // The audit insert is part of the same transaction: a rollback discards both.
+  const actorId = currentUser.impersonatorId ?? currentUser.id
   const now = new Date()
-  // #1744 CR-M-1: the audit row needs the team row after the membership row, and the edit of a senior
-  // (`reconcileSeniorTeamTx`) takes them the other way round.
+  // The whole decision is made on locked rows. The users first (global lock order), under `share`: the
+  // role of the member and his account stay as read until the commit, and the audit row below finds its
+  // actor locked already. Then the team, which every change of its roster or its manager waits for.
   await withDeadlockRetry(() =>
     deps.db.transaction(async (tx) => {
+      await lockUserRowsFirst(tx, [
+        [actorId, 'share'],
+        [userId, 'share'],
+      ])
+      const team = await loadWritableTeam(tx, teamId, currentUser, 'no key update')
+
+      // The `members` relation returns ALL rows including soft-deleted ones
+      // (leftAt != null). Since removeMember now soft-deletes, every check below
+      // must consider only ACTIVE members — otherwise a previously-removed row
+      // would (a) be re-"found" as removable, and (b) inflate the HR
+      // minimum-count guards.
+      const activeMembers = team.members.filter((m) => m.leftAt === null)
+
+      const memberToRemove = activeMembers.find((m) => m.userId === userId)
+      if (!memberToRemove) throw apiError('TEAM_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
+
+      const removedRole = memberToRemove.user?.role
+      if (removedRole === 'SENIOR') {
+        throw apiError('TEAM_CANNOT_REMOVE_SENIOR', HttpStatus.BAD_REQUEST)
+      }
+
+      // Owner decision 2026-11-29 (SR-M-1 / CR3-M-2): who sits on a roster as MANAGER is an ADMIN
+      // call both ways — the mirror of the add gate (`TEAM_ADD_MANAGER_ADMIN_ONLY`), refused before
+      // any write.
+      if (removedRole === 'MANAGER' && currentUser.role !== 'ADMIN') {
+        throw apiError('TEAM_REMOVE_MANAGER_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+      }
+
+      if (removedRole === 'HR') {
+        const hrCount = activeMembers.filter((m) => m.user?.role === 'HR').length
+        if (hrCount <= 1) {
+          throw apiError('HR_REQUIRED_MINIMUM_ONE', HttpStatus.BAD_REQUEST)
+        }
+      }
+
+      // Soft-delete the membership (set leftAt=now) instead of a physical DELETE,
+      // so the row survives for audit/history — consistent with every other exit
+      // path (archiveDropTeam, rotateSenior). A physical delete erased the
+      // membership entirely and skipped the audit trail (pre-deploy MEDIUM).
+      // The audit insert is part of the same transaction: a rollback discards both.
       const closed = await tx
         .update(teamMembers)
         .set({ leftAt: now })
@@ -468,14 +475,15 @@ export async function removeTeamMember(
           ),
         )
         .returning({ id: teamMembers.id })
-      // Closed since the read above, for example by the edit that won the deadlock: no second audit row.
+      // Never an audit row without a closed membership.
       if (closed.length === 0) throw apiError('TEAM_MEMBER_NOT_FOUND', HttpStatus.NOT_FOUND)
       // security-review round 2 (authz-hardening): attribute to the real
       // operator under impersonation — see sessionUserSchema.impersonatorId's
       // doc for the full rationale.
+      // No `markSeniorDirty`: a SENIOR is refused above, on a role that cannot change before the commit.
       await deps.teamAuditLogService.record(
         {
-          actorId: currentUser.impersonatorId ?? currentUser.id,
+          actorId,
           targetId: teamId,
           action: 'team_member_removed',
           changes: {
@@ -485,26 +493,30 @@ export async function removeTeamMember(
         },
         tx,
       )
-      // Backlog 501: a SENIOR is refused above, so this marks only a member made one since that read.
-      await markSeniorDirty(tx, userId, 'senior.team')
     }),
   )
 }
 
 /**
- * The actor gate shared by the membership pair: ADMIN; an active HR of the team; or (manager-role
- * plan PR 3, design §5) a MANAGER on a live team he manages. Loads the team with its members.
+ * The actor gate shared by the membership pair and `TeamsService.update`: ADMIN; an active HR of the
+ * team; or (manager-role plan PR 3, design §5) a MANAGER on a live team he manages. Loads the team
+ * with its members. With `lock` the team row is locked first, so the answer holds until the commit:
+ * the caller is in a transaction and has locked its `users` rows.
  */
-async function loadWritableTeam(
-  deps: TeamMembershipDeps,
+export async function loadWritableTeam(
+  handle: TeamsDb | DrizzleTx,
   teamId: string,
   currentUser: SessionUser,
+  lock?: 'no key update',
 ) {
   if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR' && currentUser.role !== 'MANAGER') {
     throw new ForbiddenException()
   }
 
-  const team = await deps.db.query.teams.findFirst({
+  if (lock) {
+    await handle.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for(lock)
+  }
+  const team = await handle.query.teams.findFirst({
     where: eq(teams.id, teamId),
     with: { members: { with: { user: true } } },
   })

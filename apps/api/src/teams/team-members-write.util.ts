@@ -2,7 +2,7 @@ import { HttpStatus } from '@nestjs/common'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
-import { and, eq, isNotNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm'
 import { lockUserRowsFirst } from '../common/lock-order'
 import { teamMembers, teams, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -137,6 +137,27 @@ export async function lockJoinedTeam(
     .where(eq(teams.id, teamId))
     .for(strength)
   if (team?.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+}
+
+/**
+ * The regular teams these users are on keep their manager and stay live until the caller's commit. The
+ * caller holds the `users` rows, so none of them joins a team meanwhile. In id order, before the drop
+ * team, as user archive takes them.
+ */
+export async function lockRegularTeamsOf(
+  handle: DrizzleTx,
+  userIds: readonly string[],
+): Promise<void> {
+  const joined = handle
+    .select({ id: teamMembers.teamId })
+    .from(teamMembers)
+    .where(and(inArray(teamMembers.userId, [...userIds]), isNull(teamMembers.leftAt)))
+  await handle
+    .select({ id: teams.id })
+    .from(teams)
+    .where(and(inArray(teams.id, joined), ne(teams.type, 'DROP')))
+    .orderBy(asc(teams.id))
+    .for('share')
 }
 
 function throwMappedUniqueViolation(err: unknown): never {
