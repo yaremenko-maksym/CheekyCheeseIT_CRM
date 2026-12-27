@@ -220,6 +220,8 @@ export class AdminIncomeService {
       namedReceiverId = receiverId
     }
 
+    assertNoShareOwed(project)
+
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller
     // boundary, keyed on the supplied currency (USDT → explorer-only; else file/url).
@@ -294,8 +296,7 @@ export class AdminIncomeService {
           managerShare,
           dateDecision.txDate,
         )
-        // The locked project exists; its senior, drop or payment type may have changed since the
-        // checks above.
+        // The locked project exists; its company may have been renamed since the checks above.
         const live =
           (await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })) ?? project
         // PR 5b (AC 1): the project's senior is the calling ADMIN and it has no drop (refused

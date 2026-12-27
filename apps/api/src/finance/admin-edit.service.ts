@@ -515,11 +515,11 @@ export class AdminEditService {
             }),
             // Only a change: the form resends the currency with every edit.
             ...(currencyChanged && { currency: rowCurrency }),
+            ...(receiverLabelChanged && { receiverLabel: data.category }),
+            ...(salaryMonthChanged && { salaryMonth: data.salaryMonth }),
             ...(notesChanged && { notes: data.notes }),
             ...receiptPatch,
             ...transition.txHashPatch,
-            ...(receiverLabelChanged && { receiverLabel: data.category }),
-            ...(salaryMonthChanged && { salaryMonth: data.salaryMonth }),
             ...(dateDecision && { txDate: dateDecision.txDate }),
             ...periodPatch,
             ...managerShare?.patch,
