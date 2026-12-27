@@ -264,7 +264,7 @@ msgstr "Resume text"
 
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Про баланс"
-msgstr "About Balance"
+msgstr "About the balance"
 
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
 msgid "Дрібний"
@@ -8077,10 +8077,6 @@ msgstr "Loading more…"
 msgid "Media token створено"
 msgstr "Media token created"
 
-#: apps/web/app/routes/_authenticated/finance/utils/company-share.ts
-msgid "3+ валюти — точна сума у вікні"
-msgstr "3+ currencies — see the dialog for the exact amount"
-
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Бракує {missing}"
 msgstr "{missing} missing"
@@ -9452,10 +9448,6 @@ msgstr "Current"
 msgid "Зберегти реквізити"
 msgstr "Save payout details"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
-msgid "Партнерські рахунки з’являться, коли в команді буде менеджер."
-msgstr "Partner accounts appear once the team has a manager."
-
 #: apps/web/app/routes/_authenticated/team/index.tsx
 msgid "Натисніть «Створити сеньйора», щоб сформувати першу команду"
 msgstr "Click “Create senior” to form the first team"
@@ -9677,10 +9669,6 @@ msgstr "An expense without a project is split with CheekyCheeseIT in proportion 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Команду не знайдено"
 msgstr "Team not found"
-
-#: apps/web/app/routes/_authenticated/stats.tsx
-msgid "Прибуток за останній місяць"
-msgstr "Net profit for the last month"
 
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 msgid "Навички (по одній у рядку)"
@@ -12007,6 +11995,10 @@ msgstr "Target role"
 msgid "остання сторінка майже порожня"
 msgstr "the last page is almost empty"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Партнерські рахунки з’являться, коли в компанії буде менеджер."
+msgstr "Partner accounts appear once the company has a manager."
+
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "проти {comparedMonth}"
 msgstr "vs. {comparedMonth}"
@@ -12251,6 +12243,10 @@ msgstr "Delete vacancy (unavailable)"
 #: apps/web/app/routes/_authenticated/admin/route.tsx
 msgid "Розділ доступний лише для ролі «{roleLabel}»"
 msgstr "This section is available only to the “{roleLabel}” role"
+
+#: apps/web/app/routes/_authenticated/stats.tsx
+msgid "Чистий прибуток за останній місяць"
+msgstr "Net profit for the last month"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Витрата ділиться з обраним менеджером за його часткою."
@@ -15877,6 +15873,10 @@ msgstr "#{0} of {1}"
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Працює"
 msgstr "Running"
+
+#: apps/web/app/routes/_authenticated/finance/utils/company-share.ts
+msgid "Понад 3 валюти, точна сума у вікні"
+msgstr "More than 3 currencies, the exact amount is in the payment window"
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgid "Зберегти доступність"

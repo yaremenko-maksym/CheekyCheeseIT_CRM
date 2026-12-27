@@ -187,7 +187,7 @@ describe('StatsPage — the same figures as before the redesign', () => {
     await userEvent.click(screen.getByRole('button', { name: 'all' }))
     expect(kpis('stats-kpis-months')).toEqual([
       ['Дохід за останній місяць', '19 600,40 USD', 'листопад 2026 р.'],
-      ['Прибуток за останній місяць', '+6 500,10 USD', 'Маржа: 33,2 %'],
+      ['Чистий прибуток за останній місяць', '+6 500,10 USD', 'Маржа: 33,2 %'],
       ['Середній дохід на місяць', '18 042,97 USD', '14 місяців з даними'],
       ['Найкращий місяць', '24 123,45 USD', 'жовтень 2025 р.'],
     ])
@@ -207,7 +207,7 @@ describe('StatsPage — the chart period', () => {
       expect(screen.getByTestId('chart-stub')).toHaveAttribute('data-months', period)
       expect(kpis('stats-kpis-months')).toEqual([
         ['Дохід за останній місяць', '19 600,40 USD', 'листопад 2026 р.'],
-        ['Прибуток за останній місяць', '+6 500,10 USD', 'Маржа: 33,2 %'],
+        ['Чистий прибуток за останній місяць', '+6 500,10 USD', 'Маржа: 33,2 %'],
         ['Середній дохід на місяць', avg, caption],
         ['Найкращий місяць', '21 300,00 USD', 'жовтень 2026 р.'],
       ])
@@ -291,7 +291,11 @@ describe('StatsPage — signs and missing captions', () => {
       monthly: [{ month: '2026-06', income: 0, expenses: 5, salaries: 0, profit: -5 }],
     })
     expect(kpis('stats-kpis-all-time')[0]).toEqual(['Загальний дохід', '10 000,00 USD', ''])
-    expect(kpis('stats-kpis-months')[1]).toEqual(['Прибуток за останній місяць', '−5,00 USD', ''])
+    expect(kpis('stats-kpis-months')[1]).toEqual([
+      'Чистий прибуток за останній місяць',
+      '−5,00 USD',
+      '',
+    ])
   })
 
   it('names the month it is compared with, also across a gap and a year', async () => {
@@ -365,7 +369,7 @@ describe('StatsPage — loading', () => {
       ])
       expect(kpis('stats-kpis-months')).toEqual([
         ['Дохід за останній місяць', '', ''],
-        ['Прибуток за останній місяць', '', ''],
+        ['Чистий прибуток за останній місяць', '', ''],
         ['Середній дохід на місяць', '', ''],
         ['Найкращий місяць', '', ''],
       ])

@@ -446,7 +446,7 @@ export function PartnerAccountsSection() {
               <Trans>Менеджерів ще немає</Trans>
             </p>
             <p className="text-xs text-muted-foreground">
-              <Trans>Партнерські рахунки з’являться, коли в команді буде менеджер.</Trans>
+              <Trans>Партнерські рахунки з’являться, коли в компанії буде менеджер.</Trans>
             </p>
           </div>
         ) : asCards ? (

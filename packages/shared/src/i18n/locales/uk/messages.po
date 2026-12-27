@@ -8077,10 +8077,6 @@ msgstr "Завантажуємо ще…"
 msgid "Media token створено"
 msgstr "Media token створено"
 
-#: apps/web/app/routes/_authenticated/finance/utils/company-share.ts
-msgid "3+ валюти — точна сума у вікні"
-msgstr "3+ валюти — точна сума у вікні"
-
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Бракує {missing}"
 msgstr "Бракує {missing}"
@@ -9452,10 +9448,6 @@ msgstr "Поточний"
 msgid "Зберегти реквізити"
 msgstr "Зберегти реквізити"
 
-#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
-msgid "Партнерські рахунки з’являться, коли в команді буде менеджер."
-msgstr "Партнерські рахунки з’являться, коли в команді буде менеджер."
-
 #: apps/web/app/routes/_authenticated/team/index.tsx
 msgid "Натисніть «Створити сеньйора», щоб сформувати першу команду"
 msgstr "Натисніть «Створити сеньйора», щоб сформувати першу команду"
@@ -9677,10 +9669,6 @@ msgstr "Витрата без проєкту ділиться з CheekyCheeseIT 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Команду не знайдено"
 msgstr "Команду не знайдено"
-
-#: apps/web/app/routes/_authenticated/stats.tsx
-msgid "Прибуток за останній місяць"
-msgstr "Прибуток за останній місяць"
 
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 msgid "Навички (по одній у рядку)"
@@ -12007,6 +11995,10 @@ msgstr "Цільова посада"
 msgid "остання сторінка майже порожня"
 msgstr "остання сторінка майже порожня"
 
+#: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
+msgid "Партнерські рахунки з’являться, коли в компанії буде менеджер."
+msgstr "Партнерські рахунки з’являться, коли в компанії буде менеджер."
+
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "проти {comparedMonth}"
 msgstr "проти {comparedMonth}"
@@ -12251,6 +12243,10 @@ msgstr "Видалити вакансію (недоступно)"
 #: apps/web/app/routes/_authenticated/admin/route.tsx
 msgid "Розділ доступний лише для ролі «{roleLabel}»"
 msgstr "Розділ доступний лише для ролі «{roleLabel}»"
+
+#: apps/web/app/routes/_authenticated/stats.tsx
+msgid "Чистий прибуток за останній місяць"
+msgstr "Чистий прибуток за останній місяць"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseScopeFields.tsx
 msgid "Витрата ділиться з обраним менеджером за його часткою."
@@ -15877,6 +15873,10 @@ msgstr "#{0} від {1}"
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Працює"
 msgstr "Працює"
+
+#: apps/web/app/routes/_authenticated/finance/utils/company-share.ts
+msgid "Понад 3 валюти, точна сума у вікні"
+msgstr "Понад 3 валюти, точна сума у вікні"
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgid "Зберегти доступність"

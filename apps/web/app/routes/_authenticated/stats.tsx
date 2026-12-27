@@ -189,7 +189,7 @@ export function StatsPage() {
                       sub: extra ? formatMonthLabel(extra.lastMonth.month, locale) : null,
                     },
                     {
-                      label: t`Прибуток за останній місяць`,
+                      label: t`Чистий прибуток за останній місяць`,
                       value: usd(extra?.lastMonth.profit, true),
                       sub:
                         typeof extra?.profitMargin === 'number'

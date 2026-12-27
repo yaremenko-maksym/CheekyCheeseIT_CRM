@@ -262,7 +262,7 @@ describe('PartnerAccountsSection — layout per device (§3.1, §9)', () => {
     // The Balance header explains the formula.
     expect(
       within(within(table).getByRole('columnheader', { name: /Balance/ })).getByRole('button', {
-        name: 'About Balance',
+        name: 'About the balance',
       }),
     ).toBeInTheDocument()
     // Archived names are muted, active ones are not.
