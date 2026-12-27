@@ -243,4 +243,8 @@ rc2=$?
 assert_green "exit codes are exactly 1 (violation) and 2 (could not look)" \
   -- test "$rc:$rc2" = "1:2"
 
+assert_red "a freshness command that is not on PATH is named" \
+  --contains "could not look" --contains "is not on PATH" \
+  -- env ORIGIN_GATE_FRESHNESS_CMD=no-such-shell-for-this-case bash -c 'guard "$0" --base base' "$WS/flip_ok"
+
 guard_test_summary "test-check-origin-gate-flip"
