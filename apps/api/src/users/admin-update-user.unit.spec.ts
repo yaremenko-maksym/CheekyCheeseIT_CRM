@@ -1314,10 +1314,13 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
       expect(h.cancelShareProposalsInTx.mock.calls).toEqual([[h.tx, 'target-1', 'real-1']])
     })
 
-    it('the role read under the lock decides: a stale read of a person who is a SENIOR by now', async () => {
+    it('a person who is a SENIOR by now: 409, nothing is cancelled or written', async () => {
       const h = makeHarness({ lockedRole: 'SENIOR', updated: [makeUser({ role: 'HR' })] })
-      await edit(h, { role: 'HR' }, 'admin-1')
-      expect(h.cancelShareProposalsInTx).toHaveBeenCalledOnce()
+      await expect(edit(h, { role: 'HR' }, 'admin-1')).rejects.toMatchObject(
+        code('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', 409),
+      )
+      expect(h.cancelShareProposalsInTx).not.toHaveBeenCalled()
+      expect(userUpdate(h.log)).toBeUndefined()
       expect(locks(h)).toEqual([['tx', 'users', 'no key update', ['target-1']]])
     })
 
@@ -1332,7 +1335,6 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
       ['the SENIOR role again', senior(), { role: 'SENIOR' as const }],
       ['no role in the edit of a SENIOR', senior(), { displayName: 'N' }],
       ['two roles that are not SENIOR', {}, toHr],
-      ['a SENIOR demoted by another edit', { ...senior(), lockedRole: 'JUNIOR' }, toHr],
       ['a row deleted before the lock', { ...senior(), lockedRole: null }, toHr],
     ])('%s: the proposals are not touched', async (_name, harness, data) => {
       const h = makeHarness(harness)
@@ -1346,6 +1348,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
     it.each([
       ['an edit without a role', { displayName: 'N' }],
       ['the stored role again', { role: 'SENIOR' as const }],
+      ['the same demotion', { role: 'HR' as const }],
     ])('%s: another role by now is refused with 409, nothing written', async (_name, data) => {
       const h = makeHarness({ ...senior(), lockedRole: 'JUNIOR' })
       await expect(edit(h, data, 'admin-1')).rejects.toMatchObject(
@@ -1354,13 +1357,13 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
       expect(userUpdate(h.log)).toBeUndefined()
     })
 
-    it('an ADMIN who sets another role overrides it; the dirty mark carries the replaced role', async () => {
-      const h = makeHarness({ lockedRole: 'SENIOR', updated: [makeUser({ role: 'HR' })] })
+    it('an unmoved role: the dirty mark carries the replaced one', async () => {
+      const h = makeHarness({ updated: [makeUser({ role: 'HR' })] })
       await edit(h, { role: 'HR' }, 'admin-1')
       expect(vi.mocked(markUserEditDirty)).toHaveBeenLastCalledWith(
         h.tx,
         'target-1',
-        { ...h.existing, role: 'SENIOR' },
+        h.existing,
         expect.objectContaining({ role: 'HR' }),
       )
     })

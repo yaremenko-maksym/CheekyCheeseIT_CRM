@@ -11,7 +11,8 @@ import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 import { baseInput, makeHarness } from '../test/create-user-harness'
 import { AdminUserUpdateService, type AdminUserUpdateHelpers } from './admin-user-update.service'
 import { DropCreationService } from './drop-creation.service'
-import { assertManagerMayCreate } from './manager-create.util'
+import { PersonalEmailInviteService } from './personal-email-invite.service'
+import { assertHrsExclusivelyMine, assertManagerMayCreate } from './manager-create.util'
 import * as gates from './manager-user-writes'
 import type { WriteActor } from './manager-user-writes'
 import { SalaryService, type SalaryHelpers } from './salary.service'
@@ -50,6 +51,7 @@ const REFUSED = apiError('MANAGER_USER_NOT_EXCLUSIVE', 403)
 const STOP = new Error('locked')
 const MANAGER = { id: 'mgr-1', role: 'MANAGER' } as const
 const ADMIN = { id: 'adm-1', role: 'ADMIN' } as const
+const SELF = { id: 'u-1', role: 'JUNIOR' } as const
 const row = (id: string, role: string, archivedAt: Date | null = null) =>
   ({ id, role, archivedAt }) as Awaited<ReturnType<typeof lockUserRowsFirst>>[number]
 
@@ -128,7 +130,8 @@ function fakeDb(user: Record<string, unknown> | undefined) {
   const tx = {}
   const transaction = vi.fn((run: (t: unknown) => unknown) => run(tx))
   const select = () => ({ from: () => ({ where: async () => (user ? [user] : []) }) })
-  return { tx, transaction, db: { db: { select, transaction } } }
+  const query = { userEmails: { findFirst: async () => ({ id: 'e-1', email: 'old@cc.com' }) } }
+  return { tx, transaction, db: { db: { select, transaction, query } } }
 }
 type Fake = ReturnType<typeof fakeDb>
 
@@ -162,6 +165,10 @@ const dropService = (f: Fake) =>
       assertEmailAvailable: async () => undefined,
     } as never,
   )
+const inviteService = (f: Fake) =>
+  new PersonalEmailInviteService(f.db as never, { record: vi.fn() } as never)
+const requisites = (f: Fake, actor: WriteActor) =>
+  updateService(f).updateRequisites('u-1', { paymentMethod: 'USDT_ERC20' } as never, actor)
 const dropInput = { email: 'd@cc.com', displayName: 'D', hrIds: ['hr-1', 'hr-2'] }
 
 type Door = {
@@ -240,11 +247,42 @@ const DOORS: Door[] = [
     fire: (f, actor) => dropService(f).createDrop(dropInput, actor as SessionUser),
     asks: [
       [
+        ['hr-1', 'no key update'],
+        ['hr-2', 'no key update'],
+      ],
+      'DROP_CREATE_ADMIN_ONLY',
+    ],
+  },
+  {
+    name: 'new drop by an ADMIN',
+    actor: ADMIN,
+    fire: (f, actor) => dropService(f).createDrop(dropInput, actor as SessionUser),
+    asks: [
+      [
         ['hr-1', 'share'],
         ['hr-2', 'share'],
       ],
       'DROP_CREATE_ADMIN_ONLY',
     ],
+  },
+  { name: 'own requisites', actor: SELF, fire: requisites, asks: [[['u-1', 'no key update']]] },
+  {
+    name: 'requisites by an ADMIN',
+    actor: ADMIN,
+    fire: requisites,
+    asks: [[['u-1', 'no key update']]],
+  },
+  {
+    name: 'change of the personal email',
+    actor: ADMIN,
+    fire: (f, actor) => inviteService(f).changePersonalEmail('u-1', null, actor),
+    asks: [[['u-1', 'no key update']]],
+  },
+  {
+    name: 'resend of the invite',
+    actor: ADMIN,
+    fire: (f, actor) => inviteService(f).resendPersonalEmailInvite('u-1', actor),
+    asks: [[['u-1', 'no key update']]],
   },
 ]
 
@@ -265,6 +303,19 @@ describe('every write locks the operator with the rows it names, before its othe
       const f = fakeDb(user)
       await expect(fire(f, actor)).rejects.toBe(STOP)
       expect(f.transaction).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it.each(DOORS)(
+    '$name: a third deadlock answers 409',
+    async ({ user = person(), actor = MANAGER, fire }) => {
+      lockGate.mockRejectedValue(Object.assign(new Error('deadlock detected'), { code: '40P01' }))
+      const f = fakeDb(user)
+      await expect(fire(f, actor)).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+      })
+      expect(f.transaction).toHaveBeenCalledTimes(3)
     },
   )
 })
@@ -337,16 +388,41 @@ describe('a MANAGER out of scope is refused before any row lock', () => {
   })
 })
 
-describe('a role change takes the replaced role from the locked row of the person', () => {
-  it('not from the read before the lock, nor from the row of the operator', async () => {
-    locks.mockResolvedValueOnce([row('adm-1', 'ADMIN'), row('u-1', 'JUNIOR')])
+describe('a role that moved between the first read and the lock', () => {
+  const locked = (role: string) =>
+    locks.mockResolvedValueOnce([row('adm-1', 'ADMIN'), row('u-1', role)])
+  const changed = { status: 409, response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' } }
+
+  it.each([
+    [
+      'edit',
+      (f: Fake, before: unknown) =>
+        updateService(f, before).adminUpdateUser('u-1', { role: 'JUNIOR' }, ADMIN.id, ADMIN),
+    ],
+    [
+      'role change',
+      (f: Fake, before: unknown) =>
+        updateService(f, before).changeRole('u-1', 'JUNIOR', ADMIN.id, ADMIN),
+    ],
+  ])('%s by an ADMIN: 409, nothing is written', async (_name, fire) => {
+    locked('JUNIOR')
+    const f = fakeDb(undefined)
+    const write = vi.fn()
+    Object.assign(f.tx, { update: write, insert: write, delete: write, select: write })
+    await expect(fire(f, person({ role: 'HR' }))).rejects.toMatchObject(changed)
+    expect(write).not.toHaveBeenCalled()
+    expect(markUserEditDirty).not.toHaveBeenCalled()
+  })
+
+  it('the same role: the change goes on, the dirty mark carries the replaced one', async () => {
+    locked('HR')
     const f = fakeDb(undefined)
     const returning = async () => [person()]
     Object.assign(f.tx, { update: () => ({ set: () => ({ where: () => ({ returning }) }) }) })
     const before = person({ role: 'HR', monthlySalary: '1000' })
     await updateService(f, before).changeRole('u-1', 'JUNIOR', ADMIN.id, ADMIN)
     expect(vi.mocked(markUserEditDirty).mock.calls).toEqual([
-      [f.tx, 'u-1', { ...before, role: 'JUNIOR' }, expect.anything()],
+      [f.tx, 'u-1', before, expect.anything()],
     ])
   })
 })
@@ -366,6 +442,35 @@ describe('unarchive', () => {
     const admin = { ...ADMIN, impersonatorId: 'real-1' } as unknown as SessionUser
     await expect(c.unarchiveUser(admin, 'u-1')).rejects.toBe(STOP)
     expect(unarchive.mock.calls[0]).toEqual(['u-1', 'adm-1', admin])
+  })
+})
+
+describe('createDrop', () => {
+  it('an HR who stopped being exclusive meanwhile: refused under the lock, nothing is made', async () => {
+    lockGate.mockResolvedValueOnce([])
+    vi.mocked(assertHrsExclusivelyMine)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(REFUSED)
+    const insert = vi.fn()
+    const createDropTeam = vi.fn()
+    const f = fakeDb(undefined)
+    Object.assign(f.tx, { insert })
+    const service = new DropCreationService(
+      f.db as never,
+      { createDropTeam } as never,
+      {} as never,
+      {} as never,
+      {
+        findByEmail: async () => undefined,
+        assertEmailAvailable: async () => undefined,
+      } as never,
+    )
+    await expect(service.createDrop(dropInput, MANAGER as unknown as SessionUser)).rejects.toBe(
+      REFUSED,
+    )
+    expect(vi.mocked(assertHrsExclusivelyMine).mock.calls.at(-1)).toContain(f.tx)
+    expect(insert).not.toHaveBeenCalled()
+    expect(createDropTeam).not.toHaveBeenCalled()
   })
 })
 
@@ -390,6 +495,17 @@ describe('createUser', () => {
           ['hr-1', 'share'],
         ],
       ],
+    ])
+  })
+
+  it('a MANAGER holds the HRs against a join', async () => {
+    const h = makeHarness(staff)
+    lockGate.mockRejectedValueOnce(STOP)
+    const by = { actorRole: 'MANAGER', actorId: 'mgr-1' } as const
+    await expect(create(h, { ...senior, ...by })).rejects.toBe(STOP)
+    expect(lockGate.mock.calls[0]!.slice(1)).toEqual([
+      { id: 'mgr-1', role: 'MANAGER' },
+      [['hr-1', 'no key update']],
     ])
   })
 
@@ -444,6 +560,7 @@ describe('createUser', () => {
         response: { code: 'HR_JOIN_OWN_DROP_TEAM_ONLY' },
       })
       expect(h.joinLock.teamLocks).toEqual([['no key update', 'dt-1']])
+      expect(h.joinLock.memberLocks).toEqual([['share', 'dt-1', 'hr-9']])
       expect(h.tx.insert).not.toHaveBeenCalled()
     })
 

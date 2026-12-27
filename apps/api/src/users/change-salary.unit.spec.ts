@@ -3,10 +3,10 @@
  * is extracted from users.service.ts.
  *
  * `changeSalary` is the `PATCH /users/:id/salary` body. Facts this net pins:
- *   - The RBAC gate (`@Roles('ADMIN')`) and the `salary_change` audit row both
- *     live on the CONTROLLER (`@Roles` / `@AuditLog`); the service method has
- *     neither, takes no actor for authorisation, and writes no audit row. So
- *     there is nothing role- or audit-shaped to assert here beyond "none".
+ *   - The RBAC gate (`@Roles('ADMIN')`) lives on the CONTROLLER; the MANAGER
+ *     gate on the locked rows is proven in write-actor-locks.unit.spec.ts.
+ *   - The `salary_change` audit row is written in the transaction, from the row
+ *     read under the lock, and only when something changed.
  *   - It never calls `.update(users)` itself: the single UPDATE goes through the
  *     `updateUserRow` choke point (user-write.util.ts) — no writer-inventory key.
  *   - `seniorSharePercent` is deliberately NOT written to `users`: for a SENIOR
@@ -24,6 +24,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { getTableName, type SQL } from 'drizzle-orm'
+import { AuditLogService } from './audit-log.service'
 import { UsersService } from './users.service'
 
 // The operator's own rows are proven in write-actor-locks.unit.spec.ts.
@@ -63,6 +64,8 @@ const makeUser = (over: Row = {}): Row => ({
 interface HarnessOpts {
   /** row returned by findById; `null` => not found */
   existing?: Row | null
+  /** row the transaction reads under the lock; default `existing` */
+  locked?: Row | null
   /** row returned by UPDATE users ... RETURNING; `[]` => zero rows */
   updated?: Row[]
   /** row returned by the archived re-read after a zero-row UPDATE */
@@ -73,6 +76,7 @@ interface HarnessOpts {
 function makeHarness(opts: HarnessOpts = {}) {
   const log: Log = []
   const existing = 'existing' in opts ? opts.existing : makeUser()
+  const locked = 'locked' in opts ? opts.locked : existing
   const updatedRows = opts.updated ?? [makeUser({ ...(existing ?? {}) })]
 
   const makeHandle = (on: 'tx' | 'db') => ({
@@ -90,9 +94,10 @@ function makeHarness(opts: HarnessOpts = {}) {
           }
           log.push(entry)
           let rows: Row[] = []
-          if (c.sql === '"users"."id" = $1')
-            rows =
-              fields === undefined ? (existing ? [existing] : []) : opts.reread ? [opts.reread] : []
+          if (c.sql === '"users"."id" = $1') {
+            const row = fields !== undefined ? opts.reread : on === 'tx' ? locked : existing
+            rows = row ? [row] : []
+          }
           return Object.assign(Promise.resolve(rows), {
             for: async (mode: string) => {
               Object.assign(entry, { op: 'lock', mode })
@@ -123,7 +128,7 @@ function makeHarness(opts: HarnessOpts = {}) {
       }),
     }),
     insert: () => {
-      throw new Error('changeSalary must not insert anything (no audit row in the service)')
+      throw new Error('changeSalary inserts nothing itself')
     },
   })
 
@@ -143,18 +148,24 @@ function makeHarness(opts: HarnessOpts = {}) {
     return opts.shareResult === undefined ? null : opts.shareResult
   })
 
+  const audit = new AuditLogService({} as never)
+  const recordAudit = vi.fn(async (...args: unknown[]) => {
+    log.push({ op: 'audit', args })
+  })
+
   const service = Object.assign(Object.create(UsersService.prototype) as object, {
     db: { db },
+    auditLogService: { diff: audit.diff.bind(audit), record: recordAudit },
     _seniorShare: { proposeSeniorShareChangeInTx },
   }) as unknown as UsersService
-  return { service, existing, log, tx, db, proposeSeniorShareChangeInTx }
+  return { service, existing, log, tx, db, proposeSeniorShareChangeInTx, recordAudit }
 }
 
 const code = (c: string, statusCode: number) => ({
   response: expect.objectContaining({ code: c, statusCode }),
 })
-/** The unlocked read, then the person's row under its lock; a write commits after them. */
-const LOCKED = ['select', 'tx-begin', 'lock']
+/** The unlocked read, the person's row under its lock, then the row the write is judged on. */
+const LOCKED = ['select', 'tx-begin', 'lock', 'select']
 const WRITTEN = [...LOCKED, 'update', 'tx-end']
 const ops = (log: Log) => log.map((e) => e.op)
 const userUpdate = (log: Log) => log.find((e) => e.op === 'update' && e.table === 'users')
@@ -378,7 +389,7 @@ describe('UsersService.changeSalary — zero-row UPDATE', () => {
     expect(ops(h.log)).toEqual([...LOCKED, 'update', 'select'])
     // SR-L-2: `role` rides along in the same re-read and `monthlySalary` (MONTHLY_SALARY_REQUIRED)
     // ride along in the same re-read: each tells its own refusal apart from an archival.
-    expect(h.log[4]).toEqual({
+    expect(h.log[5]).toEqual({
       op: 'select',
       on: 'tx',
       table: 'users',
@@ -512,6 +523,65 @@ describe('UsersService.changeSalary — seniorSharePercent routing', () => {
       run(h, { monthlySalary: 9000, seniorSharePercent: 80 }, 'admin-1'),
     ).rejects.toMatchObject(code('ENTITLEMENT_TARGET_ARCHIVED', 400))
     expect(ops(h.log)).toEqual(LOCKED)
+    expect(h.proposeSeniorShareChangeInTx).not.toHaveBeenCalled()
+  })
+})
+
+describe('UsersService.changeSalary — the locked row decides', () => {
+  const record = (h: ReturnType<typeof makeHarness>) => h.recordAudit.mock.calls[0]![0]
+
+  it('one salary_change record, in the transaction, with the before-values of the locked row', async () => {
+    const h = makeHarness({ locked: makeUser({ salaryCurrency: 'UAH' }) })
+    await run(h, { salaryCurrency: 'USD' })
+    expect(ops(h.log)).toEqual([...LOCKED, 'update', 'audit', 'tx-end'])
+    expect(h.recordAudit.mock.calls).toEqual([
+      [
+        {
+          actorId: ADMIN_ACTOR.id,
+          targetId: 'target-1',
+          action: 'salary_change',
+          changes: { salaryCurrency: { before: 'UAH', after: 'USD' } },
+        },
+        h.tx,
+      ],
+    ])
+  })
+
+  it('under impersonation the record names the operator and says so', async () => {
+    const h = makeHarness({ locked: makeUser({ salaryCurrency: 'UAH' }) })
+    const actor = { ...ADMIN_ACTOR, impersonatorId: 'real-1' }
+    await h.service.changeSalary('target-1', { salaryCurrency: 'USD' }, undefined, actor)
+    expect(record(h)).toMatchObject({
+      actorId: 'real-1',
+      changes: {
+        salaryCurrency: { before: 'UAH', after: 'USD' },
+        __impersonation: { before: null, after: true },
+      },
+    })
+  })
+
+  it('a write that changes nothing leaves no record', async () => {
+    const h = makeHarness()
+    await run(h, { monthlySalary: 1000 })
+    expect(h.recordAudit).not.toHaveBeenCalled()
+  })
+
+  it('a row gone at the lock: 404, nothing is written', async () => {
+    const h = makeHarness({ locked: null })
+    await expect(run(h, { monthlySalary: 2500 })).rejects.toMatchObject(code('USER_NOT_FOUND', 404))
+    expect(ops(h.log)).toEqual(LOCKED)
+  })
+
+  it('the share proposal gets the locked row', async () => {
+    const locked = makeUser({ role: 'SENIOR', seniorSharePercent: 30 })
+    const h = makeHarness({ existing: makeUser({ role: 'SENIOR' }), locked })
+    await run(h, { seniorSharePercent: 80 }, 'admin-1')
+    expect(h.proposeSeniorShareChangeInTx.mock.calls[0]![1]).toBe(locked)
+  })
+
+  it('a person who is no SENIOR at the lock gets no share proposal', async () => {
+    const h = makeHarness({ existing: makeUser({ role: 'SENIOR' }), locked: makeUser() })
+    await run(h, { seniorSharePercent: 80 }, 'admin-1')
     expect(h.proposeSeniorShareChangeInTx).not.toHaveBeenCalled()
   })
 })
