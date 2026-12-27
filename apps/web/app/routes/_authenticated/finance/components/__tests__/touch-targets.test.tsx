@@ -12,8 +12,18 @@ beforeAll(async () => {
 })
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children, ...props }: { children: React.ReactNode } & Record<string, unknown>) => (
-    <a {...(props as Record<string, unknown>)}>{children}</a>
+  Link: ({
+    children,
+    to,
+    className,
+  }: {
+    children: React.ReactNode
+    to: string
+    className?: string
+  }) => (
+    <a href={to} className={className}>
+      {children}
+    </a>
   ),
 }))
 
@@ -62,7 +72,7 @@ describe('finance table touch targets below 1024 px', () => {
     render(
       <table>
         <tbody>
-          <TransactionRow tx={TX} role="ADMIN" rates={undefined} />
+          <TransactionRow tx={TX} role="ADMIN" rates={undefined} onValidate={vi.fn()} />
         </tbody>
       </table>,
       { wrapper: I18nTestProvider },
