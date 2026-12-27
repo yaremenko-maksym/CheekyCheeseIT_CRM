@@ -44,10 +44,10 @@ jobs:
     # Every step has its own limit and the job limit covers their sum, so the comment that names the
     # reason is still posted. Worst cases, with 65 s for a hung API call:
     #   the wait: 600 s + a 15 s pause + a last poll of 2 calls = 745 s (limit 13 min);
-    #   the merge: 4 attempts of (checks 60 + 15 + 130 s, verdict 160 s, merge call 65 s), plus 40 s of
-    #   pauses = 1760 s (limit 30 min).
-    # All limits together: 84 min. test-check-required-checks-file.sh recomputes this.
-    timeout-minutes: 88
+    #   the merge: 4 attempts of (checks 60 + 15 + 130 s, verdict 220 s, merge call 65 s), plus 40 s of
+    #   pauses = 2000 s (limit 34 min).
+    # All limits together: 88 min. test-check-required-checks-file.sh recomputes this.
+    timeout-minutes: 92
     steps:
       - name: Find the open PR for this head
         timeout-minutes: 2
@@ -181,7 +181,7 @@ jobs:
       # GitHub refuse it. The checks get only 60 s: a run still going then starts this workflow again
       # when it completes.
       - name: Squash and merge
-        timeout-minutes: 30
+        timeout-minutes: 34
         id: squash
         if: steps.wait_checks.outcome == 'success'
         env:

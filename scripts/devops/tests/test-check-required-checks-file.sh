@@ -592,6 +592,9 @@ for path in sys.argv[2:]:
         limit, need = int(m.group(1)) * 60, 0
         total += limit
         code = re.sub(r"(?m)^\s*#.*$", "", step)
+        fetch = default(VERDICT, "FETCH_TIMEOUT_SECONDS")
+        if "bash scripts/devops/owner-verdict-fetch.sh" in code and fetch != limit:
+            problems.append(f"{name}: the first read of the PR gets {limit} s, the read before a merge {fetch} s")
         if f"bash scripts/devops/{MERGE}" in code:
             tries = default(MERGE, "MAX_ATTEMPTS")
             one = wait(step) + sum(s for script, s in RECHECK.items() if script in code) + default(MERGE, "CALL_TIMEOUT_SECONDS") + 5
@@ -629,6 +632,11 @@ sed 's/^    timeout-minutes: .*/    timeout-minutes: 60/' "$WF_DIR/auto-merge-on
 assert_red "budget: a job limit below the sum" --contains "the job limit is 3600 s" -- budget "$WS/short-job.yml"
 sed '0,/^        timeout-minutes: /{/^        timeout-minutes: /d}' "$WF_DIR/owner-verdict-merge.yml" >"$WS/no-limit.yml"
 assert_red "budget: a step without a limit" --contains "has no timeout-minutes" -- budget "$WS/no-limit.yml"
+awk '/^        timeout-minutes: /{ last = NR } { line[NR] = $0 } /bash scripts\/devops\/owner-verdict-fetch.sh/{ at = last }
+  END { sub(/[0-9]+/, "4", line[at]); for (i = 1; i <= NR; i++) print line[i] }' \
+  "$WF_DIR/owner-verdict-merge.yml" >"$WS/other-fetch.yml"
+assert_red "budget: the two reads of the PR get different time limits" \
+  --contains "the first read of the PR gets 240 s, the read before a merge 180 s" -- budget "$WS/other-fetch.yml"
 
 # The real repository.
 assert_green "the real repository passes" --contains "OK: 5 required checks" \
