@@ -42,11 +42,10 @@ export function canRemoveMember(
 /** A drop team owns its projects through the drop, a senior team through its senior. */
 export function teamActiveProjects(team: TeamDto, projects: readonly ProjectDto[]): ProjectDto[] {
   const drop = activeMember(team, 'DROP')?.userId
-  const seniors = team.members.filter((m) => m.role === 'SENIOR').map((m) => m.userId)
   return projects.filter((p) => {
     if (p.archivedAt !== null) return false
-    if (team.type === 'DROP') return drop !== undefined && p.dropId === drop
-    return p.seniorId !== null && seniors.includes(p.seniorId)
+    if (team.type === 'DROP') return p.dropId === drop
+    return team.members.some((m) => m.role === 'SENIOR' && m.userId === p.seniorId)
   })
 }
 
@@ -65,11 +64,10 @@ export function addMemberCandidates(
 ): CandidateUser[] {
   const inTeam = new Set(team.members.map((m) => m.userId))
   const hasSenior = team.members.some((m) => m.role === 'SENIOR')
-  const onProject = new Set(
-    projects
-      .filter((p) => p.archivedAt === null)
-      .flatMap((p) => p.members?.filter((m) => m.leftAt === null).map((m) => m.userId) ?? []),
-  )
+  const onProject = (id: string) =>
+    projects.some(
+      (p) => p.archivedAt === null && p.members?.some((m) => m.leftAt === null && m.userId === id),
+    )
   const byName = compareNames(locale)
   return users
     .filter((u) => isAddMemberCandidate(u.role, viewerRole))
@@ -79,7 +77,7 @@ export function addMemberCandidates(
         return { ...u, disabledReason: msg`У команді вже є сеньйор` }
       if (viewerRole !== 'ADMIN' && (u.role === 'SENIOR' || u.role === 'DROP'))
         return { ...u, disabledReason: msg`Додає лише адміністратор` }
-      if (u.role === 'JUNIOR' && onProject.has(u.id))
+      if (u.role === 'JUNIOR' && onProject(u.id))
         return { ...u, disabledReason: msg`Уже має активний проєкт` }
       return u
     })
@@ -99,7 +97,7 @@ export function vacantSeniors(
   const taken = new Set(
     teams
       .filter((team) => !team.archivedAt)
-      .flatMap((team) => team.members.filter((m) => m.role === 'SENIOR' && !m.leftAt))
+      .flatMap((team) => team.members.filter((m) => !m.leftAt))
       .map((m) => m.userId),
   )
   const byName = compareNames(locale)

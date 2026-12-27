@@ -85,11 +85,14 @@ describe('teamActiveProjects', () => {
     project('by-drop', { dropId: 'd', seniorId: 'x' }),
     project('archived', { seniorId: 's', dropId: 'd', archivedAt: LEFT }),
     project('nobody', {}),
+    project('by-hr', { seniorId: 'h' }),
   ]
   const ids = (t: TeamDto) => teamActiveProjects(t, all).map((p) => p.id)
 
   it('a senior team: the projects of its senior', () => {
-    expect(ids(team([member('s', 'SENIOR'), member('d', 'DROP')]))).toEqual(['by-senior'])
+    expect(ids(team([member('s', 'SENIOR'), member('d', 'DROP'), member('h', 'HR')]))).toEqual([
+      'by-senior',
+    ])
     expect(ids(team([]))).toEqual([])
   })
 
@@ -117,6 +120,8 @@ describe('addMemberCandidates', () => {
       members: [
         { userId: 'busy', leftAt: null },
         { userId: 'left', leftAt: LEFT },
+        // On a project too, but only a junior is held by one.
+        { userId: 'hr', leftAt: null },
       ],
     },
     { archivedAt: LEFT, members: [{ userId: 'free', leftAt: null }] },
@@ -156,12 +161,14 @@ describe('addMemberCandidates', () => {
 
   it('a team without a senior takes one', () => {
     expect(list(team([]))).toContainEqual(['senior', null])
+    expect(list(team([member('in', 'HR')]))).toContainEqual(['senior', null])
   })
 
   it('a senior and a drop are added by ADMIN alone, and an HR is told so', () => {
     expect(list(team([]), 'HR')).toContainEqual(['senior', 'Додає лише адміністратор'])
     expect(list(team([]), 'HR')).toContainEqual(['drop', 'Додає лише адміністратор'])
     expect(list(team([]))).toContainEqual(['drop', null])
+    expect(list(team([]), 'HR')).toContainEqual(['free', null])
     // The nearer reason first: ADMIN could not add them either.
     expect(list(team([member('s', 'SENIOR')]), 'HR')).toContainEqual([
       'senior',
