@@ -112,9 +112,8 @@ export function subjectOfRow(row: {
   link: string | null
 }): Pick<SubjectRef, 'subjectType' | 'subjectId'> {
   if (row.subjectId === null && row.type === 'INVOICE_SIGN_REQUIRED') {
-    const id = row.link?.match(/[?&]openTx=([^&]*)/)?.[1]
-    if (id !== undefined && UUID_SHAPE.test(id))
-      return { subjectType: 'TRANSACTION', subjectId: id }
+    const id = row.link?.match(/[?&]openTx=([^&]*)/)?.find((value) => UUID_SHAPE.test(value))
+    if (id !== undefined) return { subjectType: 'TRANSACTION', subjectId: id }
   }
   return {
     subjectType: row.subjectType as NotificationSubjectType | null,
@@ -202,9 +201,8 @@ export function approvalIdsToCheck(rows: SubjectRef[]): string[] {
  * describe what happened, rather than borrowing a foreign meaning from a neighbouring
  * state.
  *
- * A row WITHOUT a structural object (an unregistered type, or a producer that
- * stores only a link) — is not "gone": it never had an object; its button
- * follows the stored link.
+ * A row WITHOUT a structural object is not "gone": it never had an object. Its
+ * button follows the stored link, if there is one.
  *
  * The order of checks is meaningful, not accidental: the OBJECT's state decides
  * before the approval's liveness. The label is derived from the object's kind ("Project in
