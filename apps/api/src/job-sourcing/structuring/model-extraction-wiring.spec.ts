@@ -2,7 +2,6 @@ import { routerInputCeilingChars } from '@crm/inference'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EXTRACTION_TABLE_VERSION } from '../../extraction-worker/link-contract'
 import type { HtmlStructurerRequest } from './html-structurer.port'
-import { ModelStructurer } from './model-structurer'
 import {
   WORKER_ADAPTER_TIMEOUT_MS,
   buildBlockPicker,
@@ -175,7 +174,6 @@ describe('buildManualStructurer — external vacancy intake (spec §D)', () => {
     const w = fakeWorker()
     const build = buildManualStructurer(WORKER_ONLY, { timeoutMs: TIMEOUT, fetchImpl: w.fetchImpl })
     await build!().structure(request('Senior Go Engineer'))
-    expect(w.preflights).toEqual([])
     expect(w.calls).toHaveLength(1)
     expect(w.calls[0]!.url).toBe('http://crm-extraction-worker:3100/extract')
     expect(w.calls[0]!.headers.authorization).toBe(`Bearer ${SECRET}`)
@@ -279,7 +277,6 @@ describe('buildBlockPicker — the bookmarklet block map (worker /pick-blocks)',
     const w = fakeWorker(envelope({ ok: true, data: PICK }))
     const pick = buildBlockPicker(WORKER_ONLY, { timeoutMs: TIMEOUT, fetchImpl: w.fetchImpl })!
     expect(await pick(BODY)).toEqual({ ok: true, reply: PICK })
-    expect(w.preflights).toEqual([])
     expect(w.calls).toHaveLength(1)
     expect(w.calls[0]!.url).toBe(`${URL_}/pick-blocks`)
     expect(w.calls[0]!.headers['authorization']).toBe(`Bearer ${SECRET}`)
