@@ -74,12 +74,14 @@ type LockedRow = { table: 'transactions' | 'payout_requests' | 'users' | 'projec
  * One real 40P01 with the service as the victim. The rival holds the row the service locks
  * second, waits until the service blocks on it, then asks for the row the service already
  * holds. The rival's own `deadlock_timeout` is raised, so the service's check fires first and
- * Postgres aborts the service transaction.
+ * Postgres aborts the service transaction. `rivalWrites` is what the rival commits before the
+ * second attempt gets its locks; without it the rival rolls back.
  */
 export async function runIntoDeadlock(
   conn: { pool: Pool; db: DatabaseService['db'] },
   rows: { lockedFirst: LockedRow; lockedSecond: LockedRow },
   action: () => Promise<unknown>,
+  rivalWrites?: (rival: PoolClient) => Promise<unknown>,
 ): Promise<void> {
   const lock = (client: PoolClient, row: LockedRow) =>
     client.query(`SELECT 1 FROM ${row.table} WHERE id = $1 FOR UPDATE`, [row.id])
@@ -93,7 +95,8 @@ export async function runIntoDeadlock(
     await waitUntilBlockedBy(conn.pool, rival)
     // Granted only after Postgres has aborted the service transaction.
     await lock(rival, rows.lockedFirst)
-    await rival.query('ROLLBACK')
+    await rivalWrites?.(rival)
+    await rival.query(rivalWrites ? 'COMMIT' : 'ROLLBACK')
     expect(await running).toBeNull()
     // The first attempt really died of 40P01; a plain lock wait would prove nothing.
     const firstAttempt = await outcomeOf(transactionSpy.mock.results[0]!.value)

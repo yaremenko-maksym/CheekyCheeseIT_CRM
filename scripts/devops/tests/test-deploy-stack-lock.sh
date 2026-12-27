@@ -67,8 +67,47 @@ assert_green "the refused deploy did no step" -- test "$(steps)" = "A first DDL,
 
 assert_green "the next deploy gets the lock at once" -- run "$WS/gives-up.sh" C 0
 
+# The running script reads files that the next run replaces (.env.production, compose and DDL files,
+# the script itself), so deploy.yml waits for the same lock before it touches the server.
+DEPLOY_YML="$GUARD_DIR/../../.github/workflows/deploy.yml"
+WAIT_STEP='      - name: Wait for a deploy script left on the server'
+wait_step() { # <wait seconds> <file>: the real script of that step
+  awk -v name="$WAIT_STEP" '
+    $0 == name { step = 1; next }
+    step && /^      - / { exit }
+    on { print substr($0, 13) }
+    step && /^          script: / { on = 1 }' "$DEPLOY_YML" |
+    sed -e "s#/opt/crm#$WS/opt#g" -e "s/flock -w 600 /flock -w $1 /" >"$2"
+}
+wait_step 30 "$WS/env-waits.sh"
+wait_step 1 "$WS/env-gives-up.sh"
+
+start_a 4
+assert_red "a run that cannot get the lock says so and exits" \
+  --contains "an earlier deploy script is still running on this server" \
+  -- run "$WS/env-gives-up.sh"
+run "$WS/env-waits.sh" >"$WS/b.log" 2>&1
+assert_green "the next run goes on only after the running script ended" \
+  -- test "$(steps)" = "A first DDL,A second DDL"
+wait "$A_PID"
+# A cancelled run can leave this step waiting on the server, so a late end of it must change nothing.
+rm -rf "$WS/opt"
+run "$WS/env-waits.sh"
+assert_green "the waiting step writes nothing but the lock file" \
+  -- test "$(ls -A "$WS/opt")" = .deploy.lock
+
+# Nothing reaches the server before that step: it is the first SSH or SCP step of the file, and
+# every other job with such a step comes after its job.
+assert_green "the wait is the first server step of deploy.yml" \
+  -- test "$(awk '/^      - name: /{ name = $0 } /uses: appleboy/{ print name; exit }' "$DEPLOY_YML")" = "$WAIT_STEP"
+unordered="$(awk '
+  /^  [a-z-]+:$/ { job = $1 }
+  /^    needs: / { needs[job] = $0 }
+  /uses: appleboy/ && job != "write-env:" && needs[job] !~ /write-env/ { print job }' "$DEPLOY_YML")"
+assert_green "every other job that writes to the server waits for write-env" -- test -z "$unordered"
+
 # The other half: a merge does not cancel a deploy that is running.
 assert_green "deploy.yml queues the next run instead of cancelling the running one" \
-  -- grep -qE '^  cancel-in-progress: false$' "$GUARD_DIR/../../.github/workflows/deploy.yml"
+  -- grep -qE '^  cancel-in-progress: false$' "$DEPLOY_YML"
 
 guard_test_summary "deploy-stack-lock"
