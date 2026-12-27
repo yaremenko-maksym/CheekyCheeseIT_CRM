@@ -33,9 +33,11 @@ describe('a bad search value is dropped, the good ones stay', () => {
   it.each([
     ['/interviews', interviews, { seniorId: 1 }, { seniorId: ID }],
     ['/onboarding', onboarding, { step: 'NOPE' }, { step: 'tos' }],
+    ['/onboarding', onboarding, { step: 'NOPE' }, { step: 'contract' }],
     ['/projects', projects, { status: 'NOPE' }, { status: 'ARCHIVED' }],
     ['/team', team, { archived: 'NOPE' }, { archived: true }],
     ['/vacancies/$vacancyId', vacancy, { tab: 'NOPE' }, { tab: 'applications' }],
+    ['/vacancies/$vacancyId', vacancy, { tab: 'NOPE' }, { tab: 'details' }],
   ])('%s', (_, route, bad, good) => {
     expect(read(route, bad)).toEqual({})
     expect(read(route, good)).toEqual(good)
