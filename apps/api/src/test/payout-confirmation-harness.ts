@@ -133,7 +133,7 @@ export function makeHarness(opts: {
   /** Batch rows of an archived project the scope read finds (MANAGER only); default none. */
   archivedBatchRows?: unknown[]
   /** The recipient under the lock of the write transaction; null: gone. Default a live ADMIN. */
-  lockedRecipient?: object | null
+  lockedRecipient?: object | null | undefined
 }): Harness {
   const updates: UpdateCall[] = []
   const inserts: InsertCall[] = []

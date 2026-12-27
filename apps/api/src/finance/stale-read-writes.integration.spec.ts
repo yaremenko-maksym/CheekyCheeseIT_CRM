@@ -241,8 +241,8 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
     ['FOP', 'USDT', 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
   ])('an income of a %s project that became %s is not booked', async (from, to, code) => {
     await raw.query(
-      `INSERT INTO projects (id, name, company_name, domain, senior_id, rate, currency, status, payment_type)
-       VALUES ($1, 'Stale read', 'Co', 'x.test', $2, 100, 'USD', 'ACTIVE', $3)`,
+      `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, currency, status, payment_type)
+       VALUES ($1, 'Stale read', 'Co', 'x.test', now(), $2, 100, 'USD', 'ACTIVE', $3)`,
       [PROJECT_ID, ADMIN_ID, from],
     )
     const income = {

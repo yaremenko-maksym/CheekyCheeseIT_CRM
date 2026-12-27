@@ -201,7 +201,8 @@ describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
     const h = make({
       live: { seniorId: MANAGER.id, dropId: null, paymentType: 'FOP', archivedAt: null, ...change },
     })
-    await expect(h.svc.createAdminIncome(income, MANAGER)).rejects.toMatchObject({
+    const keyed = { ...income, idempotencyKey: 'a1a2a3a4-0000-4000-8000-000000000012' }
+    await expect(h.svc.createAdminIncome(keyed, MANAGER)).rejects.toMatchObject({
       response: { code },
     })
     expect(h.inserted).toHaveLength(0)
