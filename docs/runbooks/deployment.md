@@ -1012,7 +1012,8 @@ is active only when `NODE_ENV=development`).
      one lands), and `deploy-stack-on-vps.sh` takes `/opt/crm/.deploy.lock` on the server. A run
      cancelled by hand can leave its script working on the server: the next run waits for
      it up to 10 minutes before it replaces any file there (job `write-env`), then stops with
-     `an earlier deploy script is still running`.
+     `an earlier deploy script is still running`. After a cancelled deploy start a new run, not
+     "Re-run failed jobs": that skips `write-env` and its wait.
      An urgent rollback: start the rollback first, then cancel the running deploy by hand. In
      the other order the cancel starts the run that already waits and the rollback queues behind
      it. Hold merges until the rollback runs: a later merge replaces a waiting rollback.
