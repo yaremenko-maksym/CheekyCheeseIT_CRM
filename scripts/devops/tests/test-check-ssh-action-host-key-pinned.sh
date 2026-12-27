@@ -451,7 +451,8 @@ assert_green "a name and a script that only mention the action are not a use of 
 n=0
 for use in 'run: docker run --rm appleboy/drone-ssh:1.8.1' 'container: appleboy/drone-ssh:1.8.1' \
   'run: IMG=appleboy/drone-ssh; docker run "$IMG"' 'run: podman run ghcr.io/appleboy/ssh-action' \
-  'env: { name: appleboy/drone-ssh }' 'matrix: [alpine, appleboy/drone-scp]' \
+  'env: { name: appleboy/drone-ssh }' 'matrix: [alpine, [a, appleboy/drone-scp]]' 'uses: [appleboy/drone-ssh]' \
+  'container: appleboy/scp-action:1' 'run: gh repo clone appleboy/ssh-action' 'run: echo appleboy/drone-ssh > image' \
   'run: curl -L https://github.com/appleboy/drone-ssh/releases/x -o x; ./x'; do
   n=$((n + 1))
   assert_red "'$use' connects without the check -> red" \

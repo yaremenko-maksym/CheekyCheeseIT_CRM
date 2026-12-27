@@ -26,10 +26,11 @@ ACTION_RE = re.compile(r"^(appleboy/[^@\s]+)@(\S.*)$", re.IGNORECASE)
 TAG_COMMENT_RE = re.compile(r"""^['"]?\s*,?\s+#\s*(\S+)""")
 # The owner in any other place: `docker://appleboy/x`, `ghcr.io/appleboy/x`; not `not-appleboy/x`.
 OWNER_RE = re.compile(r"(?<![\w-])appleboy/", re.IGNORECASE)
-# A script, a variable or any other value can start the image or the program (`appleboy/drone-ssh`),
-# which connects like the action does. So every value that names the owner is refused, except
-# a comment line and the bare name of the action: no image has that name, so it is only text.
-MENTION_RE = re.compile(r"^\s*#.*$|(?<![\w/:.-])appleboy/(?:ssh|scp)-action\b", re.IGNORECASE | re.MULTILINE)
+# Any other value can start the image or the program (`appleboy/drone-ssh`), which connects like
+# the action does. So a value that names the owner is refused. Only text is not: the action in a
+# `name:`, a comment line, an `echo` that is a whole line and writes to the log.
+NAME_TEXT_RE = re.compile(r"(?<![\w/:.-])appleboy/(?:ssh|scp)-action(?![\w/:.-])", re.IGNORECASE)
+OTHER_TEXT_RE = re.compile(r"^\s*(?:#.*|echo\s[^;|&<>$`\\]*)$", re.MULTILINE)
 
 # `inputs`: lower-cased name (GitHub ignores the case) -> (value as the runner passes it, line).
 Step = namedtuple("Step", "line action version tag_comment inputs")
@@ -64,6 +65,15 @@ def mappings(node):
             yield from mappings(item)
 
 
+def scalars(node):
+    """The scalar, or the scalars of a list at any depth."""
+    if isinstance(node, yaml.ScalarNode):
+        yield node
+    elif isinstance(node, yaml.SequenceNode):
+        for item in node.value:
+            yield from scalars(item)
+
+
 def read_steps(path):
     """(steps, unreadable): `unreadable` is [(line, text)] for a use of appleboy that is not
     `uses: appleboy/<action>@<version>` with a plain map of inputs. A guard must refuse those."""
@@ -72,8 +82,11 @@ def read_steps(path):
     for mapping in mappings(root):
         keys = {k.value: v for k, v in mapping.value if isinstance(k, yaml.ScalarNode)}
         for name, value in keys.items():
-            for node in value.value if isinstance(value, yaml.SequenceNode) else [value]:
-                if name != "uses" and isinstance(node, yaml.ScalarNode) and OWNER_RE.search(MENTION_RE.sub("", node.value)):
+            if name == "uses" and isinstance(value, yaml.ScalarNode):
+                continue
+            text_re = NAME_TEXT_RE if name == "name" else OTHER_TEXT_RE
+            for node in scalars(value):
+                if OWNER_RE.search(text_re.sub("", node.value)):
                     unreadable.append((node.start_mark.line + 1, "`{}:` names an appleboy image or program".format(name)))
         node = keys.get("uses")
         if not isinstance(node, yaml.ScalarNode) or not OWNER_RE.search(node.value):
