@@ -339,6 +339,24 @@ describe('NotificationsService', () => {
       { id: 'n4', userId: 'u-2', readAt: null, title: 'X', createdAt: new Date(2026, 4, 4) },
     ]
 
+    it('shows an old signature request without a stored object as gone after the trash', async () => {
+      const tx = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
+      const h = makeHarness([
+        { id: 'old', userId: 'u-1', link: `/documents?category=INVOICE&openTx=${tx}` },
+      ])
+      const svc = new NotificationsService(h.db, h.telemetry)
+      h.ctx.scopeUserId = 'u-1'
+      h.ctx.scopeUnreadOnly = false
+      const resolveMany = vi.fn().mockResolvedValue(['missing'])
+      Object.assign(svc, { subjectStates: { resolveMany } })
+
+      const [item] = (await svc.listForUser('u-1', { unreadOnly: false, limit: 10 })).items
+
+      const subject = { subjectType: 'TRANSACTION', subjectId: tx }
+      expect(resolveMany).toHaveBeenCalledWith('u-1', [expect.objectContaining(subject)])
+      expect(item).toMatchObject({ ...subject, subjectMissing: true })
+    })
+
     it('scopes to userId — does not leak other users', async () => {
       const h = makeHarness(seedAll)
       const svc = new NotificationsService(h.db, h.telemetry)

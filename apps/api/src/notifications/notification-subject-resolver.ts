@@ -100,6 +100,28 @@ export function approvalIdFromData(data: unknown): string | null {
   return typeof value === 'string' && UUID_SHAPE.test(value) ? value : null
 }
 
+/**
+ * The object of a stored notification row. An `INVOICE_SIGN_REQUIRED` row written before its
+ * producer stored the object names the transaction only in its link, so the id is read from there;
+ * without it the request to sign would stay active after the transaction went to the trash.
+ */
+export function subjectOfRow(row: {
+  type: string
+  subjectType: string | null
+  subjectId: string | null
+  link: string | null
+}): Pick<SubjectRef, 'subjectType' | 'subjectId'> {
+  if (row.subjectId === null && row.type === 'INVOICE_SIGN_REQUIRED') {
+    const id = row.link?.match(/[?&]openTx=([^&]*)/)?.[1]
+    if (id !== undefined && UUID_SHAPE.test(id))
+      return { subjectType: 'TRANSACTION', subjectId: id }
+  }
+  return {
+    subjectType: row.subjectType as NotificationSubjectType | null,
+    subjectId: row.subjectId,
+  }
+}
+
 /** Groups identifiers by object kind — one query per kind. */
 export function groupSubjectIds(rows: SubjectRef[]): Map<NotificationSubjectType, string[]> {
   const byType = new Map<NotificationSubjectType, Set<string>>()
@@ -180,8 +202,9 @@ export function approvalIdsToCheck(rows: SubjectRef[]): string[] {
  * describe what happened, rather than borrowing a foreign meaning from a neighbouring
  * state.
  *
- * A row WITHOUT a structural object (three legacy types) — is not "gone": it
- * never had an object; its button follows the stored link.
+ * A row WITHOUT a structural object (an unregistered type, or a producer that
+ * stores only a link) — is not "gone": it never had an object; its button
+ * follows the stored link.
  *
  * The order of checks is meaningful, not accidental: the OBJECT's state decides
  * before the approval's liveness. The label is derived from the object's kind ("Project in

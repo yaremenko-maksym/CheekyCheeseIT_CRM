@@ -337,18 +337,10 @@ function actionLabelFor(
 }
 
 /**
- * Подпись кнопки для ветки «по сохранённой ссылке» (COPY-M-3, copy-review
- * круг 1, #714). Зарегистрированный тип (кроме `APPROVAL_*` — у них своя
- * подпись через `actionLabelFor`, эта ветка их не достигает по построению:
- * `notificationActions` проверяет `subjectType`/`subjectId` раньше, а у
- * `APPROVAL_CONFIRMED`/`APPROVAL_REJECTED` они всегда заданы) получает СВОЮ
- * подпись из `ACTION_LABELS`, а не общее «Відкрити»/«Open» — иначе, например,
- * заголовок «Рахунок на підпис» показывал бы кнопку без глагола ровно там,
- * где от человека ждут действия (пример обновлён fix-round 2, copy-review
- * круг 2: заголовок сам переименован из «Рахунок очікує підпису» ещё в
- * COPY-M-1, круг 1, — этот пример здесь просто не поспевал за тем текстом).
- * Незнакомый тип (легаси-десятка до реестра, тип из будущего) по-прежнему
- * получает общее `MISC_MESSAGES.open`.
+ * The button label of a row that has only a stored link (COPY-M-3, #714). A registered type gets
+ * its own label ("Open the invoice", "Open the vacancy") instead of the general "Open". The
+ * `APPROVAL_*` types never come here: their rows always have an object, and
+ * `notificationActions` checks the object first. An unregistered type gets `MISC_MESSAGES.open`.
  */
 function actionLabelForLink(type: string, i18n: I18n): string {
   if (
@@ -461,16 +453,10 @@ export function notificationActions(n: RenderableNotification, i18n: I18n): Noti
       },
     ]
   }
-  // Старые типы (и любой тип из будущего) ведут по сохранённой ссылке.
-  //
-  // COPY-M-3 (copy-review круг 1, #714): три замороженных типа (инвойсы,
-  // вакансии) не несут `subjectType`/`subjectId` (производитель их не
-  // задаёт — см. doc-комментарий на `INFORMING_NOTIFICATION_TYPES`), поэтому
-  // раньше ЛЮБОЙ зарегистрированный тип с одной лишь ссылкой попадал в общий
-  // «Відкрити»/«Open» — хотя `ACTION_LABELS` уже несёт для них подпись по
-  // делу («Підписати рахунок», «Відкрити рахунок», «Відкрити вакансію»).
-  // Незнакомый тип (легаси-десятка ДО реестра, или тип из будущего) по-прежнему
-  // получает общее «Відкрити»: `ACTION_LABELS` для него нет записи вовсе.
+  // A row without an object follows its stored link: an unregistered type, or a producer that
+  // stores only a link (`INVOICE_SIGNED`, `VACANCY_APPLICATION`). A registered type still gets
+  // its own label here (COPY-M-3, #714); an unregistered one has no `ACTION_LABELS` entry and
+  // gets the general "Open".
   if (n.link !== null) {
     return [{ label: actionLabelForLink(n.type, i18n), href: n.link, disabled: false }]
   }

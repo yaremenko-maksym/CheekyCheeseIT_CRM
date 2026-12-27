@@ -433,8 +433,8 @@ export class InvoiceCreationService {
     // The standalone `/finance/invoices` page was removed in batch 2 —
     // notifications now deep-link into `/documents` with the INVOICE
     // category pre-selected and the transaction's invoice dialog auto-
-    // opened via `openTx=<id>`. The subject is what makes the popup and the
-    // email drop the request once the transaction is in the trash.
+    // opened via `openTx=<id>`. The subject is what makes the popup drop
+    // the request once the transaction is in the trash.
     await this.notificationsService.create({
       userId: counterpartyRow.id,
       type: 'INVOICE_SIGN_REQUIRED',

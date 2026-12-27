@@ -7,6 +7,7 @@ import {
   classifyApprovalRow,
   computeSubjectState,
   groupSubjectIds,
+  subjectOfRow,
   type SubjectRef,
   type SubjectState,
 } from './notification-subject-resolver'
@@ -138,6 +139,42 @@ describe('SR-M-18: не-uuid не попадает в запрос к approvals'
     }
     expect(garbageRow.approvalId).toBeNull()
     expect(approvalIdsToCheck([garbageRow])).toEqual([])
+  })
+})
+
+describe('subjectOfRow', () => {
+  const TX = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
+  const row = (over: Partial<Parameters<typeof subjectOfRow>[0]> = {}) => ({
+    type: 'INVOICE_SIGN_REQUIRED',
+    subjectType: null,
+    subjectId: null,
+    link: `/documents?category=INVOICE&openTx=${TX}`,
+    ...over,
+  })
+  const none = { subjectType: null, subjectId: null }
+
+  it('reads the transaction of an old signature request from its link', () => {
+    expect(subjectOfRow(row())).toEqual({ subjectType: 'TRANSACTION', subjectId: TX })
+    expect(subjectOfRow(row({ link: `/documents?openTx=${TX}&category=INVOICE` }))).toEqual({
+      subjectType: 'TRANSACTION',
+      subjectId: TX,
+    })
+  })
+
+  it('keeps the stored object when there is one', () => {
+    const stored = { subjectType: 'TRANSACTION', subjectId: 'tx-stored' }
+    expect(subjectOfRow(row(stored))).toEqual(stored)
+  })
+
+  it.each([
+    ['no link', { link: null }],
+    ['a link without the parameter', { link: '/documents?category=INVOICE' }],
+    ['another parameter with the same ending', { link: `/documents?reopenTx=${TX}` }],
+    ['an id that is not a uuid', { link: '/documents?openTx=abc' }],
+    ['a uuid with a tail', { link: `/documents?openTx=${TX}0` }],
+    ['another type', { type: 'INVOICE_SIGNED' }],
+  ])('leaves the row without an object: %s', (_name, over) => {
+    expect(subjectOfRow(row(over))).toEqual(none)
   })
 })
 
