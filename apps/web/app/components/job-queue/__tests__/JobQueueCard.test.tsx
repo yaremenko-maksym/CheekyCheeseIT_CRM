@@ -478,11 +478,11 @@ describe('JobQueueCard', () => {
     },
   )
 
-  it('«Збіг стеку»: the vacancy stack, hit style on the matched tokens only', () => {
+  it('«Збіг за стеком»: the vacancy stack, hit style on the matched tokens only', () => {
     withCard(cardFixture({ stackKeywords: ['react', 'TypeScript', 'GraphQL'] }))
     renderCard()
     const stack = screen.getByTestId('job-queue-card-stack')
-    expect(screen.getByRole('heading', { name: 'Збіг стеку' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Збіг за стеком' })).toBeVisible()
     const chips = within(stack).getAllByTestId('job-queue-card-stack-chip')
     expect(chips.map((c) => c.textContent)).toEqual(['React', 'TypeScript', 'GraphQL'])
     const hit = within(stack).getByText('TypeScript')
@@ -543,7 +543,7 @@ describe('JobQueueCard', () => {
     expect(chip).not.toHaveClass('truncate')
   })
 
-  it('no stack at all: no «Збіг стеку» block; a stack with no hit still shows', () => {
+  it('no stack at all: no «Збіг за стеком» block; a stack with no hit still shows', () => {
     const first = show(cardFixture({ matchedKeywords: [], stackKeywords: [] }))
     expect(screen.queryByTestId('job-queue-card-stack')).toBeNull()
     first.unmount()

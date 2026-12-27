@@ -114,7 +114,7 @@ export function TailoredResumeEditDialog({
       <SidePanel
         open
         testId="tailored-edit"
-        title={<Trans>Редагувати CV і лист</Trans>}
+        title={<Trans>Редагувати резюме і лист</Trans>}
         description={
           <Trans>Збереження оновить PDF і завантажить його знову. Перевірки не запускаються.</Trans>
         }

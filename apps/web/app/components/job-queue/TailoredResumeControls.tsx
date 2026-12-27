@@ -37,7 +37,7 @@ const REASONS: Record<Exclude<TailoredEligibility, 'READY'>, MessageDescriptor> 
 const STAGES: Record<TailoredRunStage, MessageDescriptor> = {
   FETCHING_POSTING: msg`Завантажуємо опис вакансії`,
   ANALYSING: msg`Аналізуємо вакансію`,
-  TAILORING: msg`Адаптуємо CV`,
+  TAILORING: msg`Адаптуємо резюме`,
   CHECKING: msg`Перевіряємо факти`,
   RENDERING: msg`Створюємо PDF`,
   VISUAL_CHECK: msg`Візуальна перевірка PDF`,
@@ -46,7 +46,7 @@ const STAGES: Record<TailoredRunStage, MessageDescriptor> = {
 const UNAVAILABLE = msg`Сервіс генерації тимчасово недоступний. Спробуйте пізніше.`
 
 const ERRORS: Record<TailoredResumeErrorCode, MessageDescriptor> = {
-  BASE_NOT_VERIFIED: msg`Базове резюме ще не перевірене.`,
+  BASE_NOT_VERIFIED: msg`Базове резюме ще не перевірене. Спершу завершіть його перевірку в профілі сеньйора.`,
   BASE_CHANGED: msg`Базове резюме змінилося під час генерації. Спробуйте ще раз.`,
   NON_ENGLISH: REASONS.NON_ENGLISH,
   NON_LATIN_NAME: REASONS.NON_LATIN_NAME,
@@ -55,11 +55,11 @@ const ERRORS: Record<TailoredResumeErrorCode, MessageDescriptor> = {
   ENTAILMENT_UNAVAILABLE: UNAVAILABLE,
   VISUAL_CHECK_UNAVAILABLE: UNAVAILABLE,
   LIMITS_EXHAUSTED: msg`Добовий ліміт запитів до AI вичерпано. Спробуйте завтра.`,
-  COVER_LETTER_UNGROUNDED: msg`Супровідний лист не пройшов перевірку фактів.`,
+  COVER_LETTER_UNGROUNDED: msg`Супровідний лист не пройшов перевірку фактів. Згенеруйте його ще раз.`,
   RENDER_FAILED: msg`Не вдалося створити PDF. Спробуйте ще раз.`,
   ATS_CHECK_FAILED: msg`PDF не пройшов перевірку читабельності для ATS.`,
   GLYPH_CHECK_FAILED: msg`PDF містить символи, що не відображаються.`,
-  LAYOUT_UNFIXABLE: msg`CV не вдалося вмістити в макет.`,
+  LAYOUT_UNFIXABLE: msg`Резюме не вмістилося в макет. Скоротіть текст або змініть шаблон базового резюме.`,
   VISUAL_CHECK_FAILED: msg`PDF не пройшов візуальну перевірку`,
   STALLED: msg`Генерація зависла й була зупинена. Спробуйте ще раз.`,
   INTERNAL_ERROR: msg`Внутрішня помилка. Спробуйте ще раз.`,
@@ -195,7 +195,7 @@ export function TailoredResumeControls({
           aria-describedby={describedBy}
           onClick={() => start(false)}
         >
-          <Trans>Згенерувати CV і лист</Trans>
+          <Trans>Згенерувати резюме і лист</Trans>
         </PendingButton>
         {reason}
       </>
@@ -219,7 +219,7 @@ export function TailoredResumeControls({
             disabled={view.pdfStatus !== 'READY'}
             onClick={download}
           >
-            <Trans>Завантажити CV</Trans>
+            <Trans>Завантажити резюме</Trans>
           </Button>
           {variant && (
             <>
@@ -308,9 +308,9 @@ export function TailoredResumeControls({
       )}
       <ConfirmCard
         open={confirmOpen}
-        title={<Trans>Перегенерувати CV і лист?</Trans>}
+        title={<Trans>Перегенерувати резюме і лист?</Trans>}
         description={
-          <Trans>Це замінить поточне CV і супровідний лист, разом із вашими правками.</Trans>
+          <Trans>Це замінить поточне резюме і супровідний лист, разом із вашими правками.</Trans>
         }
         act={<Trans>Замінити</Trans>}
         testId={`tailored-regenerate-${seniorId}`}

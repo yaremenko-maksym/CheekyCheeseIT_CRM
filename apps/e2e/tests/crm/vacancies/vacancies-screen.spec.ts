@@ -139,6 +139,55 @@ test('a filter changes the rows without a request and moves nothing above them',
   expect(reads(server.sent)).toBe(1)
 })
 
+test('the filter lives in the address: a reload, a link and Back keep it', async ({
+  asAdmin: page,
+}) => {
+  await serve(page, [DRAFT, PUBLISHED])
+  await serveApplications(page)
+  const rows = page.locator('[data-testid^="vacancy-card-"]')
+  const radio = (value: string) =>
+    page.getByTestId(`vacancies-status-filter-${value}`).getByRole('radio')
+  await page.goto('/vacancies')
+  await expect(rows).toHaveCount(2)
+  await page.getByTestId('vacancies-status-filter-PUBLISHED').click()
+  await expect(page).toHaveURL(/\/vacancies\?status=PUBLISHED$/)
+  await expect(rows).toHaveCount(1)
+  await page.reload()
+  await expect(radio('PUBLISHED')).toBeChecked()
+  await expect(rows).toHaveCount(1)
+  await page.getByTestId(`vacancy-title-link-${PUBLISHED.id}`).click()
+  await expect(page.getByTestId('vacancy-detail-edit')).toBeVisible()
+  await page.goBack()
+  await expect(radio('PUBLISHED')).toBeChecked()
+  await expect(rows).toHaveCount(1)
+
+  // The button of the empty view leaves the address clean and the focus on the page.
+  await page.getByTestId('vacancies-status-filter-CLOSED').click()
+  await page.getByRole('button', { name: 'Показати всі' }).click()
+  await expect(page).toHaveURL(/\/vacancies$/)
+  await expect(rows).toHaveCount(2)
+  await expect(page.getByTestId('vacancies-page')).toBeFocused()
+
+  await page.goto('/vacancies?status=ARCHIVED')
+  await expect(radio('ALL')).toBeChecked()
+  await expect(rows).toHaveCount(2)
+})
+
+test('a filter does not ask about the text typed in the form beside it', async ({
+  asAdmin: page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await serve(page)
+  await page.goto('/vacancies')
+  await page.getByTestId('vacancy-create-button').click()
+  const title = page.getByTestId('vacancy-form-title')
+  await title.fill('Typed beside the list')
+  await page.getByTestId('vacancies-status-filter-CLOSED').click()
+  await expect(page).toHaveURL(/status=CLOSED$/)
+  await expect(page.getByTestId('form-discard')).toHaveCount(0)
+  await expect(title).toHaveValue('Typed beside the list')
+})
+
 test('publish asks first, sends one request, and the row says so', async ({ asAdmin: page }) => {
   const server = await serve(page)
   await page.goto('/vacancies')

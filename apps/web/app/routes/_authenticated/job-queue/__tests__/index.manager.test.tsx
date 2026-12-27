@@ -209,7 +209,7 @@ describe('/job-queue — MANAGER', () => {
     expect(within(frame).getByTestId('job-queue-filters-button')).toBeInTheDocument()
     expect(within(frame).getByTestId('job-queue-sort')).toBeInTheDocument()
     expect(within(loading).getAllByTestId('job-queue-skeleton-row')).toHaveLength(5)
-    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Завантажуємо чергу')
+    expect(screen.getByText('Завантажуємо чергу')).toBeInTheDocument()
     expect(urls).not.toContain('/job-queue')
   })
 })

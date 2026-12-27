@@ -310,13 +310,13 @@ describe('MatchedSeniors wiring', () => {
     expect(batchCalls()).toHaveLength(1)
     expect(screen.queryByTestId(`tailored-${S1}`)).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(container.textContent).not.toMatch(/помилк|CV/i)
+    expect(container.textContent).not.toMatch(/помилк|CV|резюме/i)
   })
 
   it('a READY row shows its controls in the senior block (one batch request per card)', async () => {
     routeGets()
     renderCard()
-    const button = await screen.findByRole('button', { name: 'Згенерувати CV і лист' })
+    const button = await screen.findByRole('button', { name: 'Згенерувати резюме і лист' })
     expect(button).toBeEnabled()
     expect(screen.getByTestId(`tailored-${S1}`)).toContainElement(button)
     expect(batchCalls()).toHaveLength(1)
@@ -331,7 +331,7 @@ describe('MatchedSeniors wiring', () => {
     routeGets({ details: [detail(row({ runStatus: 'QUEUED' }))] })
     renderCard()
     await waitFor(() => expect(sentinel).toHaveBeenCalledTimes(1))
-    await user().click(await screen.findByRole('button', { name: 'Згенерувати CV і лист' }))
+    await user().click(await screen.findByRole('button', { name: 'Згенерувати резюме і лист' }))
     await waitFor(() => expect(batchCalls()).toHaveLength(2))
     await tick(1000)
     expect(sentinel).toHaveBeenCalledTimes(1)
@@ -344,7 +344,7 @@ describe('MatchedSeniors wiring', () => {
     post.mockImplementation(() => Promise.reject({ isAxiosError: true, response }))
     routeGets()
     renderCard()
-    await user().click(await screen.findByRole('button', { name: 'Згенерувати CV і лист' }))
+    await user().click(await screen.findByRole('button', { name: 'Згенерувати резюме і лист' }))
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     await tick(1000)
     expect(batchCalls()).toHaveLength(reads)
@@ -381,7 +381,7 @@ describe('MatchedSeniors wiring', () => {
       url.endsWith(`/seniors/${S1}/tailored`) ? notFound() : ok([row()]),
     )
     post.mockImplementation(() => new Promise(() => {}))
-    const generate = () => screen.findByRole('button', { name: 'Згенерувати CV і лист' })
+    const generate = () => screen.findByRole('button', { name: 'Згенерувати резюме і лист' })
     // Seen before, so its rows are there at once and the controls are never away in between.
     const { rerender } = render(cardOf(NEXT), { wrapper: Wrapper })
     await generate()
@@ -430,7 +430,7 @@ describe('MatchedSeniors wiring', () => {
     post.mockClear()
     routeGets({ rows: [row()] })
     renderCard()
-    await screen.findByRole('button', { name: 'Згенерувати CV і лист' })
+    await screen.findByRole('button', { name: 'Згенерувати резюме і лист' })
     await tick(1000)
     expect(post).not.toHaveBeenCalled()
   })
@@ -440,7 +440,7 @@ describe('TailoredResumeControls', () => {
   it('READY row shows the generate button', () => {
     routeGets()
     renderControls()
-    const button = screen.getByRole('button', { name: 'Згенерувати CV і лист' })
+    const button = screen.getByRole('button', { name: 'Згенерувати резюме і лист' })
     expect(button).toBeEnabled()
     expect(button).not.toHaveAttribute('aria-disabled')
     expect(screen.queryByRole('button', { name: 'Редагувати' })).toBeNull()
@@ -457,11 +457,11 @@ describe('TailoredResumeControls', () => {
   it('POSTING_PENDING row shows a disabled button with the reason', () => {
     routeGets()
     renderControls(row({ eligibility: 'POSTING_PENDING' }))
-    expect(screen.getByRole('button', { name: 'Згенерувати CV і лист' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Згенерувати резюме і лист' })).toHaveAttribute(
       'aria-disabled',
       'true',
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Згенерувати CV і лист' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Згенерувати резюме і лист' }))
     expect(post).not.toHaveBeenCalled()
     expect(screen.getByTestId(`tailored-reason-${S1}`)).toHaveTextContent(
       'Опис вакансії ще завантажується',
@@ -469,7 +469,7 @@ describe('TailoredResumeControls', () => {
   })
 
   it.each([
-    ['unpublished', row({ eligibility: 'NON_ENGLISH' }), 'Згенерувати CV і лист'],
+    ['unpublished', row({ eligibility: 'NON_ENGLISH' }), 'Згенерувати резюме і лист'],
     ['published', row({ ...PUBLISHED, eligibility: 'NON_ENGLISH' }), 'Перегенерувати'],
   ] as const)('the %s disabled button is described by its reason', async (_, r, name) => {
     routeGets({ details: [detail({ eligibility: 'NON_ENGLISH' })] })
@@ -482,7 +482,7 @@ describe('TailoredResumeControls', () => {
   it('an eligible generate button has no description', () => {
     routeGets()
     renderControls()
-    expect(screen.getByRole('button', { name: 'Згенерувати CV і лист' })).not.toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Згенерувати резюме і лист' })).not.toHaveAttribute(
       'aria-describedby',
     )
   })
@@ -502,7 +502,7 @@ describe('TailoredResumeControls', () => {
     const running = row({ runStatus: 'RUNNING', runStage: 'TAILORING', runErrorCode: 'STALLED' })
     routeGets({ details: [detail(running)] })
     renderControls(running)
-    expect(screen.getByRole('status')).toHaveTextContent('Адаптуємо CV')
+    expect(screen.getByRole('status')).toHaveTextContent('Адаптуємо резюме')
     expect(screen.queryByRole('button')).toBeNull()
     // the previous run's code stays on the row until this run ends
     expect(screen.queryByTestId(`tailored-error-${S1}`)).toBeNull()
@@ -512,7 +512,7 @@ describe('TailoredResumeControls', () => {
     [null, 'QUEUED', 'У черзі'],
     ['FETCHING_POSTING', 'RUNNING', 'Завантажуємо опис вакансії'],
     ['ANALYSING', 'RUNNING', 'Аналізуємо вакансію'],
-    ['TAILORING', 'RUNNING', 'Адаптуємо CV'],
+    ['TAILORING', 'RUNNING', 'Адаптуємо резюме'],
     ['CHECKING', 'RUNNING', 'Перевіряємо факти'],
     ['RENDERING', 'RUNNING', 'Створюємо PDF'],
     ['VISUAL_CHECK', 'RUNNING', 'Візуальна перевірка PDF'],
@@ -523,7 +523,10 @@ describe('TailoredResumeControls', () => {
   })
 
   it.each([
-    ['BASE_NOT_VERIFIED', 'Базове резюме ще не перевірене.'],
+    [
+      'BASE_NOT_VERIFIED',
+      'Базове резюме ще не перевірене. Спершу завершіть його перевірку в профілі сеньйора.',
+    ],
     ['BASE_CHANGED', 'Базове резюме змінилося під час генерації. Спробуйте ще раз.'],
     ['NON_ENGLISH', 'Базове резюме не англійською мовою'],
     ['NON_LATIN_NAME', 'Ім’я в резюме не латиницею'],
@@ -532,11 +535,17 @@ describe('TailoredResumeControls', () => {
     ['ENTAILMENT_UNAVAILABLE', 'Сервіс генерації тимчасово недоступний. Спробуйте пізніше.'],
     ['VISUAL_CHECK_UNAVAILABLE', 'Сервіс генерації тимчасово недоступний. Спробуйте пізніше.'],
     ['LIMITS_EXHAUSTED', 'Добовий ліміт запитів до AI вичерпано. Спробуйте завтра.'],
-    ['COVER_LETTER_UNGROUNDED', 'Супровідний лист не пройшов перевірку фактів.'],
+    [
+      'COVER_LETTER_UNGROUNDED',
+      'Супровідний лист не пройшов перевірку фактів. Згенеруйте його ще раз.',
+    ],
     ['RENDER_FAILED', 'Не вдалося створити PDF. Спробуйте ще раз.'],
     ['ATS_CHECK_FAILED', 'PDF не пройшов перевірку читабельності для ATS.'],
     ['GLYPH_CHECK_FAILED', 'PDF містить символи, що не відображаються.'],
-    ['LAYOUT_UNFIXABLE', 'CV не вдалося вмістити в макет.'],
+    [
+      'LAYOUT_UNFIXABLE',
+      'Резюме не вмістилося в макет. Скоротіть текст або змініть шаблон базового резюме.',
+    ],
     ['VISUAL_CHECK_FAILED', 'PDF не пройшов візуальну перевірку'],
     ['STALLED', 'Генерація зависла й була зупинена. Спробуйте ще раз.'],
     ['INTERNAL_ERROR', 'Внутрішня помилка. Спробуйте ще раз.'],
@@ -544,7 +553,7 @@ describe('TailoredResumeControls', () => {
     routeGets()
     renderControls(row({ runStatus: 'FAILED', runErrorCode }))
     expect(screen.getByTestId(`tailored-error-${S1}`)).toHaveTextContent(text)
-    expect(screen.getByRole('button', { name: 'Згенерувати CV і лист' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Згенерувати резюме і лист' })).toBeEnabled()
   })
 
   it('a published row with a changed base shows the hint and keeps the download', async () => {
@@ -553,7 +562,7 @@ describe('TailoredResumeControls', () => {
     expect(screen.getByTestId(`tailored-base-changed-${S1}`)).toHaveTextContent(
       'Резюме або вакансія змінилися після генерації. Перегенерувати?',
     )
-    expect(await screen.findByRole('button', { name: 'Завантажити CV' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'Завантажити резюме' })).toBeEnabled()
     expect(screen.getByTestId(`tailored-base-changed-${S1}`)).not.toBeNull()
   })
 
@@ -581,17 +590,17 @@ describe('TailoredResumeControls', () => {
   it('a published variant without a letter offers the download only', async () => {
     routeGets({ details: [detail({ coverLetter: null })] })
     renderControls(row(PUBLISHED))
-    expect(await screen.findByRole('button', { name: 'Завантажити CV' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'Завантажити резюме' })).toBeEnabled()
     await waitFor(() => expect(detailCalls()).toHaveLength(1))
     await tick(100)
     expect(screen.queryByRole('button', { name: 'Копіювати лист' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Редагувати' })).toBeNull()
   })
 
-  it('Download CV downloads the PDF through an anchor in the team scope', async () => {
+  it('Download resume downloads the PDF through an anchor in the team scope', async () => {
     routeGets({ details: [detail()] })
     renderControls(row(PUBLISHED), HR_TEAM)
-    await user().click(await screen.findByRole('button', { name: 'Завантажити CV' }))
+    await user().click(await screen.findByRole('button', { name: 'Завантажити резюме' }))
     expect(anchorClicks).toEqual([
       `/api/job-queue/${OPP}/seniors/${S1}/tailored/pdf?teamId=${TEAM}`,
     ])
@@ -602,7 +611,7 @@ describe('TailoredResumeControls', () => {
   it('a run mounted in progress downloads once when it succeeds', async () => {
     routeGets({ details: [detail(row({ runStatus: 'RUNNING', runStage: 'TAILORING' })), detail()] })
     renderControls(row({ runStatus: 'RUNNING', runStage: 'TAILORING' }))
-    await screen.findByText('Адаптуємо CV')
+    await screen.findByText('Адаптуємо резюме')
     await tick(5000)
     await waitFor(() => expect(anchorClicks).toHaveLength(1))
     await tick(30_000)
@@ -689,7 +698,7 @@ describe('TailoredResumeControls', () => {
     post.mockImplementation(() => ok({ runId: RUN }))
     routeGets({ details: [detail(row({ runStatus: 'FAILED', runErrorCode: 'STALLED' }))] })
     renderControls()
-    await user().click(screen.getByRole('button', { name: 'Згенерувати CV і лист' }))
+    await user().click(screen.getByRole('button', { name: 'Згенерувати резюме і лист' }))
     expect(await screen.findByTestId(`tailored-error-${S1}`)).toHaveTextContent(
       'Генерація зависла й була зупинена. Спробуйте ще раз.',
     )
@@ -718,7 +727,7 @@ describe('TailoredResumeControls', () => {
     const u = user()
     await u.click(await enabled('Перегенерувати'))
     await u.click(await screen.findByRole('button', { name: 'Замінити' }))
-    await screen.findByText('Адаптуємо CV')
+    await screen.findByText('Адаптуємо резюме')
     await tick(5000)
     await waitFor(() => expect(detailCalls()).toHaveLength(3))
     await tick(1000)
@@ -735,7 +744,7 @@ describe('TailoredResumeControls', () => {
       ],
     })
     renderControls()
-    await user().click(screen.getByRole('button', { name: 'Згенерувати CV і лист' }))
+    await user().click(screen.getByRole('button', { name: 'Згенерувати резюме і лист' }))
     expect(post).toHaveBeenCalledWith(`/job-queue/${OPP}/seniors/${S1}/tailored`, {
       overwrite: false,
     })
@@ -755,7 +764,7 @@ describe('TailoredResumeControls', () => {
     post.mockImplementation(() => ok({ runId: RUN }))
     routeGets({ details: [detail(row({ runStatus: 'QUEUED' }))] })
     renderControls(row(), HR_TEAM)
-    await user().click(screen.getByRole('button', { name: 'Згенерувати CV і лист' }))
+    await user().click(screen.getByRole('button', { name: 'Згенерувати резюме і лист' }))
     expect(post).toHaveBeenCalledWith(`/job-queue/${OPP}/seniors/${S1}/tailored`, {
       teamId: TEAM,
       overwrite: false,
@@ -771,7 +780,7 @@ describe('TailoredResumeControls', () => {
       ],
     })
     renderControls()
-    await user().click(screen.getByRole('button', { name: 'Згенерувати CV і лист' }))
+    await user().click(screen.getByRole('button', { name: 'Згенерувати резюме і лист' }))
     await screen.findByText('Перевіряємо факти')
     await tick(5000)
     expect(await screen.findByTestId(`tailored-error-${S1}`)).toHaveTextContent(
@@ -798,7 +807,7 @@ describe('TailoredResumeControls', () => {
     )
     routeGets()
     renderControls()
-    await user().click(screen.getByRole('button', { name: 'Згенерувати CV і лист' }))
+    await user().click(screen.getByRole('button', { name: 'Згенерувати резюме і лист' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Команда вичерпала денний ліміт генерацій резюме. Спробуйте завтра.',
     )
@@ -853,7 +862,7 @@ describe('TailoredResumeControls', () => {
     await u.click(await screen.findByRole('button', { name: 'Перегенерувати' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent(
-      'Це замінить поточне CV і супровідний лист, разом із вашими правками.',
+      'Це замінить поточне резюме і супровідний лист, разом із вашими правками.',
     )
     await u.click(screen.getByTestId(`tailored-regenerate-${S1}-back`))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
@@ -1169,7 +1178,7 @@ describe('TailoredResumeControls', () => {
     routeGets({ details: [detail()] })
     const first = renderControls()
     const u = user()
-    await u.click(screen.getByRole('button', { name: 'Згенерувати CV і лист' }))
+    await u.click(screen.getByRole('button', { name: 'Згенерувати резюме і лист' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Немає з’єднання. Нічого не надіслано.',
     )
@@ -1191,7 +1200,7 @@ describe('TailoredResumeControls', () => {
     async (pdfStatus) => {
       routeGets({ details: [detail({ pdfStatus })] })
       renderControls(row({ ...PUBLISHED, pdfStatus }))
-      expect(await screen.findByRole('button', { name: 'Завантажити CV' })).toBeDisabled()
+      expect(await screen.findByRole('button', { name: 'Завантажити резюме' })).toBeDisabled()
       expect(screen.getByRole('button', { name: 'Редагувати' })).toBeDisabled()
       expect(screen.getByRole('status')).toHaveTextContent('Оновлюємо PDF')
     },

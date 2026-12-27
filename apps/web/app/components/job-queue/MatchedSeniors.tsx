@@ -404,9 +404,9 @@ export function MatchedSeniors({
         icon={<Ban aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />}
         title={
           admin ? (
-            <Trans>Усі сеньйори зі збігом внесли компанію до стоп-листа</Trans>
+            <Trans>Усі сеньйори зі збігом внесли компанію до своїх стоп-листів</Trans>
           ) : (
-            <Trans>Усі сеньйори ваших команд зі збігом внесли компанію до стоп-листа</Trans>
+            <Trans>Усі сеньйори ваших команд зі збігом внесли компанію до своїх стоп-листів</Trans>
           )
         }
         body={<Trans>Стек збігається, проте вакансію їм не пропонують.</Trans>}

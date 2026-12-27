@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Briefcase, Plus } from 'lucide-react'
-import type { Vacancy, VacancyStatus } from '@crm/shared'
+import { z } from 'zod'
+import { vacancyStatusSchema, type Vacancy, type VacancyStatus } from '@crm/shared'
 import { FilterChips } from '@/components/recruiting/FilterChips'
 import { DiscardQuestion } from '@/components/recruiting/DiscardQuestion'
 import {
@@ -33,7 +34,11 @@ import { VACANCIES_TITLE_ID } from './constants'
 import { useVacancyActions } from './use-vacancy-actions'
 import { NEW_VACANCY, useVacancyWrites } from './use-vacancy-writes'
 
+// No status in the address is all of them, and so is one that does not exist.
+const searchSchema = z.object({ status: vacancyStatusSchema.optional().catch(undefined) })
+
 export const Route = createFileRoute('/_authenticated/vacancies/')({
+  validateSearch: (search) => searchSchema.parse(search),
   component: VacanciesListPage,
 })
 
@@ -66,7 +71,7 @@ function noneOf(filter: StatusFilter): { title: ReactNode; text: ReactNode } {
   }
 }
 
-/** Keyed by the account: a filter or a form of the one who left never meets the one who came. */
+/** Keyed by the account: a form of the one who left never meets the one who came. */
 export function VacanciesListPage() {
   const { user } = useAuth()
   return <VacanciesScreen key={user?.id} />
@@ -85,7 +90,14 @@ function VacanciesScreen() {
   const list = useVacancies()
   const writes = useVacancyWrites()
   const actions = useVacancyActions(writes)
-  const [filter, setFilter] = useState<StatusFilter>('ALL')
+  const filter: StatusFilter = Route.useSearch().status ?? 'ALL'
+  const navigate = useNavigate()
+  const setFilter = (next: StatusFilter) =>
+    void navigate({
+      to: '/vacancies',
+      search: next === 'ALL' ? {} : { status: next },
+      replace: true,
+    })
   const [form, setForm] = useState<OpenForm | null>(null)
   const [formDirty, setFormDirty] = useState<boolean>()
   /** What the user asked to open while another form holds unsaved text: null is a new one. */

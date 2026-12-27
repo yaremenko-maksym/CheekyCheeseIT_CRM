@@ -24,6 +24,9 @@ const env = vi.hoisted(() => ({
   device: 'desktop' as string,
   user: { id: 'admin-1', role: 'ADMIN' } as { id: string; role: string } | null,
   navigate: vi.fn(),
+  /** The search of the address, read and written as the router does. */
+  search: {} as { status?: string },
+  onSearch: () => {},
   snackbar: vi.fn(),
   undoToast: vi.fn(),
   track: vi.fn(),
@@ -74,7 +77,19 @@ vi.mock('@tanstack/react-router', () => ({
       {children}
     </a>
   ),
-  createFileRoute: () => (options: unknown) => options,
+  createFileRoute: () => (options: { validateSearch: (search: object) => object }) => ({
+    ...options,
+    useSearch: () =>
+      options.validateSearch(
+        useSyncExternalStore(
+          (listener) => {
+            env.onSearch = listener
+            return () => {}
+          },
+          () => env.search,
+        ),
+      ),
+  }),
 }))
 
 import { VacanciesListPage } from '../index'
@@ -116,6 +131,12 @@ beforeEach(async () => {
   for (const spy of [env.navigate, env.snackbar, env.undoToast, env.track, env.form])
     spy.mockReset()
   vi.mocked(toast.error).mockReset()
+  env.search = {}
+  env.navigate.mockImplementation(({ to, search }: { to: string; search: object }) => {
+    if (to !== '/vacancies') return
+    env.search = search
+    env.onSearch()
+  })
   env.leave = { status: 'idle' }
 })
 
@@ -249,6 +270,31 @@ describe('empty and filter', () => {
       expect(api.get).toHaveBeenCalledTimes(1)
     },
   )
+
+  it('the filter lives in the address, in place of the one before', async () => {
+    await openPage([DRAFT])
+    fireEvent.click(within(chip('CLOSED')).getByRole('radio'))
+    fireEvent.click(screen.getByRole('button', { name: 'Показати всі' }))
+    fireEvent.click(within(chip('DRAFT')).getByRole('radio'))
+    fireEvent.click(within(chip('ALL')).getByRole('radio'))
+    expect(env.navigate.mock.calls).toEqual(
+      [{ status: 'CLOSED' }, {}, { status: 'DRAFT' }, {}].map((search) => [
+        { to: '/vacancies', search, replace: true },
+      ]),
+    )
+  })
+
+  it.each([
+    ['DRAFT', 'DRAFT', 1],
+    ['CLOSED', 'CLOSED', 1],
+    ['ARCHIVED', 'ALL', 3],
+    [['DRAFT'], 'ALL', 3],
+  ])('an address with the status %j opens the filter %s', async (value, filter, rows) => {
+    env.search = { status: value as string }
+    await openPage()
+    expect(within(chip(filter)).getByRole('radio')).toBeChecked()
+    expect(screen.getAllByTestId(/^vacancy-card-/)).toHaveLength(rows)
+  })
 
   it('another filter starts from its first row', async () => {
     await openPage()
@@ -819,10 +865,11 @@ describe('the form on the page', () => {
 
   it('another account starts with its own page', async () => {
     const { rerender } = await openPage()
-    fireEvent.click(within(chip('DRAFT')).getByRole('radio'))
+    fireEvent.click(screen.getByTestId('vacancy-create-button'))
+    expect(screen.getByTestId('vacancy-form-title')).toBeInTheDocument()
     env.user = { id: 'hr-1', role: 'HR' }
     rerender(<VacanciesListPage />)
-    expect(within(chip('ALL')).getByRole('radio')).toBeChecked()
+    expect(screen.queryByTestId('vacancy-form-title')).toBeNull()
     env.user = { id: 'admin-1', role: 'ADMIN' }
   })
 })

@@ -74,7 +74,7 @@ export function useCardGate(
           <div className="flex min-w-0 flex-col gap-0.5">
             <p className="font-medium text-destructive">
               {card.availability === 'EXPIRED' ? (
-                <Trans>Термін вакансії на джерелі минув</Trans>
+                <Trans>Термін дії вакансії на джерелі минув</Trans>
               ) : (
                 <Trans>Вакансію закрито на джерелі</Trans>
               )}

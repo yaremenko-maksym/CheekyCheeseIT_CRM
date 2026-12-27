@@ -472,7 +472,7 @@ describe('MatchedSeniors', () => {
     )
     const empty = screen.getByTestId('job-queue-seniors-stop-all')
     expect(empty).toHaveTextContent(
-      'Усі сеньйори ваших команд зі збігом внесли компанію до стоп-листаСтек збігається, проте вакансію їм не пропонують.',
+      'Усі сеньйори ваших команд зі збігом внесли компанію до своїх стоп-листівСтек збігається, проте вакансію їм не пропонують.',
     )
     expect(screen.queryByTestId('job-queue-stop-some')).toBeNull()
     expect(screen.queryByRole('list')).toBeNull()
@@ -489,7 +489,7 @@ describe('MatchedSeniors', () => {
       ADMIN,
     )
     expect(screen.getByTestId('job-queue-seniors-stop-all')).toHaveTextContent(
-      /^Усі сеньйори зі збігом внесли компанію до стоп-листа/,
+      /^Усі сеньйори зі збігом внесли компанію до своїх стоп-листів/,
     )
   })
 
@@ -504,7 +504,7 @@ describe('MatchedSeniors', () => {
       }),
     )
     expect(screen.getByTestId('job-queue-seniors-stop-all')).toHaveTextContent(
-      'Усі сеньйори ваших команд зі збігом внесли компанію до стоп-листаСтек збігається, проте вакансію їм не пропонують.',
+      'Усі сеньйори ваших команд зі збігом внесли компанію до своїх стоп-листівСтек збігається, проте вакансію їм не пропонують.',
     )
     expect(screen.queryByTestId('job-queue-seniors-triage')).toBeNull()
     expect(screen.queryByText('Сеньйорів не підібрано автоматично')).toBeNull()

@@ -47,10 +47,6 @@ msgstr "On all of your projects, the administrator declares income (USDT). Conta
 msgid "Без перекладу цією мовою показується основний текст вакансії."
 msgstr "Without a translation, this language shows the vacancy’s original text."
 
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Це замінить поточне CV і супровідний лист, разом із вашими правками."
-msgstr "This replaces the current CV and cover letter, including your edits."
-
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Не вдалося завантажити налаштування"
 msgstr "Could not load the settings"
@@ -484,11 +480,6 @@ msgstr "drop"
 #: apps/web/app/components/job-queue/JobQueueActions.tsx
 msgid "Не записувати"
 msgstr "Don't log it"
-
-#: apps/web/app/components/job-queue/JobQueueRow.tsx
-#: apps/web/app/components/job-queue/MatchedSeniors.tsx
-msgid "Усі сеньйори зі збігом внесли компанію до стоп-листа"
-msgstr "All matching seniors stop-listed this company"
 
 #: apps/web/app/components/job-sourcing/SourceBudgetRow.tsx
 msgid "Ліміт джерела на місяць вичерпано"
@@ -1423,7 +1414,7 @@ msgstr "Go to templates"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Дії адміністратора: {who}"
-msgstr "Administrator actions: {who}"
+msgstr "Admin actions: {who}"
 
 #. placeholder {0}: user.pendingSeniorShare.approverName
 #. placeholder {1}: user.seniorSharePercent
@@ -1733,7 +1724,7 @@ msgstr "Recognizing the resume"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Дії адміністратора"
-msgstr "Administrator actions"
+msgstr "Admin actions"
 
 #. placeholder {0}: (currentTos?.version ?? 0) + 1
 #: apps/web/app/routes/_authenticated/admin/tos.new.tsx
@@ -1883,6 +1874,7 @@ msgstr "By role"
 msgid "Виправити"
 msgstr "Fix"
 
+#: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "Збіг за стеком"
 msgstr "Stack match"
@@ -2173,6 +2165,10 @@ msgstr "Policy valid until"
 #: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
 msgid "Поточний місяць"
 msgstr "Current month"
+
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Базове резюме ще не перевірене. Спершу завершіть його перевірку в профілі сеньйора."
+msgstr "The base resume is not verified yet. Finish its check in the senior’s profile first."
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyFormFields.tsx
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyReadView.tsx
@@ -6424,6 +6420,11 @@ msgstr "Enter the payout amount: there is no exchange rate right now, so it was 
 msgid "Скасувати редагування"
 msgstr "Cancel editing"
 
+#: apps/web/app/components/job-queue/JobQueueRow.tsx
+#: apps/web/app/components/job-queue/MatchedSeniors.tsx
+msgid "Усі сеньйори зі збігом внесли компанію до своїх стоп-листів"
+msgstr "All matching seniors stop-listed this company"
+
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LegacyBreakdownCard.tsx
 msgid "Власник — на руках"
 msgstr "Owner — in hand"
@@ -6463,6 +6464,10 @@ msgstr "Creating"
 #: apps/web/app/components/not-found.tsx
 msgid "Сторінку не знайдено"
 msgstr "Page not found"
+
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Адаптуємо резюме"
+msgstr "Tailoring the resume"
 
 #: apps/web/app/routes/_authenticated/finance/constants.ts
 msgid "Дохід з проєкту"
@@ -7224,10 +7229,6 @@ msgstr "No Meeting Recorder connections yet"
 msgid "Чек зберігається за зовнішнім посиланням — відкриється у новій вкладці"
 msgstr "The receipt is stored at an external link — it will open in a new tab"
 
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Супровідний лист не пройшов перевірку фактів."
-msgstr "The cover letter failed the fact check."
-
 #: apps/web/app/routes/_authenticated/index.tsx
 msgid "Співбесід"
 msgstr "Interviews"
@@ -7414,6 +7415,10 @@ msgstr "no senior or drop share was recorded"
 msgid "Немає сеньйорів"
 msgstr "No seniors"
 
+#: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
+msgid "У сеньйора немає резюме. Додайте його в профілі сеньйора, щоб записати подачу."
+msgstr "The senior has no resume. Add one in the senior’s profile to log the submission."
+
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
@@ -7529,10 +7534,6 @@ msgstr "No senior assigned"
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "<0>{0}</0> і її сеньйор <1>{1}</1> — пов’язана пара, прибрати по одному не можна. В архів підуть: профіль сеньйора, команда і всі його проєкти ({2, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
 msgstr "<0>{0}</0> and its senior <1>{1}</1> are a linked pair — you cannot remove just one. Archiving covers: the senior's profile, the team and all its projects ({2, plural, one {# project} other {# projects}}{projectNamesSuffix})."
-
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Перегенерувати CV і лист?"
-msgstr "Regenerate the CV and letter?"
 
 #: apps/web/app/components/pending/PendingItemRow.tsx
 msgid "{variant, select, proposedFrom {Зараз {cur}% → запропоновано {pct}%} proposedNew {Запропоновано {pct}%} proposingFrom {Зараз {cur}% → пропонують {pct}%} proposingNew {Пропонують {pct}%} other {{pct}%}}"
@@ -7925,6 +7926,10 @@ msgstr "Vacancy text"
 msgid "Прибрано: {0}"
 msgstr "Removed: {0}"
 
+#: apps/web/app/components/job-queue/JobQueueActions.tsx
+msgid "Термін дії вакансії на джерелі минув"
+msgstr "The vacancy has expired at the source"
+
 #: apps/web/app/routes/_authenticated/vacancies/use-application-actions.tsx
 msgid "Відгук буде видалено назавжди. Цю дію не можна скасувати."
 msgstr "The application will be deleted for good. This cannot be undone."
@@ -7999,6 +8004,10 @@ msgstr "Actions: {0}"
 #: apps/web/app/components/user-profile/tabs/RequisitesTab.tsx
 msgid "Банківський рахунок в Україні (ФОП)"
 msgstr "Bank account in Ukraine (sole proprietor)"
+
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Завантажити резюме"
+msgstr "Download resume"
 
 #: apps/web/app/routes/_authenticated/admin/company.index.tsx
 msgid "Збережені значення діють для контрактів, які ще не надіслано на підпис."
@@ -9105,6 +9114,10 @@ msgstr "The invitation wasn’t sent — the mail service didn’t respond. Try 
 msgid "Підтверджує {senior}"
 msgstr "Awaiting {senior}"
 
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Супровідний лист не пройшов перевірку фактів. Згенеруйте його ще раз."
+msgstr "The cover letter failed the fact check. Generate it again."
+
 #: apps/web/app/components/job-queue/HideQuestion.tsx
 msgid "Нерелевантна"
 msgstr "Not relevant"
@@ -9213,6 +9226,11 @@ msgstr "Could not load the PDF. Try again a little later."
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Гаманець USDT (ERC-20)"
 msgstr "USDT wallet (ERC-20)"
+
+#: apps/web/app/components/job-queue/JobQueueRow.tsx
+#: apps/web/app/components/job-queue/MatchedSeniors.tsx
+msgid "Усі сеньйори ваших команд зі збігом внесли компанію до своїх стоп-листів"
+msgstr "All matching seniors on your teams have added this company to their stop-lists"
 
 #: apps/web/app/lib/documents-filter-sort.ts
 msgid "Ім’я: Я–А"
@@ -9549,10 +9567,6 @@ msgstr "Save payout details"
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Партнерські рахунки з’являться, коли в команді буде менеджер."
 msgstr "Partner accounts appear once the team has a manager."
-
-#: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
-msgid "У сеньйора немає резюме, тому подати не можна."
-msgstr "The senior has no resume, so you cannot submit."
 
 #: apps/web/app/routes/_authenticated/team/index.tsx
 msgid "Натисніть «Створити сеньйора», щоб сформувати першу команду"
@@ -10401,10 +10415,6 @@ msgstr "Resume preview for {0}"
 msgid "Бюджет джерел"
 msgstr "Source budget"
 
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Згенерувати CV і лист"
-msgstr "Generate CV and letter"
-
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Сеньйора створено, команду сформовано"
 msgstr "Senior created, team formed"
@@ -10880,6 +10890,10 @@ msgstr "Default avatar restored"
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Оберіть категорію"
 msgstr "Choose a category"
+
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Резюме не вмістилося в макет. Скоротіть текст або змініть шаблон базового резюме."
+msgstr "The resume does not fit the layout. Shorten the text or change the base resume template."
 
 #: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
 msgid "JPG, PNG, PDF — до 10 МБ"
@@ -11894,6 +11908,10 @@ msgstr "{amount} / month"
 msgid "Останні виплати"
 msgstr "Recent payouts"
 
+#: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
+msgid "Редагувати резюме і лист"
+msgstr "Edit resume and letter"
+
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "Прогрес завантаження"
 msgstr "Upload progress"
@@ -12090,10 +12108,6 @@ msgstr "Company details saved"
 msgid "Не раніше дати транзакції: {0}"
 msgstr "Not earlier than the transaction date: {0}"
 
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "CV не вдалося вмістити в макет."
-msgstr "The CV could not fit the layout."
-
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgctxt "recording"
@@ -12144,6 +12158,10 @@ msgstr "Template: {template}"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Сб"
 msgstr "Sat"
+
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Згенерувати резюме і лист"
+msgstr "Generate resume and letter"
 
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
@@ -12516,6 +12534,10 @@ msgstr "Application"
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Текст прийнято, розпізнаємо резюме"
 msgstr "Text received, parsing the resume"
+
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Це замінить поточне резюме і супровідний лист, разом із вашими правками."
+msgstr "This replaces the current resume and cover letter, including your edits."
 
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 msgid "У профілі не вказано"
@@ -12952,10 +12974,6 @@ msgstr "Pay out"
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Не вдалося завантажити документ — спробуйте ще раз"
 msgstr "Couldn’t upload the document — try again"
-
-#: apps/web/app/components/job-queue/JobQueueActions.tsx
-msgid "Термін вакансії на джерелі минув"
-msgstr "The vacancy has expired at the source"
 
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "немає перевіреного зразка відповіді"
@@ -13395,10 +13413,6 @@ msgstr "Could not revert to draft"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx
 msgid "Виплата (оплачена)"
 msgstr "Payout (paid)"
-
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Адаптуємо CV"
-msgstr "Tailoring the CV"
 
 #. placeholder {0}: pending.effectivePercentAfterApproval
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
@@ -14858,11 +14872,6 @@ msgstr "Last event"
 msgid "Шаблон можна змінити після перевірки."
 msgstr "You can change the template after the check."
 
-#: apps/web/app/components/job-queue/JobQueueRow.tsx
-#: apps/web/app/components/job-queue/MatchedSeniors.tsx
-msgid "Усі сеньйори ваших команд зі збігом внесли компанію до стоп-листа"
-msgstr "All matching seniors on your teams have added this company to the stop-list"
-
 #. placeholder {0}: receiver.accruedCount
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "{0, plural, one {# нараховано} few {# нараховано} many {# нараховано} other {# нараховано}}"
@@ -14930,10 +14939,6 @@ msgstr "The application and the resume file will be deleted for good. This canno
 #: apps/web/app/routes/_authenticated/admin/route.tsx
 msgid "Розділи адміністратора"
 msgstr "Admin sections"
-
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Базове резюме ще не перевірене."
-msgstr "The base resume is not verified yet."
 
 #: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
 msgid "назву команди"
@@ -16485,6 +16490,10 @@ msgstr "Preview unavailable"
 msgid "Доступно через {cooldownSeconds}с"
 msgstr "Available in {cooldownSeconds}s"
 
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Перегенерувати резюме і лист?"
+msgstr "Regenerate the resume and letter?"
+
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgid "Кожен запис уже прив’язано до співбесіди."
 msgstr "Every recording is linked to an interview."
@@ -16562,10 +16571,6 @@ msgstr "Choose an image"
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Завантажити збережену версію"
 msgstr "Load the saved version"
-
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Завантажити CV"
-msgstr "Download CV"
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Справний"
@@ -17236,14 +17241,6 @@ msgstr "There are no active income-receiving projects for {monthLabel}."
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountsSection.tsx
 msgid "Баланс = попередній баланс + зароблено − на руках. Додатний: ви винні менеджеру. Від’ємний: менеджер винен вам."
 msgstr "Balance = earlier balance + earned − in hand. Positive: you owe the manager. Negative: the manager owes you."
-
-#: apps/web/app/components/job-queue/JobQueueCard.tsx
-msgid "Збіг стеку"
-msgstr "Stack match"
-
-#: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
-msgid "Редагувати CV і лист"
-msgstr "Edit CV and letter"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Оплата…"

@@ -210,7 +210,7 @@ function CardBody({
 }
 
 /**
- * «Збіг стеку» (spec §5.1): the vacancy's stack, the tokens the scope's seniors match in the hit
+ * «Збіг за стеком» (spec §5.1): the vacancy's stack, the tokens the scope's seniors match in the hit
  * style. A row stored before the stack was kept (Task 7.3b) falls back to the matched tokens.
  */
 function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
@@ -218,7 +218,7 @@ function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
   if (stack.length === 0) return null
   const hits = new Set(card.matchedKeywords.map((k) => k.toLowerCase()))
   return (
-    <Section heading="h3" title={<Trans>Збіг стеку</Trans>}>
+    <Section heading="h3" title={<Trans>Збіг за стеком</Trans>}>
       <div data-testid="job-queue-card-stack" className="flex flex-wrap gap-1.5">
         {stack.map((keyword) => {
           const hit = hits.has(keyword.toLowerCase())

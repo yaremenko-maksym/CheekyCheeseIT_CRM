@@ -164,7 +164,7 @@ describe('ExternalSubmissionDialog', () => {
   })
 
   it.each([
-    [null, 'У сеньйора немає резюме, тому подати не можна.'],
+    [null, 'У сеньйора немає резюме. Додайте його в профілі сеньйора, щоб записати подачу.'],
     ['RUNNING', 'Резюме сеньйора ще не готове, тому подати не можна.'],
   ] as const)('a resume that is %s disables Submit with the reason', (status, reason) => {
     resume(status)

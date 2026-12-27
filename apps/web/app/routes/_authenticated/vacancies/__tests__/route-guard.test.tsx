@@ -28,8 +28,8 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   // `index.tsx` also evaluates `export const Route = createFileRoute(...)({...})`
   // at module-load time — the mock must provide a callable stand-in so that
-  // import doesn't throw, even though this test never touches `Route` itself.
-  createFileRoute: () => (options: unknown) => options,
+  // import doesn't throw; the page reads its filter from it.
+  createFileRoute: () => (options: object) => ({ ...options, useSearch: () => ({}) }),
 }))
 
 vi.mock('@/context/auth', () => ({

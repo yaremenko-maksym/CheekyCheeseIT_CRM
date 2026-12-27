@@ -666,7 +666,10 @@ function ResumeState({
   let text: ReactNode
   if (loading) text = <Trans>Перевіряємо резюме</Trans>
   else if (failed) text = <Trans>Не вдалося завантажити резюме сеньйора.</Trans>
-  else if (status === null) text = <Trans>У сеньйора немає резюме, тому подати не можна.</Trans>
+  else if (status === null)
+    text = (
+      <Trans>У сеньйора немає резюме. Додайте його в профілі сеньйора, щоб записати подачу.</Trans>
+    )
   else text = <Trans>Резюме сеньйора ще не готове, тому подати не можна.</Trans>
   return (
     <span data-testid="external-resume-state" className="text-xs text-destructive">

@@ -210,7 +210,8 @@ function JobQueueScreen() {
       </StateBlock>
     ) : (
       <>
-        <p role="status" className="sr-only">
+        {/* Not a live region: the list has its own, and two would say the same line twice. */}
+        <p className="sr-only">
           <Trans>Завантажуємо чергу</Trans>
         </p>
         <QueueFrame

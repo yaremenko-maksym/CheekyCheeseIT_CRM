@@ -640,9 +640,10 @@ describe('/job-queue page', () => {
     // UX-M-6: the unmounted button hands focus to the page body, not to <body>
     expect(screen.getByTestId('job-queue-body')).toHaveFocus()
     expect(screen.getByTestId('job-queue-body')).toHaveAttribute('tabindex', '-1')
-    // UX-L-9: the teams skeleton announces itself
     expect(loading).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByText('Завантажуємо чергу')).toHaveAttribute('role', 'status')
+    // Readable, but not a live region: the list that comes next has the only one.
+    expect(screen.getByText('Завантажуємо чергу')).toHaveClass('sr-only')
+    expect(screen.queryByRole('status')).toBeNull()
     release({ data: [team(TEAM_A, 'Alpha')] })
     expect(await screen.findByTestId(`job-queue-row-${ITEM_ID}`)).toBeInTheDocument()
     expect(screen.queryByTestId('job-queue-error')).toBeNull()

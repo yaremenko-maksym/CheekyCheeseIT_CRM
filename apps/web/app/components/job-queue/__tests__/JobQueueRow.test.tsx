@@ -399,14 +399,14 @@ describe('JobQueueRow', () => {
   it('explains a row whose every matching senior stop-listed the company (HR)', () => {
     renderRow({ matchedSeniorCount: 0, stopListedSeniorCount: 2 })
     expect(screen.getByTestId('job-queue-row-stop-listed')).toHaveTextContent(
-      'Усі сеньйори ваших команд зі збігом внесли компанію до стоп-листа',
+      'Усі сеньйори ваших команд зі збігом внесли компанію до своїх стоп-листів',
     )
   })
 
   it('uses the studio-wide stop-list wording for ADMIN', () => {
     renderRow({ matchedSeniorCount: 0, stopListedSeniorCount: 1 }, { role: 'ADMIN' })
     const line = screen.getByTestId('job-queue-row-stop-listed')
-    expect(line).toHaveTextContent('Усі сеньйори зі збігом внесли компанію до стоп-листа')
+    expect(line).toHaveTextContent('Усі сеньйори зі збігом внесли компанію до своїх стоп-листів')
     expect(line).not.toHaveTextContent('ваших команд')
   })
 
@@ -428,7 +428,7 @@ describe('JobQueueRow', () => {
   it('QA-MED-1: all stop-listed in the shape the API sends (TRIAGE) says the stop-list only, not the triage reason', () => {
     renderRow({ eligibility: 'TRIAGE', matchedSeniorCount: 0, stopListedSeniorCount: 2 })
     expect(screen.getByTestId('job-queue-row-stop-listed')).toHaveTextContent(
-      'Усі сеньйори ваших команд зі збігом внесли компанію до стоп-листа',
+      'Усі сеньйори ваших команд зі збігом внесли компанію до своїх стоп-листів',
     )
     expect(screen.queryByTestId('job-queue-row-triage-reason')).toBeNull()
     expect(screen.queryByText('Вакансію не вдалося перевірити')).toBeNull()
