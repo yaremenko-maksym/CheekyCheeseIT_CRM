@@ -102,8 +102,11 @@
 #                    sweep-orphan-worktrees.sh in command position, or as the script
 #                    argument of a shell (a matching glob counts). Every caller of this
 #                    hook is an agent; the owner runs the sweep from a plain terminal.
-#                    A path held in a variable is not read (the script's own
-#                    agent-marker check remains, but `env -i` clears it).
+#                    `trap` code and the command line of `ssh` are read too. A word
+#                    the shell fills in (`$S`, `$1`, the `{}` of find or xargs) is
+#                    refused as a program or script when the command names the sweep
+#                    anywhere as a word. Not read: a name built from pieces, a script
+#                    started by another program (python, tmux, at) or by a file.
 #   LEDGER-WRITE     a redirect, tee, mutator or `dd of=` naming the ownership
 #                    ledger or the pending snapshots, also through split quotes,
 #                    a backslash, or a glob/brace expanding to them (backlog 423).

@@ -851,6 +851,39 @@ for c in "bash *" "bash scripts/devops/*" "scripts/devops/s*" \
   assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
 done
 
+# S9: the forms that hid the script from the hook: a word the shell fills in, `trap`, `ssh`
+# and `find -exec`. Each ran on the hook before this check without a refusal.
+for c in "S=$S; bash \$S --yes" "S=$S; \"\$S\" --yes" "export S=$S && env -i bash \"\${S}\" --yes" \
+         "N=sweep-orphan-worktrees; bash scripts/devops/\$N.sh --yes" "S=$S"$'\nenv -i $S --yes' \
+         "for s in $S; do bash \$s --yes; done" 'for s in scripts/devops/*.sh; do bash "$s"; done' \
+         'cd scripts/devops && for s in *.sh; do bash "$s" --yes; done' "f() { bash \"\$1\" --yes; }; f $S" \
+         "ls $S | while read -r f; do bash \"\$f\"; done" "set -- $S; . \"\$1\"" "S=$S; eval \"bash \$S\"" \
+         "S=$S; bash -n +n \$S" "bash --rcfile -n $S" 'X=$(ls scripts/devops/sweep-*); bash $X' \
+         "ls $S | xargs -I{} bash {}" \
+         "trap '$S --yes' EXIT" "trap 'bash $S --yes' EXIT" "trap \"env -i bash $S --yes\" 0 INT" "trap -- '$S' EXIT" \
+         "ssh localhost $S --yes" "ssh localhost 'bash $S --yes'" "ssh -o BatchMode=yes localhost -- bash $S" \
+         "ssh -4p 22 h env -i $S" "ssh h 'S=$S; bash \$S'" \
+         "find scripts -name 'sweep-orphan*' -exec bash {} --yes \\;" "find scripts -name 'sweep-orphan*' -exec {} \\;" \
+         "find scripts -name 'sweep-*.sh' -execdir env -i bash {} +" "find scripts/devops -name '*.sh' -exec bash {} \\;" \
+         "find . -name 'sweep-*' -exec sh -c 'bash \"\$1\"' _ {} \\;" 'find scripts/devops -type f -exec bash {} \;'; do
+  assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
+done
+for c in "S=$S; cat \$S" "S=$S; shellcheck \"\$S\"" "S=$S; bash -n \$S" "bash -n $S" "S=$S; bash /x/other.sh \$S" \
+         "S=$S; H=/x; bash \$H/other.sh; cat \$S" "for f in $S; do shellcheck \$f; done" "git add $S && git commit -F \$M" \
+         'for t in scripts/devops/tests/*.sh; do bash "$t"; done' 'cd scripts/devops && for t in tests/*.sh; do bash $t; done' \
+         "T=scripts/devops/tests/test-sweep-orphan-worktrees.sh; bash \$T" 'bash $T' '$CMD --yes' \
+         "trap 'cat $S' EXIT" "trap 'rm -f x' EXIT; cat $S" "trap 'kill \$PID' EXIT" "trap - EXIT" \
+         "ssh localhost 'cat $S'" "ssh localhost cat $S" "ssh h uptime" "ssh -N -L 1:2:3 h" "ssh h" \
+         "find scripts -name 'sweep-orphan*' -exec cat {} \\;" "find . -name '*.sh' -exec bash -n {} \\;" \
+         "find scripts -name 'test-*.sh' -exec bash {} \\;" "find scripts -name 'sweep-orphan*' | xargs cat"; do
+  assert_green "OWNER-SWEEP stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done
+# The code of a trap is judged by every predicate, not only this one; a remote command is not.
+assert_red "a trap that kills by pattern is refused" --contains 'BROADCAST-KILL' \
+  -- run_hook "$MINE" "trap 'pkill -f node' EXIT"
+assert_green "a kill on another machine is not a kill of an agent here" --not-contains '"decision": "block"' \
+  -- run_hook "$MINE" "ssh h 'pkill -f node'"
+
 # ── S2/H2 (2026-12-15): SHARED-BRANCH-REF, SHARED-CWD-CHECKOUT, JUNCTION-FOREIGN, 422 ──
 # $1 = agent_id ("" = main thread), $2 = cwd, $3 = command. CLAUDE_PROJECT_DIR is what the
 # harness gives every hook; SHARED-CWD-CHECKOUT reads it, so it is set from $H2_PROJECT here

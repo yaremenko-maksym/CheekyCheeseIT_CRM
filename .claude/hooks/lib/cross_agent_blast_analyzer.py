@@ -221,6 +221,12 @@ def heredoc_pass_through(p):
 # judge (`echo x | bash`, `bash <(curl ..)`, `echo x | bash 3<<EOF`). Its own heredoc is
 # one it opened on that fd (`bash <<EOF`), or, for a pipe, one the segment before it
 # opened on stdin (`cat <<EOF | sh`). A shell with nothing on stdin reads nothing.
+# The first operand of `trap` is code the shell runs later, so it is scanned as code too.
+def trap_code(g):
+    ops = g.argv[1:] if g.argv[:1] == ["--"] else g.argv
+    return [ops[0]] if g.name == "trap" and len(ops) > 1 and ops[0][:1] != "-" else []
+
+
 scanned, work, opaque, runs_file = [], [cmd], False, False
 for _ in range(64):
     if not work:
@@ -241,7 +247,7 @@ for _ in range(64):
                 p = prev.get(g.depth)
                 blind = blind or p is None or not heredoc_pass_through(p)
         runs_file = runs_file or runs
-        work += strings
+        work += strings + trap_code(g)
         prev[g.depth] = g
     if shell_reads:
         work += [b for g in sc.segments for b in g.heredocs]
@@ -562,13 +568,19 @@ for name, args in toks:
 # refuses on an agent marker in its environment, but `env -i` / `env -u` clears those,
 # so it is also refused here. Every caller of this hook is an agent: the owner runs the
 # script from a plain terminal. Decided on the NAME, as BROADCAST-KILL: the script in
-# command position, or as an argument of a shell that runs it; a glob that matches the
-# name counts. A path held in a variable is not read (the script's own check remains).
+# command position, or as the script a shell runs (`bash -n` only parses it); a glob that
+# matches the name counts, and so does the command line handed to ssh.
+# A word the shell fills in (`$S`, `$1`, the `{}` of find and xargs) is refused in those
+# places when the command names the script anywhere else as a word of its own. Not read:
+# a name put together from pieces, or a script started by another program or a file.
 # A command name made only of `*` runs the first file of its directory, which is not this
 # script: it is not refused (backlog 582), since every doc-comment line of a program in a
 # heredoc starts with one. `bash *` stays refused.
 OWNER_SWEEP = ("sweep-orphan-worktrees.sh", "sweep-orphan-worktrees")
 SCRIPT_RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "source", ".", "exec"}
+FILLED_IN = re.compile(r"\$\{[^}]*\}|\$\([^)]*\)|\$[A-Za-z_]\w*|\$[0-9@*]|`[^`]*`|\{\}")
+SSH_VALUE_FLAGS = "BbcDEeFIiJLlmOoPpQRSWw"
+FIND_NAME_TESTS = ("-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex")
 
 
 def names_owner_sweep(word):
@@ -579,10 +591,71 @@ def names_owner_sweep(word):
     return bool(base) and any(fnmatch.fnmatchcase(n, base) for n in OWNER_SWEEP)
 
 
-for name, args in toks:
-    if (names_owner_sweep(name) and posixpath.basename(name).strip("*")) or (
-        name in SCRIPT_RUNNERS and any(names_owner_sweep(a) for a in args)
-    ):
+def ssh_command(args):
+    """The command line ssh hands to the shell of the host, "" when it opens a login shell."""
+    i = 0
+    while i < len(args) and args[i][:1] == "-" and args[i] != "--":
+        at = next((k for k, ch in enumerate(args[i]) if k and ch in SSH_VALUE_FLAGS), 0)
+        i += 2 if at and at == len(args[i]) - 1 else 1
+    rest = args[i + 1:] if args[i:i + 1] == ["--"] else args[i:]
+    rest = rest[1:]  # the host
+    return " ".join(rest[1:] if rest[:1] == ["--"] else rest)
+
+
+def parses_only(args):
+    """`bash -n <script>` checks the syntax and runs nothing (`+n` turns that off again)."""
+    return args[:1] == ["-n"] and args[1:2] != [] and args[1][:1] not in ("-", "+")
+
+
+def names_script(name, args):
+    """The sweep, spelled out or as a glob, as the program or in the words of a shell."""
+    if names_owner_sweep(name):
+        return bool(posixpath.basename(name).strip("*"))
+    return name in SCRIPT_RUNNERS and not parses_only(args) and any(names_owner_sweep(a) for a in args)
+
+
+def runs_filled_in(name, args):
+    """Is the program, or the script of a shell, a word the shell fills in that could be the sweep?"""
+    word = name
+    if name in ("source", ".", "exec"):
+        word = next((a for a in args if a[:1] != "-"), "")
+    elif name in SCRIPT_RUNNERS:
+        word, is_code = cmdscan.shell_program(args)[:2]
+        if is_code or parses_only(args):
+            return False
+    return bool(FILLED_IN.search(word or "")) and names_owner_sweep(FILLED_IN.sub("*", word))
+
+
+def names_sweep_as_data(g, in_devops):
+    """Does this segment hold the script name, or a glob for it, as a value or a path?"""
+    words = [a.split("=", 1)[-1].strip("()") for a in list(g.argv) + list(g.env.values())]
+    if g.name == "find" and any(a in ("-exec", "-execdir", "-ok", "-okdir") for a in g.argv):
+        if not any(a in FIND_NAME_TESTS for a in g.argv):
+            return True  # every file under the start path
+    # `*.sh` alone is any directory's scripts; it is this one's next to `devops`
+    return any(
+        names_owner_sweep(w)
+        and (
+            "sweep" in posixpath.basename(w)
+            or posixpath.basename(posixpath.dirname(w)) == "devops"
+            or (in_devops and "/" not in w)
+        )
+        for w in words
+    )
+
+
+remote = [
+    r for g in scanned if cmd_name(g.name) == "ssh" for r in cmdscan.scan(ssh_command(list(g.argv))).segments
+]
+run_toks = toks + [t for r in remote for t in (first_token(r.raw), (cmd_name(r.name), list(r.argv)))]
+in_devops = any(
+    posixpath.basename(a.rstrip("/")) == "devops"
+    for g in scanned + remote if g.name in ("cd", "pushd", "find") for a in g.argv
+)
+named = any(names_sweep_as_data(g, in_devops) for g in scanned + remote)
+
+for name, args in run_toks:
+    if names_script(name, args) or (named and runs_filled_in(name, args)):
         reasons.append(
             "OWNER-SWEEP|scripts/devops/sweep-orphan-worktrees.sh removes the old scratch "
             "checkouts of EVERY session, live siblings included. It is the owner's, run from "

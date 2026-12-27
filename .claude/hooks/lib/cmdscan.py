@@ -328,12 +328,12 @@ INTERPRETERS = {"sh", "bash", "zsh", "dash", "ksh", "ash"}
 
 
 def _is_code_flag(tok):
-    # Deliberately BROAD: any dash-led token containing "c" (-c, -ec, -xc, --command, and
-    # also --rcfile). Over-matching only hands one more operand to nested scanning, which is
+    # Deliberately BROAD: any `-` or `+` token containing "c" (-c, -ec, --command, `+c`, which
+    # every shell runs as `-c`, and also --rcfile). Over-matching only hands one more operand to nested scanning, which is
     # the safe direction; the list that would be exact is a taxonomy of every interpreter
     # option, and a known-incomplete list that never hides a payload beats a complete-looking
     # one that does.
-    return tok.startswith("-") and "c" in tok[1:]
+    return tok[:1] in ("-", "+") and "c" in tok[1:]
 
 
 def _interpreter_code_payloads(tokens):

@@ -1392,6 +1392,32 @@ block	safety	bash -c "\"psql\" -c 'DROP DATABASE crm_db'" arg0
 block	safety	env bash -c "\"psql\" -c 'DROP DATABASE crm_db'"
 block	safety	bash <<'EOF'<NL>"psql" -c 'DROP DATABASE crm_db'<NL>EOF
 block	safety	bash <<< "\"psql\" -c 'DROP DATABASE crm_db'"
+# `+c` runs its operand in bash, sh, dash, ksh and zsh; and the escapes and shells the rows
+# above do not vary (backlog 250, gap 2). A real shell runs each payload spelling:
+# test-hook-cmdscan-real-shells.sh.
+block	safety	bash +c "rm -rf /etc"
+block	safety	sh +c "rm -rf /etc"
+block	safety	dash +c "rm -rf /etc"
+block	safety	ksh +c "rm -rf /etc"
+block	safety	zsh +c "rm -rf /etc"
+block	safety	sh -c "'rm' -rf /etc"
+block	safety	dash -c "'rm' -rf /etc"
+block	safety	ksh -c "'rm' -rf /etc"
+block	safety	zsh -c "'rm' -rf /etc"
+block	safety	bash -c 'r\m -rf /etc'
+block	safety	bash -c 'r""m -rf /etc'
+block	safety	sh -c 'r\m -rf /etc'
+block	safety	sh -c 'r""m -rf /etc'
+block	safety	dash -c 'r\m -rf /etc'
+block	safety	dash -c 'r""m -rf /etc'
+block	safety	ksh -c 'r\m -rf /etc'
+block	safety	ksh -c 'r""m -rf /etc'
+block	safety	zsh -c 'r\m -rf /etc'
+block	safety	zsh -c 'r""m -rf /etc'
+block	safety	bash -c "\$'rm' -rf /etc"
+block	safety	ksh -c "\$'rm' -rf /etc"
+block	safety	zsh -c "\$'rm' -rf /etc"
+allow	safety	bash +x scripts/devops/check.sh
 # Backlog 250: the shell-option operands (-o, -O, --init-file, --rcfile) with the TTL
 # wrapper after them. A spaced payload is read as code in every one of them, for both
 # families and for a launch; a one-word launcher name is read as a command only after
