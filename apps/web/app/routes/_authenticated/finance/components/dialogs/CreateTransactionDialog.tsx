@@ -192,6 +192,13 @@ export function CreateTransactionDialog({
     queryFn: () => api.get<ProjectOption[]>('/projects').then((r) => r.data),
     enabled: open && (isAdmin || isSenior || isDrop || isManager),
   })
+  // Archived projects live under the projects page's own key, never under the shared `['projects']`
+  // one: every other reader of that list expects no archived project in it.
+  const { data: archivedProjects = [] } = useQuery<ProjectOption[]>({
+    queryKey: ['projects', { archived: 'true' }],
+    queryFn: () => api.get<ProjectOption[]>('/projects?archived=true').then((r) => r.data),
+    enabled: open && isAdmin,
+  })
 
   // security-review (PR #522, LOW): the global QueryClient has a 60s
   // `staleTime` — without this, reopening the dialog within that window
@@ -233,25 +240,23 @@ export function CreateTransactionDialog({
   // MANAGER (PR 7b, G5): his `GET /projects` is already his (`manager_id = me`, server-side). The
   // two income routes differ: createAdminIncome (non-USDT) also needs `seniorId === caller`;
   // declareUsdtProjectIncome (USDT) takes any of his projects. Both refuse a non-ACTIVE project.
-  const adminProjects = isAdmin
-    ? Array.from(
-        new Map(
-          projects
-            .filter(
-              (p) =>
-                // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above. (Inside the arrow so the directive leads a node holding `user?.id`; above `.filter` in the member chain it attached to no such node and the mutant ran.)
-                p.seniorId === user?.id || p.paymentType === 'USDT',
-            )
-            .map((p) => [p.id, p]),
-        ).values(),
-      )
-    : // Stryker disable next-line ConditionalExpression: forcing `true` only changes the value for SENIOR/DROP, who never read it — the ADMIN_INCOME pool renders only for `type === 'ADMIN_INCOME'`, a type SENIOR/DROP never have in `availableTypes`.
-      isManager
-      ? projects.filter(
-          (p) =>
-            p.status === 'ACTIVE' &&
-            // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
-            (p.paymentType === 'USDT' || p.seniorId === user?.id),
+  // Issue #1994: an ADMIN also books on an archived project; those follow the others.
+  // `isAdmin` again, not only in `enabled`: a disabled query still returns what the archived tab
+  // of the projects page cached, and a MANAGER opens that tab too.
+  const adminProjects =
+    // Stryker disable next-line ConditionalExpression: forcing `true` only changes the value for SENIOR/DROP, who never read it — the ADMIN_INCOME pool renders only for `type === 'ADMIN_INCOME'`, a type SENIOR/DROP never have in `availableTypes`.
+    isAdmin || isManager
+      ? Array.from(
+          new Map(
+            (isAdmin ? [...projects, ...archivedProjects] : projects)
+              .filter(
+                (p) =>
+                  p.status === 'ACTIVE' &&
+                  // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
+                  (p.paymentType === 'USDT' || p.seniorId === user?.id),
+              )
+              .map((p) => [p.id, p]),
+          ).values(),
         )
       : // Stryker disable next-line ArrayDeclaration: reached only by SENIOR/DROP — computed, never read (see above).
         []

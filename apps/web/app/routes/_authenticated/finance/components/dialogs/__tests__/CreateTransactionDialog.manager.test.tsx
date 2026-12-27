@@ -48,9 +48,10 @@ function renderDialog() {
 
 // The last `enabled` the dialog passed for a query key.
 function enabledFor(key: string): unknown {
-  const calls = vi
-    .mocked(useQuery)
-    .mock.calls.filter(([opts]) => (opts as { queryKey: unknown[] }).queryKey[0] === key)
+  const calls = vi.mocked(useQuery).mock.calls.filter(([opts]) => {
+    const { queryKey } = opts as { queryKey: unknown[] }
+    return queryKey.length === 1 && queryKey[0] === key
+  })
   return (calls.at(-1)?.[0] as { enabled?: unknown } | undefined)?.enabled
 }
 

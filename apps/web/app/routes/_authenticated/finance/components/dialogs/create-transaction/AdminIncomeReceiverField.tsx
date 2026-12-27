@@ -67,6 +67,7 @@ export function AdminIncomeReceiverField({
             'h-9 text-sm',
             fieldErrors.receiver && 'border-destructive',
           )}
+          aria-label={t`Рахунок отримувача`}
           data-testid="admin-income-receiver-trigger"
         >
           <SelectValue placeholder={t`Виберіть отримувача`} />

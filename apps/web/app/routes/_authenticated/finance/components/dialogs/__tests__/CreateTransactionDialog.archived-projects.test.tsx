@@ -1,0 +1,274 @@
+/**
+ * Issue #1994 (owner 2026-12-27): an ADMIN records an income on an archived project. The archived
+ * projects follow the others in the ADMIN_INCOME select, each marked in text, and nowhere else.
+ *
+ * The API boundary alone is mocked. Unlike the sibling suites, `/projects` and
+ * `/projects?archived=true` answer different lists here, as the server does.
+ */
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+let currentUser = { id: 'admin-1', role: 'ADMIN', displayName: 'Tester' }
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: currentUser }) }))
+
+const LIVE = [
+  {
+    id: 'live-own',
+    name: 'Live Own FOP',
+    seniorId: 'admin-1',
+    dropId: 'drop-1',
+    paymentType: 'FOP',
+    status: 'ACTIVE',
+    archivedAt: null,
+  },
+  {
+    id: 'live-foreign',
+    name: 'Live Foreign FOP',
+    seniorId: 'senior-1',
+    dropId: 'drop-1',
+    paymentType: 'FOP',
+    status: 'ACTIVE',
+    archivedAt: null,
+  },
+  {
+    id: 'live-usdt-draft',
+    name: 'Live USDT Draft',
+    seniorId: 'senior-1',
+    paymentType: 'USDT',
+    status: 'DRAFT',
+    archivedAt: null,
+  },
+  {
+    id: 'live-usdt',
+    name: 'Live USDT',
+    seniorId: 'senior-1',
+    paymentType: 'USDT',
+    status: 'ACTIVE',
+    archivedAt: null,
+  },
+]
+const ARCHIVED_AT = '2026-11-01T00:00:00.000Z'
+const ARCHIVED = [
+  {
+    id: 'old-usdt',
+    name: 'Old USDT',
+    seniorId: 'senior-1',
+    seniorName: 'Senior Person',
+    paymentType: 'USDT',
+    managerId: 'manager-1',
+    effectiveSeniorSharePercent: 26,
+    effectiveSeniorShareSource: 'PROJECT',
+    status: 'ACTIVE',
+    archivedAt: ARCHIVED_AT,
+  },
+  {
+    id: 'old-own',
+    name: 'Old Own FOP',
+    seniorId: 'admin-1',
+    dropId: 'drop-1',
+    paymentType: 'FOP',
+    managerId: 'manager-1',
+    status: 'ACTIVE',
+    archivedAt: ARCHIVED_AT,
+  },
+  {
+    id: 'old-foreign',
+    name: 'Old Foreign FOP',
+    seniorId: 'senior-1',
+    dropId: 'drop-1',
+    paymentType: 'FOP',
+    status: 'ACTIVE',
+    archivedAt: ARCHIVED_AT,
+  },
+]
+const USERS = [
+  { id: 'admin-1', displayName: 'Admin One', role: 'ADMIN' },
+  { id: 'senior-1', displayName: 'Senior Person', role: 'SENIOR' },
+  { id: 'manager-1', displayName: 'Manager One', role: 'MANAGER' },
+]
+
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: vi.fn((url: string) => {
+      if (url === '/projects') return Promise.resolve({ data: LIVE })
+      if (url === '/projects?archived=true') return Promise.resolve({ data: ARCHIVED })
+      if (url.startsWith('/users')) return Promise.resolve({ data: USERS })
+      return Promise.resolve({ data: [] })
+    }),
+    post: vi.fn().mockResolvedValue({ data: {} }),
+    patch: vi.fn().mockResolvedValue({ data: {} }),
+  },
+}))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: vi.fn() }))
+
+const declareUsdtProjectIncome = vi.fn().mockResolvedValue({})
+const createAdminIncome = vi.fn().mockResolvedValue({})
+vi.mock('../../../api', () => ({
+  financeApi: {
+    declareUsdtProjectIncome: (...args: unknown[]) => declareUsdtProjectIncome(...args),
+    createAdminIncome: (...args: unknown[]) => createAdminIncome(...args),
+    getSalaryRecipients: vi.fn().mockResolvedValue([]),
+    getCashParties: vi.fn().mockResolvedValue([]),
+  },
+}))
+
+import { api } from '@/lib/axios'
+import { CreateTransactionDialog } from '../CreateTransactionDialog'
+
+const ARCHIVED_KEY = ['projects', { archived: 'true' }]
+
+function renderDialog(seed?: (qc: QueryClient) => void) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  seed?.(qc)
+  render(
+    <I18nTestProvider>
+      <QueryClientProvider client={qc}>
+        <CreateTransactionDialog open onClose={() => {}} />
+      </QueryClientProvider>
+    </I18nTestProvider>,
+  )
+  return qc
+}
+
+const trigger = () => screen.getByTestId('create-transaction-project-trigger')
+
+/** Opens the project select, waits for the `expected` option, returns every option's name. */
+async function optionNames(expected: string) {
+  fireEvent.click(trigger())
+  const listbox = screen.getByRole('listbox')
+  await within(listbox).findByRole('option', { name: expected })
+  return within(listbox)
+    .getAllByRole('option')
+    .map((o) => o.textContent)
+}
+
+async function choose(name: string) {
+  fireEvent.click(trigger())
+  fireEvent.click(await screen.findByRole('option', { name }))
+}
+
+const archivedRequests = () =>
+  vi.mocked(api.get).mock.calls.filter(([url]) => String(url).includes('archived'))
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  currentUser = { id: 'admin-1', role: 'ADMIN', displayName: 'Tester' }
+  vi.mocked(api.get).mockClear()
+  declareUsdtProjectIncome.mockClear()
+  createAdminIncome.mockClear()
+})
+
+describe('CreateTransactionDialog: ADMIN income on an archived project (#1994)', () => {
+  it('lists the archived projects after the others, each marked in its own name', async () => {
+    renderDialog()
+    // Own or USDT, and ACTIVE: the pool rules hold for both halves.
+    expect(await optionNames('Old USDT В архіві')).toEqual([
+      'Live Own FOP',
+      'Live USDT',
+      'Old USDT В архіві',
+      'Old Own FOP В архіві',
+    ])
+  })
+
+  it('marks them in English too', async () => {
+    await loadCatalog('en')
+    renderDialog()
+    expect(await optionNames('Old USDT Archived')).toContain('Old Own FOP Archived')
+  })
+
+  it('names the project select for a screen reader and keeps the mark on the chosen value', async () => {
+    renderDialog()
+    await choose('Old USDT В архіві')
+    expect(screen.getByRole('combobox', { name: 'Проєкт' })).toHaveTextContent('Old USDT В архіві')
+  })
+
+  it('books an archived USDT project through the USDT route, with its on-chain receipt and manager', async () => {
+    renderDialog()
+    await choose('Old USDT В архіві')
+
+    // The fields that depend on the chosen project follow the archived one.
+    expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('combobox', { name: 'Рахунок отримувача' }))
+    fireEvent.click(await screen.findByTestId('admin-income-receiver-project-manager'))
+
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    expect(await screen.findByTestId('admin-income-obligation-preview')).toHaveTextContent('130')
+    const hash = `https://etherscan.io/tx/0x${'a'.repeat(64)}`
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), { target: { value: hash } })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+
+    await waitFor(() => expect(declareUsdtProjectIncome).toHaveBeenCalledTimes(1))
+    expect(declareUsdtProjectIncome.mock.calls[0]?.[0]).toMatchObject({
+      projectId: 'old-usdt',
+      receiverId: 'manager-1',
+    })
+    expect(createAdminIncome).not.toHaveBeenCalled()
+  })
+
+  it('books an archived non-USDT project through the other route', async () => {
+    renderDialog()
+    await choose('Old Own FOP В архіві')
+    fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Admin One' }))
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://example.com/receipt.png' },
+    })
+    fireEvent.click(screen.getByTestId('create-transaction-submit'))
+
+    await waitFor(() => expect(createAdminIncome).toHaveBeenCalledTimes(1))
+    expect(createAdminIncome.mock.calls[0]?.[0]).toMatchObject({
+      projectId: 'old-own',
+      receiverId: 'admin-1',
+    })
+    expect(declareUsdtProjectIncome).not.toHaveBeenCalled()
+  })
+
+  it('switching the type away and back clears a chosen archived project', async () => {
+    renderDialog()
+    await choose('Old USDT В архіві')
+    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    expect(screen.queryByTestId('create-transaction-project-trigger')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
+    expect(trigger()).toHaveTextContent('Виберіть проєкт')
+  })
+
+  it('keeps the archived projects out of the shared projects cache', async () => {
+    const qc = renderDialog()
+    await optionNames('Old USDT В архіві')
+    expect(qc.getQueryData(['projects'])).toEqual(LIVE)
+    expect(qc.getQueryData(ARCHIVED_KEY)).toEqual(ARCHIVED)
+  })
+})
+
+describe('CreateTransactionDialog: every other role sees the list it saw before (#1994)', () => {
+  it.each([
+    ['MANAGER', 'manager-1', ['Live USDT']],
+    ['SENIOR', 'senior-1', ['Live Foreign FOP']],
+    ['DROP', 'drop-1', ['Live Own FOP', 'Live Foreign FOP']],
+  ])(
+    '%s asks for no archived project and is offered none, even one already in the cache',
+    async (role, id, expected) => {
+      currentUser = { id, role, displayName: 'Tester' }
+      // The archived tab of the projects page fills this very entry for a MANAGER.
+      renderDialog((qc) => qc.setQueryData(ARCHIVED_KEY, ARCHIVED))
+      expect(await optionNames(expected[0]!)).toEqual(expected)
+      expect(archivedRequests()).toEqual([])
+    },
+  )
+
+  it('a MANAGER expense on a project offers no archived one', async () => {
+    currentUser = { id: 'manager-1', role: 'MANAGER', displayName: 'Tester' }
+    renderDialog((qc) => qc.setQueryData(ARCHIVED_KEY, ARCHIVED))
+    fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+    expect(await optionNames('Live USDT')).toEqual([
+      'Live Own FOP',
+      'Live Foreign FOP',
+      'Live USDT',
+    ])
+  })
+})

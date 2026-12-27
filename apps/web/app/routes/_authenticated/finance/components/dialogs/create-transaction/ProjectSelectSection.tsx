@@ -57,6 +57,7 @@ export function ProjectSelectSection({
                 'h-9 text-sm',
                 fieldErrors.project && 'border-destructive',
               )}
+              aria-label={t`Проєкт`}
               data-testid="create-transaction-project-trigger"
             >
               <SelectValue
@@ -77,6 +78,13 @@ export function ProjectSelectSection({
               ).map((p) => (
                 <SelectItem key={p.id} value={p.id} className="text-sm">
                   {p.name}
+                  {p.archivedAt && (
+                    // The space is text, not a margin: the option's name must read as two words.
+                    <span className="text-xs text-muted-foreground">
+                      {' '}
+                      <Trans>В архіві</Trans>
+                    </span>
+                  )}
                 </SelectItem>
               ))}
             </SelectContent>
