@@ -822,6 +822,10 @@ msgstr "дозвіл джерела не підтверджено"
 msgid "З’являться нові зарплати, що очікують на виплату: {accruable}. Гроші при цьому не списуються."
 msgstr "З’являться нові зарплати, що очікують на виплату: {accruable}. Гроші при цьому не списуються."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Хеш звільнено. Тепер цей переказ закріплено за іншим доходом, у якому його вказано"
+msgstr "Хеш звільнено. Тепер цей переказ закріплено за іншим доходом, у якому його вказано"
+
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Пошук за іменем, email, telegram…"
 msgstr "Пошук за іменем, email, telegram…"
@@ -1939,6 +1943,11 @@ msgstr "Нижче — актуальні дані."
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Не вдалося з’єднатися з сервером. Перевірте інтернет-з’єднання."
 msgstr "Не вдалося з’єднатися з сервером. Перевірте інтернет-з’єднання."
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+msgid "Той самий ончейн-переказ указано ще в одному доході. Перевірте, чи це не один дохід, записаний двічі"
+msgstr "Той самий ончейн-переказ указано ще в одному доході. Перевірте, чи це не один дохід, записаний двічі"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Факти резюме"
@@ -15254,6 +15263,10 @@ msgstr "Дропа створено"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "— оберіть сеньйора —"
 msgstr "— оберіть сеньйора —"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+msgid "Спільний переказ"
+msgstr "Спільний переказ"
 
 #: apps/web/app/components/job-queue/JobQueueStatusTabs.tsx
 msgid "Подані"

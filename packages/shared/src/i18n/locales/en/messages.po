@@ -822,6 +822,10 @@ msgstr "the source's permission is not confirmed"
 msgid "З’являться нові зарплати, що очікують на виплату: {accruable}. Гроші при цьому не списуються."
 msgstr "New salaries awaiting payment will appear: {accruable}. No money is charged."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Хеш звільнено. Тепер цей переказ закріплено за іншим доходом, у якому його вказано"
+msgstr "Hash released. This transfer is now held by the other income that names it"
+
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Пошук за іменем, email, telegram…"
 msgstr "Search by name, email, telegram…"
@@ -1939,6 +1943,11 @@ msgstr "The details below are up to date."
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Не вдалося з’єднатися з сервером. Перевірте інтернет-з’єднання."
 msgstr "Could not connect to the server. Check your internet connection."
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+msgid "Той самий ончейн-переказ указано ще в одному доході. Перевірте, чи це не один дохід, записаний двічі"
+msgstr "Another income names the same on-chain transfer. Check that this is not one income recorded twice"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Факти резюме"
@@ -15254,6 +15263,10 @@ msgstr "Drop created"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "— оберіть сеньйора —"
 msgstr "— select a senior —"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+msgid "Спільний переказ"
+msgstr "Shared transfer"
 
 #: apps/web/app/components/job-queue/JobQueueStatusTabs.tsx
 msgid "Подані"

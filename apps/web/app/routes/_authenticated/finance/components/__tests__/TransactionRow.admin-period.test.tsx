@@ -165,6 +165,22 @@ describe('TransactionRow — ADMIN-period row is read-only (former partner histo
   })
 })
 
+describe('TransactionRow — a transfer that another income names too (#1721)', () => {
+  it.each([false, undefined])('isTransferShared %s: no badge', (isTransferShared) => {
+    renderRow(makeTx({ type: 'SENIOR_INCOME', isTransferShared }), 'ADMIN')
+    expect(screen.queryByTestId('tx-shared-transfer-badge')).toBeNull()
+  })
+
+  it('isTransferShared: the badge says what to check', () => {
+    renderRow(makeTx({ type: 'SENIOR_INCOME', isTransferShared: true }), 'ADMIN')
+    const badge = screen.getByTestId('tx-shared-transfer-badge')
+    expect(badge).toHaveTextContent(
+      'Спільний переказ. Той самий ончейн-переказ указано ще в одному доході. Перевірте, чи це не один дохід, записаний двічі',
+    )
+    expect(badge).toHaveAttribute('title', expect.stringContaining('ще в одному доході'))
+  })
+})
+
 // Each gate the `locked` flag joins is pinned on both sides: the open row shows its one button,
 // and every single condition flipped (lock, role, type, status, deletion) hides it.
 describe('TransactionRow — the action gates around the ADMIN-period lock', () => {

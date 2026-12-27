@@ -127,6 +127,18 @@ describe('ValidateDialog — queue behaviour (AC2)', () => {
     expect(screen.getByTestId('validate-transaction-dialog')).toBeInTheDocument()
   })
 
+  it('warns before the decision when another income names the same transfer', () => {
+    renderDialog({ tx: makeTx('1', { isTransferShared: true }), queue: [] })
+    expect(screen.getByTestId('tx-shared-transfer-note')).toHaveTextContent(
+      'Той самий ончейн-переказ указано ще в одному доході. Перевірте, чи це не один дохід, записаний двічі',
+    )
+  })
+
+  it('does not warn when the transfer is named once', () => {
+    renderDialog({ tx: makeTx('1', { isTransferShared: false }), queue: [] })
+    expect(screen.queryByTestId('tx-shared-transfer-note')).toBeNull()
+  })
+
   it('shows «Подтвердить» (no count) when queue has 1 item', () => {
     const tx = makeTx('tx-1')
     renderDialog({ tx, queue: [tx] })

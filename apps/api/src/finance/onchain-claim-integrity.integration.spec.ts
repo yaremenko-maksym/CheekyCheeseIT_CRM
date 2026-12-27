@@ -483,6 +483,17 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       expect(held.id).toBeUndefined()
     })
 
+    it('a transfer that a project income holds is accepted and validated, with the mark', async () => {
+      const hash = newHash()
+      const held = await seedIncome(linkOf(hash))
+      const id = await declared(hash)
+      okay(await decide(id, 'validate'))
+      expect((await rowOf(id)).status).toBe('VALIDATED')
+      expect(await activeClaims(hash)).toEqual(claimOf(held, 'ADMIN_INCOME'))
+      const seen = okay(await app.call(app.admin, 'GET', url(id))).body
+      expect(seen).toMatchObject({ isTransferShared: true })
+    })
+
     it('a change to a spent transfer is refused at every entrance', async () => {
       const spent = newHash()
       await paidSalary(spent)
@@ -539,6 +550,83 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
         rival.release(true)
       }
       expect((await rowOf(id)).status).toBe('PENDING')
+    })
+  })
+
+  /** Owner decision 2026-12-27: accepted, never refused; the ADMIN sees it on both rows. */
+  describe('a second income on one transfer (#1721)', () => {
+    const sharedMark = async (who: Session, id: string) =>
+      (okay(await app.call(who, 'GET', url(id))).body as { isTransferShared?: boolean })
+        .isTransferShared
+
+    it('two incomes race for one hash: both are recorded, one claims it, the ADMIN is warned', async () => {
+      const hash = newHash()
+      const notes = [randomUUID(), randomUUID()]
+      const answers = await race(
+        hash,
+        notes.map((n) => async () => (await adminIncome(app.admin, linkOf(hash), n)).res),
+      )
+      answers.forEach(okay)
+      const ids = (await Promise.all(notes.map(incomeId))) as string[]
+      const claims = await activeClaims(hash)
+      expect(claims).toHaveLength(1)
+      expect(claims[0]!.purpose).toBe('ADMIN_INCOME')
+      expect(ids).toContain(claims[0]!.reference_id)
+      for (const id of ids) {
+        expect((await rowOf(id)).tx_hash).toBe(hash)
+        expect(await sharedMark(app.admin, id)).toBe(true)
+      }
+    })
+
+    it('an income of the manager on the transfer of the admin: only the ADMIN sees the mark', async () => {
+      const hash = newHash()
+      const first = await seedIncome(linkOf(hash))
+      expect(await sharedMark(app.admin, first)).toBe(false)
+      const { res, notes } = await adminIncome(app.manager, linkOf(hash))
+      okay(res)
+      const second = (await incomeId(notes))!
+      expect(await activeClaims(hash)).toEqual(claimOf(first, 'ADMIN_INCOME'))
+      expect(await sharedMark(app.admin, first)).toBe(true)
+      expect(await sharedMark(app.admin, second)).toBe(true)
+      expect(await sharedMark(app.manager, second)).toBeUndefined()
+    })
+
+    it('a salary and a payout are still refused while an income holds the transfer', async () => {
+      const hash = newHash()
+      const id = await seedIncome(linkOf(hash))
+      expect(refusalOf(await pay(app.admin, await seedSalary(), { txHash: hash }))).toEqual(
+        CONSUMED,
+      )
+      expect(refusalOf(await confirm(await seedPayout(), hash))).toEqual(CONSUMED)
+      expect(await activeClaims(hash)).toEqual(claimOf(id, 'ADMIN_INCOME'))
+    })
+
+    it('a release passes the claim to the other income, so the transfer never becomes free', async () => {
+      const hash = newHash()
+      const first = await seedIncome(linkOf(hash))
+      const second = await seedIncome(linkOf(hash))
+      okay(await remove(first))
+      expect(okay(await release(hash)).body).toMatchObject({ heldBy: second })
+      expect(await activeClaims(hash)).toEqual(claimOf(second, 'ADMIN_INCOME'))
+      expect(refusalOf(await pay(app.admin, await seedSalary(), { txHash: hash }))).toEqual(
+        CONSUMED,
+      )
+      okay(await restore(first))
+      expect(await activeClaims(hash)).toEqual(claimOf(second, 'ADMIN_INCOME'))
+
+      const alone = newHash()
+      okay(await remove(await seedIncome(linkOf(alone))))
+      expect(okay(await release(alone)).body).toMatchObject({ heldBy: null })
+      expect(await activeClaims(alone)).toEqual([])
+    })
+
+    it('an income moves onto a transfer another income holds', async () => {
+      const hash = newHash()
+      const first = await seedIncome(linkOf(hash))
+      const second = await seedIncome(linkOf(newHash()))
+      okay(await attach(app.admin, second, linkOf(hash)))
+      expect((await rowOf(second)).tx_hash).toBe(hash)
+      expect(await activeClaims(hash)).toEqual(claimOf(first, 'ADMIN_INCOME'))
     })
   })
 
@@ -694,8 +782,9 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
         referenceId: id,
         referent: { exists: true, type: 'ADMIN_INCOME', deletedAt: null },
       })
-      const { res } = await adminIncome(app.admin, linkOf(old))
-      expect(refusalOf(res)).toEqual(CONSUMED)
+      // Another income may name it (#1721); the claim stays where it is.
+      await seedIncome(linkOf(old))
+      expect(await activeClaims(old)).toEqual(claimOf(id, 'ADMIN_INCOME'))
     })
 
     it('a deleted holder is named to an ADMIN; a MANAGER gets the generic answer, same shape', async () => {
