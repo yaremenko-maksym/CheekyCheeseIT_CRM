@@ -191,7 +191,17 @@ unverified together. Measured in this repo's own transcripts: 21 distinct
 `NOT VERIFIED` mutants across 6 files, up to 7 in a single run
 (`resume-typst.service.ts`), none of them repeating run to run.
 
-**Why the runner itself is not fixed, and why `vitest.related` is the wrong
+**A mutant that breaks every import is not this case any more.** Such a mutant
+(`z.discriminatedUnion('', …)`) makes its module throw while it is loaded, so no
+spec registers a test and the runner reported zero tests for it as well: 29 in
+`@crm/shared` and 12 in `@crm/inference` in one nightly sweep of December 2026.
+The gate loads the runner through `lib/stryker-vitest-load-errors.mjs`, which
+counts a spec file that cannot be loaded as one failed test: the mutant is
+`Killed`. In the initial run it stops the sweep and names the file
+(`<spec> can be loaded`). The usual cause on a developer machine is a missing
+generated file: run `pnpm build` first, as the nightly workflow does.
+
+**Why the lost specs are not fixed, and why `vitest.related` is the wrong
 knob.** The one warning the runner emits for this situation
 (`"Vitest failed to find test files related to mutated files"`) is logged only
 during the DRY run, never during an individual mutant run — so there is nothing

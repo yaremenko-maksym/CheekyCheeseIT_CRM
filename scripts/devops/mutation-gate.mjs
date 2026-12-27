@@ -347,10 +347,7 @@ const SELF_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SELF_DIR, '../..')
 
 const STRYKER_BIN = path.join(REPO_ROOT, 'node_modules/@stryker-mutator/core/bin/stryker.js')
-const VITEST_RUNNER_PLUGIN = path.join(
-  REPO_ROOT,
-  'node_modules/@stryker-mutator/vitest-runner/dist/src/index.js',
-)
+const VITEST_RUNNER_PLUGIN = path.join(SELF_DIR, 'lib/stryker-vitest-load-errors.mjs')
 const REPORT_DIR = path.join(REPO_ROOT, 'reports/mutation')
 // The api build cache's cross-process lock (apps/api/src/test/__test-helpers__/compiled-api.ts,
 // withBuildLock in ../build-lock.ts): the pre-push hook's `pnpm test` and a gate run share it.
