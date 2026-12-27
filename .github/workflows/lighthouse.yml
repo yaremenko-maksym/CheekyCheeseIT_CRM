@@ -38,7 +38,7 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     # 15 (was 10): numberOfRuns 3 -> 5 adds ~1.5-2 min per leg (observed total
     # ~3 min at 3 runs incl. install+build); headroom for slow shared runners.
-    # 20: the two Playwright steps below may use up to ~10 minutes together.
+    # 20: the two Playwright steps below may use up to 11 minutes (5 + 6) together.
     timeout-minutes: 20
     strategy:
       fail-fast: false
