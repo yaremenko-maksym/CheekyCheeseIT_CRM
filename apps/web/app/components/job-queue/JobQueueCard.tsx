@@ -25,6 +25,7 @@ import {
 } from './JobQueueActions'
 import { SENIORITY_LABEL } from './JobQueueRow'
 import { displayKeyword } from './keyword-display'
+import { skillKey, uniqueSkills } from '@crm/shared'
 import { HIT_CHIP, MatchedSeniors } from './MatchedSeniors'
 import { PossibleDuplicates } from './PossibleDuplicates'
 import { formatSalary } from './salary-format'
@@ -216,12 +217,12 @@ function CardBody({
  * style. A row stored before the stack was kept (Task 7.3b) falls back to the matched tokens.
  */
 function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
-  const stack = card.stackKeywords.length > 0 ? card.stackKeywords : card.matchedKeywords
+  const stack = uniqueSkills(
+    card.stackKeywords.length > 0 ? card.stackKeywords : card.matchedKeywords,
+  )
   if (stack.length === 0) return null
-  // By the name on the chip: `nodejs` of the vacancy and `Node.js` of a resume are one skill.
-  // Stryker disable next-line MethodExpression: a key that is only compared with keys folded the same way; upper and lower case pair the same skill names
-  const skillOf = (keyword: string) => displayKeyword(keyword).toLowerCase()
-  const hits = new Set(card.matchedKeywords.map(skillOf))
+  // By the API's own rule of one skill: a resume says `Amazon Web Services (AWS)` for the `aws` here.
+  const hits = new Set(card.matchedKeywords.map(skillKey))
   return (
     <section data-testid="job-queue-card-stack" className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">
@@ -229,7 +230,7 @@ function VacancyStack({ card }: { card: JobQueueCardResponseDto }) {
       </h3>
       <div className="flex flex-wrap gap-1">
         {stack.map((keyword) => {
-          const hit = hits.has(skillOf(keyword))
+          const hit = hits.has(skillKey(keyword))
           return (
             <Fragment key={keyword}>
               <span

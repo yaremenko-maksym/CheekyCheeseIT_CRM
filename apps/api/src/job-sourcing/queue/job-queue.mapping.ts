@@ -1,6 +1,5 @@
 import { Logger } from '@nestjs/common'
 import {
-  canonicalSkill,
   JOB_QUEUE_ROW_KEYWORDS_MAX,
   type JobQueueListItemDto,
   type JobQueueNoMatchReason,
@@ -11,6 +10,7 @@ import {
   jobQueueSourcesContinuationSchema,
   type JobSourceType,
   MAX_STACK_KEYWORD_CHARS,
+  uniqueSkills,
 } from '@crm/shared'
 import { z } from 'zod'
 import { type JobQueueViewScope } from './queue-scope'
@@ -259,13 +259,8 @@ function rowKeywords(evidence: unknown): string[] {
   )
   // One keyword per skill: a role match says `Node.js` where a stack match says `nodejs`, and the
   // screen shows both as «Node.js». The code-unit sort first keeps the same one on every read.
-  const bySkill = new Map<string, string>()
-  for (const keyword of keywords.sort()) {
-    const skill = canonicalSkill(keyword).toLowerCase()
-    if (!bySkill.has(skill)) bySkill.set(skill, keyword)
-  }
   // Case-insensitive, so `aws` is not dropped after every capitalised keyword at the cap (UX-LOW-1).
-  return [...bySkill.values()]
+  return uniqueSkills(keywords.sort())
     .sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))
     .slice(0, JOB_QUEUE_ROW_KEYWORDS_MAX)
 }

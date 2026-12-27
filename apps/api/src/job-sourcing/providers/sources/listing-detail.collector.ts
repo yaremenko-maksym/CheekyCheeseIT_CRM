@@ -332,6 +332,7 @@ export async function collectListingDetail<T extends ListingItem>(
       { url, headers: { accept }, maxBytes, followRedirects: false },
       notFound,
       true,
+      notFound,
     )
     return fetched
   }
@@ -400,12 +401,12 @@ export async function collectListingDetail<T extends ListingItem>(
   // Stryker disable next-line ArrayDeclaration: a seeded string is no time, so `countsTowardDrift` never counts it.
   const failedCreatedAtMs: (number | null)[] = []
   const nowMs = ctx.now().getTime()
-  const nextItem = detailQueue(
-    due,
-    // Within the run's page bound: a full selection leaves no room for the extra read.
-    due.length < bounds.maxDetails ? items.find((i) => held.has(keyOf(i))) : undefined,
-    () => counts.raw === 0 && isHostDown(failedCreatedAtMs, nowMs),
-  )
+  // Within the run's page bound: a full selection leaves no room for the extra read.
+  const control = due.length < bounds.maxDetails ? items.find((i) => held.has(keyOf(i))) : undefined
+  let controlAnswered = false
+  const looksDown = () =>
+    counts.raw === 0 && !controlAnswered && isHostDown(failedCreatedAtMs, nowMs)
+  const nextItem = detailQueue(due, control, looksDown)
   for (let item = nextItem(); item !== undefined; item = nextItem()) {
     const fetched = await politeFetch(item.url, source.detailMaxBytes, 'text/html', true)
     if (fetched === null) break
@@ -420,11 +421,12 @@ export async function collectListingDetail<T extends ListingItem>(
       break
     }
     failed = 0
-    // A 404 or an unfollowed 3xx is an answer: the posting left between the listing and its page.
+    if (item === control) controlAnswered = true
+    // A 404, a 410 or an unfollowed 3xx is an answer: the posting left between the listing and its page.
     // Nothing to record, and its target is never requested. Redirects in a row are a block.
     if (isNoPage(fetched.status)) {
-      // `metered` lets through only an unfollowed 3xx or a 404 here.
-      redirects = fetched.status === 404 ? 0 : redirects + 1
+      // Stryker disable next-line EqualityOperator: only a 3xx, 404 or 410 reaches here (metered refuses every other status >= 400), so < 400 and <= 400 agree
+      redirects = fetched.status < 400 ? redirects + 1 : 0
       const blocked = redirects >= MAX_REDIRECTED_DETAILS
       report(
         at,
@@ -515,13 +517,13 @@ export async function collectListingDetail<T extends ListingItem>(
     pagesCompleted += 1
   }
   // Pages were stepped over and none was read: a host that is down, not a clean run. A 404 between
-  // them is an answer, but no page read. A page read without a usable posting is the drift rule's.
+  // them is an answer, but no page read; any answer of the held page read again says the host is up.
+  // A page read without a usable posting is the drift rule's.
   if (
     stop === 'PAGE_CAP' &&
     // Stryker disable next-line ConditionalExpression: only narrows the type; `isHostDown` is false without a failure.
     lastFailure !== null &&
-    counts.raw === 0 &&
-    isHostDown(failedCreatedAtMs, nowMs)
+    looksDown()
   ) {
     fail(source.robotsUrl, {
       code: lastFailure,

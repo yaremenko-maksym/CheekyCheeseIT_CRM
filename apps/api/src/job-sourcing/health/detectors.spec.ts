@@ -19,6 +19,7 @@ import {
   detectVolumeDrop,
   durationMs,
   median,
+  receivedPerDay,
   runDetectors,
 } from './detectors'
 import { classifyHealth } from './classify-health'
@@ -165,6 +166,23 @@ describe('detectVolumeDrop', () => {
     // Yesterday was healthy (100); today is a steep drop. Only today must count.
     const runs = daily(14, (i) => ({ received: i === 0 ? 5 : 100 }))
     expect(detectVolumeDrop(snap(runs))).toContain('VOLUME_DROP')
+  })
+
+  it('counts a run in the 24 h window of its age; exactly 24 h old opens the next one', () => {
+    const at = (ageMs: number, received: number) =>
+      run({ startedAt: new Date(NOW.getTime() - ageMs), received })
+    const runs = [
+      at(0, 1),
+      at(DAY_MS - 1, 2),
+      at(DAY_MS, 4),
+      at(2 * DAY_MS - 1, 8),
+      at(7 * DAY_MS, 16),
+    ]
+    expect([...receivedPerDay(runs, NOW)]).toEqual([
+      [0, 3],
+      [1, 12],
+      [7, 16],
+    ])
   })
 
   it('compares the last 24 h with the same hours a week ago, whatever the calendar day', () => {
