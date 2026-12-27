@@ -34,8 +34,14 @@ make_case() {
   done
   printf '%s' "$ci_yml" >"$root/.github/workflows/ci.yml"
   mkdir -p "$root/apps/e2e"
-  printf '%s\n' "$CHROMIUM_PROJECT" >"$root/apps/e2e/playwright.config.ts"
+  write_config "$root" "$CHROMIUM_PROJECT"
   printf '%s' "$root"
+}
+
+# $1 = fake repo root, $2 = the inside of the first project, $3 = more top-level options
+write_config() {
+  printf "export default defineConfig({\n  testDir: './tests',\n%s\n  projects: [\n    {\n%s\n    },\n  ],\n})\n" \
+    "${3:-}" "$2" >"$1/apps/e2e/playwright.config.ts"
 }
 
 run_guard() { python3 "$1/scripts/devops/$GUARD"; }
@@ -270,8 +276,13 @@ YML
 make_webkit_case() {
   local root
   root="$(make_case "$1" "$WEBKIT_YML" "tests/real.spec.ts" "tests/$SPEC")"
-  printf "%s\n      name: 'webkit-iphone',\n      testMatch: [\n        '**/real.spec.ts',\n%s\n      ],\n" \
-    "$CHROMIUM_PROJECT" "$2" >"$root/apps/e2e/playwright.config.ts"
+  write_config "$root" "$CHROMIUM_PROJECT
+    }, {
+      name: 'webkit-iphone',
+      testMatch: [
+        '**/real.spec.ts',
+$2
+      ],"
   printf '%s' "$root"
 }
 
@@ -304,8 +315,8 @@ assert_red "webkit-iphone: drift is seen with a quoted name, a comment and a key
   -- run_guard "$QUOTED_ROOT"
 
 IGNORED_ROOT="$(make_case chromium-ignored "$SHARDED_YML" "tests/$SPEC")"
-printf "      name: 'chromium',\n      testIgnore: ['**/cache/**', '**/%s'],\n" "$SPEC" \
-  >"$IGNORED_ROOT/apps/e2e/playwright.config.ts"
+write_config "$IGNORED_ROOT" "      name: 'chromium',
+      testIgnore: ['**/cache/**', '**/$SPEC'],"
 assert_red "a chromium leg lists a spec that the chromium project ignores -> red" \
   --contains "which the \`chromium\` project ignores" \
   --contains "$SPEC" \
@@ -333,18 +344,17 @@ assert_green "the landing leg lists its own directory" \
   --contains "OK: All spec files" \
   -- run_guard "$(make_case landing-inside "${LANDING_YML/tests\/crm/$LANDING_DIR}" "tests/landing/$SPEC")"
 
-# $1 = case name, $2 = the whole playwright.config.ts
+# $1 = case name, $2 = the inside of the first project, $3 = more top-level options
 make_config_case() {
   local root
   root="$(make_case "$1" "$SHARDED_YML" "tests/$SPEC")"
-  printf '%s\n' "$2" >"$root/apps/e2e/playwright.config.ts"
+  write_config "$root" "$2" "${3:-}"
   printf '%s' "$root"
 }
 
 assert_red "no chromium project in the config -> red" \
   --contains "no \`chromium\` project" \
-  -- run_guard "$(make_config_case no-chromium "      name: 'chrome',
-      testIgnore: ['**/cache/**'],")"
+  -- run_guard "$(make_config_case no-chromium "      name: 'chrome',")"
 
 NO_CONFIG_ROOT="$(make_case no-config "$SHARDED_YML" "tests/$SPEC")"
 rm "$NO_CONFIG_ROOT/apps/e2e/playwright.config.ts"
@@ -355,8 +365,9 @@ assert_red "no playwright.config.ts at all -> red" \
 assert_red "CHEAT: chromium has no testIgnore and the next project's one is not borrowed -> red" \
   --contains "no \`testIgnore: [...]\`" \
   -- run_guard "$(make_config_case borrowed-ignore "      name: 'chromium',
+    }, {
       name: 'cache',
-      testIgnore: ['**/cache/**'],")"
+      testMatch: '**/cache/**/*.spec.ts', // testIgnore: ['**/cache/**'],")"
 
 i=0
 for entry in "IGNORED_SPECS" "...shared" "/$SPEC\$/" "\`**/$SPEC\`" "\"**/$SPEC\"" \
@@ -392,22 +403,22 @@ for entry in "'tests/$SPEC'" "'**/tests/$SPEC'" "'**/tests/**'"; do
 done
 
 NESTED_ROOT="$(make_case nested-glob "$DIR_PREFIX_YML" "tests/crm/$SPEC")"
-printf "      name: 'chromium',\n      testIgnore: ['**/crm/**/%s'],\n" "$SPEC" \
-  > "$NESTED_ROOT/apps/e2e/playwright.config.ts"
+write_config "$NESTED_ROOT" "      name: 'chromium',
+      testIgnore: ['**/crm/**/$SPEC'],"
 assert_red "a **/ in the middle of a glob also matches no directory -> red" \
   --contains "which the \`chromium\` project ignores" \
   -- run_guard "$NESTED_ROOT"
 
 ONE_LEVEL_ROOT="$(make_case one-level "$DIR_PREFIX_YML" "tests/crm/$SPEC")"
-printf "      name: 'chromium',\n      testIgnore: ['**/tests/*.spec.ts'],\n" \
-  > "$ONE_LEVEL_ROOT/apps/e2e/playwright.config.ts"
+write_config "$ONE_LEVEL_ROOT" "      name: 'chromium',
+      testIgnore: ['**/tests/*.spec.ts'],"
 assert_green "a * stays inside one directory, as in Playwright" \
   --contains "OK: All spec files" \
   -- run_guard "$ONE_LEVEL_ROOT"
 
 i=0
 for comment in "// testIgnore: ['**/cache/**']," "/*
-      testIgnore: ['**/cache/**'],
+      testIgnore: ['cache.spec.ts'],
       */"; do
   i=$((i + 1))
   assert_red "a commented-out testIgnore is not read for the real one below it ($i) -> red" \
@@ -441,5 +452,77 @@ assert_red "a second testIgnore key, which wins at run time -> red" \
   -- run_guard "$(make_config_case duplicate-key "      name: 'chromium',
       testIgnore: ['**/cache/**'],
       testIgnore: ['**/$SPEC'],")"
+
+# ── options and forms the guard does not read: an error, never a silent pass ─────
+i=0
+for line in "testMatch: '**/other.spec.ts'," "testDir: './tests/crm'," "grepInvert: /slow/," \
+  "grep: slow," "...shared," "['test' + 'Match']: '**/other.spec.ts'," "'testMatch': '**/other.spec.ts'," \
+  "test\\u004datch: '**/other.spec.ts'," "testMatch," "get testMatch() { return [] },"; do
+  i=$((i + 1))
+  assert_red "chromium also has \`$line\` -> red" \
+    --contains "cannot read apps/e2e/playwright.config.ts" \
+    -- run_guard "$(make_config_case "option-after-$i" "$CHROMIUM_PROJECT
+      $line")"
+  assert_red "chromium has \`$line\` before its name -> red" \
+    --contains "cannot read apps/e2e/playwright.config.ts" \
+    -- run_guard "$(make_config_case "option-before-$i" "      $line
+$CHROMIUM_PROJECT")"
+done
+
+i=0
+for line in "testIgnore: ['**/$SPEC']," "testMatch: '**/other.spec.ts'," "grepInvert: /slow/," "...shared," \
+  "projects: other,"; do
+  i=$((i + 1))
+  assert_red "the config itself has \`$line\` -> red" \
+    --contains "cannot read apps/e2e/playwright.config.ts" \
+    -- run_guard "$(make_config_case "top-level-$i" "$CHROMIUM_PROJECT" "  $line")"
+done
+
+i=0
+for next in "...shared," "...(ci ? [extra] : [])," "makeProject('chromium'),"; do
+  i=$((i + 1))
+  assert_red "the project list holds \`$next\` -> red" \
+    --contains "cannot read apps/e2e/playwright.config.ts" \
+    -- run_guard "$(make_config_case "project-list-$i" "$CHROMIUM_PROJECT
+    }, $next {
+      name: 'webkit-desktop',")"
+done
+
+MERGED_ROOT="$(make_config_case merged "$CHROMIUM_PROJECT")"
+sed -i.bak 's/^})$/}, shared)/' "$MERGED_ROOT/apps/e2e/playwright.config.ts"
+assert_red "defineConfig merges a second object -> red" \
+  --contains "with one argument" \
+  -- run_guard "$MERGED_ROOT"
+
+TEST_DIR_ROOT="$(make_config_case other-test-dir "$CHROMIUM_PROJECT")"
+sed -i.bak "s#testDir: './tests'#testDir: './tests/crm'#" "$TEST_DIR_ROOT/apps/e2e/playwright.config.ts"
+assert_red "the config's testDir is not ./tests -> red" \
+  --contains "\`testDir\` is not" \
+  -- run_guard "$TEST_DIR_ROOT"
+
+assert_red "the cache project's testMatch no longer matches what the guard assumes -> red" \
+  --contains "change OTHER_PROJECT_GLOB" \
+  -- run_guard "$(make_config_case cache-match "$CHROMIUM_PROJECT
+    }, {
+      name: 'cache',
+      testMatch: '**/cache/one.spec.ts',")"
+
+assert_green "keys in another order, brackets in strings and a nested \`use\` with a spread are read" \
+  --contains "OK: All spec files" \
+  -- run_guard "$(make_config_case plain-forms "      use: { ...devices['Desktop Chrome'], baseURL: env['URL'] ?? 'http://x/}]' },
+      testIgnore: ['**/cache/**'],
+      name: \"chromium\",
+    }, {
+      name: 'cache',
+      testMatch: '**/cache/**/*.spec.ts',
+      use: { testIgnore: 1 }," "  reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'html',")"
+
+SHIPPED_ROOT="$(make_case shipped "$SHARDED_YML" "tests/$SPEC")"
+cp "$SELF_DIR/../../../apps/e2e/playwright.config.ts" "$SHIPPED_ROOT/apps/e2e/playwright.config.ts"
+# its webkit-iphone project has no leg in this fixture, so that one message proves the whole file was read
+assert_red "the shipped config is readable" \
+  --contains "the two lists cannot be compared" \
+  --not-contains "cannot read" \
+  -- run_guard "$SHIPPED_ROOT"
 
 guard_test_summary "test-check-e2e-shard-coverage.sh"

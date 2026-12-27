@@ -24,6 +24,9 @@ Also compares the `webkit-iphone` leg's `files:` with that project's `testMatch`
 apps/e2e/playwright.config.ts: the leg runs what `testMatch` names, so a spec that is only in
 `files:` would look gated and run nowhere. The same holds for a spec that another leg lists and the
 `chromium` project's `testIgnore` excludes, and for a spec outside `**/landing/**` in the `landing` leg.
+The config is read as text, so only plain forms are accepted: an option that could change which specs
+run (`testMatch` or `grepInvert` on `chromium`, a top-level `testIgnore`), a spread, or a computed,
+quoted or escaped key is an error, never skipped.
 What a leg's run step does (which projects and arguments it passes) stays outside this guard.
 
 Tests: scripts/devops/tests/test-check-e2e-shard-coverage.sh — positive AND
@@ -224,8 +227,22 @@ def parse_legs():
 _STRING_OR_COMMENT = re.compile(
     r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)|//[^\n]*|/\*.*?\*/""", re.DOTALL
 )
-# One item of a `testIgnore` array: blank or comma, quoted string, or the closing bracket.
+# One item of a `testIgnore` or `testMatch` array: blank or comma, quoted string, or the closing bracket.
 _ARRAY_ITEM = re.compile(r"""[\s,]+|'([^'\\\n]*)'(?=\s*[,\]])|(\])""")
+# A quoted string as one token, any other character on its own.
+_TOKEN = re.compile(r"""'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`|.""", re.DOTALL)
+# `key: value` with a bare key. A spread, a shorthand, a method and a computed, quoted or escaped key do not match.
+_PROPERTY = re.compile(r"([A-Za-z_$][\w$]*)\s*:\s*(.+)", re.DOTALL)
+# The options the guard knows. The rest of Playwright's options are refused, because many of them change which
+# specs run; before you add one here, check in the Playwright docs that it does not.
+KNOWN_CONFIG_KEYS = {
+    "testDir", "fullyParallel", "forbidOnly", "retries", "workers", "reporter", "timeout", "expect",
+    "updateSnapshots", "use", "projects",
+}
+KNOWN_PROJECT_KEYS = {"chromium": {"name", "testIgnore", "use"}}
+OTHER_PROJECT_KEYS = {"name", "testMatch", "use"}
+# The `testMatch` that OTHER_PROJECT_GLOB relies on.
+FIXED_TEST_MATCH = {"cache": "'**/cache/**/*.spec.ts'", "landing": "'**/landing/**/*.spec.ts'"}
 # What `glob_matches` reads the way Playwright does: no braces, extglobs, negation or character classes.
 _PLAIN_GLOB = re.compile(r"[\w.*?/-]+")
 
@@ -240,14 +257,101 @@ def glob_matches(glob, path):
     return re.fullmatch(regex, path + "/", re.IGNORECASE) is not None
 
 
+class Unreadable(Exception):
+    """The Playwright config is written in a form this guard does not read."""
+
+
+def one_line(text):
+    return " ".join(text.split())[:100]
+
+
+def bracket_items(source, start):
+    """(the comma-separated parts inside the bracket at `start`, the position after its closing bracket)."""
+    items, item_start, depth = [], start + 1, 0
+    for token in _TOKEN.finditer(source, start):
+        text = token.group()
+        if text in ("(", "[", "{"):
+            depth += 1
+        elif text in (")", "]", "}"):
+            depth -= 1
+        elif text == "/" or (text[0] == "`" and text.count("${") > text.count("}")):
+            # a regular expression or a nested template can hold quotes and brackets that are not code
+            raise Unreadable("a regular expression, a division or a nested template: " + one_line(source[token.start() :]))
+        if depth == 0 or (depth == 1 and text == ","):
+            items.append(source[item_start : token.start()].strip())
+            item_start = token.end()
+        if depth == 0:
+            return [item for item in items if item], token.end()
+    raise Unreadable("a bracket that is never closed: " + one_line(source[start:]))
+
+
+def literal_items(source, bracket):
+    """The parts of `source`, which must be one whole `[...]` or `{...}` literal and nothing more."""
+    if source.startswith(bracket):
+        items, end = bracket_items(source, 0)
+        if end == len(source):
+            return items
+    raise Unreadable("expected a plain `{}` literal, found: {}".format(bracket, one_line(source)))
+
+
+def properties(source):
+    """{key: the text of its value} of an object literal."""
+    found = {}
+    for item in literal_items(source, "{"):
+        prop = _PROPERTY.fullmatch(item)
+        if not prop:
+            raise Unreadable("a property that is not a plain `key: value`: " + one_line(item))
+        if prop.group(1) in found:
+            # of two equal keys the last one wins at run time
+            raise Unreadable("`{}` is there more than once: keep one key.".format(prop.group(1)))
+        found[prop.group(1)] = prop.group(2)
+    return found
+
+
+def refuse_unknown(keys, known, where):
+    if unknown := sorted(set(keys) - known):
+        raise Unreadable(
+            "{} sets {}, which can change which specs run.".format(where, ", ".join("`" + k + "`" for k in unknown))
+        )
+
+
+def read_projects(config):
+    """{project name: its properties} of a config without comments. Raises Unreadable on any form it does not know."""
+    calls = list(re.finditer(r"export default defineConfig\(", config))
+    if len(calls) != 1:
+        raise Unreadable("expected one `export default defineConfig(`, found {}.".format(len(calls)))
+    arguments, end = bracket_items(config, calls[0].end() - 1)
+    if len(arguments) != 1 or config[end:].strip(" \t\r\n;"):
+        raise Unreadable("expected `defineConfig({...})` with one argument at the end of the file.")
+    top = properties(arguments[0])
+    refuse_unknown(top, KNOWN_CONFIG_KEYS, "the config")
+    if top.get("testDir", "'./tests'") != "'./tests'":
+        raise Unreadable("`testDir` is not './tests': " + one_line(top["testDir"]))
+    projects = {}
+    for item in literal_items(top.get("projects", "[]"), "["):
+        project = properties(item)
+        name = re.fullmatch(r"'([\w-]+)'|\"([\w-]+)\"", project.get("name", ""))
+        if not name:
+            raise Unreadable("a project without a plain quoted `name`: " + one_line(item))
+        name = name.group(1) or name.group(2)
+        refuse_unknown(project, KNOWN_PROJECT_KEYS.get(name, OTHER_PROJECT_KEYS), "the `{}` project".format(name))
+        if name in FIXED_TEST_MATCH and project.get("testMatch") != FIXED_TEST_MATCH[name]:
+            raise Unreadable(
+                "the `{}` project's `testMatch` is not {}: change OTHER_PROJECT_GLOB and FIXED_TEST_MATCH\n"
+                "in this guard with it.".format(name, FIXED_TEST_MATCH[name])
+            )
+        projects[name] = project
+    return projects
+
+
 def read_globs(array_source):
-    """(globs, None) for the text after `testIgnore: [`, or (None, the text that is not a plain glob)."""
+    """(globs, None) for the text after the opening bracket of a glob list, or (None, the text that is not a plain glob)."""
     globs, pos = [], 0
     while item := _ARRAY_ITEM.match(array_source, pos):
         glob, end = item.groups()
         if end:
             # `[...].concat(x)` and the like: the array is not the whole value
-            if not re.match(r"\s*[,}]", array_source[item.end() :]):
+            if array_source[item.end() :].strip():
                 break
             return globs, None
         if glob is not None:
@@ -261,25 +365,37 @@ def read_globs(array_source):
 
 def project_problems(all_specs):
     """Specs that a leg lists and its Playwright project does not run, one message per problem."""
-    config = ""
+    legs = parse_legs()
+    problems = []
+    projects = {}
     if os.path.isfile(PLAYWRIGHT_CONFIG):
         with open(PLAYWRIGHT_CONFIG, encoding="utf-8") as f:
             # without its comments, so that a commented-out line is never read
             config = _STRING_OR_COMMENT.sub(lambda m: m.group(1) or " ", f.read())
-    legs = parse_legs()
-    problems = []
+        try:
+            projects = read_projects(config)
+        except Unreadable as error:
+            return [
+                "the guard cannot read apps/e2e/playwright.config.ts:\n  {}\n"
+                "It reads the file as text. Write the option in a plain form, or teach this guard the new one\n"
+                "(with a case in scripts/devops/tests/test-check-e2e-shard-coverage.sh).".format(error)
+            ]
 
-    has_webkit = re.search(r"^\s*name: ['\"]webkit-iphone['\"]", config, re.MULTILINE)
-    if has_webkit and "webkit-iphone" not in legs:
+    if "webkit-iphone" in projects and "webkit-iphone" not in legs:
         problems.append(
             "playwright.config.ts has a `webkit-iphone` project, but no leg `- name: webkit-iphone` with a\n"
             "`files:` line was found in ci.yml: the two lists cannot be compared."
         )
     elif "webkit-iphone" in legs:
-        match = re.search(r"name: 'webkit-iphone',\s+testMatch: \[(.*?)\]", config, re.DOTALL)
-        # one entry per line, so a commented-out entry does not count
-        matched = re.findall(r"^\s*'\*\*/([^']+)'", match.group(1), re.MULTILINE) if match else []
-        drift = {os.path.basename(p) for p in legs["webkit-iphone"]} ^ set(matched)
+        match = projects.get("webkit-iphone", {}).get("testMatch", "[]")
+        matched, unreadable = read_globs(match[1:]) if match.startswith("[") else (None, match)
+        if matched is None:
+            problems.append(
+                "the `webkit-iphone` project has a `testMatch` entry the guard cannot read: {}\n"
+                "Write a list of single-quoted entries, each `**/<file>.spec.ts`.".format(one_line(unreadable))
+            )
+            return problems
+        drift = {os.path.basename(p) for p in legs["webkit-iphone"]} ^ {g[len("**/") :] for g in matched}
         if drift:
             problems.append(
                 "the webkit-iphone leg's `files:` in ci.yml and that project's `testMatch` in\n"
@@ -295,26 +411,19 @@ def project_problems(all_specs):
                 "(it matches `**/landing/**` only).".format(spec)
             )
 
-    chromium = re.search(r"^\s*name: ['\"]chromium['\"]", config, re.MULTILINE)
-    if not chromium:
+    if "chromium" not in projects:
         problems.append("no `chromium` project found in playwright.config.ts.")
         return problems
-    # Up to the next project, so another project's `testIgnore` is never read as this one's.
-    block = re.split(r"^\s*name:", config[chromium.end() :], maxsplit=1, flags=re.MULTILINE)[0]
-    # of two equal keys the last one wins at run time, and only the first is read below
-    if len(re.findall(r"\btestIgnore\b", block)) > 1:
-        problems.append("the `chromium` project names `testIgnore` more than once: keep one key.")
-        return problems
-    ignore = re.search(r"testIgnore:\s*\[", block)
-    if not ignore:
+    ignore = projects["chromium"].get("testIgnore", "")
+    if not ignore.startswith("["):
         problems.append("no `testIgnore: [...]` found in the `chromium` project of playwright.config.ts.")
         return problems
-    globs, unreadable = read_globs(block[ignore.end() :])
+    globs, unreadable = read_globs(ignore[1:])
     if globs is None:
         problems.append(
             "the `chromium` project has a `testIgnore` entry the guard cannot read: {}\n"
-            "Write each entry as a single-quoted plain glob (letters, digits, `. - _ / * ?`), and only\n"
-            "`,` or `}}` after the closing bracket.".format(unreadable)
+            "Write each entry as a single-quoted plain glob (letters, digits, `. - _ / * ?`), and nothing\n"
+            "after the closing bracket.".format(unreadable)
         )
         return problems
     for leg, tokens in legs.items():
