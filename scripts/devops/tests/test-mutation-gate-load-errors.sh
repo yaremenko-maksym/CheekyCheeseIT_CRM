@@ -59,6 +59,46 @@ assert_green "the gate runs with that plugin" \
   --contains "lib/stryker-vitest-load-errors.mjs" \
   -- grep -n "^const VITEST_RUNNER_PLUGIN = " "$GUARD_DIR/mutation-gate.mjs"
 
+mkdir -p "$PKG/other"
+cat >"$PKG/other/long.test.mjs" <<'JS'
+// Larger and slower than the module's own spec, so Vitest starts with it.
+import { expect, it } from 'vitest'
+import { LABEL } from '../table.mjs'
+it.each([1, 2, 3, 4, 5])('proves nothing about the label (%i)', async () => {
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(LABEL).not.toBe(1)
+})
+JS
+cat >"$PKG/table.test.mjs" <<'JS'
+import { expect, it } from 'vitest'
+import { LABEL } from './table.mjs'
+it('has a label', () => expect(LABEL).toBe('nobody checks this'))
+JS
+assert_green "the runner alone tries a load-time mutant against the longest spec first" \
+  --contains 'StringLiteral Killed tests=6' -- bash "$PKG/run.sh" "$PLAIN"
+
+assert_green "with the plugin the module's own spec comes first and ends the run" \
+  --contains 'StringLiteral Killed tests=1' -- bash "$PKG/run.sh" "$PLUGIN"
+
+echo "import { it } from 'vitest'; import './table.mjs'; it('loads', () => {})" >"$PKG/table.test.mjs"
+assert_green "a load-time mutant that no test notices still runs every test" \
+  --contains 'StringLiteral Survived tests=6' -- bash "$PKG/run.sh" "$PLUGIN"
+
+# A second constant, and a spec further away than the long one that checks both.
+cp "$PKG/table.mjs" "$PKG/one-label.mjs"
+echo "export const HINT = 'nor this'" >>"$PKG/table.mjs"
+mkdir "$PKG/other/deeper"
+cat >"$PKG/other/deeper/both.test.mjs" <<'JS'
+import { expect, it } from 'vitest'
+import { HINT, LABEL } from '../../table.mjs'
+it('has both', () => expect([LABEL, HINT]).toEqual(['nobody checks this', 'nor this']))
+JS
+assert_green "the spec that killed the last mutant of a file is tried early on the next one" \
+  --contains 'StringLiteral Killed tests=7' --contains 'StringLiteral Killed tests=2' \
+  -- bash "$PKG/run.sh" "$PLUGIN"
+mv "$PKG/one-label.mjs" "$PKG/table.mjs"
+rm -r "$PKG/other"
+
 cat >"$PKG/flaky.test.mjs" <<'JS'
 import { expect, it } from 'vitest'
 import './table.mjs'

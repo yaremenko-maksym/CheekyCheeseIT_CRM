@@ -1,5 +1,5 @@
 /**
- * The Stryker vitest runner, plus two things it leaves out.
+ * The Stryker vitest runner, plus three things it leaves out.
  *
  * 1. A spec file that cannot be loaded.
  *
@@ -16,6 +16,16 @@
  * Instrumented code on a shared runner is slow enough to miss a test's own time limit now and then.
  * Once in the initial run, that ends the whole sweep; once in a mutant's run, it is a kill that no
  * assertion made.
+ *
+ * 3. The nearest spec first.
+ *
+ * A mutant in code that runs at import (a constant, a schema, a table) is tried against every spec
+ * that imports the file, and the run stops at the first failed test. Vitest starts with the longest
+ * spec, so the module's own one came after hundreds of tests that prove nothing about it: in the api
+ * night of 2026-12-23 such mutants were 15% of the total and 89% of all test cases run. So the
+ * module's own spec runs first, then the one that ended the previous run for this file, then the
+ * rest by distance. The order decides only how soon a kill is found: a mutant that no test notices
+ * still runs all of them.
  */
 import {
   strykerPlugins as vitestPlugins,
@@ -35,12 +45,51 @@ function loadFailures(files) {
     }))
 }
 
+/** 0 for the module's own spec, then the number of folders between the two files, plus one. */
+function distance(spec, mutated) {
+  const from = mutated.split('/')
+  const to = spec.split('/')
+  const name = from.pop().replace(/\.[^.]+$/, '')
+  if (to.pop().startsWith(`${name}.`) && to.join('/') === from.join('/')) return 0
+  let shared = 0
+  while (shared < from.length && from[shared] === to[shared]) shared++
+  return 1 + from.length + to.length - 2 * shared
+}
+
+/** `state`: the file the run is about, and per file the spec that ended its last run. */
+function nearestFirst(Sequencer, state) {
+  return class extends Sequencer {
+    async sort(specs) {
+      const sorted = await super.sort(specs)
+      if (!state.mutated) return sorted
+      const rank = ({ moduleId }) => {
+        const far = distance(moduleId, state.mutated)
+        return far && moduleId === state.killers.get(state.mutated) ? 0.5 : far
+      }
+      return sorted.sort((a, b) => rank(a) - rank(b))
+    }
+  }
+}
+
 function complete(runner) {
+  const state = { mutated: undefined, killers: new Map() }
+  const init = runner.init.bind(runner)
+  runner.init = async () => {
+    await init()
+    const { sequence } = runner.ctx.config
+    sequence.sequencer = nearestFirst(sequence.sequencer, state)
+  }
   const run = runner.run.bind(runner)
-  runner.run = async (...args) => {
+  runner.run = async (options) => {
     for (const project of runner.ctx.projects) project.config.retry = 1
-    const result = await run(...args)
-    result.tests?.push(...loadFailures(runner.ctx.state.getFiles()))
+    // The initial run passes every mutated file, a mutant's run only its own.
+    const [mutated, ...others] = options.relatedFiles ?? []
+    state.mutated = others.length ? undefined : mutated?.replaceAll('\\', '/')
+    const result = await run(options)
+    const files = runner.ctx.state.getFiles()
+    const failed = files.find((file) => file.result?.state === 'fail')
+    if (failed) state.killers.set(state.mutated, failed.filepath)
+    result.tests?.push(...loadFailures(files))
     return result
   }
   return runner
