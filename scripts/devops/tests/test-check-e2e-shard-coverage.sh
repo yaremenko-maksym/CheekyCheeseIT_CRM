@@ -478,7 +478,7 @@ for line in "testIgnore: ['**/$SPEC']," "testMatch: '**/other.spec.ts'," "grepIn
     -- run_guard "$(make_config_case "top-level-$i" "$CHROMIUM_PROJECT" "  $line")"
 done
 
-# Options that cannot change which specs run (measured on Playwright 1.59.1) need no change of the guard.
+# Options that cannot change which specs run (measured on Playwright 1.66.1) need no change of the guard.
 i=0
 for line in "webServer: { command: 'pnpm dev', url: 'http://localhost:3000', reuseExistingServer: true }," \
   "globalTeardown: './teardown.ts'," "maxFailures: process.env['CI'] ? 10 : 0," "metadata: { app: 'crm' }," \
