@@ -306,6 +306,7 @@ describe('CreateTransactionDialog — MANAGER cash-parties query gate', () => {
 // `useQuery` is mocked in this file, so the retry is pinned as the query's `refetch`.
 describe('CreateTransactionDialog — MANAGER sees a failed party list and can retry (MQA-2)', () => {
   let failed = true
+  const network = new Error('network')
   const refetch = vi.fn(() => {
     failed = false
     return Promise.resolve()
@@ -322,9 +323,8 @@ describe('CreateTransactionDialog — MANAGER sees a failed party list and can r
             isLoading: false,
             isFetching: false,
             isError: failed,
-            errorUpdateCount: failed ? 1 : 0,
             isSuccess: !failed,
-            error: failed ? new Error('network') : null,
+            error: failed ? network : null,
             refetch,
           }
         : base(opts as never)) as never)

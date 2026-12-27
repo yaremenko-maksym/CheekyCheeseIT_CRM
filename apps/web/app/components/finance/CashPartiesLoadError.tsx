@@ -6,10 +6,10 @@ import { Button } from '@/components/ui/button'
 /**
  * The failed load of a list a finance dialog needs: people to pay or to be paid, projects, managers,
  * missed salaries. A destructive alert with a retry button, so a failed list never passes for a
- * short or an empty one. The caller owns the query: it shows the alert while `hasLoadFailed`, so the
- * button stays, with the focus, through a retry that fails again. When the alert goes away with the
- * focus on its button, the focus moves to the first control of the field the alert stood in, or of
- * the dialog when that field has none.
+ * short or an empty one. The caller owns the query: it shows the alert while `useLoadError` returns
+ * an error, so the button stays, with the focus, through a retry that fails again. When the alert
+ * goes away with the focus on its button, the focus moves to the first control of the field the
+ * alert stood in, or of the dialog when that field has none.
  */
 export function CashPartiesLoadError({
   message,

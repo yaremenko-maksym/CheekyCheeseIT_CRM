@@ -1,7 +1,8 @@
 /**
- * PR #1996 (CR-L-5 / UX-L-4): where the keyboard focus goes when "retry" is pressed in the alert of
- * a list that did not load. One table over every place that shows `CashPartiesLoadError`, with real
- * queries: only the API boundary is mocked.
+ * PR #1996: the alert of a list that did not load. Where the keyboard focus goes when "retry" is
+ * pressed (CR-L-5 / UX-L-4), and that a failure belongs to one opening of its dialog (UX-L-5). One
+ * table over every place that shows `CashPartiesLoadError`, with real queries: only the API boundary
+ * is mocked.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
@@ -45,6 +46,7 @@ import { SalaryMonthGapDialog } from '../SalaryMonthGapDialog'
 const noop = () => {}
 const PEOPLE = [{ id: 'admin-2', displayName: 'Admin Two', role: 'ADMIN' }]
 const create = <CreateTransactionDialog open onClose={noop} />
+const createClosed = <CreateTransactionDialog open={false} onClose={noop} />
 const payout = {
   id: 'tx-1',
   type: 'PAYOUT_REQUEST',
@@ -65,6 +67,8 @@ interface Place {
   place: string
   user: typeof ADMIN
   ui: ReactElement
+  /** The page while the dialog is closed; absent where closing takes the component away. */
+  closed?: ReactElement
   /** The card of the "Create transaction" dialog that shows the field. */
   type?: string
   endpoint: string
@@ -79,6 +83,7 @@ const PLACES: Place[] = [
     place: 'income receiver',
     user: MANAGER,
     ui: create,
+    closed: createClosed,
     endpoint: 'cash-parties',
     data: PEOPLE,
     alert: 'create-transaction-admin-income-parties-error',
@@ -88,6 +93,7 @@ const PLACES: Place[] = [
     place: 'expense payer',
     user: MANAGER,
     ui: create,
+    closed: createClosed,
     type: 'expense',
     endpoint: 'cash-parties',
     data: PEOPLE,
@@ -98,6 +104,7 @@ const PLACES: Place[] = [
     place: 'salary recipient',
     user: MANAGER,
     ui: create,
+    closed: createClosed,
     type: 'salary',
     endpoint: 'salary-recipients',
     data: [{ id: 'junior-1', displayName: 'Junior', role: 'JUNIOR' }],
@@ -108,6 +115,7 @@ const PLACES: Place[] = [
     place: 'project',
     user: ADMIN,
     ui: create,
+    closed: createClosed,
     endpoint: '/projects',
     data: [],
     alert: 'create-transaction-projects-error',
@@ -117,6 +125,7 @@ const PLACES: Place[] = [
     place: 'archived projects',
     user: ADMIN,
     ui: create,
+    closed: createClosed,
     endpoint: '/projects?archived=true',
     data: [],
     alert: 'create-transaction-archived-projects-error',
@@ -145,6 +154,7 @@ const PLACES: Place[] = [
     place: 'payout recipient',
     user: ADMIN,
     ui: <ConfirmPayoutDialog tx={payout} onClose={noop} />,
+    closed: <ConfirmPayoutDialog tx={null} onClose={noop} />,
     endpoint: 'cash-parties',
     data: PEOPLE,
     alert: 'confirm-payout-recipients-error',
@@ -155,6 +165,7 @@ const PLACES: Place[] = [
     place: 'manager of a transaction',
     user: ADMIN,
     ui: <ManagerAttributionDialog tx={salary} onClose={noop} />,
+    closed: <ManagerAttributionDialog tx={null} onClose={noop} />,
     endpoint: '/users',
     data: [{ id: 'manager-1', displayName: 'Manager', role: 'MANAGER', isActive: true }],
     alert: 'manager-attribution-load-error',
@@ -172,17 +183,38 @@ const PLACES: Place[] = [
   },
 ]
 
-/** Shows the place with its failed list; the next request waits for `settle`. */
-async function failThenPress({ user, ui, type, endpoint, alert }: Place) {
+/** Shows the place with its failed list; every later request waits for `settle`. */
+async function showFailed({ user, ui, closed, type, endpoint, alert }: Place) {
   currentUser = user
   failing = endpoint
-  let settle!: { resolve: (data: unknown) => void; reject: (reason: Error) => void }
+  let request!: { resolve: (data: unknown) => void; reject: (reason: Error) => void }
+  const settle = {
+    resolve: (data: unknown) => act(async () => request.resolve(data)),
+    reject: () => act(async () => request.reject(new Error('offline'))),
+  }
   load.mockRejectedValueOnce(new Error('offline'))
-  load.mockReturnValueOnce(new Promise((resolve, reject) => (settle = { resolve, reject })))
+  load.mockImplementation(() => new Promise((resolve, reject) => (request = { resolve, reject })))
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>, { wrapper: I18nTestProvider })
-  if (type) fireEvent.click(screen.getByTestId(`create-transaction-type-${type}`))
+  const page = (content?: ReactElement) => (
+    <QueryClientProvider client={qc}>{content}</QueryClientProvider>
+  )
+  const pickType = (card = type) => {
+    if (card) fireEvent.click(screen.getByTestId(`create-transaction-type-${card}`))
+  }
+  const { rerender } = render(page(ui), { wrapper: I18nTestProvider })
+  pickType()
   const box = await screen.findByTestId(alert)
+  const reopen = () => {
+    rerender(page(closed))
+    expect(screen.queryByTestId(alert)).not.toBeInTheDocument()
+    rerender(page(ui))
+    pickType()
+  }
+  return { box, settle, reopen, pickType }
+}
+
+async function failThenPress(place: Place) {
+  const { box, settle } = await showFailed(place)
   const button = within(box).getByRole('button', { name: 'Спробувати ще раз' })
   act(() => button.focus())
   fireEvent.click(button)
@@ -198,7 +230,7 @@ beforeEach(async () => {
 describe.each(PLACES)('retry in the load alert: $place', (place) => {
   it('a list that loads moves the focus to the field', async () => {
     const { settle } = await failThenPress(place)
-    await act(async () => settle.resolve(place.data))
+    await settle.resolve(place.data)
     await waitFor(() => expect(screen.queryByTestId(place.alert)).not.toBeInTheDocument())
     const field = screen.getByTestId(place.target)
     // The month picker is a group: its first select stands for it.
@@ -210,11 +242,55 @@ describe.each(PLACES)('retry in the load alert: $place', (place) => {
   it('a second failure keeps the focus on the retry button', async () => {
     const { button, settle } = await failThenPress(place)
     expect(button).toHaveFocus()
+    // A loading row next to the alert would push the button away from under the pointer.
+    expect(screen.queryByText(/^Завантажуємо/)).not.toBeInTheDocument()
     // The button stays, so it says that its press was heard.
     expect(button).toHaveTextContent('Завантаження…')
-    await act(async () => settle.reject(new Error('offline')))
+    await settle.reject()
     await waitFor(() => expect(button).toHaveTextContent('Спробувати ще раз'))
     expect(button).toBeInTheDocument()
     expect(button).toHaveFocus()
   })
 })
+
+describe.each(PLACES)('a failure of an earlier opening: $place', (place) => {
+  it('is not shown while the reopened dialog loads; a new failure is', async () => {
+    const { settle, reopen, pickType } = await showFailed(place)
+    const expectOnlyNewFailure = async (loads: number) => {
+      expect(screen.queryByTestId(place.alert)).not.toBeInTheDocument()
+      await waitFor(() => expect(load).toHaveBeenCalledTimes(loads))
+      expect(screen.queryByTestId(place.alert)).not.toBeInTheDocument()
+      await settle.reject()
+      expect(await screen.findByTestId(place.alert)).toBeInTheDocument()
+    }
+    reopen()
+    await expectOnlyNewFailure(2)
+    if (!place.type) return
+    // The dialog closes on its first card, so the reopened one asks only when the card is picked.
+    pickType('admin_income')
+    reopen()
+    await expectOnlyNewFailure(3)
+  })
+})
+
+// The two places whose alert stands instead of the whole field or list.
+it.each(PLACES.filter(({ alert }) => /^(manager-attribution|salary-gap)/.test(alert)))(
+  'a list that is shown stays when its refresh fails: $place',
+  async ({ user, ui, endpoint, data, alert, target }) => {
+    currentUser = user
+    failing = endpoint
+    load.mockResolvedValueOnce(data)
+    load.mockRejectedValue(new Error('offline'))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>, {
+      wrapper: I18nTestProvider,
+    })
+    await waitFor(() => expect(qc.isFetching()).toBe(0))
+    await act(() => qc.refetchQueries())
+    expect(load).toHaveBeenCalledTimes(2)
+    // react-query tells the dialog in the next task.
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
+    expect(screen.queryByTestId(alert)).not.toBeInTheDocument()
+    expect(screen.getByTestId(target)).toBeInTheDocument()
+  },
+)

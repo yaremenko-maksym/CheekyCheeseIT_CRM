@@ -288,6 +288,7 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
 
   it('a failed recipients load says so and offers a retry; the alert is absent otherwise', () => {
     const refetch = vi.fn()
+    const offline = new Error('offline')
     let failed = true
     vi.mocked(useQuery).mockImplementation(((opts: { queryKey: unknown[] }) => {
       const isRecipients = opts.queryKey[0] === 'finance-salary-recipients'
@@ -296,9 +297,8 @@ describe('CreateTransactionDialog — MANAGER create forms (PR 7b)', () => {
         isLoading: false,
         isFetching: false,
         isError: isRecipients && failed,
-        errorUpdateCount: isRecipients && failed ? 1 : 0,
         isSuccess: !(isRecipients && failed),
-        error: null,
+        error: isRecipients && failed ? offline : null,
         refetch,
       }
     }) as never)

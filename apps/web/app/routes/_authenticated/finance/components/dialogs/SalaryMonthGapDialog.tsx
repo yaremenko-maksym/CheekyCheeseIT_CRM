@@ -7,7 +7,7 @@ import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
-import { hasLoadFailed } from '@/lib/query-load-failed'
+import { useLoadError } from '@/hooks/use-load-error'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -103,6 +103,7 @@ function MonthGap({ month }: { month: string }) {
     queryFn: () => financeApi.getSalaryMonthGap(month),
     networkMode: 'always',
   })
+  const gapError = useLoadError(gap)
 
   const mutationKey = ['salary-month-backfill', month]
   const backfill = useOneAtATime(
@@ -125,12 +126,12 @@ function MonthGap({ month }: { month: string }) {
   const running = useIsMutating({ mutationKey }) > 0
 
   // A failed refresh keeps the list that is already loaded.
-  if (!gap.data && hasLoadFailed(gap)) {
+  if (!gap.data && gapError) {
     return (
       <CrmDialogBody className="pb-4 max-lg:[&_button]:min-h-11">
         <CashPartiesLoadError
           testId="salary-gap-error"
-          message={getApiErrorMessage(gap.error, t`Не вдалося завантажити пропущені зарплати`)}
+          message={getApiErrorMessage(gapError, t`Не вдалося завантажити пропущені зарплати`)}
           retrying={gap.isFetching}
           onRetry={() => void gap.refetch()}
         />

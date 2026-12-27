@@ -138,6 +138,18 @@ describe('SalaryMonthGapDialog — the list', () => {
     expect(await screen.findByTestId('salary-gap-list')).toBeInTheDocument()
   })
 
+  it('the reason of the failure stays while a retry runs', async () => {
+    getSalaryMonthGap.mockRejectedValueOnce(new Error('Сервер зайнятий.'))
+    getSalaryMonthGap.mockReturnValueOnce(new Promise(() => {}))
+    renderDialog()
+    const alert = await screen.findByTestId('salary-gap-error')
+    expect(alert).toHaveTextContent('Сервер зайнятий.')
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await screen.findByRole('button', { name: 'Завантаження…' })
+    expect(alert).toBeInTheDocument()
+    expect(alert).toHaveTextContent('Сервер зайнятий.')
+  })
+
   it('a failed load without a reason says what failed', async () => {
     getSalaryMonthGap.mockRejectedValue({})
     renderDialog()
