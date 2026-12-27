@@ -1,4 +1,4 @@
-import { useCallback, useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -24,19 +24,17 @@ function TeamType({ type }: { type: TeamDto['type'] }) {
 /** On a page: the mark, the name as the heading of the page, the kind of the team. */
 function Identity({
   team,
-  loading,
+  skeleton,
   actions,
 }: {
   team: TeamDto | undefined
-  loading: TeamFrameLoading
+  skeleton: boolean
   actions: ReactNode
 }) {
-  // Nothing to name: the message under it is the page.
-  if (!team && !loading) return null
   if (!team) {
     return (
       <div className="flex h-[84px] items-start gap-4 px-4 pt-4 sm:px-0 lg:h-[92px]">
-        {loading === 'skeleton' ? (
+        {skeleton ? (
           <>
             <Skeleton className="size-14 rounded-xl lg:size-16" />
             <div className="pt-1">
@@ -55,6 +53,7 @@ function Identity({
         className={cn(
           // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
           'flex size-14 shrink-0 items-center justify-center rounded-xl text-xl font-bold lg:size-16 lg:text-2xl',
+          // Stryker disable next-line StringLiteral: colour only; a test tells the archived mark from a live one
           team.archivedAt ? 'bg-muted text-muted-foreground' : 'bg-primary/15 text-primary',
         )}
       >
@@ -71,8 +70,11 @@ function Identity({
   )
 }
 
-/** `blank`: too early for a skeleton; `false`: the team is there, or will not be. */
-export type TeamFrameLoading = 'blank' | 'skeleton' | false
+/** One function for every render, so the frame does not take the focus again with each of them. */
+const focusFrame = (e: Event) => {
+  e.preventDefault()
+  ;(e.currentTarget as HTMLElement).focus()
+}
 
 /**
  * The container of one team: the page on a phone, the pane beside the list on a wide tablet, the
@@ -83,6 +85,7 @@ export function TeamFrame({
   team,
   label,
   loading,
+  skeleton,
   actions,
   readOnly,
   onClose,
@@ -93,7 +96,10 @@ export function TeamFrame({
   team: TeamDto | undefined
   /** The name of the frame while there is no team. */
   label: string
-  loading: TeamFrameLoading
+  /** The team is on its way: its room is kept. */
+  loading: boolean
+  /** It takes long enough for a skeleton. */
+  skeleton: boolean
   /** «Інші дії». */
   actions: ReactNode
   /** Beside the list the head says that there is nothing to do here. */
@@ -104,14 +110,10 @@ export function TeamFrame({
   const { t } = useLingui()
   const frame = useRef<HTMLDivElement>(null)
   const held = useHeldFocus(frame)
-  // Stable, so the frame does not take the focus again with every render.
-  const focusFrame = useCallback((e: Event) => {
-    e.preventDefault()
-    frame.current?.focus()
-  }, [])
   const root = {
     ref: frame,
     tabIndex: -1,
+    // Stryker disable next-line BooleanLiteral: equivalent, only the presence of the attribute is asked for
     'data-focus-holder': true,
     'data-frame': kind,
     'data-testid': 'team-detail-page',
@@ -122,9 +124,15 @@ export function TeamFrame({
     return (
       <div {...root} className="h-full w-full overflow-y-auto pb-6 outline-none">
         <div className="mx-auto w-full max-w-[720px] sm:px-6 lg:mx-0">
-          <Identity team={team} loading={loading} actions={actions} />
-          {/* A message that takes the place of the team has a padding of its own. */}
-          {team || loading ? <div className="px-4 sm:px-0">{children}</div> : children}
+          {team || loading ? (
+            <>
+              <Identity team={team} skeleton={skeleton} actions={actions} />
+              <div className="px-4 sm:px-0">{children}</div>
+            </>
+          ) : (
+            // A message in the place of the team: nothing to name, and it has a padding of its own.
+            children
+          )}
         </div>
       </div>
     )
@@ -142,7 +150,7 @@ export function TeamFrame({
           <div className="text-xs leading-5 text-muted-foreground">
             <TeamType type={team.type} />
           </div>
-        ) : loading === 'skeleton' ? (
+        ) : skeleton ? (
           <>
             <Skeleton className="my-1 h-3 w-24" />
             <Skeleton className="mt-2 h-4 w-40" />
@@ -208,8 +216,7 @@ export function TeamFrame({
       aria-label={team?.name ?? label}
       onKeyDown={(e) => {
         // A menu or a dialog of the panel has its own way out, and says that it took the key.
-        if (kind !== 'panel' || e.key !== 'Escape' || e.defaultPrevented) return
-        if (e.currentTarget.contains(e.target as Node)) onClose()
+        if (kind === 'panel' && e.key === 'Escape' && !e.defaultPrevented) onClose()
       }}
       className="flex h-full min-h-0 flex-col outline-none"
     >

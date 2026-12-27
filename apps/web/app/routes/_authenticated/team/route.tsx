@@ -9,6 +9,7 @@ import { useTeamsCreate } from './team-list/use-teams-create'
 import { useTeamFrame } from './use-team-frame'
 
 /** The list and the team are one screen (teams.md, Design), so the list outlives a selection. */
+// Stryker disable next-line StringLiteral: the generated route tree sets the path; this literal only types it.
 export const Route = createFileRoute('/_authenticated/team')({
   validateSearch: parseTeamsSearch,
   component: TeamsRoute,
@@ -20,7 +21,8 @@ export const Route = createFileRoute('/_authenticated/team')({
  */
 function followOldAddress(navigate: ReturnType<typeof useNavigate>) {
   if (new URLSearchParams(window.location.search).has('archived')) {
-    void navigate({ to: '.', search: (prev) => prev, replace: true })
+    // What the updater is given still has `archived` beside what it was read as.
+    void navigate({ to: '.', search: (prev) => parseTeamsSearch(prev), replace: true })
   }
 }
 
@@ -42,7 +44,8 @@ function TeamsRoute() {
     const before = last.current
     last.current = teamId
     if (teamId === before) return
-    const frame = requestAnimationFrame(() => {
+    // A page that is gone by then has neither of them, and nothing takes the focus.
+    requestAnimationFrame(() => {
       if (teamId) {
         document
           .querySelector<HTMLElement>('[data-testid="team-detail-page"]')
@@ -51,7 +54,6 @@ function TeamsRoute() {
         document.querySelector<HTMLElement>(`[data-testid="team-card-${before}"] a`)?.focus()
       }
     })
-    return () => cancelAnimationFrame(frame)
   }, [teamId])
 
   // One tree for every width, not `TwoPane`: the list and the team keep their places in it, so a
@@ -65,7 +67,7 @@ function TeamsRoute() {
           className={cn(
             // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
             'h-full min-h-0 min-w-0',
-            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+            // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: layout only; happy-dom computes no layout
             kind === 'pane' ? 'w-[440px] shrink-0 border-r border-border' : 'flex-1',
           )}
         >
@@ -91,7 +93,7 @@ function TeamsRoute() {
           className={cn(
             // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
             'h-full min-h-0 min-w-0',
-            // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+            // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: layout only; happy-dom computes no layout
             kind === 'panel' ? 'w-[480px] shrink-0 border-l border-border' : 'flex-1',
             // Drawn in a layer over the page: here it takes no room from the table.
             kind === 'modal' && 'hidden',

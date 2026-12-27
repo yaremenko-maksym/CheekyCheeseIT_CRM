@@ -1,14 +1,16 @@
 /** The list and the team on every width: which stands where, what is asked, where the focus goes. */
+/* Node access: what only holds a place on the page has no role or label. */
+/* eslint-disable testing-library/no-node-access */
 import { onlineManager } from '@tanstack/react-query'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog } from '@/test/i18n'
-import { skeletonOnScreen } from '@/test/route-pending'
+import { firstSkeletonBlock } from '@/test/route-pending'
 
 const { viewer } = vi.hoisted(() => ({ viewer: { id: 'admin', role: 'ADMIN' } }))
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { ...viewer }, isLoading: false }),
+  useAuth: () => ({ user: viewer.id ? { ...viewer } : null, isLoading: false }),
   isStillSignedInAs: vi.fn(async () => true),
 }))
 vi.mock('@/lib/axios', async () => ({
@@ -56,6 +58,18 @@ describe('which container holds the team', () => {
     await waitFor(async () => expect((await team()).dataset.frame).toBe(kind))
     expect(list() !== null).toBe(beside)
     expect(await screen.findByText('Про команду')).toBeTruthy()
+    // Beside the list the modal one leaves no room behind, the others are drawn in theirs.
+    expect(list()?.nextElementSibling!.matches('.hidden') ?? false).toBe(kind === 'modal')
+    // It takes the focus when it is given, and is no stop on the way of Tab.
+    expect(await team()).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('the modal one is a dialog with the name of the team, the panel a region', async () => {
+    await setWidth(1280)
+    renderTeams('/team/alpha')
+    expect(await screen.findByRole('dialog', { name: 'Альфа' })).toBe(await team())
+    await setWidth(1440)
+    expect(await screen.findByRole('region', { name: 'Альфа' })).toBe(await team())
   })
 
   it.each(['SENIOR', 'DROP'])(
@@ -141,6 +155,33 @@ describe('what is asked', () => {
     expect((await team()).dataset.frame).toBe('panel')
     expect(calls).toHaveLength(before)
   })
+
+  it('typing leaves no step for Back, a tab leaves one', async () => {
+    const { router, address } = renderTeams('/team/alpha')
+    await row('beta')
+    const user = userEvent.setup()
+    await user.type(screen.getByRole('searchbox'), 'а')
+    await waitFor(() => expect(address()).toContain('q='))
+    expect(router.history.length).toBe(1)
+    await user.click(screen.getByRole('tab', { name: 'Архів' }))
+    await waitFor(() => expect(address()).toContain('status=archived'))
+    expect(address()).toContain('/team/alpha')
+    expect(router.history.length).toBe(2)
+  })
+
+  it('an old address of the archive follows, and Back does not come to it', async () => {
+    window.history.replaceState(null, '', '/team/alpha?archived=true&q=%D0%B0')
+    try {
+      const { router, address } = renderTeams('/team/alpha?archived=true&q=%D0%B0')
+      await waitFor(() => expect(address()).not.toContain('archived=true'))
+      expect(address()).toContain('/team/alpha?')
+      expect(address()).toContain('status=archived')
+      expect(address()).toContain('q=%D0%B0')
+      expect(router.history.length).toBe(1)
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
+  })
 })
 
 describe('the create form of the list', () => {
@@ -186,9 +227,36 @@ describe('picking and closing', () => {
     const user = userEvent.setup()
     await user.click(within(await row('alpha')).getByRole('link'))
     await waitFor(async () => expect(await team()).toHaveFocus())
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
     await user.click(within(await row('beta')).getByRole('link'))
     await screen.findByRole('heading', { name: 'Бета' })
     await waitFor(async () => expect(await team()).toHaveFocus())
+    // The list keeps its place under the pointer.
+    const beta = await team()
+    const given = focus.mock.calls.filter((_, at) => focus.mock.contexts[at] === beta)
+    focus.mockRestore()
+    expect(given).toEqual([[{ preventScroll: true }]])
+  })
+
+  it('over the table a team takes the focus itself, not its close button', async () => {
+    await setWidth(1280)
+    renderTeams('/team/alpha')
+    await screen.findByText('Про команду')
+    expect(await team()).toHaveFocus()
+  })
+
+  it('a page that is gone before the focus moves takes no focus', async () => {
+    const { router } = renderTeams('/team')
+    await row('alpha')
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0)
+    await act(() => router.navigate({ to: '/team/$teamId', params: { teamId: 'alpha' } }))
+    await act(() => router.navigate({ to: '/team' }))
+    const late = frame.mock.calls.map(([run]) => run)
+    frame.mockRestore()
+    expect(late.length).toBeGreaterThanOrEqual(2)
+    cleanup()
+    expect(() => late.forEach((run) => run(0))).not.toThrow()
+    expect(document.body).toHaveFocus()
   })
 
   it('a team opened by its address leaves the focus alone', async () => {
@@ -231,9 +299,10 @@ describe('picking and closing', () => {
     '%s closes the panel at %i px: the list keeps its search, the focus goes to the row',
     async (way, width) => {
       await setWidth(width)
-      const { address } = renderTeams('/team/alpha?q=%D0%B0')
+      const { address, router } = renderTeams('/team/alpha?q=%D0%B0')
       await screen.findByText('Про команду')
       await row('alpha')
+      expect(screen.getByRole('button', { name: 'Закрити' })).toBe(screen.getByTestId('team-close'))
       const user = userEvent.setup()
       if (way === 'Escape') {
         act(() => screen.getByTestId('team-close').focus())
@@ -241,6 +310,8 @@ describe('picking and closing', () => {
       } else await user.click(screen.getByTestId('team-close'))
       await waitFor(() => expect(screen.queryByTestId('team-detail-page')).toBeNull())
       expect(address()).toBe('/team?q=%D0%B0')
+      // Back opens it again.
+      expect(router.history.length).toBe(2)
       const link = within(await row('alpha')).getByRole('link')
       await waitFor(() => expect(link).toHaveFocus())
     },
@@ -292,6 +363,38 @@ describe('picking and closing', () => {
     renderTeams('/team/alpha')
     await screen.findByText('Про команду')
     expect(screen.queryByTestId('team-close')).toBeNull()
+    act(() => screen.getByTestId('team-edit-button').focus())
+    await userEvent.setup().keyboard('{Escape}')
+    expect((await team()).dataset.frame).toBe('pane')
+  })
+})
+
+describe('who may do what', () => {
+  it('an HR who is not in the team changes nothing in it', async () => {
+    as('HR', 'marta')
+    renderTeams('/team/alpha')
+    await screen.findByText('Про команду')
+    expect(screen.queryByTestId('team-edit-button')).toBeNull()
+    expect(screen.queryByTestId('team-add-member-button')).toBeNull()
+    expect(screen.queryAllByTestId('member-actions')).toEqual([])
+  })
+
+  it('the actions of a group say which group, for those who hear them alone', async () => {
+    renderTeams('/team/alpha')
+    await screen.findByText('Про команду')
+    expect(screen.getByRole('button', { name: 'Редагувати команду' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Додати учасника' })).toBeVisible()
+  })
+
+  it('a team without its viewer, who has just signed out, stands and offers nothing', async () => {
+    renderTeams('/team/alpha')
+    await screen.findByTestId('team-edit-button')
+    as('', '')
+    await setWidth(960)
+    await waitFor(async () => expect((await team()).dataset.frame).toBe('pane'))
+    expect(screen.getByText('Про команду')).toBeTruthy()
+    for (const id of ['team-edit-button', 'team-add-member-button', 'team-actions'])
+      expect(screen.queryByTestId(id)).toBeNull()
   })
 })
 
@@ -348,14 +451,31 @@ describe('before the team is there, and when it does not come', () => {
     async (width) => {
       await setWidth(width)
       server.answers['GET /teams/alpha'] = () => new Promise(() => {})
+      server.answers['GET /teams'] = () => []
       renderTeams('/team/alpha')
+      // A fast answer flashes no grey head.
+      const frame = await team()
+      expect(frame.querySelector('.animate-pulse')).toBeNull()
       const loading = await screen.findByTestId('team-loading', {}, { timeout: 3000 })
-      expect(skeletonOnScreen()).toBe(true)
+      // The head is grey with the rest.
+      expect(loading.contains(firstSkeletonBlock())).toBe(false)
+      // Every key has its grey value.
+      for (const value of loading.querySelectorAll('dd'))
+        expect(value.querySelector('.animate-pulse')).not.toBeNull()
       expect(within(loading).getByRole('status').textContent).toBe('Завантажуємо команду')
       for (const text of ['Про команду', 'Сеньйор', 'HR', 'Статус', 'Створено', 'Учасники'])
         expect(within(loading).getByText(text)).toBeTruthy()
     },
   )
+
+  it.each([960, 1280, 1440])('%i px: until then its name is heard, not drawn', async (width) => {
+    await setWidth(width)
+    server.answers['GET /teams/alpha'] = () => new Promise(() => {})
+    renderTeams('/team/alpha')
+    const name = 'Завантажуємо команду'
+    expect(await team()).toHaveAccessibleName(name)
+    expect(within(await team()).getByRole('heading', { name })).toHaveClass('sr-only')
+  })
 
   it('the skeleton of a team from the list has its lines: every HR, the notes, every member', async () => {
     const hr = ALPHA.members.find(({ role }) => role === 'HR')!
@@ -373,6 +493,15 @@ describe('before the team is there, and when it does not come', () => {
     expect(within(loading).getAllByTestId('team-skeleton-row')).toHaveLength(
       server.teams[0]!.members.length,
     )
+  })
+
+  it('a team that the list has without notes gets no line for them', async () => {
+    server.answers['GET /teams/beta'] = () => new Promise(() => {})
+    renderTeams('/team')
+    await userEvent.setup().click(within(await row('beta')).getByRole('link'))
+    const loading = await screen.findByTestId('team-loading', {}, { timeout: 3000 })
+    expect(within(loading).getByText('Дроп')).toBeTruthy()
+    expect(within(loading).queryByText('Нотатки')).toBeNull()
   })
 
   it.each([
@@ -399,6 +528,7 @@ describe('before the team is there, and when it does not come', () => {
       const message = await screen.findByTestId('team-not-found')
       // Beside the list: the heading of the page is the one of the list.
       expect(within(message).getByRole('heading', { level: 2 })).toBeTruthy()
+      expect(await team()).toHaveAccessibleName('Команда')
       expect(screen.getAllByText('Команду не знайдено')).toHaveLength(1)
       expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
       expect(screen.getByRole('link', { name: 'До списку команд' }).getAttribute('href')).toBe(
@@ -415,7 +545,17 @@ describe('before the team is there, and when it does not come', () => {
     server.answers['GET /teams/beta'] = () => new Promise(() => {})
     renderTeams('/team/beta')
     await screen.findByTestId('team-loading')
-    expect(screen.queryAllByTestId('skeleton-facts')).toHaveLength(facts ? 3 : 0)
+    const rows = screen.queryAllByTestId('skeleton-facts')
+    // An email, a Telegram and a phone under each of them.
+    expect(rows.map((row) => row.children.length)).toEqual(facts ? [3, 3, 3] : [])
+  })
+
+  it('projects that are on their way have one grey row without the facts of a person', async () => {
+    server.answers['GET /projects'] = () => new Promise(() => {})
+    renderTeams('/team/alpha')
+    const section = await screen.findByRole('region', { name: 'Активні проєкти' })
+    expect(within(section).getAllByTestId('team-skeleton-row')).toHaveLength(1)
+    expect(within(section).queryByTestId('skeleton-facts')).toBeNull()
   })
 
   it.each([
@@ -446,6 +586,8 @@ describe('before the team is there, and when it does not come', () => {
     expect(within(message).getByRole('heading', { level: 1 }).textContent).toBe(
       'Команду не знайдено',
     )
+    // And the first thing on it: no room is kept for a name.
+    expect((await team()).firstElementChild!.firstElementChild).toBe(message)
   })
 
   it('a DROP has no list to go to', async () => {
@@ -455,19 +597,30 @@ describe('before the team is there, and when it does not come', () => {
     expect(screen.queryByRole('link', { name: 'До списку команд' })).toBeNull()
   })
 
-  it('a failed load is not «not found»: «Повторити» asks again', async () => {
-    let fail = true
+  it.each([
+    [375, 1],
+    [1440, 2],
+  ])('%i px: a failed load is not «not found»: «Повторити» asks again', async (width, level) => {
+    await setWidth(width)
+    let come = () => {}
     server.answers['GET /teams/alpha'] = () => {
-      if (fail) throw httpError(500)
-      return ALPHA
+      throw httpError(500)
     }
     renderTeams('/team/alpha')
     const failed = await screen.findByTestId('team-load-failed')
-    expect(within(failed).getByText('Не вдалося завантажити команду')).toBeTruthy()
+    expect(
+      within(failed).getByRole('heading', { level, name: 'Не вдалося завантажити команду' }),
+    ).toBeTruthy()
     expect(within(failed).getByText('Спробуйте ще раз трохи пізніше.')).toBeTruthy()
     expect(screen.queryByTestId('team-not-found')).toBeNull()
-    fail = false
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Повторити' }))
+    server.answers['GET /teams/alpha'] = () => new Promise((done) => (come = () => done(ALPHA)))
+    const retry = screen.getByRole('button', { name: 'Повторити' })
+    await userEvent.setup().click(retry)
+    // The message stays in its place until the answer.
+    await waitFor(() => expect(reads('/teams/alpha')).toBe(2))
+    expect(screen.getByTestId('team-load-failed')).toBe(failed)
+    expect(retry).toHaveAttribute('aria-busy', 'true')
+    await act(async () => come())
     expect(await screen.findByText('Про команду')).toBeTruthy()
     expect(reads('/teams/alpha')).toBe(2)
   })
@@ -523,8 +676,11 @@ describe('before the team is there, and when it does not come', () => {
     expect(reads('/projects')).toBe(1)
   })
 
-  it('SENIOR sees neither', async () => {
-    as('SENIOR', 'oleksii')
+  it.each([
+    ['SENIOR', 'oleksii'],
+    ['JUNIOR', 'ihor'],
+  ])('%s sees neither', async (role, id) => {
+    as(role, id)
     renderTeams('/team/alpha')
     await screen.findByText('Про команду')
     await waitFor(() => expect(reads('/projects')).toBe(1))

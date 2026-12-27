@@ -281,6 +281,19 @@ describe('/team — skeleton and rows are exclusive', () => {
   })
 })
 
+describe('a role that has no teams', () => {
+  it.each([
+    ['the list', TeamsRoute],
+    ['a team', TeamDetailRoute],
+  ])('%s: nothing is drawn on the way out', async (_, route) => {
+    viewer.role = 'ACCOUNTANT'
+    const { container } = renderPage(route)
+    await waitFor(() => expect(navigateMock).toHaveBeenCalled())
+    expect(container).not.toHaveTextContent(/./)
+    expect(screen.queryAllByRole('heading')).toEqual([])
+  })
+})
+
 describe('/team/$teamId — after loading', () => {
   it('a team that is not there leaves the skeleton for the not-found state', async () => {
     const failed = Promise.reject(Object.assign(new Error('404'), { response: { status: 404 } }))

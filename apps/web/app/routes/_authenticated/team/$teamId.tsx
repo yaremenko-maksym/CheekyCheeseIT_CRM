@@ -56,6 +56,8 @@ function TeamDetail({ teamId }: { teamId: string }) {
   const navigate = useNavigate()
   const { denied } = useRoleGuard(TEAM_PAGE_ROLES)
   const { user } = useAuth()
+  const role = user?.role
+  const viewerId = user?.id
   const online = useOnline()
   const kind = useTeamFrame()
   const [form, setForm] = useState<OpenForm>(null)
@@ -76,8 +78,7 @@ function TeamDetail({ teamId }: { teamId: string }) {
   const projects = projectsQuery.data
 
   const canManage =
-    user?.role === 'ADMIN' ||
-    (user?.role === 'HR' && !!team?.members.some((m) => m.userId === user.id))
+    role === 'ADMIN' || (role === 'HR' && !!team?.members.some((m) => m.userId === viewerId))
   const canRotateSenior = canRotateSeniorOn(user, team)
 
   // Asked when a picker opens: a load of the page does not need everybody.
@@ -100,9 +101,9 @@ function TeamDetail({ teamId }: { teamId: string }) {
   const candidates = useMemo(
     () =>
       usersQuery.data && team && projects
-        ? addMemberCandidates(usersQuery.data, team, projects, user?.role, locale)
+        ? addMemberCandidates(usersQuery.data, team, projects, role, locale)
         : undefined,
-    [usersQuery.data, team, projects, user?.role, locale],
+    [usersQuery.data, team, projects, role, locale],
   )
   const seniors = useMemo(
     () =>
@@ -123,8 +124,8 @@ function TeamDetail({ teamId }: { teamId: string }) {
   const listed = pending
     ? queryClient
         .getQueriesData<TeamDto[]>({ queryKey: ['teams'] })
-        .flatMap(([, teams]) => teams ?? [])
-        .find(({ id }) => id === teamId)
+        .map(([, teams]) => teams?.find(({ id }) => id === teamId))
+        .find(Boolean)
     : undefined
   const status = getAxiosStatus(teamQuery.error)
   const missing = status === 403 || status === 404 || status === 400
@@ -134,7 +135,7 @@ function TeamDetail({ teamId }: { teamId: string }) {
   const actions = shown ? (
     <TeamActionsMenu
       team={shown}
-      viewerRole={user?.role}
+      viewerRole={role}
       canRotateSenior={canRotateSenior}
       onRotateSenior={() => setForm('rotate')}
       onArchive={() => setForm('archive')}
@@ -150,9 +151,10 @@ function TeamDetail({ teamId }: { teamId: string }) {
         kind={kind}
         team={shown}
         label={label}
-        loading={pending ? (showSkeleton ? 'skeleton' : 'blank') : false}
+        loading={pending}
+        skeleton={showSkeleton}
         actions={actions}
-        readOnly={!!shown && !canEdit && user?.role !== 'ADMIN' && user?.role !== 'MANAGER'}
+        readOnly={!!shown && !canEdit && role !== 'ADMIN' && role !== 'MANAGER'}
         onClose={() => toList(false)}
       >
         {shown ? (
@@ -164,7 +166,7 @@ function TeamDetail({ teamId }: { teamId: string }) {
             ) : null}
             <AboutTeam
               team={shown}
-              viewerRole={user?.role}
+              viewerRole={role}
               showNotes={canManage}
               action={
                 canEdit ? (
@@ -180,12 +182,12 @@ function TeamDetail({ teamId }: { teamId: string }) {
             />
             <MembersCard
               members={shown.members}
-              viewerRole={user?.role}
-              viewerId={user?.id}
+              viewerRole={role}
+              viewerId={viewerId}
               canManage={canManage}
               removing={removing}
               onRemove={(userId) => {
-                if (userId === user?.id) setForm('leave')
+                if (userId === viewerId) setForm('leave')
                 else remove({ userId, self: false })
               }}
               action={
@@ -202,10 +204,10 @@ function TeamDetail({ teamId }: { teamId: string }) {
             />
             {/* Not for JUNIOR (task #11) and not for SENIOR (task-senior-ui-followups §3b): they see
                 no juniors, so a slot without a name would add nothing. */}
-            {user?.role === 'JUNIOR' || user?.role === 'SENIOR' ? null : projects ? (
+            {role === 'JUNIOR' || role === 'SENIOR' ? null : projects ? (
               <ActiveProjectsCard
                 visibleProjects={teamActiveProjects(shown, projects)}
-                viewerRole={user?.role}
+                viewerRole={role}
                 members={shown.members}
               />
             ) : (
@@ -219,16 +221,16 @@ function TeamDetail({ teamId }: { teamId: string }) {
             )}
           </div>
         ) : missing ? (
-          <TeamNotFound userRole={user?.role} />
+          <TeamNotFound userRole={role} />
         ) : pending ? (
           showSkeleton ? (
             <TeamLoadingSkeleton
-              facts={opensNoProfile(user?.role)}
+              facts={opensNoProfile(role)}
               // The list beside the team knows its type; a DROP has no other team.
-              drop={user?.role === 'DROP' || listed?.type === 'DROP'}
-              notes={(user?.role === 'ADMIN' || user?.role === 'HR') && (!listed || !!listed.notes)}
+              drop={role === 'DROP' || listed?.type === 'DROP'}
+              notes={(role === 'ADMIN' || role === 'HR') && (!listed || !!listed.notes)}
               hrs={listed ? Math.max(1, listed.members.filter((m) => m.role === 'HR').length) : 1}
-              members={listed ? visibleMembers(listed.members, user?.role).length : 3}
+              members={listed ? visibleMembers(listed.members, role).length : 3}
             />
           ) : (
             <div aria-busy="true" />
@@ -243,12 +245,12 @@ function TeamDetail({ teamId }: { teamId: string }) {
       </TeamFrame>
 
       {shown && form === 'edit' ? (
-        <EditTeamDialog team={shown} canEditShare={user?.role === 'ADMIN'} onClose={closeForm} />
+        <EditTeamDialog team={shown} canEditShare={role === 'ADMIN'} onClose={closeForm} />
       ) : null}
-      {shown && user && form === 'add' ? (
+      {shown && viewerId && form === 'add' ? (
         <AddMemberDialog
           teamId={shown.id}
-          viewerId={user.id}
+          viewerId={viewerId}
           candidates={candidates}
           query={{
             isError: usersQuery.isError || projectsQuery.isError,
@@ -294,7 +296,8 @@ function TeamDetail({ teamId }: { teamId: string }) {
         onSafe={closeForm}
         onAct={() => {
           closeForm()
-          if (user) remove({ userId: user.id, self: true })
+          // Stryker disable next-line ConditionalExpression: equivalent, the question is there only for a user; it narrows the type
+          if (viewerId) remove({ userId: viewerId, self: true })
         }}
         testId="team-leave"
       />

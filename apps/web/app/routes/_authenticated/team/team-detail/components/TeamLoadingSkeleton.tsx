@@ -13,7 +13,7 @@ import { FACT_LINE, FACTS } from './MemberFacts'
  * Rows of people or projects that are on their way, on the height of the real ones. `facts`: the
  * viewer opens no profiles, so a member row has its email, Telegram and phone under the role.
  */
-export function TeamRowsSkeleton({ rows, facts = false }: { rows: number; facts?: boolean }) {
+export function TeamRowsSkeleton({ rows, facts }: { rows: number; facts?: boolean }) {
   return (
     <RecordList>
       {Array.from({ length: rows }, (_, at) => (
@@ -33,11 +33,17 @@ export function TeamRowsSkeleton({ rows, facts = false }: { rows: number; facts?
           </div>
           {facts ? (
             <div data-testid="skeleton-facts" className={FACTS}>
-              {['w-3/5', 'w-2/5', 'w-1/2'].map((width) => (
-                <div key={width} className={FACT_LINE}>
-                  <Skeleton className={cn('h-2.5', width)} />
-                </div>
-              ))}
+              {
+                // Stryker disable next-line StringLiteral: a hidden placeholder, only the widths of its lines
+                ['w-3/5', 'w-2/5', 'w-1/2'].map((width) => (
+                  <div key={width} className={FACT_LINE}>
+                    <Skeleton
+                      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                      className={cn('h-2.5', width)}
+                    />
+                  </div>
+                ))
+              }
             </div>
           ) : null}
         </li>
@@ -47,7 +53,10 @@ export function TeamRowsSkeleton({ rows, facts = false }: { rows: number; facts?
 }
 
 const Value = ({ className }: { className?: string }) => (
-  <Skeleton className={cn('my-1 h-3.5 w-40 max-w-full sm:h-3', className)} />
+  <Skeleton
+    // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+    className={cn('my-1 h-3.5 w-40 max-w-full sm:h-3', className)}
+  />
 )
 
 /**
