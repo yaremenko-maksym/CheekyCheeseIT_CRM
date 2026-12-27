@@ -1669,15 +1669,18 @@ ORPHAN_PID_Q="$(cat "$ORPHAN_PIDFILE_Q" 2> /dev/null || echo '')"
 # ignores TERM ran for as long as it liked. It gets KILL now. The child sleeps
 # 90s; the watchdog and the elapsed-time check both sit far below that.
 STUBBORN="$WS/ignores-term.sh"
-printf '#!/usr/bin/env bash\ntrap "" TERM\nfor _ in $(seq 90); do sleep 1; done\n' >"$STUBBORN"
+printf '#!/usr/bin/env bash\ntrap "" TERM\necho "$$" >"$1"\nfor _ in $(seq 90); do sleep 1; done\n' >"$STUBBORN"
 chmod +x "$STUBBORN"
 STUBBORN_STARTED="$(date +%s)"
 run_stubborn() {
-  run_with_timeout 1 "$STUBBORN"
+  run_with_timeout 1 "$STUBBORN" "$WS/stubborn.pid"
   echo "rc=$_TIMEOUT_RC elapsed_ok=$([ $(($(date +%s) - STUBBORN_STARTED)) -lt 45 ] && echo yes || echo no)"
+  # A PID that was never written must not read as a killed child.
+  [ -s "$WS/stubborn.pid" ] || { echo "child=never started"; return; }
+  kill -0 "$(cat "$WS/stubborn.pid")" 2>/dev/null && echo "child=alive" || echo "child=gone"
 }
 assert_green "(lib) a command that ignores TERM is killed, not waited for" \
-  --contains "rc=124 elapsed_ok=yes" \
+  --contains "rc=124 elapsed_ok=yes" --contains "child=gone" \
   -- run_stubborn
 
 guard_test_summary "test-install-playwright-system-deps.sh"
