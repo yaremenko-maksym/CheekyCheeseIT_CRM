@@ -353,6 +353,10 @@ export function UserDialog(props: UserDialogProps) {
   useEffect(() => {
     rateAsked.current = false
   }, [open])
+  // The question about the email belongs to one user: it goes when that user changes or goes away.
+  useEffect(() => {
+    setPendingEmailChange(null)
+  }, [editingUser?.id])
   useEffect(() => {
     if (!rateAsked.current) return
     if (lacksRate(form.state.values.salaryCurrency)) return

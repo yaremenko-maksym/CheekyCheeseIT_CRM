@@ -212,6 +212,22 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
   })
 
   it.each([
+    ['goes away after the save', null],
+    ['changes', { ...slimListItem, id: 'junior-8' }],
+  ])('the open question about the email leaves with its user, when the user %s', (_what, next) => {
+    mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
+    const { rerender } = render(dialog(slimListItem))
+    const email = screen.getByTestId('user-dialog-email')
+    email.focus()
+    fireEvent.change(email, { target: { value: 'new@example.com' } })
+    pressEscape(email)
+    expect(screen.getByTestId('email-change-warning')).toBeInTheDocument()
+
+    rerender(dialog(next))
+    expect(screen.queryByTestId('email-change-warning')).toBeNull()
+  })
+
+  it.each([
     ['the stored email', 'user-dialog-email', null],
     ['an emptied email', 'user-dialog-email', ''],
     ['a changed name', 'user-dialog-name', 'Інше імʼя'],
