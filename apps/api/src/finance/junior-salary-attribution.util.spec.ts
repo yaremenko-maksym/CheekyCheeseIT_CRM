@@ -4,10 +4,11 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { DrizzleTx } from '../database/types'
+import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import {
   juniorSalaryManagerId,
   membershipCoversMonth,
-  resolveJuniorSalaryAmount,
+  projectsArchivedThroughMonth,
   resolveJuniorSalaryAttribution,
 } from './junior-salary-attribution.util'
 
@@ -46,62 +47,6 @@ describe('juniorSalaryManagerId', () => {
       MANAGER,
     )
     expect(juniorSalaryManagerId([{ status: 'REJECTED', managerId: MANAGER }])).toBeNull()
-  })
-})
-
-describe('resolveJuniorSalaryAmount', () => {
-  it('no override anywhere -> monthlySalary, not flagged', () => {
-    expect(resolveJuniorSalaryAmount('1000', [null, null])).toEqual({
-      amount: '1000',
-      conflict: false,
-    })
-  })
-
-  it('every project carries the same override -> the override, not flagged', () => {
-    expect(resolveJuniorSalaryAmount('1000', ['800.00', '800'])).toEqual({
-      amount: '800.00',
-      conflict: false,
-    })
-    expect(resolveJuniorSalaryAmount(null, ['800.00'])).toEqual({
-      amount: '800.00',
-      conflict: false,
-    })
-  })
-
-  it('overrides that differ -> monthlySalary, flagged for ADMIN', () => {
-    expect(resolveJuniorSalaryAmount('1000', ['800', '900'])).toEqual({
-      amount: '1000',
-      conflict: true,
-    })
-  })
-
-  it('an override on one project only also differs -> monthlySalary, flagged', () => {
-    expect(resolveJuniorSalaryAmount('1000', ['800', null])).toEqual({
-      amount: '1000',
-      conflict: true,
-    })
-    expect(resolveJuniorSalaryAmount('1000', [null, '800'])).toEqual({
-      amount: '1000',
-      conflict: true,
-    })
-  })
-
-  it('a zero override next to none still differs: "no override" is not the number 0', () => {
-    expect(resolveJuniorSalaryAmount('1000', [null, '0'])).toEqual({
-      amount: '1000',
-      conflict: true,
-    })
-  })
-
-  it('differing overrides and no monthlySalary -> no amount, still flagged', () => {
-    expect(resolveJuniorSalaryAmount(null, ['800', '900'])).toEqual({
-      amount: null,
-      conflict: true,
-    })
-  })
-
-  it('no project at all -> monthlySalary, not flagged', () => {
-    expect(resolveJuniorSalaryAmount('1000', [])).toEqual({ amount: '1000', conflict: false })
   })
 })
 
@@ -144,26 +89,74 @@ describe('membershipCoversMonth', () => {
   })
 })
 
+const restore = (targetId: string, archivedAt: unknown, createdAt: string): Restore => ({
+  targetId,
+  changes: { archivedAt: { before: archivedAt, after: null } },
+  createdAt: new Date(createdAt),
+})
+
+describe('projectsArchivedThroughMonth', () => {
+  it('reads nothing when there is no project to ask about', async () => {
+    const { db, logFindMany } = fakeDb({})
+    expect(await projectsArchivedThroughMonth(db, [], '2026-12')).toEqual(new Set())
+    expect(logFindMany).not.toHaveBeenCalled()
+  })
+
+  it('asks for the restores of these projects only', async () => {
+    const { db, logFindMany } = fakeDb({})
+    await projectsArchivedThroughMonth(db, ['p1', 'p2'], '2026-12')
+    const [{ where, columns }] = logFindMany.mock.calls[0]!
+    expect(columns).toEqual({ targetId: true, changes: true, createdAt: true })
+    expect(compileWhere(where).params).toEqual(['project_unarchived', 'p1', 'p2'])
+  })
+
+  it('names a project once any of its archives covered the whole month', async () => {
+    const { db } = fakeDb({
+      restores: [
+        restore('p1', '2026-04-10T09:00:00Z', '2026-06-10T09:00:00Z'),
+        restore('p1', '2026-08-10T09:00:00Z', '2026-10-10T09:00:00Z'),
+        // A restore that does not say when the archive was: nothing to conclude from it.
+        restore('p2', null, '2026-10-10T09:00:00Z'),
+      ],
+    })
+    const away = (month: string) => projectsArchivedThroughMonth(db, ['p1', 'p2'], month)
+    expect(await away('2026-05')).toEqual(new Set(['p1']))
+    expect(await away('2026-07')).toEqual(new Set())
+    expect(await away('2026-09')).toEqual(new Set(['p1']))
+    // The Kyiv month of both ends still counts as a month on the project.
+    expect(await away('2026-08')).toEqual(new Set())
+    expect(await away('2026-10')).toEqual(new Set())
+  })
+})
+
 type Span = { joinedAt: Date; leftAt: Date | null }
 type Membership = Span & {
-  project: { status: string; managerId: string | null; archivedAt: Date | null } | null
+  project: { id: string; status: string; managerId: string | null; archivedAt: Date | null } | null
 }
+type Restore = { targetId: string; changes: unknown; createdAt: Date }
 const OPEN_SINCE_JANUARY: Span = { joinedAt: new Date('2026-01-10T00:00:00Z'), leftAt: null }
 type ManagerRow = { managerSharePercent: number | null; archivedAt: Date | null; role: string }
 
-function fakeDb(opts: { role?: string; memberships?: Membership[]; manager?: ManagerRow }) {
+function fakeDb(opts: {
+  role?: string
+  memberships?: Membership[]
+  manager?: ManagerRow
+  restores?: Restore[]
+}) {
   const usersFindFirst = vi
     .fn()
     .mockResolvedValueOnce(opts.role === undefined ? undefined : { role: opts.role })
     .mockResolvedValueOnce(opts.manager)
   const membersFindMany = vi.fn().mockResolvedValue(opts.memberships ?? [])
+  const logFindMany = vi.fn().mockResolvedValue(opts.restores ?? [])
   const db = {
     query: {
       users: { findFirst: usersFindFirst },
       projectMembers: { findMany: membersFindMany },
+      projectAuditLog: { findMany: logFindMany },
     },
   } as unknown as DrizzleTx
-  return { db, usersFindFirst, membersFindMany }
+  return { db, usersFindFirst, membersFindMany, logFindMany }
 }
 
 const manager = (managerSharePercent: number | null, over: Partial<ManagerRow> = {}) => ({
@@ -177,9 +170,10 @@ const on = (
   status = 'ACTIVE',
   span = OPEN_SINCE_JANUARY,
   archivedAt: Date | null = null,
+  id = 'project-1',
 ): Membership => ({
   ...span,
-  project: { status, managerId, archivedAt },
+  project: { id, status, managerId, archivedAt },
 })
 
 describe('resolveJuniorSalaryAttribution', () => {
@@ -219,7 +213,7 @@ describe('resolveJuniorSalaryAttribution', () => {
     expect(membersFindMany).toHaveBeenCalledWith({
       where: expect.anything(),
       columns: { joinedAt: true, leftAt: true },
-      with: { project: { columns: { status: true, managerId: true, archivedAt: true } } },
+      with: { project: { columns: { id: true, status: true, managerId: true, archivedAt: true } } },
     })
     expect(usersFindFirst).toHaveBeenNthCalledWith(2, {
       where: expect.anything(),
@@ -246,6 +240,37 @@ describe('resolveJuniorSalaryAttribution', () => {
     }
     expect(await inMonth('2026-12')).toBe(MANAGER)
     expect(await inMonth('2027-01')).toBeNull()
+  })
+
+  // Gate r2, CR-L-4: a restore clears `projects.archivedAt`, the log row keeps it.
+  it('a project restored later does not count for the months it was archived', async () => {
+    const restores = [restore('project-1', '2026-12-10T09:00:00Z', '2027-03-05T09:00:00Z')]
+    const inMonth = async (month: string) => {
+      const { db } = fakeDb({
+        role: 'JUNIOR',
+        memberships: [on(MANAGER)],
+        manager: manager(15),
+        restores,
+      })
+      return (await resolveJuniorSalaryAttribution(db, JUNIOR, month)).managerId
+    }
+    expect(await inMonth('2026-12')).toBe(MANAGER)
+    expect(await inMonth('2027-01')).toBeNull()
+    expect(await inMonth('2027-02')).toBeNull()
+    expect(await inMonth('2027-03')).toBe(MANAGER)
+  })
+
+  it('a project away for the month does not make the managers mixed', async () => {
+    const { db, logFindMany } = fakeDb({
+      role: 'JUNIOR',
+      memberships: [on(MANAGER), on(OTHER, 'ACTIVE', OPEN_SINCE_JANUARY, null, 'project-2')],
+      manager: manager(15),
+      restores: [restore('project-2', '2026-11-10T09:00:00Z', '2027-01-05T09:00:00Z')],
+    })
+    expect(await resolveJuniorSalaryAttribution(db, JUNIOR, '2026-12')).toMatchObject({
+      managerId: MANAGER,
+    })
+    expect(logFindMany).toHaveBeenCalledTimes(1)
   })
 
   it('mixed managers -> empty snapshot, no manager read', async () => {

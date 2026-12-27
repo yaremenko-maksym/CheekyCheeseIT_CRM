@@ -25,11 +25,18 @@ import {
   users,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import { membershipCoversMonth, resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
+import {
+  membershipCoversMonth,
+  projectsArchivedThroughMonth,
+} from './junior-salary-attribution.util'
 import { isManagerSalaryReceiver } from './manager-cash-write.policy'
 import { managerReadScope } from './manager-money-scope.util'
 import { kyivPeriodMonth } from './period-month.util'
-import { createdAfterMonth, previousSalaryMonthKey } from './salary-month.util'
+import {
+  archivedAtBeforeRestore,
+  createdAfterMonth,
+  previousSalaryMonthKey,
+} from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 
 /** Ask a population resolver about one person, inside the transaction that books their salary. */
@@ -44,14 +51,11 @@ export type JuniorSalaryReceiver = {
   /** An ACTIVE, not archived project the junior was on in that month; null when there is none. */
   projectId: string | null
   projectName: string | null
-  /** PR 5c, AC 2: the active projects carry differing `juniorSalaryOverride`s. */
-  salaryOverrideConflict: boolean
 }
 
 /**
  * Manager-role plan PR 5c, owner decision 2026-12-06 ("every junior MUST have a salary field"):
- * a junior the AC 2 rule resolves no amount for — no `monthlySalary` and no override shared by
- * every active project of the month. Never accrued (no guessed amount): the cron logs a warning per junior and
+ * a junior with no `monthlySalary`. Never accrued (no guessed amount): the cron logs a warning per junior and
  * the gap report lists them with reason `MISSING_MONTHLY_SALARY` (the ADMIN "missing salaries"
  * window on the finance page). Requiring the salary field is the root fix (backlog 506).
  */
@@ -240,11 +244,10 @@ export class SalaryService {
     })
     return new Set(
       restores.flatMap((restore) => {
-        const archivedAt = (restore.changes as { archivedAt?: { before?: string | null } })
-          .archivedAt?.before
+        const archivedAt = archivedAtBeforeRestore(restore.changes)
         const away =
           archivedAt &&
-          kyivPeriodMonth(new Date(archivedAt)) <= month &&
+          kyivPeriodMonth(archivedAt) <= month &&
           kyivPeriodMonth(restore.createdAt) > month
         return away ? [restore.targetId] : []
       }),
@@ -293,15 +296,15 @@ export class SalaryService {
 
   /**
    * The cron's junior population, split: `receivers` the cron accrues, `withoutSalary` the ones
-   * it must not (no resolvable amount) and the gap report must still list. One read, so the two
+   * it must not (no amount set) and the gap report must still list. One read, so the two
    * lists can never disagree.
    *
    * Owner decision 2026-12-27: the same rule as for HR. Every JUNIOR who is not archived and whose
    * account is not younger than `month`; projects, their status and the memberships do not decide
    * who is paid. One entry per person, so a junior on two projects gets one salary. The amount is
-   * the junior's own `monthlySalary`. Only an ACTIVE, not archived project whose open membership
-   * covers `month` can replace it with its override (`resolveJuniorSalaryAmount`), and only such a
-   * project gets the salary booked on it.
+   * always the junior's own `monthlySalary`. The salary is booked on an ACTIVE project that is not
+   * archived, was not archived for the whole of `month`, and whose open membership covers `month`;
+   * of several, on the one the junior joined first.
    *
    * `one`: see `resolveHrSalaryReceivers`.
    */
@@ -321,28 +324,36 @@ export class SalaryService {
       with: {
         projectMemberships: {
           where: isNull(projectMembers.leftAt),
-          with: { project: { with: { financeSettings: true } } },
+          orderBy: [asc(projectMembers.joinedAt), asc(projectMembers.id)],
+          with: { project: true },
         },
       },
     })
 
     const away = await this.archivedAtMonthEnd(month, one)
 
+    const population = juniors
+      .filter((user) => !createdAfterMonth(user, month) && !away.has(user.id))
+      .map((user) => ({
+        user,
+        active: user.projectMemberships
+          .filter((m) => membershipCoversMonth(m, month))
+          .map((m) => m.project)
+          .filter((p) => p.status === 'ACTIVE' && !p.archivedAt),
+      }))
+    const archivedThen = await projectsArchivedThroughMonth(
+      one?.dbtx ?? this.db.db,
+      population.flatMap(({ active }) => active.map((p) => p.id)),
+      month,
+    )
+
     const receivers: JuniorSalaryReceiver[] = []
     const withoutSalary: JuniorWithoutSalary[] = []
-    for (const user of juniors) {
-      if (createdAfterMonth(user, month) || away.has(user.id)) continue
-      const active = user.projectMemberships
-        .filter((m) => membershipCoversMonth(m, month))
-        .map((m) => m.project)
-        .filter((p) => p.status === 'ACTIVE' && !p.archivedAt)
-      const { amount, conflict } = resolveJuniorSalaryAmount(
-        user.monthlySalary,
-        active.map((p) => p.financeSettings?.juniorSalaryOverride ?? null),
-      )
-      const project = { projectId: active[0]?.id ?? null, projectName: active[0]?.name ?? null }
+    for (const { user, active } of population) {
+      const booked = active.find((p) => !archivedThen.has(p.id))
+      const project = { projectId: booked?.id ?? null, projectName: booked?.name ?? null }
       // Owner decision 2026-12-06: no amount -> no row, but listed by the gap report.
-      if (!amount) {
+      if (!user.monthlySalary) {
         withoutSalary.push({ id: user.id, displayName: user.displayName, ...project })
         continue
       }
@@ -350,9 +361,8 @@ export class SalaryService {
         id: user.id,
         email: user.email,
         displayName: user.displayName,
-        monthlySalary: String(amount),
+        monthlySalary: user.monthlySalary,
         ...project,
-        salaryOverrideConflict: conflict,
       })
     }
     return { receivers, withoutSalary }

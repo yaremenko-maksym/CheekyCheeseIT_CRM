@@ -21,8 +21,6 @@ import type { TransactionLifecycleService } from './transaction-lifecycle.servic
 type AutomaticSalary = {
   amount: string
   projectId?: string | null
-  /** PR 5c, AC 2: juniors only; HR rows carry no flag (null). */
-  salaryOverrideConflict?: boolean
 }
 
 export class SalaryAccrualService {
@@ -166,7 +164,6 @@ export class SalaryAccrualService {
               // SR-H-1 (PR #1158): never NULL — the Kyiv business day of the cron run.
               txDate: resolveTransactionDate(null),
               ...attribution,
-              salaryOverrideConflict: values.salaryOverrideConflict ?? null,
             }),
           )
           .returning({ id: transactions.id })
@@ -207,7 +204,7 @@ export class SalaryAccrualService {
     // Create PENDING salary for JUNIORs, on a project or not (owner decision 2026-12-27).
     const { receivers: juniorReceivers, withoutSalary } =
       await this.salaryService.resolveJuniorSalaryPopulation(month)
-    // SO2-1 / SR-L-3 (PR #1598): a junior with no resolvable amount gets no row (owner decision
+    // SO2-1 / SR-L-3 (PR #1598): a junior with no salary amount gets no row (owner decision
     // 2026-12-06). The gap report lists them for an ADMIN who opens it; the skip is logged too.
     // Ids only: logs are not a PII sink.
     // Repeats on every run (cron and each ADMIN backfill) by design: it reads no salary rows.

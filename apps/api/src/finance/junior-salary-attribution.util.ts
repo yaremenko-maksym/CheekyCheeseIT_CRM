@@ -1,10 +1,11 @@
-import { eq } from 'drizzle-orm'
-import { projectMembers, users } from '../database/schema'
+import { and, eq, inArray } from 'drizzle-orm'
+import { projectAuditLog, projectMembers, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { NO_MANAGER } from './manager-share-snapshot.util'
 import type { ManagerShareSnapshot } from './manager-share-snapshot.util'
 import { resolveManagerShare } from './manager-share-resolver'
 import { kyivPeriodMonth, LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
+import { archivedAtBeforeRestore } from './salary-month.util'
 
 /**
  * Manager-role plan PR 5c, AC 1: the one manager a junior's salary belongs to — the manager of
@@ -12,10 +13,9 @@ import { kyivPeriodMonth, LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
  * a managed one, is "mixed": no manager (owner-only until ADMIN sets it on the row).
  */
 export function juniorSalaryManagerId(
-  // A membership whose project is gone (null) counts as no project.
-  projects: readonly ({ status: string; managerId: string | null } | null)[],
+  projects: readonly { status: string; managerId: string | null }[],
 ): string | null {
-  const managerIds = new Set(projects.flatMap((p) => (p?.status === 'ACTIVE' ? [p.managerId] : [])))
+  const managerIds = new Set(projects.flatMap((p) => (p.status === 'ACTIVE' ? [p.managerId] : [])))
   const [only] = managerIds
   return managerIds.size === 1 ? (only ?? null) : null
 }
@@ -34,18 +34,33 @@ export function membershipCoversMonth(
 }
 
 /**
- * AC 2: `monthlySalary`, unless every counted project carries the same `juniorSalaryOverride`
- * (compared as numbers: `800` and `800.00` agree). An override on one project and none, or
- * another, on the next differs: the row takes `monthlySalary` and is flagged for ADMIN.
+ * The projects that were archived for the whole of `salaryMonth` and have been restored since. A
+ * restore clears `projects.archivedAt`, so the archive time comes from its log row. A month the
+ * project was archived or restored in still counts, as `membershipCoversMonth` counts both ends.
  */
-export function resolveJuniorSalaryAmount(
-  monthlySalary: string | null,
-  overrides: readonly (string | null)[],
-): { amount: string | null; conflict: boolean } {
-  const distinct = new Set(overrides.map((o) => (o === null ? null : Number(o))))
-  const [first] = overrides
-  if (distinct.size === 1 && first != null) return { amount: first, conflict: false }
-  return { amount: monthlySalary, conflict: distinct.size > 1 }
+export async function projectsArchivedThroughMonth(
+  conn: Pick<DrizzleTx, 'query'>,
+  projectIds: readonly string[],
+  salaryMonth: string,
+): Promise<Set<string>> {
+  if (projectIds.length === 0) return new Set()
+  const restores = await conn.query.projectAuditLog.findMany({
+    where: and(
+      eq(projectAuditLog.action, 'project_unarchived'),
+      inArray(projectAuditLog.targetId, [...projectIds]),
+    ),
+    columns: { targetId: true, changes: true, createdAt: true },
+  })
+  return new Set(
+    restores.flatMap((restore) => {
+      const archivedAt = archivedAtBeforeRestore(restore.changes)
+      return archivedAt &&
+        kyivPeriodMonth(archivedAt) < salaryMonth &&
+        kyivPeriodMonth(restore.createdAt) > salaryMonth
+        ? [restore.targetId]
+        : []
+    }),
+  )
 }
 
 /**
@@ -72,19 +87,24 @@ export async function resolveJuniorSalaryAttribution(
   const memberships = await conn.query.projectMembers.findMany({
     where: eq(projectMembers.userId, receiverId),
     columns: { joinedAt: true, leftAt: true },
-    with: { project: { columns: { status: true, managerId: true, archivedAt: true } } },
+    with: { project: { columns: { id: true, status: true, managerId: true, archivedAt: true } } },
   })
   // An archived project ends its memberships too: the archive of a SENIOR leaves them open, and
   // a later archive of the junior closes them with its own, later time.
-  const managerId = juniorSalaryManagerId(
-    memberships
-      .filter(({ joinedAt, leftAt, project }) =>
-        [leftAt, project?.archivedAt ?? null].every((end) =>
-          membershipCoversMonth({ joinedAt, leftAt: end }, salaryMonth),
-        ),
-      )
-      .map((m) => m.project),
+  const covering = memberships.flatMap(({ joinedAt, leftAt, project }) =>
+    project &&
+    [leftAt, project.archivedAt].every((end) =>
+      membershipCoversMonth({ joinedAt, leftAt: end }, salaryMonth),
+    )
+      ? [project]
+      : [],
   )
+  const archivedThen = await projectsArchivedThroughMonth(
+    conn,
+    covering.map((p) => p.id),
+    salaryMonth,
+  )
+  const managerId = juniorSalaryManagerId(covering.filter((p) => !archivedThen.has(p.id)))
   if (!managerId) return NO_MANAGER
 
   const manager = await conn.query.users.findFirst({

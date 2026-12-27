@@ -466,9 +466,8 @@ export type PaySalaryDto = z.infer<typeof paySalarySchema>
 //
 // `createMonthlySalaries` (the monthly cron) is the ONLY thing that mints
 // PENDING SALARY rows for HR (if `monthlySalary` is set) and JUNIOR (on a
-// project or not, owner decision 2026-12-27; amount per the AC 2 rule:
-// `monthlySalary`, unless every project the junior is on carries the same
-// `juniorSalaryOverride`). It always targets "the previous calendar month, right now" —
+// project or not; the amount is always `monthlySalary`: owner decisions
+// 2026-12-27). It always targets "the previous calendar month, right now" —
 // there was no way to see a month it silently missed (cron didn't fire, died
 // mid-run, or ran before someone's `monthlySalary` was configured) until this
 // report existed. The report's population comes from the same resolvers the

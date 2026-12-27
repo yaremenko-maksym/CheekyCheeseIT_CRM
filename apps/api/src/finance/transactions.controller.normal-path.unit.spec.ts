@@ -57,7 +57,7 @@ const salary = {
 const transfer = { ...cash, receiverId: PERSON }
 const usdtIncome = { ...income, receiverId: PERSON }
 const correction = { amount: 130, currency: 'USD' }
-const settings = { seniorSharePercentOverride: 35, juniorSalaryOverride: null }
+const settings = { seniorSharePercentOverride: 35 }
 
 const ROUTES: Record<string, Route> = {
   'POST admin-income': {

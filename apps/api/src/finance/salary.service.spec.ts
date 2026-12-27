@@ -6,11 +6,11 @@
  * literal rosters (never recomputed by the code under test).
  */
 import { describe, expect, it, vi, type Mock } from 'vitest'
-import type { SQL } from 'drizzle-orm'
+import { asc, type SQL } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { DatabaseService } from '../database/database.service'
-import { transactions } from '../database/schema'
+import { projectMembers, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { juniorRows } from './__test-helpers__/junior-rows'
 import { SalaryService } from './salary.service'
@@ -41,6 +41,7 @@ function makeService(opts: {
   markerReceiverIds?: string[]
   automaticReceiverIds?: string[]
   restores?: Row[]
+  projectRestores?: Row[]
 }) {
   // First select() is the marker read, the second the automatic-rows read
   // (Promise.all order in resolveSalaryMonthGap).
@@ -64,6 +65,7 @@ function makeService(opts: {
           findMany: vi.fn(async (args: { with?: unknown }) => (args.with ? juniors : employees)),
         },
         userAuditLog: { findMany: vi.fn(async () => opts.restores ?? []) },
+        projectAuditLog: { findMany: vi.fn(async () => opts.projectRestores ?? []) },
       },
       select,
     },
@@ -219,7 +221,8 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
     ...over,
   })
 
-  it('maps an active junior; a project override beats the user default', async () => {
+  // Owner decision 2026-12-27: "the junior gets only the salary set in their profile".
+  it('maps an active junior; an amount stored on the project is not read', async () => {
     const { svc } = makeService({
       members: [
         {
@@ -233,10 +236,9 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
         id: 'jr-1',
         email: 'jr@x.io',
         displayName: 'Jun',
-        monthlySalary: '450.00',
+        monthlySalary: '300.00',
         projectId: 'p-1',
         projectName: 'Alpha',
-        salaryOverrideConflict: false,
       },
     ])
   })
@@ -259,7 +261,6 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
         monthlySalary: '300.00',
         projectId: null,
         projectName: null,
-        salaryOverrideConflict: false,
       },
     ])
   })
@@ -294,7 +295,11 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
     })
     const { where, ...rest } = args.with.projectMemberships
     expect(compile(where).sql).toBe('"project_members"."left_at" is null')
-    expect(rest).toEqual({ with: { project: { with: { financeSettings: true } } } })
+    // Gate r2, CR-L-5: a fixed order, so the list and the written row name the same project.
+    expect(rest).toEqual({
+      orderBy: [asc(projectMembers.joinedAt), asc(projectMembers.id)],
+      with: { project: true },
+    })
   })
 
   it('counts a junior on two projects once — the first membership wins', async () => {
@@ -308,57 +313,29 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
     expect(out.map((r) => r.projectId)).toEqual(['p-1'])
   })
 
-  // Manager-role plan PR 5c, AC 2.
-  const override = (juniorSalaryOverride: string | null) => ({
-    financeSettings: { juniorSalaryOverride },
-  })
-
-  it('two projects carrying the same override -> the override, not flagged', async () => {
+  // Gate r2, CR-L-4: a restore clears `projects.archivedAt`, the log row keeps it.
+  it('a project restored later does not carry the months it was archived', async () => {
     const { svc } = makeService({
       members: [
-        { user: junior(), project: project(override('450.00')) },
-        { user: junior(), project: project({ id: 'p-2', ...override('450') }) },
+        { user: junior(), project: project() },
+        { user: junior(), project: project({ id: 'p-2' }) },
       ],
-    })
-    const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
-    expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict])).toEqual([['450.00', false]])
-  })
-
-  it('two projects with differing overrides -> monthlySalary, flagged for ADMIN', async () => {
-    const { svc } = makeService({
-      members: [
-        { user: junior(), project: project(override('450.00')) },
-        { user: junior(), project: project({ id: 'p-2', ...override(null) }) },
-      ],
-    })
-    const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
-    expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict, r.projectId])).toEqual([
-      ['300.00', true, 'p-1'],
-    ])
-  })
-
-  it('a non-ACTIVE project does not count towards the override comparison', async () => {
-    const { svc } = makeService({
-      members: [
-        { user: junior(), project: project(override('450.00')) },
-        { user: junior(), project: project({ id: 'p-2', status: 'DRAFT', ...override('9') }) },
-      ],
-    })
-    const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
-    expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict])).toEqual([['450.00', false]])
-  })
-
-  it('differing overrides and no monthlySalary -> no receiver (no guessed amount)', async () => {
-    const { svc } = makeService({
-      members: [
-        { user: junior({ monthlySalary: null }), project: project(override('450.00')) },
+      projectRestores: [
         {
-          user: junior({ monthlySalary: null }),
-          project: project({ id: 'p-2', ...override('500.00') }),
+          targetId: 'p-1',
+          changes: { archivedAt: { before: '2026-04-10T09:00:00Z', after: null } },
+          createdAt: new Date('2026-07-10T09:00:00Z'),
         },
       ],
     })
-    expect((await svc.resolveJuniorSalaryPopulation('2026-05')).receivers).toEqual([])
+    const booked = async (month: string) =>
+      (await svc.resolveJuniorSalaryPopulation(month)).receivers.map((r) => [
+        r.monthlySalary,
+        r.projectId,
+      ])
+    expect(await booked('2026-04')).toEqual([['300.00', 'p-1']])
+    expect(await booked('2026-05')).toEqual([['300.00', 'p-2']])
+    expect(await booked('2026-07')).toEqual([['300.00', 'p-1']])
   })
 
   it('keeps the order of first appearance across juniors', async () => {
@@ -378,14 +355,12 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
     ['DRAFT', { status: 'DRAFT' }],
     ['REJECTED', { status: 'REJECTED' }],
     ['archived', { archivedAt: new Date('2026-05-02T09:00:00Z') }],
-  ])('the override of a project that is %s is not used', async (_name, over) => {
+  ])('a project that is %s carries no salary', async (_name, over) => {
     const { svc } = makeService({
-      members: [{ user: junior(), project: project({ ...over, ...override('450.00') }) }],
+      members: [{ user: junior(), project: project(over) }],
     })
     const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
-    expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict, r.projectId])).toEqual([
-      ['300.00', false, null],
-    ])
+    expect(out.map((r) => [r.monthlySalary, r.projectId])).toEqual([['300.00', null]])
   })
 
   it('a month before the junior joined the project: their own amount, no project', async () => {
@@ -393,7 +368,7 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
       members: [
         {
           user: junior(),
-          project: project(override('450.00')),
+          project: project(),
           joinedAt: FIRST_SECOND_OF_JUNE,
         },
       ],
@@ -404,7 +379,7 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
         r.projectId,
       ])
     expect(await booked('2026-05')).toEqual([['300.00', null]])
-    expect(await booked('2026-06')).toEqual([['450.00', 'p-1']])
+    expect(await booked('2026-06')).toEqual([['300.00', 'p-1']])
   })
 })
 
@@ -536,11 +511,11 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
     archivedAt: null,
     monthlySalary: null,
   }
-  const activeProject = (id: string, juniorSalaryOverride: string | null) => ({
+  const activeProject = (id: string, stored: string | null = null) => ({
     id,
     name: `Name ${id}`,
     status: 'ACTIVE',
-    financeSettings: { juniorSalaryOverride },
+    financeSettings: { juniorSalaryOverride: stored },
   })
   const missingSalaryEntry = {
     userId: 'jr-9',
@@ -553,17 +528,15 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
   }
 
   it.each([
-    ['differing overrides', '800.00', '900.00'],
-    ['a partial override', '800.00', null],
-    ['a partial override, unset project first', null, '800.00'],
-    ['no override at all', null, null],
+    ['nothing stored on the projects', null],
+    ['an amount stored on every project', '800.00'],
   ])(
     'no monthlySalary and %s -> listed with reason MISSING_MONTHLY_SALARY, never accrued',
-    async (_case, first, second) => {
+    async (_case, stored) => {
       const { svc } = makeService({
         members: [
-          { user: jrNoSalary, project: activeProject('p-a', first) },
-          { user: jrNoSalary, project: activeProject('p-b', second) },
+          { user: jrNoSalary, project: activeProject('p-a', stored) },
+          { user: jrNoSalary, project: activeProject('p-b', stored) },
         ],
       })
       expect((await svc.resolveJuniorSalaryPopulation('2026-05')).receivers).toEqual([])
@@ -574,25 +547,9 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
     },
   )
 
-  it('no monthlySalary but every active project agrees -> accrued at the override, reason null', async () => {
-    const { svc } = makeService({
-      members: [
-        { user: jrNoSalary, project: activeProject('p-a', '800.00') },
-        { user: jrNoSalary, project: activeProject('p-b', '800') },
-      ],
-    })
-    expect(
-      (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers.map((r) => r.monthlySalary),
-    ).toEqual(['800.00'])
-    expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({
-      month: '2026-12',
-      missing: [{ ...missingSalaryEntry, expectedAmount: 800, reason: null }],
-    })
-  })
-
   it('a salary-less junior with a marker (a manual part this month) is not missing', async () => {
     const { svc } = makeService({
-      members: [{ user: jrNoSalary, project: activeProject('p-a', null) }],
+      members: [{ user: jrNoSalary, project: activeProject('p-a') }],
       markerReceiverIds: ['jr-9'],
     })
     expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({ month: '2026-12', missing: [] })

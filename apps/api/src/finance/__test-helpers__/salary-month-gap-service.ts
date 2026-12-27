@@ -76,12 +76,14 @@ export function makeService(data: StubData = {}): {
 
   const juniors = () => juniorRows(data.activeMembers ?? [])
 
-  // Nobody in these fixtures was ever archived and restored.
+  // Nobody and no project in these fixtures was ever archived and restored.
   const userAuditLog = { findMany: () => Promise.resolve([]) }
+  const projectAuditLog = { findMany: () => Promise.resolve([]) }
 
   const dbtx = {
     query: {
       userAuditLog,
+      projectAuditLog,
       transactions: {
         findFirst: (args: { where: unknown; columns?: Record<string, unknown> }) => {
           automaticFindFirstArgs = args
@@ -148,6 +150,7 @@ export function makeService(data: StubData = {}): {
     db: {
       query: {
         userAuditLog,
+        projectAuditLog,
         users: {
           findMany: (args: { where: unknown; with?: unknown }) => {
             if (args.with) {

@@ -299,7 +299,6 @@ describe('loadTransactionForViewer — former partner (MANAGER with admin_until)
         validatedBy: 'adm-1',
         expenseCategory: 'OFFICE',
         expenseScope: 'PROJECT',
-        salaryOverrideConflict: true,
         dropCascadeOrigin: 'CASCADE',
         receiptExternalUrl: 'https://r',
         // the sender is an ADMIN, so a MANAGER `mapTx` would mask this label; he gets it as stored
@@ -359,7 +358,6 @@ describe('loadTransactionForViewer — former partner (MANAGER with admin_until)
       'createdBy',
       'expenseCategory',
       'expenseScope',
-      'salaryOverrideConflict',
       'dropCascadeOrigin',
       'payoutRequestId',
       'settledAmount',

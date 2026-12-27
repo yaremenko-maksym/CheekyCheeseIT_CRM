@@ -262,43 +262,38 @@ describe('mapTx — senior% snapshot only on rows where it is the row share (PR 
   })
 })
 
-describe('mapTx — PR 5c expense category/scope and salary override flag: ADMIN only', () => {
+describe('mapTx — PR 5c expense category and scope: ADMIN only', () => {
   const attributed = {
     type: 'EXPENSE',
     expenseCategory: 'TAX',
     expenseScope: 'MANAGER_SETTLEMENT',
-    salaryOverrideConflict: true,
   }
 
-  it('exposes the three fields to ADMIN', () => {
+  it('exposes both fields to ADMIN', () => {
     const dto = mapTx(makeTx(attributed as never), viewer('ADMIN'))
     expect(dto.expenseCategory).toBe('TAX')
     expect(dto.expenseScope).toBe('MANAGER_SETTLEMENT')
-    expect(dto.salaryOverrideConflict).toBe(true)
   })
 
   it('reads a legacy row without the columns as null for ADMIN', () => {
     const dto = mapTx(makeTx(), viewer('ADMIN'))
     expect(dto.expenseCategory).toBeNull()
     expect(dto.expenseScope).toBeNull()
-    expect(dto.salaryOverrideConflict).toBeNull()
   })
 
   it.each(['ACCOUNTANT', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as SessionUser['role'][])(
-    'nulls all three for %s',
+    'nulls both for %s',
     (role) => {
       const dto = mapTx(makeTx(attributed as never), viewer(role))
       expect(dto.expenseCategory).toBeNull()
       expect(dto.expenseScope).toBeNull()
-      expect(dto.salaryOverrideConflict).toBeNull()
     },
   )
 
-  it('nulls all three in the MANAGER allowlist projection', () => {
+  it('nulls both in the MANAGER allowlist projection', () => {
     const dto = mapTxForManager(makeTx(attributed as never), viewer('MANAGER'))
     expect(dto.expenseCategory).toBeNull()
     expect(dto.expenseScope).toBeNull()
-    expect(dto.salaryOverrideConflict).toBeNull()
   })
 })
 

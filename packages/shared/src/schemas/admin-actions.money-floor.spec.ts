@@ -3,9 +3,8 @@
  * `changeSalarySchema.monthlySalary` is the THIRD unguarded write path to
  * `users.monthly_salary` (`numeric(10,2)`), alongside `createUserSchema` and
  * `adminUpdateUserSchema` in `users.ts`. See `./money`'s module comment for
- * the full write-path map this closes (`createMonthlySalaries`'
- * `juniorSalaryOverride ?? user.monthlySalary`, both operands, all four write
- * paths).
+ * the full write-path map this closes (all three
+ * write paths of the amount `createMonthlySalaries` pays).
  */
 import { describe, expect, it } from 'vitest'
 import { changeSalarySchema } from './admin-actions'

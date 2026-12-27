@@ -102,9 +102,9 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
   })
 
   // Owner decision 2026-12-06 (PR 5c, SPEC-H-1 / SR-H-1 / SO1-1): no guessed amount. A junior
-  // with no monthlySalary and differing overrides gets no SALARY row and no marker (a marker
+  // with no monthlySalary gets no SALARY row and no marker (a marker
   // alone would drop them from the report), and stays in the post-backfill gap with the reason.
-  it('a junior with no resolvable salary gets no row and no marker, and stays in the gap', async () => {
+  it('a junior with no salary in the profile gets no row and no marker, and stays in the gap', async () => {
     const jr = {
       id: 'jr-nosal',
       email: 'jr-nosal@test.spec',
@@ -115,16 +115,8 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
     }
     const { svc, insertedValues, getMarkerConflictArgs } = makeService({
       activeMembers: [
-        juniorMember(jr, {
-          id: 'proj-a',
-          name: 'A',
-          financeSettings: { juniorSalaryOverride: '800' },
-        }),
-        juniorMember(jr, {
-          id: 'proj-b',
-          name: 'B',
-          financeSettings: { juniorSalaryOverride: '900' },
-        }),
+        juniorMember(jr, { id: 'proj-a', name: 'A' }),
+        juniorMember(jr, { id: 'proj-b', name: 'B' }),
       ],
     })
     const result = await svc.backfillSalaryMonth(user('ADMIN'), MONTH)

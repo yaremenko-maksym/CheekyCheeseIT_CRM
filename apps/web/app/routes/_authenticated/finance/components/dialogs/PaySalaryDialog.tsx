@@ -111,10 +111,19 @@ export function PaySalaryDialog({
   // (`SalaryPaymentService`), through the same shared helpers, so the picker can
   // never offer a date the API refuses (FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION;
   // QA-MED-1). An ADMIN may pay a planned salary early, on the real day; a
-  // MANAGER (`selfPayer`) waits for the salary's own day.
+  // MANAGER (`selfPayer`) cannot submit before the salary's own day (`tooEarly`):
+  // the server refuses a future day from them.
   // `null` for an unparseable row: no bound, and no RangeError (item e).
   const earliestDay = selfPayer ? transactionBusinessDay : earliestSalaryPaymentDay
   const sourceDateKey = tx ? earliestDay(tx.txDate, tx.createdAt) : todayKey
+  const tooEarly = selfPayer && sourceDateKey !== null && sourceDateKey > todayKey
+  const earliestDayHint = sourceDateKey && (
+    <p id="pay-salary-date-helper" className="text-[11px] text-muted-foreground">
+      <Trans>
+        Найраніша доступна дата — {formatDate(`${sourceDateKey}T00:00:00.000Z`, locale)}.
+      </Trans>
+    </p>
+  )
 
   useEffect(() => {
     // item (b): max(Kyiv today, Kyiv source day) — the one shared definition.
@@ -383,13 +392,7 @@ export function PaySalaryDialog({
               className="w-full h-9 text-sm max-sm:min-h-11"
               data-testid="pay-salary-txdate"
             />
-            {sourceDateKey && (
-              <p id="pay-salary-date-helper" className="text-[11px] text-muted-foreground">
-                <Trans>
-                  Найраніша доступна дата — {formatDate(`${sourceDateKey}T00:00:00.000Z`, locale)}.
-                </Trans>
-              </p>
-            )}
+            {!tooEarly && earliestDayHint}
           </div>
           {needsBackdateReason && (
             <BackdateReasonField
@@ -550,13 +553,17 @@ export function PaySalaryDialog({
           </p>
         )}
 
+        {/* Beside the button it blocks, not in the scrolling body. */}
+        {tooEarly && <div className="shrink-0 px-6 pt-3">{earliestDayHint}</div>}
+
         <CrmDialogFooter onMouseDown={keepFieldFocus}>
           <Button variant="outline" onClick={handleClose} data-testid="pay-salary-cancel">
             <Trans>Скасувати</Trans>
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={mutation.isPending}
+            disabled={mutation.isPending || tooEarly}
+            {...(tooEarly ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}
             data-testid="pay-salary-submit"
           >
             {

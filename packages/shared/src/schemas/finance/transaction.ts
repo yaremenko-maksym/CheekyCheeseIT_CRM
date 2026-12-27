@@ -273,11 +273,6 @@ export const transactionSchema = z.object({
    */
   expenseCategory: expenseCategorySchema.nullable().optional(),
   expenseScope: expenseScopeSchema.nullable().optional(),
-  /**
-   * Manager-role plan PR 5c (AC 2). `true` on a junior SALARY whose active projects carried
-   * differing salary overrides, so the amount fell back to the monthly salary. ADMIN only.
-   */
-  salaryOverrideConflict: z.boolean().nullable().optional(),
   // MANAGER only (fix round 6, SO-2): the server's per-row answer to "may this viewer attach a
   // receipt here"; absent for every other role, whose web gate stays the author rule.
   canAttachReceipt: z.boolean().nullable().optional(),
@@ -344,7 +339,6 @@ export const projectFinanceSettingsSchema = z.object({
   id: z.string().uuid(),
   projectId: z.string().uuid(),
   seniorSharePercentOverride: z.number().int().min(0).max(100).nullable(),
-  juniorSalaryOverride: z.string().nullable(),
   updatedBy: z.string().uuid().nullable(),
   updatedAt: z.string().datetime(),
 })

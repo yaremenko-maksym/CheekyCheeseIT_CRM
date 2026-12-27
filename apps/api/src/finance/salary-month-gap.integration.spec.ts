@@ -24,6 +24,7 @@ import {
   projectMembers,
   projects,
   salaryMonthInitializations,
+  projectAuditLog,
   transactionAuditLog,
   transactions,
   userAuditLog,
@@ -154,9 +155,8 @@ const HR_SOFT_DELETED: SessionUser = {
   legalFullName: null,
   locale: 'uk',
 }
-// security-review MED-2 — on TWO active projects at once, each with a
-// DIFFERENT resolved amount (project override), proving the report counts
-// them exactly ONCE (the FIRST membership in iteration order), not twice.
+// security-review MED-2 — on TWO active projects at once: the report counts the
+// person exactly ONCE, on the project joined first, not twice.
 const JUNIOR_MULTI_PROJECT: SessionUser = {
   id: 'f1000000-0000-4000-aa00-000000000009',
   email: 'sal-gap-junior-multi@test.spec',
@@ -181,7 +181,8 @@ const HR_AUDIT_PROOF: SessionUser = {
   locale: 'uk',
 }
 
-// Owner decision 2026-12-27: paid on a project of any state, or on none.
+// Owner decision 2026-12-27: paid on a project of any state, or on none, also before the first
+// sign-in (no Google id yet).
 const JUNIOR_NO_PROJECT: SessionUser = {
   ...JUNIOR_MISSING,
   id: 'f1000000-0000-4000-aa00-00000000000b',
@@ -214,7 +215,14 @@ const PROJ_JUNIOR = 'f2000000-0000-4000-bb00-000000000001'
 const PROJ_JUNIOR_MULTI_A = 'f2000000-0000-4000-bb00-000000000002'
 const PROJ_JUNIOR_MULTI_B = 'f2000000-0000-4000-bb00-000000000003'
 const PROJ_DRAFT = 'f2000000-0000-4000-bb00-000000000004'
-const TEST_PROJECT_IDS = [PROJ_JUNIOR, PROJ_JUNIOR_MULTI_A, PROJ_JUNIOR_MULTI_B, PROJ_DRAFT]
+const PROJ_RESTORED = 'f2000000-0000-4000-bb00-000000000005'
+const TEST_PROJECT_IDS = [
+  PROJ_JUNIOR,
+  PROJ_JUNIOR_MULTI_A,
+  PROJ_JUNIOR_MULTI_B,
+  PROJ_DRAFT,
+  PROJ_RESTORED,
+]
 
 // Far-future month namespaced to this spec — never collides with other specs'
 // fixtures or a real cron run.
@@ -380,7 +388,7 @@ describe.skipIf(!hasDatabaseUrl())(
             { ...HR_UNCONFIGURED, monthlySalary: null },
             { ...JUNIOR_MISSING, monthlySalary: '900' },
             { ...HR_SOFT_DELETED, monthlySalary: '1700' },
-            { ...JUNIOR_MULTI_PROJECT, monthlySalary: '900' }, // user default; both projects override it
+            { ...JUNIOR_MULTI_PROJECT, monthlySalary: '900' },
             { ...HR_AUDIT_PROOF, monthlySalary: '1800' },
             { ...JUNIOR_NO_PROJECT, monthlySalary: '700' },
             { ...JUNIOR_DRAFT_PROJECT, monthlySalary: '800' },
@@ -391,7 +399,7 @@ describe.skipIf(!hasDatabaseUrl())(
             role: u.role,
             seniorSharePercent: u.seniorSharePercent,
             monthlySalary: u.monthlySalary,
-            googleId: `test-google-${u.id}`,
+            googleId: u.id === JUNIOR_NO_PROJECT.id ? null : `test-google-${u.id}`,
           })),
         )
         .onConflictDoNothing()
@@ -435,23 +443,48 @@ describe.skipIf(!hasDatabaseUrl())(
           rate: 50,
           status: 'DRAFT',
         },
+        {
+          id: PROJ_RESTORED,
+          name: 'Sal Gap Restored Project',
+          companyName: 'Sal Gap Co',
+          domain: 'AI',
+          startDate: new Date('2026-01-01T00:00:00.000Z'),
+          seniorId: SENIOR.id,
+          rate: 50,
+        },
       ])
-      // security-review MED-2: two DIFFERENT overrides on the two projects —
-      // if the report ever counted both memberships, the amounts would be
-      // distinguishable (1234 or 5678), not just duplicated 900s.
-      await db.insert(projectFinanceSettings).values([
-        { projectId: PROJ_JUNIOR_MULTI_A, juniorSalaryOverride: '1234' },
-        { projectId: PROJ_JUNIOR_MULTI_B, juniorSalaryOverride: '5678' },
-        // Not agreed yet, so not the pay of the junior on it.
-        { projectId: PROJ_DRAFT, juniorSalaryOverride: '9999' },
-      ])
+      // Archived in May, restored in December: not a project of TARGET_MONTH. Written the way
+      // the restore of a project does.
+      await db.insert(projectAuditLog).values({
+        actorId: ADMIN.id,
+        targetId: PROJ_RESTORED,
+        action: 'project_unarchived',
+        changes: { archivedAt: { before: '2099-05-10T10:00:00.000Z', after: null } },
+        createdAt: new Date('2099-12-10T10:00:00.000Z'),
+      })
+      // Owner decision 2026-12-27: the pay is the profile's, so a stored project amount never shows.
+      await db.insert(projectFinanceSettings).values(
+        [PROJ_JUNIOR, PROJ_JUNIOR_MULTI_A, PROJ_JUNIOR_MULTI_B, PROJ_DRAFT].map((projectId) => ({
+          projectId,
+          juniorSalaryOverride: '1234',
+        })),
+      )
       await db.insert(projectMembers).values([
         { projectId: PROJ_JUNIOR, userId: JUNIOR_MISSING.id, leftAt: null },
-        { projectId: PROJ_JUNIOR_MULTI_A, userId: JUNIOR_MULTI_PROJECT.id, leftAt: null },
-        { projectId: PROJ_JUNIOR_MULTI_B, userId: JUNIOR_MULTI_PROJECT.id, leftAt: null },
+        {
+          projectId: PROJ_JUNIOR_MULTI_A,
+          userId: JUNIOR_MULTI_PROJECT.id,
+          joinedAt: new Date('2026-03-10T10:00:00.000Z'),
+        },
+        {
+          projectId: PROJ_JUNIOR_MULTI_B,
+          userId: JUNIOR_MULTI_PROJECT.id,
+          joinedAt: new Date('2026-02-10T10:00:00.000Z'),
+        },
         { projectId: PROJ_DRAFT, userId: JUNIOR_DRAFT_PROJECT.id, leftAt: null },
-        // Was on a project once and is on none now.
+        // Was on one project once, and on another that was archived for the whole month.
         { projectId: PROJ_JUNIOR, userId: JUNIOR_NO_PROJECT.id, leftAt: new Date() },
+        { projectId: PROJ_RESTORED, userId: JUNIOR_NO_PROJECT.id, leftAt: null },
       ])
 
       // ── Seed an EXISTING SALARY row for HR_COVERED, target month ─────────
@@ -674,13 +707,14 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(hrEntry?.projectId).toBeNull()
 
       // security-review MED-2: JUNIOR_MULTI_PROJECT sits on TWO active
-      // projects (overrides 1234 and 5678) — must appear EXACTLY ONCE, not
-      // twice, and never their sum (6912). Manager-role plan PR 5c (AC 2): the
-      // two overrides differ, so the amount is the user's monthlySalary (900),
-      // not whichever override the first membership carried.
+      // projects — must appear EXACTLY ONCE, with the salary of the profile, on
+      // the project joined first (inserted second).
       const multiEntries = body.missing.filter((m) => m.userId === JUNIOR_MULTI_PROJECT.id)
       expect(multiEntries).toHaveLength(1)
-      expect(multiEntries[0]?.expectedAmount).toBe(900)
+      expect(multiEntries[0]).toMatchObject({
+        expectedAmount: 900,
+        projectId: PROJ_JUNIOR_MULTI_B,
+      })
 
       expect(body.missing.find((m) => m.userId === JUNIOR_NO_PROJECT.id)).toMatchObject({
         expectedAmount: 700,

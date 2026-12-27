@@ -509,10 +509,26 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     expect(reasonField()).not.toHaveAttribute('aria-invalid')
   })
 
-  it('keeps a MANAGER on the own day of a planned salary: only an ADMIN may pay it early', async () => {
+  it('stops a MANAGER before the own day of a planned salary and names that day', async () => {
     renderDialog({ ...TX, txDate: '2099-04-05T00:00:00.000Z' })
     const date = await screen.findByTestId('pay-salary-txdate')
     await waitFor(() => expect(date).toHaveValue('2099-04-05'))
+    const submit = screen.getByTestId('pay-salary-submit')
+    expect(submit).toBeDisabled()
+    expect(submit).toHaveAccessibleDescription(/^Найраніша доступна дата — .*2099/)
+  })
+
+  it('lets a MANAGER submit once that day has come', async () => {
+    renderDialog({ ...TX, txDate: `${kyivToday()}T00:00:00.000Z` })
+    const submit = await screen.findByTestId('pay-salary-submit')
+    expect(submit).toBeEnabled()
+    expect(submit).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('does not stop an ADMIN: they may pay a planned salary early', async () => {
+    currentUser = ADMIN
+    renderDialog({ ...TX, txDate: '2099-04-05T00:00:00.000Z' })
+    expect(await screen.findByTestId('pay-salary-submit')).toBeEnabled()
   })
 
   it('never asks a MANAGER: the server refuses that day from them in any case', async () => {
