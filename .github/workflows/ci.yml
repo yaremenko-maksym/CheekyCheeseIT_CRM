@@ -2185,27 +2185,26 @@ jobs:
             fi
           fi
 
-  # ── Job `auto_merge` УДАЛЁН 2026-07-27 (review PR #441) ───────────────────
+  # ── Job `auto_merge` REMOVED 2026-07-27 (review PR #441) ──────────────────
   #
-  # Это был второй, спящий merge-путь: он мог сквошить PR прямо из `ci.yml`,
-  # если метка `merge-approved` уже висела на PR в момент прогона. На практике
-  # не срабатывал — `ci.yml` намеренно не слушает `labeled`, поэтому метку
-  # всегда ставят ПОСЛЕ того, как CI позеленел, и мержит `auto-merge-on-label.yml`.
+  # It was a second, dormant merge path: it could squash a PR straight from `ci.yml`
+  # if the `merge-approved` label was already on the PR when the run started. In
+  # practice it never fired: `ci.yml` deliberately does not listen to `labeled`, so
+  # the label always arrives AFTER CI is green and `auto-merge-on-label.yml` merges.
   #
-  # Почему удалён, а не починен (security-review PR #441, MED):
-  #   1. Он нёс `contents: write` + `pull-requests: write` (+ добавленный в #441
-  #      `actions: write`) в workflow с триггером `pull_request`. Для веток
-  #      ЭТОГО репо (а все наши агенты работают в них) GitHub исполняет версию
-  #      workflow из merge-ref — то есть ветка могла переписать условие
-  #      `contains(labels, 'merge-approved')` в своей же версии файла и
-  #      само-смержиться без апрува владельца. Ровно класс инцидента
+  # Why removed and not repaired (security review PR #441, MED):
+  #   1. It held `contents: write` + `pull-requests: write` (and `actions: write`,
+  #      added in #441) in a workflow with the `pull_request` trigger. For a branch
+  #      of this repository GitHub runs the workflow version of the merge ref, so
+  #      the `merge-approved` condition was the one of that branch, not of `main`.
+  #      A merge needs the owner's approval: same class as the incident of
   #      2026-06-21 (reviewer self-merge, PR #271).
-  #   2. В нём же жил HIGH-баг из #441: два `gh workflow run` в ОДНОМ `run:`
-  #      под дефолтным `bash -eo pipefail` — падение первой команды гарантированно
-  #      обрывало вторую.
-  # Удаление закрывает оба разом и не трогает рабочий путь мержа.
+  #   2. It also carried the HIGH bug from #441: two `gh workflow run` calls in ONE
+  #      `run:` under the default `bash -eo pipefail`, so a failure of the first
+  #      always skipped the second.
+  # Removal closes both and does not touch the working merge path.
   #
-  # Ветка `merge-approved` → сквош → dispatch deploy + CI живёт целиком в
+  # The path `merge-approved` → squash → dispatch of deploy + CI lives entirely in
   # `.github/workflows/auto-merge-on-label.yml`.
 
   e2e:
@@ -2214,19 +2213,20 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     permissions:
       contents: read
-    # 22 for every shard (round 4 review, items 1/16). Addendum 3 set it back to
-    # 15 and that number did not survive its own arithmetic: the step budgets
+    # 27 for every shard: 22 (round 4 review, items 1/16) plus the 5 minutes of
+    # `Download the Playwright browser`, which had no bound of its own.
+    # Addendum 3 had set it back to 15 and that number did not survive its own arithmetic: the step budgets
     # under `Install Playwright system deps` plus the four steps this PR adds
     # ahead of it sum to more than 900s in the worst case, so the ceiling was
     # claiming a bound the terms exceeded. The worst case is spelled out term by
     # term at DEPS_STEP_DEADLINE_SECONDS below and comes to 1127s for the webkit
     # leg and 1278s for the longest chromium leg (`misc`, 487s sampled), both
-    # under 1320s.
+    # under 1320s; the browser download adds at most 300s to each: under 1620s.
     #
     # THIS IS NOT THE EARLIER "RAISE THE JOB BUDGET" FIX. An earlier round of
     # this PR raised this leg to 25 so that a 125 MB `install-deps webkit` could
     # finish over the ec2 mirror; the sampled evidence refuted that reading and
-    # the byte source changed instead (below). What 22 buys is an honest ceiling
+    # the byte source changed instead (below). What 27 buys is an honest ceiling
     # over bounds that already exist — nothing here lengthens an install, and a
     # hang is still cut by the step budgets long before this number.
     # The AWS-region runners fetch from `*.ec2.archive.ubuntu.com` at ~100 KB/s
@@ -2240,9 +2240,9 @@ jobs:
     # restore the .debs from actions/cache (the same job restored 177 MB of
     # cache at 22-41 MB/s, two orders of magnitude faster than that mirror). The
     # budgets under that step are sized for an install that fetches little or
-    # nothing, and their sum is checked against this 22-minute (1320s) ceiling
-    # there.
-    timeout-minutes: 22
+    # nothing, and their sum is checked there against 1320s: this ceiling minus
+    # the 300s of the browser download.
+    timeout-minutes: 27
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
@@ -2263,14 +2263,13 @@ jobs:
             # won over chasing the marginally shorter shard.
             #
             # tests/notification-types.spec.ts (task-notification-types-producers,
-            # позиция 6, PR #664): тот же попап колокольчика в шапке, что и у
-            # tests/notifications-popup-overflow.spec.ts строкой выше, тот же
-            # мок-паттерн (`asAdmin` + page.route, ни одного живого вызова).
-            # Одиннадцать тестов, из них семь — измерение переполнения на семи
-            # ширинах, то есть ровно то же измерение, что уже делает соседний
-            # спек, только на новых строках. Ставится сюда по содержанию
-            # (одна поверхность), а не по длительности: auth-nav и после
-            # добавления остаётся далеко от критического пути misc (~5:26-5:53).
+            # position 6, PR #664): the same bell popup in the header as
+            # tests/notifications-popup-overflow.spec.ts one line above, the same
+            # mock pattern (`asAdmin` + page.route, no live call). Eleven tests,
+            # seven of them an overflow measurement at seven widths: exactly what
+            # the neighbouring spec already measures, on new rows. Placed here by
+            # content (one surface), not by duration: with it auth-nav is still
+            # far from the misc critical path (~5:26-5:53).
             #
             # tests/job-source-admin-responsive.spec.ts (U7 AC3, PR #1209): the
             # job-source admin page at 320/768/1024/1440 — a mock-based responsive
@@ -2358,7 +2357,7 @@ jobs:
             #
             # tests/notification-settings.spec.ts (task-notification-settings-ui,
             # position 7b, feat/notification-settings-ui): a DIFFERENT screen
-            # (profile "Уведомления" tab, not project confirmation) — placed here
+            # (profile "Notifications" tab, not project confirmation) — placed here
             # by PATTERN, not domain, unlike pending.spec.ts right above. Same
             # real-API/real-UI shape as project-status-filter-ui.spec.ts (dev-login
             # via `loginViaApi`, `page.request.put()` against a live
@@ -2393,7 +2392,7 @@ jobs:
             files: tests/finance-check-hash.spec.ts tests/finance.spec.ts tests/finance-senior-flow.spec.ts tests/company-share-cta.spec.ts tests/finance-funding-source.spec.ts tests/finance-senior-payment-flow.spec.ts tests/finance-smoke-regressions.spec.ts tests/finance-admin-edit-tx-date.spec.ts tests/manager-cash-writes.spec.ts tests/partner-accounts.spec.ts
           - name: misc
             # Heaviest shard by file count and wall time: test step ~4:28, job ~7:25
-            # of the 22-minute job timeout on a push run on main (gh run 44584768393,
+            # of the job timeout (27 minutes now) on a push run on main (gh run 44584768393,
             # 2026-11-19; next were team-users 6:21, finance 5:21), with headroom left.
             # tests/job-sourcing-mobile.spec.ts used to sit here; PR #1431 removed it
             # with the suggestion dialog it covered.
@@ -2539,10 +2538,10 @@ jobs:
           #     runs it: it taps, and the `chromium` project has no touch. It
           #     adds ~74 s.
           # Two shard-specific branches below are the only extra behaviour:
-          #   * Install Playwright browsers (and the cached-run deps step)
+          #   * Download the Playwright browser and Install Playwright system deps
           #     install WebKit instead of Chromium. The browser cache key
           #     above is browser-scoped for the same reason — a shared key
-          #     would let a Chromium-only cache make the install step skip
+          #     would let a Chromium-only cache make the download step skip
           #     and leave `browserType.launch: WebKit` failing.
           #   * Run E2E tests uses `--project=webkit-iphone` instead of the
           #     `files:` list.
@@ -2583,10 +2582,10 @@ jobs:
       TAILORED_RESUME_ENABLED: 'true'
 
     steps:
-      # `inputs.ref` — как в `quality` / `integration` (review PR #441, LOW).
-      # Раньше этот job чекаутил голый `github.sha`, поэтому диспатч с явным
-      # `-f ref=...` гонял E2E по одному дереву, а typecheck/unit — по другому,
-      # и вердикт «main зелёный» собирался из разных коммитов.
+      # `inputs.ref`, as in `quality` / `integration` (review PR #441, LOW).
+      # This job used to check out a bare `github.sha`, so a dispatch with an
+      # explicit `-f ref=...` ran E2E on one tree and typecheck/unit on another,
+      # and the verdict "main is green" was put together from different commits.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
@@ -2758,14 +2757,12 @@ jobs:
         if: steps.scope.outputs.code == 'true' && matrix.shard.name != 'landing'
         run: timeout 30 bash -c 'until curl -sf http://localhost:3000; do sleep 2; done'
 
-      # BOTH deps paths below run plain `apt-get` (playwright-core builds
+      # The deps step below runs plain `apt-get` (playwright-core builds
       # `apt-get update` + `apt-get install` and spawns them through sudo with
-      # no `-o` overrides and no APT_CONFIG), so the only seams that reach them
+      # no `-o` overrides and no APT_CONFIG), so the only seams that reach it
       # are apt's own files: the mirror list (next step) and the archives
-      # directory the .deb cache fills (the two steps after it). Both therefore
-      # serve the cache-MISS path (`playwright install --with-deps`, which has
-      # no budget of its own at all) and the cache-HIT path (the wrapper step)
-      # alike, and both are no-ops on a runner whose layout does not match.
+      # directory the .deb cache fills (the two steps after it). Both are no-ops
+      # on a runner whose layout does not match.
       #
       # Round 4 measured why the webkit leg failed: the AWS-region runners fetch
       # from `*.ec2.archive.ubuntu.com` at ~100 KB/s steady (125 MB => ~21 min),
@@ -2832,14 +2829,21 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: bash scripts/devops/apt-deb-cache.sh restore ~/.cache/apt-debs
 
-      - name: Install Playwright browsers
+      # No `--with-deps`: that runs an unbounded `apt-get` inside this step. The
+      # next step installs the system packages for a cached and a fresh browser alike.
+      # `timeout` signals the whole process group, so a cut attempt leaves no child behind.
+      - name: Download the Playwright browser
         if: steps.scope.outputs.code == 'true' && steps.pw-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 5
+        env:
+          BROWSER: ${{ matrix.shard.name == 'webkit-iphone' && 'webkit' || 'chromium' }}
         run: |
-          if [ "${{ matrix.shard.name }}" = "webkit-iphone" ]; then
-            pnpm --filter @crm/e2e exec playwright install --with-deps webkit
-          else
-            pnpm --filter @crm/e2e exec playwright install --with-deps chromium
-          fi
+          for attempt in 1 2; do
+            timeout --kill-after=10 130 pnpm --filter @crm/e2e exec playwright install "$BROWSER" && exit 0
+            echo "::warning::Download attempt $attempt of $BROWSER failed or passed its 130s limit"
+          done
+          echo "::error::Playwright could not download $BROWSER in 2 attempts"
+          exit 1
 
       # backlog item 122 (.claude/tasks/BACKLOG-followups.md, 2026-08-18):
       # this step used to be a bare `run:` with no cap of its own and hung
@@ -2857,12 +2861,14 @@ jobs:
       # reasoning (including the #562 live run that first exposed the lock
       # as the actual cause) and why the step stays on the healthy path
       # rather than being removed.
-      - name: Install Playwright system deps (cached run)
-        if: steps.scope.outputs.code == 'true' && steps.pw-cache.outputs.cache-hit == 'true'
+      - name: Install Playwright system deps
+        if: steps.scope.outputs.code == 'true'
+        # Above the 570s worst case worked out below: a last stop, which reports `failure`.
+        timeout-minutes: 10
         env:
           # The wrapper defaults to `install-deps chromium`; the WebKit leg
           # needs WebKit's own shared libraries instead (same browser split as
-          # the install step above and the browser-scoped cache key).
+          # the download step above and the browser-scoped cache key).
           PLAYWRIGHT_DEPS_CMD: ${{ matrix.shard.name == 'webkit-iphone' && 'pnpm --filter @crm/e2e exec playwright install-deps webkit' || 'pnpm --filter @crm/e2e exec playwright install-deps chromium' }}
           # webkit's package set is far larger than chromium's: `181 newly
           # installed` / `Need to get 125 MB of archives.` against chromium's
@@ -2911,9 +2917,9 @@ jobs:
           HOLDER_WAIT_MAX_SECONDS: ${{ matrix.shard.name == 'webkit-iphone' && '180' || '0' }}
           # The step budget, both legs (round 4 review, items 1/10/16). Written
           # out rather than leaning on the script's 420 default, because this
-          # number is only defensible next to the job's own
-          # `timeout-minutes: 22` (1320s), and the reader needs to see which leg
-          # gets what.
+          # number is only defensible next to the job's own ceiling. The sums
+          # below are checked against 1320s: `timeout-minutes: 27` (1620s) minus
+          # the 300s limit of `Download the Playwright browser`.
           #
           # 480 -> 360 for webkit, 420 -> 360 for chromium. 480 and 420 were
           # sized against a 900s ceiling whose arithmetic did not include the
@@ -2966,7 +2972,7 @@ jobs:
           #   * "Stage apt .debs for the cache" + actions/cache/save: 1s + 0s
           #     measured on a hit; 90s bound for a MISS that uploads ~125 MB
           #   => 140 + 190 + 1 + 60 + 60 + 570 + 10 + 6 + 90 = 1127s, leaving
-          #      193s of slack under the 1320s job ceiling.
+          #      193s of slack under those 1320s.
           #
           # THE LONGEST CHROMIUM LEG (`misc`, 487s on that same run, dominated
           # by its own test run): 487 measured, minus the 11s its four new
@@ -2974,7 +2980,7 @@ jobs:
           # (401s incl. the save — 190 + 1 + 60 + 60 + 90 — and 360 + 60 = 420s
           # here)
           #   => 487 - 30 + 401 + 420 = 1278s, leaving 42s of slack under the
-          #      same 1320s ceiling. `misc` is the leg with the least room, so
+          #      same 1320s. `misc` is the leg with the least room, so
           #      this is the slack the arithmetic is checked against.
           # So round 4 DOES touch the chromium legs — the mirror step and both
           # cache steps run on every shard — and the earlier claim that it does
@@ -2996,7 +3002,7 @@ jobs:
           path: ~/.cache/apt-debs
           key: ${{ steps.apt-debs.outputs.cache-primary-key }}
 
-      # ── landing-only steps (task-landing-e2e-in-ci.md КОНТРАКТ) ─────────
+      # ── landing-only steps (task-landing-e2e-in-ci.md CONTRACT) ─────────
       # Real admin HTTP API (dev-login → POST/PATCH /api/vacancies), not a
       # direct DB write — needs the API already answering (Wait for API,
       # above). See apps/e2e/scripts/seed-landing.ts module doc.
@@ -3163,16 +3169,16 @@ jobs:
             --json number --jq '.[0].number // empty')
 
           if [ "$E2E_RESULT" = "failure" ] && [ -z "$OPEN" ]; then
-            BODY=$(printf "## E2E сломаны на \`main\`\n\n**Commit:** \`${{ github.sha }}\`\n**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n\n## Правило\n\nВсе текущие задачи ставятся на **паузу**. Coder, Reviewer и AutoTest не принимают новые задачи пока E2E на main не восстановлены.\n\nAI Review автоматически отклоняет новые PR пока этот issue открыт.\n\n## Как исправить\n\n1. Открыть Playwright report в артефактах CI run выше\n2. Найти упавший тест — регрессия в коде или устаревший тест\n3. Исправить в новой ветке → PR (пройдёт AI Review, E2E-блокировка на PR не распространяется — только на _новые_ задачи)\n4. После merge этот issue закроется автоматически")
+            BODY=$(printf "## E2E is broken on \`main\`\n\n**Commit:** \`${{ github.sha }}\`\n**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n\n## Rule\n\nAll current tasks are **on hold**. Coder, Reviewer and AutoTest take no new tasks until E2E on main is green again.\n\n## How to fix\n\n1. Open the Playwright report in the artifacts of the CI run above\n2. Find the failed test: a regression in the code or an outdated test\n3. Fix it in a new branch → PR (the hold covers only _new_ tasks, not the fix)\n4. After the merge this issue closes by itself once E2E on main passes")
             gh issue create \
               --repo "$REPO" \
-              --title "🚨 E2E тесты упали на main — команда на паузе" \
+              --title "🚨 E2E tests failed on main — team on hold" \
               --label "e2e-broken" \
               --body "$BODY"
 
           elif [ "$E2E_RESULT" = "success" ] && [ -n "$OPEN" ]; then
             gh issue close "$OPEN" --repo "$REPO" \
-              --comment "✅ E2E восстановлены на main (commit \`${{ github.sha }}\`). Команда возобновляет работу."
+              --comment "✅ E2E on main is green again (commit \`${{ github.sha }}\`). The team resumes work."
           fi
 
   # ── Post-merge alert (task-infra-post-merge-ci, 2026-07-27) ───────────────
@@ -3223,15 +3229,10 @@ jobs:
     # scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh.
     # Guarded to main + non-PR so PR runs and feature-branch dispatches never open alerts.
     #
-    # Третье условие (review PR #441, MED) закрывает расцепление «какой код
-    # исполняется» и «какие гарды проверяются»: `github.ref` на диспатче — это
-    # ветка, С КОТОРОЙ взят workflow-файл, а `inputs.ref` — то, что реально
-    # чекаутится. `gh workflow run ci.yml --ref main -f ref=<чужая-ветка>`
-    # проходил гард `github.ref == main` и запускал ЧУЖОЙ
-    # `scripts/devops/post-merge-alert.sh` — а этот job единственный в ci.yml,
-    # кто держит `secrets.TELEMETRY_ISSUES_PAT`. Требует repo-write (внешнему
-    # контрибьютору недоступно), но blast-radius скомпрометированного
-    # агентского доступа включал бы телеметрийный PAT.
+    # The third condition (review PR #441, MED) keeps "which code runs" and "which
+    # guards are checked" the same: on a dispatch `github.ref` is the branch the
+    # workflow file came from, while `inputs.ref` is what gets checked out. This job
+    # holds `secrets.TELEMETRY_ISSUES_PAT`, so both must be main.
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main' &&
       github.event_name != 'pull_request' &&
@@ -3245,8 +3246,8 @@ jobs:
       # privacy constraint documented there is not at stake either way.
       PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
     steps:
-      # Пин на main, а НЕ `inputs.ref` — belt-and-braces к гарду выше: job
-      # исполняет скрипт с PAT, поэтому дерево берём только с main.
+      # Pinned to main and NOT `inputs.ref`, as a second line behind the guard above:
+      # this job runs a script with a PAT, so the tree comes only from main.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
@@ -3282,14 +3283,12 @@ jobs:
             RESULT=success
           else
             RESULT=inconclusive
-            # `inconclusive` — это НЕ только штатная отмена по
-            # `cancel-in-progress` (следующий мерж обгонит этот прогон и
-            # провалидирует надмножество). Сюда же попадают инфра-сбои: job не
-            # стартовал, раннер умер, docker-pull таймаут на `Initialize
-            # containers` (был реальный прецедент). В этом случае main остался
-            # НЕ провалидированным, и issue не откроется — поэтому хотя бы
-            # ::warning, чтобы состояние не выглядело как «всё хорошо».
-            echo "::warning::Post-merge run inconclusive (quality=$QUALITY integration=$INTEGRATION e2e=$E2E mutation=$MUTATION timing=$TIMING) — main НЕ провалидирован. Если это не отмена по cancel-in-progress (следующий мерж), перезапустить: gh workflow run ci.yml --ref main"
+            # `inconclusive` is NOT only the normal cancel by `cancel-in-progress` (the
+            # next merge overtakes this run and validates a superset). Infra failures land
+            # here too: the job never started, the runner died, a docker pull timed out in
+            # `Initialize containers` (it happened). Then main was NOT validated and no
+            # issue opens, so at least a ::warning keeps the state from looking healthy.
+            echo "::warning::Post-merge run inconclusive (quality=$QUALITY integration=$INTEGRATION e2e=$E2E mutation=$MUTATION timing=$TIMING) — main is NOT validated. Unless this is a cancel by cancel-in-progress (the next merge), run it again: gh workflow run ci.yml --ref main"
           fi
 
           echo "result=$RESULT" >> "$GITHUB_OUTPUT"
@@ -3314,17 +3313,10 @@ jobs:
       # on a dispatch the checkout resolves `main` at run time, which can be a
       # newer commit than the one that triggered it, and the alert should name
       # the commit that was actually validated.
-      # Heredoc-разделитель, генерируемый В РАНТАЙМЕ — рекомендованный GitHub
-      # способ писать в $GITHUB_OUTPUT значение, которое пришло не от нас.
-      # `%s` сам по себе однострочный, так что формат сейчас не сломать, но
-      # безопасность тут была БЫ случайной: замена `%s` на `%B` (или переход на
-      # `github.event.head_commit.message`) мгновенно превратила бы это в
-      # output-инъекцию с подменой соседнего `sha=`. Фиксируем явно.
-      #
-      # Делимитер именно случайный, а не константа в публичном исходнике
-      # (re-review PR #446, LOW): константу видно всем, и подобрать subject,
-      # буквально равный ей, теоретически возможно — со случайным маркером
-      # это невозможно by construction.
+      # A heredoc delimiter generated at RUN TIME is GitHub's recommended way to write
+      # a value we do not control to $GITHUB_OUTPUT. `%s` gives one line, so the format
+      # is safe today, but only as long as nobody switches to a multi-line value. A
+      # random delimiter keeps it safe by construction (re-review PR #446, LOW).
       - name: Read validated commit
         id: commit
         run: |
