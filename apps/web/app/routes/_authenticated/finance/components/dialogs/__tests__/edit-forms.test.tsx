@@ -1697,6 +1697,45 @@ describe('a refusal because the row has changed', () => {
   })
 
   it.each([
+    ['SENIOR', 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'],
+    ['MANAGER', 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE'],
+  ])(
+    '%s: the row moved to USDT meanwhile, the form stays and asks for a link',
+    async (role, code) => {
+      auth.user = { id: 'u1', role }
+      send.attachReceipt.mockRejectedValueOnce(refused(code))
+      const now = { currency: 'USDT', updatedAt: 't9', canAttachReceipt: true } as const
+      send.getTransaction.mockResolvedValue(row(now))
+      open(RECEIPT, row({ canAttachReceipt: true }))
+      change(RECEIPT)
+      press(RECEIPT.submit)
+      await waitFor(() => expect(outcome()).toHaveAttribute('data-phase', 'check'))
+      expect(screen.queryByTestId('attach-receipt-not-editable')).toBeNull()
+      expect(screen.queryByTestId('receipt-input-file')).toBeNull()
+      expect(link()).toBeInTheDocument()
+      expect(screen.getByTestId(RECEIPT.submit)).toBeInTheDocument()
+    },
+  )
+
+  it.each([
+    ['an ADMIN', ADMIN, row],
+    ['a SENIOR', SENIOR, income],
+  ])(
+    '%s, somebody changed the note meanwhile: it stands beside the typed one',
+    async (_, form, of) => {
+      form.call.mockRejectedValueOnce(refused('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'))
+      send.getTransaction.mockResolvedValue(of({ notes: 'Чуже', updatedAt: 't9' }))
+      open(form, of())
+      change(form, 'Моє')
+      press(form.submit)
+      await waitFor(() => expect(outcome()).toHaveAttribute('data-phase', 'check'))
+      expect(notes()).toHaveValue('Чуже')
+      expect(screen.getByTestId('edit-entered')).toHaveTextContent('Моє')
+      expect(screen.getByTestId(form.submit)).toBeInTheDocument()
+    },
+  )
+
+  it.each([
     ['stopped taking a receipt', {}, 'Немає прав прикріпити чек'],
     [
       'was paid with his receipt',

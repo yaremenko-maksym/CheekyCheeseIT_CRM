@@ -12,6 +12,11 @@ const CODES = [
   'FINANCE_INCOME_RECEIVER_ARCHIVED',
   'FINANCE_SALARY_RECEIVER_ARCHIVED',
   'FINANCE_TRANSFER_RECEIVER_ARCHIVED',
+  'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN',
+  'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN',
+  'FINANCE_PAYER_ADMIN_ARCHIVED',
+  'FINANCE_RECIPIENT_MUST_BE_ADMIN',
+  'FINANCE_RECIPIENT_ADMIN_ARCHIVED',
   'FINANCE_OBLIGATION_CLOSE_SOURCE_NOT_PENDING',
   'FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED',
   'FINANCE_TX_DATE_INVALID',
@@ -29,8 +34,6 @@ describe.each(['uk', 'en'] as const)('the refusals of the sheet, %s', (locale) =
     await loadCatalog(locale)
     const text = i18n._(API_ERROR_MESSAGES[code])
     expect(text).not.toMatch(/^api-error\./)
-    // The English text of this one is pinned by a test of the API, so it changes together with it.
-    if (code === 'FINANCE_SALARY_RECEIVER_ARCHIVED' && locale === 'en') return
     expect(text).not.toContain('—')
   })
 
