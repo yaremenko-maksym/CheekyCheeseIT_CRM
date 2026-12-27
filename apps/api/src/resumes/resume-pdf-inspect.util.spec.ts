@@ -53,7 +53,7 @@ describe('inspectPdfContent: which bytes are the stream', () => {
     const image = stream('0123456789', '/Subtype /Image')
     await expect(
       inspectPdfContent(Buffer.concat([latin1(info), image]), 30, 10),
-    ).resolves.toMatchObject({ streams: 1, contentBytes: 0, amplifiedBytes: 0 })
+    ).resolves.toMatchObject({ streams: 0, contentBytes: 0, amplifiedBytes: 0 })
   })
 
   it.each([
@@ -84,7 +84,7 @@ describe('inspectPdfContent: what a stream is charged', () => {
     '/Filter /CCITTFaxDecode',
   ])('%s: image data, not charged', async (dict) => {
     await expect(inspectPdfContent(stream(' Tj Tj', dict), 1, 5)).resolves.toMatchObject({
-      streams: 1,
+      streams: 0,
       contentBytes: 0,
       textOperators: 0,
     })
@@ -165,6 +165,19 @@ describe('inspectPdfContent: what a stream is charged', () => {
     await expect(
       inspectPdfContent(Buffer.concat([full, overBudget]), 1, 512 * 1024),
     ).rejects.toThrow('RESUME_FILE_TOO_COMPLEX')
+  })
+
+  // The number of streams in a designed CV of nine pages that Chrome printed.
+  it('a real file with 3 116 streams is accepted', async () => {
+    const pdf = Buffer.concat(Array.from({ length: 3116 }, () => stream('x')))
+    await expect(inspectPdfContent(pdf, 9)).resolves.toMatchObject({ streams: 3116 })
+  })
+
+  it('image data is never unpacked, so it does not count towards the limit', async () => {
+    const images = Array.from({ length: MAX_PDF_STREAMS + 1 }, () => stream('x', '/Subtype /Image'))
+    await expect(
+      inspectPdfContent(Buffer.concat([...images, stream('x')]), 1),
+    ).resolves.toMatchObject({ streams: 1 })
   })
 
   it('the busiest stream is the largest one, not the last one', async () => {

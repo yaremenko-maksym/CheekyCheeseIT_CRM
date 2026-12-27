@@ -54,6 +54,9 @@ export const MAX_PDF_PAGES = 30
  *   - content that begins like a font or colour profile (`true `, `OTTO `, `acsp` at byte 36): it
  *     passes `isReadOnce` and the parser still reads it as page text;
  *   - a chain of filters (Flate twice, ASCIIHex then Flate): only one Flate layer is unpacked;
+ *   - Flate data that zlib refuses and the parser still reads (a window size over 32 KB, a match that
+ *     points before the start of the data, an empty block with a wrong length check): only the raw
+ *     size, or what zlib gave before that place, is charged;
  *   - a file built to mislead this byte scan.
  * `pages x all content` would refuse real documents, so for those shapes the sandbox deadline stays
  * the bound.
@@ -61,10 +64,11 @@ export const MAX_PDF_PAGES = 30
 export const MAX_PDF_CONTENT_BYTES = 32 * 1024 * 1024
 
 /**
- * Max streams a PDF may hold. Every one costs an unpack call in the API process, before the sandbox
- * deadline starts: 3 MiB of tiny streams took 34 s. The busiest of 402 real PDFs has 379.
+ * Max streams of a PDF that are unpacked, so images do not count. Each costs an unpack call in the API
+ * process, before the sandbox deadline starts: 3 MiB of tiny streams took 34 s, 9 500 streams take
+ * about 0.6 s. A PDF printed by Chrome can hold thousands: a designed CV of nine pages has 3 116.
  */
-export const MAX_PDF_STREAMS = 3000
+export const MAX_PDF_STREAMS = 10_000
 
 /**
  * Max text-showing OPERATORS a PDF may ask `extractText` to execute — the CPU
@@ -159,8 +163,8 @@ function isPdfImageStream(dict: string): boolean {
 }
 
 /**
- * What the parser gets out of `raw` when it reads it as Flate: empty when `raw` is not Flate, null
- * when it is over `maxBytes`.
+ * What zlib gets out of `raw`: empty when it refuses the first bytes, null when the result is over
+ * `maxBytes`. The parser reads a few shapes that zlib refuses, see `MAX_PDF_CONTENT_BYTES`.
  *
  * The parser keeps what it unpacked before a cut end, a wrong checksum or a broken block, so this does
  * too. zlib hands out the part before an error only as a stream of whole chunks, so up to one chunk
@@ -192,6 +196,7 @@ async function unpackFlate(raw: Buffer, maxBytes: number): Promise<Buffer | null
 // ---------------------------------------------------------------------------
 
 export interface PdfInspection {
+  /** Streams that were unpacked: every one that is not image data. */
   streams: number
   /** Decoded bytes of everything that is not image data (memory). */
   contentBytes: number
@@ -262,11 +267,11 @@ export async function inspectPdfContent(
     // Stryker disable next-line StringLiteral: a cursor left on `endstream` is moved past it by the check above.
     cursor = end + 'endstream'.length
     previousEnd = cursor
+    if (isPdfImageStream(dict)) continue
+
     streams += 1
     if (streams > MAX_PDF_STREAMS)
       throw new ResumeSourceRefusal(encodeResumeMessage('RESUME_FILE_TOO_COMPLEX'))
-
-    if (isPdfImageStream(dict)) continue
 
     const raw = buf.subarray(dataStart, end)
     const remaining = maxContentBytes - contentBytes
