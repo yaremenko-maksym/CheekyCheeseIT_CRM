@@ -4134,8 +4134,8 @@ fi
 # THE JOURNAL GATES (backlog 245). The API appends every 42501 its pool sees to a file on this
 # host, mounted into its container (privilege-denied-reporter.ts). A request can write a log line
 # but not a file, so an entry is genuine and fails the deploy. The file outlives the container, so
-# the time filter starts when the running container was CREATED (a crash and a restart move its
-# start, not that): until then the OLD one wrote to it.
+# the time filter starts when the running container STARTED: until then the OLD one may write to it,
+# also after the new one was created. A crash and a restart move that start: then it is the creation.
 # "No entry" counts only next to a `writer alive` record of the running process: the API writes one
 # at its start and every 15 minutes. Without it (the server steps in the runbook are not done, a
 # full disk, or a rollback to an image from before the journal) this gate did not look: said out
@@ -4160,25 +4160,28 @@ PRIVILEGE_JOURNAL_CONTAINER="$(docker compose \
   -f docker-compose.prod.yml \
   -f docker-compose.ghcr.yml \
   --env-file .env.production \
-  ps -q api | xargs docker inspect -f '{{.Created}} {{.State.StartedAt}}' || true)"
+  ps -q api | xargs docker inspect -f '{{.RestartCount}} {{.Created}} {{.State.StartedAt}}' || true)"
 case "$PRIVILEGE_JOURNAL_CONTAINER" in
-  20[0-9][0-9]-*T*Z\ 20[0-9][0-9]-*T*Z) ;;
+  [0-9]*\ 20[0-9][0-9]-*T*Z\ 20[0-9][0-9]-*T*Z) ;;
   *)
     echo "ERROR: could not read when the api container started; refusing to pass the 42501 check unread"
     exit 1 ;;
 esac
-PRIVILEGE_JOURNAL_SINCE="${PRIVILEGE_JOURNAL_CONTAINER%% *}"
+read -r PRIVILEGE_JOURNAL_RESTARTS PRIVILEGE_JOURNAL_SINCE PRIVILEGE_JOURNAL_STARTED <<<"$PRIVILEGE_JOURNAL_CONTAINER"
+[ "$PRIVILEGE_JOURNAL_RESTARTS" != 0 ] || PRIVILEGE_JOURNAL_SINCE="$PRIVILEGE_JOURNAL_STARTED"
 # A container this deploy did not recreate is older; its older entries are not this deploy's.
 [[ "$PRIVILEGE_JOURNAL_SINCE" > "$DEPLOY_STARTED_AT" ]] || PRIVILEGE_JOURNAL_SINCE="$DEPLOY_STARTED_AT"
 PRIVILEGE_JOURNAL_SINCE="${PRIVILEGE_JOURNAL_SINCE:0:19}"
-# A line is {"ts":"<ISO time>",...}: characters 8-26 are the time to the second. Only a line with that
-# start and an older time, or a mark, is skipped; any other line, an empty or cut-off one too, counts.
-PRIVILEGE_JOURNAL_HITS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="$PRIVILEGE_JOURNAL_SINCE" 'NR > 1 && !/^[{]"ts":"[0-9-]+T[0-9:.]+Z","line":"writer alive"[}]$/ && !(/^[{]"ts":"[0-9-]+T[0-9:.]+Z"/ && substr($0, 8, 19) < since) { n++ } END { print n + 0 }')"
-if [ "$PRIVILEGE_JOURNAL_HITS" -gt 0 ]; then
-  echo "::error::the API was refused by Postgres (sqlstate 42501): ${PRIVILEGE_JOURNAL_HITS} record(s) in its privilege journal since ${PRIVILEGE_JOURNAL_SINCE}Z. A grant is missing or a table is misclassified. The new containers are already running; read /opt/crm/privilege-journal/journal.jsonl on the VPS for the tables."
+# "<refusals> <other lines>". Characters 8-26 of a record are its time to the second. A line of another
+# shape (a full disk cut it off) is no refusal: it is said apart, and the standing watch is red on it.
+PRIVILEGE_JOURNAL_COUNTS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="$PRIVILEGE_JOURNAL_SINCE" 'NR == 1 { next } !/^[{]"ts":"[0-9-]+T[0-9:.]+Z","line":"(writer alive|db_privilege_denied sqlstate=42501 [^"]+)"[}]$/ { odd++; next } !/"writer alive"[}]$/ && substr($0, 8, 19) >= since { n++ } END { print n + 0, odd + 0 }')"
+if [ "${PRIVILEGE_JOURNAL_COUNTS% *}" -gt 0 ]; then
+  echo "::error::the API was refused by Postgres (sqlstate 42501): ${PRIVILEGE_JOURNAL_COUNTS% *} record(s) in its privilege journal since ${PRIVILEGE_JOURNAL_SINCE}Z. A grant is missing or a table is misclassified. The new containers are already running; read /opt/crm/privilege-journal/journal.jsonl on the VPS for the tables."
   exit 1
 fi
-if printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v started="${PRIVILEGE_JOURNAL_CONTAINER#* }" 'NR == 1 && $0 != "written" { exit } /"line":"writer alive"[}]$/ && substr($0, 8, 24) >= started { ok = 1 } END { exit !ok }'; then
+if [ "${PRIVILEGE_JOURNAL_COUNTS#* }" -gt 0 ]; then
+  echo "::warning::${PRIVILEGE_JOURNAL_COUNTS#* } line(s) in the privilege journal are not records the API writes, so the 42501 gate cannot say it passed. Usually a full disk cut a record off. Clear them as api-permission-denied-runbook.md says; the standing watch is red until then."
+elif printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v started="$PRIVILEGE_JOURNAL_STARTED" 'NR == 1 && $0 != "written" { exit } /"line":"writer alive"[}]$/ && substr($0, 8, 24) >= started { ok = 1 } END { exit !ok }'; then
   echo "No permission denied / 42501 gate passed: the running API writes its privilege journal, no refusal in it since ${PRIVILEGE_JOURNAL_SINCE}Z."
 else
   echo "::warning::the 42501 gate DID NOT LOOK: the running api container wrote no mark into its privilege journal. The server steps of api-permission-denied-runbook.md are not done, it cannot write the file (see 'privilege journal not writable' in its logs), or its image is from before the journal (a rollback)."

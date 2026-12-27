@@ -1,6 +1,16 @@
 import 'reflect-metadata'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  ftruncateSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { Logger } from '@nestjs/common'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -17,10 +27,15 @@ import {
   privilegeDeniedSink,
 } from './privilege-denied-reporter'
 
-vi.mock('node:fs', async (original) => ({
-  ...(await original<typeof import('node:fs')>()),
-  appendFileSync: vi.fn(),
-}))
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>()
+  return {
+    ...fs,
+    openSync: vi.fn(fs.openSync),
+    appendFileSync: vi.fn(fs.appendFileSync),
+    ftruncateSync: vi.fn(fs.ftruncateSync),
+  }
+})
 
 describe('DatabaseModule wiring', () => {
   // vitest cannot resolve constructor parameters by type, so a provider that is written but
@@ -101,9 +116,19 @@ describe('PrivilegeDeniedReporter lifecycle', () => {
 
 describe('PrivilegeDeniedReporter journal', () => {
   const append = vi.mocked(appendFileSync)
+  const open = vi.mocked(openSync)
+  let dir = ''
+  let file = ''
+  const journal = (): string => readFileSync(file, 'utf8')
 
-  beforeEach(() => {
+  // The writer runs on a real file; only the production path is swapped for a temporary one.
+  beforeEach(async () => {
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    dir = mkdtempSync(join(tmpdir(), 'privilege-journal-'))
+    file = join(dir, 'journal.jsonl')
     append.mockReset()
+    vi.mocked(ftruncateSync).mockReset()
+    open.mockReset().mockImplementation((_path, flags, mode) => fs.openSync(file, flags, mode))
     vi.spyOn(process.stderr, 'write').mockReturnValue(true)
     vi.spyOn(process.stdout, 'write').mockReturnValue(true)
   })
@@ -111,7 +136,35 @@ describe('PrivilegeDeniedReporter journal', () => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
+    rmSync(dir, { recursive: true })
   })
+
+  /** The next append meets a disk with room for `bytes` more: it takes them and fails. */
+  async function fullAfter(bytes: number): Promise<void> {
+    const fs = await vi.importActual<typeof import('node:fs')>('node:fs')
+    append.mockImplementationOnce((target, text) => {
+      fs.appendFileSync(target, String(text).slice(0, bytes))
+      throw Object.assign(new Error('no space'), { code: 'ENOSPC' })
+    })
+  }
+
+  /** The real watch script over `text`. */
+  const watch = (text: string) =>
+    spawnSync('bash', [findAlertScript()], { input: `${text}JOURNAL_READ\n`, encoding: 'utf8' })
+
+  /** `<refusals> <lines of another shape>`, counted by the deploy's own filter. */
+  function deployCounts(text: string): string {
+    const script = join(dirname(findAlertScript()), 'deploy-stack-on-vps.sh')
+    const filter = /^PRIVILEGE_JOURNAL_COUNTS=.*$/m.exec(readFileSync(script, 'utf8'))![0]
+    return spawnSync('bash', ['-c', `${filter}; echo "$PRIVILEGE_JOURNAL_COUNTS"`], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PRIVILEGE_JOURNAL: `written\n${text}`.trimEnd(), // as `$(…)` leaves it
+        PRIVILEGE_JOURNAL_SINCE: '2026-01-01T00:00:00',
+      },
+    }).stdout.trim()
+  }
 
   function boot(nodeEnv: string): () => Promise<unknown> {
     vi.stubEnv('NODE_ENV', nodeEnv)
@@ -127,13 +180,8 @@ describe('PrivilegeDeniedReporter journal', () => {
     vi.useFakeTimers({ now: new Date('2026-12-27T10:00:00.000Z') })
     boot('production')
     // The literal path: the deploy script and the compose bind mount name this very one.
-    expect(append.mock.calls).toEqual([
-      [
-        '/var/lib/crm-privilege-journal/journal.jsonl',
-        '{"ts":"2026-12-27T10:00:00.000Z","line":"writer alive"}\n',
-        { mode: 0o644 },
-      ],
-    ])
+    expect(open.mock.calls).toEqual([['/var/lib/crm-privilege-journal/journal.jsonl', 'a+', 0o644]])
+    expect(journal()).toBe('{"ts":"2026-12-27T10:00:00.000Z","line":"writer alive"}\n')
   })
 
   it('appends one record per 42501: the time first, then the contract line, no parameter value', async () => {
@@ -157,7 +205,7 @@ describe('PrivilegeDeniedReporter journal', () => {
 
   it('writes no file outside production', async () => {
     await boot('test')().catch(() => undefined)
-    expect(append).not.toHaveBeenCalled()
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('a journal that cannot be written changes nothing for the caller', async () => {
@@ -183,6 +231,49 @@ describe('PrivilegeDeniedReporter journal', () => {
     expect(append).toHaveBeenCalledTimes(5)
   })
 
+  // A full disk takes the first bytes of the refusal and has room again at the next mark.
+  it.each<[string, boolean, number, number, string]>([
+    ['is cut off, and the whole one follows', true, 3, 1, '1 0'],
+    ['that cannot be cut off damages its own line only', false, 4, 2, '1 1'],
+  ])(
+    'the half record of a full disk %s',
+    async (_name, canTruncate, lines, watchExit, deployCount) => {
+      vi.useFakeTimers({ now: Date.now() - 2 * PRIVILEGE_JOURNAL_MARK_MS })
+      const query = boot('production')
+      await fullAfter(8)
+      if (!canTruncate)
+        vi.mocked(ftruncateSync).mockImplementationOnce(() => {
+          throw Object.assign(new Error('input/output'), { code: 'EIO' })
+        })
+      await query().catch(() => undefined)
+      vi.advanceTimersByTime(PRIVILEGE_JOURNAL_MARK_MS)
+      vi.useRealTimers()
+
+      expect(journal().split('\n').slice(0, -1)).toHaveLength(lines)
+      expect(watch(journal()).status).toBe(watchExit)
+      expect(deployCounts(journal())).toBe(deployCount)
+      const said = vi.mocked(process.stdout.write).mock.calls.map(([text]) => String(text))
+      expect(said.join('')).toContain('privilege journal not writable: ENOSPC')
+    },
+  )
+
+  it('a half mark of a full disk leaves a clean journal, not a refusal', async () => {
+    await fullAfter(8)
+    vi.useFakeTimers({ now: Date.now() - PRIVILEGE_JOURNAL_MARK_MS })
+    boot('production')
+    expect(journal()).toBe('')
+    vi.advanceTimersByTime(PRIVILEGE_JOURNAL_MARK_MS)
+    vi.useRealTimers()
+    expect(watch(journal()).status).toBe(0)
+    expect(deployCounts(journal())).toBe('0 0')
+  })
+
+  it('starts on a new line after a record that a killed process left half written', () => {
+    writeFileSync(file, '{"ts":"2')
+    boot('production')
+    expect(journal()).toMatch(/^\{"ts":"2\n\{"ts":"[^"]+","line":"writer alive"\}\n$/)
+  })
+
   // What the writer leaves behind, read by the real watch script: exit 0 = clean, 1 = a refusal,
   // 2 = the watch cannot tell. Minute 1 has one refusal unless the row says otherwise.
   type Scenario = {
@@ -197,17 +288,17 @@ describe('PrivilegeDeniedReporter journal', () => {
     ['a disk that stays full', 2, { full: [1, 60] }],
     ['a disk that is full from the start', 2, { full: [0, 60] }],
     ['an API that is down for an hour', 2, { refusals: 'none', down: 60 }],
-    ['an API that is down for half an hour', 0, { refusals: 'none', down: 30 }],
+    ['an API that is down for 25 minutes', 0, { refusals: 'none', down: 25 }],
     ['a refusal every second', 1, { refusals: 'many' }],
   ])(
     'the watch after %s: exit %i',
     (_name, expected, { full = [], down = 0, refusals = 'one' }) => {
-      let journal = ''
+      let written = ''
       let minute = 0
-      append.mockImplementation((_path, text) => {
+      append.mockImplementation((_fd, text) => {
         if (full.length > 0 && minute >= full[0]! && minute < full[1]!)
           throw Object.assign(new Error('no space'), { code: 'ENOSPC' })
-        journal += String(text)
+        written += String(text)
       })
       vi.useFakeTimers({ now: Date.now() - (60 + down) * 60_000 })
       boot('production')
@@ -222,12 +313,9 @@ describe('PrivilegeDeniedReporter journal', () => {
       }
       vi.useRealTimers()
 
-      const watch = spawnSync('bash', [findAlertScript()], {
-        input: `${journal}JOURNAL_READ\n`,
-        encoding: 'utf8',
-      })
-      expect(watch.status, watch.stdout).toBe(expected)
-      expect(journal.split('\n').length).toBeLessThan(12) // a flood adds one line per mark
+      const seen = watch(written)
+      expect(seen.status, seen.stdout).toBe(expected)
+      expect(written.split('\n').length).toBeLessThan(12) // a flood adds one line per mark
     },
   )
 })

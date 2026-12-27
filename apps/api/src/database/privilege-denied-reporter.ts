@@ -1,4 +1,4 @@
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, closeSync, fstatSync, ftruncateSync, openSync, readSync } from 'node:fs'
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common'
 import type { Pool } from 'pg'
 import { DatabaseService } from './database.service'
@@ -66,7 +66,8 @@ import { PG_INSUFFICIENT_PRIVILEGE, dbIdentifier, findPgError } from './pg-error
  *
  * `writer alive` is a record too, at the start and every 15 minutes: an empty file does not say
  * whether nothing was refused or nothing was written, so both readers want a fresh one. Every
- * record goes through one append, and what a full disk refused is tried again with the next one.
+ * record goes through one append (`appendWhole`), and what a full disk refused is tried again with
+ * the next one.
  * The same refusal is written once per 15 minutes: a flood cannot fill the disk, and a refusal that
  * goes on never falls silent.
  *
@@ -153,6 +154,29 @@ function patchClient(client: { query: Fn }, sink: (line: string) => void): void 
   client.query = observing(client.query, 'client', sink)
 }
 
+/** Appends all of `text` or none of it: a full disk takes the first bytes of a write, then fails. */
+function appendWhole(text: string): void {
+  const fd = openSync(PRIVILEGE_JOURNAL_PATH, 'a+', 0o644)
+  try {
+    const { size } = fstatSync(fd)
+    const last = Buffer.from('\n')
+    if (size > 0) readSync(fd, last, 0, 1, size - 1)
+    try {
+      // A half line nobody could cut off (below, or a killed process) stays alone on its line.
+      appendFileSync(fd, last.toString() === '\n' ? text : `\n${text}`)
+    } catch (err) {
+      try {
+        ftruncateSync(fd, size)
+      } catch {
+        // The next append starts on a new line; the caller reports `err`.
+      }
+      throw err
+    }
+  } finally {
+    closeSync(fd)
+  }
+}
+
 let appSink = (line: string): void => new Logger('DatabasePrivilege').error(line)
 
 /** The application's sink (log line and journal), for every pool the API opens beside the main one. */
@@ -191,7 +215,7 @@ export class PrivilegeDeniedReporter implements OnApplicationBootstrap {
       written.add(line)
       waiting.set(line, `${JSON.stringify({ ts: new Date().toISOString(), line })}\n`)
       try {
-        appendFileSync(PRIVILEGE_JOURNAL_PATH, [...waiting.values()].join(''), { mode: 0o644 })
+        appendWhole([...waiting.values()].join(''))
         waiting.clear()
       } catch (err) {
         this.logger.warn(

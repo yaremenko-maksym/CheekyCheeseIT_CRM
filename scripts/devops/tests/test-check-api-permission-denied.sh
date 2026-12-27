@@ -143,7 +143,7 @@ case " $* " in
     cmd="${!#}"
     sh -c "${cmd//\/var\/lib\/crm-privilege-journal\/journal.jsonl/${FAKE_JOURNAL:-/dev/null}}"
     exit $? ;;
-  *" inspect "*) echo "${FAKE_STARTED_AT-2026-10-19T03:00:00.500000000Z 2026-10-19T03:00:01.000000000Z}"; exit 0 ;;
+  *" inspect "*) echo "${FAKE_STARTED_AT-0 2026-10-19T03:00:00.500000000Z 2026-10-19T03:00:01.000000000Z}"; exit 0 ;;
   *" ps "*)
     [ "${FAKE_DOCKER_MODE:-}" = "psnoise" ] && echo "Welcome to the VPS stray line on docker stdout"
     [ "${FAKE_DOCKER_MODE:-}" = "nocontainer" ] || echo "crm-api-1"
@@ -243,18 +243,21 @@ cat "$WS/journal-old" "$WS/journal-genuine" >"$WS/journal-both"
 printf 'not a journal line\n' >"$WS/journal-odd"
 # Empty, cut off inside the time, and a space at character 8: each sorts BEFORE the deploy start.
 { printf '\n{"ts":"20\n1234567 x\n'; journal_line 2026-10-19T02:59:59.999Z users; } >"$WS/journal-odd-low"
-echo "$MARK" >"$WS/journal-clean"
+echo "$MARK" | tee "$WS/journal-clean" >>"$WS/journal-odd"
 mkdir "$WS/journal-unreadable"
 assert_red "JOURNAL: a genuine 42501 in the journal FAILS the deploy, with a clean log" \
   --contains "::error::the API was refused by Postgres (sqlstate 42501): 1 record(s)" --not-contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-genuine" clean
 assert_green "JOURNAL: a FORGED contract line in the log with an empty journal does not fail the deploy" \
   --contains "NOT gating" --contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-clean" realfastify_flood_contract
-old_container() { ( export FAKE_STARTED_AT="2026-10-19T03:00:30.500000000Z 2026-10-19T03:00:31.000000000Z"; journal_deploy "$1" clean ); }
+old_container() { ( export FAKE_STARTED_AT="0 2026-10-19T03:00:30.500000000Z 2026-10-19T03:00:31.000000000Z"; journal_deploy "$1" clean ); }
 no_start_time() { ( export FAKE_STARTED_AT=; journal_deploy "$WS/journal-clean" clean ); }
-not_recreated() { ( export FAKE_STARTED_AT="2026-10-01T03:00:00.500000000Z 2026-10-01T03:00:01.000000000Z"; journal_deploy "$1" clean ); }
-journal_line 2026-10-19T03:00:30.500Z users >"$WS/journal-new-container"
+not_recreated() { ( export FAKE_STARTED_AT="0 2026-10-01T03:00:00.500000000Z 2026-10-01T03:00:01.000000000Z"; journal_deploy "$1" clean ); }
+{ journal_line 2026-10-19T03:00:30.700Z users; echo "$MARK"; } >"$WS/journal-stopping"
+journal_line 2026-10-19T03:00:31.500Z users >"$WS/journal-new-container"
 assert_green "JOURNAL: an entry the OLD container wrote while this deploy ran does not fail it (the file outlives the container)" \
-  --contains "gate passed" --contains "since 2026-10-19T03:00:30Z" --contains "DEPLOY-CONTINUED" -- old_container "$WS/journal-genuine"
+  --contains "gate passed" --contains "since 2026-10-19T03:00:31Z" --contains "DEPLOY-CONTINUED" -- old_container "$WS/journal-genuine"
+assert_green "JOURNAL: ...nor one it wrote while it stopped, after the new container was created" \
+  --contains "gate passed" --contains "DEPLOY-CONTINUED" -- old_container "$WS/journal-stopping"
 assert_red "JOURNAL: ...and one the new container wrote in its first second does" \
   --contains "(sqlstate 42501): 1 record(s)" -- old_container "$WS/journal-new-container"
 assert_green "JOURNAL: a container this deploy did not recreate: only entries since the deploy started count" \
@@ -266,10 +269,13 @@ assert_green "JOURNAL: an entry from before this deploy does not fail it" \
   --contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-old" clean
 assert_red "JOURNAL: ...and the old entry is not counted next to a new one" \
   --contains "(sqlstate 42501): 1 record(s)" -- journal_deploy "$WS/journal-both" clean
-assert_red "JOURNAL: a line of an unknown shape counts, it is not skipped" \
-  --contains "(sqlstate 42501): 1 record(s)" -- journal_deploy "$WS/journal-odd" clean
-assert_red "JOURNAL: an empty line, a cut-off line and a line with a space at character 8 all count" \
-  --contains "(sqlstate 42501): 3 record(s)" -- journal_deploy "$WS/journal-odd-low" clean
+assert_green "JOURNAL: a line of an unknown shape is no refusal: a warning of its own, and never 'passed'" \
+  --contains "::warning::1 line(s) in the privilege journal" --not-contains "gate passed" --contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-odd" clean
+assert_green "JOURNAL: an empty line, a cut-off line and a line with a space at character 8 are all counted there" \
+  --contains "::warning::3 line(s) in the privilege journal" --not-contains "gate passed" -- journal_deploy "$WS/journal-odd-low" clean
+cat "$WS/journal-odd-low" "$WS/journal-genuine" >"$WS/journal-odd-and-genuine"
+assert_red "JOURNAL: ...and they do not hide a refusal next to them" \
+  --contains "(sqlstate 42501): 1 record(s)" -- journal_deploy "$WS/journal-odd-and-genuine" clean
 assert_red "JOURNAL: a journal that cannot be read fails the deploy instead of passing unread" \
   --contains "privilege journal cannot be read or written" --not-contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-unreadable" clean
 cp "$WS/journal-clean" "$WS/journal-readonly"
@@ -280,7 +286,7 @@ else
   assert_red "JOURNAL: a journal the API cannot write to fails the deploy: it would stay empty for ever" \
     --contains "privilege journal cannot be read or written" --not-contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-readonly" clean
 fi
-restarted() { ( export FAKE_STARTED_AT="2026-10-19T03:00:10.500000000Z 2026-10-19T03:00:31.000000000Z"; journal_deploy "$1" clean ); }
+restarted() { ( export FAKE_STARTED_AT="1 2026-10-19T03:00:10.500000000Z 2026-10-19T03:00:31.000000000Z"; journal_deploy "$1" clean ); }
 { journal_line 2026-10-19T03:00:20.000Z users; echo "$MARK"; } >"$WS/journal-before-crash"
 assert_red "JOURNAL: a refusal the new container wrote before it crashed and restarted still fails the deploy" \
   --contains "(sqlstate 42501): 1 record(s)" -- restarted "$WS/journal-before-crash"
@@ -657,7 +663,7 @@ else
 fi
 
 # ── 5b: the same driver over a REAL ssh connection ────────────────────────────
-RUNBOOK_LINE="$(sed -n 's/^ *\(restrict,command=".*"\) ssh-ed25519 .*$/\1/p' "$GUARD_DIR/api-permission-denied-runbook.md" | head -n 1)"
+RUNBOOK_LINE="$(sed -n "s/^ *LINE='\\(restrict,command=\".*\"\\) ssh-ed25519 .*$/\\1/p" "$GUARD_DIR/api-permission-denied-runbook.md" | head -n 1)"
 assert_green "RUNBOOK: gives the authorized_keys line that prints the journal and nothing else" -- \
   [ "$RUNBOOK_LINE" = 'restrict,command="cat /opt/crm/privilege-journal/journal.jsonl && echo JOURNAL_READ"' ]
 SSHD_BIN=""

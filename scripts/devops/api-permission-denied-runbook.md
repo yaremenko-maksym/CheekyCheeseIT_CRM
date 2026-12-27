@@ -14,15 +14,17 @@ Measure 2 of the least-privilege ADR (`docs/architecture/2026-10-17-db-least-pri
   minutes. An empty journal cannot say whether nothing was refused or nothing was written; a fresh
   mark can, because it goes through the same append as a refusal.
 - The same refusal is written once per 15 minutes, so `count=` in a red run is the number of quarter
-  hours it was seen in, not the number of queries. A record the disk did not take is kept in memory
-  and written again with the next one, at the latest after 15 minutes; a restart of the API loses it.
+  hours it was seen in, not the number of queries. A record the disk did not take is cut off again,
+  kept in memory and written whole with the next one, at the latest after 15 minutes; a restart of the
+  API loses it.
 - The file is `/opt/crm/privilege-journal/journal.jsonl` on the server, mounted into the api
   container as `/var/lib/crm-privilege-journal/journal.jsonl`. A deploy does not empty it.
 - **The watch** (`scan-api-permission-denied.sh`) opens one `ssh` session with a key of its own.
   That key can do one thing: print the journal. `check-api-permission-denied.sh` judges the output.
-- **The deploy** (`deploy-stack-on-vps.sh`) reads the same file and fails on a record written since
-  the new api container was created. It says "passed" only when it saw a mark of the running container;
-  otherwise it warns that it **did not look**.
+- **The deploy** (`deploy-stack-on-vps.sh`) reads the same file and fails on a refusal written since
+  the new api container started. It says "passed" only when it saw a mark of the running container;
+  otherwise it warns that it **did not look**. A line that is not a record of the API gives a warning of
+  its own, not a failed deploy.
 - Watch exit codes: `0` clean, `1` a refusal in the last 36 hours, `2` blind (the journal
   was not read to its end, or its last mark is older than 45 minutes). Both `1` and `2` turn the run red.
 - GitHub starts the schedule a few times a day, not every 30 minutes. That is why the window is 36
@@ -39,8 +41,16 @@ Measure 2 of the least-privilege ADR (`docs/architecture/2026-10-17-db-least-pri
 writable: <code>`: `ENOSPC` is a full disk, `EACCES` a wrong owner (step 1 below), `ENOENT` a missing
   directory. After the repair the API writes again by itself within 15 minutes; do not restart it
   before that, the refusals it still holds in memory would be lost.
-- `journal line(s) are not the record the API writes`: usually a record that a full disk cut off. Look at
-  the file on the server, note any refusal in it, then empty it.
+- `journal line(s) are not the record the API writes`, or the deploy's `line(s) in the privilege
+journal are not records the API writes`: a record that was cut off and that the API could not clean
+  up (a disk error, a killed process). It stays red until the line is gone. On the server, look at the
+  damaged lines, note any refusal in them, then empty the journal (below):
+
+  ```bash
+  grep -nvE '^\{"ts":"[^"]+Z","line":"(writer alive|db_privilege_denied sqlstate=42501 [^"]+)"\}$' /opt/crm/privilege-journal/journal.jsonl
+  # -> the damaged lines with their numbers; nothing when there are none
+  ```
+
 - `not pinned with command=`: the key can run commands on the server. Correct its line in
   `authorized_keys` (below) at once.
 - Any other blind run: the `ssh` error above the message says why.
@@ -151,95 +161,157 @@ read logs at all.
 
 Do steps 1 to 6 **before** the first deploy that mounts the directory, step 7 after it. If the
 directory is missing, Docker creates it as root, the API cannot write, the deploy warns that it did
-not look, and the watch is red.
+not look, and the watch is red. Each block is to be pasted as it stands; the lines after `# ->` are
+what it must print.
 
-1. On the server: the directory belongs to root and the file to the container's `node` user (uid
+1. **On the server.** The directory belongs to root and the file to the container's `node` user (uid
    1000), so the API can write the file and cannot put a link in its place. The second command
-   empties an existing journal.
+   empties an existing journal: skip this step when you only replace the key.
 
    ```bash
    sudo install -d -o root -g root -m 755 /opt/crm/privilege-journal
    sudo install -o 1000 -g 1000 -m 644 /dev/null /opt/crm/privilege-journal/journal.jsonl
-   ls -ln /opt/crm/privilege-journal   # -rw-r--r-- 1 1000 1000 0 ... journal.jsonl
+   stat -c '%A %u %g %s %n' /opt/crm/privilege-journal /opt/crm/privilege-journal/journal.jsonl
+   # -> drwxr-xr-x 0 0 4096 /opt/crm/privilege-journal
+   # -> -rw-r--r-- 1000 1000 0 /opt/crm/privilege-journal/journal.jsonl
    ```
 
-2. On a trusted machine, in a checkout of this repository: a new key pair in a directory only you can
-   read. Never commit it, and never paste the private half anywhere but step 5.
+2. **On a trusted machine**, in a clean checkout of this repository, in one shell for steps 2, 4,
+   5 and 6. Before the merge `main` holds an older driver, which wants another key and also ends with
+   `exit 2`: check out the branch.
 
    ```bash
-   K="$(mktemp -d)"
-   ssh-keygen -t ed25519 -N '' -C crm-permission-watch -f "$K/crm-permission-watch"
-   ssh-keygen -t ed25519 -N '' -C not-installed -f "$K/not-installed"
-   cat "$K/crm-permission-watch.pub"
+   git fetch origin fix/s9c-watch-journal-key && git checkout --detach FETCH_HEAD   # after the merge: origin main
+   grep -c PERMISSION_WATCH_SSH_KEY scripts/devops/scan-api-permission-denied.sh
+   # -> a number above 0 (0 is the older driver: stop)
    ```
 
-3. On the server: one line in the deploy user's `~/.ssh/authorized_keys`, with the content of
-   `crm-permission-watch.pub` after the options. The options are one word up to the closing quote:
+   A new key pair in a directory only you can read. Never commit it, and never paste the private half
+   anywhere but step 5. The date in the name tells an old key from a new one.
 
-   ```text
-   restrict,command="cat /opt/crm/privilege-journal/journal.jsonl && echo JOURNAL_READ" ssh-ed25519 AAAA... crm-permission-watch
+   ```bash
+   K="$(mktemp -d)"; NAME="crm-permission-watch-$(date +%F)"
+   ssh-keygen -q -t ed25519 -N '' -C "$NAME" -f "$K/watch"
+   ssh-keygen -q -t ed25519 -N '' -C not-installed -f "$K/not-installed"
+   cat "$K/watch.pub"
+   # -> ssh-ed25519 AAAA... crm-permission-watch-<today>
    ```
+
+3. **On the server, as the deploy user.** One new line in `~/.ssh/authorized_keys`. Put the line that
+   step 2 printed in the place of `ssh-ed25519 AAAA... crm-permission-watch-<today>` and change nothing before it:
+
+   ```bash
+   LINE='restrict,command="cat /opt/crm/privilege-journal/journal.jsonl && echo JOURNAL_READ" ssh-ed25519 AAAA... crm-permission-watch-<today>'
+   ```
+
+   ```bash
+   cd ~/.ssh
+   cp -p authorized_keys "authorized_keys.before-$(date +%F)"
+   ssh-keygen -lf authorized_keys | wc -l
+   # -> the number of keys now
+   [ -z "$(tail -c 1 authorized_keys)" ] || echo >> authorized_keys
+   printf '%s\n' "$LINE" >> authorized_keys
+   chmod 600 authorized_keys
+   ssh-keygen -lf authorized_keys | wc -l
+   # -> one more than before
+   ssh-keygen -lf authorized_keys | tail -n 1
+   # -> 256 SHA256:... crm-permission-watch-<today> (ED25519)
+   ```
+
+   The third command adds the newline an edited file may lack; without it the new line would join the
+   last key's comment and not be installed. Keep this session open and check in a second one that you
+   can still log in. If not: `cp -p authorized_keys.before-<today> authorized_keys`.
 
    `restrict` switches off port, agent and X11 forwarding and the terminal. `command=` makes the
    server ignore whatever the client asks for. The deploy user is in the `docker` group, which is
    root on that host, so the restriction has to sit on the key.
 
-4. On the trusted machine, in the same shell: four checks with the key files still there. Fill in the
+4. **On the trusted machine, same shell.** Four checks with the key files still there. Fill in the
    first line; the host must be written as it stands in `VPS_KNOWN_HOSTS`.
 
    ```bash
    export VPS_HOST=<host> VPS_USER=<deploy user>
+   ```
+
+   ```bash
    export VPS_KNOWN_HOSTS="$(gh variable get VPS_KNOWN_HOSTS -R yaremenko-maksym/CheekyCheeseIT_CRM)"
    printf '%s\n' "$VPS_KNOWN_HOSTS" > "$K/known_hosts"
 
-   # a) the right key reads the journal, which nobody writes yet
-   PERMISSION_WATCH_SSH_KEY="$(cat "$K/crm-permission-watch")" scripts/devops/scan-api-permission-denied.sh; echo "exit $?"
+   # a) the right key reads the journal
+   PERMISSION_WATCH_SSH_KEY="$(cat "$K/watch")" scripts/devops/scan-api-permission-denied.sh; echo "exit $?"
    # b) a key the server does not know
    PERMISSION_WATCH_SSH_KEY="$(cat "$K/not-installed")" scripts/devops/scan-api-permission-denied.sh; echo "exit $?"
    # c) the right key asks for another command
-   ssh -n -i "$K/crm-permission-watch" -o IdentitiesOnly=yes -o UserKnownHostsFile="$K/known_hosts" "$VPS_USER@$VPS_HOST" id
+   ssh -n -i "$K/watch" -o IdentitiesOnly=yes -o UserKnownHostsFile="$K/known_hosts" "$VPS_USER@$VPS_HOST" id
    # d) the right key asks for a forwarded port
-   ssh -i "$K/crm-permission-watch" -o IdentitiesOnly=yes -o UserKnownHostsFile="$K/known_hosts" -W 127.0.0.1:22 "$VPS_USER@$VPS_HOST" < /dev/null
+   ssh -i "$K/watch" -o IdentitiesOnly=yes -o UserKnownHostsFile="$K/known_hosts" -W 127.0.0.1:22 "$VPS_USER@$VPS_HOST" < /dev/null
    ```
 
-   | Check | Must print                                                                  | Anything else means                               |
-   | ----- | --------------------------------------------------------------------------- | ------------------------------------------------- |
-   | a     | `the API wrote no mark into its journal ... (the last one: none)`, `exit 2` | the line of step 3 or the file of step 1 is wrong |
-   | b     | `the answer does not end with JOURNAL_READ`, `exit 2`                       | the watch would accept any key: stop              |
-   | c     | `JOURNAL_READ` and no user id                                               | `command=` is missing: the key can run commands   |
-   | d     | `administratively prohibited`                                               | an `SSH-2.0-...` banner: `restrict` is missing    |
+   | Check                      | Must print                                                                                                                       | Anything else means                                                           |
+   | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+   | a, before the first deploy | `the API wrote no mark into its journal ... (the last one: none)`, `exit 2`                                                      | the line of step 3 or the file of step 1 is wrong                             |
+   | a, on a running system     | `OK: the privilege journal was read to its end`, `exit 0` (or `HIT ...`, `exit 1`: the key works and there is a refusal to read) | the line of step 3 is wrong, or the API writes no marks: the message says why |
+   | b                          | `the answer does not end with JOURNAL_READ`, `exit 2`                                                                            | the watch would accept any key: stop                                          |
+   | c                          | `JOURNAL_READ` as the last line and no user id                                                                                   | `command=` is missing: the key can run commands                               |
+   | d                          | `administratively prohibited`                                                                                                    | an `SSH-2.0-...` banner: `restrict` is missing                                |
 
-5. The private half as the repository secret:
+5. **Same shell.** The private half becomes the repository secret:
 
    ```bash
-   gh secret set PERMISSION_WATCH_SSH_KEY -R yaremenko-maksym/CheekyCheeseIT_CRM < "$K/crm-permission-watch"
+   gh secret set PERMISSION_WATCH_SSH_KEY -R yaremenko-maksym/CheekyCheeseIT_CRM < "$K/watch"
+   gh secret list -R yaremenko-maksym/CheekyCheeseIT_CRM | grep PERMISSION_WATCH
+   # -> PERMISSION_WATCH_SSH_KEY  less than a minute ago
    ```
 
-   The variable `VPS_KNOWN_HOSTS` must exist as well; the watch refuses to run without it.
-
-6. Delete the local files, then merge and deploy:
+6. **Same shell.** Delete the local files, then merge and deploy:
 
    ```bash
-   rm "$K/crm-permission-watch" "$K/crm-permission-watch.pub" "$K/not-installed" "$K/not-installed.pub" "$K/known_hosts"
-   rmdir "$K"
+   rm "$K/watch" "$K/watch.pub" "$K/not-installed" "$K/not-installed.pub" "$K/known_hosts"
+   rmdir "$K" && echo deleted
+   # -> deleted
    ```
 
-7. After the deploy: its log says `gate passed: the running API writes its privilege journal`, and the
-   watch, started by hand, is green and says `the privilege journal was read to its end and the API
-writes to it`:
+7. After the deploy. Its log says `gate passed: the running API writes its privilege journal`. Then
+   start the watch by hand and read its text:
 
    ```bash
-   gh workflow run api-permission-denied-watch.yml -R yaremenko-maksym/CheekyCheeseIT_CRM
-   gh run list --workflow api-permission-denied-watch.yml -R yaremenko-maksym/CheekyCheeseIT_CRM --limit 1
+   R=yaremenko-maksym/CheekyCheeseIT_CRM
+   gh workflow run api-permission-denied-watch.yml -R "$R"; sleep 15
+   gh run list --workflow api-permission-denied-watch.yml --event workflow_dispatch -R "$R" --limit 1
+   # -> a run started just now; its number is the id below
+   ID=<id>
+   gh run watch "$ID" -R "$R" --exit-status; echo "exit $?"
+   # -> exit 0
+   gh run view "$ID" -R "$R" --log | grep -o 'OK: the privilege journal.*'
+   # -> OK: the privilege journal was read to its end and the API writes to it: no 42501 in the last 36 hours, ...
    ```
 
-To replace the key, repeat 2 to 5, delete the old line and do step 6.
+**To replace the key:** steps 2 to 6 without a deploy, then delete the old line (its date tells it
+from the new one) and run step 7:
 
-To undo it all: delete the key's line from `authorized_keys`, then
-`gh secret delete PERMISSION_WATCH_SSH_KEY -R yaremenko-maksym/CheekyCheeseIT_CRM` (the watch is red from
-then on; `gh workflow disable api-permission-denied-watch.yml` with the same `-R` stops it). The
-directory stays while an image that mounts it runs; after a revert, delete it with
-`sudo rm /opt/crm/privilege-journal/journal.jsonl && sudo rmdir /opt/crm/privilege-journal`.
+```bash
+OLD=crm-permission-watch-<old date>
+sed -i.before-delete "/ $OLD\$/d" ~/.ssh/authorized_keys
+grep -c "$OLD" ~/.ssh/authorized_keys
+# -> 0
+```
+
+If both keys are of the same day, compare `ssh-keygen -lf ~/.ssh/authorized_keys` with the
+`SHA256:` value `ssh-keygen -lf "$K/watch.pub"` prints in step 2, and delete the other line by hand.
+
+**To undo it all:** delete the key's line with the block above, then
+
+```bash
+gh secret delete PERMISSION_WATCH_SSH_KEY -R yaremenko-maksym/CheekyCheeseIT_CRM
+gh workflow disable api-permission-denied-watch.yml -R yaremenko-maksym/CheekyCheeseIT_CRM   # or it is red from now on
+```
+
+The directory stays while an image that mounts it runs; after a revert is deployed, on the server:
+
+```bash
+sudo rm /opt/crm/privilege-journal/journal.jsonl && sudo rmdir /opt/crm/privilege-journal && echo gone
+# -> gone
+```
 
 ## Tests
 
