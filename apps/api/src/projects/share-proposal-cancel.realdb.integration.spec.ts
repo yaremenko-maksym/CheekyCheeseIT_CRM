@@ -7,7 +7,7 @@
  * DB-SKIP-GUARD: `describe.skipIf(!hasDatabaseUrl())`; a set-but-unusable DATABASE_URL fails
  * `beforeAll` loudly.
  */
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -65,6 +65,7 @@ const ADMIN_SENIOR_ID = id(6)
 const MANAGER_ID = id(7)
 const OTHER_MANAGER_ID = id(8)
 const JUNIOR_ID = id(9)
+const HR_ID = id(10)
 const USER_IDS = [
   ADMIN_ID,
   OPERATOR_ID,
@@ -75,6 +76,7 @@ const USER_IDS = [
   MANAGER_ID,
   OTHER_MANAGER_ID,
   JUNIOR_ID,
+  HR_ID,
 ]
 
 const P1 = id(11)
@@ -98,6 +100,9 @@ const SENIOR_OF: Record<string, string> = {
 }
 const TEAM_ID = id(21)
 const DROP_TEAM_ID = id(22)
+/** A second regular team, created only by the cases that need it. */
+const TEAM_2_ID = id(23)
+const TEAM_IDS = [TEAM_ID, DROP_TEAM_ID, TEAM_2_ID]
 
 const session = (userId: string, role: SessionUser['role'], impersonatorId?: string) =>
   ({
@@ -244,8 +249,8 @@ describe.skipIf(!hasDatabaseUrl())(
       await db.delete(approvals).where(inArray(approvals.subjectId, [...PROJECT_IDS, ...USER_IDS]))
       await db.delete(notifications).where(inArray(notifications.userId, USER_IDS))
       await db.delete(projects).where(inArray(projects.id, PROJECT_IDS))
-      await db.delete(teamAuditLog).where(inArray(teamAuditLog.targetId, [TEAM_ID, DROP_TEAM_ID]))
-      await db.delete(teams).where(inArray(teams.id, [TEAM_ID, DROP_TEAM_ID]))
+      await db.delete(teamAuditLog).where(inArray(teamAuditLog.targetId, TEAM_IDS))
+      await db.delete(teams).where(inArray(teams.id, TEAM_IDS))
       await db.delete(userAuditLog).where(inArray(userAuditLog.targetId, USER_IDS))
       await db.delete(jobDirtyWork).where(inArray(jobDirtyWork.entityId, USER_IDS))
       await db.delete(users).where(inArray(users.id, USER_IDS))
@@ -285,6 +290,7 @@ describe.skipIf(!hasDatabaseUrl())(
           user(MANAGER_ID, 'MANAGER'),
           user(OTHER_MANAGER_ID, 'MANAGER'),
           user(JUNIOR_ID, 'JUNIOR'),
+          user(HR_ID, 'HR'),
         ])
       await db.insert(teams).values([
         { id: TEAM_ID, name: 'SPC senior team', type: 'SENIOR' },
@@ -795,7 +801,7 @@ describe.skipIf(!hasDatabaseUrl())(
         heldId: string,
         first: () => Promise<unknown>,
         meanwhile: () => Promise<unknown>,
-        table: 'projects' | 'teams' = 'projects',
+        table: 'projects' | 'team_members' = 'projects',
       ): Promise<string> {
         const { untilQueued, whileHolding } = lockRace(raw, APP_NAME)
         let started: Promise<string> | undefined
@@ -1104,17 +1110,21 @@ describe.skipIf(!hasDatabaseUrl())(
           },
         )
 
-        // Held on the regular team, which the archive leaves before it reads the projects of the drop.
+        // Held on the regular membership: closed after the first check, before the projects are read.
         it.each(DROP_DOORS.slice(0, 2))(
           '$door, a project of another manager restored meanwhile: refused, nothing written',
           async ({ archive: fire }) => {
             await setProject(P_OLD, { dropId: DROP_ID, managerId: OTHER_MANAGER_ID })
+            const [membership] = await db
+              .select({ id: teamMembers.id })
+              .from(teamMembers)
+              .where(and(eq(teamMembers.teamId, TEAM_ID), eq(teamMembers.userId, DROP_ID)))
 
             const result = await overtake(
-              TEAM_ID,
+              membership!.id,
               () => fire(manager),
               () => svc.archive.unarchive(P_OLD, admin),
-              'teams',
+              'team_members',
             )
 
             expect(result).toBe('MANAGER_ARCHIVE_OUT_OF_SCOPE')
@@ -1129,6 +1139,197 @@ describe.skipIf(!hasDatabaseUrl())(
           expect((await person(DROP_ID)).archivedAt).not.toBeNull()
           expect((await project(P_DROP2)).archivedAt).not.toBeNull()
           await expectCancelled([P_DROP], MANAGER_ID)
+        })
+      })
+
+      describe('an HR or a DROP archived by a MANAGER: the scope holds on the locked teams they leave', () => {
+        const manager = session(MANAGER_ID, 'MANAGER')
+        const mine = { managerId: MANAGER_ID }
+        const regular = [TEAM_ID, TEAM_2_ID]
+        const give = (teamId = TEAM_ID) =>
+          svc.teamsService.update(teamId, 'SPC given team', undefined, admin, {
+            managerId: OTHER_MANAGER_ID,
+          })
+        const LEAVERS = [
+          {
+            who: 'an HR',
+            userId: HR_ID,
+            dropTeam: false,
+            fire: (as: SessionUser) => svc.usersService.archive(HR_ID, as.id, as),
+          },
+          ...DROP_DOORS.slice(0, 2).flatMap(({ door, archive: fire }) =>
+            [true, false].map((dropTeam) => ({
+              who: `a DROP ${dropTeam ? 'with' : 'without'} a drop team, ${door}`,
+              userId: DROP_ID,
+              dropTeam,
+              fire,
+            })),
+          ),
+        ]
+        type Leaver = (typeof LEAVERS)[number]
+
+        const arrange = async ({ userId, dropTeam }: Leaver) => {
+          await db.insert(teams).values({ id: TEAM_2_ID, name: 'SPC second team', type: 'SENIOR' })
+          await db.update(teams).set(mine).where(inArray(teams.id, TEAM_IDS))
+          await db.update(projects).set(mine).where(eq(projects.dropId, DROP_ID))
+          await db.insert(teamMembers).values(regular.map((teamId) => ({ teamId, userId })))
+          if (!dropTeam) await db.delete(teamMembers).where(eq(teamMembers.teamId, DROP_TEAM_ID))
+        }
+        const openTeams = async (userId: string) =>
+          (
+            await db
+              .select({ teamId: teamMembers.teamId })
+              .from(teamMembers)
+              .where(and(eq(teamMembers.userId, userId), isNull(teamMembers.leftAt)))
+              .orderBy(asc(teamMembers.teamId))
+          ).map((row) => row.teamId)
+        const removals = (userId: string) =>
+          db
+            .select({ targetId: teamAuditLog.targetId, actorId: teamAuditLog.actorId })
+            .from(teamAuditLog)
+            .where(
+              and(
+                eq(teamAuditLog.action, 'team_member_removed'),
+                sql`${teamAuditLog.changes}->'userId'->>'before' = ${userId}`,
+              ),
+            )
+            .orderBy(asc(teamAuditLog.targetId))
+        const expectNothingWritten = async ({ userId, dropTeam }: Leaver) => {
+          expect((await person(userId)).archivedAt).toBeNull()
+          expect(await openTeams(userId)).toEqual(dropTeam ? TEAM_IDS : regular)
+          expect(await removals(userId)).toEqual([])
+          expect((await project(P_DROP)).archivedAt).toBeNull()
+          expect(
+            await db.select().from(userAuditLog).where(eq(userAuditLog.targetId, userId)),
+          ).toEqual([])
+        }
+        const expectArchived = async ({ userId, dropTeam }: Leaver, actorId: string) => {
+          expect((await person(userId)).archivedAt).not.toBeNull()
+          expect(await openTeams(userId)).toEqual(dropTeam ? [DROP_TEAM_ID] : [])
+          expect(await removals(userId)).toEqual(regular.map((targetId) => ({ targetId, actorId })))
+          expect((await project(P_DROP)).archivedAt === null).toBe(!dropTeam)
+          expect(
+            await db
+              .select({ action: userAuditLog.action, actorId: userAuditLog.actorId })
+              .from(userAuditLog)
+              .where(eq(userAuditLog.targetId, userId)),
+          ).toEqual([{ action: 'user_archived', actorId }])
+        }
+
+        it.each(LEAVERS)(
+          '$who, a team given to another manager first: refused, nothing written',
+          async (leaver) => {
+            await arrange(leaver)
+
+            const result = await race({ table: 'teams', id: TEAM_ID }, give, () =>
+              leaver.fire(manager),
+            )
+
+            expect(result).toEqual(['ok', 'MANAGER_ARCHIVE_OUT_OF_SCOPE'])
+            await expectNothingWritten(leaver)
+          },
+        )
+
+        it.each(LEAVERS)(
+          '$who, a team archived first: refused, nothing written',
+          async (leaver) => {
+            await arrange(leaver)
+
+            const result = await race(
+              { table: 'teams', id: TEAM_ID },
+              () => svc.teamsService.archive(TEAM_ID, admin),
+              () => leaver.fire(manager),
+            )
+
+            expect(result).toEqual(['ok', 'MANAGER_ARCHIVE_OUT_OF_SCOPE'])
+            await expectNothingWritten(leaver)
+          },
+        )
+
+        // Held on the second team: the archive already has the first one, so the change queues for it.
+        it.each(LEAVERS)(
+          '$who, the archive holds the team: another manager waits for it',
+          async (leaver) => {
+            await arrange(leaver)
+
+            const result = await race(
+              { table: 'teams', id: TEAM_2_ID },
+              () => leaver.fire(manager),
+              give,
+            )
+
+            expect(result).toEqual(['ok', 'ok'])
+            await expectArchived(leaver, MANAGER_ID)
+          },
+        )
+
+        it.each(LEAVERS)('$who, the scope unchanged: archived', async (leaver) => {
+          await arrange(leaver)
+          await leaver.fire(manager)
+          await expectArchived(leaver, MANAGER_ID)
+        })
+
+        it.each(LEAVERS)('$who, by an ADMIN: archived whoever manages the team', async (leaver) => {
+          await arrange(leaver)
+
+          const result = await race({ table: 'teams', id: TEAM_ID }, give, () => leaver.fire(admin))
+
+          expect(result).toEqual(['ok', 'ok'])
+          await expectArchived(leaver, ADMIN_ID)
+        })
+
+        describe('an HR on a drop team too: the archive closes that membership as well', () => {
+          const hr = { ...LEAVERS[0]!, dropTeam: true }
+
+          beforeEach(async () => {
+            await arrange(hr)
+            await db.insert(teamMembers).values({ teamId: DROP_TEAM_ID, userId: HR_ID })
+          })
+
+          it.each([
+            { change: 'given to another manager', fire: () => give(DROP_TEAM_ID) },
+            { change: 'archived', fire: () => svc.teamsService.archive(DROP_TEAM_ID, admin) },
+          ])('$change first: refused, nothing written', async ({ fire }) => {
+            const result = await race({ table: 'teams', id: DROP_TEAM_ID }, fire, () =>
+              hr.fire(manager),
+            )
+
+            expect(result).toEqual(['ok', 'MANAGER_ARCHIVE_OUT_OF_SCOPE'])
+            expect((await person(HR_ID)).archivedAt).toBeNull()
+            expect(await openTeams(HR_ID)).toEqual(TEAM_IDS)
+            expect(await removals(HR_ID)).toEqual([])
+          })
+
+          it('the archive holds it: another manager waits for it', async () => {
+            const result = await race(
+              { table: 'teams', id: TEAM_2_ID },
+              () => hr.fire(manager),
+              () => give(DROP_TEAM_ID),
+            )
+
+            expect(result).toEqual(['ok', 'ok'])
+            expect((await person(HR_ID)).archivedAt).not.toBeNull()
+            expect(await openTeams(HR_ID)).toEqual([])
+          })
+        })
+
+        // The drop's archive takes team, then proposal; the senior's takes proposal, then team.
+        it('a DROP and the senior of his project archived together: a retry, never an error', async () => {
+          const drop = LEAVERS[1]!
+          await arrange(drop)
+          await setProject(P_DROP, { seniorId: SENIOR_ID })
+          await propose(P_DROP)
+
+          const [dropResult, seniorResult] = await race(
+            { table: 'teams', id: TEAM_2_ID },
+            () => drop.fire(manager),
+            () => svc.usersService.archive(SENIOR_ID, ADMIN_ID, admin),
+          )
+
+          expect(seniorResult).toBe('ok')
+          // Whichever is the victim starts again; a drop who lost then finds the team archived.
+          expect(['ok', 'MANAGER_ARCHIVE_OUT_OF_SCOPE']).toContain(dropResult)
+          expect((await person(DROP_ID)).archivedAt !== null).toBe(dropResult === 'ok')
         })
       })
 
