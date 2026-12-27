@@ -3059,9 +3059,10 @@ def scan(command_line, depth=0, env=None):
     if any("}" in m[0][:-1] for m in closed.finditer(command_line)):
         _CLOSED_PATTERN_RE = re.compile("(?!)")
         try:
-            # `zsh -c` runs nothing of a text that ends in an open quote. Not asked of a quote nested in
-            # `$( )`, a backtick, `${x:-"…"}` or `$'…'`: shlex cannot read those, both readings count.
-            if depth or re.search(r"""`|\$['(]|\{\w+:?[-+=?]"|\\\s*\Z""", command_line) or not any(
+            # `zsh -c` runs nothing of a text that ends in an open quote. Asked only when shlex can tell:
+            # no `$( )`, backtick or `$'…'`, and no quote in a `${ }` but one last pattern (`${v%'"}'}`).
+            rest = re.sub(r"""\$\{[^}'"]*'[^']*'\}""", "", command_line)
+            if depth or re.search(r"""`|\$['(]|\\\s*\Z""", command_line) or re.search(r"""\$\{[^}]*["']""", rest) or not any(
                 _tokenize(s[0])[1] for s in _split_segments(command_line)[0]
             ):
                 _merge(result, scan(command_line, depth, env))

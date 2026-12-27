@@ -1656,6 +1656,9 @@ echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "$(echo 'a"b')"; echo $'a\'b'
 echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "$(echo "don't")"
 echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "`echo "don't"`"
 echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${v:-"don't"}"
+echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${v:-x"don't"}"
+echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${a[0]:-"don't"}"
+echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${v%"don't"}"
 cd a && V=$(date "+%F") ; rm -rf ../b
 cd a && V=$(git log -1 --format='; %H') || rm -rf ../b
 cd a && V=$((V+1)) ; rm -rf ../b
