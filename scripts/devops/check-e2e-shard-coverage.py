@@ -26,7 +26,8 @@ apps/e2e/playwright.config.ts: the leg runs what `testMatch` names, so a spec th
 `chromium` project's `testIgnore` excludes, and for a spec outside `**/landing/**` in the `landing` leg.
 The config is read as text, so only plain forms are accepted: an option that could change which specs
 run (`testMatch` or `grepInvert` on `chromium`, a top-level `testIgnore`), a spread, or a computed,
-quoted or escaped key is an error, never skipped.
+quoted or escaped key is an error, never skipped. The top-level options that cannot change it
+(KNOWN_CONFIG_KEYS) need no change here.
 What a leg's run step does (which projects and arguments it passes) stays outside this guard.
 
 Tests: scripts/devops/tests/test-check-e2e-shard-coverage.sh — positive AND
@@ -234,11 +235,19 @@ _TOKEN = re.compile(r"""'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*
 # `key: value` with a bare key. A spread, a shorthand, a method and a computed, quoted or escaped key do not match.
 _PROPERTY = re.compile(r"([A-Za-z_$][\w$]*)\s*:\s*(.+)", re.DOTALL)
 # The options the guard knows. The rest of Playwright's options are refused, because many of them change which
-# specs run; before you add one here, check in the Playwright docs that it does not.
+# specs run; before you add one here, check with a real run that it does not (these: Playwright 1.59.1).
+# `maxFailures` can stop a run early, but only after a failure, so that run is red.
 KNOWN_CONFIG_KEYS = {
     "testDir", "fullyParallel", "forbidOnly", "retries", "workers", "reporter", "timeout", "expect",
-    "updateSnapshots", "use", "projects",
+    "updateSnapshots", "use", "projects", "webServer", "globalTeardown", "outputDir", "maxFailures", "metadata",
 }
+# Options that look harmless and are not: why they stay refused.
+REFUSED_WHY = {
+    "globalSetup": "The setup function runs before Playwright looks for specs, gets the config and can change a\n"
+    "project's `testIgnore` in it. Do the setup in a step of ci.yml, or in a setup project.",
+}
+# A plain relative path; `read_projects` also refuses the ones that hold specs.
+_PLAIN_DIR = re.compile(r"'(?:\./)?([\w-][\w.-]*)(?:/[\w-][\w.-]*)*/?'")
 KNOWN_PROJECT_KEYS = {"chromium": {"name", "testIgnore", "use"}}
 OTHER_PROJECT_KEYS = {"name", "testMatch", "use"}
 # The `testMatch` that OTHER_PROJECT_GLOB relies on.
@@ -311,7 +320,12 @@ def properties(source):
 def refuse_unknown(keys, known, where):
     if unknown := sorted(set(keys) - known):
         raise Unreadable(
-            "{} sets {}, which can change which specs run.".format(where, ", ".join("`" + k + "`" for k in unknown))
+            "\n".join(
+                [
+                    "{} sets {}, which can change which specs run.".format(where, ", ".join("`" + k + "`" for k in unknown)),
+                    *(REFUSED_WHY[k] for k in unknown if k in REFUSED_WHY),
+                ]
+            )
         )
 
 
@@ -327,6 +341,12 @@ def read_projects(config):
     refuse_unknown(top, KNOWN_CONFIG_KEYS, "the config")
     if top.get("testDir", "'./tests'") != "'./tests'":
         raise Unreadable("`testDir` is not './tests': " + one_line(top["testDir"]))
+    output = _PLAIN_DIR.fullmatch(top.get("outputDir", "'test-results'"))
+    if not output or output.group(1) == "tests":
+        raise Unreadable(
+            "`outputDir` is not a quoted path to a directory beside tests/: {}\n"
+            "Playwright deletes that directory before it looks for specs.".format(one_line(top["outputDir"]))
+        )
     projects = {}
     for item in literal_items(top.get("projects", "[]"), "["):
         project = properties(item)

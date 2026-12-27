@@ -478,6 +478,31 @@ for line in "testIgnore: ['**/$SPEC']," "testMatch: '**/other.spec.ts'," "grepIn
     -- run_guard "$(make_config_case "top-level-$i" "$CHROMIUM_PROJECT" "  $line")"
 done
 
+# Options that cannot change which specs run (measured on Playwright 1.59.1) need no change of the guard.
+i=0
+for line in "webServer: { command: 'pnpm dev', url: 'http://localhost:3000', reuseExistingServer: true }," \
+  "globalTeardown: './teardown.ts'," "maxFailures: process.env['CI'] ? 10 : 0," "metadata: { app: 'crm' }," \
+  "outputDir: './test-results'," "outputDir: 'out/tests',"; do
+  i=$((i + 1))
+  assert_green "the config itself has \`$line\` -> green" \
+    --contains "OK: All spec files" \
+    -- run_guard "$(make_config_case "harmless-$i" "$CHROMIUM_PROJECT" "  $line")"
+done
+assert_red "a harmless option does not hide a spec that chromium ignores" \
+  --contains "which the \`chromium\` project ignores" \
+  -- run_guard "$(make_config_case harmless-ignored "      name: 'chromium',
+      testIgnore: ['**/$SPEC']," "  maxFailures: 1,")"
+
+# Playwright deletes outputDir before it looks for specs: the specs in it are gone, and the run is green.
+i=0
+for dir in "'./tests/crm'" "'tests'" "'./out/../tests'" "'.'" "'..'" "'/tmp/out'" "process.env['OUT']"; do
+  i=$((i + 1))
+  assert_red "outputDir: $dir -> red" --contains "\`outputDir\`" --contains "deletes" \
+    -- run_guard "$(make_config_case "output-dir-$i" "$CHROMIUM_PROJECT" "  outputDir: $dir,")"
+done
+assert_red "globalSetup stays refused, with the reason" --contains "gets the config and can change" \
+  -- run_guard "$(make_config_case global-setup "$CHROMIUM_PROJECT" "  globalSetup: './setup.ts',")"
+
 i=0
 for next in "...shared," "...(ci ? [extra] : [])," "makeProject('chromium'),"; do
   i=$((i + 1))
