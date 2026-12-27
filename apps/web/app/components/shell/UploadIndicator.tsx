@@ -60,6 +60,9 @@ export function UploadIndicator({ money }: { money?: React.ReactNode }) {
         // Left of a docked panel, whose buttons end in the same corner.
         // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
         '[body:has([data-docked])_&]:right-[504px]',
+        // Over a list whose rows and panels end in their actions, it stands at the start of the content.
+        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+        'sm:[body:has([data-corner-start])_&]:left-[var(--content-left)] sm:[body:has([data-corner-start])_&]:w-80 sm:[body:has([data-corner-start])_&]:items-start',
       )}
     >
       {/* Newest on top, nearest the content; the oldest sits by the pill. */}

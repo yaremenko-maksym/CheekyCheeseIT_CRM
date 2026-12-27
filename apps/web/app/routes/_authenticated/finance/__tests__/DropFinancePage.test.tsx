@@ -122,7 +122,9 @@ describe('DropFinancePage — page frame (QA-LOW-11)', () => {
     })
     renderPage()
     const scroller = screen.getByTestId('drop-finance-scroll')
-    expect(scroller).toHaveClass('overflow-y-auto', 'px-6', 'pt-4', 'pb-6')
+    expect(scroller).toHaveClass('overflow-y-auto', 'px-6', 'pt-4')
+    // A message that stays in the corner gets its room at the end.
+    expect(scroller).toHaveClass('pb-[calc(24px+var(--corner-room,0px))]')
     expect(scroller).toHaveStyle({ scrollbarGutter: 'stable' })
     expect(scroller).toContainElement(screen.getByTestId('drop-register-income-btn'))
   })
@@ -390,6 +392,35 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
     // same mocked page-1 data (the hook is mocked), but the click itself must
     // not throw and the button must still be present afterwards.
     expect(screen.getByText('Наступна')).toBeInTheDocument()
+  })
+
+  it('pages: forward to the last one, back to the first one', async () => {
+    const user = userEvent.setup()
+    useDropIncomesMock.mockReturnValue({
+      data: { items: [makeIncome({ id: 'declared-1' })], total: 40, page: 1, limit: 20 },
+      isLoading: false,
+    })
+    renderPage()
+    const back = () => screen.getByRole('button', { name: 'Попередня' })
+    const forward = () => screen.getByRole('button', { name: 'Наступна' })
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+    await user.click(forward())
+    expect(screen.getByText('2 / 2')).toBeInTheDocument()
+    expect(forward()).toBeDisabled()
+    expect(back()).toBeEnabled()
+    await user.click(back())
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+    expect(back()).toBeDisabled()
+    expect(useDropIncomesMock).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }))
+  })
+
+  it.each([0, 1, 20])('%i incomes stand on one page: no buttons to turn it', (total) => {
+    useDropIncomesMock.mockReturnValue({
+      data: { items: total ? [makeIncome({ id: 'declared-1' })] : [], total, page: 1, limit: 20 },
+      isLoading: false,
+    })
+    renderPage()
+    expect(screen.queryByRole('button', { name: 'Наступна' })).not.toBeInTheDocument()
   })
 
   it('a filter change through history (Back / Forward) starts again at page 1 (SOL2-L-1)', async () => {

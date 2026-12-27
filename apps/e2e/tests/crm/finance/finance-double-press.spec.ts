@@ -189,7 +189,8 @@ for (const width of [320, 375])
           for (const spot of spots) {
             const launcher = await q.launcher(page)
             await expect(launcher).toBeVisible()
-            await page.waitForTimeout(400)
+            // Over 500 ms after the close: sooner, a press near the last one is its second tap.
+            await page.waitForTimeout(600)
             const at = await middle(launcher)
             // Counted from the first press: on a busy machine its own length would make 450 ms over 500.
             const pressed = Date.now()
@@ -206,6 +207,7 @@ for (const width of [320, 375])
             await expect(question).toHaveCount(0)
           }
         if (!q.isReady) return
+        await page.waitForTimeout(600)
         await (await q.launcher(page)).tap()
         await page.waitForTimeout(600)
         await page.touchscreen.tap(...spots[0]!)

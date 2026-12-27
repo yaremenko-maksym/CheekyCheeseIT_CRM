@@ -433,7 +433,7 @@ function FinancePage() {
   // HR / JUNIOR on phone and tablet: one salary card, one pane at every tablet width (§3.2, §5).
   if ((isHr || isJunior) && touchList) {
     return (
-      <div className="flex h-full flex-col" data-testid="finance-page">
+      <div className="flex h-full flex-col" data-corner-start data-testid="finance-page">
         {missingNotice}
         <div className="min-h-0 flex-1 overflow-y-auto pt-4">
           <SalaryList
@@ -458,7 +458,7 @@ function FinancePage() {
   // HR and JUNIOR: their own salaries
   if (isHr || isJunior) {
     return (
-      <div className="flex flex-col h-full" data-testid="finance-page">
+      <div className="flex flex-col h-full" data-corner-start data-testid="finance-page">
         {missingNotice}
         <div
           className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6"
@@ -566,10 +566,16 @@ function FinancePage() {
 
   return (
     // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
-    <div className={cn('flex flex-col h-full', DOCK_ROOM)} data-testid="finance-page">
+    <div
+      className={cn('flex flex-col h-full', DOCK_ROOM)}
+      data-corner-start
+      data-testid="finance-page"
+    >
       {/* On the phone only the tools of the ADMIN are left here. */}
       {(!isPhone || isAdmin) && (
-        <StickyPageHeader>
+        // The same gutter as the search and the cards under it.
+        // Stryker disable next-line ConditionalExpression,StringLiteral: layout only; happy-dom computes no layout.
+        <StickyPageHeader className={touchList ? 'px-4' : ''}>
           {/* Header */}
           <div className="flex items-start justify-between">
             <div />
@@ -627,7 +633,11 @@ function FinancePage() {
               ? // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
                 'flex min-h-0 min-w-0 flex-1 flex-col'
               : // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                cn('flex-1 min-h-0 min-w-0 overflow-y-auto pt-4 pb-6', !touchList && 'px-6')
+                cn(
+                  // By touch the padding above is inside, or the search field would stick under it.
+                  'flex-1 min-h-0 min-w-0 overflow-y-auto pb-[calc(24px+var(--corner-room,0px))]',
+                  !touchList && 'px-6 pt-4',
+                )
           }
           // Stryker disable next-line ObjectLiteral,StringLiteral: scrollbar gutter is layout; jsdom computes no layout
           style={split || isPhone ? undefined : { scrollbarGutter: 'stable' }}
@@ -640,7 +650,7 @@ function FinancePage() {
                 : isPhone
                   ? 'min-h-0 flex-1'
                   : touchList
-                    ? 'space-y-3'
+                    ? 'space-y-3 pt-4'
                     : 'space-y-6'
             }
           >
@@ -663,7 +673,7 @@ function FinancePage() {
             {split ? (
               <TwoPane
                 list={
-                  <div className="flex flex-col gap-3 pt-4">
+                  <div className="flex flex-col gap-3 pt-4 pb-[var(--corner-room,0px)]">
                     {seniorStrip ? <div className="px-4">{seniorStrip}</div> : null}
                     {list}
                   </div>
@@ -694,7 +704,7 @@ function FinancePage() {
               >
                 <div
                   // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                  className="space-y-3 pt-4 pb-6"
+                  className="space-y-3 pt-4 pb-[calc(24px+var(--corner-room,0px))]"
                 >
                   {seniorStrip ? <div className="px-4">{seniorStrip}</div> : null}
                   {list}

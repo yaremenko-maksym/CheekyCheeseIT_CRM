@@ -355,6 +355,24 @@ body {
   --modal-center-y: calc(var(--safe-top) + var(--modal-height) / 2);
 }
 
+/* The edge of the content: `RAIL_CLASS` or `sidebarClass` of `shell-ids.ts`, and the page gutter. */
+body {
+  --content-left: 16px;
+}
+body:has([data-shell-nav='rail']) {
+  --content-left: 96px;
+}
+body:has([data-shell-nav='narrow']) {
+  --content-left: 88px;
+}
+body:has([data-shell-nav='wide']) {
+  --content-left: 272px;
+}
+/* A message that stays: the end of the list can be scrolled out from under it. */
+body:has([data-lasting]) {
+  --corner-room: 144px;
+}
+
 /* The page's own docked button on the phone; the floating corner stands above it. */
 body:has([data-docked-action]) {
   --docked-action-height: 65px;

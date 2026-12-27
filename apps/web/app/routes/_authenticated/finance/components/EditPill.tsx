@@ -91,6 +91,7 @@ export function EditPill({
   const Icon = ICON[phase]
   return (
     <div
+      data-lasting
       className={cn(
         // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
         'w-full rounded-[26px] border border-border bg-card shadow-lg sm:w-80',

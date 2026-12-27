@@ -10981,6 +10981,10 @@ msgstr "Choose a template"
 msgid "Спільно з менеджером"
 msgstr "Shared with a manager"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Зарплати за {monthLabel} не нараховано. {reason}"
+msgstr "Salaries for {monthLabel} were not accrued. {reason}"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
 msgid "Учасники команди"
 msgstr "Team members"
@@ -12682,6 +12686,7 @@ msgid "Підготувати до підписання"
 msgstr "Prepare for signing"
 
 #: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ListStateNotices.tsx
 #: apps/web/app/routes/_authenticated/finance/components/UnknownNotice.tsx
 msgid "Спробуйте ще раз трохи пізніше."
@@ -13410,7 +13415,6 @@ msgstr "Personal email removed — it can no longer be used to sign in"
 msgid "Старий файл або посилання буде видалено без можливості відновлення."
 msgstr "The old file or link will be deleted for good."
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
 msgid "Не вдалося нарахувати зарплати"
 msgstr "Could not accrue salaries"

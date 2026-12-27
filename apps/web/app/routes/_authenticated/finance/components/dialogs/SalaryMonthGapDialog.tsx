@@ -39,7 +39,7 @@ import { defaultSalaryMonth } from './create-transaction/shared'
 
 /** One height for every answer of a month, so the window does not jump between them. */
 // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
-const BODY = 'min-h-56 pb-4'
+const BODY = 'pb-4'
 
 /** A person without a resolvable salary is only listed: the accrual never invents an amount. */
 const canAccrue = (receiver: SalaryMonthGapReceiverDto) => receiver.reason === null
@@ -56,7 +56,8 @@ export function SalaryMonthGapDialog({ onClose }: { onClose: () => void }) {
   return (
     // Without a trigger the dialog only ever asks to close.
     <Dialog open onOpenChange={onClose}>
-      <CrmDialogContent maxWidth="sm:max-w-lg" data-testid="salary-gap-dialog">
+      {/* One height for every month and state: the window stands still when the list comes. */}
+      <CrmDialogContent maxWidth="sm:max-w-lg" className="h-160" data-testid="salary-gap-dialog">
         <CrmDialogHeader>
           <DialogTitle className="text-base">
             <Trans>Пропущені зарплати</Trans>
@@ -127,10 +128,11 @@ function MonthGap({ month, onClose }: { month: string; onClose: () => void }) {
         }
         // The panel that sent it says it itself; without that panel only a message can.
         if (sent.isCurrent()) return
+        const reason = getApiErrorMessage(err, t`Спробуйте ще раз трохи пізніше.`)
         toast.error(
           isUnknown
             ? t`Зарплати за ${monthLabel}: невідомо, чи їх нараховано. Відкрийте «Пропущені зарплати», щоб перевірити.`
-            : getApiErrorMessage(err, t`Не вдалося нарахувати зарплати`),
+            : t`Зарплати за ${monthLabel} не нараховано. ${reason}`,
         )
       },
     }),
@@ -225,16 +227,6 @@ function MonthGap({ month, onClose }: { month: string; onClose: () => void }) {
             </Trans>
           </p>
         )}
-        {isUnknown && accruable > 0 && (
-          <UnknownNotice
-            testId="salary-gap-unknown"
-            className="mt-3"
-            advice={t`Оновіть список: він покаже, кому ще не нараховано. Не повторюйте дію, доки список не оновиться.`}
-            onCheck={async () => !(await gap.refetch()).isError}
-            onAcknowledge={backfill.reset}
-          />
-        )}
-        {!confirmOpen && failure}
       </CrmDialogBody>
     )
   }
@@ -242,6 +234,18 @@ function MonthGap({ month, onClose }: { month: string; onClose: () => void }) {
   return (
     <>
       {body()}
+      {/* Beside the button that it is about, not at the end of a list that scrolls. */}
+      <div className="shrink-0 border-t border-border/50 px-6 py-3 empty:hidden">
+        {isUnknown && accruable > 0 && (
+          <UnknownNotice
+            testId="salary-gap-unknown"
+            advice={t`Оновіть список: він покаже, кому ще не нараховано. Не повторюйте дію, доки список не оновиться.`}
+            onCheck={async () => !(await gap.refetch()).isError}
+            onAcknowledge={backfill.reset}
+          />
+        )}
+        {!confirmOpen && failure}
+      </div>
       <WriteDialogFooter>
         <Button
           type="button"

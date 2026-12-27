@@ -124,7 +124,8 @@ export function RowGrid({
         <span
           className={cn(
             // A fixed 20 px box: a chip, clip or time never grows line 2, so the row stays at the skeleton's 64 px.
-            'h-5 gap-2 justify-self-end whitespace-nowrap tabular-nums [grid-area:trail]',
+            // Two chips one above the other (`data-stack`) take their own height, under the amount.
+            'h-5 gap-2 has-[[data-stack]]:h-auto justify-self-end whitespace-nowrap tabular-nums [grid-area:trail]',
             LINE2_TEXT,
           )}
         >

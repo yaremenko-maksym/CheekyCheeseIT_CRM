@@ -325,7 +325,11 @@ export function RowActionMenu({
         }}
       >
         {head.map((item) => row(item, item === firstPrimary ? 'A' : undefined))}
-        <DropdownMenuItem data-testid={`tx-row-open-${tx.id}`} onSelect={() => onOpen(tx)}>
+        <DropdownMenuItem
+          className="pointer-coarse:min-h-11"
+          data-testid={`tx-row-open-${tx.id}`}
+          onSelect={() => onOpen(tx)}
+        >
           <Eye aria-hidden="true" />
           <span data-testid="row-menu-label">{t`Відкрити`}</span>
           <DropdownMenuShortcut>Enter</DropdownMenuShortcut>

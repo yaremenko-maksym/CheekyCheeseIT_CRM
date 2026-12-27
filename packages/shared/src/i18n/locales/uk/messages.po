@@ -10981,6 +10981,10 @@ msgstr "Обрати шаблон"
 msgid "Спільно з менеджером"
 msgstr "Спільно з менеджером"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
+msgid "Зарплати за {monthLabel} не нараховано. {reason}"
+msgstr "Зарплати за {monthLabel} не нараховано. {reason}"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx
 msgid "Учасники команди"
 msgstr "Учасники команди"
@@ -12682,6 +12686,7 @@ msgid "Підготувати до підписання"
 msgstr "Підготувати до підписання"
 
 #: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/ListStateNotices.tsx
 #: apps/web/app/routes/_authenticated/finance/components/UnknownNotice.tsx
 msgid "Спробуйте ще раз трохи пізніше."
@@ -13410,7 +13415,6 @@ msgstr "Особистий email видалено — увійти через н
 msgid "Старий файл або посилання буде видалено без можливості відновлення."
 msgstr "Старий файл або посилання буде видалено без можливості відновлення."
 
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
 msgid "Не вдалося нарахувати зарплати"
 msgstr "Не вдалося нарахувати зарплати"

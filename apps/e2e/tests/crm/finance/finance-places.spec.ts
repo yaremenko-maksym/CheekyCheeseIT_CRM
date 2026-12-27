@@ -192,6 +192,12 @@ test.describe('by touch', () => {
     expect((await box(menus.first())).height).toBeGreaterThanOrEqual(44)
     await menus.first().tap()
     await expect(page.getByTestId(`tx-row-pay-salary-${idOf(1)}`)).toBeVisible()
+    await page.waitForTimeout(400)
+    const heights = await page
+      .getByRole('menuitem')
+      .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height))
+    expect(heights.length).toBeGreaterThan(2)
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44)
   })
 })
 
@@ -609,4 +615,187 @@ for (const width of [320, 375, 1440])
     await page.getByTestId('create-transaction-submit').click()
     await expect(reason).toHaveAttribute('aria-invalid', 'true')
     await expect(reason).toHaveAccessibleDescription('Вкажіть, чому дата така давня')
+  })
+
+/** Answers a write late: the returned call sends the refusal. */
+async function refuseLate(page: Page, path: string) {
+  let refuse = () => {}
+  const held = new Promise<void>((done) => (refuse = done))
+  await page.route(new RegExp(`${API_RE}/transactions/${idOf(1)}/${path}$`), async (r) => {
+    await held
+    await jsonValid(r, apiErrorEnvelopeSchema, REFUSED, 400)
+  })
+  return () => refuse()
+}
+const shot = (page: Page, name: string) =>
+  page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+const overlap = (
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+for (const width of [320, 375, 768, 1000])
+  test(`${width}: two marks on a row leave its long amount whole`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, [
+      row(1, { type: 'SENIOR_INCOME', amount: '12345678.90', receiverName: 'Олена' }),
+      row(2),
+    ])
+    const first = page.getByTestId('finance-list-row').first()
+    const amount = first.getByText(/12\s345\s678,90/).last()
+    await expect(amount).toBeVisible()
+    const still = (await box(page.getByTestId('finance-list-row').nth(1))).height
+    const refuse = await refuseLate(page, 'validate')
+    const menu = page.getByTestId(`tx-row-menu-${idOf(1)}`)
+    const inMenu = await menu.isVisible()
+    await (inMenu ? menu : first.getByRole('button').first()).click()
+    await page.getByTestId(inMenu ? `tx-row-validate-${idOf(1)}` : 'row-action-validate').click()
+    const dialog = page.getByTestId('validate-transaction-dialog')
+    await page.waitForTimeout(600)
+    await dialog.getByTestId('validate-transaction-confirm').click()
+    await page.waitForTimeout(600)
+    await page.getByTestId('validate-confirm-ok').click()
+    await dialog.getByTestId('dialog-close').click()
+    await expect(dialog).toHaveCount(0)
+    refuse()
+    const state = first.getByTestId(/^tx-status-badge-/)
+    const mark = first.getByTestId(`tx-row-write-failed-${idOf(1)}`)
+    await expect(mark).toBeVisible()
+    await page.waitForTimeout(400)
+    await shot(page, `marks-${width}`)
+    const [a, s, m, card] = [await box(amount), await box(state), await box(mark), await box(first)]
+    expect(overlap(a, s)).toBe(false)
+    expect(overlap(a, m)).toBe(false)
+    expect(overlap(s, m)).toBe(false)
+    expect(m.y + m.height).toBeLessThanOrEqual(card.y + card.height)
+    // A row without a second mark keeps its height.
+    expect((await box(page.getByTestId('finance-list-row').nth(1))).height).toBe(still)
+  })
+
+/**
+ * The buttons of the page and its panels that a message in the corner lies on. A row is no button,
+ * nor are the tiles that lie hidden under it until a swipe.
+ */
+const covered = (page: Page, message: string) =>
+  page.evaluate((id) => {
+    const m = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
+    return [...document.querySelectorAll('button, a[href], input')]
+      .filter(
+        (el) =>
+          !el.closest(
+            '[data-testid="floating-stack"], [data-slot="list-row"], [data-testid^="swipe-tile-"]',
+          ),
+      )
+      .filter((el) => {
+        const r = el.getBoundingClientRect()
+        const [left, right] = [Math.max(r.left, m.left), Math.min(r.right, m.right)]
+        const [top, bottom] = [Math.max(r.top, m.top), Math.min(r.bottom, m.bottom)]
+        if (left >= right || top >= bottom) return false
+        // A page of its own, or a sheet that dims the page, lies over the message.
+        const seen = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+        return !!seen?.closest('[data-testid="floating-stack"]')
+      })
+      .map((el) => el.getAttribute('data-testid') ?? el.textContent)
+  }, message)
+
+for (const width of [640, 768, 1000, 1024, 1440, 1920])
+  test(`${width}: a message that stays lies on no action of a row or of a panel`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await open(
+      page,
+      Array.from({ length: 60 }, (_, i) => row(i + 1, { amount: '123.45' })),
+    )
+    const refuse = await refuseLate(page, 'admin-edit')
+    const rows = page.getByTestId('finance-list-row')
+    const menu = page.getByTestId(`tx-row-menu-${idOf(1)}`)
+    await menu.or(rows.first()).first().waitFor()
+    // Beside its detail the list has no menus.
+    const hasMenus = await menu.isVisible()
+    await (hasMenus ? menu : rows.first().getByRole('button').first()).click()
+    const edit = page.getByTestId(hasMenus ? `tx-row-admin-edit-${idOf(1)}` : 'row-action-edit')
+    await edit.or(page.getByTestId('row-action-more')).first().waitFor()
+    if (!(await edit.isVisible())) await page.getByTestId('row-action-more').click()
+    await edit.click()
+    await page.locator('#edit-notes').fill('Новий опис')
+    await page.getByTestId('admin-edit-save').click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('admin-edit-save')).toHaveCount(0)
+    refuse()
+    const pill = page.getByTestId('edit-pill')
+    await expect(pill).toContainText('Зміни не збережено')
+    await expect(pill).toBeInViewport({ ratio: 1 })
+    // On the edge of the list.
+    const edge = hasMenus && width >= 1024 ? page.getByRole('table') : page.getByRole('searchbox')
+    expect(Math.abs((await box(pill)).x - (await box(edge)).x)).toBeLessThanOrEqual(1)
+    await shot(page, `message-${width}`)
+    expect(await covered(page, 'edit-pill')).toEqual([])
+
+    // The end of the list comes out from under it.
+    const last = hasMenus ? page.getByTestId(/^tx-row-menu-/).last() : rows.last()
+    // The list by touch grows while it is scrolled.
+    await expect(async () => {
+      await last.evaluate((el) => {
+        for (let up = el.parentElement; up; up = up.parentElement) up.scrollTop = up.scrollHeight
+      })
+      const [message, end] = [await box(pill), await box(last)]
+      expect(end.y + end.height).toBeLessThanOrEqual(message.y)
+    }).toPass({ timeout: 10_000 })
+    await shot(page, `message-end-${width}`)
+
+    // The panel of a row: its buttons stand in the bottom corner.
+    if (hasMenus) {
+      await page
+        .getByTestId(/^tx-row-menu-/)
+        .last()
+        .click()
+      await page.getByTestId(/^tx-row-open-/).click()
+    } else await last.getByRole('button').first().click()
+    const pay = page.getByTestId('row-action-salary')
+    await expect(pay).toBeInViewport({ ratio: 1 })
+    await page.waitForTimeout(400)
+    await shot(page, `message-panel-${width}`)
+    expect(await covered(page, 'edit-pill')).toEqual([])
+  })
+
+for (const width of [640, 768])
+  test(`${width}: the filters stand whole under the search`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, [row(1), row(2)])
+    const search = page.getByTestId('finance-list-search')
+    await expect(page.getByTestId('finance-list-row')).toHaveCount(2)
+    await shot(page, `filters-${width}`)
+    const filters = await search.evaluate(
+      (el) => el.nextElementSibling!.getBoundingClientRect().top,
+    )
+    const field = await box(search)
+    expect(filters).toBeGreaterThanOrEqual(field.y + field.height)
+  })
+
+for (const width of [320, 375, 640])
+  test(`${width}: the buttons of the header end over the edge of the search and the cards`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 720 })
+    await open(page, [row(1), row(2)])
+    await expect(page.getByTestId('finance-list-row')).toHaveCount(2)
+    await shot(page, `header-${width}`)
+    const right = async (l: Locator) => {
+      const b = await box(l)
+      return Math.round(b.x + b.width)
+    }
+    const search = await right(page.getByRole('searchbox'))
+    const cards = await page
+      .getByTestId('finance-list-row')
+      .first()
+      .evaluate((el) => Math.round(el.closest('ul')!.getBoundingClientRect().right))
+    expect(cards).toBe(search)
+    const header = page
+      .getByTestId('finance-page')
+      .getByRole('button', { name: /^(Перевірити хеш|Пропущені зарплати|Створити|Додати)/ })
+    const ends = await header.evaluateAll((all) =>
+      all.map((el) => Math.round(el.getBoundingClientRect().right)),
+    )
+    expect(Math.max(...ends)).toBe(search)
   })

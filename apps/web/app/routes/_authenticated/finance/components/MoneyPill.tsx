@@ -3,7 +3,6 @@ import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect } from 'react'
-import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { isUnresolved, openDraft, useCreateDrafts, useForgetForeignFiles } from '../create-drafts'
@@ -15,6 +14,7 @@ import { useForgetForeignEdits, useHiddenEdits, type EditWrite } from '../edit-w
 import { useRowFailures } from '../row-failures'
 import { EditPill } from './EditPill'
 import { RowFailurePill, useFailureText } from './RowFailurePill'
+import { useViewer } from './dialogs/edit/use-viewer'
 import { NOT_CHECKED, focusFirstDraftRow } from './PinnedDrafts'
 
 // A module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
@@ -34,7 +34,7 @@ export function MoneyPill() {
   useForgetForeignEdits()
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const role = useAuth().user?.role
+  const { role } = useViewer()
   const navigate = useNavigate()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const isOnFinance = path === FINANCE
@@ -171,6 +171,7 @@ export function MoneyPill() {
       type="button"
       data-testid="money-pill"
       data-phase={top.phase}
+      data-lasting
       aria-label={look.name}
       onClick={() => void go(() => openDraft(top.id))}
       className={cn(

@@ -83,6 +83,7 @@ export function RowFailurePill({
     <button
       type="button"
       data-testid="row-failure-pill"
+      data-lasting
       onClick={() => (isDrop ? dismiss() : onOpen(open))}
       className={cn(
         // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.

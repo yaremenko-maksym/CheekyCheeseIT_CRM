@@ -35,7 +35,7 @@ export function RowStatusPill({ tx }: { tx: TransactionDto }) {
   const isRefused = useRowFailure(tx.id) !== undefined
   if (!isRefused) return <RowState tx={tx} />
   return (
-    <span className="inline-flex flex-col items-end gap-1">
+    <span data-stack className="inline-flex flex-col items-end gap-1">
       <RowState tx={tx} />
       {/* The pill says it aloud. */}
       <span
@@ -87,7 +87,7 @@ function RowState({ tx }: { tx: TransactionDto }) {
     )
   if (isUnknown && edit)
     return (
-      <span className="inline-flex flex-col items-end gap-1">
+      <span data-stack className="inline-flex flex-col items-end gap-1">
         <Mark testId={`tx-row-write-unknown-${tx.id}`}>{text}</Mark>
         <Mark testId={`tx-edit-${edit.phase}-${tx.id}`}>{editText}</Mark>
       </span>

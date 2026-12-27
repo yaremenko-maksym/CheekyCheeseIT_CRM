@@ -100,7 +100,7 @@ const INCOME_STATUS_MESSAGES = {
 function IncomeStatusBadge({
   status,
   id,
-  size = 'default',
+  size,
 }: {
   status: DropIncomeStatus
   id: string
@@ -225,20 +225,28 @@ function PhoneIncomeRow({
 
 /** Three rows of one day that are not here yet, as high as rows with a title of one line. */
 function DayRowsSkeleton({ isPhone = false, testId }: { isPhone?: boolean; testId: string }) {
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   const bar = 'h-3.5 motion-reduce:animate-none'
   return (
     <div aria-hidden="true" data-testid={testId}>
       <div className="px-4 py-2">
         <Skeleton className="h-4 w-20 motion-reduce:animate-none" />
       </div>
-      <ul className={cn(LIST_CARD, 'mx-4')}>
+      <ul
+        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+        className={cn(LIST_CARD, 'mx-4')}
+      >
         {Array.from({ length: 3 }, (_, i) => (
           <li key={i}>
             {isPhone ? (
               <PhoneIncomeRow
+                // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
                 name={<Skeleton className={cn(bar, 'w-3/5')} />}
+                // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
                 amount={<Skeleton className={cn(bar, 'w-20')} />}
+                // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
                 type={<Skeleton className={cn(bar, 'w-24')} />}
+                // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
                 status={<Skeleton className={cn(bar, 'w-28')} />}
               />
             ) : (
@@ -305,7 +313,10 @@ function DropIncomeRows({
                 </span>
               ),
               type: (
-                <span data-testid={`drop-income-amount-kind-${income.id}`}>
+                <span
+                  // Stryker disable next-line StringLiteral: a test id only.
+                  data-testid={`drop-income-amount-kind-${income.id}`}
+                >
                   {income.model === 'declared' ? t`Валовий дохід` : t`Ваша частка`}
                 </span>
               ),
@@ -527,7 +538,7 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
           isTouch ? (
             <DayRowsSkeleton testId="drop-incomes-skeleton" isPhone={isPhone} />
           ) : (
-            <div className="px-5 space-y-2">
+            <div className="px-5 space-y-2" data-testid="drop-incomes-bars">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-12 rounded-md" />
               ))}
@@ -668,6 +679,7 @@ function DropPaymentsHistory() {
   const { t } = useLingui()
   const locale = useLocale()
   const isTouch = useDeviceClass() !== 'desktop'
+  // Stryker disable next-line ArrayDeclaration: equivalent, `ReadState` shows no rows before the first answer.
   const { data: payments = [], isLoading, isError, dataUpdatedAt, refetch } = useDropPayments()
   const online = useOnline()
   const hash = (txHash: string) => (
@@ -778,9 +790,13 @@ export function DropFinancePage({ search, onSearchChange }: DropFilterProps) {
 
   return (
     // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
-    <div className={cn('flex flex-col h-full', DOCK_ROOM)} data-testid="drop-finance-page">
+    <div
+      className={cn('flex flex-col h-full', DOCK_ROOM)}
+      data-corner-start
+      data-testid="drop-finance-page"
+    >
       <div
-        className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6"
+        className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-[calc(24px+var(--corner-room,0px))]"
         style={{ scrollbarGutter: 'stable' }}
         data-testid="drop-finance-scroll"
       >

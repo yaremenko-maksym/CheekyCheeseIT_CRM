@@ -239,4 +239,44 @@ for (const width of [320, 375, 768, 1024, 1440])
       expect(runs).toBe(1)
       await shot(page, `gap-after-${width}`)
     })
+
+    test('the missing salaries: the window stands still, and a lost answer is told beside the button', async ({
+      page,
+    }) => {
+      await open(page, width)
+      let list = () => {}
+      const held = new Promise<void>((done) => (list = done))
+      await page.route(new RegExp(`${API_RE}/finance/salary-month-gap`), async (r) => {
+        await held
+        await jsonValid(r, salaryMonthGapReportSchema, {
+          month: '2026-11',
+          missing: Array.from({ length: 10 }, (_, i) => person(i, 'JUNIOR')),
+        })
+      })
+      await page.route(new RegExp(`${API_RE}/finance/salary-month-backfill$`), (r) => r.abort())
+      await page.getByTestId('finance-salary-gap-button').click()
+      const dialog = page.getByTestId('salary-gap-dialog')
+      await expect(page.getByTestId('salary-gap-loading')).toBeVisible()
+      await page.waitForTimeout(600)
+      const before = (await dialog.boundingBox())!
+      list()
+      await expect(dialog.getByRole('listitem')).toHaveCount(10)
+      expect((await dialog.boundingBox())!).toEqual(before)
+
+      const button = page.getByTestId('salary-gap-backfill')
+      await button.click()
+      await page.waitForTimeout(600)
+      await page.getByTestId('salary-gap-backfill-confirm').click()
+      const notice = page.getByTestId('salary-gap-unknown')
+      await expect(notice).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole('alertdialog')).toHaveCount(0)
+      await shot(page, `gap-lost-${width}`)
+      expect((await dialog.boundingBox())!).toEqual(before)
+      const [told, off] = [(await notice.boundingBox())!, (await button.boundingBox())!]
+      expect(told.y + told.height).toBeLessThanOrEqual(off.y)
+      await expect(button).toBeDisabled()
+      // The list stays readable above it.
+      const names = (await page.getByTestId('salary-gap-list').boundingBox())!
+      expect(told.y - Math.max(names.y, before.y)).toBeGreaterThanOrEqual(56)
+    })
   })
