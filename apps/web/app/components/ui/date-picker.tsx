@@ -36,6 +36,8 @@ interface DatePickerFieldProps {
   // the operator sees the restriction in the calendar itself.
   minDate?: string
   maxDate?: string
+  /** Off where today is never the answer, such as a birthday. */
+  hasToday?: boolean
   'data-testid'?: string
 }
 
@@ -52,6 +54,7 @@ export function DatePickerField({
   'aria-invalid': ariaInvalid,
   minDate,
   maxDate,
+  hasToday = true,
   'data-testid': dataTestId,
 }: DatePickerFieldProps) {
   const { t } = useLingui()
@@ -143,19 +146,21 @@ export function DatePickerField({
           initialFocus
           locale={dateFnsLocale}
         />
-        <div className="border-t border-border p-1">
-          <Button
-            variant="ghost"
-            className="w-full pointer-coarse:h-11"
-            disabled={(!!minDate && today < minDate) || (!!maxDate && today > maxDate)}
-            onClick={() => {
-              onChange(today)
-              setOpen(false)
-            }}
-          >
-            {t`Сьогодні`}
-          </Button>
-        </div>
+        {hasToday && (
+          <div className="border-t border-border p-1">
+            <Button
+              variant="ghost"
+              className="w-full pointer-coarse:h-11"
+              disabled={(!!minDate && today < minDate) || (!!maxDate && today > maxDate)}
+              onClick={() => {
+                onChange(today)
+                setOpen(false)
+              }}
+            >
+              {t`Сьогодні`}
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   )

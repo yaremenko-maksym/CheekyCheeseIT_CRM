@@ -28,6 +28,7 @@ export interface DeskDetailPanelProps {
  */
 export function DeskDetailPanel({ tx, docked, onClose, actions }: DeskDetailPanelProps) {
   const { t } = useLingui()
+  // Stryker disable next-line BooleanLiteral: every opening of the overlay sets it again.
   const closedHere = useRef(false)
   if (!tx) return null
   const close = () => {
@@ -71,6 +72,10 @@ export function DeskDetailPanel({ tx, docked, onClose, actions }: DeskDetailPane
         // The caller refocuses the row on close: the row that opened it can re-render with a new
         // tab stop, and Radix's own return target then lands on <body>.
         data-close-autofocus="caller"
+        // The panel stays mounted between two details: an earlier close by hand says nothing of this one.
+        onOpenAutoFocus={() => {
+          closedHere.current = false
+        }}
         // A detail that an action closed under the dialog it opened is not refocused by the caller:
         // there the shared focus return hands the row over to that dialog.
         onCloseAutoFocus={(e) => {

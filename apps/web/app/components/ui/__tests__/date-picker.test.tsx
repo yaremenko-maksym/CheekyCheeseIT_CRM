@@ -307,6 +307,13 @@ describe('«Сьогодні» under the month', () => {
     return { onChange, button: screen.getByRole('button', { name: 'Сьогодні' }) }
   }
 
+  it('is not offered where today is never the answer', async () => {
+    renderPicker({ value: '1990-08-15', onChange: vi.fn(), hasToday: false })
+    await userEvent.setup({ delay: null }).click(screen.getByRole('button'))
+    expect(screen.getByRole('grid')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Сьогодні' })).toBeNull()
+  })
+
   it('takes the day of Kyiv and closes the calendar', async () => {
     const { onChange, button } = await today({})
     await userEvent.setup({ delay: null }).click(button)

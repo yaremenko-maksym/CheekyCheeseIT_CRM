@@ -294,6 +294,7 @@ function LegendPersonaBlock({ projectId, legend }: LegendBlockProps) {
                       value={field.state.value ?? ''}
                       onChange={(v) => field.handleChange(v)}
                       placeholder={t`Дата народження`}
+                      hasToday={false}
                     />
                   </div>
                 )}

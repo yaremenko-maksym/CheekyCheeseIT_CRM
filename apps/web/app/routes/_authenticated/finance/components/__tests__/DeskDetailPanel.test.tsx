@@ -208,7 +208,12 @@ describe('overlay: the focus after it closes', () => {
     row.focus()
     const back = vi.spyOn(row, 'focus')
     view.rerender(tree(TX))
-    return { back, onClose, gone: () => view.rerender(tree(null)) }
+    return {
+      back,
+      onClose,
+      gone: () => view.rerender(tree(null)),
+      again: () => view.rerender(tree(TX)),
+    }
   }
   const settled = () => act(() => new Promise<void>((done) => setTimeout(done, 20)))
 
@@ -225,6 +230,21 @@ describe('overlay: the focus after it closes', () => {
   it('closed by an action of the page: the overlay returns the focus itself', async () => {
     const { back, gone } = openFromRow()
     await settled()
+    gone()
+    await settled()
+    expect(back).toHaveBeenCalled()
+  })
+
+  it('closed by an action of the page after an earlier one was closed by hand: the same', async () => {
+    const { back, gone, again } = openFromRow()
+    await settled()
+    fireEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+    gone()
+    await settled()
+    screen.getByText('row').focus()
+    again()
+    await settled()
+    back.mockClear()
     gone()
     await settled()
     expect(back).toHaveBeenCalled()

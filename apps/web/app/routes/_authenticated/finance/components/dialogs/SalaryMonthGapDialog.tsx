@@ -37,7 +37,6 @@ import { RowWriteAlert } from '../RowWriteAlert'
 import { UnknownNotice } from '../UnknownNotice'
 import { defaultSalaryMonth } from './create-transaction/shared'
 
-/** One height for every answer of a month, so the window does not jump between them. */
 // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 const BODY = 'pb-4'
 
