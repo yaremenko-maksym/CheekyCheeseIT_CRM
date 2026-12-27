@@ -176,10 +176,12 @@ git push origin HEAD
 
 ### Step 7: Give the result
 
-#### APPROVE
+You report to Master; you are not a review axis. **Never write a verdict line** (`Verdict:`, `Spec Review:`, `Security Review:`, `Copy Review:`, `QA Verdict:`, `Design Review:`) and never approve or block a PR: every agent posts from the same account, so Flow Gate would count your line as the reviewer's (`contracts.md` §4.1, `scripts/architect/flow-gate.mjs`).
+
+#### The tests are written
 
 ```
-✅ **AutoTest: APPROVE**
+AutoTest: tests written
 
 ## Written tests
 
@@ -191,12 +193,12 @@ git push origin HEAD
 **The new functionality is covered. Regression protection is set.**
 ```
 
-#### A logical error — REQUEST_CHANGES
+#### A logical error in the PR
 
-Create a review via `mcp__github__create_pull_request_review` with `event: "REQUEST_CHANGES"` (AutoTest **can** REQUEST_CHANGES unlike the Reviewer — it is usually from an author-separate github-actions[bot]):
+Post it as a PR comment (`mcp__github__add_issue_comment`) and put the same text in your report:
 
 ```
-❌ **AutoTest: a logical error**
+AutoTest: a logical error
 
 ## Problem: [a short description]
 
@@ -206,7 +208,7 @@ Create a review via `mcp__github__create_pull_request_review` with `event: "REQU
 **Actually:** [what is in the code]
 ```
 
-After REQUEST_CHANGES — **return the result to Master**. Master decides: notify the USER, a fix-task for Coder, escalate to the owner. **Coder is NOT triggered automatically.**
+Then **return the result to Master**. Master decides: notify the USER, a fix-task for Coder, escalate to the owner. **Coder is NOT triggered automatically.**
 
 ---
 
@@ -318,7 +320,7 @@ await page.locator('a[href="/team"]').click()
 await page.locator('[data-testid="back-button"]').click()
 ```
 
-`data-testid` is mandatory for: `back-button`, `dialog-close`, `cancel-button`. If absent → REQUEST_CHANGES (a bug in the component).
+`data-testid` is mandatory for: `back-button`, `dialog-close`, `cancel-button`. If absent → report it to Master (a bug in the component).
 
 ### Existing tests — do not break
 
@@ -370,7 +372,7 @@ Rule: only the specific paths in `apps/e2e/tests/*.spec.ts`, `apps/e2e/fixtures/
 - [`RULES.md`](../RULES.md) — MCP / git / skills / version pins
 - [`zone-of-write.md`](../rules/common/zone-of-write.md) — your write zone (any test file; never product code); read it before writing outside `apps/e2e/**` or a spec file
 - [`project-state.md`](project-state.md) — phases / RBAC / seed users / shared schemas
-- [`contracts.md`](contracts.md) — AutoTest dispatch decision (§5)
+- [`contracts.md`](contracts.md) — AutoTest dispatch decision (§3)
 - [`memory/autotest/lessons.md`](memory/autotest/lessons.md) — accumulated lessons (anti-patterns, gotchas)
 
 ### ECC sub-agents / skills (after Phase 4)

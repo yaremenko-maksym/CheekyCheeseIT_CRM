@@ -141,3 +141,6 @@ ds-bundle/
 .env.extraction-worker
 # Extraction project pins: host-local, one per candidate; the template is in .env.example.
 .env.extraction-pins
+
+# Python bytecode of scripts/devops modules that import each other.
+__pycache__/

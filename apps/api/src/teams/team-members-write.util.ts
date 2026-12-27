@@ -2,9 +2,9 @@ import { HttpStatus } from '@nestjs/common'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
-import { and, eq, isNotNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import { lockUserRowsFirst } from '../common/lock-order'
-import { teamMembers, teams, type User } from '../database/schema'
+import { projectMembers, projects, teamMembers, teams, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
 /**
@@ -137,6 +137,45 @@ export async function lockJoinedTeam(
     .where(eq(teams.id, teamId))
     .for(strength)
   if (team?.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+}
+
+/**
+ * The teams these users are on, `teamId` aside, keep their manager and stay live until the caller's
+ * commit. The caller holds the `users` rows, so none of them joins a team meanwhile, and locks
+ * `teamId` itself next, in a stronger mode. In id order, as user archive takes them.
+ */
+export async function lockOtherTeamsOf(
+  handle: DrizzleTx,
+  teamId: string,
+  userIds: readonly string[],
+): Promise<void> {
+  const joined = handle
+    .select({ id: teamMembers.teamId })
+    .from(teamMembers)
+    .where(and(inArray(teamMembers.userId, [...userIds]), isNull(teamMembers.leftAt)))
+  await handle
+    .select({ id: teams.id })
+    .from(teams)
+    .where(and(inArray(teams.id, joined), ne(teams.id, teamId)))
+    .orderBy(asc(teams.id))
+    .for('share')
+}
+
+/**
+ * The same for the projects this user is the senior or an active member of. The caller holds his
+ * `users` row and the team rows: teams, then projects.
+ */
+export async function lockTiedProjectsOf(handle: DrizzleTx, userId: string): Promise<void> {
+  const joined = handle
+    .select({ id: projectMembers.projectId })
+    .from(projectMembers)
+    .where(and(eq(projectMembers.userId, userId), isNull(projectMembers.leftAt)))
+  await handle
+    .select({ id: projects.id })
+    .from(projects)
+    .where(or(eq(projects.seniorId, userId), inArray(projects.id, joined)))
+    .orderBy(asc(projects.id))
+    .for('share')
 }
 
 function throwMappedUniqueViolation(err: unknown): never {

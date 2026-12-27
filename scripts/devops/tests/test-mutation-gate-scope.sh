@@ -2,7 +2,8 @@
 # test-mutation-gate-scope.sh — the two ways mutation-gate.mjs could look at
 # nothing and exit 0: a wrong diff base after `origin/main` was merged into the
 # branch (backlog 73) and an unknown name in MUTATION_PACKAGES (backlog 579).
-# Plus the @crm/api `__test-helpers__` exclusion and the guard that keeps product code out of it.
+# Plus the @crm/api `__test-helpers__` exclusion; the guard that keeps product code out of it has
+# its own test, test-check-api-test-only-imports.sh.
 set -u
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
@@ -65,11 +66,114 @@ assert_red "no resolvable base is refused, never read as an empty diff" \
 mkdir -p "$REPO/packages/shared/src"
 echo 'export const x = 1' >"$REPO/packages/shared/src/café.ts"
 g add packages/shared/src/café.ts
-assert_green "a changed file with a non-ASCII name keeps its path" \
-  --contains 'FILES ["packages/shared/src/café.ts"]' \
-  -- node --input-type=module -e "
+PRINT_FILES="
 import { changedRanges } from '$REPO/scripts/devops/mutation-gate.mjs'
 console.log('FILES ' + JSON.stringify([...changedRanges('$MAIN_TIP').keys()]))"
+assert_green "a changed file with a non-ASCII name keeps its path" \
+  --contains 'FILES ["packages/shared/src/café.ts"]' \
+  -- node --input-type=module -e "$PRINT_FILES"
+
+g config diff.mnemonicPrefix true
+assert_green "a user's diff.mnemonicPrefix does not change the path" \
+  --contains 'FILES ["packages/shared/src/café.ts"]' \
+  -- node --input-type=module -e "$PRINT_FILES"
+g config --unset diff.mnemonicPrefix
+
+# git quotes these three even with core.quotePath off. The gate stops instead of skipping the file.
+for char in $'\t' '"' '\'; do
+  odd="packages/shared/src/odd${char}name.ts"
+  echo 'export const y = 1' >"$REPO/$odd"
+  g add "$odd"
+  assert_red "a changed source file whose name holds $(printf '%q' "$char") stops the gate" \
+    --contains "Rename the file" \
+    -- node --input-type=module -e "$PRINT_FILES"
+  g rm -q --cached "$odd"
+  rm "$REPO/$odd"
+done
+echo note >"$REPO/packages/shared/src/odd\"note.md"
+g add "packages/shared/src/odd\"note.md"
+assert_green "such a name on a file that is never mutated does not stop the gate" \
+  --contains 'packages/shared/src/café.ts' \
+  -- node --input-type=module -e "$PRINT_FILES"
+
+# The nightly rotation reads `git ls-files`, which quotes the same names.
+odd="packages/shared/src/odd\"name.ts"
+echo 'export const y = 1' >"$REPO/$odd"
+g add "$odd"
+assert_red "the nightly rotation stops on such a name too" \
+  --contains "Rename the file" \
+  -- env MUTATION_ROTATION=1/2 MUTATION_PACKAGES=@crm/shared \
+  node "$REPO/scripts/devops/mutation-gate.mjs" --full
+g mv "$odd" "packages/shared/src/odd\"name.spec.ts"
+assert_green "such a name on a spec file does not stop the gate" \
+  --contains 'packages/shared/src/café.ts' \
+  -- node --input-type=module -e "$PRINT_FILES"
+assert_red "nor the rotation, which goes on to the next package" \
+  --contains "enumerated 0 files for @crm/inference" \
+  --not-contains "Rename the file" \
+  -- env MUTATION_ROTATION=1/2 MUTATION_PACKAGES=@crm/shared \
+  node "$REPO/scripts/devops/mutation-gate.mjs" --full
+g rm -q --cached "packages/shared/src/odd\"name.spec.ts"
+rm "$REPO/packages/shared/src/odd\"name.spec.ts"
+
+# Three ways to make git leave out the hunks of a changed source file.
+PRINT_RANGES="
+import { changedRanges } from '$REPO/scripts/devops/mutation-gate.mjs'
+console.log('RANGES ' + JSON.stringify(Object.fromEntries(changedRanges('$MAIN_TIP'))))"
+HID="packages/shared/src/hidden.ts"
+printf 'export const nul = "\0"\n' >"$REPO/$HID"
+g add "$HID"
+assert_green "a source file with a NUL byte is still planned" \
+  --contains "\"$HID\":[[1,1]]" -- node --input-type=module -e "$PRINT_RANGES"
+echo 'export const z = 1' >"$REPO/$HID"
+g add "$HID"
+mkdir -p "$REPO/.git/info"
+echo '*.ts -diff' >"$REPO/.git/info/attributes"
+assert_green "a -diff attribute does not hide a source file" \
+  --contains "\"$HID\":[[1,1]]" -- node --input-type=module -e "$PRINT_RANGES"
+echo '*.ts diff=same' >"$REPO/.git/info/attributes"
+g config diff.same.textconv true
+assert_green "a user's textconv does not hide a source file" \
+  --contains "\"$HID\":[[1,1]]" -- node --input-type=module -e "$PRINT_RANGES"
+g config --unset diff.same.textconv
+rm "$REPO/.git/info/attributes"
+
+# The next cases need a base that already holds the file.
+BASE_RANGES="
+import { changedRanges } from '$REPO/scripts/devops/mutation-gate.mjs'
+console.log('RANGES ' + JSON.stringify(Object.fromEntries(changedRanges('HEAD'))))"
+API="apps/api/src/finance"
+printf '%s\n' 'export const q = `' '-- old' '`' 'export const a = 1' 'export const b = 2' >"$REPO/$HID"
+mkdir -p "$REPO/$API/__test-helpers__"
+printf 'export const one = 1\nexport const two = 2\nexport const three = 3\n' \
+  >"$REPO/$API/__test-helpers__/moved.ts"
+printf 'export const four = 4\nexport const five = 5\nexport const six = 6\n' >"$REPO/$API/kept.ts"
+g add "$HID" "$API"
+g commit -qm "sources to change"
+printf '%s\n' 'export const q = `' '++ new' '`' 'export const a = 1' 'export const b = 3' >"$REPO/$HID"
+assert_green "a changed line that looks like a file header does not take the rest of the file" \
+  --contains "RANGES {\"$HID\":[[2,2],[5,5]]}" -- node --input-type=module -e "$BASE_RANGES"
+g checkout -q -- "$HID"
+
+g mv "$API/__test-helpers__/moved.ts" "$API/moved.ts"
+assert_green "a file moved out of a folder that is never mutated is planned whole" \
+  --contains "RANGES {\"$API/moved.ts\":[[1,3]]}" \
+  -- node --input-type=module -e "$BASE_RANGES"
+g mv "$API/moved.ts" "$API/__test-helpers__/moved.ts"
+g mv "$API/kept.ts" "$API/renamed.ts"
+for renames in true false copies; do
+  g config diff.renames "$renames"
+  assert_green "a plain move of a mutated file plans nothing (diff.renames=$renames)" \
+    --contains 'RANGES {}' -- node --input-type=module -e "$BASE_RANGES"
+done
+g config --unset diff.renames
+g mv "$API/renamed.ts" "$API/re\"named.ts"
+assert_red "a plain move of a mutated file to a name git quotes stops the gate" \
+  --contains "Rename the file" -- node --input-type=module -e "$BASE_RANGES"
+# Back to the state before that commit, without the files made for it.
+g reset -q --soft HEAD~1
+g rm -rqf --cached "$HID" "$API"
+rm -r "${REPO:?}/$HID" "$REPO/$API"
 
 # Backlog 261 for @crm/api: a `__test-helpers__` file is not mutated, a product file beside it is.
 # Both cases run the gate itself. The throwaway repository has no Stryker, so a non-empty plan
@@ -92,37 +196,6 @@ assert_red "a product file beside that folder is still planned for mutation" \
   --contains "StrykerJS is not installed" \
   -- env -u GITHUB_EVENT_NAME -u MUTATION_BASE_SHA MUTATION_BASE_REF=main MUTATION_PACKAGES=@crm/api \
   node "$REPO/scripts/devops/mutation-gate.mjs" --changed
-
-# The guard on that exclusion: product code that imports from `__test-helpers__` would ship
-# without being mutated. A mention in a comment is not an import.
-HELPER_IMPORTS="
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-const root = process.argv[1]
-const files = execFileSync('git', ['-C', root, 'ls-files', '-z', '--', 'apps/api/src'], { encoding: 'utf8' })
-  .split('\0')
-  .filter((f) => /\.[cm]?tsx?$/.test(f) && !/\.(spec|test)\.[cm]?tsx?$/.test(f))
-  .filter((f) => !/\/(__test-helpers__|__fixtures__)\/|^apps\/api\/src\/test\//.test(f))
-const imports = /\b(?:from|import|require)\s*\(?\s*['\"][^'\"\n]*__test-helpers__/
-const bad = files.filter((f) => imports.test(readFileSync(root + '/' + f, 'utf8')))
-console.log('SCANNED ' + (files.length > 0 ? 'some' : 'none'))
-for (const f of bad) console.log('PRODUCT-IMPORTS-TEST-HELPER ' + f)
-process.exit(files.length > 0 && bad.length === 0 ? 0 : 1)"
-
-assert_green "no product file under apps/api/src imports from a __test-helpers__ folder" \
-  --contains "SCANNED some" \
-  -- node --input-type=module -e "$HELPER_IMPORTS" "$GUARD_DIR/../.."
-
-for line in \
-  "import { double } from './__test-helpers__/stub'" \
-  "export * from './__test-helpers__/stub'" \
-  "import './__test-helpers__/stub'" \
-  "export const load = () => import('./__test-helpers__/stub')"; do
-  echo "$line" >"$REPO/$FIN/product.ts"
-  assert_red "a product file with \"$line\" is refused" \
-    --contains "PRODUCT-IMPORTS-TEST-HELPER $FIN/product.ts" \
-    -- node --input-type=module -e "$HELPER_IMPORTS" "$REPO"
-done
 
 for names in web '@crm/shared,@crm/wbe'; do
   assert_red "MUTATION_PACKAGES=$names is refused and the known packages are listed" \
