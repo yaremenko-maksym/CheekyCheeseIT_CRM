@@ -9,8 +9,9 @@ name: Provider canary
 #
 # The repo and its logs are PUBLIC. A step prints one result line from a fixed vocabulary
 # (`provider=<id> outcome=ok count=N | failed class=<class> | not_checked reason=secret_missing`),
-# plus, for a failed OpenRouter check only, one `provider=openrouter step=<catalog | model id>
-# status=<HTTP status>` line per failed step, from a fixed vocabulary too;
+# and the OpenRouter check adds, from a fixed vocabulary too, one `provider=openrouter
+# step=<catalog | model id> status=<HTTP status> class=<class>` line per failed step, and
+# `provider=openrouter note=no_model_matched_schema answered=N` when it passed on that note;
 # no key, URL, header, response body or provider error text is ever printed (canary-result.ts).
 #
 # One step per provider, each with ONLY its own secrets, each running whatever the earlier ones did
@@ -118,7 +119,7 @@ jobs:
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
         run: pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts check "$RUNNER_TEMP/provider-canary" adzuna
 
-      - name: web3career (one record)
+      - name: web3career (one request, 10 records)
         if: ${{ !cancelled() }}
         timeout-minutes: 3
         env:
