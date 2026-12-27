@@ -4,11 +4,21 @@
 **Status:** accepted
 **Closes:** issue #1990 (CD-1 and CD-2 of PR #1578)
 
-## CD-1: the manager share is read without a lock. Keep it.
+## CD-1: `resolveManagerShareSnapshot` takes no lock of its own. Keep it.
 
-`resolveManagerShareSnapshot` reads the manager's row and their teams on the income's own transaction and takes no lock. When an ADMIN changes the percentage at the same moment, the income uses either the old committed value or the new one, never a mix.
+The function reads the project, the manager's row and the teams on the income's own transaction, one statement after another. The database runs at READ COMMITTED, so each statement sees the latest committed data, and there is no single snapshot across the reads.
 
-The result is always one that a valid order of the two actions gives: "income, then the change" or "the change, then income". No row is rewritten and nothing is lost. A lock would make every income wait for edits of the user row and add one more step to the lock order, and the stored amounts would still be the same as today.
+What the callers already hold when it runs:
+
+- Every new income holds its project row `FOR SHARE`. The assigned manager and the project's own percentage cannot change until the income commits.
+- `createAdminIncome` and the USDT income of `AdminIncomeService` also hold, `FOR SHARE`, the user row of the manager they found just ahead of the transaction, so that manager's personal percentage cannot change either.
+- Senior and drop incomes read the manager's personal percentage without a lock.
+- No route locks the team rows or the team memberships.
+- A project expense, and an admin edit that moves a row across the cutoff month, read all of these without a lock.
+
+One percentage changed at the same moment as an income is safe: the income gets the old value or the new one, and both match a valid order of the two actions. Two different percentages changed one after the other during those reads can give an income the earlier value of the first and the later state of the second. The stored percentage is still one that an ADMIN had committed, and the row keeps it with its source. No stored row is rewritten.
+
+We accept that. Closing it needs a lock on every team of the senior and the drop, taken by each income and each team edit, and one more step in the lock order. The window is a few milliseconds, and an ADMIN sets these percentages by hand.
 
 **Reconsider when** the percentage has to apply from an exact moment, for example from a date written in a contract. Then the income needs the percentage valid at that moment, and a lock does not give that either.
 
@@ -16,9 +26,13 @@ The result is always one that a valid order of the two actions gives: "income, t
 
 The admin edit of an income used to take the re-snapshot trigger and the journal's `before` from a read made ahead of its transaction. Two ADMIN edits at the same moment could therefore record a `before` that was already out of date.
 
-PR #2003 changed this. An edit of the date, the label or the salary month reads the row again `FOR UPDATE`, after the obligation and IOU locks and right before the UPDATE. The period, the manager share trigger and the journal's `before` come from that locked row. When only the locked row calls for a new manager share on an income, the edit is refused with `FINANCE_ROW_STATE_CHANGED_WHILE_EDITING` and nothing is written, because locking the IOUs at that point would reverse the lock order.
+PR #2003 changed this. An edit of the date, the label or the salary month reads the row again `FOR UPDATE`, after the obligation and IOU locks and right before the UPDATE. The manager share trigger and the journal's `before` for these three fields come from that locked row.
 
-Integration specs of the admin edit run two edits against a real database and pin this behaviour.
+The amount and the currency still take their `before` from the earlier read. The UPDATE matches only while the stored amount and currency equal that read, so an edit that lost the race is refused, writes nothing and leaves no journal entry.
+
+When only the locked row calls for a new manager share on an income, the edit is refused with `FINANCE_ROW_STATE_CHANGED_WHILE_EDITING` and nothing is written, because locking the IOUs at that point would reverse the lock order.
+
+Integration specs of the admin edit run two edits against a real database and pin the journal's `before` and the refusals.
 
 ## Consequences
 
