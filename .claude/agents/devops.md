@@ -156,7 +156,7 @@ See `RULES.md` §5 (DevOps row) for the full zone-of-write.
 | ------------------------- | ------------------------------------ | ------------------------------------------------- |
 | `ci.yml`                  | `push` / `pull_request`              | typecheck + lint + unit tests + label `ci-failed` |
 | `auto-merge-on-label.yml` | `pull_request` labeled               | Auto-squash-merge on `merge-approved`             |
-| `labels-sync.yml`         | scheduled                            | Sync labels                                       |
+| `labels-sync.yml`         | merge that changes `labels.yml`      | Create and update labels (delete: by hand only)   |
 
 ### 6.3. Concurrency pattern
 

@@ -247,3 +247,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: gh workflow run ci.yml --repo "$REPO" --ref main
+
+      # Same reason and same rule as auto-merge-on-label.yml: this merge raises no push event, and
+      # the sync deletes nothing, so an unreadable file list dispatches it too.
+      - name: Dispatch the label sync
+        if: always() && steps.squash.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          D: ${{ runner.temp }}/owner-verdict
+        run: |
+          FILES=$(jq -r '.[] | .filename, (.previous_filename // empty)' "$D/files.json") || FILES=""
+          if [ -z "$FILES" ] || grep -qxF '.github/labels.yml' <<<"$FILES"; then
+            gh workflow run labels-sync.yml --repo "$REPO" --ref main -f dry-run=false
+          fi

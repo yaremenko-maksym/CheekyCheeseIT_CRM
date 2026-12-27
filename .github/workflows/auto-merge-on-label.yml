@@ -396,9 +396,16 @@ jobs:
             echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; post-merge CI did not start — run: gh workflow run ci.yml --ref main"
           fi
 
+          # A bot merge raises no push event, so labels-sync.yml does not see a changed label list. It
+          # deletes nothing, so an unreadable file list dispatches it too.
+          if [ -z "$FILES" ] || grep -qxF '.github/labels.yml' <<<"$FILES"; then
+            dispatch labels-sync.yml gh workflow run labels-sync.yml --repo "$REPO" --ref main -f dry-run=false || FAILED="$FAILED labels-sync.yml"
+          fi
+
           if [ -n "$FAILED" ]; then
             for wf in $FAILED; do
               case "$wf" in
+                labels-sync.yml) echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; the label list was not applied — run: gh workflow run labels-sync.yml --ref main -f dry-run=false" ;;
                 ci.yml) ;; # already reported above with its own fix command
                 *) echo "::error title=Merged, dispatch failed::PR #$PR_NUMBER merged as $MERGE_SHA; $wf was not dispatched — run: gh workflow run $wf --ref main" ;;
               esac
