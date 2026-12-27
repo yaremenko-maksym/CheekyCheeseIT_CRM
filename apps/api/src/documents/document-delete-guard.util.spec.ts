@@ -2,7 +2,7 @@
  * The queries behind the delete guard. The rule against a real database, races included:
  * documents-transaction-owned.integration.spec.ts.
  */
-import type { SQL } from 'drizzle-orm'
+import { type SQL, sql, type SQLWrapper } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -141,7 +141,7 @@ describe('findHeldByTransaction', () => {
       }
       return chain
     }
-    const select = vi.fn(() => ({ from }))
+    const select = vi.fn((_columns: Record<string, SQLWrapper>) => ({ from }))
     return { db: { select } as unknown as DrizzleTx, select, where, innerJoin }
   }
 
@@ -165,6 +165,26 @@ describe('findHeldByTransaction', () => {
       'd2',
       'd3',
       'd4',
+    ])
+  })
+
+  it('reads each column under the name the result is built from', async () => {
+    const { db, select } = makeDb([], [])
+    await findHeldByTransaction(db, ['d1'])
+    const columnSql = (column: SQLWrapper) => new PgDialect().sqlToQuery(sql`${column}`).sql
+    expect(
+      select.mock.calls.map(([columns]) =>
+        Object.fromEntries(Object.entries(columns).map(([name, c]) => [name, columnSql(c)])),
+      ),
+    ).toEqual([
+      {
+        receipt: '"transactions"."receipt_document_id"',
+        invoice: '"transactions"."invoice_document_id"',
+      },
+      {
+        replaced: `"transaction_audit_log"."metadata"->>'oldDocId'`,
+        reopened: `"transaction_audit_log"."metadata"->'before'->>'receiptDocumentId'`,
+      },
     ])
   })
 

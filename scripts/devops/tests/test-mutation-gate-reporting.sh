@@ -12,7 +12,7 @@
 #
 # AC2 — a suppression directive silencing MORE mutants than the one line looked
 # at (line x mutator, not "the mutant the author had in mind") must show its
-# actual COUNT, not the word "эквивалентный". groupSuppressions() is what turns
+# actual COUNT, not the word "equivalent". groupSuppressions() is what turns
 # Stryker's flat mutant list back into that count; case 2 below is the exact
 # shape of #531 (one directive silenced 8, only 2 were intended).
 #

@@ -80,15 +80,13 @@ function makeDb(
   locked: unknown[] = [],
 ) {
   const lockedQueue = [...locked]
-  // Only the named-receiver re-check is queued; a whole-row lock reads the project, any other a live row.
+  // Only the named-receiver re-check is queued; any other lock reads the project, a live row.
   const select = (fields?: Record<string, unknown>) => ({
     from: () => ({
       where: () => ({
         for: async () => {
           if (!fields) return [projectRow]
-          return [
-            'id' in fields || 'managerId' in fields ? lockedQueue.shift() : { status: 'ACTIVE' },
-          ]
+          return ['id' in fields || 'managerId' in fields ? lockedQueue.shift() : projectRow]
         },
       }),
     }),
@@ -194,11 +192,8 @@ const WRITERS = [
     run: async (p: Record<string, unknown>) => {
       // S2 (company-account removal): the receiver is always a person; the caller names himself.
       const receiver = { id: ADMIN.id, role: 'ADMIN', archivedAt: null, adminUntil: null }
-      const { db, inserted } = makeDb(
-        { ...p, paymentType: 'USDT', seniorId: null, dropId: null },
-        receiver,
-        [receiver, { managerId: p['managerId'] ?? null, status: p['status'] }],
-      )
+      const usdtProject = { ...p, paymentType: 'USDT', seniorId: null, dropId: null }
+      const { db, inserted } = makeDb(usdtProject, receiver, [receiver, usdtProject])
       const svc = new AdminIncomeService(db as never, lifecycle as never)
       await svc.declareUsdtProjectIncome(
         {

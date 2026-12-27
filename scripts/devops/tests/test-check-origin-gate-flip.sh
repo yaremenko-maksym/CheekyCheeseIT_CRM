@@ -10,7 +10,6 @@
 set -u
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 GUARD="$GUARD_DIR/check-origin-gate-flip.py"
 WS="$(guard_test_workspace)"
@@ -243,5 +242,19 @@ guard "$R2" --base no-such-ref >/dev/null
 rc2=$?
 assert_green "exit codes are exactly 1 (violation) and 2 (could not look)" \
   -- test "$rc:$rc2" = "1:2"
+
+assert_red "a freshness command that is not on PATH is named" \
+  --contains "could not look" --contains "is not on PATH" \
+  -- env ORIGIN_GATE_FRESHNESS_CMD=no-such-shell-for-this-case bash -c 'guard "$0" --base base' "$WS/flip_ok"
+
+# The stub is named fresh.cmd because Windows runs a file by its extension; Linux runs it by the shebang and chmod.
+printf '#!/bin/sh\nexit 0\n' >"$WS/flip_ok/fresh.cmd"
+chmod +x "$WS/flip_ok/fresh.cmd"
+assert_green "a relative freshness command is looked up under --root" --contains "range check clean" \
+  -- env ORIGIN_GATE_FRESHNESS_CMD=./fresh.cmd bash -c 'guard "$0" --base base' "$WS/flip_ok"
+
+printf 'printf "\\255\\n"\n' >"$WS/garbled.sh"
+assert_green "output that does not decode keeps the check's verdict" --contains "range check clean" \
+  -- env ORIGIN_GATE_FRESHNESS_CMD="bash $WS/garbled.sh" bash -c 'guard "$0" --base base' "$WS/flip_ok"
 
 guard_test_summary "test-check-origin-gate-flip"

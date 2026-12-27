@@ -283,7 +283,7 @@ let detail
 // coarser signal alongside `result`/`detail`, added so post-merge-alert.sh
 // can pick alert TEXT without parsing this script's prose `detail` string.
 // Before this existed, every KIND=mutation alert used the SAME body
-// ("выжившие мутанты — вот что делать"), regardless of WHICH of the four
+// ("surviving mutants — here is what to do"), regardless of WHICH of the four
 // `failure` branches below produced it — so a sweep that never ran at all
 // (this branch, `sweep !== 'success'`) read, for 20+ consecutive nights, as
 // ordinary accumulated mutant debt instead of "the check itself is down".
