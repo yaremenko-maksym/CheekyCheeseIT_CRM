@@ -399,6 +399,18 @@ describe('«Додати учасника»', () => {
     await waitFor(() => expect(reads('/teams')).toBe(2))
   })
 
+  it.each([
+    ['ADMIN', 'admin', true],
+    ['HR', 'oksana', false],
+  ])('%s: a senior may be picked for a team without one: %s', async (role, id, may) => {
+    as(role, id)
+    const members = ALPHA.members.filter((m) => m.role !== 'SENIOR')
+    server.teams = [{ ...ALPHA, members }]
+    await open('/team/alpha', 'team-add-member-button')
+    const row = await screen.findByTestId('add-member-roman')
+    expect(row.textContent.includes('Додає лише адміністратор')).toBe(!may)
+  })
+
   it('while the people are on their way the rows are grey', async () => {
     server.answers['GET /users'] = () => new Promise(() => {})
     await open('/team/alpha', 'team-add-member-button')
@@ -715,6 +727,7 @@ describe('«Прибрати з команди»', () => {
     await user.click(row('oksana').getByRole('button'))
     await user.click(await screen.findByTestId('team-remove-member'))
     await waitFor(() => expect(writes()).toHaveLength(2))
+    expect(row('taras').getByRole('button', { name: /^Прибираємо: / })).toBeVisible()
     await act(async () => refuse(httpError(400)))
     expect(await row('taras').findByRole('button', { name: /^Інші дії: / })).toBeVisible()
     expect(row('oksana').getByRole('button', { name: /^Прибираємо: / })).toBeVisible()
@@ -733,7 +746,12 @@ describe('«Прибрати з команди»', () => {
     server.answers['DELETE /teams/alpha/members/taras'] = () => new Promise(() => {})
     const { client } = await openMember('taras')
     await waitFor(() => expect(writes()).toHaveLength(1))
-    await act(() => client.resetQueries())
+    let come!: (team: unknown) => void
+    server.answers['GET /teams/alpha'] = () => new Promise((resolve) => (come = resolve))
+    act(() => void client.resetQueries({ queryKey: ['team', 'alpha'] }))
+    await waitFor(() => expect(screen.queryByTestId('team-member-oksana')).toBeNull())
+    expect(screen.getByTestId('team-detail-page')).toBeTruthy()
+    await act(async () => come(ALPHA))
     expect(await screen.findByTestId('team-member-oksana')).toBeTruthy()
   })
 

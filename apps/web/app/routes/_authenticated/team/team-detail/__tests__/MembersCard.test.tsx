@@ -285,6 +285,15 @@ describe('the focus when a row goes away', () => {
     expect(button).toHaveFocus()
   })
 
+  it('somebody comes and goes again: the team takes the focus then too', async () => {
+    const show = renderInTeam(two)
+    show([...two, member('d3', 'DROP')])
+    await later()
+    expect(document.body).toHaveFocus()
+    show(two)
+    await waitFor(() => expect(screen.getByTestId('team')).toHaveFocus())
+  })
+
   it('nobody has left: a page that opens, or a new member, takes no focus', async () => {
     const show = renderInTeam(two)
     await later()

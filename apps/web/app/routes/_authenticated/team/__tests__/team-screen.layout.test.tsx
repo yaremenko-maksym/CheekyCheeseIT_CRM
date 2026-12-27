@@ -435,6 +435,15 @@ describe('the name and the kind of the team', () => {
     expect(screen.queryByText('Лише перегляд') !== null).toBe(said)
   })
 
+  it('nothing is said of what may be done before the team is there', async () => {
+    as('SENIOR', 'oleksii')
+    await setWidth(960)
+    server.answers['GET /teams/beta'] = () => new Promise(() => {})
+    renderTeams('/team/beta')
+    await team()
+    expect(screen.queryByText('Лише перегляд')).toBeNull()
+  })
+
   it('an HR of an archived team may only read it', async () => {
     as('HR', 'oksana')
     server.teams = [{ ...ALPHA, archivedAt: '2026-02-01T00:00:00.000Z' }]

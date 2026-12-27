@@ -22,6 +22,7 @@ export const Route = createFileRoute('/_authenticated/team')({
 function followOldAddress(navigate: ReturnType<typeof useNavigate>) {
   if (new URLSearchParams(window.location.search).has('archived')) {
     // What the updater is given still has `archived` beside what it was read as.
+    // Stryker disable next-line StringLiteral: equivalent, the router reads an empty target as the page it is on
     void navigate({ to: '.', search: (prev) => parseTeamsSearch(prev), replace: true })
   }
 }
@@ -79,6 +80,7 @@ function TeamsRoute() {
             onSearchChange={(patch, opts) =>
               // Typing replaces, so there is no history entry for a letter; any other change pushes.
               void navigate({
+                // Stryker disable next-line StringLiteral: equivalent, the router reads an empty target as the page it is on
                 to: '.',
                 search: (prev) => patchTeamsSearch(parseTeamsSearch(prev), patch),
                 replace: opts?.replace ?? false,

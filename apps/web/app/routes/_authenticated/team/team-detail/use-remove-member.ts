@@ -85,7 +85,7 @@ export function useRemoveMember(
       setRemoving((ids) => [...ids, member.userId])
       const session = feedbackSession()
       mutation.mutate(member, {
-        // Not called once the page is gone.
+        // Not called once the page is gone, nor after a later removal: who leaves can take out nobody else.
         onSuccess: () => {
           if (member.self && session === feedbackSession()) onLeft()
         },
