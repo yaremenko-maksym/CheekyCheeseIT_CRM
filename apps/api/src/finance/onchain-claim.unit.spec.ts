@@ -3,7 +3,8 @@
  *
  *   public   releaseOnChainHash, inspectOnChainHash
  *   private  describeReferent, resolveReceiptHashTransition,
- *            recordReclaimAfterRelease, recordReceiptClaimDivergence,
+ *            recordReclaimAfterRelease, recordReceiptClaimDivergence
+recordReceiptClaimDivergence,
  *            recordUnclaimedCredit
  *
  * Their only collaborators are `this.db` and `this.logger`. Real-DB behaviour is
@@ -26,7 +27,7 @@ import { ForbiddenException } from '@nestjs/common'
 import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import { ON_CHAIN_TX_HASH_RE, type SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 import {
   consumedTxHashes,
@@ -404,7 +405,13 @@ describe('releaseOnChainHash', () => {
     const { sql: text, params } = new PgDialect().sqlToQuery(args.where)
     expect(text).toContain('"deleted_at" is null')
     expect(text).toContain('"id" <> ')
-    expect(params).toEqual(['ADMIN_INCOME', 'inc-1', `%${H1}%`, `%${H1}%`])
+    expect(params).toEqual([
+      'ADMIN_INCOME',
+      'inc-1',
+      ON_CHAIN_TX_HASH_RE.source,
+      ON_CHAIN_TX_HASH_RE.source,
+      H1,
+    ])
     expect(args.orderBy).toEqual([transactions.createdAt])
   })
 })
@@ -1428,30 +1435,6 @@ describe('audit record helpers', () => {
       'warn:[onchain-registry] receipt replaced with one carrying NO tx hash on a crediting row — ' +
         'path=attachOrReplaceReceipt transactionId=tx-9 actorId=actor-3. ' +
         'The previous claim is kept; use releaseOnChainHash if it was wrong.',
-    ])
-  })
-
-  it('recordUnclaimedCredit: journals against the transaction and warns', async () => {
-    const h = makeHarness()
-    await h.priv.recordUnclaimedCredit(h.client, {
-      path: 'declareUsdtProjectIncome',
-      transactionId: 'tx-11',
-      actorId: 'actor-4',
-    })
-    expect(h.inserts).toHaveLength(1)
-    expect(h.inserts[0]!.table).toBe(transactionAuditLog)
-    expect(h.inserts[0]!.values).toEqual({
-      actorId: 'actor-4',
-      targetId: 'tx-11',
-      action: 'CREDIT_WITHOUT_ONCHAIN_CLAIM',
-      metadata: { path: 'declareUsdtProjectIncome', reason: 'receipt-link-carries-no-tx-hash' },
-    })
-    expect(h.events).toEqual([
-      'insert',
-      'warn:[onchain-registry] company-account credit WITHOUT an on-chain claim — ' +
-        'path=declareUsdtProjectIncome transactionId=tx-11 actorId=actor-4. ' +
-        'The receipt link carries no 0x+64hex tx hash, so the transfer stays spendable ' +
-        'by another settlement path. Verify the receipt.',
     ])
   })
 })

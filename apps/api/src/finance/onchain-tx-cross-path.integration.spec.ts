@@ -676,7 +676,7 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(registry).toEqual([{ referenceId: dep.id }])
       })
 
-      it('the in-transaction claim decides a race: two declarations citing one hash, one wins', async () => {
+      it('two declarations citing one hash race: both are recorded, one claims it (owner decision 2026-12-27)', async () => {
         const declare = () =>
           svc.createAdminIncome(
             {
@@ -690,18 +690,19 @@ describe.skipIf(!hasDatabaseUrl())(
             ADMIN,
           )
         const results = await Promise.allSettled([declare(), declare()])
-        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
-        const lost = results.find((r) => r.status === 'rejected')
-        expect(lost?.reason).toMatchObject({
-          response: expect.objectContaining({ code: 'FINANCE_TX_HASH_ALREADY_CONSUMED' }),
-        })
+        expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
         const rows = await dbSvc.db.query.transactions.findMany({
           where: and(
             eq(transactions.projectId, ADMIN_PROJECT_ID),
             eq(transactions.txHash, RECEIPT_HASH),
           ),
         })
-        expect(rows).toHaveLength(1)
+        expect(rows).toHaveLength(2)
+        const claims = await dbSvc.db.query.consumedTxHashes.findMany({
+          where: eq(consumedTxHashes.txHash, RECEIPT_HASH),
+        })
+        expect(claims).toHaveLength(1)
+        expect(rows.map((row) => row.id)).toContain(claims[0]!.referenceId)
       })
     })
 

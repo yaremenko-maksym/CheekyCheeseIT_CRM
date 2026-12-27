@@ -1944,11 +1944,6 @@ msgstr "The details below are up to date."
 msgid "Не вдалося з’єднатися з сервером. Перевірте інтернет-з’єднання."
 msgstr "Could not connect to the server. Check your internet connection."
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
-msgid "Той самий ончейн-переказ указано ще в одному доході. Перевірте, чи це не один дохід, записаний двічі"
-msgstr "Another income names the same on-chain transfer. Check that this is not one income recorded twice"
-
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Факти резюме"
 msgstr "Resume facts"
@@ -7407,6 +7402,10 @@ msgstr "Began with a config change to version {0}"
 msgid "Показати"
 msgstr "Show"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Якщо цей переказ указано в іншому доході з проєкту, після звільнення він закріпиться за тим доходом"
+msgstr "If another project income names this transfer, that income will hold it after the release"
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Нотатки сеньйора"
 msgstr "Senior’s notes"
@@ -9554,6 +9553,11 @@ msgstr "Nice to have: {nice}"
 #: apps/web/app/components/ui/month-picker.tsx
 msgid "Рік зарплати"
 msgstr "Salary year"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+msgid "Той самий переказ у блокчейні вказано ще в одному записі. Перевірте, чи це не одна операція, записана двічі"
+msgstr "Another record names the same on-chain transfer. Check that this is not one payment recorded twice"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
@@ -13510,6 +13514,10 @@ msgstr "No verified base resume"
 #: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
 msgid "Частка сеньйора:"
 msgstr "Senior’s share:"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Тепер цей переказ закріплено за іншим записом: {kind}"
+msgstr "This transfer is now held by another record: {kind}"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перевіряється"

@@ -125,8 +125,10 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
 - **One transfer, one settlement** (`consumed_tx_hashes`): a payout, a salary and a company deposit each need a
   transfer that no other record holds. Incomes are the exception (owner decision 2026-12-27, #1721): two or more
   incomes may name one transfer and none is refused. The incomes of the ADMIN and of the MANAGER of one project
-  are the normal case, without a warning; any other second income shows the ADMIN a warning in the list and in
-  the income windows. One of the incomes holds the claim; a release passes it to another live income.
+  are the normal case, without a warning, but only as exactly one share each; any other second income shows the
+  ADMIN a warning in the list and in the windows. An income of a SENIOR or a DROP never claims its transfer, so a
+  payout, a salary or another record may name it too: accepted, with the same warning, except for the payout of
+  that same income. One ADMIN_INCOME holds the claim; a release passes it to another live ADMIN_INCOME.
 - **ADMIN dividends:** withdrawal from the company account as dividends (the business logic on the Finance page); 50/50 between ADMINs is preserved + a **shared company account** for salaries/expenses.
 - **Safety:** no auto-credit without confirmed; RBAC (withdrawal only by ADMIN); a Legal pre-check (UA crypto/AML/taxes); integration guard tests (FM-5). The design — Mode A.
 

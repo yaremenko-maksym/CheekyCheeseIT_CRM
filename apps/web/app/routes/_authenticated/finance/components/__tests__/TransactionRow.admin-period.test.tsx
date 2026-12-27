@@ -175,9 +175,9 @@ describe('TransactionRow — a transfer that another income names too (#1721)', 
     renderRow(makeTx({ type: 'SENIOR_INCOME', isTransferShared: true }), 'ADMIN')
     const badge = screen.getByTestId('tx-shared-transfer-badge')
     expect(badge).toHaveTextContent(
-      'Спільний переказ. Той самий ончейн-переказ указано ще в одному доході. Перевірте, чи це не один дохід, записаний двічі',
+      'Спільний переказ. Той самий переказ у блокчейні вказано ще в одному записі. Перевірте, чи це не одна операція, записана двічі',
     )
-    expect(badge).toHaveAttribute('title', expect.stringContaining('ще в одному доході'))
+    expect(badge).toHaveAttribute('title', expect.stringContaining('ще в одному записі'))
   })
 })
 

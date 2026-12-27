@@ -1944,11 +1944,6 @@ msgstr "Нижче — актуальні дані."
 msgid "Не вдалося з’єднатися з сервером. Перевірте інтернет-з’єднання."
 msgstr "Не вдалося з’єднатися з сервером. Перевірте інтернет-з’єднання."
 
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
-#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
-msgid "Той самий ончейн-переказ указано ще в одному доході. Перевірте, чи це не один дохід, записаний двічі"
-msgstr "Той самий ончейн-переказ указано ще в одному доході. Перевірте, чи це не один дохід, записаний двічі"
-
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Факти резюме"
 msgstr "Факти резюме"
@@ -7407,6 +7402,10 @@ msgstr "Почалося зі зміни конфігурації на верс�
 msgid "Показати"
 msgstr "Показати"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Якщо цей переказ указано в іншому доході з проєкту, після звільнення він закріпиться за тим доходом"
+msgstr "Якщо цей переказ указано в іншому доході з проєкту, після звільнення він закріпиться за тим доходом"
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Нотатки сеньйора"
 msgstr "Нотатки сеньйора"
@@ -9554,6 +9553,11 @@ msgstr "Бажані: {nice}"
 #: apps/web/app/components/ui/month-picker.tsx
 msgid "Рік зарплати"
 msgstr "Рік зарплати"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+msgid "Той самий переказ у блокчейні вказано ще в одному записі. Перевірте, чи це не одна операція, записана двічі"
+msgstr "Той самий переказ у блокчейні вказано ще в одному записі. Перевірте, чи це не одна операція, записана двічі"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
@@ -13510,6 +13514,10 @@ msgstr "Немає перевіреного базового резюме"
 #: apps/web/app/routes/_authenticated/projects/ProjectInfoRows.tsx
 msgid "Частка сеньйора:"
 msgstr "Частка сеньйора:"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Тепер цей переказ закріплено за іншим записом: {kind}"
+msgstr "Тепер цей переказ закріплено за іншим записом: {kind}"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перевіряється"

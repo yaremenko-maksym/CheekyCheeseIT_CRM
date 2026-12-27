@@ -442,11 +442,11 @@ export class IncomeReceiptService {
     // receipt, and that receipt's hash is claimed in the registry. Swapping the
     // receipt afterwards used to be unchecked, so the row could be re-pointed at
     // a transfer that ANOTHER settlement had already consumed — leaving two
-    // crediting rows justified by ONE on-chain transfer, which is exactly the
-    // invariant this PR exists to hold.
+    // crediting rows justified by ONE on-chain transfer. Only two incomes may do that
+    // (owner decision 2026-12-27); the ADMIN then sees a mark on both.
     //
     // The guard refuses only that case: a NEW hash that is already spent by a
-    // DIFFERENT row. Honest corrections still work — a link with no hash, an
+    // DIFFERENT row that is not an income. Honest corrections still work — a link with no hash, an
     // unclaimed hash, or re-attaching this row's own hash all pass.
     const transition = await this.onChainClaim.resolveReceiptHashTransition(
       tx,

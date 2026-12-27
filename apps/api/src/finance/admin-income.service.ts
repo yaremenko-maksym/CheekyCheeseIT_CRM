@@ -667,7 +667,8 @@ export class AdminIncomeService {
     })
 
     // OD-HASH: the explorer link is the on-chain evidence for this income — record the hash
-    // it points at on the row (MED-1) AND claim it, so the transfer backs exactly one record.
+    // it points at on the row (MED-1) AND claim it, so no payout, salary or
+    // deposit can use the transfer too. Another income may: they share the one claim.
     const onChainTxHash = txHashOrRefuse(data.receiptExternalUrl)
     // Audit H (F2): the same share rule as the drop payout path, before any write. A replay of a
     // row that already committed under this key still answers with that row.
@@ -803,7 +804,7 @@ export class AdminIncomeService {
         // MED-1: no row for this key ⇒ the 23505 came from the OTHER unique
         // index in this transaction — `uq_consumed_tx_hashes_active_tx_hash`, i.e. the
         // receipt link points at a transfer already spent elsewhere (a payout, a
-        // deposit or another income). Clean 400, never a 500.
+        // salary or a deposit). Clean 400, never a 500.
         throw await this.onChainClaim.consumedRefusal(onChainTxHash, currentUser)
       }
       // The shares passed 100 since the check above: a replay answers here as it does there.

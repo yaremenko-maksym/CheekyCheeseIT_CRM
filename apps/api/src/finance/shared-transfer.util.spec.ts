@@ -1,7 +1,8 @@
-import { and, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
+import { and, inArray, isNull, ne } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { transactions } from '../database/schema'
-import { areSharesOfOneProject, sharedTransferIncomeIds } from './shared-transfer.util'
+import { namesTransferIn } from './onchain-tx'
+import { areSharesOfOneProject, sharedTransferIds } from './shared-transfer.util'
 
 const H1 = `0x${'a'.repeat(64)}`
 const H2 = `0x${'b'.repeat(64)}`
@@ -13,6 +14,7 @@ const income = (id: string, over: Record<string, unknown> = {}) => ({
   projectId: 'p-1',
   receiverId: 'admin-1',
   managerId: null as string | null,
+  payoutRequestId: null as string | null,
   txHash: H1 as string | null,
   receiptExternalUrl: null as string | null,
   receiver: { role: 'ADMIN' },
@@ -21,10 +23,10 @@ const income = (id: string, over: Record<string, unknown> = {}) => ({
 const managerShare = (id: string, over: Record<string, unknown> = {}) =>
   income(id, { receiverId: 'man-1', managerId: 'man-1', receiver: { role: 'MANAGER' }, ...over })
 
-/** `ids(rows, live)`: the rows a page shows, and the live incomes the database holds. */
+/** `ids(rows, live)`: the rows a page shows, and the live records the database holds. */
 async function ids(rows: unknown[], live: unknown[] = rows) {
   const findMany = vi.fn(async (_args: unknown) => live)
-  const shared = await sharedTransferIncomeIds(
+  const shared = await sharedTransferIds(
     { query: { transactions: { findMany } } } as never,
     rows as never,
   )
@@ -65,7 +67,7 @@ describe('areSharesOfOneProject', () => {
   })
 })
 
-describe('sharedTransferIncomeIds', () => {
+describe('sharedTransferIds', () => {
   it('names both incomes of one transfer, the recorded hash and the link being one hash', async () => {
     const { shared } = await ids([
       income('a'),
@@ -85,15 +87,71 @@ describe('sharedTransferIncomeIds', () => {
     expect((await ids([...pair, third])).shared).toEqual(['a', 'm', 's'])
   })
 
+  it.each([
+    ['two admin shares and a manager share', [income('a'), income('b'), managerShare('m')]],
+    ['an admin share and two manager shares', [income('a'), managerShare('b'), managerShare('m')]],
+  ])(
+    '%s of one project are more than the normal pair: all three are named',
+    async (_case, rows) => {
+      expect((await ids(rows)).shared).toEqual(['a', 'b', 'm'])
+    },
+  )
+
+  it.each([
+    'PAYOUT',
+    'PAYOUT_DROP',
+    'SALARY',
+    'COMPANY_DEPOSIT',
+    'EXPENSE',
+    'ADMIN_TRANSFER',
+    'MANAGER_PAYOUT',
+  ])('a %s on the transfer of a senior income names both', async (type) => {
+    const rows = [income('s', { type: 'SENIOR_INCOME' }), income('x', { type })]
+    expect((await ids(rows)).shared).toEqual(['s', 'x'])
+  })
+
+  it('the payout of the income itself is not named, a payout of another income is', async () => {
+    const senior = income('s', { type: 'SENIOR_INCOME', payoutRequestId: 'req-1' })
+    const payout = (id: string, payoutRequestId: string | null) =>
+      income(id, { type: 'PAYOUT', payoutRequestId })
+    expect((await ids([senior, payout('own', 'req-1')])).shared).toEqual([])
+    expect((await ids([senior, payout('x', 'req-2')])).shared).toEqual(['s', 'x'])
+    expect((await ids([senior, payout('own', 'req-1'), payout('x', null)])).shared).toEqual([
+      's',
+      'x',
+    ])
+  })
+
+  it('two incomes of one payout request are still two incomes', async () => {
+    const senior = (id: string) => income(id, { type: 'SENIOR_INCOME', payoutRequestId: 'req-1' })
+    expect((await ids([senior('a'), senior('b')])).shared).toEqual(['a', 'b'])
+  })
+
+  it('records without an income between them are not named', async () => {
+    const rows = [income('a', { type: 'EXPENSE' }), income('b', { type: 'SALARY' })]
+    expect((await ids(rows)).shared).toEqual([])
+  })
+
   it('finds the other income when the page shows only one of them', async () => {
     const { shared, findMany } = await ids([income('a')], [income('a'), income('b')])
     expect(shared).toContain('a')
     expect(findMany).toHaveBeenCalledExactlyOnceWith({
       where: and(
-        inArray(transactions.type, ['ADMIN_INCOME', 'SENIOR_INCOME', 'DROP_INCOME']),
+        inArray(transactions.type, [
+          'ADMIN_INCOME',
+          'SENIOR_INCOME',
+          'DROP_INCOME',
+          'PAYOUT',
+          'PAYOUT_DROP',
+          'SALARY',
+          'COMPANY_DEPOSIT',
+          'EXPENSE',
+          'ADMIN_TRANSFER',
+          'MANAGER_PAYOUT',
+        ]),
         isNull(transactions.deletedAt),
         ne(transactions.status, 'REJECTED'),
-        or(isNotNull(transactions.txHash), isNotNull(transactions.receiptExternalUrl)),
+        namesTransferIn([H1]),
       ),
       columns: {
         id: true,
@@ -101,6 +159,7 @@ describe('sharedTransferIncomeIds', () => {
         projectId: true,
         receiverId: true,
         managerId: true,
+        payoutRequestId: true,
         txHash: true,
         receiptExternalUrl: true,
       },
@@ -108,18 +167,13 @@ describe('sharedTransferIncomeIds', () => {
     })
   })
 
-  it('one income, two transfers, or a pair nobody asked about: nothing is named', async () => {
+  it('one income or two transfers: nothing is named', async () => {
     expect((await ids([income('a')])).shared).toEqual([])
     expect((await ids([income('a'), income('b', { txHash: H2 })])).shared).toEqual([])
-    const other = [income('x', { txHash: H2 }), income('y', { txHash: H2 })]
-    expect((await ids([income('a')], [income('a'), ...other])).shared).toEqual([])
   })
 
-  it('reads nothing when no row is an income that names a transfer', async () => {
-    const { shared, findMany } = await ids([
-      income('a', { txHash: null }),
-      income('b', { type: 'SALARY' }),
-    ])
+  it('reads nothing when no row names a transfer', async () => {
+    const { shared, findMany } = await ids([income('a', { txHash: null })])
     expect(shared).toEqual([])
     expect(findMany).not.toHaveBeenCalled()
   })

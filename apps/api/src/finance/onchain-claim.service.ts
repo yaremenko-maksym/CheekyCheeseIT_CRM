@@ -5,7 +5,7 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common'
-import { and, desc, eq, ilike, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
@@ -16,6 +16,7 @@ import {
   describeTxHashClaim,
   findConsumedTxHash,
   namedTransferHash,
+  namesTransferIn,
   normalizeOnChainTxHash,
   releaseConsumedTxHash,
   settlementConsumesTransfer,
@@ -342,10 +343,7 @@ export class OnChainClaimService {
         eq(transactions.type, 'ADMIN_INCOME'),
         isNull(transactions.deletedAt),
         exceptId ? ne(transactions.id, exceptId) : undefined,
-        or(
-          ilike(transactions.txHash, `%${txHash}%`),
-          ilike(transactions.receiptExternalUrl, `%${txHash}%`),
-        ),
+        namesTransferIn([txHash]),
       ),
       orderBy: [transactions.createdAt],
       columns: { id: true, txHash: true, receiptExternalUrl: true },
@@ -580,40 +578,6 @@ export class OnChainClaimService {
       `[onchain-registry] receipt replaced with one carrying NO tx hash on a crediting row — ` +
         `path=${params.path} transactionId=${params.transactionId} actorId=${params.actorId}. ` +
         `The previous claim is kept; use releaseOnChainHash if it was wrong.`,
-    )
-  }
-
-  /**
-   * MED-1 (security-review PR #438) — make an UNCLAIMED credit observable.
-   *
-   * A company-account credit whose on-chain evidence carries no usable hash
-   * (an `…/address/0x…` explorer link, a non-Ethereum explorer) is legitimate
-   * legacy behaviour, so it is allowed — but it has the exact SHAPE of the
-   * HIGH-1 bug ("money moved, registry untouched"). Silent tolerance means an
-   * auditor cannot tell a legacy link from a bypass, so every occurrence is
-   * recorded in `transaction_audit_log` (and logged at WARN) with the row id.
-   */
-  async recordUnclaimedCredit(
-    dbtx: DrizzleTx,
-    params: { path: string; transactionId: string; actorId: string },
-  ): Promise<void> {
-    // LOW (round 3): a WARN line drowns in a busy log and cannot be queried, so
-    // the fact is ALSO persisted — in the SAME transaction as the credit, so
-    // the trail can never disagree with the ledger.
-    await dbtx.insert(transactionAuditLog).values({
-      actorId: params.actorId,
-      targetId: params.transactionId,
-      action: 'CREDIT_WITHOUT_ONCHAIN_CLAIM',
-      metadata: {
-        path: params.path,
-        reason: 'receipt-link-carries-no-tx-hash',
-      },
-    })
-    this.logger.warn(
-      `[onchain-registry] company-account credit WITHOUT an on-chain claim — ` +
-        `path=${params.path} transactionId=${params.transactionId} actorId=${params.actorId}. ` +
-        `The receipt link carries no 0x+64hex tx hash, so the transfer stays spendable ` +
-        `by another settlement path. Verify the receipt.`,
     )
   }
 }

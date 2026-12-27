@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { transactions } from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { requireFromApi } from '../test/__test-helpers__/compiled-api'
 import {
@@ -12,6 +13,7 @@ import {
 } from '../test/__test-helpers__/manager-deny-app'
 import { waitUntilBlockedBy } from './__test-helpers__/real-locks'
 import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
+import { namedTransferHash, namesTransferIn } from './onchain-tx'
 
 /**
  * Issue #1697 over the real app and a real DB: a settled money row that stores an on-chain hash
@@ -618,6 +620,98 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       okay(await remove(await seedIncome(linkOf(alone))))
       expect(okay(await release(alone)).body).toMatchObject({ heldBy: null })
       expect(await activeClaims(alone)).toEqual([])
+    })
+
+    /** A validated income of the SENIOR, which claims nothing by design. */
+    async function seniorIncome(hash: string, payoutRequestId: string | null = null) {
+      const id = randomUUID()
+      await q(
+        `INSERT INTO transactions (id, type, status, amount, currency, receiver_id, project_id, period_month,
+           tx_date, created_by, receipt_external_url, payout_request_id)
+         VALUES ($1, 'SENIOR_INCOME', 'VALIDATED', 500, 'USDT', $2, $3, '2026-12', now(), $2, $4, $5)`,
+        [id, SENIOR, SENIOR_PROJECT, linkOf(hash), payoutRequestId],
+      )
+      return id
+    }
+
+    it('a salary on the transfer of a senior income is paid, both rows carry the mark, also after a restore', async () => {
+      const hash = newHash()
+      const income = await seniorIncome(hash)
+      expect(await sharedMark(app.admin, income)).toBe(false)
+      const salary = await paidSalary(hash)
+      for (const id of [income, salary]) expect(await sharedMark(app.admin, id)).toBe(true)
+      const list = okay(await app.call(app.admin, 'GET', `/api/transactions?type=SALARY`)).body as {
+        id: string
+        isTransferShared?: boolean
+      }[]
+      expect(list.find((row) => row.id === salary)).toMatchObject({ isTransferShared: true })
+
+      okay(await remove(income))
+      expect(await sharedMark(app.admin, salary)).toBe(false)
+      okay(await restore(income))
+      for (const id of [income, salary]) expect(await sharedMark(app.admin, id)).toBe(true)
+    })
+
+    it('the payout of a senior income on the same transfer carries no mark, a foreign one does', async () => {
+      const hash = newHash()
+      const [request] = await q<{ id: string }>(
+        `INSERT INTO payout_requests (senior_id, income_amount, payable_amount, contract_address)
+         VALUES ($1, 500, 300, '0xclaims') RETURNING id`,
+        [SENIOR],
+      )
+      const income = await seniorIncome(hash, request!.id)
+      const own = await seedPayout()
+      await q(`UPDATE transactions SET payout_request_id = $2, tx_hash = $3 WHERE id = $1`, [
+        own,
+        request!.id,
+        hash,
+      ])
+      for (const id of [income, own]) expect(await sharedMark(app.admin, id)).toBe(false)
+
+      const foreign = await seedPayout()
+      await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [
+        foreign,
+        linkOf(hash),
+      ])
+      for (const id of [income, foreign]) expect(await sharedMark(app.admin, id)).toBe(true)
+    })
+
+    it('the SQL condition finds a transfer exactly where the code reads one', async () => {
+      const hash = newHash()
+      const other = newHash()
+      const shapes: [string | null, string | null][] = [
+        [null, linkOf(hash)],
+        [null, linkOf(hash.toUpperCase().replace('0X', '0x'))],
+        [hash.toUpperCase().replace('0X', '0x'), null],
+        [null, `https://example.com/?u=https%3A%2F%2Fetherscan.io%2Ftx%2F${hash}`],
+        [null, `https://example.com/?ref=${hash}#log`],
+        [null, `${linkOf(hash)}?next=${other}`],
+        [null, `${linkOf(other)}?next=${hash}`],
+        [other, linkOf(hash)],
+        ['0xSIM-1', linkOf(hash)],
+        [null, linkOf(`${hash}0`)],
+        [null, linkOf(hash.slice(0, -1))],
+        [null, `https://example.com/a${hash}`],
+        [null, `https://example.com/x${hash}`],
+        [null, null],
+      ]
+      const db = drizzle(app.pool, { schema: { transactions } })
+      const named: string[] = []
+      for (const [txHash, link] of shapes) {
+        const id = await seedPayout()
+        await q(`UPDATE transactions SET tx_hash = $2, receipt_external_url = $3 WHERE id = $1`, [
+          id,
+          txHash,
+          link,
+        ])
+        if (namedTransferHash({ txHash, receiptExternalUrl: link }) === hash) named.push(id)
+      }
+      const found = await db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(namesTransferIn([hash]))
+      expect(found.map((row) => row.id).sort()).toEqual(named.sort())
+      expect(named).toHaveLength(8)
     })
 
     it('an income moves onto a transfer another income holds', async () => {

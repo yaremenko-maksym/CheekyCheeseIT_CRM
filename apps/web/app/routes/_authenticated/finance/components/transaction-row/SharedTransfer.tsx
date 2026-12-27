@@ -1,10 +1,10 @@
 import { AlertTriangle } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
 
-/** `isTransferShared`: another income names the same on-chain transfer. The API tells only an ADMIN. */
+/** `isTransferShared`: another record names the same on-chain transfer. The API tells only an ADMIN. */
 export function SharedTransferBadge() {
   const { t } = useLingui()
-  const explanation = t`Той самий ончейн-переказ указано ще в одному доході. Перевірте, чи це не один дохід, записаний двічі`
+  const explanation = t`Той самий переказ у блокчейні вказано ще в одному записі. Перевірте, чи це не одна операція, записана двічі`
   return (
     // `relative`: the hidden text must be placed inside the scrolling table, or it widens the page.
     <span
@@ -18,7 +18,7 @@ export function SharedTransferBadge() {
   )
 }
 
-/** The same warning in full, for the windows where an ADMIN reads or decides one income. */
+/** The same warning in full, for the windows where an ADMIN reads or decides one record. */
 export function SharedTransferNote() {
   const { t } = useLingui()
   return (
@@ -27,7 +27,7 @@ export function SharedTransferNote() {
       data-testid="tx-shared-transfer-note"
     >
       <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px" />
-      <p>{t`Той самий ончейн-переказ указано ще в одному доході. Перевірте, чи це не один дохід, записаний двічі`}</p>
+      <p>{t`Той самий переказ у блокчейні вказано ще в одному записі. Перевірте, чи це не одна операція, записана двічі`}</p>
     </div>
   )
 }
