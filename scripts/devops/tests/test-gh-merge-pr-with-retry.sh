@@ -305,10 +305,11 @@ esac
 STUB
 chmod +x "$WS/pr-gh"
 pr_state() { # <name> <state> <merged> <head> <labels…>: an answer of the pulls API
-  local f="$WS/pr-$1.json" state="$2" merged="$3" head="$4" l="" sep=""
+  local f="$WS/pr-$1.json" state="$2" merged="$3" head="$4" l="" sep="" base="${PR_BASE-main}"
   shift 4
   for x in "$@"; do l="$l$sep{\"name\":\"$x\"}"; sep=","; done
-  printf '{"state":"%s","merged":%s,"head":{"sha":"%s"},"labels":[%s]}\n' "$state" "$merged" "$head" "$l" >"$f"
+  printf '{"state":"%s","merged":%s,"head":{"sha":"%s"},"base":{"ref":"%s"},"labels":[%s]}\n' \
+    "$state" "$merged" "$head" "$base" "$l" >"$f"
   printf '%s' "$f"
 }
 approval() { # <answers> [env…]
@@ -331,6 +332,8 @@ assert_green "approval: the PR was closed -> called off" --contains "exit=20" --
   -- approval "$(pr_state closed closed false "$PIN_SHA" merge-approved)"
 assert_green "approval: the head moved -> called off" --contains "exit=20" --contains "new commit" \
   -- approval "$(pr_state moved open false "$OTHER_SHA" merge-approved)"
+assert_green "approval: the base branch is no longer main -> called off" --contains "exit=20" --contains "not main" \
+  -- approval "$(PR_BASE=release pr_state rebased open false "$PIN_SHA" merge-approved)"
 PR_MERGED="$(pr_state merged closed true "$PIN_SHA" merge-approved)"
 assert_green "approval: already merged before the first attempt -> called off" --contains "exit=20" \
   --contains "already merged" -- approval "$PR_MERGED" ATTEMPT=1
@@ -343,6 +346,11 @@ assert_green "approval: a hung read is cut and tried again" --contains "exit=0" 
   -- approval "hang $PR_OK" CALL_TIMEOUT_SECONDS=1
 printf '{"message":"x"}\n' >"$WS/pr-odd.json"
 assert_green "approval: an answer that is not a PR -> an ordinary failure" --contains "exit=1" -- approval "$WS/pr-odd.json"
+# jq reads these without an error: only the check of the values refuses them.
+assert_green "approval: an answer without a head sha -> an ordinary failure, not a stop" --contains "exit=1" \
+  -- approval "$(pr_state nohead open false "" merge-approved)"
+assert_green "approval: an answer without a base branch -> an ordinary failure, not a stop" --contains "exit=1" \
+  -- approval "$(PR_BASE='' pr_state nobase open false "$PIN_SHA" merge-approved)"
 
 # The merge loop: a called-off merge ends the step without an error, without a merge call, and without
 # the `merged` output that the post-merge dispatches need.
@@ -351,7 +359,7 @@ called_off() { # <counter> <answers> <rc sequence> <messages>
   rm -f "$WS/pr-reads" "$WS/$1" "$WS/out" "$WS/report"
   : >"$WS/out"
   run_merge "$3" "$4" "$WS/$1" GH_BIN="$WS/both-gh" FAKE_GH="$FAKE_GH" PR_GH="$WS/pr-gh" PR_READS="$WS/pr-reads" \
-    PR_SEQ="$2" HEAD_SHA="$PIN_SHA" PRE_ATTEMPT="$APPROVAL" REPORT_FILE="$WS/report" GITHUB_OUTPUT="$WS/out"
+    PR_SEQ="$2" HEAD_SHA="$PIN_SHA" PRE_ATTEMPT="$APPROVAL" REPORT_FILE="$WS/report" GITHUB_OUTPUT="$WS/out" "${@:5}"
 }
 printf '#!/usr/bin/env bash\n[ "$1" = api ] && exec "$PR_GH" "$@"\nexec "$FAKE_GH" "$@"\n' >"$WS/both-gh"
 chmod +x "$WS/both-gh"
@@ -365,6 +373,11 @@ assert_green "the label is removed between two attempts: the second merge call i
 assert_green "  ...exactly one merge call" -- test "$(cat "$WS/counter-off2")" = 1
 assert_green "the label stays: the merge goes through and says so in its output" --contains "Merged PR #551 on attempt 2/4" \
   -- called_off counter-on "$PR_OK" 1:0 "$RACE"
+assert_green "  ...merged=true" -- grep -qx 'merged=true' "$WS/out"
+# The loop tells the check which attempt it is: a PR that reads as merged after a hung merge call was
+# merged by this run, so the next call reports it and the post-merge runs start.
+assert_green "a merge that landed behind a hung call still ends as merged" --contains "Merged PR #551 on attempt 2/4" \
+  -- called_off counter-hung "$PR_OK $PR_MERGED" 0 "" CALL_TIMEOUT_SECONDS=3 FAKE_GH_MERGE_SLEEP_ON_FIRST_CALL_SECONDS=30
 assert_green "  ...merged=true" -- grep -qx 'merged=true' "$WS/out"
 assert_red "the PR cannot be read: an ordinary failure with its reason" --contains "refused attempt 1/4" \
   -- called_off counter-unread fail 0 ""
