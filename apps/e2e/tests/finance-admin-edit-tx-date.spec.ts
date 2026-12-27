@@ -36,7 +36,7 @@ function daysSince(day: string): number {
 const LOCKED_MESSAGE =
   "The date can't be changed: the payment is tied to an on-chain transfer, was paid from the former company account, or already has settlements"
 const REASON_REQUIRED_MESSAGE =
-  'This date is too far back — enter a reason in the “Reason for changing the date” field'
+  'This date is too far back. Enter a reason in the “Reason for changing the date” field'
 
 const STORED_DAY = dayAgo(10)
 const IN_WINDOW_DAY = dayAgo(15)
