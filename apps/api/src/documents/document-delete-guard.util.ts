@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common'
-import { and, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 
 import { apiError } from '../common/api-error'
 import { documents, transactionAuditLog } from '../database/schema'
@@ -22,6 +22,29 @@ export async function lockDocumentForDelete(
   return doc
 }
 
+/** The two keys of a journal entry that name an earlier receipt, see `isEarlierReceipt`. */
+const replaced = sql<string | null>`${transactionAuditLog.metadata}->>'oldDocId'`
+const reopened = sql<string | null>`${transactionAuditLog.metadata}->'before'->>'receiptDocumentId'`
+
+/** The transactions that hold one of `docIds` as their receipt or their invoice. */
+function linksTo(docIds: string[], scope?: 'live') {
+  return and(
+    or(
+      inArray(transactions.receiptDocumentId, docIds),
+      inArray(transactions.invoiceDocumentId, docIds),
+    ),
+    scope === 'live' ? isNull(transactions.deletedAt) : undefined,
+  )
+}
+
+/** The journal entries that name one of `docIds`, joined with their transaction. */
+function journalNames(docIds: string[], scope?: 'live') {
+  return and(
+    or(inArray(replaced, docIds), inArray(reopened, docIds)),
+    scope === 'live' ? isNull(transactions.deletedAt) : undefined,
+  )
+}
+
 /**
  * Refuses a delete of the receipt or the invoice of a transaction, or of an earlier receipt of it.
  * Call it after `lockDocumentForDelete`, in the same database transaction. `live` ignores a deleted
@@ -38,12 +61,7 @@ export async function assertNotOwnedByTransaction(
   const [owner] = await tx
     .select({ id: transactions.id })
     .from(transactions)
-    .where(
-      and(
-        or(eq(transactions.receiptDocumentId, docId), eq(transactions.invoiceDocumentId, docId)),
-        scope === 'live' ? isNull(transactions.deletedAt) : undefined,
-      ),
-    )
+    .where(linksTo([docId], scope))
     .limit(1)
   if (owner || (await isEarlierReceipt(tx, docId, scope))) {
     throw apiError('DOCUMENT_OWNED_BY_TRANSACTION', HttpStatus.CONFLICT)
@@ -60,20 +78,36 @@ export async function isEarlierReceipt(
   docId: string,
   scope?: 'live',
 ): Promise<boolean> {
-  const { metadata } = transactionAuditLog
   const [entry] = await tx
     .select({ id: transactionAuditLog.id })
     .from(transactionAuditLog)
     .innerJoin(transactions, eq(transactions.id, transactionAuditLog.targetId))
-    .where(
-      and(
-        or(
-          sql`${metadata}->>'oldDocId' = ${docId}`,
-          sql`${metadata}->'before'->>'receiptDocumentId' = ${docId}`,
-        ),
-        scope === 'live' ? isNull(transactions.deletedAt) : undefined,
-      ),
-    )
+    .where(journalNames([docId], scope))
     .limit(1)
   return entry !== undefined
+}
+
+/**
+ * The documents of `docIds` that `assertNotOwnedByTransaction` would refuse to delete permanently, so
+ * that a list does not offer that delete. Two reads whatever the length of the list, without a lock:
+ * the links before the journal, for the same reason as there.
+ */
+export async function findHeldByTransaction(
+  db: Pick<DrizzleTx, 'select'>,
+  docIds: string[],
+): Promise<Set<string | null>> {
+  if (docIds.length === 0) return new Set()
+  const links = await db
+    .select({ receipt: transactions.receiptDocumentId, invoice: transactions.invoiceDocumentId })
+    .from(transactions)
+    .where(linksTo(docIds))
+  const entries = await db
+    .select({ replaced, reopened })
+    .from(transactionAuditLog)
+    .innerJoin(transactions, eq(transactions.id, transactionAuditLog.targetId))
+    .where(journalNames(docIds))
+  return new Set([
+    ...links.flatMap((l) => [l.receipt, l.invoice]),
+    ...entries.flatMap((e) => [e.replaced, e.reopened]),
+  ])
 }

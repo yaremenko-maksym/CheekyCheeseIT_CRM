@@ -187,7 +187,7 @@ assert_green "current state (repo matches Cloudflare) -> quiet, nothing opened" 
 # ── SCENARIO 2 (AC8): faked drift -> correct added/removed split + PR diff ─────
 assert_green "faked drift: added=1 removed=1 -> urgent framing, both lists correct" \
   --contains "severity=urgent" \
-  --contains "СРОЧНО" \
+  --contains "URGENT" \
   --contains "gh pr create" \
   --contains "gh issue create" \
   -- run_watch "$WS/repo-both-directions.txt"
@@ -214,7 +214,7 @@ fi
 # cleanup-framing logic is exercised here in isolation instead.
 assert_green "removed-only drift -> cleanup framing, not urgent" \
   --contains "severity=cleanup" \
-  --not-contains "СРОЧНО" \
+  --not-contains "URGENT" \
   -- run_watch_fake "$WS/repo-removed-only.txt" "" "9.9.9.0/24"
 
 # ── security review PR #557 (MED) regression — the count bug ───────────────────

@@ -8,7 +8,7 @@
 # Both parts have a time limit, so a hung read ends as a refusal with a reason and not as a step cut by
 # its own limit.
 # Env: GH_TOKEN, REPO, PR_NUMBER, HEAD_SHA, D, OWNER, GH_BIN (default gh; tests point it at a stub),
-#      FETCH_TIMEOUT_SECONDS (120), EVALUATE_TIMEOUT_SECONDS (30).
+#      FETCH_TIMEOUT_SECONDS (180, the limit of the first read's step), EVALUATE_TIMEOUT_SECONDS (30).
 # Run from a checkout of main. Tests: scripts/devops/tests/test-check-owner-approval.sh ("Recheck").
 set -uo pipefail
 : "${REPO:?}" "${PR_NUMBER:?}" "${HEAD_SHA:?}" "${D:?}" "${OWNER:?}"
@@ -16,7 +16,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/run-with-timeout.sh
 . "$SCRIPT_DIR/lib/run-with-timeout.sh"
 export GH_BIN="${GH_BIN:-gh}"
-FETCH_TIMEOUT_SECONDS="${FETCH_TIMEOUT_SECONDS:-120}"
+FETCH_TIMEOUT_SECONDS="${FETCH_TIMEOUT_SECONDS:-180}"
 EVALUATE_TIMEOUT_SECONDS="${EVALUATE_TIMEOUT_SECONDS:-30}"
 
 run_with_timeout "$FETCH_TIMEOUT_SECONDS" bash "$SCRIPT_DIR/owner-verdict-fetch.sh"

@@ -116,7 +116,7 @@ export function DocumentCard({ doc, viewer, onOpen }: DocumentCardProps) {
   const canSoftDelete =
     !isDeleted && !isReceipt && !isInvoice && !isContractVirtual && (isOwner || isAdmin)
   const canRestore = isDeleted && isAdmin && !isContractVirtual
-  const canHardDelete = isDeleted && isAdmin && !isContractVirtual
+  const canHardDelete = canRestore && !doc.heldByTransaction
 
   // Uploader display name is embedded in the API response (LEFT JOIN
   // on `users`). When the uploader was hard-deleted the field is null

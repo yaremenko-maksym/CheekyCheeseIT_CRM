@@ -23,6 +23,7 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { DocumentsService } from './documents.service'
+import * as deleteGuard from './document-delete-guard.util'
 import {
   documentAccessLog,
   projectMembers,
@@ -1492,7 +1493,17 @@ function makeExtendedHarness(opts: ExtendedHarnessOptions = {}) {
       },
 
       select: (_arg?: unknown) => ({
-        from: (_table: unknown) => {
+        from: (table: unknown) => {
+          // Which of the deleted documents a transaction still holds
+          if (table === transactions) {
+            return {
+              where: async (_p: unknown) =>
+                txRows.map((tx) => ({
+                  receipt: tx.receiptDocumentId,
+                  invoice: tx.invoiceDocumentId,
+                })),
+            }
+          }
           // Return builder that chains where/leftJoin/orderBy
           const rows = docsRows
           const builder = {
@@ -1621,6 +1632,31 @@ function makeExtendedHarness(opts: ExtendedHarnessOptions = {}) {
   )
   return { service, docsRows, db, s3, hrAccess }
 }
+
+describe('DocumentsService.list — documents a transaction still holds', () => {
+  it('marks a deleted one only: a live one cannot be deleted for good anyway', async () => {
+    const deletedAt = new Date('2026-05-25')
+    const h = makeExtendedHarness({
+      docs: [
+        { id: 'held', ownerId: SENIOR.id, category: 'RECEIPT', deletedAt },
+        { id: 'free', ownerId: SENIOR.id, category: 'RECEIPT', deletedAt },
+        { id: 'live', ownerId: SENIOR.id, category: 'RECEIPT' },
+      ],
+      txRows: [
+        { id: 'tx-1', status: 'PAID', receiptDocumentId: 'held' },
+        { id: 'tx-2', status: 'PAID', receiptDocumentId: 'live' },
+      ],
+    })
+    // the read must not ask about the live document
+    const asked = vi.spyOn(deleteGuard, 'findHeldByTransaction')
+
+    const result = await h.service.list(ADMIN, { includeDeleted: true })
+
+    expect(asked).toHaveBeenCalledWith(expect.anything(), ['held', 'free'])
+    expect(result.find((d) => d.id === 'held')).toHaveProperty('heldByTransaction', true)
+    expect(result.find((d) => d.id === 'free')).not.toHaveProperty('heldByTransaction')
+  })
+})
 
 describe('DocumentsService.list — PR-2 statusBadge (Task 2)', () => {
   it('RESUME rows have statusBadge: null (no badge for plain uploads)', async () => {
