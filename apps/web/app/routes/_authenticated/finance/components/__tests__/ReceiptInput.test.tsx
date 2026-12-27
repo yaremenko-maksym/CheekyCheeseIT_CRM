@@ -97,7 +97,10 @@ describe('ReceiptInput — explorerOnly rendering', () => {
     renderHarness(true)
     expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
     expect(screen.queryByTestId('receipt-input-mode-url')).not.toBeInTheDocument()
-    expect(screen.getByTestId('receipt-input-url-field')).toBeInTheDocument()
+    // What a link of a transaction looks like.
+    expect(screen.getByPlaceholderText('https://etherscan.io/tx/0x')).toBe(
+      screen.getByTestId('receipt-input-url-field'),
+    )
     expect(screen.getByTestId('receipt-input-explorer-hint')).toHaveTextContent(
       'Посилання на blockchain-explorer (etherscan.io, tronscan.org, bscscan.com та ін.)',
     )
