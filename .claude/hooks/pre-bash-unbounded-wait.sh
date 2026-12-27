@@ -209,10 +209,12 @@ INPUT_REDIR = {"<<<", "<<-", "<<", "<&", "<>", "<"}
 
 
 def skip_single(s, i):
-    k = s.find("'", i + 1)
-    if k < 0:
+    # $'…' knows a backslash escape, '…' does not
+    body = r"(?:[^'\\]|\\.)*'" if s[i - 1:i] == "$" else r"[^']*'"
+    m = re.compile(body, re.S).match(s, i + 1)
+    if not m:
         raise ParseError("unterminated '")
-    return k + 1
+    return m.end()
 
 
 def skip_backtick(s, i):
@@ -236,8 +238,8 @@ def skip_double(s, i):
             continue
         if c == '"':
             return j + 1
-        if c == "$" and s.startswith("$(", j):
-            j = skip_balanced(s, j + 1, "(", ")")
+        if s.startswith(("$(", "${"), j):
+            j = skip_expansion(s, j, True)
             continue
         if c == "`":
             j = skip_backtick(s, j)
@@ -246,7 +248,19 @@ def skip_double(s, i):
     raise ParseError('unterminated "')
 
 
-def skip_balanced(s, i, op, cl):
+# `"${v%…}"` and the like: in bash a ' inside this pattern quotes, in zsh it is a plain
+# character. PATTERN_QUOTES picks the reading; the command is analysed in both.
+PATTERN_OP = re.compile(r"\{!?(?:\w+|[@*?$!-])(?:\[[^]]*\])?[%#/^,]")
+
+
+def skip_expansion(s, i, in_double=False):
+    if s[i + 1] == "(":
+        return skip_balanced(s, i + 1, "(", ")")
+    return skip_balanced(s, i + 1, "{", "}", in_double)
+
+
+def skip_balanced(s, i, op, cl, in_double=False):
+    single = not in_double or (PATTERN_QUOTES and PATTERN_OP.match(s, i))
     depth = 0
     j = i
     while j < len(s):
@@ -254,7 +268,7 @@ def skip_balanced(s, i, op, cl):
         if c == "\\":
             j += 2
             continue
-        if c == "'":
+        if c == "'" and single:
             j = skip_single(s, j)
             continue
         if c == '"':
@@ -263,7 +277,10 @@ def skip_balanced(s, i, op, cl):
         if c == "`":
             j = skip_backtick(s, j)
             continue
-        if c == op:
+        if s.startswith(("$(", "${"), j):
+            j = skip_expansion(s, j, in_double)
+            continue
+        if c == op and (op == "(" or j == i):  # a { inside ${…} is a character
             depth += 1
         elif c == cl:
             depth -= 1
@@ -297,8 +314,8 @@ def read_word(s, i):
         if c == "`":
             j = skip_backtick(s, j)
             continue
-        if c == "$" and j + 1 < len(s) and s[j + 1] in "({":
-            j = skip_balanced(s, j + 1, s[j + 1], ")" if s[j + 1] == "(" else "}")
+        if s.startswith(("$(", "${"), j):
+            j = skip_expansion(s, j)
             continue
         j += 1
     return j
@@ -744,10 +761,11 @@ def analyse(s, outer_bounded, depth, reasons):
 
 
 reasons = []
-try:
-    analyse(cmd, False, 0, reasons)
-except ParseError:
-    sys.exit(0)
+for PATTERN_QUOTES in (True, False):
+    try:
+        analyse(cmd, False, 0, reasons)
+    except ParseError:
+        pass
 
 if not reasons:
     sys.exit(0)

@@ -93,6 +93,32 @@ assert_red "counter only LOGGED, break gated by an unrelated file -> BLOCK" \
   --contains '"decision": "block"' --contains 'UNBOUNDED-LOOP' \
   -- run_hook 'n=0; while true; do n=$((n+1)); echo "poll #$n"; if [ -f /tmp/cancel ]; then break; fi; sleep 5; done'
 
+# ── quotes in front of a loop: a misread quote hides everything behind it ─────
+
+LOOP='until [ -f /tmp/x ]; do sleep 5; done'
+while IFS= read -r before; do
+  assert_red "a loop behind $before -> BLOCK" \
+    --contains '"decision": "block"' --contains 'UNBOUNDED-LOOP' \
+    -- run_hook "$before; $LOOP"
+done <<'ROWS'
+echo "${v%'"'}"
+echo "${v%"'"}"
+echo "${v:-${w%'"'}}"
+echo "$(echo "${v%'"'}")"
+echo "${v%'}"
+echo "${v:-don't}"
+echo ${v#{}
+x=$'it\'s'
+ROWS
+
+while IFS= read -r text; do
+  assert_green "loop text inside quotes: $text -> passes" -- run_hook "$text"
+done <<'ROWS'
+echo "${v%'"'} until false; do sleep 1; done"
+echo "${v:-"a"} until false; do sleep 1; done"
+echo $'don\'t; until false; do sleep 1; done'
+ROWS
+
 # ── the same family in other spellings ────────────────────────────────────────
 
 assert_red "task-file wait is refused even WITH a deadline (condition is unreachable)" \
