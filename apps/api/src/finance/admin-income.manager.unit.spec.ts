@@ -114,7 +114,7 @@ function make(
             }
             const { params } = new PgDialect().sqlToQuery(where as never)
             locks.push([getTableName(table as never), params, strength])
-            return [{ role: 'MANAGER', archivedAt: null, ...project, ...opts.lockedProject }]
+            return [{ role: 'MANAGER', ...project, ...opts.lockedProject }]
           },
         }),
       }),

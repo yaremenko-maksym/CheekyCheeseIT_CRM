@@ -443,6 +443,21 @@ describe('AdminEditService.adminUpdateTransaction: the row changed before the lo
     expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-11' })
   })
 
+  it('a re-sent month does not move back the period another edit moved', async () => {
+    const ctx = makeCtx(
+      { type: 'SALARY', projectId: null, salaryMonth: '2026-11' },
+      { salaryMonth: '2026-12' },
+    )
+    await ctx.svc.adminUpdateTransaction(
+      TX_ID,
+      { category: 'second', salaryMonth: '2026-11' },
+      ADMIN,
+    )
+    expect(ctx.updates[0]).toMatchObject({ receiverLabel: 'second' })
+    expect(ctx.updates[0]).not.toHaveProperty('periodMonth')
+    expect(ctx.updates[0]).not.toHaveProperty('salaryMonth')
+  })
+
   it('refuses an income whose period only the locked row moves: its IOUs are not locked', async () => {
     const ctx = makeCtx({ txDate: NOVEMBER }, { txDate: DECEMBER })
     await expect(

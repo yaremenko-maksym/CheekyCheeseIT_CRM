@@ -296,6 +296,26 @@ describe('AdminIncomeService.createAdminIncome', () => {
     expect(h.transaction).not.toHaveBeenCalled()
   })
 
+  it.each([
+    [{ paymentType: 'USDT' }, 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
+    [{ dropId: 'drop-2' }, 'FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN'],
+  ])('a project with %j → %s, before any transaction', async (row, code) => {
+    const h = make({ projectRow: project(row) })
+    await expect(
+      h.svc.createAdminIncome(
+        {
+          idempotencyKey: randomUUID(),
+          projectId: PROJECT_ID,
+          amount: 10,
+          currency: 'UAH',
+          receiptExternalUrl: 'https://x.io/r',
+        },
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({ status: 400, response: { code } })
+    expect(h.transaction).not.toHaveBeenCalled()
+  })
+
   describe('receipt rules', () => {
     it('a USDT income is explorer-only: a file receipt is refused before any write', async () => {
       const h = make()
@@ -885,6 +905,7 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
     await expect(h.svc.declareUsdtProjectIncome(base, ADMIN)).rejects.toMatchObject({
       response: { code: 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH' },
     })
+    expect(h.transaction).not.toHaveBeenCalled()
   })
 
   it('named receiver: inserts the exact row, claims the hash, books obligations, returns the id', async () => {
