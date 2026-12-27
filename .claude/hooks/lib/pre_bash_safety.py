@@ -218,7 +218,8 @@ def _candidates(seg, depth):
         TOP[0] = id(seg)
         TOP_KEEP.append(seg)
     if seg.name in ("bash", "sh", "dash") and re.search(
-            r"""\s-n\s+("\$(\w+|\{\w+\})"|[\w./][\w./-]*)\s*$""", seg.raw) and len(seg.argv) == 2:
+            r"""\s-n\s+("\$(\w+|\{\w+\})"|[\w./][\w./-]*)\s*$""",
+            cmdscan.redirects_last(seg.raw, cut=True)) and len(cmdscan._strip_redirects(seg.argv)[0]) == 2:
         return []  # `bash -n <file>` runs nothing; a bare `$x` may hold more words, such as `+n f`
     # A dynamic command word is additionally read as each dangerous command this
     # hook knows: `$(echo rm) -rf /etc` names nothing resolvable, but `-rf /etc`
@@ -351,10 +352,22 @@ def stays_plain(seg):
     return not seg.wrappers and not seg.depth and len(to) == 1 and bool(re.fullmatch(r"(\$HOME(?=/|$)|~(?=/)|[\w./])[\w./ @-]*", to[0]))
 
 
+NO_CHAIN = re.compile(r"[;|&!\n)`]|\b(while|until)\b")
+# an escaped character, where a comment starts, a quoted text, `&&`, the sign of a redirection
+NO_BREAK = re.compile(r"""(?s)\\.|(?<![^\s&(])#|\$?'[^']*'|"(?:\\.|[^"\\])*"|&&|&>>?[|!]?|[<>]>?(?:&[|!]?|[|!])""")
+
+
+def set_aside(m):
+    """Double quotes with a command in them run it, and where a comment, a `$'` or an expansion
+    other than `$x` and `${x}` ends is not read here: all of these count as a break."""
+    text = "" if m[0][0] == "'" else re.sub(r"(?s)\\.|\$\{\w+\}", "", m[0])
+    return ")" if re.search(r"^[#$]|\$[({[]|`", text) else " "
+
+
 def leads_to(seg):
     """Is the text in front of this command a plain `&&` chain?"""
     before = cmd[:cmd.rfind(seg.raw)] if seg.raw in cmd else cmd
-    return not re.search(r"[;|&!\n)`]|\b(while|until)\b", before.replace("&&", " "))
+    return any(not NO_CHAIN.search(t) for t in (before.replace("&&", " "), NO_BREAK.sub(set_aside, before)))
 
 
 def near_root(path):

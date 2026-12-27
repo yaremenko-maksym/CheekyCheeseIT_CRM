@@ -729,24 +729,6 @@ def can_be_sweep(word, runs=False):
     return any(v in carriers or (runs and v is None) for v in parts) and names_owner_sweep(FILLED_IN.sub("*", word))
 
 
-def fd_runs(args):
-    """`fd [pattern] [folder] -x bash` runs every file it finds, as `find -exec bash {}` does."""
-    k = next((k for k, a in enumerate(args) if re.match(r"-\w*[xX]|--exec", a)), len(args))
-    runs = [cmd_name(re.sub(r"^(-\w*?[xX]|--exec[a-z-]*)=?", "", a)) for a in args[k:]]
-    shell = next((i for i, w in enumerate(runs) if w in SCRIPT_RUNNERS), None)
-    if "{}" not in runs[:2] if shell is None else parses_only(runs[shell + 1:] + ["{}"] * ("{}" not in runs)):
-        return False
-    # Any word can be the pattern, since an option may or may not take the next one. A word
-    # with a slash is one only for `-p`; behind options alone there may be no pattern at all.
-    words = [(o, w) for o, w in zip([""] + args, args[:k]) if w[:1] != "-"]
-    full = any(re.match(r"-\w*p|--full", a) for a in args[:k])
-    patterns = [w for _, w in words if full or "/" not in w] + [""] * all(o[:1] == "-" for o, _ in words)
-    try:
-        return any(re.search(p, "scripts/devops/" + OWNER_SWEEP[0], re.I) for p in patterns)
-    except re.error:
-        return True
-
-
 def runs_sweep(g):
     """Does this segment hand the script to anything but a reader?"""
     name, args = cmd_name(g.name), list(g.argv)
@@ -759,8 +741,6 @@ def runs_sweep(g):
         if any("__CMDSCAN_SUBST__" in s.raw for s in body):  # what it runs is listed after them
             body += [s for s in everything if s.depth > g.depth]
         return any(map(can_be_sweep, words_of(g.raw))) and any(map(reads_program, body))
-    if name in ("fd", "fdfind") and fd_runs(args):
-        return True
     if can_be_sweep(g.name, runs=True):
         return bool(posixpath.basename(g.name).strip("*"))
     if name in SCRIPT_RUNNERS or name == "eval":

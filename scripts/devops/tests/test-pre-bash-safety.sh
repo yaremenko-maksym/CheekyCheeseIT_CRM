@@ -982,6 +982,12 @@ assert_red "bash -n, then a bare variable that may hold more words" -- h 'bash -
 assert_red "bash -n, then every argument" -- h 'bash -n "$@"'
 assert_red "bash -n, then the output of a command" -- h 'bash -n $(echo "+n f")'
 assert_green "a syntax check of a file named by a variable" -- h 'for f in a.sh b.sh; do bash -n "$f" || exit 1; done'
+for r in '2>/dev/null' '2>&1' '>/dev/null 2>&1'; do
+  assert_green "a syntax check, then $r" -- h "bash -n \"\$f\" $r"
+  assert_red "a run of the same file, then $r" -- h "bash \"\$f\" $r"
+  assert_red "bash -n, every argument, then $r" -- h "bash -n \"\$@\" $r"
+done
+assert_red "a syntax check whose redirection runs a command" -- h 'bash -n "$f" 2>$(rm -rf /etc)'
 assert_red "bash \${x}" --contains "alias expansion" -- h 'bash ${x}'
 assert_green "normal runner command passes: pnpm --filter @crm/api exec vitest run a b c" \
   -- h "pnpm --filter @crm/api exec vitest run a b c"
@@ -1566,6 +1572,18 @@ cd a/b/c/d && command cd .. && rm -rf ../../../../*
 cd a/b/c/d && popd && rm -rf ../../../../*
 up() { cd ../..; } && cd a/b/c/d && up && rm -rf ../../../../*
 until cd .. && rm -rf ../x; do :; done
+cd a/b/c/d && ls 2>&1; rm -rf ../../../../*
+cd a/b/c/d && ls 2>&1 | cat && rm -rf ../../../../*
+cd a/b/c/d && echo "x"; echo "y" && rm -rf ../../../../*
+cd a/b/c/d && echo \" ; echo "a" && rm -rf ../../../../*
+cd a/b/c/d && echo $'\'' ; echo '' && rm -rf ../../../../*
+cd a/b/c/d && echo "$(ls)" && rm -rf ../../../../*
+cd a/b/c/d && echo "`ls`" && rm -rf ../../../../*
+cd a/b/c/d && echo "$(echo "x")" && rm -rf ../../../../*
+cd a/b/c/d && echo "\\$(ls)" && rm -rf ../../../../*
+cd a/b/c/d && echo "${x#'"'}" ; cd / ; echo "${y#'"'}" && rm -rf ../../../../*
+cd a/b/c/d && echo "${x#${z}'"'}" ; cd / ; echo "${y#${z}'"'}" && rm -rf ../../../../*
+sh -c 'cd a/b/c/d &>f && rm -rf ../../../../*'
 cd a/b && rm -rf ../x; (cd c); cd .. && rm -rf ../../*
 rm -rf {dist,../..}
 ROWS
@@ -1590,7 +1608,21 @@ cd apps/web && [ -d ../dist ] && rm -rf ../dist
 cd apps/web && npx tsc && npm run x && node -e 'x' && git status && turbo build && rm -rf ../dist
 cd apps/web && pnpm exec tsc && git mv a b && mv b c && rm -rf ../dist
 rm -rf {dist,build}
+cd a && ls 2>&1 && rm -rf ../b
+cd a && ls &>/dev/null && rm -rf ../b
+cd a && ls >| x && rm -rf ../b
+cd a && echo "x; y" && rm -rf ../b
+cd a && echo "${x}; $y!" && rm -rf ../b
+cd a && echo 'x; $(y) `z`' && rm -rf ../b
+cd a/b && git commit -m "fix(x): a!" && rm -rf ../c
+cd a/b && git commit -m "fix: a \`x\`; b" && rm -rf ../c
+cd a && find . -name x -exec echo {} \; && rm -rf ../b
 ROWS
+# A quote in a comment opens nothing, so the end of its line still ends the chain.
+for c in $'cd a/b/c/d # it\'s\necho \'a\' && rm -rf ../../../../*' \
+  $'cd a/b/c/d &&# it\'s\nfalse; echo \'a\' && rm -rf ../../../../*'; do
+  assert_red "a quote in a comment: $c" --contains "root/home path" -- at /Users/dev /Users/dev/proj "$c"
+done
 assert_green "the session stands in a scratch folder" -- at /srv/people/dev /private/tmp/a "rm -rf ../b"
 
 # bash and zsh compute `((...))`; dash runs it as a command in two subshells.

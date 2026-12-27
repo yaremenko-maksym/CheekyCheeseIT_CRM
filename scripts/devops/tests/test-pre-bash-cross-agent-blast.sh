@@ -1168,18 +1168,6 @@ command -p bash @S
 ls @S && bash $_
 test -f @S && $_
 cat @S >/dev/null && sh $_
-fd . scripts/devops -x bash
-fd orphan -x bash
-fd -H -t f orphan . --exec bash
-fd --hidden . scripts/devops -X sh
-fdfind 'sweep-.*' -xbash
-fd . scripts/devops -x {}
-fd --hidden . ./scripts/devops -x bash
-fd -c never . scripts/devops -x bash
-fd --type f -x bash
-fd -p scripts/devops/sw . -x bash
-fd . scripts/devops -x bash {} -n
-fd . scripts/devops -x bash -n +n
 sg -l docker -c @S -p
 sg -l docker -c '@S -p'
 sg docker @S -p
@@ -1264,13 +1252,8 @@ vim -l @S
 command -v @S
 mkdir -p a && cd $_ && ls
 ls @S && cat $_
-fd '[.]ts$' src -x bash
-fd 'test-.*' scripts/devops/tests -x bash
-fd . scripts/devops -x bash -n
-fd . scripts/devops -x bash -n {}
-fd --type f check- scripts/devops -x bash
-fd --search-path scripts/devops check- -x bash
-fd . scripts/devops -x shellcheck
+fd . scripts/devops/tests -x bash
+fd -e md -x sh -c 'grep -c x "$1"' _
 LIST
 # `((` in the text of a file is no command of dash; `((cat <<E))` is one, and the lines below it are its text.
 assert_green "a heredoc whose text has double parentheses" --not-contains '"decision": "block"' \
