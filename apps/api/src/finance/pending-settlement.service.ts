@@ -53,12 +53,7 @@ import { apiError } from '../common/api-error'
 import { errorName } from '../common/error-name'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
-import {
-  pendingObligations,
-  transactionAuditLog,
-  users,
-  type Transaction,
-} from '../database/schema'
+import { pendingObligations, users, type Transaction } from '../database/schema'
 import { InvoicesService } from '../invoices/invoices.service'
 import {
   assertManagerCashPartyAllowed,
@@ -66,7 +61,7 @@ import {
   assertManagerSettleRequest,
   managerPayKeepsReceipt,
 } from './manager-cash-write.policy'
-import { settleObligationInTx, settlePayAuditValues } from './pending-settlement-tx.util'
+import { settleObligationInTx } from './pending-settlement-tx.util'
 import { assertNotRetainedShareIou } from './retained-share.util'
 import { resolveSoleAdmin } from './sole-admin'
 import { assertReceiptDocumentBindable, rethrowReceiptAlreadyBound } from './receipt.util'
@@ -701,7 +696,7 @@ export class PendingSettlementService {
       managerScopeId: actor.role === 'MANAGER' ? actor.id : undefined,
       managerReceipt,
     }
-    const { paidRow, replaced } = await this.db.db
+    const paidRow = await this.db.db
       .transaction((dbtx) => settleObligationInTx(dbtx, plan))
       .catch(rethrowReceiptAlreadyBound)
     const created: Transaction[] = [paidRow]
@@ -717,27 +712,6 @@ export class PendingSettlementService {
         // its message may quote row data.
         this.logger.error(
           `settleByAdmin: tx=${seniorIncomeId} is paid, its invoice or the notification about it failed (${errorName(err)})`,
-        )
-      }
-    }
-
-    // task-soft-delete-and-money-audit (AC5): "оплата" — settling a senior/
-    // drop IOU is a payment action just like
-    // paySalary. Best-effort, run AFTER the settle transaction has already
-    // committed (same convention as the invoice trigger above and
-    // TransactionsService.paySalary — a logging hiccup must not turn a
-    // successful settlement into a 500).
-    // A MANAGER's PAY entry already committed with the flip (`settleObligationInTx`, SO2-2).
-    const flippedRow = created[0]
-    if (flippedRow && actor.role !== 'MANAGER') {
-      try {
-        await this.db.db
-          .insert(transactionAuditLog)
-          .values(settlePayAuditValues(plan, flippedRow, replaced))
-      } catch (auditErr) {
-        this.logger.error(
-          `settleByAdmin: failed to persist audit record for transaction=${flippedRow.id}: ${(auditErr as Error).message}`,
-          (auditErr as Error).stack,
         )
       }
     }

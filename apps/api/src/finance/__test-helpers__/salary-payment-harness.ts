@@ -9,7 +9,7 @@ import { Logger } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeEach, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { notifications } from '../../database/schema'
+import { notifications, transactionAuditLog } from '../../database/schema'
 import { SalaryPaymentService } from '../salary-payment.service'
 
 export const dialect = new PgDialect()
@@ -184,6 +184,10 @@ export function make(
     update: updateChain,
     insert: (table: unknown) => ({
       values: (row: Record<string, unknown>) => {
+        if (table === transactionAuditLog) {
+          if (opts.auditError) throw opts.auditError
+          auditRows.push(row)
+        }
         inserts.push({ table, row })
         const isClaim = 'initializedBy' in row
         return {
@@ -210,7 +214,16 @@ export function make(
     }),
   }
 
-  const transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(dbtx))
+  // A failed transaction rolls its journal rows back.
+  const transaction = vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => {
+    const before = auditRows.length
+    try {
+      return await cb(dbtx)
+    } catch (err) {
+      auditRows.length = before
+      throw err
+    }
+  })
   const txFindFirst = vi.fn(async (_arg?: unknown) =>
     opts.tx === null ? undefined : (opts.tx ?? pendingSalary()),
   )

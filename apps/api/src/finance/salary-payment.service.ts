@@ -475,15 +475,14 @@ export class SalaryPaymentService {
           ),
         )
         .returning({ id: transactions.id })
-      // Owner decision 2026-12-08: a kept receipt's PAY entry commits with the flip; a lost
-      // best-effort entry would let the kept link read as the payer's (`isManagerOwnReceipt`).
-      // D-AUDIT: every MANAGER pay does the same (a kept receipt is a MANAGER-only case), since
-      // his read scope of the row hangs on that entry's `payingManagerId`.
+      // The PAY entry commits with the flip: no payment without its record. A lost entry would let
+      // a kept receipt read as the payer's (`isManagerOwnReceipt`), and D-AUDIT: a MANAGER's read
+      // scope of the row hangs on its `payingManagerId`.
       if (rows.length === 1) {
         await assertReceiptDocumentLive(conn, data.receiptDocumentId)
         await recordBackdate(conn, id, currentUser, paymentDate)
       }
-      if (isManager && rows.length === 1) await this.insertPayAudit(conn, payAudit(), false)
+      if (rows.length === 1) await conn.insert(transactionAuditLog).values(payAudit())
       // Issue #1697: the claim commits with the flip, after winning the row, so a payment that
       // lost or rolled back claims nothing.
       if (txHash && rows.length === 1) {
@@ -534,31 +533,7 @@ export class SalaryPaymentService {
     // (the guard above throws on a lost race).
     await this.lifecycle.safeAutoCreateInvoice('SALARY', id)
 
-    // The PAY entry, best-effort after the commit (`insertPayAudit`); a MANAGER's is in the flip.
-    if (!isManager) await this.insertPayAudit(this.db.db, payAudit(), true)
-
     return { id }
-  }
-
-  /**
-   * The PAY journal entry. Best-effort after the commit, like the invoice trigger: run outside the
-   * flip, so a logging hiccup never turns a successful payment into a 500. Inside
-   * the flip's transaction (`bestEffort` false) it fails the pay.
-   */
-  private async insertPayAudit(
-    conn: DatabaseService['db'] | DrizzleTx,
-    values: typeof transactionAuditLog.$inferInsert,
-    bestEffort: boolean,
-  ): Promise<void> {
-    try {
-      await conn.insert(transactionAuditLog).values(values)
-    } catch (auditErr) {
-      if (!bestEffort) throw auditErr
-      this.logger.error(
-        `paySalary: failed to persist audit record for transaction=${values.targetId}: ${(auditErr as Error).message}`,
-        (auditErr as Error).stack,
-      )
-    }
   }
 
   /**

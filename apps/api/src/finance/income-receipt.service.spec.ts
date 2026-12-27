@@ -447,18 +447,16 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
   })
 
   describe('write payload (amount / currency / notes / reset-to-PENDING)', () => {
-    it('no fields -> keeps amount/currency/notes/receipt, resets review state to PENDING', async () => {
+    // Writing back what was read before the update would undo an edit committed in between.
+    it('no fields -> writes no amount/currency/notes, resets review state to PENDING', async () => {
       const row = incomeRow(kind)
       const h = makeHarness({ tx: row })
       const out = await call(h, {})
       expect(out).toEqual({ readBack: true })
       expect(h.setPayloads).toEqual([
         {
-          amount: '1000',
-          currency: 'USD',
           receiptDocumentId: null,
           receiptExternalUrl: 'https://drive.example/old',
-          notes: 'old notes',
           status: 'PENDING',
           rejectionReason: null,
           validatedBy: null,

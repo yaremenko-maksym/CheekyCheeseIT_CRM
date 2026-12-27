@@ -33,6 +33,7 @@ import {
 import {
   EDITED_ROW_COLUMNS,
   amountSnapshotPredicates,
+  textSnapshotPredicates,
   assertPaidInRowCurrency,
   closeDirectlyEditedShare,
   syncOpenObligation,
@@ -177,6 +178,7 @@ export class AdminEditService {
     // `category` → `receiverLabel` (see the `.set({ ...receiverLabel: data.category })`
     // below) — the counterparty-facing label an ADMIN edit can change.
     const receiverLabelChanged = data.category !== undefined && data.category !== tx.receiverLabel
+    const notesChanged = data.notes !== undefined && data.notes !== tx.notes
 
     // task-cascade-apply (task 3, AC1) — BIZ-18 is narrowed SURGICALLY: only
     // `amountChanged` leaves this condition. `currency` and `salaryMonth` stay
@@ -513,11 +515,11 @@ export class AdminEditService {
             }),
             // Only a change: the form resends the currency with every edit.
             ...(currencyChanged && { currency: rowCurrency }),
-            ...(data.notes !== undefined && { notes: data.notes }),
+            ...(notesChanged && { notes: data.notes }),
             ...receiptPatch,
             ...transition.txHashPatch,
-            ...(data.category !== undefined && { receiverLabel: data.category }),
-            ...(data.salaryMonth !== undefined && { salaryMonth: data.salaryMonth }),
+            ...(receiverLabelChanged && { receiverLabel: data.category }),
+            ...(salaryMonthChanged && { salaryMonth: data.salaryMonth }),
             ...(dateDecision && { txDate: dateDecision.txDate }),
             ...periodPatch,
             ...managerShare?.patch,
@@ -577,6 +579,7 @@ export class AdminEditService {
               ...sourceMonthSnapshotPredicates,
               ...txDateSnapshotPredicates(txDate),
               ...amountSnapshotPredicates(tx, { amountChanged, currencyChanged }),
+              ...textSnapshotPredicates(tx, { notesChanged, receiverLabelChanged }),
             ),
           )
           .returning(EDITED_ROW_COLUMNS)

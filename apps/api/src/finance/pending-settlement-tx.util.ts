@@ -96,7 +96,7 @@ export function settledObligationNote(isDrop: boolean, obligationId: string): st
  * The settle's PAY entry: the receipt it replaced and the one it wrote, none of either when it kept
  * the row's (SO-4; fix round 7).
  */
-export function settlePayAuditValues(
+function settlePayAuditValues(
   plan: Pick<SettleObligationPlan, 'actor' | 'obligation' | 'managerReceipt' | 'managerScopeId'>,
   row: Pick<
     Transaction,
@@ -170,13 +170,12 @@ export async function throwSettleClaimFailure(
 }
 
 /**
- * Runs inside the caller's single `db.transaction`; returns the flipped source row and the receipt
- * it replaced.
+ * Runs inside the caller's single `db.transaction`; returns the flipped source row.
  */
 export async function settleObligationInTx(
   dbtx: DrizzleTx,
   plan: SettleObligationPlan,
-): Promise<{ paidRow: Transaction; replaced: ReturnType<typeof replacedReceipt> }> {
+): Promise<Transaction> {
   const {
     obligation,
     actor,
@@ -456,11 +455,9 @@ export async function settleObligationInTx(
   }
   await assertReceiptDocumentLive(dbtx, funding?.receiptDocumentId)
   const replaced = replacedReceipt(storedReceipt, plan.managerReceipt?.keep ? null : paidRow)
-  // A MANAGER's PAY entry commits with the flip: his paid-row visibility (D-RECEIPT) reads it, so a
-  // lost entry would hide the row from him (SO2-2). An ADMIN's stays post-commit best-effort.
-  if (plan.managerScopeId) {
-    await dbtx.insert(transactionAuditLog).values(settlePayAuditValues(plan, paidRow, replaced))
-  }
+  // The PAY entry commits with the flip: no payment without its record, and a MANAGER's paid-row
+  // visibility (D-RECEIPT) reads it (SO2-2).
+  await dbtx.insert(transactionAuditLog).values(settlePayAuditValues(plan, paidRow, replaced))
   // Point closingTransactionId at the SAME row we just flipped (self-
   // reference). This keeps the C4 discriminator working: the flipped
   // SENIOR_INCOME id ∈ settlementTxIds so it is excluded from totalIncome
@@ -472,5 +469,5 @@ export async function settleObligationInTx(
       updatedAt: new Date(),
     })
     .where(eq(pendingObligations.id, obligation.id))
-  return { paidRow, replaced }
+  return paidRow
 }

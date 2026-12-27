@@ -437,12 +437,13 @@ describe('adminUpdateTransaction — multipart salary marker migration', () => {
     const sourceWhere = compileWhere(sourceUpdateWhere[0])
     expect(sourceWhere.sql).not.toContain('"salary_month" IS NOT DISTINCT FROM')
     expect(sourceWhere.sql).not.toContain('"salary_origin" IS NOT DISTINCT FROM')
-    // The guard must bind EXACTLY the three state predicates and nothing else.
+    expect(sourceWhere.sql).toContain('"notes" IS NOT DISTINCT FROM')
+    // The guard must bind EXACTLY the three state predicates and the note as read, nothing else.
     // Asserting only the ABSENCE of the two patterns above leaves the
     // empty-array fallback unobserved: any extra element spread into `and(...)`
     // renders as a trailing unconstrained `and $n` (measured against the real
     // dialect), which widens the WHERE without matching either pattern.
-    expect(sourceWhere.params).toEqual(['salary-cron-1', 'PENDING', null])
+    expect(sourceWhere.params).toEqual(['salary-cron-1', 'PENDING', null, automaticSalary.notes])
     expect(markerInsertValues).toHaveLength(0)
   })
 

@@ -590,11 +590,18 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     await h.svc.settleByAdminSourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
     expect(h.partyReads).toHaveLength(0)
     expect(h.flipWhere().sql).not.toContain('cp.')
-    // An ADMIN's PAY entry stays post-commit (SO2-2 moves only a MANAGER's into the transaction).
-    expect(h.txInserts).toHaveLength(0)
-    const pay = h.inserts.find((v) => v['action'] === 'PAY')
+    // His PAY entry is written in the settle transaction too, never after it.
+    expect(h.inserts).toHaveLength(0)
+    const pay = h.txInserts.find((v) => v['action'] === 'PAY')
     expect(pay).toBeDefined()
     expect(pay?.['metadata']).not.toHaveProperty('payingManagerId')
+  })
+
+  it('a failed PAY entry of an ADMIN fails the settle', async () => {
+    const h = build(ADMIN, {}, NO_RECEIPT, { txInsertFails: true })
+    await expect(
+      h.svc.settleByAdminSourceTransaction(SRC_ID, ADMIN, personal(ADMIN)),
+    ).rejects.toThrow('audit insert failed')
   })
 
   it('an ADMIN actor naming a non-ADMIN payer is still the payer 400', async () => {

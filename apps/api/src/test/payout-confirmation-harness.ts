@@ -70,6 +70,7 @@ export function confirmPayoutDbtx(
   updates: UpdateCall[],
   inserts: InsertCall[],
   nextReturning: () => unknown[] | undefined = () => undefined,
+  lockedRecipient: object | null = { role: 'ADMIN', archivedAt: null },
 ) {
   let payout: Record<string, unknown> = { ...payoutBefore }
   const defaultReturning = (table: unknown, keys: string): unknown[] => {
@@ -109,6 +110,8 @@ export function confirmPayoutDbtx(
         // double in `payout-settle.unit.spec.ts`). With `.limit(1)`: the stamped PAYOUT row.
         where: () =>
           Object.assign(Promise.resolve([]), {
+            // `lockUserRowsFirst`: the recipient as the write transaction sees them.
+            for: async () => (lockedRecipient ? [lockedRecipient] : []),
             limit: async () =>
               payoutBefore === null
                 ? []
@@ -129,6 +132,8 @@ export function makeHarness(opts: {
   committedMeanwhile?: object | null
   /** Batch rows of an archived project the scope read finds (MANAGER only); default none. */
   archivedBatchRows?: unknown[]
+  /** The recipient under the lock of the write transaction; null: gone. Default a live ADMIN. */
+  lockedRecipient?: object | null
 }): Harness {
   const updates: UpdateCall[] = []
   const inserts: InsertCall[] = []
@@ -147,6 +152,7 @@ export function makeHarness(opts: {
           updates,
           inserts,
           () => updateQueue.shift(),
+          opts.lockedRecipient,
         ),
       ),
   )

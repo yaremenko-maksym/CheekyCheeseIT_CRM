@@ -176,6 +176,11 @@ function build(opts: Opts = {}) {
     }),
   })
   const inserts: unknown[] = []
+  dbtx['insert'] = () => ({
+    values: async (v: unknown) => {
+      inserts.push(v)
+    },
+  })
   const db = {
     db: {
       query: {
@@ -192,11 +197,6 @@ function build(opts: Opts = {}) {
           findFirst: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', displayName: 'Admin P' })),
         },
       },
-      insert: () => ({
-        values: async (v: unknown) => {
-          inserts.push(v)
-        },
-      }),
       transaction: async (cb: (tx: unknown) => Promise<void>) => cb(dbtx),
     },
   }

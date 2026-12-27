@@ -210,6 +210,8 @@ function makeService(initial: Partial<World> = {}) {
   const mkDbtx = () => ({
     execute: lock,
     select: liveReceiptSelect,
+    // The PAY journal entry.
+    insert: () => ({ values: async () => undefined }),
     update: (table: unknown) => ({
       set: (patch: Record<string, unknown>) => ({
         where: (predicate: unknown) => {

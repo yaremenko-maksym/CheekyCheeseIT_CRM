@@ -239,11 +239,14 @@ export class IncomeReceiptService {
       tx,
       nextDocId,
       {
-        amount: data.amount !== undefined ? String(data.amount) : tx.amount,
-        currency: (data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH' | undefined) ?? tx.currency,
+        // Only what the author sent: an ADMIN edit since the read keeps the rest.
+        ...(data.amount !== undefined && { amount: String(data.amount) }),
+        ...(data.currency !== undefined && {
+          currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+        }),
         receiptDocumentId: nextDocId,
         receiptExternalUrl: nextExtUrl,
-        notes: data.notes !== undefined ? data.notes : tx.notes,
+        ...(data.notes !== undefined && { notes: data.notes }),
         status: 'PENDING',
         rejectionReason: null,
         validatedBy: null,
@@ -327,11 +330,14 @@ export class IncomeReceiptService {
       tx,
       nextDocId,
       {
-        amount: data.amount !== undefined ? String(data.amount) : tx.amount,
-        currency: (data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH' | undefined) ?? tx.currency,
+        // Only what the author sent: an ADMIN edit since the read keeps the rest.
+        ...(data.amount !== undefined && { amount: String(data.amount) }),
+        ...(data.currency !== undefined && {
+          currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+        }),
         receiptDocumentId: nextDocId,
         receiptExternalUrl: nextExtUrl,
-        notes: data.notes !== undefined ? data.notes : tx.notes,
+        ...(data.notes !== undefined && { notes: data.notes }),
         status: 'PENDING',
         rejectionReason: null,
         validatedBy: null,

@@ -22,7 +22,7 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { kyivToday } from '@crm/shared'
-import { pendingObligations, transactions } from '../database/schema'
+import { pendingObligations, transactionAuditLog, transactions } from '../database/schema'
 import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 import { PendingSettlementService } from './pending-settlement.service'
 import { apiError } from '../common/api-error'
@@ -601,23 +601,17 @@ function makeService(initial: Partial<MockState> = {}) {
 // ── settleByAdmin ─────────────────────────────────────────────────────────
 
 describe('PendingSettlementService.settleByAdmin', () => {
-  // The mock client has no `insert`, so the post-commit audit write always throws here: the
-  // settle must still succeed, and the failure must be logged with the settled row's id.
-  it('swallows an audit-write failure: logs it and still settles', async () => {
-    const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
-    try {
-      const { svc, getFlips } = makeService()
-      await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
-      expect(getFlips()).toHaveLength(1)
-      expect(errorSpy).toHaveBeenCalledWith(
-        expect.stringContaining(
-          `settleByAdmin: failed to persist audit record for transaction=${SOURCE_TX_ID}: `,
-        ),
-        expect.anything(),
-      )
-    } finally {
-      errorSpy.mockRestore()
-    }
+  // The mock's base client has no `insert`: a PAY entry written outside the transaction would throw.
+  it('writes the PAY entry in the settle transaction', async () => {
+    const { svc, getInsertsFor } = makeService()
+    await svc.settleByAdmin(OBLIGATION_COMPANY, settlerAdmin)
+    expect(getInsertsFor(transactionAuditLog)).toEqual([
+      expect.objectContaining({
+        actorId: settlerAdmin.id,
+        targetId: SOURCE_TX_ID,
+        action: 'PAY',
+      }),
+    ])
   })
 
   it('closes COMPANY obligation by flipping the source IOU to SENIOR_INCOME in place (no second tx)', async () => {

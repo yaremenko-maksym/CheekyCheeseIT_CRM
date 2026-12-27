@@ -583,6 +583,14 @@ export class TransactionEntryService {
     let tx: typeof transactions.$inferSelect | undefined
     try {
       ;[tx] = await this.db.db.transaction(async (dbtx) => {
+        // The receiver as checked above, held until the commit: an ADMIN's row is PAID at once.
+        const [locked] = await lockUserRowsFirst(dbtx, [[receiver.id, 'share']])
+        if (locked?.role !== receiver.role) {
+          throw apiError('FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
+        }
+        if (locked.archivedAt) {
+          throw apiError('FINANCE_TRANSFER_RECEIVER_ARCHIVED', HttpStatus.BAD_REQUEST)
+        }
         const rows = await dbtx
           .insert(transactions)
           .values(
