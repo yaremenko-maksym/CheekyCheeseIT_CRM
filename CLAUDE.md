@@ -77,7 +77,7 @@ docker-compose up -d                           # Postgres locally
 (`isolation=worktree` for writers, stage planners, and swarm leaf workers) and owns the top-level pipeline.
 There is no separate PM agent (removed 2026-10-05; details — `contracts.md`).
 
-- Master (USER session) — orchestrator: global plan & decomposition (`.claude/tasks/`) → swarm / stage-planner / wave dispatch → monitoring → review sets & `second-opinion` → aggregate verdict → label gating → User Testing; agent infrastructure; light track
+- Master (USER session) — orchestrator: global plan & decomposition (`.claude/tasks/`) → swarm / stage-planner / wave dispatch → monitoring → review sets & the `review` skill → aggregate verdict → label gating → User Testing; agent infrastructure; light track
 - **Stage planner (`role: stage-planner`, depth 2)** — default dispatch via `delegate_task(..., isolation="worktree")` on **any** multi-file/multi-layer PR, feature, fix round (≥3 files / >3 independent findings), test, or infra batch (`jev route --stage`): splits its task into a tree of disjoint `Mode: swarm-leaf` workers, offloads non-critical leaves (UI, i18n, tests, mechanical edits) in parallel to weaker/free models, integrates leaf commits by SHA, and verifies the stage (`contracts.md` §2.4)
 - Coder / AutoTest / DevOps — implementation / E2E specs / CI-CD, each in its own zone-of-write (monolithic PR mode or `Mode: swarm-leaf` inside a swarm)
 - spec-reviewer — second review axis: diff ↔ task (uncovered AC / scope creep)

@@ -5,6 +5,7 @@ import {
   TECHNICAL_ROLE_LABELS,
   formatRelativeTime,
   technicalRoleSchema,
+  uniqueSkills,
   type JobQueueCardResponseDto,
   type JobQueueCardSeniorDto,
   type TailoredResumeRowDto,
@@ -68,11 +69,9 @@ function MatchEvidence({ senior }: { senior: JobQueueCardSeniorDto }) {
     const role = technicalRoleSchema.safeParse(e.keyword)
     return role.success ? i18n._(TECHNICAL_ROLE_LABELS[role.data]) : e.keyword
   }
+  // A set: the vacancy may name one skill twice (`k8s`, `kubernetes`), and both read «Kubernetes».
   const keywords = (strength: 'CORE' | 'OPTIONAL') =>
-    senior.matchEvidence
-      .filter((e) => e.strength === strength)
-      .map(label)
-      .join(', ')
+    [...new Set(senior.matchEvidence.filter((e) => e.strength === strength).map(label))].join(', ')
   const required = keywords('CORE')
   const nice = keywords('OPTIONAL')
 
@@ -238,7 +237,7 @@ function SeniorBlock({
               <span className="text-muted-foreground">
                 <Trans>Збіг за:</Trans>
               </span>
-              {senior.matchedKeywords.map((keyword) => (
+              {uniqueSkills(senior.matchedKeywords).map((keyword) => (
                 <span
                   key={keyword}
                   className={cn(HIT_CHIP, 'max-w-full [overflow-wrap:anywhere]')}
