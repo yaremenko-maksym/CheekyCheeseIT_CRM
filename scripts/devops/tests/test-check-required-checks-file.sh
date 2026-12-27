@@ -439,7 +439,7 @@ cat >"$WS/gh-lint" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
   *check-runs*) echo "{\"name\":\"Lint\",\"status\":\"$LINT_STATUS\",\"conclusion\":$LINT_CONCLUSION,\"started_at\":\"2026-01-01T00:00:01Z\",\"app_id\":15368,\"suite\":1}" ;;
-  *actions/runs*) echo "{\"id\":1,\"status\":\"$LINT_STATUS\",\"workflow\":1,\"suite\":1,\"started\":\"2026-01-01T00:00:00Z\"}" ;;
+  *actions/runs*) echo "{\"id\":1,\"event\":\"pull_request\",\"status\":\"$LINT_STATUS\",\"workflow\":1,\"suite\":1,\"started\":\"2026-01-01T00:00:00Z\"}" ;;
 esac
 STUB
 chmod +x "$WS/gh-lint"
