@@ -33,6 +33,7 @@ const USERS = [
 const USER_IDS = USERS.map(([id]) => id)
 const TX_ID = '19580000-0000-4000-cc00-000000000001'
 const REQUEST_ID = '19580000-0000-4000-dd00-000000000001'
+const HASH = `0x${'58'.repeat(32)}`
 const RECEIPT = 'https://drive.google.com/file/stale-read'
 
 const session = (id: string, role: SessionUser['role']): SessionUser => ({
@@ -55,6 +56,7 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
   let service: TransactionsService
 
   const clean = async () => {
+    await raw.query('DELETE FROM consumed_tx_hashes WHERE tx_hash = $1', [HASH])
     await raw.query(
       `DELETE FROM transaction_audit_log WHERE target_id IN
          (SELECT id FROM transactions WHERE created_by = ANY($1::uuid[]))`,
@@ -69,11 +71,12 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
     raw.query(
       `INSERT INTO transactions (id, type, status, amount, currency, sender_id, receiver_id, notes,
          payout_request_id, period_month, tx_date, created_by)
-       VALUES ($1, $2, $3, 100, 'USDT', $4, $5, 'as read', $6, '2026-12', '2026-12-10', $7)`,
+       VALUES ($1, $2, $3, 100, $4, $5, $6, 'as read', $7, '2026-12', '2026-12-10', $8)`,
       [
         TX_ID,
         row.type,
         row.status,
+        row.type === 'PAYOUT' ? 'USDT' : 'USD',
         row.sender ?? null,
         row.receiver ?? null,
         row.type === 'PAYOUT' ? REQUEST_ID : null,
@@ -106,7 +109,8 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
       await client.query('BEGIN')
       await client.query(statement, params)
       const writing = outcome(write())
-      await race.untilQueued(1)
+      // A write that does not wait here ends with its own outcome, which the test then names.
+      await Promise.race([race.untilQueued(1), writing])
       await client.query('COMMIT')
       return await writing
     } finally {
@@ -157,10 +161,10 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
       expect(await stored()).toMatchObject({ notes: 'the first edit' })
     })
 
-    it('an edit of the amount keeps the note the other one just wrote', async () => {
+    it('an edit that sends the note back unchanged keeps what the other one just wrote', async () => {
       expect(
         await afterCommitOf(otherEdit, [TX_ID], () =>
-          service.adminUpdateTransaction(TX_ID, { amount: 200 }, admin),
+          service.adminUpdateTransaction(TX_ID, { amount: 200, notes: 'as read' }, admin),
         ),
       ).toBe('ok')
       expect(await stored()).toMatchObject({ amount: '200', notes: 'the first edit' })
@@ -202,7 +206,7 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
       await seedTx({ type: 'PAYOUT', status: 'PENDING_PAYMENT', sender: SENIOR_ID })
       expect(
         await afterCommitOf(statement, [PARTNER_ID], () =>
-          service.confirmPayout(TX_ID, PARTNER_ID, admin, { txHash: `0x${'58'.repeat(32)}` }),
+          service.confirmPayout(TX_ID, PARTNER_ID, admin, { txHash: HASH }),
         ),
       ).toBe(payoutCode)
       expect(await stored()).toMatchObject({ status: 'PENDING_PAYMENT' })
@@ -232,13 +236,18 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
 
   it('a salary whose PAY entry cannot be written stays unpaid', async () => {
     await seedTx({ type: 'SALARY', status: 'PENDING', receiver: JUNIOR_ID })
+    const pay = (impersonatorId?: string) =>
+      outcome(
+        service.paySalary(
+          TX_ID,
+          { currency: 'USD', receiptExternalUrl: RECEIPT },
+          { ...admin, impersonatorId },
+        ),
+      )
     // The journal names the real operator; one that does not exist breaks its foreign key.
-    const operatorGone = { ...admin, impersonatorId: NOBODY_ID }
-    expect(
-      await outcome(
-        service.paySalary(TX_ID, { currency: 'USDT', receiptExternalUrl: RECEIPT }, operatorGone),
-      ),
-    ).not.toBe('ok')
+    expect(await pay(NOBODY_ID)).toContain('transaction_audit_log')
     expect(await stored()).toMatchObject({ status: 'PENDING' })
+    expect(await pay()).toBe('ok')
+    expect(await stored()).toMatchObject({ status: 'PAID' })
   })
 })
