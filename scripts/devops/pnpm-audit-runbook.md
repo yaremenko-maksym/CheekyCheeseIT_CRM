@@ -251,7 +251,7 @@ be fixed now."
 
 `package.json` (`pnpm.overrides`) and `scripts/devops/pnpm-audit-exceptions.json`
 are **DevOps's zone, not Coder's** (`.claude/rules/common/version-pins.md`:
-"`package.json` overrides — DevOps зона (не Coder)"; `.claude/rules/common/
+"`package.json` overrides — DevOps zone (not Coder)"; `.claude/rules/common/
 zone-of-write.md` gives Coder no path under `scripts/devops/**` at all). If
 you are a Coder who hit this gate: Steps 0–1 (is this yours, and the
 reachability facts) are your own diagnostic work and belong in your PR

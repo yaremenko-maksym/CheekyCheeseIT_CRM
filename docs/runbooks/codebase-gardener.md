@@ -12,7 +12,7 @@ This file is the single source of truth for the gardener. The weekly task reads 
 
 ## How it is triggered
 
-- **Weekly** via the T3 scheduled task "CRM Уборщик" (Saturday 02:00 Kyiv). Its prompt is a thin
+- **Weekly** via the T3 scheduled task "CRM Cleaner" (Saturday 02:00 Kyiv). Its prompt is a thin
   pointer: "read this file and perform the weekly run". Everything the run does lives here; edit the
   prompt only to change the schedule or the pointer.
 - **Mode — full auto** (owner decision, repeated 2026-12-15): green CI + clean automatic reviewers
@@ -31,7 +31,7 @@ The frontier of a run = new audit findings **plus** what earlier runs and sessio
 - open items in `.claude/tasks/BACKLOG-followups.md` (an item is open unless it carries a
   `**Status: CLOSED|OBSOLETE …**` line);
 - open GitHub issues (`gh issue list --state open`);
-- the "for the owner / next run" lines of the previous gardener report (the newest "CRM Уборщик" thread);
+- the "for the owner / next run" lines of the previous gardener report (the newest "CRM Cleaner" thread);
 - exception and recheck dates that have passed (audit exceptions, `recheck` / `expires` dates in
   backlog items and issues).
 
