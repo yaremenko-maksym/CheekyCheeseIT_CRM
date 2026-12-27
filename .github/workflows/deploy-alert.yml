@@ -36,10 +36,8 @@ jobs:
   alert:
     name: Alert on deploy failure
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    # `Deploy` only ever runs against `main` — `push: branches: [main]`, the
-    # auto-merge dispatch step's `--ref main` (auto-merge-on-label.yml), and
-    # the Sunday `schedule` (deploy.yml only schedules the default branch) —
-    # see deploy.yml's own trigger-model comment. This guard is
+    # `Deploy` only ever runs against `main` — its `build` job skips any other
+    # ref, and every other job needs `build` (see deploy.yml). This guard is
     # belt-and-braces, mirroring `post_merge_alert`'s `github.ref == main`
     # check, so a hypothetical future trigger path can never open a
     # prod-deploy alert for a non-production run.

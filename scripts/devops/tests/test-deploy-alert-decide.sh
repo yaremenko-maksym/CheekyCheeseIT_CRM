@@ -177,7 +177,10 @@ assert_red "a missing env value is an error" --contains "missing RUN_ID" -- \
 cat >"$WS/wiring.py" <<'PY'
 import json, re, sys
 alert, deploy = (open(p, encoding="utf-8").read() for p in sys.argv[1:3])
-group = re.search(r"(?m)^concurrency:\n(?:  .*\n)*?  group: (\S+)", deploy)
+# The group of a main run: the text before the suffix that only another ref gets.
+group = re.search(
+    r"(?m)^concurrency:\n(?:  .*\n)*?  group: ([\w-]+)"
+    r"\$\{\{ github\.ref != 'refs/heads/main' && '-skipped' \|\| '' \}\}$", deploy)
 allow = re.search(r"contains\(fromJSON\('(\[[^']*\])'\), github\.event\.workflow_run\.event\) &&", alert)
 on = re.search(r"(?m)^on:\n((?:  .*\n|[ \t]*\n)*)", deploy)
 events = set(re.findall(r"(?m)^  ([a-z_]+):", on.group(1))) if on else set()

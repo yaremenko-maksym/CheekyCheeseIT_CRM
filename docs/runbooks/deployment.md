@@ -1313,8 +1313,9 @@ the server (see the "Emergency SSH path" section below).
 # on the MOST RECENT build (the deploy moves it on every push) — that is,
 # most likely the very build you are rolling back from.
 
-# Deploy a specific tag manually via workflow_dispatch:
-# GitHub → Actions → Deploy → Run workflow → image_tag: <git-sha>
+# Deploy a specific tag manually via workflow_dispatch. Keep Branch: main. The tag selects the
+# version, and a run started from any other branch skips every job:
+# GitHub → Actions → Deploy → Run workflow → Branch: main → image_tag: <git-sha>
 ```
 
 What happens inside the `build` job on this run (in order of steps):

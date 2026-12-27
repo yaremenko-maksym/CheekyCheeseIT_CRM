@@ -110,4 +110,28 @@ assert_green "every other job that writes to the server waits for write-env" -- 
 assert_green "deploy.yml queues the next run instead of cancelling the running one" \
   -- grep -qE '^  cancel-in-progress: false$' "$DEPLOY_YML"
 
+# A run by hand changes the server only from main. deploy.yml gates its first job, and a job whose
+# `needs` was skipped is skipped too, so every other job must need it.
+main_only() { # <workflow> <job>: rc 0 when the job has the main condition
+  awk -v job="  $2:" '
+    $0 == job { on = 1; next }
+    /^  [a-z-]+:$/ { on = 0 }
+    on && $0 == "    if: github.ref == \047refs/heads/main\047" { found = 1 }
+    END { if (!found) print "FAIL: the job is not limited to main"; exit !found }' "$1"
+}
+SHIFT_YML="$GUARD_DIR/../../.github/workflows/salary-month-shift.yml"
+assert_green "deploy.yml: the build job runs only from main" -- main_only "$DEPLOY_YML" build
+assert_green "salary-month-shift.yml: the job runs only from main" -- main_only "$SHIFT_YML" shift-salary-months
+grep -v "refs/heads/main" "$SHIFT_YML" >"$WS/shift-any-ref.yml"
+assert_red "a workflow without the condition is caught" --contains "not limited to main" \
+  -- main_only "$WS/shift-any-ref.yml" shift-salary-months
+ungated="$(awk '
+  /^jobs:$/ { jobs = 1; next }
+  jobs && /^  [a-z-]+:$/ { job = $1; if (job != "build:") seen[job] = 1 }
+  /^    needs: / && /[ \[]build[],]?/ { delete seen[job] }
+  END { for (j in seen) print j }' "$DEPLOY_YML")"
+assert_green "every other job of deploy.yml needs build" -- test -z "$ungated"
+assert_green "a skipped run never replaces a deploy that waits" -- grep -qxF \
+  "  group: deploy-production\${{ github.ref != 'refs/heads/main' && '-skipped' || '' }}" "$DEPLOY_YML"
+
 guard_test_summary "deploy-stack-lock"

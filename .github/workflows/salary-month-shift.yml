@@ -1,7 +1,7 @@
 name: Salary Month Shift (Maintenance)
 
 # ── Trigger ─────────────────────────────────────────────────────────────────
-# ONE-SHOT maintenance workflow. Only triggered manually — never on push/PR.
+# ONE-SHOT maintenance workflow. Only triggered manually, from `main` — never on push/PR.
 # Run dry-run first, verify the output, then run with mode=apply and
 # confirm=SHIFT-SALARY-MONTHS to execute the actual UPDATE.
 on:
@@ -27,7 +27,10 @@ jobs:
   # ── Single SSH job: dry-run always; apply only when confirmed ─────────────
   shift-salary-months:
     name: Shift salary_month on VPS
+    # The job runs only when started from main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 15
 
     steps:
       - name: Run salary_month shift via SSH
