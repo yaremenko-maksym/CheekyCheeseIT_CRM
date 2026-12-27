@@ -226,7 +226,7 @@ jobs:
           if [ "$REQUIRED_CONTEXTS_OUTCOME" = "failure" ]; then
             kind=list-stopped
             next="Reading the required check list stopped the merge before any check was read: the branch protection list and .github/required-checks.json differ (they must be equal sets), branch protection could not be read, or the file on main is unreadable; see the Owner Verdict Merge run log. It does not retry on this head by itself."
-          elif grep -q '^fail ' <<<"$report"; then
+          elif grep -q '^fail:' <<<"$report"; then # the waiter prints fail:<conclusion> <name>
             kind=check-failed
             next="A required check FAILED on this commit, so it will NOT merge automatically on this head. A fix is a new push, which needs a new owner verdict for the new head."
           elif [ "$SQUASH_OUTCOME" = "failure" ] && ! grep -q '^pending ' <<<"$report"; then

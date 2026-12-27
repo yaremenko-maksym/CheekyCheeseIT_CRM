@@ -433,11 +433,30 @@ comment_of() { # <workflow> <start of the step name> [env…]: runs the step and
   cat "$WS/pr-comment.txt" 2>/dev/null || echo "no comment posted"
 }
 printf 'pass Lint\n' >"$WS/passed.txt"
-printf 'the pre-attempt check (wait) refused attempt 2/4\npending Lint (in_progress)\n' >"$WS/refused.txt"
+# The reports of a stopped merge come from the real scripts, so a case never holds a line that the
+# waiter does not print.
+cat >"$WS/gh-lint" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  *check-runs*) echo "{\"name\":\"Lint\",\"status\":\"$LINT_STATUS\",\"conclusion\":$LINT_CONCLUSION,\"started_at\":\"2026-01-01T00:00:01Z\",\"app_id\":15368,\"suite\":1}" ;;
+  *actions/runs*) echo "{\"id\":1,\"status\":\"$LINT_STATUS\",\"workflow\":1,\"suite\":1,\"started\":\"2026-01-01T00:00:00Z\"}" ;;
+esac
+STUB
+chmod +x "$WS/gh-lint"
+merge_report() { # <status> <conclusion as JSON> <report file>
+  env LINT_STATUS="$1" LINT_CONCLUSION="$2" REPORT_FILE="$3" GH_BIN="$WS/gh-lint" REPO=a/b PR_NUMBER=1 \
+    HEAD_SHA=1111111111111111111111111111111111111111 REQUIRED_CONTEXTS=Lint TIMEOUT_SECONDS=0 INTERVAL_SECONDS=0 \
+    PRE_ATTEMPT="$GUARD_DIR/wait-required-checks.sh" bash "$GUARD_DIR/gh-merge-pr-with-retry.sh" >/dev/null 2>&1
+  cat "$3"
+}
+assert_green "the report of a merge that waits for a check" --contains "pending Lint (in_progress)" \
+  -- merge_report in_progress null "$WS/refused.txt"
+assert_green "the report of a merge that a failed check stopped" --contains "fail:failure Lint" \
+  -- merge_report completed '"failure"' "$WS/failed.txt"
 AUTO_STEP="Explain why auto-merge did not complete"
 OWNER_STEP="Say what is pending or failed"
 assert_green "auto-merge: a refused re-check is named in the PR comment" \
-  --contains "refused attempt 2/4" --contains "pending Lint (in_progress)" --not-contains "after the checks passed" \
+  --contains "refused attempt 1/4" --contains "pending Lint (in_progress)" --not-contains "after the checks passed" \
   -- comment_of auto-merge-on-label.yml "$AUTO_STEP" SQUASH_OUTCOME=failure WAIT_CHECKS_OUTCOME=success \
   REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/refused.txt"
 assert_green "auto-merge: a merge step without a reason points at its log" --contains "left no reason" \
@@ -450,13 +469,12 @@ assert_green "auto-merge: an unreadable file list is named" --contains "could no
   -- comment_of auto-merge-on-label.yml "$AUTO_STEP" PIPELINE_FILES_OUTCOME=failure SQUASH_OUTCOME=skipped \
   WAIT_CHECKS_OUTCOME=skipped REPORT_FILE="$WS/none.txt" MERGE_REPORT_FILE="$WS/none.txt"
 assert_green "owner-verdict: a refused re-check is named in the PR comment" \
-  --contains "refused attempt 2/4" --contains "pending Lint (in_progress)" --not-contains "pass Lint" \
+  --contains "refused attempt 1/4" --contains "pending Lint (in_progress)" --not-contains "pass Lint" \
   -- comment_of owner-verdict-merge.yml "$OWNER_STEP" SQUASH_OUTCOME=failure REQUIRED_CONTEXTS_OUTCOME=success \
   VERDICT_STATE=completed/success REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/refused.txt"
 
 # One comment per head and kind. A stop that only waits for a check is `pending`, so it does not use
 # up the comment of a real stop; only the bot's own comment counts as "already said".
-printf 'the pre-attempt check (wait) refused attempt 1/4\nfail Lint (completed/failure)\n' >"$WS/failed.txt"
 printf 'gh pr merge failed: failed to merge\n' >"$WS/error.txt"
 owner_comment() { # <merge report> [<login> <kind of its comment>]…
   local report="$1" json='[]' login kind
@@ -468,16 +486,19 @@ owner_comment() { # <merge report> [<login> <kind of its comment>]…
       '. + [{id: (length + 1), user: {login: $l}, body: $b}]' <<<"$json")
   done
   printf '%s\n' "$json" >"$WS/comments.json"
-  comment_of owner-verdict-merge.yml "$OWNER_STEP" SQUASH_OUTCOME=failure REQUIRED_CONTEXTS_OUTCOME=success \
-    VERDICT_STATE=completed/success REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$report" COMMENTS="$WS/comments.json"
+  comment_of owner-verdict-merge.yml "$OWNER_STEP" SQUASH_OUTCOME="${SQUASH:-failure}" REQUIRED_CONTEXTS_OUTCOME=success \
+    VERDICT_STATE=completed/success REPORT_FILE="${WAITED:-$WS/passed.txt}" MERGE_REPORT_FILE="$report" COMMENTS="$WS/comments.json"
 }
+first_wait_comment() { WAITED="$1" SQUASH=skipped owner_comment "$WS/none.txt" "${@:2}"; }
 BOT='github-actions[bot]'
 assert_green "owner-verdict: a stop that only waits is of the kind pending" --contains ":pending -->" \
   --contains "merges automatically when the pending workflow" -- owner_comment "$WS/refused.txt"
 assert_green "owner-verdict: a real failure after a pending stop is still posted" --contains ":check-failed -->" \
-  --contains "fail Lint" -- owner_comment "$WS/failed.txt" "$BOT" pending
+  --contains "fail:failure Lint" -- owner_comment "$WS/failed.txt" "$BOT" pending
 assert_green "owner-verdict: a check that failed after a merge error is still posted" --contains ":check-failed -->" \
   -- owner_comment "$WS/failed.txt" "$BOT" merge-stopped
+assert_green "owner-verdict: a check that fails in the first wait after a pending comment is still posted" \
+  --contains ":check-failed -->" -- first_wait_comment "$WS/failed.txt" "$BOT" pending
 assert_green "owner-verdict: a merge error is of the kind merge-stopped" --contains ":merge-stopped -->" \
   -- owner_comment "$WS/error.txt" "$BOT" pending
 assert_green "owner-verdict: the bot's comment of the same kind -> no second one" --contains "no comment posted" \
