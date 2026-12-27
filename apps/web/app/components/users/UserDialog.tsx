@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from '@/components/ui/crm-dialog'
 import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
+import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { CreateWizardStepper } from './CreateWizardStepper'
@@ -398,7 +399,14 @@ export function UserDialog(props: UserDialogProps) {
     <>
       {/* A click outside also opens the email warning; the dialog under it stays until that is answered. */}
       <Dialog open={open} onOpenChange={(o) => !o && !pendingEmailChange && handleClose()}>
-        <CrmDialogContent maxWidth="sm:max-w-lg" data-testid="user-dialog">
+        <CrmDialogContent
+          maxWidth="sm:max-w-lg"
+          data-testid="user-dialog"
+          onCloseMouseDown={(e) => {
+            // A changed email asks its question on blur, so the press must take the focus from it.
+            if (!document.activeElement?.matches('[type="email"]')) keepFieldFocus(e)
+          }}
+        >
           <CrmDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {isCreate ? (

@@ -38,6 +38,8 @@ const CrmDialogContent = React.forwardRef<
     maxWidth?: string
     /** A save is in flight: the corner close button is off. */
     busy?: boolean
+    /** For a dialog with a field that must lose the focus before the dialog closes. */
+    onCloseMouseDown?: React.MouseEventHandler<HTMLButtonElement>
   }
 >(
   (
@@ -46,6 +48,7 @@ const CrmDialogContent = React.forwardRef<
       children,
       maxWidth = 'sm:max-w-md',
       busy,
+      onCloseMouseDown = keepFieldFocus,
       onOpenAutoFocus,
       onCloseAutoFocus,
       onInteractOutside,
@@ -88,7 +91,7 @@ const CrmDialogContent = React.forwardRef<
             // fix-round 1 (SPEC-M-1: 23 test files / ~230 tests break when this
             // same source is wrapped as a hook instead).
             aria-label={i18n._(msg`Закрити`)}
-            onMouseDown={keepFieldFocus}
+            onMouseDown={onCloseMouseDown}
             data-testid="dialog-close"
             disabled={busy}
             className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground"

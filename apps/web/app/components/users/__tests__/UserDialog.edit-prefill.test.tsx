@@ -187,6 +187,17 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     expect(screen.getByTestId('user-dialog-bank-recipient')).toHaveValue('Іваненко Іван')
   })
 
+  it('a press on the close button takes the focus from the email only, whose question comes on blur', () => {
+    mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
+    render(<UserDialog mode="edit" user={slimListItem as never} onClose={vi.fn()} />)
+    const close = screen.getByTestId('dialog-close')
+
+    screen.getByTestId('user-dialog-email').focus()
+    expect(fireEvent.mouseDown(close)).toBe(true)
+    screen.getByTestId('user-dialog-name').focus()
+    expect(fireEvent.mouseDown(close)).toBe(false)
+  })
+
   it('fetches the single-resource profile for the edited user', () => {
     mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
 
