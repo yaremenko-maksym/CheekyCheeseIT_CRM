@@ -7,9 +7,10 @@
 // `manifest*.ts`, which read `src/test` and are out of the product build (tsconfig.build.json).
 //
 // The TypeScript parser finds the imports, so a string or a comment is never taken for code. A
-// path built at run time, or a `require` under another name, cannot be read here, so product
-// code may not have one. Not seen: `new Function('return import(x)')`, and a path built at run
-// time that goes through a copy of `module` (`const m = module; m.require(x)`).
+// path built at run time, a `require` under another name, or `module` passed on as a value cannot
+// be read here, so product code may not have one. Not seen: `new Function('return import(x)')`,
+// and a module object taken out of `module.parent`, `module.children` or `require.cache`, unless
+// its `require` is called on the spot with the plain path of a test-only file.
 //
 // Run: node scripts/devops/check-api-test-only-imports.mjs [repo root]
 // Tests: scripts/devops/tests/test-check-api-test-only-imports.sh
@@ -54,8 +55,10 @@ function isModule(expression) {
 function isOnlyAName(node) {
   const { parent } = node
   if (ts.isShorthandPropertyAssignment(parent)) return false
-  if (ts.isExportSpecifier(parent)) return Boolean(parent.propertyName) && parent.name === node
-  return parent.name === node || ts.isTypeQueryNode(parent) || ts.isQualifiedName(parent)
+  if (ts.isExportSpecifier(parent) && !parent.parent.parent.moduleSpecifier)
+    return Boolean(parent.propertyName) && parent.name === node
+  const isName = parent.name === node || parent.propertyName === node
+  return isName || ts.isTypeQueryNode(parent) || ts.isQualifiedName(parent)
 }
 
 /** What is wrong with the module references of one file: a set of short names. */
@@ -78,6 +81,7 @@ function problems(file) {
     else if (memberName(node) === 'require') visitMemberRequire(node)
     else if (ts.isIdentifier(node) && node.text === 'require') visitRequire(node)
     else if (nameOf(node) === 'createRequire') visitCreateRequire(node)
+    if (ts.isExpression(node) && !ts.isOuterExpression(node) && isModule(node)) visitModule(node)
     ts.forEachChild(node, visit)
   }
   /** `callee` loads a module: read its path, or refuse when it is not called on the spot. */
@@ -96,19 +100,26 @@ function problems(file) {
   const visitRequire = (node) => {
     const { parent } = node
     if (isOnlyAName(node) || ts.isTypeOfExpression(parent)) return
-    // `const { require: r } = x` takes the module's own `require` only when `x` is the module.
-    if (ts.isBindingElement(parent) && parent.propertyName === node) {
-      const { initializer } = parent.parent.parent
-      if (initializer && isModule(initializer)) found.add('COMPUTED-IMPORT')
-      return
-    }
     const member = parent.expression === node && memberName(parent)
     if (['main', 'cache', 'extensions'].includes(member)) return
     loadCall(member === 'resolve' ? parent : node)
   }
+  // The module may be compared or have one named member read; as a value it could go anywhere.
+  const visitModule = (node) => {
+    if (ts.isIdentifier(node) && isOnlyAName(node)) return
+    const user = ts.walkUpOuterExpressions(node)
+    const isRead =
+      memberName(user) !== undefined && ts.skipOuterExpressions(user.expression) === node
+    const isCompared =
+      ts.isBinaryExpression(user) &&
+      [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(
+        user.operatorToken.kind,
+      )
+    if (!isRead && !isCompared) found.add('COMPUTED-IMPORT')
+  }
   // `const require = createRequire(<this file>)` keeps the name and the folder this guard reads.
   const visitCreateRequire = (node) => {
-    if (isOnlyAName(node)) return
+    if (node.parent.propertyName !== node && isOnlyAName(node)) return
     const call = node.parent
     const declared = ts.isCallExpression(call) && call.expression === node && call.parent
     const isOwn =

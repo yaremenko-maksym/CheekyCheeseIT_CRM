@@ -62,6 +62,15 @@ for line in \
   "export const load = (n: string) => require.main!.require(n)" \
   "const r = module.require; export const x = r($STUB)" \
   "const { require: r } = module; export const x = r($STUB)" \
+  "const { 'require': r } = module; export const x = r($STUB)" \
+  "let r; ({ require: r } = module); export const x = r($STUB)" \
+  "const q = module; const r = q.require; export const x = r($STUB)" \
+  "const q = module; const { require: r } = q; export const x = r($STUB)" \
+  "const q = require.main!; const r = q.require; export const x = r($STUB)" \
+  "const q = { module }; const r = q.module.require; export const x = r($STUB)" \
+  "const r = module['req' + 'uire']; export const x = r($STUB)" \
+  "export { module }" \
+  "export { createRequire as c } from 'node:module'" \
   "const o = { require }; export const x = o.require(\`./\${n}\`)" \
   "export { require }" \
   "import M from 'node:module'; const r = M['createRequire'](__filename)" \
@@ -92,6 +101,13 @@ for line in \
   "export class Rows { require(name: string) { return name } }" \
   "export enum Ssl { require = 'require' }" \
   "const x = 1; export { x as require }" \
+  "export { require } from './own'" \
+  "export { require as need } from './own'" \
+  "import { require as need } from './own'" \
+  "import { module as part } from './own'; export const x = part.module" \
+  "export const f = ({ module: part }: { module: string }) => part" \
+  "module.exports = { a: 1 }" \
+  "export const name = module.filename; if ((module) !== require.main) process.exit(0)" \
   "export type Load = typeof require" \
   "export const isCjs = typeof require !== 'undefined'" \
   "delete require.cache[__filename]" \
