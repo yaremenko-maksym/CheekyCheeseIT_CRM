@@ -1,7 +1,12 @@
 import { ForbiddenException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
-import { assertAccess, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
+import {
+  assertAccess,
+  assertManagerOwnsTeam,
+  hasTeamEditForm,
+  isHrOfTeam,
+} from './team-access.util'
 import type { ProjectWithMembers, TeamWithMembers } from './team-mapping.util'
 
 const PAST = new Date('2026-01-02T03:04:05.000Z')
@@ -42,6 +47,14 @@ describe('isHrOfTeam', () => {
   })
   it('false when the user relation is dangling (null)', () => {
     expect(isHrOfTeam(team([{ userId: 'u1', role: null, leftAt: null }]), 'u1')).toBe(false)
+  })
+})
+
+describe('hasTeamEditForm', () => {
+  it('the fields come with the edit form only: the role of the session counts too', () => {
+    const t = team([{ userId: 'u1', role: 'HR', leftAt: null }])
+    expect(hasTeamEditForm(t, actor('u1', 'HR'))).toBe(true)
+    expect(hasTeamEditForm(t, actor('u1', 'JUNIOR'))).toBe(false)
   })
 })
 

@@ -673,6 +673,17 @@ describe('ApprovalsService: a decision names the proposal it answers', () => {
     expect(txHandle.update).toHaveBeenCalled()
   })
 
+  it('cancel: a proposal with two open approvals is named by the id of one of them', async () => {
+    const { txHandle, service } = build(() =>
+      makeSelectAllForUpdateChain([
+        makeRow(),
+        makeRow({ id: 'b1000000-0000-4000-a000-000000000102', approverUserId: DROP_ID }),
+      ]),
+    )
+    await service.cancel(SUBJECT_TYPE, SUBJECT_ID, OPEN_ID)
+    expect(txHandle.update).toHaveBeenCalled()
+  })
+
   it.each(DECISIONS)('$name: no id, the open proposal is decided', async (c) => {
     const { txHandle, service } = build(c.selectChain)
     await c.decide(service)

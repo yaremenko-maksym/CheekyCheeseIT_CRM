@@ -46,7 +46,8 @@ export class TosService {
     createdByUserId: string
   }) {
     return this.db.db.transaction(async (tx: DrizzleTx) => {
-      const rows = (await tx
+      // Aggregates without GROUP BY: always one row.
+      const [current] = (await tx
         .select({
           max: sql<number | null>`MAX(${tosVersions.version})`,
           unchanged: sql<
@@ -54,9 +55,9 @@ export class TosService {
           >`BOOL_OR(${tosVersions.isActive} AND ${tosVersions.bodyMarkdown} = ${bodyMarkdown})`,
         })
         .from(tosVersions)
-        .execute()) as Array<{ max: number | null; unchanged: boolean | null }>
-      if (rows[0]?.unchanged) throw apiError('TOS_TEXT_UNCHANGED', HttpStatus.CONFLICT)
-      const nextVersion = (rows[0]?.max ?? 0) + 1
+        .execute()) as [{ max: number | null; unchanged: boolean | null }]
+      if (current.unchanged) throw apiError('TOS_TEXT_UNCHANGED', HttpStatus.CONFLICT)
+      const nextVersion = (current.max ?? 0) + 1
 
       await tx.update(tosVersions).set({ isActive: false }).where(eq(tosVersions.isActive, true))
 
