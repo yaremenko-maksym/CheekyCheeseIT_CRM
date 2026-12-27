@@ -19,6 +19,7 @@ import {
   render as rtlRender,
   screen,
   waitFor,
+  within,
   type RenderOptions,
 } from '@testing-library/react'
 import type { ReactElement } from 'react'
@@ -197,7 +198,7 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
   it.each([
     ['Escape', pressEscape],
     ['the corner X', pressCornerX],
-  ])('%s in a changed email asks about it first and keeps the dialog', (_what, press) => {
+  ])('%s in a changed email asks about it first and keeps the dialog', async (_what, press) => {
     mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
     const onClose = vi.fn()
     render(<UserDialog mode="edit" user={slimListItem as never} onClose={onClose} />)
@@ -207,8 +208,13 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     expect(screen.queryByTestId('email-change-warning')).toBeNull()
 
     press(email)
-    expect(screen.getByTestId('email-change-warning')).toHaveTextContent('new@example.com')
+    const warning = screen.getByTestId('email-change-warning')
+    expect(warning).toHaveTextContent('new@example.com')
     expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.click(within(warning).getByRole('button', { name: 'Скасувати' }))
+    await waitFor(() => expect(screen.getByTestId('dialog-close')).toHaveFocus())
+    expect(email).toHaveValue(fullProfileResponse.user.email)
   })
 
   it.each([

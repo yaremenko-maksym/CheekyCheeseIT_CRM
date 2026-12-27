@@ -408,6 +408,10 @@ export function UserDialog(props: UserDialogProps) {
       field.value !== originalEmail
     ) {
       field.blur()
+      // The field lost the focus to nothing: after the answer it goes to the X, one press from closing.
+      focusAfterWarning.current = document.querySelector<HTMLElement>(
+        '[data-testid="user-dialog"] [data-testid="dialog-close"]',
+      )
     } else {
       handleClose()
     }
