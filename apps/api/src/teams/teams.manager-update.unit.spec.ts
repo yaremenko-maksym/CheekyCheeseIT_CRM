@@ -6,6 +6,7 @@
 import { teamWriteResponseSchema, type SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 import { TEAM_RESPONSE_COLUMNS, TeamsService } from './teams.service'
 
 vi.mock('../job-sourcing/dirty-producers')
@@ -34,11 +35,20 @@ function harness(team: { managerId: string | null; archivedAt?: Date | null }) {
     }),
   }))
   const limit = vi.fn(async () => [{ role: 'MANAGER', archivedAt: null }])
+  const lock = makeJoinLock()
+  lock.roles[NEW_MGR] = 'MANAGER'
+  lock.roles[MGR] = 'MANAGER'
+  const findFirst = vi.fn(async () => {
+    // The team is read after its row lock.
+    expect(lock.teamLocks).toEqual([['no key update', 't1']])
+    return stored
+  })
+  const tx = { query: { teams: { findFirst } }, select: lock.select, update: () => ({ set }) }
+  const transaction = vi.fn(async (cb: (handle: unknown) => Promise<unknown>) => cb(tx))
   const db = {
     db: {
-      query: { teams: { findFirst: vi.fn(async () => stored) } },
       select: vi.fn(() => ({ from: () => ({ where: () => ({ limit }) }) })),
-      update: vi.fn(() => ({ set })),
+      transaction,
     },
   }
   const record = vi.fn(async () => undefined)
@@ -48,7 +58,7 @@ function harness(team: { managerId: string | null; archivedAt?: Date | null }) {
     { record } as never,
     makeNotificationsStub(),
   )
-  return { svc, set, record, returning }
+  return { svc, set, record, returning, lock, tx, transaction, findFirst }
 }
 
 describe('TeamsService.update — MANAGER (design §5)', () => {
@@ -81,12 +91,20 @@ describe('TeamsService.update — ADMIN-only managerId setter (AC 4)', () => {
       managerId: NEW_MGR,
     })
     expect(h.set.mock.calls[0]![0]['managerId']).toBe(NEW_MGR)
-    expect(h.record).toHaveBeenCalledWith({
-      actorId: 'owner-1',
-      targetId: 't1',
-      action: 'team_updated',
-      changes: { managerId: { before: MGR, after: NEW_MGR } },
-    })
+    expect(h.record).toHaveBeenCalledExactlyOnceWith(
+      {
+        actorId: 'owner-1',
+        targetId: 't1',
+        action: 'team_updated',
+        changes: { managerId: { before: MGR, after: NEW_MGR } },
+      },
+      h.tx,
+    )
+    // The operator behind the session and the chosen manager, by id.
+    expect(h.lock.locks).toEqual([
+      ['share', NEW_MGR],
+      ['share', 'owner-1'],
+    ])
   })
 
   it('ADMIN clears the manager: null written and audited, actor is the ADMIN himself', async () => {
@@ -100,7 +118,9 @@ describe('TeamsService.update — ADMIN-only managerId setter (AC 4)', () => {
         actorId: 'admin-1',
         changes: { managerId: { before: MGR, after: null } },
       }),
+      h.tx,
     )
+    expect(h.lock.locks).toEqual([['share', 'admin-1']])
   })
 
   it('ADMIN re-sending the same manager writes it but audits nothing', async () => {
@@ -110,6 +130,43 @@ describe('TeamsService.update — ADMIN-only managerId setter (AC 4)', () => {
     })
     expect(h.set.mock.calls[0]![0]['managerId']).toBe(MGR)
     expect(h.record).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['archived', { archivedAt: new Date() }],
+    ['no longer a MANAGER', { roles: { [NEW_MGR]: 'HR' } }],
+  ])('a chosen manager %s under the lock is refused 400, the team not read', async (_l, change) => {
+    const h = harness({ managerId: MGR })
+    Object.assign(h.lock, change)
+    await expect(
+      h.svc.update('t1', 'Team', undefined, who('admin-1', 'ADMIN'), { managerId: NEW_MGR }),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'MANAGER_ASSIGN_NOT_A_MANAGER' } })
+    expect(h.findFirst).not.toHaveBeenCalled()
+    expect(h.set).not.toHaveBeenCalled()
+  })
+
+  it('a changed share override is audited with the stored value, in the transaction', async () => {
+    const h = harness({ managerId: MGR })
+    await h.svc.update('t1', 'Team', undefined, who('admin-1', 'ADMIN'), {
+      seniorSharePercentOverride: 40,
+    })
+    expect(h.record).toHaveBeenCalledExactlyOnceWith(
+      {
+        actorId: 'admin-1',
+        targetId: 't1',
+        action: 'team_updated',
+        changes: { seniorSharePercentOverride: { before: null, after: 40 } },
+      },
+      h.tx,
+    )
+  })
+
+  it('starts again after a deadlock', async () => {
+    const h = harness({ managerId: MGR })
+    h.transaction.mockRejectedValueOnce(Object.assign(new Error('deadlock'), { code: '40P01' }))
+    await h.svc.update('t1', 'Team', undefined, who('admin-1', 'ADMIN'))
+    expect(h.transaction).toHaveBeenCalledTimes(2)
+    expect(h.set).toHaveBeenCalledOnce()
   })
 
   it('a MANAGER sending managerId is refused 403 and nothing is written', async () => {

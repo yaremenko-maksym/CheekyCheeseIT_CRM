@@ -1,10 +1,16 @@
 import type { SQL } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/pg-proxy'
 import { describe, expect, it, vi } from 'vitest'
 import { teamMembers } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 import { render } from '../test/__test-helpers__/team-membership-deps'
-import { addTeamMembers, lockJoiningUsers, reactivateTeamMember } from './team-members-write.util'
+import {
+  addTeamMembers,
+  lockJoiningUsers,
+  lockRegularTeamsOf,
+  reactivateTeamMember,
+} from './team-members-write.util'
 
 const handleOf = (lock: ReturnType<typeof makeJoinLock>) => lock as unknown as DrizzleTx
 
@@ -62,6 +68,26 @@ function fakeHandle(failWith?: unknown) {
   const insert = vi.fn(() => ({ values }))
   return { handle: { insert } as unknown as DrizzleTx, insert, values }
 }
+
+describe('lockRegularTeamsOf', () => {
+  it('locks the regular teams these users are active on for share, in id order', async () => {
+    const queries: Array<{ sql: string; params: unknown[] }> = []
+    const db = drizzle(async (sql, params) => {
+      queries.push({ sql, params })
+      return { rows: [] }
+    })
+    await lockRegularTeamsOf(db as unknown as DrizzleTx, ['d1', 'd2'])
+    expect(queries).toEqual([
+      {
+        sql:
+          'select "id" from "teams" where ("teams"."id" in (select "team_id" from "team_members"' +
+          ' where ("team_members"."user_id" in ($1, $2) and "team_members"."left_at" is null))' +
+          ' and "teams"."type" <> $3) order by "teams"."id" asc for share',
+        params: ['d1', 'd2', 'DROP'],
+      },
+    ])
+  })
+})
 
 describe('addTeamMembers', () => {
   it('writes every row in one multi-row insert into team_members', async () => {

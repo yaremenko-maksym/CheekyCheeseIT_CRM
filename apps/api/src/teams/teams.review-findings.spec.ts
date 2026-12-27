@@ -115,13 +115,14 @@ function makeUpdateDb(storedOverride: number | null = null) {
   const updateFn = vi.fn().mockReturnValue({ set: setFn })
   const findFirstFn = vi.fn().mockResolvedValue(team)
 
+  const tx = {
+    query: { teams: { findFirst: findFirstFn } },
+    update: updateFn,
+    select: makeJoinLock().select,
+  }
   const dbSvc: DbSvc = {
     db: {
-      query: { teams: { findFirst: findFirstFn } },
-      update: updateFn,
-      select: vi.fn(),
-      insert: vi.fn(),
-      delete: vi.fn(),
+      transaction: (cb: (handle: unknown) => Promise<unknown>) => cb(tx),
     } as unknown as NodePgDatabase<typeof schema>,
   }
 

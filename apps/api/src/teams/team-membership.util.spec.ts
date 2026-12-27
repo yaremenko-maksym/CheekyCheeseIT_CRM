@@ -466,7 +466,8 @@ describe('addTeamMember', () => {
       await expect(removeTeamMember(foreign.deps, 'T1', 'u1', manager)).rejects.toMatchObject(
         refusal(403, 'MANAGER_TEAM_OUT_OF_SCOPE'),
       )
-      expect(foreign.transaction).not.toHaveBeenCalled()
+      expect(foreign.updates).toEqual([])
+      expect(foreign.record).not.toHaveBeenCalled()
     })
   })
 
@@ -768,7 +769,8 @@ describe('removeTeamMember', () => {
     await expect(removeTeamMember(m.deps, 'T1', 'jr', hr)).rejects.toBeInstanceOf(
       ForbiddenException,
     )
-    expect(m.transaction).not.toHaveBeenCalled()
+    expect(m.updates).toEqual([])
+    expect(m.record).not.toHaveBeenCalled()
   })
 
   it('404 TEAM_MEMBER_NOT_FOUND for a non-member and for an already-removed member', async () => {
@@ -798,7 +800,6 @@ describe('removeTeamMember', () => {
     await expect(removeTeamMember(m.deps, 'T1', 'mgr', hr)).rejects.toMatchObject(
       refusal(403, 'TEAM_REMOVE_MANAGER_ADMIN_ONLY'),
     )
-    expect(m.transaction).not.toHaveBeenCalled()
     expect(m.updates).toEqual([])
     expect(m.record).not.toHaveBeenCalled()
   })
@@ -833,7 +834,8 @@ describe('removeTeamMember', () => {
     await expect(removeTeamMember(m.deps, 'T1', 'h1', admin)).rejects.toMatchObject(
       refusal(400, 'HR_REQUIRED_MINIMUM_ONE'),
     )
-    expect(m.transaction).not.toHaveBeenCalled()
+    expect(m.updates).toEqual([])
+    expect(m.record).not.toHaveBeenCalled()
   })
 
   it('removes an HR when a second ACTIVE HR remains (user-less rows tolerated)', async () => {
@@ -898,25 +900,35 @@ describe('removeTeamMember', () => {
 
   it('404 and no audit row when the row was closed since the read', async () => {
     const m = makeDeps({ team: team([{ userId: 'j1', role: 'JUNIOR' }]), alreadyBack: true })
-    vi.mocked(markSeniorDirty).mockClear()
     await expect(removeTeamMember(m.deps, 'T1', 'j1', admin)).rejects.toMatchObject(
       refusal(404, 'TEAM_MEMBER_NOT_FOUND'),
     )
     expect(m.record).not.toHaveBeenCalled()
-    expect(markSeniorDirty).not.toHaveBeenCalled()
   })
 
-  it('marks the removed user dirty in the same tx, after the membership write and the audit row', async () => {
+  it('locks the actor and the member by id under share, then the team, before it reads the team', async () => {
     const m = makeDeps({ team: team([{ userId: 'j1', role: 'JUNIOR' }]) })
-    vi.mocked(markSeniorDirty)
-      .mockReset()
-      .mockImplementationOnce(async () => {
-        expect(m.updates).toHaveLength(1)
-        expect(m.record).toHaveBeenCalledTimes(1)
-        return false
-      })
-    await removeTeamMember(m.deps, 'T1', 'J1', admin)
-    expect(vi.mocked(markSeniorDirty).mock.calls).toEqual([[m.tx, 'j1', 'senior.team']])
+    m.teamsFind.mockImplementation(async () => {
+      expect(m.txSelects).toHaveLength(3)
+      return team([{ userId: 'j1', role: 'JUNIOR' }])
+    })
+    const as = { id: 'imp-as', role: 'ADMIN', impersonatorId: 'real-op' } as unknown as SessionUser
+    await removeTeamMember(m.deps, 'T1', 'J1', as)
+    expect(m.txSelects.map((s) => [s.table, s.lock, render(s.where!).params])).toEqual([
+      [users, 'share', ['j1']],
+      [users, 'share', ['real-op']],
+      [teams, 'no key update', ['T1']],
+    ])
+    expect(m.txSelects[2]!.fields).toEqual(['id'])
+    expect(m.updates).toHaveLength(1)
+  })
+
+  it('starts again after a deadlock', async () => {
+    const m = makeDeps({ team: team([{ userId: 'j1', role: 'JUNIOR' }]) })
+    m.transaction.mockRejectedValueOnce(Object.assign(new Error('deadlock'), { code: '40P01' }))
+    await removeTeamMember(m.deps, 'T1', 'j1', admin)
+    expect(m.transaction).toHaveBeenCalledTimes(2)
+    expect(m.updates).toHaveLength(1)
   })
 
   it('audit role is null for a member row with no joined user; actor is the caller when not impersonating', async () => {

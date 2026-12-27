@@ -12,7 +12,7 @@ import { asc, type SQL } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
 import { RestartTransaction } from '../database/pg-errors'
-import { users } from '../database/schema'
+import { teams, users } from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { assertArchiveCascadeInScope } from '../users/manager-user-writes'
 import { TeamsService } from './teams.service'
@@ -31,7 +31,8 @@ const dropTeam = { id: 't1', type: 'DROP', archivedAt: null }
 
 /**
  * Scripted tx; `log` records row locks, the share cancel, the cascade gate and writes in call order.
- * Select results, in the order `archiveDropTeam` reads: locked drops, live projects of each locked
+ * Select results, in the order `archiveDropTeam` awaits them (a MANAGER's `FOR SHARE` lock of the
+ * regular teams takes none): locked drops, live projects of each locked
  * drop, team, active drop rows, active senior. `archived`: the projects its UPDATE returns.
  */
 function harness(selects: unknown[][], archived: string[] = []) {
@@ -40,7 +41,6 @@ function harness(selects: unknown[][], archived: string[] = []) {
   const queue = [...selects]
   const tx = {
     select: vi.fn(() => {
-      const rows = queue.shift() ?? []
       const c: Record<string, unknown> = {}
       for (const m of ['from', 'innerJoin', 'where']) c[m] = () => c
       c.orderBy = (...cols: SQL[]) => {
@@ -49,10 +49,10 @@ function harness(selects: unknown[][], archived: string[] = []) {
       }
       c.for = (mode: string) => {
         log.push(`lock:${mode}`)
-        return c
+        return mode === 'share' ? Promise.resolve([]) : c
       }
       c.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
-        Promise.resolve(rows).then(res, rej)
+        Promise.resolve(queue.shift() ?? []).then(res, rej)
       return c
     }),
     update: vi.fn(() => {
@@ -95,9 +95,17 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
     const h = harness([[{ id: 'drop-1' }], [], [dropTeam], [{ userId: 'drop-1' }], []])
     await h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', mgr)
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'm-1', 'drop-1')
-    expect(h.log.slice(0, 5)).toEqual(['lock:update', 'cancel', 'lock:update', 'gate', 'write'])
+    // The regular teams of the drops are locked before the first write and before the drop team.
+    expect(h.log.slice(0, 6)).toEqual([
+      'lock:update',
+      'lock:share',
+      'cancel',
+      'lock:update',
+      'gate',
+      'write',
+    ])
     // PR #1798, CR-L-4: the drops are locked in the id order of `lockDropOfTeam`.
-    expect(h.orders).toEqual([[asc(users.id)]])
+    expect(h.orders).toEqual([[asc(users.id)], [asc(teams.id)]])
   })
 
   it('a drop added since the early check is checked under the lock; out of scope archives nothing', async () => {
@@ -108,7 +116,7 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
     })
     await expect(h.service.archiveDropTeam('t1', h.tx as never, undefined, mgr)).rejects.toBe(OUT)
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'm-1', 'drop-9')
-    expect(h.log).toEqual(['lock:update', 'cancel', 'lock:update', 'gate'])
+    expect(h.log).toEqual(['lock:update', 'lock:share', 'cancel', 'lock:update', 'gate'])
     expect(h.tx.update).not.toHaveBeenCalled()
   })
 
@@ -133,6 +141,7 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
       const h = harness([[{ id: 'drop-1' }], [], [dropTeam], [{ userId: 'drop-1' }], []])
       await h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', actor)
       expect(cascadeGate).not.toHaveBeenCalled()
+      expect(h.log).not.toContain('lock:share')
       // the projects, the drop user row, then the team row
       expect(h.tx.update).toHaveBeenCalledTimes(3)
     }

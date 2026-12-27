@@ -137,7 +137,7 @@ export function makeDeps(opts: {
     .mockResolvedValue(opts.lockedMembers ?? (members ?? []).filter((m) => m.leftAt === null))
   const tx = {
     marker: 'tx',
-    query: { teamMembers: { findMany: txMembersFind } },
+    query: { teams: { findFirst: teamsFind }, teamMembers: { findMany: txMembersFind } },
     select: txSelect,
     update: (table: unknown) => ({
       set: (set: unknown) => ({
