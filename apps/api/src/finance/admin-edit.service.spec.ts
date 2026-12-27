@@ -950,4 +950,20 @@ describe('AdminEditService.adminUpdateTransaction — periodMonth across the cut
     )
     expect(set.periodMonth).toBe('2026-12')
   })
+
+  // The month and the origin decide who owns the cron marker, and the period follows the month.
+  it.each([
+    ['a changed salary month', { salaryMonth: '2026-10' }, { salaryMonth: '2026-09' }, true],
+    ['a moved period', { txDate: new Date('2026-11-25') }, { txDate: '2026-12-02' }, true],
+    ['a note alone', { salaryMonth: '2026-10' }, { notes: 'n' }, false],
+  ])(
+    '%s decides whether the UPDATE names the salary month and origin it read',
+    async (_n, row, data, bound) => {
+      const ctx = makeCtx({ row })
+      await ctx.svc.adminUpdateTransaction(TX_ID, data, ADMIN)
+      const { sql: where } = dialect.sqlToQuery(txUpdate(ctx).where as never)
+      expect(where.includes('"salary_month" IS NOT DISTINCT FROM')).toBe(bound)
+      expect(where.includes('"salary_origin" IS NOT DISTINCT FROM')).toBe(bound)
+    },
+  )
 })
