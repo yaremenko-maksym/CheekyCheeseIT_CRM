@@ -923,7 +923,7 @@ describe('/finance: what the page does for its list', () => {
     expect(screen.queryAllByTestId('tx-row-menu-tx-1')).toHaveLength(count)
   })
 
-  it.each(['HR', 'JUNIOR'])('%s on a desktop sees only their own salaries', async (role) => {
+  it.each(['HR', 'JUNIOR'])('%s on a desktop: the page is the table of salaries', async (role) => {
     viewer.role = role
     const salary = { type: 'SALARY', salaryMonth: '2026-11' }
     rows.push(

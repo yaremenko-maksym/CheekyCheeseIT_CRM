@@ -1697,7 +1697,7 @@ describe('a refusal because the row has changed', () => {
   })
 
   it.each([
-    ['got the receipt of somebody else', {}, 'Немає прав прикріпити чек'],
+    ['stopped taking a receipt', {}, 'Немає прав прикріпити чек'],
     [
       'was paid with his receipt',
       { status: 'PAID', receiptExternalUrl: 'https://example.com/his' } as const,
@@ -1706,7 +1706,6 @@ describe('a refusal because the row has changed', () => {
   ])('a MANAGER, the row %s meanwhile: no receipt can be attached', async (_, now, says) => {
     auth.user = { id: 'u1', role: 'MANAGER' }
     send.attachReceipt.mockRejectedValueOnce(refused('FINANCE_MANAGER_CASH_OUT_OF_SCOPE'))
-    // A receipt that is not his own is never shown to him.
     send.getTransaction.mockResolvedValue(row({ ...theirs, ...now, canAttachReceipt: false }))
     open(RECEIPT, row({ canAttachReceipt: true }))
     change(RECEIPT)

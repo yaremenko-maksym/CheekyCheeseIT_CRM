@@ -367,7 +367,7 @@ describe('a refused write on a row, whose form was closed (RF-M-3)', () => {
     expect(plain(failure()!)).toContain('Не збережено: −70,00 USDПідтвердження оплати, Олег,')
   })
 
-  it('the other side is the one this person sees in the list', () => {
+  it('the other side is named as in the list', () => {
     show()
     const own = { ...PAID, id: 'a', senderName: 'Ніна', receiverId: 'adm', receiverName: 'Віктор' }
     refused(5, { rows: [own as TransactionDto] })

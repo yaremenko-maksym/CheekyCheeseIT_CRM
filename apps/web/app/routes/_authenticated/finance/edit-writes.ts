@@ -112,7 +112,7 @@ const ROW_STATE_REFUSALS: ReadonlySet<string | null> = new Set<ApiErrorCode>([
   'FINANCE_EDIT_INCOME_CASH_SETTLED',
   'FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN',
   'FINANCE_EDIT_REJECTED_ONLY',
-  // Of the edits only the receipt of a MANAGER gets it, and his form opened on a row that allowed it.
+  // Among the edits only the receipt form gets it, and it opened on a row that still took a receipt.
   'FINANCE_MANAGER_CASH_OUT_OF_SCOPE',
   'FINANCE_ONCHAIN_DEPOSIT_AMOUNT_LOCKED',
   'FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW',
