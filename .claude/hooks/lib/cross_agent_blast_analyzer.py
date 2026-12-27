@@ -1037,14 +1037,14 @@ def is_mutating(name, args):
     return False
 
 
-def sed_programs(name, args):
+def sed_programs(name, args, live=r"[*?\[{(~$`<]"):
     """Indexes of the words of a `sed` that are its program, not a file (backlog 582): the
     word after `-e`, or the first operand when no option before it could carry a program.
     Only a word that is a program in GNU and in BSD sed. They differ in two ways: BSD takes the
     word after a bare `-i` as its suffix (`-i -e FILE`), and reads no option after an operand
     (`p a -e FILE`). Any option shape not listed ends the reading. An unquoted glob or expansion
     anywhere in the command exempts nothing: it may put a file in the program's place."""
-    if name != "sed" or re.search(r"[*?\[{(~$`<]", unquoted(cmd)):
+    if name != "sed" or re.search(live, unquoted(cmd)):
         return set()
     found, first, suffix_empty = set(), None, False
     for i, a in enumerate(args):
@@ -1243,8 +1243,10 @@ ledger_hits = [t.strip("\x22\x27") for t in redirect_targets + raw_targets
                if names_ledger(t, bases_for(t))]
 for n, a in toks:
     if is_mutating(n, a):
-        # a sed program may write a file itself (`w <file>`): one that names the ledger stays
-        skip = {i for i in sed_programs(n, a) if "cross-agent" not in a[i].lower()}
+        # a sed program may write a file itself (`w <file>`): one that names the ledger stays.
+        # `sed '11s/.*/x/' $F`: a `$F` can make the program a file, but with no unquoted glob in the
+        # command its quoted `*` stays a plain character, so it names no ledger file
+        skip = {i for i in sed_programs(n, a, r"[*?\[{(~`<]") if "cross-agent" not in a[i].lower()}
         ledger_hits += [x for i, x in enumerate(a) if i not in skip and names_ledger(x, bases_for(x))]
 if ledger_hits:
     reasons.append(

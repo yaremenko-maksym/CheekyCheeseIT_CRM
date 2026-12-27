@@ -534,14 +534,17 @@ done
 # program that names the ledger (`w <file>`), and every real operand, are still judged.
 for c in "sed -i '' '141,142s/.*//' ./a.txt" "sed -i '' -e '/^msgid \"x\"\$/,/^\$/d' ./a.txt" \
   "sed -n 's/.*/X/p' ./a.txt" "sed -i '' 's/a: /b: /; s/c/d/' ./te.txt" "sed -i '' 's/^p = .*/&/' ./te.txt" \
-  "sed -i '' '25s/.*/- the ... \`uses:\` line, ... quoted ... /' ./a.md"; do
+  "sed -i '' '25s/.*/- the ... \`uses:\` line, ... quoted ... /' ./a.md" \
+  "D=./d; sed -i '' '11s/.*/- **Log.** text./;36s/a/b/' \$D/a.md" "sed -i '' '8s/.*/x/' \"\$D\"/a.md \$D/b.md"; do
   assert_green "a sed program is not a path: $c" --not-contains '"decision": "block"' \
     -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
 done
 for c in "sed -i '' 's/.*//w ./.cross-agent-pending/x' a" "sed -i -e p '.cross-agent-w*'" \
   "sed -i -fprog '$L'" "sed -e p -i -e './.c*-w*'" "sed -i -e './.c*-w*'" "sed -i '' p a -e './.c*-w*'" \
   "sed -i '' -f -e './.c*-w*'" "sed -i '' -e a\"\"* './.c*-w*'" "sed -i '' ./b* './.c*-w*'" \
-  "sed -i '' '25s/.*/- the ... x/' $L" "sed -i '' $L" "sed -i '' '/^a.*/w $L' a.md"; do
+  "sed -i '' '25s/.*/- the ... x/' $L" "sed -i '' $L" "sed -i '' '/^a.*/w $L' a.md" \
+  "sed -i '' '11s/.*/x/' \$D/a.md $L" "sed -i '' '11s/.*/x/w $L' \$D/a.md" "sed -i '' '11s/.*/x/' \$D/a.md ./.c*-w*" \
+  "sed -i '' '11s/.*/x/' \$D/a.md './.c*-w*'" "sed -i '' .c*-w* \$D"; do
   assert_red "a sed that can write the ledger: $c" --contains 'LEDGER-WRITE' \
     -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
 done
