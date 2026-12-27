@@ -216,7 +216,8 @@ export function DocumentDetailDialog({
   // Для загруженных PDF/файлов — presigned S3 URL → blob (кешируется SW)
   const docBlob = useDocumentBlob(
     isContractVirtual ? null : doc?.id,
-    open && !isContractVirtual && Boolean(doc),
+    // The API does not hand out the file of an archived document.
+    open && !isContractVirtual && !isDeleted && Boolean(doc),
     displayName,
   )
 
@@ -389,14 +390,14 @@ export function DocumentDetailDialog({
                 data-testid="document-detail-preview"
                 className="relative h-[60vh] max-h-[560px] min-h-[360px] w-full overflow-y-auto rounded-xl border border-border bg-muted"
               >
-                {isImage ? (
+                {isImage && !isDeleted ? (
                   <DocumentImage
                     docId={doc.id}
                     alt={displayName}
                     variant="full"
                     className="h-full w-full"
                   />
-                ) : isPdf || isContractVirtual ? (
+                ) : (isPdf && !isDeleted) || isContractVirtual ? (
                   /* PDF inline preview через blob */
                   <PdfPreview
                     blobUrl={activeBlobUrl}

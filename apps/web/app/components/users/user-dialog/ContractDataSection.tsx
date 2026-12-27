@@ -36,7 +36,12 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
               validators={{
                 onBlur: ({ value, fieldApi }) => {
                   if (!fieldApi.state.meta.isDirty) return undefined
-                  if (!value.trim()) return undefined
+                  if (!value.trim()) {
+                    // The API cannot clear a name that is on record: say so, do not drop the edit.
+                    return fieldApi.form.options.defaultValues?.legalFullName
+                      ? translateZodCode('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT')
+                      : undefined
+                  }
                   const r = z
                     .string()
                     .min(5, 'zod.LEGAL_FULL_NAME_MIN')
