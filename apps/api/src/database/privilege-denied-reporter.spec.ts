@@ -9,6 +9,7 @@ import {
   PrivilegeDeniedReporter,
   installPrivilegeDeniedReporter,
   privilegeDeniedLine,
+  privilegeDeniedSink,
 } from './privilege-denied-reporter'
 
 vi.mock('node:fs', async (original) => ({
@@ -118,8 +119,10 @@ describe('PrivilegeDeniedReporter journal', () => {
 
   it('creates an empty journal at bootstrap, so the deploy can tell "clean" from "not there"', () => {
     boot('production')
-    // The literal: the deploy script reads this very path.
-    expect(append.mock.calls).toEqual([['/tmp/crm-db-privilege-denied.jsonl', '', { mode: 0o600 }]])
+    // The literal: the deploy script and the compose bind mount name this very path.
+    expect(append.mock.calls).toEqual([
+      ['/var/lib/crm-privilege-journal/journal.jsonl', '', { mode: 0o644 }],
+    ])
   })
 
   it('appends one record per 42501: the time first, then the contract line, no parameter value', async () => {
@@ -127,13 +130,18 @@ describe('PrivilegeDeniedReporter journal', () => {
     await query().catch(() => undefined)
 
     const written = String(append.mock.calls[1]?.[1])
-    // The deploy reads the time by position: characters 8-26.
-    expect(written).toMatch(/^\{"ts":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z",/)
-    expect(written.endsWith('}\n')).toBe(true)
-    expect((JSON.parse(written) as { line: string }).line).toBe(
-      'db_privilege_denied sqlstate=42501 table=document_access_log ctx=pool',
+    // The whole record, byte for byte: the standing watch refuses a line of any other shape, and
+    // the deploy reads the time by position (characters 8-26).
+    expect(written).toMatch(
+      /^\{"ts":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z","line":"db_privilege_denied sqlstate=42501 table=document_access_log ctx=pool"\}\n$/,
     )
     expect(append).toHaveBeenCalledTimes(2)
+  })
+
+  it('the sink for a second pool writes into the same journal', () => {
+    boot('production')
+    privilegeDeniedSink('db_privilege_denied sqlstate=42501 table=users ctx=pool')
+    expect(String(append.mock.calls[1]?.[1])).toContain('table=users ctx=pool')
   })
 
   it('writes no file outside production', async () => {

@@ -58,13 +58,15 @@ import { PG_INSUFFICIENT_PRIVILEGE, dbIdentifier, findPgError } from './pg-error
 
 /*
  * THE JOURNAL (backlog 245). The log line above can be forged: request text reaches Nest's text
- * log. A request cannot write a file, so in production the same line also goes to this file inside
- * the container, one `{"ts","line"}` JSON record each, and the deploy fails on an entry. The path
- * and the leading `{"ts":"<ISO time>"` are read by scripts/devops/deploy-stack-on-vps.sh: change
- * both together (tests/test-check-api-permission-denied.sh pins the path on both sides).
+ * log. A request cannot write a file, so in production the same line also goes to this file, one
+ * `{"ts","line"}` JSON record each. The deploy fails on an entry (deploy-stack-on-vps.sh), and the
+ * standing watch goes red on one or on a line of any other shape (check-api-permission-denied.sh):
+ * change path and record together with both (tests/test-check-api-permission-denied.sh pins them).
+ * The directory is a bind mount in docker-compose.prod.yml, so the file outlives the container; the
+ * watch reads it on the host as another user, hence mode 0644. It holds table names, no data.
  */
-export const PRIVILEGE_JOURNAL_PATH = '/tmp/crm-db-privilege-denied.jsonl'
-/** Per process start; a flood must not fill the container's disk. */
+export const PRIVILEGE_JOURNAL_PATH = '/var/lib/crm-privilege-journal/journal.jsonl'
+/** Per process start; a flood must not fill the disk. */
 export const PRIVILEGE_JOURNAL_MAX_LINES = 1000
 
 type Fn = (...args: unknown[]) => unknown
@@ -143,6 +145,11 @@ function patchClient(client: { query: Fn }, sink: (line: string) => void): void 
   client.query = observing(client.query, 'client', sink)
 }
 
+let appSink = (line: string): void => new Logger('DatabasePrivilege').error(line)
+
+/** The application's sink (log line and journal), for every pool the API opens beside the main one. */
+export const privilegeDeniedSink = (line: string): void => appSink(line)
+
 /**
  * Installs the reporter on the application's pool at startup. `OnApplicationBootstrap`, not
  * `OnModuleInit`: it runs after EVERY module's init, so `DatabaseService` has certainly
@@ -160,10 +167,11 @@ export class PrivilegeDeniedReporter implements OnApplicationBootstrap {
     // `DatabaseService.db` is declared as a plain `NodePgDatabase`, whose type omits the
     // `$client` that `drizzle(pool)` really returns (measured: `db.$client === pool`).
     const { $client } = this.database.db as unknown as { $client: Pool }
-    installPrivilegeDeniedReporter($client, (line) => {
+    appSink = (line) => {
       this.logger.error(line)
       journal(line)
-    })
+    }
+    installPrivilegeDeniedReporter($client, privilegeDeniedSink)
   }
 
   /** Creates the journal (its presence is what tells the deploy it can be read) and returns its writer. */
@@ -171,7 +179,7 @@ export class PrivilegeDeniedReporter implements OnApplicationBootstrap {
     let left = PRIVILEGE_JOURNAL_MAX_LINES
     const append = (text: string): void => {
       try {
-        appendFileSync(PRIVILEGE_JOURNAL_PATH, text, { mode: 0o600 })
+        appendFileSync(PRIVILEGE_JOURNAL_PATH, text, { mode: 0o644 })
       } catch (err) {
         left = 0 // One report is enough: the log line above still goes out for every 42501.
         this.logger.warn(
