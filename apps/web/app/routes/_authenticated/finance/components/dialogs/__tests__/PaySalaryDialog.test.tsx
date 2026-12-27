@@ -29,7 +29,7 @@ import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { spyOnScroll } from '@/test/scroll-spy'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { kyivToday } from '@crm/shared'
+import { kyivDayOf, kyivToday } from '@crm/shared'
 
 vi.mock('@/lib/axios', () => ({
   api: {
@@ -534,16 +534,18 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     })
   })
 
-  it('prefers txDate over createdAt and clamps a future salary payment date', async () => {
+  // Owner decision 2026-12-27: paid early, a planned salary gets the real payment day.
+  it('offers an ADMIN today for a salary planned for later, back to the day it was created', async () => {
+    const createdAt = new Date(Date.now() - 3 * 86_400_000).toISOString()
     renderDialog({
       ...(TX as object),
       id: 'future-salary',
       txDate: '2099-04-05T00:00:00.000Z',
-      createdAt: '2098-01-01T00:00:00.000Z',
+      createdAt,
     } as typeof TX)
     const date = await screen.findByTestId('pay-salary-txdate')
-    await waitFor(() => expect(date).toHaveValue('2099-04-05'))
-    expect(date).toHaveAttribute('min', '2099-04-05')
+    await waitFor(() => expect(date).toHaveValue(kyivToday()))
+    expect(date).toHaveAttribute('min', kyivDayOf(new Date(createdAt)))
   })
 
   it('recomputes the payment date when the salary transaction changes without remounting', async () => {
@@ -558,9 +560,11 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       txDate: '2099-05-06T00:00:00.000Z',
     } as typeof TX
     const view = renderDialog(first)
-    await waitFor(() => expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('2099-04-05'))
+    const date = await screen.findByTestId('pay-salary-txdate')
+    fireEvent.change(date, { target: { value: '2026-05-02' } })
+    expect(date).toHaveValue('2026-05-02')
     view.rerenderDialog(second)
-    await waitFor(() => expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('2099-05-06'))
+    await waitFor(() => expect(screen.getByTestId('pay-salary-txdate')).toHaveValue(kyivToday()))
   })
 
   it('renders nothing when no salary transaction is selected', () => {

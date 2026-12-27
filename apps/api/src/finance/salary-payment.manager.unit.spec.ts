@@ -193,6 +193,11 @@ describe('paySalary — MANAGER (PR 7b)', () => {
     await expect(
       h.svc.paySalary('salary-1', { ...personal, txDate: '2026-12-31' }, MANAGER),
     ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_DATE_IN_FUTURE' }, status: 400 })
+    // Nor on the real day: his floor stays the salary's own day.
+    await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION' },
+      status: 400,
+    })
     expect(h.sets).toHaveLength(0)
   })
 

@@ -509,6 +509,12 @@ describe('PaySalaryDialog: a day older than the backdating window', () => {
     expect(reasonField()).not.toHaveAttribute('aria-invalid')
   })
 
+  it('keeps a MANAGER on the own day of a planned salary: only an ADMIN may pay it early', async () => {
+    renderDialog({ ...TX, txDate: '2099-04-05T00:00:00.000Z' })
+    const date = await screen.findByTestId('pay-salary-txdate')
+    await waitFor(() => expect(date).toHaveValue('2099-04-05'))
+  })
+
   it('never asks a MANAGER: the server refuses that day from them in any case', async () => {
     await openOldRow()
     pickDay(daysAgo(40))
