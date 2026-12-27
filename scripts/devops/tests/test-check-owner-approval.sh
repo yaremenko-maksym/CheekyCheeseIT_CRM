@@ -1081,7 +1081,7 @@ assert_green "CR-M-1: a scanner that prints nothing -> status error, go=false (n
 MERGE_YML="$REPO/.github/workflows/owner-verdict-merge.yml"
 RECHECK="$GUARD_DIR/owner-verdict-recheck.sh"
 squash_order() {
-  awk '/- name: Squash and merge/{s=1} s && /PRE_ATTEMPT=scripts\/devops\/owner-verdict-recheck.sh/{print "recheck"} s && /gh-merge-pr-with-retry.sh/{print "merge"; exit}' "$MERGE_YML" | tr '\n' ' '
+  awk '/- name: Squash and merge/{s=1} s && /PRE_ATTEMPT: scripts\/devops\/wait-required-checks.sh scripts\/devops\/owner-verdict-recheck.sh$/{print "recheck"} s && /gh-merge-pr-with-retry.sh/{print "merge"; exit}' "$MERGE_YML" | tr '\n' ' '
 }
 assert_green "SR-M-2 + LOW: the Squash step merges with the recheck as PRE_ATTEMPT (before each attempt)" \
   --contains "recheck merge" -- squash_order

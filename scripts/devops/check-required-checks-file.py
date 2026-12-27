@@ -19,10 +19,14 @@ when:
     `steps.<wait id>.outcome == 'success'`, or holds anything else than `<value> == '<text>'`
     terms joined by `&&` (so no `||`, no `!`, and the implicit success() stays);
   - the wait step's `run` is not exactly the call of wait-required-checks.sh;
+  - a squash step does not run wait-required-checks.sh before each attempt (PRE_ATTEMPT), sets no
+    REPORT_FILE (the PR comment takes its reason from there), or, in owner-verdict-merge.yml, does
+    not also run owner-verdict-recheck.sh;
   - a line of a merge workflow holds the adjacent words `gh pr merge`, or names
     gh-merge-pr-with-retry.sh in another form than MERGE_CALL as the whole line. Any other way to
     merge (`gh api`, an option between the words) is not recognised;
-  - the wait step's REQUIRED_CONTEXTS is not the `list` output of the resolve step;
+  - REQUIRED_CONTEXTS of the wait step or of a squash step is not the `list` output of the resolve
+    step;
   - a merge workflow keeps its own list: a non-comment line that names a required check, reads
     `branches/main/protection` or mentions `required_status_checks`;
   - owner-verdict-merge.yml's sparse checkout of main does not include the list file.
@@ -48,6 +52,8 @@ MERGE_WORKFLOWS = ("auto-merge-on-label.yml", "owner-verdict-merge.yml")
 RESOLVE_CALL = "bash scripts/devops/resolve-required-checks.sh"
 WAIT_CALL = "bash scripts/devops/wait-required-checks.sh"
 MERGE_CALL = "bash scripts/devops/gh-merge-pr-with-retry.sh"
+WAIT_SCRIPT = "scripts/devops/wait-required-checks.sh"
+VERDICT_SCRIPT = "scripts/devops/owner-verdict-recheck.sh"
 MUST_HAVE = (RESOLVE_CALL, WAIT_CALL, "MATCH_HEAD", MERGE_CALL)
 FORBIDDEN = ("branches/main/protection", "required_status_checks")
 # The token scopes wait-required-checks.sh reads with (write includes read).
@@ -262,14 +268,21 @@ def merge_job_permissions(lines):
     return block(top, 0) if top is not None else []
 
 
+def env_values(step, key):
+    """The values of the lines `KEY: value` of a step."""
+    found = (re.match(rf"^\s+{key}:\s*(.+)$", line) for line in step)
+    return [scalar(m.group(1)) for m in found if m]
+
+
 def check_order(name, resolve, wait, squash_steps, fails):
-    """The wait reads the resolved list and is the bare call, and every squash step requires that
-    the wait step passed."""
+    """The wait reads the resolved list and is the bare call; every squash step requires that the
+    wait step passed, and repeats the check before each attempt."""
     source = re.escape(f"steps.{step_key(resolve, 'id')}.outputs.list")
-    uses = [l for l in wait if "REQUIRED_CONTEXTS" in code_of(l)]
-    if len(uses) != 1 or not re.fullmatch(
-            rf"""\s+REQUIRED_CONTEXTS:\s*(["']?)\$\{{\{{\s*{source}\s*\}}\}}\1""", uncomment(uses[0])):
-        fails.append(f"{name}: the wait step must set REQUIRED_CONTEXTS once, from the `list` output of the resolve step")
+    for label, step in [("wait", wait), *(("squash", s) for s in squash_steps)]:
+        uses = [l for l in step if "REQUIRED_CONTEXTS" in code_of(l)]
+        if len(uses) != 1 or not re.fullmatch(
+                rf"""\s+REQUIRED_CONTEXTS:\s*(["']?)\$\{{\{{\s*{source}\s*\}}\}}\1""", uncomment(uses[0])):
+            fails.append(f"{name}: the {label} step must set REQUIRED_CONTEXTS once, from the `list` output of the resolve step")
     if step_key(wait, "run") != WAIT_CALL:
         fails.append(f"{name}: the wait step's `run` must be exactly `{WAIT_CALL}` (its exit status decides the merge)")
     passed = re.compile(rf"steps\.{re.escape(step_key(wait, 'id') or '<no id>')}\.outcome\s*==\s*'success'")
@@ -281,6 +294,13 @@ def check_order(name, resolve, wait, squash_steps, fails):
         if not all(TERM.fullmatch(t) for t in terms):
             fails.append(f"{name}: the squash step's `if` may hold only `<value> == '<text>'` terms joined by `&&` "
                          "(no `||`, `!`, function or `${{ }}`); it must run only after the wait passed")
+        checks = " ".join(env_values(squash, "PRE_ATTEMPT")).split()
+        if WAIT_SCRIPT not in checks:
+            fails.append(f"{name}: the squash step must run {WAIT_SCRIPT} before each attempt (PRE_ATTEMPT)")
+        if name == "owner-verdict-merge.yml" and VERDICT_SCRIPT not in checks:
+            fails.append(f"{name}: the squash step must also run {VERDICT_SCRIPT} before each attempt (PRE_ATTEMPT)")
+        if not env_values(squash, "REPORT_FILE"):
+            fails.append(f"{name}: the squash step must set REPORT_FILE, so the PR comment can name why the merge stopped")
 
 
 def check_merge_workflow(name, required, fails):

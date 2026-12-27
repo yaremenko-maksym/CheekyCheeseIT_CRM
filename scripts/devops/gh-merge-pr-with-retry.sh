@@ -74,7 +74,8 @@
 # attempt is now individually capped at CALL_TIMEOUT_SECONDS, retrying a
 # hang is bounded, not unbounded: worst case is
 # MAX_ATTEMPTS × CALL_TIMEOUT_SECONDS + (MAX_ATTEMPTS-1) × RETRY_SLEEP_SECONDS
-# (≈4 minutes at the defaults below) — a fixed, small ceiling, a world away
+# (≈4 minutes at the defaults below, plus 30 s after a policy refusal and the
+# time of PRE_ATTEMPT before each attempt) — a fixed, small ceiling, a world away
 # from the 6-hour ceiling this fix removes. A hung call is explicitly NEVER
 # read as "the base branch policy prohibits the merge": it has no error
 # text at all, so it cannot fall into that `case` pattern by accident
@@ -98,13 +99,15 @@
 #                  head moved after the caller verified it, and that refusal is
 #                  an unrecognized error, so it fails fast. Both merge workflows
 #                  set it (task-audit-hardening §M2). Unset = no pin.
-#   PRE_ATTEMPT    optional path of a script run (bash) before EVERY attempt,
-#                  the first included. A non-zero exit stops the loop with exit
-#                  1 and no merge call (owner-verdict-merge.yml passes
-#                  owner-verdict-recheck.sh: the verdict is re-read before each
-#                  retry; auto-merge-on-label.yml passes wait-required-checks.sh:
-#                  a required check that started again is waited for). Unset = no
-#                  check.
+#   PRE_ATTEMPT    optional scripts (paths separated by spaces), each run with bash, in this
+#                  order, before EVERY attempt, the first included. The first one that
+#                  exits non-zero stops the loop with exit 1 and no merge call. Both merge
+#                  workflows pass wait-required-checks.sh (a required check that started
+#                  again is waited for); owner-verdict-merge.yml adds owner-verdict-recheck.sh
+#                  after it, so the verdict is read closest to the merge. Unset = no check.
+#   REPORT_FILE    optional file. On every exit 1 it holds the reason, with the output of the
+#                  check that refused or the error of the last merge call, for the PR
+#                  comment of the calling workflow. The PRE_ATTEMPT scripts inherit it.
 #
 # Exit codes:
 #   0  merged (first try or after a retry).
@@ -112,11 +115,7 @@
 #      a policy refusal that its one retry did not clear, or a retryable condition (the base-branch race, or a hung call) kept
 #      recurring past MAX_ATTEMPTS.
 #
-# The caller (.github/workflows/auto-merge-on-label.yml's "Squash and
-# merge" step) is unchanged in shape: it still just needs this script's
-# exit code to know whether the merge happened, and the "Explain why
-# auto-merge did not complete" step downstream keys off THAT step's outcome
-# exactly as before — this script does not need to know that step exists.
+# The callers read the exit code (the outcome of their merge step) and, when it is 1, REPORT_FILE.
 #
 # Tests: scripts/devops/tests/test-gh-merge-pr-with-retry.sh
 set -u
@@ -134,23 +133,36 @@ POLICY_RETRY_SLEEP_SECONDS="${POLICY_RETRY_SLEEP_SECONDS:-30}"
 CALL_TIMEOUT_SECONDS="${CALL_TIMEOUT_SECONDS:-60}"
 MATCH_HEAD="${MATCH_HEAD:-}"
 PRE_ATTEMPT="${PRE_ATTEMPT:-}"
+REPORT_FILE="${REPORT_FILE:-/dev/null}"
+
+# give_up <reason> [detail]: the only way out without a merge. Says why in the log and in REPORT_FILE.
+give_up() {
+  echo "::error::$1"
+  [ -z "${2:-}" ] || printf '%s\n' "$2"
+  printf '%s\n' "$1" ${2:+"$2"} | sed 's/^::error:://' >"$REPORT_FILE"
+  exit 1
+}
+
 pin=()
 if [ -n "$MATCH_HEAD" ]; then
   case "$MATCH_HEAD" in
-    *[!0-9a-f]*) echo "::error::MATCH_HEAD is not a 40-hex sha — refusing to merge."; exit 1 ;;
+    *[!0-9a-f]*) give_up "MATCH_HEAD is not a 40-hex sha — refusing to merge." ;;
   esac
-  [ "${#MATCH_HEAD}" -eq 40 ] || { echo "::error::MATCH_HEAD is not a 40-hex sha — refusing to merge."; exit 1; }
+  [ "${#MATCH_HEAD}" -eq 40 ] || give_up "MATCH_HEAD is not a 40-hex sha — refusing to merge."
   pin=(--match-head-commit "$MATCH_HEAD")
 fi
 
+check_out="$(mktemp)"
+trap 'rm -f "$check_out"' EXIT
 attempt=1
 policy_retried=no
 last_out=""
 while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
-  if [ -n "$PRE_ATTEMPT" ] && ! bash "$PRE_ATTEMPT"; then
-    echo "::error::the pre-attempt check ($PRE_ATTEMPT) refused attempt $attempt/$MAX_ATTEMPTS — not merging."
-    exit 1
-  fi
+  for check in $PRE_ATTEMPT; do
+    bash "$check" 2>&1 | tee "$check_out"
+    [ "${PIPESTATUS[0]}" -eq 0 ] || give_up \
+      "the pre-attempt check ($check) refused attempt $attempt/$MAX_ATTEMPTS — not merging." "$(cat "$check_out")"
+  done
   run_with_timeout "$CALL_TIMEOUT_SECONDS" "$GH_BIN" pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch ${pin[@]+"${pin[@]}"}
   last_out="$_TIMEOUT_OUT"
   rc="$_TIMEOUT_RC"
@@ -172,8 +184,7 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
       attempt=$((attempt + 1))
       continue
     fi
-    echo "::error::gh pr merge did not respond within ${CALL_TIMEOUT_SECONDS}s on any of $MAX_ATTEMPTS attempts — giving up. This is a HUNG CALL (network stall / GitHub API slowness), not a policy refusal and not the base-branch race — the merge's actual outcome is unknown; check the PR and GitHub's status page before re-adding merge-approved."
-    exit 1
+    give_up "gh pr merge did not respond within ${CALL_TIMEOUT_SECONDS}s on any of $MAX_ATTEMPTS attempts — giving up. This is a HUNG CALL (network stall / GitHub API slowness), not a policy refusal and not the base-branch race — the merge's actual outcome is unknown; check the PR and GitHub's status page before re-adding merge-approved."
   fi
 
   # Bash-3.2 compatible lower-casing (no `${var,,}`, that's bash 4+) — same
@@ -190,9 +201,7 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
         attempt=$((attempt + 1))
         continue
       fi
-      echo "::error::gh pr merge kept hitting the 'Base branch was modified' race after $MAX_ATTEMPTS attempts — giving up. Last error:"
-      printf '%s\n' "$last_out"
-      exit 1
+      give_up "gh pr merge kept hitting the 'Base branch was modified' race after $MAX_ATTEMPTS attempts — giving up. Last error:" "$last_out"
       ;;
     *"the base branch policy prohibits the merge"*)
       if [ "$policy_retried" = no ] && [ "$attempt" -lt "$MAX_ATTEMPTS" ]; then
@@ -203,14 +212,10 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
         attempt=$((attempt + 1))
         continue
       fi
-      echo "::error::gh pr merge was refused by branch protection policy — giving up after $attempt attempt(s). Usually a required check is missing or not green yet, or a review conversation is open. If everything on the PR is green, add merge-approved again. Error:"
-      printf '%s\n' "$last_out"
-      exit 1
+      give_up "gh pr merge was refused by branch protection policy — giving up after $attempt attempt(s). Usually a required check is missing or not green yet, or a review conversation is open. If everything on the PR is green, add merge-approved again. Error:" "$last_out"
       ;;
     *)
-      echo "::error::gh pr merge failed with an unrecognized error (neither the known base-branch-moved race nor the known policy refusal) — not retrying:"
-      printf '%s\n' "$last_out"
-      exit 1
+      give_up "gh pr merge failed with an unrecognized error (neither the known base-branch-moved race nor the known policy refusal) — not retrying:" "$last_out"
       ;;
   esac
 done

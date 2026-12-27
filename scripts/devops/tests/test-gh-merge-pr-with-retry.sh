@@ -233,4 +233,44 @@ rm -f "$WS/pre-count"
 assert_green "PRE_ATTEMPT passing: merges on attempt 1" --contains "Merged PR #551 on attempt 1/4" \
   -- run_merge "0" "" "$WS/counter-pre1" PRE_ATTEMPT="$PRE_ONCE" PRE_COUNT="$WS/pre-count"
 
+# Several checks: each runs before every attempt, in the given order; one refusal is enough.
+printf 'echo first >>"$ORDER"\n' >"$WS/pre-first.sh"
+printf 'echo second >>"$ORDER"\necho "::error::second says no: check Lint is pending"\nexit "${SECOND_RC:-0}"\n' >"$WS/pre-second.sh"
+BOTH="$WS/pre-first.sh $WS/pre-second.sh"
+assert_green "two PRE_ATTEMPT checks that pass: merges after the race" --contains "Merged PR #551 on attempt 2/4" \
+  -- run_merge "1:0" "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)|ok" \
+  "$WS/counter-both" PRE_ATTEMPT="$BOTH" ORDER="$WS/order"
+assert_green "both checks ran before each of the two attempts, in order" \
+  -- test "$(paste -sd, "$WS/order")" = first,second,first,second
+assert_red "the second check refuses: named, and no merge call" \
+  --contains "pre-attempt check ($WS/pre-second.sh) refused attempt 1/4" \
+  -- run_merge "0" "" "$WS/counter-second" PRE_ATTEMPT="$BOTH" ORDER="$WS/order2" SECOND_RC=1 REPORT_FILE="$WS/report-pre"
+assert_green "the second check refused: gh pr merge never called" -- test ! -e "$WS/counter-second"
+printf 'echo first >>"$ORDER"\nexit 1\n' >"$WS/pre-refuses.sh"
+assert_red "the first check refuses: named" --contains "pre-attempt check ($WS/pre-refuses.sh) refused attempt 1/4" \
+  -- run_merge "0" "" "$WS/counter-first" PRE_ATTEMPT="$WS/pre-refuses.sh $WS/pre-second.sh" ORDER="$WS/order3"
+assert_green "the first check refused: the second never ran and nothing merged" \
+  -- test "$(cat "$WS/order3")/$(ls "$WS" | grep -c '^counter-first$')" = first/0
+
+# ── REPORT_FILE: the reason of every stop, for the PR comment of the calling workflow ──
+assert_green "REPORT_FILE: a refused re-check leaves its own words" \
+  --contains "refused attempt 1/4" --contains "second says no: check Lint is pending" --not-contains "::error::" \
+  -- cat "$WS/report-pre"
+report_of() { # <rc sequence> <messages> [env…]: runs a merge that stops and prints its report
+  rm -f "$WS/report" "$WS/counter-report"
+  run_merge "$1" "$2" "$WS/counter-report" REPORT_FILE="$WS/report" MAX_ATTEMPTS=1 "${@:3}" >/dev/null && return 1
+  cat "$WS/report"
+}
+assert_green "REPORT_FILE: a policy refusal is named with GitHub's text" \
+  --contains "refused by branch protection policy" --contains "$POLICY_MSG" -- report_of "1" "$POLICY_MSG"
+assert_green "REPORT_FILE: the base-branch race is named" \
+  --contains "kept hitting the 'Base branch was modified' race" \
+  -- report_of "1" "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)"
+assert_green "REPORT_FILE: a moved head is named with GitHub's text" --contains "Head branch was modified" \
+  -- report_of "1" "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"
+assert_green "REPORT_FILE: a hung call is named" --contains "HUNG CALL" \
+  -- report_of "0" "" CALL_TIMEOUT_SECONDS=1 FAKE_GH_MERGE_SLEEP_SECONDS=3
+assert_green "REPORT_FILE: a bad pin is named" --contains "MATCH_HEAD is not a 40-hex sha" \
+  -- report_of "0" "" MATCH_HEAD=main
+
 guard_test_summary "test-gh-merge-pr-with-retry.sh"
