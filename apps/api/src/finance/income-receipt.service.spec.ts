@@ -499,6 +499,9 @@ describe.each(KINDS)('$name — resubmit a REJECTED income', ({ name, kind, owne
           updatedAt: FROZEN_NOW,
         },
       ])
+      const set = h.setPayloads[0] as object
+      expect(['amount', 'currency', 'notes'].filter((k) => k in set)).toEqual([])
+      expect(h.updateWheres[0]!.sql).not.toMatch(/"(amount|currency|notes)"/)
     })
 
     it('the form sent back unchanged -> writes and binds no amount/currency/notes', async () => {

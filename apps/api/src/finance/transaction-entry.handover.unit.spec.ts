@@ -36,7 +36,7 @@ function make(
   opts: {
     receiver?: Record<string, unknown> | null
     /** The receiver under the lock of the write transaction; default unchanged since the read. */
-    lockedReceiver?: Record<string, unknown>
+    lockedReceiver?: Record<string, unknown> | null
     updated?: unknown[]
   } = {},
 ) {
@@ -50,6 +50,7 @@ function make(
         where: () => ({
           for: async (mode: string) => {
             locks.push(mode)
+            if (opts.lockedReceiver === null) return []
             return [opts.lockedReceiver ?? opts.receiver ?? RECEIVER]
           },
         }),
@@ -220,6 +221,7 @@ describe('TransactionEntryService.createAdminTransfer — MANAGER handover', () 
       { role: 'MANAGER', archivedAt: new Date('2026-12-01T00:00:00Z') },
       'FINANCE_TRANSFER_RECEIVER_ARCHIVED',
     ],
+    ['deleted', null, 'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN'],
   ])('refuses a receiver %s after the read: locked, nothing written', async (_, locked, code) => {
     const h = make({
       receiver: { id: 'manager-2', role: 'MANAGER', archivedAt: null },

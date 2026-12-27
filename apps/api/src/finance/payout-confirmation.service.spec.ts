@@ -551,6 +551,7 @@ describe('confirmPayout — guards', () => {
       { role: 'ADMIN', archivedAt: new Date('2026-01-01') },
       'FINANCE_RECIPIENT_ADMIN_ARCHIVED',
     ],
+    ['deleted', null, 'FINANCE_RECIPIENT_MUST_BE_ADMIN'],
   ])('400 for a recipient %s after the read; nothing is written', async (_, locked, code) => {
     const h = confirmHarness({ lockedRecipient: locked })
     await expect(
