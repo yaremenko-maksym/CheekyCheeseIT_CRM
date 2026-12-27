@@ -80,8 +80,12 @@ export function expiryWindowMsFor(type: JobSourceType): number {
  *
  * TheirStack: `posted_at_max_age_days`, 7 by default (`theirstack.provider.ts`). shortcut: a source
  * configured below 7 days is not read here; per-config depth if one ever is.
+ *
+ * Arbeitnow: the whole public feed is a rolling 7 days (2026-12-27: 21 pages, none published
+ * earlier), however many pages a run reads.
  */
 export const FEED_DEPTH_MS: Partial<Record<JobSourceType, number>> = {
+  ARBEITNOW_API: 7 * DAY_MS,
   THEIRSTACK_API: 7 * DAY_MS,
 }
 

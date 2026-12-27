@@ -6,6 +6,7 @@ import { DatabaseService } from '../database/database.service'
 import { dbErrorLogSuffix, safeErrorStack } from '../database/pg-errors'
 import {
   purgeClosedTickCycles,
+  purgeFinishedWork,
   purgeUnclaimedAvailabilityWork,
   vacancyRetentionEnabled,
 } from './retention'
@@ -24,7 +25,7 @@ export const VACANCY_RETENTION_CRON = '43 4 * * *'
 
 export { VACANCY_RETENTION_FAILURE_MARKER }
 
-/** Grep-able marker of a failed housekeeping purge (tick cycles, unclaimed availability work). */
+/** Grep-able marker of a failed housekeeping purge (finished work, tick cycles, unclaimed availability work). */
 export const HOUSEKEEPING_PURGE_FAILURE_MARKER = 'job_sourcing_housekeeping_purge_failed'
 
 /**
@@ -34,10 +35,12 @@ export const HOUSEKEEPING_PURGE_FAILURE_MARKER = 'job_sourcing_housekeeping_purg
  * limits. Never rethrows: a failure is logged with a grep-able marker and retried next night.
  * Off while `VACANCY_RETENTION_ENABLED` is false (SR-M-3).
  *
- * The same nightly slot then runs two housekeeping purges (owner 2026-12-15), each in its own
- * try/catch and NOT gated by `VACANCY_RETENTION_ENABLED` (that switch covers vacancies only):
+ * The same nightly slot then runs three housekeeping purges, each in its own try/catch and NOT
+ * gated by `VACANCY_RETENTION_ENABLED` (that switch covers vacancies only): finished dirty work of
+ * deleted records and vacancies past 30 days (backlog 470; first, because a work row keeps its cycle),
  * tick cycles past 30 days (backlog 343(ii)) and unclaimed `AVAILABILITY:*` dirty work past
- * 14 days while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off (backlog 347 item 2). See `retention.ts`.
+ * 14 days while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off (backlog 347 item 2; both owner
+ * 2026-12-15). See `retention.ts`.
  */
 @Injectable()
 export class VacancyRetentionCronService {
@@ -51,6 +54,7 @@ export class VacancyRetentionCronService {
   @Cron(VACANCY_RETENTION_CRON)
   async handleRetention(): Promise<void> {
     await this.vacancySweep()
+    await this.housekeeping('finished work rows', () => purgeFinishedWork(this.db.db))
     await this.housekeeping('tick cycles', () => purgeClosedTickCycles(this.db.db))
     await this.housekeeping('unclaimed availability work', () =>
       // The same reading as JobAvailabilityReconciliationCronService: anything but `true` is off.

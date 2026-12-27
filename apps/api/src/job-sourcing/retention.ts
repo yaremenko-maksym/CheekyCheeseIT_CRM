@@ -87,19 +87,26 @@ export const NEW_STORE_CLEANUP_ENABLED: RetentionPolicy = { newStoreCleanupEnabl
 export const NEW_STORE_CLEANUP_DISABLED: RetentionPolicy = { newStoreCleanupEnabled: false }
 
 /*
- * THE ONE RETENTION RULE for `job_dirty_work` (backlog 347 item 2, owner decision 2026-12-15):
- * `UNCLAIMED_AVAILABILITY_PURGE_SQL` below. It removes PENDING, never-claimed rows whose reason
+ * THE TWO RETENTION RULES for `job_dirty_work`.
+ *
+ * `FINISHED_WORK_PURGE_SQL` (backlog 470): finished rows (DONE / DEFERRED / FAILED) of a source
+ * record or vacancy that no longer exists, `FINISHED_WORK_RETENTION_DAYS` after they finished. A
+ * closed posting is deleted with its vacancy, so its rows can never be claimed or read again. Rows
+ * of a LIVE entity stay: `DETAIL_FETCH`, the identity re-key and the reconciler read them as "already
+ * done". A vacancy lives `VACANCY_RETENTION_DAYS` at most, so this bounds the table.
+ *
+ * `UNCLAIMED_AVAILABILITY_PURGE_SQL` (backlog 347 item 2, owner decision 2026-12-15) removes PENDING, never-claimed rows whose reason
  * starts with `AVAILABILITY:` once they are older than `UNCLAIMED_AVAILABILITY_RETENTION_DAYS`, and
  * the caller runs it ONLY while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off (nobody consumes that
  * partition then, so the pile only grows). `ownership/dirty-work.retention-guard.spec.ts` pins
- * this exact statement and still fails the build on every other deletion from the table.
+ * both exact statements and still fails the build on every other deletion from the table.
  *
  * Why every other deletion stays forbidden (r5 Task 4.6 S5, CR-M-3 / SR-L-3): the version of a
  * SENIOR / EXCLUSION / PROJECT_CLIENT entity is DERIVED as the highest `target_version` among its
  * own rows (DERIVED VERSION in `ownership/dirty-work.store.ts`). A cleanup that removed an entity's
  * newest row would reset that counter, so an older row could look current or a new one be
- * swallowed by `ON CONFLICT`. The rule above therefore names `entity_kind IN ('SOURCE_RECORD',
- * 'OPPORTUNITY')` explicitly (the only kinds the `AVAILABILITY:*` producers write), so it can never
+ * swallowed by `ON CONFLICT`. Both rules therefore name `entity_kind IN ('SOURCE_RECORD',
+ * 'OPPORTUNITY')` explicitly, so they can never
  * reach those three kinds. A later rule MUST keep the newest row per (entity_kind, entity_id) of
  * those three kinds, may delete only terminal rows (DONE / DEFERRED / FAILED), and updates the guard
  * spec with it. Fan-out OPPORTUNITY rows (`fanout:<root>`) are the bulk of the growth and are safe
@@ -113,8 +120,7 @@ export const UNCLAIMED_AVAILABILITY_RETENTION_DAYS = 14
 export const UNCLAIMED_AVAILABILITY_PURGE_BATCH = 1000
 
 /**
- * The ONLY deletion from `job_dirty_work` in the repository; the retention-guard spec compares it
- * with its own literal copy. Static SQL: the horizon is the database clock, like every other
+ * The retention-guard spec compares this statement with its own literal copy. Static SQL: the horizon is the database clock, like every other
  * retention statement here. Run only while the availability flag is off (`purgeUnclaimedAvailabilityWork`).
  */
 export const UNCLAIMED_AVAILABILITY_PURGE_SQL = `DELETE FROM job_dirty_work
@@ -127,6 +133,26 @@ export const UNCLAIMED_AVAILABILITY_PURGE_SQL = `DELETE FROM job_dirty_work
       AND created_at < now() - interval '${UNCLAIMED_AVAILABILITY_RETENTION_DAYS} days'
     LIMIT ${UNCLAIMED_AVAILABILITY_PURGE_BATCH}
       FOR UPDATE SKIP LOCKED)
+RETURNING id`
+
+/** Backlog 470: finished work of a deleted record or vacancy is dropped this long after it finished. */
+export const FINISHED_WORK_RETENTION_DAYS = 30
+
+/** Rows one purge statement removes at most: the first run meets the backlog of a whole deployment. */
+export const FINISHED_WORK_PURGE_BATCH = 1000
+
+/** The second allowed deletion from `job_dirty_work`; pinned by the retention-guard spec too. */
+export const FINISHED_WORK_PURGE_SQL = `DELETE FROM job_dirty_work
+ WHERE id IN (
+   SELECT w.id FROM job_dirty_work w
+    WHERE w.status IN ('DONE', 'DEFERRED', 'FAILED')
+      AND w.completed_at < now() - interval '${FINISHED_WORK_RETENTION_DAYS} days'
+      AND ((w.entity_kind = 'SOURCE_RECORD'
+            AND NOT EXISTS (SELECT 1 FROM job_source_records r WHERE r.id = w.entity_id))
+        OR (w.entity_kind = 'OPPORTUNITY'
+            AND NOT EXISTS (SELECT 1 FROM job_opportunities o WHERE o.id = w.entity_id)))
+    LIMIT ${FINISHED_WORK_PURGE_BATCH}
+      FOR UPDATE OF w SKIP LOCKED)
 RETURNING id`
 
 /** Backlog 343(ii) (owner 2026-12-15): tick cycles older than this are dropped. */
@@ -166,11 +192,21 @@ export async function purgeUnclaimedAvailabilityWork(
   availabilityReconcileEnabled: boolean,
 ): Promise<number> {
   if (availabilityReconcileEnabled) return 0
+  return purgeInBatches(db, UNCLAIMED_AVAILABILITY_PURGE_SQL, UNCLAIMED_AVAILABILITY_PURGE_BATCH)
+}
+
+/** Runs `FINISHED_WORK_PURGE_SQL` until a batch comes back short; returns how many rows went. */
+export async function purgeFinishedWork(db: SqlExecutor): Promise<number> {
+  return purgeInBatches(db, FINISHED_WORK_PURGE_SQL, FINISHED_WORK_PURGE_BATCH)
+}
+
+/** One statement per batch, each its own transaction, until one removes fewer than a full batch. */
+async function purgeInBatches(db: SqlExecutor, statement: string, batch: number): Promise<number> {
   let removed = 0
   for (;;) {
-    const { rows } = await db.execute(sql.raw(UNCLAIMED_AVAILABILITY_PURGE_SQL))
+    const { rows } = await db.execute(sql.raw(statement))
     removed += rows.length
-    if (rows.length < UNCLAIMED_AVAILABILITY_PURGE_BATCH) return removed
+    if (rows.length < batch) return removed
   }
 }
 

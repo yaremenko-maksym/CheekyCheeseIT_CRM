@@ -2,10 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLOSED_TICK_CYCLE_PURGE_SQL,
   TICK_CYCLE_RETENTION_DAYS,
+  FINISHED_WORK_PURGE_BATCH,
+  FINISHED_WORK_PURGE_SQL,
   UNCLAIMED_AVAILABILITY_PURGE_BATCH,
   UNCLAIMED_AVAILABILITY_PURGE_SQL,
   UNCLAIMED_AVAILABILITY_RETENTION_DAYS,
   purgeClosedTickCycles,
+  purgeFinishedWork,
   purgeUnclaimedAvailabilityWork,
   NEW_STORE_CLEANUP_DISABLED,
   NEW_STORE_CLEANUP_ENABLED,
@@ -318,5 +321,20 @@ describe('housekeeping retention (owner 2026-12-15)', () => {
     await expect(purgeUnclaimedAvailabilityWork({ execute }, false)).resolves.toBe(1002)
     expect(execute).toHaveBeenCalledTimes(2)
     expect(UNCLAIMED_AVAILABILITY_PURGE_SQL).toContain('LIMIT 1000')
+  })
+
+  it('purgeFinishedWork: batches of 1000 until a short one, 30 days (470)', async () => {
+    const full = { rows: Array.from({ length: FINISHED_WORK_PURGE_BATCH }, () => ({})) }
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce(full)
+      .mockResolvedValueOnce({ rows: [{}, {}] })
+    await expect(purgeFinishedWork({ execute })).resolves.toBe(1002)
+    expect(execute.mock.calls.map((c) => rawText(c[0]))).toEqual([
+      FINISHED_WORK_PURGE_SQL,
+      FINISHED_WORK_PURGE_SQL,
+    ])
+    expect(FINISHED_WORK_PURGE_SQL).toContain('LIMIT 1000')
+    expect(FINISHED_WORK_PURGE_SQL).toContain("completed_at < now() - interval '30 days'")
   })
 })

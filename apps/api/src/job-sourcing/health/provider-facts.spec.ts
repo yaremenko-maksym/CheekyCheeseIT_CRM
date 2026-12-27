@@ -38,7 +38,8 @@ describe('freshnessMaxAgeMsFor', () => {
 })
 
 describe('feedDepthMsFor (CR-M-3)', () => {
-  it("is TheirStack's default posted_at_max_age_days (7 days); unknown elsewhere", () => {
+  it('is 7 days for TheirStack (its default) and Arbeitnow (a rolling week); unknown elsewhere', () => {
+    expect(feedDepthMsFor('ARBEITNOW_API')).toBe(7 * 24 * HOUR)
     expect(feedDepthMsFor('THEIRSTACK_API')).toBe(7 * 24 * HOUR)
     expect(feedDepthMsFor('REMOTIVE_API')).toBeUndefined()
   })
