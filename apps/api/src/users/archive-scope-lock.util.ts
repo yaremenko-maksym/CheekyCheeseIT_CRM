@@ -38,13 +38,11 @@ export async function lockArchiveScope(
   userId: string,
   role: User['role'],
 ): Promise<void> {
-  const teamType = { SENIOR: eq(teams.type, 'DROP'), DROP: ne(teams.type, 'DROP') }
-  await lockTeamsOf(
-    tx,
-    userId,
-    'share',
-    role === 'SENIOR' || role === 'DROP' ? teamType[role] : undefined,
-  )
+  const teamType: Partial<Record<User['role'], SQL>> = {
+    SENIOR: eq(teams.type, 'DROP'),
+    DROP: ne(teams.type, 'DROP'),
+  }
+  await lockTeamsOf(tx, userId, 'share', teamType[role])
   if (role === 'JUNIOR') return
   const hasDropTeam = role === 'DROP' && (await dropTeamIdOf(tx, userId)) !== null
   await tx

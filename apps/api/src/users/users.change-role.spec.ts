@@ -409,8 +409,10 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     })
 
     it('a SENIOR who stays a SENIOR is not counted (legacy data keeps its edits)', async () => {
-      const { done } = change({ regularTeams: ['t-1', 't-2'] }, 'SENIOR')
+      const lockModes: string[] = []
+      const { done } = change({ regularTeams: ['t-1', 't-2'], lockModes }, 'SENIOR')
       await expect(done).resolves.toMatchObject({ role: 'SENIOR' })
+      expect(lockModes).toEqual(['no key update'])
     })
 
     it('the role changed before the lock: 409, nothing written', async () => {

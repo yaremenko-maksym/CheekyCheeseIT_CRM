@@ -237,6 +237,18 @@ describe('UserCreationService.createUser — HR picks the manager of the new tea
     expect(h.log.filter((e) => e.op === 'insert')).toEqual([])
   })
 
+  it('the manager is checked, not the HR whose id comes first', async () => {
+    assignable.mockReset().mockResolvedValue(undefined)
+    const h = makeHarness({ created: { ...CREATED, role: 'SENIOR' }, staffRoles: { 'a-hr': 'HR' } })
+    h.joinLock.roles[MGR] = 'MANAGER'
+    await create(h, { role: 'SENIOR', actorRole: 'HR', actorId: 'a-hr', teamManagerId: MGR })
+    expect(h.joinLock.locks.slice(0, 2)).toEqual([
+      ['share', 'a-hr'],
+      ['share', MGR],
+    ])
+    expect(inserts(h.log, 'teams')[0]!.values).toMatchObject({ managerId: MGR })
+  })
+
   it('a senior who joins a drop team gets no new team: the manager is not locked', async () => {
     assignable.mockReset().mockResolvedValue(undefined)
     const h = harness()

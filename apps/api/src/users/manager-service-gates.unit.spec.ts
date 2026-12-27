@@ -280,6 +280,24 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
     expect(h.tx.update).not.toHaveBeenCalled()
   })
 
+  it('a MANAGER who changes a role that is another one by now: 409, no drop gate, no write', async () => {
+    const h = lockedTx()
+    lockedRole('SENIOR')
+    await expect(
+      new AdminUserUpdateService(
+        h.db as never,
+        {
+          findById: vi.fn(async () => ({ id: 'u-1', role: 'JUNIOR' })),
+        } as unknown as AdminUserUpdateHelpers,
+      ).adminUpdateUser('u-1', { role: 'HR' }, 'mgr-1', MANAGER),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: expect.objectContaining({ code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' }),
+    })
+    expect(dropRoleGate).not.toHaveBeenCalled()
+    expect(h.tx.update).not.toHaveBeenCalled()
+  })
+
   // Round 5 (SO-R4-4): the stored read says DROP, so "role DROP" looks unchanged; under the lock the
   // row is JUNIOR. Round 6 (SO-R5-6): a role changed since the read refuses as a concurrent change
   // (409, the caller retries), before the drop gate and any write.
