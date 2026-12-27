@@ -201,6 +201,15 @@ counts a spec file that cannot be loaded as one failed test: the mutant is
 (`<spec> can be loaded`). The usual cause on a developer machine is a missing
 generated file: run `pnpm build` first, as the nightly workflow does.
 
+**The order of the specs is ours too.** A static mutant is tried against every
+spec that imports its file, and the run stops at the first failed test. Vitest
+starts with the longest spec, so in the `@crm/api` night of 2026-12-23 the static
+mutants were 15% of all mutants and ran 89% of all test cases. The same plugin
+runs the module's own spec first, then the spec that ended the previous run for
+that file, then the rest by distance in folders. No mutant is skipped and no
+spec is left out: a mutant that nothing notices still runs all of them, so the
+score means the same as before.
+
 **Why the lost specs are not fixed, and why `vitest.related` is the wrong
 knob.** The one warning the runner emits for this situation
 (`"Vitest failed to find test files related to mutated files"`) is logged only
