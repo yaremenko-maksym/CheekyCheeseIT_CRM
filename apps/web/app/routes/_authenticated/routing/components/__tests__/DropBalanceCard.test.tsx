@@ -50,6 +50,17 @@ describe('DropBalanceCard (self-view)', () => {
     renderCard({ summary: undefined, isLoading: true, isError: false, onRetry: vi.fn() })
     expect(screen.queryByTestId('drop-balance-card')).not.toBeInTheDocument()
     expect(screen.getByTestId('drop-balance-loading')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('drop-balance-skeleton')).toBeInTheDocument()
+  })
+
+  it('covers the figures only while they load', () => {
+    renderCard({ summary: makeSummary(), isLoading: false, isError: false, onRetry: vi.fn() })
+    expect(screen.queryByTestId('drop-balance-skeleton')).not.toBeInTheDocument()
+  })
+
+  it('figures that could not be read again are not shown as today’s', () => {
+    renderCard({ summary: makeSummary(), isLoading: false, isError: true, onRetry: vi.fn() })
+    expect(screen.getByText('Помилка завантаження балансу')).toBeInTheDocument()
   })
 
   it('shows an error state with a retry button', () => {

@@ -68,6 +68,7 @@ export function SeniorDashboard() {
   // where they are sender/receiver, so this can never surface another senior's
   // transactions. NOT in the persist allow-list → never written to disk.
   const {
+    // Stryker disable next-line ArrayDeclaration: a string is no row of any list.
     data: transactions = [],
     isLoading: txLoading,
     dataUpdatedAt,

@@ -1,7 +1,7 @@
 /** `tValues` falls back to the source message; `safeToUsd` converts into USD. */
 import { describe, expect, it } from 'vitest'
 import { amountInputText } from '@/lib/utils'
-import { fmtInUsd, safeToUsd, tValues } from '../constants'
+import { fmtInUsd, fmtRate, safeToUsd, tValues } from '../constants'
 
 describe('constants helpers', () => {
   it('tValues renders the source message when the catalog lacks the id', () => {
@@ -24,6 +24,14 @@ describe('amounts as text', () => {
     expect(fmtInUsd(400, 'USD', rates)).toBeNull()
     expect(fmtInUsd(400, 'USDT', rates)).toBeNull()
     expect(fmtInUsd(400, 'UAH', undefined)).toBeNull()
+  })
+
+  it('fmtRate says the rate with every digit, in the decimal mark of the language', () => {
+    expect(fmtRate('EUR', rates, 'uk')).toBe('1 EUR = 1,1000 USD')
+    expect(fmtRate('EUR', rates, 'en')).toBe('1 EUR = 1.1000 USD')
+    expect(fmtRate('UAH', rates, 'uk')).toBe('1 USD = 40,00 UAH')
+    expect(fmtRate('USD', rates, 'uk')).toBeNull()
+    expect(fmtRate('EUR', undefined, 'uk')).toBeNull()
   })
 
   it('amountInputText writes the decimal mark of the language', () => {

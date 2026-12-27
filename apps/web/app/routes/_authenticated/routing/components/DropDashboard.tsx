@@ -90,6 +90,7 @@ export function DropDashboard() {
   // Self-scoped transactions — backend restricts DROP to rows where
   // senderId/receiverId === currentUser.id. Returns DROP_INCOME + PAYOUT rows.
   // NOT in persist allow-list → never written to disk.
+  // Stryker disable next-line ArrayDeclaration: a string is no row of any list.
   const { data: transactions = [], dataUpdatedAt } = useQuery({
     queryKey: ['transactions'],
     queryFn: () => financeApi.getTransactions(),

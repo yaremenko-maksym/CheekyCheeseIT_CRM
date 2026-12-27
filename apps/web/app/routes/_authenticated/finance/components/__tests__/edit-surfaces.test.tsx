@@ -366,6 +366,26 @@ describe('the row of a refused edit on the other pages (R3-M-1)', () => {
     await fail(http(400))
     expect(screen.getByTestId('tx-edit-failed-tx-1')).toHaveTextContent('Зміни не збережено')
   })
+
+  it('what is under way for a SENIOR: the row beside it keeps its status', async () => {
+    const { fail, row } = edit(5, { type: 'SENIOR_INCOME', status: 'PENDING' })
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <InProgressPanel
+          incomeTxs={[row, { ...row, id: 'tx-2' }]}
+          payoutTxs={[]}
+          validatedIncomes={[]}
+          onRefresh={vi.fn()}
+          testIdPrefix="senior"
+          onOpenPayout={vi.fn()}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    await fail(http(400))
+    expect(screen.queryByTestId('senior-in-progress-status-tx-1')).not.toBeInTheDocument()
+    expect(screen.getByTestId('senior-in-progress-status-tx-2')).toBeInTheDocument()
+  })
 })
 
 describe('a payment without an answer and a refused edit of the same row (R7-CR-M-1)', () => {

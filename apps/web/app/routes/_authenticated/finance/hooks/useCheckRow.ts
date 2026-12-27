@@ -32,6 +32,7 @@ export function useCheckRow(tx: TransactionDto | null): () => Promise<boolean> {
     const write = tx ? getRowWrite(tx.id) : undefined
     const readAt = Date.now()
     if (!(await readRowAgain(client))) return false
+    // Stryker disable next-line OptionalChaining: the button stands only on a row with a marker.
     const sent = write?.attribution
     if (!tx || !sent) return true
     let journal
@@ -41,6 +42,7 @@ export function useCheckRow(tx: TransactionDto | null): () => Promise<boolean> {
       return false
     }
     // The person let the row go meanwhile, or its new state ended the marker.
+    // Stryker disable next-line BooleanLiteral: the notice left with its marker, nobody reads the answer.
     if (getRowWrite(tx.id) !== write) return true
     const entry = journal.find(({ metadata }) => metadata['managerShare'])
     const stored = (entry?.metadata['managerShare'] as { after?: Attribution } | undefined)?.after
@@ -51,6 +53,7 @@ export function useCheckRow(tx: TransactionDto | null): () => Promise<boolean> {
       endRowWrite(tx.id)
       tellWritten('managerChanged', tx)
       void client.invalidateQueries({ queryKey: ['finance-summary'] })
+      // Stryker disable next-line BooleanLiteral: the notice left with its marker, nobody reads the answer.
       return true
     }
     // The server may still be at it. And a row that never had a manager has no entry: whether

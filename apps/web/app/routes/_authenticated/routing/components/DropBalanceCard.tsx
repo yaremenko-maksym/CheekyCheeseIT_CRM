@@ -20,6 +20,7 @@ interface DropBalanceCardProps {
 }
 
 /** Stands in for the figures that are not here yet, so the grey card is as high as the real one. */
+// Stryker disable next-line ObjectLiteral: nobody sees these figures, the grey card covers them.
 const NO_FIGURES: DropSelfSummaryDto = {
   balance: 0,
   dropSharePercent: 0,
@@ -75,7 +76,9 @@ export function DropBalanceCard({
         aria-label={t`Мій баланс`}
         aria-busy={isLoading}
       >
-        {isLoading && <Skeleton className="absolute inset-0 rounded-lg" />}
+        {isLoading && (
+          <Skeleton data-testid="drop-balance-skeleton" className="absolute inset-0 rounded-lg" />
+        )}
         <CardHeader className="pb-2 pt-4 px-5">
           <div className="flex items-center gap-2">
             <Wallet className="h-4 w-4 text-muted-foreground" aria-hidden="true" />

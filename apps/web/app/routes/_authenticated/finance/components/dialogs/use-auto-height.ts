@@ -5,6 +5,7 @@ export function useAutoHeight(text: string): RefObject<HTMLTextAreaElement | nul
   const ref = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     const el = ref.current
+    // Stryker disable next-line ConditionalExpression: the text field is mounted whenever the effect runs.
     if (!el) return
     // `auto` first: a shorter text must give its lines back.
     el.style.height = 'auto'

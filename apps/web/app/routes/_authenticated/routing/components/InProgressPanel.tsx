@@ -196,6 +196,7 @@ export function InProgressPanel({
                       ) : (
                         <Badge
                           variant="outline"
+                          // Stryker disable next-line StringLiteral: the look of the badge only.
                           className={`shrink-0 text-[11px] ${STATUS_COLORS[t.status]}`}
                           data-testid={`${testIdPrefix}-in-progress-status-${t.id}`}
                         >

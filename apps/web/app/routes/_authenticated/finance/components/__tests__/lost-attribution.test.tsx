@@ -174,6 +174,25 @@ describe('a lost change of the manager', () => {
     )
   })
 
+  it('to the millisecond: the server has to be done once its limit is over', async () => {
+    serve(() => Promise.resolve({ data: [share({ ...SENT, managerId: OLENA })] }))
+    await lose(SENT)
+    await openRow()
+    vi.spyOn(Date, 'now').mockReturnValue(getRowWrite(TX.id)!.at + SERVER_LIMIT_MS)
+    refresh()
+    await settled()
+    expect(refusals()).toHaveLength(1)
+  })
+
+  it('the row did not load: says so, and the journal is not asked', async () => {
+    await lose(SENT)
+    await openRow()
+    get.mockImplementation(() => Promise.reject(new Error('down')))
+    refresh()
+    await waitFor(() => expect(text()).toHaveTextContent('Не вдалося перевірити.'))
+    expect(journalReads()).toBe(0)
+  })
+
   it('«Без менеджера» with nothing in the journal: it may have had none, so it stays', async () => {
     await lose(NOBODY, SERVER_LIMIT_MS)
     await openRow()
