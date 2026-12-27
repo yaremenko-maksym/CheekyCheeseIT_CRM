@@ -3246,6 +3246,11 @@ msgstr "Only an active admin or this project's manager can receive the income"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE"
+msgstr "You can change the manager only on an unpaid junior salary from December 2026 onward or on an expense shared with a manager. A shared expense can't be left without a manager."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_ADMIN_ONLY"
 msgstr "Only an admin can record this kind of entry."
 
@@ -3533,6 +3538,11 @@ msgstr "Only an admin can fill in missed salary months"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_MONTH_GAP_FORBIDDEN"
 msgstr "Only an admin can see the missed salary months report"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_SALARY_MONTH_NOT_FINISHED"
+msgstr "Salaries can only be accrued for a month that is already over"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -6385,7 +6395,6 @@ msgstr "Recognize the text"
 
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
 msgid "Завантаження…"
 msgstr "Uploading…"
 
@@ -10903,6 +10912,7 @@ msgstr "Wallet label (optional)"
 msgid "Збої"
 msgstr "Failing"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
 msgctxt "loading data"
