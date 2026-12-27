@@ -221,6 +221,17 @@ describe('TransactionEntryService.createExpense', () => {
     expect(h.txInserted).toHaveLength(0)
   })
 
+  it('refuses an explorer link that only a browser can read, in any currency', async () => {
+    const h = make()
+    await expect(
+      h.svc.createExpense(
+        { ...base, receiptExternalUrl: `https://tronscan.org./#/transaction/${'a'.repeat(64)}` },
+        ADMIN,
+      ),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+    expect(h.txInserted).toHaveLength(0)
+  })
+
   it('books a legacy expense: caller is sender, supplied currency, PAID, no funding source', async () => {
     const h = make()
     const res = await h.svc.createExpense({ ...base, notes: 'n1', txDate: '2026-10-01' }, ADMIN)

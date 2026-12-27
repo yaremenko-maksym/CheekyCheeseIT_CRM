@@ -3091,6 +3091,11 @@ msgstr "Редагувати можна лише дохід сеньйора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_ETHEREUM_TX_HASH_INVALID"
+msgstr "Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EXPENSE_PAYER_MUST_BE_SELF"
 msgstr "Партнер записує лише витрати, оплачені з власного рахунку."
 
@@ -16758,6 +16763,11 @@ msgstr "Хеш транзакції: 0x + 64 hex — або посилання �
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TX_HASH_MIN_LENGTH"
 msgstr "Хеш транзакції або посилання — щонайменше 10 символів"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/zod-errors.ts
+msgid "zod-error.TX_LINK_TWO_TRANSFERS"
+msgstr "Посилання вказує на два перекази — вставте посилання лише на один"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

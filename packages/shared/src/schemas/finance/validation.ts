@@ -476,7 +476,7 @@ function shownHashes(value: string): string[] {
     ...new Set(
       decodeEscapes(value)
         .toLowerCase()
-        .match(/[0-9a-f]{64,}/g),
+        .match(/(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/g),
     ),
   ]
 }
@@ -484,6 +484,28 @@ function shownHashes(value: string): string[] {
 /** A link to anything but an explorer: a file host signs its links with 64 hex characters too. */
 function isOtherLink(value: string): boolean {
   return /^https:\/\//i.test(value) && !isExplorerUrl(value)
+}
+
+/** Does a browser open an explorer with this link, however the link is spelled? */
+function opensExplorer(value: string): boolean {
+  return [value, `https://${value}`].some((link) => {
+    try {
+      const host = new URL(link).hostname.replace(/^www\./, '').replace(/\.$/, '')
+      return BLOCKCHAIN_EXPLORER_HOSTS.has(host)
+    } catch {
+      return false
+    }
+  })
+}
+
+/**
+ * An explorer link in a spelling that `isExplorerUrl` and the ledger's SQL do not read. Without
+ * `https://` it is a plain one only if the https link names the same hash.
+ */
+function isOddExplorerLink(value: string): boolean {
+  if (!opensExplorer(value)) return false
+  const https = value.replace(/^(?:https?:\/\/)?/i, 'https://')
+  return !isExplorerUrl(https) || extractTransferHash(https) !== extractTransferHash(value)
 }
 
 /** Two transfers in one link: the page shows one of them, the claim could take the other. */
@@ -506,7 +528,7 @@ export function looksLikeMalformedTxHash(raw: string | null | undefined): boolea
   if (!value) return false
   // A browser drops a tab or a line break from a link and reads `\` as `/`, so it would open
   // another link than we read.
-  if (/[\p{Cc}\\]/u.test(value)) return true
+  if (/[\p{Cc}\\]/u.test(value) || isOddExplorerLink(value)) return true
   const hash = extractTransferHash(value)
   // Decoding can break the hash we read and complete another one, so the two must agree.
   if (hash) return !isOtherLink(value) && shownHashes(value).join() !== hash.slice(-64)

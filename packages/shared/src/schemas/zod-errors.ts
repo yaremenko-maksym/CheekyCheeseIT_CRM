@@ -55,6 +55,7 @@ export const ZOD_ERROR_CODES = [
   'TX_HASH_MIN_LENGTH',
   'TX_HASH_FORMAT',
   'TX_HASH_FORMAT_OR_EMPTY',
+  'TX_LINK_TWO_TRANSFERS',
   'DATE_FORMAT_YYYYMMDD',
   'DATE_NOT_IN_FUTURE',
   'DATE_YEAR_OUT_OF_RANGE',
@@ -255,6 +256,10 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   TX_HASH_FORMAT_OR_EMPTY: /* i18n */ {
     id: 'zod-error.TX_HASH_FORMAT_OR_EMPTY',
     message: 'Хеш транзакції: 0x + 64 hex — або посилання на Etherscan',
+  },
+  TX_LINK_TWO_TRANSFERS: /* i18n */ {
+    id: 'zod-error.TX_LINK_TWO_TRANSFERS',
+    message: 'Посилання вказує на два перекази — вставте посилання лише на один',
   },
   DATE_FORMAT_YYYYMMDD: /* i18n */ {
     id: 'zod-error.DATE_FORMAT_YYYYMMDD',
@@ -579,6 +584,7 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   TX_HASH_MIN_LENGTH: 'Transaction hash or link — at least 10 characters',
   TX_HASH_FORMAT: 'Transaction hash: 64 hex with 0x in front (no 0x on Tron), or a link to it',
   TX_HASH_FORMAT_OR_EMPTY: 'Transaction hash: 0x + 64 hex — or an Etherscan link',
+  TX_LINK_TWO_TRANSFERS: 'The link names two transfers — paste a link that names only one',
   DATE_FORMAT_YYYYMMDD: 'The date must be in YYYY-MM-DD format',
   DATE_NOT_IN_FUTURE: 'The transaction date cannot be in the future',
   DATE_YEAR_OUT_OF_RANGE: 'Enter a year between 2020 and 2100',

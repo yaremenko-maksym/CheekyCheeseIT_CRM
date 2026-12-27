@@ -31,7 +31,10 @@ const ADMIN: SessionUser = {
   seniorSharePercent: 0,
 }
 const MANAGER_ID = 'manager-1'
-const RECEIPT = { receiptExternalUrl: 'https://etherscan.io/tx/0xabc' }
+const RECEIPT = {
+  receiptExternalUrl:
+    'https://etherscan.io/tx/0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+}
 const KEY = 'a0000000-0000-4000-8000-000000000529'
 const BODY = {
   idempotencyKey: KEY,
@@ -99,6 +102,15 @@ describe('TransactionEntryService.createManagerPayout (PR 7b part 3, item 3)', (
       expect(transaction).not.toHaveBeenCalled()
     },
   )
+
+  it('refuses a link with a malformed hash before the transaction', async () => {
+    const { svc, transaction } = make()
+    const receiptExternalUrl = 'https://etherscan.io/tx/0xabc'
+    await expect(
+      svc.createManagerPayout({ ...BODY, receiptExternalUrl }, ADMIN),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+    expect(transaction).not.toHaveBeenCalled()
+  })
 
   it('books one PAID MANAGER_PAYOUT from the paying ADMIN, the recipient locked FOR SHARE', async () => {
     const { svc, inserted, lockModes, projections, lifecycle } = make()

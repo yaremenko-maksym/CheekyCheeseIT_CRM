@@ -402,5 +402,8 @@ describe('one transfer, one key', () => {
       }),
     )
     expect(txHashRefusal('0xabc').getResponse()).toMatchObject({ code: 'FINANCE_TX_HASH_INVALID' })
+    expect(txHashRefusal('0xabc', 'FINANCE_ETHEREUM_TX_HASH_INVALID').getResponse()).toMatchObject({
+      code: 'FINANCE_ETHEREUM_TX_HASH_INVALID',
+    })
   })
 })

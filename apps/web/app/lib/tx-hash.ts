@@ -16,13 +16,13 @@ function twoTransfersText(): string {
   return translateApiError('FINANCE_TX_LINK_TWO_TRANSFERS', undefined)
 }
 
-/** A field for a transaction hash: a bare hash, a link that carries one, or nothing. */
+/** A field for an Ethereum transaction hash: a bare hash, a link that carries one, or nothing. */
 export function txHashError(value: string): string | null {
   if (!value.trim() || extractOnChainTxHash(value)) return null
   // The text that the server's own refusal of the same input gets.
   return namesTwoTransfers(value)
     ? twoTransfersText()
-    : translateApiError('FINANCE_TX_HASH_INVALID', undefined)
+    : translateApiError('FINANCE_ETHEREUM_TX_HASH_INVALID', undefined)
 }
 
 /**

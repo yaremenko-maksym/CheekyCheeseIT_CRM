@@ -7,6 +7,7 @@ import {
   extractOnChainTxHash,
   extractTypedTxHash,
   mandatoryReceiptRefine,
+  namesTwoTransfers,
   receiptFields,
   transactionBusinessDateFields,
   transactionBusinessDateSchema,
@@ -72,7 +73,8 @@ export const releaseOnChainHashSchema = z.object({
     .min(1)
     .max(255)
     .refine((v) => extractTypedTxHash(v) !== null, {
-      message: 'zod.TX_HASH_FORMAT',
+      error: ({ input }) =>
+        namesTwoTransfers(String(input)) ? 'zod.TX_LINK_TWO_TRANSFERS' : 'zod.TX_HASH_FORMAT',
     }),
   reason: z.string().trim().min(3, 'zod.REASON_REQUIRED_RELEASE').max(500),
 })

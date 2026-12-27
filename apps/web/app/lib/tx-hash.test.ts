@@ -6,7 +6,8 @@ import { transferUrl, txHashError, txLinkError, useCheckedError } from './tx-has
 const HEX = 'ab'.repeat(32)
 const HASH = `0x${HEX}`
 const ADDRESS = `0x${'c'.repeat(40)}`
-const TEXT = 'Некоректний хеш транзакції — вставте посилання на транзакцію або її повний хеш'
+const TEXT =
+  'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи'
 const LINK_TEXT = 'Вкажіть повне посилання на транзакцію, наприклад https://etherscan.io/tx/0x…'
 
 beforeEach(() => loadCatalog('uk'))
@@ -30,6 +31,8 @@ describe('txHashError', () => {
     ['a short value', '0xabc'],
     ['a text', 'paid yesterday'],
     ['a link without a hash', 'https://etherscan.io/tx/'],
+    ['a TRON transaction link', `https://tronscan.org/#/transaction/${HEX}`],
+    ['a TRON transaction link over http with 0x', `http://tronscan.org/#/transaction/${HASH}`],
   ])('refuses %s', (_name, value) => {
     expect(txHashError(value)).toBe(TEXT)
   })
@@ -62,6 +65,7 @@ describe('txLinkError', () => {
     ['a bare TRON hash', HEX],
     ['a TRON transaction link with a short hash', 'https://tronscan.org/#/transaction/abc123'],
     ['a host in front of a backslash', `https://evil.example\\@tronscan.org/#/transaction/${HEX}`],
+    ['a dot after the host', `https://tronscan.org./#/transaction/${HEX}`],
     ['a bare short hash', '0xabc'],
     ['a bare short hash with spaces and 0X', '  0Xabc'],
     ['a short hash in a transaction link', 'https://etherscan.io/tx/0xabc'],

@@ -21,6 +21,7 @@ import {
   assertReceiptDocumentLive,
   receiptAlreadyBound,
 } from './receipt.util'
+import { txHashOrRefuse } from './onchain-tx'
 import {
   assertSalaryCreationIntent,
   assertSalaryReplayTargetLive,
@@ -114,6 +115,7 @@ export class TransactionEntryService {
       data.currency,
     )
     if (expenseReceiptErr) throw zodErrorBadRequest(expenseReceiptErr)
+    txHashOrRefuse(data.receiptExternalUrl)
 
     // HIGH-1: validate receipt ownership + category before writing FK
     if (data.receiptDocumentId) {
@@ -558,6 +560,7 @@ export class TransactionEntryService {
       transferCurrency,
     )
     if (receiptErr) throw zodErrorBadRequest(receiptErr)
+    txHashOrRefuse(data.receiptExternalUrl)
     if (data.receiptDocumentId) {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
@@ -655,6 +658,7 @@ export class TransactionEntryService {
       currency,
     )
     if (receiptErr) throw zodErrorBadRequest(receiptErr)
+    txHashOrRefuse(data.receiptExternalUrl)
     const dateDecision = resolveCashWriteTxDate(currentUser, data)
     const { txDate } = dateDecision
     // `in hand` starts in December 2026: a payout dated earlier would land in the legacy HOLDING.

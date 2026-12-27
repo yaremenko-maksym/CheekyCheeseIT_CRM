@@ -94,9 +94,13 @@ export function namesTransferIn(hashes: string[]): SQL {
 }
 
 /** The 400 for a value that names no transfer, or not clearly one. */
-export function txHashRefusal(raw: string | null | undefined): HttpException {
+export function txHashRefusal(
+  raw: string | null | undefined,
+  invalid:
+    'FINANCE_TX_HASH_INVALID' | 'FINANCE_ETHEREUM_TX_HASH_INVALID' = 'FINANCE_TX_HASH_INVALID',
+): HttpException {
   return apiError(
-    namesTwoTransfers(raw) ? 'FINANCE_TX_LINK_TWO_TRANSFERS' : 'FINANCE_TX_HASH_INVALID',
+    namesTwoTransfers(raw) ? 'FINANCE_TX_LINK_TWO_TRANSFERS' : invalid,
     HttpStatus.BAD_REQUEST,
   )
 }

@@ -152,7 +152,7 @@ export class SalaryPaymentService {
     // below. After the status check, so a retry of a paid salary keeps its own answer.
     const typedHash = extractOnChainTxHash(data.txHash)
     if (data.txHash && !typedHash) {
-      throw txHashRefusal(data.txHash)
+      throw txHashRefusal(data.txHash, 'FINANCE_ETHEREUM_TX_HASH_INVALID')
     }
 
     // A salary payment can be entered later than it happened, but it cannot

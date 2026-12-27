@@ -135,15 +135,15 @@ export class OnChainClaimService {
     if (tx.type === 'SENIOR_INCOME' || tx.type === 'DROP_INCOME') {
       await this.assertIncomeLinkFree(nextExternalUrl, currentUser, tx)
     }
+    const nextHash =
+      nextExternalUrl === tx.receiptExternalUrl
+        ? normalizeOnChainTxHash(nextExternalUrl)
+        : txHashOrRefuse(nextExternalUrl)
     if (tx.type !== 'ADMIN_INCOME' && tx.type !== 'SALARY') {
       return { txHashPatch: {}, claimHash: null, staleClaim: false }
     }
 
     const currentHash = normalizeOnChainTxHash(tx.txHash)
-    const nextHash =
-      nextExternalUrl === tx.receiptExternalUrl
-        ? normalizeOnChainTxHash(nextExternalUrl)
-        : txHashOrRefuse(nextExternalUrl)
 
     const rowConsumesTransfer = settlementConsumesTransfer(
       tx.type === 'SALARY'

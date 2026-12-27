@@ -73,10 +73,15 @@ describe('releaseOnChainHashSchema.txHash', () => {
 
   it('refuses a hash with extra hex characters, bare or in a link', () => {
     const refused = [{ code: 'custom', message: 'zod.TX_HASH_FORMAT', path: ['txHash'] }]
-    const two = `https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/${HASH}`
-    for (const txHash of [`${HASH}a`, `https://etherscan.io/tx/${HASH}a`, `a${HASH}`, two]) {
+    for (const txHash of [`${HASH}a`, `https://etherscan.io/tx/${HASH}a`, `a${HASH}`]) {
       expect(issues(parse(txHash))).toEqual(refused)
     }
+  })
+
+  it('says that a link names two transfers', () => {
+    expect(issues(parse(`https://etherscan.io/?x=0x${'b'.repeat(64)}#/tx/${HASH}`))).toEqual([
+      { code: 'custom', message: 'zod.TX_LINK_TWO_TRANSFERS', path: ['txHash'] },
+    ])
   })
 })
 

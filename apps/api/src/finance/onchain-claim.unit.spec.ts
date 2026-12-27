@@ -1276,11 +1276,21 @@ describe('resolveReceiptHashTransition — malformed hash', () => {
     expect(h.consumedFindFirst).not.toHaveBeenCalled()
   })
 
-  it('a row that consumes no transfer is not checked', async () => {
+  it('a row that consumes no transfer claims nothing, but refuses a malformed new link', async () => {
     const h = makeHarness()
+    const expense = row({ type: 'EXPENSE' })
+    expect(await h.priv.resolveReceiptHashTransition(expense, H1, ADMIN)).toEqual(NOOP)
+    await expect(
+      h.priv.resolveReceiptHashTransition(expense, MALFORMED, ADMIN),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_TX_HASH_INVALID' } })
     expect(
-      await h.priv.resolveReceiptHashTransition(row({ type: 'EXPENSE' }), MALFORMED, ADMIN),
+      await h.priv.resolveReceiptHashTransition(
+        { ...expense, receiptExternalUrl: MALFORMED },
+        MALFORMED,
+        ADMIN,
+      ),
     ).toEqual(NOOP)
+    expect(h.consumedFindFirst).not.toHaveBeenCalled()
   })
 })
 

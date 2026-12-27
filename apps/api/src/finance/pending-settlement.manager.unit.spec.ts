@@ -43,7 +43,8 @@ const FORBIDDEN = { response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDE
 const personal = (payer: SessionUser) => ({
   fundingSource: 'ADMIN_PERSONAL' as const,
   payerAdminId: payer.id,
-  receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+  receiptExternalUrl:
+    'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
 })
 
 // Fix round 7 (SO-2): the MANAGER's one read of the IOU source row (`loadManagerRowFacts`).
@@ -270,14 +271,29 @@ describe('settle response rows (fix round 8, SO7 SO-1)', () => {
   })
 
   it('an ADMIN gets the full row, never the read-back', async () => {
-    const h = build(ADMIN, { receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
+    const h = build(ADMIN, {
+      receiptExternalUrl:
+        'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
+    })
     const res = await h.svc.settleByAdminSourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
     expect(readBack).not.toHaveBeenCalled()
     expect(res.created).toHaveLength(1)
     expect(res.created[0]).toMatchObject({
       id: SRC_ID,
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl:
+        'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
     })
+  })
+
+  it('refuses a receipt link with a malformed hash before any write', async () => {
+    const h = build(ADMIN)
+    await expect(
+      h.svc.settleByAdminSourceTransaction(SRC_ID, ADMIN, {
+        ...personal(ADMIN),
+        receiptExternalUrl: 'https://etherscan.io/tx/0xabc',
+      }),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'FINANCE_TX_HASH_INVALID' } })
+    expect(h.flips()).toHaveLength(0)
   })
 
   // Fix round 9 (SO8 SO-2 / SR-L-1): the settle is committed; a refused read-back is logged, not thrown.
@@ -355,7 +371,14 @@ describe('settle PAY entry (fix round 6, SO-4)', () => {
 
   it.each([
     ['a file', { receiptDocumentId: 'doc-1', receiptExternalUrl: null }],
-    ['a link', { receiptDocumentId: null, receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' }],
+    [
+      'a link',
+      {
+        receiptDocumentId: null,
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
+      },
+    ],
   ])('records the receipt the flip wrote (%s)', async (_label, receipt) => {
     const h = build(MANAGER, receipt)
     await h.svc.settleByAdminSourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
@@ -377,7 +400,8 @@ describe('settle PAY entry (fix round 6, SO-4)', () => {
 // Owner decision 2026-12-08, applied by Master A1 to the IOU settle (fix round 7, SO-2).
 describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2)', () => {
   const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
-  const ADMIN_LINK = 'https://etherscan.io/tx/0xadmin'
+  const ADMIN_LINK =
+    'https://etherscan.io/tx/0x8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918'
   const adminLinked = {
     ...NO_RECEIPT,
     receiptExternalUrl: ADMIN_LINK,
@@ -440,7 +464,10 @@ describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2
     const h = build(MANAGER)
     await h.svc.settleByAdminSourceTransaction(SRC_ID, MANAGER, personal(MANAGER))
     expect(h.flipWhere().sql).toContain('"transactions"."receipt_external_url" is null')
-    expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
+    expect(h.flipSet()).toMatchObject({
+      receiptExternalUrl:
+        'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
+    })
     // SO2-2: the PAY entry commits with the flip, never post-commit.
     expect(h.txInserts).toHaveLength(1)
     expect(h.inserts.filter((v) => v['action'] === 'PAY')).toHaveLength(0)
@@ -463,7 +490,10 @@ describe('settle of an IOU carrying a receipt he did not bind (fix round 7, SO-2
     await h.svc.settleByAdminSourceTransaction(SRC_ID, ADMIN, personal(ADMIN))
     expect(h.select).toHaveBeenCalledTimes(1) // the receipt it replaces
     expect(h.flipWhere().sql).not.toContain('receipt_external_url')
-    expect(h.flipSet()).toMatchObject({ receiptExternalUrl: 'https://etherscan.io/tx/0xabc123' })
+    expect(h.flipSet()).toMatchObject({
+      receiptExternalUrl:
+        'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
+    })
   })
 })
 
@@ -531,7 +561,8 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     const h = build(MANAGER)
     await h.svc.settleByAdminSourceTransaction(SRC_ID, MANAGER, {
       fundingSource: 'ADMIN_PERSONAL',
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl:
+        'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
     })
     expect(render(h.partyReads[0]!.allowed).params).toEqual([MANAGER.id, MANAGER.id])
     expect(h.flipSet()).toMatchObject({ senderId: MANAGER.id })
@@ -540,7 +571,8 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
   it('S2: a MANAGER funding body without fundingSource settles as ADMIN_PERSONAL', async () => {
     const h = build(MANAGER)
     await h.svc.settleByAdminSourceTransaction(SRC_ID, MANAGER, {
-      receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+      receiptExternalUrl:
+        'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
     })
     expect(h.flipSet()).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', senderId: MANAGER.id })
   })
@@ -550,7 +582,8 @@ describe('settle payer: himself or an active ADMIN (D-SETTLE)', () => {
     await expect(
       h.svc.settleByAdminSourceTransaction(SRC_ID, MANAGER, {
         fundingSource: 'COMPANY_ACCOUNT',
-        receiptExternalUrl: 'https://etherscan.io/tx/0xabc123',
+        receiptExternalUrl:
+          'https://etherscan.io/tx/0x6ca13d52ca70c883e0f0bb101e425a89e8624de51db2d2392593af6a84118090',
       }),
     ).rejects.toMatchObject({ response: { code: 'FINANCE_MANAGER_CASH_ADMIN_ONLY' }, status: 403 })
     expect(h.flips()).toHaveLength(0)

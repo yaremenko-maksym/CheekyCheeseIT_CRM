@@ -297,6 +297,15 @@ describe('extractTransferHash', () => {
     expect(extractTypedTxHash(two)).toBeNull()
     expect(extractOnChainTxHash(two)).toBeNull()
   })
+
+  it.each([
+    'http://tronscan.org',
+    'tronscan.org',
+    'https://tronscan.org.',
+    'https://ü@tronscan.org',
+  ])('a typed %s link with 0x gives no Ethereum hash', (site) => {
+    expect(extractOnChainTxHash(`${site}/#/transaction/0x${HEX}`)).toBeNull()
+  })
 })
 
 describe('salaryPaidAmountDeviation — non-finite inputs are "not comparable"', () => {
@@ -392,6 +401,23 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
       `https://evil.example\\@tronscan.org/#/transaction/${'a'.repeat(64)}`,
     ],
     ['a backslash later in the link', `https://etherscan.io\\tx/${real}`],
+    // A browser opens an explorer with these, but the ledger's SQL does not read them.
+    ['a Tronscan link over http with 0x', `http://tronscan.org/#/transaction/${real}`],
+    ['a Tronscan link without a scheme with 0x', `tronscan.org/#/transaction/${real}`],
+    ['a Tronscan link over http', `http://tronscan.org/#/transaction/${'a'.repeat(64)}`],
+    ['a dot after the host, Tronscan', `https://tronscan.org./#/transaction/${'a'.repeat(64)}`],
+    ['a dot after the host, Etherscan', `https://etherscan.io./?x=0x${'b'.repeat(64)}#/tx/${real}`],
+    ['a dot after the host with www', `https://www.etherscan.io./tx/${real}`],
+    [
+      'an escape in front of the host',
+      `https://a%20b@etherscan.io/?x=0x${'b'.repeat(64)}#/tx/${real}`,
+    ],
+    [
+      'a letter outside ASCII in front of the host',
+      `https://ü@tronscan.org/#/transaction/${'a'.repeat(64)}?x=${'b'.repeat(64)}`,
+    ],
+    ['no slashes after the scheme', `https:etherscan.io/tx/${real}`],
+    ['an explorer with nothing after the host', 'https://etherscan.io'],
     ['an explorer link whose case is mixed', 'https://etherscan.io/TX/0xabc'],
     ['a short hash on an explorer outside the allow-list', 'https://blockscout.com/eth/tx/0xabc'],
     ['a mangled hash outside a /tx/ path', `https://etherscan.io/search?q=${short}`],
@@ -444,6 +470,9 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
       'a file link with a signature in front of the hash',
       `https://files.example.com/?sig=${'b'.repeat(64)}&file=${real}`,
     ],
+    ['an Etherscan link over http', `http://etherscan.io/tx/${real}`],
+    ['an Etherscan link without a scheme', `etherscan.io/tx/${real}`],
+    ['a longer hex run beside the hash', `https://etherscan.io/tx/${real}?t=${'b'.repeat(65)}`],
   ])('%s stays accepted', (_case, raw) => {
     expect(extractTransferHash(raw)).not.toBeNull()
     expect(looksLikeMalformedTxHash(raw)).toBe(false)

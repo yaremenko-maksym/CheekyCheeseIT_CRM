@@ -82,11 +82,11 @@ describe('SalaryPaymentService.paySalary — on-chain hash claim (#1697)', () =>
     ['a synthetic marker', '0xMANUAL-1'],
     ['any other text', 'h'],
     ['a Tron link with 0x', `https://tronscan.org/#/transaction/0x${'a'.repeat(64)}`],
-  ])('%s → 400 FINANCE_TX_HASH_INVALID before any write', async (_case, txHash) => {
+  ])('%s → 400 FINANCE_ETHEREUM_TX_HASH_INVALID before any write', async (_case, txHash) => {
     const h = make()
     await expect(pay(h, txHash)).rejects.toMatchObject({
       status: 400,
-      response: { code: 'FINANCE_TX_HASH_INVALID' },
+      response: { code: 'FINANCE_ETHEREUM_TX_HASH_INVALID' },
     })
     expect(h.transaction).not.toHaveBeenCalled()
     expect(h.setCalls).toHaveLength(0)

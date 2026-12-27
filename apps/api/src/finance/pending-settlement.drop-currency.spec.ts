@@ -344,7 +344,10 @@ function makeService(initial: Partial<MockState> = {}) {
   }
 }
 
-const RECEIPT_EXPLORER = { receiptExternalUrl: 'https://etherscan.io/tx/0xdropcurrency' }
+const RECEIPT_EXPLORER = {
+  receiptExternalUrl:
+    'https://etherscan.io/tx/0xef7801b32819234dd308109684c856148823d0b9a13833a0ed9af3c360b3a2ca',
+}
 const RECEIPT_FILE = { receiptExternalUrl: 'https://drive.google.com/file/dropcurrency' }
 
 describe('settleByAdmin — DROP obligation, currency conversion (task-drop-payout-currency)', () => {
