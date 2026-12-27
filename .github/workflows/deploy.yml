@@ -10,7 +10,8 @@ name: Deploy
 #    therefore NOT covered here.
 #
 # 2. `workflow_dispatch`
-#    Only from `main`: a run started from another ref skips every job.
+#    Only from `main`: a run started from another ref deploys nothing and fails with an
+#    error that says so (job `only-from-main`).
 #    Used for:
 #      a) Manual one-off runs with `image_tag` LEFT EMPTY — builds and
 #         publishes fresh images from `main`, exactly like the automatic
@@ -90,9 +91,9 @@ concurrency:
   # a rollback in front, start the rollback first and then cancel the running deploy (the
   # other order starts the run that already waits), and hold merges: a later one replaces
   # a waiting rollback. The lock in deploy-stack-on-vps.sh keeps the two scripts apart.
-  # A run from another ref skips every job, so it gets its own group and never replaces a
+  # A run from another ref is refused, so it gets its own group and never replaces a
   # deploy that waits.
-  group: deploy-production${{ github.ref != 'refs/heads/main' && '-skipped' || '' }}
+  group: deploy-production${{ github.ref != 'refs/heads/main' && '-refused' || '' }}
   cancel-in-progress: false
 
 env:
@@ -142,6 +143,18 @@ permissions:
   contents: read
 
 jobs:
+  # Without this job a start from another branch would end with every job skipped and no word why.
+  only-from-main:
+    name: Refuse a start from another branch
+    if: github.ref != 'refs/heads/main'
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::Nothing was deployed. This workflow works only from the main branch. Start it again: gh workflow run deploy.yml --ref main (plus the same inputs)."
+          exit 1
+
   # ── 1. Build & push images to GHCR ───────────────────────────────────────
   # security review (PR #613 round 2, SR-M-3) — INVARIANT for anyone adding a
   # new `build-args:` line to either build step below, written down here
@@ -180,8 +193,8 @@ jobs:
   #   all is decided by this comment. Its known limits are in its header.
   build:
     name: Build & Push to GHCR
-    # The job runs only when started from main, and every other job needs it. A rollback starts
-    # from main too: `image_tag` selects the version, not the ref.
+    # The job runs only when started from main, and every other job but `only-from-main` needs it. A
+    # rollback starts from main too: `image_tag` selects the version, not the ref.
     if: github.ref == 'refs/heads/main'
     # Every job has a limit: a hung one blocks all later deploys. Normal here: 6 to 8 minutes.
     timeout-minutes: 30

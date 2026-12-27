@@ -36,11 +36,9 @@ jobs:
   alert:
     name: Alert on deploy failure
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    # `Deploy` only ever runs against `main` — its `build` job skips any other
-    # ref, and every other job needs `build` (see deploy.yml). This guard is
-    # belt-and-braces, mirroring `post_merge_alert`'s `github.ref == main`
-    # check, so a hypothetical future trigger path can never open a
-    # prod-deploy alert for a non-production run.
+    # `Deploy` deploys only from `main`. A run started from another ref is refused
+    # and ends red (job `only-from-main` in deploy.yml); nothing was deployed, so
+    # the `head_branch` condition keeps it from opening a prod-deploy alert.
     # `cancelled` and `timed_out` reach the job too: a job cut by its own
     # `timeout-minutes` ends the run `cancelled`, like a run superseded by the next
     # merge. The decide step tells them apart (scripts/devops/deploy-alert-decide.py).

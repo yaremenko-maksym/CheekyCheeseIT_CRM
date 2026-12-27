@@ -1,7 +1,8 @@
 name: Salary Month Shift (Maintenance)
 
 # ── Trigger ─────────────────────────────────────────────────────────────────
-# ONE-SHOT maintenance workflow. Only triggered manually, from `main` — never on push/PR.
+# ONE-SHOT maintenance workflow. Only triggered manually, from `main` — never on push/PR. A start
+# from another branch does nothing and fails with an error that says so.
 # Run dry-run first, verify the output, then run with mode=apply and
 # confirm=SHIFT-SALARY-MONTHS to execute the actual UPDATE.
 on:
@@ -24,6 +25,18 @@ permissions:
   contents: read
 
 jobs:
+  # Without this job a start from another branch would end with every job skipped and no word why.
+  only-from-main:
+    name: Refuse a start from another branch
+    if: github.ref != 'refs/heads/main'
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::Nothing was read or changed. This workflow works only from the main branch. Start it again: gh workflow run salary-month-shift.yml --ref main (plus the same inputs)."
+          exit 1
+
   # ── Single SSH job: dry-run always; apply only when confirmed ─────────────
   shift-salary-months:
     name: Shift salary_month on VPS

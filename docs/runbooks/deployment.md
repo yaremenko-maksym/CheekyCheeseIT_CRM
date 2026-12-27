@@ -1314,7 +1314,7 @@ the server (see the "Emergency SSH path" section below).
 # most likely the very build you are rolling back from.
 
 # Deploy a specific tag manually via workflow_dispatch. Keep Branch: main. The tag selects the
-# version, and a run started from any other branch skips every job:
+# version, and a run started from any other branch deploys nothing and fails with an error:
 # GitHub → Actions → Deploy → Run workflow → Branch: main → image_tag: <git-sha>
 ```
 

@@ -7,7 +7,8 @@ name: Labels Sync
 #   - after a bot merge that changes the list: a GITHUB_TOKEN squash merge raises no push event, so
 #     auto-merge-on-label.yml and owner-verdict-merge.yml dispatch this workflow
 #     (scripts/devops/post-merge-ci-runbook.md §1.1);
-#   - by hand.
+#   - by hand, from `main`: the list of another branch is never applied, and a start from there fails
+#     with an error that says so.
 #
 # The first two only create and update labels. Deleting a label also removes it from every issue
 # and PR, and a workflow can create a label that nobody listed yet, so an undeclared label is
@@ -34,14 +35,29 @@ on:
         type: boolean
         default: false
 
-# One sync at a time; a running one is never cancelled halfway.
+# One sync at a time; a running one is never cancelled halfway. A run from another ref is refused, so
+# it gets its own group and never replaces a sync that waits.
 concurrency:
-  group: labels-sync
+  group: labels-sync${{ github.ref != 'refs/heads/main' && '-refused' || '' }}
   cancel-in-progress: false
 
 jobs:
+  # Without this job a start from another branch would end with every job skipped and no word why.
+  only-from-main:
+    name: Refuse a start from another branch
+    if: github.ref != 'refs/heads/main'
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::No label was changed. This workflow works only from the main branch. Start it again: gh workflow run labels-sync.yml --ref main (plus the same inputs)."
+          exit 1
+
   sync:
     name: Sync labels from .github/labels.yml
+    # The job runs only when started from main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
