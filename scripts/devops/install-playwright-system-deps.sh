@@ -7,7 +7,7 @@
 #
 # WHY THIS EXISTS (round 1)
 # --------------------------
-# The "Install Playwright system deps (cached run)" step in
+# The "Install Playwright system deps" step in
 # .github/workflows/ci.yml had NO cap of its own — the JOB's
 # `timeout-minutes` — 15 at the time, 27 now — was the only
 # thing that could ever stop it. That
@@ -409,9 +409,8 @@ HOLDER_COMM_REGEX="${HOLDER_COMM_REGEX:-apt|dpkg|unattended-upgr}"
 # The poll loop in _wait_for_holder advances `waited` by THIS value and by
 # nothing else, so a 0 makes it constant: an unbounded wait that the step's
 # own deadline cannot stop either, because the loop never re-reads
-# _remaining_budget. It would run to the e2e job's own `timeout-minutes`
-# and end in the ambiguous `cancelled` conclusion this script exists to
-# remove (round 3 review, CR-L-3). The value is easy to get wrong because
+# _remaining_budget. It would run to the step's own `timeout-minutes` (10)
+# and fail with no word about the cause (round 3 review, CR-L-3). The value is easy to get wrong because
 # the NEIGHBOURING knob documents 0 as "off" (HOLDER_WAIT_MAX_SECONDS=0 is
 # what every non-webkit shard sets), so 0 here reads like "poll as fast as
 # possible".

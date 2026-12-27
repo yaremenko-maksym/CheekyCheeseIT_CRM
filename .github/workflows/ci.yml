@@ -2388,7 +2388,7 @@ jobs:
             files: tests/finance-check-hash.spec.ts tests/finance.spec.ts tests/finance-senior-flow.spec.ts tests/company-share-cta.spec.ts tests/finance-funding-source.spec.ts tests/finance-senior-payment-flow.spec.ts tests/finance-smoke-regressions.spec.ts tests/finance-admin-edit-tx-date.spec.ts tests/manager-cash-writes.spec.ts tests/partner-accounts.spec.ts
           - name: misc
             # Heaviest shard by file count and wall time: test step ~4:28, job ~7:25
-            # of the 22-minute job timeout on a push run on main (gh run 44584768393,
+            # of the job timeout (27 minutes now) on a push run on main (gh run 44584768393,
             # 2026-11-19; next were team-users 6:21, finance 5:21), with headroom left.
             # tests/job-sourcing-mobile.spec.ts used to sit here; PR #1431 removed it
             # with the suggestion dialog it covered.

@@ -160,7 +160,7 @@ assert_green "an ordinary apt-get error on attempt 1 recovers on attempt 2 (fast
   -- run_install "1:0" "$COUNTER2"
 
 # ── 3: a hung call within the fast tier is cut off well under the job's ────
-# 22-minute timeout, and the retry recovers. CALL_TIMEOUT is 1s but the fake
+# timeout, and the retry recovers. CALL_TIMEOUT is 1s but the fake
 # sleeps 3s on the first call only — run_with_timeout must kill it before it
 # can answer, and the second (non-hanging) call must still succeed.
 COUNTER3="$WS/counter-hang-recovers"
@@ -175,7 +175,7 @@ END3=$(date +%s)
 DURATION3=$((END3 - START3))
 if [ "$DURATION3" -le 8 ]; then
   GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
-  printf 'PASS  [green] hang-then-recover finished in %ss — nowhere near the 22-minute job timeout it replaces\n' "$DURATION3"
+  printf 'PASS  [green] hang-then-recover finished in %ss — nowhere near the job timeout it replaces\n' "$DURATION3"
 else
   GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
   printf 'FAIL  [green] hang-then-recover took %ss — expected well under 8s\n' "$DURATION3"
@@ -253,7 +253,7 @@ END6=$(date +%s)
 DURATION6=$((END6 - START6))
 if [ "$DURATION6" -le 6 ]; then
   GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
-  printf 'PASS  [green] (b) unresolved-lock case gave up in %ss — bounded, nowhere near the 22-minute job ceiling\n' "$DURATION6"
+  printf 'PASS  [green] (b) unresolved-lock case gave up in %ss — bounded, nowhere near the job ceiling\n' "$DURATION6"
 else
   GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
   printf 'FAIL  [green] (b) unresolved-lock case took %ss — expected well under 6s at these test timeouts\n' "$DURATION6"
@@ -640,10 +640,10 @@ fi
 # ── 19: the STEP DEADLINE actually stops the step (CR-M-2 / SPEC-M-2) ─────
 # DEPS_STEP_DEADLINE_SECONDS appeared in NO case at this round's head, so
 # `_run_tier`'s `rem <= 0` early return and its per-attempt clamp never ran
-# — although that deadline is the only thing that bounds the step at all:
-# webkit's wired 240s x 4 attempts is 16 min, and the per-attempt knobs alone
-# would let the step run that long whatever the job's `timeout-minutes: 22`
-# allows. Raising them is what once put 480s x 4 = 32 min past that ceiling.
+# — although that deadline is what lets the script stop by itself and name the
+# cause: webkit's wired 240s x 4 attempts is 16 min, past the 10 minutes after
+# which GitHub kills the step without a word. Raising the per-attempt knobs once
+# put 480s x 4 = 32 min past the limit of the whole job.
 # CALL_TIMEOUT_SECONDS=50 against a 3s deadline proves the clamp too: "within
 # 50s" must never appear. The clamped number is not asserted: it is 3 minus the
 # seconds the script has already used, 2 on a slow runner (backlog 581).
