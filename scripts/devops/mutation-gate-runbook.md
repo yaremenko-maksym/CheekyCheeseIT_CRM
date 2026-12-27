@@ -710,16 +710,16 @@ and the full report stays in the `mutation-report-<package>` artifact.
 
 ## Web chunks (`MUTATION_CHUNK`)
 
-The PR gate runs `@crm/web` as 4 matrix legs, `MUTATION_CHUNK=1/4` to `4/4`. Each leg mutates its own part of
+The PR gate runs `@crm/web` as 6 matrix legs, `MUTATION_CHUNK=1/6` to `6/6`. Each leg mutates its own part of
 the changed files, with its own initial run and its own budget. `chunkFiles` in `mutation-gate.mjs` makes the
 split; every leg computes the same split from the same merge commit, so each file is in exactly one chunk.
 
-The rule: files outside `components/` and `routes/` first, then by path, cut into 4 parts of about equal changed
-lines. Stryker's initial run executes every test that imports a mutated file, directly or through other files.
+The rule: files outside `components/` and `routes/` first, then by path, cut into one part per leg, of about equal
+changed lines. Stryker's initial run executes every test that imports a mutated file, directly or through other files.
 The most widely imported files (`app/lib/axios-utils.ts`, `app/lib/utils.ts`) are outside those two directories,
 so they share a chunk and the other chunks stay light.
 
-Measured in CI on a PR of real size (wave 2, PR #1857, head `390770722`, base `a18ac8d25`: 129 files, 7605 mutants).
+Measured in CI with 4 chunks on a PR of real size (wave 2, PR #1857, head `390770722`, base `a18ac8d25`: 129 files, 7605 mutants).
 "Initial run" is tests and minutes:seconds; "total" is the whole Stryker run, initial run included:
 
 | chunk | files | mutants | initial run        |  total | killed | survived | no coverage | ignored | errors |
@@ -732,6 +732,19 @@ Measured in CI on a PR of real size (wave 2, PR #1857, head `390770722`, base `a
 - **30 minutes for the initial run is needed, and was enough:** chunk 1 took 23:24, so the limit of 20 would have stopped it.
 - **Chunk 3 has the smallest margin to the budget:** 137:35 of 180 minutes. The slowest chunk is not the one with the
   most tests in its initial run; it is the one with the most mutants.
+
+**Why 6 and not 4.** Measured on 2026-12-26 with 4 chunks (CI run 52008319128: 161 files, 10431 mutants):
+
+| chunk | files | mutants | initial run        | result                                             |
+| ----- | ----: | ------: | ------------------ | -------------------------------------------------- |
+| 1/4   |    55 |    2108 | 12556 tests, 17:28 | finished, 155:55                                   |
+| 2/4   |    23 |    2709 | 4617 tests, 9:44   | budget exhausted at 2506 of 2586 tested, no report |
+| 3/4   |    40 |    2244 | 4236 tests, 9:20   | finished, 164:27                                   |
+| 4/4   |    43 |    3370 | 6121 tests, 11:27  | budget exhausted at 3250 of 3277 tested, no report |
+
+A chunk over the 180-minute budget lists no survivors at all, and chunk 3 finished with 9% of the budget left. Two
+more chunks cost two more initial runs plus setup on a large PR, and little on a small one, where they are empty. The
+split goes by changed lines, not by mutants, so chunks with equal lines can still differ in time.
 
 **What chunks do not fix.** A PR that changes a file imported almost everywhere keeps one chunk with nearly the
 full initial run, and that chunk can still hit the initial-run limit. No split helps: one such file alone
