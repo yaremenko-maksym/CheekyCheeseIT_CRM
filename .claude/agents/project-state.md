@@ -129,7 +129,9 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   on one transfer show the ADMIN a warning in the list and in the windows. Four cases are normal and show none: the
   incomes of the ADMIN and of the MANAGER of one project, exactly one share each; an income with its own payout;
   owed shares that the ADMIN pays together; expenses with nothing but expenses. One ADMIN_INCOME holds the claim; a
-  release passes it to another live ADMIN_INCOME.
+  release passes it to another live ADMIN_INCOME. A tronscan.org link counts too (`extractTransferHash`, 64 hex
+  without 0x): its transfer is claimed and marked, never verified on-chain. The typed hash of a payout or a
+  salary stays 0x-only.
 - **ADMIN dividends:** withdrawal from the company account as dividends (the business logic on the Finance page); 50/50 between ADMINs is preserved + a **shared company account** for salaries/expenses.
 - **Safety:** no auto-credit without confirmed; RBAC (withdrawal only by ADMIN); a Legal pre-check (UA crypto/AML/taxes); integration guard tests (FM-5). The design — Mode A.
 

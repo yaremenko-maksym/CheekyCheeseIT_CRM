@@ -390,7 +390,7 @@ describe('ReceiptInput — the error under the field', () => {
     ['a link with a whole hash', `https://etherscan.io/tx/0x${'ab'.repeat(32)}`],
     ['a link to a document', 'https://drive.google.com/file/d/1'],
     ['an explorer link to an address', `https://etherscan.io/address/0x${'ab'.repeat(20)}`],
-    ['an explorer of another chain', 'https://tronscan.org/#/transaction/abc123'],
+    ['an explorer of another chain', `https://tronscan.org/#/transaction/${'ab'.repeat(32)}`],
     ['an empty field', ''],
   ])('%s shows no error', (_label, value) => {
     renderField()

@@ -16742,7 +16742,7 @@ msgstr "Доступ діє щонайбільше 90 днів — вибері�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TX_HASH_FORMAT"
-msgstr "Хеш транзакції: 0x + 64 hex — або посилання на Etherscan"
+msgstr "Хеш транзакції: 64 hex з 0x на початку (у Tron — без 0x) або посилання на неї"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

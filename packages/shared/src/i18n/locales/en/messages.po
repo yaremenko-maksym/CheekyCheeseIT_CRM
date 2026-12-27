@@ -16742,7 +16742,7 @@ msgstr "Access lasts no more than 90 days — choose an earlier date"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TX_HASH_FORMAT"
-msgstr "Transaction hash: 0x + 64 hex — or an Etherscan link"
+msgstr "Transaction hash: 64 hex with 0x in front (no 0x on Tron), or a link to it"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

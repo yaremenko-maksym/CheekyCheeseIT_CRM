@@ -5,6 +5,7 @@ import { manualPayoutMethodSchema, salaryFundingSourceSchema } from './enums'
 import { transactionSchema } from './transaction'
 import {
   extractOnChainTxHash,
+  extractTransferHash,
   mandatoryReceiptRefine,
   receiptFields,
   transactionBusinessDateFields,
@@ -70,7 +71,7 @@ export const releaseOnChainHashSchema = z.object({
     .string()
     .min(1)
     .max(255)
-    .refine((v) => extractOnChainTxHash(v) !== null, {
+    .refine((v) => extractTransferHash(v) !== null, {
       message: 'zod.TX_HASH_FORMAT',
     }),
   reason: z.string().trim().min(3, 'zod.REASON_REQUIRED_RELEASE').max(500),

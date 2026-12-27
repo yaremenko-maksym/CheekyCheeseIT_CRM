@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
-import { attachReceiptSchema, extractOnChainTxHash, looksLikeMalformedTxHash } from '@crm/shared'
+import {
+  attachReceiptSchema,
+  extractOnChainTxHash,
+  extractTransferHash,
+  isExplorerUrl,
+  looksLikeMalformedTxHash,
+} from '@crm/shared'
 import { translateApiError, translateZodMessage } from '@/lib/axios-utils'
 
 /** The text that the server's own refusal of the same input gets. */
@@ -20,7 +26,7 @@ export function txHashError(value: string): string | null {
  * other value the API refuses as a link gets the API's own text here.
  */
 export function txLinkError(value: string | null): string | null {
-  const refused = extractOnChainTxHash(value)
+  const refused = extractTransferHash(value)
     ? !/^https:\/\//i.test(String(value))
     : looksLikeMalformedTxHash(value)
   if (refused) {
@@ -29,6 +35,15 @@ export function txLinkError(value: string | null): string | null {
   if (!value?.trim()) return null
   const link = attachReceiptSchema.shape.receiptExternalUrl.safeParse(value)
   return translateZodMessage(link.error?.issues[0]!.message) ?? null
+}
+
+/** The explorer page of a recorded hash: the receipt's own link if it names the hash (any chain). */
+export function transferUrl(hash: string, receiptLink: string | null): string {
+  const named = receiptLink && isExplorerUrl(receiptLink) && extractTransferHash(receiptLink)
+  if (named && named === hash.toLowerCase()) return receiptLink
+  return hash.startsWith('0x')
+    ? `https://etherscan.io/tx/${hash}`
+    : `https://tronscan.org/#/transaction/${hash}`
 }
 
 /**

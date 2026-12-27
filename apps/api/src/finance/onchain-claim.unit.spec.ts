@@ -25,7 +25,7 @@ import { ForbiddenException } from '@nestjs/common'
 import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
-import { ON_CHAIN_TX_HASH_RE, type SessionUser } from '@crm/shared'
+import { ON_CHAIN_TX_HASH_RE, TRON_TX_HASH_RE, type SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 import {
   consumedTxHashes,
@@ -405,7 +405,9 @@ describe('releaseOnChainHash', () => {
     expect(params).toEqual([
       'ADMIN_INCOME',
       'inc-1',
+      TRON_TX_HASH_RE.source,
       ON_CHAIN_TX_HASH_RE.source,
+      TRON_TX_HASH_RE.source,
       ON_CHAIN_TX_HASH_RE.source,
       H1,
     ])

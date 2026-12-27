@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
 import {
   extractOnChainTxHash,
+  extractTransferHash,
   isExplorerUrl,
   looksLikeMalformedTxHash,
   mandatoryReceiptRefine,
@@ -185,6 +186,63 @@ describe('extractOnChainTxHash', () => {
   })
 })
 
+describe('extractTransferHash', () => {
+  const HEX = 'ab'.repeat(32)
+
+  it.each([
+    ['the hash page', `https://tronscan.org/#/transaction/${HEX}`],
+    ['a page without the fragment', `https://tronscan.org/transaction/${HEX}`],
+    ['the www host', `https://www.tronscan.org/#/transaction/${HEX}`],
+    ['a port and a login', `https://me@tronscan.org:443/#/transaction/${HEX}`],
+    ['a query after the hash', `https://tronscan.org/#/transaction/${HEX}?lang=en`],
+    ['the hash in the query', `https://tronscan.org?hash=${HEX}`],
+    ['the hash right after the slash', `https://tronscan.org/${HEX}`],
+    ['an escaped slash', `https://tronscan.org/?u=%23%2Ftransaction%2F${HEX}`],
+    ['upper case', `HTTPS://TRONSCAN.ORG/#/TRANSACTION/${HEX.toUpperCase()}`],
+    ['a 0x in front of the hash', `https://tronscan.org/#/transaction/0x${HEX}`],
+    ['spaces around the link', `  https://tronscan.org/#/transaction/${HEX}  `],
+    ['the bare hash', HEX],
+    ['the bare hash in upper case, with spaces', ` ${HEX.toUpperCase()} `],
+  ])('reads a Tron hash from %s, without 0x', (_case, raw) => {
+    expect(extractTransferHash(raw)).toBe(HEX)
+  })
+
+  it.each([
+    ['a longer hex run', `https://tronscan.org/#/transaction/${HEX}a`],
+    ['a longer hex run in front', `https://tronscan.org/#/transaction/a${HEX}`],
+    ['a shorter hash', `https://tronscan.org/#/transaction/${HEX.slice(1)}`],
+    ['another host', `https://files.example.com/${HEX}`],
+    ['a host that only ends like Tronscan', `https://nottronscan.org/#/transaction/${HEX}`],
+    ['a host that only starts like Tronscan', `https://tronscan.org.example.com/${HEX}`],
+    ['Tronscan in the path of another host', `https://example.com/https://tronscan.org/${HEX}`],
+    ['a link over http', `http://tronscan.org/#/transaction/${HEX}`],
+    ['a bare hash with text after it', `${HEX} paid`],
+    ['a bare hash with text in front of it', `paid ${HEX}`],
+    ['nothing', null],
+    ['no value', undefined],
+  ])('reads no hash from %s', (_case, raw) => {
+    expect(extractTransferHash(raw)).toBeNull()
+  })
+
+  it.each([
+    'etherscan.io',
+    'optimistic.etherscan.io',
+    'bscscan.com',
+    'polygonscan.com',
+    'arbiscan.io',
+    'basescan.org',
+    'snowtrace.io',
+  ])('reads a hash with 0x from %s', (host) => {
+    expect(isExplorerUrl(`https://${host}/tx/0x${HEX}`)).toBe(true)
+    expect(extractTransferHash(`https://${host}/tx/0x${HEX.toUpperCase()}`)).toBe(`0x${HEX}`)
+  })
+
+  it('keeps a Tron hash away from the on-chain check', () => {
+    expect(extractOnChainTxHash(`https://tronscan.org/#/transaction/${HEX}`)).toBeNull()
+    expect(extractOnChainTxHash(HEX)).toBeNull()
+  })
+})
+
 describe('salaryPaidAmountDeviation — non-finite inputs are "not comparable"', () => {
   it('returns null when EITHER side is infinite or NaN, even with a finite counterpart', () => {
     expect(salaryPaidAmountDeviation(Infinity, 100)).toBeNull()
@@ -217,7 +275,15 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
     ['an explorer transaction link with a query instead of a hash', 'https://etherscan.io/tx?x=1'],
     ['an explorer transaction link with a fragment only', 'https://etherscan.io/TX#logs'],
     ['an explorer hash link without 0x', `https://etherscan.io/tx/${'a'.repeat(64)}`],
-    ['a fragment transaction link', `https://tronscan.org/#/tx/${'a'.repeat(64)}`],
+    [
+      'a TRON link with a hash one character short',
+      `https://tronscan.org/#/transaction/${'a'.repeat(63)}`,
+    ],
+    [
+      'a TRON link with a hash one character long',
+      `https://tronscan.org/#/transaction/${'a'.repeat(65)}`,
+    ],
+    ['a TRON transaction link with no hash', 'https://tronscan.org/#/transaction/'],
     ['an explorer link whose case is mixed', 'https://etherscan.io/TX/0xabc'],
     ['a short hash on an explorer outside the allow-list', 'https://blockscout.com/eth/tx/0xabc'],
     ['a mangled hash outside a /tx/ path', `https://etherscan.io/search?q=${short}`],
@@ -234,7 +300,7 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
     ['an address page', `https://etherscan.io/address/0x${'a'.repeat(40)}`],
     ['a token page', `https://etherscan.io/token/0x${'a'.repeat(40)}`],
     ['an address list page', `https://etherscan.io/txs?a=0x${'a'.repeat(40)}`],
-    ['a TRON transaction page', `https://tronscan.org/#/transaction/${'a'.repeat(64)}`],
+    ['a TRON address page', 'https://tronscan.org/#/address/TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf'],
     ['a file link', 'https://files.example.com/receipt-0x1.pdf'],
     ["a bank's own transaction page", 'https://bank.example.com/tx/123'],
   ])('%s is no hash attempt and stays accepted', (_case, raw) => {
@@ -244,5 +310,8 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
   it('a valid hash, bare or in a link, is not malformed', () => {
     expect(looksLikeMalformedTxHash(real)).toBe(false)
     expect(looksLikeMalformedTxHash(`https://etherscan.io/tx/${real}`)).toBe(false)
+    expect(looksLikeMalformedTxHash(`https://tronscan.org/#/transaction/${'a'.repeat(64)}`)).toBe(
+      false,
+    )
   })
 })

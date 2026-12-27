@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { loadCatalog } from '@/test/i18n'
-import { txHashError, txLinkError, useCheckedError } from './tx-hash'
+import { transferUrl, txHashError, txLinkError, useCheckedError } from './tx-hash'
 
 const HEX = 'ab'.repeat(32)
 const HASH = `0x${HEX}`
@@ -45,7 +45,7 @@ describe('txLinkError', () => {
     ['a transaction link with an upper-case scheme', `HTTPS://etherscan.io/tx/${HASH}`],
     ['an address page', `https://etherscan.io/address/${ADDRESS}`],
     ['a token page', `https://etherscan.io/token/${ADDRESS}`],
-    ['a TRON transaction link, which has no 0x', 'https://tronscan.org/#/transaction/abc123'],
+    ['a TRON transaction link, which has no 0x', `https://tronscan.org/#/transaction/${HEX}`],
     ["a bank's own link with /tx/ in it", 'https://bank.example.com/tx/123'],
     ['a page whose name only starts with tx', 'https://etherscan.io/txs?block=1'],
     ['a plain link', 'https://drive.example.com/receipt'],
@@ -60,6 +60,8 @@ describe('txLinkError', () => {
     ['a transaction link without a scheme', `etherscan.io/tx/${HASH}`],
     ['a transaction link over http', `http://etherscan.io/tx/${HASH}`],
     ['a hash in front of a link', `${HASH} https://etherscan.io`],
+    ['a bare TRON hash', HEX],
+    ['a TRON transaction link with a short hash', 'https://tronscan.org/#/transaction/abc123'],
     ['a bare short hash', '0xabc'],
     ['a bare short hash with spaces and 0X', '  0Xabc'],
     ['a short hash in a transaction link', 'https://etherscan.io/tx/0xabc'],
@@ -83,6 +85,39 @@ describe('txLinkError', () => {
       expect(txLinkError(value)).toBe('Введіть повне посилання, яке починається з https://')
     },
   )
+})
+
+describe('transferUrl', () => {
+  it.each([
+    ['the Etherscan page without a link', HASH, null, `https://etherscan.io/tx/${HASH}`],
+    ['the Tronscan page without a link', HEX, null, `https://tronscan.org/#/transaction/${HEX}`],
+    [
+      'the link that names the hash',
+      HASH,
+      `https://bscscan.com/tx/${HASH}`,
+      `https://bscscan.com/tx/${HASH}`,
+    ],
+    [
+      'the link of a hash in another case',
+      `0x${HEX.toUpperCase()}`,
+      `https://bscscan.com/tx/${HASH}`,
+      `https://bscscan.com/tx/${HASH}`,
+    ],
+    [
+      'its own page if the link names another hash',
+      HASH,
+      `https://bscscan.com/tx/0x${'c'.repeat(64)}`,
+      `https://etherscan.io/tx/${HASH}`,
+    ],
+    [
+      'its own page if the link is not of an explorer',
+      HASH,
+      `https://files.example.com/${HASH}`,
+      `https://etherscan.io/tx/${HASH}`,
+    ],
+  ])('opens %s', (_name, hash, link, url) => {
+    expect(transferUrl(hash, link)).toBe(url)
+  })
 })
 
 describe('useCheckedError', () => {

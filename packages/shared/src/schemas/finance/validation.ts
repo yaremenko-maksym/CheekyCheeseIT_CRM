@@ -461,23 +461,42 @@ export function extractOnChainTxHash(raw: string | null | undefined): string | n
 }
 
 /**
+ * A Tron transaction hash (capture group 1): 64 hex characters without `0x`, so it never equals an
+ * Ethereum one. Read from a tronscan.org link, wherever the link carries it, or from a bare hash,
+ * the form it is stored in. On any other host 64 hex characters can be anything, a file id too.
+ * Postgres reads the ledger by this same source: use only what both engines know.
+ */
+export const TRON_TX_HASH_RE =
+  /^\s*(?:https:\/\/(?:[^/?#]*@)?(?:www\.)?tronscan\.org(?::[^/?#]*)?[/?#](?:.*(?:[^0-9a-f]|%[0-9a-f]{2}))?|(?=[0-9a-f]{64}\s*$))([0-9a-f]{64})(?![0-9a-f])/i
+
+/**
+ * The transfer that a link or a hash names, on any chain a receipt may link to: the key of its claim.
+ * The other explorers of the list write a hash as Ethereum does. A Tron transfer is claimed, never
+ * verified: only the hash of `extractOnChainTxHash` may go to the on-chain check.
+ */
+export function extractTransferHash(raw: string | null | undefined): string | null {
+  return TRON_TX_HASH_RE.exec(raw ?? '')?.[1]?.toLowerCase() ?? extractOnChainTxHash(raw)
+}
+
+/**
  * Issue #1697: is `raw` an ATTEMPT at a transaction hash, or a link to a transaction, that names
- * no valid hash? `extractOnChainTxHash` gives null for it, and null also means "a legitimate
+ * no valid hash? `extractTransferHash` gives null for it, and null also means "a legitimate
  * receipt without a hash", so a caller that reads null as "nothing to claim" would store the
  * record with no claim. Deliberately narrow, the second kind must stay accepted: an address or a
- * token page (`0x` + 40 hex), a TRON page (`/#/transaction/<no 0x>`), a file, a bank's own link.
+ * token page (`0x` + 40 hex), a file, a bank's own link.
  *
  * The API refuses by it and the web forms warn by it, so it lives here once.
  */
 export function looksLikeMalformedTxHash(raw: string | null | undefined): boolean {
   const value = raw?.trim()
-  if (!value || extractOnChainTxHash(value)) return false
+  if (!value || extractTransferHash(value)) return false
   return (
     /^0x/i.test(value) ||
     // Longer than an address, so it was meant to be a hash.
     /0x[0-9a-f]{41}/i.test(value) ||
     /\/tx\/0x/i.test(value) ||
-    (isExplorerUrl(value) && /\/tx(?:[/?#]|$)/i.test(value))
+    // Tronscan's page is `/#/transaction/<hash>`.
+    (isExplorerUrl(value) && /\/(?:tx|transaction)(?:[/?#]|$)/i.test(value))
   )
 }
 

@@ -18,7 +18,7 @@ const FILE_RECEIPT: ReceiptState = {
   previewUrl: null,
   mimeType: '',
 }
-const EXPLORER_URL = 'https://tronscan.org/#/transaction/abc123'
+const EXPLORER_URL = `https://tronscan.org/#/transaction/${'ab'.repeat(32)}`
 
 type Args = Parameters<typeof useCreateTransactionValidator>[0]
 

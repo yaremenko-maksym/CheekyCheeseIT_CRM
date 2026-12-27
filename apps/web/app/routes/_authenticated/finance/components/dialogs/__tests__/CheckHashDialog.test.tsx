@@ -30,7 +30,7 @@ const WARN_LIVE =
   'За цим переказом уже проведено платіж. Після звільнення той самий переказ можна буде зарахувати вдруге'
 const WARN_DELETED = 'Запис видалено, хеш можна звільнити'
 const FREE = 'Цей хеш вільний'
-const FORMAT = 'Хеш транзакції: 0x + 64 hex — або посилання на Etherscan'
+const FORMAT = 'Хеш транзакції: 64 hex з 0x на початку (у Tron — без 0x) або посилання на неї'
 
 function claim(referent: object = {}, extra: object = {}) {
   return {

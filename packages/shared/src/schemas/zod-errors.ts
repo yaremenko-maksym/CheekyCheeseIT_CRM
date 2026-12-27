@@ -250,7 +250,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   TX_HASH_FORMAT: /* i18n */ {
     id: 'zod-error.TX_HASH_FORMAT',
-    message: 'Хеш транзакції: 0x + 64 hex — або посилання на Etherscan',
+    message: 'Хеш транзакції: 64 hex з 0x на початку (у Tron — без 0x) або посилання на неї',
   },
   TX_HASH_FORMAT_OR_EMPTY: /* i18n */ {
     id: 'zod-error.TX_HASH_FORMAT_OR_EMPTY',
@@ -577,7 +577,7 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   REASON_REQUIRED_RELEASE: 'Describe the reason — it goes into the audit log',
   SENDER_RECEIVER_SAME: 'Sender and receiver cannot be the same',
   TX_HASH_MIN_LENGTH: 'Transaction hash or link — at least 10 characters',
-  TX_HASH_FORMAT: 'Transaction hash: 0x + 64 hex — or an Etherscan link',
+  TX_HASH_FORMAT: 'Transaction hash: 64 hex with 0x in front (no 0x on Tron), or a link to it',
   TX_HASH_FORMAT_OR_EMPTY: 'Transaction hash: 0x + 64 hex — or an Etherscan link',
   DATE_FORMAT_YYYYMMDD: 'The date must be in YYYY-MM-DD format',
   DATE_NOT_IN_FUTURE: 'The transaction date cannot be in the future',

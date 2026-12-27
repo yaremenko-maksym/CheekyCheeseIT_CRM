@@ -50,6 +50,8 @@ export {
   selfPayError,
   ON_CHAIN_TX_HASH_RE,
   extractOnChainTxHash,
+  TRON_TX_HASH_RE,
+  extractTransferHash,
   looksLikeMalformedTxHash,
   SALARY_PAID_AMOUNT_WARN_THRESHOLD,
   salaryPaidAmountDeviation,
