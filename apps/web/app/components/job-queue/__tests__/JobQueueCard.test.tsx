@@ -139,6 +139,25 @@ describe('JobQueueCard', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('a pending write of another screen does not hold Escape (backlog 402)', async () => {
+    const client = new QueryClient()
+    void client
+      .getMutationCache()
+      .build(client, { mutationFn: () => new Promise(() => undefined) })
+      .execute(undefined)
+    const onClose = vi.fn()
+    render(
+      <QueryClientProvider client={client}>
+        <I18nTestProvider>
+          <JobQueueCard scope={SCOPE} opportunityId={OPP} onClose={onClose} />
+        </I18nTestProvider>
+      </QueryClientProvider>,
+    )
+    expect(client.isMutating()).toBe(1)
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('Escape closes', async () => {
     const onClose = renderCard()
     await userEvent.keyboard('{Escape}')
@@ -433,6 +452,12 @@ describe('JobQueueCard', () => {
     const marks = within(stack).getAllByText(', збігається')
     expect(marks).toHaveLength(2)
     for (const mark of marks) expect(mark).toHaveClass('sr-only')
+  })
+
+  it('a resume spelling of a skill marks the token of the vacancy (backlog 572)', () => {
+    withCard(cardFixture({ stackKeywords: ['nodejs'], matchedKeywords: ['Node.js'] }))
+    renderCard()
+    expect(screen.getByTestId('job-queue-card-stack-chip')).toHaveAttribute('data-hit', 'true')
   })
 
   it('UX-M-1: a matched stack chip carries a decorative check, a plain one does not (SC 1.4.1)', () => {
