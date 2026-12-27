@@ -305,6 +305,10 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
       `https://tronscan.org/?x=${'b'.repeat(64)}#/transaction/%61${'a'.repeat(63)}`,
     ],
     [
+      'a link whose decoding breaks the plain hash and completes another',
+      `https://tronscan.org/?x=%${'b'.repeat(64)}#/transaction/%61${'a'.repeat(63)}`,
+    ],
+    [
       'a link whose percent sign takes the start of the hash',
       `https://tronscan.org/%${'a'.repeat(64)}`,
     ],
@@ -346,6 +350,7 @@ describe('looksLikeMalformedTxHash — a hash attempt that is no valid hash', ()
   it('a valid hash, bare or in a link, is not malformed', () => {
     expect(looksLikeMalformedTxHash(real)).toBe(false)
     expect(looksLikeMalformedTxHash(`https://etherscan.io/tx/${real}`)).toBe(false)
+    expect(looksLikeMalformedTxHash(`https://etherscan.io/tx/0x${'A'.repeat(64)}`)).toBe(false)
     expect(looksLikeMalformedTxHash(`https://tronscan.org/#/transaction/${'a'.repeat(64)}`)).toBe(
       false,
     )

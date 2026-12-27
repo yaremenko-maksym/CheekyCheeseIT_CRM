@@ -492,12 +492,15 @@ export function looksLikeMalformedTxHash(raw: string | null | undefined): boolea
   if (!value) return false
   // A browser drops a tab or a line break from a link, so it would open another link than we read.
   if (/\p{Cc}/u.test(value)) return true
-  if (extractTransferHash(value)) {
+  const hash = extractTransferHash(value)
+  if (hash) {
     // Two hashes in one link: the page shows one of them, the claim could take the other.
+    // Decoding can also break the hash we read and complete another one, so compare them too.
     const decoded = value.replace(/%([0-9a-f]{2})/gi, (_, hex: string) =>
       String.fromCharCode(parseInt(hex, 16)),
     )
-    return decoded.match(/[0-9a-f]{64}/gi)?.length !== 1
+    const [shown, second] = decoded.match(/[0-9a-f]{64}/gi) ?? []
+    return !shown || !!second || !hash.endsWith(shown.toLowerCase())
   }
   return (
     /^0x/i.test(value) ||
