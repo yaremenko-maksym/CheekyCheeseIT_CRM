@@ -987,6 +987,10 @@ jobs:
       # its first server write. A step of its own that writes nothing: a cancelled run can leave
       # this shell waiting too, and it must not write old values after the next run. The lock is
       # free again when the step ends: `concurrency` lets no other run write meanwhile.
+      # `pgrep` finds a script that has not taken the lock yet or still waits for it. The `[.]`
+      # keeps this step, whose text is in its own command line, from finding itself.
+      # copy-compose and `deploy` start with the same step, because "Re-run failed jobs" skips
+      # the jobs that passed (test-deploy-stack-lock.sh compares the three).
       - name: Wait for a deploy script left on the server
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
@@ -999,12 +1003,15 @@ jobs:
           command_timeout: 15m
           script: |
             set -euo pipefail
+            command -v pgrep >/dev/null || { echo "ERROR: pgrep is not installed on this server, so a running deploy script cannot be seen. This run changed nothing."; exit 1; }
             mkdir -p /opt/crm
             exec 9>/opt/crm/.deploy.lock
-            flock -w 600 9 || {
-              echo "ERROR: an earlier deploy script is still running on this server (/opt/crm/.deploy.lock is held). This run changed nothing. Wait for it to end, then start the deploy again."
-              exit 1
-            }
+            for _ in $(seq 1 120); do
+              if ! pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null && flock -n 9; then exit 0; fi
+              sleep 5
+            done
+            echo "ERROR: an earlier deploy script is still running on this server. This step changed nothing. Wait for that script to end, then start the deploy again."
+            exit 1
 
       - name: Write .env.production via SSH
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
@@ -1173,7 +1180,7 @@ jobs:
 
             mkdir -p /opt/crm
             # All variables below come from the envs: list above (SSH env channel).
-            # No ${{ secrets.* }} interpolation happens here — safe from injection.
+            # No secret is interpolated here by an expression: safe from injection.
             # Create (or keep) the file owner-only before any secret is written (SR LOW, PR #1355).
             (umask 077; touch /opt/crm/.env.production; chmod 600 /opt/crm/.env.production)
             cat > /opt/crm/.env.production << 'ENVEOF'
@@ -1370,9 +1377,8 @@ jobs:
   # ── 3. Copy compose files to VPS ─────────────────────────────────────────
   copy-compose:
     name: Copy compose files to VPS
-    timeout-minutes: 20
+    timeout-minutes: 30
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    # After write-env: its first step waits for a deploy script that still runs on the server.
     needs: [build, write-env]
     # Checks out the repo (compose files) then SCPs them — read-only on contents.
     permissions:
@@ -1627,6 +1633,29 @@ jobs:
           echo "==> ${#PRESENT[@]} of $(( ${#REQUIRED[@]} + ${#OPTIONAL[@]} )) files will be copied"
           echo "source_list=$(IFS=,; echo "${PRESENT[*]}")" >> "$GITHUB_OUTPUT"
 
+      # The reason is at the same step of write-env.
+      - name: Wait for a deploy script left on the server
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Above the 10 minutes of the wait (the default is 10m).
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            command -v pgrep >/dev/null || { echo "ERROR: pgrep is not installed on this server, so a running deploy script cannot be seen. This run changed nothing."; exit 1; }
+            mkdir -p /opt/crm
+            exec 9>/opt/crm/.deploy.lock
+            for _ in $(seq 1 120); do
+              if ! pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null && flock -n 9; then exit 0; fi
+              sleep 5
+            done
+            echo "ERROR: an earlier deploy script is still running on this server. This step changed nothing. Wait for that script to end, then start the deploy again."
+            exit 1
+
       # scp-action keeps the source directory tree under the target:
       # apps/api/drizzle/manual/x.sql -> /opt/crm/apps/api/drizzle/manual/x.sql
       - name: Copy compose files, scripts and DDL via SCP
@@ -1643,8 +1672,8 @@ jobs:
   # ── 4. Pull images + up + migrate + health-check ─────────────────────────
   deploy:
     name: Deploy Stack on VPS
-    # Above the 30m command_timeout of the server step, which covers the lock wait and the DDL.
-    timeout-minutes: 45
+    # Above the 15m of the wait step plus the 30m of the server step (lock wait and DDL).
+    timeout-minutes: 60
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     needs: [build, write-env, copy-compose]
     # Pulls images from GHCR on the VPS → needs packages:read (not write).
@@ -1763,6 +1792,29 @@ jobs:
       # that exist so their post-mortem steps survive a failed deploy.
       - name: Checkout (for the deploy script)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # The reason is at the same step of write-env.
+      - name: Wait for a deploy script left on the server
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Above the 10 minutes of the wait (the default is 10m).
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            command -v pgrep >/dev/null || { echo "ERROR: pgrep is not installed on this server, so a running deploy script cannot be seen. This run changed nothing."; exit 1; }
+            mkdir -p /opt/crm
+            exec 9>/opt/crm/.deploy.lock
+            for _ in $(seq 1 120); do
+              if ! pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null && flock -n 9; then exit 0; fi
+              sleep 5
+            done
+            echo "ERROR: an earlier deploy script is still running on this server. This step changed nothing. Wait for that script to end, then start the deploy again."
+            exit 1
 
       # Same scp-action pattern as scripts/devops/check-backup-freshness.sh and
       # check-security-headers.sh in the copy-compose job: the file lands under
