@@ -245,3 +245,23 @@ export type CreateKeyType = 'EXPENSE' | 'ADMIN_INCOME' | 'MANAGER_PAYOUT'
 export const newCreateKey = () => ({ key: crypto.randomUUID() as string, unanswered: 0 })
 
 export type CreateKeys = Record<CreateKeyType, ReturnType<typeof newCreateKey>>
+
+/** The projects the select offers for `type`; a project outside them is not a valid choice. */
+export function projectPool({
+  type,
+  adminProjects,
+  dropProjects,
+  myProjects,
+  projects,
+}: {
+  type: DialogTxType
+  adminProjects: ProjectOption[]
+  dropProjects: ProjectOption[]
+  myProjects: ProjectOption[]
+  projects: ProjectOption[]
+}): ProjectOption[] {
+  if (type === 'ADMIN_INCOME') return adminProjects
+  if (type === 'DROP_INCOME') return dropProjects
+  if (type === 'EXPENSE') return projects.filter((p) => p.status === 'ACTIVE')
+  return myProjects
+}

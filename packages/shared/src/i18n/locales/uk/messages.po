@@ -2303,6 +2303,10 @@ msgstr "Додано"
 msgid "гіг-контракт"
 msgstr "гіг-контракт"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "Не вдалося завантажити архівні проєкти."
+msgstr "Не вдалося завантажити архівні проєкти."
+
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx

@@ -2303,6 +2303,10 @@ msgstr "Added"
 msgid "гіг-контракт"
 msgstr "gig contract"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ProjectSelectSection.tsx
+msgid "Не вдалося завантажити архівні проєкти."
+msgstr "Could not load the archived projects."
+
 #: apps/web/app/components/ui/role-select.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx

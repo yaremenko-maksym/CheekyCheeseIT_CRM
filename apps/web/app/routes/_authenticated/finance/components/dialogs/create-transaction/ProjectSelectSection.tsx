@@ -9,7 +9,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { ExpenseScope } from '@crm/shared'
-import type { DialogTxType, ProjectOption } from './shared'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { projectPool, type DialogTxType, type ProjectOption } from './shared'
 
 // Project selector + the USDT gate hints (SENIOR / DROP).
 export function ProjectSelectSection({
@@ -24,6 +25,8 @@ export function ProjectSelectSection({
   userId,
   onProjectChange,
   expenseScope,
+  archivedLoadFailed,
+  onRetryArchived,
 }: {
   type: DialogTxType
   projectId: string
@@ -37,6 +40,9 @@ export function ProjectSelectSection({
   onProjectChange: (v: string) => void
   /** Owner 2026-12-12: a PROJECT-scoped EXPENSE picks one of the ACTIVE projects. */
   expenseScope?: ExpenseScope
+  /** ADMIN_INCOME of an ADMIN: the archived half of the pool did not load. */
+  archivedLoadFailed?: boolean
+  onRetryArchived?: () => void
 }) {
   const { t } = useLingui()
   return (
@@ -68,14 +74,7 @@ export function ProjectSelectSection({
               />
             </SelectTrigger>
             <SelectContent>
-              {(type === 'ADMIN_INCOME'
-                ? adminProjects
-                : type === 'DROP_INCOME'
-                  ? dropProjects
-                  : type === 'EXPENSE'
-                    ? projects.filter((p) => p.status === 'ACTIVE')
-                    : myProjects
-              ).map((p) => (
+              {projectPool({ type, adminProjects, dropProjects, myProjects, projects }).map((p) => (
                 <SelectItem key={p.id} value={p.id} className="text-sm">
                   {p.archivedAt ? (
                     // In the closed select (a combobox) the name is cut, never the mark.
@@ -100,6 +99,13 @@ export function ProjectSelectSection({
             >
               {fieldErrors.project}
             </p>
+          )}
+          {type === 'ADMIN_INCOME' && archivedLoadFailed && onRetryArchived && (
+            <CashPartiesLoadError
+              testId="create-transaction-archived-projects-error"
+              message={<Trans>Не вдалося завантажити архівні проєкти.</Trans>}
+              onRetry={onRetryArchived}
+            />
           )}
         </div>
       )}
