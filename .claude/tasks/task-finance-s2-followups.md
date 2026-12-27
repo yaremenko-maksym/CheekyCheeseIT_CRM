@@ -222,8 +222,8 @@ The sole ADMIN lookup runs for a drop project only, so `confirmPayout` can now a
 
 **Accepted best-effort.**
 
-- CD-1. The receipt invoice is created after the commit, as in the request path. A failure is logged
-  and the invoice can be created by hand. Same contract as on the base; no new backlog item.
+- CD-1. The receipt invoice is created after the commit, as in the request path. A failure is logged,
+  and `InvoiceRetryCronService` prints the missing invoice of a payout or a salary for the next 3 days.
 
 **Helper.** `withDeadlockRetry`. The closure has no side effect outside the transaction: logging,
 notifications and the invoice run after the commit.
