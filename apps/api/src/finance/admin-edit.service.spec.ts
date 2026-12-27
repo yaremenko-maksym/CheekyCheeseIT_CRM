@@ -964,6 +964,7 @@ describe('AdminEditService.adminUpdateTransaction — periodMonth across the cut
       const { sql: where } = dialect.sqlToQuery(txUpdate(ctx).where as never)
       expect(where.includes('"salary_month" IS NOT DISTINCT FROM')).toBe(bound)
       expect(where.includes('"salary_origin" IS NOT DISTINCT FROM')).toBe(bound)
+      expect(where.includes(`"tx_date") IS NOT DISTINCT FROM`)).toBe(bound)
     },
   )
 })

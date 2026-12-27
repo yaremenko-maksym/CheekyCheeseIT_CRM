@@ -39,7 +39,7 @@ import {
   syncOpenObligation,
 } from './close-paid-out-share.util'
 import { EditCascadeService } from './edit-cascade.service'
-import { isRegistryConflict } from './finance-predicates.util'
+import { isRegistryConflict, sameStoredTxDate } from './finance-predicates.util'
 import { receiptUnchanged } from './manager-cash-write.policy'
 import { consumeTxHash } from './onchain-tx'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
@@ -577,6 +577,8 @@ export class AdminEditService {
               // The journal below names the receipt this edit takes away.
               receiptDocChanged || receiptUrlChanged ? receiptUnchanged(tx) : undefined,
               ...sourceMonthSnapshotPredicates,
+              // A row without a salary month takes its period from its day: `periodPatch` read it.
+              salaryMonthChanged ? sameStoredTxDate(tx.txDate) : undefined,
               ...txDateSnapshotPredicates(tx, txDate),
               ...amountSnapshotPredicates(tx, { amountChanged, currencyChanged }),
               ...textSnapshotPredicates(tx, { notesChanged, receiverLabelChanged }),

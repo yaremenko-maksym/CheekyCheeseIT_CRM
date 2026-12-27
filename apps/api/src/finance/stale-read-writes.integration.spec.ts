@@ -264,6 +264,22 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
     })
   })
 
+  it('a salary month is not set on a salary whose day moved to another period meanwhile', async () => {
+    await seedTx({ type: 'SALARY', status: 'PENDING', receiver: JUNIOR_ID })
+    expect(
+      await afterCommitOf(
+        `UPDATE transactions SET tx_date = '2026-11-20', period_month = '2026-11' WHERE id = $1`,
+        [TX_ID],
+        () => service.adminUpdateTransaction(TX_ID, { salaryMonth: '2026-12' }, admin),
+      ),
+    ).toBe('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')
+    const { rows } = await raw.query(
+      'SELECT salary_month, period_month FROM transactions WHERE id = $1',
+      [TX_ID],
+    )
+    expect(rows).toEqual([{ salary_month: null, period_month: '2026-11' }])
+  })
+
   it('a salary is not created for a person archived meanwhile', async () => {
     expect(
       await afterCommitOf(
