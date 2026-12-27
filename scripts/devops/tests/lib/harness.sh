@@ -50,6 +50,10 @@
 #                          body's "actual red output" evidence is produced).
 set -u
 
+# A git hook exports these, and they win over `git -C` and `cd`: a suite started from one would act on
+# the caller's repository instead of its own fixture.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+
 # Resolved once, here, so every test script gets the same anchors regardless of
 # the CWD it was invoked from.
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
