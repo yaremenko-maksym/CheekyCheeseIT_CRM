@@ -449,13 +449,15 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
       request.url === storedValidators.url
     const options = transportOptionsFor(request)
     let shown: StoredValidators | null = null
+    let answeredStatus = 200
     const answer = via(request.url, {
       allowedHosts: input.allowedHosts,
       ...options,
       ...(conditional && {
         headers: { ...options.headers, ...conditionalHeadersOf(storedValidators) },
       }),
-      onValidators: (seen, validators) => {
+      onValidators: (seen, validators, status) => {
+        answeredStatus = status
         validatorsSeen ||= seen
         shown = validatorsOf(request.url, validators)
       },
@@ -474,7 +476,7 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
     }).then(
       (body) => {
         bytesRead += sizeOf(body)
-        lastHttpStatus = 200
+        lastHttpStatus = answeredStatus
         if (first) {
           answeredFirst = { shown }
           // Unless the loop calls `observeSinglePage`, this run stores nothing and drops the old.
