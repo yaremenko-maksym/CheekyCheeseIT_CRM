@@ -129,6 +129,43 @@ describe.each(['mobile', 'desktop'])('a failed load on %s', (kind) => {
   })
 })
 
+describe('a transfer without a hash', () => {
+  const row = () => screen.getByTestId('drop-payment-row-p')
+
+  it('on the phone it has no second line', () => {
+    payments.mockReturnValue(read([payment('p', { txHash: null })]))
+    show()
+    expect(plain(row())).toBe('Переказ−$700,00Підтверджено')
+  })
+
+  it('on the desktop it says so, and nothing about a failure', () => {
+    device.current = 'desktop'
+    payments.mockReturnValue(read([payment('p', { txHash: null })]))
+    show()
+    expect(plain(row())).toBe('20.12.2026−$700,00Без хешуПідтверджено')
+  })
+})
+
+it('without a connection from the start one notice stands for both lists', () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  incomes.mockReturnValue(read(undefined, { isLoading: true }))
+  payments.mockReturnValue(read(undefined, { isLoading: true }))
+  show()
+  expect(screen.getAllByTestId('finance-offline-cold')).toHaveLength(1)
+  expect(screen.queryByTestId('drop-payments-history')).not.toBeInTheDocument()
+  vi.restoreAllMocks()
+  incomes.mockReturnValue(page([]))
+  payments.mockReturnValue(read([]))
+})
+
+it('the transfers that loaded before stay without a connection', () => {
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  payments.mockReturnValue(read([payment('p')]))
+  show()
+  expect(screen.getByTestId('drop-payment-row-p')).toBeInTheDocument()
+  online.mockRestore()
+})
+
 describe('the lists on the phone', () => {
   it('incomes stand under their day, each with the sign and the kind of the amount', () => {
     incomes.mockReturnValue(
@@ -327,6 +364,7 @@ describe('the parts of an income by touch', () => {
     show()
     const skeleton = screen.getByTestId('drop-payments-history-skeleton')
     expect(within(skeleton).queryByRole('listitem', { hidden: true })).toBeNull()
+    expect(skeleton.innerHTML.match(/animate-pulse/g)).toHaveLength(3)
   })
 
   it('the desktop keeps the skeleton of its table', () => {
@@ -334,5 +372,8 @@ describe('the parts of an income by touch', () => {
     incomes.mockReturnValue(read(undefined, { isLoading: true }))
     show()
     expect(screen.queryByTestId('drop-incomes-skeleton')).toBeNull()
+    expect(screen.getByTestId('drop-incomes-bars').innerHTML.match(/animate-pulse/g)).toHaveLength(
+      3,
+    )
   })
 })

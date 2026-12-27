@@ -89,7 +89,12 @@ describe('DeskDetailPanel', () => {
     expect(aside.tagName).toBe('ASIDE')
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByTestId('transaction-detail-pane')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Редагувати/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Редагувати/ })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'E',
+    )
+    // It takes the focus from the page, never a place in the order of Tab.
+    expect(aside).toHaveAttribute('tabindex', '-1')
     fireEvent.click(screen.getByRole('button', { name: 'Закрити' }))
     expect(onClose).toHaveBeenCalledTimes(1)
   })

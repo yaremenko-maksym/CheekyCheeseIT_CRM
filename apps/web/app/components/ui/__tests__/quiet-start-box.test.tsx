@@ -107,6 +107,17 @@ describe.each([
   })
 })
 
+it('the middle button beside a window closes it at once, but not in its first moments', async () => {
+  render(windowBox(null))
+  await new Promise((done) => setTimeout(done))
+  const middle = (at: number) =>
+    send(document.body, new PointerEvent('pointerdown', { bubbles: true, button: 1 }), at)
+  middle(now + QUIET_MS - 1)
+  expect(closed).not.toHaveBeenCalled()
+  middle(now + QUIET_MS)
+  expect(closed).toHaveBeenCalledWith(false)
+})
+
 it('a window hears a later press beside it', async () => {
   render(windowBox(null))
   await new Promise((done) => setTimeout(done))

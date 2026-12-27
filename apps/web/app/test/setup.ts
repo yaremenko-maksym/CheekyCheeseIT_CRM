@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom'
+import { afterEach } from 'vitest'
 import { i18n } from '@lingui/core'
 
 /**
@@ -59,3 +60,11 @@ if (animationProto) {
     return originalCancel.call(this)
   }
 }
+
+/*
+ * One document serves every case of a file, and `use-quiet-start.ts` listens on it for the key that
+ * closed a box: Enter of one case would be the held Enter of the next. Any other key ends that.
+ */
+afterEach(() => {
+  globalThis.document?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }))
+})

@@ -132,6 +132,7 @@ export function ListState({
     <div {...props} className="flex items-start gap-3 px-4 py-3">
       <Icon
         aria-hidden="true"
+        // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
         className={cn('mt-0.5 size-5 shrink-0 text-muted-foreground', iconClassName)}
       />
       <div className="flex min-w-0 flex-col items-start gap-2">

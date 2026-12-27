@@ -378,6 +378,23 @@ describe('a refused write on a row, whose form was closed (RF-M-3)', () => {
     expect(older.id).not.toBe('')
   })
 
+  it('of the same moment as a create the refusal goes first, in the corner and aloud', async () => {
+    show()
+    await failed(20)
+    refused(20)
+    expect(failure()).toBeInTheDocument()
+    expect(plain(live())).toContain('Виплата зарплати')
+  })
+
+  it('aloud a create counts from its answer, not from when it was sent', async () => {
+    show()
+    const draft = send(5)
+    vi.setSystemTime(new Date(2026, 11, 20, 14, 20))
+    await draft.fail(http(400))
+    refused(10)
+    expect(plain(live())).toBe('Транзакцію не збережено, −100,00 USD, 14:20')
+  })
+
   it('on another screen a press leads to Фінанси first, then the row is asked for', async () => {
     route.path = '/'
     show()

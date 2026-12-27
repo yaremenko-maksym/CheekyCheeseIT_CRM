@@ -169,6 +169,7 @@ export function FinanceFilterSheet({
           <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2">
             <MonthPickerField
               id="finance-filter-month"
+              // Stryker disable next-line StringLiteral: equivalent, a text that is no month shows as none chosen
               value={search.month ?? ''}
               onChange={(month) => onSearchChange(patchSearch(search, { month }))}
               monthAriaLabel={t`Місяць`}

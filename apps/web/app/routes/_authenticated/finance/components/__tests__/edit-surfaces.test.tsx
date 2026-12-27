@@ -155,6 +155,41 @@ describe('the pill of an edit', () => {
     expect(screen.queryByTestId('edit-pill-check')).not.toBeInTheDocument()
   })
 
+  describe('beside a refused write on another row', () => {
+    const refusedAt = (minute: number) =>
+      act(() =>
+        addRowFailure({
+          action: 'salary',
+          rows: [tx({ id: 'other', type: 'SALARY' })],
+          sentAt: NOON + minute * 60_000,
+          userId: 'adm',
+          error: new Error('Відмова'),
+        }),
+      )
+    const shown = () => (screen.queryByTestId('row-failure-pill') ? 'refusal' : 'edit')
+    beforeEach(() => {
+      resetRowFailures()
+      return resetRowFailures
+    })
+
+    it.each([
+      [5, 10, 'refusal'],
+      [10, 5, 'edit'],
+    ])('an edit refused at %i, the write at %i: the %s goes first', async (edited, at, first) => {
+      showPill()
+      await edit(edited).fail(http(400))
+      refusedAt(at)
+      expect(shown()).toBe(first)
+    })
+
+    it('an edit on its way waits behind it, also a newer one', () => {
+      showPill()
+      refusedAt(5)
+      edit(10)
+      expect(shown()).toBe('refusal')
+    })
+  })
+
   it('is not there while the form is on screen, nor for another person', () => {
     edit(5)
     const { rerender } = render(

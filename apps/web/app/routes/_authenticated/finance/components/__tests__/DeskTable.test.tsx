@@ -78,6 +78,17 @@ function setup(over: Partial<Parameters<typeof DeskTable>[0]> = {}) {
   return { user, h, props }
 }
 
+it('the menu of a row closes with Escape and opens again', async () => {
+  const { user } = setup()
+  const button = screen.getByTestId('tx-row-menu-tx-1')
+  await user.click(button)
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  await user.click(button)
+  expect(screen.getByRole('menu')).toBeInTheDocument()
+})
+
 const atYear = (year: number) =>
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${year}-12-20T10:00:00.000Z`) })
 

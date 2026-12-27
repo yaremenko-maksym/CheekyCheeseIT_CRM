@@ -2,7 +2,6 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { amountFieldText } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -13,6 +12,7 @@ import { dropSendMarker, lostSends, type LostSend } from '../create-send-markers
 import { viewerMoney } from '../draft-view'
 import { tValues } from '../constants'
 import { CheckedRows, moment } from './dialogs/create-transaction/CheckedRows'
+import { useViewer } from './dialogs/edit/use-viewer'
 import { ConfirmCard } from './dialogs/create-transaction/ConfirmCard'
 
 // Module-level `msg` plurals, not the `plural()` macro (breaks under Stryker, see TxDateField).
@@ -97,7 +97,7 @@ function FailedAlert({
 }) {
   const { t } = useLingui()
   const locale = useLocale()
-  const role = useAuth().user?.role
+  const { role } = useViewer()
   const amount = viewerMoney(first.amount, first.currency, locale, role)
   const text = amountFieldText(String(Math.abs(first.amount)))
   const time = moment(first.t, locale)
@@ -157,7 +157,7 @@ function SentAlert({
     .map((tx) => tagForLost(tx, lost, offset))
   const hasSimilar = rows.some((row) => row.tag === 'similar')
   const [first] = lost
-  const role = useAuth().user?.role
+  const { role } = useViewer()
   const amount = first && viewerMoney(first.amount, first.currency, locale, role)
   const time = moment(earliest, locale)
   const close = isSettled ? onForget : onLater

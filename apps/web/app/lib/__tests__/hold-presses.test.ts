@@ -52,6 +52,9 @@ it.each(['Enter', ' '])('a held key (%j) presses nothing until it is let go', (k
   expect(down(true)).toBe(true)
   expect(heard).toHaveBeenCalledTimes(2)
 
+  // The page itself no longer waits for a key: nothing of the hold is left on it.
+  expect(document.documentElement).not.toHaveAttribute('data-presses-held')
+
   // Another key that repeats is no press.
   holdPresses()
   expect(down(true, 'ArrowDown')).toBe(true)

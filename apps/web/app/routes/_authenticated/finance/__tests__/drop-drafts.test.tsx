@@ -285,6 +285,7 @@ describe('an income on its way in his list', () => {
         .map((day) => day.getAttribute('aria-label'))
     const server = send({ form: { txDate: '2026-12-19' } })
     expect(waiting()).toHaveLength(1)
+    expect(plain(waiting()[0]!)).toBe('Альфа+$100,00Валовий дохідЗберігаємо')
     expect(days()).toEqual(['Сьогодні', 'Вчора'])
     serve([today, income({ txDate: '2026-12-19T12:00:00.000Z' }), yesterday])
     await server.ok(0, { id: INC })
@@ -292,6 +293,17 @@ describe('an income on its way in his list', () => {
     await screen.findByTestId(`drop-income-row-${INC}`)
     expect(days()).toEqual(['Сьогодні', 'Вчора'])
     expect(waiting()).toHaveLength(0)
+  })
+
+  it('by touch it names the company of the project, as the booked row will', async () => {
+    device.current = 'mobile'
+    serve([])
+    const client = new QueryClient()
+    client.setQueryData(['projects'], [{ id: 'p1', companyName: 'Orbit LLC' }])
+    page({}, client)
+    await within(table()).findByText('Доходів ще немає')
+    send()
+    expect(plain(waiting()[0]!)).toBe('Orbit LLC+$100,00Валовий дохідЗберігаємо')
   })
 
   it('is not repeated on the next page', async () => {

@@ -12,6 +12,7 @@ export function CopyHashButton({ hash }: { hash: string }) {
   const { t } = useLingui()
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // Stryker disable next-line ArrayDeclaration: equivalent, a list with one constant never changes either.
   useEffect(() => () => clearTimeout(timer.current), [])
 
   const copy = async () => {

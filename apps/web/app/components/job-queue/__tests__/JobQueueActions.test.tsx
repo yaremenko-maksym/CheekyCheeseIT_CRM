@@ -1074,7 +1074,8 @@ describe('«Приховати» (AC 6, §5.9)', () => {
     const { onClose, unmount } = renderCard(scope)
     const trigger = screen.getByRole('button', { name: 'Приховати' })
     trigger.focus()
-    await user.keyboard('{Enter}')
+    // A second call in one case comes at once: without another key its Enter is the held one of the first.
+    await user.keyboard('{Shift}{Enter}')
     const menu = await screen.findByRole('menu')
     await waitFor(() =>
       expect(within(menu).getByRole('menuitem', { name: 'Нерелевантна' })).toHaveFocus(),

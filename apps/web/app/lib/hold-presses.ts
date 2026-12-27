@@ -1,5 +1,7 @@
 import { QUIET_MS } from '@/hooks/use-quiet-start'
 
+/** The page hears the key before what has the focus does. */
+const CAPTURE = true
 let timer: ReturnType<typeof setTimeout> | undefined
 let heldAt = -Infinity
 
@@ -11,7 +13,7 @@ function dropHeldKey(event: KeyboardEvent): void {
   if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
     event.preventDefault()
     event.stopPropagation()
-  } else document.removeEventListener('keydown', dropHeldKey, true)
+  } else document.removeEventListener('keydown', dropHeldKey, CAPTURE)
 }
 
 /**
@@ -22,8 +24,8 @@ function dropHeldKey(event: KeyboardEvent): void {
  */
 export function holdPresses(): void {
   heldAt = performance.now()
-  document.addEventListener('keydown', dropHeldKey, true)
+  document.addEventListener('keydown', dropHeldKey, CAPTURE)
   clearTimeout(timer)
-  document.documentElement.dataset['pressesHeld'] = ''
+  document.documentElement.toggleAttribute('data-presses-held', true)
   timer = setTimeout(() => delete document.documentElement.dataset['pressesHeld'], QUIET_MS)
 }

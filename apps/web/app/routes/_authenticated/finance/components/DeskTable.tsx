@@ -70,7 +70,7 @@ export function DeskTable({
   onSort,
   onOpen,
   onMove,
-  loading = false,
+  loading,
 }: DeskTableProps) {
   const { t, i18n } = useLingui()
   const writes = useRowWritesSnapshot()
@@ -255,11 +255,13 @@ export function DeskTable({
           {loading &&
             Array.from({ length: 6 }, (_, i) => (
               <tr key={i} aria-hidden="true" className="border-b border-border/60">
-                {['', '', '', SHOW_CHECK, SHOW_TYPE, SHOW_PROJECT].map((shown, cell) => (
-                  <td key={cell} className={cn(td, shown)}>
-                    <Skeleton className="h-5 w-full" />
-                  </td>
-                ))}
+                {[undefined, undefined, undefined, SHOW_CHECK, SHOW_TYPE, SHOW_PROJECT].map(
+                  (shown, cell) => (
+                    <td key={cell} className={cn(td, shown)}>
+                      <Skeleton className="h-5 w-full" />
+                    </td>
+                  ),
+                )}
                 <td className="h-[45px] pointer-coarse:h-[57px]" />
               </tr>
             ))}

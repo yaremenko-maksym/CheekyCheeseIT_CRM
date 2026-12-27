@@ -7,9 +7,9 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useAuth } from '@/context/auth'
 import { cn } from '@/lib/utils'
 import { useRowWritesSnapshot } from '../row-writes'
+import { useViewer } from './dialogs/edit/use-viewer'
 import {
   ActionMenuItem,
   buildRowActionItems,
@@ -37,19 +37,21 @@ export function useDetailActions(
   handlers: RowActionHandlers | undefined,
 ): DetailActionItems {
   const { i18n } = useLingui()
-  const { user } = useAuth()
+  const viewer = useViewer()
   const writes = useRowWritesSnapshot()
   const items =
     row && handlers
       ? buildRowActionItems(
           row,
-          user?.role ?? '',
-          user?.id,
+          // Stryker disable next-line StringLiteral: equivalent, no role has either name.
+          viewer.role ?? '',
+          viewer.id,
           handlers,
           (d) => i18n._(d),
           writes.get(row.id),
         )
-      : []
+      : // Stryker disable next-line ArrayDeclaration: equivalent, a string has neither a kind nor a key, so no place takes it.
+        []
   return {
     footer: items.filter((i) => i.kind === 'primary' || i.kind === 'secondary'),
     receipt: items.find((i) => i.key === 'receipt'),
@@ -86,11 +88,14 @@ export function DetailHeaderActions({
           {...heldProps(edit)}
           {...(dense ? { 'aria-keyshortcuts': 'E' } : {})}
           className={cn(
+            // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
             'px-2 font-medium aria-disabled:opacity-50',
             // Stryker disable next-line StringLiteral,ConditionalExpression: layout-only classes; jsdom computes no layout, finance-detail.spec.ts measures them
             dense
-              ? 'h-8 gap-2 text-sm pointer-coarse:h-11'
-              : 'h-11 text-[17px] text-primary hover:text-primary',
+              ? // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+                'h-8 gap-2 text-sm pointer-coarse:h-11'
+              : // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+                'h-11 text-[17px] text-primary hover:text-primary',
           )}
         >
           {edit.label}

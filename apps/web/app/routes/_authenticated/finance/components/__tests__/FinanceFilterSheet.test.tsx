@@ -139,6 +139,29 @@ describe('FinanceFilterSheet', () => {
     expect(onSearchChange).toHaveBeenCalledWith({ sort: 'amount' })
   })
 
+  it('sorting: the oldest first, by the same column', async () => {
+    const { onSearchChange, user } = setup()
+    await user.click(screen.getByRole('combobox', { name: 'Сортування' }))
+    await user.click(screen.getByRole('option', { name: 'Спочатку старі' }))
+    expect(onSearchChange).toHaveBeenCalledWith({ dir: 'asc' })
+  })
+
+  it('month: nothing is chosen at first; a month and its year are picked by name', async () => {
+    const { onSearchChange, user } = setup()
+    const month = screen.getByRole('combobox', { name: 'Місяць' })
+    expect(month).toHaveTextContent(/^Місяць$/)
+    expect(screen.getByRole('combobox', { name: 'Рік' })).toBeInTheDocument()
+    await user.click(month)
+    await user.click(screen.getByRole('option', { name: 'Березень' }))
+    expect(onSearchChange).toHaveBeenCalledWith({ month: `${new Date().getFullYear()}-03` })
+  })
+
+  it('month: the chosen one is shown', () => {
+    setup({ month: '2026-11' })
+    expect(screen.getByRole('combobox', { name: 'Місяць' })).toHaveTextContent('Листопад')
+    expect(screen.getByRole('combobox', { name: 'Рік' })).toHaveTextContent('2026')
+  })
+
   it('sorting: an order this picker does not offer shows by its column', () => {
     setup({ sort: 'description', dir: 'asc' })
     expect(screen.getByRole('combobox', { name: 'Сортування' })).toHaveTextContent('Опис')

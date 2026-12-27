@@ -113,6 +113,7 @@ CrmDialogContent.displayName = 'CrmDialogContent'
 
 // Fixed header — never scrolls away
 const CrmDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   <div className={cn('shrink-0 pt-6 pr-12 pb-4 pl-6', className)} {...props} />
 )
 CrmDialogHeader.displayName = 'CrmDialogHeader'

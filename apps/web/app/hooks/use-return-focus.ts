@@ -87,6 +87,7 @@ export function useReturnFocus(
   const targetsRef = useRef<HTMLElement[]>([])
   const openedOverRef = useRef(new Set<Element>())
   return {
+    // Stryker disable next-line StringLiteral: equivalent, only the presence of the attribute is asked.
     'data-returns-focus': '',
     onOpenAutoFocus: (event) => {
       const active = document.activeElement
@@ -102,7 +103,8 @@ export function useReturnFocus(
       const own = targetsRef.current
       const targets = own.some((el) => el.isConnected)
         ? own
-        : ((content && handedOver.get(content)) ?? [])
+        : // Stryker disable next-line ArrayDeclaration: equivalent, a string is never connected, so no target
+          ((content && handedOver.get(content)) ?? [])
       // Radix skips onOpenAutoFocus when focus is already inside the content, so a kept opener would be stale on the next close.
       // Stryker disable next-line ArrayDeclaration: equivalent, a string is never connected, so no target
       targetsRef.current = []

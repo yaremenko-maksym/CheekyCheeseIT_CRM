@@ -149,6 +149,7 @@ export function AmountCurrencyInput({
   // The text changes on focus, and the browser drops the selection that Tab made: the next digit
   // would join the old amount.
   useLayoutEffect(() => {
+    // Stryker disable next-line OptionalChaining: equivalent, only the hero field sets `isFocused`, and it holds the ref.
     if (isFocused) heroRef.current?.select()
   }, [isFocused])
   const resolvedLabel = label ?? i18n._(msg`Сума`)
@@ -177,6 +178,7 @@ export function AmountCurrencyInput({
   const rates = convertAmount(1, currency, 'USD', data) === null ? undefined : data
 
   const rate = fmtRate(currency, rates, locale)
+  // Stryker disable next-line StringLiteral: equivalent, without rates no line shows the date.
   const rateDate = rates ? fmtRateDate(rates.date, locale) : ''
 
   const textError = wholeNumber
@@ -362,7 +364,7 @@ export function AmountCurrencyInput({
             data-testid="amount-currency-amount-input"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
-            className={cn(FIELD, error && 'border-destructive', inputClassName)}
+            className={cn(FIELD, inputClassName)}
           />
         </div>
         <div className="space-y-1.5">

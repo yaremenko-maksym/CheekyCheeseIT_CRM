@@ -196,6 +196,8 @@ describe('«Змінити менеджера» in the detail', () => {
       'Видалити',
     ])
     expect(screen.getAllByRole('separator')).toHaveLength(1)
+    // The sheet behind it stays in reach: a menu that holds the page would hide its button.
+    expect(screen.getByRole('button', { name: 'Інші дії' })).toBeInTheDocument()
     await user.click(screen.getByTestId('row-action-attribution'))
     expect(onEdit).toHaveBeenCalledWith(tx)
   })

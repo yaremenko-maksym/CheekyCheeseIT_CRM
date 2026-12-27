@@ -296,3 +296,15 @@ describe('typing into the hero amount', () => {
     expect([input().selectionStart, input().selectionEnd]).toEqual([3, 3])
   })
 })
+
+it('a field without the focus is not selected: in Safari that would open the keyboard', async () => {
+  const select = vi.spyOn(HTMLInputElement.prototype, 'select')
+  hero({ amount: '1060.5' })
+  expect(select).not.toHaveBeenCalled()
+  act(() => field().focus())
+  expect(select).toHaveBeenCalled()
+  select.mockClear()
+  act(() => field().blur())
+  expect(select).not.toHaveBeenCalled()
+  select.mockRestore()
+})

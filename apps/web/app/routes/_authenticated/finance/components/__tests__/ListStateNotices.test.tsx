@@ -29,6 +29,9 @@ describe('dataStamp', () => {
   it('another day: dd.MM, time', () => {
     expect(dataStamp(new Date(2026, 10, 16, 14, 32).getTime(), 'uk', now)).toBe('16.11, 14:32')
   })
+  it('another day in English: the day and the month with a slash', () => {
+    expect(dataStamp(new Date(2026, 10, 16, 14, 32).getTime(), 'en', now)).toMatch(/^16\/11, /)
+  })
 })
 
 describe('StaleDataNotice', () => {
@@ -180,4 +183,28 @@ describe('ReadState: one page says «no connection» once', () => {
     show({ isOfflineTold: true, error: true })
     expect(screen.getByTestId('finance-refetch-failed')).toBeInTheDocument()
   })
+})
+
+it('a list that never loaded, without a connection: says so, not a skeleton or an error', () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  for (const state of [
+    { loading: true, error: false },
+    { loading: false, error: true },
+  ]) {
+    const { unmount } = wrap(
+      <ReadState
+        {...state}
+        updatedAt={0}
+        onRetry={vi.fn()}
+        errorTitle="Помилка"
+        skeleton={<p>skeleton</p>}
+      >
+        rows
+      </ReadState>,
+    )
+    expect(screen.getByTestId('finance-offline-cold')).toBeInTheDocument()
+    expect(screen.queryByText('skeleton')).not.toBeInTheDocument()
+    expect(screen.queryByText('Помилка')).not.toBeInTheDocument()
+    unmount()
+  }
 })
