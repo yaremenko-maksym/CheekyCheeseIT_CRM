@@ -1237,6 +1237,16 @@ describe('/users on a wide tablet', () => {
     expect(await screen.findByText(gone)).toBeInTheDocument()
   })
 
+  it('nor when the other list did not load', async () => {
+    renderRoute(960)
+    await pick('h-1')
+    apiGet.mockRejectedValue(new Error('down'))
+    act(() => address.set({ status: 'archived' }))
+    expect(await screen.findByText('Не вдалося завантажити користувачів')).toBeInTheDocument()
+    expect(pane()).toHaveAccessibleName('Ганна Кадри')
+    expect(screen.queryByText('Цього користувача немає в поточних результатах.')).toBeNull()
+  })
+
   it('brought back in the pane, the user is named so there', async () => {
     rows.push(ARCHIVED)
     try {
