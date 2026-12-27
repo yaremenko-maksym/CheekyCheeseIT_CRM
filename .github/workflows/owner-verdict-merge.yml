@@ -45,7 +45,7 @@ jobs:
     # reason is still posted. Worst cases, with 65 s for a hung API call:
     #   the wait: 600 s + a 15 s pause + a last poll of 2 calls = 745 s (limit 13 min);
     #   the merge: 4 attempts of (checks 60 + 15 + 130 s, verdict 220 s, merge call 65 s), plus 40 s of
-    #   pauses = 2000 s (limit 34 min).
+    #   pauses and one read of 25 s = 2025 s (limit 34 min).
     # All limits together: 90 min. test-check-required-checks-file.sh recomputes this.
     timeout-minutes: 92
     steps:

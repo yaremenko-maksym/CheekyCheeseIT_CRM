@@ -50,7 +50,7 @@ jobs:
     # and the job limit covers their sum. Worst cases, with 65 s for a hung API call:
     #   the wait: 1800 s + a 15 s pause + a last poll of 2 calls = 1945 s (limit 33 min);
     #   the merge: 4 attempts of (checks 300 + 15 + 130 s, label 135 s, merge call 65 s), plus 40 s of
-    #   pauses = 2620 s (limit 45 min);
+    #   pauses and one read of 25 s = 2645 s (limit 45 min);
     #   the runs after the merge: 125 s of reads and one pause, 3 workflows x (3 tries of 25 s + 40 s
     #   of pauses) and 6 polls of 10 + 25 s = 680 s (limit 12 min).
     # All limits together: 110 min. test-check-required-checks-file.sh recomputes this.

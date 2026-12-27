@@ -94,6 +94,8 @@
 #   CALL_TIMEOUT_SECONDS  cap on a SINGLE `gh pr merge` invocation
 #                  (default: 60) — see "THE CALL ITSELF IS TIMEOUT-WRAPPED"
 #                  above.
+#   OUTCOME_TIMEOUT_SECONDS  cap on the one read of the PR after the last attempt hung: that call
+#                  may have merged without an answer (default: 20)
 #   MATCH_HEAD     optional 40-hex sha. When set, the merge is pinned to it
 #                  (`--match-head-commit`): GitHub refuses the merge if the PR
 #                  head moved after the caller verified it, and that refusal is
@@ -138,6 +140,7 @@ MAX_ATTEMPTS="${MAX_ATTEMPTS:-4}"
 RETRY_SLEEP_SECONDS="${RETRY_SLEEP_SECONDS:-5}"
 POLICY_RETRY_SLEEP_SECONDS="${POLICY_RETRY_SLEEP_SECONDS:-30}"
 CALL_TIMEOUT_SECONDS="${CALL_TIMEOUT_SECONDS:-60}"
+OUTCOME_TIMEOUT_SECONDS="${OUTCOME_TIMEOUT_SECONDS:-20}"
 MATCH_HEAD="${MATCH_HEAD:-}"
 PRE_ATTEMPT="${PRE_ATTEMPT:-}"
 REPORT_FILE="${REPORT_FILE:-/dev/null}"
@@ -155,6 +158,13 @@ give_up() {
   [ -z "${2:-}" ] || printf '%s\n' "$2"
   report "$@"
   exit 1
+}
+
+# merged_and_exit: the only place that says `merged` to the caller.
+merged_and_exit() {
+  echo "Merged PR #$PR_NUMBER on attempt $attempt/$MAX_ATTEMPTS."
+  [ -z "${GITHUB_OUTPUT:-}" ] || echo "merged=true" >>"$GITHUB_OUTPUT"
+  exit 0
 }
 
 pin=()
@@ -189,9 +199,7 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
 
   if [ "$rc" -eq 0 ]; then
     printf '%s\n' "$last_out"
-    echo "Merged PR #$PR_NUMBER on attempt $attempt/$MAX_ATTEMPTS."
-    [ -z "${GITHUB_OUTPUT:-}" ] || echo "merged=true" >>"$GITHUB_OUTPUT"
-    exit 0
+    merged_and_exit
   fi
 
   # A hung call (see "THE CALL ITSELF IS TIMEOUT-WRAPPED" above) has no
@@ -205,6 +213,9 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
       attempt=$((attempt + 1))
       continue
     fi
+    # After an earlier attempt the next one finds out; after the last one, ask the PR.
+    run_with_timeout "$OUTCOME_TIMEOUT_SECONDS" "$GH_BIN" api "repos/$REPO/pulls/$PR_NUMBER" --jq .merged
+    [ "$_TIMEOUT_RC" -ne 0 ] || [ "${_TIMEOUT_OUT//$'\r'/}" != true ] || merged_and_exit
     give_up "gh pr merge did not respond within ${CALL_TIMEOUT_SECONDS}s on any of $MAX_ATTEMPTS attempts — giving up. This is a HUNG CALL (network stall / GitHub API slowness), not a policy refusal and not the base-branch race — the merge's actual outcome is unknown; check the PR and GitHub's status page before re-adding merge-approved."
   fi
 

@@ -186,6 +186,20 @@ else
   printf 'FAIL  [RED  ] exhausted-hang took %ss — expected well under 6s (2 attempts x CALL_TIMEOUT_SECONDS=1, RETRY_SLEEP_SECONDS=0)\n' "$DURATION7"
 fi
 
+# The last attempt has no next one that would find its merge: the PR is asked instead.
+printf 'true\n' >"$WS/is-merged"
+printf 'false\n' >"$WS/is-open"
+hung_out() { # <file the read of the PR answers with>: every merge call hangs; prints the step outputs
+  rm -f "$WS/counter-hung-out" "$WS/hung-output"
+  run_merge "0" "" "$WS/counter-hung-out" MAX_ATTEMPTS=1 CALL_TIMEOUT_SECONDS=1 FAKE_GH_MERGE_SLEEP_SECONDS=3 \
+    FAKE_GH_PROTECTION_FILE="$1" GITHUB_OUTPUT="$WS/hung-output" || return 1
+  cat "$WS/hung-output"
+}
+assert_green "a last hung call that merged ends as merged" --contains "Merged PR #551" \
+  --contains "merged=true" -- hung_out "$WS/is-merged"
+assert_red "a last hung call on an open PR gives up" --contains "HUNG CALL" --not-contains "merged=true" \
+  -- hung_out "$WS/is-open"
+
 # ── MATCH_HEAD (PR 11, Master addendum 5 item 1): the merge is pinned to the verified head ──
 PIN_SHA=abcdef0123456789abcdef0123456789abcdef01
 ARGS_PIN="$WS/args-pin"

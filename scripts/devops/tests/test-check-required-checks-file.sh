@@ -710,6 +710,7 @@ for path in sys.argv[2:]:
             tries = default(MERGE, "MAX_ATTEMPTS")
             one = wait(step) + sum(s for script, s in RECHECK.items() if script in code) + default(MERGE, "CALL_TIMEOUT_SECONDS") + 5
             need = tries * one + default(MERGE, "POLICY_RETRY_SLEEP_SECONDS") + (tries - 2) * default(MERGE, "RETRY_SLEEP_SECONDS")
+            need += default(MERGE, "OUTCOME_TIMEOUT_SECONDS") + 5  # the read after a last hung call
         elif "run: bash scripts/devops/wait-required-checks.sh" in code:
             need = wait(step)
         elif "RUN_POLL_SLEEP: " in code:
@@ -737,7 +738,7 @@ assert_red "budget: a longer wait than its step allows" --contains "can take 254
 sed 's/timeout -k 5 20 gh run list/gh run list/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/no-call-limit.yml"
 assert_red "budget: a call after the merge without its own limit" --contains "a call without its own limit" \
   -- budget "$WS/no-call-limit.yml"
-sed 's/= 2620 s/= 1 s/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/wrong-sum.yml"
+sed 's/= 2645 s/= 1 s/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/wrong-sum.yml"
 assert_red "budget: a comment with another sum" --contains "no comment names the worst case" -- budget "$WS/wrong-sum.yml"
 sed 's/^    timeout-minutes: .*/    timeout-minutes: 60/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/short-job.yml"
 assert_red "budget: a job limit below the sum" --contains "the job limit is 3600 s" -- budget "$WS/short-job.yml"
