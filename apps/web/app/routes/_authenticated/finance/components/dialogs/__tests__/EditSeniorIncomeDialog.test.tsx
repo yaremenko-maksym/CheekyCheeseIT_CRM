@@ -106,6 +106,17 @@ describe('EditSeniorIncomeDialog — MED-2: unchanged legacy http:// receipt doe
     expect(payload).not.toHaveProperty('receiptExternalUrl')
   })
 
+  it('resubmitting with only the notes changed sends only the notes', async () => {
+    renderDialog(LEGACY_HTTP_TX)
+    fireEvent.change(screen.getByPlaceholderText('Додаткова інформація…'), {
+      target: { value: 'checked' },
+    })
+    fireEvent.click(screen.getByTestId('edit-senior-income-resubmit'))
+
+    await waitFor(() => expect(updateSeniorIncomeMock).toHaveBeenCalledTimes(1))
+    expect(updateSeniorIncomeMock.mock.calls[0]?.[1]).toEqual({ notes: 'checked' })
+  })
+
   it('two fast presses send the income once', async () => {
     updateSeniorIncomeMock.mockReturnValueOnce(new Promise(() => {}))
     renderDialog(LEGACY_HTTP_TX)

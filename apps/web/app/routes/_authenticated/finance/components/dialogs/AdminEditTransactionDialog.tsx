@@ -39,6 +39,7 @@ import {
 } from '../../constants'
 import { lateNote } from '../../utils/late-answer'
 import { CascadeImpactPanel } from './CascadeImpactPanel'
+import { changedMoneyFields } from './changed-money-fields'
 import { changedSalaryMonth } from './changed-salary-month'
 import { changedTxDatePayload, storedTxDate } from './changed-tx-date'
 import { useCascadePreviewState } from './use-cascade-preview-state'
@@ -145,9 +146,7 @@ export function AdminEditTransactionDialog({
         nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
       const changedMonth = changedSalaryMonth(tx, salaryMonth)
       return financeApi.adminUpdateTransaction(tx!.id, {
-        amount: parseStrictAmount(amount),
-        currency,
-        notes: notes || null,
+        ...changedMoneyFields(tx!, { amount: parseStrictAmount(amount), currency, notes }),
         // The token of the plan the operator actually saw — and ONLY when the
         // figure being submitted is the figure that plan was built for
         // (SR-H-1). Without that second condition the token vouched for a
@@ -162,7 +161,7 @@ export function AdminEditTransactionDialog({
           receiptDocumentId: nextReceiptDocId,
           receiptExternalUrl: nextReceiptExternalUrl,
         }),
-        ...(tx?.type === 'EXPENSE' && { category }),
+        ...(tx?.type === 'EXPENSE' && category !== (tx.receiverLabel ?? '') && { category }),
         // Only when the operator changed it (SR-M-1) — see changedSalaryMonth.
         ...(changedMonth !== undefined && { salaryMonth: changedMonth }),
         // Only a day that differs from the stored one — see changedTxDatePayload.
