@@ -2612,6 +2612,10 @@ msgstr "Будь-яка зміна почне діяти після підтве
 msgid "Причина звільнення (обов’язково)"
 msgstr "Причина звільнення (обов’язково)"
 
+#: apps/web/app/routes/_authenticated/finance/hooks/useCheckRow.ts
+msgid "Менеджер і відсоток у транзакції не такі, як ви надіслали."
+msgstr "Менеджер і відсоток у транзакції не такі, як ви надіслали."
+
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Введіть посилання на зображення"
 msgstr "Введіть посилання на зображення"
@@ -12078,6 +12082,10 @@ msgstr "Завантажуємо чергу…"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "{0, plural, one {# у процесі} few {# у процесі} many {# у процесі} other {# у процесі}}"
 msgstr "{0, plural, one {# у процесі} few {# у процесі} many {# у процесі} other {# у процесі}}"
+
+#: apps/web/app/routes/_authenticated/finance/components/RowWriteUnknownBanner.tsx
+msgid "Оновіть, щоб перевірити, чи збережено зміну менеджера та його відсотка."
+msgstr "Оновіть, щоб перевірити, чи збережено зміну менеджера та його відсотка."
 
 #: apps/web/app/components/ui/tech-autocomplete-input.tsx
 msgid "Досягнуто ліміт {maxItems} тегів"

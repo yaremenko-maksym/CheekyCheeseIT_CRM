@@ -1,7 +1,11 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 import { msg } from '@lingui/core/macro'
-import type { TransactionDto } from '@crm/shared'
+import {
+  transactionManagerAttributionBodySchema,
+  type TransactionDto,
+  type TransactionManagerAttributionBody,
+} from '@crm/shared'
 import { getAxiosStatus, parseApiErrorEnvelope } from '@/lib/axios-utils'
 import { i18n } from '@/lib/i18n'
 import { holdPresses } from '@/lib/hold-presses'
@@ -28,6 +32,11 @@ export interface RowWrite {
   isEdit?: boolean
   /** Its values are still in this tab. After a reload nobody can compare them any more. */
   isHeld?: boolean
+  /**
+   * What a change of the manager sent. No status tells whether it landed, and no list has these
+   * values: `useCheckRow` compares them with the journal of the row.
+   */
+  attribution?: TransactionManagerAttributionBody
 }
 
 /** The proxy gives up after 10 s to connect and 60 s to read; then a margin. */
@@ -121,14 +130,17 @@ function readStored(): Map<string, RowWrite> {
   for (const entry of parsed) {
     if (!Array.isArray(entry)) continue
     const [id, w] = entry as [unknown, Partial<RowWrite> | null]
-    if (typeof id === 'string' && w?.phase === 'unknown' && typeof w.prevKey === 'string')
+    if (typeof id === 'string' && w?.phase === 'unknown' && typeof w.prevKey === 'string') {
+      const attribution = transactionManagerAttributionBodySchema.safeParse(w.attribution)
       out.set(id, {
         phase: 'unknown',
         prevKey: w.prevKey,
         // an entry without a time waits for a fetch made after this load
         at: typeof w.at === 'number' ? w.at : Date.now(),
         ...(w.isEdit === true && { isEdit: true }),
+        ...(attribution.success && { attribution: attribution.data }),
       })
+    }
   }
   return out
 }
@@ -151,6 +163,7 @@ function persist(changed: Iterable<string>) {
           prevKey: w.prevKey,
           at: w.at,
           ...(w.isEdit && { isEdit: true }),
+          ...(w.attribution && { attribution: w.attribution }),
         })
       else stored.delete(id)
     }
@@ -214,7 +227,11 @@ interface WriteForm {
 export async function trackRowWrite<T>(
   target: RowLike | readonly RowLike[],
   run: () => Promise<T>,
-  { isEdit = false, form }: { isEdit?: boolean; form?: WriteForm } = {},
+  {
+    isEdit = false,
+    attribution,
+    form,
+  }: { isEdit?: boolean; attribution?: TransactionManagerAttributionBody; form?: WriteForm } = {},
 ): Promise<T> {
   // One write may cover several rows (a payout request over many incomes): they share its life.
   const rows: readonly RowLike[] = Array.isArray(target) ? target : [target as RowLike]
@@ -234,6 +251,7 @@ export async function trackRowWrite<T>(
           prevKey: rowWriteKey(row),
           at,
           ...(isEdit && { isEdit, isHeld: true }),
+          ...(attribution && { attribution }),
         })
       else next.delete(row.id)
     }

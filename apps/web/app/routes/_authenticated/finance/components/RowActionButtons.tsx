@@ -210,10 +210,13 @@ export function ActionMenuItem({
   item,
   testId,
   hint,
+  hasLineAfter = false,
 }: {
   item: RowActionItem
   testId: string
   hint?: string | undefined
+  /** A separator to the next item. An item that is not shown takes it along. */
+  hasLineAfter?: boolean
 }) {
   const row = (
     <DropdownMenuItem
@@ -237,7 +240,13 @@ export function ActionMenuItem({
       {hint ? <DropdownMenuShortcut>{hint}</DropdownMenuShortcut> : null}
     </DropdownMenuItem>
   )
-  return item.juniorOnly ? <JuniorSalaryOnly {...item.juniorOnly}>{row}</JuniorSalaryOnly> : row
+  const shown = (
+    <>
+      {row}
+      {hasLineAfter ? <DropdownMenuSeparator /> : null}
+    </>
+  )
+  return item.juniorOnly ? <JuniorSalaryOnly {...item.juniorOnly}>{shown}</JuniorSalaryOnly> : shown
 }
 
 interface RowActionMenuProps extends RowActionHandlers {

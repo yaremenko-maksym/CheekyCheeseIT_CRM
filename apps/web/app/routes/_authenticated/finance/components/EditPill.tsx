@@ -113,7 +113,10 @@ export function EditPill({
         }
         onClick={() =>
           onOpen(() =>
-            isActionUnknown ? openSavedRow(write.tx.id, write.userId) : openEdit(write.tx.id),
+            // The action may have been a deletion that landed.
+            isActionUnknown
+              ? openSavedRow(write.tx.id, write.userId, { isDeleted: true })
+              : openEdit(write.tx.id),
           )
         }
         className="flex min-h-14 w-full items-center gap-3 rounded-[26px] px-4 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[52px]"

@@ -25,7 +25,7 @@ vi.mock('../../api', () => ({ financeApi: { getTransaction } }))
 
 import { setSessionCheck } from '@/lib/session-check'
 import { resetCreateDrafts, sendCreate } from '../../create-drafts'
-import { clearSavedRow, useSavedRowRequest } from '../../open-saved-row'
+import { clearSavedRow, isSavedRowDeleted, useSavedRowRequest } from '../../open-saved-row'
 import { editFormOf, type EditRequest } from '../../edit-request'
 import { checkEdit, resetEdits, sendEdit, useEditRequest, useShownEdit } from '../../edit-writes'
 import { addRowFailure, resetRowFailures } from '../../row-failures'
@@ -430,6 +430,8 @@ describe('a payment without an answer and a refused edit of the same row (R7-CR-
     fireEvent.click(pill())
     await act(async () => {})
     expect(screen.getByTestId('opened-row')).toHaveTextContent('tx-1')
+    // The lost action may have been a deletion that landed: then only the deleted rows have it.
+    expect(isSavedRowDeleted()).toBe(true)
     expect(screen.getByTestId('requested')).toBeEmptyDOMElement()
   })
 

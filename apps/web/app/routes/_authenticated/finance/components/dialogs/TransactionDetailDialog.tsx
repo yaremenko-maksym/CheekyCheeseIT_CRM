@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
-import { readRowAgain, settleRowWriteWithLists } from '../../row-writes'
+import { settleRowWriteWithLists } from '../../row-writes'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatMonthLabel, type TransactionDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
@@ -24,6 +24,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Skeleton } from '@/components/ui/skeleton'
 import { fmtAmount, STATUS_COLORS, statusLabelMessage, type ExchangeRates } from '../../constants'
 import { financeApi } from '../../api'
+import { useCheckRow } from '../../hooks/useCheckRow'
 import { amountFigure, counterpartyTitle } from '../../list-view'
 import {
   DetailFooterActions,
@@ -414,8 +415,8 @@ function TransactionDetailBody({
   isWide?: boolean
 }) {
   const { t } = useLingui()
-  const qc = useQueryClient()
   const { row } = d
+  const checkRow = useCheckRow(row)
   if (!row)
     return (
       <>
@@ -446,7 +447,7 @@ function TransactionDetailBody({
       )}
     >
       <div className="min-w-0">
-        <RowWriteUnknownBanner txId={row.id} onRefresh={() => readRowAgain(qc)} />
+        <RowWriteUnknownBanner txId={row.id} onRefresh={checkRow} />
         <DetailHead tx={row} rates={d.rates} isRatePending={d.isRatePending} />
         <TransactionFacts
           tx={row}

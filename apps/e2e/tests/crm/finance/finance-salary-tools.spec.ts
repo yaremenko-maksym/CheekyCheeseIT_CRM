@@ -7,7 +7,10 @@ import { test, expect, API_RE, USERS, mockAuthAs } from '../../fixtures'
 import type { Locator, Page } from '@playwright/test'
 import { jsonValid } from '../../fixtures/route-helpers'
 import { salaryMonthGapReportSchema } from '../../../../../packages/shared/src/schemas/finance/income'
-import { transactionSchema } from '../../../../../packages/shared/src/schemas/finance/transaction'
+import {
+  transactionAuditLogListSchema,
+  transactionSchema,
+} from '../../../../../packages/shared/src/schemas/finance/transaction'
 import { userProfileSchema } from '../../../../../packages/shared/src/schemas/users'
 
 const idOf = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
@@ -76,6 +79,29 @@ async function open(page: Page, width: number) {
   await expect(page.getByText(/2\s150,00/).first()).toBeVisible()
 }
 
+/** Opens the edit of the manager from the menu of the row, or on the phone of its detail, and fills it. */
+async function fillManager(page: Page, width: number) {
+  const menu = page.getByTestId(`tx-row-menu-${idOf(1)}`)
+  if (await menu.isVisible()) {
+    await menu.click()
+    await page.getByTestId(`tx-row-manager-attribution-${idOf(1)}`).click()
+  } else {
+    await page.getByTestId('finance-list-row').first().getByRole('button').first().click()
+    await page.getByTestId('detail-salary-conflict').waitFor()
+    await page.waitForTimeout(400)
+    await shot(page, `detail-${width}`)
+    await page.getByTestId('row-action-more').click()
+    await page.getByTestId('row-action-attribution').click()
+  }
+  const dialog = page.getByRole('dialog', { name: 'Змінити менеджера' })
+  await expect(dialog).toBeVisible()
+  await page.waitForTimeout(600)
+  await page.getByTestId('manager-attribution-manager-trigger').click()
+  await page.getByRole('option', { name: MANAGER.displayName }).click()
+  await page.getByTestId('manager-attribution-percent-input').fill('26')
+  return dialog
+}
+
 /** Nothing is wider than the screen, and every button of the window is under a finger. */
 async function fits(page: Page, scope: Locator, width: number) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
@@ -111,24 +137,7 @@ for (const width of [320, 375, 768, 1024, 1440])
       await fits(page, marks, width)
       await shot(page, `mark-${width}`)
 
-      const menu = page.getByTestId(`tx-row-menu-${idOf(1)}`)
-      if (await menu.isVisible()) {
-        await menu.click()
-        await page.getByTestId(`tx-row-manager-attribution-${idOf(1)}`).click()
-      } else {
-        await page.getByTestId('finance-list-row').first().getByRole('button').first().click()
-        await page.getByTestId('detail-salary-conflict').waitFor()
-        await page.waitForTimeout(400)
-        await shot(page, `detail-${width}`)
-        await page.getByTestId('row-action-more').click()
-        await page.getByTestId('row-action-attribution').click()
-      }
-      const dialog = page.getByRole('dialog', { name: 'Змінити менеджера' })
-      await expect(dialog).toBeVisible()
-      await page.waitForTimeout(600)
-      await page.getByTestId('manager-attribution-manager-trigger').click()
-      await page.getByRole('option', { name: MANAGER.displayName }).click()
-      await page.getByTestId('manager-attribution-percent-input').fill('26')
+      const dialog = await fillManager(page, width)
       await fits(page, dialog, width)
       expect(await smallest(dialog)).toBeGreaterThanOrEqual(isTouch ? 44 : 32)
       await shot(page, `manager-${width}`)
@@ -138,6 +147,48 @@ for (const width of [320, 375, 768, 1024, 1440])
       // The second press reached nothing behind the window either.
       await expect(page.getByRole('dialog')).toHaveCount(0)
       expect(sent).toEqual([{ managerId: MANAGER.id, managerSharePercent: 26 }])
+    })
+
+    test('a lost answer names what is not known, and «Оновити» finds it saved', async ({
+      page,
+    }) => {
+      await open(page, width)
+      const sent = { managerId: MANAGER.id, managerSharePercent: 26 }
+      let patches = 0
+      await page.route(
+        new RegExp(`${API_RE}/transactions/${idOf(1)}/manager-attribution$`),
+        (r) => {
+          patches += 1
+          return r.abort()
+        },
+      )
+      await page.route(new RegExp(`${API_RE}/transactions/${idOf(1)}/audit-log$`), (r) =>
+        jsonValid(r, transactionAuditLogListSchema, [
+          {
+            id: idOf(800),
+            action: 'MANAGER_ATTRIBUTION_CHANGE',
+            actorId: USERS.admin.id,
+            actorName: null,
+            metadata: { managerShare: { before: null, after: sent } },
+            createdAt: at,
+          },
+        ]),
+      )
+      const dialog = await fillManager(page, width)
+      await page.getByTestId('manager-attribution-save').click()
+      await expect(dialog).toHaveCount(0)
+      // The page is loaded again: what was sent is still known.
+      await page.goto(`/finance?tx=${idOf(1)}`)
+      const notice = page.getByTestId('row-write-unknown-banner')
+      await expect(notice).toContainText('зміну менеджера та його відсотка')
+      await page.waitForTimeout(400)
+      await fits(page, notice, width)
+      expect(await smallest(notice)).toBeGreaterThanOrEqual(isTouch ? 44 : 32)
+      await shot(page, `lost-${width}`)
+      await notice.getByRole('button', { name: 'Оновити' }).click()
+      await expect(notice).toHaveCount(0)
+      await expect(page.getByText(/Менеджера транзакції змінено/).first()).toBeVisible()
+      expect(patches).toBe(1)
     })
 
     test('the missing salaries: a double press asks, and a second one sends one request', async ({

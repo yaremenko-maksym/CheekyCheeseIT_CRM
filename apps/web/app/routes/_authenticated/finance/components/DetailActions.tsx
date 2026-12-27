@@ -1,4 +1,3 @@
-import { Fragment } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { MoreHorizontal } from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
@@ -6,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useAuth } from '@/context/auth'
@@ -119,11 +117,13 @@ export function DetailHeaderActions({
             // No leaving animation: the pointer over a menu that leaves would take the focus back to it.
             className="min-w-60 data-[state=closed]:hidden"
           >
-            {menu.map((item) => (
-              <Fragment key={item.key}>
-                {menu.length > 1 && item.kind === 'destructive' ? <DropdownMenuSeparator /> : null}
-                <ActionMenuItem item={item} testId={`row-action-${item.key}`} />
-              </Fragment>
+            {menu.map((item, i) => (
+              <ActionMenuItem
+                key={item.key}
+                item={item}
+                testId={`row-action-${item.key}`}
+                hasLineAfter={i < menu.length - 1}
+              />
             ))}
           </DropdownMenuContent>
         </DropdownMenu>

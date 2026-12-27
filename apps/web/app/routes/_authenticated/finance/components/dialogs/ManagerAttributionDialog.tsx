@@ -110,6 +110,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
         isCurrent: () => boolean
       }) =>
         trackRowWrite(sent.tx, () => financeApi.setManagerAttribution(sent.tx.id, sent.body), {
+          attribution: sent.body,
           form: { action: 'attribution', rows: [sent.tx], isCurrent: sent.isCurrent },
         }),
       onError: (err, sent) => afterFailedWrite(err, qc, sent.isCurrent, onClose),

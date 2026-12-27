@@ -326,7 +326,11 @@ describe('ManagerAttributionDialog', () => {
     fireEvent.click(save())
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(toldNow()).toEqual([])
-    expect(getRowWrite('tx-a')?.phase).toBe('unknown')
+    // What was sent stays with the marker: only that can be compared later.
+    expect(getRowWrite('tx-a')).toMatchObject({
+      phase: 'unknown',
+      attribution: { managerId: KOSTYA, managerSharePercent: 26 },
+    })
     // One write at a time: the next form of the row sends nothing.
     fireEvent.click(save())
     expect(await screen.findByTestId('manager-attribution-error')).toHaveTextContent(

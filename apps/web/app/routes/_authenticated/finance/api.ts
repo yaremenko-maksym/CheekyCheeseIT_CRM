@@ -9,6 +9,7 @@ import {
   salaryMonthGapReportSchema,
   salaryPartsResponseSchema,
   type IncomeComplianceOverviewDto,
+  transactionAuditLogListSchema,
 } from '@crm/shared'
 import type {
   FinanceSummaryDto,
@@ -130,6 +131,12 @@ export const financeApi = {
   // ADMIN-only: the manager and percent snapshot of an unpaid junior salary or a manager settlement.
   setManagerAttribution: (id: string, data: TransactionManagerAttributionBody) =>
     api.patch<unknown>(`/transactions/${id}/manager-attribution`, data).then((r) => r.data),
+
+  // ADMIN-only: the journal of a row, the newest entry first.
+  getAuditLog: (id: string) =>
+    api
+      .get<unknown>(`/transactions/${id}/audit-log`)
+      .then((r) => transactionAuditLogListSchema.parse(r.data)),
 
   // ADMIN-only: who has no salary accrued for the month, and the accrual run again for it.
   getSalaryMonthGap: (month: string) =>

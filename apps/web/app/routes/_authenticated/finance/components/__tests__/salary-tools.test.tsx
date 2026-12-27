@@ -39,6 +39,7 @@ vi.mock('@/lib/axios', () => ({
 import { resetRowWrites, trackRowWrite } from '../../row-writes'
 import { TransactionDetailDialog } from '../dialogs/TransactionDetailDialog'
 import { DeskTable } from '../DeskTable'
+import { RowActionMenu } from '../RowActionButtons'
 import { TransactionList } from '../TransactionList'
 
 const MARK = 'Різні зарплати в проєктах'
@@ -205,6 +206,43 @@ describe('«Змінити менеджера» in the detail', () => {
     expect(await screen.findByTestId('row-action-delete')).toBeInTheDocument()
     expect(screen.queryByTestId('row-action-attribution')).not.toBeInTheDocument()
   })
+
+  // Every menu of a row: a line only ever stands between two items.
+  it.each([
+    ['the detail', 'a junior', 'junior', true],
+    ['the detail', 'an HR', 'hr', true],
+    ['the detail', 'someone the list does not name', 'gone', true],
+    ['the detail', 'a junior, no deletion', 'junior', false],
+    ['the row', 'a junior', 'junior', true],
+    ['the row', 'an HR', 'hr', true],
+    ['the row', 'a junior, no deletion', 'junior', false],
+  ] as const)(
+    '%s, %s: no line first, last or beside another line',
+    async (place, _, receiverId, canDelete) => {
+      const tx = salary({ receiverId })
+      const handlers = {
+        onEditManagerAttribution: onEdit,
+        ...(canDelete && { onDelete: vi.fn() }),
+      }
+      const user = userEvent.setup()
+      if (place === 'the detail') {
+        shown.tx = tx
+        show(<TransactionDetailDialog tx={tx} onClose={() => {}} actions={handlers} />)
+        await user.click(await screen.findByTestId('row-action-more'))
+      } else {
+        show(
+          <RowActionMenu tx={tx} role="ADMIN" currentUserId="me" onOpen={vi.fn()} {...handlers} />,
+        )
+        await user.click(screen.getByTestId('tx-row-menu-tx-1'))
+      }
+      const name = receiverId === 'hr' ? 'Видалити' : 'Змінити менеджера'
+      await screen.findByRole('menuitem', { name })
+      const roles = screen
+        .getByRole('menu')
+        .innerHTML.match(/(?<=role=")(menuitem|separator)(?=")/g)
+      expect(roles!.join(' ')).toMatch(/^menuitem( separator menuitem| menuitem)*$/)
+    },
+  )
 
   it('waits while the answer of another action on the row is unknown', async () => {
     const tx = salary()

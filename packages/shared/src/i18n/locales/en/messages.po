@@ -2612,6 +2612,10 @@ msgstr "Any change takes effect once the senior confirms it. The default is {def
 msgid "Причина звільнення (обов’язково)"
 msgstr "Release reason (required)"
 
+#: apps/web/app/routes/_authenticated/finance/hooks/useCheckRow.ts
+msgid "Менеджер і відсоток у транзакції не такі, як ви надіслали."
+msgstr "The manager and the percent on the transaction are not the ones you sent."
+
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Введіть посилання на зображення"
 msgstr "Enter an image link"
@@ -12078,6 +12082,10 @@ msgstr "Loading the queue…"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "{0, plural, one {# у процесі} few {# у процесі} many {# у процесі} other {# у процесі}}"
 msgstr "{0, plural, one {# in progress} other {# in progress}}"
+
+#: apps/web/app/routes/_authenticated/finance/components/RowWriteUnknownBanner.tsx
+msgid "Оновіть, щоб перевірити, чи збережено зміну менеджера та його відсотка."
+msgstr "Refresh to check whether the change of the manager and the percent was saved."
 
 #: apps/web/app/components/ui/tech-autocomplete-input.tsx
 msgid "Досягнуто ліміт {maxItems} тегів"

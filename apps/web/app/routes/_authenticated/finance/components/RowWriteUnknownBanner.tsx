@@ -32,7 +32,9 @@ export function RowWriteUnknownBanner({
       advice={
         write.isEdit
           ? t`Оновіть, щоб перевірити, чи збережено зміни. Не вносьте їх ще раз, доки результат невідомий.`
-          : t`Оновіть: статус покаже, чи зміну збережено. Не повторюйте дію, доки статус не оновиться.`
+          : write.attribution
+            ? t`Оновіть, щоб перевірити, чи збережено зміну менеджера та його відсотка.`
+            : t`Оновіть: статус покаже, чи зміну збережено. Не повторюйте дію, доки статус не оновиться.`
       }
       onCheck={write.isEdit && edit ? check : onRefresh}
       // Hiding the notice would not make the row safe to edit again.
