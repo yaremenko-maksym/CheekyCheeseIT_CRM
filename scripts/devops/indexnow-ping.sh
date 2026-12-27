@@ -29,7 +29,7 @@
 # pings must never block a deploy or a vacancy publish/close action). Set
 # INDEXNOW_STRICT=1 to make a non-2xx response a hard failure instead.
 #
-# "ответ 200/202 залогирован" (AC B6) — the HTTP status IS always printed to
+# "HTTP 200/202 response is logged" (AC B6) — the HTTP status IS always printed to
 # stdout, which callers running this from GitHub Actions get for free in
 # the run log; no separate log file needed for that requirement.
 #

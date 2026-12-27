@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
+import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { keepOpenOnToast } from '@/lib/keep-open-on-toast'
 import { cn } from '@/lib/utils'
 import { useReturnFocus } from '@/hooks/use-return-focus'
@@ -79,6 +80,7 @@ const DialogContent = React.forwardRef<
             // 44 px hit area, icon centred where the 24 px control used to sit.
             <DialogPrimitive.Close
               aria-label={t`Закрити`}
+              onMouseDown={keepFieldFocus}
               data-testid="dialog-close"
               className="absolute right-0.5 top-0.5 flex h-11 w-11 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground"
             >

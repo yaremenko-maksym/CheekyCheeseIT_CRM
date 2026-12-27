@@ -17,6 +17,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
 
 GUARD="check-ssh-action-host-key-pinned.py"
+# The module the guard reads the workflows with.
+READER="workflow_yaml.py"
 FP="SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo"
 FP2="SHA256:lIxW01oTxlPOaVOsl3Fa7LkghgcHVRBaCc4QRdTLedg"
 
@@ -40,7 +42,7 @@ PY
 make_case() {
   local name="$1" workflow="$2" exempt="${3:-}" action="${4:-}"
   local root="$WS/$name"
-  guard_test_fake_repo "$root" "$GUARD"
+  guard_test_fake_repo "$root" "$GUARD" "$READER"
   printf '%s' "$workflow" >"$root/.github/workflows/deploy.yml"
   # Blank the canary table in the COPY by default, so existing cases are unaffected by the real
   # canary entry (its file does not exist in a fake repo -> a dangling-entry violation otherwise).
@@ -207,7 +209,7 @@ SHORT_FP_YML="$(step_with_fp 'SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGz'
 LONG_FP_YML="$(step_with_fp 'SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzoo')"       # 44 chars
 BAD_CHARS_FP_YML="$(step_with_fp 'SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNn!zo')"   # 43 chars, one illegal
 PREFIX_ONLY_FP_YML="$(step_with_fp 'SHA256:${{ vars.VPS_HOST_FINGERPRINT }}')"
-BARE_PREFIX_FP_YML="$(step_with_fp 'SHA256:')"
+BARE_PREFIX_FP_YML="$(step_with_fp "'SHA256:'")"
 # fingerprint only under env: (before and after with:) — NOT an action input.
 ENV_BEFORE_WITH_YML="${HEAD}      - name: a
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
@@ -252,6 +254,9 @@ SUBPATH_YML="${HEAD}      - name: a
           script: ls
 "
 FLOW_STYLE_YML="${HEAD}      - {name: a, uses: 'appleboy/ssh-action@v1.2.0', with: {host: x, script: ls}}
+"
+# S9: the ` #` in the name hid the rest of the line, so this step was neither read nor refused.
+FLOW_HASH_YML="$ALL_PINNED_YML      - {name: 'copy #1', uses: 'appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634', with: {source: x}}
 "
 NEXT_LINE_YML="${HEAD}      - name: a
         uses:
@@ -408,21 +413,95 @@ assert_green "'APPLEBOY/SSH-ACTION' with the literal is normalised and counted a
   --contains "Pinned (literal fingerprint): 1" --contains "Violations found:             0" \
   -- run_guard "$(make_case upper-owner-pinned "$UPPER_OWNER_PINNED_YML")"
 
-assert_red "subpath after the repo name is parsed, not dropped -> red" \
-  --contains "unclassified appleboy action/version" \
+assert_red "subpath after the repo name is refused, not dropped -> red" \
+  --contains "Unreadable appleboy mentions: 1" \
   -- run_guard "$(make_case subpath "$SUBPATH_YML")"
 
-assert_red "flow-style step cannot be read -> red, not silently skipped" \
-  --contains "not a \`uses: appleboy" --contains "Unreadable appleboy mentions: 1" \
+assert_red "a one-line { ... } step is read and held to the rule -> red" \
+  --contains "appleboy steps found:         1" --contains "pin appleboy actions by commit SHA" \
   -- run_guard "$(make_case flow-style "$FLOW_STYLE_YML")"
 
-assert_red "uses: with the value on the next line cannot be read -> red" \
-  --contains "Unreadable appleboy mentions: 1" \
+assert_red "uses: with the value on the next line is read and held to the rule -> red" \
+  --contains "appleboy steps found:         1" --contains "pin appleboy actions by commit SHA" \
   -- run_guard "$(make_case next-line "$NEXT_LINE_YML")"
 
 assert_red "docker://appleboy/... cannot be read -> red" \
   --contains "Unreadable appleboy mentions: 1" \
   -- run_guard "$(make_case docker-uri "$DOCKER_URI_YML")"
+
+assert_red "a one-line scp step with a # in an earlier value is read -> red" \
+  --contains "appleboy steps found:         4" --contains "supports pinning but has no" \
+  -- run_guard "$(make_case flow-hash "$FLOW_HASH_YML")"
+
+assert_green "with: above uses: is read" \
+  --contains "Pinned (literal fingerprint): 1" --contains "Violations found:             0" \
+  -- run_guard "$(make_case with-above "${HEAD}      - name: a
+        with:
+          fingerprint: $FP
+          script: ls
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+")"
+
+assert_green "a name and a script comment that only mention the action are not a use of it" \
+  --contains "appleboy steps found:         3" --contains "Unreadable appleboy mentions: 0" \
+  -- run_guard "$(make_case mention "$ALL_PINNED_YML      - name: Restart (was appleboy/ssh-action@v1.0.0)
+        run: |
+          # see appleboy/ssh-action
+          ls
+")"
+
+n=0
+for text in 'name: "appleboy/ssh-action: wrapper"' 'name: Was appleboy/scp-action.' \
+  $'run: |\n          # Like appleboy/ssh-action: one step.\n          ls' \
+  $'run: |\n          # see https://github.com/appleboy/ssh-action/issues/1 and\n          # https://github.com/appleboy/scp-action\n          ls'; do
+  n=$((n + 1))
+  assert_green "'$text' is text" --contains "Unreadable appleboy mentions: 0" \
+    -- run_guard "$(make_case "text-$n" "$ALL_PINNED_YML      - $text
+        env: { A: b }
+")"
+done
+
+n=0
+for use in 'run: docker run --rm appleboy/drone-ssh:1.8.1' 'container: appleboy/drone-ssh:1.8.1' \
+  'run: IMG=appleboy/drone-ssh; docker run "$IMG"' 'run: podman run ghcr.io/appleboy/ssh-action' \
+  'env: { name: appleboy/drone-ssh }' 'matrix: [alpine, [a, appleboy/drone-scp]]' 'uses: [appleboy/drone-ssh]' \
+  'container: appleboy/scp-action:1' 'run: gh repo clone appleboy/ssh-action' 'run: echo appleboy/drone-ssh > image' \
+  'run: curl -L https://github.com/appleboy/drone-ssh/releases/x -o x; ./x' \
+  $'run: |\n          # see https://example.com/appleboy/ssh-action\n          ls' \
+  $'run: |\n          echo start\n          docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
+  $'run: |\n          echo\n          docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
+  $'run: |\n          { echo IMG=appleboy/drone-ssh:1.8.1\n          } >> "$GITHUB_ENV"' \
+  $'run: |\n          IMG=$(\n          echo appleboy/drone-ssh:1.8.1\n          ); docker run "$IMG"' \
+  $'run: |\n          cat <<E\n          # Deploy $(docker run --rm appleboy/drone-ssh:1.8.1 --host h)\n          E' \
+  $'run: |\n          cat <<E\n          # $(docker run ghcr.io/appleboy/ssh-action)\n          E' \
+  $'run: |\n          echo a\\\n          # ; docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
+  $'run: |\n          A="\n          # note"; docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
+  $'run: |\n          ls\n          \xc2\xa0#x || docker run --rm appleboy/drone-ssh:1.8.1' \
+  "run: echo '#'; docker run --rm appleboy/ssh-action" 'name: Run appleboy/ssh-action:1.2' \
+  'env: { IMG: "#appleboy/drone-ssh:1.8.1" }'; do
+  n=$((n + 1))
+  assert_red "'$use' connects without the check -> red" \
+    --contains "Unreadable appleboy mentions: 1" \
+    -- run_guard "$(make_case "image-$n" "$ALL_PINNED_YML      - $use
+")"
+done
+
+ONE_LINE_YML="$ALL_PINNED_YML      - { uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17, with: { fingerprint: \"$FP\", script: ls } } # v1.2.0
+"
+assert_green "a one-line step with its tag comment behind the brace passes" \
+  --contains "appleboy steps found:         4" --contains "Violations found:             0" \
+  -- run_guard "$(make_case one-line-tag "$ONE_LINE_YML")"
+
+assert_green "a description that mentions the action is prose" \
+  --contains "Unreadable appleboy mentions: 0" --contains "Violations found:             0" \
+  -- run_guard "$(make_case description "$ALL_PINNED_YML" "" "description: Wraps appleboy/ssh-action.
+$ACTION_PINNED_YML")"
+
+assert_red "a second uses: in one step does not hide the first -> red" \
+  --contains "has the key \`uses\` twice" \
+  -- run_guard "$(make_case double-uses "$ALL_PINNED_YML      - uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        uses: a/b@7eaf76671a0d7eec5d98ee897acda4f968735a17
+")"
 
 assert_green "precision: a COMMENT that mentions appleboy is prose, stays green" \
   --contains "Unreadable appleboy mentions: 0" --contains "Violations found:             0" \
@@ -453,7 +532,7 @@ REAL_CANARY="$SELF_DIR/../../../$CANARY_REL"
 make_canary_case() {
   local name="$1" deploy="$2" canary="${3:-}"
   local root="$WS/$name"
-  guard_test_fake_repo "$root" "$GUARD"
+  guard_test_fake_repo "$root" "$GUARD" "$READER"
   printf '%s' "$deploy" >"$root/.github/workflows/deploy.yml"
   if [ -n "$canary" ]; then cp "$canary" "$root/$CANARY_REL"; fi
   printf '%s' "$root"
