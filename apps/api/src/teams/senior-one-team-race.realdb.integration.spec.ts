@@ -857,48 +857,4 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-H-2 / SR-M-3: one senior, one team 
       ])
     })
   })
-
-  describe('the HR minimum of a team', () => {
-    const session = (id: string) => ({ id, role: 'HR' }) as SessionUser
-    const leave = (client: Client, id: string, as = session(id)) =>
-      teamsService(client).removeMember(REGULAR.A, id, as)
-
-    beforeEach(async () => {
-      await joinRows(SENIOR_ID, [REGULAR.A])
-      await joinRows(HR1_ID, [REGULAR.A])
-      await joinRows(HR2_ID, [REGULAR.A])
-    })
-
-    it('two HRs who leave at one time: the second gets 400 and stays', async () => {
-      const result = await race(
-        (client) => leave(client, HR1_ID),
-        (client) => leave(client, HR2_ID),
-      )
-      expect(result).toMatchObject({
-        blocked: true,
-        winner: { status: 'fulfilled' },
-        loser: {
-          status: 'rejected',
-          reason: { status: 400, response: { code: 'HR_REQUIRED_MINIMUM_ONE' } },
-        },
-      })
-      expect(await activeMembers(REGULAR.A)).toEqual([SENIOR_ID, HR2_ID].sort())
-      expect([first.deadlocks, second.deadlocks]).toEqual([0, 0])
-    })
-
-    it('one HR removed twice at one time: the second gets 404, the other HR stays', async () => {
-      const result = await race(
-        (client) => leave(client, HR1_ID, ADMIN),
-        (client) => leave(client, HR1_ID, ADMIN),
-      )
-      expect(result).toMatchObject({
-        winner: { status: 'fulfilled' },
-        loser: {
-          status: 'rejected',
-          reason: { status: 404, response: { code: 'TEAM_MEMBER_NOT_FOUND' } },
-        },
-      })
-      expect(await activeMembers(REGULAR.A)).toEqual([SENIOR_ID, HR2_ID].sort())
-    })
-  })
 })

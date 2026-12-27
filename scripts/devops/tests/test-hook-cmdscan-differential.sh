@@ -161,7 +161,7 @@ echo "   changed consumers:$CHANGED"
 # ── 4. replay ─────────────────────────────────────────────────────────────────
 JOBS="${GUARD_TEST_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 read -r -d '' DRIVER <<'PY'
-import concurrent.futures as cf, json, os, subprocess, sys
+import concurrent.futures as cf, json, os, shutil, subprocess, sys
 
 ws, repo, corpus, intended, changed, gated, advisory, jobs, reverse = sys.argv[1:10]
 changed, gated, advisory = changed.split(), set(gated.split()), set(advisory.split())
@@ -192,12 +192,13 @@ for n, line in enumerate(open(intended, encoding="utf-8"), 1):
 
 cwds = {"worktree": os.path.join(repo, ".claude", "worktrees", "agent-differential"), "outside": repo}
 env = dict(os.environ, CROSS_AGENT_WORKTREE_OWNERS=os.path.join(ws, "owners-ledger"))
+bash = shutil.which("bash") or sys.exit("bash is not on PATH")
 
 def verdict(side, hook, cwd, row):
     payload = json.dumps({"session_id": "differential", "tool_name": "Bash", "cwd": cwds[cwd],
                           "tool_input": {"command": row.replace("<NL>", "\n")}})
     try:
-        p = subprocess.run(["bash", os.path.join(ws, side, ".claude", "hooks", hook)], input=payload,
+        p = subprocess.run([bash, os.path.join(ws, side, ".claude", "hooks", hook)], input=payload,
                            capture_output=True, text=True, timeout=180, env=env)
     except subprocess.TimeoutExpired:
         return "unread"

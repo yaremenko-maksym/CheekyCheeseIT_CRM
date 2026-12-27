@@ -96,6 +96,7 @@ const HR1_ID = '5a100004-0000-4000-bb00-000000000001' // stays active
 const REVOKED_HR_ID = '5a100004-0000-4000-bb00-000000000002' // removed mid-suite (AC-A)
 const DEPARTED_JUNIOR_ID = '5a100004-0000-4000-bb00-000000000003' // static team member, removed (AC-B leak check)
 const SENIOR_ID = '5a100004-0000-4000-bb00-000000000004' // this team's senior (SENIOR-type team, HIGH-1/AC-A/AC-B fixture)
+const ADMIN_ID = '5a100004-0000-4000-bb00-000000000012'
 
 // DROP-team rotation fixture (AC-C/D/E)
 const DROP_TEAM_ID = '5a100004-0000-4000-aa00-000000000002'
@@ -126,11 +127,12 @@ const ALL_USER_IDS = [
   DROP_HR_ID,
   UNARCHIVE_STALE_SENIOR_ID,
   UNARCHIVE_ACTIVE_SENIOR_ID,
+  ADMIN_ID,
 ]
 const ALL_PROJECT_IDS = [PROJECT_OLD_ID, PROJECT_NEW_ID]
 
 const adminActor: SessionUser = {
-  id: SENIOR_ID, // any non-null actorId
+  id: ADMIN_ID,
   role: 'ADMIN',
   displayName: 'Admin',
   email: 'rmed2-admin@test.spec',
@@ -210,6 +212,13 @@ describe.skipIf(!hasDatabaseUrl())(
       await db
         .insert(users)
         .values([
+          {
+            id: ADMIN_ID,
+            email: 'rmed2-admin@test.spec',
+            displayName: 'RMED2 Admin',
+            role: 'ADMIN',
+            googleId: `g-${ADMIN_ID}`,
+          },
           {
             id: HR1_ID,
             email: 'rmed2-hr1@test.spec',
