@@ -135,8 +135,8 @@ ungated="$(awk '
 assert_green "every other job of deploy.yml needs build" -- test -z "$ungated"
 assert_green "a refused run never replaces a deploy that waits" -- grep -qxF \
   "  group: deploy-production\${{ github.ref != 'refs/heads/main' && '-refused' || '' }}" "$DEPLOY_YML"
-assert_green "a refused run never replaces a label sync that waits" -- grep -qxF \
-  "  group: labels-sync\${{ github.ref != 'refs/heads/main' && '-refused' || '' }}" "$LABELS_YML"
+assert_green "a refused run or a dry run never replaces a label sync that waits" -- grep -qxF \
+  "  group: labels-sync\${{ github.ref != 'refs/heads/main' && '-refused' || inputs.dry-run && '-dry-run' || '' }}" "$LABELS_YML"
 
 # With only skipped jobs a run from another branch looks as if it did the work, so it must fail with
 # one error that names the right command. The condition is the exact opposite of the one above.
