@@ -105,7 +105,7 @@ describe('SalaryPaymentService.backfillSalaryMonth', () => {
       response: { code: 'FINANCE_SALARY_MONTH_NOT_FINISHED' },
       status: 400,
     })
-    expect(h.salary.resolveHrAccountantSalaryReceivers).not.toHaveBeenCalled()
+    expect(h.salary.resolveHrSalaryReceivers).not.toHaveBeenCalled()
     expect(h.salary.resolveSalaryMonthGap).not.toHaveBeenCalled()
     expect(h.inserts).toEqual([])
   })
