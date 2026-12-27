@@ -251,7 +251,7 @@ what it must print.
    | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
    | a, before the first deploy | `the API wrote no mark into its journal ... (the last one: none)`, `exit 2`                                                      | the line of step 3 or the file of step 1 is wrong                             |
    | a, on a running system     | `OK: the privilege journal was read to its end`, `exit 0` (or `HIT ...`, `exit 1`: the key works and there is a refusal to read) | the line of step 3 is wrong, or the API writes no marks: the message says why |
-   | b                          | `the answer does not end with JOURNAL_READ`, `exit 2`                                                                            | the watch would accept any key: stop                                          |
+   | b                          | `Permission denied (publickey`, `exit 2`                                                                                         | the watch would accept any key: stop                                          |
    | c                          | `JOURNAL_READ` as the last line and no user id                                                                                   | `command=` is missing: the key can run commands                               |
    | d                          | `administratively prohibited`                                                                                                    | an `SSH-2.0-...` banner: `restrict` is missing                                |
 
@@ -294,7 +294,8 @@ what it must print.
 
 **To replace the key:** steps 2 to 4 with the new key, then delete the old line, then steps 5 to 7.
 In that order, because the old private half exists only in the secret by then, so the watch itself
-proves that the old key is refused.
+proves that the old key is refused. A key change needs no merge and no deploy: of step 6 do only the
+deletion, and step 7 can follow at once.
 
 On the server, as the deploy user. Fill in the date of the old key:
 
@@ -328,15 +329,18 @@ ID='<id>'
 ```bash
 gh run watch "$ID" -R "$R" --exit-status > /dev/null; echo "exit $?"
 # -> exit 1
-gh run view "$ID" -R "$R" --log | grep -o 'the answer does not end with JOURNAL_READ' | head -n 1
-# -> the answer does not end with JOURNAL_READ
+gh run view "$ID" -R "$R" --log | grep -o 'Permission denied (publickey' | head -n 1
+# -> Permission denied (publickey
 ```
+
+Only that text proves that the key is refused. Any other red text proves nothing about the key: a
+missing journal file, a refused connection and a changed host key are red as well.
 
 **To undo it all, after the merge:**
 
 1. On the server, as the deploy user: delete the key's line with the two blocks above.
-2. On the trusted machine: run the watch as above. It must be red, which proves that the key is
-   refused. Then
+2. On the trusted machine: run the watch as above. Its log must hold `Permission denied (publickey`;
+   any other red text proves nothing about the key. Then
 
    ```bash
    gh secret delete PERMISSION_WATCH_SSH_KEY -R yaremenko-maksym/CheekyCheeseIT_CRM
@@ -351,7 +355,8 @@ gh run view "$ID" -R "$R" --log | grep -o 'the answer does not end with JOURNAL_
 
 **To undo it before the merge:** the server part and `gh secret delete` only. Do **not** disable the
 workflow: the watch on `main` is the older one, it uses another key and still works. If the key files
-of step 2 are still there, check (a) of step 4 must now print `exit 2`.
+of step 2 are still there, check (a) of step 4 must now print `Permission denied (publickey`; its
+`exit 2` alone proves nothing, before the first deploy a working key ends with it too.
 
 The directory stays while an image that mounts it runs; after a revert is deployed, on the server:
 
