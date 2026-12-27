@@ -92,6 +92,11 @@ make_case() {
 run_guard() { python3 "$WS/$1/scripts/devops/$GUARD"; }
 # $1 case name, then the four contents; the case runs the guard.
 case_of() { make_case "$@" && printf '%s' "$1"; }
+# $1 with the first $2 in it replaced by $3. Not `${1/"$2"/"$3"}`: bash 3.2 (macOS) leaves the quotes of a
+# quoted replacement in the text. A $2 that is not there leaves the case empty, so its assertion fails.
+swap() {
+  case "$1" in *"$2"*) printf '%s' "${1%%"$2"*}$3${1#*"$2"}" ;; esac
+}
 
 echo "== test-check-required-checks-file.sh =="
 
@@ -195,9 +200,11 @@ assert_green "a filter on a push trigger is not read" --contains "OK: 2" \
     paths: ['x/**']}" "$AUTO_OK" "$OWNER_OK")"
 
 # F1: correct forms of `branches` (#1862).
-# $1 case name; $2 the lines under `pull_request:` (a quoted replacement keeps its quotes).
-trigger_case() { case_of "$1" "$LIST_OK" "${CI_OK/  pull_request:/"  pull_request:
-$2"}" "$AUTO_OK" "$OWNER_OK"; }
+# $1 case name; $2 the lines under `pull_request:`.
+trigger_case() {
+  case_of "$1" "$LIST_OK" "$(swap "$CI_OK" '  pull_request:' "  pull_request:
+$2")" "$AUTO_OK" "$OWNER_OK"
+}
 assert_green "branches as a list at the indent of its key" --contains "OK: 2" \
   -- run_guard "$(trigger_case sameindent "    branches:
     - 'develop'
@@ -254,11 +261,11 @@ ON_INDENT="on:
         paths: [x]"
 PR_FLOW="  pull_request: {branches: [develop]}"
 assert_red "a flow-style on: mapping -> refused" --contains "ci.yml: cannot read the \`on:\` block" \
-  -- run_guard "$(case_of onflow "$LIST_OK" "${CI_OK/"$ON_BLOCK"/"$ON_FLOW"}" "$AUTO_OK" "$OWNER_OK")"
+  -- run_guard "$(case_of onflow "$LIST_OK" "$(swap "$CI_OK" "$ON_BLOCK" "$ON_FLOW")" "$AUTO_OK" "$OWNER_OK")"
 assert_red "an on: block at another indent -> refused" --contains "ci.yml: cannot read the \`on:\` block" \
-  -- run_guard "$(case_of onindent "$LIST_OK" "${CI_OK/"$ON_BLOCK"/"$ON_INDENT"}" "$AUTO_OK" "$OWNER_OK")"
+  -- run_guard "$(case_of onindent "$LIST_OK" "$(swap "$CI_OK" "$ON_BLOCK" "$ON_INDENT")" "$AUTO_OK" "$OWNER_OK")"
 assert_red "a flow-style pull_request: mapping -> refused" --contains "ci.yml: cannot read the pull_request trigger" \
-  -- run_guard "$(case_of prflow "$LIST_OK" "${CI_OK/  pull_request:/"$PR_FLOW"}" "$AUTO_OK" "$OWNER_OK")"
+  -- run_guard "$(case_of prflow "$LIST_OK" "$(swap "$CI_OK" '  pull_request:' "$PR_FLOW")" "$AUTO_OK" "$OWNER_OK")"
 
 # The squash runs only after a successful wait (SO-3b, CR-M-7).
 IF_MSG="auto-merge-on-label.yml: the squash step's \`if\` may hold only"
@@ -266,7 +273,7 @@ WAIT_MSG="the squash step's \`if\` does not require \`steps.<wait id>.outcome ==
 AND_WAIT=" && steps.wait_checks.outcome == 'success'"
 SQUASH_IF="steps.pipeline_files.outputs.touches_workflows == 'false'$AND_WAIT"
 # $1 case name; $2 what replaces the squash `if` value of auto-merge.
-if_case() { case_of "$1" "$LIST_OK" "$CI_OK" "${AUTO_OK/"$SQUASH_IF"/"$2"}" "$OWNER_OK"; }
+if_case() { case_of "$1" "$LIST_OK" "$CI_OK" "$(swap "$AUTO_OK" "$SQUASH_IF" "$2")" "$OWNER_OK"; }
 assert_red "auto-merge's squash without the wait outcome -> refused" --contains "auto-merge-on-label.yml: $WAIT_MSG" \
   -- run_guard "$(if_case nooutcomeauto "steps.a.outcome == 'x'")"
 assert_red "owner-verdict's squash not gated on the wait outcome -> refused" --contains "owner-verdict-merge.yml: $WAIT_MSG" \
@@ -304,11 +311,11 @@ assert_red "a second squash step without the wait outcome -> refused" --contains
 WAIT_SH="bash scripts/devops/wait-required-checks.sh"
 BARE_MSG="the wait step's \`run\` must be exactly \`$WAIT_SH\`"
 assert_red "auto-merge's wait with || true -> refused" --contains "auto-merge-on-label.yml: $BARE_MSG" \
-  -- run_guard "$(case_of waittrue "$LIST_OK" "$CI_OK" "${AUTO_OK/"$WAIT_SH"/"$WAIT_SH || true"}" "$OWNER_OK")"
+  -- run_guard "$(case_of waittrue "$LIST_OK" "$CI_OK" "$(swap "$AUTO_OK" "$WAIT_SH" "$WAIT_SH || true")" "$OWNER_OK")"
 assert_red "owner-verdict's wait with a line after it -> refused" --contains "owner-verdict-merge.yml: $BARE_MSG" \
-  -- run_guard "$(case_of waitblock "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/"$WAIT_SH"/"|
+  -- run_guard "$(case_of waitblock "$LIST_OK" "$CI_OK" "$AUTO_OK" "$(swap "$OWNER_OK" "$WAIT_SH" "|
           $WAIT_SH
-          echo waited"}")"
+          echo waited")")"
 
 # A raw `gh pr merge` or another form of the shared script is refused; `gh api` is not recognised (SR-M-2).
 RAW_MSG="runs \`gh pr merge\` itself"
@@ -327,12 +334,12 @@ assert_red "the merge script run by sh -> refused" --contains "$FORM_MSG" \
 " "$OWNER_OK")"
 SQUASH_RUN="        run: bash scripts/devops/gh-merge-pr-with-retry.sh"
 assert_green "comments at a lower indent stay in their step" --contains "OK: 2" \
-  -- run_guard "$(case_of comment "$LIST_OK" "$CI_OK" "${AUTO_OK/"$SQUASH_RUN"/"    # a comment
+  -- run_guard "$(case_of comment "$LIST_OK" "$CI_OK" "$(swap "$AUTO_OK" "$SQUASH_RUN" "    # a comment
 # another one: bash scripts/devops/wait-required-checks.sh
-$SQUASH_RUN"}" "$OWNER_OK")"
+$SQUASH_RUN")" "$OWNER_OK")"
 assert_red "a comment does not hide the rest of the squash step" --contains "owner-verdict-merge.yml: $WAIT_MSG" \
-  -- run_guard "$(case_of commentred "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/"steps.wait_checks.outcome == 'success'"/"steps.a.outcome == 'x'
-    # a comment"}")"
+  -- run_guard "$(case_of commentred "$LIST_OK" "$CI_OK" "$AUTO_OK" "$(swap "$OWNER_OK" "steps.wait_checks.outcome == 'success'" "steps.a.outcome == 'x'
+    # a comment")")"
 assert_red "steps at an indent that is not read -> refused" \
   --contains "auto-merge-on-label.yml: cannot find the resolve, wait and squash steps" \
   -- run_guard "$(case_of stepindent "$LIST_OK" "$CI_OK" "${AUTO_OK//      - /     - }" "$OWNER_OK")"
@@ -348,19 +355,19 @@ assert_red "a wait step without REQUIRED_CONTEXTS -> refused" --contains "auto-m
   -- run_guard "$(case_of listmissing "$LIST_OK" "$CI_OK" "${AUTO_OK/"$LIST_LINE"/}" "$OWNER_OK")"
 WAIT_RUN="run: bash scripts/devops/wait"
 assert_red "REQUIRED_CONTEXTS set again in the wait command -> refused" --contains "owner-verdict-merge.yml: $LIST_MSG" \
-  -- run_guard "$(case_of listagain "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/"$WAIT_RUN"/"run: REQUIRED_CONTEXTS=x bash scripts/devops/wait"}")"
+  -- run_guard "$(case_of listagain "$LIST_OK" "$CI_OK" "$AUTO_OK" "$(swap "$OWNER_OK" "$WAIT_RUN" "run: REQUIRED_CONTEXTS=x bash scripts/devops/wait")")"
 
 # F3: comments are not code (#1862).
 MERGE_SH="gh-merge-pr-with-retry.sh"
 assert_green "--admin only in comments is fine" --contains "OK: 2" \
-  -- run_guard "$(case_of admincomment "$LIST_OK" "$CI_OK" "${AUTO_OK/"$MERGE_SH"/"$MERGE_SH # no --admin
-        # don't add --admin here"}" "$OWNER_OK")"
+  -- run_guard "$(case_of admincomment "$LIST_OK" "$CI_OK" "$(swap "$AUTO_OK" "$MERGE_SH" "$MERGE_SH # no --admin
+        # don't add --admin here")" "$OWNER_OK")"
 assert_red "--admin after a # inside quotes is code" --contains "contains \`--admin\`" \
-  -- run_guard "$(case_of adminquoted "$LIST_OK" "$CI_OK" "${AUTO_OK/"$MERGE_SH"/"$MERGE_SH 'a # b' --admin"}" "$OWNER_OK")"
+  -- run_guard "$(case_of adminquoted "$LIST_OK" "$CI_OK" "$(swap "$AUTO_OK" "$MERGE_SH" "$MERGE_SH 'a # b' --admin")" "$OWNER_OK")"
 assert_green "a comment after a job name is not part of the name" --contains "OK: 2" \
-  -- run_guard "$(case_of namecomment "$LIST_OK" "${CI_OK/"$JOB_LINE"/"$JOB_LINE # it's required"}" "$AUTO_OK" "$OWNER_OK")"
+  -- run_guard "$(case_of namecomment "$LIST_OK" "$(swap "$CI_OK" "$JOB_LINE" "$JOB_LINE # it's required")" "$AUTO_OK" "$OWNER_OK")"
 assert_red "a # inside a quoted job name is part of the name" --contains "'Lint' is not the name of a job" \
-  -- run_guard "$(case_of namehash "$LIST_OK" "${CI_OK/    name: Lint/"    name: 'Lint # 2'"}" "$AUTO_OK" "$OWNER_OK")"
+  -- run_guard "$(case_of namehash "$LIST_OK" "$(swap "$CI_OK" '    name: Lint' "    name: 'Lint # 2'")" "$AUTO_OK" "$OWNER_OK")"
 
 # Each name is the name of exactly one pull-request job (F2).
 assert_red "two jobs of one workflow carry a required name -> refused" \

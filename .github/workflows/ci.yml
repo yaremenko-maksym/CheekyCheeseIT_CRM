@@ -2210,8 +2210,7 @@ jobs:
 
   e2e:
     name: E2E (${{ matrix.shard.name }})
-    # Pinned: Playwright 1.59 cannot install chromium on ubuntu-26.04 (now ubuntu-latest). Unpin after a Playwright bump passes there.
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
     # 22 for every shard (round 4 review, items 1/16). Addendum 3 set it back to
@@ -2644,6 +2643,15 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
+      # A WebKit build belongs to one Ubuntu release, and package.json holds a range, so the
+      # key needs the image and the locked version. `ImageOS` is a runner process variable.
+      - name: Compute the browser cache key
+        id: pwkey
+        if: steps.scope.outputs.code == 'true'
+        run: |
+          version=$(grep -oE '^  /playwright-core/[0-9][^:]*' pnpm-lock.yaml | cut -d/ -f3)
+          echo "key=${ImageOS:-unknown}-${version}" >> "$GITHUB_OUTPUT"
+
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: pw-cache
         if: steps.scope.outputs.code == 'true'
@@ -2653,8 +2661,8 @@ jobs:
           # other leg installs Chromium. A shared key would let one leg restore
           # the OTHER browser's cache (`cache-hit == 'true'`), skip its own
           # `playwright install`, and then fail at launch with a missing
-          # binary. Chromium legs keep the original key shape unchanged.
-          key: playwright-${{ runner.os }}-${{ matrix.shard.name == 'webkit-iphone' && 'webkit-' || '' }}${{ hashFiles('apps/e2e/package.json') }}
+          # binary.
+          key: playwright-${{ steps.pwkey.outputs.key }}-${{ matrix.shard.name == 'webkit-iphone' && 'webkit' || 'chromium' }}
 
       - if: steps.scope.outputs.code == 'true'
         run: pnpm install --frozen-lockfile
@@ -3065,6 +3073,7 @@ jobs:
             # `webkit-iphone` leg installs. Every spec in a legacy shard list is
             # a `chromium`-project spec, so this pin is behaviour-preserving for
             # all of them.
+            # shellcheck disable=SC2086 # the file list is split into args on purpose
             pnpm --filter @crm/e2e exec playwright test $SHARD_FILES --project=chromium
           fi
 
