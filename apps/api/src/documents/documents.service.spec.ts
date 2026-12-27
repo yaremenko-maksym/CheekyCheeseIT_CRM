@@ -26,9 +26,11 @@ import { DocumentsService } from './documents.service'
 import {
   documentAccessLog,
   projectMembers,
+  projects,
   teamMembers,
   transactionAuditLog,
   transactions,
+  users,
   visibleProjects,
 } from '../database/schema'
 import type { HrAccessService } from '../common/hr-access.service'
@@ -189,7 +191,12 @@ function makeHarness(opts: HarnessOptions = {}) {
   const db = {
     db: {
       transaction: (run: (tx: unknown) => unknown): unknown =>
-        run({ ...db.db, select: viaTx(db.db.select), delete: viaTx(db.db.delete) }),
+        run({
+          ...db.db,
+          select: viaTx(db.db.select),
+          update: viaTx(db.db.update),
+          delete: viaTx(db.db.delete),
+        }),
       query: {
         documents: {
           findFirst: async (_args: unknown) => {
@@ -330,9 +337,13 @@ function makeHarness(opts: HarnessOptions = {}) {
         }
       },
 
-      update: (_table: unknown) => ({
+      update: (table: unknown, via = handle) => ({
         set: (values: Record<string, unknown>) => ({
           where: (_pred: unknown) => {
+            if (table === users || table === projects) {
+              steps.push(`${via}: set ${JSON.stringify(values)}`)
+              return Promise.resolve()
+            }
             const apply = () => {
               docsRows.forEach((r) => {
                 if ('deletedAt' in values) {
@@ -777,10 +788,12 @@ describe('DocumentsService.hardDelete', () => {
     expect(h.docsRows).toHaveLength(1)
   })
 
-  it('lock, link check, storage, row delete: in this order and in one transaction', async () => {
+  it('avatar and logo, lock, link check, storage, row delete: in this order, one transaction', async () => {
     const h = makeHarness({ docs: [{ id: 'd1', deletedAt: new Date() }] })
     await h.service.hardDelete(ADMIN, 'd1')
     expect(h.steps).toEqual([
+      'tx: set {"avatarDocumentId":null}',
+      'tx: set {"logoDocumentId":null}',
       'tx: lock',
       'tx: link check',
       'tx: journal check',

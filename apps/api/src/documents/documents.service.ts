@@ -54,6 +54,7 @@ import { buildListWhere } from './document-visibility.util'
 import { S3Service } from './s3.service'
 import { assertNotOwnedByTransaction, lockDocumentForDelete } from './document-delete-guard.util'
 import {
+  clearShownFile,
   deleteS3Keys as deleteS3KeysUtil,
   executeHardDelete,
   hardDeleteById,
@@ -691,6 +692,7 @@ export class DocumentsService {
     }
 
     await this.db.db.transaction(async (tx) => {
+      await clearShownFile(tx, docId)
       const doc = await lockDocumentForDelete(tx, docId)
 
       if (!doc.deletedAt) {

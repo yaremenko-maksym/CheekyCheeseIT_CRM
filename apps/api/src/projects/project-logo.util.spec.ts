@@ -81,6 +81,33 @@ describe('assertLogoDocument', () => {
     }
   })
 
+  it('a draft or a non-logo of someone else does not exist, whatever its state', async () => {
+    for (const hidden of [
+      { ...okRow, projectId: null, deletedAt: new Date() },
+      { ...okRow, projectId: null, category: 'RECEIPT' },
+      { ...okRow, category: 'RECEIPT' },
+    ]) {
+      const { db } = stubDb(hidden)
+      await expectRejects(
+        assertLogoDocument(db, 'doc-1', 'proj-1', OTHER_HR),
+        'LOGO_DOCUMENT_NOT_FOUND',
+      )
+    }
+  })
+
+  it('an ADMIN gets the real reason, and so does anyone for the logo of the project', async () => {
+    const { db } = stubDb({ ...okRow, projectId: null, category: 'RECEIPT' })
+    await expectRejects(
+      assertLogoDocument(db, 'doc-1', 'proj-1', ADMIN),
+      'LOGO_DOCUMENT_WRONG_CATEGORY',
+    )
+    const { db: archived } = stubDb({ ...okRow, deletedAt: new Date() })
+    await expectRejects(
+      assertLogoDocument(archived, 'doc-1', 'proj-1', OTHER_HR),
+      'LOGO_DOCUMENT_DELETED',
+    )
+  })
+
   it('rejects a missing document', async () => {
     const { db } = stubDb(undefined)
     await expectRejects(assertLogoDocument(db, 'doc-x', 'proj-1', HR), 'LOGO_DOCUMENT_NOT_FOUND')
@@ -141,7 +168,6 @@ describe('bindLogoDocument', () => {
   it('gives a document that no other project shows to the project', async () => {
     const { tx, lock, set, where } = stubTx([{ id: 'doc-1' }])
     await bindLogoDocument(tx, 'doc-1', 'proj-1', HR)
-    // FOR UPDATE would wait for the KEY SHARE of a concurrent project that names the same file.
     expect(lock).toHaveBeenCalledWith('no key update')
     expect(set).toHaveBeenCalledWith({ projectId: 'proj-1' })
     const { sql, params } = new PgDialect().sqlToQuery(where.mock.calls[0]![0])

@@ -13,14 +13,20 @@ type LogoActor = Pick<SessionUser, 'id' | 'role'>
  * The one rule for a file that becomes the logo of a project, used before the transaction and in it.
  * A file bound to a project fits that project only; on creation `projectId` is null and no bound file
  * fits. A file of no project is a draft of the person who uploaded it: only they and an ADMIN may use
- * it, for anyone else it does not exist.
+ * it. For anyone else a draft, and any file that is not a logo, does not exist: that answer comes
+ * first, so a refusal does not tell what the file of another person is.
  */
 function assertUsableLogo(
   row: typeof documents.$inferSelect | undefined,
   projectId: string | null,
   actor: LogoActor,
 ): void {
-  if (!row) throw apiError('LOGO_DOCUMENT_NOT_FOUND', HttpStatus.BAD_REQUEST)
+  const hidden =
+    row !== undefined &&
+    actor.role !== 'ADMIN' &&
+    row.uploadedBy !== actor.id &&
+    (row.projectId === null || row.category !== 'LOGO')
+  if (!row || hidden) throw apiError('LOGO_DOCUMENT_NOT_FOUND', HttpStatus.BAD_REQUEST)
   if (row.category !== 'LOGO') {
     throw apiError('LOGO_DOCUMENT_WRONG_CATEGORY', HttpStatus.BAD_REQUEST)
   }
@@ -29,9 +35,6 @@ function assertUsableLogo(
   }
   if (row.projectId !== null && row.projectId !== projectId) {
     throw apiError('LOGO_DOCUMENT_WRONG_PROJECT', HttpStatus.BAD_REQUEST)
-  }
-  if (row.projectId === null && actor.role !== 'ADMIN' && row.uploadedBy !== actor.id) {
-    throw apiError('LOGO_DOCUMENT_NOT_FOUND', HttpStatus.BAD_REQUEST)
   }
 }
 
@@ -63,8 +66,8 @@ export async function bindLogoDocument(
   actor: LogoActor,
 ): Promise<void> {
   if (documentId === undefined || documentId === null) return
-  // NO KEY: the project written before holds KEY SHARE on the file (its foreign key), and so may a
-  // concurrent project; with FOR UPDATE the two would wait for each other.
+  // The lock that the UPDATE below takes: of two writes that want one file, the second waits here and
+  // checks what the first left. `projects.logo_document_id` has no foreign key, so it locks nothing.
   const [row] = await tx
     .select()
     .from(documents)
@@ -81,4 +84,15 @@ export async function bindLogoDocument(
     .where(and(eq(documents.id, documentId), notExists(usedByAnother)))
     .returning()
   if (bound.length === 0) throw apiError('LOGO_DOCUMENT_WRONG_PROJECT', HttpStatus.BAD_REQUEST)
+}
+
+/** The file is about to be deleted for good: see `clearShownFile` for the order of the locks. */
+export async function clearLogoDocument(
+  tx: Pick<DrizzleTx, 'update'>,
+  documentId: string,
+): Promise<void> {
+  await tx
+    .update(projects)
+    .set({ logoDocumentId: null })
+    .where(eq(projects.logoDocumentId, documentId))
 }

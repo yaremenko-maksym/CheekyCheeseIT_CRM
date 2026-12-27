@@ -8,8 +8,9 @@
 import { HttpStatus, type Logger } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
-import { documents } from '../database/schema'
+import { documents, users } from '../database/schema'
 import { apiError } from '../common/api-error'
+import { clearLogoDocument } from '../projects/project-logo.util'
 import { keyWithoutName, type S3Service } from './s3.service'
 
 type HardDeletableDoc = Pick<typeof documents.$inferSelect, 'id' | 's3Key' | 'thumbnailS3Key'>
@@ -27,8 +28,7 @@ const HARD_DELETE_STORAGE_TIMEOUT_MS = 3_000
  *     the file itself is still there and the document can be restored.
  *  2. DB row delete second. A crash between the two leaves a row without its file: the download
  *     is broken, but the row still names the keys and a repeated delete finishes the job. The
- *     other order would leave a file that nothing points at. FK cascades (ON DELETE SET NULL)
- *     happen on the row delete.
+ *     other order would leave a file that nothing points at.
  */
 export async function executeHardDelete(
   db: { db: Pick<DatabaseService['db'], 'delete'> },
@@ -45,6 +45,23 @@ export async function executeHardDelete(
     throw apiError('DOCUMENT_DELETE_STORAGE_FAILED', HttpStatus.SERVICE_UNAVAILABLE)
   }
   await db.db.delete(documents).where(eq(documents.id, doc.id))
+}
+
+/**
+ * Clears the avatar of the user and the logo of the project that show a file which is about to be
+ * deleted for good: the two columns have no foreign key, so nothing else does it. Runs in the
+ * transaction of the delete, BEFORE the lock of the document, because a save of a project takes the
+ * project first and its logo last. A refused delete rolls it back.
+ *
+ * A logo does not come back in between: only an archived file is deleted for good, and
+ * `bindLogoDocument` refuses an archived file under its row lock.
+ */
+export async function clearShownFile(
+  tx: Pick<DatabaseService['db'], 'update'>,
+  docId: string,
+): Promise<void> {
+  await tx.update(users).set({ avatarDocumentId: null }).where(eq(users.avatarDocumentId, docId))
+  await clearLogoDocument(tx, docId)
 }
 
 /**

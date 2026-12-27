@@ -49,6 +49,7 @@ import {
   users,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { DocumentsService } from '../documents/documents.service'
 import { ProjectFinanceSettingsService } from '../finance/project-finance-settings.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
@@ -936,6 +937,74 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       )
       expect(outcome).toMatchObject(refused(400, 'LOGO_DOCUMENT_DELETED'))
       expect(await logoProject()).toBeNull()
+    })
+
+    describe('the file is deleted for good', () => {
+      const remove = (client: Client) =>
+        new DocumentsService(
+          client.svc,
+          { deleteOrThrow: async () => undefined } as never,
+          {} as never,
+          {} as never,
+        ).hardDelete(ADMIN, LOGO_ID)
+      const archive = (deletedAt: Date | null) =>
+        first.svc.db.update(documents).set({ deletedAt }).where(eq(documents.id, LOGO_ID))
+      const shown = async () => {
+        const db = first.svc.db
+        const [project] = await db.select().from(projects).where(eq(projects.id, PROJECT_ID))
+        const [user] = await db.select().from(users).where(eq(users.id, MANAGER_ID))
+        const files = await db.select().from(documents).where(eq(documents.id, LOGO_ID))
+        return {
+          name: project!.name,
+          logo: project!.logoDocumentId,
+          avatar: user!.avatarDocumentId,
+          files: files.length,
+        }
+      }
+      const keepLogo = (client: Client) =>
+        edit(client, { name: 'I17162 renamed', logoDocumentId: LOGO_ID }, ADMIN)
+
+      beforeEach(async () => {
+        await edit(first, { logoDocumentId: LOGO_ID }, ADMIN)
+        // One file in both columns is enough here: the delete does not look at the category.
+        await first.svc.db
+          .update(users)
+          .set({ avatarDocumentId: LOGO_ID })
+          .where(eq(users.id, MANAGER_ID))
+        await archive(new Date())
+      })
+
+      it('the project and the user that show it are cleared', async () => {
+        await remove(second)
+        expect(await shown()).toMatchObject({ logo: null, avatar: null, files: 0 })
+      })
+
+      it('a refused delete of a live file leaves both', async () => {
+        await archive(null)
+        await expect(remove(second)).rejects.toMatchObject({
+          response: { code: 'DOCUMENT_HARD_DELETE_REQUIRES_SOFT_DELETE' },
+        })
+        expect(await shown()).toMatchObject({ logo: LOGO_ID, avatar: LOGO_ID, files: 1 })
+      })
+
+      it('a save that keeps the logo is first: the delete waits, then clears the project', async () => {
+        const outcome = await race(
+          () => keepLogo(first),
+          () => remove(second),
+        )
+        expect(outcome).toMatchObject({ blocked: true, late: { status: 'fulfilled' } })
+        expect(await shown()).toMatchObject({ name: 'I17162 renamed', logo: null, files: 0 })
+      })
+
+      it('the delete is first: a save that keeps the logo waits and is refused', async () => {
+        const { name } = await shown()
+        const outcome = await race(
+          () => remove(first),
+          () => keepLogo(second),
+        )
+        expect(outcome).toMatchObject(refused(400, 'LOGO_DOCUMENT_NOT_FOUND'))
+        expect(await shown()).toMatchObject({ name, logo: null, files: 0 })
+      })
     })
 
     it('an edit while a create takes the file: the edit is refused and changes nothing', async () => {
