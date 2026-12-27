@@ -424,6 +424,11 @@ _REDIRECT_RE = re.compile("(?!" + _ZSH_RANGE_RE.pattern + ")" + _REDIRECT_FD + _
 _BLANKS = " \t\n"  # a shell splits words at these only: a carriage return stays in the word
 # In a quoted `${x#'a}'}` the quotes count, in a quoted `${x:-it's}` they are text.
 _PATTERN_EXPANSION_RE = re.compile(r"\$\{!?(?:\w+|[@*])(?:\[[^\]]*\])?[#%/^,]")
+# One whose quotes are all closed in front of its `}`: every shell ends it there. Of any other
+# (`"${v%it's}"`, zsh reads that `'` as text), and of one that may hold a substitution or a `$'`,
+# the quotes stay text.
+_CLOSED_PATTERN_RE = re.compile(
+    r"""(?s)(?<!\$)\$\{!?\w+[#%/^,](?:\\.|'[^'{}(`]*'|"(?:\\.|[^"\\{}(`])*"|[^\\'"{}(`$]|\$(?!['"]))*\}""")
 _CLOSER = {"{": "}", "[": "]", "(": ")"}
 
 
@@ -1300,6 +1305,11 @@ def _extract_substitutions(text, protected=()):
                 i = end
                 continue
         plain = not in_double and i >= body_end
+        m = _CLOSED_PATTERN_RE.match(text, i) if in_double else None
+        if m:
+            out.append(m[0])
+            i = m.end()
+            continue
         if ch == '"' and i >= body_end:
             in_double = not in_double
         elif plain and ch == "#" and _STRIP_COMMENTS and _starts_word(text, i):
@@ -1825,6 +1835,11 @@ def _split_segments(text, glob_words=False, math=True):
         ch = text[i]
 
         if quote is not None:
+            m = _CLOSED_PATTERN_RE.match(text, i) if quote == '"' else None
+            if m:
+                cur.append(m[0])
+                i = m.end()
+                continue
             cur.append(ch)
             if ch == "\\" and quote == '"' and i + 1 < n:
                 cur.append(text[i + 1])

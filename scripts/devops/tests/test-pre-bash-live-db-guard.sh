@@ -1244,4 +1244,10 @@ for r in '&>/dev/null' '&>>/tmp/o' '&>|/tmp/o' '&>!/tmp/o' '>/dev/null' '>>/tmp/
   assert_red "a redirection glued to a word: $r" --contains '"decision": "block"' -- h "DATABASE_URL=$LIVE_DB pnpm dev$r"
 done
 
+# A quote in the pattern of an expansion does not end the text around it.
+for v in '"${v%'"'"'"'"'"'}"' '"${v//'"'"'"'"'"'/}"'; do
+  assert_red "a launch behind v=$v" --contains '"decision": "block"' -- h "v=$v && DATABASE_URL=$LIVE_DB pnpm dev"
+  assert_green "its text behind v=$v" -- h "v=$v && echo \"never DATABASE_URL=$LIVE_DB pnpm dev\""
+done
+
 guard_test_summary "test-pre-bash-live-db-guard.sh"

@@ -1586,6 +1586,39 @@ cd a/b/c/d && echo "${x#${z}'"'}" ; cd / ; echo "${y#${z}'"'}" && rm -rf ../../.
 sh -c 'cd a/b/c/d &>f && rm -rf ../../../../*'
 cd a/b && rm -rf ../x; (cd c); cd .. && rm -rf ../../*
 rm -rf {dist,../..}
+! cd a && rm -rf ../b
+cd a && ! cd b && rm -rf ../../c
+cd a && ! grep -q x f && cd .. && rm -rf ../b
+cd a && [ ! -d x ] && rm -rf ../../b
+cd a && [ "$x" != b ] ; rm -rf ../b
+cd a && [[ "$x" == b ]] && rm -rf ../../b
+cd a && [[ "$x" == b ]] ; rm -rf ../b
+cd a && [[ "$x" == b ]] && $y && rm -rf ../b
+v="${v%'"'}" && cd .. && rm -rf *
+v="${v//'"'/}" && cd .. && rm -rf *
+v="${v#'"'}" ; cd .. && rm -rf *
+v="${v%'"'}" && cd / && rm -rf *
+echo "${x#'"'}" ; rm -rf ../../../../*
+echo "a ${x%${y%'"'}} b" ; rm -rf ../../../../*
+x="${x#'}"; cd .. && rm -rf *; x="${x%'}"
+echo "${v%it's}"; rm -rf /etc; echo "'}"
+echo "${v%"}"}" ; rm -rf /etc; echo "x"
+echo "${v%\'"'}"; rm -rf /etc; echo "'"
+v="${v%'"'}"; echo "$(rm -rf /etc)"
+v="${v%'"'}"; echo "`rm -rf /etc`"
+v="${v%'"'}"; x="$(cd .. && rm -rf *)"
+echo "$${v%'"; rm -rf /etc; echo '}"'
+echo "${a[$(rm -rf /etc)]%x}"
+echo "${a[`rm -rf /etc`]%x}"
+echo "${v/"$(rm -rf /etc)"/x}"
+echo "${v%$'\' '"'}'"}"; rm -rf /etc; echo "x"
+! { cd a/b/c/d } && rm -rf ../../../../*
+! time { cd a/b/c/d } && rm -rf ../../../../*
+! repeat "1" { cd a/b/c/d } && rm -rf ../../../../*
+! repeat \1 { cd a/b/c/d } && rm -rf ../../../../*
+! repeat 1,1 { cd a/b/c/d } && rm -rf ../../../../*
+if [[ -d x ]] { cd a/b/c/d } && rm -rf ../../../../*
+if [ -d x ] { cd a/b/c/d } && rm -rf ../../../../*
 ROWS
 while IFS= read -r c <&3; do
   assert_green "a relative rm inside the project: $c" -- at /Users/dev /Users/dev/proj "$c"
@@ -1617,6 +1650,20 @@ cd a && echo 'x; $(y) `z`' && rm -rf ../b
 cd a/b && git commit -m "fix(x): a!" && rm -rf ../c
 cd a/b && git commit -m "fix: a \`x\`; b" && rm -rf ../c
 cd a && find . -name x -exec echo {} \; && rm -rf ../b
+cd a && [ ! -d x ] && rm -rf ../b
+cd a && [ "$x" != b ] && rm -rf ../b
+cd a && ! grep -q x f && rm -rf ../b
+cd a && [[ "$x" == b ]] && rm -rf ../b
+cd a && [[ ! -d x && "$x" != b ]] && rm -rf ../b
+v="${v%'"'}" && cd a && rm -rf *
+v="${v//'"'/}" && cd a && rm -rf *
+v="${v%'"'}"; echo "never rm -rf /etc"
+v="${v//'"'/}"; echo "never cd .. && rm -rf *"
+echo "a ${x%${y%'"'}} b" ; echo "never rm -rf /etc"
+{ cd a && rm -rf ../b; }
+v="${v%'"'}"; echo "$(echo "rm -rf /etc")"
+cd a && ! grep -q x {f,g} && rm -rf ../b
+[ -d a ] && { cd a && rm -rf ../b; }
 ROWS
 # A quote in a comment opens nothing, so the end of its line still ends the chain.
 for c in $'cd a/b/c/d # it\'s\necho \'a\' && rm -rf ../../../../*' \

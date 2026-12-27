@@ -1534,4 +1534,10 @@ assert_contract "422: the post hook's root_of reads both Windows spellings, and 
   --contains "('$W_GB', '$MY_SID')" --contains "('$W_POS', '$MY_SID')" --contains "None" \
   -- h2_root "$W_GB/scratchpad/co" "$W_NAT\\scratchpad\\co" "/home/u/claude/x/$MY_SID/co"
 
+# A quote in the pattern of an expansion does not end the text around it.
+for v in '"${v%'"'"'"'"'"'}"' '"${v//'"'"'"'"'"'/}"'; do
+  assert_red "a kill behind v=$v" -- run_hook "$MINE" "v=$v && pkill -f apps/api/dist/main"
+  assert_green "its text behind v=$v" -- run_hook "$MINE" "v=$v && echo \"never pkill -f apps/api/dist/main\""
+done
+
 guard_test_summary "test-pre-bash-cross-agent-blast.sh"

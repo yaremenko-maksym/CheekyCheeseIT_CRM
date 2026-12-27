@@ -344,15 +344,16 @@ MOVES = re.compile(r"pushd|popd|chdir|eval|source|noglob|\.+")
 
 
 def stays_plain(seg):
-    if seg.dynamic or re.search(r"(?<![${])\b(CDPATH|HOME)\b", seg.raw):
+    if seg.dynamic and not re.search(r"^\[\[|\]\]$", seg.raw) or re.search(r"(?<![${])\b(CDPATH|HOME)\b", seg.raw):
         return False  # set, exported or read: the next `cd` may go elsewhere
     if seg.name != "cd":
         return not MOVES.fullmatch(seg.name)
     to = [a for a in seg.argv if a not in ("-P", "-L")]
-    return not seg.wrappers and not seg.depth and len(to) == 1 and bool(re.fullmatch(r"(\$HOME(?=/|$)|~(?=/)|[\w./])[\w./ @-]*", to[0]))
+    return not seg.wrappers and not seg.depth and "!" not in seg.raw and len(to) == 1 and bool(re.fullmatch(r"(\$HOME(?=/|$)|~(?=/)|[\w./])[\w./ @-]*", to[0]))
 
 
-NO_CHAIN = re.compile(r"[;|&!\n)`]|\b(while|until)\b")
+# the last one: `! { cd a }` and `if [[ -d x ]] { cd a }` of zsh
+NO_CHAIN = re.compile(r"[;|&\n)`]|\b(while|until)\b|[!\]][^\0]*\s\{\s")
 # an escaped character, where a comment starts, a quoted text, `&&`, the sign of a redirection
 NO_BREAK = re.compile(r"""(?s)\\.|(?<![^\s&(])#|\$?'[^']*'|"(?:\\.|[^"\\])*"|&&|&>>?[|!]?|[<>]>?(?:&[|!]?|[|!])""")
 
@@ -361,13 +362,13 @@ def set_aside(m):
     """Double quotes with a command in them run it, and where a comment, a `$'` or an expansion
     other than `$x` and `${x}` ends is not read here: all of these count as a break."""
     text = "" if m[0][0] == "'" else re.sub(r"(?s)\\.|\$\{\w+\}", "", m[0])
-    return ")" if re.search(r"^[#$]|\$[({[]|`", text) else " "
+    return ")" if re.search(r"^[#$]|\$[({[]|`", text) else "\0" if m[0] == "&&" else " "
 
 
 def leads_to(seg):
     """Is the text in front of this command a plain `&&` chain?"""
     before = cmd[:cmd.rfind(seg.raw)] if seg.raw in cmd else cmd
-    return any(not NO_CHAIN.search(t) for t in (before.replace("&&", " "), NO_BREAK.sub(set_aside, before)))
+    return any(not NO_CHAIN.search(t) for t in (before.replace("&&", "\0"), NO_BREAK.sub(set_aside, before)))
 
 
 def near_root(path):
