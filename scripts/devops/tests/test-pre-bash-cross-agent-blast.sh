@@ -904,9 +904,45 @@ for c in 'bash -n @S 2>&1' 'bash -n @S && echo ok' 'S=@S; bash -n "$S"' 'ssh h -
   c="${c//@S/$S}"
   assert_green "OWNER-SWEEP stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
 done
+# A redirection may stand between any two words, a quoted word may only look like one, `bash -n`
+# reads its options after expansion, and an xargs word also fills the code of a `sh -c`.
+for c in "ssh h '>/dev/null bash @S --yes'" "ssh h '2>/dev/null; bash @S'" 'ssh 2>&1 h bash @S' \
+         'ssh >/dev/null h -t @S' 'bash >| /dev/null @S' 'S=@S; bash >| /dev/null $S' 'S=@S; bash >|/dev/null $S' \
+         'set -- +n @S; bash -n $@' 'set -- +n @S; bash -n $*' 'set -- +n @S; bash -n ${@}' 'set -- @S; bash -n ${@:1}' \
+         'a=(+n @S); bash -n ${a[@]}' 'a=(@S); bash -n ${a[*]}' 'S="+n @S"; bash -n $S' \
+         'a=(@S); bash ${a[0]}' 'a=(x "@S"); "${a[1]}" --yes' \
+         "ls @S | xargs -I X sh -c 'bash X --yes'" "ls @S | xargs -IX sh -c 'env -i bash X'" \
+         "ls @S | xargs -0I {x} bash -c '. {x}'" "ls @S | xargs --repl=X sh -c X" "ls @S | xargs -I 'a b' bash 'a b'" \
+         "ls @S | xargs -I X xargs -I Y bash X/Y" "ls a | xargs -I s cat s; ls @S | xargs -I X bash X"; do
+  c="${c//@S/$S}"
+  assert_red "OWNER-SWEEP: $c" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$c"
+done
+for c in 'for f in scripts/devops/*.sh; do bash -n "$f"; done' "ls @S | xargs -I X sh -c 'cat X'" \
+         "ls @S | xargs -I s cat s; ls" 'cat @S >| /tmp/x' "ssh h '>/dev/null cat @S'" 'ssh 2>&1 h cat @S' \
+         'a=(@S); cat "${a[@]}"' '{ echo x; } > /tmp/f; ls scripts/devops/*.sh' '{ cat @S; } | head'; do
+  c="${c//@S/$S}"
+  assert_green "OWNER-SWEEP stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
+done
+# Thirty different replacement words must not multiply the work (2^30 words would hang the hook).
+MANY="ls $S"
+for i in $(seq 10 39); do MANY="$MANY | xargs -I r$i"; done
+MANY="$MANY bash$(printf ' r%s' $(seq 10 39))$(printf '/r%s' $(seq 10 39))"
+assert_red "OWNER-SWEEP: thirty nested xargs are read in time" --contains 'OWNER-SWEEP' -- run_hook "$MINE" "$MANY"
+for c in "git worktree 2>&1 remove --force $OTHER" "git worktree >/dev/null remove $OTHER" \
+         "git worktree > /dev/null remove $OTHER" "git 2>&1 worktree remove $OTHER" "git > /dev/null worktree remove $OTHER"; do
+  assert_red "a foreign worktree removed behind a redirection: $c" --contains 'WORKTREE-REMOVE' -- run_hook "$MINE" "$c"
+done
+for c in 'git worktree 2>&1 prune' 'git worktree > /dev/null prune' 'git worktree >| /dev/null prune'; do
+  assert_red "a prune behind a redirection: $c" --contains 'WORKTREE-PRUNE' -- run_hook "$MINE" "$c"
+done
+for c in "git 2>&1 -C $OTHER clean -fd" "git -C $OTHER > /dev/null clean -fd"; do
+  assert_red "a foreign tree changed behind a redirection: $c" --contains 'FOREIGN-WORKTREE' -- run_hook "$MINE" "$c"
+done
+assert_green "reading the list behind a redirection stays allowed" --not-contains '"decision": "block"' \
+  -- run_hook "$MINE" 'git worktree 2>&1 list'
 # A redirection in front of the command word, or between it and its flags, is not the command.
 for c in '2>&1 pkill -f node' '>/dev/null pkill -f node' 'pkill 2>&1 -f node' 'pkill >&2 -f node' \
-         'pkill &>/dev/null -f node'; do
+         'pkill &>/dev/null -f node' '>| /dev/null pkill -f node'; do
   assert_red "a kill by pattern behind a redirection: $c" --contains 'BROADCAST-KILL' -- run_hook "$MINE" "$c"
 done
 # The code of a trap is judged by every predicate, not only this one; a remote command is not.

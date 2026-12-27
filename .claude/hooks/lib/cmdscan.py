@@ -411,7 +411,7 @@ def shell_program(tokens):
 # Backlog 266 / 241: a redirection word, as the tokenizer leaves it (`<<EOF`, `<<<body`, `>`,
 # `2>&1`). The same reading as the cross-agent-blast analyzer's REDIRECT_TOKEN, which scanned a
 # shell-fed body first; this is the shared copy every consumer of scan() now gets.
-STDIN_REDIRECT_RE = re.compile(r"^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>?|>\||<)")
+STDIN_REDIRECT_RE = re.compile(r"^\d*(?:<<<|<<-?|<>|<&|>&|&>>?|>>?\|?|<)")
 # Shells whose stdin may be their program. Wider than INTERPRETERS (whose `-c` parse every
 # consumer relies on): only stdin_program() reads it, and a name here only fails closed.
 STDIN_SHELLS = INTERPRETERS | {"mksh", "oksh", "ksh93", "pdksh", "yash", "posh", "fish",

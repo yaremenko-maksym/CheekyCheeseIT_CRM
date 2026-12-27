@@ -4,7 +4,7 @@
 # on stdout. It is not a `python3 -c` argument because Windows caps a whole command
 # line at 32767 characters: the body outgrew that, failed to launch (bash rc 126)
 # and the fail-closed branch of the hook refused every Bash call.
-import fnmatch, importlib.util, os, posixpath, re, shlex, subprocess, sys
+import fnmatch, importlib.util, os, posixpath, re, shlex, subprocess, sys, types
 
 # The hook reads the reasons below as UTF-8. On Windows a pipe gets the locale code
 # page (cp1251/cp1252) instead, and -I makes python ignore PYTHONIOENCODING /
@@ -139,7 +139,7 @@ reasons = []
 # heredoc or a here-string on stdin (`bash <<EOF`, `cat <<EOF | sh`) runs that body, so
 # the body is scanned as code. Bounded: 64 scans; past it, or past the cmdscan depth,
 # the code was not read and the command is refused as NESTED-OPAQUE.
-REDIRECT_TOKEN = re.compile(r"^\d*(?:<<<|<<-?|<>|>>?|<|>&|&>>?)")
+REDIRECT_TOKEN = re.compile(r"^\d*(?:<<<|<<-?|<>|>&|>>?\|?|<|&>>?)")
 FD_PATH = re.compile(r"^(?:/dev/fd/|/proc/self/fd/)(\d+)$")
 SCRIPT_WORD = re.compile(r"^\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(\S+)")
 
@@ -231,8 +231,13 @@ SSH_VALUE_FLAGS = "BbcDEeFIiJLlmOoPpQRSWw"
 
 
 def ssh_command(args):
-    """The command line ssh hands to the shell of the host, "" when it opens a login shell."""
-    args = cmdscan._strip_redirects(args)[0]
+    """The command line ssh hands to the shell of the host, "" when it opens a login shell. Two
+    readings, a line each: `h '>/dev/null bash x'` is one quoted word, and looks like a redirection."""
+    plain = cmdscan._strip_redirects(args)[0]
+    return "\n".join(_ssh_command(a) for a in ([args, plain] if plain != args else [args]))
+
+
+def _ssh_command(args):
     for word in ("host", "command"):  # options may stand on both sides of the host
         while args and args[0][:1] == "-" and args[0] != "--":
             at = next((k for k, ch in enumerate(args[0]) if k and ch in SSH_VALUE_FLAGS), 0)
@@ -289,6 +294,11 @@ scanned, opaque, runs_file = scan_all([cmd])
 DATA_SINKS = {"cat", "tee", "gh", "git", "jq", "grep", "wc", "head", "tail", "sort"}
 
 
+def git_subs(argv):
+    """The git subcommand, read with and without the redirections (`git 2>&1 apply`)."""
+    return {git_sub(argv), git_sub(cmdscan._strip_redirects(argv)[0])}
+
+
 def git_sub(argv):
     """The git subcommand: the first word after the global options (-C / -c take a value)."""
     i = 1 if argv[:1] == ["git"] else 0
@@ -340,7 +350,7 @@ for g in scanned:
     # opened counts real openers, so a quoted `\x27<<X\x27` argument does not count
     if cmd_name(g.name) not in DATA_SINKS or g.opened != len(g.heredocs):
         continue
-    if runs_file or g.depth > 0 or (cmd_name(g.name) == "git" and git_sub(g.argv) in ("apply", "am")):
+    if runs_file or g.depth > 0 or (cmd_name(g.name) == "git" and git_subs(g.argv) & {"apply", "am"}):
         continue
     if written_file_named_again(g):
         continue
@@ -376,7 +386,7 @@ def quotes_are_data(g):
     if g.depth or g.wrappers or g.dynamic:
         return False
     if n == "git":
-        return git_sub(g.argv) in QUOTE_DATA_GIT and not any(
+        return git_subs(g.argv) <= set(QUOTE_DATA_GIT) and not any(
             a.startswith(("-c", "--config", "--exec")) for a in g.argv)
     if n == "sed" and sed_may_exec(g.argv):
         return False
@@ -414,7 +424,8 @@ VALUE_FLAGS = {"-I", "-i", "-n", "-P", "-d", "-E", "-s", "-L", "-a", "-u", "-p"}
 # token is `do` and EVERY predicate below misses — verified 2026-09-02 for
 # pkill, killall and git worktree remove alike. The 2026-09-02 incident was
 # written exactly this way: `for w in $(...); do git worktree remove "$w"; done`.
-KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "time"}
+# `}` alone closes a group and is no program: `{ x; } > f`.
+KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "time", "}"}
 
 
 def first_token(seg):
@@ -535,6 +546,9 @@ def first_token(seg):
 toks = [first_token(s) for s in segments]
 toks += [first_token(g.raw) for g in scanned]
 toks += [(cmd_name(g.name), list(g.argv)) for g in scanned if g.name]
+# `git worktree 2>&1 remove x`: a redirection may stand between any two words. Added, not
+# replaced: a quoted `'>'` is an ordinary word, and the ledger predicate reads the targets.
+toks += [(n, plain) for n, a in toks for plain in [cmdscan._strip_redirects(a)[0]] if plain != a]
 if opaque:
     reasons.append(
         "NESTED-OPAQUE|the command nests code (bash -c, $( ), eval, a heredoc for a shell) "
@@ -619,11 +633,14 @@ def names_owner_sweep(word):
 
 def parses_only(args):
     """`bash -n <script>` checks the syntax and runs nothing, unless a later word is `+n`: so
-    the script must be a literal, or a filled-in word with nothing behind it."""
+    the script must be a literal, or a filled-in word with nothing behind it that cannot hold
+    a `+n` itself (`$@`, an array, or any variable of a command that spells a `+` option)."""
     args = cmdscan._strip_redirects(args)[0]
     if args[:1] != ["-n"] or len(args) < 2 or args[1][:1] in ("-", "+") or re.search(r"\{.*,", args[1]):
         return False
-    return len(args) == 2 or not re.search(r"[$`{]", args[1])
+    if not re.search(r"[$`{]", args[1]):
+        return True
+    return len(args) == 2 and not re.search(r"\$\{?[@*]|\[[@*]\]", args[1]) and not re.search(r"\+[A-Za-z$`{'\"\\]", cmd)
 
 
 def names_script(name, args):
@@ -663,22 +680,41 @@ def names_sweep_as_data(g, in_devops):
     )
 
 
-def with_holes(raw, tok):
-    """The word `xargs -I%` replaces is a hole like the `{}` of find."""
-    holes = re.findall(r"\s(?:-\w*[IJ]\s*|-i|--replace=)['\"]?([^\s'\"]+)", raw) if "xargs" in raw else []
-    fill = lambda w: "{}" if any(h in w for h in holes) and not names_owner_sweep(w) else w
-    return (fill(tok[0]), [fill(a) for a in tok[1]]) if holes else tok
+def xargs_holes(raw):
+    """The words `xargs -I%` / `-J %` / `-iX` / `--replace=X` replaces in this segment."""
+    try:
+        words = shlex.split(raw, comments=True)
+    except ValueError:
+        words = raw.split()
+    found = []
+    while "xargs" in map(cmd_name, words):
+        words = words[[cmd_name(w) for w in words].index("xargs") + 1:]
+        for k, w in enumerate(words):
+            m = re.match(r"-[A-Za-z0-9]*?[IJ](.*)|-[A-Za-z0-9]*?i(.+)|--r[a-z]*=(.+)", w, re.S)
+            if m:
+                found.append(m.group(1) or m.group(2) or m.group(3) or "".join(words[k + 1:k + 2]))
+    return found
 
 
 remote, far_opaque, _ = scan_all([ssh_command(g.argv) for g in scanned if cmd_name(g.name) == "ssh"], over_ssh=True)
-run_toks = [with_holes(s, first_token(s)) for s in segments] + [
-    with_holes(g.raw, t) for g in scanned + remote for t in (first_token(g.raw), (cmd_name(g.name), list(g.argv)))
+run_toks = [first_token(s) for s in segments] + [
+    t for g in scanned + remote if g.raw.split()[:1] != ["}"]
+    for t in (first_token(g.raw), (cmd_name(g.name), list(g.argv)))
 ]
+# Such a word is a hole like the `{}` of find, also in the code of a `sh -c` under the xargs.
+holes = list(dict.fromkeys(h for raw in segments + [g.raw for g in scanned + remote] for h in xargs_holes(raw) if h))
+plain_toks = list(run_toks)
+for some in [[h] for h in holes] + [holes] * (len(holes) > 1):  # each alone, and all together
+    fill = lambda w: w if names_owner_sweep(w) else re.sub("|".join(map(re.escape, some)), "{}", w or "")
+    run_toks += [(fill(n), [fill(a) for a in args]) for n, args in plain_toks if any(h in (w or "") for w in [n] + args for h in some)]
 in_devops = any(
     posixpath.basename(a.rstrip("/")) == "devops"
     for g in scanned + remote if g.name in ("cd", "pushd", "find") for a in g.argv
 )
-named = any(names_sweep_as_data(g, in_devops) for g in scanned + remote)
+# cmdscan leaves the words of an array out (`a=(x y)` reads as `a=()`), so they come from the text.
+arrays = [types.SimpleNamespace(name="", argv=re.sub(r"[\x22\x27]", "", body).split(), env={})
+          for body in re.findall(r"\w\+?=\(([^()]*)\)", cmd)]
+named = any(names_sweep_as_data(g, in_devops) for g in scanned + remote + arrays)
 
 for name, args in run_toks:
     if names_script(name, args) or (named and (far_opaque or runs_filled_in(name, args))):
@@ -1249,16 +1285,18 @@ def git_runs():
             continue
         if name != "git":
             continue
-        args = [a for a in g.argv if not REDIRECT_TOKEN.match(a)]
-        gdirs, i = list(bases), 0
-        while i < len(args) and args[i].startswith("-"):
-            if args[i] == "-C" and i + 1 < len(args):
-                gdirs = [None if d is None or NONLITERAL.search(args[i + 1]) else resolve(args[i + 1], d)
-                         for d in gdirs]
-            elif args[i].startswith(("--git-dir", "--work-tree")):
-                gdirs = [None]
-            i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
-        out.append((gdirs, args[i] if i < len(args) else "", args[i + 1:]))
+        whole = [a for a in g.argv if not REDIRECT_TOKEN.match(a)]
+        plain = cmdscan._strip_redirects(g.argv)[0]  # also without the word after `> `
+        for args in [whole] + [plain] * (plain != whole):
+            gdirs, i = list(bases), 0
+            while i < len(args) and args[i].startswith("-"):
+                if args[i] == "-C" and i + 1 < len(args):
+                    gdirs = [None if d is None or NONLITERAL.search(args[i + 1]) else resolve(args[i + 1], d)
+                             for d in gdirs]
+                elif args[i].startswith(("--git-dir", "--work-tree")):
+                    gdirs = [None]
+                i += 2 if args[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
+            out.append((gdirs, args[i] if i < len(args) else "", args[i + 1:]))
     return out
 
 
