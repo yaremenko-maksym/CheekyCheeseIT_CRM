@@ -101,8 +101,10 @@ MAX_INLINE_BYTES = 100000
 WORKSPACE_PREFIX = "${{ github.workspace }}/"
 
 # An expression in `script:` is replaced before the step runs, so its own length says nothing.
-# These values are short or limited by GitHub to 48 KB; any other (a step output) has no limit.
-BOUNDED_EXPRESSION_RE = re.compile(r"\$\{\{\s*(?:secrets|vars|github)\.[\w*-]+\s*\}\}")
+# A `github.x` is short, a secret or a variable is counted with the most GitHub stores in one;
+# any other (a step output) has no limit.
+BOUNDED_EXPRESSION_RE = re.compile(r"\$\{\{\s*(secrets|vars|github)\.[\w*-]+\s*\}\}")
+STORED_VALUE_BYTES = 48 * 1024
 
 def measure_script_path(rel_path, line_no, ref):
     """Bytes of the FILE a `script_path:` names — that file is read and shipped
@@ -144,7 +146,8 @@ def measure_step(rel_path, step):
                     "ERROR: {}:{} has an expression in `script:` whose length is known only when it runs.\n"
                     "Pass the value through `env:` and `envs:`, or ship the script as a file.".format(rel_path, line)
                 )
-            size = len(value.encode("utf-8")), len(value.splitlines())
+            stored = sum(context != "github" for context in BOUNDED_EXPRESSION_RE.findall(value))
+            size = len(value.encode("utf-8")) + stored * STORED_VALUE_BYTES, len(value.splitlines())
         else:
             size = measure_script_path(rel_path, line, value)
         line_no, n_bytes, n_lines = line, n_bytes + size[0], n_lines + size[1]

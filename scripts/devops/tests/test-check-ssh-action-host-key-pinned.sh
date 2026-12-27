@@ -451,6 +451,16 @@ assert_green "a name and a script comment that only mention the action are not a
 ")"
 
 n=0
+for text in 'name: "appleboy/ssh-action: wrapper"' 'name: Was appleboy/scp-action.' \
+  $'run: |\n          # Like appleboy/ssh-action: one step.\n          ls'; do
+  n=$((n + 1))
+  assert_green "'$text' is text" --contains "Unreadable appleboy mentions: 0" \
+    -- run_guard "$(make_case "text-$n" "$ALL_PINNED_YML      - $text
+        env: { A: b }
+")"
+done
+
+n=0
 for use in 'run: docker run --rm appleboy/drone-ssh:1.8.1' 'container: appleboy/drone-ssh:1.8.1' \
   'run: IMG=appleboy/drone-ssh; docker run "$IMG"' 'run: podman run ghcr.io/appleboy/ssh-action' \
   'env: { name: appleboy/drone-ssh }' 'matrix: [alpine, [a, appleboy/drone-scp]]' 'uses: [appleboy/drone-ssh]' \
@@ -459,7 +469,13 @@ for use in 'run: docker run --rm appleboy/drone-ssh:1.8.1' 'container: appleboy/
   $'run: |\n          echo start\n          docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
   $'run: |\n          echo\n          docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
   $'run: |\n          { echo IMG=appleboy/drone-ssh:1.8.1\n          } >> "$GITHUB_ENV"' \
-  $'run: |\n          IMG=$(\n          echo appleboy/drone-ssh:1.8.1\n          ); docker run "$IMG"'; do
+  $'run: |\n          IMG=$(\n          echo appleboy/drone-ssh:1.8.1\n          ); docker run "$IMG"' \
+  $'run: |\n          cat <<E\n          # Deploy $(docker run --rm appleboy/drone-ssh:1.8.1 --host h)\n          E' \
+  $'run: |\n          echo a\\\n          # ; docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
+  $'run: |\n          A="\n          # note"; docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
+  $'run: |\n          ls\n          \xc2\xa0#x || docker run --rm appleboy/drone-ssh:1.8.1' \
+  "run: echo '#'; docker run --rm appleboy/ssh-action" 'name: Run appleboy/ssh-action:1.2' \
+  'env: { IMG: "#appleboy/drone-ssh:1.8.1" }'; do
   n=$((n + 1))
   assert_red "'$use' connects without the check -> red" \
     --contains "Unreadable appleboy mentions: 1" \
@@ -475,7 +491,7 @@ assert_green "a one-line step with its tag comment behind the brace passes" \
 
 assert_green "a description that mentions the action is prose" \
   --contains "Unreadable appleboy mentions: 0" --contains "Violations found:             0" \
-  -- run_guard "$(make_case description "$ALL_PINNED_YML" "" "description: Wraps appleboy/ssh-action output.
+  -- run_guard "$(make_case description "$ALL_PINNED_YML" "" "description: Wraps appleboy/ssh-action.
 $ACTION_PINNED_YML")"
 
 assert_red "a second uses: in one step does not hide the first -> red" \

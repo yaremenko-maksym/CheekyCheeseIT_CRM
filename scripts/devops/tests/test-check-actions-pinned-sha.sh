@@ -283,6 +283,15 @@ assert_red "an action.yaml is read like an action.yml -> red" \
   --contains "setup/action.yaml:2" \
   -- run_guard "$nested"
 
+assert_green "a tag comment on a last line without a line end counts" \
+  --contains "Violations found:             0" \
+  -- run_guard "$(make_case no-line-end "${HEAD}      - uses: actions/checkout@$SHA # v4.4.0")"
+
+assert_red "a # that touches the value is no comment -> red" \
+  --contains "without a trailing \`# vX.Y.Z\` tag comment" \
+  -- run_guard "$(make_case no-blank "${HEAD}      - uses: \"actions/checkout@$SHA\"# v4.4.0
+")"
+
 # ── names and keys ─────────────────────────────────────────────────────────────
 assert_red "Actions/Checkout in another case is still checkout -> red" \
   --contains "Checkout jobs without contents: 1" \
@@ -297,6 +306,21 @@ ${JOB}    permissions:
 assert_red "actions/checkout/. is refused, so no rule can miss it -> red" \
   --contains "not pinned to a 40-hex commit SHA" \
   -- run_guard "$(make_case dot-path "${HEAD}      - uses: actions/checkout/.@$SHA # v4.4.0
+")"
+
+assert_red "a key written twice in another case -> red" \
+  --contains "has the key \`uses\` twice" \
+  -- run_guard "$(make_case double-key-case "${HEAD}      - Uses: evil/x@main
+        uses: actions/checkout@$SHA # v4.4.0
+")"
+
+assert_red "a \`|\` value does not take the exemption of the next step -> red" \
+  --contains "Exempt (pin-exempt, listed):  0" --contains "Violations found:             1" \
+  -- run_guard "$(make_case block-literal "${BLOCK_USES/>-/|}")"
+
+assert_green "a local workflow is named by its file" \
+  --contains "Violations found:             0" \
+  -- run_guard "$(make_case local-workflow "${HEAD}      - uses: ./.github/workflows/ci.yml
 ")"
 
 assert_red "a key written twice -> red" \

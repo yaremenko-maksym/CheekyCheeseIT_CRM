@@ -29,10 +29,11 @@ LINE_BREAK_RE = re.compile("[\n\x85\u2028\u2029]")
 # The owner in any other place: `docker://appleboy/x`, `ghcr.io/appleboy/x`; not `not-appleboy/x`.
 OWNER_RE = re.compile(r"(?<![\w-])appleboy/", re.IGNORECASE)
 # Any other value can start the image or the program (`appleboy/drone-ssh`), which connects like
-# the action does. So a value that names the owner is refused. Only text is not: the action in a
-# `name:` or `description:`, and a comment line. An `echo` is refused too: its output can be
-# captured and run.
-NAME_TEXT_RE = re.compile(r"(?<![\w/:.-])appleboy/(?:ssh|scp)-action(?![\w/:.-])", re.IGNORECASE)
+# the action does. So a value that names the owner is refused. Only text is not: the action, not
+# an image, in a `name:`, a `description:` or a comment line. A line that starts with `#` can still
+# run (`$(...)` in a heredoc, the end of a string), so an image in it is refused. An `echo` is
+# refused too: its output can be captured and run.
+NAME_TEXT_RE = re.compile(r"(?<![\w/:.-])appleboy/(?:ssh|scp)-action(?![\w/-]|[:.]\w)", re.IGNORECASE)
 COMMENT_LINE_RE = re.compile(r"^\s*#.*$", re.MULTILINE)
 
 # `inputs`: lower-cased name (GitHub ignores the case) -> (value as the runner passes it, line).
@@ -109,9 +110,12 @@ def read_steps(path):
         for name, value in keys.items():
             if name == "uses" and isinstance(value, yaml.ScalarNode):
                 continue
-            text_re = NAME_TEXT_RE if name in ("name", "description") else COMMENT_LINE_RE
             for node in scalars(value):
-                if OWNER_RE.search(text_re.sub("", node.value)):
+                if name in ("name", "description"):
+                    rest = NAME_TEXT_RE.sub("", node.value)
+                else:
+                    rest = COMMENT_LINE_RE.sub(lambda m: NAME_TEXT_RE.sub("", m.group()), node.value)
+                if OWNER_RE.search(rest):
                     unreadable.append((node.start_mark.line + 1, "`{}:` names an appleboy image or program".format(name)))
         node = keys.get("uses")
         if not isinstance(node, yaml.ScalarNode) or not OWNER_RE.search(node.value):
@@ -156,7 +160,8 @@ def refuse_unreadable(unreadable):
     if unreadable:
         raise SystemExit(
             "ERROR: appleboy in a form this guard cannot read. Write it as a step with\n"
-            "`uses: appleboy/<action>@<version>` and a plain `with:` map; a script may name it only\n"
-            "in a comment line:\n"
+            "`uses: appleboy/<action>@<version>` and a plain `with:` map. Text may name only\n"
+            "`appleboy/ssh-action` or `appleboy/scp-action`, in a `name:`, a `description:` or a\n"
+            "comment line:\n"
             + "\n".join("  {}:{} {}".format(rel, line, text[:120]) for rel, line, text in unreadable)
         )

@@ -357,6 +357,22 @@ assert_green "a script: with a secret or a sha in it is measured" \
           script: run \${{ secrets.NAME }} \${{ github.sha }}
 ")"
 
+assert_red "a script: with the body of a pull request in it -> red, its length is unknown" \
+  --contains "whose length is known only when it runs" \
+  -- run_guard "$(make_case long-expression "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          script: \${{ github.event.pull_request.body }}
+")"
+
+assert_red "a secret and a variable count with the most GitHub stores in one -> red" \
+  --contains "over budget by" \
+  -- run_guard "$(make_case stored-values "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          script: |
+            echo \${{ secrets.A }} \${{ vars.B }}
+$(printf '%s' "$BIG_BODY" | head -n 40)
+")"
+
 assert_red "a with: that is not a map -> red" \
   --contains "cannot read" \
   -- run_guard "$(make_case with-list "$STEPS      - uses: appleboy/ssh-action@v1.2.0
