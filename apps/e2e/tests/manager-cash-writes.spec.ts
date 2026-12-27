@@ -143,6 +143,27 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
     expect(payload).toMatchObject({ fundingSource: 'ADMIN_PERSONAL', payerAdminId: MANAGER.id })
   })
 
+  // Backlog 283: the day limits of the calendar itself (`DatePickerField`), both ends included.
+  test('the settle date offers the days from the debt to today and no other', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-12T10:00:00.000Z'))
+    await openFinanceWith(page, [IOU])
+    await page.getByTestId(`tx-row-settle-senior-payout-${IOU.id}`).click()
+    await page.getByTestId('settle-senior-txdate').click()
+    const calendar = page.getByRole('grid')
+    const day = (n: number) =>
+      calendar
+        .locator('[role="gridcell"]:not([data-outside="true"]) button')
+        .filter({ hasText: new RegExp(`^${n}$`) })
+    await expect(day(1)).toBeDisabled()
+    await expect(day(2)).toBeEnabled()
+    await expect(day(12)).toBeEnabled()
+    await expect(day(13)).toBeDisabled()
+
+    await day(2).click()
+    await expect(calendar).toBeHidden()
+    await expect(page.getByTestId('settle-senior-txdate')).toContainText('02.12.2026')
+  })
+
   // Owner decision 2026-12-08 (fix round 7): a row that already carries a receipt he did not bind
   // (`payKeepsReceipt`) is paid / settled without one; the existing receipt stays on the row.
   test('he pays a salary that keeps an existing receipt without sending one', async ({ page }) => {

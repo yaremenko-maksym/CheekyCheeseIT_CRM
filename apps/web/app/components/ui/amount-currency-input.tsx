@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/select'
 import { api } from '@/lib/axios'
 import { amountTextError, UNFINISHED_GROUP } from '@/lib/amount-text-error'
+import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn, parseStrictAmount, parseWholeNumber } from '@/lib/utils'
 import { convertAmount, type ExchangeRates } from '@/routes/_authenticated/finance/constants'
 
@@ -170,7 +171,11 @@ export function AmountCurrencyInput({
     <div className="space-y-2">
       <div className="grid grid-cols-[1fr_110px] gap-3">
         <div className="space-y-1.5">
-          <Label htmlFor={amountId} className="text-xs text-muted-foreground">
+          <Label
+            htmlFor={amountId}
+            className="text-xs text-muted-foreground"
+            onMouseDown={keepFieldFocus}
+          >
             {resolvedLabel}
           </Label>
           <Input

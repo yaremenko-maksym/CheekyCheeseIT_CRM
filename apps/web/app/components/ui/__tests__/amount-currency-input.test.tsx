@@ -288,6 +288,12 @@ describe('AmountCurrencyInput — a thousands group still being typed (CR-L-2)',
     expect(screen.getByRole('alert')).toHaveTextContent(NOT_A_NUMBER)
   })
 
+  it('a press on the label keeps the focus in the field, so no error line moves the label away', async () => {
+    renderInput(() => {})
+    // `false`: the press was cancelled, so the browser does not blur the field.
+    expect(fireEvent.mouseDown(screen.getByText('Сума'))).toBe(false)
+  })
+
   it('stops listening for clicks when it is gone', () => {
     const removed = vi.spyOn(document, 'removeEventListener')
     renderInput(() => {})

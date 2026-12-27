@@ -146,7 +146,11 @@ describe('LinkRecordingDialog — a failed link shows localized copy, never a ra
 
     // COPY-M-2: a status-level reason never mentions linking, so the existing msgid becomes the
     // alert TITLE and the reason is the description — both visible, no new msgid.
-    expect(await screen.findByText('Не вдалося прив’язати запис')).toBeInTheDocument()
+    // Larger and bolder than the reason under it, which is `text-sm`.
+    expect(await screen.findByText('Не вдалося прив’язати запис')).toHaveClass(
+      'text-base',
+      'font-semibold',
+    )
     // The reason for a 5xx is the status-level line — which, on its own, never mentions linking.
     expect(
       screen.getByText(

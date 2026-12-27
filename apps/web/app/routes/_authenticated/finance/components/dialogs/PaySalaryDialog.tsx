@@ -98,13 +98,8 @@ export function PaySalaryDialog({
   // receipt already on it; then there is no receipt input, no receipt rule and none is sent.
   const keepsReceipt = tx?.payKeepsReceipt === true
 
-  // Same query key `AmountCurrencyInput` uses internally (calendar-day scoped,
-  // so a tab left open past midnight refetches): an identical key means ONE
-  // cache entry and ONE request shared with the input rendered below, not a
-  // second fetch of the same rates. `kyivToday()`, not the browser's local/UTC
-  // day (security-review PR #578 review, MED-1) — must match the day the
-  // SERVER prices by (backlog 148), or this pre-fills the amount from a rate
-  // a stale-by-up-to-3-hours cache thinks is still "today's".
+  // `kyivToday()`, not the browser's local/UTC day (security-review PR #578 review, MED-1): the
+  // day the SERVER counts by (backlog 148).
   const todayKey = kyivToday()
   // The picker bound, hint, default and the "Date" cell all name the day the
   // SERVER floors on (`SalaryPaymentService`): the row's business day — its
@@ -119,11 +114,15 @@ export function PaySalaryDialog({
     setPayoutDate(sourceDateKey ? latestSettleBusinessDay(sourceDateKey) : kyivToday())
   }, [tx?.id, sourceDateKey])
 
+  // The rate of the PAYOUT day, as in the settle dialog: a backdated payment was made at that
+  // day's rate, not at today's (backlog 283).
+  const rateDateParam = payoutDate.replace(/-/g, '')
   const { data: rates } = useQuery<ExchangeRates>({
-    queryKey: ['exchange-rate', todayKey],
-    queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
+    queryKey: ['exchange-rate', rateDateParam],
+    queryFn: () =>
+      api.get<ExchangeRates>(`/finance/exchange-rate?date=${rateDateParam}`).then((r) => r.data),
     staleTime: 1000 * 60 * 60 * 24,
-    enabled: !!tx,
+    enabled: !!tx && !!payoutDate,
   })
 
   // The obligation, re-expressed in the currency being paid. `null` while the

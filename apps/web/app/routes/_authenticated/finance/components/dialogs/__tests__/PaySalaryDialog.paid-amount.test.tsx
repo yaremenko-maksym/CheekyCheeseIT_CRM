@@ -66,6 +66,26 @@ vi.mock('../../../api', () => ({
   },
 }))
 
+// The calendar as a plain field: the tests below only need to choose a day.
+vi.mock('@/components/ui/date-picker', () => ({
+  DatePickerField: ({
+    value,
+    onChange,
+    'data-testid': dataTestId,
+  }: {
+    value: string
+    onChange: (value: string) => void
+    'data-testid'?: string
+  }) => (
+    <input
+      type="date"
+      value={value}
+      data-testid={dataTestId}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}))
+
 import { api } from '@/lib/axios'
 import { PaySalaryDialog } from '../PaySalaryDialog'
 
@@ -232,6 +252,30 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
       arrive()
       expect(await screen.findByTestId('pay-salary-expected-amount')).toHaveTextContent('722,89')
       expect(amountInput().value).toBe('700')
+    } finally {
+      get.mockImplementation(served)
+    }
+  })
+
+  it('a backdated payment is calculated at the rate of its own day (backlog 283)', async () => {
+    const get = vi.mocked(api.get)
+    const served = get.getMockImplementation()!
+    get.mockImplementation((url: string) =>
+      url.endsWith('/finance/exchange-rate?date=20260805')
+        ? Promise.resolve({ data: { ...RATES, usdUah: '40.00', usdtUah: '40.00' } })
+        : served(url),
+    )
+    try {
+      renderDialog()
+      await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
+      expect(get).toHaveBeenCalledWith(
+        `/finance/exchange-rate?date=${kyivToday().replace(/-/g, '')}`,
+      )
+      fireEvent.change(screen.getByTestId('pay-salary-txdate'), {
+        target: { value: '2026-08-05' },
+      })
+      // 30 000 UAH ÷ 40.00
+      await waitFor(() => expect(amountInput().value).toBe('750.00'))
     } finally {
       get.mockImplementation(served)
     }
