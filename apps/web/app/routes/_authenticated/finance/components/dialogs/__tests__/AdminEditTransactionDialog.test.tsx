@@ -119,6 +119,17 @@ describe('AdminEditTransactionDialog — MED-2: unchanged legacy http:// receipt
     expect(payload).not.toHaveProperty('receiptExternalUrl')
   })
 
+  it('editing only the notes sends only the notes, so another person’s new amount stays', async () => {
+    renderDialog(LEGACY_HTTP_TX)
+    fireEvent.change(screen.getByPlaceholderText('Додаткова інформація…'), {
+      target: { value: 'checked' },
+    })
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toEqual({ notes: 'checked' })
+  })
+
   it('a NEW http:// receipt is refused at its field and not sent', () => {
     renderDialog(LEGACY_HTTP_TX)
     const link = screen.getByTestId('receipt-input-url-field')
@@ -197,6 +208,16 @@ describe('AdminEditTransactionDialog — expense category (fix-round FIX-UX-H-1)
     const input = screen.getByTestId('admin-edit-expense-category-input')
     fireEvent.change(input, { target: { value: 'Custom category' } })
     expect(input).toHaveValue('Custom category')
+  })
+
+  it('sends a changed category alone, and an untouched one not at all', async () => {
+    adminUpdateTransactionMock.mockClear()
+    renderDialog(NEW_EXPENSE_TX)
+    const input = screen.getByTestId('admin-edit-expense-category-input')
+    fireEvent.change(input, { target: { value: 'Custom category' } })
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toEqual({ category: 'Custom category' })
   })
 
   // fix-round PR #734 (mutation-gate survivors) — the empty-field placeholder
@@ -402,11 +423,12 @@ describe('AdminEditTransactionDialog — the entered amount is the stored one', 
     )
   })
 
-  it('a stored 45.125 opens as readable text and saves unchanged', async () => {
+  it('a stored 45.125 opens as readable text and is not sent back', async () => {
     renderDialog({ ...LEGACY_HTTP_TX, amount: '45.125000' })
     expect(screen.getByPlaceholderText('0.00')).toHaveValue('45.1250')
     fireEvent.click(screen.getByTestId('admin-edit-save'))
-    await expectAmountSent(adminUpdateTransactionMock, 'amount', 45.125)
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toEqual({})
   })
 })
 
