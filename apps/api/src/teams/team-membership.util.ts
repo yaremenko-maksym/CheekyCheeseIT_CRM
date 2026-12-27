@@ -3,7 +3,7 @@ import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { lockUserRowsFirst } from '../common/lock-order'
-import { withDeadlockRetry } from '../database/pg-errors'
+import { RestartTransaction, withDeadlockRetry } from '../database/pg-errors'
 import { projectMembers, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
@@ -421,13 +421,22 @@ export async function removeTeamMember(
   const now = new Date()
   // The whole decision is made on locked rows. The users first (global lock order), under `share`: the
   // role of the member and his account stay as read until the commit, and the audit row below finds its
-  // actor locked already. Then the team, which every change of its roster or its manager waits for.
+  // actor locked already. The HRs of the team too: the minimum below counts them by role. Then the
+  // team, which every change of its roster or its manager waits for.
   await withDeadlockRetry(() =>
     deps.db.transaction(async (tx) => {
-      await lockUserRowsFirst(tx, [
-        [actorId, 'share'],
-        [userId, 'share'],
-      ])
+      const seatedHrs = await tx
+        .select({ id: users.id })
+        .from(teamMembers)
+        .innerJoin(users, eq(users.id, teamMembers.userId))
+        .where(
+          and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt), eq(users.role, 'HR')),
+        )
+      const hrIds = seatedHrs.map((hr) => hr.id)
+      await lockUserRowsFirst(
+        tx,
+        [actorId, userId, ...hrIds].map((id) => [id, 'share'] as const),
+      )
       const team = await loadWritableTeam(tx, teamId, currentUser, 'no key update')
 
       // The `members` relation returns ALL rows including soft-deleted ones
@@ -453,8 +462,12 @@ export async function removeTeamMember(
       }
 
       if (removedRole === 'HR') {
-        const hrCount = activeMembers.filter((m) => m.user?.role === 'HR').length
-        if (hrCount <= 1) {
+        const hrs = activeMembers.filter((m) => m.user?.role === 'HR')
+        // A user row is never locked after a team: an HR who came since the read above needs a new start.
+        if (!hrs.every((m) => hrIds.includes(m.userId))) {
+          throw new RestartTransaction('the HRs of the team changed while the removal waited')
+        }
+        if (hrs.length <= 1) {
           throw apiError('HR_REQUIRED_MINIMUM_ONE', HttpStatus.BAD_REQUEST)
         }
       }

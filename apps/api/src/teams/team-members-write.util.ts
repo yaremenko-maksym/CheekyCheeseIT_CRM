@@ -2,9 +2,9 @@ import { HttpStatus } from '@nestjs/common'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
-import { and, asc, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import { lockUserRowsFirst } from '../common/lock-order'
-import { teamMembers, teams, type User } from '../database/schema'
+import { projectMembers, projects, teamMembers, teams, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 
 /**
@@ -157,6 +157,23 @@ export async function lockRegularTeamsOf(
     .from(teams)
     .where(and(inArray(teams.id, joined), ne(teams.type, 'DROP')))
     .orderBy(asc(teams.id))
+    .for('share')
+}
+
+/**
+ * The same for the projects this user is the senior or an active member of. The caller holds his
+ * `users` row and the team rows: teams, then projects.
+ */
+export async function lockTiedProjectsOf(handle: DrizzleTx, userId: string): Promise<void> {
+  const joined = handle
+    .select({ id: projectMembers.projectId })
+    .from(projectMembers)
+    .where(and(eq(projectMembers.userId, userId), isNull(projectMembers.leftAt)))
+  await handle
+    .select({ id: projects.id })
+    .from(projects)
+    .where(or(eq(projects.seniorId, userId), inArray(projects.id, joined)))
+    .orderBy(asc(projects.id))
     .for('share')
 }
 

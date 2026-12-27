@@ -11,10 +11,10 @@ import { asc, type SQL } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
 import { RestartTransaction } from '../database/pg-errors'
-import { teams, users } from '../database/schema'
+import { projects, teams, users } from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { assertArchiveCascadeInScope } from '../users/manager-user-writes'
-import { lockRegularTeamsOf } from './team-members-write.util'
+import { lockRegularTeamsOf, lockTiedProjectsOf } from './team-members-write.util'
 import { TeamsService } from './teams.service'
 
 vi.mock('../users/manager-user-writes', async (importOriginal) => ({
@@ -28,12 +28,12 @@ const cascadeGate = vi.mocked(assertArchiveCascadeInScope)
 
 const mgr = { id: 'm-1', role: 'MANAGER' } as unknown as SessionUser
 const admin = { id: 'a-1', role: 'ADMIN' } as unknown as SessionUser
-const dropTeam = { id: 't1', type: 'DROP', archivedAt: null }
+const dropTeam = { id: 't1', type: 'DROP', archivedAt: null, managerId: 'm-1' }
 
 /**
  * Scripted tx; `log` records row locks, the share cancel, the cascade gate and writes in call order.
  * Select results, in the order `archiveDropTeam` awaits them (a MANAGER's `FOR SHARE` lock of the
- * regular teams takes none): locked drops, live projects of each locked
+ * regular teams and of the drop's other projects takes none): locked drops, live projects of each locked
  * drop, team, active drop rows, active senior. `archived`: the projects its UPDATE returns.
  */
 function harness(selects: unknown[][], archived: string[] = []) {
@@ -90,6 +90,7 @@ const OUT = apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403)
 beforeEach(() => {
   cascadeGate.mockReset()
   vi.mocked(lockRegularTeamsOf).mockClear()
+  vi.mocked(lockTiedProjectsOf).mockClear()
 })
 
 describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
@@ -99,16 +100,19 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'm-1', 'drop-1')
     // The regular teams of the drops are locked before the first write and before the drop team.
     expect(vi.mocked(lockRegularTeamsOf).mock.calls).toEqual([[h.tx, ['drop-1']]])
-    expect(h.log.slice(0, 6)).toEqual([
+    // The other projects of the drop after the team row, before the check that reads them.
+    expect(vi.mocked(lockTiedProjectsOf).mock.calls).toEqual([[h.tx, 'drop-1']])
+    expect(h.log.slice(0, 7)).toEqual([
       'lock:update',
       'lock:share',
       'cancel',
       'lock:update',
+      'lock:share',
       'gate',
       'write',
     ])
     // PR #1798, CR-L-4: the drops are locked in the id order of `lockDropOfTeam`.
-    expect(h.orders).toEqual([[asc(users.id)], [asc(teams.id)]])
+    expect(h.orders).toEqual([[asc(users.id)], [asc(teams.id)], [asc(projects.id)]])
   })
 
   it('a drop added since the early check is checked under the lock; out of scope archives nothing', async () => {
@@ -119,7 +123,14 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
     })
     await expect(h.service.archiveDropTeam('t1', h.tx as never, undefined, mgr)).rejects.toBe(OUT)
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'm-1', 'drop-9')
-    expect(h.log).toEqual(['lock:update', 'lock:share', 'cancel', 'lock:update', 'gate'])
+    expect(h.log).toEqual([
+      'lock:update',
+      'lock:share',
+      'cancel',
+      'lock:update',
+      'lock:share',
+      'gate',
+    ])
     expect(h.tx.update).not.toHaveBeenCalled()
   })
 
@@ -132,12 +143,29 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
     expect(h.tx.update).not.toHaveBeenCalled()
   })
 
-  it('a drop team with no active drop skips the gate', async () => {
+  it('a drop team with no active drop skips the gate of the drop', async () => {
     const h = harness([[], [dropTeam], [], []])
     await h.service.archiveDropTeam('t1', h.tx as never, undefined, mgr)
     expect(cascadeGate).not.toHaveBeenCalled()
     expect(h.tx.update).toHaveBeenCalledTimes(1)
   })
+
+  it.each([
+    ['with an active drop', [{ id: 'drop-1' }]],
+    ['with no active drop', []],
+  ])(
+    'the locked team of another manager is refused before its rows change: %s',
+    async (_l, drops) => {
+      const live = drops.map(() => [])
+      const rows = drops.map((d) => ({ userId: d.id }))
+      const h = harness([drops, ...live, [{ ...dropTeam, managerId: 'm-2' }], rows, []])
+      await expect(
+        h.service.archiveDropTeam('t1', h.tx as never, undefined, mgr),
+      ).rejects.toMatchObject({ status: 403, response: { code: 'MANAGER_TEAM_OUT_OF_SCOPE' } })
+      expect(cascadeGate).toHaveBeenCalledTimes(drops.length)
+      expect(h.tx.update).not.toHaveBeenCalled()
+    },
+  )
 
   it('an ADMIN actor, or none, skips the gate', async () => {
     for (const actor of [admin, undefined]) {

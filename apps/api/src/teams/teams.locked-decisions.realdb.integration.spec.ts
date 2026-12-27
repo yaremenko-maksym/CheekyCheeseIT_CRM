@@ -16,7 +16,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import * as schema from '../database/schema'
-import { teamAuditLog, teamMembers, teams, users } from '../database/schema'
+import {
+  projectMembers,
+  projects,
+  teamAuditLog,
+  teamMembers,
+  teams,
+  users,
+} from '../database/schema'
 import { DatabaseService } from '../database/database.service'
 import type { Refusal } from '../common/testing/capture-rejection'
 import { lockRace } from '../test/lock-race'
@@ -39,6 +46,7 @@ const [ADMIN_ID, HR1_ID, HR2_ID, JUNIOR_ID, DROP_ID, MANAGER_ID, MANAGER2_ID] = 
 const USER_IDS = [ADMIN_ID, HR1_ID, HR2_ID, JUNIOR_ID, DROP_ID, MANAGER_ID, MANAGER2_ID]
 const [TEAM_ID, DROP_TEAM_ID] = [tid(1), tid(2)]
 const TEAM_IDS = [TEAM_ID, DROP_TEAM_ID]
+const PROJECT_ID = '20270000-0000-4000-bb00-000000000001'
 
 const as = (id: string, role: string) => ({ id, role }) as SessionUser
 const ADMIN = as(ADMIN_ID, 'ADMIN')
@@ -93,6 +101,7 @@ async function answerAfter(
 }
 
 async function wipe(): Promise<void> {
+  await svc.db.delete(projects).where(eq(projects.id, PROJECT_ID)) // cascades to its members
   await svc.db.delete(teamAuditLog).where(inArray(teamAuditLog.targetId, TEAM_IDS))
   await svc.db.delete(teamMembers).where(inArray(teamMembers.teamId, TEAM_IDS))
   await svc.db.delete(teams).where(inArray(teams.id, TEAM_IDS))
@@ -184,6 +193,29 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
       expect(await activeMembers(TEAM_ID)).toContain(HR2_ID)
     })
 
+    it('the other HR changed role meanwhile: the last HR stays', async () => {
+      const answer = await answerAfter(
+        `UPDATE users SET role = 'JUNIOR' WHERE id = $1`,
+        [HR2_ID],
+        () => service().removeMember(TEAM_ID, HR1_ID, ADMIN),
+      )
+      expect(answer).toBe('HR_REQUIRED_MINIMUM_ONE')
+      expect(await activeMembers(TEAM_ID)).toContain(HR1_ID)
+      expect(await auditRows(TEAM_ID)).toEqual([])
+    })
+
+    it('another member became an HR meanwhile: an HR may leave', async () => {
+      await svc.db.delete(teamMembers).where(eq(teamMembers.userId, HR2_ID))
+      const answer = await answerAfter(
+        `WITH hr AS (UPDATE users SET role = 'HR' WHERE id = $1)
+         UPDATE teams SET notes = 'held' WHERE id = $2`,
+        [JUNIOR_ID, TEAM_ID],
+        () => service().removeMember(TEAM_ID, HR1_ID, ADMIN),
+      )
+      expect(answer).toBe('ok')
+      expect(await activeMembers(TEAM_ID)).not.toContain(HR1_ID)
+    })
+
     it('a member who became a SENIOR meanwhile is refused as a SENIOR', async () => {
       const answer = await answerAfter(
         `UPDATE users SET role = 'SENIOR' WHERE id = $1`,
@@ -207,6 +239,44 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
   })
 
   describe('archiveDropTeam', () => {
+    it('a team with no active drop handed over meanwhile: out of the scope of the MANAGER', async () => {
+      await svc.db.delete(teamMembers).where(eq(teamMembers.teamId, DROP_TEAM_ID))
+      const answer = await answerAfter(
+        `UPDATE teams SET manager_id = $2 WHERE id = $1`,
+        [DROP_TEAM_ID, MANAGER2_ID],
+        () => service().archive(DROP_TEAM_ID, MANAGER),
+      )
+      expect(answer).toBe('MANAGER_TEAM_OUT_OF_SCOPE')
+      expect((await teamRow(DROP_TEAM_ID))?.archivedAt).toBeNull()
+    })
+
+    it.each(['a member', 'the senior'])(
+      'a project the drop is %s of handed over meanwhile: out of the scope of the MANAGER',
+      async (tie) => {
+        await svc.db.insert(projects).values({
+          id: PROJECT_ID,
+          name: 'Locked project',
+          companyName: 'Locked',
+          domain: 'OTHER',
+          seniorId: tie === 'the senior' ? DROP_ID : ADMIN_ID,
+          managerId: MANAGER_ID,
+          status: 'ACTIVE',
+          startDate: new Date('2026-01-01'),
+          rate: 1000,
+        })
+        if (tie === 'a member') {
+          await svc.db.insert(projectMembers).values({ projectId: PROJECT_ID, userId: DROP_ID })
+        }
+        const answer = await answerAfter(
+          `UPDATE projects SET manager_id = $2 WHERE id = $1`,
+          [PROJECT_ID, MANAGER2_ID],
+          () => service().archive(DROP_TEAM_ID, MANAGER),
+        )
+        expect(answer).toBe('MANAGER_ARCHIVE_OUT_OF_SCOPE')
+        expect((await teamRow(DROP_TEAM_ID))?.archivedAt).toBeNull()
+      },
+    )
+
     it('a regular team of the drop handed over meanwhile: out of the scope of the MANAGER', async () => {
       const answer = await answerAfter(
         `UPDATE teams SET manager_id = $2 WHERE id = $1`,

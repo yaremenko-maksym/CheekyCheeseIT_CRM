@@ -9,6 +9,7 @@ import {
   addTeamMembers,
   lockJoiningUsers,
   lockRegularTeamsOf,
+  lockTiedProjectsOf,
   reactivateTeamMember,
 } from './team-members-write.util'
 
@@ -69,15 +70,34 @@ function fakeHandle(failWith?: unknown) {
   return { handle: { insert } as unknown as DrizzleTx, insert, values }
 }
 
+/** The statements `call` sends. */
+async function queriesOf(call: (tx: DrizzleTx) => Promise<void>) {
+  const queries: Array<{ sql: string; params: unknown[] }> = []
+  const db = drizzle(async (sql, params) => {
+    queries.push({ sql, params })
+    return { rows: [] }
+  })
+  await call(db as unknown as DrizzleTx)
+  return queries
+}
+
+describe('lockTiedProjectsOf', () => {
+  it('locks the projects the user is the senior or an active member of for share, in id order', async () => {
+    expect(await queriesOf((tx) => lockTiedProjectsOf(tx, 'd1'))).toEqual([
+      {
+        sql:
+          'select "id" from "projects" where ("projects"."senior_id" = $1 or "projects"."id" in' +
+          ' (select "project_id" from "project_members" where ("project_members"."user_id" = $2' +
+          ' and "project_members"."left_at" is null))) order by "projects"."id" asc for share',
+        params: ['d1', 'd1'],
+      },
+    ])
+  })
+})
+
 describe('lockRegularTeamsOf', () => {
   it('locks the regular teams these users are active on for share, in id order', async () => {
-    const queries: Array<{ sql: string; params: unknown[] }> = []
-    const db = drizzle(async (sql, params) => {
-      queries.push({ sql, params })
-      return { rows: [] }
-    })
-    await lockRegularTeamsOf(db as unknown as DrizzleTx, ['d1', 'd2'])
-    expect(queries).toEqual([
+    expect(await queriesOf((tx) => lockRegularTeamsOf(tx, ['d1', 'd2']))).toEqual([
       {
         sql:
           'select "id" from "teams" where ("teams"."id" in (select "team_id" from "team_members"' +

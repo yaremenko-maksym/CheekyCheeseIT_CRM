@@ -245,9 +245,12 @@ function assertArchiveRole(currentUser: SessionUser): void {
  * A MANAGER archives, unarchives and previews only a team with `managerId = me`, checked right after
  * the 404 and before any state answer. The cascade itself is checked where it runs: the senior's in
  * `UserArchiveService.archive` / `unarchivePairTx`, the drop's in `TeamsService.archiveDropTeam`
- * under its drop + team locks.
+ * under its drop + team locks, where this check is made again on the locked team.
  */
-function assertManagerArchiveScope(team: { managerId: string | null }, currentUser: SessionUser) {
+export function assertManagerArchiveScope(
+  team: { managerId: string | null },
+  currentUser: Pick<SessionUser, 'id' | 'role'>,
+): void {
   if (currentUser.role === 'MANAGER' && !isManagersTeam(team, currentUser)) {
     throw apiError('MANAGER_TEAM_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
   }

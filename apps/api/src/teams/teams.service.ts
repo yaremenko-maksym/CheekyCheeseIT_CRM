@@ -14,7 +14,12 @@ import { TeamAuditLogService } from './team-audit-log.service'
 import { assertAccess, isHrOfTeam, isManagersTeam } from './team-access.util'
 import { isAssignableManager, resolveManagerAssignment } from '../common/manager-assign'
 import { isExclusivelyMine } from '../common/manager-scope'
-import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
+import {
+  archiveTeam,
+  assertManagerArchiveScope,
+  getTeamArchiveImpact,
+  unarchiveTeam,
+} from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
 import { indexTeamProjects, mapTeam } from './team-mapping.util'
 import {
@@ -22,6 +27,7 @@ import {
   lockJoinedTeam,
   lockJoiningUsers,
   lockRegularTeamsOf,
+  lockTiedProjectsOf,
 } from './team-members-write.util'
 import {
   assertUserRole as assertUserRoleRead,
@@ -574,8 +580,13 @@ export class TeamsService {
     }
     // #1615 g3 (CR-H-2 / SR-H-1): a MANAGER's drop cascade is checked here, under the drop + team
     // locks and before any write, so no drop project added or reassigned since a pre-check escapes it.
-    if (actor?.role === 'MANAGER' && dropId) {
-      await assertArchiveCascadeInScope({ db: handle }, actor.id, dropId)
+    // The team itself is checked with or without a drop: it may have been handed over meanwhile.
+    if (actor?.role === 'MANAGER') {
+      if (dropId) {
+        await lockTiedProjectsOf(handle, dropId) // his own drop projects are locked above
+        await assertArchiveCascadeInScope({ db: handle }, actor.id, dropId)
+      }
+      assertManagerArchiveScope(team, actor)
     }
 
     // `actorId: null`: no SessionUser in scope here. The audit row proves WHAT happened (a senior was

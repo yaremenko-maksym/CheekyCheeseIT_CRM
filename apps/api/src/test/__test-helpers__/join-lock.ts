@@ -8,7 +8,8 @@
  * `teamLocks` and `teamArchivedAt` are the same two for the team row.
  * `activeTeams` answers the active-membership read of the senior under the lock: none by default.
  * `activeProjects` answers the active-project read of a JUNIOR under the lock: none by default.
- * `innerJoin` answers the active-senior read under the team lock: the team has none.
+ * `innerJoin` answers the active-senior read under the team lock (the team has none) and, with
+ * `teamHrIds`, the read of the HRs of the team before the locks.
  */
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
@@ -22,6 +23,7 @@ export function makeJoinLock() {
     teamLocks: [] as unknown[][],
     activeTeams: [] as unknown[],
     activeProjects: [] as unknown[],
+    teamHrIds: [] as string[],
     where: (cond: SQL) =>
       Object.assign(Promise.resolve(lock.activeTeams), {
         limit: async () => lock.activeProjects,
@@ -37,8 +39,12 @@ export function makeJoinLock() {
           return [{ role, archivedAt: lock.archivedAt }]
         },
       }),
+    whereJoined: async (cond: SQL) =>
+      new PgDialect().sqlToQuery(cond).params.includes('HR')
+        ? lock.teamHrIds.map((id) => ({ id }))
+        : [],
     select: () => ({
-      from: () => ({ where: lock.where, innerJoin: () => ({ where: async () => [] }) }),
+      from: () => ({ where: lock.where, innerJoin: () => ({ where: lock.whereJoined }) }),
     }),
   }
   return lock

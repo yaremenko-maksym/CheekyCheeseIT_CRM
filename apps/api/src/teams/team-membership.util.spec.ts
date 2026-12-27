@@ -3,6 +3,7 @@ import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 import { isExclusivelyMine } from '../common/manager-scope'
+import { RestartTransaction } from '../database/pg-errors'
 import { projectMembers, teamMembers, teams, users } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import {
@@ -830,6 +831,7 @@ describe('removeTeamMember', () => {
         { userId: 'j1', role: 'JUNIOR' },
         { userId: 'ghost', role: null },
       ]),
+      txRows: [[{ id: 'h1' }]],
     })
     await expect(removeTeamMember(m.deps, 'T1', 'h1', admin)).rejects.toMatchObject(
       refusal(400, 'HR_REQUIRED_MINIMUM_ONE'),
@@ -845,9 +847,38 @@ describe('removeTeamMember', () => {
         { userId: 'h2', role: 'HR' },
         { userId: 'ghost', role: null },
       ]),
+      txRows: [[{ id: 'h1' }, { id: 'h2' }]],
     })
     await removeTeamMember(m.deps, 'T1', 'h1', admin)
     expect(m.updates).toHaveLength(1)
+    expect(m.transaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('an HR whose user row is not locked yet: starts again, and the second pass locks it', async () => {
+    const m = makeDeps({
+      team: team([
+        { userId: 'h1', role: 'HR' },
+        { userId: 'h2', role: 'HR' },
+      ]),
+      // The HR read, the locks of `admin-1` and `h1`, the team lock; then the HR read again.
+      txRows: [[{ id: 'h1' }], [], [], [], [{ id: 'h1' }, { id: 'h2' }]],
+    })
+    await removeTeamMember(m.deps, 'T1', 'h1', admin)
+    expect(m.transaction).toHaveBeenCalledTimes(2)
+    expect(m.updates).toHaveLength(1)
+    const locks = m.txSelects.filter((s) => s.lock).map((s) => render(s.where!).params[0])
+    expect(locks).toEqual(['admin-1', 'h1', 'T1', 'admin-1', 'h1', 'h2', 'T1'])
+  })
+
+  it('HRs that keep changing end the removal with 409, and nobody is removed', async () => {
+    const m = makeDeps({ team: team([{ userId: 'h1', role: 'HR' }]) })
+    await expect(removeTeamMember(m.deps, 'T1', 'h1', admin)).rejects.toMatchObject(
+      refusal(409, 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING'),
+    )
+    await expect(m.transaction.mock.results[0]!.value).rejects.toEqual(
+      new RestartTransaction('the HRs of the team changed while the removal waited'),
+    )
+    expect(m.updates).toEqual([])
   })
 
   it('soft-deletes the active row and writes the audit row in the SAME tx (real operator under impersonation)', async () => {
@@ -906,20 +937,31 @@ describe('removeTeamMember', () => {
     expect(m.record).not.toHaveBeenCalled()
   })
 
-  it('locks the actor and the member by id under share, then the team, before it reads the team', async () => {
-    const m = makeDeps({ team: team([{ userId: 'j1', role: 'JUNIOR' }]) })
+  it('locks the actor, the member and the HRs by id under share, then the team, before it reads the team', async () => {
+    const m = makeDeps({
+      team: team([{ userId: 'j1', role: 'JUNIOR' }]),
+      txRows: [[{ id: 'h1' }]],
+    })
     m.teamsFind.mockImplementation(async () => {
-      expect(m.txSelects).toHaveLength(3)
+      expect(m.txSelects).toHaveLength(5)
       return team([{ userId: 'j1', role: 'JUNIOR' }])
     })
     const as = { id: 'imp-as', role: 'ADMIN', impersonatorId: 'real-op' } as unknown as SessionUser
     await removeTeamMember(m.deps, 'T1', 'J1', as)
-    expect(m.txSelects.map((s) => [s.table, s.lock, render(s.where!).params])).toEqual([
+    const [hrs, ...locks] = m.txSelects
+    expect(hrs).toMatchObject({ table: teamMembers, join: users, fields: ['id'] })
+    expect(hrs!.lock).toBeUndefined()
+    expect(render(hrs!.where!)).toMatchObject({
+      sql: '("team_members"."team_id" = $1 and "team_members"."left_at" is null and "users"."role" = $2)',
+      params: ['T1', 'HR'],
+    })
+    expect(locks.map((s) => [s.table, s.lock, render(s.where!).params])).toEqual([
+      [users, 'share', ['h1']],
       [users, 'share', ['j1']],
       [users, 'share', ['real-op']],
       [teams, 'no key update', ['T1']],
     ])
-    expect(m.txSelects[2]!.fields).toEqual(['id'])
+    expect(locks[3]!.fields).toEqual(['id'])
     expect(m.updates).toHaveLength(1)
   })
 
