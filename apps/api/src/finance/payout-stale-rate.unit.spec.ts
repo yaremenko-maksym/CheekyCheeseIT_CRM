@@ -178,7 +178,7 @@ function makeService(lockedRows: unknown[], nbu: 'live' | 'weekend' | 'outage') 
   return { svc, prValues }
 }
 
-const OUTAGE_MESSAGE = 'The NBU exchange rate is unavailable — try again later'
+const OUTAGE_MESSAGE = 'The NBU exchange rate is unavailable. Try again later'
 
 // ── AC6 + AC9(a): a genuine outage refuses when a rate is applied ────────────
 
