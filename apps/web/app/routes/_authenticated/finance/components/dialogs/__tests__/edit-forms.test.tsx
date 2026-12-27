@@ -287,6 +287,13 @@ describe('the heading', () => {
     expect(screen.getByTestId('detail-facts')).toHaveTextContent('ВалютаUSD')
   })
 
+  it('the facts under that reason wait for no rate and no payout request', () => {
+    const paidOut = { type: 'SENIOR_INCOME', payoutRequestId: DOC } as const
+    open(ADMIN, row({ ...paidOut, currency: 'UAH', originalAmount: '777' }))
+    expect(screen.getByTestId('detail-facts')).toHaveTextContent('ВалютаUAH')
+    expect(screen.getByTestId('detail-facts')).not.toHaveTextContent(/Курс|Частка/)
+  })
+
   it('an edit is nothing while no row is chosen', () => {
     open(ADMIN, null)
     expect(screen.queryByTestId('admin-edit')).toBeNull()
@@ -1687,6 +1694,16 @@ describe('a refusal because the row has changed', () => {
     expect(outcome()).toHaveAttribute('data-phase', 'check')
     expect(screen.queryByTestId(RECEIPT.submit)).toBeNull()
     expect(screen.queryByText(/Щоб замінити чек/)).toBeNull()
+  })
+
+  it.each([
+    ['a receipt, not paid yet', { receiptDocumentId: DOC }],
+    ['paid, without a receipt', { status: 'PAID' } as const],
+  ])('a SENIOR may still send a receipt for a row that is %s', (_, over) => {
+    auth.user = { id: 'u1', role: 'SENIOR' }
+    open(RECEIPT, row(over))
+    expect(screen.queryByTestId('attach-receipt-not-editable')).toBeNull()
+    expect(screen.getByTestId(RECEIPT.submit)).toBeInTheDocument()
   })
 
   it('an ADMIN replaces the receipt of a paid row', () => {

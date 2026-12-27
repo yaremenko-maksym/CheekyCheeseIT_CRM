@@ -200,6 +200,16 @@ describe('no plan to show', () => {
     expect(screen.queryByTestId('cascade-plan-body')).toBeNull()
   })
 
+  it('an expense keeps the place of the one line it will say, unseen; an income of its rows', () => {
+    const line = 'Ця сума не пов’язана з виплатами, перераховувати нема чого.'
+    renderPanel({ isLoading: true, tx: { ...TX, type: 'EXPENSE' } })
+    expect(screen.getByText(line)).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText(line)).toHaveClass('invisible')
+    cleanup()
+    renderPanel({ isLoading: true, tx: { ...TX, type: 'SENIOR_INCOME' } })
+    expect(screen.queryByText(line)).toBeNull()
+  })
+
   it('a failure can be tried again', () => {
     const { onRetry } = renderPanel({ errorMessage: 'Збій' })
     expect(screen.getByTestId('cascade-preview-error')).toHaveTextContent('Збій')

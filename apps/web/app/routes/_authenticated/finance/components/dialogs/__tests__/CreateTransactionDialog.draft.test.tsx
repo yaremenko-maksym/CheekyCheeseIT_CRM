@@ -63,6 +63,10 @@ vi.mock('@/lib/axios', () => ({
       }),
   },
 }))
+vi.mock('../create-transaction/receipt-upload', async (original) => {
+  const actual = await original<typeof import('../create-transaction/receipt-upload')>()
+  return { ...actual, dropReceiptUpload: vi.fn(actual.dropReceiptUpload) }
+})
 vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: vi.fn() }))
 type Snack = { message: MessageDescriptor; action?: { label: MessageDescriptor; run: () => void } }
 const { snackbar } = vi.hoisted(() => ({ snackbar: vi.fn() }))
@@ -97,6 +101,7 @@ import { answers, content, http, noAnswer } from '../../../__tests__/draft-fixtu
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { setSessionCheck } from '@/lib/session-check'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { dropReceiptUpload } from '../create-transaction/receipt-upload'
 import { pickKind } from './pick-kind'
 
 const byId = (id: string) => screen.getByTestId(`create-transaction-${id}`)
@@ -238,6 +243,7 @@ describe('a create', () => {
     onClose.mockImplementation(() => {})
     await fillSalary()
     submit()
+    expect(amount()).toBeDisabled()
     await server.ok()
     expect(byId('cancel')).toHaveTextContent('Закрити')
     submit()
@@ -393,6 +399,22 @@ describe('the names a draft carries', () => {
 })
 
 describe('the form', () => {
+  it('a kind without a receipt lets go of the file, and another kind does not get it back', () => {
+    open()
+    pickKind('expense')
+    const file = new File(['x'], 'чек.png', { type: 'image/png' })
+    fireEvent.change(screen.getByTestId('receipt-input-file'), { target: { files: [file] } })
+    expect(screen.getByTestId('receipt-file')).toHaveTextContent('чек.png')
+    vi.mocked(dropReceiptUpload).mockClear()
+    pickKind('admin_income')
+    expect(dropReceiptUpload).not.toHaveBeenCalled()
+    expect(screen.getByTestId('receipt-file')).toBeInTheDocument()
+    pickKind('salary')
+    expect(dropReceiptUpload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ file }))
+    pickKind('expense')
+    expect(screen.queryByTestId('receipt-file')).not.toBeInTheDocument()
+  })
+
   it('sends the day that was picked', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 20, 12, 0) })
     open()

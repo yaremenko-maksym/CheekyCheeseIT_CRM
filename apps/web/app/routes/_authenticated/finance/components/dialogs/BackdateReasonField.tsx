@@ -8,7 +8,9 @@ import { REASON_PLACEHOLDER } from './TxDateField'
 
 /** The sheet and the small dialogs each have a size of their own for a field. */
 const LOOK = {
+  // Stryker disable next-line ObjectLiteral: class names only; happy-dom computes no layout.
   sheet: { label: FIELD_LABEL, field: FIELD, error: FIELD_ERROR },
+  // Stryker disable next-line ObjectLiteral: class names only; happy-dom computes no layout.
   dialog: {
     // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
     label: 'text-xs text-muted-foreground',

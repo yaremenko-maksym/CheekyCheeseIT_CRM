@@ -147,12 +147,11 @@ function AdminEditForm({
         errors={errors}
         onSubmit={() => {
           // The token of the plan on screen, and only when that plan is for the amount being sent.
-          // Stryker disable next-line OptionalChaining: an amount without its plan is held above.
-          const version = (cascade.previewAmountIsCurrent && preview?.version) || undefined
-          const request = adminEditRequest(base, form, version)
+          const seen = cascade.previewAmountIsCurrent ? preview : undefined
+          const request = adminEditRequest(base, form, seen?.version ?? undefined)
           if (isMoneyEdit(request)) {
             // A plan has read the row after this form was filled.
-            const plan = version && preview?.plan
+            const plan = seen?.plan
             setConfirming({
               request,
               was: plan
@@ -302,10 +301,10 @@ function AdminEditForm({
         amount={parseStrictAmount(form.amount)}
         currency={form.currency}
         onBack={() => {
-          setConfirming(null)
           // The form was filled from a row that is no more: the same way out as every other conflict.
-          if (asked && was && isRowChanged(base, was))
-            void state.send(asked, () => Promise.reject(new RowChangedError()))
+          if (was && isRowChanged(base, was))
+            void state.send(asked!, () => Promise.reject(new RowChangedError()))
+          setConfirming(null)
         }}
         onSave={() => {
           setConfirming(null)
