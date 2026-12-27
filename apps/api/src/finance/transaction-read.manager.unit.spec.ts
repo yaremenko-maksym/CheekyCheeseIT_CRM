@@ -360,6 +360,8 @@ describe('loadTransactionForViewer — former partner (MANAGER with admin_until)
       'expenseCategory',
       'expenseScope',
       'salaryOverrideConflict',
+      'managerId',
+      'managerSharePercent',
       'dropCascadeOrigin',
       'payoutRequestId',
       'settledAmount',

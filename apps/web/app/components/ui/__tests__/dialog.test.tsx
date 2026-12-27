@@ -6,7 +6,7 @@
  * for this file before this round.
  */
 import { useState } from 'react'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -28,6 +28,12 @@ describe('DialogContent', () => {
     await loadCatalog('uk')
     renderDialog()
     expect(screen.getByRole('button', { name: 'Закрити' })).toBeInTheDocument()
+  })
+
+  it('a press on Close leaves the focus in the field, so an error line that moves it cannot lose the click', async () => {
+    await loadCatalog('uk')
+    renderDialog()
+    expect(fireEvent.mouseDown(screen.getByTestId('dialog-close'))).toBe(false)
   })
 
   // The 44 px control sits 2 px from the panel edge, so an outer ring could be cut off there.
