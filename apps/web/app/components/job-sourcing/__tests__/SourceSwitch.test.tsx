@@ -2003,6 +2003,7 @@ describe('a switch without an answer', () => {
     ['a server failure', { isAxiosError: true, message: 'x', response: { status: 502, data: {} } }],
   ])('%s: the card does not know, and reads the state again', async (_name, error) => {
     vi.mocked(api.patch).mockRejectedValue(error)
+    const again = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     renderPanel()
     const toggle = await screen.findByRole('switch', { name: 'DOU' })
     const before = sourceGets()
@@ -2014,6 +2015,12 @@ describe('a switch without an answer', () => {
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'))
     expect(sourceGets()).toBe(before + 1)
     expect(api.patch).toHaveBeenCalledTimes(1)
+    // The two lists of sources, and nothing else of the page.
+    expect(again.mock.calls).toEqual([
+      [{ queryKey: ['job-sourcing', 'sources'] }],
+      [{ queryKey: ['job-source-admin', 'health'] }],
+    ])
+    again.mockRestore()
   })
 
   it('offline nothing is sent and nothing is called unknown', async () => {
