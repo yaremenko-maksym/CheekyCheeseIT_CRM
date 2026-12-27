@@ -257,6 +257,44 @@ describe('PaySalaryDialog — converted amount (AC1)', () => {
     }
   })
 
+  it.each([
+    [
+      { rateDate: '20260731' },
+      'На 05.08.2026 курс НБУ недоступний — застосовано курс за 31.07.2026',
+    ],
+    [{ stale: true }, 'На 05.08.2026 курс НБУ недоступний — застосовано приблизний курс'],
+    [{ rateDate: '20260805' }, null],
+  ])('the payout day has the rate %j: the note is %s', async (extra, note) => {
+    const get = vi.mocked(api.get)
+    const served = get.getMockImplementation()!
+    get.mockImplementation((url: string) =>
+      url.includes('/finance/exchange-rate')
+        ? Promise.resolve({ data: { ...RATES, usdUah: '40.00', usdtUah: '40.00', ...extra } })
+        : served(url),
+    )
+    try {
+      renderDialog()
+      fireEvent.change(screen.getByTestId('pay-salary-txdate'), {
+        target: { value: '2026-08-05' },
+      })
+      await waitFor(() => expect(amountInput().value).toBe('750.00'))
+      expect(screen.queryByTestId('pay-salary-rate-date-note')?.textContent ?? null).toBe(note)
+    } finally {
+      get.mockImplementation(served)
+    }
+  })
+
+  it('the hint under the amount uses the rate of the payout day too, with no request for today', async () => {
+    const get = vi.mocked(api.get)
+    renderDialog()
+    fireEvent.change(screen.getByTestId('pay-salary-txdate'), { target: { value: '2026-08-05' } })
+    get.mockClear()
+    fireEvent.click(screen.getAllByRole('combobox').find((el) => el.textContent === 'USDT')!)
+    fireEvent.click(await screen.findByRole('option', { name: 'UAH' }))
+    expect(await screen.findByText(/≈/)).toBeInTheDocument()
+    expect(get.mock.calls.map(([url]) => url)).not.toContain('/finance/exchange-rate')
+  })
+
   it('a backdated payment is calculated at the rate of its own day (backlog 283)', async () => {
     const get = vi.mocked(api.get)
     const served = get.getMockImplementation()!

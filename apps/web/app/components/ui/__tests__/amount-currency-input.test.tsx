@@ -157,6 +157,55 @@ describe('AmountCurrencyInput — USD conversion notice (MUT-1, fix-round 2)', (
     expect(converted).toHaveTextContent('≈ 10,84 USD')
   })
 
+  function renderFor(rateDay: string) {
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AmountCurrencyInput
+          amount="4000"
+          currency="UAH"
+          rateDay={rateDay}
+          onAmountChange={() => {}}
+          onCurrencyChange={() => {}}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+  }
+
+  it('with a rate day the hint asks for the rate of that day and names the day of the rate', async () => {
+    mockApiGet.mockClear()
+    mockApiGet.mockResolvedValueOnce({
+      data: {
+        usdUah: '40',
+        usdtUah: '40',
+        eurUah: '45',
+        date: '20260805',
+        rateDate: '20260731',
+      },
+    })
+    renderFor('2026-08-05')
+    expect(await screen.findByText(/≈/)).toHaveTextContent('≈ 100,00 USD')
+    expect(mockApiGet.mock.calls).toEqual([['/finance/exchange-rate?date=20260805']])
+    expect(screen.getByText(/31\.07\.2026/)).toBeInTheDocument()
+  })
+
+  it('a rate without a day of its own is not shown as the rate of the asked day', async () => {
+    mockApiGet.mockResolvedValueOnce({
+      data: { usdUah: '40', usdtUah: '40', eurUah: '45', date: '20260805', stale: true },
+    })
+    renderFor('2026-08-05')
+    expect(await screen.findByText(/≈/)).toHaveTextContent('≈ 100,00 USD')
+    expect(screen.queryByText(/05\.08\.2026/)).not.toBeInTheDocument()
+  })
+
+  it('an emptied day field asks for no rate', () => {
+    mockApiGet.mockClear()
+    renderFor('')
+    expect(mockApiGet).not.toHaveBeenCalled()
+  })
+
   it.each(['UAH', 'EUR'] as const)('%s with an unusable rate: no hint', async (currency) => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     queryClient.setQueryData(['exchange-rate', kyivToday()], {

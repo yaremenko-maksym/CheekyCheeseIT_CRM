@@ -269,7 +269,7 @@ export function DocumentDetailDialog({
             <DialogTitle
               data-testid="document-detail-title"
               // On a phone this is the only place the whole file name can be read, so it wraps.
-              className="pr-8 max-sm:leading-snug max-sm:break-words sm:line-clamp-1"
+              className="max-sm:leading-snug max-sm:break-words sm:line-clamp-1"
               title={displayName}
             >
               {displayName}

@@ -295,6 +295,8 @@ export type ExchangeRates = {
   // settle dialog) can show "курс за <rateDate>" when it differs from the
   // date it asked for, without a second, shadow copy of this type.
   rateDate?: string
+  /** The numbers are a stand-in for the requested day. Without `rateDate` their day is unknown. */
+  stale?: boolean
 }
 
 export function toUsd(amount: string | number, currency: string, rates: ExchangeRates): number {

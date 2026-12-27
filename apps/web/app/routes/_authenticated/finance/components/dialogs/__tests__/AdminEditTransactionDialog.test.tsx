@@ -220,6 +220,38 @@ describe('AdminEditTransactionDialog — expense category (fix-round FIX-UX-H-1)
     expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toEqual({ category: 'Custom category' })
   })
 
+  it('does not save a stored category that was cleared, and takes a new one without its spaces', async () => {
+    adminUpdateTransactionMock.mockClear()
+    renderDialog({ ...NEW_EXPENSE_TX, receiverLabel: 'RumpUp service' })
+    const input = screen.getByTestId('admin-edit-expense-category-input')
+    fireEvent.change(input, { target: { value: '  ' } })
+    expect(input).toHaveAttribute('aria-invalid', 'false')
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAccessibleDescription('Вкажіть категорію витрати')
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
+
+    fireEvent.change(input, { target: { value: ' Оренда ' } })
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toEqual({ category: 'Оренда' })
+  })
+
+  it('saves another field of an old expense that has no category', async () => {
+    adminUpdateTransactionMock.mockClear()
+    renderDialog({ ...NEW_EXPENSE_TX, receiverLabel: null })
+    fireEvent.change(screen.getByTestId('admin-edit-expense-category-input'), {
+      target: { value: ' ' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('Додаткова інформація…'), {
+      target: { value: 'Нова нотатка' },
+    })
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toEqual({ notes: 'Нова нотатка' })
+  })
+
   // fix-round PR #734 (mutation-gate survivors) — the empty-field placeholder
   // must be the REAL uk copy, not any non-empty stand-in.
   it('shows the "Категорія витрати" placeholder while the field is empty', () => {

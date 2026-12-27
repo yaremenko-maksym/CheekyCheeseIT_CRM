@@ -636,6 +636,7 @@ export function CreateTransactionDialog({
             disableCurrency={isUsdtLocked}
             error={fieldErrors.amount}
             errorTestId="create-transaction-error-amount"
+            rateDay={txDate}
           />
 
           {/* §7: a warning, never a block — the submit stays enabled. */}

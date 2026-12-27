@@ -58,6 +58,7 @@ export function AmountCurrencyInput({
   maxAmount = MAX_TRANSACTION_AMOUNT,
   error: callerError,
   errorTestId,
+  rateDay,
 }: {
   amount: string | number
   currency: Currency
@@ -99,6 +100,8 @@ export function AmountCurrencyInput({
   error?: string | undefined
   /** data-testid for the error <p> (caller-supplied for E2E). */
   errorTestId?: string | undefined
+  /** YYYY-MM-DD: the day the caller converts at, so the hint shows the same rate. Default: today. */
+  rateDay?: string
 }) {
   const locale = useLocale()
   const { i18n } = useLingui()
@@ -131,12 +134,17 @@ export function AmountCurrencyInput({
   // "today" entry for up to 3 hours after the server's own day has already
   // rolled over, silently showing yesterday's rate as current.
   const todayKey = kyivToday()
+  const dayParam = rateDay?.replace(/-/g, '')
 
   const { data, isFetching } = useQuery<ExchangeRates>({
-    queryKey: ['exchange-rate', todayKey],
-    queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
+    // With a day: the key and the request of the dialogs that convert at it (one request for both).
+    queryKey: ['exchange-rate', dayParam ?? todayKey],
+    queryFn: () =>
+      api
+        .get<ExchangeRates>(`/finance/exchange-rate${dayParam ? `?date=${dayParam}` : ''}`)
+        .then((r) => r.data),
     staleTime: 1000 * 60 * 60 * 24,
-    enabled: needsRate,
+    enabled: needsRate && dayParam !== '',
   })
 
   // A rate that cannot convert (`usdUah: "0"`) is no rate: no hint, not "Infinity".
@@ -268,7 +276,7 @@ export function AmountCurrencyInput({
                     : `1 USD = ${parseFloat(rates.usdUah).toFixed(2)} UAH`}
               </span>
               <span className="ml-auto text-muted-foreground/60">
-                {fmtRateDate(rates.date, locale)}
+                {fmtRateDate(rates.rateDate ?? (rates.stale ? '' : rates.date), locale)}
               </span>
             </>
           ) : null}

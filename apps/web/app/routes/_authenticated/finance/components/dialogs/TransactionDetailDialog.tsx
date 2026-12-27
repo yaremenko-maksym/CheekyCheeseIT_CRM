@@ -535,7 +535,7 @@ export function TransactionDetailDialog({
       <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
         <CrmDialogContent maxWidth={showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}>
           <CrmDialogHeader>
-            <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 pr-10 text-base">
+            <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-base">
               {row && (
                 <span
                   className={cn(

@@ -128,10 +128,10 @@ export class AdminEditService {
     // Metadata-only edits (notes / receipt / category) remain allowed on PAID rows.
     //
     // BIZ-18-fix (2026-07-06): change-based guard, not presence-based.
-    // The frontend edit-form always sends the full form state (amount + currency +
-    // notes + receipt), even when the user only touched the receipt field. A
-    // presence-based check (data.amount !== undefined) therefore blocked every
-    // metadata-only edit on PAID rows. The guard must compare NEW vs STORED value
+    // A client may send the stored amount and currency next to a new note or receipt
+    // (the edit form did so with every save until it began to send only changes). A
+    // presence-based check (data.amount !== undefined) blocked such a metadata-only
+    // edit on a PAID row. The guard must compare NEW vs STORED value
     // and only block when a money-defining field actually differs.
     //
     // Float-safe comparison: DB stores numeric(15,6) as a string e.g. '233304.560000';
@@ -154,8 +154,8 @@ export class AdminEditService {
     // The floor used to be applied on "an amount was SENT" while the second
     // stored copy and the journal keyed on "the amount CHANGED". On a legacy
     // row whose stored `amount` sits BELOW its accumulator that split was
-    // reachable: the edit form always sends full state, so editing a NOTE
-    // re-sent the unchanged amount, the floor rewrote `transactions.amount`
+    // reachable: when a client sent the unchanged amount next to a new NOTE,
+    // as the edit form did, the floor rewrote `transactions.amount`
     // 100 → 260, and `pending_obligations.amount` stayed at 100 with nothing
     // in the journal — the L3 divergence task 0 exists to close, re-opened
     // silently by the fix for a different finding.
@@ -511,7 +511,7 @@ export class AdminEditService {
             ...(paymentFact?.recomputed && {
               originalAmount: String(paymentFact.newOriginalAmount),
             }),
-            // Only a change: the form resends the currency with every edit.
+            // Only a change: a client may send the stored currency back.
             ...(currencyChanged && { currency: rowCurrency }),
             ...(data.notes !== undefined && { notes: data.notes }),
             ...receiptPatch,

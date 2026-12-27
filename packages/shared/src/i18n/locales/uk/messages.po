@@ -654,6 +654,7 @@ msgstr "Готовий до підпису"
 msgid "м. Київ, вул. Хрещатик, 1"
 msgstr "м. Київ, вул. Хрещатик, 1"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 msgid "Вкажіть категорію витрати"
 msgstr "Вкажіть категорію витрати"
@@ -11557,6 +11558,11 @@ msgstr "Резюме в черзі на розпізнавання"
 msgid "Відгук видалено"
 msgstr "Відгук видалено"
 
+#. placeholder {0}: fmtYyyymmdd(requestedDay)
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/use-rate-date-note.ts
+msgid "На {0} курс НБУ недоступний — застосовано приблизний курс"
+msgstr "На {0} курс НБУ недоступний — застосовано приблизний курс"
+
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Обмеження швидкості"
 msgstr "Обмеження швидкості"
@@ -15177,9 +15183,9 @@ msgstr "CheekyCheeseIT винна вам {amount}"
 msgid "джерело ще не підключено"
 msgstr "джерело ще не підключено"
 
-#. placeholder {0}: fmtYyyymmdd(rateDateParam)
+#. placeholder {0}: fmtYyyymmdd(requestedDay)
 #. placeholder {1}: fmtYyyymmdd(rates.rateDate)
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/use-rate-date-note.ts
 msgid "На {0} курс НБУ недоступний — застосовано курс за {1}"
 msgstr "На {0} курс НБУ недоступний — застосовано курс за {1}"
 

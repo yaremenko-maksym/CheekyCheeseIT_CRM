@@ -33,7 +33,8 @@ import { financeApi } from '../../api'
 import { settlementSplit } from '../../cascade-preview'
 import { lateNote } from '../../utils/late-answer'
 import { formatTxOrCreated } from '../../utils/tx-date'
-import { fmtAmount, fmtYyyymmdd, convertAmount, type ExchangeRates } from '../../constants'
+import { fmtAmount, convertAmount, type ExchangeRates } from '../../constants'
+import { useRateDateNote } from './use-rate-date-note'
 import {
   FundingSourceFields,
   useDefaultPayerId,
@@ -200,14 +201,7 @@ export function SettleSeniorPayoutDialog({
 
   const rateDateParam = txDate.replace(/-/g, '')
   const { data: rates } = useQuery<ExchangeRates>({
-    // The `'exchange-rate'` label's exact text is functionally inert — it
-    // exists only so this query never collides with an unrelated
-    // react-query cache entry; nothing in this component (or
-    // AmountCurrencyInput's own, separately-keyed 'exchange-rate' query)
-    // reads or compares the string itself. `rateDateParam` is the part that
-    // actually has to change for a refetch to fire on a new date, and IS
-    // covered (see the rerender test asserting a NEW `?date=` fetch fires).
-    // Stryker disable next-line StringLiteral: the literal's exact text is unobservable — see the comment above; react-query only needs it to be STABLE and distinct from unrelated queries, not any particular string
+    // The same key as the hint of AmountCurrencyInput (`rateDay`): one request, one rate for both.
     queryKey: ['exchange-rate', rateDateParam],
     queryFn: () =>
       api.get<ExchangeRates>(`/finance/exchange-rate?date=${rateDateParam}`).then((r) => r.data),
@@ -221,26 +215,7 @@ export function SettleSeniorPayoutDialog({
   // from the requested date — the same graceful holiday/weekend fallback
   // `PendingSettlementService` accepts server-side (see `rates.rateDate` in
   // nbu-currency.service.ts). Shown BEFORE submit, next to the amount.
-  //
-  // Precomputed as the full STRING (not just a boolean) — rather than an
-  // inline `{rateDateDiffers && rates?.rateDate && (<p>…</p>)}` in the JSX
-  // below — for two reasons: (1) early returns give TS a single, genuine
-  // narrowing point for `rates.rateDate` (no REDUNDANT second `?.` needed,
-  // unlike a chained `&&` condition would require); (2) any Stryker
-  // suppression this needs can be a plain `//` comment here — JSX children
-  // only support `{/* */}` block comments, which Stryker's "disable
-  // next-line" scanner does not recognise.
-  const rateDateNote = ((): string | null => {
-    // `rates` is genuinely `undefined` on every render before the query
-    // resolves — this `?.` is a REAL defensive check, not a redundant one:
-    // removing it would throw on that (extremely common — every DROP
-    // dialog mount goes through it) render pass.
-    if (!rates?.rateDate) return null
-    // TS narrows `rates.rateDate` to `string` for the rest of this closure
-    // from the guard above — no further `?.` needed anywhere below.
-    if (rates.rateDate === rateDateParam) return null
-    return t`На ${fmtYyyymmdd(rateDateParam)} курс НБУ недоступний — застосовано курс за ${fmtYyyymmdd(rates.rateDate)}`
-  })()
+  const rateDateNote = useRateDateNote(rates, rateDateParam)
 
   // The obligation, re-expressed in the currency being paid. `null` while the
   // rates are loading (or unusable) — the amount field then stays empty
@@ -614,6 +589,7 @@ export function SettleSeniorPayoutDialog({
                 label={t`Сума розрахунку`}
                 disableAmount
                 errorTestId="settle-senior-amount-error"
+                rateDay={txDate}
               />
             </div>
           )}

@@ -280,7 +280,7 @@ function InvoiceDetailContent({
   return (
     <>
       <CrmDialogHeader>
-        <div className="flex items-start justify-between gap-3 pr-8">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <DialogTitle
               className="flex items-center gap-2 text-lg"

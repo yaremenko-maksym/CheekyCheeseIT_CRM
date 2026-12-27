@@ -53,6 +53,7 @@ import {
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 import { KeptReceiptNote } from '../KeptReceiptNote'
 import { BackdateReasonField } from './BackdateReasonField'
+import { useRateDateNote } from './use-rate-date-note'
 
 export function PaySalaryDialog({
   tx,
@@ -124,6 +125,7 @@ export function PaySalaryDialog({
     staleTime: 1000 * 60 * 60 * 24,
     enabled: !!tx && !!payoutDate,
   })
+  const rateNote = useRateDateNote(rates, rateDateParam)
 
   // The obligation, re-expressed in the currency being paid. `null` while the
   // rates are loading (or if they are unusable) — the field then stays empty
@@ -291,8 +293,8 @@ export function PaySalaryDialog({
   if (!tx) return null
 
   // Whether a conversion is actually in play — drives the "calculated at the rate" row
-  // (AC1: the amount due in the chosen currency; the rate itself is rendered by
-  // AmountCurrencyInput's own hint below). Compared on the FIGURE, not on the
+  // (AC1: the amount due in the chosen currency; the rate itself, of the same day, is
+  // rendered by AmountCurrencyInput's own hint below). Compared on the FIGURE, not on the
   // currency code: paying a USD obligation in USDT is a 1:1 relabel, and a row
   // announcing «500 USD = 500 USDT» is noise, not information.
   const isConverted =
@@ -386,6 +388,14 @@ export function PaySalaryDialog({
                 </Trans>
               </p>
             )}
+            {isConverted && rateNote && (
+              <p
+                className="text-[11px] text-muted-foreground"
+                data-testid="pay-salary-rate-date-note"
+              >
+                {rateNote}
+              </p>
+            )}
           </div>
           {needsBackdateReason && (
             <BackdateReasonField
@@ -442,6 +452,7 @@ export function PaySalaryDialog({
               label={t`Сума виплати`}
               error={amountError ?? undefined}
               errorTestId="pay-salary-amount-error"
+              rateDay={payoutDate}
             />
           </div>
 
