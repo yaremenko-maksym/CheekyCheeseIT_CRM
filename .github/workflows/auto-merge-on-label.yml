@@ -34,11 +34,12 @@ on:
     branches: [main]
 
 # One merge attempt per PR: setting `merge-approved` again cancels the previous attempt. The event
-# comes for every label, so a run for another label gets a group of its own: it does nothing (see the
-# job's `if`) and must not cancel a merge in progress. A label that forbids the merge, or the removal of
-# `merge-approved`, stops a merge in progress through merge-approval-recheck.sh.
+# comes for every label, so a run that will not merge (another label, or `merge-approved` while a label
+# forbids the merge) gets a group of its own: its job is skipped (see the job's `if`), and a cancelled
+# merge would end without a PR comment. A label that forbids the merge, or the removal of
+# `merge-approved`, stops a merge in progress through merge-approval-recheck.sh, which says so on the PR.
 concurrency:
-  group: auto-merge-${{ github.event.pull_request.number }}${{ github.event.label.name != 'merge-approved' && format('-other-{0}', github.run_id) || '' }}
+  group: auto-merge-${{ github.event.pull_request.number }}${{ (github.event.label.name != 'merge-approved' || contains(github.event.pull_request.labels.*.name, 'awaiting-pm-review') || contains(github.event.pull_request.labels.*.name, 'do-not-merge')) && format('-other-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -50,8 +51,8 @@ jobs:
     #   the wait: 1800 s + a 15 s pause + a last poll of 2 calls = 1945 s (limit 33 min);
     #   the merge: 4 attempts of (checks 300 + 15 + 130 s, label 135 s, merge call 65 s), plus 40 s of
     #   pauses = 2620 s (limit 45 min);
-    #   the runs after the merge: 90 s of reads, 3 workflows x (3 tries of 25 s + 40 s of pauses) and
-    #   6 polls of 10 + 25 s = 645 s (limit 12 min).
+    #   the runs after the merge: 125 s of reads and one pause, 3 workflows x (3 tries of 25 s + 40 s
+    #   of pauses) and 6 polls of 10 + 25 s = 680 s (limit 12 min).
     # All limits together: 110 min. test-check-required-checks-file.sh recomputes this.
     timeout-minutes: 115
     if: |
@@ -231,8 +232,15 @@ jobs:
             printf 'Nothing failed. To start again, set `merge-approved` on the open PR (remove it first if it\n'
             printf 'is still there).\n'
           )
-          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY" ||
-            echo "::warning::could not comment on PR #$PR_NUMBER"
+          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY" && exit 0
+          # A stop that nobody can see on the PR must not end green; a merged PR has no stop to see.
+          if grep -qF 'is already merged' "$MERGE_REPORT_FILE"; then
+            echo "::warning::could not comment on PR #$PR_NUMBER, which is already merged"
+            exit 0
+          fi
+          cat "$MERGE_REPORT_FILE"
+          echo "::error::the merge of PR #$PR_NUMBER was called off and the comment on the PR failed"
+          exit 1
 
       # Deliberately exits 0 — this is an expected boundary of the
       # automation, not a failure. A red "Squash merge if CI green" check
@@ -320,7 +328,13 @@ jobs:
             echo "Draft PR — cause already reported by 'Refuse a draft PR'."
             exit 0
           fi
-          if [ "$PIPELINE_FILES_OUTCOME" = "failure" ]; then
+          # shellcheck disable=SC2016  # backticks are markdown
+          HEADLINE='🔴 **Auto-merge did NOT complete, although the `merge-approved` label is set.**'
+          if [ "$SQUASH_OUTCOME" = "success" ]; then
+            # Only "Say that the merge was called off" can have failed: nothing was merged by this run.
+            HEADLINE='ℹ️ **Auto-merge stopped before merging: this PR no longer asks for it.**'
+            REPORT="$(cat "$MERGE_REPORT_FILE")"
+          elif [ "$PIPELINE_FILES_OUTCOME" = "failure" ]; then
             REPORT="Step 'Detect pipeline-file changes' could not read the file list of the PR: probably a transient GitHub failure that has nothing to do with this PR. See the run log below."
           elif [ "$CHECKOUT_OUTCOME" = "failure" ]; then
             REPORT="Step 'Checkout main' could not fetch the sources of the guard script: probably a transient GitHub failure (network or rate limit) that has nothing to do with this PR. See the run log below."
@@ -344,7 +358,7 @@ jobs:
           # shellcheck disable=SC2016  # backticks below are markdown, not
           #                            # command substitution.
           BODY=$(
-            printf '🔴 **Auto-merge did NOT complete, although the `merge-approved` label is set.**\n\n'
+            printf '%s\n\n' "$HEADLINE"
             printf 'This is not a routine red check. The cause:\n\n'
             printf '```\n%s\n```\n\n' "$REPORT"
             printf 'Run log: %s\n\n' "$RUN_URL"
@@ -368,12 +382,13 @@ jobs:
       # Every call has its own limit (`timeout`, KILL 5 s after TERM), so one that hangs costs one
       # try and not the whole step.
       # Gated on the squash step explicitly, not on success() of every earlier step; `merged` is set
-      # only after a merge, because a called-off merge ends green too.
+      # only after a merge, because a called-off merge ends green too. A run that is cancelled during
+      # the merge call can have merged without that output, so a cancelled merge step asks the PR.
       # DISPATCH_RETRY_SLEEPS / RUN_POLL_SLEEP exist so the script can be run locally with a
       # stubbed `gh` and no real waits.
       - name: Dispatch post-merge runs (merge already succeeded)
         timeout-minutes: 12
-        if: always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'
+        if: always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.squash.outcome == 'cancelled')
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -381,8 +396,19 @@ jobs:
           DISPATCH_RETRY_SLEEPS: '10 30'
           RUN_POLL_SLEEP: '10'
           DOCS_ONLY_RE: '(\.md$|^\.claude/|^docs/)'
+          SQUASH_OUTCOME: ${{ steps.squash.outcome }}
         run: |
           set -uo pipefail
+          if [ "$SQUASH_OUTCOME" = cancelled ]; then
+            # A merge call that was on its way when the run was cancelled gets time to land.
+            sleep "$RUN_POLL_SLEEP"
+            STATE=$(timeout -k 5 20 gh pr view "$PR_NUMBER" --repo "$REPO" --json state -q .state) || STATE=unknown
+            case "$STATE" in
+              MERGED) ;;
+              OPEN | CLOSED) echo "cancelled before PR #$PR_NUMBER was merged; nothing to dispatch" && exit 0 ;;
+              *) echo "::error title=Cancelled during the merge::PR #$PR_NUMBER could not be read. If it is merged, run: gh workflow run deploy.yml --ref main, then: gh workflow run ci.yml --ref main" && exit 1 ;;
+            esac
+          fi
           # $1 = label, rest = the dispatch command. One attempt per sleep, plus a final one.
           dispatch() {
             local label="$1" attempt=1 delay

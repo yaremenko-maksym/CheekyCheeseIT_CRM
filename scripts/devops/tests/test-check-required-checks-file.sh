@@ -417,7 +417,7 @@ assert_red "a squash step without REPORT_FILE -> refused" \
 # The PR comment names the real reason of a stopped merge: the real `run` of the comment step.
 WF_DIR="$REPO_ROOT/.github/workflows"
 guard_test_shim "$WS" gh '#!/usr/bin/env bash
-if [ "$1 $2" = "pr comment" ]; then while [ $# -gt 1 ]; do shift; done; printf "%s\n" "$1" >"$COMMENT"; exit; fi
+if [ "$1 $2" = "pr comment" ]; then [ -z "${COMMENT_FAILS:-}" ] || exit 1; while [ $# -gt 1 ]; do shift; done; printf "%s\n" "$1" >"$COMMENT"; exit; fi
 if [ "$1" = api ]; then while [ $# -gt 1 ] && [ "$1" != --jq ]; do shift; done; jq -r "$2" "${COMMENTS:-/dev/null}"; fi'
 comment_of() { # <workflow> <start of the step name> [env…]: runs the step and prints its PR comment
   awk -v name="      - name: $2" '
@@ -505,25 +505,119 @@ assert_green "owner-verdict: the bot's comment of the same kind -> no second one
   -- owner_comment "$WS/error.txt" "$BOT" merge-stopped
 assert_green "owner-verdict: the marker in another user's comment does not count" --contains ":merge-stopped -->" \
   -- owner_comment "$WS/error.txt" somebody merge-stopped
+jq -nc --arg l "$BOT" '[{id: 1, user: {login: $l}, body: "quoted: <!-- owner-verdict-merge:abc:merge-stopped -->"}]' >"$WS/quoted.json"
+assert_green "owner-verdict: a marker that does not start the comment does not count" --contains ":merge-stopped -->" \
+  -- comment_of owner-verdict-merge.yml "$OWNER_STEP" SQUASH_OUTCOME=failure REQUIRED_CONTEXTS_OUTCOME=success \
+  VERDICT_STATE=completed/success REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/error.txt" COMMENTS="$WS/quoted.json"
+
+# No promise of an automatic merge when nothing is known to be pending: the report of the real waiter
+# after a failed API read.
+env REPORT_FILE="$WS/unread.txt" GH_BIN=false REPO=a/b HEAD_SHA=1111111111111111111111111111111111111111 \
+  REQUIRED_CONTEXTS=Lint TIMEOUT_SECONDS=0 INTERVAL_SECONDS=0 bash "$GUARD_DIR/wait-required-checks.sh" >/dev/null 2>&1
+printf '[]\n' >"$WS/comments.json"
+assert_green "owner-verdict: a first wait that ends on a failed read promises no merge" \
+  --contains "read failed" --contains ":nothing-pending -->" --contains "no automatic merge is promised" \
+  --not-contains "merges automatically" -- first_wait_comment "$WS/unread.txt"
+verdict_comment() { # <state of the Owner Verdict check>: the wait for the other checks never ran
+  comment_of owner-verdict-merge.yml "$OWNER_STEP" SQUASH_OUTCOME=skipped REQUIRED_CONTEXTS_OUTCOME=skipped \
+    VERDICT_STATE="$1" REPORT_FILE="$WS/none.txt" MERGE_REPORT_FILE="$WS/none.txt"
+}
+assert_green "owner-verdict: an Owner Verdict check that could not be read promises no merge" \
+  --contains "no automatic merge is promised" --not-contains "merges automatically" -- verdict_comment error
+assert_green "owner-verdict: an Owner Verdict check still running is pending" --contains ":pending -->" \
+  --contains "merges automatically" -- verdict_comment in_progress/null
 
 # A merge that was called off is said on the PR, in words that do not read as a failure.
 printf 'the merge was called off: the label merge-approved was removed from PR #1.\n' >"$WS/off.txt"
 assert_green "auto-merge: a called-off merge is said on the PR" --contains "stopped before merging" \
   --contains "the label merge-approved was removed" --contains "Nothing failed" --not-contains "did NOT complete" \
   -- comment_of auto-merge-on-label.yml "Say that the merge was called off" MERGE_REPORT_FILE="$WS/off.txt"
+# A stop that could not be said on the PR ends the run red, and the failure step tries to say it again.
+CALLED_OFF_STEP="Say that the merge was called off"
+assert_red "auto-merge: a called-off merge whose comment fails ends red" \
+  --contains "called off and the comment on the PR failed" --contains "the label merge-approved was removed" \
+  -- comment_of auto-merge-on-label.yml "$CALLED_OFF_STEP" MERGE_REPORT_FILE="$WS/off.txt" COMMENT_FAILS=1
+printf 'the merge was called off: PR #1 is already merged.\n' >"$WS/landed.txt"
+assert_green "auto-merge: a failed comment on a merged PR is only a warning" --contains "no comment posted" \
+  -- comment_of auto-merge-on-label.yml "$CALLED_OFF_STEP" MERGE_REPORT_FILE="$WS/landed.txt" COMMENT_FAILS=1
+assert_green "auto-merge: ...and the failure step then says why nothing was merged" \
+  --contains "stopped before merging" --contains "the label merge-approved was removed" \
+  --not-contains "did NOT complete" --not-contains "cause could not be told" \
+  -- comment_of auto-merge-on-label.yml "$AUTO_STEP" SQUASH_OUTCOME=success WAIT_CHECKS_OUTCOME=success \
+  REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/off.txt"
 # The merge step ends green without a merge then, so what follows a merge reads the `merged` output.
 squash_followers() { # prints every step condition that follows a successful squash
   grep -nE "^        if: .*steps\.squash\.outcome == 'success'" "$WF_DIR/auto-merge-on-label.yml" "$WF_DIR/owner-verdict-merge.yml" |
     sed 's/.*if: //' | sort | uniq -c
 }
 assert_green "what follows a merge requires merged == 'true'" \
-  --contains "4 always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'" \
+  --contains "3 always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'" \
+  --contains "1 always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.squash.outcome == 'cancelled')" \
   --contains "1 steps.squash.outcome == 'success' && steps.squash.outputs.merged != 'true'" \
-  --not-contains "4 always() && steps.squash.outcome == 'success'
+  --not-contains "3 always() && steps.squash.outcome == 'success'
 " -- squash_followers
-assert_green "only setting merge-approved again replaces a merge in progress; another label has its own group" \
-  --contains "github.event.label.name != 'merge-approved' && format('-other-{0}', github.run_id)" \
-  -- grep -A1 '^concurrency:' "$WF_DIR/auto-merge-on-label.yml"
+# A merge step that was cancelled may have merged: the runs after a merge start from what the PR says.
+mkdir -p "$WS/after-bin"
+cat >"$WS/after-bin/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  *"--json state"*) [ -n "$PR_STATE" ] || exit 1; echo "$PR_STATE" ;;
+  *"--json mergeCommit"*) echo 1111111111111111111111111111111111111111 ;;
+  "api "*) echo apps/api/src/x.ts ;;
+  "workflow run "*) echo "started $3" >>"$CALLS" ;;
+  "run list"*) echo 1 ;;
+esac
+STUB
+chmod +x "$WS/after-bin/gh"
+after_merge() { # <outcome of the merge step> <state of the PR>: prints the step's log and the runs it started
+  : >"$WS/calls"
+  comment_of auto-merge-on-label.yml "Dispatch post-merge runs" PATH="$WS/after-bin:$PATH" CALLS="$WS/calls" \
+    SQUASH_OUTCOME="$1" PR_STATE="$2" RUN_POLL_SLEEP=0 DISPATCH_RETRY_SLEEPS=0 DOCS_ONLY_RE='\.md$' >/dev/null ||
+    { cat "$WS/step.log"; return 1; }
+  cat "$WS/step.log" "$WS/calls"
+}
+assert_green "auto-merge: an ordinary merge starts the deploy" --contains "started deploy.yml" \
+  --contains "started ci.yml" -- after_merge success OPEN
+assert_green "auto-merge: a merge that landed in a cancelled run still starts the deploy" \
+  --contains "started deploy.yml" --contains "started ci.yml" -- after_merge cancelled MERGED
+assert_green "auto-merge: a run cancelled before the merge starts nothing" --contains "nothing to dispatch" \
+  --not-contains "started" -- after_merge cancelled OPEN
+assert_red "auto-merge: a cancelled merge that cannot be read says what to run" --contains "could not be read" \
+  -- after_merge cancelled ""
+# Only a run whose job will merge shares the PR's group, so no other run cancels a merge in progress:
+# the group suffix and the job's `if`, evaluated for the same label events.
+cat >"$WS/group.py" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+group = re.search(r"^  group: auto-merge-\$\{\{ github\.event\.pull_request\.number \}\}\$\{\{ (.*) \}\}$", text, re.M)[1]
+job_if = re.search(r"^    if: \|\n((?:      .*\n)+)", text, re.M)[1]
+
+
+def value(expr, label, labels):
+    py = expr.replace("\n", " ").replace("github.event.pull_request.labels.*.name", "labels")
+    py = py.replace("github.event.label.name", "label").replace("github.run_id", "'7'")
+    py = re.sub(r"!(?!=)", " not ", py.replace("&&", " and ").replace("||", " or "))
+    names = {"label": label, "labels": labels, "contains": lambda a, b: b in a, "format": str.format}
+    return eval(f"({py})", {"__builtins__": {}}, names)
+
+
+bad = []
+for label in ("merge-approved", "ready", "do-not-merge"):
+    for blocker in ([], ["do-not-merge"], ["awaiting-pm-review"]):
+        labels = ["merge-approved", label, *blocker]
+        merges, shared = bool(value(job_if, label, labels)), value(group, label, labels) == ""
+        if merges != shared:
+            bad.append(f"label {label} on {labels}: merges={merges}, shares the group={shared}")
+if not re.search(r"^  cancel-in-progress: true$", text, re.M):
+    bad.append("setting merge-approved again must replace the merge in progress")
+print("\n".join(bad) or "OK: groups")
+sys.exit(1 if bad else 0)
+PY
+assert_green "only a run that will merge can cancel a merge in progress" --contains "OK: groups" \
+  -- python3 "$WS/group.py" "$WF_DIR/auto-merge-on-label.yml"
+sed "s/ || contains(github.event.pull_request.labels.\*.name, 'do-not-merge'))/)/" "$WF_DIR/auto-merge-on-label.yml" >"$WS/shared-group.yml"
+assert_red "groups: a skipped run that shares the group is refused" --contains "merges=False, shares the group=True" \
+  -- python3 "$WS/group.py" "$WS/shared-group.yml"
 
 # The comment is posted only while the job runs: every step has its own limit, the limits of the wait
 # and merge steps cover the worst case of the scripts, and together they fit into the job's limit.
@@ -563,7 +657,10 @@ def dispatches(code):
     polls = len(re.search(r"for poll in ([\d ]+);", code).group(1).split())
     if not cap(r'"\$@"'):
         problems.append(f"{name}: dispatch() runs its command without a limit")
-    return (cap("gh pr view") + cap("gh api")
+    reads = sum(int(n) + 5 for n in re.findall(r"timeout -k 5 (\d+) gh pr view", code))
+    # Every pause of RUN_POLL_SLEEP outside the poll loop, which is counted with its polls.
+    extra = len(re.findall(r'(?m)^\s*sleep "\$RUN_POLL_SLEEP"', code)) - 1
+    return (reads + extra * pause + cap("gh api")
             + len(re.findall(r"\bdispatch \S+ gh workflow run", code)) * ((len(sleeps) + 1) * cap(r'"\$@"') + sum(sleeps))
             + polls * (pause + cap("gh run list")))
 
