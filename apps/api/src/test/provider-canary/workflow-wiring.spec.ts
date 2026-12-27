@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { DEFAULT_TIMEOUT_MS } from '@crm/inference'
 import { describe, expect, it } from 'vitest'
 import { RESUME_EXTRACTION_MODELS } from '../../resumes/resume-ai.service'
+import { REPO_ROOT } from '../__test-helpers__/repo-root'
 import { DAILY_CHECKS, WEEKLY_CHECKS } from './providers'
 import { RETRY_WAIT_MS, type CanaryCheck } from './run-checks'
 
@@ -10,7 +11,7 @@ import { RETRY_WAIT_MS, type CanaryCheck } from './run-checks'
  * The workflows are what runs the canary: this spec reads them as text (no YAML parser is a
  * dependency of apps/api) and holds them to the entry point and to each check's own secrets.
  */
-const WORKFLOWS = join(__dirname, '..', '..', '..', '..', '..', '.github', 'workflows')
+const WORKFLOWS = join(REPO_ROOT, '.github', 'workflows')
 const ENTRY = 'pnpm --filter @crm/api exec tsx src/test/provider-canary/main.ts'
 const DIR = '"$RUNNER_TEMP/provider-canary"'
 
