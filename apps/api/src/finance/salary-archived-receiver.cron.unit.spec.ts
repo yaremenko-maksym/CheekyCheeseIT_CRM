@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { makeService } from './__test-helpers__/salary-month-gap-service'
 
 // Manager-role plan PR 5c: the junior manager snapshot reads tables this fake db does not
 // model; it is pinned in junior-salary-attribution.util.spec.ts, so a no-manager double here.
@@ -33,6 +34,7 @@ describe('createMonthlySalaries — AC1: the employee SELECT excludes archived u
             findFirst: vi.fn().mockResolvedValue({ id: 'admin-1', role: 'ADMIN' }),
           },
           projectMembers: { findMany: projectMembersFindMany },
+          userAuditLog: { findMany: vi.fn().mockResolvedValue([]) },
         },
         insert: vi.fn(),
       },
@@ -54,5 +56,36 @@ describe('createMonthlySalaries — AC1: the employee SELECT excludes archived u
     // The roles the cron is FOR must still be bound — a fix that narrowed the
     // query into selecting nobody would also "exclude archived employees".
     expect(reads.map(({ params }) => params)).toEqual([['HR'], ['JUNIOR']])
+  })
+
+  // AC9 (owner decision 2026-08-19): the archive of the JUNIOR's SENIOR/DROP archives the project
+  // and leaves `project_members.leftAt` empty (users.archive.spec.ts). It must not stop the
+  // JUNIOR's own salary.
+  it('AC9: a JUNIOR on a project whose senior/drop was JUST archived still accrues', async () => {
+    const { svc, insertedValues } = makeService({
+      activeMembers: [
+        {
+          user: {
+            id: 'jr-survivor',
+            email: 'jr@test.com',
+            displayName: 'Junior',
+            monthlySalary: '300.00',
+            createdAt: new Date('2025-01-10T09:00:00Z'),
+          },
+          project: {
+            id: 'proj-of-archived-senior',
+            name: 'Alpha',
+            status: 'ACTIVE',
+            archivedAt: new Date('2026-08-19T00:00:00Z'),
+            financeSettings: null,
+          },
+        },
+      ],
+    })
+
+    await svc.createMonthlySalaries('2099-12')
+
+    expect(insertedValues.map((v) => v['receiverId'])).toEqual(['jr-survivor'])
+    expect(insertedValues[0]).toMatchObject({ type: 'SALARY', status: 'PENDING', amount: '300.00' })
   })
 })

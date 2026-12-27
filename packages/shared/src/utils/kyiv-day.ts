@@ -216,8 +216,8 @@ export function transactionBusinessDay(
 
 /**
  * The earliest business day an ADMIN may record the payment of a salary on: the salary's own day,
- * or the KYIV day the row was created when that is earlier. A planned salary carries a day in the
- * future, and paying it early records the day the money really left (owner decision 2026-12-27).
+ * or, while that day is still ahead, the KYIV day the row was created. Paying a planned salary early
+ * records the day the money really left (owner decision 2026-12-27).
  *
  * ONE definition for the server floor and the pay dialog's picker. `null` for an unparseable row.
  */
@@ -226,7 +226,6 @@ export function earliestSalaryPaymentDay(
   createdAt: string | Date,
 ): string | null {
   const own = transactionBusinessDay(txDate, createdAt)
-  const created = transactionBusinessDay(null, createdAt)
-  if (own === null || created === null) return own
-  return created < own ? created : own
+  if (own === null || own <= kyivToday()) return own
+  return transactionBusinessDay(null, createdAt) ?? own
 }

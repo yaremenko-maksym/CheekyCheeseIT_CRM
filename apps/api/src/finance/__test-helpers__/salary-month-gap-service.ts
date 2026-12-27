@@ -76,8 +76,12 @@ export function makeService(data: StubData = {}): {
 
   const juniors = () => juniorRows(data.activeMembers ?? [])
 
+  // Nobody in these fixtures was ever archived and restored.
+  const userAuditLog = { findMany: () => Promise.resolve([]) }
+
   const dbtx = {
     query: {
+      userAuditLog,
       transactions: {
         findFirst: (args: { where: unknown; columns?: Record<string, unknown> }) => {
           automaticFindFirstArgs = args
@@ -143,6 +147,7 @@ export function makeService(data: StubData = {}): {
   const dbStub = {
     db: {
       query: {
+        userAuditLog,
         users: {
           findMany: (args: { where: unknown; with?: unknown }) => {
             if (args.with) {

@@ -72,10 +72,18 @@ export async function resolveJuniorSalaryAttribution(
   const memberships = await conn.query.projectMembers.findMany({
     where: eq(projectMembers.userId, receiverId),
     columns: { joinedAt: true, leftAt: true },
-    with: { project: { columns: { status: true, managerId: true } } },
+    with: { project: { columns: { status: true, managerId: true, archivedAt: true } } },
   })
+  // An archived project ends its memberships too: the archive of a SENIOR leaves them open.
   const managerId = juniorSalaryManagerId(
-    memberships.filter((m) => membershipCoversMonth(m, salaryMonth)).map((m) => m.project),
+    memberships
+      .filter(({ joinedAt, leftAt, project }) =>
+        membershipCoversMonth(
+          { joinedAt, leftAt: leftAt ?? project?.archivedAt ?? null },
+          salaryMonth,
+        ),
+      )
+      .map((m) => m.project),
   )
   if (!managerId) return NO_MANAGER
 

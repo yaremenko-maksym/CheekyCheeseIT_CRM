@@ -145,7 +145,9 @@ describe('membershipCoversMonth', () => {
 })
 
 type Span = { joinedAt: Date; leftAt: Date | null }
-type Membership = Span & { project: { status: string; managerId: string | null } | null }
+type Membership = Span & {
+  project: { status: string; managerId: string | null; archivedAt: Date | null } | null
+}
 const OPEN_SINCE_JANUARY: Span = { joinedAt: new Date('2026-01-10T00:00:00Z'), leftAt: null }
 type ManagerRow = { managerSharePercent: number | null; archivedAt: Date | null; role: string }
 
@@ -174,9 +176,10 @@ const on = (
   managerId: string | null,
   status = 'ACTIVE',
   span = OPEN_SINCE_JANUARY,
+  archivedAt: Date | null = null,
 ): Membership => ({
   ...span,
-  project: { status, managerId },
+  project: { status, managerId, archivedAt },
 })
 
 describe('resolveJuniorSalaryAttribution', () => {
@@ -216,12 +219,32 @@ describe('resolveJuniorSalaryAttribution', () => {
     expect(membersFindMany).toHaveBeenCalledWith({
       where: expect.anything(),
       columns: { joinedAt: true, leftAt: true },
-      with: { project: { columns: { status: true, managerId: true } } },
+      with: { project: { columns: { status: true, managerId: true, archivedAt: true } } },
     })
     expect(usersFindFirst).toHaveBeenNthCalledWith(2, {
       where: expect.anything(),
       columns: { managerSharePercent: true, archivedAt: true, role: true },
     })
+  })
+
+  // The archive of a project closes the memberships, the archive of its SENIOR leaves them open:
+  // both charge the manager for the month of the archive and for no later one.
+  it.each([
+    ['membership closed', '2026-12-10T09:00:00Z'],
+    ['membership left open', null],
+  ])('a project archived during the month, %s', async (_name, leftAt) => {
+    const ended = new Date('2026-12-10T09:00:00Z')
+    const span = { ...OPEN_SINCE_JANUARY, leftAt: leftAt ? new Date(leftAt) : null }
+    const inMonth = async (month: string) => {
+      const { db } = fakeDb({
+        role: 'JUNIOR',
+        memberships: [on(MANAGER, 'ACTIVE', span, ended)],
+        manager: manager(15),
+      })
+      return (await resolveJuniorSalaryAttribution(db, JUNIOR, month)).managerId
+    }
+    expect(await inMonth('2026-12')).toBe(MANAGER)
+    expect(await inMonth('2027-01')).toBeNull()
   })
 
   it('mixed managers -> empty snapshot, no manager read', async () => {

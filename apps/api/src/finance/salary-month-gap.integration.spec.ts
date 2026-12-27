@@ -26,6 +26,7 @@ import {
   salaryMonthInitializations,
   transactionAuditLog,
   transactions,
+  userAuditLog,
   users,
 } from '../database/schema'
 import * as schema from '../database/schema'
@@ -441,6 +442,8 @@ describe.skipIf(!hasDatabaseUrl())(
       await db.insert(projectFinanceSettings).values([
         { projectId: PROJ_JUNIOR_MULTI_A, juniorSalaryOverride: '1234' },
         { projectId: PROJ_JUNIOR_MULTI_B, juniorSalaryOverride: '5678' },
+        // Not agreed yet, so not the pay of the junior on it.
+        { projectId: PROJ_DRAFT, juniorSalaryOverride: '9999' },
       ])
       await db.insert(projectMembers).values([
         { projectId: PROJ_JUNIOR, userId: JUNIOR_MISSING.id, leftAt: null },
@@ -833,6 +836,44 @@ describe.skipIf(!hasDatabaseUrl())(
       const accruedIds = accrued.map((r) => r.receiverId)
       expect(accruedIds).toEqual(expect.arrayContaining(worked))
       for (const id of late) expect(accruedIds).not.toContain(id)
+    })
+
+    it('a past month: own amount before the project, and nothing while the person was archived', async () => {
+      const people = [JUNIOR_MULTI_PROJECT.id, JUNIOR_NO_PROJECT.id, HR_AUDIT_PROOF.id]
+      await dbSvc.db
+        .update(users)
+        .set({ createdAt: new Date('2020-01-10T10:00:00.000Z') })
+        .where(inArray(users.id, people))
+      // Written the way UserArchiveService.unarchive does.
+      await dbSvc.db.insert(userAuditLog).values(
+        [JUNIOR_NO_PROJECT.id, HR_AUDIT_PROOF.id].map((targetId) => ({
+          actorId: ADMIN.id,
+          targetId,
+          action: 'user_unarchived',
+          changes: { archivedAt: { before: '2020-04-15T10:00:00.000Z', after: null } },
+          createdAt: new Date('2020-06-10T10:00:00.000Z'),
+        })),
+      )
+      const listed = async (month: string) => {
+        const res = await app.inject({
+          method: 'GET',
+          url: `/api/finance/salary-month-gap?month=${month}`,
+          cookies: { jwt: tokenFor(ADMIN) },
+        })
+        const { missing } = res.json() as {
+          missing: Array<{ userId: string; projectId: string | null; expectedAmount: number }>
+        }
+        return missing.filter((m) => people.includes(m.userId))
+      }
+      // Both projects of this junior were joined today.
+      expect(await listed('2020-05')).toEqual([
+        expect.objectContaining({
+          userId: JUNIOR_MULTI_PROJECT.id,
+          projectId: null,
+          expectedAmount: 900,
+        }),
+      ])
+      expect((await listed('2020-06')).map((m) => m.userId).sort()).toEqual([...people].sort())
     })
 
     // security-review HIGH-1 — real end-to-end proof: the row `createdBy` is

@@ -87,6 +87,7 @@ vi.mock('@/components/ui/date-picker', () => ({
     value,
     onChange,
     minDate,
+    maxDate,
     id,
     'aria-describedby': ariaDescribedBy,
     'data-testid': dataTestId,
@@ -94,6 +95,7 @@ vi.mock('@/components/ui/date-picker', () => ({
     value: string
     onChange: (value: string) => void
     minDate?: string
+    maxDate?: string
     id?: string
     'aria-describedby'?: string
     'data-testid'?: string
@@ -103,6 +105,7 @@ vi.mock('@/components/ui/date-picker', () => ({
       type="date"
       value={value}
       min={minDate}
+      max={maxDate}
       aria-describedby={ariaDescribedBy}
       data-testid={dataTestId}
       onChange={(event) => onChange(event.target.value)}
@@ -480,6 +483,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       )
       // item (d): max(Kyiv today, floor) as an exact literal.
       expect(picker).toHaveValue('2026-10-22')
+      expect(picker).toHaveAttribute('max', '2026-10-22')
     })
 
     it('created 21:30Z (already the next day in Kyiv): every surface names 21 Oct', async () => {
@@ -500,6 +504,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       renderNull('2026-10-20T21:30:00.000Z') // Kyiv 00:30 on 21 Oct
       await screen.findByTestId('pay-salary-account-admin-kostya-id')
       expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('2026-10-21')
+      expect(screen.getByTestId('pay-salary-txdate')).toHaveAttribute('max', '2026-10-21')
     })
 
     it('paying with the picker minimum submits exactly that day', async () => {
@@ -531,6 +536,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
       expect(screen.getByTestId('pay-salary-txdate')).not.toHaveAttribute('min')
       expect(screen.queryByText(/Найраніша доступна дата/)).toBeNull()
       expect(screen.getByTestId('pay-salary-txdate')).toHaveValue('2026-10-22')
+      expect(screen.getByTestId('pay-salary-txdate')).toHaveAttribute('max', '2026-10-22')
     })
   })
 
@@ -546,6 +552,7 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     const date = await screen.findByTestId('pay-salary-txdate')
     await waitFor(() => expect(date).toHaveValue(kyivToday()))
     expect(date).toHaveAttribute('min', kyivDayOf(new Date(createdAt)))
+    expect(date).toHaveAttribute('max', kyivToday())
   })
 
   it('recomputes the payment date when the salary transaction changes without remounting', async () => {

@@ -267,6 +267,23 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
     })
   })
 
+  it("refuses an ADMIN a day before the salary's own day once that day has come", async () => {
+    resolveForReal()
+    const h = make({
+      tx: pendingSalary({
+        txDate: new Date('2026-10-21T00:00:00.000Z'),
+        createdAt: new Date('2026-10-01T09:00:00.000Z'),
+      }),
+    })
+    await expect(
+      h.svc.paySalary(SALARY_ID, { ...personal, txDate: '2026-10-20' }, ADMIN),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION' },
+      status: 400,
+    })
+    expect(h.setCalls).toHaveLength(0)
+  })
+
   // SR-809-M-1 (PR #868): omitting the date resolves to "now", and "now" is
   // still bound by the obligation date — it cannot predate a future-dated row.
   it('refuses an omitted payment date when today is before the obligation date', async () => {

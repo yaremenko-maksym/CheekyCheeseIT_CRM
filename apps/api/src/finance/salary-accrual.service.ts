@@ -1,5 +1,5 @@
 /**
- * The monthly salary accrual: one PENDING SALARY per HR and per JUNIOR on an active project, claimed
+ * The monthly salary accrual: one PENDING SALARY per HR and per JUNIOR, on a project or not, claimed
  * per receiver and month. Built by `SalaryPaymentService`, which hands it its own collaborators
  * and logger; the cron and the ADMIN backfill reach it through that service.
  */

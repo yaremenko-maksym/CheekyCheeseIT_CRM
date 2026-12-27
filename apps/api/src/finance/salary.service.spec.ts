@@ -40,6 +40,7 @@ function makeService(opts: {
   members?: Row[]
   markerReceiverIds?: string[]
   automaticReceiverIds?: string[]
+  restores?: Row[]
 }) {
   // First select() is the marker read, the second the automatic-rows read
   // (Promise.all order in resolveSalaryMonthGap).
@@ -62,6 +63,7 @@ function makeService(opts: {
         users: {
           findMany: vi.fn(async (args: { with?: unknown }) => (args.with ? juniors : employees)),
         },
+        userAuditLog: { findMany: vi.fn(async () => opts.restores ?? []) },
       },
       select,
     },
@@ -125,6 +127,77 @@ describe('SalaryService: a month before the account existed', () => {
       (await svc.resolveJuniorSalaryPopulation(month)).receivers.map((r) => r.id)
     expect(await ids('2026-05')).toEqual(['jr-may'])
     expect(await ids('2026-06')).toEqual(['jr-may', 'jr-june'])
+  })
+})
+
+describe('SalaryService: a month at whose end the person was archived', () => {
+  const person = { email: 'p@x.io', displayName: 'Pat', monthlySalary: '300.00' }
+  const restore = (targetId: string, before: unknown, createdAt: Date) => ({
+    targetId,
+    changes: { archivedAt: { before, after: null } },
+    createdAt,
+  })
+  /** Archived in the last second of May (Kyiv). */
+  const AWAY = LAST_SECOND_OF_MAY.toISOString()
+
+  it('is left out for HR and JUNIOR; the months around it are not', async () => {
+    const { svc } = makeService({
+      employees: [{ ...person, id: 'hr-1', role: 'HR' }],
+      members: [{ user: { ...person, id: 'jr-1', role: 'JUNIOR' }, project: null }],
+      restores: [
+        restore('hr-1', AWAY, new Date('2026-07-05T09:00:00Z')),
+        restore('jr-1', AWAY, new Date('2026-07-05T09:00:00Z')),
+      ],
+    })
+    const ids = async (month: string) => [
+      ...(await svc.resolveHrSalaryReceivers(month)).map((r) => r.id),
+      ...(await svc.resolveJuniorSalaryPopulation(month)).receivers.map((r) => r.id),
+    ]
+    expect(await ids('2026-04')).toEqual(['hr-1', 'jr-1'])
+    expect(await ids('2026-05')).toEqual([])
+    expect(await ids('2026-06')).toEqual([])
+    expect(await ids('2026-07')).toEqual(['hr-1', 'jr-1'])
+  })
+
+  it('counts by Kyiv month: back before the month ended is paid, one second later is not', async () => {
+    const back = async (createdAt: Date) => {
+      const { svc } = makeService({
+        members: [{ user: { ...person, id: 'jr-1', role: 'JUNIOR' }, project: null }],
+        restores: [restore('jr-1', '2026-05-02T09:00:00.000Z', createdAt)],
+      })
+      return (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers.length
+    }
+    expect(await back(LAST_SECOND_OF_MAY)).toBe(1)
+    expect(await back(FIRST_SECOND_OF_JUNE)).toBe(0)
+  })
+
+  it('a log row without an archive time leaves nobody out', async () => {
+    const { svc } = makeService({
+      members: [{ user: { ...person, id: 'jr-1', role: 'JUNIOR' }, project: null }],
+      restores: [
+        restore('jr-1', null, FIRST_SECOND_OF_JUNE),
+        { targetId: 'jr-1', changes: {}, createdAt: FIRST_SECOND_OF_JUNE },
+      ],
+    })
+    expect((await svc.resolveJuniorSalaryPopulation('2026-05')).receivers).toHaveLength(1)
+  })
+
+  it('reads the restores of everybody, or of the one receiver on their transaction', async () => {
+    const { svc, db } = makeService({})
+    const tx = makeService({}).db.db as unknown as DrizzleTx
+    await svc.resolveHrSalaryReceivers('2026-05')
+    await svc.resolveHrSalaryReceivers('2026-05', { dbtx: tx, receiverId: 'person-1' })
+    const read = (conn: unknown) => {
+      const { calls } = vi.mocked(
+        (conn as DrizzleTx).query.userAuditLog.findMany as unknown as Mock,
+      ).mock
+      expect(calls).toHaveLength(1)
+      const { where, columns } = calls[0]![0] as { where: SQL; columns: unknown }
+      expect(columns).toEqual({ targetId: true, changes: true, createdAt: true })
+      return new PgDialect().sqlToQuery(where).params
+    }
+    expect(read(db.db)).toEqual(['user_unarchived'])
+    expect(read(tx)).toEqual(['user_unarchived', 'person-1'])
   })
 })
 
@@ -300,14 +373,38 @@ describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
     expect(out.map((r) => r.id)).toEqual(['jr-b', 'jr-a'])
   })
 
-  it('the project stops being active -> the same amount', async () => {
-    const amount = async (status: string) => {
-      const { svc } = makeService({
-        members: [{ user: junior(), project: project({ status, ...override('450.00') }) }],
-      })
-      return (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers[0]?.monthlySalary
-    }
-    expect([await amount('ACTIVE'), await amount('REJECTED')]).toEqual(['450.00', '450.00'])
+  // The archive of the SENIOR leaves the membership open on an archived project.
+  it.each([
+    ['DRAFT', { status: 'DRAFT' }],
+    ['REJECTED', { status: 'REJECTED' }],
+    ['archived', { archivedAt: new Date('2026-05-02T09:00:00Z') }],
+  ])('the override of a project that is %s is not used', async (_name, over) => {
+    const { svc } = makeService({
+      members: [{ user: junior(), project: project({ ...over, ...override('450.00') }) }],
+    })
+    const out = (await svc.resolveJuniorSalaryPopulation('2026-05')).receivers
+    expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict, r.projectId])).toEqual([
+      ['300.00', false, null],
+    ])
+  })
+
+  it('a month before the junior joined the project: their own amount, no project', async () => {
+    const { svc } = makeService({
+      members: [
+        {
+          user: junior(),
+          project: project(override('450.00')),
+          joinedAt: FIRST_SECOND_OF_JUNE,
+        },
+      ],
+    })
+    const booked = async (month: string) =>
+      (await svc.resolveJuniorSalaryPopulation(month)).receivers.map((r) => [
+        r.monthlySalary,
+        r.projectId,
+      ])
+    expect(await booked('2026-05')).toEqual([['300.00', null]])
+    expect(await booked('2026-06')).toEqual([['450.00', 'p-1']])
   })
 })
 

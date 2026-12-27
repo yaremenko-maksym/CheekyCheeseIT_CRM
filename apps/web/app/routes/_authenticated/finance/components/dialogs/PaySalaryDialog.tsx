@@ -378,6 +378,7 @@ export function PaySalaryDialog({
                 if (mutation.isError) mutation.reset()
               }}
               {...(sourceDateKey ? { minDate: sourceDateKey } : {})}
+              maxDate={sourceDateKey ? latestSettleBusinessDay(sourceDateKey) : todayKey}
               {...(sourceDateKey ? { 'aria-describedby': 'pay-salary-date-helper' } : {})}
               className="w-full h-9 text-sm max-sm:min-h-11"
               data-testid="pay-salary-txdate"
