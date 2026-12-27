@@ -23,8 +23,9 @@
 # exit semantics. The longest file (test-install-playwright-system-deps.sh) starts
 # first to minimize queue tail.
 #
-# Requires: bash, python3, node, curl, xargs. All are already required by the
-# guards themselves and are present on macOS and the ubuntu-latest runner.
+# Requires: bash, python3 with PyYAML, node, curl, xargs. All are already required
+# by the guards themselves and are present on the ubuntu-latest runner. On macOS
+# PyYAML is not: `python3 -m pip install pyyaml`, else the workflow guards are red.
 set -u
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

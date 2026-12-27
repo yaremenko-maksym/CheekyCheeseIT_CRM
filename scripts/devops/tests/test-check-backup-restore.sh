@@ -1060,7 +1060,7 @@ assert_green "every line of the drill job is guarded or allow-listed (deleted, t
 # The walk itself: one pin dropped from the guard, or one entry dropped from the
 # allow-list, is red; an entry the guard already covers is red too.
 DRILL_ARGS_LESS=()
-for a in "${DRILL_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "DRILL_ARGS_LESS[-1]" || DRILL_ARGS_LESS+=("$a"); done
+for a in "${DRILL_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "DRILL_ARGS_LESS[${#DRILL_ARGS_LESS[@]}-1]" || DRILL_ARGS_LESS+=("$a"); done
 assert_red "walk: a guard missing one pin is red" --contains "runs-on: ubuntu-latest" \
   -- python3 "$LIB_DIR/wiring-walk.py" "$DRILL_YML" drill "$WS/drill-allow.txt" -- "${DRILL_ARGS_LESS[@]}"
 grep -v '^name: Restore drill$' "$WS/drill-allow.txt" >"$WS/drill-allow-less.txt"

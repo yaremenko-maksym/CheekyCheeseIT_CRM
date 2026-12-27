@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # merge-approval-recheck.sh — reads the PR again right before a merge attempt and says whether it still
-# asks for this merge: open, on the commit that was checked (HEAD_SHA), with the label `merge-approved`
-# and without `do-not-merge` / `awaiting-pm-review`.
+# asks for this merge: open, into `main`, on the commit that was checked (HEAD_SHA), with the label
+# `merge-approved` and without `do-not-merge` / `awaiting-pm-review`.
 # auto-merge-on-label.yml passes it to gh-merge-pr-with-retry.sh as the last PRE_ATTEMPT script, so it
 # runs before EACH attempt, closest to the merge call. owner-verdict-merge.yml merges without that label
 # and uses owner-verdict-recheck.sh instead.
@@ -28,18 +28,19 @@ called_off() {
   exit 20
 }
 
-# read_pr: sets $state, $merged, $head and $labels (one per line); returns 1 on anything but a PR.
+# read_pr: sets $state, $merged, $head, $base and $labels (one per line); returns 1 on anything but a PR.
 read_pr() {
   run_with_timeout "$CALL_TIMEOUT_SECONDS" "$GH_BIN" api "repos/$REPO/pulls/$PR_NUMBER" \
-    --jq '.state, .merged, .head.sha, .labels[].name'
+    --jq '.state, .merged, .head.sha, .base.ref, .labels[].name'
   [ "$_TIMEOUT_RC" -eq 0 ] || return 1
   {
     IFS= read -r state
     IFS= read -r merged
     IFS= read -r head
+    IFS= read -r base
     labels=$(cat)
   } <<<"${_TIMEOUT_OUT//$'\r'/}"
-  [[ "$state" =~ ^(open|closed)$ && "$merged" =~ ^(true|false)$ && "$head" =~ ^[0-9a-f]{40}$ ]]
+  [[ "$state" =~ ^(open|closed)$ && "$merged" =~ ^(true|false)$ && "$head" =~ ^[0-9a-f]{40}$ && -n "$base" && "$base" != null ]]
 }
 
 if ! read_pr; then
@@ -57,6 +58,7 @@ if [ "$merged" = true ]; then
   exit 0
 fi
 [ "$state" = open ] || called_off "PR #$PR_NUMBER was closed."
+[ "$base" = main ] || called_off "the base branch of PR #$PR_NUMBER is now $base, not main."
 [ "$head" = "$HEAD_SHA" ] ||
   called_off "PR #$PR_NUMBER got a new commit (${head:0:7}) after the label was set on ${HEAD_SHA:0:7}."
 grep -qxF 'merge-approved' <<<"$labels" || called_off "the label merge-approved was removed from PR #$PR_NUMBER."

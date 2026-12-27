@@ -2,7 +2,8 @@
  * The `tx.select` double of `lockJoiningUsers` and `lockJoinedTeam` (#1690, SR-L-1 / SR-H-1).
  * Test-only.
  * `locks` records each locked user row in order: the lock strength, then the id. `archivedAt` is what the locked
- * rows read: set it to a date to archive the users between the caller's first read and the lock.
+ * rows read: set it to a date to archive the users between the caller's first read and the lock;
+ * `archivedId` narrows that to one user.
  * `roles` is the role a locked row reads, by user id. Default: the one the strength is for, SENIOR
  * under `no key update` and HR under `share`.
  * `teamLocks` and `teamArchivedAt` are the same two for the team row.
@@ -13,10 +14,11 @@
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 
-export function makeJoinLock() {
+export function makeJoinLock(roles: Record<string, string> = {}) {
   const lock = {
     archivedAt: null as Date | null,
-    roles: {} as Record<string, string>,
+    archivedId: null as string | null,
+    roles,
     locks: [] as unknown[][],
     teamArchivedAt: null as Date | null,
     teamLocks: [] as unknown[][],
@@ -34,7 +36,8 @@ export function makeJoinLock() {
           const id = params[0] as string
           lock.locks.push([strength, id])
           const role = lock.roles[id] ?? (strength === 'no key update' ? 'SENIOR' : 'HR')
-          return [{ role, archivedAt: lock.archivedAt }]
+          const archivedAt = (lock.archivedId ?? id) === id ? lock.archivedAt : null
+          return [{ role, archivedAt }]
         },
       }),
     select: () => ({

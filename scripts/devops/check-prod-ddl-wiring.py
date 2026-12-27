@@ -412,8 +412,7 @@ def find_private_leaks(private_files):
 # ---------------------------------------------------------------------------
 # Structural parse of deploy.yml
 #
-# Deliberately NOT a full YAML parse (no PyYAML dependency — same reasoning as
-# check-ssh-action-capture-stdout-version.py's header: this repo's workflow YAML
+# Deliberately NOT a full YAML parse (no PyYAML dependency): this repo's workflow YAML
 # is consistently 2-space-indented with no tabs, and a step-boundary-by-
 # indentation walk is enough to tell "inside the scp step's source:" from
 # "inside a prose comment three steps away", which is the entire distinction
