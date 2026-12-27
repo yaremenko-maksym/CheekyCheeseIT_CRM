@@ -19,7 +19,7 @@ import { isolateSoleAdmin } from './__test-helpers__/sole-admin-fixture'
 import { EtherscanService, type DepositVerification } from './etherscan.service'
 import { creditsHolding, debitsHolding } from './holding'
 import type { NbuCurrencyService } from './nbu-currency.service'
-import { withPeriodMonth } from './period-month.util'
+import { kyivPeriodMonth, withPeriodMonth } from './period-month.util'
 
 /**
  * Company-account removal S2 (leaf L-A) over a REAL PostgreSQL scratch DB (never crm_db): every
@@ -46,7 +46,6 @@ import { withPeriodMonth } from './period-month.util'
 const A_WALLET = '0xA11CE00000000000000000000000000000000A11'
 const FORMER_WALLET = '0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0'
 const COMPANY_WALLET = '0xc0ffee0000000000000000000000000000000abc'
-const POST_CUTOFF = '2026-12'
 
 const base = {
   avatarUrl: null,
@@ -538,7 +537,7 @@ describe.skipIf(!hasDatabaseUrl())('S2 — payouts land with the sole admin (rea
         managerSharePercentSource: payout.managerSharePercentSource,
         txDate: payout.txDate,
       })
-      expect(payout.periodMonth).toBe(POST_CUTOFF)
+      expect(payout.periodMonth).toBe(kyivPeriodMonth(payout.txDate))
       expect(payout.managerId).toBe(MANAGER.id)
       expect(payout.projectId).toBe(PROJECT_ID)
       expect((await requestOf(s)).status).toBe('PAID')
