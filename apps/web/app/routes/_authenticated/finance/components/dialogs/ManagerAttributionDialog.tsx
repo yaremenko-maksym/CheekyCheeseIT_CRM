@@ -46,8 +46,7 @@ function parsePercent(text: string): number | null {
 
 /**
  * ADMIN-only: which manager an unpaid junior salary or a manager settlement counts for, and at
- * what percent. The transaction list does not carry the values stored now, so the form opens empty
- * and says so instead of showing a guess.
+ * what percent. The form opens with the values stored now.
  */
 export function ManagerAttributionDialog({
   tx,
@@ -64,8 +63,8 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
   const { t } = useLingui()
   const locale = useLocale()
   const qc = useQueryClient()
-  const [choice, setChoice] = useState('')
-  const [percentText, setPercentText] = useState('')
+  const [picked, setPicked] = useState('')
+  const [percentText, setPercentText] = useState(String(tx.managerSharePercent ?? ''))
   const [submitted, setSubmitted] = useState(false)
 
   const users = useAllUsers()
@@ -73,6 +72,10 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
   const managers = (users.data ?? []).filter((u) => u.role === 'MANAGER')
   // A settlement always keeps a manager; only a salary may be left without one.
   const canClear = tx.type === 'SALARY'
+  // The API takes an active manager only, so a stored one who is not in the list cannot stay chosen.
+  const stored = managers.find((u) => u.id === tx.managerId)?.id
+  const isStoredGone = !!users.data && !!tx.managerId && !stored
+  const choice = picked || (stored ?? (canClear && tx.managerId === null ? NO_MANAGER : ''))
   const noManager = choice === NO_MANAGER
   const percent = parsePercent(percentText.trim())
   const managerError = submitted && !choice
@@ -142,12 +145,6 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
           }}
         >
           <CrmDialogBody className="space-y-4 pb-4 max-lg:[&_button]:min-h-11">
-            <p className="text-xs text-muted-foreground">
-              <Trans>
-                Поточний менеджер і його відсоток тут не показані. Збереження замінить їх.
-              </Trans>
-            </p>
-
             {users.isError && !users.data ? (
               <CashPartiesLoadError
                 testId="manager-attribution-load-error"
@@ -161,7 +158,7 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
                 </Label>
                 <Select
                   value={choice}
-                  onValueChange={setChoice}
+                  onValueChange={setPicked}
                   disabled={users.isPending || save.isPending}
                 >
                   <SelectTrigger
@@ -203,6 +200,11 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
                     className="text-xs text-destructive"
                   >
                     <Trans>Виберіть менеджера</Trans>
+                  </p>
+                )}
+                {isStoredGone && !picked && (
+                  <p className="text-xs text-muted-foreground">
+                    <Trans>Поточного менеджера немає серед активних. Виберіть іншого.</Trans>
                   </p>
                 )}
                 {users.data && managers.length === 0 && (

@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { experienceYears } from '../ResumeConfirmStep'
 
 const NOW = new Date(2026, 10, 14) // November 2026
 
 const job = (start: string | null, end: string | null, current = false) => ({ start, end, current })
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe('experienceYears (F-1, confirm summary)', () => {
   it('no experience gives no years', () => {
@@ -31,6 +35,14 @@ describe('experienceYears (F-1, confirm summary)', () => {
   it('a current job runs to this month', () => {
     // 2018-12..2026-11 = 96 months.
     expect(experienceYears([job('2018-12', null, true)], NOW)).toBe(8)
+  })
+
+  it('the month is the UTC one, as in the text the API generates', () => {
+    vi.stubEnv('TZ', 'Europe/Kyiv')
+    const now = new Date('2026-11-30T22:30:00.000Z')
+    expect(now.getMonth()).toBe(11)
+    // 2018-01..2026-11 = 107 months; the Kyiv December would make it 9 years.
+    expect(experienceYears([job('2018-01', null, true)], now)).toBe(8)
   })
 
   it('a job without a start, or without an end that is not current, is skipped', () => {
