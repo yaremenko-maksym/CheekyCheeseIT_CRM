@@ -28,6 +28,7 @@ export function getDocumentRowActions(
     download: !deleted,
     remove: !deleted && deletable,
     restore: deleted && isAdmin && stored,
-    hardDelete: deleted && isAdmin && stored,
+    // The API refuses the permanent delete of a document that a transaction still holds.
+    hardDelete: deleted && isAdmin && stored && !doc.heldByTransaction,
   }
 }
