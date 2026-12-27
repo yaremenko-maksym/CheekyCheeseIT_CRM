@@ -527,6 +527,33 @@ assert_green "owner-verdict: an Owner Verdict check that could not be read promi
 assert_green "owner-verdict: an Owner Verdict check still running is pending" --contains ":pending -->" \
   --contains "merges automatically" -- verdict_comment in_progress/null
 
+# A cancelled merge step that did merge gets no "not merged" comment. The `landed` step says so, and
+# only when it stands before the comment step.
+owner_comment_if() {
+  awk '/name: See whether a cancelled merge landed/ { landed = 1 }
+    /name: Say what is pending or failed/ { say = 1; if (!landed) exit 1 }
+    say && /^        if: / { print; exit }' "$WF_DIR/owner-verdict-merge.yml"
+}
+assert_green "owner-verdict: a merge that landed is not commented as unmerged" \
+  --contains "steps.squash.outcome != 'success' && steps.landed.outputs.merged != 'true'" -- owner_comment_if
+# When nobody could tell whether it merged, the comment says that and what to run if it did.
+printf '#!/usr/bin/env bash\n[ "$1 $2" = "pr merge" ] && sleep 3\nexit 1\n' >"$WS/gh-hung"
+chmod +x "$WS/gh-hung"
+env MAX_ATTEMPTS=1 CALL_TIMEOUT_SECONDS=1 REPORT_FILE="$WS/unknown.txt" GH_BIN="$WS/gh-hung" REPO=a/b PR_NUMBER=1 \
+  bash "$GUARD_DIR/gh-merge-pr-with-retry.sh" >/dev/null 2>&1
+unknown_comment() { # <merge report> [env…]
+  comment_of owner-verdict-merge.yml "$OWNER_STEP" REQUIRED_CONTEXTS_OUTCOME=success VERDICT_STATE=completed/success \
+    REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$1" "${@:2}"
+}
+for unknown in "a cancelled merge that cannot be read|$WS/none.txt|cancelled|failure" \
+  "an unanswered last merge call|$WS/unknown.txt|failure|skipped"; do
+  IFS='|' read -r what file squash landed_outcome <<<"$unknown"
+  assert_green "owner-verdict: $what is not commented as unmerged" --contains ":outcome-unknown -->" \
+    --contains "whether the PR is merged is not known" --contains "gh workflow run deploy.yml --ref main" \
+    --not-contains "the PR is not merged" \
+    -- unknown_comment "$file" SQUASH_OUTCOME="$squash" LANDED_OUTCOME="$landed_outcome"
+done
+
 # A merge that was called off is said on the PR, in words that do not read as a failure.
 printf 'the merge was called off: the label merge-approved was removed from PR #1.\n' >"$WS/off.txt"
 assert_green "auto-merge: a called-off merge is said on the PR" --contains "stopped before merging" \

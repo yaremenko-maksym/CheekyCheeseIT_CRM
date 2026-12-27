@@ -45,9 +45,9 @@ jobs:
     # reason is still posted. Worst cases, with 65 s for a hung API call:
     #   the wait: 600 s + a 15 s pause + a last poll of 2 calls = 745 s (limit 13 min);
     #   the merge: 4 attempts of (checks 60 + 15 + 130 s, verdict 220 s, merge call 65 s), plus 40 s of
-    #   pauses and one read of 25 s = 2025 s (limit 34 min).
-    # All limits together: 90 min. test-check-required-checks-file.sh recomputes this.
-    timeout-minutes: 92
+    #   pauses and one read of 25 s = 2025 s (limit 35 min).
+    # All limits together: 91 min. test-check-required-checks-file.sh recomputes this.
+    timeout-minutes: 93
     steps:
       - name: Find the open PR for this head
         timeout-minutes: 2
@@ -181,7 +181,7 @@ jobs:
       # GitHub refuse it. The checks get only 60 s: a run still going then starts this workflow again
       # when it completes.
       - name: Squash and merge
-        timeout-minutes: 34
+        timeout-minutes: 35
         id: squash
         if: steps.wait_checks.outcome == 'success'
         env:
@@ -221,14 +221,14 @@ jobs:
           esac
 
       # One comment per head AND kind (list-stopped / check-failed / merge-stopped / pending /
-      # nothing-pending), saying
+      # nothing-pending / outcome-unknown), saying
       # what happened: later runs for the same head and kind find the marker, in a comment by this
       # workflow's own bot, and stay silent. The kind comes from the report, also after a stopped merge
       # step: a stop that only waits for a check is `pending`, so it does not hide a later failure.
       # always(): a failed Squash step must still be reported.
       - name: Say what is pending or failed (once per head and kind)
         timeout-minutes: 3
-        if: always() && steps.decide.outputs.go == 'true' && steps.squash.outcome != 'success'
+        if: always() && steps.decide.outputs.go == 'true' && steps.squash.outcome != 'success' && steps.landed.outputs.merged != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.pr.outputs.number }}
@@ -236,6 +236,7 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           VERDICT_STATE: ${{ steps.verdict_check.outputs.state }}
           SQUASH_OUTCOME: ${{ steps.squash.outcome }}
+          LANDED_OUTCOME: ${{ steps.landed.outcome }}
           REQUIRED_CONTEXTS_OUTCOME: ${{ steps.required_contexts.outcome }}
           REPORT_FILE: ${{ runner.temp }}/required-checks-report.txt
           MERGE_REPORT_FILE: ${{ runner.temp }}/merge-report.txt
@@ -245,7 +246,13 @@ jobs:
           # After a stopped merge only the reason of the merge step counts, not the first wait.
           [ "$SQUASH_OUTCOME" = "failure" ] && REPORT_FILE="$MERGE_REPORT_FILE"
           [ -s "$REPORT_FILE" ] && report="$report"$'\n'"$(cat "$REPORT_FILE")"
-          if [ "$REQUIRED_CONTEXTS_OUTCOME" = "failure" ]; then
+          state='but the PR is not merged'
+          # A merge call without an answer: the PR may have merged, so the comment does not deny it.
+          if [ "${LANDED_OUTCOME:-}" = "failure" ] || grep -q 'actual outcome is unknown' <<<"$report"; then
+            kind=outcome-unknown
+            state='and whether the PR is merged is not known'
+            next="Check the PR. If it is merged, run: gh workflow run deploy.yml --ref main, then: gh workflow run ci.yml --ref main. If it is not, it tries again on this head only when CI or Flow Gate completes on it again."
+          elif [ "$REQUIRED_CONTEXTS_OUTCOME" = "failure" ]; then
             kind=list-stopped
             next="Reading the required check list stopped the merge before any check was read: the branch protection list and .github/required-checks.json differ (they must be equal sets), branch protection could not be read, or the file on main is unreadable; see the Owner Verdict Merge run log. It does not retry on this head by itself."
           elif grep -q '^fail:' <<<"$report"; then # the waiter prints fail:<conclusion> <name>
@@ -270,8 +277,8 @@ jobs:
             exit 0
           fi
           # shellcheck disable=SC2016 # the backticks are markdown, not command substitution
-          body=$(printf '%s\n\nOwner verdict is APPROVE for `%s`, but the PR is not merged:\n\n```\n%s\n```\n\n%s\n' \
-            "$marker" "$HEAD_SHA" "$report" "$next")
+          body=$(printf '%s\n\nOwner verdict is APPROVE for `%s`, %s:\n\n```\n%s\n```\n\n%s\n' \
+            "$marker" "$HEAD_SHA" "$state" "$report" "$next")
           gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$body"
 
       # Backlog 144 (CR-M-1): the same docs-only skip as auto-merge-on-label.yml's post-merge
