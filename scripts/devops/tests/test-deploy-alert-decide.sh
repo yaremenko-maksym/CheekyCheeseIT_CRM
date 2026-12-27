@@ -164,7 +164,7 @@ new_case crlf-name "[$(job 4 'Deploy\r\nStack' failure)]"
 assert_green "CR and LF in a job name do not split the output line" \
   --contains "failed_legs=Deploy  Stack" -- decide failure
 assert_green "the output file holds exactly two lines" --contains "lines=2" -- \
-  bash -c "echo lines=\$(wc -l <'$CASE/out.txt')"
+  bash -c "echo lines=\$(grep -c '' '$CASE/out.txt')"
 
 # ── refusals ──────────────────────────────────────────────────────────────────
 new_case unknown "[]"
