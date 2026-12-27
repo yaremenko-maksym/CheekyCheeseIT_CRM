@@ -446,7 +446,13 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
   const DEMOTED = { role: 'JUNIOR' } as const
   const ARCHIVED = { archivedAt: new Date('2027-02-02') }
 
-  describe.each(doors)('%s: the session user is read under the lock', (_door, write) => {
+  // The drop routes refuse a demoted session user with their own code, under the lock as before it.
+  const ROUTE_REFUSAL: Record<string, string> = {
+    archiveDrop: 'DROP_ARCHIVE_ADMIN_ONLY',
+    createDrop: 'DROP_CREATE_ADMIN_ONLY',
+  }
+
+  describe.each(doors)('%s: the session user is read under the lock', (door, write) => {
     it.each([
       ['demoted', ADMIN, ADMIN_ID, DEMOTED, NO_ROLE],
       ['archived', ADMIN, ADMIN_ID, ARCHIVED, FORBIDDEN],
@@ -455,6 +461,8 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
       ['the ADMIN behind an impersonation archived', AS_MANAGER, ADMIN_ID, ARCHIVED, FORBIDDEN],
     ])('%s meanwhile: refused, nothing written', async (_l, by, changedId, change, refusal) => {
       await payHr()
+      // In the MANAGER's scope for `unarchive`, or he is refused before any lock.
+      await svc.db.insert(teamMembers).values({ teamId: TEAM_ID, userId: OLD_HR_ID })
       const before = await everyone()
       const answer = await answerAfter(
         'role' in change
@@ -463,7 +471,7 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
         [changedId, 'role' in change ? change.role : change.archivedAt],
         () => write(by),
       )
-      expect(answer).toBe(refusal)
+      expect(answer).toBe(refusal === NO_ROLE ? (ROUTE_REFUSAL[door] ?? NO_ROLE) : refusal)
       expect(await everyone()).toEqual(
         before.map((user) => (user.id === changedId ? { ...user, ...change } : user)),
       )

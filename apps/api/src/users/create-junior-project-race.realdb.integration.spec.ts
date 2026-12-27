@@ -167,6 +167,7 @@ function createJunior(
     projectId,
     actorId: actor.id,
     actorRole: actor.role,
+    impersonatorId: undefined,
   })
 }
 

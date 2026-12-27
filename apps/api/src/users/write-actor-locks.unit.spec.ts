@@ -4,9 +4,10 @@
  * no transaction at all. The races are in `users.locked-decisions.realdb.integration.spec.ts`.
  */
 import type { SessionUser } from '@crm/shared'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
 import { lockUserRowsFirst } from '../common/lock-order'
+import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 import { baseInput, makeHarness } from '../test/create-user-harness'
 import { AdminUserUpdateService, type AdminUserUpdateHelpers } from './admin-user-update.service'
 import { DropCreationService } from './drop-creation.service'
@@ -52,10 +53,14 @@ const ADMIN = { id: 'adm-1', role: 'ADMIN' } as const
 const row = (id: string, role: string, archivedAt: Date | null = null) =>
   ({ id, role, archivedAt }) as Awaited<ReturnType<typeof lockUserRowsFirst>>[number]
 
-const { lockUserRowsFirst: realLockUserRowsFirst } =
-  await vi.importActual<typeof import('../common/lock-order')>('../common/lock-order')
-const { lockWriteActor: realLockWriteActor } =
-  await vi.importActual<typeof import('./manager-user-writes')>('./manager-user-writes')
+let realLockUserRowsFirst: typeof lockUserRowsFirst
+let realLockWriteActor: typeof gates.lockWriteActor
+beforeAll(async () => {
+  ;({ lockUserRowsFirst: realLockUserRowsFirst } =
+    await vi.importActual<typeof import('../common/lock-order')>('../common/lock-order'))
+  ;({ lockWriteActor: realLockWriteActor } =
+    await vi.importActual<typeof import('./manager-user-writes')>('./manager-user-writes'))
+})
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -332,6 +337,20 @@ describe('a MANAGER out of scope is refused before any row lock', () => {
   })
 })
 
+describe('a role change takes the replaced role from the locked row of the person', () => {
+  it('not from the read before the lock, nor from the row of the operator', async () => {
+    locks.mockResolvedValueOnce([row('adm-1', 'ADMIN'), row('u-1', 'JUNIOR')])
+    const f = fakeDb(undefined)
+    const returning = async () => [person()]
+    Object.assign(f.tx, { update: () => ({ set: () => ({ where: () => ({ returning }) }) }) })
+    const before = person({ role: 'HR', monthlySalary: '1000' })
+    await updateService(f, before).changeRole('u-1', 'JUNIOR', ADMIN.id, ADMIN)
+    expect(vi.mocked(markUserEditDirty).mock.calls).toEqual([
+      [f.tx, 'u-1', { ...before, role: 'JUNIOR' }, expect.anything()],
+    ])
+  })
+})
+
 describe('unarchive', () => {
   it('without an actor (an internal call) locks no operator', async () => {
     const svc = archiveService(fakeDb(person()))
@@ -355,7 +374,7 @@ describe('createUser', () => {
 
   const create = (h: ReturnType<typeof makeHarness>, over: Parameters<typeof baseInput>[0]) =>
     (h.service as unknown as Pick<UsersService, 'createUser'>).createUser(baseInput(over))
-  const senior = { role: 'SENIOR', hrIds: ['hr-1'] } as const
+  const senior = { role: 'SENIOR', hrIds: ['hr-1'] } satisfies Parameters<typeof baseInput>[0]
   const staff = { staffRoles: { 'hr-1': 'HR' } }
 
   it('locks the operator, the chosen manager and the HRs of the new team in one call', async () => {

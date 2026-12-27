@@ -660,7 +660,8 @@ const CREATE_EN_PERSONAL = 'invite-locale-create-en-personal@test.spec'
 const CREATE_DEFAULT_WORK = 'invite-locale-create-default-work@test.spec'
 const CREATE_DEFAULT_PERSONAL = 'invite-locale-create-default-personal@test.spec'
 // The actor is a seeded user: `users.created_by_id` is a FK to users (manager-role plan PR 3).
-const LOCALE_ACTOR_ID = EN_USER_ID
+const LOCALE_ACTOR_ID = 'a17a0004-0000-0000-0000-000000000009'
+const LOCALE_ACTOR_EMAIL = 'invite-locale-actor@test.spec'
 const CYRILLIC = /[А-Яа-яЁёІіЇїЄєҐґ]/
 
 describe.skipIf(!hasDatabaseUrl())(
@@ -716,6 +717,12 @@ describe.skipIf(!hasDatabaseUrl())(
         .insert(users)
         .values([
           {
+            id: LOCALE_ACTOR_ID,
+            email: LOCALE_ACTOR_EMAIL,
+            displayName: 'Invite Locale Admin',
+            role: 'ADMIN',
+          },
+          {
             id: EN_USER_ID,
             email: EN_USER_WORK,
             displayName: 'Invite Locale English',
@@ -747,7 +754,13 @@ describe.skipIf(!hasDatabaseUrl())(
         await dbSvc.db
           .delete(users)
           .where(
-            inArray(users.email, [EN_USER_WORK, UK_USER_WORK, CREATE_EN_WORK, CREATE_DEFAULT_WORK]),
+            inArray(users.email, [
+              LOCALE_ACTOR_EMAIL,
+              EN_USER_WORK,
+              UK_USER_WORK,
+              CREATE_EN_WORK,
+              CREATE_DEFAULT_WORK,
+            ]),
           )
       } catch {
         // Non-fatal cleanup failure — do not mask test results.
@@ -766,6 +779,7 @@ describe.skipIf(!hasDatabaseUrl())(
         locale: 'en',
         actorRole: 'ADMIN',
         actorId: LOCALE_ACTOR_ID,
+        impersonatorId: undefined,
       })
       expect(sent).toHaveLength(1)
       const mail = sent[0]!
@@ -786,6 +800,7 @@ describe.skipIf(!hasDatabaseUrl())(
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: LOCALE_ACTOR_ID,
+        impersonatorId: undefined,
       })
       expect(created.locale).toBe('uk')
       expect(sent).toHaveLength(1)

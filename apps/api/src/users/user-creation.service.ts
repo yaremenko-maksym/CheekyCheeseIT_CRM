@@ -357,10 +357,10 @@ export class UserCreationService {
     teamId: string,
     actor: Pick<CreateUserInput, 'actorId' | 'actorRole'>,
   ): Promise<void> {
-    await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for('no key update')
+    await tx.select().from(teams).where(eq(teams.id, teamId)).for('no key update')
     if (actor.actorRole !== 'HR') return
     const [membership] = await tx
-      .select({ id: teamMembers.id })
+      .select()
       .from(teamMembers)
       .where(
         and(

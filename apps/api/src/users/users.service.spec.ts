@@ -614,6 +614,7 @@ describe('UsersService.createUser — JUNIOR', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -636,6 +637,7 @@ describe('UsersService.createUser — JUNIOR', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -657,6 +659,7 @@ describe('UsersService.createUser — JUNIOR', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -678,6 +681,7 @@ describe('UsersService.createUser — JUNIOR', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -703,6 +707,7 @@ describe('UsersService.createUser — JUNIOR', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_EMAIL_EXISTS', statusCode: 409 }),
@@ -722,6 +727,7 @@ describe('UsersService.createUser — JUNIOR', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       })
       .catch(() => {})
 
@@ -753,6 +759,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     const insertValuesMock = (db.db.insert as ReturnType<typeof vi.fn>).mock.results[0]?.value
@@ -779,6 +786,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     // Only the work-email pre-check ran — a mutated `if (data.personalEmail)`
@@ -804,6 +812,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     // work-email check + personal-email check — a mutated guard that skips
@@ -858,6 +867,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     // 4th insert call = userEmailInvites (1: users, 2: WORK, 3: PERSONAL, 4: invite).
@@ -933,6 +943,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
         ...(given !== undefined && { locale: given }),
       })
       expect(inviteMailer.sendInvite).toHaveBeenCalledWith(
@@ -976,6 +987,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
       // COPY-H-5 (security-review PR #623 round 5): assertEmailAvailable's
       // message is Russian now — this is the SAME shared function
@@ -1005,6 +1017,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
     ).resolves.toMatchObject({ id: other.id })
   })
@@ -1027,6 +1040,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     const findFirstMock = db.db.query.userEmails.findFirst as ReturnType<typeof vi.fn>
@@ -1061,6 +1075,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
     ).rejects.toThrow('Failed to create user')
   })
@@ -1109,6 +1124,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
         monthlySalary: 1000,
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
     ).resolves.toMatchObject({ id: junior.id })
 
@@ -1139,6 +1155,7 @@ describe('UsersService.createUser — user_emails writes (§4.4)', () => {
       monthlySalary: 1000,
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
     })
 
     expect(db.db.transaction).toHaveBeenCalledTimes(1)
@@ -2026,6 +2043,7 @@ describe('UsersService.createUser — SENIOR', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: senior.displayName,
       role: 'SENIOR',
@@ -2053,6 +2071,7 @@ describe('UsersService.createUser — SENIOR', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: senior.displayName,
       role: 'SENIOR',
@@ -2085,6 +2104,7 @@ describe('UsersService.createUser — SENIOR', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: senior.displayName,
       role: 'SENIOR',
@@ -2112,6 +2132,7 @@ describe('UsersService.createUser — SENIOR', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: 'Ivan Drago',
       role: 'SENIOR',
@@ -2141,6 +2162,7 @@ describe('UsersService.createUser — SENIOR', () => {
         technicalRoles: ['BACKEND_ENGINEER'],
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
       }),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_EMAIL_EXISTS', statusCode: 409 }),
@@ -2163,6 +2185,7 @@ describe('UsersService.createUser — HR', () => {
       const result = await service.createUser({
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
         email: user.email,
         displayName: user.displayName,
         role,
@@ -2190,6 +2213,7 @@ describe('UsersService.createUser — profile fields', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -2208,6 +2232,7 @@ describe('UsersService.createUser — profile fields', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: senior.displayName,
       role: 'SENIOR',
@@ -2226,6 +2251,7 @@ describe('UsersService.createUser — profile fields', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: senior.email,
       displayName: senior.displayName,
       role: 'SENIOR',
@@ -2243,6 +2269,7 @@ describe('UsersService.createUser — profile fields', () => {
     const result = await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: hr.email,
       displayName: hr.displayName,
       role: 'HR',
@@ -2263,6 +2290,7 @@ describe('UsersService.createUser — profile fields', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -2282,6 +2310,7 @@ describe('UsersService.createUser — profile fields', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -2685,6 +2714,7 @@ describe('UsersService.createUser — avatarUrl', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -2706,6 +2736,7 @@ describe('UsersService.createUser — avatarUrl', () => {
     await service.createUser({
       actorRole: 'ADMIN',
       actorId: 'actor-test-id',
+      impersonatorId: undefined,
       email: junior.email,
       displayName: junior.displayName,
       role: 'JUNIOR',
@@ -3334,6 +3365,7 @@ describe('UsersService.createUser — ut-12 ADMIN block', () => {
       service.createUser({
         actorRole: 'ADMIN',
         actorId: 'actor-test-id',
+        impersonatorId: undefined,
         email: 'newadmin@example.com',
         displayName: 'New Admin',
         role: 'ADMIN',

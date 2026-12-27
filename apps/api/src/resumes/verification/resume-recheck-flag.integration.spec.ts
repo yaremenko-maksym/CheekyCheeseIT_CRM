@@ -27,10 +27,10 @@ import { ResumeVerificationService } from './resume-verification.service'
 import { loadOwnerContacts } from './verification-runner'
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
-const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 
 const OWNER_ID = 'b4420000-0000-4000-8000-000000000001'
 const ADMIN_ID = 'b4420000-0000-4000-8000-000000000002'
+const ADMIN_ACTOR = { id: ADMIN_ID, role: 'ADMIN' } as const
 const IDS = [OWNER_ID, ADMIN_ID]
 const OWNER = {
   displayName: 'Olena Koval',

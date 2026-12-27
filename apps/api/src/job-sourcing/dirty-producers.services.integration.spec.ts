@@ -20,7 +20,6 @@ import { JobSourcingService } from './job-sourcing.service'
 import { JobSourceRegistry } from './registry/job-source-registry'
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
-const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 
 /**
  * r5 Task 4.6 S5 fix round 1 (CR-M-2, SPEC-M-1): the producer HOOKS, driven through the real
@@ -48,6 +47,7 @@ vi.mock('./ownership/dirty-work.store', async (importOriginal) => {
 const TAG = randomUUID().slice(0, 8)
 const id = () => randomUUID()
 const ADMIN_ID = id()
+const ADMIN_ACTOR = { id: ADMIN_ID, role: 'ADMIN' } as const
 const admin: SessionUser = {
   id: ADMIN_ID,
   email: `s5f-${TAG}-admin@test.spec`,
