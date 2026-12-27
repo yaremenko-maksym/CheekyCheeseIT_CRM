@@ -174,7 +174,13 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
                     data-testid="manager-attribution-manager-trigger"
                   >
                     <SelectValue
-                      placeholder={users.isPending ? t`Завантаження…` : t`Виберіть менеджера`}
+                      placeholder={
+                        users.isPending ? (
+                          <Trans context="loading data">Завантаження…</Trans>
+                        ) : (
+                          t`Виберіть менеджера`
+                        )
+                      }
                     />
                   </SelectTrigger>
                   <SelectContent>

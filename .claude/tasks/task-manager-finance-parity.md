@@ -75,9 +75,10 @@ Critical zone (finance + RBAC, `contracts.md` §2.1): security-reviewer mandator
 - **MFP-CONC-1 (accepted best-effort, backlog 538):** payout confirmation and the expense with a named
   payer read the party with a plain READ COMMITTED read on the write transaction, no lock and no
   predicate on the insert. An ADMIN demoted / archived after that read and before commit is still
-  named on the row. Impact none (the money moved while he was a partner); stop rule, owner rule
-  2026-12-01 (SR-L-1 / CR-L-3, PR #1640).
-- No new lock order. Lock-order LOW/MED findings without data loss -> backlog (owner rule 2026-12-02).
+  named on the row. Impact none (the money moved while he was a partner); accepted then under the
+  2026-12-01 stop rule (SR-L-1 / CR-L-3, PR #1640), repealed 2026-12-27: now ordinary open work.
+- No new lock order. Lock-order LOW/MED findings are fixed like any other (owner decision 2026-12-27 replaces the
+  2026-12-02 backlog rule).
 
 ## Design tier: 3
 

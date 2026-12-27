@@ -2,7 +2,7 @@
  * Manager-role plan PR 5c: the ADMIN-only row-level edit of the manager snapshot on a junior SALARY
  * or a MANAGER_SETTLEMENT expense. Hand-written literals only.
  */
-import { BadRequestException, HttpException } from '@nestjs/common'
+import { HttpException } from '@nestjs/common'
 import { ZodError } from 'zod'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
@@ -19,6 +19,11 @@ const TX_ID = 'f0000000-0000-4000-8000-000000000002'
 const OLD_MANAGER = 'f0000000-0000-4000-8000-000000000003'
 const NEW_MANAGER = 'f0000000-0000-4000-8000-000000000004'
 const IMPERSONATOR_ID = 'f0000000-0000-4000-8000-000000000005'
+
+const NOT_EDITABLE = {
+  status: 400,
+  response: { code: 'FINANCE_MANAGER_ATTRIBUTION_NOT_EDITABLE' },
+}
 
 const actor = (over: Partial<SessionUser> = {}) =>
   ({ id: ADMIN_ID, role: 'ADMIN', ...over }) as SessionUser
@@ -300,16 +305,13 @@ describe('TransactionManagerAttributionService.setAttribution — refusals', () 
     const h = setup({ ...juniorSalary, receiver: { role: 'HR' } })
     await expect(
       h.service.setAttribution(actor(), TX_ID, { managerId: NEW_MANAGER, managerSharePercent: 5 }),
-    ).rejects.toBeInstanceOf(BadRequestException)
+    ).rejects.toMatchObject(NOT_EDITABLE)
     expect(h.usersFindFirst).not.toHaveBeenCalled()
     expect(h.update).not.toHaveBeenCalled()
   })
 })
 
 describe('assertAttributionEditable', () => {
-  const REFUSAL = new BadRequestException(
-    'Only a junior SALARY after the cutoff that is not paid yet, or a manager settlement, takes a manager attribution',
-  )
   // The thrown error, or undefined when the row is editable.
   const verdict = (row: Record<string, unknown>, managerId: string | null = NEW_MANAGER) => {
     try {
@@ -330,7 +332,7 @@ describe('assertAttributionEditable', () => {
   })
 
   it('a settlement cannot lose its manager', () => {
-    expect(verdict(settlement, null)).toEqual(REFUSAL)
+    expect(verdict(settlement, null)).toMatchObject(NOT_EDITABLE)
   })
 
   it('a salary paid while the window was open says that the row changed', () => {
@@ -339,8 +341,12 @@ describe('assertAttributionEditable', () => {
       response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
     })
     // A PAID HR or legacy salary never took a manager, so nothing changed under the ADMIN.
-    expect(verdict({ ...juniorSalary, status: 'PAID', receiver: { role: 'HR' } })).toEqual(REFUSAL)
-    expect(verdict({ ...juniorSalary, status: 'PAID', periodMonth: '2026-11' })).toEqual(REFUSAL)
+    expect(verdict({ ...juniorSalary, status: 'PAID', receiver: { role: 'HR' } })).toMatchObject(
+      NOT_EDITABLE,
+    )
+    expect(verdict({ ...juniorSalary, status: 'PAID', periodMonth: '2026-11' })).toMatchObject(
+      NOT_EDITABLE,
+    )
   })
 
   it.each([
@@ -367,8 +373,6 @@ describe('assertAttributionEditable', () => {
       },
     ],
   ])('%s is refused', (_label, row) => {
-    const err = verdict(row)
-    expect(err).toBeInstanceOf(BadRequestException)
-    expect(err).toEqual(REFUSAL)
+    expect(verdict(row)).toMatchObject(NOT_EDITABLE)
   })
 })

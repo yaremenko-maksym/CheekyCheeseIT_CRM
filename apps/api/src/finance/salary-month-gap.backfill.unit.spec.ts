@@ -5,7 +5,7 @@
  *     post-backfill gap. The gap report itself: salary-month-gap.unit.spec.ts.
  *   - CR-M-1: the report and the backfill name the same people, only those who worked in the month.
  */
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
@@ -29,6 +29,14 @@ vi.mock('./junior-salary-attribution.util', async (importOriginal) => ({
     managerSharePercentSource: null,
   }),
 }))
+
+// The backfill takes finished months only, so the clock stands after MONTH.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2100-01-15T10:00:00.000Z') })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('backfillSalaryMonth — RBAC guard (ADMIN only, narrower than the report)', () => {
   const forbiddenRoles: SessionUser['role'][] = ['SENIOR', 'JUNIOR', 'HR', 'DROP']

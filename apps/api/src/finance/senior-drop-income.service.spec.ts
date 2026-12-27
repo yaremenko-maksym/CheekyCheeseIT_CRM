@@ -116,6 +116,8 @@ interface Harness {
   transaction: ReturnType<typeof vi.fn>
   /** The caller's `users` row as read under the lock: `[row]`, `[]` when it is gone. */
   lockCaller: ReturnType<typeof vi.fn>
+  /** The project row as read under the lock: unchanged by default. */
+  lockProject: ReturnType<typeof vi.fn>
   afterCreated: ReturnType<typeof vi.fn>
   findOne: ReturnType<typeof vi.fn>
 }
@@ -137,6 +139,9 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
   const lockCaller = vi.fn(async (_where: unknown, _strength: unknown): Promise<unknown[]> => [
     { archivedAt: null },
   ])
+  const lockProject = vi.fn(async (_where: unknown, _strength: unknown): Promise<unknown[]> => [
+    opts.project,
+  ])
   const conn = {
     query: {
       transactions: { findFirst: txFindFirst },
@@ -147,14 +152,14 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
       consumedTxHashes: { findFirst: consumedFindFirst },
     },
     insert,
-    select: (fields?: Record<string, unknown>) =>
-      fields && 'archivedAt' in fields
-        ? {
-            from: () => ({
-              where: (where: unknown) => ({ for: (s: unknown) => lockCaller(where, s) }),
-            }),
-          }
-        : liveReceiptSelect(),
+    // The caller's row is locked by named columns, the project as a whole row.
+    select: (fields?: Record<string, unknown>) => {
+      const lock = fields ? 'archivedAt' in fields && lockCaller : lockProject
+      if (!lock) return liveReceiptSelect()
+      return {
+        from: () => ({ where: (where: unknown) => ({ for: (s: unknown) => lock(where, s) }) }),
+      }
+    },
     // The insert runs in its own transaction (#1578); the double hands the same executor in.
     transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(conn)),
   }
@@ -185,6 +190,7 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
     returning,
     transaction: conn.transaction,
     lockCaller,
+    lockProject,
     afterCreated,
     findOne,
   }
@@ -300,8 +306,7 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
 
     await call(h, k, payload())
 
-    // Twice: the guard read, then the manager share snapshot's own read inside the insert's
-    // transaction (#1578).
+    // The guard read, then the manager share snapshot's own inside the insert's transaction (#1578).
     expect(h.projectsFindFirst).toHaveBeenCalledTimes(2)
     expect(h.insert).toHaveBeenCalledTimes(1)
   })
@@ -634,7 +639,7 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
   })
 
   // ── The archived refusal again, on the locked row ──────────────────────
-  it('locks the caller FOR SHARE first in the transaction, before the project is read again', async () => {
+  it('locks the caller, then the project, FOR SHARE before the manager share is read', async () => {
     const h = build({ project: k.project, user: k.user })
     await call(h, k, payload())
 
@@ -643,10 +648,50 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
     expect(compileWhere(where).params).toEqual([k.session.id])
     expect(strength).toBe('share')
     const lockedAt = h.lockCaller.mock.invocationCallOrder[0]!
-    const projectReads = h.projectsFindFirst.mock.invocationCallOrder
     expect(h.transaction.mock.invocationCallOrder[0]).toBeLessThan(lockedAt)
-    expect(projectReads.at(-1)).toBeGreaterThan(lockedAt)
+
+    expect(h.lockProject).toHaveBeenCalledTimes(1)
+    const [projectWhere, projectStrength] = h.lockProject.mock.calls[0]!
+    expect(compileWhere(projectWhere).params).toEqual([k.project['id']])
+    expect(projectStrength).toBe('share')
+    const projectLockedAt = h.lockProject.mock.invocationCallOrder[0]!
+    expect(projectLockedAt).toBeGreaterThan(lockedAt)
+    // The last read of the project is the manager share snapshot's.
+    expect(h.projectsFindFirst.mock.invocationCallOrder.at(-1)).toBeGreaterThan(projectLockedAt)
   })
+
+  it.each([
+    ['is gone', undefined, 404, 'PROJECT_NOT_FOUND'],
+    [
+      'left ACTIVE and has another owner',
+      { ...k.wrongOwnerProject, status: 'REJECTED' },
+      400,
+      'PROJECT_NOT_ACTIVE',
+    ],
+    [
+      'has another owner and became USDT',
+      { ...k.wrongOwnerProject, paymentType: 'USDT' },
+      403,
+      k.wrongOwnerCode,
+    ],
+    [
+      'became USDT',
+      { ...k.project, paymentType: 'USDT' },
+      403,
+      'FINANCE_USDT_PROJECT_INCOME_ADMIN_ONLY',
+    ],
+  ])(
+    'the project %s under the lock → the refusal made before the transaction, nothing written',
+    async (_what, locked, status, code) => {
+      const h = build({ project: k.project, user: k.user })
+      h.lockProject.mockResolvedValue([locked])
+
+      await expect(call(h, k, payload())).rejects.toMatchObject({ status, response: { code } })
+      expect(h.transaction).toHaveBeenCalledTimes(1)
+      expect(h.insert).not.toHaveBeenCalled()
+      expect(h.afterCreated).not.toHaveBeenCalled()
+    },
+  )
 
   it('archived under the lock → 403 FINANCE_INCOME_RECEIVER_ARCHIVED, nothing written', async () => {
     const h = build({ project: k.project, user: k.user })
@@ -827,7 +872,9 @@ describe('createSeniorIncome — specifics', () => {
     const { h, done } = run({})
     await done
 
-    expect(h.usersFindFirst).toHaveBeenCalledTimes(1)
+    // The archived check before the transaction, then the share read inside it (#1982).
+    expect(h.usersFindFirst).toHaveBeenCalledTimes(2)
+    expect(compileWhere(h.usersFindFirst.mock.calls[1]![0].where).params).toEqual([SENIOR_ID])
     const compiled = compileWhere(h.usersFindFirst.mock.calls[0]![0].where)
     expect(compiled.params).toEqual([SENIOR_ID])
     expect(compiled.sql).toMatch(/"id" = \$1/)
@@ -1070,7 +1117,9 @@ describe('createDropIncome — specifics', () => {
     const { h, done } = run({})
     await done
 
-    expect(h.usersFindFirst).toHaveBeenCalledTimes(1)
+    // The archived check before the transaction, then the share read inside it (#1982).
+    expect(h.usersFindFirst).toHaveBeenCalledTimes(2)
+    expect(compileWhere(h.usersFindFirst.mock.calls[1]![0].where).params).toEqual([DROP_ID])
     const compiled = compileWhere(h.usersFindFirst.mock.calls[0]![0].where)
     expect(compiled.params).toEqual([DROP_ID])
     expect(compiled.sql).toContain(`"${users.id.name}" = $1`)
@@ -1086,15 +1135,6 @@ describe('createDropIncome — specifics', () => {
     })
     expect(h.insert).not.toHaveBeenCalled()
     expect(h.afterCreated).not.toHaveBeenCalled()
-  })
-
-  it('a missing drop user row is NOT an error (no NOT_FOUND guard here): the default 5 applies', async () => {
-    const { h, done } = run({ user: undefined })
-    await done
-
-    const row = h.values.mock.calls[0]![0] as Record<string, unknown>
-    expect(row['dropSharePercent']).toBe(5)
-    expect(row['dropSharePercentSource']).toBe('USER_DEFAULT')
   })
 
   it('the receipt gate and document binding run BEFORE the drop user is read', async () => {
