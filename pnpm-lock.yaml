@@ -109,6 +109,7 @@ importers:
       standardwebhooks: 1.1.1
       tsx: ^4.23.15
       typescript: ^5.9.3
+      undici: '>=7.29.1 <8.0.0'
       unpdf: ^1.9.1
       vitest: ^4.1.11
       zod: ^4.6.7
@@ -143,6 +144,7 @@ importers:
       rxjs: 7.8.2
       sharp: 0.35.5_@types+node@22.20.5
       standardwebhooks: 1.1.1
+      undici: 7.30.5
       unpdf: 1.9.1
       zod: 4.6.7
     devDependencies:
@@ -13182,6 +13184,11 @@ packages:
 
   /undici-types/6.21.0:
     resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
+
+  /undici/7.30.5:
+    resolution: {integrity: sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA==}
+    engines: {node: '>=20.18.1'}
+    dev: false
 
   /unicode-canonical-property-names-ecmascript/2.0.1:
     resolution: {integrity: sha512-dA8WbNeb2a6oQzAQ55YlT5vQAWGV9WXOsi3SskE3bcCdM0P4SDd+24zS/OCacdRq5BkdsRj9q3Pg6YyQoxIGqg==}
