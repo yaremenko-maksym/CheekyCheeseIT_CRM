@@ -344,7 +344,7 @@ Test users: `SEED_USERS` in `apps/api/src/database/seed/users.data.ts`, every ro
 | ------------------------- | ------------------------------------ | ------------------------------------------------- |
 | `ci.yml`                  | `push` / `pull_request`              | typecheck + lint + unit tests + label `ci-failed` |
 | `auto-merge-on-label.yml` | `pull_request` labeled               | Auto-squash-merge on the label `merge-approved`   |
-| `labels-sync.yml`         | scheduled                            | Sync labels                                       |
+| `labels-sync.yml`         | push to `main` that changes `.github/labels.yml`; dispatched by the merge workflows after a bot merge that changes it; by hand | Creates and updates the labels of `.github/labels.yml`; deletes undeclared ones only on a manual run with `delete-undeclared=true` |
 | `flow-gate.yml`           | `pull_request_target`                | `Flow Gate`: every flow step satisfied by evidence or skipped by a `Skip-<Step>: <reason>` PR-body line; docs-only (`*.md`) exempt — `contracts.md` §4.1 |
 | `architect-scripts.yml`   | `pull_request` (scripts/architect)   | node:test for `scripts/architect/*.test.mjs`, asserts a non-zero pass count |
 

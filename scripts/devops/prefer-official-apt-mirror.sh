@@ -28,8 +28,8 @@
 #
 # WHAT IT DOES: the runner image's sources are deb822 with
 # `URIs: mirror+file:/etc/apt/apt-mirrors.txt`, so the mirror list file is the
-# seam — one file, read by both deps paths (`playwright install --with-deps` and
-# the wrapper step), neither of which passes apt any `-o` override. Verified in
+# seam — one file, read by the deps step
+# (install-playwright-system-deps.sh), which passes apt no `-o` override. Verified in
 # ubuntu:24.04: writing that file changes the host in apt's `Get:` lines.
 #
 # Mirror policy: `archive.ubuntu.com` and `security.ubuntu.com` are Canonical's
