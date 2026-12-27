@@ -26,8 +26,10 @@ ACTION_RE = re.compile(r"^(appleboy/[^@\s]+)@(\S.*)$", re.IGNORECASE)
 TAG_COMMENT_RE = re.compile(r"""^['"]?\s*,?\s+#\s*(\S+)""")
 # The owner in any other place: `docker://appleboy/x`, `ghcr.io/appleboy/x`; not `not-appleboy/x`.
 OWNER_RE = re.compile(r"(?<![\w-])appleboy/", re.IGNORECASE)
-# A script that starts the image itself connects like the action does.
-DOCKER_RE = re.compile(r"\bdocker\b[^\n;|&]*(?<![\w-])appleboy/", re.IGNORECASE)
+# A script, a variable or any other value can start the image or the program (`appleboy/drone-ssh`),
+# which connects like the action does. So every value that names the owner is refused, except
+# a comment line and the bare name of the action: no image has that name, so it is only text.
+MENTION_RE = re.compile(r"^\s*#.*$|(?<![\w/:.-])appleboy/(?:ssh|scp)-action\b", re.IGNORECASE | re.MULTILINE)
 
 # `inputs`: lower-cased name (GitHub ignores the case) -> (value as the runner passes it, line).
 Step = namedtuple("Step", "line action version tag_comment inputs")
@@ -69,34 +71,33 @@ def read_steps(path):
     steps, unreadable = [], []
     for mapping in mappings(root):
         keys = {k.value: v for k, v in mapping.value if isinstance(k, yaml.ScalarNode)}
-        for name in ("uses", "image", "container", "run"):
-            node = keys.get(name)
-            if not isinstance(node, yaml.ScalarNode) or not OWNER_RE.search(node.value):
-                continue
-            line = node.start_mark.line + 1
-            if name == "run":
-                if DOCKER_RE.search(node.value.replace("\\\n", " ")):
-                    unreadable.append((line, "a script that runs an appleboy image"))
-                continue
-            m = ACTION_RE.match(node.value.strip()) if name == "uses" else None
-            with_ = keys.get("with")
-            empty = with_ is None or (isinstance(with_, yaml.ScalarNode) and not with_.value)
-            plain = isinstance(with_, yaml.MappingNode) and all(
-                isinstance(n, yaml.ScalarNode) for pair in with_.value for n in pair
+        for name, value in keys.items():
+            for node in value.value if isinstance(value, yaml.SequenceNode) else [value]:
+                if name != "uses" and isinstance(node, yaml.ScalarNode) and OWNER_RE.search(MENTION_RE.sub("", node.value)):
+                    unreadable.append((node.start_mark.line + 1, "`{}:` names an appleboy image or program".format(name)))
+        node = keys.get("uses")
+        if not isinstance(node, yaml.ScalarNode) or not OWNER_RE.search(node.value):
+            continue
+        line = node.start_mark.line + 1
+        m = ACTION_RE.match(node.value.strip())
+        with_ = keys.get("with")
+        empty = with_ is None or (isinstance(with_, yaml.ScalarNode) and not with_.value)
+        plain = isinstance(with_, yaml.MappingNode) and all(
+            isinstance(n, yaml.ScalarNode) for pair in with_.value for n in pair
+        )
+        if not m or not (empty or plain):
+            unreadable.append((line, "uses: {}".format(node.value.strip())))
+            continue
+        comment = TAG_COMMENT_RE.match(lines[node.end_mark.line][node.end_mark.column :])
+        steps.append(
+            Step(
+                line,
+                m.group(1).lower(),
+                m.group(2),
+                comment.group(1) if comment else None,
+                {} if empty else {k.value.lower(): (v.value, k.start_mark.line + 1) for k, v in with_.value},
             )
-            if not m or not (empty or plain):
-                unreadable.append((line, "{}: {}".format(name, node.value.strip())))
-                continue
-            comment = TAG_COMMENT_RE.match(lines[node.end_mark.line][node.end_mark.column :])
-            steps.append(
-                Step(
-                    line,
-                    m.group(1).lower(),
-                    m.group(2),
-                    comment.group(1) if comment else None,
-                    {} if empty else {k.value.lower(): (v.value, k.start_mark.line + 1) for k, v in with_.value},
-                )
-            )
+        )
     return steps, unreadable
 
 

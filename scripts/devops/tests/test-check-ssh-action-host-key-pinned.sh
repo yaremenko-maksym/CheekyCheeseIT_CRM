@@ -448,10 +448,15 @@ assert_green "a name and a script that only mention the action are not a use of 
         run: echo 'see appleboy/ssh-action'
 ")"
 
-for use in 'run: docker run --rm appleboy/drone-ssh:1.8.1' 'container: appleboy/drone-ssh:1.8.1'; do
+n=0
+for use in 'run: docker run --rm appleboy/drone-ssh:1.8.1' 'container: appleboy/drone-ssh:1.8.1' \
+  'run: IMG=appleboy/drone-ssh; docker run "$IMG"' 'run: podman run ghcr.io/appleboy/ssh-action' \
+  'env: { name: appleboy/drone-ssh }' 'matrix: [alpine, appleboy/drone-scp]' \
+  'run: curl -L https://github.com/appleboy/drone-ssh/releases/x -o x; ./x'; do
+  n=$((n + 1))
   assert_red "'$use' connects without the check -> red" \
     --contains "Unreadable appleboy mentions: 1" \
-    -- run_guard "$(make_case "image-${use%%:*}" "$ALL_PINNED_YML      - $use
+    -- run_guard "$(make_case "image-$n" "$ALL_PINNED_YML      - $use
 ")"
 done
 

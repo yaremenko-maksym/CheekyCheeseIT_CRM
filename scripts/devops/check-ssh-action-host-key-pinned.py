@@ -37,7 +37,7 @@ DISCOVERY FAILS CLOSED. A guard whose silence can mean "I could not parse that" 
 indistinguishable from one that checked and found nothing. The steps come from a YAML parser
 (workflow_yaml.py), so every way to write a step is read alike. Beyond that:
   * a use of appleboy that is not `uses: appleboy/<action>@<version>` with a plain `with:` map
-    (`docker://appleboy/...`, an `image:`, a script that runs the image) is itself a violation;
+    (`docker://appleboy/...`, an `image:`, a script or a variable with the image) is itself a violation;
   * the owner is matched case-insensitively (GitHub resolves `Appleboy/...` to the same
     action) and normalised to lower case, so it is held to the same rule;
   * a subpath after the repo name, and a version with spaces or expressions, are read
