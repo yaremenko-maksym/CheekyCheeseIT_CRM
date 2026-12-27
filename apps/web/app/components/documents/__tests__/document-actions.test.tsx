@@ -139,6 +139,7 @@ const DetailDialog = (props: Props) => (
 // The API refuses the permanent delete of a document that a transaction still holds.
 it.each([
   { surface: 'card', Surface: DocumentCard, ready: 'document-card' },
+  { surface: 'row', Surface: DocumentRow, ready: 'document-row' },
   { surface: 'dialog', Surface: DetailDialog, ready: 'document-detail-close' },
 ])('a deleted document a transaction holds: the $surface offers only its restore', async (row) => {
   const doc = { ...base, ...kinds.held, deletedAt: '2026-04-01T12:00:00.000Z' }

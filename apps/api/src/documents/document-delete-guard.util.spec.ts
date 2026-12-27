@@ -63,7 +63,7 @@ describe('lockDocumentForDelete', () => {
 
 describe('assertNotOwnedByTransaction', () => {
   const LINKS =
-    '("transactions"."receipt_document_id" = $1 or "transactions"."invoice_document_id" = $2)'
+    '("transactions"."receipt_document_id" in ($1) or "transactions"."invoice_document_id" in ($2))'
 
   it.each([
     ['live', `(${LINKS} and "transactions"."deleted_at" is null)`],
@@ -97,8 +97,8 @@ describe('assertNotOwnedByTransaction', () => {
 
 describe('isEarlierReceipt', () => {
   const NAMED =
-    `("transaction_audit_log"."metadata"->>'oldDocId' = $1` +
-    ` or "transaction_audit_log"."metadata"->'before'->>'receiptDocumentId' = $2)`
+    `("transaction_audit_log"."metadata"->>'oldDocId' in ($1)` +
+    ` or "transaction_audit_log"."metadata"->'before'->>'receiptDocumentId' in ($2))`
 
   it.each([
     ['live', `(${NAMED} and "transactions"."deleted_at" is null)`],

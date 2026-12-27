@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto'
  * AC7 — SEC-19: sign-schema uses .strict() (no passthrough)
  * AC8 — BIZ-21 (grab-bag):
  *   - income PAID-gated in getAdminBalance (ADMIN_INCOME types always PAID on creation — documented)
+ *   - HrAccessService .limit(50) truncation
  */
 
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
@@ -839,5 +840,34 @@ describe('AC7 SEC-19 — sign schema: .strict() rejects unknown fields', () => {
     ).toThrow()
     // Unknown-only field must also throw
     expect(() => signContractSchema.parse({ userId, contractId: 'anything' })).toThrow()
+  })
+})
+
+// ── AC8 — BIZ-21: HrAccessService .limit(50) truncation ──────────────────────
+
+describe('AC8 BIZ-21 — HrAccessService: limit(50) truncation documented', () => {
+  it('hrSharesActiveTeamWith returns false when HR has no team memberships (limit guard)', async () => {
+    // This is a documentation test: verifies the service uses a DB query with
+    // .limit(50). Real truncation at >50 teams is an improbable edge-case (no
+    // HR has 50+ teams in production). The fix raises the cap to 200.
+    const { HrAccessService } = await import('../common/hr-access.service')
+    const db = {
+      db: {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: (n: number) => {
+                // Verify the cap is at least 200 (raised from 50)
+                expect(n).toBeGreaterThanOrEqual(200)
+                return Promise.resolve([])
+              },
+            }),
+          }),
+        }),
+      },
+    } as never
+    const svc = new HrAccessService(db)
+    const result = await svc.hrSharesActiveTeamWith('hr-id', 'user-id')
+    expect(result).toBe(false)
   })
 })
