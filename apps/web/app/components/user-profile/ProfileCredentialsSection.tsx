@@ -169,7 +169,7 @@ function ProfileCredentialRow({
             type="button"
             variant="ghost"
             size="icon"
-            className="size-11 text-muted-foreground lg:pointer-fine:size-9 hover:text-foreground aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            className="size-11 text-muted-foreground lg:pointer-fine:size-9 hover:text-foreground aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             aria-label={revealed ? t`Приховати пароль` : t`Показати пароль`}
             aria-pressed={revealed}
             // Not `disabled`: a browser drops the focus of a disabled button to <body>.

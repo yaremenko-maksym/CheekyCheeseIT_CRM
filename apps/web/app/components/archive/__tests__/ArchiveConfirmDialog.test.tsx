@@ -694,7 +694,11 @@ describe('ArchiveConfirmDialog — expected/matches + confirm flow', () => {
     await vi.waitFor(() => expect(submit).toHaveAttribute('aria-disabled', 'true'))
     // A browser drops the focus of a `disabled` button to <body>; jsdom does not, so check the mechanism.
     expect(submit).not.toBeDisabled()
-    expect(submit).toHaveClass('aria-disabled:pointer-events-none', 'aria-disabled:opacity-50')
+    expect(submit).toHaveClass('aria-disabled:cursor-not-allowed', 'aria-disabled:opacity-50')
+    // The busy button takes the second click of a double one itself: nothing behind it gets it.
+    expect(submit).not.toHaveClass('aria-disabled:pointer-events-none')
+    await user.click(submit)
+    expect(api.delete).toHaveBeenCalledOnce()
 
     refuse(new Error('500'))
     await vi.waitFor(() => expect(submit).not.toHaveAttribute('aria-disabled'))

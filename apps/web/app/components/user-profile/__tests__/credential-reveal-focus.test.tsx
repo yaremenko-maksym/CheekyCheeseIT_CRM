@@ -103,3 +103,25 @@ describe.each([
     expect(button).toHaveFocus()
   })
 })
+
+it('profile: the busy button takes the second click of a double one itself', async () => {
+  vi.mocked(api.get).mockImplementation((url) =>
+    url.endsWith('/reveal') ? new Promise(() => {}) : Promise.resolve({ data: [credential] }),
+  )
+  render(
+    <I18nTestProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <ProfileCredentialsSection userId={ID} />
+      </QueryClientProvider>
+    </I18nTestProvider>,
+  )
+  const button = await screen.findByTestId(`profile-credentials-reveal-btn-${ID}`)
+  await userEvent.dblClick(button)
+  await waitFor(() => expect(button).toHaveAttribute('aria-disabled', 'true'))
+  await userEvent.click(button)
+  expect(button).toHaveClass('aria-disabled:cursor-not-allowed')
+  expect(button).not.toHaveClass('aria-disabled:pointer-events-none')
+  expect(button).toHaveFocus()
+  const reveals = vi.mocked(api.get).mock.calls.filter(([url]) => url.endsWith('/reveal'))
+  expect(reveals).toHaveLength(1)
+})

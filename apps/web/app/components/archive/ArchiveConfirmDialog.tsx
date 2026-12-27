@@ -312,7 +312,7 @@ export function ArchiveConfirmDialog({
           {!isError && (
             <Button
               variant="destructive"
-              className="aria-disabled:pointer-events-none aria-disabled:opacity-50 pointer-coarse:h-11"
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 pointer-coarse:h-11"
               disabled={!matches}
               aria-disabled={mutation.isPending || undefined}
               onClick={submit}
