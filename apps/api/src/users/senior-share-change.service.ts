@@ -236,8 +236,12 @@ export class SeniorShareChangeService {
   /**
    * Owner decision 2026-12-26: a person who stops being a senior, or is archived, leaves no pending
    * proposal: neither the personal one nor one on a project they are the senior of. The caller holds
-   * the person's `users` row `FOR UPDATE` and the operator's `FOR KEY SHARE`, and no team or project.
+   * the person's `users` row `FOR UPDATE` and the operator's (at least `FOR KEY SHARE`), and no project.
+   * Of the teams it may hold only others than `team`, which is locked here: the drop team archive of a
+   * MANAGER holds the other teams of the drop `FOR SHARE`.
    * `team` and `alsoProjectIds`: see `ProjectShareChangeService.cancelPendingOfSeniorInTx`.
+   * The archive of a user by a MANAGER holds, `FOR SHARE`, the teams and projects of the archive scope
+   * that are not locked here (`lockArchiveScope`).
    */
   async cancelShareProposalsInTx(
     tx: DrizzleTx,

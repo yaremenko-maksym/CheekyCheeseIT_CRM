@@ -15,7 +15,6 @@ import { SalaryService } from './salary.service'
 
 vi.mock('./manager-user-writes', () => ({
   assertActorMayWriteUser: vi.fn(async () => undefined),
-  lockAndAssertActorMayWriteUser: vi.fn(async () => undefined),
   assertManagerDropRoleChange: vi.fn(async () => undefined),
 }))
 
