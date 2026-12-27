@@ -38,10 +38,11 @@ const SENIOR_ID = '5a100002-0000-4000-bb00-000000000001'
 const HR1_ID = '5a100002-0000-4000-bb00-000000000002'
 const HR2_ID = '5a100002-0000-4000-bb00-000000000003'
 const JUNIOR_ID = '5a100002-0000-4000-bb00-000000000004'
-const TEST_USER_IDS = [SENIOR_ID, HR1_ID, HR2_ID, JUNIOR_ID]
+const ADMIN_ID = '5a100002-0000-4000-bb00-000000000005'
+const TEST_USER_IDS = [SENIOR_ID, HR1_ID, HR2_ID, JUNIOR_ID, ADMIN_ID]
 
 const adminActor: SessionUser = {
-  id: SENIOR_ID, // any non-null actorId; not the removed member
+  id: ADMIN_ID,
   role: 'ADMIN',
   displayName: 'Admin',
   email: 'tmsd-admin@test.spec',
@@ -77,6 +78,13 @@ describe.skipIf(!hasDatabaseUrl())(
       await db
         .insert(users)
         .values([
+          {
+            id: ADMIN_ID,
+            email: 'tmsd-admin@test.spec',
+            displayName: 'TMSD Admin',
+            role: 'ADMIN',
+            googleId: `g-${ADMIN_ID}`,
+          },
           {
             id: SENIOR_ID,
             email: 'tmsd-senior@test.spec',

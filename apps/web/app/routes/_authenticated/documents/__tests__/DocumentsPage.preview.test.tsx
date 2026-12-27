@@ -1243,6 +1243,22 @@ describe('archive', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/documents/${SCAN}/restore`))
   })
 
+  it('offers only the restore of a file a transaction holds, in the preview and in the menu', async () => {
+    const rows = server.get['/documents']!() as object[]
+    server.get['/documents'] = () => rows.map((row) => ({ ...row, heldByTransaction: true }))
+    renderPage(DocumentsPage, 'ADMIN')
+    await openArchive()
+    await openRow('Скан.jpg')
+    expect(await screen.findByTestId('document-detail-restore')).toBeEnabled()
+    expect(screen.queryByTestId('document-detail-hard-delete')).toBeNull()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Закрити' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    await user.click(await screen.findByRole('button', { name: 'Дії: Скан.jpg' }))
+    expect(await screen.findByRole('menuitem', { name: 'Відновити' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Видалити назавжди' })).toBeNull()
+  })
+
   it('deletes forever only after a confirmation that starts on «Скасувати»', async () => {
     renderPage(DocumentsPage, 'ADMIN')
     await openArchive()

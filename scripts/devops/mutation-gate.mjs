@@ -416,7 +416,7 @@ const PACKAGES = [
       // ATS suite fixtures + helpers (verified-base-resume Task 7): test-only, run by `test:ats`, not the unit suite.
       'src/**/__ats__/**',
       // Test doubles the specs import, as `__fixtures__` in @crm/shared below (backlog 261).
-      // test-mutation-gate-scope.sh fails when product code imports from such a folder.
+      // check-api-test-only-imports.mjs fails when product code imports from such a folder.
       'src/**/__test-helpers__/**',
       'src/db/**',
       // ── DECLARATIVE DRIZZLE SCHEMA DEFINITIONS — PATH-SCOPED EXCLUSION ────────
@@ -503,6 +503,28 @@ function matchesAny(relPath, globs) {
 function isExcludedFromMutation(pkg, rel) {
   if (matchesAny(rel, pkg.reinclude ?? [])) return false
   return matchesAny(rel, pkg.exclude)
+}
+
+/** True when a package mutates this file (path relative to the repository root). */
+function isMutated(repoPath) {
+  return PACKAGES.some((pkg) => {
+    const rel = repoPath.slice(pkg.dir.length + 1)
+    return (
+      repoPath.startsWith(`${pkg.dir}/`) &&
+      matchesAny(rel, pkg.globs) &&
+      !isExcludedFromMutation(pkg, rel)
+    )
+  })
+}
+
+/**
+ * git quotes a name that holds a tab, a quote or a backslash, and no package matches it then.
+ * `name` is what git printed, without the `b/` of a diff header.
+ */
+function refuseQuotedName(name) {
+  if (name.startsWith('"') && isMutated(name.slice(1, -1))) {
+    fail(`${name} holds a character that git quotes, so it cannot be mutated. Rename the file.`)
+  }
 }
 
 function git(args, { allowFail = false } = {}) {
@@ -750,9 +772,16 @@ function resolveBase() {
  * lines has nothing left to mutate.
  */
 function changedRanges(baseSha) {
-  const res = git(['diff', '--unified=0', '--no-color', '--no-ext-diff', baseSha], {
-    allowFail: true,
-  })
+  // Every option spelled out, so that a user's git config or an attribute cannot change the text:
+  // `diff.mnemonicPrefix` writes `w/` for `b/`, `diff.renames` turns moves off or adds copies, and
+  // a NUL byte, `-diff` or a textconv leaves out the hunks. Sources only: `--text` prints images too.
+  const res = git(
+    [
+      ...['diff', '--unified=0', '--no-color', '--no-ext-diff', '--text', '--no-textconv'],
+      ...['--find-renames', '--src-prefix=a/', '--dst-prefix=b/', baseSha, '--', '*.ts', '*.tsx'],
+    ],
+    { allowFail: true },
+  )
   if (res.code !== 0) {
     // Almost always one thing in CI: a shallow checkout that has the base
     // COMMIT but not its tree. Worth naming, because the raw git message
@@ -768,25 +797,37 @@ function changedRanges(baseSha) {
   const diff = res.output
   const byFile = new Map()
   let current = null
-  let sawOldFileHeader = false
+  let inHeader = false
+  let movedFrom = ''
 
   for (const line of diff.split('\n')) {
-    // `+++ ` is only a file header when it directly follows `--- `. Without that
-    // pairing an ADDED content line that happens to start with "+++ " (this very
-    // file's docblock could contain one) would be read as a header and silently
-    // redirect every following hunk to a made-up path.
-    if (line.startsWith('--- ')) {
-      sawOldFileHeader = true
+    // The names are read only between `diff --git` and the first `@@`. After that a changed content
+    // line can look like a header: `-- old` replaced by `++ new` prints `--- old` and `+++ new`.
+    if (line.startsWith('diff --git ')) {
+      inHeader = true
+      current = null
       continue
     }
-    if (sawOldFileHeader && line.startsWith('+++ ')) {
-      sawOldFileHeader = false
-      const p = line.slice(4).trim()
-      current = p === '/dev/null' ? null : p.replace(/^b\//, '')
-      if (current && !byFile.has(current)) byFile.set(current, [])
+    if (line.startsWith('@@')) inHeader = false
+    if (inHeader) {
+      if (line.startsWith('rename from ')) movedFrom = line.slice('rename from '.length)
+      if (line.startsWith('rename to ')) {
+        const to = line.slice('rename to '.length)
+        refuseQuotedName(to)
+        // Never mutated where it was, so the whole file is new to the gate, not only its edits.
+        if (!isMutated(movedFrom) && isMutated(to)) {
+          const text = readFileSync(path.join(REPO_ROOT, to), 'utf8')
+          byFile.set(to, [[1, text.replace(/\n$/, '').split('\n').length]])
+        }
+      }
+      if (line.startsWith('+++ ')) {
+        const p = line.slice(4).trim()
+        refuseQuotedName(p.replace(/^"b\//, '"'))
+        current = p === '/dev/null' ? null : p.replace(/^b\//, '')
+        if (current && !byFile.has(current)) byFile.set(current, [])
+      }
       continue
     }
-    sawOldFileHeader = false
     if (!current || !line.startsWith('@@')) continue
     const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line)
     if (!m) continue
@@ -977,8 +1018,9 @@ function planFull(rotation = null) {
   const plan = []
   const skipped = []
   for (const pkg of PACKAGES) {
-    const eligible = git(['ls-files', '--', pkg.dir])
-      .output.split('\n')
+    const listed = git(['ls-files', '--', pkg.dir]).output.split('\n')
+    listed.forEach(refuseQuotedName)
+    const eligible = listed
       .filter((repoPath) => repoPath.startsWith(pkg.dir + '/'))
       .map((repoPath) => repoPath.slice(pkg.dir.length + 1))
       .filter((rel) => matchesAny(rel, pkg.globs) && !isExcludedFromMutation(pkg, rel))

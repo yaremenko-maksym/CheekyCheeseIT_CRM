@@ -93,6 +93,9 @@
 #                             is exhausted and it gives up — as opposed to
 #                             ...SLEEP_ON_FIRST_CALL_SECONDS, which proves
 #                             the recovery path instead.
+#   FAKE_GH_MERGE_ANSWERED_LOG  optional — each `pr merge` call that lived
+#                             through its sleep appends its number here. A
+#                             call the caller cut off leaves no line.
 set -u
 
 # Advances a DELIM-separated list by one entry per call, using a counter
@@ -215,6 +218,7 @@ case "${1:-}" in
         elif [ -n "${FAKE_GH_MERGE_SLEEP_ON_FIRST_CALL_SECONDS:-}" ] && [ "$was_first_call" -eq 1 ]; then
           sleep "$FAKE_GH_MERGE_SLEEP_ON_FIRST_CALL_SECONDS"
         fi
+        [ -z "${FAKE_GH_MERGE_ANSWERED_LOG:-}" ] || printf '%s\n' "$n" >>"$FAKE_GH_MERGE_ANSWERED_LOG"
 
         rc="$(_fake_gh_pick "$FAKE_GH_MERGE_RC_SEQUENCE" "$n")"
         msg=""

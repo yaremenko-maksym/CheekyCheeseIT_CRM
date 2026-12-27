@@ -75,6 +75,27 @@ export function isNotModified(run: RunFact): boolean {
 }
 
 /**
+ * `received` per 24-hour window counted back from `now`, keyed by its age in days (0 = the last
+ * 24 h). Never a calendar day: the last 24 h of an early Monday are a Sunday, so they are compared
+ * with the same hours a week ago, not with a whole Monday.
+ */
+export function receivedPerDay(runs: readonly RunFact[], now: Date): Map<number, number> {
+  const perDay = new Map<number, number>()
+  for (const run of runs) {
+    const day = Math.floor((now.getTime() - run.startedAt.getTime()) / DAY_MS)
+    perDay.set(day, (perDay.get(day) ?? 0) + run.received)
+  }
+  return perDay
+}
+
+/** The median of the windows whole weeks before the last 24 h, or null without one. */
+export function sameWeekdayBaseline(perDay: ReadonlyMap<number, number>): number | null {
+  return median(
+    [...perDay].filter(([day]) => day > 0 && day % 7 === 0).map(([, received]) => received),
+  )
+}
+
+/**
  * Volume drop — `received` over 24 h below 30% of the 14-day median for the same weekday,
  * given at least 7 distinct days of history. Only fetched runs count: a failed run brings back
  * nothing and must not deflate the baseline (CR-M-1).
@@ -83,21 +104,10 @@ export function detectVolumeDrop(s: HealthSnapshot): readonly HealthReason[] {
   const allRuns = fetched(answered(s))
   // U6b: a 304 read nothing because nothing changed. It is no volume, and must not drag the baseline.
   const runs = allRuns.filter((r) => !isNotModified(r))
-  const perDay = new Map<string, { received: number; weekday: number }>()
-  for (const run of runs) {
-    const key = run.startedAt.toISOString().slice(0, 10)
-    const entry = perDay.get(key) ?? { received: 0, weekday: run.startedAt.getUTCDay() }
-    entry.received += run.received
-    perDay.set(key, entry)
-  }
+  const perDay = receivedPerDay(runs, s.now)
   if (perDay.size < HEALTH_THRESHOLDS.volumeDropMinHistoryDays) return []
 
-  const todayKey = s.now.toISOString().slice(0, 10)
-  const todayWeekday = s.now.getUTCDay()
-  const sameWeekdayPast = [...perDay.entries()]
-    .filter(([key, v]) => key !== todayKey && v.weekday === todayWeekday)
-    .map(([, v]) => v.received)
-  const baseline = median(sameWeekdayPast)
+  const baseline = sameWeekdayBaseline(perDay)
   // Stryker disable next-line ConditionalExpression: only the "never return" direction is equivalent — a null baseline then reaches `received24h < 0.3 * null` which is `< 0`, false for a non-negative sum, so it yields [] anyway (the guard is a type-checker narrowing). The `===`→`!==` EqualityOperator and the 30% comparison stay live and are pinned by the no-baseline and 29/30 tests.
   if (baseline === null) return []
 

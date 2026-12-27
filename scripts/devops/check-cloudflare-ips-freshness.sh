@@ -87,8 +87,8 @@
 #      to notice, re-verify by hand, and edit the repo file once. That
 #      cost is a single failed scheduled run; the alternative cost is
 #      telling the owner to remove a range that is still live. See PR #557
-#      review: "ложная тревога здесь стоит одного письма, ложное «удали» —
-#      простоя" — the asymmetry is deliberate, not an oversight.
+#      review: "a false alarm costs one email here, a false 'delete' costs
+#      an outage" — the asymmetry is deliberate, not an oversight.
 #
 # Its behaviour in all three directions — fresh, drifted, and "could not
 # check" — is proven by

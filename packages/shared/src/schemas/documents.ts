@@ -181,6 +181,11 @@ export const documentSchema = z.object({
    */
   invoicePendingSignature: z.boolean().optional(),
   /**
+   * `true` for a deleted document that a transaction still names: the API refuses its permanent
+   * delete, so the client does not offer it. Set by the list only.
+   */
+  heldByTransaction: z.boolean().optional(),
+  /**
    * Semantic status badge from the backend (PR-2 — unified list + badges).
    * Null for RESUME / SCAN / plain CONTRACT uploads (no badge shown).
    * Present for INVOICE rows (derived from invoice_signatures),

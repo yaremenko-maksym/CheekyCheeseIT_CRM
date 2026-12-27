@@ -55,4 +55,8 @@ describe('getDocumentRowActions', () => {
         hardDelete: true,
       })
   })
+  it('offers only the restore of a document a transaction holds', () => {
+    const held = doc({ deletedAt: '2026-11-18T00:00:00.000Z', heldByTransaction: true })
+    expect(getDocumentRowActions(held, viewer('ADMIN'))).toEqual({ ...NONE, restore: true })
+  })
 })

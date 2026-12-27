@@ -41,6 +41,7 @@ import {
   siteIdentityKey,
   identityUrlOf,
   detailsToReadOf,
+  detailQueue,
   countsTowardDrift,
   isDetailDrift,
   isHostDown,
@@ -55,6 +56,7 @@ export {
   lastmodCreatedAtMs,
   detailsToReadOf,
   turningSelectionOf,
+  detailQueue,
   countsTowardDrift,
   isDetailDrift,
   isHostDown,
@@ -622,7 +624,16 @@ export async function collectSitemapJsonLd(
   const failedCreatedAtMs: (number | null)[] = []
   const nowMs = ctx.now().getTime()
   const due = detailsToReadOf(site, allowed, held, bounds.maxDetails, turn)
-  for (let job = due.shift(); job !== undefined; job = due.shift()) {
+  // Within the run's page bound: a full selection leaves no room for the extra read.
+  const control =
+    due.length < bounds.maxDetails
+      ? allowed.find((j) => held.has(siteIdentityKey(site, j.id)))
+      : undefined
+  let controlAnswered = false
+  const looksDown = () =>
+    counts.raw === 0 && !controlAnswered && isHostDown(failedCreatedAtMs, nowMs)
+  const nextJob = detailQueue(due, control, looksDown)
+  for (let job = nextJob(); job !== undefined; job = nextJob()) {
     page += 1
     if (!(await beforeRequest(job.url))) break
     // A 404 or a 410 (gone, H-4) and an unfollowed 3xx (H-2) come back as answers.
@@ -644,6 +655,7 @@ export async function collectSitemapJsonLd(
       break
     }
     failed = 0
+    if (job === control) controlAnswered = true
     // H-5: exactly ONE request report per fetch, carrying the error the page ended with.
     const fetchedAt = ctx.now()
     const reportPage = (error: Failure | null) =>
@@ -726,13 +738,13 @@ export async function collectSitemapJsonLd(
     }
   }
   // Pages were stepped over and none was read: a host that is down, not a clean run. A 404 between
-  // them is an answer, but no page read. A page read without a usable posting is the drift rule's.
+  // them is an answer, but no page read; any answer of the held page read again says the host is up.
+  // A page read without a usable posting is the drift rule's.
   if (
     stop === 'PAGE_CAP' &&
     // Stryker disable next-line ConditionalExpression: only narrows the type; `isHostDown` is false without a failure.
     lastFailure !== null &&
-    counts.raw === 0 &&
-    isHostDown(failedCreatedAtMs, nowMs)
+    looksDown()
   ) {
     report(page, sitemapUrl, null, ctx.now(), null, {
       code: lastFailure,

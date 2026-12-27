@@ -55,14 +55,31 @@ nothing: its former `auto_merge` job was **removed** on 2026-07-27, so that a wo
 with a `pull_request` trigger holds no write permission it does not need. The
 reason and a checklist are in the comment at the place of the removed job.
 
-**Every dispatch is gated on the result of the squash explicitly** (`if: always() &&
-steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'`), not on the
-default `success()` of the earlier steps, and a failed dispatch does not stop the others.
+**Every dispatch is gated on a merge explicitly** (`if: always() &&
+((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') ||
+steps.landed.outputs.merged == 'true')`, where `landed` is the read after a cancelled merge
+step), not on the default `success()` of the earlier steps, and a failed dispatch does not stop
+the others.
 They used to form a chain: the deploy dispatch failed → the CI dispatch step did not run at all → there was no
 post-merge validation and nothing said so. `auto-merge-on-label.yml` also retries each
 dispatch and confirms that the CI run started. The merge script sets `merged=true` only
-after a merge. A label merge that was called off (the label is gone, a blocking label
-was added, the PR is closed or its head moved) ends green, says so on the PR and dispatches nothing.
+after a merge.
+
+**A run cancelled during the merge step** (both workflows) may have merged without that
+output. It reads the PR for about a minute (up to 150 s when the reads hang). A merged PR
+gets the dispatches, one try each. The label workflow does not look the CI run up then.
+If the PR does not read as merged, the run dispatches nothing and prints a warning with the
+commands to run by hand, because GitHub may still finish the merge call. GitHub ends a
+cancelled job 5 minutes after the cancel, and these step limits fit inside that. In the label
+workflow, a cancel that arrives while the ordinary dispatches are already running gets the same
+5 minutes, which is less than their worst case. `deploy.yml` is dispatched first for that
+reason, then `ci.yml` and `labels-sync.yml`. The label workflow looks the CI run up last, so a
+cancel during that check drops no dispatch.
+
+A label merge that was called off (the label is gone, a blocking label was added, the PR is
+closed, its base is no longer `main` or its head moved) says so on the PR and dispatches
+nothing. It ends green, unless that comment cannot be posted on a PR that is not merged.
+The owner-verdict merge is also not made when the PR no longer targets `main`.
 
 There is no double run: a squash by `GITHUB_TOKEN` gives no push event (only the
 dispatch works), and a manual push gives a push event (no dispatch). The header of
