@@ -5,17 +5,21 @@
 # head, so a push during the wait would be judged instead of the commit the merge is pinned to
 # (`--match-head-commit`). The context list comes from resolve-required-checks.sh.
 #
-# A context is satisfied when, on HEAD_SHA, both its latest GitHub Actions check run and its check run
-# in the newest workflow run are completed with success / skipped / neutral (app id 15368, the app
-# that branch protection pins every required context to; runs of other apps are ignored). Only check runs of workflow runs started
-# by a `pull_request` or `pull_request_target` event count (`actions/runs?head_sha=`, joined on the
-# check suite id); runs of other events are not read. Any other completed conclusion fails at
-# once. A context with no run yet, or a run in progress, is pending — and pending at the timeout is
-# a failure: a missing check is never read as a green one.
+# A context is satisfied when, on HEAD_SHA, EVERY workflow that reports it is green: both its latest
+# GitHub Actions check run and the check run of its newest workflow run are completed with success /
+# skipped / neutral (app id 15368, the app that branch protection pins every required context to; runs
+# of other apps are ignored). A newer run of the same workflow replaces its older result; a run of
+# another workflow never does. Only check runs of workflow runs started by a `pull_request` or
+# `pull_request_target` event count (`actions/runs?head_sha=`, joined on the check suite id); runs of
+# other events are not read. Any other completed conclusion fails at once. Pending: a context with no
+# run yet, a check run that is not completed or names no conclusion, a newer run without its check run,
+# and a check run older than the last start of its unfinished run (a re-run keeps the run's id, the
+# checks of the earlier attempt stay listed until the new ones exist). Pending at the timeout is a
+# failure: a missing check is never read as a green one.
 # Every workflow run that should report the context counts, not only the check run that started last:
 # a label starts Flow Gate again, a queued check run carries its CREATION time as started_at, and so
-# it used to sort behind an older green one; GitHub then refused the merge (#1565, #1576). A failed or unparseable API read (either
-# list) is transient (the next poll retries it), never a pass.
+# it used to sort behind an older green one; GitHub then refused the merge (#1565, #1576). A failed or
+# unparseable API read (either list) is transient (the next poll retries it), never a pass.
 # Env: REPO, HEAD_SHA, REQUIRED_CONTEXTS (one per line), REPORT_FILE (optional), GH_BIN (default
 #      gh), INTERVAL_SECONDS (15), TIMEOUT_SECONDS (600), CALL_TIMEOUT_SECONDS (60).
 # Exit: 0 all satisfied; 1 a failure, a timeout, or bad input.
@@ -39,24 +43,32 @@ ctx_json=$(printf '%s\n' "$contexts" | jq -R . | jq -s .)
 # One line per context: "<state> <context>", state = pass | fail:<conclusion> | pending.
 # Only check runs of the suites in $wf count (workflow runs of HEAD_SHA started by a pull_request or
 # pull_request_target event; a re-run keeps its event). $same = the runs of the workflows that report
-# the context, oldest first, each with its own check run of that name ($check, null = none yet).
+# the context, each with its own check run of that name ($check, null = none yet); $flows = the same runs
+# grouped by workflow, oldest first.
 # A check run without started_at has not started yet, so it sorts as the newest and reads as pending.
+# A finished re-run of only the failed jobs keeps the old started_at on the checks of the other jobs, so
+# the age of a check matters only while its run is not completed.
 # shellcheck disable=SC2016 # a jq program: $runs / $ctx / $wf are jq variables
 EVAL='
   def newest: sort_by(.started_at // "9999") | last;
   $ctx[] as $c
   | ($runs | map(select(.app_id == 15368 and .name == $c and (.suite as $s | any($wf[]; .suite == $s))))) as $r
   | ($wf | map(select(.suite as $s | any($r[]; .suite == $s)) | .workflow)) as $reporting
-  | ($wf | map(select(.workflow | IN($reporting[]))) | sort_by(.id)
+  | ($wf | map(select(.workflow | IN($reporting[])))
       | map(. as $w | . + {check: ($r | map(select(.suite == $w.suite)) | newest)})) as $same
-  | ($same | map(select(.check != null and .check.status != "completed")) | first | .check.status) as $running
+  | ($same | group_by(.workflow) | map(sort_by(.id))) as $flows
+  | ($r | map(select(.status != "completed"))) as $running
   | if $r == [] then "pending \($c) (no run on this commit)"
-    elif $running != null then "pending \($c) (\($running))"
+    elif $running != [] then "pending \($c) (\($running[0].status // "no status"))"
+    elif any($same[]; .check != null and .status != "completed" and .check.started_at < .started)
+      then "pending \($c) (its run was started again)"
     elif any($same[]; .check == null and .status != "completed") then "pending \($c) (a new run has not reported it yet)"
-    elif ($same | last | .check) == null then "pending \($c) (the newest run did not report it)"
-    else ([($r | newest), ($same | last | .check)] | map(.conclusion)
-      | map(select(IN("success", "skipped", "neutral") | not)) | first) as $bad
-      | if $bad == null then "pass \($c)" else "fail:\($bad) \($c)" end
+    elif any($flows[]; last.check == null) then "pending \($c) (the newest run did not report it)"
+    else ($flows | map(last.check, (map(.check | values) | newest)) | map(.conclusion)) as $results
+      | ($results | map(select(IN("success", "skipped", "neutral") | not))) as $bad
+      | if any($results[]; . == null) then "pending \($c) (completed without a conclusion)"
+        elif $bad == [] then "pass \($c)"
+        else "fail:\($bad[0]) \($c)" end
     end'
 
 # read_failed <what> [detail]: a failed poll; the WARN line carries the first error line (not a
@@ -80,9 +92,9 @@ poll() {
   runs=$(printf '%s\n' "$_TIMEOUT_OUT" | jq -s . 2>&1) || { read_failed check-runs "$runs"; return 1; }
   run_with_timeout "$CALL_TIMEOUT_SECONDS" "$GH_BIN" api --paginate \
     "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&per_page=100" \
-    --jq '.workflow_runs[] | select(.event == "pull_request" or .event == "pull_request_target") | {id, status, workflow: .workflow_id, suite: .check_suite_id}'
+    --jq '.workflow_runs[] | select(.event == "pull_request" or .event == "pull_request_target") | {id, status, workflow: .workflow_id, suite: .check_suite_id, started: .run_started_at}'
   [ "$_TIMEOUT_RC" -eq 0 ] || { read_failed workflow-runs; return 1; }
-  wf=$(printf '%s\n' "$_TIMEOUT_OUT" | jq -s 'if all(.[]; (.id, .workflow, .suite | type == "number") and (.status | type == "string")) then . else error("not a workflow run") end' 2>&1) ||
+  wf=$(printf '%s\n' "$_TIMEOUT_OUT" | jq -s 'if all(.[]; (.id, .workflow, .suite | type == "number") and (.status, .started | type == "string")) then . else error("not a workflow run") end' 2>&1) ||
     { read_failed workflow-runs "$wf"; return 1; }
   lines=$(jq -nr --argjson runs "$runs" --argjson ctx "$ctx_json" --argjson wf "$wf" "$EVAL" 2>&1) ||
     { read_failed check-runs "$lines"; return 1; }
