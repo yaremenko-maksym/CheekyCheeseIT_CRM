@@ -420,6 +420,9 @@ describe('ArchiveUserConfirmDialog (users list) — loading + gating', () => {
 
     await user.clear(input)
     await user.type(input, 'Oleksiy Kovalenko')
+    // Any other key only moves about in the field.
+    await user.keyboard('{ArrowLeft}')
+    expect(api.delete).not.toHaveBeenCalled()
     await user.keyboard('{Enter}')
     expect(api.delete).toHaveBeenCalledWith('/users/u-1')
   })
@@ -1603,7 +1606,13 @@ describe('ArchiveUserConfirmDialog (users list): plain confirm and undo (spec N5
       return screen.findByTestId('archive-unknown')
     }
     const check = () => screen.getByTestId('archive-check')
-    const list = (archivedAt: string | null) => ({ data: [{ ...HR, archivedAt }] })
+    // Somebody else in the archive stands first: the answer is about the person asked for.
+    const list = (archivedAt: string | null) => ({
+      data: [
+        { ...HR, id: 'u-0', archivedAt: '2026-01-01T00:00:00Z' },
+        { ...HR, archivedAt },
+      ],
+    })
 
     it('the dialog says so and asks the server instead of sending again', async () => {
       expect(await lost()).toHaveTextContent(

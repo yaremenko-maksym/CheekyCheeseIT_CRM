@@ -79,6 +79,7 @@ function AvailabilitySkeleton({ form }: { form: boolean }) {
   return (
     <div
       role="status"
+      // Stryker disable next-line ObjectLiteral,StringLiteral: Lingui's t() macro must read this descriptor as a literal at compile time; an instrumented literal misses the en entry and the dry run fails before any mutant
       aria-label={t({ message: `Завантаження`, context: `loading data` })}
       data-testid="senior-availability-loading"
       className="space-y-3"

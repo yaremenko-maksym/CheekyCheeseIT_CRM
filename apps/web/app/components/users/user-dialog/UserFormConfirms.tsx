@@ -7,8 +7,8 @@ import { EmailText } from '@/components/user-profile/RecordSection'
 import { ConfirmCard } from './ConfirmCard'
 import type { MoneyChange } from './money-changes'
 
-// Stryker disable next-line StringLiteral: look only, happy-dom computes no layout
 const PAIRS =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 tabular-nums [&>dd]:text-right [&>dd]:[overflow-wrap:anywhere] [&>dt]:text-xs [&>dt]:text-muted-foreground'
 
 // «Вийти» alone is «Log out» in the catalog.

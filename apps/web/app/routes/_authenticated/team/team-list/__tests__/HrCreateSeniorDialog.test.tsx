@@ -584,8 +584,12 @@ describe('HrCreateSeniorDialog submit', () => {
     await fillRequired(user)
     mockedPost.mockRejectedValue({ response: { status: 400 } })
     const press = screen.getByRole('button', { name: 'Створити' })
+    const asked = vi.fn(() => Promise.resolve(true))
+    leaving.sameViewer = asked
     await user.click(press)
     await screen.findByTestId('create-senior-error')
+    // The first one goes out at once.
+    expect(asked).not.toHaveBeenCalled()
 
     leaving.sameViewer = () => Promise.reject(new Error('no answer'))
     await user.click(press)
@@ -664,6 +668,21 @@ describe('HrCreateSeniorDialog submit', () => {
       expect(view.invalidate).toHaveBeenCalledWith({ queryKey: ['users'] })
       await user.click(screen.getByRole('button', { name: 'Скасувати' }))
       expect(view.onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('an email refused from the start is refused at every try: nobody was created', async () => {
+      const user = userEvent.setup()
+      renderDialog()
+      await fillRequired(user)
+      mockedPost.mockRejectedValue(TAKEN)
+      const press = screen.getByRole('button', { name: 'Створити' })
+      for (const times of [1, 2]) {
+        await user.click(press)
+        await waitFor(() => expect(mockedPost).toHaveBeenCalledTimes(times))
+        await waitFor(() => expect(press).not.toHaveAttribute('aria-busy'))
+        expect(await screen.findByTestId('create-senior-error')).toBeInTheDocument()
+        expect(screen.queryByTestId('create-senior-exists')).toBeNull()
+      }
     })
 
     it('another email is news about that email: nobody was created with it', async () => {

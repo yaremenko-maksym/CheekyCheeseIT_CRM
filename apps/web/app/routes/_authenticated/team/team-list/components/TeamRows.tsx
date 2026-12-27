@@ -194,6 +194,7 @@ const HEAD: Record<TeamColumn, MessageDescriptor> = {
   status: msg`Статус`,
 }
 /** Numbers stand right, under a head that does the same. */
+// Stryker disable next-line ArrowFunction: layout only; happy-dom computes no layout
 const numeric = (key: TeamColumn) =>
   // Stryker disable next-line all: layout only; happy-dom computes no layout
   (key === 'members' || key === 'projects') && 'text-right tabular-nums'

@@ -201,6 +201,7 @@ export function TeamsToolbar({
           )}
         </div>
         <OptionPicker<TeamsSort>
+          // Stryker disable next-line StringLiteral: equivalent, the picker only asks whether it is a tablet
           device={device === 'mobile' ? 'mobile' : 'tablet'}
           desk={device === 'desktop'}
           title={t`Сортування`}

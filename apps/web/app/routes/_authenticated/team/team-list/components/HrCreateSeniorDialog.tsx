@@ -163,9 +163,11 @@ export function HrCreateSeniorDialog({
       },
       onError: (error, _data, sent) => {
         const isSaved = isUserSavedViewUnavailable(error)
+        // Stryker disable next-line OptionalChaining: equivalent, `onMutate` cannot fail, so an error always has its context
         const kind = createFailure(error, sent?.afterUnknown === true)
         // With no answer the server may have saved it: the list knows.
         if (kind === 'unknown' || kind === 'exists') refresh()
+        // Stryker disable next-line OptionalChaining: equivalent, `onMutate` cannot fail, so an error always has its context
         const here = sent?.from === opened.current
         if (here) unanswered.current = kind === 'unknown'
         if (error instanceof OtherViewerError) {
@@ -238,7 +240,8 @@ export function HrCreateSeniorDialog({
       values.seniorSharePercent !== NEW_SENIOR_SHARE_PERCENT,
   )
   const kind = mutation.isError
-    ? createFailure(mutation.error, mutation.context?.afterUnknown === true)
+    ? // Stryker disable next-line OptionalChaining: equivalent, `onMutate` cannot fail, so an error always has its context
+      createFailure(mutation.error, mutation.context?.afterUnknown === true)
     : null
   // Stryker disable next-line StringLiteral: equivalent, the email is read only after a send
   const email = mutation.variables?.email ?? ''

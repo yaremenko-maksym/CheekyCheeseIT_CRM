@@ -13,7 +13,7 @@ const { viewer, toast, sameUser } = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { ...viewer }, isLoading: false }),
+  useAuth: () => ({ user: viewer.id ? { ...viewer } : null, isLoading: false }),
   isStillSignedInAs: sameUser,
 }))
 vi.mock('@/lib/axios', async () => ({
@@ -351,6 +351,28 @@ describe('«Редагувати команду»', () => {
     await open('/team/alpha', 'team-edit-button')
     const share = await screen.findByTestId('team-edit-senior-share')
     expect(share.textContent).toContain('Частка з профілю')
+  })
+
+  it('an untouched form closes without a question', async () => {
+    const { user } = await open('/team/alpha', 'team-edit-button')
+    await user.click(await screen.findByTestId('user-dialog-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('team-edit-dialog')).toBeNull())
+    expect(screen.queryByTestId('user-dialog-leave-act')).toBeNull()
+  })
+
+  it('a share that another person took away meanwhile leaves an empty field', async () => {
+    const { user } = await open('/team/alpha', 'team-edit-button')
+    await user.type(await screen.findByLabelText(/^Назва/), '!')
+    server.teams = [{ ...ALPHA, name: 'Сигма', seniorSharePercentOverride: null }]
+    await user.click(save())
+    await screen.findByTestId('team-moved')
+    expect(screen.getByTestId('team-edit-senior-share-override-input')).toHaveValue('')
+  })
+
+  it('the page stands while the account signs out', async () => {
+    as('', '')
+    renderTeams('/team/alpha')
+    expect(await screen.findByRole('heading', { name: 'Альфа' })).toBeTruthy()
   })
 
   it('typed text asks before it is lost', async () => {

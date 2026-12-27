@@ -42,7 +42,7 @@ function forcedFieldErrors() {
 function Harness({
   defaults = {},
   forceErrorOn,
-  own = false,
+  own,
 }: {
   defaults?: Defaults
   forceErrorOn?: 'blur'
@@ -64,7 +64,7 @@ function Harness({
   })
   return (
     <>
-      <PaymentRequisitesSection form={form} own={own} />
+      <PaymentRequisitesSection form={form} {...(own && { own })} />
       <form.Subscribe selector={(s) => s.values}>
         {(v) => <output data-testid="values">{JSON.stringify(v)}</output>}
       </form.Subscribe>
@@ -306,7 +306,8 @@ describe('PaymentRequisitesSection — bank validators', () => {
   ])('own profile: a %s over its maximum is refused on blur', async (_n, defaults, hint, max) => {
     render(<Harness own defaults={defaults} />)
     const input = screen.getByPlaceholderText(hint)
-    fireEvent.change(input, { target: { value: 'б'.repeat(max) } })
+    // The spaces around it are not kept, so they do not count.
+    fireEvent.change(input, { target: { value: ` ${'б'.repeat(max)} ` } })
     fireEvent.blur(input)
     await Promise.resolve()
     expect(input).not.toHaveAttribute('aria-invalid')
