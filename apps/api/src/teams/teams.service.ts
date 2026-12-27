@@ -2,21 +2,34 @@ import { ForbiddenException, HttpStatus, Inject, Injectable, forwardRef } from '
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser, TeamHrOptionDto, TeamRejoinOptionDto } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { asLockedUser } from '../common/as-locked-user'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { DatabaseService } from '../database/database.service'
-import { RestartTransaction, isDeadlock } from '../database/pg-errors'
+import { RestartTransaction, isDeadlock, withDeadlockRetry } from '../database/pg-errors'
 import { NotificationsService } from '../notifications/notifications.service'
 import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { UsersService } from '../users/users.service'
 import { assertArchiveCascadeInScope, type WriteActor } from '../users/manager-user-writes'
 import { TeamAuditLogService } from './team-audit-log.service'
-import { assertAccess, assertManagerOwnsTeam, isHrOfTeam, isManagersTeam } from './team-access.util'
-import { resolveManagerAssignment } from '../common/manager-assign'
+import { assertAccess, isHrOfTeam, isManagersTeam } from './team-access.util'
+import { isAssignableManager, resolveManagerAssignment } from '../common/manager-assign'
 import { isExclusivelyMine } from '../common/manager-scope'
-import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
+import {
+  archiveTeam,
+  assertManagerArchiveScope,
+  getTeamArchiveImpact,
+  unarchiveTeam,
+} from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
 import { indexTeamProjects, mapTeam } from './team-mapping.util'
-import { addTeamMembers, lockJoinedTeam, lockJoiningUsers } from './team-members-write.util'
+import {
+  addTeamMembers,
+  lockJoinedTeam,
+  lockJoiningUsers,
+  lockOtherTeamsOf,
+  lockTiedProjectsOf,
+} from './team-members-write.util'
 import {
   assertUserRole as assertUserRoleRead,
   fetchAllProjects as fetchAllProjectsRead,
@@ -31,6 +44,7 @@ import {
   assertSeniorOnNoActiveTeam,
   assertTeamHasNoActiveSenior,
   detachActiveSeniors,
+  loadWritableTeam,
   removeTeamMember,
 } from './team-membership.util'
 import type { TeamMembershipDeps } from './team-membership.util'
@@ -262,92 +276,99 @@ export class TeamsService {
   ) {
     // SPEC-M-1 (AC 4): `managerId` is ADMIN only, refused before any other check.
     const managerId = await resolveManagerAssignment(this.db, extra?.managerId, currentUser)
-    // General mutations require ADMIN or HR; manager-role plan PR 3, part 2 adds a MANAGER on his
-    // own live team (checked below).
-    if (
-      currentUser.role !== 'ADMIN' &&
-      currentUser.role !== 'HR' &&
-      currentUser.role !== 'MANAGER'
-    ) {
-      throw new ForbiddenException()
+    const actorId = currentUser.impersonatorId ?? currentUser.id
+    // HIGH-1 (security-review #328): gate on REAL VALUE CHANGE, not key presence. The
+    // controller always passes the key; `undefined` = not sent (leave it), null = clear.
+    const incomingOverride = extra?.seniorSharePercentOverride
+    const assertMayUpdate = async (tx: DrizzleTx, user: SessionUser, lock?: 'no key update') => {
+      // General mutations require ADMIN, an HR of the team or a MANAGER on his own live team.
+      const team = await loadWritableTeam(tx, id, user, lock)
+      const storedOverride = team.seniorSharePercentOverride ?? null
+      const overrideChanged = incomingOverride !== undefined && incomingOverride !== storedOverride
+
+      // SEC-04 (MED): seniorSharePercentOverride gates separately from general
+      // team-update RBAC. The override is snapshotted into
+      // transactions.senior_share_percent at income-creation time, so it has
+      // direct financial impact. Mirrors the project-level override guard in
+      // ProjectsService. HR may update name/notes but CANNOT change the financial override.
+      if (overrideChanged && user.role !== 'ADMIN') {
+        throw apiError('TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN', HttpStatus.FORBIDDEN)
+      }
+      return { team, storedOverride, overrideChanged }
     }
+    return withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        // No lock until the request is known to be allowed (as in `rotateSenior`). Then the users: the
+        // session user, whose locked role decides from here on, the audit actor and the chosen manager.
+        // Then the team, and every check again.
+        await assertMayUpdate(tx, currentUser)
+        const lockedUsers = await lockUserRowsFirst(
+          tx,
+          [currentUser.id, actorId, ...(managerId ? [managerId] : [])].map(
+            (userId) => [userId, 'share'] as const,
+          ),
+        )
+        const operator = asLockedUser(currentUser, lockedUsers)
+        if (managerId !== undefined && operator.role !== 'ADMIN') {
+          throw apiError('MANAGER_ASSIGN_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+        }
+        if (managerId && !isAssignableManager(lockedUsers.find((u) => u.id === managerId))) {
+          throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
+        }
+        const { team, storedOverride, overrideChanged } = await assertMayUpdate(
+          tx,
+          operator,
+          'no key update',
+        )
 
-    const team = await this.db.db.query.teams.findFirst({
-      where: eq(teams.id, id),
-      with: { members: { with: { user: true } } },
-    })
-    if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+        const [updated] = await tx
+          .update(teams)
+          .set({
+            name,
+            ...(notes !== undefined ? { notes } : {}),
+            ...(incomingOverride !== undefined
+              ? { seniorSharePercentOverride: incomingOverride }
+              : {}),
+            ...(managerId !== undefined ? { managerId } : {}),
+            updatedAt: new Date(),
+          })
+          .where(eq(teams.id, id))
+          .returning(TEAM_RESPONSE_COLUMNS)
 
-    // HR scope check: HR may only update teams they are a member of.
-    if (currentUser.role === 'HR' && !isHrOfTeam(team, currentUser.id)) {
-      throw new ForbiddenException()
-    }
-    assertManagerOwnsTeam(team, currentUser)
+        // SEC-04 audit: record when seniorSharePercentOverride changes so there is
+        // a traceable history of financial-impact edits. Written after UPDATE so
+        // the audit row is only created when the DB write succeeded.
+        if (overrideChanged) {
+          // security-review round 2 (authz-hardening): attribute to the real
+          // operator under impersonation — see sessionUserSchema.impersonatorId's
+          // doc for the full rationale.
+          await this.teamAuditLogService.record(
+            {
+              actorId,
+              targetId: id,
+              action: 'team_updated',
+              changes: {
+                seniorSharePercentOverride: { before: storedOverride, after: incomingOverride },
+              },
+            },
+            tx,
+          )
+        }
+        if (managerId !== undefined && managerId !== team.managerId) {
+          await this.teamAuditLogService.record(
+            {
+              actorId,
+              targetId: id,
+              action: 'team_updated',
+              changes: { managerId: { before: team.managerId, after: managerId } },
+            },
+            tx,
+          )
+        }
 
-    // HIGH-1 (security-review #328): gate on REAL VALUE CHANGE, not key presence.
-    // The controller always calls updateTeamSchema.parse() which produces an
-    // object that carries `seniorSharePercentOverride` as a key even when the
-    // client body omitted it (zod .optional() yields `undefined`, not absent).
-    // Object.prototype.hasOwnProperty therefore always returns true, causing HR
-    // to receive 403 when editing only name/notes.  Fix: compare incoming value
-    // against the stored value and only block when it actually changes.
-    const incomingOverride =
-      extra !== undefined &&
-      Object.prototype.hasOwnProperty.call(extra, 'seniorSharePercentOverride')
-        ? (extra.seniorSharePercentOverride ?? null)
-        : undefined // key absent → no override intent
-
-    const storedOverride = team.seniorSharePercentOverride ?? null
-    const overrideChanged = incomingOverride !== undefined && incomingOverride !== storedOverride
-
-    // SEC-04 (MED): seniorSharePercentOverride gates separately from general
-    // team-update RBAC. The override is snapshotted into
-    // transactions.senior_share_percent at income-creation time, so it has
-    // direct financial impact. Mirrors the project-level override guard in
-    // ProjectsService (~:610-618). HR may update name/notes but
-    // CANNOT change the financial override.
-    if (overrideChanged && currentUser.role !== 'ADMIN') {
-      throw apiError('TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN', HttpStatus.FORBIDDEN)
-    }
-
-    const [updated] = await this.db.db
-      .update(teams)
-      .set({
-        name,
-        ...(notes !== undefined ? { notes } : {}),
-        ...(incomingOverride !== undefined ? { seniorSharePercentOverride: incomingOverride } : {}),
-        ...(managerId !== undefined ? { managerId } : {}),
-        updatedAt: new Date(),
-      })
-      .where(eq(teams.id, id))
-      .returning(TEAM_RESPONSE_COLUMNS)
-
-    // SEC-04 audit: record when seniorSharePercentOverride changes so there is
-    // a traceable history of financial-impact edits. Written after UPDATE so
-    // the audit row is only created when the DB write succeeded.
-    if (overrideChanged) {
-      // security-review round 2 (authz-hardening): attribute to the real
-      // operator under impersonation — see sessionUserSchema.impersonatorId's
-      // doc for the full rationale.
-      await this.teamAuditLogService.record({
-        actorId: currentUser.impersonatorId ?? currentUser.id,
-        targetId: id,
-        action: 'team_updated',
-        changes: {
-          seniorSharePercentOverride: { before: storedOverride, after: incomingOverride },
-        },
-      })
-    }
-    if (managerId !== undefined && managerId !== team.managerId) {
-      await this.teamAuditLogService.record({
-        actorId: currentUser.impersonatorId ?? currentUser.id,
-        targetId: id,
-        action: 'team_updated',
-        changes: { managerId: { before: team.managerId, after: managerId } },
-      })
-    }
-
-    return updated
+        return updated
+      }),
+    )
   }
 
   /** Delegate: see `team-archive.util` (pair-cascade via UsersService.archive). */
@@ -515,6 +536,14 @@ export class TeamsService {
       )
       .orderBy(asc(users.id))
       .for('update')
+    // The scope check of a MANAGER below reads the other teams of the drops too.
+    if (actor?.role === 'MANAGER') {
+      await lockOtherTeamsOf(
+        handle,
+        teamId,
+        lockedDrops.map((drop) => drop.id),
+      )
+    }
     const cancelledIn: string[] = []
     for (const drop of lockedDrops) {
       const live = await handle
@@ -537,6 +566,8 @@ export class TeamsService {
       .for('update')
       .then((rows) => rows[0])
     if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // Before any state answer, with or without a drop: the team may have been handed over meanwhile.
+    if (actor) assertManagerArchiveScope(team, actor)
     if (team.type !== 'DROP') {
       throw apiError('TEAM_DROP_TEAMS_ONLY', HttpStatus.BAD_REQUEST)
     }
@@ -564,8 +595,10 @@ export class TeamsService {
       throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
     }
     // #1615 g3 (CR-H-2 / SR-H-1): a MANAGER's drop cascade is checked here, under the drop + team
-    // locks and before any write, so no drop project added or reassigned since a pre-check escapes it.
+    // locks and before any row of the cascade changes, so no drop project added or reassigned since a
+    // pre-check escapes it. A refusal rolls back the proposals cancelled above.
     if (actor?.role === 'MANAGER' && dropId) {
+      await lockTiedProjectsOf(handle, dropId) // his own drop projects are locked above
       await assertArchiveCascadeInScope({ db: handle }, actor.id, dropId)
     }
 
