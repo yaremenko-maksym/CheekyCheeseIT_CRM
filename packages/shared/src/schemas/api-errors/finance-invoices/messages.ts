@@ -219,7 +219,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN',
       message:
-        'Дохід на проєкт з дропом заявляє сам дроп, тоді його частка нараховується одразу. Попросіть дропа додати цей дохід',
+        'Дохід на проєкті з дропом заявляє сам дроп, тоді його частка нараховується одразу. Попросіть дропа додати цей дохід',
     },
     FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES',

@@ -3223,7 +3223,7 @@ msgstr "Виплати дропа бачить лише дроп"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN"
-msgstr "Дохід на проєкт з дропом заявляє сам дроп, тоді його частка нараховується одразу. Попросіть дропа додати цей дохід"
+msgstr "Дохід на проєкті з дропом заявляє сам дроп, тоді його частка нараховується одразу. Попросіть дропа додати цей дохід"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
