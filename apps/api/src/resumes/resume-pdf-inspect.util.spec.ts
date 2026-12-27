@@ -1,7 +1,28 @@
-import { constants, deflateSync } from 'node:zlib'
+import { constants, deflateSync, type CompressCallback, type ZlibOptions } from 'node:zlib'
 import { encodeResumeMessage } from '@crm/shared'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { countTextOperators, inspectPdfContent, MAX_PDF_STREAMS } from './resume-pdf-inspect.util'
+
+/** Bytes that zlib handed out: a refusal alone does not show that the unpacking stopped. */
+const unpacked = vi.hoisted(() => ({ bytes: 0 }))
+vi.mock('node:zlib', async (importOriginal) => {
+  const zlib = await importOriginal<typeof import('node:zlib')>()
+  return {
+    ...zlib,
+    inflate: (raw: Buffer, options: ZlibOptions, done: CompressCallback) =>
+      zlib.inflate(raw, options, (err, out) => {
+        unpacked.bytes += err ? 0 : out.length
+        done(err, out)
+      }),
+    createInflate: (options: ZlibOptions) =>
+      zlib.createInflate(options).on('data', (chunk: Buffer) => {
+        unpacked.bytes += chunk.length
+      }),
+  }
+})
+beforeEach(() => {
+  unpacked.bytes = 0
+})
 
 const latin1 = (text: string): Buffer => Buffer.from(text, 'latin1')
 
@@ -111,12 +132,16 @@ describe('inspectPdfContent: what a stream is charged', () => {
     })
   })
 
-  it('stops unpacking at the budget: the damaged tail behind it is never reached', async () => {
+  it.each([
+    ['whole', 1],
+    ['damaged behind the budget', 0.5],
+  ])('stops unpacking at the budget: a stream that is %s', async (_name, part) => {
     const packed = deflateSync(Buffer.alloc(4 * 1024 * 1024))
-    const damaged = packed.subarray(0, packed.length / 2)
+    const kept = packed.subarray(0, packed.length * part)
     await expect(
-      inspectPdfContent(stream(damaged, '/Filter /FlateDecode'), 1, 1024 * 1024),
+      inspectPdfContent(stream(kept, '/Filter /FlateDecode'), 1, 1024 * 1024),
     ).rejects.toThrow('RESUME_PDF_TOO_LARGE')
+    expect(unpacked.bytes).toBeLessThanOrEqual(1024 * 1024)
   })
 
   // The parser keeps what it unpacked before the damage. zlib gives it in chunks of 1 KB, so less
@@ -238,6 +263,11 @@ describe('inspectPdfContent: a stream that every page may read', () => {
     await expect(
       inspectPdfContent(stream(deflateSync(body), '/Filter /FlateDecode'), 30, 50),
     ).resolves.toMatchObject({ contentBytes: 50, amplifiedBytes: 0 })
+    // Stored without compression, the raw bytes are the font.
+    await expect(inspectPdfContent(stream(body), 30, 50)).resolves.toMatchObject({
+      contentBytes: 50,
+      amplifiedBytes: 0,
+    })
     // The same bytes later in the stream are no signature.
     await expect(
       inspectPdfContent(stream(Buffer.concat([latin1('q'), body])), 30, 51),
