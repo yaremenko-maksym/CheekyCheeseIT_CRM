@@ -345,7 +345,7 @@ MOVES = re.compile(r"pushd|popd|chdir|eval|source|noglob|\.+")
 
 # a whole `[[ … ]]`: a part of it that starts with a variable reads as a command. One with a `cd` in it may be
 # the words of an `echo`, so its `||` and `&&` count
-TEST = re.compile(r"\[\[\s(?![^]]*\bcd\s)[^][()`;\n]*\s\]\]")
+TEST = re.compile(r"\[\[\s(?![^][]*\bcd\s)[^][()`;\n]*\s\]\]")
 NO_TESTS = TEST.sub("]", cmd)
 
 
@@ -360,10 +360,10 @@ def stays_plain(seg):
 
 # the last one: `! { cd a }` and `if [[ -d x ]] { cd a }` of zsh
 NO_CHAIN = re.compile(r"[;|&\n)`]|\b(while|until)\b|(?:^|\0)[^\0!\]]*[!\]][^\0]*\s\{\s")
-# `$(git rev-parse HEAD)`: no quote, comment, `cd`, `rm` or other substitution in it
-SIMPLE = r"""\$\((?![^()]*\b(?:cd|rm)\b)[^()`'"\\#\n]*\)"""
+# `$(git rev-parse HEAD)`, `$(date "+%F")` or `$((V+1))`: no comment, `cd`, `rm` or other substitution in it
+SIMPLE = r"""(?:\$\((?![^()]*\b(?:cd|rm)\b)(?:[^()`'"\\#\n]|'[^'()\\\n]*'|"[^"()`\\\n]*")*\)|\$\(\([\w\s$+*/%-]*\)\))"""
 # an escaped character, where a comment starts, SIMPLE, a quoted text, `&&`, the sign of a redirection
-NO_BREAK = re.compile(r"""(?s)\\.|(?<![^\s&(])#|""" + SIMPLE + r"""|\$?'[^']*'|"(?:\\.|[^"\\])*"|&&|&>>?[|!]?|[<>]>?(?:&[|!]?|[|!])""")
+NO_BREAK = re.compile(r"""(?s)\\.|(?<![^\s&(])#|""" + SIMPLE + r"""|\$?'[^']*'|"(?:\\.|""" + SIMPLE + "|(?!" + SIMPLE + r""")[^"\\])*"|&&|&>>?[|!]?|[<>]>?(?:&[|!]?|[|!])""")
 
 
 def set_aside(m):
@@ -429,7 +429,7 @@ def folders(to):
 
 plain = True
 for seg in scan.segments:
-    chain = plain and leads_to(seg)
+    chain = plain and ".." in seg.raw and leads_to(seg)
     plain = plain and stays_plain(seg)
     if len(visited) + len(wrapped) <= 200:
         wrapped += [d for w in wrapper_dirs(seg) for d in folders(w)]

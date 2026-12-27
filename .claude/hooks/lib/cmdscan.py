@@ -3059,7 +3059,9 @@ def scan(command_line, depth=0, env=None):
     if any("}" in m[0][:-1] for m in closed.finditer(command_line)):
         _CLOSED_PATTERN_RE = re.compile("(?!)")
         try:
-            _merge(result, scan(command_line, depth, env))
+            # `zsh -c` runs nothing of a text that this reading leaves with an open quote
+            if depth or not any(_tokenize(s[0])[1] for s in _split_segments(command_line)[0]):
+                _merge(result, scan(command_line, depth, env))
         finally:
             _CLOSED_PATTERN_RE = closed
     ansi = None if _ANSI_ALT else _ansi_c_alt(command_line)

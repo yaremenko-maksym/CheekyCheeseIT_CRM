@@ -928,6 +928,10 @@ json="echo '[$(printf '{"id": %s, "tags": [1]}, ' $(seq 2000))]' > x.json$(print
 t0=$SECONDS
 assert_green "a 50 KB line of JSON with 60 commands behind it is read in full" -- h "$json"
 assert_green "...and within 10 s" -- test $((SECONDS - t0)) -le 10
+long="$(printf 'cd a && git status --short -- "a b" && ls\n%.0s' {1..900})"
+t0=$SECONDS
+assert_green "900 lines with a cd are read in full" -- h "$long"
+assert_green "...and within 15 s" -- test $((SECONDS - t0)) -le 15
 copies="$(for _ in $(seq 100); do printf 'npm exec%s; ' "${seg#pnpm exec}"; done)true"
 t0=$SECONDS
 assert_red "#1304: 100 copies of one runner segment refuse as too complex" --contains "too complex" -- h "$copies"
@@ -1582,10 +1586,7 @@ cd a/b/c/d && ls 2>&1 | cat && rm -rf ../../../../*
 cd a/b/c/d && echo "x"; echo "y" && rm -rf ../../../../*
 cd a/b/c/d && echo \" ; echo "a" && rm -rf ../../../../*
 cd a/b/c/d && echo $'\'' ; echo '' && rm -rf ../../../../*
-cd a/b/c/d && echo "$(ls)" && rm -rf ../../../../*
 cd a/b/c/d && echo "`ls`" && rm -rf ../../../../*
-cd a/b/c/d && echo "$(echo "x")" && rm -rf ../../../../*
-cd a/b/c/d && echo "\\$(ls)" && rm -rf ../../../../*
 cd a/b/c/d && echo "${x#'"'}" ; cd / ; echo "${y#'"'}" && rm -rf ../../../../*
 cd a/b/c/d && echo "${x#${z}'"'}" ; cd / ; echo "${y#${z}'"'}" && rm -rf ../../../../*
 sh -c 'cd a/b/c/d &>f && rm -rf ../../../../*'
@@ -1648,6 +1649,10 @@ echo "${v%'}";{rm,-rf,/etc};echo"'}"
 echo "${v%'}"'a';rm -rf /etc;echo "'}"
 echo "${v/x/'}"'''}"'; rm -rf /etc
 echo [[ a || cd b/c/d && echo ]] && rm -rf ../../../*
+echo "${v%'}"'a';rm -rf /etc;echo "'}" # don't
+cd a && V=$(date "+%F") ; rm -rf ../b
+cd a && V=$(git log -1 --format='; %H') || rm -rf ../b
+cd a && V=$((V+1)) ; rm -rf ../b
 ROWS
 while IFS= read -r c <&3; do
   assert_green "a relative rm inside the project: $c" -- at /Users/dev /Users/dev/proj "$c"
@@ -1702,6 +1707,15 @@ cd a && echo "built $(date)" && rm -rf ../b
 cd a && [[ -n $x || $y == b ]] && rm -rf ../b
 cd a && [[ "$x" == a || "$y" == b ]] && rm -rf ../b
 cd a && [[ -n $x && $y == b && $z ]] && rm -rf ../b
+cd a/b/c/d && echo "$(ls)" && rm -rf ../../../../*
+cd a/b/c/d && echo "$(echo "x")" && rm -rf ../../../../*
+cd a/b/c/d && echo "\\$(ls)" && rm -rf ../../../../*
+x="${v%'"}'}"; git commit -m "do not rm -rf /etc"
+cd a && V=$(git log -1 --format='%H') && rm -rf ../b
+cd a && V=$(basename "$PWD") && rm -rf ../b
+cd a && V=$(date "+%F") && rm -rf ../b
+cd a && echo "built $(date "+%F %T")" && rm -rf ../b
+cd a && V=$((V+1)) && rm -rf ../b
 ROWS
 # A quote in a comment opens nothing, so the end of its line still ends the chain.
 for c in $'cd a/b/c/d # it\'s\necho \'a\' && rm -rf ../../../../*' \
