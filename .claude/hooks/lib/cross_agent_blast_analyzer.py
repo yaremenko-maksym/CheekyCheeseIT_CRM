@@ -6,8 +6,8 @@
 # and the fail-closed branch of the hook refused every Bash call.
 import fnmatch, functools, importlib.util, itertools, os, posixpath, re, shlex, signal, subprocess, sys, types
 
-# Below the 60 s limit of a hook, after which the command would run unread: the signal ends this
-# process, and the hook refuses when the analyzer did not finish.
+# A hook that runs out of its time (600 s, the default) lets the command run unread. So the signal
+# ends this process long before, and the hook refuses when the analyzer did not finish.
 if hasattr(signal, "setitimer"):
     signal.setitimer(signal.ITIMER_REAL, float(os.environ.get("CROSS_AGENT_BLAST_DEADLINE") or 45))
 
@@ -618,14 +618,18 @@ FIND_NAME_TESTS = ("-name", "-iname", "-path", "-ipath", "-wholename", "-iwholen
 # What only reads, moves or edits the files it is given, or keeps the word in a variable.
 READERS = (cmdscan.UNDERSTOOD - cmdscan.INTERPRETERS - {"alias"}) | set(
     "sed awk sort less more bat vi vim nano code shellcheck shfmt [ [[ let declare typeset "
-    "local readonly read mapfile readarray pushd popd trap".split())  # trap: its code is read as commands
-KEYWORDS = r"(?:(?:do|then|else|elif|if|while|until|time|!|\{|\()\s+)*"  # may stand before for, case, [[
-GIT_RUNS = {"bisect", "rebase", "submodule", "config", "filter-branch", "clone", "difftool"}  # git subcommands that run a command
+    "local readonly read mapfile readarray pushd popd trap "  # trap: its code is read as commands
+    "nvim tac hexdump md5sum cksum cmp sdiff envsubst dos2unix fd rsync tar graphify codegraph ast-grep".split())
+KEYWORDS_RE = r"(?:(?:do|then|else|elif|if|while|until|time|!|\{|\()\s+)*"  # may stand before for, case, [[
+GIT_RUNS = {"rebase", "submodule", "config", "filter-branch", "clone", "difftool"}  # git subcommands that run a command
 # A reader's option that takes a command, or a line of the editor's own commands.
 # Short options may be joined (`-tC`), and git takes a long one cut short (`--upl`).
-RUNS_OPTION = dict.fromkeys(("vi", "vim"), r"-\w*[cSs]|--cmd|\+(?!/)") | dict.fromkeys(("less", "more"), r"\+.*!") | {
+RUNS_OPTION = dict.fromkeys(("vi", "vim", "nvim"), r"-\w*[cSsl]|--cmd|\+(?!/)") | dict.fromkeys(("less", "more"), r"\+.*!") | {
     "sort": "--co", "bat": "--pager", "mapfile": r"-\w*C", "readarray": r"-\w*C",
     "git": r"-\w*O|--op|--up?(=|$)|--upl|--rec(e|=|$)|--e(x(ec?)?)?(=|$)"}
+# The same for programs whose option takes a command that need not name the file (`fd <name> -x bash`).
+RUNS_ANYTHING = {"fd": r"-\w*[xX]|--exec", "rsync": r"-\w*[eM]|--rs|--rem", "sdiff": "--d",
+                 "tar": r"-?\w*[IF]|--(to-c|us|ch|in|new|rsh)"}
 PKG_EXEC = {"pnpm", "npm", "npx", "yarn", "bunx", "exec", "dlx"}
 
 
@@ -693,7 +697,7 @@ def parses_only(args):
 def only_reads(g):
     """Does the command of this segment do no more than read, move or edit the files it names?"""
     name, args = cmd_name(g.name), list(g.argv)
-    if re.match(KEYWORDS + r"(?!(for|select)\s+\w+\s+do\s)(for|select|case|\[\[)\s", g.raw):
+    if re.match(KEYWORDS_RE + r"(?!(for|select)\s+\w+\s+do\s)(for|select|case|\[\[)\s", g.raw):
         return True  # cmdscan leaves the keyword out, and the next word looks like the command
     if name in PKG_EXEC:  # an option may take the next word: only the ones known here may stand before the program
         args = args[next((i + 1 for i, a in enumerate(args) if a in ("exec", "dlx")), 0):]
@@ -705,12 +709,18 @@ def only_reads(g):
     if option and any(re.match(option, a) and any(map(names_sweep, words_of((a if a[0] == "+" else a + " " + b).replace("!", " "))))
                       for a, b in zip(args, args[1:] + [""])):
         return False
+    if name in RUNS_ANYTHING and any(re.match(RUNS_ANYTHING[name], a) for a in args):
+        return False
+    if name == "sg":  # ast-grep; on Linux another `sg` runs a command under a group
+        return bool({"-p", "--pattern"}.intersection(args))
+    if name == "open":  # in the text editor; plain `open` starts what the Mac has for the file
+        return args[:1] in (["-t"], ["-e"]) and not any(re.match(r"-\w*[ab]", a) for a in args[1:])
     if name == "git":
-        return not GIT_RUNS.intersection(args) and not any(
+        return not GIT_RUNS.intersection(args) and not {"bisect", "run"}.issubset(args) and not any(
             names_sweep(w) for f, a in zip(args, args[1:]) if f == "-c" for w in words_of(a))
     if name == "perl":  # without a program of its own it starts the shell of the script's first line
         flag = r"-[acnlpstuwTUW0-9]*"  # an option not known here may take the next word: no reader
-        words = itertools.dropwhile(lambda a: re.fullmatch(flag + r"|-i.*|-M[\w:=,]+", a), args)
+        words = itertools.dropwhile(lambda a: re.fullmatch(flag + r"(i.*)?|-M[\w:=,]+", a), args)
         return bool(re.match(flag + "[eE]", next(words, "")))
     return name in READERS or not name or (name in SCRIPT_RUNNERS and parses_only(args))
 
@@ -752,12 +762,15 @@ def can_be_sweep(word, runs=False):
 def runs_sweep(g):
     """Does this segment hand the script to anything but a reader?"""
     name, args = cmd_name(g.name), list(g.argv)
+    if g.name[:1] == "<" or re.match(r"\s*(done|fi|esac|\}|\))\s*0?<", g.raw):
+        # `done < script`, `} <script`: the commands of the loop or group read it
+        return any(map(can_be_sweep, words_of(g.raw))) and any(map(reads_program, everything))
     if can_be_sweep(g.name, runs=True):
         return bool(posixpath.basename(g.name).strip("*"))
     if name in SCRIPT_RUNNERS or name == "eval":
         program = cmdscan.shell_program(args)[0] if name in cmdscan.INTERPRETERS else " ".join(args)
         return not parses_only(args) and (
-            any(names_owner_sweep(a) or can_be_sweep(a) for a in args)
+            any(names_owner_sweep(a) or can_be_sweep(a) for a in [x.lstrip("0<") for x in args])
             or any(can_be_sweep(w, runs=True) for w in (program or "").split()[:1]))
     if name == "ssh":  # its command line is read with the other commands
         args = [a for f, a in zip([""] + args, args) if f[:1] == "<" or a[:1] == "<" or "Command=" in a]
@@ -804,7 +817,7 @@ for name, body in re.findall(r"(\w+)\+?=\(([^()]*)\)", cmd):
 for g in everything:
     values += list(g.env.items()) + re.findall(r"\$\{(\w+):?=([^}]*)\}", g.raw)
     values += [(m.group(1), m.group(2)) for a in g.argv for m in [re.match(r"(\w+)\+?=(.*)", a, re.S)] if m]
-    loop = re.match(KEYWORDS + r"(?:for|select)\s+(\w+)(\s+in\b)?", g.raw)
+    loop = re.match(KEYWORDS_RE + r"(?:for|select)\s+(\w+)(\s+in\b)?", g.raw)
     if loop:
         values.append((loop.group(1), " ".join(g.argv[1:]) if loop.group(2) else "$1"))  # without `in` it takes the arguments
     if g.name in ("read", "mapfile", "readarray") or (g.name == "printf" and "-v" in g.argv):

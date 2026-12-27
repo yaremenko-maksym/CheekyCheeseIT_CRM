@@ -160,7 +160,8 @@
 # shell or going back to matching the raw line, which is the disease):
 #   - indirection through a variable: `SQL="DROP DATABASE crm_db"; psql "$SQL"`,
 #     `D=/etc; rm -rf "$D"`;
-#   - a dangerous command inside a script file this hook cannot read.
+#   - a dangerous command inside a script file this hook cannot read;
+#   - a target written as a brace list: `rm -rf {x,/etc}`.
 # `eval "<literal>"` is NOT a gap — its argument is parsed as code. Neither is an
 # interpreter s inline program (`python3 -c`, `awk BEGIN{system(…)}`): it cannot
 # be parsed as that language, so it is re-read the coarse way instead of trusted.

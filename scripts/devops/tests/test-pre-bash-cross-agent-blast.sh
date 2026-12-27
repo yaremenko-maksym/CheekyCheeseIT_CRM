@@ -1120,6 +1120,38 @@ select s do launcher @S; done
 npm exec -p cat -- bash @S
 bash x{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,@S}
 cat @S > >(bash)
+perl -pie @S x
+gtimeout 20 bash @S
+fd sweep-orphan-worktrees -x bash
+fd sweep-orphan-worktrees --exec bash {}
+sg docker -c @S
+git bisect run @S
+rsync -e @S a b:c
+rsync --rsh=@S a b:c
+tar cf x --to-command=@S y
+tar -I @S -cf x y
+tar cFf @S x y
+sdiff --diff-program=@S a b
+nvim -c '!@S' x
+nvim -l @S
+open @S
+open -t -a Terminal @S
+while bash; do :; done < @S
+while read l; do bash -c "$l"; done < @S
+while read l; do $l; done < @S
+{ bash; } < @S
+( cd x; bash ) < @S
+bash -c "$(<@S)"
+x=$(<@S); eval "$x"
+bash<@S
+S=@S; bash<$S
+ssh h<@S
+bash @S&>/tmp/o
+@S&>>/tmp/o
+cat @S | bash&>/tmp/o
+bash @S>/tmp/o
+@S>/tmp/o
+S=@S; bash $S>/tmp/o
 LIST
 for c in "bash <(cat $S)" "source =(cat $S)" "bash < <(cat $S)"; do
   assert_red "a program the hook cannot read: $c" --contains '"decision": "block"' -- run_hook "$MINE" "$c"
@@ -1132,6 +1164,34 @@ while IFS= read -r c <&3; do
   assert_green "stays silent: $c" --not-contains '"decision": "block"' -- run_hook "$MINE" "$c"
 done 3<<'LIST'
 less +/sweep-orphan-worktrees docs/runbooks/human-only.md
+graphify explain sweep-orphan-worktrees.sh
+graphify affected @S
+graphify query "what calls sweep-orphan-worktrees.sh"
+while read l; do echo "$l"; done < @S
+while IFS= read -r l; do echo "$l"; done <@S
+{ cat; } < @S
+x=$(< @S)
+perl -pi -e 's/a/b/' @S
+perl -pi.bak -e 's/a/b/' @S
+gtimeout 20 shellcheck @S
+cmp @S /tmp/x
+sdiff @S /tmp/x
+md5sum @S
+cksum @S
+tac @S
+hexdump -C @S
+envsubst < @S
+dos2unix @S
+fd -e sh sweep-orphan-worktrees
+ast-grep -p x @S
+sg run -p x @S
+codegraph query sweep-orphan-worktrees
+git bisect start -- @S
+rsync -av @S /tmp/x
+tar -czf /tmp/a.tgz -C . @S
+nvim @S
+open -t @S
+cat @S>/tmp/x
 less +10 @S
 vim +10 @S
 vim +/main @S
@@ -1194,13 +1254,13 @@ MANY=1
 for _ in $(seq 24); do MANY="\$(($MANY))"; done
 assert_red "a foreign tree behind arithmetic nested 24 deep is read in time" --contains 'FOREIGN-WORKTREE' \
   -- in_10_cpu_seconds "$MINE" "echo $MANY; rm -rf $OTHER/x"
-# A hook that runs out of its 60 s is no refusal, so the analyzer ends itself before that.
+# A hook that runs out of its time is no refusal, so the analyzer ends itself long before that.
 CROSS_AGENT_BLAST_DEADLINE=0.001 assert_red "past its deadline the analyzer refuses" --contains '45 s limit' -- run_hook "$MINE" 'git worktree list'
 for c in "git worktree 2>&1 remove --force $OTHER" "git worktree >/dev/null remove $OTHER" \
          "git worktree > /dev/null remove $OTHER" "git 2>&1 worktree remove $OTHER" "git > /dev/null worktree remove $OTHER"; do
   assert_red "a foreign worktree removed behind a redirection: $c" --contains 'WORKTREE-REMOVE' -- run_hook "$MINE" "$c"
 done
-for c in 'git worktree 2>&1 prune' 'git worktree > /dev/null prune' 'git worktree >| /dev/null prune'; do
+for c in 'git worktree prune&>/dev/null' 'git worktree prune>/dev/null' 'git worktree 2>&1 prune' 'git worktree > /dev/null prune' 'git worktree >| /dev/null prune'; do
   assert_red "a prune behind a redirection: $c" --contains 'WORKTREE-PRUNE' -- run_hook "$MINE" "$c"
 done
 for c in "git 2>&1 -C $OTHER clean -fd" "git -C $OTHER > /dev/null clean -fd"; do

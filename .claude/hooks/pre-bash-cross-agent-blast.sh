@@ -165,14 +165,15 @@
 #   5. Symlinks pointing out of the worktree; paths reached through `$TMPDIR`
 #      or similar env indirection.
 #   6. The owner's sweep under another name or started by another program: a copy, a
-#      link or a `cat > x` and then a run of that file, BASH_ENV set to it, a name
+#      link or a `cat > x` and then a run of that file, BASH_ENV or ENV set to it, a
+#      group that reads it and starts with another command (`cat x | (cd y; bash)`), a name
 #      built from pieces (`$D-orphan-worktrees.sh`), a name only a command gives
 #      (`for f in $(ls scripts/devops)`), code in another language (`python3 -c`,
 #      `perl -e`, the `e` of sed, `system()` of awk), text piped to `at`.
 #   7. A broadcast kill whose program word is a glob or a brace list (`pk*ll`,
 #      `p{kill,} -f x`), or in the code of a shell named by a glob
 #      (`/bin/b?sh -c ...`): `pre:bash:safety` refuses such a command word. One
-#      behind a wrapper cmdscan does not know (`gtimeout 5 pkill ...`) passes.
+#      behind a wrapper cmdscan does not know (`gnice pkill ...`) passes.
 #
 # WHY THESE ARE LEFT OPEN: closing them means either evaluating the shell
 # (impossible from a PreToolUse hook) or matching on the raw line, which is

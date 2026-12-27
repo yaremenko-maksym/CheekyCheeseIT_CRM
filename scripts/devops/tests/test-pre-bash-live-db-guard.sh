@@ -1206,7 +1206,7 @@ ROWS
 # ── fix round 6 (#1659 SR-M-1 / CR-M-1): a glob that starts the command word after a word ──
 # `(` is a subshell only at command position; after a wrapper (`env (v)ite`) zsh globs it.
 # Every wrapper cmdscan knows x every round-5 glob spelling (helper in lib/hook-harness.sh).
-glob_wrapper_table h '"decision": "block"' pnpm " dev" 261 \
+glob_wrapper_table h '"decision": "block"' pnpm " dev" 270 \
   '(p)npm' '(p|x)npm' '^x' '*npm' '?npm' '[p]npm' 'pnpm<1-2>' 'pnpm#' 'pnpm~x'
 while IFS= read -r c <&3; do
   c=${c//<NL>/$'\n'}
@@ -1239,5 +1239,9 @@ foo (bar) baz
 echo (a)
 command <1-2>ite
 ROWS
+
+for r in '&>/dev/null' '&>>/tmp/o' '&>|/tmp/o' '&>!/tmp/o' '>/dev/null' '>>/tmp/o' '>&2' '>|/tmp/o' '</dev/null'; do
+  assert_red "a redirection glued to a word: $r" --contains '"decision": "block"' -- h "DATABASE_URL=$LIVE_DB pnpm dev$r"
+done
 
 guard_test_summary "test-pre-bash-live-db-guard.sh"

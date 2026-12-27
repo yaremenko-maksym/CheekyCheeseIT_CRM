@@ -351,6 +351,13 @@ def near_root(path):
     return path.lower() == HOME.lower() or NEAR_ROOT.fullmatch(path) is not None
 
 
+def rm_words(cand):
+    """The files of an `rm`, without its redirections. A quoted `>` is a file and looks like one,
+    so a command with a quote or a backslash in front of a `<` or `>` keeps every word."""
+    quoted = re.search(r"""["'\\]\S*[<>]""", seg.raw + cand.raw)
+    return cmdscan._positionals(cand.argv if quoted else cmdscan._strip_redirects(cand.argv)[0])
+
+
 def rm_paths(tok):
     if posix_path(tok)[:1] in ("/", "~", "$"):
         return [tok]
@@ -406,7 +413,7 @@ for seg in scan.segments:
         )
         if cand.name == "rm" and not recursive:
             continue
-        for tok in cand.positionals():
+        for tok in rm_words(cand):
             if any(map(dangerous_rm_target, rm_paths(tok))):
                 blocked.append("rm -rf on root/home path (%s)" % tok)
                 break

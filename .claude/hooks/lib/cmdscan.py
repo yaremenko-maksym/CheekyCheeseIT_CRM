@@ -265,9 +265,9 @@ WRAPPER_SPEC = {
     "builtin": _w(),
     "exec": _w(value_flags=("-a",)),
     "time": _w(value_flags=("-f", "--format", "-o", "--output")),
-    "timeout": _w(
+    **dict.fromkeys(("timeout", "gtimeout"), _w(  # with a g: Homebrew's coreutils
         value_flags=("-s", "--signal", "-k", "--kill-after"), operands="duration",
-    ),
+    )),
     "xargs": _w(value_flags=(
         # -i, -e, -l and their long forms take a value only when it is attached (GNU);
         # -J, -R and -S are the macOS ones
@@ -462,11 +462,12 @@ def _word_end(text, i):
 
 
 def redirects_last(text):
-    """`text` (one command) with its redirections moved behind the other words.
+    """`text` (one command) with its redirections cut off and moved behind the other words.
 
     A shell takes a redirection anywhere (`exec 2>&1 rm x`, `bash -c >f 'code'`) and runs the
-    words without it. Every reader takes them at the end, where they are usually written, so
-    none of them can mistake one for a flag's value, a program or the command's name."""
+    words without it, also when it touches a word (`rm -rf ~&>f`, `bash x>f`). Every reader takes
+    them at the end, as words of their own, so none of them can mistake one for a flag's value, a
+    program, the command's name or a part of a word."""
     if "<" not in text and ">" not in text:
         return text
     kept, moved, i, whole, behind = [], [], 0, True, False
@@ -485,7 +486,7 @@ def redirects_last(text):
         (moved if op else kept).append(text[i:end])
         if op:
             kept.append(" ")
-        behind = behind or bool(moved and not op)
+        behind = behind or bool(moved and not op or op and i and text[i - 1] not in _BLANKS)
         i = end
     return " ".join(["".join(kept)] + moved) if behind else text
 

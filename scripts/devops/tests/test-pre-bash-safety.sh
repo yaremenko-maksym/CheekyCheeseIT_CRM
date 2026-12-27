@@ -1408,7 +1408,7 @@ ROWS
 # ── fix round 6 (#1659 SR-M-1 / CR-M-1): a glob that starts the command word after a word ──
 # `(` is a subshell only at command position; after a wrapper (`command (r)m`) zsh globs it.
 # Every wrapper cmdscan knows x every round-5 glob spelling (helper in lib/hook-harness.sh).
-glob_wrapper_table h "[pre:bash:safety] BLOCK" rm " -rf ~" 261 \
+glob_wrapper_table h "[pre:bash:safety] BLOCK" rm " -rf ~" 270 \
   '(r)m' '(r|x)m' '^x' '*m' '?m' '[r]m' 'rm<1-2>' 'rm#' 'rm~x'
 refused "round 6, a glob group after a word" 3<<'ROWS'
 cd /bin && command (r)m -rf ~
@@ -1520,6 +1520,8 @@ pushd a/b/c && pushd +1 && rm -rf ../*
 pushd a/b/c && cd ~1 && rm -rf ../*
 pushd a/b/c && p"opd" && rm -rf ../*
 cd a/b/c && cd a/b/c . && rm -rf ../*
+(cd a/b/c); cd ../../.. && rm -rf *
+env cd a/b/c && rm -rf ../../../*
 ! cd a/b/c && rm -rf ../../../*
 cd a/b/c/d && noglob cd .. && rm -rf ../../../../*
 cd a/b/c/d && $x && rm -rf ../../../../*
@@ -1558,5 +1560,20 @@ for c in "((rm -rf /etc))" "dash -c '((rm -rf /etc))'" "((i++ ; rm -rf /etc \${#
   assert_red "a command between double parentheses: $c" --contains "root/home path" -- h "$c"
 done
 assert_green "arithmetic between double parentheses" -- h 'for ((i=0; i<${#a[@]}; i++)); do ((n = i / 2)); done'
+
+# A redirection that touches the last word is no part of it.
+for r in '&>/dev/null' '&>>/tmp/o' '&>|/tmp/o' '&>!/tmp/o' '>/dev/null' '>>/tmp/o' '>&2' '>|/tmp/o' '</dev/null'; do
+  for c in "rm -rf ~$r" "rm -rf \$HOME$r" "git push --force origin main$r" "dropdb crm_db$r" "cd ~$r && rm -rf *"; do
+    assert_red "a redirection glued to a word: $c" --contains '"decision": "block"' -- h "$c"
+  done
+done
+# The file of a redirection is not a target of rm; a quoted `>` is.
+for c in "rm -rf dist &> /dev/null" "rm -rf dist &> \$HOME/x.log" "rm -rf dist > /dev/null" "rm -rf \"dist\" 2> /dev/null"; do
+  assert_green "rm with a redirection of its own: $c" -- h "$c"
+done
+for c in "rm -rf '>' /etc" "rm -rf \\> /etc" "rm -rf '2>' /etc" "rm -rf \$'>' /etc" "bash -c 'rm -rf \">\" /etc'" "rm -rf > /dev/null /etc" \
+  $'rm -rf <(cat <<E\nx\n) /etc'; do
+  assert_red "a target behind something like a redirection: $c" --contains "rm -rf on root" -- h "$c"
+done
 
 guard_test_summary "test-pre-bash-safety.sh"
