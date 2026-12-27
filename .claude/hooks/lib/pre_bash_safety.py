@@ -331,7 +331,7 @@ visited = [posix_path(str(data.get("cwd") or "."))]
 wrapped = []  # the folders `env -C` and `sudo -D` give one command, and the code it starts
 # `cd <a plain word>` moves where the text says, these programs do not move the shell, and any
 # other command may (`popd`, `eval`, `. file`, zsh's `noglob cd` and `..`).
-STAYS = {"rm", "rmdir", "ls", "pwd", "echo", "true", "mkdir", "touch", "cp", "mv", "git", "npm", "npx", "pnpm", "node"}
+STAYS = {"rm", "rmdir", "ls", "pwd", "echo", "true", "mkdir", "touch", "cp", "git", "npm", "npx", "pnpm", "node"}
 
 
 def stays_plain(seg):
@@ -340,7 +340,7 @@ def stays_plain(seg):
     if seg.name in STAYS:
         return True
     to = [a for a in seg.argv if a not in ("-P", "-L")]
-    return seg.name == "cd" and len(to) == 1 and bool(re.fullmatch(r"(\$HOME|~(?=/)|[\w./])[\w./ @-]*", to[0]))
+    return seg.name == "cd" and len(to) == 1 and bool(re.fullmatch(r"(\$HOME(?=/|$)|~(?=/)|[\w./])[\w./ @-]*", to[0]))
 
 
 chain = not re.search(r"[;|&!\n)`]", cmd.replace("&&", " ").rstrip(") \t\n")) and all(map(stays_plain, scan.segments))

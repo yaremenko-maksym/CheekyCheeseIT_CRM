@@ -1071,9 +1071,10 @@ def sed_programs(name, args):
             # `-i ''` it is BSD's program but GNU's first file: exempt only when it is no path out.
             # `/^msgid/d` is none: nothing opens a path whose first folder does not exist. Python on
             # Windows does not see Git Bash's `/tmp` or `/c`: there a plain name counts as a folder.
-            # `5a\` and a line of text: a `..` in the text is a word of it. So it is in `s#../a#b#`;
-            # there Windows is left out, it takes `x/..` away without a look at `x`.
-            text = re.match(r"[^/\n]*[aic]\\\n[^/]*" + (r"|s[#|,@!%:;+][^/]*/" if os.name == "posix" else ""), a)
+            # `5a\` and a line of text: a `..` in the text is a word of it. So it is in a whole
+            # `s#../a#b#`; there Windows is left out, it takes `x/..` away without a look at `x`.
+            text = re.match(r"[^/\n]*[aic]\\\n[^/]*" + (
+                r"|s([#|,@!%:;+])(?=(?:(?!\1)[^\\\n]|\\.)*\1(?:(?!\1)[^\\\n]|\\.)*\1[gpIi\d]*\Z)[^/]*/" if os.name == "posix" else ""), a)
             top = re.match("/([^/]*)", a)
             missing = top and not os.path.lexists(top.group()) and (os.name == "posix" or re.search(r"[^\w.-]", top[1]))
             if not suffix_empty or text and not os.path.lexists(text.group()) or not re.search(r"(^|/)\.\.(/|$)" if missing else r"^[/.~]|(^|/)\.\.(/|$)", a):

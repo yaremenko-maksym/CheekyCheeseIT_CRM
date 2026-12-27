@@ -1531,6 +1531,8 @@ cd a/b/c/d && CDPATH=/ cd etc && rm -rf ../../../../../*
 CDPATH=/ && cd a/b/c/d && rm -rf ../../../../../*
 cd a/b/c/d && cd $x && rm -rf ../../../../../*
 cd a/b/c/d && cd {..,x} && rm -rf ../../../../../*
+cd $HOMEX/a/b/c && rm -rf ../../../../*
+cd a/b/c/d && mv ../../d /srv/people/dev/x && rm -rf ../../../../../*
 pushd -n a/b/c/d && rm -rf ../../../../../*
 ROWS
 while IFS= read -r c <&3; do

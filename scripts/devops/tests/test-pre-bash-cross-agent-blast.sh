@@ -730,7 +730,7 @@ for c in "sed -i 's/a/b/' ../t3-xyz/f" "sed -i '' 's/a: /b: /; s/c/d/' ../t3-xyz
   "sed -i '' '$T3_WS/.t3/worktrees/crm/t3-xyz/f' a" "sed -i '' $T3_WS/.t3/worktrees/crm/t3-xyz/f" \
   "sed -i '' '/^msgid \"a.*\"/d' $T3_WS/.t3/worktrees/crm/t3-xyz/f" "sed -i '' '$T3_WS/.t3/worktrees/crm/*/f' a" \
   "sed -i '' '/^a.*/w $T3_WS/.t3/worktrees/crm/t3-xyz/f' a" "sed -i '' 'x/../../t3-xyz/f' a" \
-  "sed -i '' 's#../../a#b#' ../t3-xyz/f" "sed -i '' 's#../a#b#w ../t3-xyz/f' a" "sed -i '' 'sub/../../t3-xyz/f' a" \
+  "sed -i '' 's#../../a#b#' ../t3-xyz/f" "sed -i '' 's#../a#b#w ../t3-xyz/f' a" "sed -i '' 's#x/../../t3-xyz/f' a" "sed -i '' 'sub/../../t3-xyz/f' a" \
   "sed -i '' '5a\\
 x' ../t3-xyz/f"; do
   assert_red "T3 worktree: $c" --contains 'FOREIGN-WORKTREE' -- run_hook "$T3_WT" "$c"
