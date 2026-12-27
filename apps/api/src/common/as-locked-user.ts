@@ -4,13 +4,19 @@ import type { Role } from '@crm/shared'
 /**
  * The session user (the impersonated one, under impersonation) with the role of his locked `users`
  * row, so a gate after the lock decides on the role he has until the commit. An archived user has no
- * rights left. `locked`: what `lockUserRowsFirst` returned for a list that names him.
+ * rights left, and an impersonation ends with the ADMIN behind it. `locked`: what `lockUserRowsFirst`
+ * returned for a list that names both.
  */
-export function asLockedUser<T extends { id: string; role: Role }>(
-  user: T,
-  locked: Array<{ id: string; role: Role; archivedAt: Date | null }>,
-): T {
-  const row = locked.find((u) => u.id === user.id)
-  if (!row || row.archivedAt) throw new ForbiddenException()
-  return { ...user, role: row.role }
+export function asLockedUser<
+  T extends { id: string; role: Role; impersonatorId?: string | undefined },
+>(user: T, locked: Array<{ id: string; role: Role; archivedAt: Date | null }>): T {
+  const lockedRole = (id: string): Role => {
+    const row = locked.find((u) => u.id === id.toLowerCase()) // the lock returns lower-case ids
+    if (!row || row.archivedAt) throw new ForbiddenException()
+    return row.role
+  }
+  if (user.impersonatorId && lockedRole(user.impersonatorId) !== 'ADMIN') {
+    throw new ForbiddenException()
+  }
+  return { ...user, role: lockedRole(user.id) }
 }

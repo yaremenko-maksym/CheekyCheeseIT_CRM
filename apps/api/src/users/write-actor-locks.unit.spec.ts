@@ -66,7 +66,7 @@ describe('lockWriteActor', () => {
   const tx = {} as never
 
   it('locks the session user, the real operator and the others in one call, and returns their rows', async () => {
-    const rows = [row('mgr-1', 'MANAGER'), row('u-1', 'HR')]
+    const rows = [row('mgr-1', 'MANAGER'), row('real-1', 'ADMIN'), row('u-1', 'HR')]
     locks.mockResolvedValueOnce(rows)
     const actor = { ...MANAGER, impersonatorId: 'real-1' }
     await expect(gates.lockWriteActor(tx, actor, [['u-1', 'update']])).resolves.toBe(rows)
@@ -97,8 +97,16 @@ describe('lockWriteActor', () => {
     await expect(gates.lockWriteActor(tx, MANAGER, [])).rejects.toMatchObject({ status: 403 })
   })
 
+  it('the ADMIN behind an impersonation is archived or no ADMIN by now: 403', async () => {
+    const actor = { ...MANAGER, impersonatorId: 'real-1' }
+    for (const operator of [row('real-1', 'ADMIN', new Date()), row('real-1', 'MANAGER')]) {
+      locks.mockResolvedValueOnce([row('mgr-1', 'MANAGER'), operator])
+      await expect(gates.lockWriteActor(tx, actor, [])).rejects.toMatchObject({ status: 403 })
+    }
+  })
+
   it('an operator with another role by now: the refusal of the route', async () => {
-    locks.mockResolvedValue([row('mgr-1', 'HR'), row('real-1', 'MANAGER')])
+    locks.mockResolvedValue([row('mgr-1', 'HR'), row('real-1', 'ADMIN')])
     const actor = { ...MANAGER, impersonatorId: 'real-1' }
     await expect(gates.lockWriteActor(tx, actor, [])).rejects.toMatchObject({
       status: 403,
@@ -364,6 +372,17 @@ describe('createUser', () => {
         ],
       ],
     ])
+  })
+
+  it('hands the ADMIN behind an impersonation to the lock', async () => {
+    const h = makeHarness()
+    lockGate.mockRejectedValueOnce(STOP)
+    await expect(create(h, { impersonatorId: 'real-1' })).rejects.toBe(STOP)
+    expect(lockGate.mock.calls[0]![1]).toEqual({
+      id: 'admin-1',
+      role: 'ADMIN',
+      impersonatorId: 'real-1',
+    })
   })
 
   it('locks the operator alone when it enrols nobody', async () => {

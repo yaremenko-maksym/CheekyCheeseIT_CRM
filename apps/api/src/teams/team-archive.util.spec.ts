@@ -24,6 +24,7 @@ const lockUsers = vi.mocked(lockUserRowsFirst)
 type Locked = Awaited<ReturnType<typeof lockUserRowsFirst>>
 const lockedAdmin = (now: Partial<Locked[number]> = {}): Locked => [
   { id: 'admin-1', role: 'ADMIN', archivedAt: null, ...now },
+  { id: 'real-1', role: 'ADMIN', archivedAt: null },
 ]
 
 beforeEach(() => {

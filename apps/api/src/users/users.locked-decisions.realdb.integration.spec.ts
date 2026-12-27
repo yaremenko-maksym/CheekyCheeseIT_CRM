@@ -128,6 +128,7 @@ const newUser = (extra: Partial<CreateUserInput>): CreateUserInput => ({
   monthlySalary: 1000,
   actorId: ADMIN_ID,
   actorRole: 'ADMIN',
+  impersonatorId: undefined,
   ...extra,
 })
 const newSenior = {
@@ -426,31 +427,44 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
       dropService().createDrop({ email: NEW_EMAIL, displayName: 'New', hrIds: [HR_ID] }, by),
     createUser: (by: SessionUser) =>
       creationService().createUser(
-        newUser({ ...newSenior, hrIds: [HR_ID], actorId: by.id, actorRole: by.role }),
+        newUser({
+          ...newSenior,
+          hrIds: [HR_ID],
+          actorId: by.id,
+          actorRole: by.role,
+          impersonatorId: by.impersonatorId,
+        }),
       ),
   }
   const doors = Object.entries(writes)
   const everyone = () =>
     svc.db.select().from(users).where(inArray(users.id, USER_IDS)).orderBy(users.id)
 
+  const AS_MANAGER = { ...MANAGER, impersonatorId: ADMIN_ID } as SessionUser
+  const [NO_ROLE, FORBIDDEN] = ['FORBIDDEN_INSUFFICIENT_ROLE', 'ForbiddenException']
+  const DEMOTED = { role: 'JUNIOR' } as const
+  const ARCHIVED = { archivedAt: new Date('2027-02-02') }
+
   describe.each(doors)('%s: the session user is read under the lock', (_door, write) => {
     it.each([
-      ['demoted', ADMIN, { role: 'JUNIOR' }],
-      ['archived', ADMIN, { archivedAt: new Date('2027-02-02') }],
-      ['demoted under impersonation', { ...MANAGER, impersonatorId: ADMIN_ID }, { role: 'JUNIOR' }],
-    ] as const)('%s meanwhile: refused, nothing written', async (_l, by, change) => {
+      ['demoted', ADMIN, ADMIN_ID, DEMOTED, NO_ROLE],
+      ['archived', ADMIN, ADMIN_ID, ARCHIVED, FORBIDDEN],
+      ['demoted under impersonation', AS_MANAGER, MANAGER_ID, DEMOTED, NO_ROLE],
+      ['the ADMIN behind an impersonation demoted', AS_MANAGER, ADMIN_ID, DEMOTED, FORBIDDEN],
+      ['the ADMIN behind an impersonation archived', AS_MANAGER, ADMIN_ID, ARCHIVED, FORBIDDEN],
+    ])('%s meanwhile: refused, nothing written', async (_l, by, changedId, change, refusal) => {
       await payHr()
       const before = await everyone()
       const answer = await answerAfter(
         'role' in change
           ? `UPDATE users SET role = $2 WHERE id = $1`
           : `UPDATE users SET archived_at = $2 WHERE id = $1`,
-        [by.id, 'role' in change ? change.role : change.archivedAt],
-        () => write(by as SessionUser),
+        [changedId, 'role' in change ? change.role : change.archivedAt],
+        () => write(by),
       )
-      expect(answer).toBe('role' in change ? 'FORBIDDEN_INSUFFICIENT_ROLE' : 'ForbiddenException')
+      expect(answer).toBe(refusal)
       expect(await everyone()).toEqual(
-        before.map((user) => (user.id === by.id ? { ...user, ...change } : user)),
+        before.map((user) => (user.id === changedId ? { ...user, ...change } : user)),
       )
       expect(await byEmail(NEW_EMAIL)).toBeUndefined()
     })

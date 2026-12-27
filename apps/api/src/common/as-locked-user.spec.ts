@@ -18,4 +18,20 @@ describe('asLockedUser', () => {
   ])('refuses a user %s', (_l, locked) => {
     expect(() => asLockedUser(user, locked)).toThrow(ForbiddenException)
   })
+
+  it.each([
+    ['archived by now', [{ ...other, archivedAt: new Date() }]],
+    ['no ADMIN by now', [{ ...other, role: 'HR' as const }]],
+    ['with no row', []],
+  ])('refuses the user of an operator %s', (_l, operator) => {
+    const row = { id: 'u-1', role: 'ADMIN' as const, archivedAt: null }
+    expect(() => asLockedUser(user, [...operator, row])).toThrow(ForbiddenException)
+    expect(asLockedUser({ id: 'u-1', role: 'ADMIN' }, [...operator, row]).role).toBe('ADMIN')
+  })
+
+  it('finds both rows whatever the case of the ids', () => {
+    const upper = { id: 'U-1', role: 'ADMIN' as const, impersonatorId: 'OP-1' }
+    const row = { id: 'u-1', role: 'HR' as const, archivedAt: null }
+    expect(asLockedUser(upper, [other, row])).toEqual({ ...upper, role: 'HR' })
+  })
 })

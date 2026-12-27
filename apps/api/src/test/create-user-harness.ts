@@ -197,6 +197,7 @@ export const baseInput = (over: Partial<CreateUserInput> = {}): CreateUserInput 
   role: 'JUNIOR',
   actorRole: 'ADMIN',
   actorId: 'admin-1',
+  impersonatorId: undefined,
   // A SENIOR needs >= 1 technical role (SENIOR_MIN_ROLES): tests about other rules get valid roles.
   ...(over.role === 'SENIOR' && { technicalRoles: SENIOR_TECHNICAL_ROLES }),
   // Every JUNIOR / HR has a monthly salary (MONTHLY_SALARY_REQUIRED); tests about other rules get one.

@@ -147,10 +147,10 @@ export async function assertActorMayWriteUser(
 /**
  * The first statement of a user write: locks the actor (the impersonated user, under impersonation),
  * the real operator and `others` in one id order, and returns the rows. Refuses with `refusal` when
- * the actor's row no longer has the role the gates before the transaction passed him on, and an
- * archived actor as `asLockedUser` does. The caller runs its access gate before this, so a refused
- * actor locks nobody, and once more after it. `others` come last: a write on the actor himself takes
- * the strength named there.
+ * the actor's row no longer has the role the gates before the transaction passed him on; an archived
+ * actor, and a real operator who is no active ADMIN any more, as `asLockedUser` does. The caller runs
+ * its access gate before this, so a refused actor locks nobody, and once more after it. `others` come
+ * last: a write on the actor himself takes the strength named there.
  */
 export async function lockWriteActor(
   tx: DrizzleTx,

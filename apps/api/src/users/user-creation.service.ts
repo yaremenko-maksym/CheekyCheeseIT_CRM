@@ -91,6 +91,8 @@ export interface CreateUserInput {
    */
   actorRole: AppRole
   actorId: string
+  /** The ADMIN behind an impersonated session; the key is required for the reason above. */
+  impersonatorId: string | undefined
 }
 
 /**
@@ -247,7 +249,7 @@ export class UserCreationService {
       const staffIds = teamManagerId ? [teamManagerId, ...hrIds] : hrIds
       const staff = await lockWriteActor(
         tx,
-        { id: data.actorId, role: data.actorRole },
+        { id: data.actorId, role: data.actorRole, impersonatorId: data.impersonatorId },
         staffIds.map((id) => [id, 'share'] as const),
       )
       if (data.teamMode === 'JOIN_DROP_TEAM' && data.dropTeamId) {
