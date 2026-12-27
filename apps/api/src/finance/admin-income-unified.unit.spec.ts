@@ -126,12 +126,7 @@ function makeService(initial: Partial<MockState> = {}) {
   // returns the same rows the pre-check saw (the lock itself is pinned in admin-income.service.spec).
   let lastUser: Record<string, unknown> | undefined
   const lockedRow = (table: unknown) =>
-    getTableName(table as never) === 'users'
-      ? lastUser
-      : {
-          managerId: (state.projectRow as { managerId?: unknown } | undefined)?.managerId ?? null,
-          status: state.projectRow?.status,
-        }
+    getTableName(table as never) === 'users' ? lastUser : state.projectRow
   const drizzleClient = {
     insert: () => makeInsertBuilder(),
     transaction: async (cb: (tx: unknown) => Promise<unknown>) => {

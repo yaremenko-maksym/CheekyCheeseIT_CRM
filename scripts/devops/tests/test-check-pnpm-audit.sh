@@ -89,7 +89,7 @@ assert_green "same HIGH advisory, now covered by a valid reasoned exception" \
   -- node "$GUARD" "$UNACCEPTED_AUDIT" "$VALID_EXCEPTIONS"
 
 # ── Case: exception entry exists but its reason is empty -> still RED ─────────
-# The exact "список исключений без написанной причины не принимается" case.
+# The exact "an exception list without a written reason is not accepted" case.
 NO_REASON_EXCEPTIONS="$WS/no-reason-exceptions.json"
 cat >"$NO_REASON_EXCEPTIONS" <<'JSON'
 {
