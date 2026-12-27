@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button'
 import { txHashError, useCheckedError } from '@/lib/tx-hash'
 import { focusFirstInvalidInDialog, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { hasLoadFailed } from '@/lib/query-load-failed'
 import { DatePickerField } from '@/components/ui/date-picker'
 import {
   Dialog,
@@ -321,10 +322,11 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             </Select>
             {/* CR-L-2: a failed or empty recipient list says why the submit is blocked. A
                   MANAGER's list always holds himself, so only an ADMIN can see the empty state. */}
-            {cashParties.isError ? (
+            {hasLoadFailed(cashParties) ? (
               <CashPartiesLoadError
                 testId="confirm-payout-recipients-error"
                 message={<Trans>Не вдалося завантажити список отримувачів.</Trans>}
+                retrying={cashParties.isFetching}
                 onRetry={() => void cashParties.refetch()}
               />
             ) : (

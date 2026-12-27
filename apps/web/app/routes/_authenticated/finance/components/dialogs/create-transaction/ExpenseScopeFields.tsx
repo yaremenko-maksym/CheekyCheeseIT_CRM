@@ -56,6 +56,7 @@ export function ExpenseScopeFields({
   setPayerId,
   managerParties = [],
   managerPartiesLoadFailed,
+  managerPartiesRetrying,
   onRetryManagerParties,
 }: {
   expenseScope: ExpenseScope
@@ -77,6 +78,7 @@ export function ExpenseScopeFields({
   managerParties?: ManagerPartyOption[]
   /** MANAGER only: `/finance/cash-parties` failed — the payer list holds only himself. */
   managerPartiesLoadFailed?: boolean
+  managerPartiesRetrying?: boolean
   onRetryManagerParties?: () => void
 }) {
   const { t } = useLingui()
@@ -174,6 +176,7 @@ export function ExpenseScopeFields({
             <CashPartiesLoadError
               testId="create-transaction-expense-payers-error"
               message={<Trans>Не вдалося завантажити список платників.</Trans>}
+              retrying={managerPartiesRetrying}
               onRetry={onRetryManagerParties}
             />
           )}

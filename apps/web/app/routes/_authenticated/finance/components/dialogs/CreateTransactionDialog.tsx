@@ -13,6 +13,7 @@ import {
   keepFieldFocus,
   scrollToReceiptError,
 } from '@/lib/focus-first-invalid'
+import { hasLoadFailed } from '@/lib/query-load-failed'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -204,9 +205,10 @@ export function CreateTransactionDialog({
   })
   // Stryker disable next-line ArrayDeclaration: the list before the answer; a dummy string has no `status`, so the ACTIVE filter of `adminProjects`, its only reader, drops it
   const archivedProjects = archivedQuery.data ?? []
-  // `isLoadingError`: with an earlier answer still offered, nothing is missing from the select.
+  // The archived projects are missing from the select until a retry works. With an earlier answer
+  // still offered they are not, so there is no alert then.
   // `isAdmin`: a MANAGER's disabled query still reports the failure of the archived tab.
-  const archivedLoadFailed = isAdmin && archivedQuery.isLoadingError
+  const archivedLoadFailed = isAdmin && !archivedQuery.data && hasLoadFailed(archivedQuery)
 
   // security-review (PR #522, LOW): the global QueryClient has a 60s
   // `staleTime` — without this, reopening the dialog within that window
@@ -553,7 +555,8 @@ export function CreateTransactionDialog({
               managers={managerUsers}
               isManager={isManager}
               managerParties={managerParties}
-              managerPartiesLoadFailed={isManager && cashParties.isError}
+              managerPartiesLoadFailed={isManager && hasLoadFailed(cashParties)}
+              managerPartiesRetrying={cashParties.isFetching}
               onRetryManagerParties={retryManagerParties}
             />
           )}
@@ -571,12 +574,14 @@ export function CreateTransactionDialog({
             userId={user?.id}
             onProjectChange={handleProjectChange}
             projectsLoaded={projectsQuery.data !== undefined}
-            projectsLoadFailed={projectsQuery.isLoadingError}
+            projectsLoadFailed={!projectsQuery.data && hasLoadFailed(projectsQuery)}
+            projectsRetrying={projectsQuery.isFetching}
             onRetryProjects={() => {
               void projectsQuery.refetch()
               if (archivedLoadFailed) void archivedQuery.refetch()
             }}
             archivedLoadFailed={archivedLoadFailed}
+            archivedRetrying={archivedQuery.isFetching}
             onRetryArchived={() => void archivedQuery.refetch()}
             expenseScope={expense.expenseScope}
           />
@@ -595,7 +600,8 @@ export function CreateTransactionDialog({
               isSelectedProjectUsdt={isSelectedProjectUsdt}
               {...(isManager && {
                 managerParties,
-                managerPartiesLoadFailed: cashParties.isError,
+                managerPartiesLoadFailed: hasLoadFailed(cashParties),
+                managerPartiesRetrying: cashParties.isFetching,
                 onRetryManagerParties: retryManagerParties,
               })}
             />
@@ -608,7 +614,8 @@ export function CreateTransactionDialog({
               clearFieldError={clearFieldError}
               fieldErrors={fieldErrors}
               salaryTargets={salaryTargets}
-              salaryTargetsLoadFailed={salaryRecipients.isError}
+              salaryTargetsLoadFailed={hasLoadFailed(salaryRecipients)}
+              salaryTargetsRetrying={salaryRecipients.isFetching}
               onRetrySalaryTargets={() => void salaryRecipients.refetch()}
               salaryMonth={salaryMonth}
               setSalaryMonth={setSalaryMonth}

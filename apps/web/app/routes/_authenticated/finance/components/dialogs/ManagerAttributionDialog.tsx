@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { focusFirstInvalidInDialog } from '@/lib/focus-first-invalid'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { hasLoadFailed } from '@/lib/query-load-failed'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -148,10 +149,11 @@ function AttributionForm({ tx, onClose }: { tx: TransactionDto; onClose: () => v
               </Trans>
             </p>
 
-            {users.isError && !users.data ? (
+            {!users.data && hasLoadFailed(users) ? (
               <CashPartiesLoadError
                 testId="manager-attribution-load-error"
                 message={t`Не вдалося завантажити менеджерів`}
+                retrying={users.isFetching}
                 onRetry={() => void users.refetch()}
               />
             ) : (

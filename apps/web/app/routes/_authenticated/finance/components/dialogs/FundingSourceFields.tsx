@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { hasLoadFailed } from '@/lib/query-load-failed'
 import { useCashParties, useManagerPartyOptions } from '../../hooks/useCashParties'
 
 export type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'
@@ -153,10 +154,11 @@ export function FundingSourceFields({
 
         {/* MQA-2: a failed payer list must not pass for "only me" (or, for an ADMIN, for an
             empty list) — say so and offer a retry. */}
-        {payersQuery.isError && (
+        {hasLoadFailed(payersQuery) && (
           <CashPartiesLoadError
             testId={`${testIdPrefix}-payers-error`}
             message={<Trans>Не вдалося завантажити список платників.</Trans>}
+            retrying={payersQuery.isFetching}
             onRetry={() => void payersQuery.refetch()}
           />
         )}

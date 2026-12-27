@@ -322,6 +322,7 @@ describe('CreateTransactionDialog — MANAGER sees a failed party list and can r
             isLoading: false,
             isFetching: false,
             isError: failed,
+            errorUpdateCount: failed ? 1 : 0,
             isSuccess: !failed,
             error: failed ? new Error('network') : null,
             refetch,

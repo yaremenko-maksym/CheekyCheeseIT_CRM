@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
+import { hasLoadFailed } from '@/lib/query-load-failed'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -124,18 +125,19 @@ function MonthGap({ month }: { month: string }) {
   const running = useIsMutating({ mutationKey }) > 0
 
   // A failed refresh keeps the list that is already loaded.
-  if (gap.isLoadingError) {
+  if (!gap.data && hasLoadFailed(gap)) {
     return (
       <CrmDialogBody className="pb-4 max-lg:[&_button]:min-h-11">
         <CashPartiesLoadError
           testId="salary-gap-error"
           message={getApiErrorMessage(gap.error, t`Не вдалося завантажити пропущені зарплати`)}
+          retrying={gap.isFetching}
           onRetry={() => void gap.refetch()}
         />
       </CrmDialogBody>
     )
   }
-  if (gap.isPending) {
+  if (!gap.data) {
     return (
       <CrmDialogBody className="space-y-2 pb-4" aria-busy data-testid="salary-gap-loading">
         {Array.from({ length: 3 }).map((_, i) => (

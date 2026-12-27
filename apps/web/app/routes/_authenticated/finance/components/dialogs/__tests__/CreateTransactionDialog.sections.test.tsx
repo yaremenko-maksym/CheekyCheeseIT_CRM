@@ -134,6 +134,7 @@ describe('SalaryFields', () => {
       fieldErrors: {} as Record<string, string>,
       salaryTargets: EMPLOYEES,
       salaryTargetsLoadFailed: false,
+      salaryTargetsRetrying: false,
       onRetrySalaryTargets: vi.fn(),
       salaryMonth: '2025-03',
       setSalaryMonth: vi.fn(),
@@ -361,8 +362,10 @@ describe('ProjectSelectSection', () => {
       onProjectChange: vi.fn(),
       projectsLoaded: true,
       projectsLoadFailed: false,
+      projectsRetrying: false,
       onRetryProjects: vi.fn(),
       archivedLoadFailed: false,
+      archivedRetrying: false,
       onRetryArchived: vi.fn(),
       ...over,
     }

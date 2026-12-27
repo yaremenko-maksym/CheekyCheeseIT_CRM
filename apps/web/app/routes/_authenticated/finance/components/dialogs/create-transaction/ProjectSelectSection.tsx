@@ -1,4 +1,3 @@
-import { useRef } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { Label } from '@/components/ui/label'
@@ -28,8 +27,10 @@ export function ProjectSelectSection({
   expenseScope,
   projectsLoaded,
   projectsLoadFailed,
+  projectsRetrying,
   onRetryProjects,
   archivedLoadFailed,
+  archivedRetrying,
   onRetryArchived,
 }: {
   type: DialogTxType
@@ -48,18 +49,14 @@ export function ProjectSelectSection({
   projectsLoaded: boolean
   /** The live list did not load and there is no earlier answer to show. */
   projectsLoadFailed: boolean
+  projectsRetrying: boolean
   onRetryProjects: () => void
   /** ADMIN_INCOME of an ADMIN: the archived half of the pool did not load. */
   archivedLoadFailed: boolean
+  archivedRetrying: boolean
   onRetryArchived: () => void
 }) {
   const { t } = useLingui()
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  // The retry unmounts the alert with its focused button: the focus goes to the select it explains.
-  const retry = (refetch: () => void) => () => {
-    triggerRef.current!.focus()
-    refetch()
-  }
   return (
     <>
       {/* Project selector */}
@@ -73,7 +70,6 @@ export function ProjectSelectSection({
           </Label>
           <Select value={projectId} onValueChange={onProjectChange}>
             <SelectTrigger
-              ref={triggerRef}
               className={cn(
                 // The mark never touches the chevron, and a long name never squeezes it.
                 'gap-2 [&>svg]:shrink-0',
@@ -121,7 +117,8 @@ export function ProjectSelectSection({
             <CashPartiesLoadError
               testId="create-transaction-projects-error"
               message={<Trans>Не вдалося завантажити список проєктів.</Trans>}
-              onRetry={retry(onRetryProjects)}
+              retrying={projectsRetrying}
+              onRetry={onRetryProjects}
             />
           )}
           {/* One alert at a time, and its text is true only with the live list on screen. */}
@@ -131,7 +128,8 @@ export function ProjectSelectSection({
               message={
                 <Trans>Не вдалося завантажити архівні проєкти. Активні проєкти доступні.</Trans>
               }
-              onRetry={retry(onRetryArchived)}
+              retrying={archivedRetrying}
+              onRetry={onRetryArchived}
             />
           )}
         </div>

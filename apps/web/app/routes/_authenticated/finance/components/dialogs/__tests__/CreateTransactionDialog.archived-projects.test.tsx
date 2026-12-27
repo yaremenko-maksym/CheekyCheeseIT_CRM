@@ -336,8 +336,6 @@ describe('CreateTransactionDialog: the archived list fails to load (#1994)', () 
 
     archived = ARCHIVED
     fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
-    // The alert goes away with its button, so the focus moves to the select it explains.
-    expect(trigger()).toHaveFocus()
     await waitFor(() => expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument())
     expect(trigger()).toHaveTextContent('Live USDT')
     expect(await optionNames('Old USDT (в архіві)')).toContain('Old Own FOP (в архіві)')
@@ -424,7 +422,6 @@ describe('CreateTransactionDialog: the live list fails to load (#1994)', () => {
     live = LIVE
     vi.mocked(api.get).mockClear()
     fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
-    expect(trigger()).toHaveFocus()
     await waitFor(() => expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument())
     expect(await optionNames(name)).toContain(name)
     // The archived list did not fail (or is not asked for), so the retry leaves it alone.

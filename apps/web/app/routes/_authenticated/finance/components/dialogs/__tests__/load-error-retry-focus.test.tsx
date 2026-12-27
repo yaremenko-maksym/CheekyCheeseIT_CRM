@@ -1,0 +1,220 @@
+/**
+ * PR #1996 (CR-L-5 / UX-L-4): where the keyboard focus goes when "retry" is pressed in the alert of
+ * a list that did not load. One table over every place that shows `CashPartiesLoadError`, with real
+ * queries: only the API boundary is mocked.
+ */
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { TransactionDto } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+const ADMIN = { id: 'admin-1', role: 'ADMIN', displayName: 'Tester' }
+const MANAGER = { id: 'manager-1', role: 'MANAGER', displayName: 'Tester' }
+let currentUser = ADMIN
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: currentUser }) }))
+
+/** The one request under test (`failing`) answers through `load`; every other list is empty. */
+let failing = ''
+const load = vi.fn<() => Promise<unknown>>()
+const answer = (endpoint: string) => (endpoint === failing ? load() : Promise.resolve([]))
+
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: (url: string) => answer(url).then((data) => ({ data })),
+    post: vi.fn(),
+    patch: vi.fn(),
+  },
+}))
+vi.mock('@/routes/_authenticated/finance/api', () => ({
+  financeApi: {
+    getCashParties: () => answer('cash-parties'),
+    getSalaryRecipients: () => answer('salary-recipients'),
+    getSalaryMonthGap: () => answer('salary-month-gap'),
+  },
+}))
+vi.mock('@/lib/telemetry', () => ({ trackFeatureClick: vi.fn() }))
+
+import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
+import { CreateTransactionDialog } from '../CreateTransactionDialog'
+import { FundingSourceFields } from '../FundingSourceFields'
+import { ManagerAttributionDialog } from '../ManagerAttributionDialog'
+import { SalaryMonthGapDialog } from '../SalaryMonthGapDialog'
+
+const noop = () => {}
+const PEOPLE = [{ id: 'admin-2', displayName: 'Admin Two', role: 'ADMIN' }]
+const create = <CreateTransactionDialog open onClose={noop} />
+const payout = {
+  id: 'tx-1',
+  type: 'PAYOUT_REQUEST',
+  status: 'PENDING',
+  amount: '100.00',
+  currency: 'USDT',
+  txDate: '2026-11-10T00:00:00.000Z',
+  createdAt: '2026-11-10T00:00:00.000Z',
+} as unknown as TransactionDto
+const salary = {
+  ...payout,
+  type: 'SALARY',
+  description: 'November',
+  receiverName: 'Junior',
+} as TransactionDto
+
+interface Place {
+  place: string
+  user: typeof ADMIN
+  ui: ReactElement
+  /** The card of the "Create transaction" dialog that shows the field. */
+  type?: string
+  endpoint: string
+  data: unknown
+  alert: string
+  /** The control that must hold the focus once the list is here. */
+  target: string
+}
+
+const PLACES: Place[] = [
+  {
+    place: 'income receiver',
+    user: MANAGER,
+    ui: create,
+    endpoint: 'cash-parties',
+    data: PEOPLE,
+    alert: 'create-transaction-admin-income-parties-error',
+    target: 'admin-income-receiver-trigger',
+  },
+  {
+    place: 'expense payer',
+    user: MANAGER,
+    ui: create,
+    type: 'expense',
+    endpoint: 'cash-parties',
+    data: PEOPLE,
+    alert: 'create-transaction-expense-payers-error',
+    target: 'create-transaction-expense-payer-trigger',
+  },
+  {
+    place: 'salary recipient',
+    user: MANAGER,
+    ui: create,
+    type: 'salary',
+    endpoint: 'salary-recipients',
+    data: [{ id: 'junior-1', displayName: 'Junior', role: 'JUNIOR' }],
+    alert: 'create-transaction-salary-recipients-error',
+    target: 'create-transaction-receiver-trigger',
+  },
+  {
+    place: 'project',
+    user: ADMIN,
+    ui: create,
+    endpoint: '/projects',
+    data: [],
+    alert: 'create-transaction-projects-error',
+    target: 'create-transaction-project-trigger',
+  },
+  {
+    place: 'archived projects',
+    user: ADMIN,
+    ui: create,
+    endpoint: '/projects?archived=true',
+    data: [],
+    alert: 'create-transaction-archived-projects-error',
+    target: 'create-transaction-project-trigger',
+  },
+  {
+    // No select and, until the list is here, no other control in the field: the first payer card.
+    place: 'funding source',
+    user: ADMIN,
+    ui: (
+      <FundingSourceFields
+        account=""
+        onSelectAccount={noop}
+        hideCurrency
+        currency="UAH"
+        testIdPrefix="fsf"
+      />
+    ),
+    endpoint: 'cash-parties',
+    data: PEOPLE,
+    alert: 'fsf-payers-error',
+    target: 'fsf-account-admin-admin-2',
+  },
+  {
+    // The select is disabled while the list loads.
+    place: 'payout recipient',
+    user: ADMIN,
+    ui: <ConfirmPayoutDialog tx={payout} onClose={noop} />,
+    endpoint: 'cash-parties',
+    data: PEOPLE,
+    alert: 'confirm-payout-recipients-error',
+    target: 'confirm-payout-admin-select',
+  },
+  {
+    // The alert stands instead of the whole field, whose select is disabled while the list loads.
+    place: 'manager of a transaction',
+    user: ADMIN,
+    ui: <ManagerAttributionDialog tx={salary} onClose={noop} />,
+    endpoint: '/users',
+    data: [{ id: 'manager-1', displayName: 'Manager', role: 'MANAGER', isActive: true }],
+    alert: 'manager-attribution-load-error',
+    target: 'manager-attribution-manager-trigger',
+  },
+  {
+    // The alert stands instead of the whole list, so the first control of the dialog takes over.
+    place: 'missed salaries',
+    user: ADMIN,
+    ui: <SalaryMonthGapDialog onClose={noop} />,
+    endpoint: 'salary-month-gap',
+    data: { month: '2026-11', missing: [] },
+    alert: 'salary-gap-error',
+    target: 'salary-gap-month',
+  },
+]
+
+/** Shows the place with its failed list; the next request waits for `settle`. */
+async function failThenPress({ user, ui, type, endpoint, alert }: Place) {
+  currentUser = user
+  failing = endpoint
+  let settle!: { resolve: (data: unknown) => void; reject: (reason: Error) => void }
+  load.mockRejectedValueOnce(new Error('offline'))
+  load.mockReturnValueOnce(new Promise((resolve, reject) => (settle = { resolve, reject })))
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>, { wrapper: I18nTestProvider })
+  if (type) fireEvent.click(screen.getByTestId(`create-transaction-type-${type}`))
+  const box = await screen.findByTestId(alert)
+  const button = within(box).getByRole('button', { name: 'Спробувати ще раз' })
+  act(() => button.focus())
+  fireEvent.click(button)
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+  return { button, settle }
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  load.mockReset()
+})
+
+describe.each(PLACES)('retry in the load alert: $place', (place) => {
+  it('a list that loads moves the focus to the field', async () => {
+    const { settle } = await failThenPress(place)
+    await act(async () => settle.resolve(place.data))
+    await waitFor(() => expect(screen.queryByTestId(place.alert)).not.toBeInTheDocument())
+    const field = screen.getByTestId(place.target)
+    // The month picker is a group: its first select stands for it.
+    const control = field.matches('button') ? field : within(field).getAllByRole('combobox')[0]
+    await waitFor(() => expect(control).toHaveFocus())
+    expect(control).toBeEnabled()
+  })
+
+  it('a second failure keeps the focus on the retry button', async () => {
+    const { button, settle } = await failThenPress(place)
+    expect(button).toHaveFocus()
+    // The button stays, so it says that its press was heard.
+    expect(button).toHaveTextContent('Завантаження…')
+    await act(async () => settle.reject(new Error('offline')))
+    await waitFor(() => expect(button).toHaveTextContent('Спробувати ще раз'))
+    expect(button).toBeInTheDocument()
+    expect(button).toHaveFocus()
+  })
+})
