@@ -33,7 +33,7 @@ type ResnapshotChange = {
 
 /**
  * Whether `resnapshotManagerShare` re-derives the row's manager share for this change. The edit
- * takes its row lock only then (SO2-5, PR #1598): a type the re-snapshot ignores needs no lock.
+ * asks it twice: on the row as read, to lock an income's IOUs before the row, and on the locked row.
  */
 export function managerShareResnapshotApplies(
   row: ResnapshotRow,

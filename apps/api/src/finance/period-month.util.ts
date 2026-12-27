@@ -61,9 +61,9 @@ export function latestIncomePeriodMonth(
  * December holds a December `txDate`, and a December-to-December date edit must keep its
  * `2026-11`.
  *
- * SO-6: the patch moves only the edited row. An `ADMIN_INCOME` moved across the cutoff does
- * not re-stamp the company IOUs booked from it, and an income does not re-stamp its paid
- * batch (owner Q2, 2026-12-02): each IOU and batch row keeps the period it was written with.
+ * SO-6: the patch is for the edited row. The company IOUs booked from an income take its new
+ * period from `resnapshotIncomeCashRows` (SO1-1). Its paid batch keeps the period it was written
+ * with (owner Q2, 2026-12-02).
  */
 export function periodMonthEditPatch(
   before: { type: string; salaryMonth: string | null; txDate: Date },
