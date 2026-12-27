@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TabKey } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { ProfileIdentity } from '../ProfileIdentity'
+import { SectionRowsSkeleton } from '../ProfileStates'
 import { EmailText, TelegramText } from '../RecordSection'
 import { visibleSections } from '../profile-sections'
 
@@ -49,6 +50,15 @@ it.each([
   ['@oleh', '@oleh'],
 ])('%s breaks only after «_»', (name, html) => {
   expect(render(<TelegramText>{name}</TelegramText>).container.innerHTML).toBe(html)
+})
+
+it.each([
+  ['uk', 'Завантаження'],
+  ['en', 'Loading'],
+] as const)('the placeholder of a section is named in %s', async (locale, name) => {
+  await loadCatalog(locale)
+  render(<SectionRowsSkeleton />, { wrapper: I18nTestProvider })
+  expect(screen.getByRole('status', { name })).toBeInTheDocument()
 })
 
 it('names the role; the avatar is a button for its owner only', async () => {

@@ -17,7 +17,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, FileText, History, Trash2 } from 'lucide-react'
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Trans } from '@lingui/react/macro'
 import { EMPTY_RESUME_CONTENT, EMPTY_RESUME_FACTS } from '@crm/shared'
 import {
   AlertDialog,
@@ -75,7 +75,6 @@ export function ResumeTab({
   onDirtyChange,
   canDelete = true,
 }: ResumeTabProps) {
-  const { t } = useLingui()
   const { data, isLoading, isError } = useSeniorResume(userId)
   const saveFacts = useSaveResumeFacts(userId)
   const submit = useSubmitResume(userId)
@@ -92,6 +91,7 @@ export function ResumeTab({
   const sourceQuery = useResumeSourceUrl(userId, Boolean(resume?.hasSourceFile))
 
   const content = resume?.content ?? EMPTY_RESUME_CONTENT
+  // Stryker disable next-line BooleanLiteral: without data the tab shows the loading or the failure, never the fallback
   const canEdit = data?.canEdit ?? false
   // Stryker disable next-line BooleanLiteral: without data there is no resume, so nothing reads the fallback
   const canConfirm = data?.canConfirm ?? false

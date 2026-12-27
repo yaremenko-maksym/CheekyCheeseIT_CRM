@@ -30,7 +30,6 @@ export function ConfirmCard({
   destructive,
   wide,
   onSafe,
-  tooSoon,
   onAct,
   testId,
 }: {
@@ -43,8 +42,7 @@ export function ConfirmCard({
   destructive?: boolean
   wide?: boolean
   onSafe: () => void
-  /** For a way back that loses something: true while a press on it may be the rest of a double one. */
-  tooSoon?: (() => boolean) | undefined
+
   onAct: () => void
   /** Of the card; its buttons are `{testId}-safe` and `{testId}-act`. */
   testId: string
@@ -90,7 +88,7 @@ export function ConfirmCard({
           <AlertDialogCancel
             // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
             className={cn(BUTTON, 'order-2 sm:order-1 sm:mt-0')}
-            onClick={(e) => tooSoon?.() && e.preventDefault()}
+
             data-testid={`${testId}-safe`}
           >
             {safe}
@@ -105,8 +103,9 @@ export function ConfirmCard({
 }
 
 /**
- * Silent for as long as a double press lasts. One question can follow another, and on a phone the
- * buttons of both are in the same place: the second tap must not answer what nobody has read.
+ * Says that it is silent for as long as a double press lasts; the guard of the card takes the press.
+ * One question can follow another, and on a phone the buttons of both are in the same place: the
+ * second tap must not answer what nobody has read.
  */
 function ActButton({
   destructive,
@@ -119,7 +118,7 @@ function ActButton({
   testId: string
   children: React.ReactNode
 }) {
-  const [early, setEarly] = useState(DOUBLE_PRESS_MS > 0)
+  const [early, setEarly] = useState(true)
   useEffect(
     () => {
       const timer = setTimeout(() => setEarly(false), DOUBLE_PRESS_MS)
@@ -134,7 +133,7 @@ function ActButton({
       onClick={(e) => {
         // Radix would also report a close here, which is the safe answer.
         e.preventDefault()
-        if (!early) onAct()
+        onAct()
       }}
       className={cn(
         BUTTON,

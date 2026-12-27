@@ -81,9 +81,10 @@ export function ContactsSection({ form }: ContactsSectionProps) {
                   value={field.state.value as PhoneValue | undefined}
                   onChange={(v) => field.handleChange((v ?? '') as PhoneValue | '')}
                   onBlur={field.handleBlur}
-                  // Stryker disable next-line ConditionalExpression,StringLiteral,LogicalOperator: cosmetic error-border class on the phone wrapper; the error text and validity are asserted, the Tailwind class string is not observable in jsdom
                   className={cn(
+                    // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
                     'max-lg:[&_button]:h-11 pointer-coarse:[&_button]:h-11',
+                    // Stryker disable next-line ConditionalExpression,StringLiteral,LogicalOperator: colour only, the text of the error and `aria-invalid` say it
                     err && '[&_input]:border-destructive',
                   )}
                 />

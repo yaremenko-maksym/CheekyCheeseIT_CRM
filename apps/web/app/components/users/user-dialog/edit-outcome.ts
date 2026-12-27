@@ -91,10 +91,7 @@ export function conflictNotes(
   // The fields of another method are not in the form: what was typed there stands with the method.
   if (notes['paymentMethod']) {
     const typed = payout.filter((field) => field !== 'paymentMethod' && notes[field])
-    notes['paymentMethod'] = [
-      ...notes['paymentMethod'],
-      ...typed.flatMap((field) => notes[field] ?? []),
-    ]
+    notes['paymentMethod'] = [...notes['paymentMethod'], ...typed.flatMap((field) => notes[field]!)]
   }
   return notes
 }

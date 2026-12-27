@@ -70,6 +70,23 @@ it('by mouse with the focus nowhere: not to an old place of the same message', (
   expect(screen.getByTestId('content')).toHaveFocus()
 })
 
+it('by mouse on the action that has the focus already: back to where it came from', () => {
+  show('first')
+  focus('row')
+  focus('undo first')
+  pressByMouse('undo first')
+  expect(button('row')).toHaveFocus()
+})
+
+it('a press that began beside the action does not run it', () => {
+  show('first')
+  fireEvent.pointerDown(button('row'))
+  fireEvent.click(button('undo first'), { detail: 1 })
+  expect(undone).toEqual([])
+  pressByMouse('undo first')
+  expect(undone).toEqual(['first'])
+})
+
 it('by mouse from a field: back to the field', () => {
   show('first')
   focus('row')

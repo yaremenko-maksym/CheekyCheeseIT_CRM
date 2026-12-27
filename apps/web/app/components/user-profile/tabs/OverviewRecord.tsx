@@ -67,7 +67,7 @@ export function ContactFields({ user, action }: { user: UserProfileDto; action?:
         <RecordField label="Telegram">
           {telegram ? (
             <a href={telegram} target="_blank" rel="noopener noreferrer" className={LINK}>
-              <TelegramText>{user.telegram ?? ''}</TelegramText>
+              <TelegramText>{user.telegram!}</TelegramText>
             </a>
           ) : (
             user.telegram

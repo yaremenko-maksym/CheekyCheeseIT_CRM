@@ -7,7 +7,7 @@ import type { UserProfileDto } from '@crm/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
-const viewer = vi.hoisted(() => ({ role: 'ADMIN' }))
+const viewer = vi.hoisted(() => ({ role: 'ADMIN' as string | null }))
 const press = vi.hoisted(() => ({ ms: -Infinity }))
 vi.mock('@/lib/double-press', () => ({
   get DOUBLE_PRESS_MS() {
@@ -15,7 +15,9 @@ vi.mock('@/lib/double-press', () => ({
   },
 }))
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), delete: vi.fn(), post: vi.fn() } }))
-vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'me', ...viewer } }) }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: viewer.role && { id: 'me', ...viewer } }),
+}))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
   useBlocker: () => ({ status: 'idle' }),
@@ -42,15 +44,19 @@ const refused = (status: number, message: string) => ({
 const noAnswer = { isAxiosError: true, code: 'ECONNABORTED', message: 'timeout' }
 const submit = () => screen.getByTestId('archive-confirm-submit')
 
-function show(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
-  render(
+let rerender: (user: UserProfileDto) => void
+function show(shown = HR) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const page = (user: UserProfileDto) => (
     <QueryClientProvider client={client}>
       <I18nTestProvider>
         <UserWriteBanners of="u-1" />
-        <AdminActionsMenu userId="u-1" user={HR} actions={['archive']} />
+        <AdminActionsMenu userId="u-1" user={user} actions={['archive']} />
       </I18nTestProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  const view = render(page(shown))
+  rerender = (user) => view.rerender(page(user))
   return client
 }
 async function ask() {
@@ -101,6 +107,53 @@ describe('«Архівувати» in the menu of a profile', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
     await waitFor(() => expect(screen.getByTestId('admin-actions-trigger')).toHaveFocus())
     expect(api.delete).not.toHaveBeenCalled()
+
+    // The menu that is closed without a choice asks nothing.
+    await userEvent.click(screen.getByTestId('admin-actions-trigger'))
+    await userEvent.keyboard('{Escape}')
+    await act(() => new Promise((done) => setTimeout(done, 30)))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('the question comes when the menu has given the focus back, not over the open menu', async () => {
+    show()
+    await userEvent.click(screen.getByTestId('admin-actions-trigger'))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Архівувати' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('the page learns meanwhile that the person is archived: the question goes for good', async () => {
+    show()
+    await ask()
+    rerender({ ...HR, archivedAt: new Date('2026-12-26') })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    rerender(HR)
+    await act(() => new Promise((done) => setTimeout(done, 30)))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('an archived person is brought back from the menu with one request', async () => {
+    show({ ...HR, archivedAt: new Date('2026-12-26') })
+    await userEvent.click(screen.getByTestId('admin-actions-trigger'))
+    await userEvent.click(await screen.findByTestId('admin-actions-unarchive'))
+    await waitFor(() => expect(api.post).toHaveBeenCalledOnce())
+    expect(vi.mocked(api.post).mock.calls[0]![0]).toBe('/users/u-1/unarchive')
+  })
+
+  it('a repeat from the page that finds other consequences asks again', async () => {
+    let fail!: (why: unknown) => void
+    vi.mocked(api.delete).mockReturnValueOnce(new Promise((_, refuse) => (fail = refuse)))
+    show()
+    await archive()
+    await waitFor(() => expect(api.delete).toHaveBeenCalledOnce())
+    await userEvent.click(screen.getAllByRole('button', { name: /^(Закрити|Скасувати)$/ })[0]!)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await act(async () => fail(refused(409, 'x')))
+    vi.mocked(api.get).mockResolvedValue({ data: { ...PLAIN, teamsCount: 2 } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Повторити' }))
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    expect(api.delete).toHaveBeenCalledOnce()
   })
 
   it('a lost answer is unknown: no second archive is offered, only a check', async () => {
@@ -172,6 +225,7 @@ describe('«Архівувати» in the menu of a profile', () => {
   it.each([
     ['ADMIN', 1],
     ['MANAGER', 0],
+    [null, 0],
   ])('the undo is offered to who may restore: %s', async (role, offers) => {
     viewer.role = role
     show()

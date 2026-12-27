@@ -75,6 +75,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     queryFn: () => api.get<TeamHrOptionDto[]>('/teams/hr-options').then((r) => r.data),
     enabled: open,
     // 'always': offline it fails with a text. The default would wait without one.
+    // Stryker disable next-line StringLiteral: equivalent, every mode but the default asks offline too
     networkMode: 'always',
     refetchOnReconnect: true,
   })
@@ -89,6 +90,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
     // A team may have been restored a moment ago: every opening asks again.
     staleTime: 0,
     // As above.
+    // Stryker disable next-line StringLiteral: equivalent, every mode but the default asks offline too
     networkMode: 'always',
     refetchOnReconnect: true,
   })

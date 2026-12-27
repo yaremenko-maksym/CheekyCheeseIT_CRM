@@ -121,6 +121,8 @@ describe('contacts', () => {
     await save()
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(http.patch).toHaveBeenCalledExactlyOnceWith('/users/me', { phone: '+380501112233' })
+    // Only the payout details are read again before they go.
+    expect(http.get).not.toHaveBeenCalled()
     expect(said()).toEqual(['Телефон збережено'])
     expect(cachedUser().phone).toBe('+380501112233')
     expect(client.getQueryData(['user-profile', 'me'])).toHaveProperty('viewPermissions', 'kept')
@@ -567,10 +569,14 @@ describe('requisites', () => {
     open('requisites')
     const now = { ...cachedUser(), ...moved }
     http.get.mockResolvedValue({ data: { user: now } })
+    client.setQueryData(['projects'], [])
     type(/^Гаманець USDT/, NEW_WALLET)
     await save()
     await confirm()
     expect(await screen.findByTestId('payout-moved')).toHaveTextContent('Нічого не надіслано')
+    // The page behind the form shows the old details: it alone is asked again.
+    expect(client.getQueryState(['user-profile', 'me'])?.isInvalidated).toBe(true)
+    expect(client.getQueryState(['projects'])?.isInvalidated).toBe(false)
     expect(http.patch).not.toHaveBeenCalled()
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByTestId('user-dialog-wallet')).toHaveValue(now.walletUsdtErc20)
@@ -587,6 +593,20 @@ describe('requisites', () => {
         walletUsdtLabel: now.walletUsdtLabel,
       }),
     )
+  })
+
+  it('the wallet was removed meanwhile: no fault is shown before the next press, and leaving asks', async () => {
+    open('requisites')
+    http.get.mockResolvedValue({ data: { user: { ...cachedUser(), walletUsdtErc20: null } } })
+    type(/^Гаманець USDT/, NEW_WALLET)
+    await save()
+    await confirm()
+    await screen.findByTestId('payout-moved')
+    expect(screen.getByTestId('user-dialog-wallet')).toBeValid()
+    // What was typed stands in a note only: closing the form would lose it.
+    await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+    expect(screen.getByText('Вийти без збереження?')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('a bank account instead of the wallet, stored meanwhile: nothing goes', async () => {

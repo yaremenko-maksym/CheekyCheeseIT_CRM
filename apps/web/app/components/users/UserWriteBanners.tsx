@@ -236,10 +236,7 @@ export function UserWriteBanners({
 
   const actionOf = (write: Write): { label: ReactNode; run: () => void } | null => {
     const { id, kind, state, userId, onOpen, onRetry, onCheck } = write
-    const reopen = () => {
-      // Stryker disable next-line ConditionalExpression: a type guard, the action is offered only with an id
-      if (userId) onOpenUser?.({ ...write, userId })
-    }
+
     if (state === 'exists') {
       return { label: <Trans>Показати в списку</Trans>, run: () => show(write) }
     }
@@ -272,11 +269,14 @@ export function UserWriteBanners({
         run: onOpen,
       }
     }
-    return userId && onOpenUser ? { label: <Trans>Відкрити</Trans>, run: reopen } : null
+    return userId && onOpenUser
+      ? { label: <Trans>Відкрити</Trans>, run: () => onOpenUser({ ...write, userId }) }
+      : null
   }
   const show = ({ id, email }: Write) => {
     dropWrite(id)
-    onShowInList?.(email ?? '')
+    // Only a create is found in the list, and a page with creates has the list.
+    onShowInList!(email ?? '')
     keepFocus()
   }
 

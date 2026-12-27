@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserProfileDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { SAVED_VIEW_ERROR } from '@/test/saved-view-error'
-import { clearSnackbars } from '@/lib/undo-toast'
+import { clearSnackbars, dismissFeedback } from '@/lib/undo-toast'
 import {
   checkWrite,
   dropWrite,
@@ -644,6 +644,21 @@ describe('a create that failed', () => {
     expect(http.post).not.toHaveBeenCalled()
   })
 
+  it('a lost answer, then no connection: the first one may still have created the user', async () => {
+    http.post.mockRejectedValueOnce(NO_ANSWER)
+    open()
+    await createJunior()
+    await screen.findByTestId('user-create-unknown')
+    act(() => onlineManager.setOnline(false))
+    sameUser.mockRejectedValueOnce(NO_ANSWER)
+    press('user-create-retry')
+    await waitFor(() => expect(sameUser).toHaveBeenCalledOnce())
+    await settle()
+    expect(screen.getByTestId('user-create-unknown')).toBeInTheDocument()
+    expect(screen.queryByTestId('user-create-failed')).toBeNull()
+    expect(http.post).toHaveBeenCalledOnce()
+  })
+
   it('a refusal without a reason: a general one', async () => {
     http.post.mockRejectedValueOnce(WORDLESS)
     open()
@@ -751,6 +766,36 @@ describe('a create that failed', () => {
       to: '/users',
       search: { q: 'daryna@example.com', status: 'all' },
     })
+  })
+
+  it('the second press on «Створити» does not press «Інший email» in its place', async () => {
+    pace.ms = 500
+    http.post.mockRejectedValueOnce(refused(409, 'USER_EMAIL_EXISTS'))
+    open()
+    await createJunior()
+    await screen.findByTestId('user-create-email-taken')
+    press('user-create-other-email')
+    expect(screen.getByTestId('user-create-email-taken')).toBeInTheDocument()
+    afterDoublePress()
+    press('user-create-other-email')
+    expect(screen.queryByTestId('user-create-email-taken')).toBeNull()
+  })
+
+  it('the second press on «Повторити» does not press «Показати в списку» in its place', async () => {
+    pace.ms = 500
+    http.post.mockRejectedValueOnce(NO_ANSWER)
+    http.post.mockRejectedValueOnce(refused(409, 'USER_EMAIL_EXISTS'))
+    const { onClose } = open()
+    await createJunior()
+    await screen.findByTestId('user-create-unknown')
+    afterDoublePress()
+    press('user-create-retry')
+    await screen.findByTestId('user-create-exists')
+    press('user-create-show-in-list')
+    expect(onClose).not.toHaveBeenCalled()
+    afterDoublePress()
+    press('user-create-show-in-list')
+    expect(onClose).toHaveBeenCalledOnce()
   })
 
   it('leaving while the outcome is unknown says so', async () => {
@@ -995,7 +1040,8 @@ describe('the contract of the created user', () => {
   })
 
   it('made ready by somebody else with another text: the check says so and keeps the typed one', async () => {
-    const { onClose } = await onContract()
+    const { onClose, client } = await onContract()
+    client.setQueryData(['projects'], [])
     fireEvent.change(await screen.findByTestId('editor'), { target: { value: 'Новий текст' } })
     http.patch.mockRejectedValueOnce(NO_ANSWER)
     press('wizard-mark-ready-btn')
@@ -1013,6 +1059,8 @@ describe('the contract of the created user', () => {
     expect(screen.getByTestId('editor')).toHaveValue('Новий текст')
     expect(screen.getByText('Ваш незбережений текст')).toBeInTheDocument()
     expect(screen.getByText(FINAL)).toBeInTheDocument()
+    // Only the contract is read again.
+    expect(client.getQueryState(['projects'])?.isInvalidated).toBe(false)
     press('user-create-done')
     expect(await screen.findByTestId('user-dialog-leave')).toBeInTheDocument()
   })
@@ -1905,6 +1953,19 @@ describe('edit', () => {
     expect(screen.getByTestId('user-dialog-email')).toHaveValue('oleh@example.com')
   })
 
+  it('one question at a time: a close over the email question asks nothing more', async () => {
+    const { onClose } = openEdit()
+    await ready()
+    type('user-dialog-email', 'tkach@example.com')
+    press('user-dialog-submit')
+    await screen.findByTestId('email-change-warning')
+    press('dialog-close')
+    await settle()
+    expect(screen.getByTestId('email-change-warning')).toBeInTheDocument()
+    expect(screen.queryByTestId('user-dialog-leave')).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('Escape is no double tap: it takes the email back at once', async () => {
     pace.ms = 500
     openEdit()
@@ -2689,6 +2750,9 @@ describe('a form closed with an unsettled write', () => {
     // A closed form says «saved» by name.
     expect(said()).toEqual(told === 'proposal' ? proposal : ['Зміни збережено: Олег Ткач'])
     expect(writes()).toEqual([])
+    // One message for one save: no other waits behind it.
+    act(() => dismissFeedback(feedback()[0]!.id))
+    expect(feedback()).toEqual([])
   })
 
   it('its answer does not close the form opened after it', async () => {
@@ -2999,6 +3063,26 @@ describe('a form closed with an unsettled write', () => {
     await check()
     expect(writes()).toEqual([])
     expect(snack()).toMatchObject({ values: { displayName: 'Олег Ткаченко' } })
+  })
+
+  it('payout details changed meanwhile, found after the form was closed: the page offers to compare', async () => {
+    openPage()
+    go('edit')
+    await loaded()
+    type('user-dialog-bank-recipient', 'Ткач О. П.')
+    let answer: ((value: unknown) => void) | undefined
+    profileAnswer = () => new Promise((resolve) => (answer = resolve))
+    press('user-dialog-submit')
+    fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-act'))
+    await waitFor(() => expect(answer).toBeDefined())
+    press('user-dialog-cancel')
+    await closed()
+    const user = { ...OLEH_FULL, bankUahIban: `UA${'3'.repeat(27)}` }
+    await act(async () => answer!({ data: { user } }))
+    expect(writes()).toMatchObject([{ kind: 'edit', state: 'conflict' }])
+    reopen()
+    expect(await screen.findByTestId('payout-moved')).toBeInTheDocument()
+    expect(http.patch).not.toHaveBeenCalled()
   })
 
   it('a conflict with a save that can no longer land: the own values alone hold the form', async () => {

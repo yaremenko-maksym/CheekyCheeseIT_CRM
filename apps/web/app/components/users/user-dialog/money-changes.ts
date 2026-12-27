@@ -24,6 +24,7 @@ function signed(
   format: (value: number) => string,
 ): string | undefined {
   if (was == null || now == null || Number.isNaN(was) || was === now) return undefined
+  // Stryker disable next-line EqualityOperator: equivalent, equal values have returned above
   return `${now > was ? '+' : ''}${format(now - was)}`
 }
 
@@ -71,7 +72,12 @@ export function moneyChanges(
   ) => {
     if (was !== now) rows.push({ field, label, was, now, ...(diff && { diff }) })
   }
-  const account = (field: string, label: MessageDescriptor, was: string | null, now: string) =>
+  const account = (
+    field: string,
+    label: MessageDescriptor,
+    was: string | null,
+    now: string | null,
+  ) =>
     was === now
       ? void rows.push({ field, label, was, now, kept: true })
       : add(field, label, was, now)
@@ -126,7 +132,7 @@ export function moneyChanges(
       'walletUsdtErc20',
       msg`Гаманець USDT (ERC-20)`,
       user.walletUsdtErc20 || null,
-      request.walletUsdtErc20 ?? '',
+      request.walletUsdtErc20 || null,
     )
   }
   if (request.paymentMethod === 'BANK_UAH_FOP') {
@@ -136,7 +142,7 @@ export function moneyChanges(
       user.bankUahRecipient || null,
       request.bankUahRecipient || null,
     )
-    account('bankUahIban', msg`IBAN`, user.bankUahIban || null, request.bankUahIban ?? '')
+    account('bankUahIban', msg`IBAN`, user.bankUahIban || null, request.bankUahIban || null)
     add('bankUahRnokpp', msg`РНОКПП`, user.bankUahRnokpp || null, request.bankUahRnokpp || null)
   }
   // The label and the bank can change alone: they say where the money goes too.

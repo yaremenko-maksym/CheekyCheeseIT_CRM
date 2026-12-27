@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { QUIET_MS } from '@/hooks/use-quiet-list'
 import { UploadIndicator } from '@/components/shell/UploadIndicator'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import * as telemetry from '@/lib/telemetry/errors'
 import {
   ANNOUNCE_DELAY_MS,
@@ -164,6 +165,21 @@ describe('feedback a11y and timing (CR #1548)', () => {
     expect(screen.getAllByRole('status')).toEqual([liveRegion()])
     act(() => vi.advanceTimersByTime(ANNOUNCE_DELAY_MS))
     expect(liveRegion()).toHaveTextContent('Збережено')
+  })
+
+  it('a modal dialog leaves the region to a reader', () => {
+    renderIndicator(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Питання</DialogTitle>
+          <DialogDescription>Пояснення</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    )
+    act(() => snackbar({ message: msg`Архівовано: Олена Коваль` }))
+    act(() => vi.advanceTimersByTime(ANNOUNCE_DELAY_MS))
+    // By role a region under `aria-hidden` is not found.
+    expect(screen.getByRole('status')).toHaveTextContent('Архівовано: Олена Коваль')
   })
 
   it('re-announces the same message twice in a row by clearing the region first', () => {
@@ -595,6 +611,7 @@ describe('a message that leaves the corner', () => {
     renderIndicator()
     const { handle, fail } = upload('a.jpg')
     await fail()
+    await upload('b.jpg').fail()
     const undo = message('Олена')
     pass(1000)
     act(() => dismissUpload(handle.id))

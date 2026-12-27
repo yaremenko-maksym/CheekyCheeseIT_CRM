@@ -76,7 +76,7 @@ describe('RolesSection', () => {
     await user.click(screen.getByTestId('roles-section-add-trigger'))
     const before = options()
     const row = screen.getByTestId('roles-section-option-BACKEND_ENGINEER')
-    expect(screen.getByTestId('roles-section-option-QA_ENGINEER')).toHaveTextContent('вже обрано')
+    expect(screen.getByTestId('roles-section-option-QA_ENGINEER')).toHaveTextContent(' вже обрано')
     expect(row).not.toHaveTextContent('вже обрано')
     await user.click(row)
     expect(onChange).toHaveBeenLastCalledWith(['BACKEND_ENGINEER', 'QA_ENGINEER'])

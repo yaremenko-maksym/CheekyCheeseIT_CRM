@@ -34,7 +34,7 @@ const put = (over: Partial<Write> = {}) =>
   })
 const users = [{ id: 'u-1', displayName: 'Ірина зі списку' }] as unknown as UserProfileDto[]
 
-function show(rows: UserProfileDto[] | undefined = users) {
+function show(rows: UserProfileDto[] | undefined = users, of?: string) {
   const onOpenUser = vi.fn()
   const onShowInList = vi.fn()
   const client = new QueryClient()
@@ -46,7 +46,13 @@ function show(rows: UserProfileDto[] | undefined = users) {
             Активні
           </span>
         </button>
-        <UserWriteBanners users={rows} onOpenUser={onOpenUser} onShowInList={onShowInList} />
+        <main data-testid="profile-page" tabIndex={-1} />
+        <UserWriteBanners
+          users={rows}
+          onOpenUser={onOpenUser}
+          onShowInList={onShowInList}
+          {...(of ? { of } : {})}
+        />
       </QueryClientProvider>
     </I18nTestProvider>,
   )
@@ -191,6 +197,18 @@ describe('what stands above the list', () => {
     expect(within(banner(kind, state)).getByText(text)).toBeInTheDocument()
   })
 
+  it.each<[string, Partial<Write>, boolean]>([
+    ['its archive', { kind: 'archive' }, true],
+    ['its restore', { kind: 'restore' }, true],
+    ['its edit, which the profile says itself', { kind: 'edit' }, false],
+    ['the archive of somebody else', { kind: 'archive', userId: 'u-2' }, false],
+    ['its archive from before a reload', { kind: 'archive', reloaded: true }, false],
+  ])('on the profile of a user: %s', (_name, write, shown) => {
+    put(write)
+    show(users, 'u-1')
+    expect(screen.queryByTestId('user-write-banners') !== null).toBe(shown)
+  })
+
   it('takes the focus from code only, never as a stop of its own', () => {
     put()
     show()
@@ -324,6 +342,16 @@ describe('«Перевірити»', () => {
     expect(Boolean(snack())).toBe(done)
   })
 
+  it('a user who is not in the list any more: still unknown, and the banner says so', async () => {
+    get.mockResolvedValue({ data: [] })
+    put({ kind: 'archive', state: 'unknown' })
+    show()
+    fireEvent.click(act$())
+    await waitFor(() => expect(findWrite('w')?.notListed).toBe(true))
+    expect(findWrite('w')?.state).toBe('unknown')
+    expect(feedback()).toEqual([])
+  })
+
   it('a restored user whose name is not known is said without a name', async () => {
     get.mockResolvedValue(row(null))
     put({ kind: 'restore', state: 'unknown', name: '' })
@@ -354,6 +382,13 @@ describe('«Приховати»', () => {
     fireEvent.click(screen.getByTestId('user-write-hide'))
     expect(screen.queryByTestId('user-write-banners')).toBeNull()
     await waitFor(() => expect(screen.getByRole('radio')).toHaveFocus())
+  })
+
+  it('on a profile the focus goes to the page', async () => {
+    put({ kind: 'archive' })
+    show(users, 'u-1')
+    fireEvent.click(screen.getByTestId('user-write-hide'))
+    await waitFor(() => expect(screen.getByTestId('profile-page')).toHaveFocus())
   })
 
   // V-4: run by hand, so a throw in the frame fails this test and not the whole run.

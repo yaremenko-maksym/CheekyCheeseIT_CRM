@@ -183,6 +183,12 @@ describe('PaymentRequisitesSection — wallet validators', () => {
     expect(screen.queryByText('Вкажіть адресу USDT ERC-20')).not.toBeInTheDocument()
   })
 
+  it('the line breaks of a pasted address are not a part of it', () => {
+    render(<Harness />)
+    type('user-dialog-wallet', '0xAbC\r\n123\n')
+    expect(values()).toMatchObject({ walletUsdtErc20: '0xAbC123' })
+  })
+
   it('writes the nickname label to the form', () => {
     render(<Harness />)
     fireEvent.change(screen.getByPlaceholderText('наприклад: основний'), {

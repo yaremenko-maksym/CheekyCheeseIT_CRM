@@ -111,12 +111,15 @@ export const ROW_LINK =
 
 /** `part`: a run of the text that stays whole as long as it fits on a line. */
 const broken = (text: string, part: RegExp) =>
-  (text.match(part) ?? []).filter(Boolean).map((run, at) => (
-    <Fragment key={at}>
-      {at > 0 ? <wbr /> : null}
-      {run}
-    </Fragment>
-  ))
+  text
+    .match(part)!
+    .filter(Boolean)
+    .map((run, at) => (
+      <Fragment key={at}>
+        {at > 0 ? <wbr /> : null}
+        {run}
+      </Fragment>
+    ))
 
 /** An address breaks before its «@» or after a dot, if it has to break at all. */
 export function EmailText({ children }: { children: string }) {

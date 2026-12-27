@@ -197,6 +197,7 @@ describe('SeniorAvailabilitySection', () => {
     const en = setupI18n({ locale: 'en', messages: { en: messages } })
     vi.mocked(api.get).mockResolvedValue({ data: { status: 'FREE', availableFrom: '2020-01-01' } })
     renderSection(en)
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
     expect(await screen.findByTestId('senior-availability-current')).toHaveTextContent(
       /^Available$/,
     )

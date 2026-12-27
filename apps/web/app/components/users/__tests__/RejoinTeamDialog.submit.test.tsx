@@ -143,6 +143,16 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
       expect(onClose).not.toHaveBeenCalled()
     })
 
+    it('both lists are read again when the connection is back', async () => {
+      renderDialog()
+      await screen.findByText('Olena HR')
+      act(() => onlineManager.setOnline(false))
+      vi.mocked(api.get).mockClear()
+      await act(async () => onlineManager.setOnline(true))
+      const asked = vi.mocked(api.get).mock.calls.map(([url]) => url)
+      expect(asked.sort()).toEqual(['/teams/hr-options', '/teams/rejoin-options'])
+    })
+
     it('another account in the cookie by now', async () => {
       renderDialog()
       session.cookie = 's2'
@@ -189,6 +199,7 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
     await screen.findByText('Olena HR')
     const save = screen.getByTestId('rejoin-team-submit')
     expect(save).not.toHaveAttribute('aria-busy')
+    expect(save).not.toHaveAttribute('aria-disabled')
     act(() => save.focus())
     fireEvent.click(save)
     await waitFor(() => expect(save).toHaveAttribute('aria-busy', 'true'))
@@ -378,8 +389,10 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
 
     let finish!: (value: unknown) => void
     list.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    expect(retry).not.toHaveAttribute('aria-busy')
     fireEvent.click(retry)
     fireEvent.click(retry)
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
     await act(async () => finish({ data: [TEAM] }))
     await waitFor(() => expect(retry).not.toBeInTheDocument())
     expect(list).toHaveBeenCalledTimes(3)
@@ -510,8 +523,10 @@ describe('RejoinTeamDialog: the HR list', () => {
 
     let finish!: (value: unknown) => void
     list.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    expect(retry).not.toHaveAttribute('aria-busy')
     fireEvent.click(retry)
     fireEvent.click(retry)
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
     await act(async () => finish({ data: [A] }))
     expect(await screen.findByText('Olena HR')).toBeInTheDocument()
     expect(list).toHaveBeenCalledTimes(3)

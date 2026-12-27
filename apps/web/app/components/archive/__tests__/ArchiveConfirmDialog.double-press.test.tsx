@@ -48,6 +48,13 @@ it.each([
   expect(onClose).toHaveBeenCalledOnce()
 })
 
+it('whoever has typed the name has read the question: a press answers at once', () => {
+  fireEvent.change(screen.getByTestId('archive-confirm-input'), { target: { value: 'А' } })
+  now += 100
+  fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
+  expect(onClose).toHaveBeenCalledOnce()
+})
+
 it('a held space still types into the name', () => {
   const name = screen.getByTestId('archive-confirm-input')
   expect(fireEvent.keyDown(name, { key: ' ', repeat: true })).toBe(true)

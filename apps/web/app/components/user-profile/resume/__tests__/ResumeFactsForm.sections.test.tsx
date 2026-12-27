@@ -532,7 +532,10 @@ describe('languages', () => {
     ]
     renderForm({ facts: { ...BASE, languages } })
     expect(screen.getByLabelText('Рівень, рядок 2')).toHaveTextContent('Рідна')
+    type(tech(1), 'Kotl')
     fireEvent.click(screen.getByRole('button', { name: 'Видалити мову 1' }))
+    // The job keeps what is typed in it.
+    expect(tech(1)).toHaveValue('Kotl')
     expect((await save()).languages).toEqual([{ name: 'German', level: 'native' }])
   })
 

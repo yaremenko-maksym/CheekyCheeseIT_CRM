@@ -261,6 +261,7 @@ export function UserForm({
   /** What was typed and is not what the server has now, by field (R7-02). */
   const [notes, setNotes] = useState<FieldNotes | null>(null)
   /** The notes come from the look at the payout details before the send. */
+  // Stryker disable next-line BooleanLiteral: equivalent, whatever sets the notes sets it too
   const [payoutMoved, setPayoutMoved] = useState(false)
   /** How often a save was pressed while the last request may still run: each press says why. */
   const [held, setHeld] = useState(0)
@@ -901,8 +902,7 @@ export function UserForm({
         name={stored.displayName}
         was={stored.email}
         now={value.email}
-        // The rest of a double tap on «Зберегти» would take the typed email back unread.
-        tooSoon={presses.tooSoon}
+
         onCancel={() => {
           // Not confirmed: it must not wait in the form for a later save.
           form.setFieldValue('email', saved.values.email)
