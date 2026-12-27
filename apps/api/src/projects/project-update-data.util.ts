@@ -13,6 +13,7 @@ import { projects, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markProjectEditDirty } from '../job-sourcing/dirty-producers'
 import { isManagersProject } from './project-access.service'
+import { bindLogoDocument } from './project-logo.util'
 import { pickDropDefault, resolveOverrideEffective } from './project-share.util'
 
 type ProjectRow = typeof projects.$inferSelect
@@ -243,6 +244,10 @@ export async function writeProjectUpdate(
       const { dropId: dropAfter } = { ...before, ...updateData }
       const written = await resetDropShareAtDefault(tx, updateData, dropAfter)
       await tx.update(projects).set(written).where(eq(projects.id, project.id))
+      // An unchanged logo stays: one from before the binding may be shown by two projects.
+      if (written.logoDocumentId !== before.logoDocumentId) {
+        await bindLogoDocument(tx, written.logoDocumentId, project.id)
+      }
       if (changesDrop && before.status === 'DRAFT' && before.dropId !== resolvedDropId) {
         await onDraftDropChange(tx, before)
       }

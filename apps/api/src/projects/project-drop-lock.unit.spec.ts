@@ -13,6 +13,7 @@ import { getHrScope } from '../common/hr-access.service'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { markProjectEditDirty } from '../job-sourcing/dirty-producers'
 import { projects } from '../database/schema'
+import { bindLogoDocument } from './project-logo.util'
 import { lockActiveDrop, lockProjectStaff, writeProjectUpdate } from './project-update-data.util'
 
 vi.mock('../job-sourcing/dirty-producers')
@@ -24,6 +25,8 @@ vi.mock('../common/hr-access.service', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/hr-access.service')>()),
   getHrScope: vi.fn(),
 }))
+vi.mock('./project-logo.util', () => ({ bindLogoDocument: vi.fn() }))
+const bindLogo = vi.mocked(bindLogoDocument)
 const exclusive = vi.mocked(isExclusivelyMine)
 const hrScope = vi.mocked(getHrScope)
 const ADMIN = { id: 'adm-1', role: 'ADMIN' } as const
@@ -237,6 +240,31 @@ describe('writeProjectUpdate', () => {
     expect(h.set).toHaveBeenCalledWith(data)
     expect(markProjectEditDirty).toHaveBeenCalledWith(h.tx, 'p1', ACTIVE_PROJECT, data)
     expect(h.findUser).not.toHaveBeenCalled()
+  })
+
+  // Backlog 585: the logo file of an edit is bound to the project in the edit's transaction.
+  it.each([
+    ['a new logo', { logoDocumentId: 'doc-2' }, true],
+    ['the logo it already has', { logoDocumentId: 'doc-1' }, false],
+    ['a cleared logo', { logoDocumentId: null }, false],
+    ['an edit without a logo', { name: 'X' }, false],
+  ])('%s: the file is bound = %s', async (_l, patch, binds) => {
+    const h = harness([{ ...ACTIVE_PROJECT, logoDocumentId: 'doc-1' }])
+    bindLogo.mockClear()
+    await writeProjectUpdate(h.db as never, project, patch, undefined, ADMIN, onDraft)
+    // Null and undefined bind nothing: `bindLogoDocument` returns before its write.
+    const calls = bindLogo.mock.calls.filter(([, documentId]) => documentId)
+    expect(calls).toEqual(binds ? [[h.tx, 'doc-2', 'p1']] : [])
+    expect(h.set).toHaveBeenCalledWith(patch)
+  })
+
+  it('a logo file of another project: the edit is refused', async () => {
+    const h = harness([{ ...ACTIVE_PROJECT, logoDocumentId: null }])
+    bindLogo.mockRejectedValueOnce(new Error('taken'))
+    const patch = { logoDocumentId: 'doc-2' }
+    await expect(
+      writeProjectUpdate(h.db as never, project, patch, undefined, ADMIN, onDraft),
+    ).rejects.toThrow('taken')
   })
 
   it('the project is gone under the lock: 404, nothing written', async () => {

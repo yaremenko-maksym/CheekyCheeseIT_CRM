@@ -1,5 +1,5 @@
 import { HttpStatus } from '@nestjs/common'
-import { and, eq, isNull, ne, notExists } from 'drizzle-orm'
+import { and, eq, isNull, ne, notExists, or } from 'drizzle-orm'
 import { QueryBuilder } from 'drizzle-orm/pg-core'
 import { apiError } from '../common/api-error'
 import { documents, projects } from '../database/schema'
@@ -34,10 +34,10 @@ export async function assertLogoDocument(
 }
 
 /**
- * Backlog 570: gives a logo uploaded before the project existed to the new project. Runs in the
- * transaction that inserts the project; the `IS NULL` predicate lets one of two concurrent creates
- * take the file, the other is refused and rolls back. A logo from before this binding may have no
- * project id and still be in use, so one that another project shows is refused as well.
+ * Backlog 570, 585: gives an uploaded logo to the project that shows it. Runs in the transaction that
+ * inserts the project or changes its logo; the `project_id` predicate lets one of two concurrent
+ * writes take the file, the other is refused and rolls back. A logo from before this binding may have
+ * no project id and still be in use, so one that another project shows is refused as well.
  */
 export async function bindLogoDocument(
   tx: Pick<DrizzleTx, 'update'>,
@@ -52,7 +52,13 @@ export async function bindLogoDocument(
   const bound = await tx
     .update(documents)
     .set({ projectId })
-    .where(and(eq(documents.id, documentId), isNull(documents.projectId), notExists(usedByAnother)))
+    .where(
+      and(
+        eq(documents.id, documentId),
+        or(isNull(documents.projectId), eq(documents.projectId, projectId)),
+        notExists(usedByAnother),
+      ),
+    )
     .returning()
   if (bound.length === 0) throw apiError('LOGO_DOCUMENT_WRONG_PROJECT', HttpStatus.BAD_REQUEST)
 }

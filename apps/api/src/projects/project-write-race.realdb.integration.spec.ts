@@ -819,7 +819,7 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
     })
   })
 
-  describe('two creates with one uploaded logo (backlog 570)', () => {
+  describe('two projects with one uploaded logo (backlog 570, 585)', () => {
     const LOGO_ID = '17162000-0000-4000-dd00-000000000001'
     const create = (client: Client, name: string) =>
       service(client).create(
@@ -885,6 +885,30 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       const rows = await made()
       expect(rows.map((r) => r.name)).toEqual(['I17162 logo one'])
       expect(await logoProject()).toBe(rows[0]!.id)
+    })
+
+    it('an edit binds the file its form uploaded; a create then cannot take it', async () => {
+      await edit(first, { logoDocumentId: LOGO_ID }, ADMIN)
+      expect(await logoProject()).toBe(PROJECT_ID)
+      await expect(create(second, 'I17162 logo two')).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'LOGO_DOCUMENT_WRONG_PROJECT' },
+      })
+      // Cleared and picked again: the file is the project's own.
+      await edit(first, { logoDocumentId: null }, ADMIN)
+      await edit(first, { logoDocumentId: LOGO_ID }, ADMIN)
+      expect(await logoProject()).toBe(PROJECT_ID)
+    })
+
+    it('an edit while a create takes the file: the edit is refused and changes nothing', async () => {
+      const outcome = await race(
+        () => create(first, 'I17162 logo one'),
+        () => edit(second, { name: 'I17162 renamed', logoDocumentId: LOGO_ID }, ADMIN),
+      )
+      expect(outcome).toMatchObject(refused(400, 'LOGO_DOCUMENT_WRONG_PROJECT'))
+      const [row] = await first.svc.db.select().from(projects).where(eq(projects.id, PROJECT_ID))
+      expect(row!.logoDocumentId).toBeNull()
+      expect(row!.name).not.toBe('I17162 renamed')
     })
   })
 

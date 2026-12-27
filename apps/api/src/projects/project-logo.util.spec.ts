@@ -104,16 +104,16 @@ describe('bindLogoDocument', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
-  it('gives a document that no project owns or shows to the project', async () => {
+  it('gives a document that no other project owns or shows to the project', async () => {
     const { tx, set, where } = stubTx([{ id: 'doc-1' }])
     await bindLogoDocument(tx, 'doc-1', 'proj-1')
     expect(set).toHaveBeenCalledWith({ projectId: 'proj-1' })
     const { sql, params } = new PgDialect().sqlToQuery(where.mock.calls[0]![0])
     expect(sql).toContain(
-      '"documents"."id" = $1 and "documents"."project_id" is null and not exists',
+      '"documents"."id" = $1 and ("documents"."project_id" is null or "documents"."project_id" = $2) and not exists',
     )
-    expect(sql).toContain('("projects"."logo_document_id" = $2 and "projects"."id" <> $3)')
-    expect(params).toEqual(['doc-1', 'doc-1', 'proj-1'])
+    expect(sql).toContain('("projects"."logo_document_id" = $3 and "projects"."id" <> $4)')
+    expect(params).toEqual(['doc-1', 'proj-1', 'doc-1', 'proj-1'])
   })
 
   it('refuses a document another project took first', async () => {
