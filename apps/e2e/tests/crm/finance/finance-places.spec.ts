@@ -5,9 +5,14 @@
  */
 import { test, expect, API_RE, USERS, mockAuthAs } from '../../fixtures'
 import type { Locator, Page } from '@playwright/test'
+import { mockRolePages } from '../../fixtures/role-pages'
 import { jsonValid } from '../../fixtures/route-helpers'
 import { pickKind } from '../../../fixtures/pick-kind'
 import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
+import {
+  dropSelfSummarySchema,
+  paginatedDropIncomesSchema,
+} from '../../../../../packages/shared/src/schemas/finance/reports'
 import { transactionSchema } from '../../../../../packages/shared/src/schemas/finance/transaction'
 
 const idOf = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
@@ -792,9 +797,13 @@ for (const width of [320, 375, 640])
       .first()
       .evaluate((el) => Math.round(el.closest('ul')!.getBoundingClientRect().right))
     expect(cards).toBe(search)
-    const header = page
-      .getByTestId('finance-page')
-      .getByRole('button', { name: /^(Перевірити хеш|Пропущені зарплати|Створити|Додати)/ })
+    const header = page.getByTestId('finance-page').getByRole('button', {
+      // On a phone the create button is not in the header.
+      name:
+        width < 640
+          ? /^(Перевірити хеш|Пропущені зарплати)/
+          : /^(Перевірити хеш|Пропущені зарплати|Нова транзакція)/,
+    })
     const ends = await header.evaluateAll((all) =>
       all.map((el) => Math.round(el.getBoundingClientRect().right)),
     )
@@ -899,11 +908,157 @@ for (const locale of ['uk', 'en'] as const)
         return {
           scrollbar: outer - list.clientWidth,
           startsInside: Math.min(...buttons.map((b) => b.left)) >= left + margin,
+          lines: new Set(buttons.map((b) => Math.round(b.top))).size,
           pastTheEnd: Math.round(Math.max(...buttons.map((b) => b.right)) - end),
           outside: [...root.querySelectorAll('button')]
             .filter((b) => b.getBoundingClientRect().right > end + 1)
             .map((b) => b.textContent),
         }
       })
-      expect(places).toEqual({ scrollbar: 15, startsInside: true, pastTheEnd: 0, outside: [] })
+      expect(places).toEqual({
+        scrollbar: 15,
+        startsInside: true,
+        // Text of 200 % may take a line for each button.
+        lines: css === LARGE_TEXT ? 3 : 1,
+        pastTheEnd: 0,
+        outside: [],
+      })
     })
+
+for (const width of [1024, 1440])
+  test(`${width}: a date of an earlier year stands on one line, in letters 8 % wider too`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, [row(1, { txDate: '2025-11-28T00:00:00.000Z' }), row(2)])
+    const cells = page.locator('tr[data-tx-id] td:first-child')
+    await expect(cells).toHaveCount(2)
+    await page.addStyleTag({ content: OTHER_SYSTEM })
+    await expect(cells.filter({ hasText: '2025' })).toHaveText('28.11.2025')
+    const dates = await cells.evaluateAll((all) =>
+      all.map((cell) => {
+        const range = document.createRange()
+        range.selectNodeContents(cell)
+        const rects = [...range.getClientRects()]
+        return {
+          lines: new Set(rects.map((r) => Math.round(r.top))).size,
+          isInside: range.getBoundingClientRect().right <= cell.getBoundingClientRect().right,
+        }
+      }),
+    )
+    expect(dates).toEqual(Array(2).fill({ lines: 1, isInside: true }))
+  })
+
+test.describe('a low phone', () => {
+  test.use({ hasTouch: true, isMobile: true })
+  for (const width of [320, 375])
+    for (const form of ['create', 'edit'] as const)
+      test(`${width} by 700, the ${form} form: «Сьогодні» is seen without a scroll and picks today`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 700 })
+        await open(page, [row(1)])
+        if (form === 'create') await page.getByTestId('finance-create-transaction-button').tap()
+        else await openEditForm(page)
+        const day = page.getByTestId(
+          form === 'create' ? 'create-transaction-date' : 'admin-edit-tx-date',
+        )
+        await day.tap()
+        const calendar = page
+          .getByRole('dialog')
+          .filter({ has: page.getByRole('grid') })
+          .last()
+        const today = calendar.getByRole('button', { name: 'Сьогодні', exact: true })
+        await expect(today).toBeInViewport({ ratio: 1 })
+        // The popup has stopped growing.
+        await expect.poll(async () => (await box(today)).height).toBe(44)
+        const [outer, inner] = [await box(calendar), await box(today)]
+        expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height)
+        await shot(page, `low-${form}-${width}`)
+        // The last week can still be reached above it.
+        const last = page.getByRole('grid').getByRole('button').last()
+        await last.scrollIntoViewIfNeeded()
+        await last.focus()
+        const lastDay = await box(last)
+        expect(lastDay.y + lastDay.height).toBeLessThanOrEqual((await box(today)).y)
+        await today.tap()
+        await expect(page.getByRole('grid')).toHaveCount(0)
+      })
+})
+
+const FIGURES = {
+  balance: 1234.5,
+  dropSharePercent: 5,
+  pendingIncomesCount: 2,
+  debtToCompany: 0,
+  pendingObligationAmount: 31,
+  pendingObligationCount: 2,
+}
+for (const isTouch of [true, false])
+  test.describe(`the page of a DROP, ${isTouch ? 'by touch' : 'with a mouse'}`, () => {
+    test.use({ hasTouch: isTouch, isMobile: isTouch })
+    for (const width of isTouch ? [320, 375, 640, 768] : [1024, 1440])
+      test(`${width}: one left edge, and nothing moves when the balance comes`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 })
+        await mockRolePages(page, 'DROP')
+        await page.route(new RegExp(`${API_RE}/finance/drop/me/incomes(\\?.*)?$`), (r) =>
+          jsonValid(r, paginatedDropIncomesSchema, { items: [], total: 0, page: 1, limit: 20 }),
+        )
+        let answer = () => {}
+        const answered = new Promise<void>((done) => (answer = done))
+        await page.route(new RegExp(`${API_RE}/finance/drop/me/summary$`), async (r) => {
+          await answered
+          await jsonValid(r, dropSelfSummarySchema, FIGURES)
+        })
+        await page.goto('/finance')
+        const list = page.getByTestId('drop-incomes-table')
+        await expect(list.getByText('Доходів ще немає')).toBeVisible()
+        const grey = await box(
+          page.getByTestId('drop-finance-scroll').locator('> div > div:visible').nth(1),
+        )
+        const below = (await box(list)).y
+        await shot(page, `drop-grey-${width}`)
+        answer()
+        const card = page.getByTestId('drop-balance-card')
+        await expect(card).toBeVisible()
+        await shot(page, `drop-${width}`)
+        expect.soft(await box(card)).toEqual(grey)
+        expect.soft((await box(list)).y).toBe(below)
+
+        const left = async (l: Locator) => Math.round((await box(l)).x)
+        const edge = await left(card)
+        expect.soft(await left(page.getByTestId('drop-register-income-btn'))).toBe(edge)
+        // The lists take the full width by touch; what they hold stands on the edge.
+        const words = async (text: string) =>
+          page.getByText(text, { exact: true }).evaluate((el) => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            return Math.round(range.getBoundingClientRect().left)
+          })
+        const starts = isTouch
+          ? [await words('МОЇ ДОХОДИ'), await words('Переказів ще не було')]
+          : [await left(list)]
+        expect.soft(starts).toEqual(starts.map(() => edge))
+
+        // The three figures: one line, each in the middle of its column with its name under it.
+        const figures = await Promise.all(
+          ['share-percent', 'pending-count', 'debt'].map((id) =>
+            page.getByTestId(`drop-balance-${id}`).evaluate((el) => {
+              const name = el.parentElement!.nextElementSibling!
+              const range = document.createRange()
+              range.selectNodeContents(name)
+              const [text, column] = [range, name.parentElement!].map((x) =>
+                x.getBoundingClientRect(),
+              )
+              return {
+                top: Math.round(el.getBoundingClientRect().top),
+                isCentred: Math.abs(text!.left + text!.right - column!.left - column!.right) < 2,
+              }
+            }),
+          ),
+        )
+        expect(figures).toEqual(Array(3).fill({ top: figures[0]!.top, isCentred: true }))
+      })
+  })

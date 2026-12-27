@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import type { TransactionDto } from '@crm/shared'
+import type { ApiErrorCode, TransactionDto } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { getApiErrorCode, getAxiosStatus } from '@/lib/axios-utils'
 import { holdPresses } from '@/lib/hold-presses'
@@ -106,10 +106,29 @@ export function isStalePlan({ error, request }: Pick<EditWrite, 'error' | 'reque
   )
 }
 
+/** Refusals that name a state the row was not in when its form opened: it is read again. */
+const ROW_STATE_REFUSALS: ReadonlySet<string | null> = new Set<ApiErrorCode>([
+  'FINANCE_CLOSING_ROW_AMOUNT_LOCKED',
+  'FINANCE_EDIT_INCOME_CASH_SETTLED',
+  'FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN',
+  'FINANCE_EDIT_REJECTED_ONLY',
+  'FINANCE_ONCHAIN_DEPOSIT_AMOUNT_LOCKED',
+  'FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW',
+  'FINANCE_PAID_ROW_CURRENCY_LOCKED',
+  'FINANCE_PAID_ROW_SALARY_MONTH_LOCKED',
+  'FINANCE_PAYMENT_FACT_AMOUNT_LOCKED',
+  'FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN',
+  'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+  'FINANCE_SETTLED_AMOUNT_LOCKED',
+  'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST',
+  'FINANCE_TRANSACTION_NOT_FOUND',
+  'FINANCE_TX_DATE_LOCKED_ROW',
+])
+
 /** Nothing was saved, because the row is not the one the form was filled from any more. */
 export const isConflict = (write: EditWrite): boolean =>
   write.error instanceof RowChangedError ||
-  getApiErrorCode(write.error) === 'FINANCE_EDIT_REJECTED_ONLY' ||
+  ROW_STATE_REFUSALS.has(getApiErrorCode(write.error)) ||
   isStalePlan(write)
 
 /** Whether the person still has to do something about it. */

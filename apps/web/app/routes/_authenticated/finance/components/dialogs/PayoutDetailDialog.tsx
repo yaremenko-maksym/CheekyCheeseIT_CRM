@@ -53,9 +53,8 @@ export function PayoutDetailDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(v) => {
-        if (!v) onClose()
-      }}
+      // It has no trigger, so it only asks to be closed.
+      onOpenChange={() => onClose()}
     >
       <CrmDialogContent quietStart maxWidth="sm:max-w-xl" data-testid="payout-detail-dialog">
         <CrmDialogHeader>

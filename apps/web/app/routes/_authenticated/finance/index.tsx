@@ -613,8 +613,9 @@ function FinancePage() {
                   data-testid="finance-check-hash-button"
                   aria-label={t`Перевірити хеш`}
                 >
-                  <Hash className="h-4 w-4 sm:mr-1" />
-                  <span className="hidden sm:inline">{t`Перевірити хеш`}</span>
+                  {/* A narrow tablet has no room for three labels in one row. */}
+                  <Hash className="h-4 w-4 min-[760px]:mr-1" />
+                  <span className="hidden min-[760px]:inline">{t`Перевірити хеш`}</span>
                 </Button>
               )}
               {!isPhone && createButton}

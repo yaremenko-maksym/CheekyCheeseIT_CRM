@@ -168,7 +168,12 @@ function MonthGap({ month, onClose }: { month: string; onClose: () => void }) {
       )
     if (gap.isPending)
       return (
-        <CrmDialogBody className={`space-y-2 ${BODY}`} aria-busy data-testid="salary-gap-loading">
+        <CrmDialogBody
+          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+          className={`space-y-2 ${BODY}`}
+          aria-busy
+          data-testid="salary-gap-loading"
+        >
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-14 rounded-lg" />
           ))}

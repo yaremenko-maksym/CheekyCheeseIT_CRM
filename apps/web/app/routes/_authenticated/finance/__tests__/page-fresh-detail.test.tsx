@@ -246,6 +246,25 @@ describe('the list and the single record disagree', () => {
   })
 })
 
+it('a settle without an answer, the debt closed by somebody else: «Оновити» shows the row and claims nothing', async () => {
+  const write = WRITES['a settled debt']!
+  const debt = tx({ id: 'one', ...write.row })
+  Object.assign(env, { device: 'desktop', wide: true, rows: [debt], search: {} })
+  for (const post of [api.post, api.patch, api.delete])
+    post.mockReset().mockRejectedValue(Object.assign(new Error('x'), { isAxiosError: true }))
+  await page()
+  const action = await send(write)
+  expect(await screen.findByTestId('row-write-unknown-banner')).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  env.rows = [{ ...debt, status: 'PAID', updatedAt: '2026-12-01T10:00:00.000Z' }]
+  await userEvent.click(screen.getByRole('button', { name: 'Оновити' }))
+  await waitFor(() => expect(screen.getByTestId('detail-status')).toHaveTextContent('Оплачено'))
+  expect(screen.queryByTestId('row-write-unknown-banner')).not.toBeInTheDocument()
+  expect(screen.queryByTestId(action)).not.toBeInTheDocument()
+  expect(screen.queryByText(/Розрахунок проведено/)).not.toBeInTheDocument()
+})
+
 describe('a write that is refused', () => {
   const NAMED: Record<string, string> = {
     'a paid salary': 'Виплата зарплати',

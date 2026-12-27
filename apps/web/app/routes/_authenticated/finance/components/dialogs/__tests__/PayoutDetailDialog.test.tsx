@@ -124,6 +124,13 @@ beforeEach(() => {
   PAYOUT.transactions = []
 })
 
+it('PayoutDetailDialog: Escape closes it', () => {
+  const onClose = vi.fn()
+  render(<PayoutDetailDialog open onClose={onClose} payoutId={PAYOUT.id} />)
+  fireEvent.keyDown(screen.getByTestId('payout-detail-dialog'), { key: 'Escape' })
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
+
 describe('PayoutDetailDialog — instruction card (payer surface)', () => {
   beforeEach(() => {})
 

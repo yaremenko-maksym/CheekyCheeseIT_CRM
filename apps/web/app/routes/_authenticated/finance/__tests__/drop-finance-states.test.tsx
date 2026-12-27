@@ -240,7 +240,7 @@ describe('the room a row has', () => {
     device.current = kind
     show()
     for (const id of LISTS) {
-      expect(screen.getByTestId(id)).toHaveClass('-mx-6')
+      expect(screen.getByTestId(id)).toHaveClass('-mx-4')
       expect(screen.getByTestId(id)).not.toHaveClass('bg-card')
     }
     expect(screen.getByTestId('drop-income-status-a')).toHaveClass('h-[18px]')

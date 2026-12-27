@@ -1,6 +1,12 @@
 import { useState, type Ref } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { formatDate, type AttachReceiptDto, type TransactionDto } from '@crm/shared'
+import {
+  formatDate,
+  type AttachReceiptDto,
+  type ApiErrorCode,
+  type TransactionDto,
+} from '@crm/shared'
+import { translateApiError } from '@/lib/axios-utils'
 import { useLocale } from '@/lib/i18n'
 import { useViewer } from './edit/use-viewer'
 import { financeApi } from '../../api'
@@ -53,6 +59,12 @@ function AttachReceiptForm({
   const isPicked = !!(receipt?.uploadId || receipt?.documentId || receipt?.externalUrl)
   const common = useCommonErrors(base, form)
   const isReplace = hasStoredReceipt(base)
+  // The row was deleted, or paid with a receipt, while this form was open.
+  const closedBy: ApiErrorCode | null = base.deletedAt
+    ? 'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST'
+    : isReplace && base.status === 'PAID' && viewer.role !== 'ADMIN'
+      ? 'FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN'
+      : null
   const request = receiptPatch(base, receipt)
   // Nothing was chosen, or the link that is stored already: there is nothing to replace.
   const waitsForChange = isReplace && !request && !receipt?.uploadId
@@ -83,10 +95,14 @@ function AttachReceiptForm({
             <span>{rowMoney(base, viewer, locale)}</span>
           </span>
         }
-        submit={{
-          label: isReplace ? <Trans>Замінити</Trans> : <Trans>Прикріпити</Trans>,
-          testId: 'attach-receipt-sheet-submit',
-        }}
+        submit={
+          closedBy
+            ? null
+            : {
+                label: isReplace ? <Trans>Замінити</Trans> : <Trans>Прикріпити</Trans>,
+                testId: 'attach-receipt-sheet-submit',
+              }
+        }
         held={waitsForChange ? { id: 'attach-receipt-hint' } : null}
         failure={write ? failureText(write.error) : null}
         errors={errors}
@@ -104,16 +120,22 @@ function AttachReceiptForm({
             {formatDate(storedTxDate(base), locale, 'dayMonthYear')}
           </p>
         </div>
-        <EditReceipt
-          tx={base}
-          receipt={receipt}
-          onChange={(next) => patch({ receipt: next })}
-          // For a USDT row the receipt endpoint takes a link and no file.
-          isExplorerOnly={base.currency === 'USDT'}
-          isRemovable={false}
-          error={errors.of('receipt')}
-        />
-        {waitsForChange && (
+        {closedBy ? (
+          <p className="text-sm" data-testid="attach-receipt-not-editable">
+            {translateApiError(closedBy, undefined)}
+          </p>
+        ) : (
+          <EditReceipt
+            tx={base}
+            receipt={receipt}
+            onChange={(next) => patch({ receipt: next })}
+            // For a USDT row the receipt endpoint takes a link and no file.
+            isExplorerOnly={base.currency === 'USDT'}
+            isRemovable={false}
+            error={errors.of('receipt')}
+          />
+        )}
+        {!closedBy && waitsForChange && (
           <p id="attach-receipt-hint" className="text-[13px] text-muted-foreground">
             <Trans>Щоб замінити чек, виберіть інший файл або вкажіть інше посилання.</Trans>
           </p>

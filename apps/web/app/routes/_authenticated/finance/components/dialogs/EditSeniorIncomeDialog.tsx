@@ -93,6 +93,7 @@ function SeniorEditForm({
               tx={base}
               rates={undefined}
               isRatePending={false}
+              // Stryker disable next-line BooleanLiteral: only a payout waits for its request, and this row is an income.
               isPending={false}
               privileged={false}
             />

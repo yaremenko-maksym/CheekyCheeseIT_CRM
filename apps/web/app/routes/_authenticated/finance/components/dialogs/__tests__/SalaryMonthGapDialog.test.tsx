@@ -338,6 +338,34 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     expect(await backfillButton()).toBeEnabled()
   })
 
+  it('a list that cannot be read again after a lost answer is said, and can be asked once more', async () => {
+    backfillSalaryMonth.mockRejectedValue({ response: { status: 504 } })
+    renderDialog()
+    fireEvent.click(await backfillButton())
+    fireEvent.click(await confirmButton())
+    const notice = await screen.findByTestId('salary-gap-unknown')
+    getSalaryMonthGap.mockRejectedValue({ response: { status: 500 } })
+    fireEvent.click(within(notice).getByRole('button', { name: 'Оновити' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('salary-gap-unknown-text')).toHaveTextContent(
+        'Не вдалося перевірити.',
+      ),
+    )
+  })
+
+  it('while it accrues, both buttons say so aloud', async () => {
+    backfillSalaryMonth.mockReturnValue(new Promise(() => {}))
+    renderDialog()
+    fireEvent.click(await backfillButton())
+    fireEvent.click(await confirmButton())
+    await waitFor(() =>
+      expect(screen.getAllByTestId('write-live').map((el) => el.textContent)).toEqual([
+        'Нараховуємо',
+        'Нараховуємо',
+      ]),
+    )
+  })
+
   it('a lost answer after which everyone has a salary: «Оновити» finds the empty list', async () => {
     backfillSalaryMonth.mockRejectedValue({ response: { status: 504 } })
     renderDialog()

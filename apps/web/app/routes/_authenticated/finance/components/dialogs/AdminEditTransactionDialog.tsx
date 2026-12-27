@@ -82,7 +82,7 @@ function AdminEditForm({
   const asked = confirming?.request
   const was = confirming?.was
 
-  const isEditable = EDITABLE_TYPES.includes(base.type) && !base.payoutRequestId
+  const isEditable = EDITABLE_TYPES.includes(base.type) && !base.payoutRequestId && !base.deletedAt
   // The ledger has recorded the payment: the currency and the month are locked with it.
   const isPaidRow = base.status === 'PAID'
   // Saving a paid salary again repairs its invoice; after a reload no row says that it waits for it.
@@ -168,7 +168,9 @@ function AdminEditForm({
         {!isEditable ? (
           <>
             <p className="text-sm" data-testid="admin-edit-not-editable">
-              {base.payoutRequestId ? (
+              {base.deletedAt ? (
+                translateApiError('FINANCE_TRANSACTION_DELETED_RESTORE_FIRST', undefined)
+              ) : base.payoutRequestId ? (
                 <Trans>Транзакцію не можна редагувати: вона прив’язана до заявки на виплату.</Trans>
               ) : (
                 <Trans>

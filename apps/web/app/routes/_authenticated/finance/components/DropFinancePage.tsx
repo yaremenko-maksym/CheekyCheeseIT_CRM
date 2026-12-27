@@ -351,7 +351,7 @@ function ListCard({
   children: ReactNode
 }) {
   return isTouch ? (
-    <div className="-mx-6" data-testid={testId}>
+    <div className="-mx-4" data-testid={testId}>
       <div className="px-4 pb-2">{header}</div>
       {children}
     </div>
@@ -645,7 +645,10 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-end gap-2 px-5 pt-3">
+        <div
+          // Stryker disable next-line ConditionalExpression,StringLiteral: layout only; happy-dom computes no layout.
+          className={cn('flex items-center justify-end gap-2 pt-3', isTouch ? 'px-4' : 'px-5')}
+        >
           <Button
             variant="outline"
             size="sm"
@@ -727,7 +730,12 @@ function DropPaymentsHistory() {
         }
       >
         {payments.length === 0 ? (
-          <p className="px-5 py-2 text-sm text-muted-foreground">{t`Переказів ще не було`}</p>
+          <p
+            // Stryker disable next-line ConditionalExpression,StringLiteral: layout only; happy-dom computes no layout.
+            className={cn('py-2 text-sm text-muted-foreground', isTouch ? 'px-4' : 'px-5')}
+          >
+            {t`Переказів ще не було`}
+          </p>
         ) : isTouch ? (
           <DayGroups rows={payments}>
             {(p) => (
@@ -787,6 +795,7 @@ export function DropFinancePage({ search, onSearchChange }: DropFilterProps) {
   // shortcut for when the DROP is already on the finance page.
   const [showCreate, setShowCreate] = useState(false)
   const { user } = useAuth()
+  const isTouch = useDeviceClass() !== 'desktop'
 
   return (
     // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
@@ -796,7 +805,12 @@ export function DropFinancePage({ search, onSearchChange }: DropFilterProps) {
       data-testid="drop-finance-page"
     >
       <div
-        className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-[calc(24px+var(--corner-room,0px))]"
+        // By touch the edge of the lists; they take the full width back themselves.
+        className={cn(
+          'flex-1 min-h-0 overflow-y-auto pt-4 pb-[calc(24px+var(--corner-room,0px))]',
+          // Stryker disable next-line ConditionalExpression,StringLiteral: layout only; happy-dom computes no layout.
+          isTouch ? 'px-4' : 'px-6',
+        )}
         style={{ scrollbarGutter: 'stable' }}
         data-testid="drop-finance-scroll"
       >

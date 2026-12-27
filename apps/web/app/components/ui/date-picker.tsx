@@ -93,7 +93,7 @@ export function DatePickerField({
       {/* Collision-aware: on a short viewport (<= ~500px high) the 6-week grid would be clipped, so it
           is capped to the space Radix reports as available and scrolls inside. */}
       <PopoverContent
-        className="w-auto p-0 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
+        className="w-auto p-0 max-h-[var(--radix-popover-content-available-height)] scroll-pb-14 overflow-y-auto"
         align="start"
         // 4, not 8: the 44 px mobile grid is 310 px wide with its border, 320 px leaves 5 a side
         collisionPadding={4}
@@ -147,7 +147,8 @@ export function DatePickerField({
           locale={dateFnsLocale}
         />
         {hasToday && (
-          <div className="border-t border-border p-1">
+          // On a low screen the days scroll under it.
+          <div className="sticky bottom-0 z-10 border-t border-border bg-popover p-1">
             <Button
               variant="ghost"
               className="w-full pointer-coarse:h-11"

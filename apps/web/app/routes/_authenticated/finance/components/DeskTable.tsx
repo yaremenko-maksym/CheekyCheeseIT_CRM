@@ -200,7 +200,7 @@ export function DeskTable({
             <th
               scope="col"
               // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-              className={cn(th, 'w-[72px]')}
+              className={cn(th, 'w-24 pr-0')}
               aria-sort={ariaSort('date')}
             >
               {header('date', t`Дата`)}
@@ -304,17 +304,10 @@ export function DeskTable({
               >
                 <td
                   // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                  className={cn(td, 'tabular-nums text-muted-foreground')}
+                  className={cn(td, 'pr-0 whitespace-nowrap tabular-nums text-muted-foreground')}
                 >
                   {date.day}
-                  {/* The narrow date track breaks before the year, so the columns keep their width. */}
-                  {date.year ? (
-                    <>
-                      {date.year.slice(0, 1)}
-                      <wbr />
-                      {date.year.slice(1)}
-                    </>
-                  ) : null}
+                  {date.year}
                 </td>
                 <td className={td}>
                   {/* A status too long to stand beside the name goes under it, and the name keeps its width. */}

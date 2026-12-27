@@ -272,6 +272,11 @@ describe('the heading', () => {
     expect(screen.getByTestId('detail-facts')).toHaveTextContent('Дохід сеньйора')
   })
 
+  it('its facts wait for no rate and leave out what was booked for the company', () => {
+    open(SENIOR, income({ status: 'PENDING', currency: 'UAH', originalAmount: '777' }))
+    expect(screen.getByTestId('detail-facts')).not.toHaveTextContent(/Курс|Нараховано/)
+  })
+
   it.each([
     [{ payoutRequestId: DOC }, 'вона прив’язана до заявки на виплату'],
     [{ type: 'PAYOUT_CONFIRMED' as const }, 'Суму виплати підтверджено виконаним переказом'],
@@ -869,6 +874,18 @@ describe('after a check', () => {
     show(null)
     show(tx)
   }
+
+  it('somebody took the row into a payout request: «Перевірити ще раз» shows it, only to be read', async () => {
+    await lose(() => fill(notes(), 'Новий опис'))
+    await settle('check', row({ notes: 'Чуже', payoutRequestId: 'pr-1', updatedAt: 't9' }))
+    expect(await screen.findByTestId('admin-edit-not-editable')).toHaveTextContent(
+      'вона прив’язана до заявки на виплату',
+    )
+    expect(screen.getByTestId('edit-outcome')).toHaveTextContent('Перевірте транзакцію')
+    expect(screen.getByTestId('edit-entered')).toHaveTextContent('Новий опис')
+    expect(screen.queryByTestId('admin-edit-save')).toBeNull()
+    expect(send.adminUpdateTransaction).toHaveBeenCalledTimes(1)
+  })
 
   it('nothing was saved: what was typed is still there and can be saved', async () => {
     await lose(() => fill(notes(), 'Новий опис'))
@@ -1621,6 +1638,61 @@ describe('a refusal because the row has changed', () => {
     press(SENIOR.submit)
     expect(await screen.findByTestId('edit-senior-income-not-editable')).toBeInTheDocument()
     expect(outcome()).toHaveAttribute('data-phase', 'check')
+  })
+
+  it.each([
+    [
+      'taken into a payout request',
+      'FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN',
+      { payoutRequestId: 'pr-1' },
+      'Транзакцію не можна редагувати: вона прив’язана до заявки на виплату.',
+    ],
+    [
+      'deleted',
+      'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST',
+      { deletedAt: '2026-11-11T10:00:00.000Z' },
+      'Відновіть її перед цією дією',
+    ],
+  ])('an ADMIN, the row was %s meanwhile: it can only be read', async (_, code, now, says) => {
+    send.adminUpdateTransaction.mockRejectedValueOnce(refused(code))
+    send.getTransaction.mockResolvedValue(row({ ...theirs, ...now }))
+    open(ADMIN, row())
+    change(ADMIN, 'Моє')
+    press(ADMIN.submit)
+    expect(await screen.findByTestId('admin-edit-not-editable')).toHaveTextContent(says)
+    expect(outcome()).toHaveAttribute('data-phase', 'check')
+    expect(screen.getByTestId('edit-entered')).toHaveTextContent('Моє')
+    expect(screen.queryByTestId(ADMIN.submit)).toBeNull()
+  })
+
+  it.each([
+    [
+      'paid with a receipt',
+      'FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN',
+      { status: 'PAID', receiptExternalUrl: 'https://example.com/theirs' } as const,
+    ],
+    [
+      'deleted',
+      'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST',
+      { deletedAt: '2026-11-11T10:00:00.000Z' },
+    ],
+  ])('the row was %s meanwhile: no receipt can be attached', async (_, code, now) => {
+    auth.user = { id: 'u1', role: 'SENIOR' }
+    send.attachReceipt.mockRejectedValueOnce(refused(code))
+    send.getTransaction.mockResolvedValue(row({ ...theirs, ...now }))
+    open(RECEIPT, row())
+    change(RECEIPT)
+    press(RECEIPT.submit)
+    expect(await screen.findByTestId('attach-receipt-not-editable')).not.toBeEmptyDOMElement()
+    expect(outcome()).toHaveAttribute('data-phase', 'check')
+    expect(screen.queryByTestId(RECEIPT.submit)).toBeNull()
+    expect(screen.queryByText(/Щоб замінити чек/)).toBeNull()
+  })
+
+  it('an ADMIN replaces the receipt of a paid row', () => {
+    open(RECEIPT, row({ status: 'PAID', receiptDocumentId: DOC }))
+    expect(screen.queryByTestId('attach-receipt-not-editable')).toBeNull()
+    expect(screen.getByTestId(RECEIPT.submit)).toBeInTheDocument()
   })
 
   it('the row cannot be read: nothing can be sent until it is', async () => {

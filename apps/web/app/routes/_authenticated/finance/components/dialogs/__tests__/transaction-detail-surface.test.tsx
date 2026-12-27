@@ -187,6 +187,19 @@ describe('the head', () => {
     ],
     ['a salary, for an ADMIN, by who receives', 'ADMIN', {}, 'Анна'],
     [
+      'a deposit, for the one who paid it, by the company account',
+      'SENIOR',
+      {
+        type: 'COMPANY_DEPOSIT',
+        senderId: 'me',
+        receiverId: null,
+        receiverName: null,
+        receiverLabel: null,
+        projectName: null,
+      },
+      'Рахунок компанії',
+    ],
+    [
       'another record by the other side, also with a month',
       'HR',
       { type: 'EXPENSE', senderId: 'me', receiverName: null, receiverLabel: 'Оренда' },

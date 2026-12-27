@@ -625,6 +625,34 @@ describe('a save the row was not right for', () => {
     expect(sent.refresh).not.toHaveBeenCalled()
   })
 
+  it.each([
+    'FINANCE_CLOSING_ROW_AMOUNT_LOCKED',
+    'FINANCE_EDIT_INCOME_CASH_SETTLED',
+    'FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN',
+    'FINANCE_EDIT_REJECTED_ONLY',
+    'FINANCE_ONCHAIN_DEPOSIT_AMOUNT_LOCKED',
+    'FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW',
+    'FINANCE_PAID_ROW_CURRENCY_LOCKED',
+    'FINANCE_PAID_ROW_SALARY_MONTH_LOCKED',
+    'FINANCE_PAYMENT_FACT_AMOUNT_LOCKED',
+    'FINANCE_RECEIPT_REPLACE_AFTER_PAID_FORBIDDEN',
+    'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+    'FINANCE_SETTLED_AMOUNT_LOCKED',
+    'FINANCE_TRANSACTION_DELETED_RESTORE_FIRST',
+    'FINANCE_TRANSACTION_NOT_FOUND',
+    'FINANCE_TX_DATE_LOCKED_ROW',
+  ])('%s: the row is read again and shown as it is now', async (code) => {
+    const theirs = row({ status: 'PAID', updatedAt: 't3' })
+    getTransaction.mockResolvedValue(theirs)
+    const error = {
+      isAxiosError: true,
+      response: { status: 400, data: { statusCode: 400, code, message: 'refused' } },
+    }
+    await sendEdit('u1', content({ run: () => Promise.reject(error) }))
+    await settle()
+    expect(getEdit('a')).toMatchObject({ phase: 'check', now: theirs })
+  })
+
   it('another field was changed: the row is shown as it is now', async () => {
     const theirs = row({ currency: 'EUR', updatedAt: 't3' })
     getTransaction.mockResolvedValue(theirs)

@@ -49,6 +49,7 @@ describe('DropBalanceCard (self-view)', () => {
   it('shows a loading skeleton', () => {
     renderCard({ summary: undefined, isLoading: true, isError: false, onRetry: vi.fn() })
     expect(screen.queryByTestId('drop-balance-card')).not.toBeInTheDocument()
+    expect(screen.getByTestId('drop-balance-loading')).toHaveAttribute('aria-busy', 'true')
   })
 
   it('shows an error state with a retry button', () => {
