@@ -25,25 +25,28 @@ export function CashPartiesLoadError({
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null)
 
-  useLayoutEffect(() => {
-    const button = buttonRef.current!
-    return () => {
-      if (document.activeElement !== button) return
-      const homes = [
-        button.closest('[role="alert"]')!.parentElement!,
-        button.closest('[role="dialog"]'),
-      ]
-      // After this commit: only then is a select that waited for the list enabled.
-      queueMicrotask(() => {
-        homes
-          .filter((home) => home?.isConnected)
-          .map((home) => home!.querySelector<HTMLElement>('button:not(:disabled)'))
-          .find((control) => control !== null)
-          ?.focus()
-      })
-    }
+  useLayoutEffect(
+    () => {
+      const button = buttonRef.current!
+      return () => {
+        if (document.activeElement !== button) return
+        const homes = [
+          button.closest('[role="alert"]')!.parentElement!,
+          button.closest('[role="dialog"]'),
+        ]
+        // After this commit: only then is a select that waited for the list enabled.
+        queueMicrotask(() => {
+          homes
+            .filter((home) => home?.isConnected)
+            .map((home) => home!.querySelector<HTMLElement>('button:not(:disabled)'))
+            .find((control) => control !== null)
+            ?.focus()
+        })
+      }
+    },
     // Stryker disable next-line ArrayDeclaration: any constant dependency list runs the cleanup on unmount only
-  }, [])
+    [],
+  )
 
   return (
     <Alert variant="destructive" data-testid={testId}>
