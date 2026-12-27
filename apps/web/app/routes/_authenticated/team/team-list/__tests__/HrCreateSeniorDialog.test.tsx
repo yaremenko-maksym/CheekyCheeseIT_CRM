@@ -801,6 +801,18 @@ describe('HrCreateSeniorDialog closing', () => {
       expect(toast.error).not.toHaveBeenCalled()
     })
 
+    it('no answer: the next form does not take it for its own', async () => {
+      let refuse: (e: unknown) => void = () => undefined
+      const { user } = await closeWhileRunning(new Promise((_, r) => (refuse = r)))
+      await act(async () => refuse({}))
+      const press = screen.getByRole('button', { name: 'Створити' })
+      await waitFor(() => expect(press).not.toHaveAttribute('aria-busy'))
+      leaving.sameViewer = () => Promise.reject(new Error('no answer'))
+      await fillRequired(user)
+      await user.click(press)
+      expect(await screen.findByTestId('create-senior-error')).toBeInTheDocument()
+    })
+
     it('another account at a second try: the closed form is not closed twice', async () => {
       const user = userEvent.setup()
       const view = renderDialog()
