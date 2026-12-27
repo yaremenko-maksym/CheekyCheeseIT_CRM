@@ -87,7 +87,9 @@ export interface ResolvedInventoryInput {
  * dirty row is simply completed as a no-op rather than reconciled against a guessed source.
  * That source's runs judge ABSENCE. PRESENCE counts from any source sharing the record (backlog
  * 346 v, owner decision 2026-12-27, replaces the one of 2026-12-15): its listing refreshes
- * `last_observed_at`, so the record does not expire, and reopens a closed one.
+ * `last_observed_at`, so the record does not expire, and reopens a closed one. It does not stop the
+ * miss counter of an owner that reads whole lists (the limit in ADR 2026-11-01, "Which source's runs
+ * count").
  */
 export async function resolveInventoryInput(
   db: SqlExecutor,
@@ -119,11 +121,11 @@ export async function reconcileSourceRecordAvailability(
   db: MeterDb,
   work: ClaimedDirtyWork,
 ): Promise<CompleteOutcome> {
-  const input = await resolveInventoryInput(db, work.entityId)
+  let input = await resolveInventoryInput(db, work.entityId)
+  // A reopen can hand the record to the source that listed it, so its owner is read again.
+  if (input !== null && (await reopenObservedRecord(db, input)).reopened)
+    input = await resolveInventoryInput(db, work.entityId)
   if (input !== null) {
-    // S8f: a CLOSED/EXPIRED record listed again reopens FIRST (own tx, idempotent), so the counter
-    // and window paths below see an OPEN record and never re-close it from stale history.
-    await reopenObservedRecord(db, input)
     const windowRun = await readLatestWindowRun(db, input)
     if (windowRun !== null) await expireWindowRecord(db, input, windowRun)
     else await updateInventoryMissCounter(db, input)

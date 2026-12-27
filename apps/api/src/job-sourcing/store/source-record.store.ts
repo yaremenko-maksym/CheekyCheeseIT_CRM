@@ -9,6 +9,7 @@ import { type OwnedRun, type RunHandle, assertOwned } from '../ownership/run-own
 import type { SqlExecutor } from '../scheduling/host-state'
 import { byNaturalKey, setLockTimeout, withLockRetry } from './lock-order'
 import { purgeClosedOwners } from './opportunity-purge'
+import { ownerAfterListing } from './record-owner'
 import { isPastRetention, vacancyRetentionEnabled } from '../retention'
 import { revisionPayload, validateObservation } from './record-payload'
 
@@ -215,9 +216,7 @@ async function writeObservation(
   // A link is not content: the newest observation moves it without a revision (a source may issue a
   // new one on each search, and the first one seen can go dead). An older observation never does.
   const link = notOlder ? sql`source_url = ${p.sourceUrl}, ` : sql``
-  // A record without an owner (its source was deleted) is judged by nobody: whoever lists it next
-  // becomes the owner (backlog 346 iv).
-  const owner = sql`source_id = coalesce(source_id, ${owned.sourceId}::uuid)`
+  const owner = ownerAfterListing(owned.sourceId)
   await tx.execute(
     advanced
       ? sql`UPDATE job_source_records
@@ -339,11 +338,13 @@ export async function expireRecordByWindow(
  * Guarded to the two reversible states: an already-OPEN (or UNKNOWN) record is untouched, so a
  * repeat neither rewrites the evidence nor lets the caller enqueue twice. It writes only
  * `job_source_records`: matches and suggestion decisions are not this function's to touch.
+ * `listedBy` is the source whose run listed the record (see `ownerAfterListing`).
  */
 export async function reopenRecord(
   tx: SqlExecutor,
   recordId: string,
   evidence: AvailabilityEvidence,
+  listedBy: string,
 ): Promise<boolean> {
   const parsed = availabilityEvidenceSchema.parse(evidence)
   if (parsed.kind !== 'OBSERVED_OPEN')
@@ -352,7 +353,8 @@ export async function reopenRecord(
     sql`UPDATE job_source_records
            SET availability = 'OPEN'::job_availability,
                availability_evidence = ${JSON.stringify(parsed)}::jsonb,
-               availability_checked_at = clock_timestamp(), updated_at = clock_timestamp()
+               availability_checked_at = clock_timestamp(), updated_at = clock_timestamp(),
+               ${ownerAfterListing(listedBy)}
          WHERE id = ${recordId}::uuid
            AND availability IN ('CLOSED'::job_availability, 'EXPIRED'::job_availability)
        RETURNING id`,

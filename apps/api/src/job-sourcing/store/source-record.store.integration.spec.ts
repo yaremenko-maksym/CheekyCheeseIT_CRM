@@ -777,6 +777,17 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
     const third = await run()
     expect(await save(third)).toBe(recordId)
     expect(await ownerOf()).toBe(await sourceOf(third.runId))
+
+    // An owner that is no longer collected gives the record up in the same way.
+    for (const off of [`enabled = false`, `admin_state = 'PAUSED'`, `admin_state = 'RETIRED'`]) {
+      const owner = await ownerOf()
+      const next = await run()
+      expect(await save(next)).toBe(recordId)
+      expect(await ownerOf()).toBe(owner)
+      await session.admin.query(`UPDATE job_sources SET ${off} WHERE id = $1`, [owner])
+      expect(await save(await run())).toBe(recordId)
+      expect(await ownerOf()).not.toBe(owner)
+    }
   })
 
   it('AC 10: created no legacy suggestion or posting', async () => {

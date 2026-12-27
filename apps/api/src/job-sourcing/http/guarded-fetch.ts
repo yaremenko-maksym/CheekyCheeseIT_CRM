@@ -11,6 +11,9 @@ const dispatcher = new Agent({
  * The global `fetch` for third-party sources, on connections that can only reach a public address: a
  * DNS answer that turns private after `assertEgressAllowed` is refused too. That refusal is rethrown as
  * the `EGRESS_FORBIDDEN_ADDRESS` error itself, not as fetch's "fetch failed" around it.
+ *
+ * A URL whose host is an IP literal needs no lookup, so it is NOT checked here. `boundedFetchText`
+ * refuses such hosts: call through it, or pass a host fixed in the code.
  */
 export async function guardedFetch(url: string, init: RequestInit): Promise<Response> {
   try {

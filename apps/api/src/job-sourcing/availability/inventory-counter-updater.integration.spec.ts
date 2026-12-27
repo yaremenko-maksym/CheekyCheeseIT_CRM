@@ -632,6 +632,11 @@ describe.skipIf(!hasDatabaseUrl())('inventory-miss counter updater (r5 Task 4.6 
     await q(`UPDATE job_sources SET config_version = config_version - 1 WHERE id = $1`, [sibling])
     expect(await reopenObservedRecord(db, input)).toEqual({ reopened: true })
     expect((await recordState(recordId)).availability).toBe('OPEN')
+    // The owner is still collected, so it keeps the record.
+    const { rows: after } = await q(`SELECT source_id FROM job_source_records WHERE id = $1`, [
+      recordId,
+    ])
+    expect(after[0].source_id).toBe(owner)
   })
 
   it('enqueue atomicity: a failed opportunity enqueue rolls back the counter and the close', async () => {

@@ -55,7 +55,7 @@ export async function reopenObservedRecord(
     // ended after it is "older" to that gate, so it must not reopen the record here either, or the
     // record would flap closed/open and bump the opportunity revision each time.
     const { rows } = await tx.execute(
-      sql`SELECT cr.id, cr.cycle_id, cr.config_version, cr.coverage::text AS coverage,
+      sql`SELECT cr.id, cr.source_id, cr.cycle_id, cr.config_version, cr.coverage::text AS coverage,
                  coalesce(cr.ended_at, cr.started_at) AS observed_at
             FROM job_source_records rec
             JOIN job_run_records jr ON jr.source_record_id = rec.id
@@ -85,7 +85,12 @@ export async function reopenObservedRecord(
     if (decision.kind !== 'open') return { reopened: false }
 
     const evidence = availabilityEvidenceSchema.parse(decision.evidence)
-    const reopened = await reopenRecord(tx, input.sourceRecordId, evidence)
+    const reopened = await reopenRecord(
+      tx,
+      input.sourceRecordId,
+      evidence,
+      String(run['source_id']),
+    )
     if (reopened) {
       const cycleId = run['cycle_id'] == null ? null : String(run['cycle_id'])
       await enqueueOwners(tx, input.sourceRecordId, cycleId, RECORD_REOPEN_REASON)
@@ -93,7 +98,7 @@ export async function reopenObservedRecord(
     // Structured trace, no PII (board/config only).
     logger.log(
       // Stryker disable next-line StringLiteral: log text only; no behaviour depends on it, so there is nothing to assert
-      `record-reopen reopened=${reopened}: board=${input.board} configVersion=${input.configVersion}`,
+      `record-reopen reopened=${reopened}: board=${input.board} configVersion=${evidence.configVersion}`,
     )
     return { reopened }
   }, READ_COMMITTED)

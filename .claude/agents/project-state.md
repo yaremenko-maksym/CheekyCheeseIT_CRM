@@ -100,8 +100,10 @@ need the owner's explicit go-ahead in chat first. None have been made (supersede
   `ACCESS_POLICY` reason (#1427). Welcome to the Jungle — 403 from CloudFront; no adapter. Both are
   technical blocks under NO_EVASION, not open work.
 - **Removed:** The Muse — vendor removed the API, 404 on 2026-11-23.
-- **Vacancy listed by a second source (owner decision 2026-12-27):** it stays open, or reopens, while any
-  source that shares the record still lists it, also when its first source dropped it or was deleted.
+- **Vacancy listed by a second source (owner decision 2026-12-27):** a listing by any source that shares the
+  record keeps it from expiring and reopens it when closed. Only its owner, normally the first source, judges
+  absence; an owner that is deleted or no longer collected loses the record to the next source that lists it.
+  Limit: an owner that reads whole lists can still close a record another source lists (ADR 2026-11-01).
 - **Enabling:** new sources keep seeding `enabled = false`; an ADMIN enables one with the enable switch on
   the admin sources page (#1442, which also shows real runs and resets failures).
 - **Availability reconciliation** runs hourly and is switched on in prod (#1426), but its closures do not

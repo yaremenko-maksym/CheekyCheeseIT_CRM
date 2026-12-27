@@ -11,6 +11,7 @@ const OPP = '0000000a-0000-4000-8000-000000000001'
 const input = { sourceRecordId: REC, sourceId: 's', board: 'b', configVersion: 2 }
 const runRow = {
   id: RUN,
+  source_id: 'lister',
   cycle_id: CYCLE,
   // The listing run's own config, not the owner's (`input.configVersion`): it may be another source's.
   config_version: 7,
@@ -77,6 +78,9 @@ describe('reopenObservedRecord (Task 4.6 S8f)', () => {
       configVersion: 7,
       observedAt: '2026-11-01T00:00:00.000Z',
     })
+    // The run's own source, not the owner (`input.sourceId`), is offered the record.
+    expect(update?.params).toContain('lister')
+    expect(update?.params).not.toContain('s')
     // The opportunity is enqueued at its CURRENT revision, with the run's cycle.
     expect(statements[4]?.params).toEqual(['OPPORTUNITY', OPP, 4, RECORD_REOPEN_REASON, CYCLE])
     expect(statements.some((s) => /job_opportunity_matches|job_suggestions/.test(s.sql))).toBe(

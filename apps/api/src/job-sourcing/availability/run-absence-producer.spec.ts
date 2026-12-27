@@ -149,6 +149,11 @@ describe('markListedPresent', () => {
     // The reopen is asked for exactly the records the mark returned.
     expect(sent[2]!.params).toContain(JSON.stringify(['r0', 'r1']))
     expect(sent[3]!.params).toContain(JSON.stringify(['["q1"]']))
+    // Backlog 346: held or quarantined, a record nobody collects for passes to its lister.
+    for (const marked of [sent[1]!, sent[3]!])
+      expect(marked.sql).toMatch(
+        /UPDATE job_source_records r SET [^;]*source_id = CASE WHEN EXISTS [^;]*THEN source_id ELSE \$\d+::uuid END/,
+      )
   })
 
   it('splits a long quarantined listing into statements of 1000 keys too', async () => {

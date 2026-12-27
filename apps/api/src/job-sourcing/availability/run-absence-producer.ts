@@ -27,6 +27,7 @@ import { sql } from 'drizzle-orm'
 import { expiryWindowMsFor, feedDepthMsFor } from '../health/provider-facts'
 import { RECORD_RELISTED_REASON, RUN_ABSENT_REASON_PREFIX } from '../ownership/dirty-work-reasons'
 import type { SqlExecutor } from '../scheduling/host-state'
+import { ownerAfterListing } from '../store/record-owner'
 
 export { RUN_ABSENT_REASON_PREFIX }
 
@@ -126,7 +127,8 @@ async function markChunk(
             ON CONFLICT (run_id, source_record_id) DO NOTHING
             RETURNING source_record_id
           )
-          UPDATE job_source_records r SET last_observed_at = clock_timestamp(), updated_at = clock_timestamp()
+          UPDATE job_source_records r SET last_observed_at = clock_timestamp(), updated_at = clock_timestamp(),
+                 ${ownerAfterListing(input.sourceId)}
             FROM marked WHERE r.id = marked.source_record_id
           RETURNING r.id`,
   )
