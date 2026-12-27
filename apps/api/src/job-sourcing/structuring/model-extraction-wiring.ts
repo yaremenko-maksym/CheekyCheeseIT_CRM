@@ -118,7 +118,11 @@ export type ModelCycle =
       kind: 'READY' | 'LIMITS_EXHAUSTED'
       structurer: ModelStructurer
       budget: InMemoryModelBudget
-      /** Writes the cycle's counters and flags. Never throws, and never changes a result. */
+      /**
+       * Writes the cycle's counters and flags. Never throws, and never changes a result. A caller
+       * (none yet, see `prepareCycle`) must run it in a `finally`: a cycle that skips it loses its
+       * counts and its health codes.
+       */
       finish(): Promise<void>
     }
   | { kind: 'MODEL_UNREACHABLE' }
@@ -129,6 +133,8 @@ export type ModelExtractionWiring = {
    * The only way to a structurer: one cycle's budget and the structurer over it, behind the H.3
    * readiness preflight; HTML providers of that cycle share both. An unreachable model is a value, not a throw,
    * so the deterministic stages run, and with no structurer no record can be marked by the model.
+   * Nothing in production calls it yet: the first HTML provider with a model stage will (router ADR
+   * 2026-11-03, "Where it lands now, and where later").
    */
   prepareCycle(cycleId: string): Promise<ModelCycle>
 }

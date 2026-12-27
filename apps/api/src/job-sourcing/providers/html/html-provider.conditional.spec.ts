@@ -94,6 +94,7 @@ function world(
     opts.onValidators?.(
       route.validators !== undefined,
       route.validators ?? { etag: null, lastModified: null },
+      status,
     )
     return route.body ?? ''
   }
