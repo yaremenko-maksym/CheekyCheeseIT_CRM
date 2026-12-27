@@ -1,4 +1,4 @@
-import importlib.util, json, os, re, shlex, signal, sys
+import importlib.util, json, os, posixpath, re, shlex, signal, sys
 
 
 def refuse(reason):
@@ -290,15 +290,18 @@ HOME_SAFE = ("~/Downloads", "$HOME/Downloads", "${HOME}/Downloads",
              "$USERPROFILE/Downloads", "${USERPROFILE}/Downloads")
 
 
-def dangerous_rm_target(tok):
+def posix_path(tok):
     # Windows: C:/x and a quoted C:\x are the same absolute path as /c/x, not a
     # relative one; \\server\x is absolute too, and "$USERPROFILE\x" is a home path.
     # /tmp/x\..\y climbs on Windows too. A plain a\b stays a relative name.
     t = tok.replace(chr(92), "/") if re.match(r"^([A-Za-z]:|\\|\$|/|~)", tok) else tok
-    t = re.sub(r"^([A-Za-z]):(?=/|$)", lambda m: "/" + m.group(1).lower(), t)
-    t = t.rstrip("/") or "/"
-    if t in ("/", "/*", "/.", "~", "$HOME", "${HOME}", "$USERPROFILE", "${USERPROFILE}"):
-        return True
+    return re.sub(r"^([A-Za-z]):(?=/|$)", lambda m: "/" + m.group(1).lower(), t)
+
+
+def dangerous_rm_target(tok):
+    t = posix_path(tok).rstrip("/") or "/"
+    if t in ("/", "/*", "/.", "~", "$HOME", "${HOME}", "$USERPROFILE", "${USERPROFILE}") or re.match(r"~\w", t):
+        return True  # `~name` is the home of that user
     # A .. segment can climb out of a safe root, so it never counts as safe.
     climbs = ".." in t.split("/")
     for safe in HOME_SAFE:
@@ -314,7 +317,64 @@ def dangerous_rm_target(tok):
     return True
 
 
+# `cd / && rm -rf *`: in the root, a top-level or system directory or a home, a relative
+# target is judged by its full path. Any other directory is a project, and stays free unless
+# a `..` leads to such a directory or straight into the home. Every directory the line has
+# been in counts: a later cd can fail, or sit in a subshell. A `..`, in a cd too, starts from
+# the last one only: from all of them, `cd apps && rm -rf ../dist` in ~/project would be refused.
+# A link in the path is not followed: the text does not show it.
+HOME = posix_path(os.path.expanduser("~")).rstrip("/") or "/"
+NEAR_ROOT = re.compile(
+    r"/[^/]*|(/[a-z])?/(Users|home)/[^/]+|/(etc|usr|var|bin|sbin|lib|opt|root|boot|private|System|Library)/.*"
+)
+visited = [posix_path(str(data.get("cwd") or "."))]
+wrapped = []  # the folders `env -C` and `sudo -D` give one command, and the code it starts
+
+
+def near_root(path):
+    return path == HOME or NEAR_ROOT.fullmatch(path) is not None
+
+
+def rm_paths(tok):
+    if posix_path(tok)[:1] in ("/", "~", "$"):
+        return [tok]
+    if len(visited) + len(wrapped) > 50:
+        return ["/"]  # more `cd` than is followed: judged as the root
+    paths = []
+    for d in [v for v in visited[:-1] if near_root(v)] + visited[-1:] + wrapped:
+        p = re.sub(r"^//+", "/", posixpath.normpath(posixpath.join(d, tok)))
+        fixed = re.split(r"/[^/]*[*?\[{]", p)[0] or "/"  # the part before the first glob
+        if near_root(d) or ".." in tok.split("/") and (near_root(fixed) or posixpath.dirname(p) == HOME):
+            paths.append(re.sub("^" + re.escape(HOME) + "/Downloads(?=/)", "~/Downloads", p))
+    return paths
+
+
+def wrapper_dirs(seg):
+    """The folders of `env -C / rm …` and `sudo -nD / bash -c …`: options before the program."""
+    words = cmdscan._tokenize(seg.raw)[0] if seg.wrappers else []
+    out = []
+    for i, w in enumerate(words):
+        if posixpath.basename(posix_path(w)) == seg.name:
+            break
+        m = re.match(r"-[A-Za-z]*?[CD]=?(.*)|--ch[a-z]*(?:=(.*))?$", w)
+        if m:
+            out += [m.group(1) or m.group(2)] if m.group(1) or m.group(2) else words[i + 1:i + 2]
+    return out
+
+
+def folder(to):
+    to = re.sub(r"^(~|\$\{?(HOME|USERPROFILE)\}?)(?=/|$)", lambda m: HOME, posix_path(to))
+    to = re.sub(r"^~(?=\w)", "/home/", to)  # `~name`
+    return re.sub(r"^//+", "/", posixpath.normpath(posixpath.join(visited[-1], to)))
+
+
 for seg in scan.segments:
+    if len(visited) + len(wrapped) <= 50:
+        wrapped += map(folder, wrapper_dirs(seg))
+        words = cmdscan._strip_redirects(seg.argv)[0]
+        # with a redirection before its words a command is read twice: the reading with the words first counts
+        if seg.name in ("cd", "pushd") and words[:1] == seg.argv[:len(words[:1])]:
+            visited.append(folder(next((a for a in words if a == "-" or a[:1] != "-"), "~")))
     for cand in candidates(seg):
         if cand.name not in ("rm", "rmdir"):
             continue
@@ -328,7 +388,7 @@ for seg in scan.segments:
         if cand.name == "rm" and not recursive:
             continue
         for tok in cand.positionals():
-            if dangerous_rm_target(tok):
+            if any(map(dangerous_rm_target, rm_paths(tok))):
                 blocked.append("rm -rf on root/home path (%s)" % tok)
                 break
         if blocked:
@@ -632,7 +692,7 @@ def quoted_script_path(program, raw):
     # `$H` holds. Unquoted it may split into options: refused. Only the shell and its options
     # may stand before it, so this word is the operand itself and not a twin of it given to a
     # wrapper (`flock "$H/run.sh" bash $H/run.sh`) or standing later (`$H""/run.sh`).
-    return (re.fullmatch(r"\$(\w+|\{\w+\})/[\w./-]+", program) is not None
+    return (re.fullmatch(r"\$(\w+|\{\w+\})/([\w./-]|\$(?=\w)|\$\{\w+\})+", program) is not None
             and re.match(r"\s*(?:(?:if|then|elif|else|while|until|do|!|\{)\s+)*(?:\w+=[\w./:-]*\s+)*"
                          r"(?:[\w./-]*/)?(?:ba|z|da|k)?sh\s+(?:-[\w-]+\s+)*\x22"
                          + re.escape(program) + r"\x22(?=[\s;|&)]|$)", raw) is not None)
@@ -1029,15 +1089,9 @@ def git_config_target(path):
 
 def written_paths(seg):
     # Files a segment writes through a redirection, or as a tee operand.
-    out = []
     # Fix round 5 (SR-L-2): `exec 3>>.git/config` opens the file for a later `>&3`; exec is
     # unwrapped, so its redirect is only in the payload. A numbered fd (`3>>`) is a write too.
-    argv = list(seg.payload if "exec" in seg.wrappers else seg.argv)
-    for i, tok in enumerate(argv):
-        if re.fullmatch(r"\d*(&?>>?|>\|)", tok) and i + 1 < len(argv):
-            out.append(argv[i + 1])
-        elif re.match(r"^\d*(&?>>?|>\|)", tok):
-            out.append(re.sub(r"^\d*(&?>>?|>\|)", "", tok))
+    out = cmdscan.write_targets(list(seg.payload if "exec" in seg.wrappers else seg.argv))
     if os.path.basename(seg.name) == "tee":
         out += seg.positionals(("-o",))
     return [p for p in out if p]

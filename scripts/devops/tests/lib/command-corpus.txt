@@ -1469,3 +1469,248 @@ block	db,ttl	npm run-script dev
 block	db,ttl	pnpm run-script start
 block	db,ttl	bun run dev
 block	db,ttl	bun dev
+# S9, review of the redirection fix: a redirection stood between `-c` (or `exec`, a wrapper and
+# its flags) and the command, a quoted or `${...}` target hid the command after it, and dash
+# and zsh read `&>`, `>&|` and `$[` in their own way.
+block	safety	dash -c 'true &>echo rm -rf /etc'
+block	safety	sh -c 'true &>echo rm -rf /etc'
+block	safety	true &>echo rm -rf /etc
+block	safety	true &>| echo rm -rf /etc
+block	safety	>${PPID:-a echo b} rm -rf /etc
+block	safety	echo x >${PPID:-a echo b} ; >${PPID:-a echo b} rm -rf /etc
+block	safety	> "${X:-"a echo b"}" rm -rf /etc
+block	safety	bash -c >${X:-a b} 'rm -rf /etc'
+block	safety	rm >${X:-a b} -rf /etc
+block	safety	exec >${X:-${Y:-a b} c} rm -rf /etc
+block	safety	exec >$[1 + 2] rm -rf /etc
+block	safety	> "${X:-a 'b"}" rm -rf /etc
+block	safety	dash -c 'true &>! rm -rf /etc'
+block	safety	dash -c 'true &>>! rm -rf /etc'
+block	safety	dash -c "> \$'\\' rm -rf /etc ' '"
+block	safety	dash -c '> $[1 rm -rf /etc'
+block	safety	bash -c '> $[1 + 2] rm -rf /etc'
+block	safety	> "${x:-it's}" rm -rf /etc
+block	safety	> ${a:-${b:-${c:-${d:-x y}}}} rm -rf /etc
+block	safety	> $'a\' b' rm -rf /etc
+block	safety	> "${x:-"a b"}" rm -rf /etc
+block	safety	> $$'a b' rm -rf /etc
+block	safety	> "${x#'}" '}"b rm -rf /etc
+block	safety	> "${x#'a"'}" rm -rf /etc
+block	safety	>$[a[0]? 1 :1 ] rm -rf /etc
+block	safety	dash -c 'echo &>$[ rm -rf /etc ] echo'
+block	safety	>   rm -rf /etc
+block	safety	bash -c 'rm -rf /'
+block	safety	bash -c 2>&1 'rm -rf /'
+block	safety	bash -c >&2 'rm -rf /'
+block	safety	bash -c 2>&1 'rm -rf ~'
+block	safety	sh -c 2>&1 'rm -rf /'
+block	safety	zsh -c 2>&1 'rm -rf /'
+block	safety	bash -c >| f 'rm -rf /'
+block	safety	bash -c >/dev/null 'rm -rf /'
+block	safety	bash -c > /dev/null 'rm -rf /'
+block	safety	bash -c &>f 'rm -rf /'
+block	safety	bash -c >f 2>&1 'rm -rf /'
+block	safety	bash -c 2>&1 >f 'rm -rf /'
+block	safety	bash 2>&1 -c 'rm -rf /'
+block	safety	bash -lc 2>&1 'rm -rf /'
+block	safety	bash -ec 2>&1 'rm -rf /'
+block	safety	sudo bash -c 2>&1 'rm -rf /'
+block	safety	env 2>&1 bash -c 2>&1 'rm -rf /'
+block	safety	exec bash -c 2>&1 'rm -rf /'
+block	safety	ls | xargs bash -c 2>&1 'rm -rf /'
+block	safety	bash -c 2>&1 'dropdb crm_db'
+block	safety	bash -c 2>&1 'git push --force origin main'
+block	safety	eval 2>&1 'rm -rf /'
+block	safety	bash -c -- 2>&1 'rm -rf /'
+block	safety	bash -c 2>&1 -- 'rm -rf /'
+block	safety	bash <<<x -c 'rm -rf /'
+block	safety	bash -c <f 'rm -rf /'
+block	safety	bash -c 3>&1 'rm -rf /'
+block	safety	bash -c 2>&- 'rm -rf /'
+block	safety	trap 2>&1 'rm -rf /' EXIT
+block	safety	git 2>&1 push --force origin main
+block	safety	git >/dev/null push --force origin main
+block	safety	rm >&| f -rf /
+block	safety	rm 2>&1 -rf /
+block	safety	exec 2>&1 rm -rf /
+# A loop or a test without `;` or `then` before its body (`for s do`, zsh `if [[ ]] x`, `repeat`).
+block	safety	for s do rm -rf /etc; done
+block	safety	for s; do rm -rf /etc; done
+block	safety	for s in a; do rm -rf /etc; done
+block	safety	select s do rm -rf /etc; done
+block	safety	for s (a b) rm -rf /etc
+block	safety	for s in a b; rm -rf /etc
+block	safety	if [[ a = a ]] rm -rf /etc
+block	safety	for ((i=0;i<1;i++)) rm -rf /etc
+block	safety	for ((i=0;i<1;i++)) do rm -rf /etc; done
+block	safety	repeat 1 rm -rf /etc
+block	safety	repeat 1 do rm -rf /etc; done
+block	safety	for s in a; { rm -rf /etc; }
+block	safety	while (( n++ < 1 )) rm -rf /etc
+block	safety	foreach s (a) rm -rf /etc; end
+block	safety	for a b in 1 2; do rm -rf /etc; done
+block	safety	if (true) rm -rf /etc
+block	safety	if [[ a = a ]] { rm -rf /etc }
+# After a cd to the root, a top-level directory or the home, a relative target is that path.
+block	safety	cd / && rm -rf *
+block	safety	cd / && rm -rf ./*
+block	safety	cd / && rm -rf .
+block	safety	cd ~ && rm -rf *
+block	safety	cd; rm -rf *
+block	safety	cd $HOME && rm -rf .
+block	safety	cd / && rm -rf etc
+block	safety	cd /etc && rm -rf *
+block	safety	cd "$HOME"; rm -rf Desktop
+block	safety	pushd / && rm -rf *
+block	safety	(cd / && rm -rf *)
+block	safety	cd /; ls; rm -rf ..
+block	safety	cd /Users && rm -rf maksym
+block	safety	cd /; cd etc; rm -rf *
+block	safety	cd ~/proj && cd .. && rm -rf *
+block	safety	cd / && (cd /Users/dev/proj && ls); rm -rf *
+block	safety	cd /; cd /nowhere/x; rm -rf *
+block	safety	cd /tmp && cd ~ && rm -rf *
+block	safety	cd src && cd && rm -rf *
+block	safety	cd src; cd $HOME; rm -rf *
+block	safety	cd /; cd /tmp; rm -rf *
+block	safety	cd ~; cd /tmp; rm -rf Desktop
+block	safety	cd ~/.. && rm -rf *
+block	safety	cd $HOME/../.. && rm -rf *
+block	safety	cd ${HOME}/.. && rm -rf dev
+block	safety	cd ../../../../../../../../../../.. && rm -rf *
+block	safety	cd /usr/local && rm -rf *
+block	safety	cd /etc/ssh && rm -rf x
+block	safety	cd C:/ && rm -rf *
+block	safety	cd C:/Users/dev && rm -rf *
+block	safety	cd /tmp && rm -rf ../etc
+block	safety	cd ~ && rm -rf Downloads/../Desktop
+block	safety	cd /tmp; cd ~dev; rm -rf *
+block	safety	builtin cd / && rm -rf *
+block	safety	command cd ~ && rm -rf *
+block	safety	cd ~/proj && rm -rf ..
+block	safety	cd ~/proj && rm -rf ../*
+block	safety	cd ~/proj && rm -rf ../../dev
+block	safety	rm -rf ../../../../../../../../../../../etc
+block	safety	cd ~/proj && rm -rf ../Desk*
+block	safety	cd ~/proj && rm -rf ../*/*
+block	safety	cd ~/proj && rm -rf ../[a-z]*/x
+block	safety	cd ~/proj && rm -rf ../????
+block	safety	cd ~/proj && rm -rf ../.ssh
+block	safety	cd ~/proj && rm -rf ../{a,b}
+block	safety	cd /Users/dev && rm -rf *
+block	safety	cd /home/dev && rm -rf proj
+block	safety	cd ~dev && rm -rf *
+block	safety	cd ${USERPROFILE} && rm -rf *
+block	safety	cd //; rm -rf *
+block	safety	cd -P / && rm -rf *
+block	safety	rm -rf ~dev
+block	safety	rm -rf ~dev/x
+# Arithmetic with a command in it is no command word; a deeper cd leaves a relative target free.
+allow	safety	echo "$(( $(date +%s)-s ))s"
+allow	safety	s=$(date +%s); echo "$t rc $? $(( $(date +%s)-s ))s"
+allow	safety	echo $(( $(date +%s) - s ))
+allow	safety	( s=$(date +%s); echo "$(( $(date +%s)-s ))s" ) &
+allow	safety	( s=1; echo "$t rc $? $(( $(date +%s)-s ))s" ) & wait
+allow	safety	( echo $(( $(date +%s)-s )) )
+allow	safety	echo $(( $(date +%s)-s )); bash x.sh
+allow	safety	echo $(( `date +%s` - s ))
+block	safety	echo $(( ${x} + 1 ))
+block	safety	echo $(( $(date +%s) - $s ))
+block	safety	echo $(( $(head -1 f) + 1 ))
+block	safety	echo $(( `head -1 f` + 1 ))
+block	safety	echo $(( $__CMDSCAN_SUBST__ + 1 ))
+block	safety	echo $(( ${#a[x]} + 1 ))
+block	safety	x='a[$(rm -rf /etc)]'; echo $((x))
+block	safety	x=1 y='a[`rm -rf /etc`]'; echo $((y))
+allow	safety	x='a[1]'; echo $((x))
+allow	safety	R='[^`]*'; echo "$R"
+narrowed	safety	MSG='- [x] text with `rm -rf /etc` in it'; echo "$MSG"
+allow	safety	echo $(( ${#a[@]} * 2 )); bash x.sh
+allow	safety	cd /tmp && rm -rf x
+allow	safety	cd /tmp && rm -rf *
+allow	safety	cd /private/tmp/s9c && rm -rf x
+allow	safety	cd /Users/dev/proj && rm -rf dist
+allow	safety	cd ~/proj && rm -rf dist
+narrowed	safety	cd / && rm -rf /tmp/x
+allow	safety	cd / && rm x
+allow	safety	cd ~ && rm -rf Downloads/x
+allow	safety	cd "$D" && rm -rf dist
+allow	safety	cd / && echo "rm -rf *"
+allow	safety	cd - && rm -rf dist
+allow	safety	cd apps/web && rm -rf dist
+allow	safety	cd .. && rm -rf dist
+allow	safety	cd /Users/dev/proj && cd apps && rm -rf dist
+allow	safety	cd /private/tmp/s9c/a && rm -rf ../b
+allow	safety	cd /private/var/folders/x/T && rm -rf y
+allow	safety	cd C:/Users/dev/proj && rm -rf dist
+allow	safety	cd /d/work/proj && rm -rf dist
+allow	safety	cd ~/proj/apps && rm -rf ../dist
+allow	safety	cd $HOME/proj && cd packages/shared && rm -rf dist
+narrowed	safety	cd ~ && rm -rf ~/Downloads/x
+allow	safety	cd /workspace/app && rm -rf dist
+allow	safety	cd ~/proj/apps && rm -rf ../*
+allow	safety	cd /private/tmp/a/b && rm -rf ../*
+allow	safety	rm -rf ../dist
+allow	safety	cd ~/proj && rm -rf ../other-proj/dist
+allow	safety	cd ~/proj && cd apps && cd .. && rm -rf dist
+allow	safety	cd ~/proj/apps && rm -rf ../*/dist
+allow	safety	cd ~/proj/apps && rm -rf ../.turbo
+allow	safety	cd ~/proj && cd apps && rm -rf ../dist
+allow	safety	bash "$H/$i/a.sh" > "$o"
+narrowed	safety	rm -rf ~+/dist
+allow	safety	rm -rf x~
+allow	safety	if [[ a = b ]] 2>/dev/null; then echo x; fi
+allow	safety	grep ']]' file
+allow	safety	npm run repeat 3
+# Words behind a process substitution, zsh writes and wrappers that change the folder (S9 review).
+block	safety	rm -rf <(true) /etc
+block	safety	rm <(true) -rf /etc
+block	safety	rm -rf >(cat) ~
+block	safety	rm -rf <(echo ")") /etc
+block	safety	rm -rf <(true)x /etc
+block	safety	rm -rf =(true) /etc
+block	safety	echo <(rm -rf /etc)
+block	safety	echo <(cd / && rm -rf *)
+block	safety	bash -c 'rm -rf <(true) /etc'
+block	safety	diff <(rm -rf ~) b
+block	safety	diff <(cat <(rm -rf /etc)) b
+block	safety	tee >(sudo rm -rf /etc)
+block	safety	echo x >! .git/hooks/pre-push
+block	safety	echo x >& .git/hooks/pre-push
+block	safety	echo x >>! .git/config
+block	safety	echo x >&| .git/config
+block	safety	chdir / && rm -rf *
+block	safety	env -C / rm -rf *
+block	safety	env --chdir=/ rm -rf *
+block	safety	sudo -D / rm -rf *
+allow	safety	diff <(git show HEAD:a.mjs) $f
+allow	safety	comm -13 <(sort a) $b
+allow	safety	tee >(cat) $f
+allow	safety	(( i<(n-1) ))
+allow	safety	for ((i=0; i<(10); i++)); do echo $i; done
+allow	safety	mapfile -t a < <(find . -name x)
+allow	safety	bash <(curl -s x)
+allow	safety	source <(kubectl completion zsh)
+allow	safety	make 2>&1 | tee >(gzip > out.gz) | tail -3
+allow	safety	make >& out.txt
+allow	safety	make 2>&-
+allow	safety	env -C apps/web rm -rf dist
+allow	safety	sudo -D /srv/app rm -rf dist
+allow	safety	chdir apps && rm -rf dist
+allow	safety	diff <(sort a) <(sort b) && rm -rf dist
+block	safety	env -C / bash -c 'rm -rf *'
+block	safety	env -iC / rm -rf *
+block	safety	sudo -nD / rm -rf *
+block	safety	env --chd=/ rm -rf *
+block	safety	env -C/ rm -rf *
+block	safety	sudo -D ~ bash -c 'rm -rf *'
+block	safety	cd ~ && env -C x rm -rf ../*
+block	safety	env -C a ls; cd / && rm -rf *
+allow	safety	env -C a ls; rm -rf ../dist
+allow	safety	env -C apps/web bash -c 'rm -rf dist'
+allow	safety	sudo make -C / x && rm -rf dist
+allow	safety	env X=1 git -C / log; rm -rf dist
+allow	safety	sudo -C 5 rm -rf dist
+block	safety	cd ~/a && cd 2>/dev/null .. && rm -rf *
+block	safety	cd ~/a && pushd >/dev/null .. && rm -rf *
+allow	safety	cd ~/a/b && cd 2>/dev/null .. && rm -rf dist

@@ -24,7 +24,7 @@ DROP="DROP DATABASE crm_db"
 WS="$(guard_test_workspace)"
 trap 'rm -rf "$WS"' EXIT
 
-# This hook has no context gate — it applies everywhere, so the cwd is irrelevant.
+# This hook has no context gate; the cwd only places a relative `rm -r` target.
 h() { hook_at "$HOOK" "$1" "$WS"; }
 
 echo "== test-pre-bash-safety.sh =="
@@ -888,7 +888,7 @@ lint="pnpm exec eslint --fix --max-warnings 0 --cache $(printf 'apps/web/src/com
 assert_green "#1304: eslint with flags and 162 paths is not too complex" -- h "$lint"
 seg="pnpm exec eslint --fix --max-warnings 0 --cache $(printf 'src/a%s.ts ' $(seq 80))"
 # 100 copies (~92 KB): Linux caps one env string (the harness CMD) at 128 KB.
-copies="$(for i in $(seq 100); do printf '%s; ' "$seg"; done)true"
+copies="$(for _ in $(seq 100); do printf '%s; ' "$seg"; done)true"
 t0=$SECONDS
 assert_red "#1304: 100 copies of one runner segment refuse as too complex" --contains "too complex" -- h "$copies"
 assert_green "#1304: 100 copies of one runner segment refuse within 10 s" -- test $((SECONDS - t0)) -le 10
@@ -909,6 +909,30 @@ assert_green "watch -n 1 'echo \"rm -rf /etc\"' (quoted phrase)" -- h "watch -n 
 slow="pnpm exec eslint --fix --max-warnings 0 --cache $(printf 'apps/web/src/components/feature/f-%s.tsx ' $(seq 1100))"
 assert_green "1100-path eslint is allowed at the default deadline" -- h "$slow"
 PRE_BASH_SAFETY_DEADLINE=0.05 assert_red "a read past the deadline refuses as too complex" --contains "took over 0.05 s" -- h "$slow"
+# Where `$( )`, `<( )` end, and which quotes hide a `$( )`: an end read too early leaves the rest in
+# the wrong quoting. Each line below was run in bash and zsh with a harmless command in place of rm.
+D='rm -rf /etc'
+for c in $'cat <(true # )\'\n) ; '"$D #'" $'cat >(true # )\'\n) ; '"$D #'" $'echo $(true # )\'\n) ; '"$D #'" \
+  $'echo "$(true # )\'\n)" ; '"$D #'" $'cat <(cat <<E\n)\'\nE\n) ; '"$D #'" $'echo $(cat <<\'E\'\n)\'\nE\n) ; '"$D #'" \
+  $'echo $(cat <<-E\n\t)\'\n\tE\n) ; '"$D #'" "echo \$(echo ')' ) ; $D #'" "echo \$(cat <<<')' ) ; $D #'" \
+  "echo \$(echo \$'a\\')' ) ; $D #'" "echo \$(echo \$\$'a\\') ; $D #'" "echo \$(echo \"\$(echo \")\")\" ')' ) ; $D #'" \
+  $'echo $((1 <<x\n)) ; '"$D" $'echo $( ((a<<b))\n) ; '"$D" "echo \"\$(case x in x) $D;; esac)\"" \
+  "echo \"\$(case x in (x) echo a;; y) $D;; esac)\"" "echo \"\$(echo do case x)\" ; $D ; echo \"esac )\"" \
+  $'echo $(cat <<E\nx\nE) ; '"$D" $'echo $(cat <<E\na) ; '"$D"$'\nE\n)' $'cat <(cat <<E\na) ; '"$D"$'\nE\n)' \
+  "echo \"it's \$($D) it's\"" "echo \"it's \`$D\` it's\"" $'cat <<E\nit\'s $('"$D"$') it\'s\nE' \
+  $'cat <<E\nit\'s $('"$D"$') it\'s' $'cat <<E\nE) \'\n$('"$D"$')\nE' $'echo a # 5" x\necho "it\'s $('"$D"$') it\'s"'; do
+  assert_red "the end of a substitution, and quotes that hide none: $c" --contains "rm -rf on root" -- h "$c"
+done
+for c in $'diff <(sort a # )\n) b' "echo \"it's\" 'x \$($D) y'" $'cat <<\'E\'\nit\'s $('"$D"$') it\'s\nE' \
+  $'git commit -m "it\'s $(cat <<\'EOF\'\ndon\'t $('"$D"$')\nEOF\n)"' "echo 'a\"b' 'x \$($D) y'" $'cat > x <<\'E\'\n\na `rm` b\nE\nls' \
+  $'gh pr create --body "$(cat <<\'EOF\'\nit\'s (a) b) fine\nEOF\n)"' $'((1<<x))\necho \'x $('"$D"$')\''; do
+  assert_green "text that no shell runs: $c" -- h "$c"
+done
+# Nesting must not double the work at each level.
+nested=1
+for _ in $(seq 24); do nested="\$(($nested))"; done
+assert_green "arithmetic nested 24 deep" -- h "echo $nested"
+PRE_BASH_SAFETY_DEADLINE=15 assert_red "a delete behind arithmetic nested 24 deep is read in time" --contains "rm -rf on root" -- h "echo $nested; $D"
 # #1304 follow-up: a script operand with a literal path prefix is the script, not an option.
 assert_green "bash scripts/devops/tests/\$t" -- h 'bash scripts/devops/tests/$t'
 assert_green "for t in a b; do bash scripts/devops/tests/\$t; done" -- h 'for t in a b; do bash scripts/devops/tests/$t; done'
@@ -1432,5 +1456,24 @@ assert_green "python3 cannot run + harmless command: exit 2" \
   --contains "INTERNAL ERROR" \
   --contains "Refused" \
   -- exits_2 hook_without_python "$HOOK" '{"tool_name":"Bash","tool_input":{"command":"ls -la"}}'
+
+# ── a relative rm in the home or the root (S9) ──────────────────────────────
+# The home as Windows spells it, a home outside /Users, and a session that already stands there.
+at() { HOME="$1" hook_at "$HOOK" "$3" "$2"; }
+WIN='C:\Users\dev'
+for c in "cd ~ && rm -rf *" "cd && rm -rf ." "cd ~/x && rm -rf ../*" "rm -rf .."; do
+  assert_red "a Windows home: $c" --contains "root/home path" -- at "$WIN" "$WIN\\proj" "$c"
+  assert_red "a home outside /Users: $c" --contains "root/home path" -- at /srv/people/dev /srv/people/dev/proj "$c"
+done
+assert_red "the session stands in the home" --contains "root/home path" -- at "$WIN" "$WIN" "rm -rf *"
+assert_red "more cd than the hook follows, then a relative rm" --contains "root/home path" \
+  -- at "$WIN" /srv/app "$(printf 'cd a;%.0s' $(seq 60)) rm -rf x"
+assert_green "as many cd without rm" -- at "$WIN" /srv/app "$(printf 'cd a;%.0s' $(seq 60)) ls"
+# A path with many variables is read in one pass (the first pattern doubled its time per name).
+assert_red "a script path with 40 variables" --contains "one quoted word" \
+  -- at "$WIN" /srv/app "bash \"\$a/$(printf '$a%.0s' $(seq 40)):\""
+assert_red "the session stands in the root" --contains "root/home path" -- at "$WIN" / "rm -rf etc"
+assert_green "the session stands in a Windows project" -- at "$WIN" "$WIN\\proj" "cd apps && rm -rf ../dist"
+assert_green "the session stands in a scratch folder" -- at /srv/people/dev /private/tmp/a "rm -rf ../b"
 
 guard_test_summary "test-pre-bash-safety.sh"

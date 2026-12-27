@@ -18,6 +18,8 @@ import cmdscan
 
 if "--no-plus-c" in sys.argv:  # the control: the reading this test found wrong
     cmdscan._is_code_flag = lambda tok: tok.startswith("-") and "c" in tok[1:]
+if "--first-paren" in sys.argv:  # the control: a `$(` that ends at the first `)`
+    cmdscan._paren_end = lambda text, i, *_, **__: text.find(")", i) if ")" in text[i:] else None
 
 FLAGS = [
     "-c", "+c", "+ec", "-ec", "-ce", "-e -c", "-c -e", "-c +e", "-c --", "-c -", "+e -c", "-o errexit -c",
@@ -30,6 +32,19 @@ PAYLOADS = [
     "exec echo RAN", "eval 'echo RAN'", "builtin echo RAN", "true&&echo RAN", "true|echo RAN", "if :; then echo RAN; fi",
     "case a in a) echo RAN;; esac", "for i in 1; do echo RAN; done", "f() { echo RAN; }; f", ">/dev/stdout echo RAN",
     "noglob echo RAN", "repeat 1 echo RAN", "e${x}cho RAN", "$(echo echo) RAN", "`echo echo` RAN",
+]
+
+# Where a `$( )` ends and which quotes hide it. `zqx` is no program: a shell that runs it says "not found".
+TEXTS = [
+    "cat <(true # )'\n) ; zqx #'", "echo $(true # )'\n) ; zqx #'", "echo \"$(true # )'\n)\" ; zqx #'",
+    "echo $(cat <<E\n)'\nE\n) ; zqx #'", "echo $(cat <<'E'\n)'\nE\n) ; zqx #'", "echo $(cat <<-E\n\t)'\n\tE\n) ; zqx #'",
+    "echo $(cat <<E\nx\nE) ; zqx", "echo $(cat <<E\na) ; zqx\nE\n)", "cat <(cat <<E\na) ; zqx\nE\n)",
+    "echo $(cat <<E\nE) '\nE\n) ; zqx #'", "echo $(echo ')' ) ; zqx #'", "echo $(echo $'a\\')' ) ; zqx #'",
+    "echo $(echo $$'a\\') ; zqx #'", 'echo $(echo "$(echo ")")" \')\' ) ; zqx #\'', "echo $(echo ${#a} $# ')' ) ; zqx #'",
+    "echo $((1 <<2\n)) ; zqx", 'echo "$(case x in x) zqx;; esac)"', 'echo "$(case x in (x) echo a; zqx;; esac)"',
+    'echo "$(echo do case x)" ; zqx ; echo "esac )"', "echo $(( $(zqx) + 1 ))", 'echo "it\'s $(zqx) it\'s"',
+    'echo "it\'s `zqx` it\'s"', "cat <<E\nit's $(zqx) it's\nE", "cat <<E\nE) '\n$(zqx)\nE",
+    "echo a # 5\" x\necho \"it's $(zqx) it's\"",
 ]
 
 
@@ -50,10 +65,24 @@ for sh in shells:
         cmds.append("%s %s '%s'" % (sh, flags, payload.replace("'", "'\\''")))
 with ThreadPoolExecutor(min(8, os.cpu_count() or 2)) as pool:
     executed = [c for c, r in zip(cmds, pool.map(ran, cmds)) if r]
-blind = [c for c in executed if not seen(c)]
+texts = [(sh, t) for t in TEXTS for sh in shells]
+
+
+def ran_text(args):
+    r = subprocess.run([args[0], "-c", args[1]], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    return any("zqx" in line and "not found" in line for line in r.stderr.split("\n"))
+
+
+with ThreadPoolExecutor(min(8, os.cpu_count() or 2)) as pool:
+    executed_texts = [t for (_sh, t), r in zip(texts, pool.map(ran_text, texts)) if r]
+if len(set(executed_texts)) < 20:
+    sys.exit("too few texts ran: this compared nothing")
+blind = [c for c in executed if not seen(c)] + [
+    t for t in dict.fromkeys(executed_texts)
+    if not cmdscan.scan(t).truncated and all(g.name != "zqx" for g in cmdscan.scan(t).segments)]
 for c in blind:
     print("NOT READ: %r" % c)
-print("shells: %s; %d commands, %d ran their payload, %d not read" % (" ".join(shells), len(cmds), len(executed), len(blind)))
+print("shells: %s; %d commands, %d ran their payload, %d not read" % (" ".join(shells), len(cmds) + len(texts), len(executed) + len(executed_texts), len(blind)))
 if len(executed) < 40 * len(shells):
     sys.exit("too few payloads ran: this compared nothing")
 sys.exit(1 if blind else 0)
@@ -64,5 +93,7 @@ assert_green "every payload a real shell runs is read as code" --contains ', 0 n
   -- python3 "$WORK/compare.py" "$LIB"
 assert_red "the control: without the plus form, the comparison names it" --contains "NOT READ: \"bash +c 'echo RAN'\"" \
   -- python3 "$WORK/compare.py" "$LIB" --no-plus-c
+assert_red "the control: with the first paren as the end, the comparison names it" --contains 'echo "$(case x in x) zqx' \
+  -- python3 "$WORK/compare.py" "$LIB" --first-paren
 
 guard_test_summary "test-hook-cmdscan-real-shells.sh"
