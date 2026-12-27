@@ -320,7 +320,7 @@ describe('TechAutocompleteInput — placeholder + chip remove button labels', ()
   it('shows the limit-reached placeholder (and disables the input) once maxItems is hit', () => {
     render(<Controlled initial={['React']} maxItems={1} />)
     const input = getInput()
-    expect(input).toHaveAttribute('placeholder', 'Досягнуто ліміт 1 тегів')
+    expect(input).toHaveAttribute('placeholder', 'Досягнуто ліміту: 1 тегів')
     expect(input).toBeDisabled()
   })
 

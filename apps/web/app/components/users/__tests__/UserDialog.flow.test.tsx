@@ -1889,7 +1889,7 @@ describe('edit', () => {
     const card = await screen.findByTestId('email-change-warning')
     expect(card).toHaveTextContent('oleh@example.com')
     expect(card).toHaveTextContent('tkach@example.com')
-    expect(card).toHaveTextContent('для Олег Ткач.')
+    expect(card).toHaveTextContent('Олег Ткач може втратити вхід через Google')
     fireEvent.click(await screen.findByTestId('email-change-warning-act'))
     // Confirmed: it stays, whatever becomes of the money.
     fireEvent.click(await screen.findByTestId('user-dialog-money-confirm-safe'))
