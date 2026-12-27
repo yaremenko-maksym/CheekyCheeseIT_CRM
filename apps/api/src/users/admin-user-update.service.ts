@@ -221,15 +221,12 @@ export class AdminUserUpdateService {
         // are read after the last wait: only this person's row is written, so a team or project handed
         // over from here on is one handed over after the write.
         await assertActorMayWriteUser({ db: tx }, actor, id)
-        // Round 6 (SO-R5-6): the role read under the lock is the one every check above used. An ADMIN
-        // who really changes the role decided nothing on the role before: the last change wins.
-        if (actor.role === 'MANAGER' || effectiveRole === existing.role) {
-          assertRoleUnchangedUnderLock(lockedRole, existing.role)
-        }
+        // Every role rule and the lock strength above were chosen from `existing.role`.
+        assertRoleUnchangedUnderLock(lockedRole, existing.role)
         // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock,
         // from the role read under it (round 4, SO-R3-2).
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
-        await assertMayBecomeSenior(tx, id, existing.role, lockedRole, data.role)
+        await assertMayBecomeSenior(tx, id, existing.role, data.role)
         await this.cancelShareProposalsOnLeavingSenior(tx, id, lockedRole, data.role, actor)
         // task-archived-user-completeness (AC2): routed through `updateUserRow`
         // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
@@ -254,9 +251,11 @@ export class AdminUserUpdateService {
           if (!actorId) {
             throw apiError('SHARE_CHANGE_REQUESTER_REQUIRED', HttpStatus.BAD_REQUEST)
           }
+          // `u` is the locked row, and this write does not set the share: the no-op test and the
+          // previous percent are the current ones.
           const shareChangeResult = await this.helpers.proposeSeniorShareChangeInTx(
             tx,
-            existing,
+            u,
             requestedSeniorSharePercent,
             actorId,
           )
@@ -293,7 +292,7 @@ export class AdminUserUpdateService {
         }
 
         // Round 7 (SR-R7-L-1): last, after the team writes, so the order is user, team, advisory lock.
-        await markUserEditDirty(tx, id, { ...existing, role: lockedRole ?? existing.role }, set)
+        await markUserEditDirty(tx, id, existing, set)
         return u
       }),
     )
@@ -301,7 +300,7 @@ export class AdminUserUpdateService {
     return updated
   }
 
-  async updateRequisites(id: string, data: RequisitesInput): Promise<User> {
+  async updateRequisites(id: string, data: RequisitesInput, actor: WriteActor): Promise<User> {
     const set: Record<string, unknown> = {
       paymentMethod: data.paymentMethod,
       updatedAt: new Date(),
@@ -321,19 +320,29 @@ export class AdminUserUpdateService {
       set.walletUsdtErc20 = null
       set.walletUsdtLabel = null
     }
-    // F3: one transaction; the users row is locked first, the PENDING check runs after the UPDATE.
-    return this.db.db.transaction(async (tx) => {
-      const walletOwner = await lockWalletOwnerRow(tx, id)
-      const rows = await tx.update(users).set(set).where(eq(users.id, id)).returning()
-      const updated = rows[0]
-      if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      await assertAdminWalletUnlocked(
-        tx,
-        walletOwner,
-        (set.walletUsdtErc20 as string | null) ?? null,
-      )
-      return updated
-    })
+    // F3: one transaction; the users rows are locked first, the PENDING check runs after the UPDATE.
+    return withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        await lockWriteActor(tx, actor, [[id, 'no key update']])
+        const walletOwner = await lockWalletOwnerRow(tx, id)
+        // The controller's rule, again on the locked row: a role change may have committed since.
+        if (
+          (walletOwner?.role === 'SENIOR' || walletOwner?.role === 'ADMIN') &&
+          data.paymentMethod !== 'USDT_ERC20'
+        ) {
+          throw apiError('SENIOR_ADMIN_USDT_ONLY', HttpStatus.FORBIDDEN)
+        }
+        const rows = await tx.update(users).set(set).where(eq(users.id, id)).returning()
+        const updated = rows[0]
+        if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+        await assertAdminWalletUnlocked(
+          tx,
+          walletOwner,
+          (set.walletUsdtErc20 as string | null) ?? null,
+        )
+        return updated
+      }),
+    )
   }
 
   async changeRole(
@@ -377,13 +386,13 @@ export class AdminUserUpdateService {
         const locked = await lockWriteActor(tx, actor, [[id, targetLock]])
         const lockedRole = locked.find((user) => user.id === id.toLowerCase())?.role
         await assertActorMayWriteUser({ db: tx }, actor, id) // SR-L-1, under the lock
-        if (actor.role === 'MANAGER') assertRoleUnchangedUnderLock(lockedRole, existing.role) // SO-R5-6
+        assertRoleUnchangedUnderLock(lockedRole, existing.role) // every rule used the read role
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
-        await assertMayBecomeSenior(tx, id, existing.role, lockedRole, role)
+        await assertMayBecomeSenior(tx, id, existing.role, role)
         await this.cancelShareProposalsOnLeavingSenior(tx, id, lockedRole, role, actor)
         const updated = await updateUserRow(tx, id, existing, set)
         // r5 4.6 S5: in the write's tx, from the role this write replaces.
-        await markUserEditDirty(tx, id, { ...existing, role: lockedRole ?? existing.role }, set)
+        await markUserEditDirty(tx, id, existing, set)
         return updated
       }),
     )
@@ -392,8 +401,7 @@ export class AdminUserUpdateService {
   /**
    * Owner decisions 2026-12-25 and 2026-12-26: a person who stops being a SENIOR leaves the pending
    * share proposals behind, the person's own and those of their projects: they are cancelled.
-   * `lockedRole` is the role read under the row lock, not the one of `existing` (an ADMIN's can be
-   * stale).
+   * `lockedRole` is the role read under the row lock.
    */
   private async cancelShareProposalsOnLeavingSenior(
     tx: DrizzleTx,
@@ -489,18 +497,14 @@ export async function assertAdminWalletUnlocked(
  * A write of the role SENIOR (owner decision 2026-12-19): refused when the user becomes one while on
  * more than one regular team. Every team join of a non-SENIOR holds `FOR SHARE` on the user's row
  * (`lockUserRowsFirst`), so the lock the caller holds waited for it and the count below sees its row, or
- * the join waits and then reads the new role. The role read under the lock (`lockedRole`) must be the
- * one `existing` had, for every actor: a user who stopped being a SENIOR meanwhile would otherwise skip
- * the count.
+ * the join waits and then reads the new role. `roleBefore` is the locked role: the caller has refused
+ * a role that changed since it was read.
  */
 async function assertMayBecomeSenior(
   tx: DrizzleTx,
   id: string,
   roleBefore: User['role'],
-  lockedRole: User['role'] | undefined,
   role: User['role'] | undefined,
 ): Promise<void> {
-  if (role !== 'SENIOR') return
-  assertRoleUnchangedUnderLock(lockedRole, roleBefore)
-  if (roleBefore !== 'SENIOR') await assertOnAtMostOneRegularTeam(tx, id)
+  if (role === 'SENIOR' && roleBefore !== 'SENIOR') await assertOnAtMostOneRegularTeam(tx, id)
 }

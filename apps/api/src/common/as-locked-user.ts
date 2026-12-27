@@ -1,5 +1,8 @@
-import { ForbiddenException } from '@nestjs/common'
+import { HttpStatus } from '@nestjs/common'
 import type { Role } from '@crm/shared'
+import { apiError } from './api-error'
+
+const forbidden = () => apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
 
 /**
  * The session user (the impersonated one, under impersonation) with the role of his locked `users`
@@ -12,11 +15,11 @@ export function asLockedUser<
 >(user: T, locked: Array<{ id: string; role: Role; archivedAt: Date | null }>): T {
   const lockedRole = (id: string): Role => {
     const row = locked.find((u) => u.id === id.toLowerCase()) // the lock returns lower-case ids
-    if (!row || row.archivedAt) throw new ForbiddenException()
+    if (!row || row.archivedAt) throw forbidden()
     return row.role
   }
   if (user.impersonatorId && lockedRole(user.impersonatorId) !== 'ADMIN') {
-    throw new ForbiddenException()
+    throw forbidden()
   }
   return { ...user, role: lockedRole(user.id) }
 }

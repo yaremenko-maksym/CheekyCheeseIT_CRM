@@ -303,6 +303,7 @@ export class UsersController {
     await this.usersService.updateRequisites(
       currentUser.id,
       dto as Parameters<typeof this.usersService.updateRequisites>[1],
+      currentUser,
     )
     return this.profileResponse(currentUser, currentUser.id)
   }
@@ -442,7 +443,6 @@ export class UsersController {
 
   @Patch(':id/salary')
   @Roles('ADMIN', 'MANAGER')
-  @AuditLog('salary_change')
   async changeSalary(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -546,6 +546,7 @@ export class UsersController {
     await this.usersService.updateRequisites(
       id,
       dto as Parameters<typeof this.usersService.updateRequisites>[1],
+      currentUser,
     )
     return this.profileResponse(currentUser, id)
   }
@@ -591,7 +592,7 @@ export class UsersController {
     // Deliberately NO `@RequestLocale()` here: the only request present is the admin's, and its
     // cookie / `Accept-Language` would write the invitee's mail in the admin's language.
     const { rawToken, email, displayName, locale } =
-      await this.usersService.resendPersonalEmailInvite(id, currentUser.id)
+      await this.usersService.resendPersonalEmailInvite(id, currentUser)
     // copy-review PR #623 (COPY-M-1): report whether the mail actually left
     // this process — the frontend toast must not claim "отправлено" when
     // sendInvite silently no-op'd (missing API key) or exhausted its retries.
@@ -640,7 +641,7 @@ export class UsersController {
     const result = await this.usersService.changePersonalEmail(
       id,
       dto.personalEmail,
-      currentUser.id,
+      currentUser,
     )
     if (!result) return { ok: true, delivered: null }
     const delivered = await this.inviteMailer.sendInvite({

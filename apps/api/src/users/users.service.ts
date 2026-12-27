@@ -249,6 +249,8 @@ export class UsersService {
     return (this._salary ??= new SalaryService(this.db, {
       findById: (...a) => this.findById(...a),
       proposeSeniorShareChangeInTx: (...a) => this.seniorShare.proposeSeniorShareChangeInTx(...a),
+      diff: (...a) => this.auditLogService.diff(...a),
+      recordAudit: (...a) => this.auditLogService.record(...a),
     }))
   }
 
@@ -580,8 +582,8 @@ export class UsersService {
     })
   }
 
-  updateRequisites(id: string, data: RequisitesInput): Promise<User> {
-    return this.adminUserUpdate.updateRequisites(id, data)
+  updateRequisites(id: string, data: RequisitesInput, actor: WriteActor): Promise<User> {
+    return this.adminUserUpdate.updateRequisites(id, data, actor)
   }
 
   changeRole(id: string, role: User['role'], actorId: string, actor: WriteActor): Promise<User> {
@@ -680,17 +682,17 @@ export class UsersService {
   // ──────────────────────────────────────────────────────────────────────────
   async resendPersonalEmailInvite(
     userId: string,
-    actorId: string,
+    actor: WriteActor,
   ): Promise<{ rawToken: string; email: string; displayName: string; locale: Locale }> {
-    return this.invites.resendPersonalEmailInvite(userId, actorId)
+    return this.invites.resendPersonalEmailInvite(userId, actor)
   }
 
   async changePersonalEmail(
     userId: string,
     newEmail: string | null,
-    actorId: string,
+    actor: WriteActor,
   ): Promise<{ rawToken: string; email: string; displayName: string; locale: Locale } | null> {
-    return this.invites.changePersonalEmail(userId, newEmail, actorId)
+    return this.invites.changePersonalEmail(userId, newEmail, actor)
   }
 
   async acceptPersonalEmailInvite(

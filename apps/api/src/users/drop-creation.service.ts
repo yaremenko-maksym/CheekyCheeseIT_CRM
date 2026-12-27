@@ -108,7 +108,9 @@ export class DropCreationService {
     const createRows = async (tx: DrizzleTx): Promise<{ user: User; teamId: string }> => {
       // The actor and the HRs before the first write, then the HRs' ties again: `createDropTeam`
       // checks the HRs' role and archive state, not whose they are.
-      const hrLocks = data.hrIds.map((id) => [id, 'share'] as const)
+      // A join holds `share` on the HR: a MANAGER's exclusivity check needs a lock that waits for it.
+      const hrLock = managerId ? 'no key update' : 'share'
+      const hrLocks = data.hrIds.map((id) => [id, hrLock] as const)
       await lockWriteActor(tx, actor, hrLocks, 'DROP_CREATE_ADMIN_ONLY')
       if (managerId) await assertHrsExclusivelyMine({ db: tx }, managerId, data.hrIds)
 

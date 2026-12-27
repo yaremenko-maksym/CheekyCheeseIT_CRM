@@ -7,6 +7,7 @@
  * `roles` is the role a locked row reads, by user id. Default: the one the strength is for, SENIOR
  * under `no key update` and HR under `share`.
  * `teamLocks` and `teamArchivedAt` are the same two for the team row.
+ * `memberLocks` records a locked membership read, which answers `activeTeams`.
  * `activeTeams` answers the active-membership read of the senior under the lock: none by default.
  * `activeProjects` answers the active-project read of a JUNIOR under the lock: none by default.
  * `innerJoin` answers the active-senior read under the team lock: the team has none.
@@ -22,6 +23,7 @@ export function makeJoinLock(roles: Record<string, string> = {}) {
     locks: [] as unknown[][],
     teamArchivedAt: null as Date | null,
     teamLocks: [] as unknown[][],
+    memberLocks: [] as unknown[][],
     activeTeams: [] as unknown[],
     activeProjects: [] as unknown[],
     where: (cond: SQL) =>
@@ -32,6 +34,10 @@ export function makeJoinLock(roles: Record<string, string> = {}) {
           if (sql.startsWith('"teams"')) {
             lock.teamLocks.push([strength, ...params])
             return [{ archivedAt: lock.teamArchivedAt }]
+          }
+          if (sql.startsWith('"team_members"')) {
+            lock.memberLocks.push([strength, ...params])
+            return lock.activeTeams
           }
           const id = params[0] as string
           lock.locks.push([strength, id])

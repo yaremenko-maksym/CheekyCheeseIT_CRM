@@ -9,7 +9,7 @@ import { withDeadlockRetry } from '../database/pg-errors'
 import { teamMembers, teams, userEmails, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
-import { addTeamMembers, lockJoiningUsers } from '../teams/team-members-write.util'
+import { addTeamMembers, lockJoinedTeam, lockJoiningUsers } from '../teams/team-members-write.util'
 import type { TeamsService } from '../teams/teams.service'
 import type { AuditLogService } from './audit-log.service'
 import type { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
@@ -246,11 +246,16 @@ export class UserCreationService {
     const createRows = async (tx: DrizzleTx): Promise<User> => {
       // The actor, the chosen manager and the HRs in one id order, then the access checks again. The
       // project of a new junior is checked once more on its locked row by `joinJuniorProject`.
-      const staffIds = teamManagerId ? [teamManagerId, ...hrIds] : hrIds
+      // A join holds `share` on the HR: a MANAGER's exclusivity check needs a lock that waits for it.
+      const hrLock = data.actorRole === 'MANAGER' ? 'no key update' : 'share'
+      const staffLocks = [
+        ...(teamManagerId ? [[teamManagerId, 'share'] as const] : []),
+        ...hrIds.map((id) => [id, hrLock] as const),
+      ]
       const staff = await lockWriteActor(
         tx,
         { id: data.actorId, role: data.actorRole, impersonatorId: data.impersonatorId },
-        staffIds.map((id) => [id, 'share'] as const),
+        staffLocks,
       )
       if (data.teamMode === 'JOIN_DROP_TEAM' && data.dropTeamId) {
         await this.lockDropTeamToJoin(tx, data.dropTeamId, data)
@@ -357,10 +362,10 @@ export class UserCreationService {
     teamId: string,
     actor: Pick<CreateUserInput, 'actorId' | 'actorRole'>,
   ): Promise<void> {
-    await tx.select().from(teams).where(eq(teams.id, teamId)).for('no key update')
+    await lockJoinedTeam(tx, teamId, 'no key update')
     if (actor.actorRole !== 'HR') return
     const [membership] = await tx
-      .select()
+      .select({ id: teamMembers.id })
       .from(teamMembers)
       .where(
         and(
@@ -369,6 +374,7 @@ export class UserCreationService {
           isNull(teamMembers.leftAt),
         ),
       )
+      .for('share')
     if (!membership) throw apiError('HR_JOIN_OWN_DROP_TEAM_ONLY', HttpStatus.FORBIDDEN)
   }
 
