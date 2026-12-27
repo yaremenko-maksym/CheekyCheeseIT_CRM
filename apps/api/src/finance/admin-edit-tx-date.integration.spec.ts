@@ -9,7 +9,14 @@ import type { SessionUser } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import { transactionAuditLog, transactions, users } from '../database/schema'
+import { outcomeOf, waitUntilBlockedBy } from './__test-helpers__/real-locks'
+import {
+  pendingObligations,
+  projects,
+  transactionAuditLog,
+  transactions,
+  users,
+} from '../database/schema'
 import * as schema from '../database/schema'
 import { withPeriodMonth } from './period-month.util'
 
@@ -56,7 +63,14 @@ const GHOST_ADMIN: SessionUser = {
   id: 'fa5a1e00-0000-4000-bb00-0000000000ff',
   email: 'txd-ghost@test.spec',
 }
-const PERSISTED = [ADMIN, SENIOR, HR]
+const MANAGER: SessionUser = {
+  ...HR,
+  id: 'fa5a1e00-0000-4000-bb00-000000000004',
+  email: 'txd-manager@test.spec',
+  displayName: 'TXD Manager',
+  role: 'MANAGER',
+}
+const PERSISTED = [ADMIN, SENIOR, HR, MANAGER]
 const TEST_USER_IDS = [...PERSISTED, GHOST_ADMIN].map((u) => u.id)
 
 const invoicesSpy = {
@@ -385,6 +399,284 @@ describe.skipIf(!HAS_DB_URL)(
       expect(after.receiptExternalUrl).toBeNull()
       expect(await storedDay(id)).toBe(STORED_DAY)
       expect(await allJournal(id)).toHaveLength(0)
+    })
+
+    // CD-2 of #1990: the second edit reads the row before the first commits and writes after it.
+    describe('two ADMIN edits of one row at the same moment', () => {
+      type Edit = Parameters<TransactionsService['adminUpdateTransaction']>[1]
+
+      /** Both edits read the row while a rival holds it, then commit in this order. */
+      async function editAtOnce(id: string, first: Edit, second: Edit): Promise<unknown> {
+        const rival = await _pool!.connect()
+        try {
+          await rival.query('BEGIN')
+          await rival.query('SELECT 1 FROM transactions WHERE id = $1 FOR UPDATE', [id])
+          const firstRun = outcomeOf(svc.adminUpdateTransaction(id, first, ADMIN))
+          await waitUntilBlockedBy(_pool!, rival)
+          const secondRun = outcomeOf(svc.adminUpdateTransaction(id, second, ADMIN))
+          await waitUntilBlockedBy(_pool!, rival, 2)
+          await rival.query('ROLLBACK')
+          expect(await firstRun).toBeNull()
+          return await secondRun
+        } finally {
+          // Destroyed, not reused: a failed step must not hand an open transaction to the pool.
+          rival.release(true)
+        }
+      }
+      const changesOf = async (id: string) =>
+        (await journal(id, 'AMOUNT_OR_RECEIVER_CHANGE')).map((entry) => entry.metadata)
+      const backdateReason = 'the day on the bank statement'
+
+      it('the second journals the row the first left as its `before`', async () => {
+        const id = await seedExpense({
+          status: 'PENDING',
+          receiverLabel: 'stored',
+          salaryMonth: '2026-08',
+        })
+        const second = await editAtOnce(
+          id,
+          { txDate: dayAgo(12), category: 'first', salaryMonth: '2026-09' },
+          { txDate: dayAgo(14), category: 'second', salaryMonth: '2026-10' },
+        )
+        expect(second).toBeNull()
+        const changes = await changesOf(id)
+        expect(changes).toHaveLength(2)
+        expect(changes).toContainEqual({
+          txDate: { before: STORED_DAY, after: dayAgo(12) },
+          receiverLabel: { before: 'stored', after: 'first' },
+          salaryMonth: { before: '2026-08', after: '2026-09' },
+        })
+        expect(changes).toContainEqual({
+          txDate: { before: dayAgo(12), after: dayAgo(14) },
+          receiverLabel: { before: 'first', after: 'second' },
+          salaryMonth: { before: '2026-09', after: '2026-10' },
+        })
+      })
+
+      it('a value the second only re-sends does not undo the first', async () => {
+        const id = await seedExpense({
+          status: 'PENDING',
+          receiverLabel: 'stored',
+          salaryMonth: '2026-08',
+        })
+        const second = await editAtOnce(
+          id,
+          { category: 'first', salaryMonth: '2026-09' },
+          { txDate: dayAgo(14), category: 'stored', salaryMonth: '2026-08' },
+        )
+        expect(second).toBeNull()
+        expect(await row(id)).toMatchObject({ receiverLabel: 'first', salaryMonth: '2026-09' })
+        expect(await storedDay(id)).toBe(dayAgo(14))
+        expect(await changesOf(id)).toContainEqual({
+          txDate: { before: STORED_DAY, after: dayAgo(14) },
+        })
+      })
+
+      it('a note the second only re-sends does not undo the note of the first', async () => {
+        const id = await seedExpense({ notes: 'stored' })
+        const second = await editAtOnce(
+          id,
+          { notes: 'first' },
+          { txDate: dayAgo(14), notes: 'stored' },
+        )
+        expect(second).toBeNull()
+        expect((await row(id))!.notes).toBe('first')
+        expect(await storedDay(id)).toBe(dayAgo(14))
+      })
+
+      it('a SALARY month the first moved refuses the second month edit, which writes nothing', async () => {
+        const id = await seedExpense({
+          type: 'SALARY',
+          status: 'PENDING',
+          receiverId: HR.id,
+          salaryMonth: '2026-08',
+        })
+        const second = await editAtOnce(
+          id,
+          { salaryMonth: '2026-09' },
+          { salaryMonth: '2026-10', notes: 'second' },
+        )
+        expect(second).toMatchObject({
+          status: 400,
+          response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+        })
+        expect(await row(id)).toMatchObject({ salaryMonth: '2026-09', notes: null })
+        expect(await changesOf(id)).toEqual([
+          { salaryMonth: { before: '2026-08', after: '2026-09' } },
+        ])
+      })
+
+      it('the values the first already stored are not journaled again by the second', async () => {
+        const id = await seedExpense({
+          status: 'PENDING',
+          receiverLabel: 'stored',
+          salaryMonth: '2026-08',
+        })
+        const edit = {
+          txDate: OUT_OF_WINDOW_DAY,
+          backdateReason,
+          category: 'same',
+          salaryMonth: '2026-09',
+        }
+        expect(await editAtOnce(id, edit, { ...edit, notes: 'second' })).toBeNull()
+        expect(await row(id)).toMatchObject({
+          receiverLabel: 'same',
+          salaryMonth: '2026-09',
+          notes: 'second',
+        })
+        expect(await storedDay(id)).toBe(OUT_OF_WINDOW_DAY)
+        expect(await changesOf(id)).toEqual([
+          {
+            txDate: { before: STORED_DAY, after: OUT_OF_WINDOW_DAY },
+            receiverLabel: { before: 'stored', after: 'same' },
+            salaryMonth: { before: '2026-08', after: '2026-09' },
+          },
+        ])
+        expect(await journal(id, 'TX_DATE_BACKDATED')).toHaveLength(1)
+      })
+
+      it('a PROJECT expense the first moved across the cutoff moves back with its manager share', async () => {
+        const projectId = 'fa5a1e00-0000-4000-bb00-000000000010'
+        await dbSvc.db.insert(projects).values({
+          id: projectId,
+          name: 'TXD Project',
+          companyName: 'TXD Corp',
+          domain: 'fintech',
+          startDate: new Date('2025-01-01'),
+          currency: 'USDT',
+          rate: 1000,
+          status: 'ACTIVE',
+          paymentType: 'FOP',
+          seniorId: SENIOR.id,
+          managerId: MANAGER.id,
+          managerSharePercentOverride: 40,
+        })
+        try {
+          const id = await seedExpense({
+            projectId,
+            expenseScope: 'PROJECT',
+            txDate: noonUtc('2026-11-20'),
+          })
+          // The second has read the row and waits to open its transaction. The project's percent
+          // changes after the first commits, so the stored one tells which edit wrote it.
+          const open = dbSvc.db.transaction.bind(dbSvc.db)
+          let firstDone!: () => void
+          const afterFirst = new Promise<void>((resolve) => (firstDone = resolve))
+          const opened = vi.spyOn(dbSvc.db, 'transaction').mockImplementationOnce(async (run) => {
+            await afterFirst
+            return open(run)
+          })
+          const second = outcomeOf(
+            svc.adminUpdateTransaction(id, { txDate: '2026-11-25', backdateReason }, ADMIN),
+          )
+          await vi.waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+          opened.mockRestore()
+          await svc.adminUpdateTransaction(id, { txDate: '2026-12-05', backdateReason }, ADMIN)
+          expect(await row(id)).toMatchObject({ periodMonth: '2026-12', managerSharePercent: 40 })
+          await dbSvc.db
+            .update(projects)
+            .set({ managerSharePercentOverride: 35 })
+            .where(eq(projects.id, projectId))
+          firstDone()
+          expect(await second).toBeNull()
+          expect(await row(id)).toMatchObject({
+            periodMonth: '2026-11',
+            managerId: MANAGER.id,
+            managerSharePercent: 35,
+          })
+        } finally {
+          await cleanup()
+          await dbSvc.db.delete(projects).where(eq(projects.id, projectId))
+        }
+      })
+
+      it('the period follows the date the second writes, when the first crossed the cutoff', async () => {
+        const id = await seedExpense({ txDate: noonUtc('2026-11-20') })
+        const second = await editAtOnce(
+          id,
+          { txDate: '2026-12-05', backdateReason },
+          { txDate: '2026-11-25', backdateReason },
+        )
+        expect(second).toBeNull()
+        expect(await storedDay(id)).toBe('2026-11-25')
+        expect((await row(id))!.periodMonth).toBe('2026-11')
+      })
+
+      it('an income the first moved across the cutoff refuses the second, which would move it back', async () => {
+        const id = await seedExpense({
+          type: 'ADMIN_INCOME',
+          receiverId: ADMIN.id,
+          txDate: noonUtc('2026-11-20'),
+        })
+        const second = await editAtOnce(
+          id,
+          { txDate: '2026-12-05', backdateReason },
+          { txDate: '2026-11-25', backdateReason },
+        )
+        expect(second).toMatchObject({
+          status: 400,
+          response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+        })
+        expect(await storedDay(id)).toBe('2026-12-05')
+        expect((await row(id))!.periodMonth).toBe('2026-12')
+        expect(await changesOf(id)).toHaveLength(1)
+      })
+
+      it('an IOU settled after the first moved its income does not refuse an edit that moves nothing', async () => {
+        const id = await seedExpense({
+          type: 'ADMIN_INCOME',
+          receiverId: ADMIN.id,
+          txDate: noonUtc('2026-11-20'),
+        })
+        const iouId = await seedExpense({
+          type: 'SENIOR_PENDING_PAYOUT',
+          status: 'PENDING_PAYMENT',
+          receiverId: SENIOR.id,
+          sourceIncomeTransactionId: id,
+          txDate: noonUtc('2026-11-20'),
+        })
+        const [obligation] = await dbSvc.db
+          .insert(pendingObligations)
+          .values({
+            creditorUserId: SENIOR.id,
+            debtorType: 'COMPANY',
+            sourceTransactionId: iouId,
+            amount: '100.000000',
+          })
+          .returning({ id: pendingObligations.id })
+        const rival = await _pool!.connect()
+        try {
+          await rival.query('BEGIN')
+          await rival.query('SELECT 1 FROM pending_obligations WHERE id = $1 FOR UPDATE', [
+            obligation!.id,
+          ])
+          const second = outcomeOf(
+            svc.adminUpdateTransaction(
+              id,
+              { txDate: '2026-12-05', backdateReason, notes: 'second' },
+              ADMIN,
+            ),
+          )
+          await waitUntilBlockedBy(_pool!, rival)
+          // The first edit and the settle, as the second finds them once it has the IOU locks.
+          await rival.query(
+            "UPDATE transactions SET tx_date = '2026-12-05T00:00:00Z', period_month = '2026-12' WHERE id = $1",
+            [id],
+          )
+          await rival.query("UPDATE pending_obligations SET status = 'PAID' WHERE id = $1", [
+            obligation!.id,
+          ])
+          await rival.query('COMMIT')
+          expect(await second).toBeNull()
+          expect(await row(id)).toMatchObject({ periodMonth: '2026-12', notes: 'second' })
+          expect(await allJournal(id)).toEqual([])
+        } finally {
+          rival.release(true)
+          await dbSvc.db
+            .delete(pendingObligations)
+            .where(eq(pendingObligations.sourceTransactionId, iouId))
+        }
+      })
     })
   },
 )

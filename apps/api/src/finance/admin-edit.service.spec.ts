@@ -289,7 +289,7 @@ describe('AdminEditService.adminUpdateTransaction — written columns', () => {
   })
 
   it('writes an explicit null note', async () => {
-    const ctx = makeCtx()
+    const ctx = makeCtx({ row: { notes: 'old' } })
     await ctx.svc.adminUpdateTransaction(TX_ID, { notes: null }, ADMIN)
     expect(txUpdate(ctx).set.notes).toBeNull()
   })
