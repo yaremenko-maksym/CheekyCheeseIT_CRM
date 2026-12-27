@@ -156,7 +156,8 @@ export const EXTRACTION_CPU_SECONDS = 90
  *
  * That was not the worst case. A crafted DOCX that fills every budget at once
  * needs between 512 and 576 MB (measured 2026-12-22 on macOS), and even denser
- * XML can exceed this ceiling; such a file is refused as unreadable.
+ * XML can exceed this ceiling. This ceiling is the limit for that shape: a tag
+ * budget refused real documents (see `MAX_DOCX_PARSED_BYTES`).
  *
  * A real ceiling on real heap: exceed it and
  * V8 raises a JavaScript OOM that the worker reports as a failed extraction,

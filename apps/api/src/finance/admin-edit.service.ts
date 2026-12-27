@@ -33,6 +33,7 @@ import {
 import {
   EDITED_ROW_COLUMNS,
   amountSnapshotPredicates,
+  textSnapshotPredicates,
   assertPaidInRowCurrency,
   closeDirectlyEditedShare,
   syncOpenObligation,
@@ -582,6 +583,7 @@ export class AdminEditService {
               ...sourceMonthSnapshotPredicates,
               ...txDateSnapshotPredicates(txDate),
               ...amountSnapshotPredicates(tx, { amountChanged, currencyChanged }),
+              ...textSnapshotPredicates(tx, { notesChanged, receiverLabelChanged: labelMoves }),
             ),
           )
           .returning(EDITED_ROW_COLUMNS)
