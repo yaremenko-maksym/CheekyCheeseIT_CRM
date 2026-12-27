@@ -18,6 +18,9 @@
 # and a check run older than the last start of its unfinished run (a re-run keeps the run's id, the
 # checks of the earlier attempt stay listed until the new ones exist). Pending at the timeout is a
 # failure: a missing check is never read as a green one.
+# The unlisted-run rule comes before the failure rules on purpose: that run may be the one that
+# replaces a failed result. A run that never gets listed (deleted) therefore holds the context until
+# the timeout, also beside a failed listed check.
 # Every workflow run that should report the context counts, not only the check run that started last:
 # a label starts Flow Gate again, a queued check run carries its CREATION time as started_at, and so
 # it used to sort behind an older green one; GitHub then refused the merge (#1565, #1576). A failed or
@@ -100,7 +103,10 @@ poll() {
     "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&per_page=100" \
     --jq '.workflow_runs[] | {id, event, status, workflow: .workflow_id, suite: .check_suite_id, started: .run_started_at}'
   [ "$_TIMEOUT_RC" -eq 0 ] || { read_failed workflow-runs; return 1; }
-  wf=$(printf '%s\n' "$_TIMEOUT_OUT" | jq -s 'if all(.[]; (.id, .workflow, .suite | type == "number") and (.event, .status, .started | type == "string")) then . else error("not a workflow run") end' 2>&1) ||
+  wf=$(printf '%s\n' "$_TIMEOUT_OUT" | jq -s 'def str: type == "string";
+      if all(.[]; (.id, .workflow, .suite | type == "number") and (.event | str)
+        and ((.event | IN("pull_request", "pull_request_target") | not) or (.status, .started | str)))
+      then . else error("not a workflow run") end' 2>&1) ||
     { read_failed workflow-runs "$wf"; return 1; }
   lines=$(jq -nr --argjson runs "$runs" --argjson ctx "$ctx_json" --argjson all "$wf" "$EVAL" 2>&1) ||
     { read_failed check-runs "$lines"; return 1; }

@@ -536,8 +536,27 @@ owner_comment_if() {
 }
 assert_green "owner-verdict: a merge that landed is not commented as unmerged" \
   --contains "steps.squash.outcome != 'success' && steps.landed.outputs.merged != 'true'" -- owner_comment_if
+# A run that was cancelled says so, and does not promise a retry of itself.
+assert_green "owner-verdict: a cancelled run is of the kind cancelled" --contains ":cancelled -->" \
+  --contains "this run was cancelled before it saw a merge" --contains "gh workflow run deploy.yml --ref main" \
+  --not-contains "No check is known to be pending" \
+  -- comment_of owner-verdict-merge.yml "$OWNER_STEP" SQUASH_OUTCOME=cancelled LANDED_OUTCOME=success \
+  JOB_STATUS=cancelled REQUIRED_CONTEXTS_OUTCOME=success VERDICT_STATE=completed/success \
+  REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/none.txt"
+assert_green "owner-verdict: ...also when the merge step never started" --contains ":cancelled -->" \
+  -- comment_of owner-verdict-merge.yml "$OWNER_STEP" SQUASH_OUTCOME=skipped JOB_STATUS=cancelled \
+  REQUIRED_CONTEXTS_OUTCOME=success VERDICT_STATE=completed/success REPORT_FILE="$WS/passed.txt" \
+  MERGE_REPORT_FILE="$WS/none.txt"
+printf '#!/usr/bin/env bash\n[ "$1 $2" = "pr merge" ] && { sleep 30; exit 1; }\necho false\n' >"$WS/gh-open"
+chmod +x "$WS/gh-open"
+env MAX_ATTEMPTS=1 CALL_TIMEOUT_SECONDS=1 REPORT_FILE="$WS/open.txt" GH_BIN="$WS/gh-open" REPO=a/b PR_NUMBER=1 \
+  bash "$GUARD_DIR/gh-merge-pr-with-retry.sh" >/dev/null 2>&1
+assert_green "owner-verdict: a hung call on a PR that reads as not merged is a stopped merge" \
+  --contains ":merge-stopped -->" --contains "but the PR is not merged" --contains "may still finish" \
+  -- comment_of owner-verdict-merge.yml "$OWNER_STEP" SQUASH_OUTCOME=failure REQUIRED_CONTEXTS_OUTCOME=success \
+  VERDICT_STATE=completed/success REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/open.txt"
 # When nobody could tell whether it merged, the comment says that and what to run if it did.
-printf '#!/usr/bin/env bash\n[ "$1 $2" = "pr merge" ] && sleep 3\nexit 1\n' >"$WS/gh-hung"
+printf '#!/usr/bin/env bash\n[ "$1 $2" = "pr merge" ] && sleep 30\nexit 1\n' >"$WS/gh-hung"
 chmod +x "$WS/gh-hung"
 env MAX_ATTEMPTS=1 CALL_TIMEOUT_SECONDS=1 REPORT_FILE="$WS/unknown.txt" GH_BIN="$WS/gh-hung" REPO=a/b PR_NUMBER=1 \
   bash "$GUARD_DIR/gh-merge-pr-with-retry.sh" >/dev/null 2>&1
@@ -572,14 +591,22 @@ assert_green "auto-merge: ...and the failure step then says why nothing was merg
   --not-contains "did NOT complete" --not-contains "cause could not be told" \
   -- comment_of auto-merge-on-label.yml "$AUTO_STEP" SQUASH_OUTCOME=success WAIT_CHECKS_OUTCOME=success \
   REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/off.txt"
+assert_green "  ...with the called-off tail, not the failure one" --contains 'set `merge-approved` on the open PR' \
+  --not-contains "not a routine red check" --not-contains "to run this again remove it" -- cat "$WS/pr-comment.txt"
+assert_green "  ...and a notice, not a failure annotation" --contains "::notice::" --not-contains "::error::" \
+  -- cat "$WS/step.log"
+assert_green "auto-merge: a real failure keeps its tail" --contains "not a routine red check" \
+  --contains "to run this again remove it" \
+  -- comment_of auto-merge-on-label.yml "$AUTO_STEP" SQUASH_OUTCOME=failure WAIT_CHECKS_OUTCOME=success \
+  REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/off.txt"
+assert_green "  ...and its error annotation" --contains "::error::Auto-merge did not complete" -- cat "$WS/step.log"
 # The merge step ends green without a merge then, so what follows a merge reads the `merged` output.
 squash_followers() { # prints every step condition that follows a successful squash
   grep -nE "^        if: .*steps\.squash\.outcome == 'success'" "$WF_DIR/auto-merge-on-label.yml" "$WF_DIR/owner-verdict-merge.yml" |
     sed 's/.*if: //' | sort | uniq -c
 }
 assert_green "what follows a merge requires merged == 'true'" \
-  --contains "3 always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.landed.outputs.merged == 'true')" \
-  --contains "1 always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.squash.outcome == 'cancelled')" \
+  --contains "4 always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.landed.outputs.merged == 'true')" \
   --contains "1 steps.squash.outcome == 'success' && steps.squash.outputs.merged != 'true'" \
   --not-contains " always() && steps.squash.outcome == 'success'" -- squash_followers
 # A merge step that was cancelled may have merged: the runs after a merge start from what the PR says.
@@ -587,44 +614,59 @@ mkdir -p "$WS/after-bin"
 cat >"$WS/after-bin/gh" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
-  *"--json state"*) [ -n "$PR_STATE" ] || exit 1; echo "$PR_STATE" ;;
+  # PR_STATE holds one word per read, the last one repeats; `fail` and an empty word are failed reads.
+  *"--json state"*) n=$(($(cat "$READS") + 1)); echo "$n" >"$READS"
+    state=$(awk -v n="$n" '{ print $(n < NF ? n : NF) }' <<<"$PR_STATE")
+    [ -n "$state" ] && [ "$state" != fail ] || exit 1; echo "$state" ;;
   *"--json mergeCommit"*) echo 1111111111111111111111111111111111111111 ;;
   "api "*) echo apps/api/src/x.ts ;;
-  "workflow run "*) echo "started $3" >>"$CALLS" ;;
-  "run list"*) echo 1 ;;
+  "workflow run "*) echo "started $3" >>"$CALLS"; [ -z "${FAIL_RUN:-}" ] || exit 1 ;;
+  "run list"*) echo "looked for the run" >>"$CALLS"; echo 1 ;;
 esac
 STUB
 chmod +x "$WS/after-bin/gh"
-after_merge() { # <outcome of the merge step> <state of the PR>: prints the step's log and the runs it started
+after_merge() { # <outcome of the merge step> [env…]: prints the log of the dispatch step and its calls
   : >"$WS/calls"
   comment_of auto-merge-on-label.yml "Dispatch post-merge runs" PATH="$WS/after-bin:$PATH" CALLS="$WS/calls" \
-    SQUASH_OUTCOME="$1" PR_STATE="$2" RUN_POLL_SLEEP=0 DISPATCH_RETRY_SLEEPS=0 DOCS_ONLY_RE='\.md$' >/dev/null ||
-    { cat "$WS/step.log"; return 1; }
+    SQUASH_OUTCOME="$1" RUN_POLL_SLEEP=0 DISPATCH_RETRY_SLEEPS=0 DOCS_ONLY_RE='\.md$' "${@:2}" >/dev/null
+  local rc=$?
   cat "$WS/step.log" "$WS/calls"
+  return "$rc"
 }
 assert_green "auto-merge: an ordinary merge starts the deploy" --contains "started deploy.yml" \
-  --contains "started ci.yml" -- after_merge success OPEN
-assert_green "auto-merge: a merge that landed in a cancelled run still starts the deploy" \
-  --contains "started deploy.yml" --contains "started ci.yml" -- after_merge cancelled MERGED
-assert_green "auto-merge: a run cancelled before the merge starts nothing" --contains "nothing to dispatch" \
-  --not-contains "started" -- after_merge cancelled OPEN
-assert_red "auto-merge: a cancelled merge that cannot be read says what to run" --contains "could not be read" \
-  -- after_merge cancelled ""
-landed() { # <state of the PR>: the owner-verdict step after a cancelled merge step; prints its log and outputs
+  --contains "started ci.yml" --contains "looked for the run" -- after_merge success
+assert_green "auto-merge: after a cancel both start, and the CI run is not looked up" \
+  --contains "started deploy.yml" --contains "started ci.yml" --not-contains "looked for the run" \
+  -- after_merge cancelled
+assert_red "auto-merge: after a cancel a failed dispatch is named with its command" \
+  --contains "gh workflow run deploy.yml --ref main" -- after_merge cancelled FAIL_RUN=1
+assert_green "  ...with one try each" -- test "$(sort "$WS/calls" | uniq -c | awk '{ print $1 }' | sort -u)" = 1
+landed() { # <workflow> <answers of the reads>: the step after a cancelled merge step; its log, outputs, reads
   : >"$WS/outputs"
-  comment_of owner-verdict-merge.yml "See whether a cancelled merge landed" PATH="$WS/after-bin:$PATH" \
-    GITHUB_OUTPUT="$WS/outputs" PR_STATE="$1" LAND_SECONDS=0 >/dev/null || { cat "$WS/step.log"; return 1; }
+  echo 0 >"$WS/reads"
+  comment_of "$1" "See whether a cancelled merge landed" PATH="$WS/after-bin:$PATH" \
+    GITHUB_OUTPUT="$WS/outputs" PR_STATE="$2" READS="$WS/reads" LAND_SECONDS=0 >/dev/null
+  local rc=$?
   cat "$WS/step.log" "$WS/outputs"
+  echo "reads=$(cat "$WS/reads")"
+  return "$rc"
 }
-assert_green "owner-verdict: a merge that landed in a cancelled run is dispatched" --contains "merged=true" \
-  -- landed MERGED
-assert_green "owner-verdict: a run cancelled before the merge dispatches nothing" --contains "nothing to dispatch" \
-  --not-contains "merged=true" -- landed OPEN
-assert_red "owner-verdict: a cancelled merge that cannot be read says what to run" \
-  --contains "could not be read" -- landed ""
-assert_green "owner-verdict: only a cancelled merge step is asked about" \
-  --contains "if: always() && steps.squash.outcome == 'cancelled'" \
-  -- grep -A3 -F 'name: See whether a cancelled merge landed' "$WF_DIR/owner-verdict-merge.yml"
+for wf in auto-merge-on-label owner-verdict-merge; do
+  assert_green "$wf: a cancelled merge that landed is dispatched" --contains "merged=true" \
+    --contains "reads=1" -- landed "$wf.yml" MERGED
+  assert_green "$wf: ...also one that lands after several reads" --contains "merged=true" --contains "reads=4" \
+    -- landed "$wf.yml" "OPEN OPEN fail MERGED"
+  assert_green "$wf: still open after every read: nothing dispatched, the commands are given" \
+    --contains "::warning title=Cancelled during the merge::" --contains "gh workflow run deploy.yml --ref main" \
+    --contains "reads=6" --not-contains "merged=true" -- landed "$wf.yml" OPEN
+  assert_green "$wf: a closed PR is not waited for" --contains "closed without a merge" --contains "reads=1" \
+    --not-contains "merged=true" -- landed "$wf.yml" CLOSED
+  assert_red "$wf: a cancelled merge that cannot be read says what to run" --contains "could not be read" \
+    --contains "gh workflow run ci.yml --ref main" -- landed "$wf.yml" fail
+  assert_green "$wf: only a cancelled merge step is asked about" \
+    --contains "if: always() && steps.squash.outcome == 'cancelled'" \
+    -- grep -A3 -F 'name: See whether a cancelled merge landed' "$WF_DIR/$wf.yml"
+done
 # Only a run whose job will merge shares the PR's group, so no other run cancels a merge in progress:
 # the group suffix and the job's `if`, evaluated for the same label events.
 cat >"$WS/group.py" <<'PY'
@@ -685,6 +727,9 @@ def dispatches(code):
     """The worst case of the step that starts the runs after a merge: every call at its own limit."""
     code = re.sub(r"(?m)^\s*(FAILED=.*|echo .*|.*\) echo .*)$", "", code)
     code = re.sub(r"\becho \"[^\"]*\"", "", code)
+    files = re.search(r"(?m)^\s*FILES_SECONDS=(\d+)$", code)
+    code = code.replace('"$FILES_SECONDS"', files.group(1) if files else '"$FILES_SECONDS"')
+
     for call in re.findall(r"^.*\bgh (?:pr|api|run|workflow)\b.*$", code, re.M):
         if not re.search(r"\b(timeout -k 5 \d+|dispatch \S+) gh ", call):
             problems.append(f"{name}: a call without its own limit: {call.strip()}")
@@ -706,6 +751,39 @@ def dispatches(code):
             + polls * (pause + cap("gh run list")))
 
 
+def caps(code):
+    return sum(int(n) + 5 for n in re.findall(r"timeout -k 5 (\d+) gh ", code))
+
+
+def unlimited(code):
+    """gh commands without a time limit; a command named inside a quoted text is not one."""
+    bare = re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", "", code)
+    return [c.strip() for c in re.findall(r"^.*\bgh (?:pr|api|run|workflow)\b.*$", bare, re.M)
+            if not re.search(r"timeout -k 5 \d+ gh ", c)]
+
+
+def landing(code):
+    """The reads after a cancelled merge: each try is a pause and a read."""
+    tries = len(re.search(r"for try in ([\d ]+);", code).group(1).split())
+    return tries * (int(re.search(r"LAND_SECONDS: '(\d+)'", code).group(1)) + caps(code))
+
+
+def after_cancel(code):
+    """The worst case of one step that runs after a cancelled merge step."""
+    if "for try in " in code:
+        return landing(code)
+    if "RUN_POLL_SLEEP: " in code:  # one try per dispatch, a shorter file read, no CI polls
+        m = re.search(r'if \[ "\$SQUASH_OUTCOME" = cancelled \]; then\n\s+DISPATCH_RETRY_SLEEPS=\'\' FILES_SECONDS=(\d+)\n', code)
+        if not m:
+            problems.append(f"{name}: after a cancel the dispatch step still retries")
+            return dispatches(code)
+        each = int(re.search(r'timeout -k 5 (\d+) "\$@"', code).group(1)) + 5
+        return int(m.group(1)) + 5 + len(re.findall(r"\bdispatch \S+ gh workflow run", code)) * each
+    for call in unlimited(code):
+        problems.append(f"{name}: a call without its own limit: {call}")
+    return caps(code)
+
+
 def wait(step):
     """The last poll (two calls) starts at most one interval after the time limit."""
     return env(step, "TIMEOUT_SECONDS") + env(step, "INTERVAL_SECONDS") + 2 * CALL
@@ -720,6 +798,7 @@ for path in sys.argv[2:]:
     name, text = path.rsplit("/", 1)[-1], open(path, encoding="utf-8").read()
     steps = re.split(r"^      - ", text, flags=re.M)[1:]
     total = 0
+    cancel = []  # (the step's `if`, its worst case) of every step that runs after a cancel
     comments = re.sub(r"\s+", " ", " ".join(re.findall(r"(?m)^\s*# ?(.*)$", text)))
     for step in steps:
         title = step.splitlines()[0]
@@ -742,12 +821,26 @@ for path in sys.argv[2:]:
             need = wait(step)
         elif "RUN_POLL_SLEEP: " in code:
             need = dispatches(code)
+        elif "for try in " in code:
+            need = landing(code)
+        condition = re.search(r"^        if: (.*)$", code, re.M)
+        if condition and "always()" in condition[1]:
+            cancel.append((condition[1], after_cancel(code)))
         if need:
             print(f"{name}: `{title}` needs {need} s of {limit} s")
         if need and f"= {need} s" not in comments:
             problems.append(f"{name}: no comment names the worst case of `{title}`: = {need} s")
         if need > limit:
             problems.append(f"{name}: the step `{title}` can take {need} s, its limit is {limit} s")
+    # A dispatch step runs only for a landed merge, the comment step only for another end.
+    worst = max(sum(s for c, s in cancel if "outputs.merged != 'true'" not in c),
+                sum(s for c, s in cancel if "steps.landed.outputs.merged == 'true'" not in c))
+    print(f"{name}: after a cancelled merge step {worst} s")
+    # GitHub ends a cancelled job after 300 s; the cancelled step itself takes a part of them.
+    if worst > 270:
+        problems.append(f"{name}: after a cancel the steps need {worst} s, GitHub leaves 300 s")
+    if f"= {worst} s" not in comments:
+        problems.append(f"{name}: no comment names the worst case after a cancel: = {worst} s")
     job = int(re.search(r"^    timeout-minutes: (\d+)", text, re.M).group(1)) * 60
     print(f"{name}: {len(steps)} steps, {total} s of {job} s")
     if f"All limits together: {total // 60} min" not in comments:
@@ -771,6 +864,15 @@ sed 's/^    timeout-minutes: .*/    timeout-minutes: 60/' "$WF_DIR/auto-merge-on
 assert_red "budget: a job limit below the sum" --contains "the job limit is 3600 s" -- budget "$WS/short-job.yml"
 sed '0,/^        timeout-minutes: /{/^        timeout-minutes: /d}' "$WF_DIR/owner-verdict-merge.yml" >"$WS/no-limit.yml"
 assert_red "budget: a step without a limit" --contains "has no timeout-minutes" -- budget "$WS/no-limit.yml"
+sed 's/for try in 1 2 3 4 5 6;/for try in 1 2 3 4 5 6 7 8;/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/long-landing.yml"
+assert_red "budget: more reads after a cancel than GitHub leaves time for" --contains "after a cancel the steps need 300 s" \
+  -- budget "$WS/long-landing.yml"
+sed "s/DISPATCH_RETRY_SLEEPS='' //" "$WF_DIR/auto-merge-on-label.yml" >"$WS/cancel-retries.yml"
+assert_red "budget: retries after a cancel" --contains "after a cancel the dispatch step still retries" \
+  -- budget "$WS/cancel-retries.yml"
+sed 's/timeout -k 5 20 gh workflow run ci.yml/gh workflow run ci.yml/' "$WF_DIR/owner-verdict-merge.yml" >"$WS/bare-run.yml"
+assert_red "budget: a call after a cancel without its own limit" --contains "a call without its own limit" \
+  -- budget "$WS/bare-run.yml"
 awk '/^        timeout-minutes: /{ last = NR } { line[NR] = $0 } /bash scripts\/devops\/owner-verdict-fetch.sh/{ at = last }
   END { sub(/[0-9]+/, "4", line[at]); for (i = 1; i <= NR; i++) print line[i] }' \
   "$WF_DIR/owner-verdict-merge.yml" >"$WS/other-fetch.yml"

@@ -143,6 +143,9 @@ assert_red "a check run whose suite is in no workflow run of HEAD_SHA -> missing
 assert_red "an older green run, and a check whose run is not listed yet -> pending" \
   --contains "pending CI (its workflow run is not listed yet)" --not-contains "all required checks are green" \
   -- wait_checks "$(cr unlisted-newer "CI|completed|success|$T0" "CI|completed|success|$T9|15368|99" "$FG_OK")"
+assert_red "a failed listed check beside a check whose run is not listed -> pending, not a failure yet" \
+  --contains "pending CI (its workflow run is not listed yet)" --not-contains "fail:failure CI" \
+  -- wait_checks "$(cr unlisted-red "CI|completed|failure|$T0" "CI|completed|success|$T9|15368|99" "$FG_OK")"
 assert_green "a check of another app in no workflow run, and a listed workflow_dispatch run, hold nothing back" \
   --contains "all required checks are green" \
   -- wait_checks "$(cr others "CI|completed|success|$T0" "CI|completed|failure|$T9|777|99" \
@@ -252,6 +255,13 @@ assert_green "a finished re-run of the failed jobs keeps the older checks of the
   --contains "all required checks are green" -- wait_checks "$GREEN" RUNS_OUT="$(restarted completed)"
 assert_red "a workflow run without run_started_at -> a failed poll" --contains "workflow-runs read failed" \
   -- wait_checks "$GREEN" RUNS_OUT="$T/runs-nostart.json"
+jq '.workflow_runs[0].status = null' "$T/runs.json" >"$T/runs-nostatus.json"
+assert_red "a pull_request run without a status -> a failed poll" --contains "workflow-runs read failed" \
+  -- wait_checks "$GREEN" RUNS_OUT="$T/runs-nostatus.json"
+# `status` and `run_started_at` are read for pull_request runs only, so another event may lack them.
+jq '.workflow_runs[2].status = null | del(.workflow_runs[2].run_started_at)' "$T/runs.json" >"$T/runs-other-bare.json"
+assert_green "another event's run without them does not block the merge" --contains "all required checks are green" \
+  -- wait_checks "$GREEN" RUNS_OUT="$T/runs-other-bare.json"
 
 # Read failures and timing (CR-M-4, SR-M-1).
 assert_red "the check-runs read fails -> not green; the WARN line names the first error line" \

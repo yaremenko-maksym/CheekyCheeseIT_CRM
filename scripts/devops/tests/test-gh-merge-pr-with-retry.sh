@@ -140,65 +140,49 @@ assert_red "an unrecognized error fails fast too — unknown is not a license to
 # (that attempt is killed mid-sleep, never reaches its own exit code); only
 # the second is actually observed.
 COUNTER6="$WS/counter-hang-recovers"
-START6=$(date +%s)
 assert_green "a hung 'gh pr merge' call is killed after CALL_TIMEOUT_SECONDS and retried" \
   --contains "did not respond within 1s" \
   --contains "Merged PR #551 on attempt 2/4" \
-  -- run_merge "0:0" "" "$COUNTER6" \
-       CALL_TIMEOUT_SECONDS=1 FAKE_GH_MERGE_SLEEP_ON_FIRST_CALL_SECONDS=3
-END6=$(date +%s)
-DURATION6=$((END6 - START6))
-# Generous bound (CALL_TIMEOUT_SECONDS=1 + a fast second call + process
-# overhead should be a couple of seconds; 8s leaves ample room on a loaded
-# CI runner without weakening the point — this is still two orders of
-# magnitude below "left hanging").
-if [ "$DURATION6" -le 8 ]; then
-  GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
-  printf 'PASS  [green] hang-then-recover finished in bounded time (%ss, not left hanging)\n' "$DURATION6"
-else
-  GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
-  printf 'FAIL  [green] hang-then-recover took %ss — expected well under 8s (CALL_TIMEOUT_SECONDS=1, RETRY_SLEEP_SECONDS=0)\n' "$DURATION6"
-fi
+  -- run_merge "0:0" "" "$COUNTER6" FAKE_GH_MERGE_ANSWERED_LOG="$WS/answered-recovers" \
+       CALL_TIMEOUT_SECONDS=1 FAKE_GH_MERGE_SLEEP_ON_FIRST_CALL_SECONDS=30
+# Not a wall-clock bound, which a loaded machine breaks: the hung call never got to answer.
+assert_green "  ...only the second call answered: the first one was cut off" \
+  -- test "$(cat "$WS/answered-recovers")" = 2
 
 # ── RED: a call that hangs on EVERY attempt gives up in BOUNDED time ───────
-# THE HEADLINE CASE FOR THIS REVIEW ROUND. Before this round this scenario
-# ran for up to GitHub Actions' 6-hour default job timeout with
-# merge-approved still on the PR and PR #542's "explain why" step never
-# firing. Now: every attempt hangs (FAKE_GH_MERGE_SLEEP_SECONDS, not just
-# ...ON_FIRST_CALL), so the script must give up after MAX_ATTEMPTS,
-# deterministically bounded by MAX_ATTEMPTS x CALL_TIMEOUT_SECONDS — proven
-# by measuring actual wall-clock time, not merely reading the failure
-# message that claims it.
+# Every attempt hangs (FAKE_GH_MERGE_SLEEP_SECONDS, not just ...ON_FIRST_CALL), so the script must
+# give up after MAX_ATTEMPTS with every call cut off at CALL_TIMEOUT_SECONDS. A call that is not cut
+# off would leave the step to GitHub Actions' 6-hour default job timeout. Asserted on what the calls
+# did, not on elapsed seconds: a loaded machine stretches those.
 COUNTER7="$WS/counter-hang-exhausted"
-START7=$(date +%s)
-assert_red "a call that hangs on EVERY attempt gives up after MAX_ATTEMPTS, in bounded time" \
+assert_red "a call that hangs on EVERY attempt gives up after MAX_ATTEMPTS" \
   --contains "did not respond within 1s on any of 2 attempts" \
   --contains "HUNG CALL" \
-  -- run_merge "0:0" "" "$COUNTER7" \
-       MAX_ATTEMPTS=2 CALL_TIMEOUT_SECONDS=1 FAKE_GH_MERGE_SLEEP_SECONDS=3
-END7=$(date +%s)
-DURATION7=$((END7 - START7))
-if [ "$DURATION7" -le 6 ]; then
-  GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
-  printf 'PASS  [RED  ] exhausted-hang gave up in %ss — bounded, nowhere near the 6h job default\n' "$DURATION7"
-else
-  GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
-  printf 'FAIL  [RED  ] exhausted-hang took %ss — expected well under 6s (2 attempts x CALL_TIMEOUT_SECONDS=1, RETRY_SLEEP_SECONDS=0)\n' "$DURATION7"
-fi
+  -- run_merge "0:0" "" "$COUNTER7" FAKE_GH_MERGE_ANSWERED_LOG="$WS/answered-exhausted" \
+       MAX_ATTEMPTS=2 CALL_TIMEOUT_SECONDS=1 FAKE_GH_MERGE_SLEEP_SECONDS=30
+assert_green "  ...two calls, and no third" -- test "$(cat "$COUNTER7")" = 2
+assert_green "  ...none of them lived long enough to answer" -- test ! -e "$WS/answered-exhausted"
 
 # The last attempt has no next one that would find its merge: the PR is asked instead.
 printf 'true\n' >"$WS/is-merged"
 printf 'false\n' >"$WS/is-open"
 hung_out() { # <file the read of the PR answers with>: every merge call hangs; prints the step outputs
   rm -f "$WS/counter-hung-out" "$WS/hung-output"
-  run_merge "0" "" "$WS/counter-hung-out" MAX_ATTEMPTS=1 CALL_TIMEOUT_SECONDS=1 FAKE_GH_MERGE_SLEEP_SECONDS=3 \
-    FAKE_GH_PROTECTION_FILE="$1" GITHUB_OUTPUT="$WS/hung-output" || return 1
+  run_merge "0" "" "$WS/counter-hung-out" MAX_ATTEMPTS=1 CALL_TIMEOUT_SECONDS=1 FAKE_GH_MERGE_SLEEP_SECONDS=30 \
+    FAKE_GH_PROTECTION_FILE="$1" GITHUB_OUTPUT="$WS/hung-output" "${@:2}" || return 1
   cat "$WS/hung-output"
 }
 assert_green "a last hung call that merged ends as merged" --contains "Merged PR #551" \
   --contains "merged=true" -- hung_out "$WS/is-merged"
-assert_red "a last hung call on an open PR gives up" --contains "HUNG CALL" --not-contains "merged=true" \
-  -- hung_out "$WS/is-open"
+assert_red "a last hung call on a PR that reads as not merged says so" --contains "HUNG CALL" \
+  --contains "said it is not merged, though GitHub may still finish" --not-contains "outcome is unknown" \
+  --not-contains "merged=true" -- hung_out "$WS/is-open"
+assert_red "a last hung call whose PR read fails: the outcome is unknown" \
+  --contains "actual outcome is unknown" --not-contains "said it is not merged" \
+  -- hung_out "$WS/is-open" FAKE_GH_PROTECTION_EXIT=1
+printf 'null\n' >"$WS/is-odd"
+assert_red "a last hung call whose PR read says neither: the outcome is unknown" \
+  --contains "actual outcome is unknown" -- hung_out "$WS/is-odd"
 
 # ── MATCH_HEAD (PR 11, Master addendum 5 item 1): the merge is pinned to the verified head ──
 PIN_SHA=abcdef0123456789abcdef0123456789abcdef01
@@ -283,7 +267,7 @@ assert_green "REPORT_FILE: the base-branch race is named" \
 assert_green "REPORT_FILE: a moved head is named with GitHub's text" --contains "Head branch was modified" \
   -- report_of "1" "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"
 assert_green "REPORT_FILE: a hung call is named" --contains "HUNG CALL" \
-  -- report_of "0" "" CALL_TIMEOUT_SECONDS=1 FAKE_GH_MERGE_SLEEP_SECONDS=3
+  -- report_of "0" "" CALL_TIMEOUT_SECONDS=1 FAKE_GH_MERGE_SLEEP_SECONDS=30
 assert_green "REPORT_FILE: a bad pin is named" --contains "MATCH_HEAD is not a 40-hex sha" \
   -- report_of "0" "" MATCH_HEAD=main
 
@@ -366,6 +350,19 @@ assert_green "approval: an answer without a head sha -> an ordinary failure, not
 assert_green "approval: an answer without a base branch -> an ordinary failure, not a stop" --contains "exit=1" \
   -- approval "$(PR_BASE='' pr_state nobase open false "$PIN_SHA" merge-approved)"
 
+pr_answer() { # <name> <json>: an answer written out in full, for a field that is null or absent
+  printf '%s\n' "$2" >"$WS/pr-$1.json"
+  printf '%s' "$WS/pr-$1.json"
+}
+LABELS='"labels":[{"name":"merge-approved"}]'
+NO_BASE="$(pr_answer nobasekey "{\"state\":\"open\",\"merged\":false,\"head\":{\"sha\":\"$PIN_SHA\"},$LABELS}")"
+assert_green "approval: an answer with no base at all -> an ordinary failure, not a stop" --contains "exit=1" \
+  -- approval "$NO_BASE"
+assert_green "approval: a null state -> an ordinary failure, not a stop" --contains "exit=1" \
+  -- approval "$(pr_answer nostate "{\"state\":null,\"merged\":false,\"head\":{\"sha\":\"$PIN_SHA\"},\"base\":{\"ref\":\"main\"},$LABELS}")"
+assert_green "approval: a null merged -> an ordinary failure, never a go" --contains "exit=1" \
+  -- approval "$(pr_answer nomerged "{\"state\":\"open\",\"merged\":null,\"head\":{\"sha\":\"$PIN_SHA\"},\"base\":{\"ref\":\"main\"},$LABELS}")"
+
 # The merge loop: a called-off merge ends the step without an error, without a merge call, and without
 # the `merged` output that the post-merge dispatches need.
 RACE="GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)|merged ok"
@@ -395,5 +392,9 @@ assert_green "a merge that landed behind a hung call still ends as merged" --con
 assert_green "  ...merged=true" -- grep -qx 'merged=true' "$WS/out"
 assert_red "the PR cannot be read: an ordinary failure with its reason" --contains "refused attempt 1/4" \
   -- called_off counter-unread fail 0 ""
+assert_green "  ...and no merge call" -- test ! -e "$WS/counter-unread"
+assert_red "an answer that is missing a field: an ordinary failure" --contains "refused attempt 1/4" \
+  -- called_off counter-odd "$NO_BASE" 0 ""
+assert_green "  ...and no merge call" -- test ! -e "$WS/counter-odd"
 
 guard_test_summary "test-gh-merge-pr-with-retry.sh"

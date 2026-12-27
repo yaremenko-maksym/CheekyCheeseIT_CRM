@@ -74,9 +74,10 @@
 # attempt is now individually capped at CALL_TIMEOUT_SECONDS, retrying a
 # hang is bounded, not unbounded: worst case is
 # MAX_ATTEMPTS × CALL_TIMEOUT_SECONDS + (MAX_ATTEMPTS-1) × RETRY_SLEEP_SECONDS
-# (≈4 minutes at the defaults below, plus 30 s after a policy refusal and the
-# time of PRE_ATTEMPT before each attempt) — a fixed, small ceiling, a world away
-# from the 6-hour ceiling this fix removes. A hung call is explicitly NEVER
+# (≈4 minutes at the defaults below, plus 30 s after a policy refusal, the
+# time of PRE_ATTEMPT before each attempt, and up to OUTCOME_TIMEOUT_SECONDS
+# for one read of the PR after a last hung attempt) — a fixed, small ceiling, a
+# world away from the 6-hour ceiling this fix removes. A hung call is NEVER
 # read as "the base branch policy prohibits the merge": it has no error
 # text at all, so it cannot fall into that `case` pattern by accident
 # (see the dedicated `$rc -eq 124` branch below, checked BEFORE the
@@ -118,10 +119,12 @@
 #                  caller that acts on the merge reads this output, not the exit code.
 #
 # Exit codes:
-#   0  merged (first try or after a retry), or called off by a PRE_ATTEMPT script (code 20).
+#   0  merged (first try, after a retry, or the last call hung and the read after it says
+#      merged), or called off by a PRE_ATTEMPT script (code 20).
 #   1  gave up — either a non-retryable error (fails on the FIRST attempt),
 #      a policy refusal that its one retry did not clear, or a retryable condition (the base-branch race, or a hung call) kept
-#      recurring past MAX_ATTEMPTS.
+#      recurring past MAX_ATTEMPTS. After a last hung call REPORT_FILE says one of two things:
+#      the read says not merged, or the outcome is unknown.
 #
 # The callers read the exit code (the outcome of their merge step), the `merged` output and, when
 # nothing was merged, REPORT_FILE.
@@ -215,8 +218,13 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
     fi
     # After an earlier attempt the next one finds out; after the last one, ask the PR.
     run_with_timeout "$OUTCOME_TIMEOUT_SECONDS" "$GH_BIN" api "repos/$REPO/pulls/$PR_NUMBER" --jq .merged
-    [ "$_TIMEOUT_RC" -ne 0 ] || [ "${_TIMEOUT_OUT//$'\r'/}" != true ] || merged_and_exit
-    give_up "gh pr merge did not respond within ${CALL_TIMEOUT_SECONDS}s on any of $MAX_ATTEMPTS attempts — giving up. This is a HUNG CALL (network stall / GitHub API slowness), not a policy refusal and not the base-branch race — the merge's actual outcome is unknown; check the PR and GitHub's status page before re-adding merge-approved."
+    answer=""
+    [ "$_TIMEOUT_RC" -ne 0 ] || answer="${_TIMEOUT_OUT//$'\r'/}"
+    [ "$answer" != true ] || merged_and_exit
+    outcome="the merge's actual outcome is unknown"
+    # Only a read that answered may say so; the hung call can still land after it.
+    [ "$answer" != false ] || outcome="the PR read right after said it is not merged, though GitHub may still finish that call"
+    give_up "gh pr merge did not respond within ${CALL_TIMEOUT_SECONDS}s on any of $MAX_ATTEMPTS attempts — giving up. This is a HUNG CALL (network stall / GitHub API slowness), not a policy refusal and not the base-branch race — $outcome; check the PR and GitHub's status page before re-adding merge-approved."
   fi
 
   # Bash-3.2 compatible lower-casing (no `${var,,}`, that's bash 4+) — same

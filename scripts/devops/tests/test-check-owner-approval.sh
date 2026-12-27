@@ -101,7 +101,7 @@ pr() { # [5: baseRetargetedAt JSON, default null; `absent` drops the key]
   # modes: every file in <name>.files.json (if written yet) as a normal file, like the fetch.
   local modes='{}'
   [ -f "$T/$1.files.json" ] && modes=$(jq -c 'map({key: .filename, value: "100644"}) | from_entries' "$T/$1.files.json")
-  printf '{"headSha":"%s","author":"%s","counts":{"changedFiles":%s},"reviews":%s%s,"modes":%s}\n' \
+  printf '{"headSha":"%s","baseRef":"main","author":"%s","counts":{"changedFiles":%s},"reviews":%s%s,"modes":%s}\n' \
     "$HEAD" "${4-$AUTHOR}" "${3:-1}" "$2" \
     "$([ "${5:-null}" = absent ] || printf ',"baseRetargetedAt":%s' "${5:-null}")" "$modes" >"$T/$1.pr.json"
 }
@@ -834,7 +834,7 @@ printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\n" "$*" >>"${STUB_LOG:-/dev/null
 chmod +x "$STUB"
 DD="$T/decide"
 mkdir -p "$DD"
-printf '{"headSha":"%s"}\n' "$HEAD" >"$DD/pr.json"
+printf '{"headSha":"%s","baseRef":"main"}\n' "$HEAD" >"$DD/pr.json"
 printf '[{"filename":"apps/web/app/x.ts"}]\n' >"$DD/files.json"
 printf 'ready\n' >"$T/labels-clean"
 printf 'ready\ndo-not-merge\n' >"$T/labels-block"
@@ -847,10 +847,16 @@ assert_green "Decide: labels API fails -> go=false (fails closed)" --contains "g
   --contains "could not read the PR labels" -- decide approved 1 ""
 assert_green "Decide: do-not-merge label -> go=false" --contains "go=false" -- decide approved 0 "$T/labels-block"
 assert_green "Decide: status missing -> go=false" --contains "go=false" -- decide missing 0 "$T/labels-clean"
-printf '{"headSha":"%s"}\n' "$OLD" >"$DD/pr.json"
-assert_green "Decide: head moved -> go=false" --contains "go=false" --contains "head moved" \
+printf '{"headSha":"%s","baseRef":"release"}\n' "$HEAD" >"$DD/pr.json"
+assert_green "Decide: another base branch -> go=false" --contains "go=false" --contains "does not target main" \
   -- decide approved 0 "$T/labels-clean"
 printf '{"headSha":"%s"}\n' "$HEAD" >"$DD/pr.json"
+assert_green "Decide: no base branch in pr.json -> go=false" --contains "go=false" --contains "does not target main" \
+  -- decide approved 0 "$T/labels-clean"
+printf '{"headSha":"%s","baseRef":"main"}\n' "$OLD" >"$DD/pr.json"
+assert_green "Decide: head moved -> go=false" --contains "go=false" --contains "head moved" \
+  -- decide approved 0 "$T/labels-clean"
+printf '{"headSha":"%s","baseRef":"main"}\n' "$HEAD" >"$DD/pr.json"
 printf 'not json\n' >"$DD/files.json"
 assert_green "Decide: files.json unreadable -> go=false" --contains "go=false" -- decide approved 0 "$T/labels-clean"
 printf '[{"filename":".github/workflows/ci.yml"}]\n' >"$DD/files.json"
@@ -914,7 +920,7 @@ assert_green "Decide: pr.json unreadable -> go=false" --contains "go=false" --co
   -- decide approved 0 "$T/labels-clean"
 rm -f "$DD/pr.json"
 assert_green "Decide: pr.json missing -> go=false" --contains "go=false" -- decide approved 0 "$T/labels-clean"
-printf '{"headSha":"%s"}\n' "$HEAD" >"$DD/pr.json"
+printf '{"headSha":"%s","baseRef":"main"}\n' "$HEAD" >"$DD/pr.json"
 printf 'ready\nawaiting-pm-review\n' >"$T/labels-pm"
 assert_green "Decide: awaiting-pm-review label -> go=false" --contains "go=false" --contains "label is set" \
   -- decide approved 0 "$T/labels-pm"
@@ -935,7 +941,9 @@ case "$*" in
   *"/contents/"*) if [ -f "$FX/content" ]; then cat "$FX/content"; else echo "HTTP 404" >&2; exit 1; fi ;;
   *"/git/trees/"*) if [ -f "$FX/tree" ]; then cat "$FX/tree"; else
       printf '{"truncated":false,"tree":[{"path":"apps/web/app/x.ts","mode":"100644","type":"blob"}]}\n'; fi ;;
-  *) printf '{"headSha":"%s","author":"some-manager","counts":{"changedFiles":1}}\n' "$FX_HEAD" ;;
+  *) while [ $# -gt 0 ] && [ "$1" != --jq ]; do shift; done
+    printf '{"head":{"sha":"%s"},"base":{"ref":"%s"},"user":{"login":"some-manager"},"changed_files":1}\n' \
+      "$FX_HEAD" "${FX_BASE:-main}" | jq -c "$2" ;;
 esac
 STUB
 chmod +x "$FSTUB"
@@ -1098,22 +1106,26 @@ case "$*" in
   *"/contents/"*) printf "import pg from 'pg'\n" ;;
   *"/git/trees/"*) printf '{"truncated":false,"tree":[{"path":"apps/web/app/lib/x.ts","mode":"100644"}]}\n' ;;
   *labels*) echo ready ;;
-  *) printf '{"headSha":"%s","author":"some-manager","counts":{"changedFiles":1}}\n' "$FX_HEAD" ;;
+  *) while [ $# -gt 0 ] && [ "$1" != --jq ]; do shift; done
+    printf '{"head":{"sha":"%s"},"base":{"ref":"%s"},"user":{"login":"some-manager"},"changed_files":1}\n' \
+      "$FX_HEAD" "${FX_BASE:-main}" | jq -c "$2" ;;
 esac
 STUB
 chmod +x "$T/stub-recheck-gh"
-recheck() { # <verdict word> [head the PR reports; the verdict names it too]
+recheck() { # <verdict word> [head the PR reports; the verdict names it too] [base branch]
   local h="${2:-$HEAD}"
   rm -rf "$T/rd"
   printf '{"total":1,"base":{"read":true,"at":null},"nodes":[%s]}\n' "$(review "$OWNER" COMMENTED $'Owner Verdict: '"$1"$'\n\nCommit: '"$h" "$h")" \
     >"$FX/graphql"
   (cd "$REPO" && env REPO=acme/crm PR_NUMBER=7 HEAD_SHA="$HEAD" D="$T/rd" OWNER="$OWNER" \
-    GH_BIN="$T/stub-recheck-gh" FX="$FX" FX_HEAD="$h" GITHUB_OUTPUT= bash "$RECHECK")
+    GH_BIN="$T/stub-recheck-gh" FX="$FX" FX_HEAD="$h" FX_BASE="${3:-main}" GITHUB_OUTPUT= bash "$RECHECK")
 }
 assert_green "Recheck: a fresh APPROVE on the head -> exit 0" --contains "go=true" -- recheck APPROVE
 assert_red "Recheck: a BLOCK posted between attempts -> exit 1" --contains "not a go" -- recheck BLOCK
 assert_red "Recheck: the head moved (even with a verdict on the new head) -> exit 1" --contains "the PR head moved past" \
   -- recheck APPROVE 0123456789abcdef0123456789abcdef01234567
+assert_red "Recheck: the PR was retargeted (a fresh APPROVE) -> exit 1" --contains "does not target main" \
+  -- recheck APPROVE "$HEAD" release
 # A hung read ends as a refusal with its reason, inside the time that the merge step plans for.
 cat >"$T/stub-hung-gh" <<'STUB'
 #!/usr/bin/env bash

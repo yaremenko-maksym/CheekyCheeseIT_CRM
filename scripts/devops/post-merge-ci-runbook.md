@@ -61,11 +61,22 @@ default `success()` of the earlier steps, and a failed dispatch does not stop th
 They used to form a chain: the deploy dispatch failed → the CI dispatch step did not run at all → there was no
 post-merge validation and nothing said so. `auto-merge-on-label.yml` also retries each
 dispatch and confirms that the CI run started. The merge script sets `merged=true` only
-after a merge. A merge run that is cancelled during the merge step may have merged without
-that output, so it asks the PR and dispatches when the PR is merged. A label merge
-that was called off (the label is gone, a blocking label was added, the PR is closed, its
-base is no longer `main` or its head moved) says so on the PR and dispatches nothing. It
-ends green, unless that comment cannot be posted on a PR that is not merged.
+after a merge.
+
+**A run cancelled during the merge step** (both workflows) may have merged without that
+output. It reads the PR for about a minute (up to 150 s when the reads hang). A merged PR
+gets the dispatches, one try each. The label workflow does not look the CI run up then.
+If the PR does not read as merged, the run dispatches nothing and prints a warning with the
+commands to run by hand, because GitHub may still finish the merge call. GitHub ends a
+cancelled job 5 minutes after the cancel, and these step limits fit inside that. In the label
+workflow, a cancel that arrives while the ordinary dispatches are already running gets the same
+5 minutes, which is less than their worst case. `deploy.yml` is dispatched first for that
+reason.
+
+A label merge that was called off (the label is gone, a blocking label was added, the PR is
+closed, its base is no longer `main` or its head moved) says so on the PR and dispatches
+nothing. It ends green, unless that comment cannot be posted on a PR that is not merged.
+The owner-verdict merge is also not made when the PR no longer targets `main`.
 
 There is no double run: a squash by `GITHUB_TOKEN` gives no push event (only the
 dispatch works), and a manual push gives a push event (no dispatch). The header of
