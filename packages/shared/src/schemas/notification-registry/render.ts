@@ -454,7 +454,9 @@ export function notificationActions(n: RenderableNotification, i18n: I18n): Noti
     return [
       {
         label: actionLabelFor(n.type, n.subjectType, i18n),
-        href: notificationHref(n.subjectType, n.subjectId),
+        // A producer that stores both names the exact place: an invoice notice opens the
+        // invoice, not the general page of its transaction.
+        href: n.link ?? notificationHref(n.subjectType, n.subjectId),
         disabled: false,
       },
     ]
