@@ -459,8 +459,86 @@ describe('TransactionList: row menus on a tablet', () => {
     cleanup()
     setup({ actionHandlers, hasRowMenus: true })
     expect(screen.getByTestId('tx-row-menu-b')).toBeInTheDocument()
+    expect(screen.queryByTestId('tx-row-menu-a')).toBeNull()
     cleanup()
     setup({ hasRowMenus: true })
     expect(screen.queryByTestId('tx-row-menu-b')).toBeNull()
+  })
+
+  it('the loading rows keep the room of the menus only where menus will come', () => {
+    const rooms = () =>
+      within(screen.getByRole('status', { name: 'Завантаження транзакцій' })).queryAllByTestId(
+        'finance-skeleton-menu',
+      )
+    setup({ loading: true, transactions: [], hasRowMenus: true })
+    expect(rooms()).toHaveLength(6)
+    cleanup()
+    setup({ loading: true, transactions: [] })
+    expect(rooms()).toHaveLength(0)
+  })
+})
+
+describe('TransactionList: the names of the two buttons', () => {
+  const filter = (name: string) => screen.getByRole('button', { name })
+  const sort = () => screen.getByRole('button', { name: /^Сортування/ })
+
+  it.each([
+    [{}, 'Дата'],
+    [{ sort: 'amount' }, 'Сума'],
+    [{ sort: 'description' }, 'Опис'],
+  ] as const)('alone in their row they say what they are: %o reads «%s»', (search, label) => {
+    setup({ role: 'SENIOR', search })
+    expect(filter('Фільтри')).toHaveTextContent('Фільтри')
+    expect(sort()).toHaveAccessibleName(`Сортування: ${label}`)
+    expect(sort()).toHaveTextContent(label)
+  })
+
+  it.each([
+    ['a preset beside them', {}, false],
+    ['a filter beside them', { role: 'SENIOR', search: { type: 'EXPENSE' } }, false],
+    ['an ADMIN whose preset may still come', { loading: true, transactions: [] }, false],
+    ['an ADMIN with nothing to validate', { transactions: [ROWS[0]!] }, true],
+    ['another role while its list loads', { role: 'SENIOR', loading: true }, true],
+  ] as const)('%s: %o, named: %s', (_, over, isNamed) => {
+    setup(over as Partial<TransactionListProps>)
+    expect(sort()).toHaveAccessibleName(isNamed ? 'Сортування: Дата' : 'Сортування')
+    expect(sort().textContent).toBe(isNamed ? 'Дата' : '')
+  })
+
+  it('the preset shows its words, not only the count', () => {
+    setup()
+    expect(filter('Очікує валідації: 1')).toHaveTextContent(/^Очікує валідації1$/)
+  })
+})
+
+describe('TransactionList: what comes later', () => {
+  it('rows that arrive after the first ones are shown', () => {
+    const props: TransactionListProps = {
+      transactions: [ROWS[0]!],
+      loading: false,
+      error: false,
+      onRetry: vi.fn(),
+      role: 'ADMIN',
+      rates: undefined,
+      currentUserId: 'me',
+      search: {},
+      onSearchChange: vi.fn(),
+      onDetail: vi.fn(),
+    }
+    const view = render(<TransactionList {...props} />, { wrapper: I18nTestProvider })
+    expect(screen.getAllByTestId('finance-list-row')).toHaveLength(1)
+    view.rerender(<TransactionList {...props} transactions={ROWS} />)
+    expect(screen.getAllByTestId('finance-list-row')).toHaveLength(3)
+  })
+
+  it('missing rates are said over the rows only, with a retry of their own', () => {
+    const onRetryRates = vi.fn()
+    setup({ ratesFailed: true, onRetryRates })
+    const notice = screen.getByTestId('finance-rates-unavailable')
+    fireEvent.click(within(notice).getByRole('button', { name: 'Повторити' }))
+    expect(onRetryRates).toHaveBeenCalledOnce()
+    cleanup()
+    setup({ ratesFailed: true, loading: true, transactions: [] })
+    expect(screen.queryByTestId('finance-rates-unavailable')).toBeNull()
   })
 })

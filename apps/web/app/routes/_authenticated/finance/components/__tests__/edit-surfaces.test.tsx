@@ -305,6 +305,11 @@ describe('the row of an edit in the list of the phone, paid and without a receip
     expect(line).toHaveAccessibleName(/, Зміни не збережено$/)
   })
 
+  it('an edit of one row says nothing about another', () => {
+    const { row } = edit(5, { status: 'PAID' })
+    expect(list({ ...row, id: 'tx-2' })).not.toHaveAccessibleName(/Зберігається/)
+  })
+
   it('to be checked: the mark, and the state in the name of the row', async () => {
     getTransaction.mockResolvedValue(
       tx({ type: 'EXPENSE', notes: 'Чуже', updatedAt: '2026-12-20T12:06:00.000Z' }),

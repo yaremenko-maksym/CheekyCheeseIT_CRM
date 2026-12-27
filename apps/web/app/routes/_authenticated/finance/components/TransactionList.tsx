@@ -368,7 +368,7 @@ export function TransactionList({
             {hasRowMenus && (
               // The track is kept on a row without actions, so the amounts stand in one column.
               <div className="w-13 shrink-0 pt-2">
-                {actionHandlers && items.length > 0 && (
+                {items.length > 0 && (
                   <RowActionMenu
                     tx={tx}
                     role={role}
@@ -410,8 +410,13 @@ export function TransactionList({
         >
           {Array.from({ length: 6 }, (_, i) => (
             <li key={i}>
-              <div className={cn(hasRowMenus && 'pr-13')}>
-                <RowSkeleton />
+              <div className="flex">
+                <div className="min-w-0 flex-1">
+                  <RowSkeleton />
+                </div>
+                {hasRowMenus && (
+                  <div className="w-13 shrink-0" data-testid="finance-skeleton-menu" />
+                )}
               </div>
             </li>
           ))}
@@ -457,6 +462,7 @@ export function TransactionList({
   // Alone in their row the two buttons carry their names. While the list of an ADMIN loads the preset
   // may still come, and they wait for it in their narrow form: nothing moves when it does.
   const isLabelled = chips.length === 0 && !hasPreset && !(isAdmin && loading)
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
   const labelChip = 'h-11 rounded-full border border-input-border bg-surface px-4 hover:bg-accent'
   const iconChip =
     'relative size-11 shrink-0 rounded-full border border-input-border bg-surface p-0 hover:bg-accent'
@@ -505,7 +511,9 @@ export function TransactionList({
         <div className="flex flex-wrap items-center gap-2">
           <div
             className={cn(
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
               'flex min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:none]',
+              // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
               isLabelled ? 'hidden' : 'flex-1',
             )}
           >
