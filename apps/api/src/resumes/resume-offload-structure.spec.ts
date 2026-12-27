@@ -170,7 +170,11 @@ describe('AC3 (deterministic) — the Typst render does not block the event loop
       return Promise.resolve({ code: 0, stderr: '', timedOut: false })
     }
     const turns = await loopTurnsDuring(() =>
-      blockingRunner('sleep', ['0.2'], { cwd: process.cwd(), env: {} }),
+      // Node itself, not `sleep`: Windows has no `sleep` outside Git Bash.
+      blockingRunner(process.execPath, ['-e', 'setTimeout(() => {}, 200)'], {
+        cwd: process.cwd(),
+        env: process.env,
+      }),
     )
 
     expect(turns).toBe(0)
