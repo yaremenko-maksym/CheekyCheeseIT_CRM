@@ -1010,8 +1010,9 @@ is active only when `NODE_ENV=development`).
    - Two deploys never run at the same time: `concurrency: deploy-production` with
      `cancel-in-progress: false` makes the next run wait (of several waiting runs only the newest
      one lands), and `deploy-stack-on-vps.sh` takes `/opt/crm/.deploy.lock` on the server. A run
-     cancelled by hand can leave its script working on the server: the next deploy script waits
-     for it up to 10 minutes, then stops with `another deploy is still running`.
+     cancelled by hand can leave its script working on the server: the next run waits for
+     it up to 10 minutes before it replaces any file there (job `write-env`), then stops with
+     `an earlier deploy script is still running`.
      An urgent rollback: start the rollback first, then cancel the running deploy by hand. In
      the other order the cancel starts the run that already waits and the rollback queues behind
      it. Hold merges until the rollback runs: a later merge replaces a waiting rollback.

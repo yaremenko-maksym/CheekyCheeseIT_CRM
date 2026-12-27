@@ -67,8 +67,38 @@ assert_green "the refused deploy did no step" -- test "$(steps)" = "A first DDL,
 
 assert_green "the next deploy gets the lock at once" -- run "$WS/gives-up.sh" C 0
 
+# The running script reads files that the next run replaces (.env.production, compose and DDL files,
+# the script itself), so deploy.yml takes the same lock before the first of them. Runs the real lines
+# of the write-env step, from the lock to its first write.
+DEPLOY_YML="$GUARD_DIR/../../.github/workflows/deploy.yml"
+env_step() { # <wait seconds> <file>
+  {
+    echo 'set -euo pipefail'
+    sed -n '/^  write-env:$/,/^  copy-compose:$/p' "$DEPLOY_YML" |
+      sed -n '/^ *exec 9>/,/touch .*env\.production/p' |
+      sed -e "s#/opt/crm#$WS/opt#g" -e "s/flock -w 600 /flock -w $1 /"
+    echo "echo 'B env file' >>$WS/opt/steps.log"
+  } >"$2"
+}
+env_step 30 "$WS/env-waits.sh"
+env_step 1 "$WS/env-gives-up.sh"
+assert_green "the lock comes before the first write of deploy.yml" \
+  -- grep -qF "touch $WS/opt/.env.production" "$WS/env-waits.sh"
+
+start_a 4
+assert_red "a run that cannot get the lock says so and exits" \
+  --contains "an earlier deploy script is still running on this server" \
+  -- run "$WS/env-gives-up.sh"
+assert_red "the refused run wrote no file" -- test -e "$WS/opt/.env.production"
+run "$WS/env-waits.sh" >"$WS/b.log" 2>&1
+wait "$A_PID"
+assert_green "the next run writes its files only after the running script ends" \
+  -- test "$(steps)" = "A first DDL,A second DDL,B env file"
+assert_green "compose and DDL files are copied after that wait" \
+  -- grep -qxF '    needs: [build, write-env]' "$DEPLOY_YML"
+
 # The other half: a merge does not cancel a deploy that is running.
 assert_green "deploy.yml queues the next run instead of cancelling the running one" \
-  -- grep -qE '^  cancel-in-progress: false$' "$GUARD_DIR/../../.github/workflows/deploy.yml"
+  -- grep -qE '^  cancel-in-progress: false$' "$DEPLOY_YML"
 
 guard_test_summary "deploy-stack-lock"
