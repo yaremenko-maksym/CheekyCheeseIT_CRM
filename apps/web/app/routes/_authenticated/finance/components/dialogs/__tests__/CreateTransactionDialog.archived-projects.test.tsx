@@ -254,6 +254,13 @@ describe('CreateTransactionDialog: ADMIN income on an archived project (#1994)',
     expect(trigger()).toHaveTextContent('Виберіть проєкт')
   })
 
+  it('cancelling clears a chosen archived project, so the next opening starts empty', async () => {
+    renderDialog()
+    await choose('Old USDT В архіві')
+    fireEvent.click(screen.getByTestId('create-transaction-cancel'))
+    expect(trigger()).toHaveTextContent('Виберіть проєкт')
+  })
+
   it('keeps the archived projects out of the shared projects cache', async () => {
     const qc = renderDialog()
     await optionNames('Old USDT В архіві')

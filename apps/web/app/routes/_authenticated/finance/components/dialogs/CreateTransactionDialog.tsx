@@ -115,7 +115,7 @@ export function CreateTransactionDialog({
           : []
 
   const [type, setType] = useState<DialogTxType>(availableTypes[0] ?? 'SENIOR_INCOME')
-  const [chosenProjectId, setProjectId] = useState('')
+  const [chosenProjectId, setProjectId] = useState<string>()
   const [receiverId, setReceiverId] = useState('')
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState<Currency>('USD')
@@ -271,11 +271,10 @@ export function CreateTransactionDialog({
 
   // A chosen project that left the list on a refetch is no choice: the select shows its placeholder
   // and the validator asks for a project. Kept, it would switch the ADMIN_INCOME route in silence.
-  const projectId = projectPool({ type, adminProjects, dropProjects, myProjects, projects }).some(
-    (p) => p.id === chosenProjectId,
-  )
-    ? chosenProjectId
-    : ''
+  const projectId =
+    projectPool({ type, adminProjects, dropProjects, myProjects, projects }).find(
+      (p) => p.id === chosenProjectId,
+    )?.id ?? ''
 
   // task-admin-income-unified. The project actually selected in the
   // (now-unified) ADMIN_INCOME flow, and whether it routes through
@@ -409,7 +408,7 @@ export function CreateTransactionDialog({
   }
 
   function resetForm() {
-    setProjectId('')
+    setProjectId(undefined)
     setReceiverId('')
     setAmount('')
     setCurrency('USD')
@@ -461,7 +460,7 @@ export function CreateTransactionDialog({
 
   function handleSelectType(txType: DialogTxType) {
     setType(txType)
-    setProjectId('')
+    setProjectId(undefined)
     setReceiverId('')
     expense.resetExpenseScope()
     setFieldErrors({})
