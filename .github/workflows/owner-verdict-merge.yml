@@ -44,10 +44,10 @@ jobs:
     # Every step has its own limit and the job limit covers their sum, so the comment that names the
     # reason is still posted. Worst cases, with 65 s for a hung API call:
     #   the wait: 600 s + a 15 s pause + a last poll of 2 calls = 745 s (limit 13 min);
-    #   the merge: 4 attempts of (checks 60 + 15 + 130 s, about 120 s for the verdict) + 65 s, plus
-    #   40 s of pauses = 1600 s (limit 27 min).
-    # All limits together: 81 min. test-check-required-checks-file.sh recomputes this.
-    timeout-minutes: 85
+    #   the merge: 4 attempts of (checks 60 + 15 + 130 s, verdict 160 s, merge call 65 s), plus 40 s of
+    #   pauses = 1760 s (limit 30 min).
+    # All limits together: 84 min. test-check-required-checks-file.sh recomputes this.
+    timeout-minutes: 88
     steps:
       - name: Find the open PR for this head
         timeout-minutes: 2
@@ -181,7 +181,7 @@ jobs:
       # GitHub refuse it. The checks get only 60 s: a run still going then starts this workflow again
       # when it completes.
       - name: Squash and merge
-        timeout-minutes: 27
+        timeout-minutes: 30
         id: squash
         if: steps.wait_checks.outcome == 'success'
         env:
@@ -199,9 +199,11 @@ jobs:
           OWNER: yaremenko-maksym
         run: bash scripts/devops/gh-merge-pr-with-retry.sh
 
-      # One comment per head AND kind (list-stopped / pending / check-failed / merge-stopped), saying what happened —
-      # later runs for the same head and kind find the marker and stay silent; a pending comment
-      # does not hide a later failure. always(): a failed Squash step must still be reported.
+      # One comment per head AND kind (list-stopped / check-failed / pending / merge-stopped), saying
+      # what happened: later runs for the same head and kind find the marker, in a comment by this
+      # workflow's own bot, and stay silent. The kind comes from the report, also after a stopped merge
+      # step: a stop that only waits for a check is `pending`, so it does not hide a later failure.
+      # always(): a failed Squash step must still be reported.
       - name: Say what is pending or failed (once per head and kind)
         timeout-minutes: 3
         if: always() && steps.decide.outputs.go == 'true' && steps.squash.outcome != 'success'
@@ -224,18 +226,21 @@ jobs:
           if [ "$REQUIRED_CONTEXTS_OUTCOME" = "failure" ]; then
             kind=list-stopped
             next="Reading the required check list stopped the merge before any check was read: the branch protection list and .github/required-checks.json differ (they must be equal sets), branch protection could not be read, or the file on main is unreadable; see the Owner Verdict Merge run log. It does not retry on this head by itself."
-          elif [ "$SQUASH_OUTCOME" = "failure" ]; then
-            kind=merge-stopped
-            next="The merge step stopped for the reason above (without one, see the Owner Verdict Merge run log). It tries again on this head only when CI or Flow Gate completes on it again."
-          elif printf '%s\n' "$report" | grep -q '^fail'; then
+          elif grep -q '^fail ' <<<"$report"; then
             kind=check-failed
             next="A required check FAILED on this commit, so it will NOT merge automatically on this head. A fix is a new push, which needs a new owner verdict for the new head."
+          elif [ "$SQUASH_OUTCOME" = "failure" ] && ! grep -q '^pending ' <<<"$report"; then
+            kind=merge-stopped
+            next="The merge step stopped for the reason above (without one, see the Owner Verdict Merge run log). It tries again on this head only when CI or Flow Gate completes on it again."
           else
             kind=pending
             next="It merges automatically when the pending workflow (CI or Flow Gate) completes green."
           fi
           marker="<!-- owner-verdict-merge:$HEAD_SHA:$kind -->"
-          if gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" --jq '.[].body' | grep -qF "$marker"; then
+          # An unreadable list counts as "not said yet": a second comment is better than none.
+          said=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and ((.body // \"\") | startswith(\"$marker\"))) | .id") || said=""
+          if [ -n "$said" ]; then
             echo "already commented ($kind) for $HEAD_SHA"
             exit 0
           fi
@@ -249,7 +254,7 @@ jobs:
       # Fail toward deploying: an unreadable/empty files.json or a grep error (rc 2) deploys.
       - name: Dispatch production deploy
         timeout-minutes: 2
-        if: always() && steps.squash.outcome == 'success'
+        if: always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -271,7 +276,7 @@ jobs:
 
       - name: Dispatch post-merge CI on main
         timeout-minutes: 2
-        if: always() && steps.squash.outcome == 'success'
+        if: always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -281,7 +286,7 @@ jobs:
       # the sync deletes nothing, so an unreadable file list dispatches it too.
       - name: Dispatch the label sync
         timeout-minutes: 2
-        if: always() && steps.squash.outcome == 'success'
+        if: always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

@@ -20,8 +20,9 @@ when:
     terms joined by `&&` (so no `||`, no `!`, and the implicit success() stays);
   - the wait step's `run` is not exactly the call of wait-required-checks.sh;
   - a squash step does not run wait-required-checks.sh before each attempt (PRE_ATTEMPT), sets no
-    REPORT_FILE (the PR comment takes its reason from there), or, in owner-verdict-merge.yml, does
-    not also run owner-verdict-recheck.sh;
+    REPORT_FILE (the PR comment takes its reason from there), or does not also run the script that
+    reads the approval again: owner-verdict-recheck.sh in owner-verdict-merge.yml, and
+    merge-approval-recheck.sh, as the last one, in auto-merge-on-label.yml;
   - a line of a merge workflow holds the adjacent words `gh pr merge`, or names
     gh-merge-pr-with-retry.sh in another form than MERGE_CALL as the whole line. Any other way to
     merge (`gh api`, an option between the words) is not recognised;
@@ -54,6 +55,7 @@ WAIT_CALL = "bash scripts/devops/wait-required-checks.sh"
 MERGE_CALL = "bash scripts/devops/gh-merge-pr-with-retry.sh"
 WAIT_SCRIPT = "scripts/devops/wait-required-checks.sh"
 VERDICT_SCRIPT = "scripts/devops/owner-verdict-recheck.sh"
+LABEL_SCRIPT = "scripts/devops/merge-approval-recheck.sh"
 MUST_HAVE = (RESOLVE_CALL, WAIT_CALL, "MATCH_HEAD", MERGE_CALL)
 FORBIDDEN = ("branches/main/protection", "required_status_checks")
 # The token scopes wait-required-checks.sh reads with (write includes read).
@@ -299,6 +301,8 @@ def check_order(name, resolve, wait, squash_steps, fails):
             fails.append(f"{name}: the squash step must run {WAIT_SCRIPT} before each attempt (PRE_ATTEMPT)")
         if name == "owner-verdict-merge.yml" and VERDICT_SCRIPT not in checks:
             fails.append(f"{name}: the squash step must also run {VERDICT_SCRIPT} before each attempt (PRE_ATTEMPT)")
+        if name == "auto-merge-on-label.yml" and checks[-1:] != [LABEL_SCRIPT]:
+            fails.append(f"{name}: the squash step must run {LABEL_SCRIPT} as the last check before each attempt (PRE_ATTEMPT)")
         if not env_values(squash, "REPORT_FILE"):
             fails.append(f"{name}: the squash step must set REPORT_FILE, so the PR comment can name why the merge stopped")
 
