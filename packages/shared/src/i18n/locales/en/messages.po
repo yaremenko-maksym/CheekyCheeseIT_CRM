@@ -1186,6 +1186,10 @@ msgstr "MY INCOME"
 msgid "Змініть пошук або фільтри."
 msgstr "Change the search or filters."
 
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Команду створено"
+msgstr "Team created"
+
 #: apps/web/app/hooks/use-vacancies.ts
 msgid "Не вдалося видалити вакансію. Спробуйте ще раз"
 msgstr "Could not delete the vacancy. Try again"
@@ -6162,7 +6166,6 @@ msgid "Розпізнати текст"
 msgstr "Recognize the text"
 
 #: apps/web/app/components/documents/upload-document-dialog.tsx
-#: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 msgid "Завантаження…"
 msgstr "Uploading…"
@@ -10386,6 +10389,7 @@ msgstr "Wallet label (optional)"
 msgid "Збої"
 msgstr "Failing"
 
+#: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx

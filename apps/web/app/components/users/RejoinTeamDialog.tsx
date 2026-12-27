@@ -6,7 +6,12 @@ import type { TeamHrOptionDto, TeamMode, TeamRejoinOptionDto } from '@crm/shared
 import { rejoinTeamSchema } from '@crm/shared'
 import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
-import { getApiErrorMessage, translateZodCode, translateZodIssue } from '@/lib/axios-utils'
+import {
+  getApiErrorMessage,
+  getAxiosStatus,
+  translateZodCode,
+  translateZodIssue,
+} from '@/lib/axios-utils'
 import { Button } from '@/components/ui/button'
 import {
   CrmDialogBody,
@@ -86,7 +91,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
   const rejoin = useMutation({
     mutationFn: (data: { teamMode: TeamMode; dropTeamId?: string; hrIds?: string[] }) =>
       api.post('/users/me/rejoin-team', data),
-    onSuccess: () => {
+    onSuccess: (_, { teamMode }) => {
       void queryClient.invalidateQueries({ queryKey: ['teams'] })
       void queryClient.invalidateQueries({ queryKey: ['team'] })
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
@@ -94,7 +99,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
       void queryClient.invalidateQueries({ queryKey: ['users'] })
       void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
       void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
-      toast.success(t`Команду оновлено`)
+      toast.success(teamMode === 'CREATE_NEW' ? t`Команду створено` : t`Команду оновлено`)
       handleClose()
     },
     onError: (err: unknown) => {
@@ -102,7 +107,8 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
       // The refusal may mean that a chosen HR has just been archived.
       void hrQuery.refetch()
       // The team may have been taken or archived since the list was read: choose from the new list.
-      form.setFieldValue('dropTeamId', '')
+      // Without an answer nothing was refused, so the choice stays.
+      if (getAxiosStatus(err) !== undefined) form.setFieldValue('dropTeamId', '')
       void dropTeamsQuery.refetch()
     },
   })

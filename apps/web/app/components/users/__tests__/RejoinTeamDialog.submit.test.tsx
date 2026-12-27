@@ -67,6 +67,7 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
         hrIds: ['11111111-1111-4111-8111-111111111111'],
       }),
     )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Команду створено'))
     expect(toast.error).not.toHaveBeenCalled()
   })
 
@@ -120,6 +121,27 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
         dropTeamId: TEAM.id,
       }),
     )
+    await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Команду оновлено'))
+  })
+
+  it('keeps the chosen team when the request got no answer: Save sends it again', async () => {
+    answer(() => Promise.resolve({ data: [TEAM] }))
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('Network Error'))
+    renderDialog()
+    const join = screen.getByTestId('rejoin-team-mode-join-drop')
+    await waitFor(() => expect(join).toBeEnabled())
+    fireEvent.click(join)
+    fireEvent.keyDown(await screen.findByTestId('rejoin-drop-team-trigger'), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('option', { name: TEAM.name }))
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByTestId('rejoin-team-submit'))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(api.post).mock.calls[1]![1]).toEqual({
+      teamMode: 'JOIN_DROP_TEAM',
+      dropTeamId: TEAM.id,
+    })
   })
 
   it('reads the list again when the rejoin is refused', async () => {
@@ -128,7 +150,7 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
       .mockResolvedValueOnce({ data: [TEAM] })
       .mockResolvedValue({ data: [] })
     answer(list)
-    vi.mocked(api.post).mockRejectedValueOnce(new Error('taken'))
+    vi.mocked(api.post).mockRejectedValueOnce({ response: { status: 409, data: {} } })
     renderDialog()
     const join = screen.getByTestId('rejoin-team-mode-join-drop')
     await waitFor(() => expect(join).toBeEnabled())
