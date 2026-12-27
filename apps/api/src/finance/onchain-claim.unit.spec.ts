@@ -1021,6 +1021,50 @@ describe('resolveReceiptHashTransition', () => {
     expect(res).toEqual({ txHashPatch: { txHash: H1 }, claimHash: H1, staleClaim: false })
   })
 
+  it.each([
+    ['recorded on the row', { txHash: H2 }],
+    ['recorded, with an old receipt that never named it', { txHash: H2, receiptExternalUrl: null }],
+    ['named only by the old link', { receiptExternalUrl: `https://etherscan.io/tx/${H2}` }],
+  ])(
+    'a link to another transfer, the old one %s → staleClaim if the row holds it',
+    async (_, row) => {
+      for (const [owner, staleClaim] of [
+        ['tx-own', true],
+        ['tx-other', false],
+        [null, false],
+      ] as const) {
+        const h = makeHarness()
+        h.consumedFindFirst.mockResolvedValueOnce(undefined)
+        h.consumedFindFirst.mockResolvedValueOnce(
+          owner ? { purpose: 'SALARY', referenceId: owner } : undefined,
+        )
+        expect(await h.priv.resolveReceiptHashTransition(ownRow(row), H1_URL_UPPER, ADMIN)).toEqual(
+          {
+            txHashPatch: { txHash: H1 },
+            claimHash: H1,
+            staleClaim,
+          },
+        )
+        expect(h.consumedFindFirst).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            where: and(eq(consumedTxHashes.txHash, H2), isNull(consumedTxHashes.releasedAt)),
+          }),
+        )
+      }
+    },
+  )
+
+  it('the same transfer in another notation of the link is not a dropped one', async () => {
+    const h = makeHarness({ consumedFindFirst: { purpose: 'SALARY', referenceId: 'tx-own' } })
+    expect(
+      await h.priv.resolveReceiptHashTransition(
+        ownRow({ receiptExternalUrl: `https://etherscan.io/tx/${H1}` }),
+        H1_URL_UPPER,
+        ADMIN,
+      ),
+    ).toEqual({ txHashPatch: { txHash: H1 }, claimHash: null, staleClaim: false })
+  })
+
   it('new hash already owned by THIS row → patch the column, claim nothing again', async () => {
     const h = makeHarness({ consumedFindFirst: { purpose: 'ADMIN_INCOME', referenceId: 'tx-own' } })
     const res = await h.priv.resolveReceiptHashTransition(ownRow({ txHash: null }), H1, ADMIN)
@@ -1351,12 +1395,12 @@ describe('audit record helpers', () => {
       action: 'RECEIPT_DROPPED_ONCHAIN_HASH',
       metadata: {
         path: 'attachOrReplaceReceipt',
-        reason: 'new-receipt-carries-no-tx-hash-existing-claim-kept',
+        reason: 'new-receipt-does-not-name-the-held-transfer-claim-kept',
       },
     })
     expect(h.events).toEqual([
       'insert',
-      'warn:[onchain-registry] receipt replaced with one carrying NO tx hash on a crediting row — ' +
+      'warn:[onchain-registry] receipt of a crediting row no longer names a transfer the row holds — ' +
         'path=attachOrReplaceReceipt transactionId=tx-9 actorId=actor-3. ' +
         'The previous claim is kept; use releaseOnChainHash if it was wrong.',
     ])

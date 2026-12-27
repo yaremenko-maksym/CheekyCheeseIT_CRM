@@ -660,6 +660,34 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       expect(await activeClaims(hash)).toEqual(claimOf(id))
     })
 
+    it.each([
+      ['only by the link', false],
+      ['by its recorded hash', true],
+    ])(
+      'a link to another transfer is journalled: the salary held the first one %s',
+      async (_, recorded) => {
+        const [first, second] = [newHash(), newHash()]
+        const id = await linkOnlySalary(first)
+        const pointAt = (hash: string) =>
+          app.call(app.admin, 'PATCH', url(id, '/admin-edit'), { receiptExternalUrl: linkOf(hash) })
+        if (recorded) await q(`UPDATE transactions SET tx_hash = $2 WHERE id = $1`, [id, first])
+        okay(await remove(id))
+        okay(await restore(id))
+        expect(await activeClaims(first)).toEqual(claimOf(id))
+
+        okay(await pointAt(second))
+
+        expect(await activeClaims(first)).toEqual(claimOf(id))
+        expect(await activeClaims(second)).toEqual(claimOf(id))
+        const log = await q(
+          `SELECT 1 FROM transaction_audit_log
+         WHERE target_id = $1 AND action = 'RECEIPT_DROPPED_ONCHAIN_HASH'`,
+          [id],
+        )
+        expect(log).toHaveLength(1)
+      },
+    )
+
     /** How one of those two gets its own link back: an ordinary admin edit is enough. */
     it('a corrected link claims its own transfer and leaves the shared one unclaimed', async () => {
       const shared = newHash()

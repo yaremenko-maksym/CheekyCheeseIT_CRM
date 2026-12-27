@@ -108,7 +108,9 @@ export class OnChainClaimService {
    *                     evidence dropped it while the claim stands; the claim is
    *                     KEPT (the transfer really was consumed by this credit) and
    *                     the divergence is recorded. False when the hash was typed
-   *                     separately from the old receipt: that receipt never named it.
+   *                     separately and the new evidence names none: the old receipt
+   *                     never named it. A new hash replaces the recorded one, so then
+   *                     only the claim decides.
    *
    * Throws 400 when the new evidence points at a transfer owned by a DIFFERENT
    * row. Ownership, not value: re-attaching this row's own receipt is fine
@@ -153,6 +155,7 @@ export class OnChainClaimService {
       return { txHashPatch: {}, claimHash: null, staleClaim: false }
     }
 
+    const linkHash = normalizeOnChainTxHash(tx.receiptExternalUrl)
     if (!nextHash) {
       // LOW (round 4): the new receipt carries no hash. The old claim STAYS —
       // that transfer really did fund this credit and must not become
@@ -160,12 +163,9 @@ export class OnChainClaimService {
       // agree). The evidence/hash divergence is what gets recorded, if the old link carried
       // the hash. A row with no recorded hash may still hold the claim of its link: the claim
       // backfill (#1688) and a restore from the trash write one.
-      const linkHash = normalizeOnChainTxHash(tx.receiptExternalUrl)
       const staleClaim =
         linkHash !== null &&
-        (currentHash
-          ? linkHash === currentHash
-          : (await findConsumedTxHash(this.db.db, linkHash))?.referenceId === tx.id)
+        (currentHash ? linkHash === currentHash : await this.holdsTransfer(tx.id, linkHash))
       return { txHashPatch: {}, claimHash: null, staleClaim }
     }
 
@@ -174,12 +174,18 @@ export class OnChainClaimService {
       throw await this.consumedRefusal(nextHash, currentUser)
     }
 
+    const oldHash = currentHash ?? linkHash
     return {
       txHashPatch: { txHash: nextHash },
       // Already ours (referenceId === tx.id) → nothing to claim again.
       claimHash: consumed ? null : nextHash,
-      staleClaim: false,
+      // The row holds two transfers from now on, and its receipt names only the new one.
+      staleClaim: oldHash !== nextHash && (await this.holdsTransfer(tx.id, oldHash)),
     }
+  }
+
+  private async holdsTransfer(transactionId: string, txHash: string | null): Promise<boolean> {
+    return (await findConsumedTxHash(this.db.db, txHash))?.referenceId === transactionId
   }
 
   /**
@@ -517,8 +523,8 @@ export class OnChainClaimService {
   }
 
   /**
-   * LOW (security-review round 4) — the receipt on a crediting row lost its
-   * hash while the old claim stands.
+   * LOW (security-review round 4) — the receipt on a crediting row no longer
+   * names a transfer the row still holds.
    *
    * The claim is deliberately KEPT (that transfer really did fund this credit;
    * releasing it automatically would make it re-spendable), so evidence and
@@ -536,11 +542,11 @@ export class OnChainClaimService {
       action: 'RECEIPT_DROPPED_ONCHAIN_HASH',
       metadata: {
         path: params.path,
-        reason: 'new-receipt-carries-no-tx-hash-existing-claim-kept',
+        reason: 'new-receipt-does-not-name-the-held-transfer-claim-kept',
       },
     })
     this.logger.warn(
-      `[onchain-registry] receipt replaced with one carrying NO tx hash on a crediting row — ` +
+      `[onchain-registry] receipt of a crediting row no longer names a transfer the row holds — ` +
         `path=${params.path} transactionId=${params.transactionId} actorId=${params.actorId}. ` +
         `The previous claim is kept; use releaseOnChainHash if it was wrong.`,
     )
