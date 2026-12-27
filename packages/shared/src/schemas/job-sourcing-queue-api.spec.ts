@@ -414,7 +414,7 @@ describe('request shapes', () => {
         ...body,
         teamId: U1,
         expectedVersion: 2,
-        expectedSubmissionId: U3,
+        expectedSubmissionId: U3.toUpperCase(),
         confirmPossibleDuplicate: true,
       }),
     ).toEqual({
@@ -428,12 +428,22 @@ describe('request shapes', () => {
       { ...body, idempotencyKey: 'retry-1' },
       { ...body, expectedOpportunityRevision: 0 },
       { ...body, expectedVersion: 0 },
-      { ...body, expectedSubmissionId: 'row-1' },
+      { ...body, expectedVersion: 2, expectedSubmissionId: 'row-1' },
       { ...body, seniorId: undefined },
       { ...body, confirmPossibleDuplicate: 'yes' },
     ]) {
       expect(jobQueueSubmitRequestSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
     }
+    // The id only says whose version it is: alone it would be ignored without a word.
+    expect(
+      jobQueueSubmitRequestSchema.safeParse({ ...body, expectedSubmissionId: U3 }).error?.issues,
+    ).toEqual([
+      {
+        code: 'custom',
+        path: ['expectedVersion'],
+        message: 'expectedSubmissionId needs expectedVersion',
+      },
+    ])
   })
 
   it('cancel: needs the expected version and a key', () => {

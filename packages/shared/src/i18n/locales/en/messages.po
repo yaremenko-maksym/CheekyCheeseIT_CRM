@@ -16056,6 +16056,10 @@ msgstr "1 Khreshchatyk St, Kyiv"
 msgid "Дохід з проєкту (готівка)"
 msgstr "Project income (cash)"
 
+#: apps/web/app/components/job-sourcing/SourceBudgetPanel.tsx
+msgid "{stopped} зупинено"
+msgstr "{stopped} stopped"
+
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 msgid "Немає вільної команди дропа, у якій ви були сеньйором."
 msgstr "No free drop team where you were the senior."

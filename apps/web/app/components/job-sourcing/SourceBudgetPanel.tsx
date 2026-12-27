@@ -37,14 +37,17 @@ function SourceBudgetPanelBody({ collapsible }: { collapsible: boolean }) {
   const { i18n, t } = useLingui()
 
   const items = data?.items ?? []
+  // eslint-disable-next-line react-hooks/purity -- every render must read the clock, see above
   const now = Date.now()
   const kinds = items.map((source) => deriveSourceState(source, now).kind)
   const paused = kinds.filter((kind) => kind === 'paused').length
   const blocked = kinds.filter((kind) => kind === 'blocked').length
+  const stopped = kinds.filter((kind) => kind === 'stopped').length
   const summary = data
     ? [
         i18n._(SOURCES_COUNT.id, { n: items.length }),
         ...(paused > 0 ? [t`${paused} призупинено`] : []),
+        ...(stopped > 0 ? [t`${stopped} зупинено`] : []),
         ...(blocked > 0 ? [t`${blocked} заблоковано`] : []),
       ].join(' · ')
     : null

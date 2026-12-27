@@ -164,7 +164,7 @@ describe('JobQueueRow', () => {
         'Go',
         'React',
         'SQL',
-        'ts',
+        'TypeScript',
       ])
       expect(chips.queryByTestId('job-queue-row-keywords-more')).not.toBeInTheDocument()
     })
