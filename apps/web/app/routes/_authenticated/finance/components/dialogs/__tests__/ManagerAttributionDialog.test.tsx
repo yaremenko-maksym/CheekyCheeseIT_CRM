@@ -102,6 +102,18 @@ describe('ManagerAttributionDialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('says in English that the managers load, not that something uploads', async () => {
+    await loadCatalog('en')
+    try {
+      renderDialog(SALARY)
+      const trigger = screen.getByTestId('manager-attribution-manager-trigger')
+      expect(trigger).toHaveTextContent('Loading…')
+      await waitFor(() => expect(trigger).toBeEnabled())
+    } finally {
+      await loadCatalog('uk')
+    }
+  })
+
   it('names the row, says the stored values are not shown, and offers managers only', async () => {
     const { qc } = renderDialog(SALARY)
     const dialog = screen.getByRole('dialog', { name: 'Змінити менеджера' })
