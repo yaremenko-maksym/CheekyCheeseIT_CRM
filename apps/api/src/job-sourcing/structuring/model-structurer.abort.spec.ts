@@ -53,7 +53,7 @@ describe('ModelStructurer: abort and hold (ADR 5.5.3, 5.5.4)', () => {
     vi.useRealTimers()
   })
 
-  function setup(budget = new InMemoryModelBudget()) {
+  function setup(budget = new InMemoryModelBudget(20)) {
     const fake = hangingPort()
     const structurer = new ModelStructurer({
       port: fake.port,
@@ -86,7 +86,7 @@ describe('ModelStructurer: abort and hold (ADR 5.5.3, 5.5.4)', () => {
   })
 
   it('an abandoned call commits once, with no usage, and keeps its slot', async () => {
-    const budget = new InMemoryModelBudget()
+    const budget = new InMemoryModelBudget(20)
     const commit = vi.spyOn(budget, 'commit')
     const { structurer } = setup(budget)
     const run = structurer.structure(request())
@@ -98,7 +98,7 @@ describe('ModelStructurer: abort and hold (ADR 5.5.3, 5.5.4)', () => {
   })
 
   it('a cancelled call commits once, with no usage', async () => {
-    const budget = new InMemoryModelBudget()
+    const budget = new InMemoryModelBudget(20)
     const commit = vi.spyOn(budget, 'commit')
     const { structurer } = setup(budget)
     const cycle = new AbortController()

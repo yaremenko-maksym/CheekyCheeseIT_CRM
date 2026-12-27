@@ -474,21 +474,7 @@ describe('ModelStructurer — LIMITS_EXHAUSTED latches for the cycle (H.2)', () 
     expect(budget.snapshot()).toEqual({ committed: 1, reserved: 0, totalTokens: 0 })
   })
 
-  it('a structurer built limit-exhausted (the readiness answer) never calls the port', async () => {
-    const fake = fakePort(ok)
-    const budget = new InMemoryModelBudget(20)
-    const structurer = new ModelStructurer({ port: fake.port, budget, limitsExhausted: true })
-    const outcome = await structurer.structure(request([rec('1'), rec('2')]))
-    expect(outcome).toEqual({
-      kind: 'LIMITS_EXHAUSTED',
-      remainingIds: ['1', '2'],
-      perRecordIssues: [],
-    })
-    expect(fake.calls).toHaveLength(0)
-    expect(budget.snapshot()).toEqual({ committed: 0, reserved: 0, totalTokens: 0 })
-  })
-
-  it('a new structurer (the next cycle in which the record is due) calls the port again', async () => {
+  it('a new structurer calls the port again', async () => {
     const first = setup(limits)
     await first.structurer.structure(request([rec('1')]))
     const next = setup(ok)
@@ -497,29 +483,9 @@ describe('ModelStructurer — LIMITS_EXHAUSTED latches for the cycle (H.2)', () 
     expect(next.calls).toHaveLength(1)
   })
 
-  it('onResult sees each port result once, in order; a latched run reports nothing', async () => {
-    const seen: { ok: boolean; code?: string | undefined }[] = []
-    const fake = fakePort((_req, call) => (call === 1 ? ok() : limits()))
-    const structurer = new ModelStructurer({
-      port: fake.port,
-      budget: new InMemoryModelBudget(20),
-      onResult: (result) => seen.push({ ok: result.ok, code: result.code }),
-    })
-    await structurer.structure(request([rec('1'), rec('2'), rec('3')]))
-    await structurer.structure(request([rec('4')]))
-    expect(seen).toEqual([
-      { ok: true, code: undefined },
-      { ok: false, code: 'LIMITS_EXHAUSTED' },
-    ])
-  })
-
   it('an ai-input gate refusal still wins over the latch', async () => {
-    const fake = fakePort(ok)
-    const structurer = new ModelStructurer({
-      port: fake.port,
-      budget: new InMemoryModelBudget(20),
-      limitsExhausted: true,
-    })
+    const { structurer } = setup(limits)
+    await structurer.structure(request([rec('1')]))
     expect((await structurer.structure(request([rec('1')], { aiInput: 'no' }))).kind).toBe(
       'SKIPPED_AI_INPUT_NO',
     )
@@ -841,7 +807,7 @@ describe('ModelStructurer — one call in flight per route', () => {
       expect(MAX_TIMER_MS).toBe(2_147_483_647)
       for (const value of [1, 2_147_483_647]) {
         expect(
-          () => new ModelStructurer({ port, budget: new InMemoryModelBudget(), [name]: value }),
+          () => new ModelStructurer({ port, budget: new InMemoryModelBudget(20), [name]: value }),
         ).not.toThrow()
       }
     },
@@ -856,7 +822,7 @@ describe('ModelStructurer — one call in flight per route', () => {
   )('rejects %s = %s', (name, value) => {
     const { port } = fakePort(ok)
     expect(
-      () => new ModelStructurer({ port, budget: new InMemoryModelBudget(), [name]: value }),
+      () => new ModelStructurer({ port, budget: new InMemoryModelBudget(20), [name]: value }),
     ).toThrow(new RegExp(`^${name} must be an integer in 1\\.\\.2147483647, got `))
   })
 })
