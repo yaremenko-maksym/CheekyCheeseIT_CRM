@@ -157,10 +157,15 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     return jsonValid(r, archiveImpactSchema, impact)
   })
 
+  /** Who was archived in this test: his profile says so with the date of the archive answer. */
+  const archived = new Set<string>()
+  const ARCHIVED_AT = '2026-01-01T00:00:00.000Z'
+
   // /users/:id/unarchive — pair-unarchive for SENIOR, single for others
   await page.route(new RegExp(`${API_RE}/users/([^/?]+)/unarchive$`), (r) => {
     const targetId = r.request().url().split('/').slice(-2, -1)[0]
     const target = ALL_USERS.find((u) => u.id === targetId) ?? user
+    archived.delete(targetId!)
     return jsonOk(r, { ...target, archivedAt: null })
   })
 
@@ -194,14 +199,19 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
     const found = ALL_USERS.find((u) => u.id === id) ?? user
     const method = r.request().method()
     if (method === 'PATCH' || method === 'DELETE') {
+      if (method === 'DELETE') archived.add(id!)
       return jsonOk(r, {
         ...found,
         ...(JSON.parse(r.request().postData() ?? '{}') as object),
-        ...(method === 'DELETE' && { archivedAt: '2026-01-01T00:00:00.000Z' }),
+        ...(method === 'DELETE' && { archivedAt: ARCHIVED_AT }),
       })
     }
     // GET — return UserWithPermissionsResponse; viewer is `user`, target is `found`
-    return jsonValid(r, userWithPermissionsResponseSchema, buildAdminViewingUser(found))
+    const view = buildAdminViewingUser(found) as { user: object }
+    return jsonValid(r, userWithPermissionsResponseSchema, {
+      ...view,
+      user: { ...view.user, ...(archived.has(id!) && { archivedAt: ARCHIVED_AT }) },
+    })
   })
   // Drop role - phase 1 (AC1): POST /api/users/drops creates a DROP user AND atomically
   // provisions a drop-team. The API answers createDropResponseSchema, `{ user, teamId }` (audit §K);
