@@ -4,7 +4,15 @@
  * `useDeviceClass` is mocked through a module-level variable, so a `rerender` after changing it
  * is exactly what a rotation / resize across a breakpoint does to the component.
  */
-import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { Drawer } from '@base-ui/react/drawer'
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event'
 import { QUIET_MS } from '@/hooks/use-quiet-start'
@@ -377,8 +385,11 @@ describe('ResponsiveSheet', () => {
     const onOpenChange = vi.fn()
     renderSheet({ onOpenChange, side: c.side })
     await screen.findByRole('dialog')
+    const close = screen.getByRole('button', { name: 'Закрити' })
 
-    await user.click(screen.getByRole('button', { name: 'Закрити' }))
+    // The press leaves the focus in the field: an error line that moves the button cannot lose the click.
+    expect(fireEvent.mouseDown(close)).toBe(false)
+    await user.click(close)
 
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })

@@ -114,7 +114,8 @@ function MonthGap({ month, onClose }: { month: string; onClose: () => void }) {
         setConfirmOpen(false)
         qc.setQueryData(queryKey, report)
         refresh()
-        const left = report.missing.filter(canAccrue).length
+        // A person without a salary is still not accrued, so the month is not done.
+        const left = report.missing.length
         if (left > 0)
           toast.warning(t`Не всі зарплати за ${monthLabel} нараховано. Ще без нарахування: ${left}`)
         else toast.success(t`Зарплати за ${monthLabel} нараховано`)

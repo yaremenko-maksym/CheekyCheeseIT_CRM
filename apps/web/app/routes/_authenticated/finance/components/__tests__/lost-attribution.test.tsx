@@ -43,6 +43,8 @@ const TX = {
   salaryMonth: '2026-12',
   txDate: '2026-12-01T00:00:00.000Z',
   createdAt: '2026-12-01T08:00:00.000Z',
+  managerId: OLENA,
+  managerSharePercent: 26,
 } as TransactionDto
 
 const entry = (metadata: object) => ({
@@ -193,12 +195,14 @@ describe('a lost change of the manager', () => {
     expect(journalReads()).toBe(0)
   })
 
-  it('«Без менеджера» with nothing in the journal: it may have had none, so it stays', async () => {
+  it('«Без менеджера» with nothing in the journal: the row keeps its manager, so not saved', async () => {
     await lose(NOBODY, SERVER_LIMIT_MS)
     await openRow()
     refresh()
-    await waitFor(() => expect(text()).toHaveTextContent('Поки невідомо'))
-    expect(getRowWrite(TX.id)?.phase).toBe('unknown')
+    await settled()
+    expect(getRowWrite(TX.id)).toBeUndefined()
+    expect(toldNow()).toEqual([])
+    expect(refusals()).toHaveLength(1)
   })
 
   it.each([

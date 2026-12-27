@@ -38,6 +38,8 @@ const row = (i: number, over: object = {}) => ({
   salaryMonth: '2026-12',
   salaryOverrideConflict: i === 1,
   txHash: null,
+  managerId: idOf(900),
+  managerSharePercent: 20,
   rejectionReason: null,
   payoutRequestId: null,
   validatedBy: null,
@@ -95,8 +97,13 @@ async function fillManager(page: Page, width: number) {
   }
   const dialog = page.getByRole('dialog', { name: 'Змінити менеджера' })
   await expect(dialog).toBeVisible()
+  // It opens with what the row has, and nothing is there to save.
+  const trigger = page.getByTestId('manager-attribution-manager-trigger')
+  await expect(trigger).toHaveText(MANAGER.displayName)
+  await expect(page.getByTestId('manager-attribution-percent-input')).toHaveValue('20')
+  await expect(page.getByTestId('manager-attribution-save')).toBeDisabled()
   await page.waitForTimeout(600)
-  await page.getByTestId('manager-attribution-manager-trigger').click()
+  await trigger.click()
   await page.getByRole('option', { name: MANAGER.displayName }).click()
   await page.getByTestId('manager-attribution-percent-input').fill('26')
   return dialog
@@ -237,6 +244,8 @@ for (const width of [320, 375, 768, 1024, 1440])
       await expect(question).toHaveCount(0)
       await expect(dialog.getByRole('listitem')).toHaveCount(1)
       expect(runs).toBe(1)
+      // The person without a salary is not accrued either.
+      await expect(page.getByText(/Ще без нарахування: 1/)).toBeVisible()
       await shot(page, `gap-after-${width}`)
     })
 

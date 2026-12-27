@@ -353,6 +353,10 @@ export function UserDialog(props: UserDialogProps) {
   useEffect(() => {
     rateAsked.current = false
   }, [open])
+  // The question about the email belongs to one user: it goes when that user changes or goes away.
+  useEffect(() => {
+    setPendingEmailChange(null)
+  }, [editingUser?.id])
   useEffect(() => {
     if (!rateAsked.current) return
     if (lacksRate(form.state.values.salaryCurrency)) return
@@ -393,11 +397,31 @@ export function UserDialog(props: UserDialogProps) {
           t({ message: 'Завантаження…', context: 'job source list' })
         : t`Зберегти`
 
+  // Escape and the corner X leave the focus in the field, and a changed email asks its question on blur.
+  const askEmailOrClose = () => {
+    const field = document.activeElement
+    if (
+      isEdit &&
+      field instanceof HTMLInputElement &&
+      field.type === 'email' &&
+      field.value !== '' &&
+      field.value !== originalEmail
+    ) {
+      field.blur()
+      // The field lost the focus to nothing: after the answer it goes to the X, one press from closing.
+      focusAfterWarning.current = document.querySelector<HTMLElement>(
+        '[data-testid="user-dialog"] [data-testid="dialog-close"]',
+      )
+    } else {
+      handleClose()
+    }
+  }
+
   // ── Render ───────────────────────────────────────────────────────────────
   return (
     <>
       {/* A click outside also opens the email warning; the dialog under it stays until that is answered. */}
-      <Dialog open={open} onOpenChange={(o) => !o && !pendingEmailChange && handleClose()}>
+      <Dialog open={open} onOpenChange={(o) => !o && !pendingEmailChange && askEmailOrClose()}>
         <CrmDialogContent maxWidth="sm:max-w-lg" data-testid="user-dialog">
           <CrmDialogHeader>
             <DialogTitle className="flex items-center gap-2">

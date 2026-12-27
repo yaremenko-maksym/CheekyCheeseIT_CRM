@@ -54,6 +54,7 @@ const SETTLEMENT = {
 } as TransactionDto
 
 const PERCENT = 'manager-attribution-percent-input'
+const GONE = 'Поточного менеджера немає серед активних. Виберіть іншого.'
 const save = () => screen.getByTestId('manager-attribution-save')
 
 function deferred<T>() {
@@ -120,11 +121,10 @@ describe('ManagerAttributionDialog', () => {
     }
   })
 
-  it('names the row, says the stored values are not shown, and offers managers only', async () => {
+  it('names the row and offers managers only', async () => {
     const { qc } = renderDialog(SALARY)
     const dialog = screen.getByRole('dialog', { name: 'Змінити менеджера' })
     expect(dialog).toHaveTextContent(SALARY_SUBJECT.replace('\u00a0', ' '))
-    expect(dialog).toHaveTextContent('Поточний менеджер і його відсоток тут не показані')
     const trigger = screen.getByTestId('manager-attribution-manager-trigger')
     expect(trigger).toHaveTextContent('Завантажуємо менеджерів')
     // An unanswered request is not an empty list.
@@ -138,6 +138,94 @@ describe('ManagerAttributionDialog', () => {
     expect(options.map((o) => o.textContent)).toEqual(['Без менеджера', 'Kostya'])
     // The key the other finance dialogs read the same list under.
     expect(qc.getQueryData(['users-all'])).toEqual(USERS)
+  })
+
+  it('opens with the stored manager and percent, and saves a new percent for the same manager', async () => {
+    renderDialog({ ...SALARY, managerId: KOSTYA, managerSharePercent: 26 })
+    const trigger = screen.getByTestId('manager-attribution-manager-trigger')
+    // The name is not known before the list loads.
+    expect(trigger).toHaveTextContent('Завантажуємо менеджерів')
+    await waitFor(() => expect(trigger).toHaveTextContent('Kostya'))
+    expect(screen.getByTestId(PERCENT)).toHaveValue('26')
+    expect(screen.queryByText(GONE)).not.toBeInTheDocument()
+    fireEvent.change(screen.getByTestId(PERCENT), { target: { value: '30' } })
+    fireEvent.click(save())
+    await waitFor(() =>
+      expect(setManagerAttribution).toHaveBeenCalledWith('tx-a', {
+        managerId: KOSTYA,
+        managerSharePercent: 30,
+      }),
+    )
+  })
+
+  it('has nothing to save while the stored values stand', async () => {
+    renderDialog({ ...SALARY, managerId: KOSTYA, managerSharePercent: 26 })
+    const percent = await screen.findByTestId(PERCENT)
+    expect(save()).toBeDisabled()
+    fireEvent.change(percent, { target: { value: '30' } })
+    expect(save()).toBeEnabled()
+    fireEvent.change(percent, { target: { value: ' 26 ' } })
+    expect(save()).toBeDisabled()
+    // An empty percent has to be named, so the button answers.
+    fireEvent.change(percent, { target: { value: '' } })
+    expect(save()).toBeEnabled()
+    fireEvent.change(percent, { target: { value: '26' } })
+    await choose('Без менеджера')
+    expect(save()).toBeEnabled()
+  })
+
+  it('the stored percent has its place, and nothing to save, before the managers are here', () => {
+    get.mockReturnValue(new Promise(() => {}))
+    renderDialog({ ...SALARY, managerId: KOSTYA, managerSharePercent: 26 })
+    expect(screen.getByTestId(PERCENT)).toHaveValue('26')
+    expect(save()).toBeDisabled()
+  })
+
+  it('a stored percent of zero is a percent', () => {
+    renderDialog({ ...SALARY, managerId: KOSTYA, managerSharePercent: 0 })
+    expect(screen.getByTestId(PERCENT)).toHaveValue('0')
+    expect(save()).toBeDisabled()
+  })
+
+  it('a stored manager without a percent is asked for one', async () => {
+    renderDialog({ ...SALARY, managerId: KOSTYA, managerSharePercent: null })
+    const trigger = screen.getByTestId('manager-attribution-manager-trigger')
+    await waitFor(() => expect(trigger).toHaveTextContent('Kostya'))
+    expect(save()).toBeEnabled()
+  })
+
+  it('a salary stored without a manager opens as "without a manager"', async () => {
+    renderDialog({ ...SALARY, managerId: null, managerSharePercent: null })
+    const trigger = screen.getByTestId('manager-attribution-manager-trigger')
+    await waitFor(() => expect(trigger).toBeEnabled())
+    expect(trigger).toHaveTextContent('Без менеджера')
+    expect(screen.queryByText(GONE)).not.toBeInTheDocument()
+    expect(save()).toBeDisabled()
+    // Another choice wins over the stored one.
+    await choose('Kostya')
+    expect(trigger).toHaveTextContent('Kostya')
+    expect(save()).toBeEnabled()
+  })
+
+  it('a settlement that lost its manager asks for one', async () => {
+    renderDialog({ ...SETTLEMENT, managerId: null, managerSharePercent: null })
+    const trigger = screen.getByTestId('manager-attribution-manager-trigger')
+    await waitFor(() => expect(trigger).toBeEnabled())
+    expect(trigger).toHaveTextContent('Виберіть менеджера')
+  })
+
+  it('a stored manager who is no longer active has to be replaced', async () => {
+    renderDialog({ ...SALARY, managerId: USERS[1]!.id, managerSharePercent: 26 })
+    expect(screen.queryByText(GONE)).not.toBeInTheDocument()
+    expect(await screen.findByText(GONE)).toBeInTheDocument()
+    expect(screen.getByTestId('manager-attribution-manager-trigger')).toHaveTextContent(
+      'Виберіть менеджера',
+    )
+    fireEvent.click(save())
+    expect(setManagerAttribution).not.toHaveBeenCalled()
+    await choose('Kostya')
+    expect(screen.queryByText(GONE)).not.toBeInTheDocument()
+    expect(screen.getByTestId(PERCENT)).toHaveValue('26')
   })
 
   it('marks no field before the first press', async () => {
@@ -376,7 +464,9 @@ describe('ManagerAttributionDialog', () => {
 
   it('says when there is no manager to choose', async () => {
     get.mockResolvedValue({ data: [USERS[1]] })
-    renderDialog(SETTLEMENT)
+    renderDialog({ ...SETTLEMENT, managerId: 'gone' })
     expect(await screen.findByText('Активних менеджерів немає')).toBeInTheDocument()
+    // "Choose another" would contradict it.
+    expect(screen.queryByText(GONE)).not.toBeInTheDocument()
   })
 })

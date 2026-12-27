@@ -33,8 +33,8 @@ export interface RowWrite {
   /** Its values are still in this tab. After a reload nobody can compare them any more. */
   isHeld?: boolean
   /**
-   * What a change of the manager sent. No status tells whether it landed, and no list has these
-   * values: `useCheckRow` compares them with the journal of the row.
+   * What a change of the manager sent. No status tells whether it landed: `useCheckRow` compares
+   * these values with the journal of the row.
    */
   attribution?: TransactionManagerAttributionBody
 }

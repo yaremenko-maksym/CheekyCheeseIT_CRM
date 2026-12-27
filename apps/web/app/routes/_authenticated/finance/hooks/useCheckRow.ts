@@ -22,8 +22,8 @@ interface Attribution {
 
 /**
  * «Оновити» of a row whose write has no known result: reads the row again; `false`: it could not be
- * read. A change of the manager is settled here, because no row has the manager: the newest entry of
- * the journal that names one is compared with what was sent.
+ * read. A change of the manager is settled here: the newest entry of the journal that names one is
+ * compared with what was sent. Without an entry the manager and the percent of the row still stand.
  */
 export function useCheckRow(tx: TransactionDto | null): () => Promise<boolean> {
   const client = useQueryClient()
@@ -45,7 +45,8 @@ export function useCheckRow(tx: TransactionDto | null): () => Promise<boolean> {
     // Stryker disable next-line BooleanLiteral: the notice left with its marker, nobody reads the answer.
     if (getRowWrite(tx.id) !== write) return true
     const entry = journal.find(({ metadata }) => metadata['managerShare'])
-    const stored = (entry?.metadata['managerShare'] as { after?: Attribution } | undefined)?.after
+    const share = entry?.metadata['managerShare'] as { after?: Attribution } | undefined
+    const stored = share ? share.after : tx
     if (
       stored?.managerId === sent.managerId &&
       stored.managerSharePercent === sent.managerSharePercent
@@ -56,11 +57,10 @@ export function useCheckRow(tx: TransactionDto | null): () => Promise<boolean> {
       // Stryker disable next-line BooleanLiteral: the notice left with its marker, nobody reads the answer.
       return true
     }
-    // The server may still be at it. And a row that never had a manager has no entry: whether
-    // «Без менеджера» was written, nothing tells.
+    // The server may still be at it.
     const isOver = readAt >= write.at + SERVER_LIMIT_MS
     const userId = knownUserId()
-    if (isOver && userId && (stored || sent.managerId)) {
+    if (isOver && userId) {
       endRowWrite(tx.id)
       addRowFailure({
         action: 'attribution',

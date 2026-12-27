@@ -123,6 +123,24 @@ for (const [form, over, open] of [
     await expect(amount).toHaveValue('90')
   })
 
+test('the corner X closes a window with a wrong field at the first click', async ({ page }) => {
+  await openTable(page, [
+    row(1, { type: 'SALARY', status: 'PENDING', receiverId: USERS.junior.id }),
+  ])
+  // High enough for the window to grow when the error line appears: that moves the X away.
+  await page.setViewportSize({ width: 1440, height: 1300 })
+  await page.getByTestId(/^tx-row-menu-/).click()
+  await page.getByTestId(/^tx-row-pay-salary-/).click()
+  const dialog = page.getByTestId('pay-salary-dialog')
+  await dialog.getByTestId('amount-currency-amount-input').fill('1 0')
+  // The window stands still before the press.
+  await page.waitForTimeout(700)
+  // Between the press and the release, as a hand does: the error line had the time to appear. Near the
+  // lower edge: the X is 44 px high and moved 20 px, so its middle would stay under the pointer.
+  await dialog.getByTestId('dialog-close').click({ delay: 200, position: { x: 22, y: 42 } })
+  await expect(dialog).toHaveCount(0)
+})
+
 /** What has the focus, as the row it belongs to: its id, or the element itself outside of a row. */
 const focusedRow = (page: Page) =>
   page.evaluate(() => {

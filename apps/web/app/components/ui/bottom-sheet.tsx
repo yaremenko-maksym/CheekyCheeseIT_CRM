@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Drawer } from '@base-ui/react/drawer'
 import { useLingui } from '@lingui/react/macro'
 import { X } from 'lucide-react'
+import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { isPressHeld } from '@/lib/hold-presses'
 import { cn } from '@/lib/utils'
 
@@ -284,6 +285,7 @@ export function BottomSheet({
                   {dismissible && !lead ? (
                     <Drawer.Close
                       aria-label={t`Закрити`}
+                      onMouseDown={keepFieldFocus}
                       className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-opacity hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <X className="h-5 w-5" aria-hidden />

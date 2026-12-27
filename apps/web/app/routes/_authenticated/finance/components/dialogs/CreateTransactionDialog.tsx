@@ -9,7 +9,7 @@ import { FINE_POINTER_QUERY, useMediaQuery } from '@/hooks/use-media-query'
 import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
-import { focusFirstInvalid } from '@/lib/focus-first-invalid'
+import { focusFirstInvalid, keepFieldFocus } from '@/lib/focus-first-invalid'
 import { holdPresses } from '@/lib/hold-presses'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { snackbar } from '@/lib/undo-toast'
@@ -732,6 +732,7 @@ function CreateTransactionForm({
           <button
             type="button"
             onClick={requestClose}
+            onMouseDown={keepFieldFocus}
             className="-mx-2 flex min-h-11 shrink-0 items-center gap-2 rounded-md px-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             data-testid="create-transaction-cancel"
           >

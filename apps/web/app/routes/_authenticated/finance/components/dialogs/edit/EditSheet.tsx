@@ -124,6 +124,7 @@ export function EditSheet({
           <button
             type="button"
             onClick={() => leave(onClose)}
+            onMouseDown={keepFieldFocus}
             className="-mx-2 flex min-h-11 shrink-0 items-center gap-2 rounded-md px-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             data-testid={`${testId}-cancel`}
           >

@@ -279,6 +279,12 @@ describe('CreateTransactionDialog — footer copy (i18n-3d-pr3)', () => {
     expect(screen.getByTestId('create-transaction-cancel')).toHaveTextContent('Скасувати')
     expect(screen.getByTestId('create-transaction-submit')).toHaveTextContent('Зберегти')
   })
+
+  it('a press on "Скасувати" leaves the focus in the field, so an error line cannot lose the click', () => {
+    currentRole = 'ADMIN'
+    renderDialog()
+    expect(fireEvent.mouseDown(screen.getByTestId('create-transaction-cancel'))).toBe(false)
+  })
 })
 
 // PR #1526 (ACCOUNTANT removal): which lookups the dialog fetches, per role.

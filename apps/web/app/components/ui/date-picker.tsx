@@ -7,6 +7,7 @@ import { formatDate, kyivToday, type Locale } from '@crm/shared'
 import { Calendar } from './calendar'
 import { Button } from './button'
 import { Popover, PopoverContent, PopoverTrigger } from './popover'
+import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
 
@@ -76,6 +77,7 @@ export function DatePickerField({
           aria-label={ariaLabel}
           aria-describedby={ariaDescribedBy}
           aria-invalid={ariaInvalid}
+          onMouseDown={keepFieldFocus}
           data-testid={dataTestId}
           className={cn(
             'w-full justify-start text-left font-normal',

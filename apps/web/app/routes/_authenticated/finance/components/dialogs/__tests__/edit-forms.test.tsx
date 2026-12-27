@@ -1564,6 +1564,11 @@ describe('what is said about a save', () => {
 })
 
 describe('the sheet by device', () => {
+  it('a press on the way out leaves the focus in the field, so an error line cannot lose the click', () => {
+    open(ADMIN, row())
+    expect(fireEvent.mouseDown(screen.getByTestId('admin-edit-cancel'))).toBe(false)
+  })
+
   it('a mouse at hand: key hints, the first field; without it: neither', () => {
     open(ADMIN, row())
     expect(screen.getByTestId('admin-edit-cancel')).toHaveTextContent('Esc')

@@ -3,7 +3,7 @@
  * the reduced-motion opt-out (PR #1401, fix round 1).
  */
 import { useState } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -29,6 +29,11 @@ describe('SheetContent', () => {
   it('shows the named close control by default', () => {
     renderSheet()
     expect(screen.getByRole('button', { name: 'Закрити' })).toBeInTheDocument()
+  })
+
+  it('a press on Close leaves the focus in the field, so an error line that moves it cannot lose the click', () => {
+    renderSheet()
+    expect(fireEvent.mouseDown(screen.getByTestId('dialog-close'))).toBe(false)
   })
 
   // The 44 px control sits 2 px from the screen edge, so an outer ring would be cut off there.
