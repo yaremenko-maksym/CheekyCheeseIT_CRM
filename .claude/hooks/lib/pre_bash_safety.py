@@ -331,8 +331,8 @@ visited = [posix_path(str(data.get("cwd") or "."))]
 wrapped = []  # the folders `env -C` and `sudo -D` give one command, and the code it starts
 # `cd <a plain word>` moves where the text says, these programs do not move the shell, and any
 # other command may (`popd`, `eval`, `. file`, zsh's `noglob cd` and `..`) or may move the folder
-# itself (`git mv`). What a package script does is not read, here as anywhere.
-STAYS = {"rm", "rmdir", "ls", "pwd", "echo", "true", "mkdir", "touch", "cp", "npm", "npx", "pnpm", "node"}
+# itself (`git mv`, `pnpm exec mv`, `node -e`).
+STAYS = {"rm", "rmdir", "ls", "pwd", "echo", "true", "mkdir", "touch", "cp"}
 
 
 def stays_plain(seg):

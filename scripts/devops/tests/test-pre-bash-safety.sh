@@ -1504,14 +1504,14 @@ while IFS= read -r c <&3; do
 done 3<<'ROWS'
 cd /users/other && rm -rf *
 cd /ETC/ssh && rm -rf *
-(cd a/b/c); rm -rf ../../../../../*
-(cd a/b/c && true) && rm -rf ../../../../../*
-cd a/b/c/d; rm -rf ../../../../../*
-bash -c 'cd a/b/c/d' && rm -rf ../../../../../*
-cd a/b/c/d || true; rm -rf ../../../../../*
-cd a/b/c/d | cat && rm -rf ../../../../../*
+(cd a/b/c); rm -rf ../../../*
+(cd a/b/c && true) && rm -rf ../../../*
+cd a/b/c/d; rm -rf ../../../../*
+bash -c 'cd a/b/c/d' && rm -rf ../../../../*
+cd a/b/c/d || true; rm -rf ../../../../*
+cd a/b/c/d | cat && rm -rf ../../../../*
 (cd a/b/c); cd ../../../../.. && rm -rf *
-cd a/b/c && cd - && rm -rf ../../../../../*
+cd a/b/c && cd - && rm -rf ../../../*
 cd a/b/c && c"d" "-" && rm -rf ../*
 cd a/b/c && cd ~- && rm -rf ../*
 cd a/b/c && cd "$OLDPWD" && rm -rf ../*
@@ -1520,21 +1520,26 @@ pushd a/b/c && pushd +1 && rm -rf ../*
 pushd a/b/c && cd ~1 && rm -rf ../*
 pushd a/b/c && p"opd" && rm -rf ../*
 cd a/b/c && cd a/b/c . && rm -rf ../*
-! cd a/b/c && rm -rf ../../../../../*
-cd a/b/c/d && noglob cd .. && rm -rf ../../../../../*
-cd a/b/c/d && $x && rm -rf ../../../../../*
-cd a/b/c/d && . ./up.sh && rm -rf ../../../../../*
-cd a/b/c/d && eval "$x" && rm -rf ../../../../../*
-cd a/b/c/d && chdir .. && rm -rf ../../../../../*
-cd a/b/c/d && .. && rm -rf ../../../../../*
-cd a/b/c/d && CDPATH=/ cd etc && rm -rf ../../../../../*
-CDPATH=/ && cd a/b/c/d && rm -rf ../../../../../*
-cd a/b/c/d && cd $x && rm -rf ../../../../../*
-cd a/b/c/d && cd {..,x} && rm -rf ../../../../../*
+! cd a/b/c && rm -rf ../../../*
+cd a/b/c/d && noglob cd .. && rm -rf ../../../../*
+cd a/b/c/d && $x && rm -rf ../../../../*
+cd a/b/c/d && . ./up.sh && rm -rf ../../../../*
+cd a/b/c/d && eval "$x" && rm -rf ../../../../*
+cd a/b/c/d && chdir .. && rm -rf ../../../../*
+cd a/b/c/d && .. && rm -rf ../../../../*
+cd a/b/c/d && CDPATH=/ cd etc && rm -rf ../../../../*
+CDPATH=/ && cd a/b/c/d && rm -rf ../../../../*
+cd a/b/c/d && cd $x && rm -rf ../../../../*
+cd a/b/c/d && cd {..,x} && rm -rf ../../../../*
 cd $HOMEX/a/b/c && rm -rf ../../../../*
-cd a/b/c/d && mv ../../d /srv/people/dev/x && rm -rf ../../../../../*
-cd a/b/c/d && git mv ../d ../../../d && rm -rf ../../../../../*
-pushd -n a/b/c/d && rm -rf ../../../../../*
+cd a/b/c/d && mv ../../d /srv/people/dev/x && rm -rf ../../../../*
+cd a/b/c/d && git mv ../d ../../../d && rm -rf ../../../../*
+pushd -n a/b/c/d && rm -rf ../../../../*
+cd a/b/c/d && pnpm exec mv ../d ../../../d && rm -rf ../../../../*
+cd a/b/c/d && pnpm exec git mv ../d ../../../d && rm -rf ../../../../*
+cd a/b/c/d && npm run up && rm -rf ../../../../*
+cd a/b/c/d && npx mv ../d ../../../d && rm -rf ../../../../*
+cd a/b/c/d && node -e 'x' && rm -rf ../../../../*
 ROWS
 while IFS= read -r c <&3; do
   assert_green "a relative rm inside the project: $c" -- at /Users/dev /Users/dev/proj "$c"
@@ -1542,7 +1547,7 @@ done 3<<'ROWS'
 cd a/b/c/d && rm -rf ../../../*
 cd -P 2026/x && rm -rf ../dist
 cd "$HOME/proj/a/b" && rm -rf ../dist
-cd apps/web && pnpm build && cp a b && rm -rf ../dist
+cd apps/web && mkdir -p x && cp a b && rm -rf ../dist
 cd apps && rm -rf ../dist && (cd web && rm -rf ../dist)
 for i in a b; do cd ../$i; ls; cd ../x; rm -rf dist; done
 ROWS
