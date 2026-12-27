@@ -1,7 +1,7 @@
-import { deflateSync } from 'node:zlib'
+import { constants, deflateSync } from 'node:zlib'
 import { encodeResumeMessage } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
-import { countTextOperators, inspectPdfContent } from './resume-pdf-inspect.util'
+import { countTextOperators, inspectPdfContent, MAX_PDF_STREAMS } from './resume-pdf-inspect.util'
 
 const latin1 = (text: string): Buffer => Buffer.from(text, 'latin1')
 
@@ -117,6 +117,54 @@ describe('inspectPdfContent: what a stream is charged', () => {
     await expect(
       inspectPdfContent(stream(damaged, '/Filter /FlateDecode'), 1, 1024 * 1024),
     ).rejects.toThrow('RESUME_PDF_TOO_LARGE')
+  })
+
+  // The parser keeps what it unpacked before the damage. zlib gives it in chunks of 1 KB, so less
+  // than one chunk may be missing.
+  const damaged: Array<[string, (content: Buffer) => Buffer]> = [
+    [
+      'a wrong checksum',
+      (content) => Buffer.concat([deflateSync(content).subarray(0, -4), Buffer.alloc(4)]),
+    ],
+    ['a cut end', (content) => deflateSync(content).subarray(0, -4)],
+    [
+      'a broken block',
+      (content) =>
+        Buffer.concat([
+          deflateSync(content, { finishFlush: constants.Z_SYNC_FLUSH }),
+          Buffer.from([0x07]),
+        ]),
+    ],
+  ]
+
+  it.each(damaged)('%s: the bytes in front of it are charged', async (_name, pack) => {
+    const content = latin1(' Tj'.repeat(10_000))
+    const info = await inspectPdfContent(stream(pack(content)), 1)
+    expect(info.contentBytes).toBeGreaterThan(content.length - 1024)
+    expect(info.contentBytes).toBeLessThanOrEqual(content.length)
+    expect(info.textOperators).toBeGreaterThan(10_000 - 1024 / 3)
+  })
+
+  it.each(damaged)('%s does not hide a stream that every page reads', async (_name, pack) => {
+    const packed = pack(Buffer.alloc(2 * 1024 * 1024))
+    await expect(inspectPdfContent(stream(packed), 30)).rejects.toThrow('RESUME_FILE_TOO_COMPLEX')
+  })
+
+  it('plain content behind a few compressed bytes is charged as it is', async () => {
+    const body = Buffer.concat([deflateSync(Buffer.alloc(0)), latin1(' Tj Tj')])
+    await expect(inspectPdfContent(stream(body), 1)).resolves.toMatchObject({
+      contentBytes: body.length,
+      textOperators: 2,
+    })
+  })
+
+  it('the number of streams is limited, before the next one is unpacked', async () => {
+    const full = Buffer.concat(Array.from({ length: MAX_PDF_STREAMS }, () => stream('x')))
+    await expect(inspectPdfContent(full, 1)).resolves.toMatchObject({ streams: MAX_PDF_STREAMS })
+    const overBudget = stream(deflateSync(Buffer.alloc(1024 * 1024)))
+    await expect(
+      inspectPdfContent(Buffer.concat([full, overBudget]), 1, 512 * 1024),
+    ).rejects.toThrow('RESUME_FILE_TOO_COMPLEX')
   })
 
   it('the busiest stream is the largest one, not the last one', async () => {

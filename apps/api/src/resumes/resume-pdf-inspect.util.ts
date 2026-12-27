@@ -3,7 +3,7 @@
  * Imported through `./resume-source.util`, which exports the public names.
  */
 import { promisify } from 'node:util'
-import { inflate } from 'node:zlib'
+import { constants, createInflate, inflate } from 'node:zlib'
 import { encodeResumeMessage } from '@crm/shared'
 import { ResumeSourceRefusal } from './resume-source-refusal'
 
@@ -47,12 +47,24 @@ export const MAX_PDF_PAGES = 30
  * all pages share once per page, and 31 MiB shared by 30 pages did not finish in 240 s. Every stream
  * counts there except images and what `isReadOnce` names. The price is that a long file with one very
  * large stream is refused even when only one page uses it: over about 1 MB on 30 pages.
- * It is no proof. Many streams that all pages share get past it, and so does content marked as an
- * image (`/Subtype /Image`: not charged at all), a font, an attachment or metadata, and a file built
- * to mislead this byte scan. `pages x all content` would refuse real documents, so for those shapes
- * the sandbox deadline stays the bound.
+ * It is no proof. These shapes get past it:
+ *   - many streams that all pages share;
+ *   - content marked as an image (`/Subtype /Image`: not charged at all), a font, an attachment or
+ *     metadata;
+ *   - content that begins like a font or colour profile (`true `, `OTTO `, `acsp` at byte 36): it
+ *     passes `isReadOnce` and the parser still reads it as page text;
+ *   - a chain of filters (Flate twice, ASCIIHex then Flate): only one Flate layer is unpacked;
+ *   - a file built to mislead this byte scan.
+ * `pages x all content` would refuse real documents, so for those shapes the sandbox deadline stays
+ * the bound.
  */
 export const MAX_PDF_CONTENT_BYTES = 32 * 1024 * 1024
+
+/**
+ * Max streams a PDF may hold. Every one costs an unpack call in the API process, before the sandbox
+ * deadline starts: 3 MiB of tiny streams took 34 s. The busiest of 402 real PDFs has 379.
+ */
+export const MAX_PDF_STREAMS = 3000
 
 /**
  * Max text-showing OPERATORS a PDF may ask `extractText` to execute — the CPU
@@ -146,6 +158,35 @@ function isPdfImageStream(dict: string): boolean {
   return PDF_IMAGE_FILTERS.some((f) => dict.includes(f))
 }
 
+/**
+ * What the parser gets out of `raw` when it reads it as Flate: empty when `raw` is not Flate, null
+ * when it is over `maxBytes`.
+ *
+ * The parser keeps what it unpacked before a cut end, a wrong checksum or a broken block, so this does
+ * too. zlib hands out the part before an error only as a stream of whole chunks, so up to one chunk
+ * in front of the damage is missing.
+ */
+async function unpackFlate(raw: Buffer, maxBytes: number): Promise<Buffer | null> {
+  try {
+    return await inflateAsync(raw, {
+      maxOutputLength: maxBytes,
+      finishFlush: constants.Z_SYNC_FLUSH,
+    })
+  } catch (err: unknown) {
+    // Stryker disable next-line OptionalChaining: zlib rejects with an Error, never with null.
+    if ((err as { code?: string } | null)?.code === 'ERR_BUFFER_TOO_LARGE') return null
+  }
+  // The error came before `maxBytes`, so this second pass stays below it.
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = []
+    createInflate({ chunkSize: 1024 })
+      .on('data', (chunk: Buffer) => chunks.push(chunk))
+      .on('error', () => undefined)
+      .on('close', () => resolve(Buffer.concat(chunks)))
+      .end(raw)
+  })
+}
+
 // ---------------------------------------------------------------------------
 // PDF content-stream guard
 // ---------------------------------------------------------------------------
@@ -175,8 +216,9 @@ export interface PdfInspection {
  *
  * Image streams are skipped (see `PDF_IMAGE_FILTERS`). Every other stream is
  * inflated whatever its dictionary says: the parser also takes `/Fl` for
- * `/FlateDecode`. One that does not inflate is charged its raw length, because
- * an uncompressed content stream is content the parser will still walk.
+ * `/FlateDecode`. It is charged the larger of its raw and its unpacked bytes: an
+ * uncompressed content stream is content the parser will still walk, and so is
+ * what a damaged one gives before the damage.
  *
  * `pages` comes from pdf.js itself (`getDocumentProxy`, which reads the xref and
  * catalogue but no content), so the amplification factor is a fact rather than
@@ -221,6 +263,8 @@ export async function inspectPdfContent(
     cursor = end + 'endstream'.length
     previousEnd = cursor
     streams += 1
+    if (streams > MAX_PDF_STREAMS)
+      throw new ResumeSourceRefusal(encodeResumeMessage('RESUME_FILE_TOO_COMPLEX'))
 
     if (isPdfImageStream(dict)) continue
 
@@ -228,24 +272,21 @@ export async function inspectPdfContent(
     const remaining = maxContentBytes - contentBytes
     if (remaining <= 0) throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
 
-    let decodedBuf: Buffer
-    try {
-      decodedBuf = await inflateAsync(raw, { maxOutputLength: remaining })
-    } catch (err: unknown) {
-      // Stryker disable next-line OptionalChaining: zlib rejects with an Error, never with null.
-      const code = (err as { code?: string } | null)?.code
-      if (code === 'ERR_BUFFER_TOO_LARGE') throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
-      // Not Flate (or truncated): charge what is physically there.
-      decodedBuf = raw
-    }
-    const decoded = decodedBuf.length
+    const unpacked = await unpackFlate(raw, remaining)
+    if (unpacked === null) throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
+    // The parser reads the raw bytes or the unpacked ones: the larger cost is charged.
+    const decoded = Math.max(raw.length, unpacked.length)
 
     contentBytes += decoded
     if (contentBytes > maxContentBytes) throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
 
-    if (!isReadOnce(dict, decodedBuf)) largestStreamBytes = Math.max(largestStreamBytes, decoded)
+    if (!isReadOnce(dict, unpacked.length > 0 ? unpacked : raw))
+      largestStreamBytes = Math.max(largestStreamBytes, decoded)
 
-    const ops = countTextOperators(decodedBuf, maxTextOperators)
+    const ops = Math.max(
+      countTextOperators(raw, maxTextOperators),
+      countTextOperators(unpacked, maxTextOperators),
+    )
     textOperators += ops
     // Stryker disable next-line EqualityOperator: an equal count assigns the same number.
     if (ops > largestStreamOperators) largestStreamOperators = ops
