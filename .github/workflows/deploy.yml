@@ -556,14 +556,13 @@ jobs:
       # elsewhere in this workflow (and docs/runbooks/deployment.md §9)
       # honest about "before anything reaches the VPS":
       #
-      #   - `write-env` is a SIBLING of `copy-compose` (both `needs: build`
-      #     ONLY — no dependency on each other), not its successor. It ran
-      #     in PARALLEL and had already SSHed the rollback tag into
-      #     /opt/crm/.env.production well before anything else could fail.
+      #   - `write-env` runs BEFORE `copy-compose` and has already SSHed the
+      #     rollback tag into /opt/crm/.env.production when anything in
+      #     `copy-compose` can fail.
       #   - WITHIN `copy-compose` itself, the step that lists the files checks
       #     every path of its `REQUIRED=(` list before the one scp step runs,
       #     so nothing is copied when one is absent. But by then `write-env`
-      #     may already have changed the VPS.
+      #     has already changed the VPS.
       #
       # Checking HERE instead — in `build`, the ONE job both `write-env`
       # and `copy-compose` `needs:` — is what actually makes "fails before
@@ -983,6 +982,30 @@ jobs:
           EXTRACTION_WORKER_SECRET: ${{ secrets.EXTRACTION_WORKER_SECRET }}
         run: bash scripts/devops/check-extraction-worker-secret.sh
 
+      # A run cancelled by hand can leave its deploy script working on the server, and that script
+      # reads the files this job, copy-compose and `deploy` replace. So a run waits for it before
+      # its first server write. A step of its own that writes nothing: a cancelled run can leave
+      # this shell waiting too, and it must not write old values after the next run. The lock is
+      # free again when the step ends: `concurrency` lets no other run write meanwhile.
+      - name: Wait for a deploy script left on the server
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Above the 10 minutes of the wait (the default is 10m).
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            mkdir -p /opt/crm
+            exec 9>/opt/crm/.deploy.lock
+            flock -w 600 9 || {
+              echo "ERROR: an earlier deploy script is still running on this server (/opt/crm/.deploy.lock is held). This run changed nothing. Wait for it to end, then start the deploy again."
+              exit 1
+            }
+
       - name: Write .env.production via SSH
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         env:
@@ -1349,7 +1372,8 @@ jobs:
     name: Copy compose files to VPS
     timeout-minutes: 20
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    needs: build
+    # After write-env: its first step waits for a deploy script that still runs on the server.
+    needs: [build, write-env]
     # Checks out the repo (compose files) then SCPs them — read-only on contents.
     permissions:
       contents: read

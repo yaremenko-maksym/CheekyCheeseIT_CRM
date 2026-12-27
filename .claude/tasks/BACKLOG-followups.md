@@ -1,5 +1,9 @@
 # BACKLOG — accumulated follow-ups from the 2026-07-27 reviews
 
+> **Owner decision 2026-12-27:** agents add no new deferred findings here; a finding is fixed, refuted or put to the
+> owner in the session that meets it (`contracts.md` §4). The 2026-12-01 stop rule is repealed: an item below marked
+> "accepted under the stop rule" is ordinary open work, not an accepted risk.
+
 Not blockers. Collected from verdicts so they don't get lost between PRs. Dispatch as a batch once
 the main security batch ships.
 
