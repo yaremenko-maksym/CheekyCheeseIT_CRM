@@ -6,7 +6,7 @@
  * Expected values are literals; class assertions pin the error / active / inactive
  * state the user actually sees.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import type { ReceiptState } from '../../ReceiptInput'
@@ -413,6 +413,18 @@ describe('ProjectSelectSection', () => {
       'border-destructive',
     )
     expect(screen.queryByTestId('create-transaction-error-project')).not.toBeInTheDocument()
+  })
+
+  it('a failed archived load shows under ADMIN_INCOME, the only type that offers archived projects', () => {
+    const failed = { archivedLoadFailed: true, onRetryArchived: vi.fn() }
+    renderSection({ ...failed, type: 'ADMIN_INCOME' })
+    expect(screen.getByTestId('create-transaction-archived-projects-error')).toBeInTheDocument()
+    cleanup()
+    renderSection({ ...failed, type: 'EXPENSE', expenseScope: 'PROJECT' })
+    expect(screen.getByTestId('create-transaction-project-trigger')).toBeInTheDocument()
+    expect(
+      screen.queryByTestId('create-transaction-archived-projects-error'),
+    ).not.toBeInTheDocument()
   })
 
   it('types without a project render no selector at all', () => {
