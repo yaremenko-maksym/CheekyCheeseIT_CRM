@@ -250,7 +250,7 @@ function ContractEditorPage() {
 
   useEffect(() => {
     if (!parsed.success) {
-      void navigate({ to: '/admin/contracts' })
+      void navigate({ to: '/admin/contracts', replace: true })
     }
   }, [parsed.success, navigate])
 

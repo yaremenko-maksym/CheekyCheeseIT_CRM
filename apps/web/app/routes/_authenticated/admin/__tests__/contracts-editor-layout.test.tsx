@@ -287,7 +287,7 @@ describe('ContractEditorPage layout', () => {
 
       expect(screen.queryByTestId('contract-editor-wrapper')).not.toBeInTheDocument()
       expect(screen.queryByTestId('variables-panel-wrapper')).not.toBeInTheDocument()
-      expect(navigate).toHaveBeenCalledWith({ to: '/admin/contracts' })
+      expect(navigate).toHaveBeenCalledWith({ to: '/admin/contracts', replace: true })
     },
   )
 
