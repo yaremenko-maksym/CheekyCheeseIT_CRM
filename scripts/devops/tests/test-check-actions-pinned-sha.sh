@@ -13,6 +13,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
 
 GUARD="check-actions-pinned-sha.py"
+READER="workflow_yaml.py"
 SHA="11d5960a326750d5838078e36cf38b85af677262"
 
 WS="$(guard_test_workspace)"
@@ -22,7 +23,7 @@ trap 'rm -rf "$WS"' EXIT
 make_case() {
   local name="$1" workflow="$2"
   local root="$WS/$name"
-  guard_test_fake_repo "$root" "$GUARD"
+  guard_test_fake_repo "$root" "$GUARD" "$READER"
   if [ -n "$workflow" ]; then printf '%s' "$workflow" >"$root/.github/workflows/ci.yml"; fi
   printf '%s' "$root"
 }
@@ -99,6 +100,38 @@ assert_red "one bad ref among good ones is still caught -> red" \
       - uses: actions/setup-node@v4
 ")"
 
+# ── every way to write a step is read ──────────────────────────────────────────
+# Flow style sits in a variable: the bash 3.2 of macOS brace-expands it inside "$(...)".
+FLOW_TAG="${HEAD}      - { uses: actions/checkout@v4 }
+"
+FLOW_SHA="${HEAD}      - { uses: actions/checkout@$SHA } # v4.4.0
+"
+assert_red "tag ref in a one-line step -> red" \
+  --contains "uses: lines found:            1" --contains "not pinned to a 40-hex" \
+  -- run_guard "$(make_case flow-tag "$FLOW_TAG")"
+
+assert_green "SHA + tag comment in a one-line step passes" \
+  --contains "uses: lines found:            1" \
+  -- run_guard "$(make_case flow-sha "$FLOW_SHA")"
+
+assert_red "tag ref under a quoted key -> red" \
+  --contains "not pinned to a 40-hex" \
+  -- run_guard "$(make_case quoted-key "${HEAD}      - 'uses': actions/checkout@v4
+")"
+
+assert_green "a uses: line inside a script is not a ref" \
+  --contains "uses: lines found:            1" --contains "Violations found:             0" \
+  -- run_guard "$(make_case in-script "${HEAD}      - uses: actions/checkout@$SHA # v4.4.0
+      - run: |
+          printf '%s' '
+          uses: actions/checkout@v4'
+")"
+
+assert_red "broken YAML -> red" \
+  --contains "is not YAML this guard can read" \
+  -- run_guard "$(make_case broken "${HEAD}      - uses: 'actions/checkout@$SHA
+")"
+
 # ── checkout under a permissions block without contents (audit F follow-up) ────
 CO="      - uses: actions/checkout@$SHA # v4.4.0
 "
@@ -129,6 +162,25 @@ assert_red "permissions: {} + checkout -> red" \
   -- run_guard "$(make_case perm-empty "name: A
 on: [push]
 ${JOB}    permissions: {}
+    steps:
+${CO}")"
+
+FLOW_CO="name: A
+on: [push]
+${JOB}    permissions: { issues: write }
+    steps:
+      - { uses: actions/checkout@$SHA } # v4.4.0
+"
+assert_red "one-line checkout step under a block without contents -> red" \
+  --contains "Checkout jobs without contents: 1" \
+  -- run_guard "$(make_case perm-flow "$FLOW_CO")"
+
+assert_red "contents: none + checkout -> red" \
+  --contains "Checkout jobs without contents: 1" \
+  -- run_guard "$(make_case perm-none "name: A
+on: [push]
+${JOB}    permissions:
+      contents: none
     steps:
 ${CO}")"
 

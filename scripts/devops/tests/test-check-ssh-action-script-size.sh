@@ -13,9 +13,9 @@
 # The negative cases include the comment cheat (prose claiming the script "was moved
 # to script_path" above a block that was not), and the precision cases check the two
 # false positives that would do real damage: a `script:` belonging to some OTHER
-# action must never be charged to an ssh-action step, and a step that already uses
-# `script_path:` must stay green no matter how large the referenced file is — that
-# being the escape hatch the guard's own error message tells people to take.
+# action must never be charged to an ssh-action step, and a short dispatch to a file
+# already on the VPS must stay green — that being the escape hatch the guard's own
+# error message tells people to take.
 #
 # One case asserts an EXACT byte count. The incident was first mis-measured by
 # hand-counting source lines (reported 131538/+466 when the real figure was
@@ -26,6 +26,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
 
 GUARD="check-ssh-action-script-size.py"
+# The module the guard reads the workflows with.
+READER="workflow_yaml.py"
 
 WS="$(guard_test_workspace)"
 trap 'rm -rf "$WS"' EXIT
@@ -35,7 +37,7 @@ trap 'rm -rf "$WS"' EXIT
 make_path_case() {
   local name="$1" workflow="$2" bytes="$3"
   local root="$WS/$name"
-  guard_test_fake_repo "$root" "$GUARD"
+  guard_test_fake_repo "$root" "$GUARD" "$READER"
   mkdir -p "$root/scripts/devops"
   printf '%s' "$workflow" >"$root/.github/workflows/deploy.yml"
   if [ "$bytes" != "absent" ]; then
@@ -49,8 +51,8 @@ make_path_case() {
 make_case() {
   local name="$1" workflow="$2"
   local root="$WS/$name"
-  guard_test_fake_repo "$root" "$GUARD"
-  printf '%s' "$workflow" >"$root/.github/workflows/deploy.yml"
+  guard_test_fake_repo "$root" "$GUARD" "$READER"
+  printf '%s\n' "$workflow" >"$root/.github/workflows/deploy.yml"
   printf '%s' "$root"
 }
 
@@ -60,7 +62,7 @@ make_case() {
 make_big_case() {
   local name="$1" uses="$2" extra="$3" count="$4"
   local root="$WS/$name"
-  guard_test_fake_repo "$root" "$GUARD"
+  guard_test_fake_repo "$root" "$GUARD" "$READER"
   local wf="$root/.github/workflows/deploy.yml"
   {
     echo "name: Deploy"
@@ -164,8 +166,7 @@ jobs:
             echo "padding padding padding padding padding padding padding padding"
 YML
 
-# An explicit block indentation indicator would silently break the dedent-based
-# measurement. The guard must refuse rather than under-measure.
+# An explicit block indentation indicator: two of the four spaces belong to the value.
 read -r -d '' INDICATOR_YML <<'YML' || true
 name: Deploy
 on: [push]
@@ -177,7 +178,7 @@ jobs:
         uses: appleboy/ssh-action@v1.2.0
         with:
           script: |2
-            echo aaa
+              echo aaa
 YML
 
 echo "== test-check-ssh-action-script-size.sh =="
@@ -239,12 +240,12 @@ assert_red "a step pinned to a commit SHA is measured like a tag -> red" \
   -- run_guard "$(make_big_case sha-pin \
     'appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0' '' 2600)"
 
-assert_red "a uses: form the guard cannot read -> red, not silently unmeasured" \
-  --contains "cannot read" \
+assert_red "a quoted uses: value is read and measured -> red" \
+  --contains "over budget by" \
   -- run_guard "$(make_big_case quoted-uses '"appleboy/ssh-action@v1.2.0"' '' 2600)"
 
-assert_red "an action named on the line below uses: -> red, not silently unmeasured" \
-  --contains "cannot read" \
+assert_red "an action named on the line below uses: is read and measured -> red" \
+  --contains "over budget by" \
   -- run_guard "$(make_big_case folded-uses $'>-\n          appleboy/ssh-action@v1.2.0' '' 2600)"
 
 assert_red "CHEAT: a comment claims the script moved to script_path, the block is still inline -> red" \
@@ -253,8 +254,89 @@ assert_red "CHEAT: a comment claims the script moved to script_path, the block i
     '          # Moved to script_path (scripts/devops/deploy-stack-on-vps.sh) so this
           # step is no longer bounded by MAX_ARG_STRLEN. Verified under 100000 bytes.' 2600)"
 
-assert_red "a block indentation indicator the dedent cannot honour -> red, not under-measured" \
-  --contains "indentation indicator" \
+assert_green "a block indentation indicator is honoured in the byte count (2 more spaces = 11 bytes)" \
+  --contains "11B /     1 lines" \
   -- run_guard "$(make_case indicator "$INDICATOR_YML")"
+
+# ── S9: every way to write the step is read ────────────────────────────────────
+STEPS='name: Deploy
+on: [push]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+'
+# ~60 bytes a line, deeper than any key below.
+BIG_BODY="$(awk 'BEGIN { for (i = 0; i < 2000; i++) printf "              echo \"==> applying DDL block %05d of the deploy, padded\"\n", i }')"
+
+assert_red "with: above uses: is measured -> red" \
+  --contains "ssh-action steps read:         1" --contains "over budget by" \
+  -- run_guard "$(make_case with-above "$STEPS      - name: a
+        with:
+          script: |
+$BIG_BODY
+        uses: appleboy/ssh-action@v1.2.0
+")"
+
+assert_red "a step that starts with uses: is measured -> red" \
+  --contains "over budget by" \
+  -- run_guard "$(make_case dash-big "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          script: |
+$BIG_BODY
+")"
+
+assert_green "a small step that starts with uses: passes" \
+  --contains "ssh-action steps read:         1" --contains "Violations found:              0" \
+  -- run_guard "$(make_case dash-small "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with: { script: ls }
+")"
+
+action_root="$(make_case local-action "$SMALL_YML")"
+mkdir -p "$action_root/.github/actions/ship"
+printf '%s' "name: ship
+runs:
+  using: composite
+  steps:
+    - uses: appleboy/ssh-action@v1.2.0
+      with:
+        script: |
+$BIG_BODY
+" >"$action_root/.github/actions/ship/action.yml"
+assert_red "a step in .github/actions is measured -> red" \
+  --contains "ship/action.yml" --contains "over budget by" \
+  -- run_guard "$action_root"
+
+assert_green "a name and a script that only mention the action are not a step" \
+  --contains "ssh-action steps read:         1" \
+  -- run_guard "$(make_case mention "$STEPS      - name: Restart (was appleboy/ssh-action@v1.0.0)
+        run: echo 'see appleboy/ssh-action'
+      - uses: appleboy/ssh-action@v1.2.0
+        with: { script: ls }
+")"
+
+# Half of the budget inline and half in the file: together one string over the budget.
+assert_red "script: and script_path: in one step are added up -> red" \
+  --contains "via script + script_path:" --contains "over budget by" \
+  -- run_guard "$(make_path_case both "${SCRIPT_PATH_YML}
+          script: |
+$(printf '%s' "$BIG_BODY" | head -n 1000)
+" 60000)"
+
+assert_red "a script that runs the image itself -> red, not silently unmeasured" \
+  --contains "cannot read" \
+  -- run_guard "$(make_case docker-run "$STEPS      - run: docker run --rm appleboy/drone-ssh:1.8.1
+")"
+
+assert_red "a file that is not YAML -> red" \
+  --contains "is not YAML" \
+  -- run_guard "$(make_case broken-yaml "$STEPS      - uses: 'appleboy/ssh-action@v1.2.0
+")"
+
+no_yaml_root="$(make_case no-pyyaml "$SMALL_YML")"
+echo 'raise ImportError("not installed")' >"$no_yaml_root/scripts/devops/yaml.py"
+assert_red "a Python without PyYAML -> red, not a pass" \
+  --contains "PyYAML is missing" \
+  -- run_guard "$no_yaml_root"
 
 guard_test_summary "test-check-ssh-action-script-size.sh"

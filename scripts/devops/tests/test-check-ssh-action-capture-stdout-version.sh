@@ -18,6 +18,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
 
 GUARD="check-ssh-action-capture-stdout-version.py"
+# The module the guard reads the workflows with.
+READER="workflow_yaml.py"
 
 WS="$(guard_test_workspace)"
 trap 'rm -rf "$WS"' EXIT
@@ -26,7 +28,7 @@ trap 'rm -rf "$WS"' EXIT
 make_case() {
   local name="$1" workflow="$2"
   local root="$WS/$name"
-  guard_test_fake_repo "$root" "$GUARD"
+  guard_test_fake_repo "$root" "$GUARD" "$READER"
   printf '%s' "$workflow" >"$root/.github/workflows/deploy.yml"
   printf '%s' "$root"
 }
@@ -177,12 +179,68 @@ assert_red "a commit SHA without its version -> red, not silently unchecked" \
   --contains "cannot read" \
   -- run_guard "$(make_case sha-bare "${SUPPORTED_YML/@v1.2.3/@$NEW_SHA}")"
 
-assert_red "a quoted uses key -> red, not silently unchecked" \
-  --contains "cannot read" \
+assert_red "a quoted uses key is read -> red" \
+  --contains "pinned @v1.2.0" \
   -- run_guard "$(make_case quoted-key "${BROKEN_PIN_YML/uses: appleboy\/ssh/\"uses\": appleboy/ssh}")"
 
 assert_red "a quoted capture_stdout value counts as set -> red" \
   --contains "pinned @v1.2.0" \
   -- run_guard "$(make_case quoted-true "${BROKEN_PIN_YML/capture_stdout: true/capture_stdout: 'true'}")"
+
+assert_red "an expression can turn out true, so it counts as set -> red" \
+  --contains "pinned @v1.2.0" \
+  -- run_guard "$(make_case expression "${BROKEN_PIN_YML/capture_stdout: true/capture_stdout: \$\{\{ inputs.capture \}\}}")"
+
+assert_green "capture_stdout: false is not a use of it" \
+  --contains "Violations found:        0" \
+  -- run_guard "$(make_case set-false "${BROKEN_PIN_YML/capture_stdout: true/capture_stdout: false}")"
+
+# ── S9: every way to write the step is read ────────────────────────────────────
+STEPS='name: Deploy
+on: [push]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+'
+assert_red "with: above uses: is read -> red" \
+  --contains "ssh-action steps read:   1" --contains "pinned @v1.2.0" \
+  -- run_guard "$(make_case with-above "$STEPS      - name: a
+        with:
+          capture_stdout: true
+          script: ls
+        uses: appleboy/ssh-action@v1.2.0
+")"
+
+assert_red "a step that starts with uses: is read -> red" \
+  --contains "pinned @v1.2.0" \
+  -- run_guard "$(make_case dash-old "$STEPS      - uses: appleboy/ssh-action@v1.2.0
+        with: { capture_stdout: true, script: ls }
+")"
+
+assert_green "a step that starts with uses: on a supported pin passes" \
+  --contains "ssh-action steps read:   1" --contains "Violations found:        0" \
+  -- run_guard "$(make_case dash-new "$STEPS      - uses: appleboy/ssh-action@v1.2.3
+        with: { capture_stdout: true, script: ls }
+")"
+
+action_root="$(make_case local-action "$SUPPORTED_YML")"
+mkdir -p "$action_root/.github/actions/read"
+printf '%s' "name: read
+runs:
+  using: composite
+  steps:
+    - uses: appleboy/ssh-action@v1.2.0
+      with: { capture_stdout: true, script: ls }
+" >"$action_root/.github/actions/read/action.yml"
+assert_red "a step in .github/actions is read -> red" \
+  --contains "read/action.yml:5" --contains "pinned @v1.2.0" \
+  -- run_guard "$action_root"
+
+assert_green "a name and a script that only mention the action are not a step" \
+  --contains "ssh-action steps read:   0" \
+  -- run_guard "$(make_case mention "$STEPS      - name: Restart (was appleboy/ssh-action)
+        run: echo 'see appleboy/ssh-action@v1.2.0'
+")"
 
 guard_test_summary "test-check-ssh-action-capture-stdout-version.sh"
