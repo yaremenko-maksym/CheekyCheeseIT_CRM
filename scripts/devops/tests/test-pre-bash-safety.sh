@@ -712,6 +712,25 @@ done
 for c in '(( $y ))' 'echo $(( $y + 1 ))' 'x=$(( $y ))'; do
   assert_red "dynamic word inside arithmetic: $c" --contains "no gate reads" -- h "$c"
 done
+# A count is always a number; the command in a group that only looks like arithmetic is not.
+for c in 'if (( ${#a[@]} > 1 )); then echo x; fi' '(( ${#a[@]} )) && echo x' \
+         'for ((i=0; i<${#a[@]}; i++)); do echo x; done'; do
+  assert_green "a count inside arithmetic: $c" -- h "$c"
+done
+for c in '((${a[0]} /c dir) ; (ls))' '((ls); ($x /c dir))' '((rm -rf /etc); (ls))' 'while (( $i < 3 )); do ls; done' \
+         "(( a['\$(rm -rf /etc)'] ))"; do
+  assert_red "code inside double parens: $c" -- h "$c"
+done
+# A brace word among the operands makes the heredoc beside it code only if it can spell a shell,
+# and a pattern that starts with `^` never does.
+body=$'; python3 - <<\'E\'\nd(\nE\n'
+for c in "awk '{print \$1,\$2}' f" "jq '{a,b}' f" "grep -E 'x{1,3}' f" "grep '^[+-]' f" "grep -v '^ \\*' f"; do
+  assert_green "no shell in the operand, the heredoc is data: $c" -- h "$c$body"
+done
+body=$' <<\'E\'\nrm -rf /etc\nE\n'
+for c in 'c {ba,z}sh' 'c {b{a,x}sh,q}' 'c {/bin/ba,/usr/bin/z}sh' 'c {S,b}H' 'c {a..z}sh' 'c {b,}?sh' 'c {n,x}u' '/bin/^[a]*' '[^a]h'; do
+  assert_red "a shell in the operand reads the heredoc: $c" -- h "docker exec -i $c$body"
+done
 for c in 'NODE_ENV=test pnpm x' 'cat .env.example' 'env FOO=1 node x' 'grep -r ENV_VAR src' \
          'declare -i n=5' 'echo $((1+2))' '(local x="$1")' 'f() { local x="$1"; }'; do
   assert_green "no startup-file variable, literal integer, top-level declarer: $c" -- h "$c"
@@ -1437,14 +1456,18 @@ ROWS
 # a control of the same size, so a slow runner does not fail it.
 ms() { python3 -c 'import time; print(int(time.time() * 1000))'; }
 f3_text="$(printf 'diff.%.0s' $(seq 20000))"
-t0=$(ms)
 assert_green "F3: 100 KB after GIT_CONFIG_PARAMETERS= with no command key" \
   -- h "GIT_CONFIG_PARAMETERS=x git log $f3_text"
-t1=$(ms)
 assert_green "F3: 100 KB control" -- h "echo $f3_text"
-t2=$(ms)
-assert_green "F3: the scan adds under 0.5 s on 100 KB ($((t1 - t0)) ms, control $((t2 - t1)) ms)" \
-  -- test $(((t1 - t0) - (t2 - t1))) -lt 500
+# The best of three pairs: other load on the machine slows one run or the other.
+f3_added=999999
+for _ in 1 2 3; do
+  t0=$(ms); h "GIT_CONFIG_PARAMETERS=x git log $f3_text" >/dev/null 2>&1
+  t1=$(ms); h "echo $f3_text" >/dev/null 2>&1
+  t2=$(ms)
+  [ $((2 * t1 - t0 - t2)) -ge "$f3_added" ] || f3_added=$((2 * t1 - t0 - t2))
+done
+assert_green "F3: the scan adds under 0.5 s on 100 KB ($f3_added ms)" -- test "$f3_added" -lt 500
 assert_red "F3: a command key after 100 KB still refuses" --contains "[pre:bash:safety] BLOCK" \
   -- h "GIT_CONFIG_PARAMETERS=x git log $f3_text diff.x.textconv"
 
@@ -1467,13 +1490,37 @@ for c in "cd ~ && rm -rf *" "cd && rm -rf ." "cd ~/x && rm -rf ../*" "rm -rf .."
 done
 assert_red "the session stands in the home" --contains "root/home path" -- at "$WIN" "$WIN" "rm -rf *"
 assert_red "more cd than the hook follows, then a relative rm" --contains "root/home path" \
-  -- at "$WIN" /srv/app "$(printf 'cd a;%.0s' $(seq 60)) rm -rf x"
-assert_green "as many cd without rm" -- at "$WIN" /srv/app "$(printf 'cd a;%.0s' $(seq 60)) ls"
+  -- at "$WIN" /srv/app "$(printf 'cd a;%.0s' $(seq 210)) rm -rf x"
+assert_green "as many cd without rm" -- at "$WIN" /srv/app "$(printf 'cd a;%.0s' $(seq 210)) ls"
 # A path with many variables is read in one pass (the first pattern doubled its time per name).
 assert_red "a script path with 40 variables" --contains "one quoted word" \
   -- at "$WIN" /srv/app "bash \"\$a/$(printf '$a%.0s' $(seq 40)):\""
 assert_red "the session stands in the root" --contains "root/home path" -- at "$WIN" / "rm -rf etc"
 assert_green "the session stands in a Windows project" -- at "$WIN" "$WIN\\proj" "cd apps && rm -rf ../dist"
+# After anything but a plain `&&` chain the rm may run in any directory the line visited.
+while IFS= read -r c <&3; do
+  assert_red "a relative rm near the root: $c" --contains "root/home path" \
+    -- at /Users/dev /Users/dev/proj "$c"
+done 3<<'ROWS'
+cd /users/other && rm -rf *
+cd /ETC/ssh && rm -rf *
+(cd a/b/c); rm -rf ../../../../../*
+(cd a/b/c && true) && rm -rf ../../../../../*
+cd a/b/c/d; rm -rf ../../../../../*
+bash -c 'cd a/b/c/d' && rm -rf ../../../../../*
+cd a/b/c/d || true; rm -rf ../../../../../*
+cd a/b/c/d | cat && rm -rf ../../../../../*
+(cd a/b/c); cd ../../../../.. && rm -rf *
+cd a/b/c && cd - && rm -rf ../../../../../*
+! cd a/b/c && rm -rf ../../../../../*
+ROWS
+while IFS= read -r c <&3; do
+  assert_green "a relative rm inside the project: $c" -- at /Users/dev /Users/dev/proj "$c"
+done 3<<'ROWS'
+cd a/b/c/d && rm -rf ../../../*
+cd apps && rm -rf ../dist && (cd web && rm -rf ../dist)
+for i in a b; do cd ../$i; ls; cd ../x; rm -rf dist; done
+ROWS
 assert_green "the session stands in a scratch folder" -- at /srv/people/dev /private/tmp/a "rm -rf ../b"
 
 guard_test_summary "test-pre-bash-safety.sh"

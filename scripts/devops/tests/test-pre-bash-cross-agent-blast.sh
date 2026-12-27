@@ -533,13 +533,15 @@ done
 # Backlog 582: a quoted sed program is not a file, so its `.*` and its `/…/` name nothing. A
 # program that names the ledger (`w <file>`), and every real operand, are still judged.
 for c in "sed -i '' '141,142s/.*//' ./a.txt" "sed -i '' -e '/^msgid \"x\"\$/,/^\$/d' ./a.txt" \
-  "sed -n 's/.*/X/p' ./a.txt" "sed -i '' 's/a: /b: /; s/c/d/' ./te.txt" "sed -i '' 's/^p = .*/&/' ./te.txt"; do
+  "sed -n 's/.*/X/p' ./a.txt" "sed -i '' 's/a: /b: /; s/c/d/' ./te.txt" "sed -i '' 's/^p = .*/&/' ./te.txt" \
+  "sed -i '' '25s/.*/- the ... \`uses:\` line, ... quoted ... /' ./a.md"; do
   assert_green "a sed program is not a path: $c" --not-contains '"decision": "block"' \
     -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
 done
 for c in "sed -i '' 's/.*//w ./.cross-agent-pending/x' a" "sed -i -e p '.cross-agent-w*'" \
   "sed -i -fprog '$L'" "sed -e p -i -e './.c*-w*'" "sed -i -e './.c*-w*'" "sed -i '' p a -e './.c*-w*'" \
-  "sed -i '' -f -e './.c*-w*'" "sed -i '' -e a\"\"* './.c*-w*'" "sed -i '' ./b* './.c*-w*'"; do
+  "sed -i '' -f -e './.c*-w*'" "sed -i '' -e a\"\"* './.c*-w*'" "sed -i '' ./b* './.c*-w*'" \
+  "sed -i '' '25s/.*/- the ... x/' $L" "sed -i '' $L" "sed -i '' '/^a.*/w $L' a.md"; do
   assert_red "a sed that can write the ledger: $c" --contains 'LEDGER-WRITE' \
     -- run_hook_as agent-B "$MY_SESSION/scratchpad" "$c"
 done
@@ -724,10 +726,18 @@ for c in "sed -i 's/a/b/' $T3_CHECKOUT/apps/x" "sed -i '' $T3_CHECKOUT/apps/x a"
   "sed -i '' 's/now/x/w $T3_CHECKOUT/apps/x' a"; do
   assert_red "T3 worktree: $c" --contains 'SHARED-CHECKOUT' -- run_hook "$T3_WT" "$c"
 done
-for c in "sed -i 's/a/b/' ../t3-xyz/f" "sed -i '' 's/a: /b: /; s/c/d/' ../t3-xyz/f" "sed -i '' 's/a: /b: /; s/c/d/' .." "sed -i '' ../t3-xyz/f a" "sed -i '' 's/a/b/w ../t3-xyz/f' a"; do
+for c in "sed -i 's/a/b/' ../t3-xyz/f" "sed -i '' 's/a: /b: /; s/c/d/' ../t3-xyz/f" "sed -i '' 's/a: /b: /; s/c/d/' .." "sed -i '' ../t3-xyz/f a" "sed -i '' 's/a/b/w ../t3-xyz/f' a" \
+  "sed -i '' '$T3_WS/.t3/worktrees/crm/t3-xyz/f' a" "sed -i '' $T3_WS/.t3/worktrees/crm/t3-xyz/f" \
+  "sed -i '' '/^msgid \"a.*\"/d' $T3_WS/.t3/worktrees/crm/t3-xyz/f" "sed -i '' '$T3_WS/.t3/worktrees/crm/*/f' a" \
+  "sed -i '' '/^a.*/w $T3_WS/.t3/worktrees/crm/t3-xyz/f' a" "sed -i '' 'x/../../t3-xyz/f' a" \
+  "sed -i '' '5a\\
+x' ../t3-xyz/f"; do
   assert_red "T3 worktree: $c" --contains 'FOREIGN-WORKTREE' -- run_hook "$T3_WT" "$c"
 done
-for c in "sed -i '' 's/x/w/' a" "sed -i 's/now/later/' ./a" "sed -i '' -e '/^w \"x\"/,/^\$/d' ./a.txt"; do
+for c in "sed -i '' 's/x/w/' a" "sed -i 's/now/later/' ./a" "sed -i '' -e '/^w \"x\"/,/^\$/d' ./a.txt" \
+  "sed -i '' '/^msgid \"a.*\"/{n;s/x/y/;}' packages/a.po" "sed -i '' '/^msgid \"a[bc]\"\$/{s/x/y/;}' packages/a.po" \
+  "sed -i '' '5a\\
+see ../../t3-xyz/f' packages/a.po"; do
   assert_green "T3 worktree: $c" --not-contains '"decision": "block"' -- run_hook "$T3_WT" "$c"
 done
 assert_green "T3 worktree: a path that merely looks like the checkout" \
@@ -1090,6 +1100,13 @@ less '+!bash @S' x
 bat --pager 'bash @S' x
 git grep -O'bash @S' x
 mapfile -C 'bash @S' -c 1 a < f
+mapfile -tC 'bash @S' a < f
+git grep -nO'bash @S' x
+git grep -nO@S x
+git grep --op='bash @S' x
+git fetch --upl='bash @S' x
+git push --rece 'bash @S' x
+vim -Rc '!bash @S' x
 diff <(bash @S) x
 pnpm --filter cat exec bash @S
 pnpm --filter cat bash @S
@@ -1119,6 +1136,10 @@ vim +/main @S
 sort -c @S
 bat --paging=never @S
 git grep -n sweep-orphan-worktrees.sh
+git log --reverse -- @S
+git diff --unified=3 -- @S
+git ls-files --exclude=a @S
+git ls-files -o @S
 mapfile -t a < @S
 diff <(git show HEAD:@S) @S
 pnpm --filter @crm/api exec prettier --check @S

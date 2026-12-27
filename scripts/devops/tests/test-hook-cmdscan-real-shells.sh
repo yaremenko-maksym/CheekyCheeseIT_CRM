@@ -45,6 +45,9 @@ TEXTS = [
     'echo "$(echo do case x)" ; zqx ; echo "esac )"', "echo $(( $(zqx) + 1 ))", 'echo "it\'s $(zqx) it\'s"',
     'echo "it\'s `zqx` it\'s"', "cat <<E\nit's $(zqx) it's\nE", "cat <<E\nE) '\n$(zqx)\nE",
     "echo a # 5\" x\necho \"it's $(zqx) it's\"",
+    'echo $( # a) b"\nzqx)', 'cat <<E\n`"\nE\nzqx', 'cat <<E\n$( "\nE\nzqx', "cat <(cat <<E\n)'\n) ; zqx #'",
+    '(( 1" )); zqx', "(( 1' )); zqx", 'echo $[ 1" ]; zqx', "(( a['$(zqx)'] ))", "echo $(( a['$(zqx)'] ))",
+    "((1 <<E))\nzqx\nE", "((zqx) ; (zqx))", "((1)) && zqx", "for ((i=0;i<1;i++)) do zqx; done",
 ]
 
 
@@ -69,7 +72,8 @@ texts = [(sh, t) for t in TEXTS for sh in shells]
 
 
 def ran_text(args):
-    r = subprocess.run([args[0], "-c", args[1]], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+    r = subprocess.run([args[0], "-c", args[1]], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                       errors="replace", timeout=30)
     return any("zqx" in line and "not found" in line for line in r.stderr.split("\n"))
 
 

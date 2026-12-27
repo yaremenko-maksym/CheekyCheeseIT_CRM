@@ -622,9 +622,10 @@ READERS = (cmdscan.UNDERSTOOD - cmdscan.INTERPRETERS - {"alias"}) | set(
 KEYWORDS = r"(?:(?:do|then|else|elif|if|while|until|time|!|\{|\()\s+)*"  # may stand before for, case, [[
 GIT_RUNS = {"bisect", "rebase", "submodule", "config", "filter-branch", "clone", "difftool"}  # git subcommands that run a command
 # A reader's option that takes a command, or a line of the editor's own commands.
-RUNS_OPTION = dict.fromkeys(("vi", "vim"), r"-[cSs]|--cmd|\+(?!/)") | dict.fromkeys(("less", "more"), r"\+.*!") | {
-    "sort": "--co", "bat": "--pager", "mapfile": "-C", "readarray": "-C",
-    "git": "-O|--open|--upload|--receive|--exec"}
+# Short options may be joined (`-tC`), and git takes a long one cut short (`--upl`).
+RUNS_OPTION = dict.fromkeys(("vi", "vim"), r"-\w*[cSs]|--cmd|\+(?!/)") | dict.fromkeys(("less", "more"), r"\+.*!") | {
+    "sort": "--co", "bat": "--pager", "mapfile": r"-\w*C", "readarray": r"-\w*C",
+    "git": r"-\w*O|--op|--up?(=|$)|--upl|--rec(e|=|$)|--e(x(ec?)?)?(=|$)"}
 PKG_EXEC = {"pnpm", "npm", "npx", "yarn", "bunx", "exec", "dlx"}
 
 
@@ -1068,7 +1069,13 @@ def sed_programs(name, args):
         elif a and not a.startswith("-"):
             # After a bare `-i` it is GNU's program and BSD's suffix, a file in neither. After
             # `-i ''` it is BSD's program but GNU's first file: exempt only when it is no path out.
-            if not suffix_empty or not re.search(r"^[/.~]|\.\.", a):
+            # `/^msgid/d` is none: nothing opens a path whose first folder does not exist. Python on
+            # Windows does not see Git Bash's `/tmp` or `/c`: there a plain name counts as a folder.
+            # `5a\` and a line of text: a `..` in the text is a word of it.
+            text = re.match(r"[^/\n]*[aic]\\\n[^/]*", a)
+            top = re.match("/([^/]*)", a)
+            missing = top and not os.path.lexists(top.group()) and (os.name == "posix" or re.search(r"[^\w.-]", top[1]))
+            if not suffix_empty or text and not os.path.lexists(text.group()) or not re.search(r"(^|/)\.\.(/|$)" if missing else r"^[/.~]|(^|/)\.\.(/|$)", a):
                 first = i
             break
         elif not a:

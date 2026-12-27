@@ -537,6 +537,13 @@ def _strip_redirects(words):
 
 def _names_shell(word, shells, command=True):
     """Does `word` name one of `shells`, in any spelling the shell runs (fix round 3, F1)."""
+    if not command and "{" in word and SUBST_MARKER not in word and not re.search(r"\.\.|[*?[`]|[@+!]\(", word):
+        # A brace group gives the word's own characters in their order: `{ba,z}sh` can be a
+        # shell, the program of `awk '{print $1,$2}'` cannot.
+        low = word.lower()
+        return any(all(ch in rest for ch in shell) for shell in shells for rest in [iter(low)])
+    if not command and word.startswith("^") and "/" not in word:
+        return False  # the anchor of a pattern (`grep '^[+-]'`): no shell's name starts with it
     return _command_name(word) in shells or (
         is_glob_word(word, command) and bool(glob_names(word, shells)))
 
@@ -1288,18 +1295,17 @@ def _extract_substitutions(text, protected=()):
             code = None if end is None else _arithmetic_code(inner)
             inners += _behind_early_end(text, i + 1, end)
             inners += [inner] if code is None else code  # of arithmetic only what it substitutes runs
-            out.append(SUBST_MARKER)
-            i = n if end is None else end + 1
+            j = n if end is None else end + 1
+        elif ch == "`":
+            j = text.find("`", i + 1) + 1 or n + 1
+            inners.append(text[i + 1:j - 1])
+        else:
+            out.append(ch)
+            i += 1
             continue
-        if ch == "`":
-            j = text.find("`", i + 1)
-            j = n if j < 0 else j
-            inners.append(text[i + 1:j])
-            out.append(SUBST_MARKER)
-            i = j + 1
-            continue
-        out.append(ch)
-        i += 1
+        # one left open in a heredoc body ends with the body
+        out.append(text[i:body_end] if i < body_end < j else SUBST_MARKER)
+        i = body_end if i < body_end < j else j
     return "".join(out), inners
 
 
@@ -1599,6 +1605,32 @@ def _math_end(text, i):
     return end + 2 if end is not None and text.startswith("))", end) else None
 
 
+def _math_quotes_off(text):
+    """`text` with a blank for each quote that does not pair up inside its `((...))` or `$[...]`.
+    For zsh a quote in there is a character like any other: `(( 1" )); rm -rf /etc` runs the rm.
+    `'` hides no `$( )` in there from any shell: `(( a['$(cmd)'] ))` runs cmd."""
+    opened, last = [], None
+    spans = [m.span() for m in re.finditer(r"\$\[(?:[^][]|\[[^][]*\])*\]", text)]
+    for m in re.finditer("[()]", text):
+        if m.group() == "(":
+            opened.append(m.start())
+        elif opened:
+            start = opened.pop()
+            if last == (start + 1, m.start() - 1):
+                spans.append((start, m.start()))
+            last = (start, m.start())
+    for q in "'\"":
+        out, at = [], 0
+        lifts = q == "'" and ("$(" in text or "`" in text)
+        for a, b in sorted(s for s in spans if text.count(q, *s) % 2 or lifts and q in text[slice(*s)]):
+            if b > at:
+                a = max(a, at)
+                out += [text[at:a], text[a:b].replace(q, " ")]
+                at = b
+        text = "".join(out) + text[at:]
+    return text
+
+
 _COMMAND_WORD_RE = re.compile(r"[^\s;&|()<>'\"\\$`]+(?=[\s;&|()]|\Z)")
 _BEFORE_COMMAND = frozenset(("do", "then", "else", "elif", "if", "while", "until", "time", "{", "!"))
 
@@ -1630,7 +1662,7 @@ def _find_paren_end(text, i, stop, math, cases, heredocs, comments):
             j += 1
             continue
         opener = _heredoc_opener(text, j) if heredocs and not math else None
-        word = _COMMAND_WORD_RE.match(text, j) if command else None
+        word = _COMMAND_WORD_RE.match(text, j) if command and not (c == "#" and comments) else None
         if c == "\n" and pending:
             j, pending = _bodies_end(text, j, pending, True), []
             if j is None:
@@ -1805,11 +1837,22 @@ def _split_segments(text, glob_words=False):
             flush()
             continue
 
+        # `(( ${#a[@]} > 1 ))` in the place of a command holds numbers only. Another variable can
+        # hold code that arithmetic runs.
+        if text.startswith("((", i) and all(w == "for" or w in SHELL_KEYWORDS for w in "".join(cur).split()):
+            end = _math_end(text, i)
+            inner = "" if end is None else text[i + 2 : end - 2].replace(";", " ")
+            if inner and SUBST_MARKER not in inner and _ARITHMETIC_RE.fullmatch(inner):
+                code.append(text[i:end])
+                i = end
+                continue
+
         # `<(cmd)`, `>(cmd)` and zsh `=(cmd)` are one word, a file the shell makes: the words
         # behind it are still arguments (`rm -rf <(true) /etc`), and cmd runs.
         if (ch in "<>=" and text[i + 1:i + 2] == "(" and unclosed < 50
                 and (ch != "=" or i and text[i - 1].isspace())):
-            end = _paren_end(text, i + 1)
+            # an open heredoc in it ends the search: then the `)` that bash 3.2 finds counts
+            end = _paren_end(text, i + 1) or _paren_end(text, i + 1, heredocs=False)
             if end is None:
                 unclosed += 1
             else:
@@ -2938,6 +2981,9 @@ def scan(command_line, depth=0, env=None):
             _merge(result, scan(original.replace("\\\n", ""), 0, env))
         finally:
             _NAIVE_JOIN = False
+    bare = original if depth else _math_quotes_off(original)
+    if bare != original:
+        _merge(result, scan(bare, 0, env))
     ansi = None if _ANSI_ALT else _ansi_c_alt(command_line)
     if ansi is not None:
         # SR-H-25: bash's reading of `$'...'` is merged like the comment-keeping one

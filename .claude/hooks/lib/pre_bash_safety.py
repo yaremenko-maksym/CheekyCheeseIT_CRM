@@ -320,31 +320,32 @@ def dangerous_rm_target(tok):
 # `cd / && rm -rf *`: in the root, a top-level or system directory or a home, a relative
 # target is judged by its full path. Any other directory is a project, and stays free unless
 # a `..` leads to such a directory or straight into the home. Every directory the line has
-# been in counts: a later cd can fail, or sit in a subshell. A `..`, in a cd too, starts from
-# the last one only: from all of them, `cd apps && rm -rf ../dist` in ~/project would be refused.
+# been in counts: a later cd can fail, or sit in a subshell. In a plain `&&` chain (a
+# subshell may end it) it cannot, and there a `..` starts from the last one only (`cd apps && rm -rf ../dist` in ~/project).
 # A link in the path is not followed: the text does not show it.
 HOME = posix_path(os.path.expanduser("~")).rstrip("/") or "/"
 NEAR_ROOT = re.compile(
-    r"/[^/]*|(/[a-z])?/(Users|home)/[^/]+|/(etc|usr|var|bin|sbin|lib|opt|root|boot|private|System|Library)/.*"
-)
+    r"/[^/]*|(/[a-z])?/(Users|home)/[^/]+|/(etc|usr|var|bin|sbin|lib|opt|root|boot|private|System|Library)/.*", re.I
+)  # in any case: a Mac's disk does not tell `/users` from `/Users`
 visited = [posix_path(str(data.get("cwd") or "."))]
 wrapped = []  # the folders `env -C` and `sudo -D` give one command, and the code it starts
+chain = not re.search(r"[;|&!\n)`]|\b(cd|pushd)[\s\x22\x27]+-|popd", cmd.replace("&&", " ").rstrip(") \t\n"))
 
 
 def near_root(path):
-    return path == HOME or NEAR_ROOT.fullmatch(path) is not None
+    return path.lower() == HOME.lower() or NEAR_ROOT.fullmatch(path) is not None
 
 
 def rm_paths(tok):
     if posix_path(tok)[:1] in ("/", "~", "$"):
         return [tok]
-    if len(visited) + len(wrapped) > 50:
+    if len(visited) + len(wrapped) > 200:
         return ["/"]  # more `cd` than is followed: judged as the root
     paths = []
-    for d in [v for v in visited[:-1] if near_root(v)] + visited[-1:] + wrapped:
+    for d in [v for v in visited[:-1] if near_root(v) or not chain] + visited[-1:] + wrapped:
         p = re.sub(r"^//+", "/", posixpath.normpath(posixpath.join(d, tok)))
         fixed = re.split(r"/[^/]*[*?\[{]", p)[0] or "/"  # the part before the first glob
-        if near_root(d) or ".." in tok.split("/") and (near_root(fixed) or posixpath.dirname(p) == HOME):
+        if near_root(d) or ".." in tok.split("/") and (near_root(fixed) or posixpath.dirname(p).lower() == HOME.lower()):
             paths.append(re.sub("^" + re.escape(HOME) + "/Downloads(?=/)", "~/Downloads", p))
     return paths
 
@@ -362,19 +363,23 @@ def wrapper_dirs(seg):
     return out
 
 
-def folder(to):
+def folders(to):
+    """Where a cd to this word may lead: a `..` from every directory it may start in."""
     to = re.sub(r"^(~|\$\{?(HOME|USERPROFILE)\}?)(?=/|$)", lambda m: HOME, posix_path(to))
     to = re.sub(r"^~(?=\w)", "/home/", to)  # `~name`
-    return re.sub(r"^//+", "/", posixpath.normpath(posixpath.join(visited[-1], to)))
+    bases = visited[-1:] if chain or ".." not in to.split("/") else visited
+    return list(dict.fromkeys(re.sub(r"^//+", "/", posixpath.normpath(posixpath.join(d, to))) for d in bases))
 
 
 for seg in scan.segments:
-    if len(visited) + len(wrapped) <= 50:
-        wrapped += map(folder, wrapper_dirs(seg))
+    if len(visited) + len(wrapped) <= 200:
+        wrapped += [d for w in wrapper_dirs(seg) for d in folders(w)]
         words = cmdscan._strip_redirects(seg.argv)[0]
         # with a redirection before its words a command is read twice: the reading with the words first counts
         if seg.name in ("cd", "pushd") and words[:1] == seg.argv[:len(words[:1])]:
-            visited.append(folder(next((a for a in words if a == "-" or a[:1] != "-"), "~")))
+            chain = chain and not seg.depth and not seg.wrappers  # `bash -c 'cd x'` moves only itself
+            new = folders(next((a for a in words if a == "-" or a[:1] != "-"), "~"))
+            visited = [v for v in visited if v not in new] + new
     for cand in candidates(seg):
         if cand.name not in ("rm", "rmdir"):
             continue
