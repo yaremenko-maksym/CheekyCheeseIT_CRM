@@ -32,6 +32,7 @@ const USERS = [
 ] as const
 const USER_IDS = USERS.map(([id]) => id)
 const TX_ID = '19580000-0000-4000-cc00-000000000001'
+const PROJECT_ID = '19580000-0000-4000-bb00-000000000001'
 const REQUEST_ID = '19580000-0000-4000-dd00-000000000001'
 const HASH = `0x${'58'.repeat(32)}`
 const RECEIPT = 'https://drive.google.com/file/stale-read'
@@ -64,6 +65,7 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
     )
     await raw.query('DELETE FROM transactions WHERE created_by = ANY($1::uuid[])', [USER_IDS])
     await raw.query('DELETE FROM payout_requests WHERE id = $1', [REQUEST_ID])
+    await raw.query('DELETE FROM projects WHERE id = $1', [PROJECT_ID])
     await raw.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [USER_IDS])
   }
 
@@ -232,6 +234,36 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
       ])
       expect(rows).toHaveLength(0)
     })
+  })
+
+  it.each([
+    ['USDT', 'FOP', 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH'],
+    ['FOP', 'USDT', 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
+  ])('an income of a %s project that became %s is not booked', async (from, to, code) => {
+    await raw.query(
+      `INSERT INTO projects (id, name, company_name, domain, senior_id, rate, currency, status, payment_type)
+       VALUES ($1, 'Stale read', 'Co', 'x.test', $2, 100, 'USD', 'ACTIVE', $3)`,
+      [PROJECT_ID, ADMIN_ID, from],
+    )
+    const income = {
+      projectId: PROJECT_ID,
+      amount: 100,
+      receiverId: ADMIN_ID,
+      idempotencyKey: crypto.randomUUID(),
+      receiptExternalUrl: `https://etherscan.io/tx/${HASH}`,
+    }
+    expect(
+      await afterCommitOf(
+        'UPDATE projects SET payment_type = $2 WHERE id = $1',
+        [PROJECT_ID, to],
+        () =>
+          from === 'USDT'
+            ? service.declareUsdtProjectIncome(income, admin)
+            : service.createAdminIncome({ ...income, currency: 'USDT' }, admin),
+      ),
+    ).toBe(code)
+    const { rows } = await raw.query('SELECT 1 FROM transactions WHERE created_by = $1', [ADMIN_ID])
+    expect(rows).toHaveLength(0)
   })
 
   it('a salary whose PAY entry cannot be written stays unpaid', async () => {

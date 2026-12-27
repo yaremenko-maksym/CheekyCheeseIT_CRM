@@ -50,6 +50,34 @@ const isShareSumRefusal = (err: unknown): boolean =>
   (err.getResponse() as { code?: unknown }).code === 'FINANCE_SHARES_SUM_EXCEEDS_100'
 
 /**
+ * The project rules of `createAdminIncome`, run before its transaction and again behind the locks:
+ * the caller's own project, without a drop and not paid in USDT. This path books no obligations. A
+ * USDT project owes its senior and drop through `declareUsdtProjectIncome` only, and on a project
+ * with a drop the drop declares the income (`createDropIncome`), in every period.
+ */
+function assertAdminIncomeProject(
+  project: Pick<typeof projects.$inferSelect, 'seniorId' | 'paymentType' | 'dropId'>,
+  userId: string,
+): void {
+  if (project.seniorId !== userId) {
+    throw apiError('FINANCE_INCOME_OWN_PROJECTS_ONLY', HttpStatus.FORBIDDEN)
+  }
+  if (project.paymentType === 'USDT') {
+    throw apiError('FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE', HttpStatus.BAD_REQUEST)
+  }
+  if (project.dropId) {
+    throw apiError('FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN', HttpStatus.BAD_REQUEST)
+  }
+}
+
+/** The project rule of `declareUsdtProjectIncome`, run at the same two moments (D2). */
+function assertUsdtProject(project: Pick<typeof projects.$inferSelect, 'paymentType'>): void {
+  if (project.paymentType !== 'USDT') {
+    throw apiError('FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST)
+  }
+}
+
+/**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
  * FOP/GIG projects, `declareUsdtProjectIncome` for USDT-payment projects) with
  * their RBAC gates, idempotency and company-obligation booking. Depends on the
@@ -190,9 +218,7 @@ export class AdminIncomeService {
       }),
     )
 
-    if (project.seniorId !== currentUser.id) {
-      throw apiError('FINANCE_INCOME_OWN_PROJECTS_ONLY', HttpStatus.FORBIDDEN)
-    }
+    assertAdminIncomeProject(project, currentUser.id)
     const projectOwnerId = currentUser.id
 
     // task-admin-income-unified (§2, owner decision 2026-08-12). WHO gets
@@ -219,33 +245,6 @@ export class AdminIncomeService {
         currentUser.role,
       )
       namedReceiverId = receiverId
-    }
-
-    // task-admin-income-unified (was task-admin-income-payment-type-guard —
-    // the owner rewrote the task 2026-08-12 mid-implementation from "add a
-    // check" to "remove the choice that needed checking": the web dialog no
-    // longer offers a separate USDT form the caller could pick wrong, it
-    // decides `createAdminIncome` vs `declareUsdtProjectIncome` itself from
-    // `project.paymentType`). This throw is what remains of the original
-    // fix — AC4's invariant, now enforced as defense-in-depth: the UI cannot
-    // reach this branch for a USDT project (it always routes to
-    // `declareUsdtProjectIncome` instead), but nothing stops a direct API
-    // call from trying, and a USDT-payment project books obligations to its
-    // senior/drop ONLY through `declareUsdtProjectIncome`
-    // (`bookAdminObligations` runs inside THAT transaction; this path never
-    // calls it) — that gap is exactly what happened in prod (GamingTec,
-    // 4708.69 USDT, no drop share). Gated on `project.paymentType`, not on
-    // `data.currency`/`receiverId` — only a project whose OWN payment type is
-    // USDT is rejected.
-    if (project.paymentType === 'USDT') {
-      throw apiError('FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE', HttpStatus.BAD_REQUEST)
-    }
-    // Manager-role plan PR 5b (AC 3): this path books no drop cut, so on a project with a
-    // drop it refuses — the drop declares the income (createDropIncome) and the drop's
-    // share is booked from it. Refused for every period, not only the new one: a backdated
-    // income without the drop's share is the same gap.
-    if (project.dropId) {
-      throw apiError('FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN', HttpStatus.BAD_REQUEST)
     }
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
@@ -319,6 +318,11 @@ export class AdminIncomeService {
           managerShare,
           dateDecision.txDate,
         )
+        // The locked project exists; its senior, drop or payment type may have changed since the
+        // checks above.
+        const live =
+          (await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })) ?? project
+        assertAdminIncomeProject(live, currentUser.id)
         // PR 5b (AC 1): the project's senior is the calling ADMIN and it has no drop (refused
         // above), so the company books no cut: both snapshots are 0 from the new period on.
         const shareSnapshots = await shareSnapshotColumns(
@@ -336,7 +340,7 @@ export class AdminIncomeService {
               amount: String(data.amount),
               currency,
               senderId: null,
-              senderLabel: project.companyName,
+              senderLabel: live.companyName,
               receiverId,
               projectId: data.projectId,
               ...shareSnapshots,
@@ -529,9 +533,7 @@ export class AdminIncomeService {
     )
     // Gate: this flow is ONLY for USDT-payment projects (D2). FOP/GIG income is
     // declared by the SENIOR/DROP themselves via createSeniorIncome/DropIncome.
-    if (project.paymentType !== 'USDT') {
-      throw apiError('FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST)
-    }
+    assertUsdtProject(project)
 
     // Resolve the receiver (company-account removal S2: always a person, funding NULL): a MANAGER
     // naming himself is credited personally; otherwise the named receiver rule decides.
@@ -601,11 +603,10 @@ export class AdminIncomeService {
           dateDecision.txDate,
         )
         // #1982: the cuts are read again behind the locks, on every attempt; the locked project exists.
-        const live = await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })
-        const { senior, seniorCut, drop, dropSnapshot } = await this.readIncomeCuts(
-          dbtx,
-          live ?? project,
-        )
+        const live =
+          (await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })) ?? project
+        assertUsdtProject(live)
+        const { senior, seniorCut, drop, dropSnapshot } = await this.readIncomeCuts(dbtx, live)
         // PR 5b (AC 1): the cuts this income books, snapshotted on the income itself.
         const shareSnapshots = await shareSnapshotColumns(
           kyivPeriodMonth(dateDecision.txDate),
@@ -621,7 +622,7 @@ export class AdminIncomeService {
               amount: String(data.amount),
               currency: 'USDT',
               senderId: null,
-              senderLabel: project.companyName,
+              senderLabel: live.companyName,
               receiverId,
               projectId: data.projectId,
               ...shareSnapshots,
@@ -666,7 +667,7 @@ export class AdminIncomeService {
         await bookAdminObligations(dbtx, {
           incomeAmount: data.amount,
           projectId: data.projectId,
-          companyName: project.companyName,
+          companyName: live.companyName,
           createdBy: currentUser.id,
           txDate: tx!.txDate,
           // manager-role plan PR 4: the IOUs share this income's period.
