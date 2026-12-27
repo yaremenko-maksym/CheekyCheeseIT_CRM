@@ -21,6 +21,7 @@ import type * as schema from '../database/schema'
 import type { SessionUser } from '@crm/shared'
 import { TeamAuditLogService } from './team-audit-log.service'
 import { TeamsService } from './teams.service'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -86,9 +87,10 @@ const makeTeamWithHr = (overrides: Record<string, unknown> = {}) => ({
 
 /**
  * Minimal DB mock for TeamsService.update.
- * The method calls:
- *   1. db.query.teams.findFirst(…) → returns team
- *   2. db.update(teams).set(…).where(…).returning() → returns [updatedTeam]
+ * The method calls, all on the transaction handle:
+ *   1. the row locks (users, then the team)
+ *   2. query.teams.findFirst(…) → returns team
+ *   3. update(teams).set(…).where(…).returning() → returns [updatedTeam]
  */
 function makeDb(teamData: ReturnType<typeof makeTeamWithHr>) {
   const updatedTeam = { ...teamData, updatedAt: new Date() }
@@ -100,17 +102,16 @@ function makeDb(teamData: ReturnType<typeof makeTeamWithHr>) {
 
   const findFirstFn = vi.fn().mockResolvedValue(teamData)
 
-  // DatabaseService-shaped object: the service accesses `this.db.db.query` etc.
+  const tx = {
+    query: { teams: { findFirst: findFirstFn } },
+    update: updateFn,
+    select: makeJoinLock({ [ADMIN_ID]: 'ADMIN' }).select,
+  }
+  // DatabaseService-shaped object: the service accesses `this.db.db.transaction`.
   // We pass the whole dbSvc object (not just the inner db) to TeamsService ctor.
   const dbSvc = {
     db: {
-      query: {
-        teams: { findFirst: findFirstFn },
-      },
-      update: updateFn,
-      select: vi.fn(),
-      insert: vi.fn(),
-      delete: vi.fn(),
+      transaction: (cb: (handle: unknown) => Promise<unknown>) => cb(tx),
     } as unknown as NodePgDatabase<typeof schema>,
   }
 

@@ -235,6 +235,8 @@ describe('failureLine', () => {
 })
 
 describe('details file', () => {
+  // Windows has no owner and group bits: Node reports every writable file there as 0o666.
+  const OWNER_ONLY = process.platform === 'win32' ? 0o666 : 0o600
   let dir: string
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'pm10-details-'))
@@ -248,7 +250,7 @@ describe('details file', () => {
     const fd = openDetailsFile(path)
     writeDetails(fd, ['refused NO_PROJECT transaction=a', 'mixed-payout-request id=b'])
     expect(() => fstatSync(fd)).toThrow(expect.objectContaining({ code: 'EBADF' }))
-    expect(statSync(path).mode & 0o777).toBe(0o600)
+    expect(statSync(path).mode & 0o777).toBe(OWNER_ONLY)
     expect(readFileSync(path, 'utf8')).toBe(
       'refused NO_PROJECT transaction=a\nmixed-payout-request id=b\n',
     )
@@ -258,7 +260,7 @@ describe('details file', () => {
     const path = join(dir, 'empty.txt')
     writeDetails(openDetailsFile(path), [])
     expect(readFileSync(path, 'utf8')).toBe('')
-    expect(statSync(path).mode & 0o777).toBe(0o600)
+    expect(statSync(path).mode & 0o777).toBe(OWNER_ONLY)
   })
 
   it('refuses an existing file instead of overwriting it', () => {

@@ -76,6 +76,7 @@ import { DocumentImage } from './document-image'
 import { getDocumentDisplayName } from './document-display-name'
 import { PdfPreview } from './pdf-preview'
 import {
+  ARCHIVED_FILE_MESSAGE,
   CATEGORY_LABEL_MESSAGES,
   DELETE_CONFIRM_MESSAGES,
   DOCUMENT_STATUS_MESSAGES,
@@ -176,6 +177,7 @@ export function DocumentDetailDialog({
   const isImage = doc?.mimeType.startsWith('image/') ?? false
   const isPdf = doc?.mimeType === 'application/pdf'
   const isContractVirtual = doc?.source === 'employee_contract'
+  const isFileArchived = isDeleted && !isContractVirtual
 
   const isOwner = doc != null && viewer.id === doc.ownerId
   const isAdmin = viewer.role === 'ADMIN'
@@ -184,7 +186,7 @@ export function DocumentDetailDialog({
   const canSoftDelete =
     !isDeleted && !isReceipt && !isInvoice && !isContractVirtual && (isOwner || isAdmin)
   const canRestore = isDeleted && isAdmin && !isContractVirtual
-  const canHardDelete = isDeleted && isAdmin && !isContractVirtual
+  const canHardDelete = canRestore && !doc.heldByTransaction
 
   // Uploader display name is part of the document DTO (LEFT JOIN
   // performed server-side). Fall back to a neutral «deleted user» label when the field is
@@ -218,8 +220,7 @@ export function DocumentDetailDialog({
   // Для загруженных PDF/файлов — presigned S3 URL → blob (кешируется SW)
   const docBlob = useDocumentBlob(
     isContractVirtual ? null : doc?.id,
-    // The API does not hand out the file of an archived document.
-    open && !isContractVirtual && !isDeleted && Boolean(doc),
+    open && !isContractVirtual && !isFileArchived && Boolean(doc),
     displayName,
   )
 
@@ -392,14 +393,22 @@ export function DocumentDetailDialog({
                 data-testid="document-detail-preview"
                 className="relative h-[60vh] max-h-[560px] min-h-[360px] w-full overflow-y-auto rounded-xl border border-border bg-muted"
               >
-                {isImage && !isDeleted ? (
+                {isFileArchived ? (
+                  <div
+                    data-testid="document-archived-file"
+                    className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground"
+                  >
+                    <FileText className="h-20 w-20" aria-hidden />
+                    <p className="text-sm">{i18n._(ARCHIVED_FILE_MESSAGE)}</p>
+                  </div>
+                ) : isImage ? (
                   <DocumentImage
                     docId={doc.id}
                     alt={displayName}
                     variant="full"
                     className="h-full w-full"
                   />
-                ) : (isPdf && !isDeleted) || isContractVirtual ? (
+                ) : isPdf || isContractVirtual ? (
                   /* PDF inline preview через blob */
                   <PdfPreview
                     blobUrl={activeBlobUrl}
@@ -414,14 +423,9 @@ export function DocumentDetailDialog({
                   <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
                     <FileText className="h-20 w-20" />
                     <p className="text-xs text-muted-foreground">
-                      {isDeleted ? (
-                        <Trans>Попередній перегляд недоступний</Trans>
-                      ) : (
-                        <Trans>
-                          Попередній перегляд недоступний — натисніть «Завантажити», щоб відкрити
-                          файл
-                        </Trans>
-                      )}
+                      <Trans>
+                        Попередній перегляд недоступний — натисніть «Завантажити», щоб відкрити файл
+                      </Trans>
                     </p>
                   </div>
                 )}
@@ -429,7 +433,10 @@ export function DocumentDetailDialog({
             </div>
           </CrmDialogBody>
 
-          <CrmDialogFooter>
+          <CrmDialogFooter
+            className="max-lg:[&>button]:min-h-11"
+            data-testid="document-detail-footer"
+          >
             <Button
               variant="outline"
               onClick={() => onOpenChange(false)}

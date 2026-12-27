@@ -38,6 +38,7 @@ import collections
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -218,7 +219,17 @@ def run(args):
     cmd = os.environ.get("ORIGIN_GATE_FRESHNESS_CMD") or DEFAULT_FRESHNESS_CMD
     print("running freshness check: %s" % cmd)
     sys.stdout.flush()
-    res = subprocess.run(shlex.split(cmd), cwd=root, capture_output=True, text=True)
+    argv = shlex.split(cmd)
+    # which() reads a relative path from the current directory; the run below is from `root`.
+    if os.path.dirname(argv[0]):
+        argv[0] = os.path.join(root, argv[0])
+    # Resolve by PATH: Windows runs the WSL bash in System32 for a bare name, ahead of PATH.
+    exe = shutil.which(argv[0])
+    if exe is None:
+        raise CannotLook("cannot run the freshness check: %r is not on PATH" % argv[0])
+    # The exit code is the verdict: output that does not decode must not hide it.
+    res = subprocess.run([exe] + argv[1:], cwd=root, capture_output=True, text=True,
+                         errors="backslashreplace")
     out = (res.stdout + res.stderr).rstrip()
     if out:
         print(out)

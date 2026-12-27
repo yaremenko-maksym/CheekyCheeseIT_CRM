@@ -75,6 +75,7 @@ function make(
   }
   // SO-6: `loadManagerRowFacts` (select…limit) and the claim-failure re-read (select…where).
   const selected: unknown[] = []
+  const payerLocks: unknown[] = []
   const rows = (r: unknown) =>
     Object.assign(Promise.resolve(r ? [r] : []), { limit: async () => (r ? [r] : []) })
   // Only the facts read joins; the re-read selects the bare row.
@@ -132,7 +133,14 @@ function make(
         : cols && typeof cols === 'object' && 'receiptExternalUrl' in cols && !('status' in cols)
           ? // `lockStoredReceipt`: the receipt the flip finds on the row.
             { from: () => ({ where: () => ({ for: async () => [tx] }) }) }
-          : (selected.push(cols), chain()),
+          : cols && typeof cols === 'object' && 'role' in cols
+            ? // `lockActiveAdminPayer`: the payer an ADMIN names, under lock.
+              {
+                from: () => ({
+                  where: () => ({ for: async () => (payerLocks.push(cols), [payer]) }),
+                }),
+              }
+            : (selected.push(cols), chain()),
     transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
       inTx = true
       try {
@@ -156,6 +164,7 @@ function make(
     audit,
     auditInTx,
     selected,
+    payerLocks,
     partyReads,
     transaction: conn.transaction,
     findTx: conn.query.transactions.findFirst,
@@ -657,13 +666,14 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
     })
   })
 
-  it('an ADMIN pay flips in a transaction and journals after it, with no payingManagerId', async () => {
+  it('an ADMIN pay flips and journals in one transaction, with no payingManagerId', async () => {
     const h = make({}, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
     await h.svc.paySalary('salary-1', personal, ADMIN)
     expect(h.transaction).toHaveBeenCalledTimes(1)
-    expect(h.auditInTx).toEqual([false])
+    expect(h.auditInTx).toEqual([true])
     expect(h.audit[0]?.metadata).not.toHaveProperty('payingManagerId')
     expect(h.partyReads).toHaveLength(0)
+    expect(h.payerLocks).toHaveLength(1)
   })
 
   it('an ADMIN pays over any receipt: no facts read, no receipt compare', async () => {
