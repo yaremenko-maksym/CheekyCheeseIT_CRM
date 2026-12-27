@@ -612,6 +612,30 @@ for (const locale of ['uk', 'en'] as const)
     }
   })
 
+for (const locale of ['uk', 'en'] as const)
+  test(`1440, ${locale}: beside the docked detail the search gives its room before a filter loses a letter`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const user = { ...USERS.admin, locale } as typeof USERS.admin
+    await open(page, [row(1, { type: 'SENIOR_INCOME' })], undefined, false, user)
+    await page.addStyleTag({ content: '::-webkit-scrollbar { width: 15px }' })
+    await page.locator('tr[data-tx-id]').first().click()
+    await expect(page.getByTestId('finance-preset-queue')).toBeVisible()
+    await page.waitForTimeout(600)
+    const cut = await page
+      .getByTestId('finance-toolbar')
+      .getByRole('combobox')
+      .evaluateAll((all) =>
+        all.map((el) => {
+          const label = el.querySelector('span')!
+          return [label.textContent, label.scrollWidth - label.clientWidth]
+        }),
+      )
+    expect(cut).toHaveLength(2)
+    expect(cut).toEqual(cut.map(([text]) => [text, 0]))
+  })
+
 for (const width of [320, 375, 1440])
   test(`${width}: the reason of an old day comes under the day and moves nothing above it`, async ({
     page,
