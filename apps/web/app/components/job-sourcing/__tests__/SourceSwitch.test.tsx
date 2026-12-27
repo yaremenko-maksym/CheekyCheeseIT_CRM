@@ -1362,6 +1362,13 @@ describe('AC7 — the collapsed section and its summary (uk)', () => {
     expect(await summaryOf()).toBe('1 джерело · 1 заблоковано')
   })
 
+  it('counts a source that its spent budget stopped (backlog 572)', async () => {
+    const spent = { ...source().budget, state: 'EXHAUSTED' as const, remaining: 0 }
+    listed = [...many(1), source({ id: ID_B, budget: spent })]
+    renderPanel({ collapsible: true })
+    expect(await summaryOf()).toMatch(/1 зупинено$/)
+  })
+
   it('stacks the summary under the title, so a 320 px row never squeezes it', async () => {
     renderPanel({ collapsible: true })
     const summary = await screen.findByTestId('job-source-summary')
