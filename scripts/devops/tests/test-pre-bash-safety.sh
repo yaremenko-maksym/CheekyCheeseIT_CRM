@@ -853,9 +853,12 @@ for c in 'npm exec -c "$x"' 'npm x -c "$x"' 'npm exec --call "$x"' 'pnpm exec -c
          'pnpm exec --shell-mode "$x"' 'npm exec --call=$x' 'npm exec --yes -c "$x"' \
          'npm exec -p x --call "$x"' 'pnpm exec --silent --shell-mode=$x' \
          'pnpm exec --reporter silent --shell-mode=$x' 'npm exec --cal "$x"' 'npm exec --shell "$x"' \
-         'npm exec -yc "$x"' 'pnpm exec vitest -c "$cfg"' 'npm exec --package $p foo' \
-         'pnpm exec vitest run --reporter $r'; do
-  # The last three are accepted false refusals: a dynamic word after any option fails closed.
+         'npm exec -yc "$x"' 'npm exec vitest -c "$cfg"' 'npm exec --package $p foo' \
+         'pnpm exec sh -c "$x"' 'pnpm exec bash $x' 'pnpm exec $x --check a' 'pnpm exec --silent prettier --check $x' \
+         'pnpm -c exec prettier --check $x' 'pnpm --shell-mode exec prettier --check $x' \
+         'pnpm -rc exec prettier --check $x' 'yarn exec vitest run --reporter $r'; do
+  # `npm exec --package $p foo`, `pnpm exec --silent ...` and `yarn exec ...` are accepted false refusals: a dynamic word
+  # after an option fails closed wherever the option may belong to the runner.
   assert_red "dynamic exec shell-mode payload: $c" --contains "no gate reads" -- h "$c"
 done
 for c in "npm exec -c 'rm -rf /etc'" "npm exec --package=x -c 'rm -rf /etc'" \
@@ -865,15 +868,17 @@ for c in "npm exec -c 'rm -rf /etc'" "npm exec --package=x -c 'rm -rf /etc'" \
 done
 for c in "npm exec -c 'echo hi'" "npm exec --yes -c 'echo hi'" 'pnpm exec vitest run "$FILE"' 'pnpm --filter @crm/api test' \
          'pnpm exec vitest -c vitest.config.ts' 'pnpm --filter @crm/web exec tsc --noEmit' \
-         'pnpm exec eslint --fix src' 'npx prettier --check .'; do
+         'pnpm exec eslint --fix src' 'npx prettier --check .' 'pnpm exec vitest -c "$cfg"' \
+         'pnpm exec prettier --check $(git diff --name-only HEAD~1)' 'pnpm exec prettier --write "$F"' 'pnpm --silent exec prettier --check $F' \
+         'pnpm --filter @crm/api exec vitest run --reporter $r'; do
   assert_green "exec shell-mode or a plain exec: $c" -- h "$c"
 done
 # SR-M-14 / SO-H-13 (#1294): the words after an option are also a fresh command line, since the
 # option may take a value (`-p cowsay`) or carry an empty `=` value (`--shell-mode=`).
 for c in 'npm exec -p cowsay $x' 'yarn dlx -p cowsay $x' 'pnpm dlx --package cowsay $x' \
          'npm exec --shell-mode= $x' 'pnpm exec --shell-mode="" $x' 'npm exec --package=cowsay $x' \
-         'pnpm exec prettier --write "$F"'; do
-  # The last one is an accepted false refusal: a dynamic word after any option fails closed.
+         'yarn exec prettier --write "$F"'; do
+  # The last one is an accepted false refusal: only `pnpm exec <program>` is known to stop there.
   assert_red "program after a runner option: $c" --contains "no gate reads" -- h "$c"
 done
 # SO-H-14 (#1294): a short option with an attached value (`-c<val>`, bundled `-yc<val>`).
@@ -915,6 +920,10 @@ assert_green "#1304: eslint with flags and 162 paths is not too complex" -- h "$
 seg="pnpm exec eslint --fix --max-warnings 0 --cache $(printf 'src/a%s.ts ' $(seq 80))"
 # 100 copies (~92 KB): Linux caps one env string (the harness CMD) at 128 KB.
 copies="$(for _ in $(seq 100); do printf '%s; ' "$seg"; done)true"
+t0=$SECONDS
+assert_green "#1304: 100 copies of a plain pnpm exec segment are read in full" -- h "$copies"
+assert_green "#1304: ...and within 10 s" -- test $((SECONDS - t0)) -le 10
+copies="$(for _ in $(seq 100); do printf 'npm exec%s; ' "${seg#pnpm exec}"; done)true"
 t0=$SECONDS
 assert_red "#1304: 100 copies of one runner segment refuse as too complex" --contains "too complex" -- h "$copies"
 assert_green "#1304: 100 copies of one runner segment refuse within 10 s" -- test $((SECONDS - t0)) -le 10
@@ -967,6 +976,12 @@ assert_green "sh \"scripts/\$t.sh\" arg" -- h 'sh "scripts/$t.sh" arg'
 assert_red "bash \$x (may be an option word)" --contains "alias expansion" -- h 'bash $x'
 assert_red "bash \"\$x\" (may be an option word)" --contains "alias expansion" -- h 'bash "$x"'
 assert_red "bash \$m x.sh" --contains "alias expansion" -- h 'bash $m x.sh'
+assert_red "bash -n, then an option that may undo it" -- h 'bash -n $m "$x"'
+assert_red "bash -n with a program" -- h 'bash -n -c "$x"'
+assert_red "bash -n, then a bare variable that may hold more words" -- h 'bash -n $x'
+assert_red "bash -n, then every argument" -- h 'bash -n "$@"'
+assert_red "bash -n, then the output of a command" -- h 'bash -n $(echo "+n f")'
+assert_green "a syntax check of a file named by a variable" -- h 'for f in a.sh b.sh; do bash -n "$f" || exit 1; done'
 assert_red "bash \${x}" --contains "alias expansion" -- h 'bash ${x}'
 assert_green "normal runner command passes: pnpm --filter @crm/api exec vitest run a b c" \
   -- h "pnpm --filter @crm/api exec vitest run a b c"
@@ -1538,17 +1553,21 @@ cd a/b/c/d && chdir .. && rm -rf ../../../../*
 cd a/b/c/d && .. && rm -rf ../../../../*
 cd a/b/c/d && CDPATH=/ cd etc && rm -rf ../../../../*
 CDPATH=/ && cd a/b/c/d && rm -rf ../../../../*
+typeset CDPATH=/ && cd a/b/c/d && rm -rf ../../../../*
+declare -x HOME=/ && cd a/b/c/d && rm -rf ../../../../*
+printf -v CDPATH / && cd a/b/c/d && rm -rf ../../../../*
+read CDPATH && cd a/b/c/d && rm -rf ../../../../*
 cd a/b/c/d && cd $x && rm -rf ../../../../*
 cd a/b/c/d && cd {..,x} && rm -rf ../../../../*
 cd $HOMEX/a/b/c && rm -rf ../../../../*
-cd a/b/c/d && mv ../../d /srv/people/dev/x && rm -rf ../../../../*
-cd a/b/c/d && git mv ../d ../../../d && rm -rf ../../../../*
 pushd -n a/b/c/d && rm -rf ../../../../*
-cd a/b/c/d && pnpm exec mv ../d ../../../d && rm -rf ../../../../*
-cd a/b/c/d && pnpm exec git mv ../d ../../../d && rm -rf ../../../../*
-cd a/b/c/d && npm run up && rm -rf ../../../../*
-cd a/b/c/d && npx mv ../d ../../../d && rm -rf ../../../../*
-cd a/b/c/d && node -e 'x' && rm -rf ../../../../*
+cd a/b/c/d && pnpm exec tsc; cd .. && rm -rf ../../../../*
+cd a/b/c/d && command cd .. && rm -rf ../../../../*
+cd a/b/c/d && popd && rm -rf ../../../../*
+up() { cd ../..; } && cd a/b/c/d && up && rm -rf ../../../../*
+until cd .. && rm -rf ../x; do :; done
+cd a/b && rm -rf ../x; (cd c); cd .. && rm -rf ../../*
+rm -rf {dist,../..}
 ROWS
 while IFS= read -r c <&3; do
   assert_green "a relative rm inside the project: $c" -- at /Users/dev /Users/dev/proj "$c"
@@ -1559,6 +1578,18 @@ cd "$HOME/proj/a/b" && rm -rf ../dist
 cd apps/web && mkdir -p x && cp a b && rm -rf ../dist
 cd apps && rm -rf ../dist && (cd web && rm -rf ../dist)
 for i in a b; do cd ../$i; ls; cd ../x; rm -rf dist; done
+cd apps/web && pnpm build && rm -rf ../dist
+cd apps/web && rm -rf ../dist && pnpm build
+cd apps/web && rm -rf ../dist; echo done | cat
+(cd apps/web && rm -rf ../dist); ls
+cd apps/web && export A=1 && rm -rf ../dist
+cd apps/web && A=1 && rm -rf ../dist
+cd apps/web && test -d ../dist && rm -rf ../dist
+cd apps/web && test -d "$HOME/x" && export JAVA_HOME=/x && rm -rf ../dist
+cd apps/web && [ -d ../dist ] && rm -rf ../dist
+cd apps/web && npx tsc && npm run x && node -e 'x' && git status && turbo build && rm -rf ../dist
+cd apps/web && pnpm exec tsc && git mv a b && mv b c && rm -rf ../dist
+rm -rf {dist,build}
 ROWS
 assert_green "the session stands in a scratch folder" -- at /srv/people/dev /private/tmp/a "rm -rf ../b"
 
@@ -1575,13 +1606,34 @@ for r in '&>/dev/null' '&>>/tmp/o' '&>|/tmp/o' '&>!/tmp/o' '>/dev/null' '>>/tmp/
   done
 done
 # The file of a redirection is not a target of rm; a quoted `>` is.
-for c in "rm -rf dist &> /dev/null" "rm -rf dist &> \$HOME/x.log" "rm -rf dist > /dev/null" "rm -rf \"dist\" 2> /dev/null"; do
+for c in "rm -rf dist &> /dev/null" "rm -rf dist &> \$HOME/x.log" "rm -rf dist > /dev/null" "rm -rf \"dist\" 2> /dev/null" \
+  "rm -rf \"dist\"> /dev/null" "rm -rf \"\$DIR\"/x> /dev/null" "rm -rf 'dist'&> /dev/null" \
+  "find . -name '*.tmp' -exec rm -rf {} \\;> /dev/null"; do
   assert_green "rm with a redirection of its own: $c" -- h "$c"
 done
 for c in "rm -rf '>' /etc" "rm -rf \\> /etc" "rm -rf '2>' /etc" "rm -rf \$'>' /etc" "bash -c 'rm -rf \">\" /etc'" "rm -rf > /dev/null /etc" \
-  "rm -rf dist >! /etc" "rm -rf dist &>! /etc" \
+  "rm -rf dist >! /etc" "rm -rf dist &>! /etc" "rm -rf \"dist\" >! /etc" "rm -rf \"x>\" /etc" "rm -rf \"x\"\\> /etc" \
+  "rm -rf \$'a\\'>' /etc" "rm -rf \"a\"> f /etc" "find . -exec rm -rf {} ';>' /etc \\;" \
   $'rm -rf <(cat <<E\nx\n) /etc'; do
   assert_red "a target behind something like a redirection: $c" --contains "rm -rf on root" -- h "$c"
 done
+
+# Every word of a brace list is a target. The list may stand in quotes: then rm sees one word, and the hook refuses too much.
+for c in "rm -rf {x,/etc}" "rm -rf {/etc,x}" "rm -rf {x,~}" "rm -rf {,/etc}" "sudo rm -rf {x,/etc}" "bash -c 'rm -rf {x,/etc}'" \
+  "rm -rf {x,{y,/etc}}" "rm -rf /tmp/{a,../etc}" "rmdir {x,/etc}"; do
+  assert_red "a target in a brace list: $c" --contains "root/home path" -- h "$c"
+done
+for c in "rm -rf {dist,build}" "rm -rf apps/{web,api}/dist" "rm -rf packages/*/{dist,.turbo}" "rm -rf /tmp/{a,b}"; do
+  assert_green "a brace list inside the project: $c" -- h "$c"
+done
+
+# In `[[ … ]]` a variable is a value; behind it, it is a command again.
+for c in '[[ "$a" == "b" ]] && ls' 'while [[ $i -lt 3 ]]; do ls; done' 'if [[ $a && $b || "$c" ]]; then ls; fi' '[[ -n $a ]] 2>/dev/null && ls' '[[ -n $a ]]>/dev/null'; do
+  assert_green "a variable in a test: $c" -- h "$c"
+done
+for c in 'if [[ -n $x ]] then $x; fi' 'while [[ -n $x ]] do $x; done' '[[ -n $x ]] && $x' 'if [[ -n $x ]]; then $x; fi' '[[ $a && $b ]]; $b' '[[ -n $x ]]>/dev/null; $x' '[[ $a && ( -n b ) ]] && $x' "bash -c '[[ -n \$x ]] && \$x'"; do
+  assert_red "a variable run behind a test: $c" --contains "a word the hook cannot know" -- h "$c"
+done
+assert_red "a command inside a test" --contains "root/home path" -- h '[[ -n $(rm -rf /etc) ]]'
 
 guard_test_summary "test-pre-bash-safety.sh"

@@ -1155,6 +1155,39 @@ cat @S | bash&>/tmp/o
 bash @S>/tmp/o
 @S>/tmp/o
 S=@S; bash $S>/tmp/o
+while read l; do while read m; do :; done; bash; done < @S
+while read l; do $(bash); done < @S
+while read l; do echo "$(bash)"; done < @S
+while read l; do echo `bash`; done < @S
+if true; then while bash; do :; done < @S; fi
+{ while bash; do :; done < @S; }
+! while bash; do :; done < @S
+{ echo "$(bash)"; } < @S
+command @S
+command -p bash @S
+ls @S && bash $_
+test -f @S && $_
+cat @S >/dev/null && sh $_
+fd . scripts/devops -x bash
+fd orphan -x bash
+fd -H -t f orphan . --exec bash
+fd --hidden . scripts/devops -X sh
+fdfind 'sweep-.*' -xbash
+fd . scripts/devops -x {}
+fd --hidden . ./scripts/devops -x bash
+fd -c never . scripts/devops -x bash
+fd --type f -x bash
+fd -p scripts/devops/sw . -x bash
+fd . scripts/devops -x bash {} -n
+fd . scripts/devops -x bash -n +n
+sg -l docker -c @S -p
+sg -l docker -c '@S -p'
+sg docker @S -p
+sg scan @S
+tar cIf 'bash x' y.tar @S
+nvim --headless -c '!bash %' @S
+LESSOPEN='|bash %s' less @S
+TAR_OPTIONS='--checkpoint=1 --checkpoint-action=exec=@S' tar cf x y
 LIST
 for c in "bash <(cat $S)" "source =(cat $S)" "bash < <(cat $S)"; do
   assert_red "a program the hook cannot read: $c" --contains '"decision": "block"' -- run_hook "$MINE" "$c"
@@ -1172,6 +1205,9 @@ graphify affected @S
 graphify query "what calls sweep-orphan-worktrees.sh"
 while read l; do echo "$l"; done < @S
 while IFS= read -r l; do echo "$l"; done <@S
+bash scripts/x.sh; if true; then while read l; do echo "$l"; done < @S; fi
+while read l; do echo "$(basename "$l")"; done < @S
+x=$(bash other.sh); while read l; do echo "$l"; done < @S
 { cat; } < @S
 x=$(< @S)
 perl -pi -e 's/a/b/' @S
@@ -1217,7 +1253,30 @@ pnpm -s prettier --check @S
 pnpm exec -- cat @S
 (( i<(n-1) ))
 echo wow!; echo x >!a.txt
+while read l; do echo x; done < @S; bash scripts/x.sh
+bash scripts/x.sh; while read l; do echo x; done < @S
+tar czf FILE.tgz @S
+tar --include='*.sh' -cf x.tar @S
+sg run --pattern='x' --lang bash @S
+sg -l bash -p x @S
+sg scan --rule r.yml @S
+vim -l @S
+command -v @S
+mkdir -p a && cd $_ && ls
+ls @S && cat $_
+fd '[.]ts$' src -x bash
+fd 'test-.*' scripts/devops/tests -x bash
+fd . scripts/devops -x bash -n
+fd . scripts/devops -x bash -n {}
+fd --type f check- scripts/devops -x bash
+fd --search-path scripts/devops check- -x bash
+fd . scripts/devops -x shellcheck
 LIST
+# `((` in the text of a file is no command of dash; `((cat <<E))` is one, and the lines below it are its text.
+assert_green "a heredoc whose text has double parentheses" --not-contains '"decision": "block"' \
+  -- run_hook "$MINE" $'cat > a.md <<\'EOF\'\nf((a, b))\npkill -f node\ngit worktree prune\nEOF'
+assert_red "a heredoc inside double parentheses" --contains 'BROADCAST-KILL' \
+  -- run_hook "$MINE" $'((cat <<E))\npkill node\nE'
 # zsh writes over a file with `>!`, and `>&f` writes both streams.
 for op in '>!' '>>!' '>&!' '&>!' '>&|' '&>|' '&>>!' '>&'; do
   assert_red "a write into another worktree: echo x $op" --contains 'FOREIGN-WORKTREE' \

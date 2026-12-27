@@ -461,13 +461,47 @@ def _word_end(text, i):
     return None if inside else min(i, n)
 
 
-def redirects_last(text):
+def brace_alternatives(w, cap=256):
+    """Brace-expand the WHOLE word as the shell does (nested groups, a `/` inside a group).
+    An unmatched `{` or a group without a top-level comma stays literal and the scan moves
+    past it, as in bash (`{/x/.cross-agent-worktree-{owners,y}` still expands its 2nd group).
+    None when there are more than `cap` alternatives (the caller fails closed)."""
+    i = 0
+    while True:
+        i = w.find("{", i)
+        if i < 0:
+            return [w]
+        depth, commas, j = 0, [], i
+        while j < len(w):
+            if w[j] == "{":
+                depth += 1
+            elif w[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            elif w[j] == "," and depth == 1:
+                commas.append(j)
+            j += 1
+        if j >= len(w) or not commas:
+            # bash: an unmatched `{` or a comma-less `{x}` is literal; groups after it still expand
+            i += 1
+            continue
+        out, bounds = [], [i] + commas + [j]
+        for a, b in zip(bounds, bounds[1:]):
+            sub = brace_alternatives(w[:i] + w[a + 1:b] + w[j + 1:], cap)
+            if sub is None or len(out) + len(sub) > cap:
+                return None
+            out += sub
+        return out
+
+
+def redirects_last(text, cut=False):
     """`text` (one command) with its redirections cut off and moved behind the other words.
 
     A shell takes a redirection anywhere (`exec 2>&1 rm x`, `bash -c >f 'code'`) and runs the
     words without it, also when it touches a word (`rm -rf ~&>f`, `bash x>f`). Every reader takes
     them at the end, as words of their own, so none of them can mistake one for a flag's value, a
-    program, the command's name or a part of a word."""
+    program, the command's name or a part of a word. `cut`: only the other words, as written."""
     if "<" not in text and ">" not in text:
         return text
     kept, moved, i, whole, behind = [], [], 0, True, False
@@ -488,6 +522,8 @@ def redirects_last(text):
             kept.append(" ")
         behind = behind or bool(moved and not op or op and i and text[i - 1] not in _BLANKS)
         i = end
+    if cut:
+        return "".join(kept)
     return " ".join(["".join(kept)] + moved) if behind else text
 
 
@@ -722,6 +758,8 @@ SHELL_KEYWORDS = {
     "until", "do", "done", "for", "in", "case", "esac", "select", "function",
     "coproc", "[[", "]]",
 }
+
+KEYWORDS_RE = r"(?:(?:do|then|else|elif|if|while|until|time|!|\{|\()\s+)*"  # may stand before for, case, [[
 
 # A command name, as opposed to punctuation, a number, or a fragment of syntax.
 COMMAND_WORD_RE = re.compile(r"^[A-Za-z0-9_@.+:^%~/-][A-Za-z0-9_@.+:^%~/,-]*$")
@@ -2239,7 +2277,9 @@ def _find_exec_commands(argv):
         if argv[i] in FIND_EXEC_FLAGS:
             body = []
             i += 1
-            while i < len(argv) and argv[i] not in (";", "+"):
+            # `\;>f` with no other end behind it: the `>` is a redirection that touches the end
+            while i < len(argv) and argv[i] not in (";", "+") and not (
+                    re.match("[;+]&?>", argv[i]) and not {";", "+"}.intersection(argv[i:])):
                 body.append(argv[i])
                 i += 1
             if body:
@@ -2871,7 +2911,7 @@ def scan(command_line, depth=0, env=None):
                 inners.extend(extra)
     # dash runs `((cat <<E))` with the lines below as the body. Read behind the check above: a
     # body only dash sees is code for bash.
-    if "((" in text and "<<" in text:
+    if "<<" in text.partition("((")[2]:
         raw_segments += _split_segments(text, math=False)[0]
 
     segments = []

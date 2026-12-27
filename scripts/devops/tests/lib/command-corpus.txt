@@ -1065,11 +1065,15 @@ block	safety	npm exec --cal "$x"
 block	safety	npm exec --shell "$x"
 block	safety	npm exec -yc "$x"
 block	safety	npm exec --shell-m='rm -rf /etc'
-# Accepted false refusals: a dynamic word after any option fails closed.
-block	safety	pnpm exec vitest -c "$cfg"
+# Accepted false refusals: a dynamic word after an option the runner may take fails closed.
+block	safety	npm exec vitest -c "$cfg"
 block	safety	npm exec --package $p foo
-block	safety	pnpm exec vitest run --reporter $r
-block	safety	pnpm exec prettier --write "$F"
+block	safety	yarn exec vitest run --reporter $r
+block	safety	yarn exec prettier --write "$F"
+# After `pnpm exec <program>` the options are the program's.
+allow	safety	pnpm exec vitest -c "$cfg"
+allow	safety	pnpm exec prettier --write "$F"
+block	safety	pnpm exec sh -c "$x"
 # SR-M-14 / SO-H-13 of #1294: the words after an option are also a fresh command line.
 block	safety	npm exec -p cowsay $x
 block	safety	yarn dlx -p cowsay $x

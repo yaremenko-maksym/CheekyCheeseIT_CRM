@@ -169,7 +169,9 @@
 #      group that reads it and starts with another command (`cat x | (cd y; bash)`), a name
 #      built from pieces (`$D-orphan-worktrees.sh`), a name only a command gives
 #      (`for f in $(ls scripts/devops)`), code in another language (`python3 -c`,
-#      `perl -e`, the `e` of sed, `system()` of awk), text piped to `at`.
+#      `perl -e`, the `e` of sed, `system()` of awk), text piped to `at`, a reader told
+#      to start a program on the file (`git grep -Obash`, `git -c diff.external=bash`,
+#      `sort --compress-program=bash`, `vim '+!bash %'`).
 #   7. A broadcast kill whose program word is a glob or a brace list (`pk*ll`,
 #      `p{kill,} -f x`), or in the code of a shell named by a glob
 #      (`/bin/b?sh -c ...`): `pre:bash:safety` refuses such a command word. One
@@ -185,6 +187,10 @@
 # a miss costs one incident. Every gap above requires the agent to actively
 # construct indirection; all seven real incidents used the direct forms, which
 # are caught.
+#
+# BOUNDARY: the hooks stop an ACCIDENT, a command an agent would really write, not
+# an agent that hides a command on purpose: that one can always write a script file
+# and run it.
 #
 # THEREFORE: this hook is a backstop for the honest mistake, NOT a security
 # boundary against a determined caller. The primary control is structural —
@@ -304,7 +310,7 @@ fi
 # the Git Bash spelling of a Windows scratchpad (backlog 422).
 echo "$CWD" | grep -qiE '\.t3/worktrees/' ||
   printf '%s' "$CMD" | LC_ALL=C tr -d "'\"\\\\" |
-  LC_ALL=C grep -qiE 'pkill|killall|taskkill|kill[[:space:]]|worktree|cross-agent-|\.t3/|\.claude/worktrees/|CheekyCheeseIT_CRM|checkout|switch|reset|restore|branch|mklink|junction|symboliclink' ||
+  LC_ALL=C grep -qiE 'pkill|killall|taskkill|kill[[:space:]]|fd(find)?[[:space:]]|worktree|cross-agent-|\.t3/|\.claude/worktrees/|CheekyCheeseIT_CRM|checkout|switch|reset|restore|branch|mklink|junction|symboliclink' ||
   printf '%s' "$CMD" | LC_ALL=C grep -q '[$`\*?{[]' || exit 0
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

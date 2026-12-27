@@ -27,3 +27,5 @@ pre:bash:safety	diff <(git show HEAD:a.mjs) $f	the shell puts a `/dev/fd/N` word
 pre:bash:safety	comm -13 <(sort a) $b	the shell puts a `/dev/fd/N` word there, so no code comes from a variable; the inside is judged on its own
 pre:bash:safety	tee >(cat) $f	the shell puts a `/dev/fd/N` word there, so no code comes from a variable; the inside is judged on its own
 pre:bash:safety	command -v "$tool"	a lookup prints where the program is and runs nothing
+pre:bash:safety	pnpm exec vitest -c "$cfg"	after `pnpm exec <program>` the options are the program's own, so `-c` and `--write` name no shell and no script
+pre:bash:safety	pnpm exec prettier --write "$F"	after `pnpm exec <program>` the options are the program's own, so `-c` and `--write` name no shell and no script

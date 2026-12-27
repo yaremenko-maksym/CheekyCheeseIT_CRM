@@ -167,6 +167,11 @@ def _pkg_launch(seg, args, depth):
         if is_value and dynamic_word(rest[0]):
             rest = ["value"] + rest[1:]
         head = rest[:rest.index("--")] if "--" in rest else rest
+        # After `pnpm exec <program>` the options are the program's (measured on pnpm 7.32.4),
+        # unless shell mode is on: then the shell reads all of them.
+        if (seg.name == "pnpm" and args[start - 1:start] == ["exec"] and re.match(r"[\w@./]+$", rest[0] if rest else "")
+                and not any(re.match(r"-\w*c|--sh", a) for a in args[:start - 1])):
+            head = []
         for k, w in enumerate(head):  # CR-H-14: any option may carry code (prefix, bundle)
             o, eq, v = w.partition("=")
             if w[:1] == "-" and w[1:2] != "-" and len(w) > 1000:  # AUTO-SR-29: before expansion
@@ -212,6 +217,9 @@ def _candidates(seg, depth):
     if depth == 0:
         TOP[0] = id(seg)
         TOP_KEEP.append(seg)
+    if seg.name in ("bash", "sh", "dash") and re.search(
+            r"""\s-n\s+("\$(\w+|\{\w+\})"|[\w./][\w./-]*)\s*$""", seg.raw) and len(seg.argv) == 2:
+        return []  # `bash -n <file>` runs nothing; a bare `$x` may hold more words, such as `+n f`
     # A dynamic command word is additionally read as each dangerous command this
     # hook knows: `$(echo rm) -rf /etc` names nothing resolvable, but `-rf /etc`
     # is not ambiguous. Both versions of this hook let that through.
@@ -320,8 +328,8 @@ def dangerous_rm_target(tok):
 # `cd / && rm -rf *`: in the root, a top-level or system directory or a home, a relative
 # target is judged by its full path. Any other directory is a project, and stays free unless
 # a `..` leads to such a directory or straight into the home. Every directory the line has
-# been in counts: a later cd can fail, or sit in a subshell. In a plain `&&` chain (a
-# subshell may end it, each cd names its folder) it cannot, and there a `..` starts from the last one only (`cd apps && rm -rf ../dist` in ~/project).
+# been in counts: a later cd can fail, or sit in a subshell. When a plain `&&` chain (a
+# subshell may end it, each cd names its folder) leads to the rm it cannot, and there a `..` starts from the last one only (`cd apps && rm -rf ../dist` in ~/project).
 # A link in the path is not followed: the text does not show it.
 HOME = posix_path(os.path.expanduser("~")).rstrip("/") or "/"
 NEAR_ROOT = re.compile(
@@ -329,22 +337,24 @@ NEAR_ROOT = re.compile(
 )  # in any case: a Mac's disk does not tell `/users` from `/Users`
 visited = [posix_path(str(data.get("cwd") or "."))]
 wrapped = []  # the folders `env -C` and `sudo -D` give one command, and the code it starts
-# `cd <a plain word>` moves where the text says, these programs do not move the shell, and any
-# other command may (`popd`, `eval`, `. file`, zsh's `noglob cd` and `..`) or may move the folder
-# itself (`git mv`, `pnpm exec mv`, `node -e`).
-STAYS = {"rm", "rmdir", "ls", "pwd", "echo", "true", "mkdir", "touch", "cp"}
+# `cd <a plain word>` moves where the text says. Of the others only these move the shell: a program
+# cannot. One that moves the folder itself (`git mv`) is an agent's own doing and not looked for.
+MOVES = re.compile(r"pushd|popd|chdir|eval|source|noglob|\.+")
 
 
 def stays_plain(seg):
-    if seg.dynamic or seg.wrappers or seg.env or seg.depth:
-        return False
-    if seg.name in STAYS:
-        return True
+    if seg.dynamic or re.search(r"(?<![${])\b(CDPATH|HOME)\b", seg.raw):
+        return False  # set, exported or read: the next `cd` may go elsewhere
+    if seg.name != "cd":
+        return not MOVES.fullmatch(seg.name)
     to = [a for a in seg.argv if a not in ("-P", "-L")]
-    return seg.name == "cd" and len(to) == 1 and bool(re.fullmatch(r"(\$HOME(?=/|$)|~(?=/)|[\w./])[\w./ @-]*", to[0]))
+    return not seg.wrappers and not seg.depth and len(to) == 1 and bool(re.fullmatch(r"(\$HOME(?=/|$)|~(?=/)|[\w./])[\w./ @-]*", to[0]))
 
 
-chain = not re.search(r"[;|&!\n)`]", cmd.replace("&&", " ").rstrip(") \t\n")) and all(map(stays_plain, scan.segments))
+def leads_to(seg):
+    """Is the text in front of this command a plain `&&` chain?"""
+    before = cmd[:cmd.rfind(seg.raw)] if seg.raw in cmd else cmd
+    return not re.search(r"[;|&!\n)`]|\b(while|until)\b", before.replace("&&", " "))
 
 
 def near_root(path):
@@ -352,10 +362,12 @@ def near_root(path):
 
 
 def rm_words(cand):
-    """The files of an `rm`, without its redirections. A quoted `>` is a file and looks like one,
-    so a command with a quote or a backslash in front of a `<` or `>` keeps every word."""
-    quoted = re.search(r"""["'\\]\S*[<>]""", seg.raw + cand.raw)
-    return cmdscan._positionals(cand.argv if quoted else cmdscan._strip_redirects(cand.argv)[0])
+    """The files of an `rm`, without its redirections. A quoted `>` is a file and looks like one:
+    a command that has one keeps every word."""
+    if any("$'" in raw or re.search("[<>]", cmdscan.redirects_last(raw, cut=True)) for raw in (seg.raw, cand.raw)):
+        return cmdscan._positionals(cand.argv)
+    words = [w for a in cand.argv for w in re.split("(?=&?[<>])", a, maxsplit=1) if w]  # `dist>` and its file
+    return cmdscan._positionals(cmdscan._strip_redirects(words)[0])
 
 
 def rm_paths(tok):
@@ -393,7 +405,10 @@ def folders(to):
     return list(dict.fromkeys(re.sub(r"^//+", "/", posixpath.normpath(posixpath.join(d, to))) for d in bases))
 
 
+plain = True
 for seg in scan.segments:
+    chain = plain and leads_to(seg)
+    plain = plain and stays_plain(seg)
     if len(visited) + len(wrapped) <= 200:
         wrapped += [d for w in wrapper_dirs(seg) for d in folders(w)]
         words = cmdscan._strip_redirects(seg.argv)[0]
@@ -414,7 +429,7 @@ for seg in scan.segments:
         if cand.name == "rm" and not recursive:
             continue
         for tok in rm_words(cand):
-            if any(map(dangerous_rm_target, rm_paths(tok))):
+            if any(map(dangerous_rm_target, [p for w in cmdscan.brace_alternatives(tok) or ["/"] for p in rm_paths(w)])):
                 blocked.append("rm -rf on root/home path (%s)" % tok)
                 break
         if blocked:
@@ -616,10 +631,16 @@ def dynamic_names(seg, depth=0):
     return out
 
 
+test_at = None  # the depth of an open `[[`: a variable in it is no command, up to its `]]`
 for seg in scan.segments:
     if blocked:
         break
-    if not scan.truncated:
+    if re.match(r"\s*" + cmdscan.KEYWORDS_RE + r"\[\[\s", seg.raw):
+        test_at = seg.depth
+    in_test = test_at == seg.depth
+    if in_test and re.search(r"(^|\s)\]\]([\s<>&;|)]|$)", seg.raw):
+        test_at = None
+    if not scan.truncated and not in_test:
         dyn = dynamic_names(seg)
         if dyn:
             refuse_dynamic(dyn[0])

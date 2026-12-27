@@ -619,59 +619,26 @@ FIND_NAME_TESTS = ("-name", "-iname", "-path", "-ipath", "-wholename", "-iwholen
 READERS = (cmdscan.UNDERSTOOD - cmdscan.INTERPRETERS - {"alias"}) | set(
     "sed awk sort less more bat vi vim nano code shellcheck shfmt [ [[ let declare typeset "
     "local readonly read mapfile readarray pushd popd trap "  # trap: its code is read as commands
-    "nvim tac hexdump md5sum cksum cmp sdiff envsubst dos2unix fd rsync tar graphify codegraph ast-grep".split())
-KEYWORDS_RE = r"(?:(?:do|then|else|elif|if|while|until|time|!|\{|\()\s+)*"  # may stand before for, case, [[
+    "nvim tac hexdump md5sum cksum cmp sdiff envsubst dos2unix fd rsync tar graphify codegraph ast-grep "
+    "command".split())
 GIT_RUNS = {"rebase", "submodule", "config", "filter-branch", "clone", "difftool"}  # git subcommands that run a command
 # A reader's option that takes a command, or a line of the editor's own commands.
 # Short options may be joined (`-tC`), and git takes a long one cut short (`--upl`).
-RUNS_OPTION = dict.fromkeys(("vi", "vim", "nvim"), r"-\w*[cSsl]|--cmd|\+(?!/)") | dict.fromkeys(("less", "more"), r"\+.*!") | {
+RUNS_OPTION = dict.fromkeys(("vi", "vim"), r"-\w*[cSs]|--cmd|\+(?!/)") | dict.fromkeys(("less", "more"), r"\+.*!") | {
     "sort": "--co", "bat": "--pager", "mapfile": r"-\w*C", "readarray": r"-\w*C",
     "git": r"-\w*O|--op|--up?(=|$)|--upl|--rec(e|=|$)|--e(x(ec?)?)?(=|$)"}
 # The same for programs whose option takes a command that need not name the file (`fd <name> -x bash`).
 RUNS_ANYTHING = {"fd": r"-\w*[xX]|--exec", "rsync": r"-\w*[eM]|--rs|--rem", "sdiff": "--d",
-                 "tar": r"-?\w*[IF]|--(to-c|us|ch|in|new|rsh)"}
+                 "nvim": r"-\w*[cSsl]|--cmd|\+(?!/)",
+                 "tar": r"-\w*[IF]|[ctxru][a-z]*[IF][a-z]*$|--(to-c|us|ch|inf|new|rsh)"}
 PKG_EXEC = {"pnpm", "npm", "npx", "yarn", "bunx", "exec", "dlx"}
-
-
-def _brace_alternatives(w, cap=256):
-    """Brace-expand the WHOLE word as the shell does (nested groups, a `/` inside a group).
-    An unmatched `{` or a group without a top-level comma stays literal and the scan moves
-    past it, as in bash (`{/x/.cross-agent-worktree-{owners,y}` still expands its 2nd group).
-    None when there are more than `cap` alternatives (the caller fails closed)."""
-    i = 0
-    while True:
-        i = w.find("{", i)
-        if i < 0:
-            return [w]
-        depth, commas, j = 0, [], i
-        while j < len(w):
-            if w[j] == "{":
-                depth += 1
-            elif w[j] == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            elif w[j] == "," and depth == 1:
-                commas.append(j)
-            j += 1
-        if j >= len(w) or not commas:
-            # bash: an unmatched `{` or a comma-less `{x}` is literal; groups after it still expand
-            i += 1
-            continue
-        out, bounds = [], [i] + commas + [j]
-        for a, b in zip(bounds, bounds[1:]):
-            sub = _brace_alternatives(w[:i] + w[a + 1:b] + w[j + 1:], cap)
-            if sub is None or len(out) + len(sub) > cap:
-                return None
-            out += sub
-        return out
 
 
 def spellings(word):
     """The words a brace list in `word` gives (`{a,b}.sh`), without its directory; any name when
     there are too many to read."""
     # a basename may have cut a list: `{bash,a/b.sh}` arrives as `b.sh}`
-    return [posixpath.basename(x) for w in _brace_alternatives(word) or ["*"] for x in re.split("[{},]", w) + [w]]
+    return [posixpath.basename(x) for w in cmdscan.brace_alternatives(word) or ["*"] for x in re.split("[{},]", w) + [w]]
 
 
 def names_owner_sweep(word):
@@ -697,7 +664,7 @@ def parses_only(args):
 def only_reads(g):
     """Does the command of this segment do no more than read, move or edit the files it names?"""
     name, args = cmd_name(g.name), list(g.argv)
-    if re.match(KEYWORDS_RE + r"(?!(for|select)\s+\w+\s+do\s)(for|select|case|\[\[)\s", g.raw):
+    if re.match(cmdscan.KEYWORDS_RE + r"(?!(for|select)\s+\w+\s+do\s)(for|select|case|\[\[)\s", g.raw):
         return True  # cmdscan leaves the keyword out, and the next word looks like the command
     if name in PKG_EXEC:  # an option may take the next word: only the ones known here may stand before the program
         args = args[next((i + 1 for i, a in enumerate(args) if a in ("exec", "dlx")), 0):]
@@ -705,15 +672,17 @@ def only_reads(g):
         name, args = args[0] if args else "", args[1:]
         if name in ("rg", "ag") and any(re.match(r"--(pre|hostname-bin|pager)(=|$)", a) for a in args):
             return False  # cmdscan reads the command of these options only without the package runner
+    if {"LESSOPEN", "TAR_OPTIONS"}.intersection(g.env):
+        return False  # a program that less or tar starts
     option = RUNS_OPTION.get(name)
     if option and any(re.match(option, a) and any(map(names_sweep, words_of((a if a[0] == "+" else a + " " + b).replace("!", " "))))
                       for a, b in zip(args, args[1:] + [""])):
         return False
     if name in RUNS_ANYTHING and any(re.match(RUNS_ANYTHING[name], a) for a in args):
         return False
-    if name == "sg":  # ast-grep; on Linux another `sg` runs a command: `sg [-] group [-c] command`
-        own = args[args[:1] == ["run"]:]
-        return bool(own and re.match(r"--\w|-[^c-]", own[0]) and {"-p", "--pattern"}.intersection(own))
+    if name == "sg":  # ast-grep; on Linux another `sg` runs a command: `sg [-l] group [-c] command`
+        own = " ".join(itertools.takewhile(lambda a: not names_sweep(a), args))
+        return bool(re.match(r"scan --|(run )?(?=-).*(?<!\S)(-p|--pattern)", own)) and not re.search(r"(?<!\S)(-c|--command|-(?!\S))", own)
     if name == "open":  # in the text editor; plain `open` starts what the Mac has for the file
         return args[:1] in (["-t"], ["-e"]) and not any(re.match(r"-\w*[ab]", a) for a in args[1:])
     if name == "git":
@@ -760,12 +729,38 @@ def can_be_sweep(word, runs=False):
     return any(v in carriers or (runs and v is None) for v in parts) and names_owner_sweep(FILLED_IN.sub("*", word))
 
 
+def fd_runs(args):
+    """`fd [pattern] [folder] -x bash` runs every file it finds, as `find -exec bash {}` does."""
+    k = next((k for k, a in enumerate(args) if re.match(r"-\w*[xX]|--exec", a)), len(args))
+    runs = [cmd_name(re.sub(r"^(-\w*?[xX]|--exec[a-z-]*)=?", "", a)) for a in args[k:]]
+    shell = next((i for i, w in enumerate(runs) if w in SCRIPT_RUNNERS), None)
+    if "{}" not in runs[:2] if shell is None else parses_only(runs[shell + 1:] + ["{}"] * ("{}" not in runs)):
+        return False
+    # Any word can be the pattern, since an option may or may not take the next one. A word
+    # with a slash is one only for `-p`; behind options alone there may be no pattern at all.
+    words = [(o, w) for o, w in zip([""] + args, args[:k]) if w[:1] != "-"]
+    full = any(re.match(r"-\w*p|--full", a) for a in args[:k])
+    patterns = [w for _, w in words if full or "/" not in w] + [""] * all(o[:1] == "-" for o, _ in words)
+    try:
+        return any(re.search(p, "scripts/devops/" + OWNER_SWEEP[0], re.I) for p in patterns)
+    except re.error:
+        return True
+
+
 def runs_sweep(g):
     """Does this segment hand the script to anything but a reader?"""
     name, args = cmd_name(g.name), list(g.argv)
     if g.name[:1] == "<" or re.match(r"\s*(done|fi|esac|\}|\))\s*0?<", g.raw):
         # `done < script`, `} <script`: the commands of the loop or group read it
-        return any(map(can_be_sweep, words_of(g.raw))) and any(map(reads_program, everything))
+        body = everything[:everything.index(g)]
+        if re.match(r"\s*done", g.raw):  # the reader leaves out where a group starts
+            body = list(itertools.dropwhile(lambda s: not re.match(
+                r"[\s!{(]*((do|then|else|elif|if|while|until|time)[\s!{(]+)*(while|until|for|select)\b", s.raw), body)) or body
+        if any("__CMDSCAN_SUBST__" in s.raw for s in body):  # what it runs is listed after them
+            body += [s for s in everything if s.depth > g.depth]
+        return any(map(can_be_sweep, words_of(g.raw))) and any(map(reads_program, body))
+    if name in ("fd", "fdfind") and fd_runs(args):
+        return True
     if can_be_sweep(g.name, runs=True):
         return bool(posixpath.basename(g.name).strip("*"))
     if name in SCRIPT_RUNNERS or name == "eval":
@@ -818,7 +813,7 @@ for name, body in re.findall(r"(\w+)\+?=\(([^()]*)\)", cmd):
 for g in everything:
     values += list(g.env.items()) + re.findall(r"\$\{(\w+):?=([^}]*)\}", g.raw)
     values += [(m.group(1), m.group(2)) for a in g.argv for m in [re.match(r"(\w+)\+?=(.*)", a, re.S)] if m]
-    loop = re.match(KEYWORDS_RE + r"(?:for|select)\s+(\w+)(\s+in\b)?", g.raw)
+    loop = re.match(cmdscan.KEYWORDS_RE + r"(?:for|select)\s+(\w+)(\s+in\b)?", g.raw)
     if loop:
         values.append((loop.group(1), " ".join(g.argv[1:]) if loop.group(2) else "$1"))  # without `in` it takes the arguments
     if g.name in ("read", "mapfile", "readarray") or (g.name == "printf" and "-v" in g.argv):
@@ -828,7 +823,7 @@ finds_any = any(
     for g in everything)  # it runs a command on every file under the start path
 named = finds_any or any(names_sweep(w) for g in everything for a in g.argv for w in [a] + words_of(a)) or any(
     names_sweep(w) for _, text in values for w in [text] + words_of(text))
-carriers = {"REPLY", "MAPFILE", "reply"} | {
+carriers = {"REPLY", "MAPFILE", "reply", "_"} | {  # `$_`: the last word of the command before
     v for v, text in values for w in [text] + words_of(text)
     if names_sweep(w) or (FILLED_IN.search(w) and names_owner_sweep(FILLED_IN.sub("*", w)))}
 # The word `xargs -I` replaces is a hole like the `{}` of find, also in the code of a `sh -c` under it.
@@ -836,7 +831,7 @@ holes = [re.escape(h) for h in {h for g in everything for h in xargs_holes(g.raw
 if holes and named:
     fill = lambda w: w if names_owner_sweep(w) else re.sub("|".join(holes), "{}", w)
     everything += [
-        types.SimpleNamespace(name=n, argv=[fill(a) for a in g.argv], env={}, raw=g.raw, piped=False, wrappers=[])
+        types.SimpleNamespace(name=n, argv=[fill(a) for a in g.argv], env={}, raw=g.raw, piped=False, wrappers=[], depth=g.depth)
         for g in [s for s in scanned if s.depth or xargs_holes(s.raw)] + remote for n in {g.name, fill(g.name)}]
 
 seen = False  # a command before this one names the script
@@ -1186,7 +1181,7 @@ def names_ledger(word, bases):
     has_var = bool(var.search(w)) or "`" in w
     # a parameter expansion may hold any text: read it as `*` (`${X}.cross-agent-w*` matches)
     w = var.sub("*", w)
-    alts = _brace_alternatives(w)
+    alts = cmdscan.brace_alternatives(w)
     if alts is None:
         return True  # more alternatives than this expands: fail closed
     for alt in alts:
