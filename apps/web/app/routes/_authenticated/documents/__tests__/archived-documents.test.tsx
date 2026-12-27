@@ -1,8 +1,9 @@
 /**
- * An archived invoice opened from the documents page: the invoice dialog marks it as archived, asks
- * for no preview (the API answers 404) and lets an administrator restore it.
+ * Archived documents opened from the documents page. The invoice dialog marks an archived invoice, asks
+ * for no preview (the API answers 404) and lets an administrator restore it. The details offer the
+ * permanent delete by what the list last said.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ComponentType, ReactNode } from 'react'
@@ -19,19 +20,25 @@ vi.mock('@tanstack/react-router', async (orig) => ({
     useNavigate: () => vi.fn(),
   }),
 }))
-vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() } }))
 vi.mock('@/context/auth', () => ({ useAuth: vi.fn() }))
 vi.mock('@/hooks/use-role-guard', () => ({ useRoleGuard: vi.fn() }))
 vi.mock('../components/DocumentsHeader', () => ({ DocumentsHeader: () => null }))
 vi.mock('../components/DocumentsToolbar', () => ({ DocumentsToolbar: () => null }))
 vi.mock('../components/DocumentsListSection', () => ({
-  DocumentsListSection: ({ onOpen }: { onOpen: (doc: Document) => void }) => (
-    <button onClick={() => onOpen(archived)}>open</button>
-  ),
+  DocumentsListSection: function List({ onOpen }: { onOpen: (doc: Document) => void }) {
+    const { data = [] } = useDocuments({ includeDeleted: true })
+    return data.map((doc) => (
+      <button key={doc.id} onClick={() => onOpen(doc)}>
+        {doc.heldByTransaction ? 'open held' : 'open'}
+      </button>
+    ))
+  },
 }))
 
 import { api } from '@/lib/axios'
 import { useAuth } from '@/context/auth'
+import { useDocuments } from '@/hooks/use-documents'
 import { Route } from '../../documents'
 
 const OWNER_ID = '00000000-0000-4000-8000-000000000002'
@@ -75,12 +82,14 @@ const viewer = (role: SessionUser['role']) => ({ id: 'viewer', displayName: 'Vie
 const get = vi.mocked(api.get)
 const previews = () => get.mock.calls.filter(([path]) => path.endsWith('/preview'))
 let isRestored = false
+let list: Document[] = []
 
 beforeEach(async () => {
   await loadCatalog('uk')
   vi.clearAllMocks()
   url.search = {}
   isRestored = false
+  list = [archived]
   vi.mocked(useAuth).mockReturnValue({ user: viewer('ADMIN') } as never)
   vi.mocked(api.post).mockImplementation(async () => {
     isRestored = true
@@ -88,6 +97,7 @@ beforeEach(async () => {
   })
   get.mockImplementation(async (path) => {
     if (path === `/invoices/${TX_ID}`) return { data: invoice }
+    if (path === '/documents') return { data: list }
     if (!path.endsWith('/preview')) return { data: [] }
     if (isRestored) return { data: { url: 'about:blank', expiresAt: '2099-01-01T00:00:00.000Z' } }
     throw Object.assign(new Error('404'), {
@@ -100,13 +110,27 @@ beforeEach(async () => {
 
 function openPage() {
   const Page = (Route as unknown as { options: { component: ComponentType } }).options.component
-  render(
+  const client = new QueryClient()
+  const page = () => (
     <I18nTestProvider>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <Page />
       </QueryClientProvider>
-    </I18nTestProvider>,
+    </I18nTestProvider>
   )
+  const view = render(page())
+  const followLink = () => {
+    url.search = { openTx: TX_ID }
+    // The mocked router does not tell the page: a new viewer object makes it read the URL again.
+    vi.mocked(useAuth).mockReturnValue({ user: viewer('ADMIN') } as never)
+    view.rerender(page())
+  }
+  return { client, followLink }
+}
+
+const closeDialog = async () => {
+  fireEvent.click(screen.getByText('Закрити'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 }
 
 async function restoreAndSeeTheFile() {
@@ -119,7 +143,7 @@ async function restoreAndSeeTheFile() {
 
 it('from the list: marked as archived, no request for the preview, and restored', async () => {
   openPage()
-  fireEvent.click(screen.getByText('open'))
+  fireEvent.click(await screen.findByText('open'))
   expect(await screen.findByTestId('invoice-pdf-archived')).toHaveTextContent(ARCHIVED_FILE)
   expect(screen.getByTestId('invoice-detail-archived')).toHaveTextContent('В архіві')
   expect(previews()).toHaveLength(0)
@@ -139,7 +163,64 @@ it('from a link: the refused preview tells the same, and it is restored', async 
 it('only an administrator is offered the restore', async () => {
   vi.mocked(useAuth).mockReturnValue({ user: viewer('SENIOR') } as never)
   openPage()
-  fireEvent.click(screen.getByText('open'))
+  fireEvent.click(await screen.findByText('open'))
   await screen.findByTestId('invoice-pdf-archived')
   expect(screen.queryByTestId('invoice-detail-restore')).not.toBeInTheDocument()
+})
+
+it('the buttons of the invoice dialog are 44 px below 1024 px, the footer sets it', async () => {
+  openPage()
+  fireEvent.click(await screen.findByText('open'))
+  const footer = await screen.findByTestId('invoice-detail-footer')
+  expect(footer).toHaveClass('max-lg:[&>button]:min-h-11')
+  expect(footer).toContainElement(screen.getByTestId('invoice-detail-restore'))
+})
+
+it('closed, restored elsewhere and opened again by a link: the file is there', async () => {
+  const { followLink } = openPage()
+  fireEvent.click(await screen.findByText('open'))
+  await screen.findByTestId('invoice-pdf-archived')
+  await closeDialog()
+  isRestored = true
+  followLink()
+  expect(await screen.findByTitle('PDF рахунку')).toBeInTheDocument()
+  expect(screen.queryByTestId('invoice-detail-archived')).not.toBeInTheDocument()
+})
+
+it('the link that the list writes itself keeps the archived mark', async () => {
+  const { followLink } = openPage()
+  fireEvent.click(await screen.findByText('open'))
+  await screen.findByTestId('invoice-pdf-archived')
+  followLink()
+  await act(async () => undefined)
+  expect(screen.getByTestId('invoice-detail-archived')).toBeInTheDocument()
+  expect(previews()).toHaveLength(0)
+})
+
+it('refused permanent delete: the details follow the reloaded list, also when the document is free again', async () => {
+  const receipt: Document = { ...archived, category: 'RECEIPT', invoiceTransactionId: null }
+  list = [receipt]
+  const { client } = openPage()
+  fireEvent.click(await screen.findByText('open'))
+  vi.mocked(api.delete).mockImplementation(async () => {
+    list = [{ ...receipt, heldByTransaction: true }]
+    throw Object.assign(new Error('409'), {
+      response: {
+        data: { statusCode: 409, code: 'DOCUMENT_OWNED_BY_TRANSACTION', message: 'refused' },
+      },
+    })
+  })
+  fireEvent.click(await screen.findByTestId('document-detail-hard-delete'))
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByText('Видалити назавжди'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  fireEvent.click(await screen.findByText('open held'))
+  expect(await screen.findByTestId('document-detail-restore')).toBeInTheDocument()
+  expect(screen.queryByTestId('document-detail-hard-delete')).not.toBeInTheDocument()
+  await closeDialog()
+
+  list = [receipt]
+  await act(() => client.invalidateQueries({ queryKey: ['documents'] }))
+  fireEvent.click(await screen.findByText('open'))
+  expect(await screen.findByTestId('document-detail-hard-delete')).toBeInTheDocument()
 })

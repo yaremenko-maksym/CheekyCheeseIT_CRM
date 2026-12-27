@@ -464,7 +464,7 @@ function InvoiceDetailContent({
         )}
       </CrmDialogBody>
 
-      <CrmDialogFooter>
+      <CrmDialogFooter className="max-lg:[&>button]:min-h-11" data-testid="invoice-detail-footer">
         <Button variant="outline" onClick={onClose} data-testid="invoice-detail-close">
           <Trans>Закрити</Trans>
         </Button>

@@ -65,7 +65,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
-import { getApiErrorCode } from '@/lib/axios-utils'
 import { formatBytes } from '@/lib/format-bytes'
 import { ProfileNameLink } from '@/components/users/ProfileNameLink'
 import { useDeleteDocument, useHardDeleteDocument, useRestoreDocument } from '@/hooks/use-documents'
@@ -185,6 +184,7 @@ export function DocumentDetailDialog({
   const canSoftDelete =
     !isDeleted && !isReceipt && !isInvoice && !isContractVirtual && (isOwner || isAdmin)
   const canRestore = isDeleted && isAdmin && !isContractVirtual
+  const canHardDelete = canRestore && !doc.heldByTransaction
 
   // Uploader display name is part of the document DTO (LEFT JOIN
   // performed server-side). Fall back to a neutral «deleted user» label when the field is
@@ -238,11 +238,6 @@ export function DocumentDetailDialog({
   const softDelete = useDeleteDocument()
   const restore = useRestoreDocument()
   const hardDelete = useHardDeleteDocument()
-  // The opener's row does not learn that a transaction took the document after the list was loaded.
-  const isRefusedAsHeld =
-    hardDelete.variables === doc?.id &&
-    getApiErrorCode(hardDelete.error) === 'DOCUMENT_OWNED_BY_TRANSACTION'
-  const canHardDelete = canRestore && !doc.heldByTransaction && !isRefusedAsHeld
 
   // -------------------------------------------------------------------------
   // Download handler
@@ -436,7 +431,10 @@ export function DocumentDetailDialog({
             </div>
           </CrmDialogBody>
 
-          <CrmDialogFooter>
+          <CrmDialogFooter
+            className="max-lg:[&>button]:min-h-11"
+            data-testid="document-detail-footer"
+          >
             <Button
               variant="outline"
               onClick={() => onOpenChange(false)}

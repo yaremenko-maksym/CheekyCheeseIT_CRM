@@ -2,7 +2,7 @@
  * An archived document on the card, the row and in the details: the API refuses its file with a 404,
  * so nothing asks for it, and what the administrator can still do with it is reachable by a finger.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   RouterProvider,
@@ -15,7 +15,7 @@ import type { ReactNode } from 'react'
 import type { Document, SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
-vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() } }))
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(), post: vi.fn() } }))
 
 import { api } from '@/lib/axios'
 import { DocumentCard } from '../document-card'
@@ -100,21 +100,6 @@ describe('details of an archived document', () => {
   })
 })
 
-it('refused because a transaction holds it: the details no longer offer the permanent delete', async () => {
-  vi.mocked(api.delete).mockRejectedValue({
-    response: {
-      data: { statusCode: 409, code: 'DOCUMENT_OWNED_BY_TRANSACTION', message: 'refused' },
-    },
-  })
-  const button = await show(details(pdf), 'document-detail-hard-delete')
-  fireEvent.click(button)
-  await act(async () =>
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByText('Видалити назавжди')),
-  )
-  await waitFor(() => expect(button).not.toBeInTheDocument())
-  expect(screen.getByTestId('document-detail-restore')).toBeInTheDocument()
-})
-
 it('the card of an archived image asks for no thumbnail', async () => {
   await show(<DocumentCard doc={image} viewer={admin} />, 'document-card')
   expect(get).not.toHaveBeenCalled()
@@ -137,3 +122,12 @@ it.each([
 ])('%s has %s: 44 px below 1024 px', async (testId, size, ui) => {
   expect(await show(ui, testId)).toHaveClass(size)
 })
+
+it.each(['document-detail-close', 'document-detail-restore', 'document-detail-hard-delete'])(
+  '%s in the details: 44 px below 1024 px, the footer sets it',
+  async (testId) => {
+    const footer = await show(details(pdf), 'document-detail-footer')
+    expect(footer).toHaveClass('max-lg:[&>button]:min-h-11')
+    expect(footer).toContainElement(screen.getByTestId(testId))
+  },
+)

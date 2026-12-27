@@ -25,7 +25,7 @@
  * document automatically once the list query resolves. Used by external
  * links (Finance → receipts, audit log → archived doc, etc.).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
@@ -233,12 +233,16 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
     }
   }
 
+  const openInvoiceFromUrl = useEffectEvent((txId: string) => {
+    // The list writes the URL itself: only then what it knows about the invoice still holds.
+    if (!invoiceOpen || invoiceTxId !== txId) setArchivedInvoiceId(undefined)
+    setInvoiceTxId(txId)
+    setInvoiceOpen(true)
+  })
+
   // Auto-open invoice dialog when `?openTx=<uuid>` deep-link arrives.
   useEffect(() => {
-    if (search.openTx) {
-      setInvoiceTxId(search.openTx)
-      setInvoiceOpen(true)
-    }
+    if (search.openTx) openInvoiceFromUrl(search.openTx)
   }, [search.openTx])
 
   // Empty-access state — no categories at all.
