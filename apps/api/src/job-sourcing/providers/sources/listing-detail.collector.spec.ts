@@ -268,6 +268,16 @@ describe('collectListingDetail', () => {
     expect(batch.requests.at(-1)?.error?.message).toContain('connection reset')
   })
 
+  it('counts a 410 detail as an answer and goes on, never as a redirect', async () => {
+    const { batch } = await run([
+      ...[robots(), list('a,b,c'), list('')],
+      ...[{ status: 301 }, { status: 410 }, { bodyText: page('c') }],
+    ])
+    expect(batch.requests.map((r) => r.error)).toEqual([null, null, null, null, null, null])
+    expect(batch.observations).toHaveLength(1)
+    expect(batch.outcome).toBe('SUCCEEDED')
+  })
+
   it('counts a 404 detail as an answer and goes on', async () => {
     const { batch } = await run([
       robots(),
@@ -573,6 +583,49 @@ describe('collectListingDetail', () => {
       .slice(3 + statuses.length)
       .map((r) => [r.error?.code, r.error?.message])
     expect(down).toEqual(outcome === 'FAILED' ? [['UPSTREAM', HOST_DOWN]] : [])
+  })
+
+  it.each([
+    ['the held page is read: the host is up', HOUR, 5, [200], 'SUCCEEDED', ['a', 'held']],
+    ['the held page is gone (404): the host is up', HOUR, 5, [404], 'SUCCEEDED', ['a', 'held']],
+    ['the held page is gone (410): the host is up', HOUR, 5, [410], 'SUCCEEDED', ['a', 'held']],
+    ['the held page moved (301): the host is up', HOUR, 5, [301], 'SUCCEEDED', ['a', 'held']],
+    ['the held page fails too: it is down', HOUR, 5, [503], 'FAILED', ['a', 'held']],
+    ['an old dead page asks for no second read', 50 * 24 * HOUR, 5, [], 'SUCCEEDED', ['a']],
+    ['no room left in the page bound', HOUR, 1, [], 'FAILED', ['a']],
+  ])(
+    'one new detail fails and one posting is held: %s',
+    async (_label, ageMs, maxDetails, rest, outcome, read) => {
+      const { batch, f } = await run(
+        [
+          ...[robots(), list('a,held'), list(''), { status: 503 }],
+          ...rest.map((status) => (status === 200 ? { bodyText: page('held') } : { status })),
+        ],
+        {
+          maxDetails,
+          held: new Set([identityKeyOf('held')]),
+          over: { createdAtMs: () => NOW.getTime() - ageMs },
+        },
+      )
+      expect(batch.outcome).toBe(outcome)
+      expect(urls(f).slice(3)).toEqual(read.map(urlOf))
+      // The extra read is never asked for past the page bound.
+      expect(batch.requests.map((r) => r.error?.code)).not.toContain('PAGE_CAP')
+    },
+  )
+
+  it('a new detail is read and a later one fails: the held page is not asked for', async () => {
+    const { f } = await run(
+      [
+        ...[robots(), list('a,b,held'), list('')],
+        ...[{ bodyText: page('a') }, { status: 503 }, { bodyText: page('held') }],
+      ],
+      {
+        held: new Set([identityKeyOf('held')]),
+        over: { createdAtMs: () => NOW.getTime() - HOUR },
+      },
+    )
+    expect(urls(f).slice(3)).toEqual(['a', 'b'].map(urlOf))
   })
 
   it('a page read without its JSON-LD is a page read: the host is not reported as down', async () => {

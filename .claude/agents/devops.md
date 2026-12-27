@@ -156,7 +156,7 @@ See `RULES.md` §5 (DevOps row) for the full zone-of-write.
 | ------------------------- | ------------------------------------ | ------------------------------------------------- |
 | `ci.yml`                  | `push` / `pull_request`              | typecheck + lint + unit tests + label `ci-failed` |
 | `auto-merge-on-label.yml` | `pull_request` labeled               | Auto-squash-merge on `merge-approved`             |
-| `labels-sync.yml`         | scheduled                            | Sync labels                                       |
+| `labels-sync.yml`         | merge that changes `labels.yml`      | Create and update labels (delete: by hand only)   |
 
 ### 6.3. Concurrency pattern
 
@@ -216,10 +216,9 @@ VITE_API_URL=http://localhost:3001/api
 ## Branch Protection (main)
 
 - Requires a PR for merge.
-- **Required checks: THERE ARE** — `Typecheck · Lint · Unit Tests` and `E2E Tests`.
-  Verified by querying the API 2026-08-08 (`gh api …/branches/main/protection`); `strict: false`.
-- The current list is `.github/required-checks.json`; branch protection must hold the same set, or every
-  automatic merge stops. Change order: `contracts.md` §4.1 ("Changing the required checks").
+- **Required checks: THERE ARE.** The list is `.github/required-checks.json`; branch protection must hold
+  the same set, or every automatic merge stops. Change order: `contracts.md` §4.1 ("Changing the
+  required checks").
 - Required reviews: REMOVED (the AI Review pipeline == review).
 - A direct push to main: allowed only for bootstrap (CI pipeline fixes).
 
@@ -231,8 +230,8 @@ and bot pushes (`GITHUB_TOKEN`) do not trigger `pull_request: synchronize`. The 
 is real — but the conclusion "therefore we remove required checks" has since been reversed: the checks are enabled,
 and the bot-push problem is solved by the always-run skeleton in `ci.yml` (see `project_github_infra`).
 
-**The practical consequence that follows from this:** renaming the job
-`Typecheck · Lint · Unit Tests` or `E2E Tests` breaks the merge of all open PRs — the context name
+**The practical consequence that follows from this:** renaming a job listed in
+`.github/required-checks.json` breaks the merge of all open PRs — the context name
 is baked into the branch protection. You change the name — change the protection too, in one action.
 
 **The lesson this section is kept for.** The claim lived in the document ~10 days after
@@ -289,12 +288,9 @@ When E2E fails on a `push` to main:
 
 ### Update Playwright in CI
 
-```yaml
-- name: Install Playwright browsers
-  run: pnpm --filter @crm/e2e exec playwright install --with-deps chromium
-```
-
-Only chromium — faster and cheaper.
+Copy the two steps of the `e2e` job in `ci.yml`: "Download the Playwright browser" (only on a cache miss)
+and "Install Playwright system deps". Both run under a time limit with a retry. Never use
+`playwright install --with-deps`: its apt call has no limit and can hang until the job is cut.
 
 ---
 
