@@ -614,6 +614,38 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       }
     })
 
+    /** How one of those two gets its own link back: an ordinary admin edit is enough. */
+    it('a corrected link claims its own transfer and leaves the shared one unclaimed', async () => {
+      const shared = newHash()
+      const own = newHash()
+      const [right, wrong] = [await seedSalary(), await seedSalary()]
+      for (const id of [right, wrong]) {
+        okay(await pay(app.admin, id, {}))
+        await q(`UPDATE transactions SET receipt_external_url = $2 WHERE id = $1`, [
+          id,
+          linkOf(shared),
+        ])
+      }
+      // The whole request of the edit window, unchanged fields included.
+      okay(
+        await app.call(app.admin, 'PATCH', url(wrong, '/admin-edit'), {
+          amount: 500,
+          currency: 'USD',
+          notes: null,
+          receiptDocumentId: null,
+          receiptExternalUrl: linkOf(own),
+        }),
+      )
+      expect(await rowOf(wrong)).toEqual({
+        status: 'PAID',
+        tx_hash: own,
+        receipt_external_url: linkOf(own),
+      })
+      expect(await activeClaims(own)).toEqual(claimOf(wrong))
+      expect(await q(`SELECT 1 FROM consumed_tx_hashes WHERE tx_hash = $1`, [shared])).toEqual([])
+      expect(await rowOf(right)).toMatchObject({ receipt_external_url: linkOf(shared) })
+    })
+
     it('a link-only salary stays deleted once a payout has spent its transfer', async () => {
       const hash = newHash()
       const id = await seedSalary()
