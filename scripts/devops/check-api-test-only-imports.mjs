@@ -8,9 +8,11 @@
 //
 // The TypeScript parser finds the imports, so a string or a comment is never taken for code. A
 // path built at run time, a `require` under another name, or `module` passed on as a value cannot
-// be read here, so product code may not have one. Not seen: `new Function('return import(x)')`,
-// and a module object taken out of `module.parent`, `module.children` or `require.cache`, unless
-// its `require` is called on the spot with the plain path of a test-only file.
+// be read here, so product code may not have one. A variable or parameter of your own with the
+// name `module` counts as that `module` too: give it another name. Not seen:
+// `new Function('return import(x)')`, and a module object taken out of `module.parent`,
+// `module.children` or `require.cache`, unless its `require` is called on the spot with the plain
+// path of a test-only file.
 //
 // Run: node scripts/devops/check-api-test-only-imports.mjs [repo root]
 // Tests: scripts/devops/tests/test-check-api-test-only-imports.sh
@@ -104,7 +106,20 @@ function problems(file) {
     if (['main', 'cache', 'extensions'].includes(member)) return
     loadCall(member === 'resolve' ? parent : node)
   }
-  // The module may be compared or have one named member read; as a value it could go anywhere.
+  /** True when only the truth of a value is used: `if (x)`, `!x`, `x ? a : b`, `x && a`. */
+  const isTested = (node) => {
+    const user = ts.walkUpOuterExpressions(node)
+    const isUsed = (operand) => operand && ts.skipOuterExpressions(operand) === node
+    if (ts.isIfStatement(user)) return isUsed(user.expression)
+    if (ts.isPrefixUnaryExpression(user)) return isUsed(user.operand)
+    if (ts.isConditionalExpression(user)) return isUsed(user.condition)
+    const operator = ts.isBinaryExpression(user) && user.operatorToken.kind
+    if (operator === ts.SyntaxKind.AmpersandAmpersandToken)
+      return isUsed(user.left) || isTested(user)
+    return operator === ts.SyntaxKind.BarBarToken && isTested(user)
+  }
+  // The module may be compared, tested or have one named member read; as a value it could go
+  // anywhere.
   const visitModule = (node) => {
     if (ts.isIdentifier(node) && isOnlyAName(node)) return
     const user = ts.walkUpOuterExpressions(node)
@@ -115,7 +130,8 @@ function problems(file) {
       [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(
         user.operatorToken.kind,
       )
-    if (!isRead && !isCompared) found.add('COMPUTED-IMPORT')
+    if (!isRead && !isCompared && !ts.isTypeOfExpression(user) && !isTested(node))
+      found.add('COMPUTED-IMPORT')
   }
   // `const require = createRequire(<this file>)` keeps the name and the folder this guard reads.
   const visitCreateRequire = (node) => {

@@ -70,6 +70,11 @@ for line in \
   "const q = { module }; const r = q.module.require; export const x = r($STUB)" \
   "const r = module['req' + 'uire']; export const x = r($STUB)" \
   "export { module }" \
+  "export const f = (module: string) => log(module)" \
+  "const q = module || 1; export const x = q.require($STUB)" \
+  "const q = 1 && module; export const x = q.require($STUB)" \
+  "const q = x ? module : 1; export const y = q.require($STUB)" \
+  "if (use(module)) process.exit(0)" \
   "export { createRequire as c } from 'node:module'" \
   "const o = { require }; export const x = o.require(\`./\${n}\`)" \
   "export { require }" \
@@ -111,6 +116,12 @@ for line in \
   "export type Load = typeof require" \
   "export const isCjs = typeof require !== 'undefined'" \
   "delete require.cache[__filename]" \
+  "if (typeof module !== 'undefined') process.exit(0)" \
+  "if (module) process.exit(0)" \
+  "if (require.main && require.main.filename === __filename) process.exit(0)" \
+  "if (process.argv[2] && (module || require.main)) process.exit(0)" \
+  "export const isMain = !(require.main as unknown)" \
+  "export const name = require.main ? 'run' : 'loaded'" \
   "if (require.main === module) process.exit(0)"; do
   echo "$line" >"$REPO/$FIN/product.ts"
   assert_green "a product file with \"$line\" passes" \
