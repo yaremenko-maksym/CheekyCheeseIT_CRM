@@ -26,3 +26,4 @@ pre:bash:cross-agent-blast	ls | xargs bash -c 2>&1 'rm -rf /'	was refused as unr
 pre:bash:safety	diff <(git show HEAD:a.mjs) $f	the shell puts a `/dev/fd/N` word there, so no code comes from a variable; the inside is judged on its own
 pre:bash:safety	comm -13 <(sort a) $b	the shell puts a `/dev/fd/N` word there, so no code comes from a variable; the inside is judged on its own
 pre:bash:safety	tee >(cat) $f	the shell puts a `/dev/fd/N` word there, so no code comes from a variable; the inside is judged on its own
+pre:bash:safety	command -v "$tool"	a lookup prints where the program is and runs nothing

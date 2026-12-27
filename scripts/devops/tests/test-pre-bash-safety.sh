@@ -609,6 +609,13 @@ for c in 'env $x' 'xargs $x' 'timeout 5 $x' 'nice $x' 'bash -c "$x"' 'npx -y pws
          "echo del x | \$'\x63md'"; do
   assert_red "dynamic word in a command position: $c" --contains "no gate reads" -- h "$c"
 done
+# `command -v` prints where a program is and runs nothing; `command` and `command -p` run it.
+for c in 'command -v $x' 'for t in jq yq; do command -v "$t"; done' 'command -pv $x' 'command -V $x'; do
+  assert_green "a lookup of a dynamic word: $c" -- h "$c"
+done
+for c in 'command $x' 'command -p $x' 'command -p $x -v' 'command -v jq && $x'; do
+  assert_red "dynamic word behind command: $c" --contains "no gate reads" -- h "$c"
+done
 # CR-M-8: arguments are never judged by the dynamic check - option values, operands, `[`.
 for c in 'pnpm exec vitest run "$FILE"' 'make test ARGS=$X' 'npm run build -- --base=$BASE' '[ -z "$X" ]' \
          'pnpm --filter $pkg test' 'docker run -e K=$V img'; do

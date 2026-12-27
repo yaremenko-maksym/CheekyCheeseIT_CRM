@@ -2166,6 +2166,8 @@ def _unwrap(tokens, assigns):
         spec = WRAPPER_SPEC.get(base)
         if spec is None:
             break
+        if base == "command" and re.match(r"-p?[vV]", tokens[1] if tokens[1:] else ""):
+            break  # `command -v X` prints where X is and runs nothing
         wrappers.append(base)
         tokens.pop(0)
         if not spec["exact"] and inexact is None:

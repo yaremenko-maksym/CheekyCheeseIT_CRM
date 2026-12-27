@@ -194,6 +194,8 @@ block	safety	env -S 'rm -rf /etc'
 block	safety	psql -c 'DROP DATABASE crm_db
 block	safety	rm -rf /etc "unbalanced
 block	safety	command -p rm -rf /etc
+allow	safety	command -v "$tool"
+block	safety	command -p "$tool"
 block	safety	builtin rm -rf /etc
 block	safety	exec rm -rf /etc
 block	safety	nice -n 5 rm -rf /etc
