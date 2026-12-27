@@ -100,22 +100,29 @@
 #                  an unrecognized error, so it fails fast. Both merge workflows
 #                  set it (task-audit-hardening §M2). Unset = no pin.
 #   PRE_ATTEMPT    optional scripts (paths separated by spaces), each run with bash, in this
-#                  order, before EVERY attempt, the first included. The first one that
-#                  exits non-zero stops the loop with exit 1 and no merge call. Both merge
-#                  workflows pass wait-required-checks.sh (a required check that started
-#                  again is waited for); owner-verdict-merge.yml adds owner-verdict-recheck.sh
-#                  after it, so the verdict is read closest to the merge. Unset = no check.
-#   REPORT_FILE    optional file. On every exit 1 it holds the reason, with the output of the
+#                  order, before EVERY attempt, the first included, with ATTEMPT = the
+#                  number of the attempt. The first one that exits non-zero stops the loop
+#                  with no merge call: exit code 20 means the PR no longer asks for this
+#                  merge (exit 0 here, no `merged` output), any other code is a failure
+#                  (exit 1). Both merge workflows pass wait-required-checks.sh (a required
+#                  check that started again is waited for) and, after it, the script that
+#                  reads the approval closest to the merge: merge-approval-recheck.sh (the
+#                  label) or owner-verdict-recheck.sh (the verdict). Unset = no check.
+#   REPORT_FILE    optional file. After every stop it holds the reason, with the output of the
 #                  check that refused or the error of the last merge call, for the PR
-#                  comment of the calling workflow. The PRE_ATTEMPT scripts inherit it.
+#                  comment of the calling workflow. "pass" lines and backticks are taken out,
+#                  and the PRE_ATTEMPT scripts cannot write to it.
+#   GITHUB_OUTPUT  optional. `merged=true` is written to it after a merge, and only then: a
+#                  caller that acts on the merge reads this output, not the exit code.
 #
 # Exit codes:
-#   0  merged (first try or after a retry).
+#   0  merged (first try or after a retry), or called off by a PRE_ATTEMPT script (code 20).
 #   1  gave up — either a non-retryable error (fails on the FIRST attempt),
 #      a policy refusal that its one retry did not clear, or a retryable condition (the base-branch race, or a hung call) kept
 #      recurring past MAX_ATTEMPTS.
 #
-# The callers read the exit code (the outcome of their merge step) and, when it is 1, REPORT_FILE.
+# The callers read the exit code (the outcome of their merge step), the `merged` output and, when
+# nothing was merged, REPORT_FILE.
 #
 # Tests: scripts/devops/tests/test-gh-merge-pr-with-retry.sh
 set -u
@@ -134,12 +141,19 @@ CALL_TIMEOUT_SECONDS="${CALL_TIMEOUT_SECONDS:-60}"
 MATCH_HEAD="${MATCH_HEAD:-}"
 PRE_ATTEMPT="${PRE_ATTEMPT:-}"
 REPORT_FILE="${REPORT_FILE:-/dev/null}"
+CALLED_OFF=20
 
-# give_up <reason> [detail]: the only way out without a merge. Says why in the log and in REPORT_FILE.
+# report <reason> [detail]: the callers put REPORT_FILE into a code block of a PR comment, so it holds
+# no backtick, and no "pass" line of the check that refused.
+report() {
+  printf '%s\n' "$1" ${2:+"$2"} | sed -e 's/^::error:://' -e '/^pass /d' | tr '`' "'" >"$REPORT_FILE"
+}
+
+# give_up <reason> [detail]: a failed merge. Says why in the log and in REPORT_FILE.
 give_up() {
   echo "::error::$1"
   [ -z "${2:-}" ] || printf '%s\n' "$2"
-  printf '%s\n' "$1" ${2:+"$2"} | sed 's/^::error:://' >"$REPORT_FILE"
+  report "$@"
   exit 1
 }
 
@@ -159,8 +173,14 @@ policy_retried=no
 last_out=""
 while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
   for check in $PRE_ATTEMPT; do
-    bash "$check" 2>&1 | tee "$check_out"
-    [ "${PIPESTATUS[0]}" -eq 0 ] || give_up \
+    ATTEMPT="$attempt" REPORT_FILE=/dev/null bash "$check" 2>&1 | tee "$check_out"
+    rc="${PIPESTATUS[0]}"
+    if [ "$rc" -eq "$CALLED_OFF" ]; then
+      echo "::notice::PR #$PR_NUMBER was not merged: $check ended the merge before attempt $attempt/$MAX_ATTEMPTS."
+      report "$(cat "$check_out")"
+      exit 0
+    fi
+    [ "$rc" -eq 0 ] || give_up \
       "the pre-attempt check ($check) refused attempt $attempt/$MAX_ATTEMPTS — not merging." "$(cat "$check_out")"
   done
   run_with_timeout "$CALL_TIMEOUT_SECONDS" "$GH_BIN" pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch ${pin[@]+"${pin[@]}"}
@@ -170,6 +190,7 @@ while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
   if [ "$rc" -eq 0 ]; then
     printf '%s\n' "$last_out"
     echo "Merged PR #$PR_NUMBER on attempt $attempt/$MAX_ATTEMPTS."
+    [ -z "${GITHUB_OUTPUT:-}" ] || echo "merged=true" >>"$GITHUB_OUTPUT"
     exit 0
   fi
 
