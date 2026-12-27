@@ -497,12 +497,12 @@ export interface PageWriteOptions {
   readonly lockTimeoutMs?: number
   /**
    * The run worker's page-write budget `H` (T7 SR-L-9, "Lease, heartbeat and page writes"): each
-   * attempt runs under `statement_timeout` AND `lock_timeout` of this many ms, so a heartbeat
-   * queued behind it still lands before the lease expires.
+   * attempt runs under `statement_timeout` AND `lock_timeout` of this many ms.
    *
-   * PER ATTEMPT, not per call (CR-M-4): a lock error is retried up to 3 attempts, so one call can
-   * take up to 3 H plus the backoff (two sleeps, under 50 ms together), and a chunked page that many times its chunk
-   * count. Between attempts the transaction is gone, so the heartbeat lands and the lease holds.
+   * PER STATEMENT, not per attempt or call: PostgreSQL 16 cannot limit a whole transaction. A
+   * heartbeat queued behind an attempt lands once that attempt ends, so the lease holds while an
+   * attempt takes less than `L - 2H`. A lock error is retried up to 3 attempts (CR-M-4), and
+   * between attempts the transaction is gone, so the heartbeat lands.
    * The run-level bound is the worker's deadline: past `runDeadlineMs + deadlineGraceMs` it ends
    * the run itself, and the next attempt is fenced (`RunFencedError`, never retried).
    */

@@ -36,7 +36,7 @@ export const HOUSEKEEPING_PURGE_FAILURE_MARKER = 'job_sourcing_housekeeping_purg
  *
  * The same nightly slot then runs two housekeeping purges (owner 2026-12-15), each in its own
  * try/catch and NOT gated by `VACANCY_RETENTION_ENABLED` (that switch covers vacancies only):
- * closed tick cycles past 30 days (backlog 343(ii)) and unclaimed `AVAILABILITY:*` dirty work past
+ * tick cycles past 30 days (backlog 343(ii)) and unclaimed `AVAILABILITY:*` dirty work past
  * 14 days while `JOB_AVAILABILITY_RECONCILE_ENABLED` is off (backlog 347 item 2). See `retention.ts`.
  */
 @Injectable()

@@ -101,6 +101,9 @@ const CLOSED_CODE: Readonly<Record<ClosedReason, CollectionErrorCode>> = {
 /** The bounded retry of a ban write (SR-M-21): this many attempts, then the run is flagged. */
 export const BAN_WRITE_ATTEMPTS = 3
 
+/** The wait after the first failed attempt; the second waits twice as long. */
+export const BAN_WRITE_BACKOFF_MS = 500
+
 /** How long after a late ban write failed the context tries it once more (CR-M-6 / SR-L-3). */
 export const LATE_BAN_RETRY_MS = 30_000
 
@@ -132,6 +135,8 @@ export interface ContextDeps {
   readonly now?: (() => Date) | undefined
   /** Where an unrecorded ban is said. Only our own sentences reach it, never exception text. */
   readonly logger?: { error(message: string): void } | undefined
+  /** The late ban retries still waiting; the owner runs them at shutdown, before the pool closes. */
+  readonly lateBans?: Set<() => Promise<void>> | undefined
   /** Sources-12: the read-only held-records lookup `ctx.heldIdentityKeys` answers from. */
   readonly heldIdentityKeys?:
     ((keys: readonly string[]) => Promise<ReadonlySet<string>>) | undefined
@@ -161,6 +166,8 @@ export interface ContextInput {
   readonly deadline: Date
   /** `L`: the lease a successful heartbeat renews. */
   readonly leaseMs: number
+  /** The monotonic clock just BEFORE the claim was sent: the first lease runs from there. */
+  readonly claimedAt?: number | undefined
   /** `H`: a page write's budget. */
   readonly pageWriteTimeoutMs: number
   /**
@@ -255,7 +262,7 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
   let permits = 0
   let pagesSaved = 0
   let pageCapped = false
-  let leaseDeadline = mono() + input.leaseMs
+  let leaseDeadline = (input.claimedAt ?? mono()) + input.leaseMs
   // U2 run metrics: every request handed to the transport, the bodies it returned, the status of
   // the last answered one, whether any carried a validator, and the first envelope fingerprint.
   let requestCount = 0
@@ -356,15 +363,17 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
       return
     }
     // Late: the worker has read `state` already, so nobody else will retry this ban.
-    setTimeout(() => {
-      void recordWithRetry(ban).then((still) => {
-        if (still !== null) {
-          logger?.error(
-            `host ${ban.hostKey}: ban ${ban.reason} for run ${run.runId} remains unrecorded after its late retry`,
-          )
-        }
-      })
-    }, LATE_BAN_RETRY_MS).unref()
+    const retry = async () => {
+      clearTimeout(timer)
+      deps.lateBans?.delete(retry)
+      if ((await recordWithRetry(ban)) !== null) {
+        logger?.error(
+          `host ${ban.hostKey}: ban ${ban.reason} for run ${run.runId} remains unrecorded after its late retry`,
+        )
+      }
+    }
+    const timer = setTimeout(() => void retry(), LATE_BAN_RETRY_MS).unref()
+    deps.lateBans?.add(retry)
   }
 
   /** The ban, or null once written; after the last failed attempt the ban itself, logged. */
@@ -375,6 +384,9 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
         return null
       } catch {
         // retried; the exception text is not logged (it may carry connection details)
+      }
+      if (attempt < BAN_WRITE_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, attempt * BAN_WRITE_BACKOFF_MS))
       }
     }
     logger?.error(

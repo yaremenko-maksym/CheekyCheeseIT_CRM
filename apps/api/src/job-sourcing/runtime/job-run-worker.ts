@@ -210,7 +210,12 @@ export class JobRunWorker {
   /** The heartbeat / deadline / grace timers of each run inside `collect`, by run id. */
   private readonly runTimers = new Map<string, Set<ReturnType<typeof setTimeout>>>()
 
+  /** Bans whose late retry still waits (`ContextDeps.lateBans`): a shutdown tries each once. */
+  private readonly lateBans = new Set<() => Promise<void>>()
+
   private readonly now: () => Date
+
+  private readonly mono: () => number
 
   private readonly logger: Pick<Logger, 'error' | 'warn'>
 
@@ -221,6 +226,7 @@ export class JobRunWorker {
     this.options = { ...DEFAULT_WORKER_OPTIONS, ...options }
     validateWorkerOptions(this.options, deps.ledger.options)
     this.now = deps.now ?? (() => new Date())
+    this.mono = deps.monotonicNow ?? (() => performance.now())
     this.logger = deps.logger ?? new Logger(JobRunWorker.name)
   }
 
@@ -252,6 +258,7 @@ export class JobRunWorker {
         break
       }
     }
+    await Promise.race([Promise.all([...this.lateBans].map((retry) => retry())), budget])
     clearTimeout(timer)
     await this.deps.close?.()
   }
@@ -332,6 +339,7 @@ export class JobRunWorker {
     try {
       let claimed: ClaimedRun[]
       let refused: ClaimRefused[]
+      const claimedAt = this.mono()
       try {
         ;({ claimed, refused } = await this.deps.ledger.claimDue({
           cycleId: input.cycleId,
@@ -349,7 +357,9 @@ export class JobRunWorker {
       // Backlog 343 (i): only a pass marked routine (the tick) is capped; an unmarked pass (sweep,
       // detail pass, daily HTML) reads every page.
       const routine = input.routine === true
-      const settled = Promise.all(claimed.map((run) => this.runClaimed(run, input.scope, routine)))
+      const settled = Promise.all(
+        claimed.map((run) => this.runClaimed(run, input.scope, routine, claimedAt)),
+      )
       return { claimed: claimed.length, refused, settled }
     } finally {
       release()
@@ -381,13 +391,14 @@ export class JobRunWorker {
     let running: Promise<RunReport>
     try {
       let claim: Awaited<ReturnType<WorkerDeps['ledger']['claimSource']>>
+      const claimedAt = this.mono()
       try {
         claim = await this.deps.ledger.claimSource({ ...input, owner: this.options.owner })
       } finally {
         this.active -= 1
       }
       if (claim.kind === 'REFUSED') return claim
-      running = this.runClaimed(claim.run)
+      running = this.runClaimed(claim.run, undefined, false, claimedAt)
     } finally {
       release()
     }
@@ -397,14 +408,20 @@ export class JobRunWorker {
   /**
    * Run one claimed run to its end. Never throws. `scope` undefined reads as `LIST_AND_DETAIL`.
    * `routine` (backlog 343 (i)): cap the run at its fetch profile's `routinePages` (a tick run).
+   * `claimedAt`: this worker's monotonic clock before the claim, from which the lease runs.
    */
-  async runClaimed(run: ClaimedRun, scope?: RunScope, routine = false): Promise<RunReport> {
+  async runClaimed(
+    run: ClaimedRun,
+    scope?: RunScope,
+    routine = false,
+    claimedAt = this.mono(),
+  ): Promise<RunReport> {
     // Fix round 1: held through the post-run step too, so a shutdown waits for both.
     const release = this.hold()
     this.active += 1
     let report: RunReport
     try {
-      report = await this.execute(run, scope, routine)
+      report = await this.execute(run, scope, routine, claimedAt)
       // Stryker disable next-line BlockStatement: defensive only, `execute` catches its own throws, so no test can reach this block
     } catch (error: unknown) {
       // `execute` is not meant to throw; if it does, a shutdown must not wait on a hold nobody releases.
@@ -436,7 +453,12 @@ export class JobRunWorker {
     return Promise.resolve()
   }
 
-  private async execute(run: ClaimedRun, scope?: RunScope, routine = false): Promise<RunReport> {
+  private async execute(
+    run: ClaimedRun,
+    scope: RunScope | undefined,
+    routine: boolean,
+    claimedAt: number,
+  ): Promise<RunReport> {
     const handle: RunHandle = {
       runId: run.runId,
       ownerToken: run.ownerToken,
@@ -491,7 +513,8 @@ export class JobRunWorker {
             }
           },
           transport: this.deps.transport,
-          monotonicNow: this.deps.monotonicNow,
+          monotonicNow: this.mono,
+          lateBans: this.lateBans,
           now: this.now,
           logger: this.logger,
           heldIdentityKeys: (keys) =>
@@ -515,6 +538,7 @@ export class JobRunWorker {
           policyVersion: row.policyVersion,
           deadline: new Date(this.now().getTime() + this.options.runDeadlineMs),
           leaseMs: this.deps.ledger.options.leaseMs,
+          claimedAt,
           pageWriteTimeoutMs: this.options.heartbeatMs,
           // shortcut: the list and the detail tail share this context and its page count. A capped
           // list skips the tail; a list that ends at exactly `routinePages` pages has its first

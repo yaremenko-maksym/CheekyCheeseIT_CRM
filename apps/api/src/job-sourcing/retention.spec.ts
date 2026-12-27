@@ -263,21 +263,24 @@ describe('housekeeping retention (owner 2026-12-15)', () => {
   it('pins the horizons: tick cycles 30 days, unclaimed availability work 14 days', () => {
     expect(TICK_CYCLE_RETENTION_DAYS).toBe(30)
     expect(UNCLAIMED_AVAILABILITY_RETENTION_DAYS).toBe(14)
-    expect(CLOSED_TICK_CYCLE_PURGE_SQL).toContain("closed_at < now() - interval '30 days'")
+    expect(CLOSED_TICK_CYCLE_PURGE_SQL).toContain(
+      "coalesce(c.closed_at, c.started_at) < now() - interval '30 days'",
+    )
     expect(UNCLAIMED_AVAILABILITY_PURGE_SQL).toContain("created_at < now() - interval '14 days'")
   })
 
-  it('tick purge: only CLOSED SCHEDULED `tick:` cycles, and none still referenced (FK-safe)', () => {
+  it('tick purge: only SCHEDULED `tick:` cycles, closed or left open, and none still referenced (FK-safe)', () => {
     const q = oneLine(CLOSED_TICK_CYCLE_PURGE_SQL)
     for (const part of [
       "c.trigger = 'SCHEDULED'",
       "starts_with(c.trigger_key, 'tick:')",
-      "c.status = 'CLOSED'",
       'NOT EXISTS (SELECT 1 FROM job_collection_runs r WHERE r.cycle_id = c.id)',
       'NOT EXISTS (SELECT 1 FROM job_account_meter_reservations m WHERE m.cycle_id = c.id)',
       'NOT EXISTS (SELECT 1 FROM job_dirty_work d WHERE d.cycle_id = c.id)',
     ])
       expect(q).toContain(part)
+    // a crash can leave a cycle OPEN for ever: its age decides, not its status
+    expect(q).not.toContain('c.status')
   })
 
   it('availability purge: PENDING, unclaimed, AVAILABILITY:* rows of record/opportunity kinds only', () => {

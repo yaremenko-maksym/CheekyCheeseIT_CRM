@@ -48,6 +48,9 @@ export function lateBoundDb(database: { readonly db: unknown }): MeterDb {
   })
 }
 
+/** Half the heartbeat interval: a beat with no answer frees the one connection before the next. */
+export const HEARTBEAT_TIMEOUT_MS = 30_000
+
 /**
  * The heartbeat's reserved pool (one connection, pool `N + 1`), guarded like `DatabaseService`'s own
  * pool (T7 CR-H-1 / SR-M-1): a lost connection (a Postgres restart, a terminated backend, a dropped
@@ -55,7 +58,12 @@ export function lateBoundDb(database: { readonly db: unknown }): MeterDb {
  * lease (SR-L-22).
  */
 export function createHeartbeatPool(connectionString: string, logger: Pick<Logger, 'error'>): Pool {
-  const pool = new Pool({ connectionString, max: 1 })
+  const pool = new Pool({
+    connectionString,
+    max: 1,
+    connectionTimeoutMillis: HEARTBEAT_TIMEOUT_MS,
+    query_timeout: HEARTBEAT_TIMEOUT_MS,
+  })
   logLostConnections(pool, 'Run-worker heartbeat pool', logger)
   return pool
 }

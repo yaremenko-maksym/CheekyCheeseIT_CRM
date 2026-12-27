@@ -166,10 +166,17 @@ describe('job-sourcing housekeeping retention — against the real constraints',
       expect(await exists('job_collection_cycles', old)).toBe(false)
     })
 
+    it('deletes a tick cycle a crash left open more than 30 days ago', async () => {
+      if (!ready) return
+      const left = await cycle({ closedAgo: null, startedAgo: '31 days' })
+      await purgeClosedTickCycles(db)
+      expect(await exists('job_collection_cycles', left)).toBe(false)
+    })
+
     it('keeps young, open, MANUAL, non-tick and referenced cycles', async () => {
       if (!ready) return
       const young = await cycle({ closedAgo: '29 days' })
-      const open = await cycle({ closedAgo: null })
+      const open = await cycle({ closedAgo: null, startedAgo: '29 days' })
       const manual = await cycle({ trigger: 'MANUAL' })
       const html = await cycle({ keyPrefix: 'daily-html:' })
       const sweep = await cycle({ keyPrefix: 'sweep:' })

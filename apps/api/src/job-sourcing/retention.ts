@@ -129,11 +129,12 @@ export const UNCLAIMED_AVAILABILITY_PURGE_SQL = `DELETE FROM job_dirty_work
       FOR UPDATE SKIP LOCKED)
 RETURNING id`
 
-/** Backlog 343(ii) (owner 2026-12-15): closed tick cycles older than this are dropped. */
+/** Backlog 343(ii) (owner 2026-12-15): tick cycles older than this are dropped. */
 export const TICK_CYCLE_RETENTION_DAYS = 30
 
 /**
- * Closed TICK cycles past `TICK_CYCLE_RETENTION_DAYS` (backlog 343(ii)). A tick cycle is the
+ * TICK cycles past `TICK_CYCLE_RETENTION_DAYS` (backlog 343(ii)): since they closed or, for one a
+ * crash left OPEN (nothing closes it later), since they started. A tick cycle is the
  * SCHEDULED occurrence keyed `tick:<Kyiv slot>` (`tickTriggerKey`); its key lives in the same row,
  * so the row is all there is to remove. Sweep, detail and HTML cycles never match the prefix. A
  * cycle any run, meter reservation or dirty-work row still references is kept: every one of those
@@ -143,8 +144,7 @@ export const TICK_CYCLE_RETENTION_DAYS = 30
 export const CLOSED_TICK_CYCLE_PURGE_SQL = `DELETE FROM job_collection_cycles c
  WHERE c.trigger = 'SCHEDULED'
    AND starts_with(c.trigger_key, 'tick:')
-   AND c.status = 'CLOSED'
-   AND c.closed_at < now() - interval '${TICK_CYCLE_RETENTION_DAYS} days'
+   AND coalesce(c.closed_at, c.started_at) < now() - interval '${TICK_CYCLE_RETENTION_DAYS} days'
    AND NOT EXISTS (SELECT 1 FROM job_collection_runs r WHERE r.cycle_id = c.id)
    AND NOT EXISTS (SELECT 1 FROM job_account_meter_reservations m WHERE m.cycle_id = c.id)
    AND NOT EXISTS (SELECT 1 FROM job_dirty_work d WHERE d.cycle_id = c.id)

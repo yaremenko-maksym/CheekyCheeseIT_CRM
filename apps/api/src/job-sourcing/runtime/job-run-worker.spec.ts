@@ -340,6 +340,41 @@ describe('worker start and the pool', () => {
     expect(w.log.filter((l) => l.startsWith('claim'))).toEqual(['claim:2', 'claim:2'])
   })
 
+  it.each(['the scheduled pass', 'the manual path'])(
+    'the lease runs from before the claim: an answer later than the lease sends nothing (%s)',
+    async (path) => {
+      let clock = 0
+      let sent = 0
+      let release: () => void = () => undefined
+      const w = world({
+        claimGate: new Promise<void>((resolve) => {
+          release = resolve
+        }),
+        collect: async (_c, ctx) => {
+          await ctx.fetchText({ url: 'https://h.example/x' }).catch(() => undefined)
+          return batch('EXHAUSTED')
+        },
+        deps: {
+          monotonicNow: () => clock,
+          transport: async () => {
+            sent += 1
+            return 'ok'
+          },
+        },
+      })
+      const running =
+        path === 'the manual path'
+          ? w.worker.runSource({ cycleId: uuid(1), sourceId: uuid(5), actor: uuid(6) })
+          : w.worker.runDue({ cycleId: uuid(1) })
+      await sleep(5)
+      clock = 300 // the lease of this ledger, spent while the claim's answer was on its way
+      release()
+      await running
+      expect(sent).toBe(0)
+      expect(w.finishes[0]?.ending).toMatchObject({ outcome: 'FAILED', errorCode: 'RUN_FENCED' })
+    },
+  )
+
   it('a claim that throws gives its slots back', async () => {
     const w = world()
     const ledger = (w.worker as unknown as { deps: WorkerDeps }).deps.ledger as {
@@ -645,10 +680,14 @@ describe('the deadline and the heartbeat (SR-M-18)', () => {
 })
 
 describe('the ban the context could not write is written again after finish (SR-M-21)', () => {
+  /** Long enough for the waits between the attempts of one ban write. */
+  const banRetries = { runDeadlineMs: 5_000, deadlineGraceMs: 5_000 }
+
   it('a HOST_BAN_UNRECORDED run calls recordHostBan after finish', async () => {
     let attempts = 0
     const banned: HostBan[] = []
     const w = world({
+      options: banRetries,
       collect: async (_c, ctx) => {
         await ctx.fetchText({ url: 'https://h.example/x' }).catch(() => undefined)
         return batch('ERROR', 'RATE_LIMIT')
@@ -700,6 +739,7 @@ describe('the ban the context could not write is written again after finish (SR-
 
     let calls = 0
     const failing = world({
+      options: banRetries,
       collect: async (_c, ctx) => {
         await ctx.fetchText({ url: 'https://h.example/x' }).catch(() => undefined)
         return batch('ERROR', 'RATE_LIMIT')
@@ -1610,6 +1650,46 @@ describe('graceful shutdown (self-heal 2026-12-12)', () => {
     ])
   })
 
+  it('a ban refused after its run ended, still unwritten at the shutdown, is written before close', async () => {
+    let refuse: (e: unknown) => void = () => undefined
+    let failures = 3
+    let attempts = 0
+    const written: HostBan[] = []
+    let atClose = -1
+    const w = world({
+      collect: async (_c, ctx) => {
+        await ctx.fetchText({ url: 'https://h.example/x' }).catch(() => undefined)
+        return batch('ERROR', 'DEADLINE')
+      },
+      deps: {
+        transport: () =>
+          new Promise<string>((_resolve, reject) => {
+            refuse = reject
+          }),
+        recordBan: async (ban) => {
+          attempts += 1
+          if (failures > 0) {
+            failures -= 1
+            throw new Error('db down')
+          }
+          written.push(ban)
+        },
+        close: async () => {
+          atClose = written.length
+        },
+      },
+    })
+    await w.worker.runDue({ cycleId: uuid(1) })
+    refuse(new SourceRateLimitedError('h.example'))
+    // its three attempts fail; the next one is due only after half a minute
+    await vi.waitFor(() => expect(attempts).toBe(3), { timeout: 4_000 })
+    await sleep(10)
+    expect(written).toEqual([])
+    await w.worker.onModuleDestroy()
+    expect(atClose).toBe(1)
+    expect(written).toEqual([expect.objectContaining({ hostKey: 'h.example', reason: 'HTTP_429' })])
+  }, 8_000)
+
   it('fix round 1: a shutdown with nothing in flight closes at once and warns nothing', async () => {
     const warns: string[] = []
     const w = world({
@@ -2210,6 +2290,7 @@ describe('review round 1: the worker survives and reports what it swallows', () 
   it('CR-M-3: a ban that could not be recorded even after the run is logged, without the error text', async () => {
     const rec = recordingLogger()
     const w = world({
+      options: { runDeadlineMs: 5_000, deadlineGraceMs: 5_000 },
       collect: async (_c, ctx) => {
         await ctx.fetchText({ url: 'https://h.example/x' }).catch(() => undefined)
         return batch('ERROR', 'RATE_LIMIT')

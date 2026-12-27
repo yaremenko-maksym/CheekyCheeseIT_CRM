@@ -229,7 +229,7 @@ describe.skipIf(!hasDatabaseUrl())('transport wiring against Postgres (T6)', () 
       await control.drain(5_000)
       // the host refuses after the worker has read the run's state
       refuse(new SourceRateLimitedError(HOST, '7200'))
-      await vi.waitFor(() => expect(logs).toHaveLength(1))
+      await vi.waitFor(() => expect(logs).toHaveLength(1), { timeout: 5_000 })
       expect(logs[0]).toBe(
         `host ${hostKey}: ban HTTP_429 could not be recorded after ${BAN_WRITE_ATTEMPTS} attempts`,
       )
