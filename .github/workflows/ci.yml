@@ -2193,8 +2193,12 @@ jobs:
   # the label always arrives AFTER CI is green and `auto-merge-on-label.yml` merges.
   #
   # Why removed and not repaired (security review PR #441, MED):
-  #   1. A `pull_request` workflow is not the place for a job that can merge: the
-  #      merge decision belongs to a workflow that runs from the default branch.
+  #   1. It held `contents: write` + `pull-requests: write` (and `actions: write`,
+  #      added in #441) in a workflow with the `pull_request` trigger. For a branch
+  #      of this repository GitHub runs the workflow version of the merge ref, so
+  #      the `merge-approved` condition was the one of that branch, not of `main`.
+  #      A merge needs the owner's approval: same class as the incident of
+  #      2026-06-21 (reviewer self-merge, PR #271).
   #   2. It also carried the HIGH bug from #441: two `gh workflow run` calls in ONE
   #      `run:` under the default `bash -eo pipefail`, so a failure of the first
   #      always skipped the second.
