@@ -722,13 +722,13 @@ for c in '((${a[0]} /c dir) ; (ls))' '((ls); ($x /c dir))' '((rm -rf /etc); (ls)
   assert_red "code inside double parens: $c" -- h "$c"
 done
 # A brace word among the operands makes the heredoc beside it code only if it can spell a shell,
-# and a pattern that starts with `^` never does.
+# and a pattern with a `^` outside brackets and braces never does.
 body=$'; python3 - <<\'E\'\nd(\nE\n'
-for c in "awk '{print \$1,\$2}' f" "jq '{a,b}' f" "grep -E 'x{1,3}' f" "grep '^[+-]' f" "grep -v '^ \\*' f"; do
+for c in "awk '{print \$1,\$2}' f" "jq '{a,b}' f" "grep -E 'x{1,3}' f" "grep '^[+-]' f" "grep -n 'for \\|^[A-Z]*' f" "grep -v '^ \\*' f"; do
   assert_green "no shell in the operand, the heredoc is data: $c" -- h "$c$body"
 done
 body=$' <<\'E\'\nrm -rf /etc\nE\n'
-for c in 'c {ba,z}sh' 'c {b{a,x}sh,q}' 'c {/bin/ba,/usr/bin/z}sh' 'c {S,b}H' 'c {a..z}sh' 'c {b,}?sh' 'c {n,x}u' '/bin/^[a]*' '[^a]h'; do
+for c in 'c {ba,z}sh' 'c {b{a,x}sh,q}' 'c {/bin/ba,/usr/bin/z}sh' 'c {S,b}H' 'c {a..z}sh' 'c {b,}?sh' 'c {n,x}u' '/bin/^[a]*' '[^a]h' '{^,ba}s[h]' '[!]^]sh'; do
   assert_red "a shell in the operand reads the heredoc: $c" -- h "docker exec -i $c$body"
 done
 for c in 'NODE_ENV=test pnpm x' 'cat .env.example' 'env FOO=1 node x' 'grep -r ENV_VAR src' \

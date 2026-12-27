@@ -542,8 +542,8 @@ def _names_shell(word, shells, command=True):
         # shell, the program of `awk '{print $1,$2}'` cannot.
         low = word.lower()
         return any(all(ch in rest for ch in shell) for shell in shells for rest in [iter(low)])
-    if not command and word.startswith("^") and "/" not in word:
-        return False  # the anchor of a pattern (`grep '^[+-]'`): no shell's name starts with it
+    if not command and "/" not in word and re.match(r"[^\[{(]*\^", word):
+        return False  # the anchor of a pattern (`grep '^[+-]'`, `grep 'a\|^[b]'`): no shell's name has it
     return _command_name(word) in shells or (
         is_glob_word(word, command) and bool(glob_names(word, shells)))
 
