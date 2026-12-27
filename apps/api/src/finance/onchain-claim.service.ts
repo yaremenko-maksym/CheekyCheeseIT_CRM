@@ -112,8 +112,8 @@ export class OnChainClaimService {
    *                     separately from the old receipt: that receipt never named it.
    *
    * Throws 400 when the new evidence points at a transfer owned by a DIFFERENT
-   * row, unless both are incomes (`consumeTxHash`). Ownership, not value: re-attaching this row's own receipt is fine
-   * (MED-G — the value-only comparison rejected honest users on their own data).
+   * row, unless both are incomes (`consumeTxHash`). Ownership, not value: re-attaching this row's
+   * own receipt is fine (MED-G — the value-only comparison rejected honest users on their own data).
    *
    * Throws 400 FINANCE_TX_HASH_INVALID when a NEW link names a malformed hash: read as "no hash"
    * it would be stored with no claim. The link the row already stores is no new evidence.
@@ -184,7 +184,8 @@ export class OnChainClaimService {
    * the payout of that same income may be paid with it. So a NEW link is refused when its hash is
    * malformed, or when a payout, a salary or a deposit holds the transfer. The income's own payout
    * does not count, and neither does another income (owner decision 2026-12-27): the ADMIN sees a
-   * warning instead (`sharedTransferIncomeIds`). The link `row` already stores is no new evidence; `validateTransaction` checks it.
+   * warning instead (`sharedTransferIncomeIds`). The link `row` already stores is no new evidence;
+   * `validateTransaction` checks it.
    */
   async assertIncomeLinkFree(
     nextExternalUrl: string | null | undefined,
