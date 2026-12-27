@@ -85,7 +85,7 @@ There is no separate PM agent (removed 2026-10-05; details — `contracts.md`).
 - copy-reviewer — review of client/candidate-facing text (multilingual)
 - manual-qa / ui-ux-designer / legal / architect — visual QA on the real stack / design / legal / ADR (ad-hoc)
 
-**Development flow:** Master decomposes a task → `jev route` (multi-file PR / fix round / epic → `jev route --stage` → depth-2 `stage-planner` via `delegate_task`, or depth-1 `Mode: swarm-leaf` workers offloading non-critical leaves to weaker/free models; 1–2 file tasks → direct role agent) → PR → review agents (all H/M/L findings are resolved: fixed, answered, or `Accepted (stop rule)` + backlog —
+**Development flow:** Master decomposes a task → `jev route` (multi-file PR / fix round / epic → `jev route --stage` → depth-2 `stage-planner` via `delegate_task`, or depth-1 `Mode: swarm-leaf` workers offloading non-critical leaves to weaker/free models; 1–2 file tasks → direct role agent) → PR → review agents (all H/M/L findings are resolved: fixed on this PR, refuted with evidence, or decided by the owner; never deferred to a backlog or a follow-up —
 `contracts.md` §4) →
 ad-hoc manual-qa User Testing → an explicit "merge it" from USER →
 label `merge-approved` (only Master/owner sets it) → CI squash-merge.
