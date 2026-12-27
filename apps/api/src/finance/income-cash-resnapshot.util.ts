@@ -46,7 +46,8 @@ export function hasIncomeCashRows(type: string): boolean {
  * takes (obligation, then its IOU), and settle never locks the source income, so the two never
  * wait on each other in a cycle. Where the income's own row lock sits depends on the edit path:
  * a cascade edit already holds it (`loadCascadeSnapshot` with `forUpdate`), a plain edit takes it
- * right after this call (`AdminEditService`, the `lockedShare` select). Either order is safe.
+ * right after this call (`AdminEditService`). A plain edit must not take it before: a cascade edit
+ * locks the IOU obligations first, then the income.
  */
 export async function lockIncomeCashRowsForResnapshot(
   dbtx: DrizzleTx,

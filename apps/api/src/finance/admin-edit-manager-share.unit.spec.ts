@@ -90,14 +90,8 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
   // The write order inside the edit transaction: which table each UPDATE hits, and the row lock.
   const ops: string[] = []
   const lockModes: string[] = []
-  // The columns the locked re-read selects (the snapshot it replaces).
-  const selected: string[][] = []
-  // CR-L-1 / SR-L-1: the snapshot columns as they are under the row lock (default: as read).
-  const lockedRow = locked ?? {
-    managerId: tx.managerId,
-    managerSharePercent: tx.managerSharePercent,
-    managerSharePercentSource: tx.managerSharePercentSource,
-  }
+  // CR-L-1 / SR-L-1: the row as it is under the row lock (default: as read).
+  const lockedRow = { ...tx, ...locked }
   const projectsFindFirst = vi.fn(async () => ({
     id: PROJECT_ID,
     managerId: NEW_MANAGER,
@@ -119,20 +113,17 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
       },
       teamMembers: { findMany: vi.fn(async () => []) },
     },
-    select: vi.fn((projection: Record<string, unknown>) => {
-      selected.push(Object.keys(projection))
-      return {
-        from: () => ({
-          where: () => ({
-            for: (mode: string) => {
-              lockModes.push(mode)
-              ops.push('lock')
-              return { limit: async () => [lockedRow] }
-            },
-          }),
+    select: vi.fn(() => ({
+      from: () => ({
+        where: () => ({
+          for: (mode: string) => {
+            lockModes.push(mode)
+            ops.push('lock')
+            return { limit: async () => [lockedRow] }
+          },
         }),
-      }
-    }),
+      }),
+    })),
     update: vi.fn((table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
         where: () => {
@@ -191,7 +182,7 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
     inserts
       .filter((v) => v.action === 'AMOUNT_OR_RECEIVER_CHANGE')
       .map((v) => v.metadata as Record<string, unknown>)
-  return { svc, updates, journal, projectsFindFirst, ops, lockModes, selected, inserts }
+  return { svc, updates, journal, projectsFindFirst, ops, lockModes, inserts }
 }
 
 describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR 5a)', () => {
@@ -225,7 +216,7 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
     expect(set).not.toHaveProperty('managerSharePercentSource')
     expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
     expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
-    expect(ctx.lockModes).toEqual([])
+    expect(ctx.lockModes).toEqual(['update'])
   })
 
   // CR-L-1 / SR-L-1 / SO1-6 (PR #1598 round 1): the re-snapshot overwrites the row's attribution,
@@ -240,9 +231,6 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
     const ctx = makeCtx({ type: 'SENIOR_INCOME', status: 'PENDING' }, ADMIN_SET)
     await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
     expect(ctx.lockModes).toEqual(['update'])
-    expect(ctx.selected).toEqual([
-      ['managerId', 'managerSharePercent', 'managerSharePercentSource'],
-    ])
     expect(ctx.journal()[0]!.managerShare).toEqual({ before: ADMIN_SET, after: CURRENT })
     expect(ctx.updates.at(-1)).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
   })
@@ -271,8 +259,7 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
     expect(ctx.updates[0]).not.toHaveProperty('managerId')
     expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
     expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
-    // SO2-5 (PR #1598): a type the re-snapshot ignores takes no row lock.
-    expect(ctx.lockModes).toEqual([])
+    expect(ctx.lockModes).toEqual(['update'])
   })
 
   // Manager-role plan PR 5c, AC 4.
@@ -342,7 +329,6 @@ describe('AdminEditService.adminUpdateTransaction — income IOU re-snapshot cas
     await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
     expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12' })
     expect(ctx.updates[0]).not.toHaveProperty('managerId')
-    expect(ctx.lockModes).toEqual([])
     expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
     expect(cashWriteMock).not.toHaveBeenCalled()
     expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
@@ -377,6 +363,106 @@ describe('AdminEditService.adminUpdateTransaction — income IOU re-snapshot cas
       ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN),
     ).rejects.toThrow('FINANCE_EDIT_INCOME_CASH_SETTLED')
     expect(ctx.updates).toEqual([])
+    expect(cashWriteMock).not.toHaveBeenCalled()
+  })
+})
+
+// CD-2 of #1990: another ADMIN edit commits between the read of the row and its lock.
+describe('AdminEditService.adminUpdateTransaction: the row changed before the lock', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-05T10:00:00.000Z'))
+    cashLockMock.mockClear()
+    cashWriteMock.mockClear()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  const NOVEMBER = new Date('2026-11-25T00:00:00.000Z')
+  const DECEMBER = new Date('2026-12-02T00:00:00.000Z')
+
+  it('journals the date, the label and the month of the locked row as `before`', async () => {
+    const ctx = makeCtx(
+      { type: 'EXPENSE', status: 'PENDING', receiverLabel: 'stored', salaryMonth: '2026-08' },
+      { txDate: DECEMBER, receiverLabel: 'first', salaryMonth: '2026-09' },
+    )
+    await ctx.svc.adminUpdateTransaction(
+      TX_ID,
+      { txDate: '2026-12-03', category: 'second', salaryMonth: '2026-10' },
+      ADMIN,
+    )
+    expect(ctx.journal()).toEqual([
+      {
+        txDate: { before: '2026-12-02', after: '2026-12-03' },
+        receiverLabel: { before: 'first', after: 'second' },
+        salaryMonth: { before: '2026-09', after: '2026-10' },
+      },
+    ])
+    expect(ctx.updates[0]).toMatchObject({ receiverLabel: 'second', salaryMonth: '2026-10' })
+  })
+
+  it.each([
+    [{ category: 'second' }, { receiverLabel: { before: 'first', after: 'second' } }],
+    [{ salaryMonth: '2026-10' }, { salaryMonth: { before: '2026-09', after: '2026-10' } }],
+  ])('locks the row for %j alone', async (edit, metadata) => {
+    const ctx = makeCtx(
+      { type: 'EXPENSE', status: 'PENDING', receiverLabel: 'stored', salaryMonth: '2026-08' },
+      { receiverLabel: 'first', salaryMonth: '2026-09' },
+    )
+    await ctx.svc.adminUpdateTransaction(TX_ID, edit, ADMIN)
+    expect(ctx.lockModes).toEqual(['update'])
+    expect(ctx.journal()).toEqual([metadata])
+  })
+
+  it('an amount or a currency alone takes no row lock: the UPDATE binds both', async () => {
+    const ctx = makeCtx({ type: 'EXPENSE', status: 'PENDING', currency: 'USD' })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { amount: 90, currency: 'USDT' }, ADMIN)
+    expect(ctx.lockModes).toEqual([])
+    expect(ctx.journal()).toEqual([
+      {
+        amount: { before: '100.000000', after: '90' },
+        currency: { before: 'USD', after: 'USDT' },
+      },
+    ])
+  })
+
+  it('does not write a label or a month the edit only re-sends', async () => {
+    const ctx = makeCtx({ type: 'EXPENSE', receiverLabel: 'stored', salaryMonth: '2026-08' })
+    await ctx.svc.adminUpdateTransaction(
+      TX_ID,
+      { txDate: '2026-11-26', category: 'stored', salaryMonth: '2026-08' },
+      ADMIN,
+    )
+    expect(ctx.updates[0]).not.toHaveProperty('receiverLabel')
+    expect(ctx.updates[0]).not.toHaveProperty('salaryMonth')
+  })
+
+  it('moves the period from the side of the cutoff the locked row is on', async () => {
+    const ctx = makeCtx({ type: 'EXPENSE', projectId: null }, { txDate: DECEMBER })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-11-26' }, ADMIN)
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-11' })
+  })
+
+  it('refuses an income whose period only the locked row moves: its IOUs are not locked', async () => {
+    const ctx = makeCtx({ txDate: NOVEMBER }, { txDate: DECEMBER })
+    await expect(
+      ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-11-26' }, ADMIN),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+    })
+    expect(cashLockMock).not.toHaveBeenCalled()
+    expect(ctx.updates).toEqual([])
+    expect(ctx.journal()).toEqual([])
+  })
+
+  it('keeps the stored manager share when the locked row is already on the new side', async () => {
+    cashLockMock.mockResolvedValueOnce(['iou-1'])
+    const ctx = makeCtx({ txDate: NOVEMBER }, { txDate: DECEMBER })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-03' }, ADMIN)
+    expect(ctx.updates[0]).not.toHaveProperty('managerId')
+    expect(ctx.updates[0]).not.toHaveProperty('periodMonth')
+    expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
     expect(cashWriteMock).not.toHaveBeenCalled()
   })
 })

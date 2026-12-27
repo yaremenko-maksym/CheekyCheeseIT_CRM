@@ -9,6 +9,7 @@ import type { SessionUser } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
 import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { outcomeOf, waitUntilBlockedBy } from './__test-helpers__/real-locks'
 import { transactionAuditLog, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { withPeriodMonth } from './period-month.util'
@@ -385,6 +386,110 @@ describe.skipIf(!HAS_DB_URL)(
       expect(after.receiptExternalUrl).toBeNull()
       expect(await storedDay(id)).toBe(STORED_DAY)
       expect(await allJournal(id)).toHaveLength(0)
+    })
+
+    // CD-2 of #1990: the second edit reads the row before the first commits and writes after it.
+    describe('two ADMIN edits of one row at the same moment', () => {
+      type Edit = Parameters<TransactionsService['adminUpdateTransaction']>[1]
+
+      /** Both edits read the row while a rival holds it, then commit in this order. */
+      async function editAtOnce(id: string, first: Edit, second: Edit): Promise<unknown> {
+        const rival = await _pool!.connect()
+        try {
+          await rival.query('BEGIN')
+          await rival.query('SELECT 1 FROM transactions WHERE id = $1 FOR UPDATE', [id])
+          const firstRun = outcomeOf(svc.adminUpdateTransaction(id, first, ADMIN))
+          await waitUntilBlockedBy(_pool!, rival)
+          const secondRun = outcomeOf(svc.adminUpdateTransaction(id, second, ADMIN))
+          await waitUntilBlockedBy(_pool!, rival, 2)
+          await rival.query('ROLLBACK')
+          expect(await firstRun).toBeNull()
+          return await secondRun
+        } finally {
+          // Destroyed, not reused: a failed step must not hand an open transaction to the pool.
+          rival.release(true)
+        }
+      }
+      const changesOf = async (id: string) =>
+        (await journal(id, 'AMOUNT_OR_RECEIVER_CHANGE')).map((entry) => entry.metadata)
+      const backdateReason = 'the day on the bank statement'
+
+      it('the second journals the row the first left as its `before`', async () => {
+        const id = await seedExpense({
+          status: 'PENDING',
+          receiverLabel: 'stored',
+          salaryMonth: '2026-08',
+        })
+        const second = await editAtOnce(
+          id,
+          { txDate: dayAgo(12), category: 'first', salaryMonth: '2026-09' },
+          { txDate: dayAgo(14), category: 'second', salaryMonth: '2026-10' },
+        )
+        expect(second).toBeNull()
+        const changes = await changesOf(id)
+        expect(changes).toHaveLength(2)
+        expect(changes).toContainEqual({
+          txDate: { before: STORED_DAY, after: dayAgo(12) },
+          receiverLabel: { before: 'stored', after: 'first' },
+          salaryMonth: { before: '2026-08', after: '2026-09' },
+        })
+        expect(changes).toContainEqual({
+          txDate: { before: dayAgo(12), after: dayAgo(14) },
+          receiverLabel: { before: 'first', after: 'second' },
+          salaryMonth: { before: '2026-09', after: '2026-10' },
+        })
+      })
+
+      it('a value the second only re-sends does not undo the first', async () => {
+        const id = await seedExpense({
+          status: 'PENDING',
+          receiverLabel: 'stored',
+          salaryMonth: '2026-08',
+        })
+        const second = await editAtOnce(
+          id,
+          { category: 'first', salaryMonth: '2026-09' },
+          { txDate: dayAgo(14), category: 'stored', salaryMonth: '2026-08' },
+        )
+        expect(second).toBeNull()
+        expect(await row(id)).toMatchObject({ receiverLabel: 'first', salaryMonth: '2026-09' })
+        expect(await storedDay(id)).toBe(dayAgo(14))
+        expect(await changesOf(id)).toContainEqual({
+          txDate: { before: STORED_DAY, after: dayAgo(14) },
+        })
+      })
+
+      it('the period follows the date the second writes, when the first crossed the cutoff', async () => {
+        const id = await seedExpense({ txDate: noonUtc('2026-11-20') })
+        const second = await editAtOnce(
+          id,
+          { txDate: '2026-12-05', backdateReason },
+          { txDate: '2026-11-25', backdateReason },
+        )
+        expect(second).toBeNull()
+        expect(await storedDay(id)).toBe('2026-11-25')
+        expect((await row(id))!.periodMonth).toBe('2026-11')
+      })
+
+      it('an income the first moved across the cutoff refuses the second, which would move it back', async () => {
+        const id = await seedExpense({
+          type: 'ADMIN_INCOME',
+          receiverId: ADMIN.id,
+          txDate: noonUtc('2026-11-20'),
+        })
+        const second = await editAtOnce(
+          id,
+          { txDate: '2026-12-05', backdateReason },
+          { txDate: '2026-11-25', backdateReason },
+        )
+        expect(second).toMatchObject({
+          status: 400,
+          response: { code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' },
+        })
+        expect(await storedDay(id)).toBe('2026-12-05')
+        expect((await row(id))!.periodMonth).toBe('2026-12')
+        expect(await changesOf(id)).toHaveLength(1)
+      })
     })
   },
 )
