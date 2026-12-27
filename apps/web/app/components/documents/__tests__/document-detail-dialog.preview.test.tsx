@@ -12,7 +12,7 @@ import {
   createRootRoute,
   createRouter,
 } from '@tanstack/react-router'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Document, SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import type { PdfPreviewProps } from '../pdf-preview'
@@ -144,6 +144,7 @@ beforeEach(async () => {
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url) => void rendered.revoked.push(url))
 })
 afterEach(() => {
+  onlineManager.setOnline(true)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -251,6 +252,26 @@ it.each([
   await toggle(true)
   expect(pane()).toEqual(LOADING)
   expect(rendered.files.filter((shown) => shown.endsWith('(gone)'))).toEqual([])
+})
+
+it('an uploaded file opened without a network says so, and loads when the network is back', async () => {
+  onlineManager.setOnline(false)
+  await openDetails(upload)
+  expect(pane()).toEqual(FAILED)
+  expect(requests).toHaveLength(0)
+  act(() => onlineManager.setOnline(true))
+  await arrives(0, link())
+  await arrives(1, file())
+  expect(pane()).toMatchObject({ error: false, file: 'blob:1' })
+})
+
+// The API answers 404 for the file of an archived document.
+it.each(['application/pdf', 'image/png'])('an archived %s is not asked for', async (mimeType) => {
+  const { switchTo } = await openDetails(upload)
+  await fails(0)
+  await switchTo({ ...otherUpload, mimeType, deletedAt: '2026-04-01T12:00:00.000Z' })
+  expect(screen.getByText('Попередній перегляд недоступний')).toBeInTheDocument()
+  expect(requests).toHaveLength(1)
 })
 
 it('without a document there is no error', () => {

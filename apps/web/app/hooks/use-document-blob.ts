@@ -150,7 +150,11 @@ export function useDocumentBlob(
     blobUrl: loaded !== null && loaded.id === docId ? loaded.url : null,
     isLoading: isLoading || (open && Boolean(docId) && urlQuery.isLoading),
     // Not `isError`: a link that fails when it is asked for again leaves the loaded file on the screen.
-    hasError: urlQuery.isLoadingError || (failedId !== null && failedId === docId),
+    // Without a network the first request for the link only waits: say so, the preview is not empty.
+    hasError:
+      urlQuery.isLoadingError ||
+      (urlQuery.isPending && urlQuery.isPaused) ||
+      (failedId !== null && failedId === docId),
     filename: originalName,
   }
 }
