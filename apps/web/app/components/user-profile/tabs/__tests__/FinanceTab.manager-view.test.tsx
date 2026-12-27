@@ -60,6 +60,7 @@ vi.mock('@/routes/_authenticated/finance/components/dialogs/TransactionDetailDia
 vi.mock('@/routes/_authenticated/finance/constants', () => ({
   STATUS_LABEL_MESSAGES: {},
   TYPE_LABEL_MESSAGES: {},
+  todayRateStaleTime: 3_600_000,
 }))
 
 import { FinanceTab } from '../FinanceTab'
