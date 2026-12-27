@@ -6,6 +6,7 @@ import { lockUserRowsFirst } from '../common/lock-order'
 import { projects, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { assertProjectActive } from '../projects/project-status.util'
+import { LOCKED_PROJECT, type IncomeProject } from './admin-income-project.policy'
 
 /**
  * The ADMIN-named income receiver rule (both income routes): any active ADMIN, or the
@@ -45,14 +46,15 @@ export function namedIncomeReceiver(
  * row `FOR SHARE`, then the income's `projects` row `FOR SHARE` (users before projects, as the
  * other MANAGER write paths order them). Until commit, neither the receiver's role / archive
  * nor the project's `managerId` / `status` can change, so a MANAGER receiver is booked only while he is
- * the project's active manager, and the share snapshot reads the same locked project row.
+ * the project's active manager, and the share snapshot reads the same locked project row. Returns that
+ * row for the route's own project rules.
  */
-async function resolveNamedIncomeReceiver(
+async function lockNamedReceiverAndProject(
   dbtx: DrizzleTx,
   receiverId: string,
   projectId: string,
   actorRole: SessionUser['role'],
-): Promise<string> {
+): Promise<IncomeProject> {
   const [receiver] = await dbtx
     .select({
       id: users.id,
@@ -68,21 +70,23 @@ async function resolveNamedIncomeReceiver(
   const project = assertProjectActive(
     (
       await dbtx
-        .select({ managerId: projects.managerId, status: projects.status })
+        .select({ managerId: projects.managerId, ...LOCKED_PROJECT })
         .from(projects)
         .where(eq(projects.id, projectId))
         .for('share')
     )[0],
   )
-  return namedIncomeReceiver(receiver, project.managerId, actorRole)
+  namedIncomeReceiver(receiver, project.managerId, actorRole)
+  return project
 }
 
 /**
  * First statement of the insert's transaction: every `users` row the income references `FOR SHARE`,
  * in one ascending id order, then the project (`lock-order.ts`; a person's archive takes them in the
  * same order). The checks made before the transaction run again on the locked rows: the named
- * receiver's rule, and `assertProjectActive` with or without one. A MANAGER who receives the money
- * himself is among the locked people, so `assertManagerIncomeScope` reads his state under the lock.
+ * receiver's rule, and `assertProjectActive` and the route's own `assertRouteProject` with or without
+ * one. A MANAGER who receives the money himself is among the locked people, so
+ * `assertManagerIncomeScope` reads his state under the lock.
  */
 export async function lockIncomeRows(
   dbtx: DrizzleTx,
@@ -90,6 +94,7 @@ export async function lockIncomeRows(
   receiverId: string,
   namedReceiverId: string | null,
   currentUser: SessionUser,
+  assertRouteProject: (locked: IncomeProject) => void,
 ): Promise<void> {
   const people = [
     receiverId,
@@ -104,13 +109,15 @@ export async function lockIncomeRows(
     people.flatMap((id) => (id ? [[id, 'share'] as const] : [])),
   )
   if (namedReceiverId) {
-    await resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id, currentUser.role)
+    assertRouteProject(
+      await lockNamedReceiverAndProject(dbtx, namedReceiverId, project.id, currentUser.role),
+    )
     return
   }
   const [locked] = await dbtx
-    .select({ status: projects.status })
+    .select(LOCKED_PROJECT)
     .from(projects)
     .where(eq(projects.id, project.id))
     .for('share')
-  assertProjectActive(locked)
+  assertRouteProject(assertProjectActive(locked))
 }

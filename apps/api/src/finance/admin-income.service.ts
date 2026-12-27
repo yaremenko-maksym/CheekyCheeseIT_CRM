@@ -43,35 +43,12 @@ import {
   owesSeniorCut,
   shareSnapshotColumns,
 } from './income-share-snapshot.util'
+import {
+  assertNoShareOwed,
+  assertOwnProject,
+  assertUsdtProject,
+} from './admin-income-project.policy'
 import { lockIncomeRows, namedIncomeReceiver } from './income-receiver.util'
-
-/**
- * The project rules of `createAdminIncome`, run before its transaction and again behind the locks:
- * the caller's own project, without a drop and not paid in USDT. This path books no obligations. A
- * USDT project owes its senior and drop through `declareUsdtProjectIncome` only, and on a project
- * with a drop the drop declares the income (`createDropIncome`), in every period.
- */
-function assertAdminIncomeProject(
-  project: Pick<typeof projects.$inferSelect, 'seniorId' | 'paymentType' | 'dropId'>,
-  userId: string,
-): void {
-  if (project.seniorId !== userId) {
-    throw apiError('FINANCE_INCOME_OWN_PROJECTS_ONLY', HttpStatus.FORBIDDEN)
-  }
-  if (project.paymentType === 'USDT') {
-    throw apiError('FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE', HttpStatus.BAD_REQUEST)
-  }
-  if (project.dropId) {
-    throw apiError('FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN', HttpStatus.BAD_REQUEST)
-  }
-}
-
-/** The project rule of `declareUsdtProjectIncome`, run at the same two moments (D2). */
-function assertUsdtProject(project: Pick<typeof projects.$inferSelect, 'paymentType'>): void {
-  if (project.paymentType !== 'USDT') {
-    throw apiError('FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST)
-  }
-}
 
 /**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
@@ -152,7 +129,7 @@ export class AdminIncomeService {
 
   /**
    * The pre-transaction fast 400 for an ADMIN-named receiver: the same rule as the locked
-   * re-check (`lockIncomeRows`), on unlocked reads, so a refused receiver opens no
+   * re-check (`lockNamedReceiverAndProject`), on unlocked reads, so a refused receiver opens no
    * transaction. Returns the receiver id the insert books.
    */
   private async checkNamedIncomeReceiver(
@@ -214,7 +191,7 @@ export class AdminIncomeService {
       }),
     )
 
-    assertAdminIncomeProject(project, currentUser.id)
+    assertOwnProject(project, currentUser.id)
     const projectOwnerId = currentUser.id
 
     // task-admin-income-unified (§2, owner decision 2026-08-12). WHO gets
@@ -304,7 +281,10 @@ export class AdminIncomeService {
     let reclaimed: ReclaimRecord | null = null
     try {
       const book = async (dbtx: DrizzleTx) => {
-        await lockIncomeRows(dbtx, project, receiverId, namedReceiverId, currentUser)
+        await lockIncomeRows(dbtx, project, receiverId, namedReceiverId, currentUser, (locked) => {
+          assertOwnProject(locked, currentUser.id)
+          assertNoShareOwed(locked)
+        })
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         await this.assertManagerIncomeScope(
@@ -318,7 +298,6 @@ export class AdminIncomeService {
         // checks above.
         const live =
           (await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })) ?? project
-        assertAdminIncomeProject(live, currentUser.id)
         // PR 5b (AC 1): the project's senior is the calling ADMIN and it has no drop (refused
         // above), so the company books no cut: both snapshots are 0 from the new period on.
         const shareSnapshots = await shareSnapshotColumns(
@@ -590,7 +569,14 @@ export class AdminIncomeService {
     let reclaimed: ReclaimRecord | null = null
     try {
       const book = async (dbtx: DrizzleTx) => {
-        await lockIncomeRows(dbtx, project, receiverId, namedReceiverId, currentUser)
+        await lockIncomeRows(
+          dbtx,
+          project,
+          receiverId,
+          namedReceiverId,
+          currentUser,
+          assertUsdtProject,
+        )
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         await this.assertManagerIncomeScope(
@@ -603,7 +589,6 @@ export class AdminIncomeService {
         // #1982: the cuts are read again behind the locks, on every attempt; the locked project exists.
         const live =
           (await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })) ?? project
-        assertUsdtProject(live)
         const { senior, seniorCut, drop, dropSnapshot } = await this.readIncomeCuts(dbtx, live)
         // PR 5b (AC 1): the cuts this income books, snapshotted on the income itself.
         const shareSnapshots = await shareSnapshotColumns(
