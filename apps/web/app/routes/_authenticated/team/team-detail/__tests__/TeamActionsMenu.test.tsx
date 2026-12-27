@@ -111,6 +111,7 @@ describe('archive and restore', () => {
   ])('%s restores an archived %s team, bound to it', async (role, type) => {
     const of = team({ type, archivedAt: ARCHIVED, members: [type === 'DROP' ? drop : senior] })
     expect(await offered(of, role)).toEqual([RESTORE])
+    expect(screen.getByTestId('team-actions')).not.toHaveAttribute('aria-busy')
     expect(useUnarchiveEntity).toHaveBeenCalledWith('team', 't1', type === 'DROP')
     expect(screen.getByTestId(RESTORE).textContent).toBe('Відновити з архіву')
     await press(RESTORE)

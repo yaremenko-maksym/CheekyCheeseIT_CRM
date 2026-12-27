@@ -1,7 +1,7 @@
 /* Node access: the lines of a row have no role or label of their own. */
 /* eslint-disable testing-library/no-node-access */
 import type { ReactNode } from 'react'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Role, TeamDto } from '@crm/shared'
@@ -11,13 +11,20 @@ vi.mock('@/components/users/ProfileNameLink', () => ({
   ProfileNameLink: ({
     userId,
     viewerRole,
+    className,
     children,
   }: {
     userId: string
     viewerRole: string
+    className?: string
     children?: ReactNode
   }) => (
-    <span data-testid="profile-link" data-user={userId} data-viewer={viewerRole}>
+    <span
+      data-testid="profile-link"
+      data-user={userId}
+      data-viewer={viewerRole}
+      className={className}
+    >
       {children}
     </span>
   ),
@@ -70,10 +77,31 @@ function renderCard(
         viewerId={'viewerId' in opts ? opts.viewerId : 'admin1'}
         canManage={'canManage' in opts ? opts.canManage : true}
         onRemove={onRemove}
+        removing={[]}
       />
     </I18nTestProvider>,
   )
   return onRemove
+}
+
+/** The card in its team, which takes a lost focus. The returned function shows another roster. */
+function renderInTeam(members: Member[]) {
+  const page = (now: Member[]) => (
+    <I18nTestProvider>
+      <div data-testid="team" data-focus-holder tabIndex={-1}>
+        <MembersCard
+          members={now}
+          viewerRole="ADMIN"
+          viewerId="admin1"
+          canManage
+          onRemove={vi.fn()}
+          removing={[]}
+        />
+      </div>
+    </I18nTestProvider>
+  )
+  const { rerender } = render(page(members))
+  return (now: Member[]) => rerender(page(now))
 }
 
 const row = (userId: string) => screen.getByTestId(`team-member-${userId}`)
@@ -126,30 +154,17 @@ describe('MembersCard rendering', () => {
   })
 
   it('recomputes the last-HR guard when the roster changes', () => {
-    const { rerender } = render(
-      <I18nTestProvider>
-        <MembersCard
-          members={[member('h1', 'HR'), member('h2', 'HR')]}
-          viewerRole="ADMIN"
-          viewerId="admin1"
-          canManage
-          onRemove={vi.fn()}
-        />
-      </I18nTestProvider>,
-    )
+    const show = renderInTeam([member('h1', 'HR'), member('h2', 'HR')])
     expect(hasRemove('h1')).toBe(true)
-    rerender(
-      <I18nTestProvider>
-        <MembersCard
-          members={[member('h1', 'HR')]}
-          viewerRole="ADMIN"
-          viewerId="admin1"
-          canManage
-          onRemove={vi.fn()}
-        />
-      </I18nTestProvider>,
-    )
+    show([member('h1', 'HR')])
     expect(hasRemove('h1')).toBe(false)
+  })
+
+  it('a row that opens a profile shows the focus, a closed one does not look like a link', () => {
+    renderCard([member('h1', 'HR'), member('m1', 'MANAGER')], { viewerRole: 'HR' })
+    const focus = 'focus-visible:ring-2'
+    expect(within(row('h1')).getByTestId('profile-link')).toHaveClass(focus)
+    expect(within(row('m1')).getByTestId('profile-link')).not.toHaveClass(focus)
   })
 
   it('passes the viewer role to profile links', () => {
@@ -243,6 +258,40 @@ describe('the facts of a member for those who cannot open a profile', () => {
     renderCard([member('s1', 'SENIOR', full)], { viewerRole: 'DROP' })
     expect(screen.queryByTestId('role-chips')).toBeNull()
     expect(screen.queryByTestId('member-stack')).toBeNull()
+  })
+})
+
+describe('the focus when a row goes away', () => {
+  const two = [member('d1', 'DROP'), member('d2', 'DROP')]
+  const later = () => new Promise((done) => setTimeout(done, 80))
+
+  it('the open menu of the row had it: the team takes it, and the page does not jump', async () => {
+    const show = renderInTeam(two)
+    await userEvent.setup().click(within(row('d2')).getByRole('button'))
+    await screen.findByRole('menuitem')
+    const team = screen.getByTestId('team')
+    const focus = vi.spyOn(team, 'focus')
+    show([two[0]!])
+    await waitFor(() => expect(team).toHaveFocus())
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
+  })
+
+  it('something else has it: it stays there', async () => {
+    const show = renderInTeam(two)
+    const button = within(row('d1')).getByRole('button')
+    button.focus()
+    show([two[0]!])
+    await later()
+    expect(button).toHaveFocus()
+  })
+
+  it('nobody has left: a page that opens, or a new member, takes no focus', async () => {
+    const show = renderInTeam(two)
+    await later()
+    expect(document.body).toHaveFocus()
+    show([...two, member('d3', 'DROP')])
+    await later()
+    expect(document.body).toHaveFocus()
   })
 })
 

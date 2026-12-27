@@ -28,6 +28,9 @@ import { MemberFacts } from './MemberFacts'
 export const TEAM_ROW =
   // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
   'grid min-h-[84px] min-w-0 flex-1 grid-cols-[36px_minmax(0,1fr)] content-start items-start gap-2 py-3 text-[13px] leading-[18px] text-muted-foreground'
+const OPEN_ROW = cn(ROW_LINK, TEAM_ROW)
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+const CLOSED_ROW = cn(TEAM_ROW, 'min-h-0 px-4 pb-0')
 
 /** The people of the team (RBAC visibility + removal matrix), one row each. */
 export function MembersCard({
@@ -36,7 +39,7 @@ export function MembersCard({
   viewerId,
   canManage,
   onRemove,
-  removing = [],
+  removing,
   action,
 }: {
   members: TeamDto['members']
@@ -45,7 +48,7 @@ export function MembersCard({
   canManage: boolean | undefined
   onRemove: (userId: string) => void
   /** Whose removal is on its way. */
-  removing?: readonly string[]
+  removing: readonly string[]
   /** «Додати учасника», for those who may. */
   action?: ReactNode
 }) {
@@ -55,7 +58,7 @@ export function MembersCard({
   const saysLeaving = (member: { userId: string; displayName: string }) =>
     member.userId === viewerId ? t`Виходимо з команди` : t`Прибираємо: ${member.displayName}`
 
-  // The row goes with the button or the menu that has the focus: the team takes it.
+  // The row goes with the open menu that has the focus: the team takes it.
   const status = useRef<HTMLParagraphElement>(null)
   const count = useRef(visible.length)
   useEffect(() => {
@@ -63,11 +66,10 @@ export function MembersCard({
     count.current = visible.length
     if (!fewer) return
     // A closing menu lets the focus go in a task of its own.
-    const timer = setTimeout(() => {
-      if (document.activeElement !== document.body) return
-      status.current?.closest<HTMLElement>('[data-focus-holder]')?.focus({ preventScroll: true })
+    const team = status.current!.closest<HTMLElement>('[data-focus-holder]')!
+    setTimeout(() => {
+      if (document.activeElement === document.body) team.focus({ preventScroll: true })
     }, 50)
-    return () => clearTimeout(timer)
   }, [visible.length])
 
   return (
@@ -93,7 +95,7 @@ export function MembersCard({
                 userId={member.userId}
                 viewerRole={viewerRole ?? 'JUNIOR'}
                 nonNavigable={closed}
-                className={cn(!closed && ROW_LINK, TEAM_ROW, closed && 'min-h-0 px-4 pb-0')}
+                className={closed ? CLOSED_ROW : OPEN_ROW}
               >
                 <UserAvatar
                   avatarDocumentId={member.avatarDocumentId}

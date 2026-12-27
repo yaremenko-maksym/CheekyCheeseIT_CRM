@@ -382,6 +382,7 @@ describe('«Додати учасника»', () => {
 
   it('people are asked for on opening; the picked go one by one, once each', async () => {
     const { user } = await open('/team/alpha', 'team-add-member-button')
+    expect(screen.getByRole('dialog', { name: 'Додати учасника' })).toBeTruthy()
     expect(submit().textContent).toBe('Додати')
     await user.click(await box('marta'))
     await user.click(await box('sofiia'))
@@ -394,6 +395,56 @@ describe('«Додати учасника»', () => {
     ])
     expect(reads('/users')).toBe(1)
     expect(await screen.findByTestId('team-member-marta')).toBeTruthy()
+    // The list beside the team counts them too.
+    await waitFor(() => expect(reads('/teams')).toBe(2))
+  })
+
+  it('while the people are on their way the rows are grey', async () => {
+    server.answers['GET /users'] = () => new Promise(() => {})
+    await open('/team/alpha', 'team-add-member-button')
+    expect(await screen.findAllByTestId('add-member-skeleton')).toHaveLength(3)
+  })
+
+  it('one of two is unpicked: the other one stays', async () => {
+    const { user } = await open('/team/alpha', 'team-add-member-button')
+    await user.click(await box('marta'))
+    await user.click(await box('sofiia'))
+    await user.click(await box('marta'))
+    expect(submit().textContent).toBe('Додати: 1')
+    expect(await box('sofiia')).toBeChecked()
+    expect(await box('marta')).not.toBeChecked()
+  })
+
+  it('the form goes away with the access to the team', async () => {
+    const { client } = await open('/team/alpha', 'team-add-member-button')
+    await box('marta')
+    server.answers['GET /teams/alpha'] = () => {
+      throw httpError(403)
+    }
+    await act(() => client.invalidateQueries({ queryKey: ['team', 'alpha'] }))
+    expect(await screen.findByTestId('team-not-found')).toBeTruthy()
+    expect(screen.queryByTestId('team-add-member-dialog')).toBeNull()
+  })
+
+  it('no answer from one team does not hold the form of another one', async () => {
+    server.answers['POST /teams/alpha/members'] = () => {
+      throw noAnswer()
+    }
+    const { user, router } = await open('/team/alpha', 'team-add-member-button')
+    await user.click(await box('marta'))
+    await user.click(submit())
+    await screen.findByTestId('section-edit-unknown')
+    await user.click(submit())
+    await settle()
+    expect(writes()).toHaveLength(1)
+    await user.click(screen.getByTestId('user-dialog-cancel'))
+    await user.click(await screen.findByTestId('user-dialog-leave-act'))
+    await act(() => router.navigate({ to: '/team/$teamId', params: { teamId: 'beta' } }))
+    await user.click(await screen.findByTestId('team-add-member-button'))
+    await user.click(await box('marta'))
+    await user.click(submit())
+    await waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes()[1]!.url).toBe('/teams/beta/members')
   })
 
   it('who cannot be added says why and cannot be picked', async () => {
@@ -410,7 +461,9 @@ describe('«Додати учасника»', () => {
     const { user } = await open('/team/alpha', 'team-add-member-button')
     await box('marta')
     const search = screen.getByRole('searchbox', { name: 'Пошук людей' })
-    await user.type(search, 'СОФ')
+    expect(search).toHaveAttribute('placeholder', 'Ім’я або email')
+    // A pasted name often comes with a space after it.
+    await user.type(search, ' СОФ ')
     expect(screen.queryByTestId('add-member-marta')).toBeNull()
     expect(screen.getByTestId('add-member-sofiia')).toBeTruthy()
     await user.clear(search)
@@ -591,6 +644,9 @@ describe('«Прибрати з команди»', () => {
     await waitFor(() => expect(said()).toEqual(['Учасника прибрано']))
     expect(writes()).toEqual([{ method: 'DELETE', url: '/teams/alpha/members/taras' }])
     await waitFor(() => expect(screen.queryByTestId('team-member-taras')).toBeNull())
+    // The team and the list beside it are asked again, nothing else is.
+    await waitFor(() => expect([reads('/teams/alpha'), reads('/teams')]).toEqual([2, 2]))
+    expect(reads('/projects')).toBe(1)
     // The row is gone with the button that was pressed: the team keeps the focus.
     expect(document.body).not.toHaveFocus()
     server.answers['POST /teams/alpha/members'] = () => ({})
@@ -605,12 +661,14 @@ describe('«Прибрати з команди»', () => {
 
   it('an HR who leaves is asked first, has no way back, and lands on the list', async () => {
     as('HR', 'oksana')
-    const { user, address } = await openMember('oksana')
+    const { user, address, router } = await openMember('oksana')
     expect(writes()).toEqual([])
     const question = await screen.findByTestId('team-leave')
     expect(question.textContent).toContain('Ви втратите доступ до команди Альфа')
     await user.click(screen.getByTestId('team-leave-act'))
     await waitFor(() => expect(address()).toBe('/team'))
+    // Back does not come to the team that is closed to them now.
+    expect(router.history.length).toBe(1)
     expect(writes()).toEqual([{ method: 'DELETE', url: '/teams/alpha/members/oksana' }])
     expect(said()).toEqual(['Ви вийшли з команди'])
     expect(feedback()[0]!.action).toBeUndefined()
@@ -629,6 +687,54 @@ describe('«Прибрати з команди»', () => {
     await waitFor(() => expect(said()).toEqual(['Ви вийшли з команди']))
     await settle()
     expect(address()).toBe('/team/beta')
+  })
+
+  it('a leave that is on its way is said as a leave; another account is not taken to the list', async () => {
+    as('HR', 'oksana')
+    let done = () => {}
+    server.answers['DELETE /teams/alpha/members/oksana'] = () =>
+      new Promise<void>((resolve) => (done = resolve))
+    const { user, address } = await openMember('oksana')
+    await user.click(await screen.findByTestId('team-leave-act'))
+    const status = screen.getByTestId('team-members-status')
+    await waitFor(() => expect(status).toHaveTextContent('Виходимо з команди'))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    act(() => clearSnackbars())
+    await act(async () => done())
+    await settle()
+    expect(address()).toBe('/team/alpha')
+  })
+
+  it('two removals at once: the refusal of one says nothing of the other', async () => {
+    let refuse!: (why: unknown) => void
+    server.answers['DELETE /teams/alpha/members/taras'] = () =>
+      new Promise((_done, fail) => (refuse = fail))
+    server.answers['DELETE /teams/alpha/members/oksana'] = () => new Promise(() => {})
+    const { user } = await openMember('taras')
+    const row = (id: string) => within(screen.getByTestId(`team-member-${id}`))
+    await user.click(row('oksana').getByRole('button'))
+    await user.click(await screen.findByTestId('team-remove-member'))
+    await waitFor(() => expect(writes()).toHaveLength(2))
+    await act(async () => refuse(httpError(400)))
+    expect(await row('taras').findByRole('button', { name: /^Інші дії: / })).toBeVisible()
+    expect(row('oksana').getByRole('button', { name: /^Прибираємо: / })).toBeVisible()
+  })
+
+  it('a member whom somebody else added again is not on the way out', async () => {
+    const { client } = await openMember('taras')
+    await waitFor(() => expect(screen.queryByTestId('team-member-taras')).toBeNull())
+    server.teams = [ALPHA]
+    await act(() => client.invalidateQueries({ queryKey: ['team', 'alpha'] }))
+    const row = await screen.findByTestId('team-member-taras')
+    expect(within(row).getByRole('button', { name: /^Інші дії: / })).toBeVisible()
+  })
+
+  it('another account in this tab takes the loaded team away: the page stands', async () => {
+    server.answers['DELETE /teams/alpha/members/taras'] = () => new Promise(() => {})
+    const { client } = await openMember('taras')
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    await act(() => client.resetQueries())
+    expect(await screen.findByTestId('team-member-oksana')).toBeTruthy()
   })
 
   it('a leave without an answer speaks of the leave', async () => {
@@ -731,6 +837,10 @@ describe('«Прибрати з команди»', () => {
     await user.click(await screen.findByTestId('team-remove-member'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
     expect(writes()).toHaveLength(1)
+    // It holds this member alone.
+    await user.click(within(screen.getByTestId('team-member-oksana')).getByRole('button'))
+    await user.click(await screen.findByTestId('team-remove-member'))
+    await waitFor(() => expect(writes()).toHaveLength(2))
   })
 
   it('a refusal without a reason gets a text of its own', async () => {
@@ -752,8 +862,9 @@ describe('«Прибрати з команди»', () => {
     const row = await screen.findByTestId('team-member-taras')
     await userEvent.setup().click(within(row).getByRole('button'))
     const item = await screen.findByTestId('team-remove-member')
-    // The second press comes after the request has gone, and before the page has drawn it.
+    // One press comes at once, one after the request has gone, both before the page has drawn it.
     await act(async () => {
+      item.click()
       item.click()
       await new Promise((done) => setTimeout(done, 5))
       item.click()
@@ -771,11 +882,15 @@ describe('«Прибрати з команди»', () => {
     const row = screen.getByTestId('team-member-taras')
     const button = await within(row).findByRole('button', { name: /^Прибираємо: / })
     expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByTestId('team-members-status')).toHaveTextContent(/^Прибираємо: /)
     await waitFor(() => expect(button).toHaveFocus())
     await user.click(button)
-    await user.keyboard('{Enter}{ArrowDown} ')
     expect(screen.queryByTestId('team-remove-member')).toBeNull()
+    for (const key of ['{Enter}', '{ArrowDown}', ' ']) {
+      await user.keyboard(key)
+      expect(screen.queryByTestId('team-remove-member')).toBeNull()
+    }
     // The rest of the page is still a way out.
     await user.tab()
     expect(button).not.toHaveFocus()
@@ -784,6 +899,7 @@ describe('«Прибрати з команди»', () => {
     await act(async () => refuse(httpError(400)))
     expect(await within(row).findByRole('button', { name: /^Інші дії: / })).toBe(button)
     expect(button).not.toHaveAttribute('aria-disabled')
+    expect(button).not.toHaveAttribute('aria-busy')
     expect(screen.getByTestId('team-members-status')).toBeEmptyDOMElement()
   })
 
@@ -834,8 +950,12 @@ describe('«Змінити сеньйора»', () => {
   }
 
   it('says who was and who will be, sends one request, and has no way back', async () => {
-    const { user } = await open('/team/beta', 'team-rotate-senior-button')
+    const { user, client } = await open('/team/beta', 'team-rotate-senior-button')
     expect(await screen.findByRole('dialog', { name: 'Змінити сеньйора' })).toBeTruthy()
+    const select = screen.getByRole('combobox', { name: /^Новий сеньйор/ })
+    expect(select.textContent).toBe('Оберіть сеньйора')
+    // What the Users screen keeps: it names the team of each senior.
+    client.setQueryData(['users-admin', { archived: 'all' }], [])
     expect(screen.getByTestId('rotate-before').textContent).toBe('Юлія Гнатюк')
     expect(screen.getByTestId('rotate-after').textContent).toBe('Ще не обрано')
     await pick(user, 'Роман Шевчук')
@@ -849,6 +969,74 @@ describe('«Змінити сеньйора»', () => {
       { method: 'POST', url: '/teams/beta/rotate-senior', body: { newSeniorId: 'roman' } },
     ])
     expect(feedback()[0]!.action).toBeUndefined()
+    // All that names the senior of this team is asked for again, the Users screen on its next visit.
+    await waitFor(() =>
+      expect(['/teams/beta', '/teams', '/users'].map((url) => reads(url))).toEqual([2, 2, 2]),
+    )
+    expect(client.getQueryState(['users-admin', { archived: 'all' }])!.isInvalidated).toBe(true)
+    expect(reads('/projects')).toBe(1)
+  })
+
+  it('without a list beside the team the active teams are asked for on opening', async () => {
+    await setWidth(375)
+    renderTeams('/team/beta')
+    const user = userEvent.setup()
+    await user.click(await screen.findByTestId('team-actions'))
+    const item = await screen.findByTestId('team-rotate-senior-button')
+    expect(reads('/teams')).toBe(0)
+    await user.click(item)
+    await user.click(await screen.findByTestId('team-rotate-senior-select'))
+    expect(await screen.findByRole('option', { name: /Роман Шевчук/ })).toBeTruthy()
+    expect(reads('/teams')).toBe(1)
+  })
+
+  it.each([
+    ['/users', '/teams'],
+    ['/teams', '/users'],
+  ])('%s did not come: they alone are asked for again', async (lost, came) => {
+    await setWidth(375)
+    server.answers[`GET ${lost}`] = () => {
+      throw httpError(500)
+    }
+    const { user } = await open('/team/beta', 'team-rotate-senior-button')
+    const dialog = await screen.findByTestId('team-rotate-senior-dialog')
+    const retry = await within(dialog).findByRole('button', { name: 'Повторити' })
+    expect(screen.queryByTestId('team-rotate-senior-select')).toBeNull()
+    server.answers = {}
+    await user.click(retry)
+    await pick(user, 'Роман Шевчук')
+    expect([reads(lost), reads(came)]).toEqual([2, 1])
+  })
+
+  it('nobody chosen: it closes at once; somebody chosen: it asks first', async () => {
+    const { user } = await open('/team/beta', 'team-rotate-senior-button')
+    await screen.findByTestId('team-rotate-senior-select')
+    await user.click(screen.getByTestId('user-dialog-cancel'))
+    await waitFor(() => expect(screen.queryByTestId('team-rotate-senior')).toBeNull())
+    await user.click(await screen.findByTestId('team-actions'))
+    await user.click(await screen.findByTestId('team-rotate-senior-button'))
+    await pick(user, 'Роман Шевчук')
+    await user.click(screen.getByTestId('user-dialog-cancel'))
+    await user.click(await screen.findByTestId('user-dialog-leave-act'))
+    await waitFor(() => expect(screen.queryByTestId('team-rotate-senior')).toBeNull())
+    expect(writes()).toEqual([])
+  })
+
+  it('no answer: an edit of the same team waits, it does not race it', async () => {
+    server.answers['POST /teams/beta/rotate-senior'] = () => {
+      throw noAnswer()
+    }
+    const { user } = await open('/team/beta', 'team-rotate-senior-button')
+    await pick(user, 'Роман Шевчук')
+    await user.click(submit())
+    await screen.findByTestId('section-edit-unknown')
+    await user.click(screen.getByTestId('user-dialog-cancel'))
+    await user.click(await screen.findByTestId('user-dialog-leave-act'))
+    await user.click(await screen.findByTestId('team-edit-button'))
+    await user.type(await screen.findByLabelText(/^Назва/), 'а')
+    await user.click(screen.getByTestId('team-edit-dialog-submit'))
+    expect(await screen.findByTestId('section-edit-unknown')).toBeTruthy()
+    expect(writes()).toHaveLength(1)
   })
 
   it('opens on the select, also while the seniors are on their way', async () => {
@@ -861,11 +1049,13 @@ describe('«Змінити сеньйора»', () => {
     const select = await screen.findByTestId('team-rotate-senior-select')
     await waitFor(() => expect(select).toHaveFocus())
     expect(select).toHaveAttribute('aria-disabled', 'true')
+    expect(select).toHaveAttribute('aria-busy', 'true')
     await user.click(select)
     await user.keyboard('{Enter}')
     expect(screen.queryByRole('listbox')).toBeNull()
     await act(async () => come())
     await waitFor(() => expect(select).not.toHaveAttribute('aria-disabled'))
+    expect(select).not.toHaveAttribute('aria-busy')
     expect(select).toHaveFocus()
     await user.click(select)
     expect(await screen.findByRole('listbox')).toBeTruthy()

@@ -49,7 +49,9 @@ export function AddMemberDialog({
   onClose: () => void
 }) {
   const { t, i18n } = useLingui()
+  const title = t`Додати учасника`
   const [text, setText] = useState('')
+  // Stryker disable next-line ArrayDeclaration: equivalent, whoever is not on the list is not chosen
   const [picked, setPicked] = useState<readonly string[]>([])
   /** Added by this form: the list may say so later than the next press. */
   const added = useRef(new Set<string>())
@@ -57,6 +59,7 @@ export function AddMemberDialog({
   const queryClient = useQueryClient()
   // Somebody else may have added them since they were picked.
   const chosen = picked.filter((id) =>
+    // Stryker disable next-line OptionalChaining: equivalent, somebody is picked only from a list that is there
     candidates?.some((user) => user.id === id && !user.disabledReason),
   )
 
@@ -72,8 +75,8 @@ export function AddMemberDialog({
 
   return (
     <SectionEditPanel
-      title={t`Додати учасника`}
-      name={t`Додати учасника`}
+      title={title}
+      name={title}
       dialog={{
         description: <Trans>Оберіть, кого додати до команди.</Trans>,
         testId: 'team-add-member-dialog',
@@ -87,6 +90,7 @@ export function AddMemberDialog({
         send: async () => {
           for (const userId of left()) {
             // Another tab may have signed somebody else in since the last request.
+            // Stryker disable next-line ArrowFunction: equivalent, `undefined` refuses like `false`
             if (!(await isStillSignedInAs(queryClient, viewerId).catch(() => false)))
               throw new NotSentError(false)
             await api.post(`/teams/${teamId}/members`, { userId })
@@ -123,17 +127,23 @@ export function AddMemberDialog({
               <SectionFailed query={query} />
             ) : (
               <ul aria-hidden className="divide-y divide-border rounded-xl border border-border">
-                {['w-2/5', 'w-1/2', 'w-1/3'].map((width) => (
-                  <li
-                    key={width}
-                    data-testid="add-member-skeleton"
-                    className="flex h-[62px] items-center gap-3 px-4"
-                  >
-                    <Skeleton className="size-5 rounded" />
-                    <Skeleton className="size-9 rounded-full" />
-                    <Skeleton className={cn('h-4', width)} />
-                  </li>
-                ))}
+                {
+                  // Stryker disable next-line StringLiteral: a hidden placeholder, only the widths of its lines
+                  ['w-2/5', 'w-1/2', 'w-1/3'].map((width) => (
+                    <li
+                      key={width}
+                      data-testid="add-member-skeleton"
+                      className="flex h-[62px] items-center gap-3 px-4"
+                    >
+                      <Skeleton className="size-5 rounded" />
+                      <Skeleton className="size-9 rounded-full" />
+                      <Skeleton
+                        // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+                        className={cn('h-4', width)}
+                      />
+                    </li>
+                  ))
+                }
               </ul>
             )
           ) : shown.length === 0 ? (
@@ -151,6 +161,7 @@ export function AddMemberDialog({
                     data-testid={`add-member-${user.id}`}
                     // The reason has to be read, so only the name and the avatar are dimmed.
                     className={cn(
+                      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
                       'flex min-h-[62px] items-center gap-3 px-4 py-2 has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset',
                       // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator,BooleanLiteral: look only, the checkbox itself is disabled
                       !user.disabledReason && 'cursor-pointer hover:bg-accent/50',

@@ -35,13 +35,7 @@ export function useRemoveMember(
 ) {
   const { t } = useLingui()
   const section = useSectionSave()
-  const here = useRef(false)
-  useEffect(() => {
-    here.current = true
-    return () => {
-      here.current = false
-    }
-  }, [])
+  // Stryker disable next-line ArrayDeclaration: equivalent, whoever is not in the team is taken out of it at once
   const [removing, setRemoving] = useState<readonly string[]>([])
   /** The same people, known before the next render: the second press of a double one comes sooner. */
   const sent = useRef(new Set<string>())
@@ -50,8 +44,8 @@ export function useRemoveMember(
     setRemoving((ids) => ids.filter((id) => id !== userId))
   }
   useEffect(() => {
-    if (!members) return
-    for (const id of removing) if (!members.some(({ userId }) => userId === id)) over(id)
+    // Another account in this tab takes the loaded team away, and the page stays.
+    for (const id of removing) if (members?.every(({ userId }) => userId !== id)) over(id)
   }, [members, removing])
 
   const sayUnknown = (self: boolean) => section.sayUnknown(self ? LEAVE_UNKNOWN : REMOVE_UNKNOWN)
@@ -69,10 +63,6 @@ export function useRemoveMember(
         saved: self ? msg`Ви вийшли з команди` : msg`Учасника прибрано`,
         refresh: [['team', teamId], ['teams']],
       }),
-    onMutate: feedbackSession,
-    onSuccess: (_done, { self }, session) => {
-      if (self && here.current && session === feedbackSession()) onLeft()
-    },
     onError: (error, { userId, self }) => {
       over(userId)
       if (isUnknownOutcome(error)) sayUnknown(self)
@@ -93,7 +83,13 @@ export function useRemoveMember(
     else {
       sent.current.add(member.userId)
       setRemoving((ids) => [...ids, member.userId])
-      mutation.mutate(member)
+      const session = feedbackSession()
+      mutation.mutate(member, {
+        // Not called once the page is gone.
+        onSuccess: () => {
+          if (member.self && session === feedbackSession()) onLeft()
+        },
+      })
     }
   }
   return { remove, removing }
