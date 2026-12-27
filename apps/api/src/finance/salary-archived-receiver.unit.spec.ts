@@ -128,7 +128,11 @@ describe('createSalary — AC2: an archived receiver is refused', () => {
           transactions: { findFirst: vi.fn().mockResolvedValue(undefined) },
           users: { findFirst: vi.fn().mockResolvedValue(receiver) },
         },
-        transaction: (cb: (tx: unknown) => Promise<unknown>) => cb({ insert: insertInTx }),
+        transaction: (cb: (tx: unknown) => Promise<unknown>) =>
+          cb({
+            insert: insertInTx,
+            select: () => ({ from: () => ({ where: () => ({ for: async () => [receiver] }) }) }),
+          }),
         insert: insertInTx,
       },
     } as never
@@ -189,7 +193,12 @@ describe('createSalary — AC2: an archived receiver is refused', () => {
           transactions: { findFirst: transactionsFindFirst },
           users: { findFirst: usersFindFirst },
         },
-        transaction: (cb: (tx: unknown) => Promise<unknown>) => cb({ insert }),
+        // The write locks the receiver the first read found.
+        transaction: (cb: (tx: unknown) => Promise<unknown>) =>
+          cb({
+            insert,
+            select: () => ({ from: () => ({ where: () => ({ for: async () => [ACTIVE_HR] }) }) }),
+          }),
         insert,
       },
     } as never

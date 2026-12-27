@@ -4,7 +4,7 @@ import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import { users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import { resolveSoleAdmin } from './sole-admin'
+import { lockActiveAdminPayer, resolveSoleAdmin } from './sole-admin'
 
 const dialect = new PgDialect()
 
@@ -37,6 +37,34 @@ async function rejectionOf(p: Promise<unknown>): Promise<HttpException> {
 
 const A: Row = { id: 'a0000000-0000-4000-8000-000000000001', walletUsdtErc20: '0xabc' }
 const B: Row = { id: 'b0000000-0000-4000-8000-000000000002', walletUsdtErc20: null }
+
+describe('lockActiveAdminPayer', () => {
+  const lock = (payer: { role: string; archivedAt: Date | null } | undefined) => {
+    const h = stubTx(payer ? [payer as never] : [])
+    return { h, done: lockActiveAdminPayer(h.tx, A.id) }
+  }
+
+  it('locks the payer FOR SHARE and lets an active ADMIN pay', async () => {
+    const { h, done } = lock({ role: 'ADMIN', archivedAt: null })
+    await expect(done).resolves.toBeUndefined()
+    expect(h.calls.lock).toBe('share')
+    expect(dialect.sqlToQuery(h.calls.where!).params).toEqual([A.id])
+  })
+
+  it.each([
+    ['is gone', undefined, 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN'],
+    [
+      'is not an ADMIN any more',
+      { role: 'SENIOR', archivedAt: null },
+      'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN',
+    ],
+    ['is archived', { role: 'ADMIN', archivedAt: new Date(0) }, 'FINANCE_PAYER_ADMIN_ARCHIVED'],
+  ])('refuses with 400 a payer who %s', async (_what, payer, code) => {
+    const err = await rejectionOf(lock(payer).done)
+    expect(err.getStatus()).toBe(400)
+    expect(err.getResponse()).toMatchObject({ code })
+  })
+})
 
 describe('resolveSoleAdmin', () => {
   it('reads id + USDT wallet of active ADMINs ordered by id, at most 2 rows, FOR SHARE', async () => {
