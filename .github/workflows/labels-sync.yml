@@ -36,9 +36,9 @@ on:
         default: false
 
 # One sync at a time; a running one is never cancelled halfway. A run from another ref is refused, so
-# it gets its own group and never replaces a sync that waits.
+# it gets its own group and never replaces a sync that waits. So does a dry run: it changes nothing.
 concurrency:
-  group: labels-sync${{ github.ref != 'refs/heads/main' && '-refused' || '' }}
+  group: labels-sync${{ github.ref != 'refs/heads/main' && '-refused' || inputs.dry-run && '-dry-run' || '' }}
   cancel-in-progress: false
 
 jobs:

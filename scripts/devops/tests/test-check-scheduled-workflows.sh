@@ -489,6 +489,8 @@ if not re.search(r"^  push:\n    branches: \[main\]\n    paths:\n      - '\.gith
 if "skip-delete: ${{ !inputs.delete-undeclared }}" not in sync or not re.search(
     r"      delete-undeclared:\n(?:        .*\n)*?        default: false\n", sync):
     problems.append("the sync can delete a label nobody asked it to delete")
+if "&& '-refused' || inputs.dry-run && '-dry-run' || '' }}" not in sync:
+    problems.append("a dry run shares the group of a real sync")
 dispatch = 'gh workflow run labels-sync.yml --repo "$REPO" --ref main -f dry-run=false'
 for name, text in (("auto-merge-on-label.yml", auto), ("owner-verdict-merge.yml", owner)):
     calls = [l for l in text.splitlines() if "run labels-sync.yml --repo" in l]
@@ -502,6 +504,10 @@ assert_green "the label sync runs after every merge that changes the list" --con
 sed 's/!inputs.delete-undeclared/false/' "$WF/labels-sync.yml" >"$WS/sync-deletes.yml"
 assert_red "label sync: deleting by default" --contains "can delete a label" \
   -- python3 "$WS/sync-check.py" "$WS/sync-deletes.yml" "$WF/auto-merge-on-label.yml" "$WF/owner-verdict-merge.yml"
+# One run at most waits in a concurrency group, and a newer one replaces it.
+sed "s/ || inputs.dry-run && '-dry-run'//" "$WF/labels-sync.yml" >"$WS/sync-one-group.yml"
+assert_red "label sync: a dry run in the group of the real syncs" --contains "a dry run shares the group" \
+  -- python3 "$WS/sync-check.py" "$WS/sync-one-group.yml" "$WF/auto-merge-on-label.yml" "$WF/owner-verdict-merge.yml"
 sed '/^  push:/,/labels.yml/d' "$WF/labels-sync.yml" >"$WS/sync-by-hand.yml"
 assert_red "label sync: the push trigger removed" --contains "no push trigger" \
   -- python3 "$WS/sync-check.py" "$WS/sync-by-hand.yml" "$WF/auto-merge-on-label.yml" "$WF/owner-verdict-merge.yml"
