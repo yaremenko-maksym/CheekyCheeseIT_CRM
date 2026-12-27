@@ -95,6 +95,82 @@ assert_green "such a name on a file that is never mutated does not stop the gate
   --contains 'packages/shared/src/café.ts' \
   -- node --input-type=module -e "$PRINT_FILES"
 
+# The nightly rotation reads `git ls-files`, which quotes the same names.
+odd="packages/shared/src/odd\"name.ts"
+echo 'export const y = 1' >"$REPO/$odd"
+g add "$odd"
+assert_red "the nightly rotation stops on such a name too" \
+  --contains "Rename the file" \
+  -- env MUTATION_ROTATION=1/2 MUTATION_PACKAGES=@crm/shared \
+  node "$REPO/scripts/devops/mutation-gate.mjs" --full
+g mv "$odd" "packages/shared/src/odd\"name.spec.ts"
+assert_green "such a name on a spec file does not stop the gate" \
+  --contains 'packages/shared/src/café.ts' \
+  -- node --input-type=module -e "$PRINT_FILES"
+assert_red "nor the rotation, which goes on to the next package" \
+  --contains "enumerated 0 files for @crm/inference" \
+  --not-contains "Rename the file" \
+  -- env MUTATION_ROTATION=1/2 MUTATION_PACKAGES=@crm/shared \
+  node "$REPO/scripts/devops/mutation-gate.mjs" --full
+g rm -q --cached "packages/shared/src/odd\"name.spec.ts"
+rm "$REPO/packages/shared/src/odd\"name.spec.ts"
+
+# Three ways to make git leave out the hunks of a changed source file.
+PRINT_RANGES="
+import { changedRanges } from '$REPO/scripts/devops/mutation-gate.mjs'
+console.log('RANGES ' + JSON.stringify(Object.fromEntries(changedRanges('$MAIN_TIP'))))"
+HID="packages/shared/src/hidden.ts"
+printf 'export const nul = "\0"\n' >"$REPO/$HID"
+g add "$HID"
+assert_green "a source file with a NUL byte is still planned" \
+  --contains "\"$HID\":[[1,1]]" -- node --input-type=module -e "$PRINT_RANGES"
+echo 'export const z = 1' >"$REPO/$HID"
+g add "$HID"
+mkdir -p "$REPO/.git/info"
+echo '*.ts -diff' >"$REPO/.git/info/attributes"
+assert_green "a -diff attribute does not hide a source file" \
+  --contains "\"$HID\":[[1,1]]" -- node --input-type=module -e "$PRINT_RANGES"
+echo '*.ts diff=same' >"$REPO/.git/info/attributes"
+g config diff.same.textconv true
+assert_green "a user's textconv does not hide a source file" \
+  --contains "\"$HID\":[[1,1]]" -- node --input-type=module -e "$PRINT_RANGES"
+g config --unset diff.same.textconv
+rm "$REPO/.git/info/attributes"
+
+# The next cases need a base that already holds the file.
+BASE_RANGES="
+import { changedRanges } from '$REPO/scripts/devops/mutation-gate.mjs'
+console.log('RANGES ' + JSON.stringify(Object.fromEntries(changedRanges('HEAD'))))"
+API="apps/api/src/finance"
+printf '%s\n' 'export const q = `' '-- old' '`' 'export const a = 1' 'export const b = 2' >"$REPO/$HID"
+mkdir -p "$REPO/$API/__test-helpers__"
+printf 'export const one = 1\nexport const two = 2\nexport const three = 3\n' \
+  >"$REPO/$API/__test-helpers__/moved.ts"
+printf 'export const four = 4\nexport const five = 5\nexport const six = 6\n' >"$REPO/$API/kept.ts"
+g add "$HID" "$API"
+g commit -qm "sources to change"
+printf '%s\n' 'export const q = `' '++ new' '`' 'export const a = 1' 'export const b = 3' >"$REPO/$HID"
+assert_green "a changed line that looks like a file header does not take the rest of the file" \
+  --contains "RANGES {\"$HID\":[[2,2],[5,5]]}" -- node --input-type=module -e "$BASE_RANGES"
+g checkout -q -- "$HID"
+
+g mv "$API/__test-helpers__/moved.ts" "$API/moved.ts"
+assert_green "a file moved out of a folder that is never mutated is planned whole" \
+  --contains "RANGES {\"$API/moved.ts\":[[1,3]]}" \
+  -- node --input-type=module -e "$BASE_RANGES"
+g mv "$API/moved.ts" "$API/__test-helpers__/moved.ts"
+g mv "$API/kept.ts" "$API/renamed.ts"
+for renames in true false copies; do
+  g config diff.renames "$renames"
+  assert_green "a plain move of a mutated file plans nothing (diff.renames=$renames)" \
+    --contains 'RANGES {}' -- node --input-type=module -e "$BASE_RANGES"
+done
+g config --unset diff.renames
+# Back to the state before that commit, without the files made for it.
+g reset -q --soft HEAD~1
+g rm -rqf --cached "$HID" "$API"
+rm -r "${REPO:?}/$HID" "$REPO/$API"
+
 # Backlog 261 for @crm/api: a `__test-helpers__` file is not mutated, a product file beside it is.
 # Both cases run the gate itself. The throwaway repository has no Stryker, so a non-empty plan
 # ends at "StrykerJS is not installed" and an empty one ends before that check.
@@ -117,72 +193,74 @@ assert_red "a product file beside that folder is still planned for mutation" \
   -- env -u GITHUB_EVENT_NAME -u MUTATION_BASE_SHA MUTATION_BASE_REF=main MUTATION_PACKAGES=@crm/api \
   node "$REPO/scripts/devops/mutation-gate.mjs" --changed
 
-# The guard on that exclusion: product code that imports from a test-only folder would ship
-# without being mutated. A mention in a comment is not an import. A path built at run time
-# cannot be read here, so product code may not have one. `manifest*.ts` is out of the product
-# build (tsconfig.build.json); assert-not-live-db.ts is product code that lives in src/test.
-HELPER_IMPORTS="
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { posix } from 'node:path'
-const root = process.argv[1]
-const testOnly = /\/(__test-helpers__|__fixtures__|__ats__)(\/|$)|^apps\/api\/src\/test\/(?!assert-not-live-db(\.|$))/
-const files = execFileSync('git', ['-C', root, 'ls-files', '-z', '--', 'apps/api/src'], { encoding: 'utf8' })
-  .split('\0')
-  .filter((f) => /\.[cm]?tsx?$/.test(f) && !/\.(spec|test)\.[cm]?tsx?$/.test(f))
-  .filter((f) => !testOnly.test(f) && !/^apps\/api\/src\/job-sourcing\/providers\/manifest[^\/]*\.ts$/.test(f))
-const imports = /\b(?:from|import|require)\s*\(?\s*['\"]([^'\"\n]+)['\"]/g
-const computed = /\b(?:import|require)\s*\((?!\s*(?:['\"][^'\"\n]*['\"]\s*[,)]|\)))/
-const bad = new Set()
-for (const f of files) {
-  const text = readFileSync(root + '/' + f, 'utf8').replace(/\/\*[^]*?\*\/|^\s*\/\/.*$/gm, '')
-  for (const [, to] of text.matchAll(imports)) {
-    const target = to.startsWith('.') ? posix.join(posix.dirname(f), to) : '/' + to
-    if (testOnly.test(target)) bad.add('PRODUCT-IMPORTS-TEST-HELPER ' + f)
-  }
-  if (computed.test(text)) bad.add('COMPUTED-IMPORT ' + f)
-}
-console.log('SCANNED ' + (files.length > 0 ? 'some' : 'none'))
-for (const line of bad) console.log(line)
-process.exit(files.length > 0 && bad.size === 0 ? 0 : 1)"
-
+# The guard on that exclusion: product code may not import what is never mutated.
+IMPORTS="$GUARD_DIR/check-api-test-only-imports.mjs"
 assert_green "no product file under apps/api/src imports from a test-only folder" \
   --contains "SCANNED some" \
-  -- node --input-type=module -e "$HELPER_IMPORTS" "$GUARD_DIR/../.."
+  -- node "$IMPORTS"
 
+NL=$'\n'
+STUB="'./__test-helpers__/stub'"
 for line in \
-  "import { double } from './__test-helpers__/stub'" \
-  "export * from './__test-helpers__/stub'" \
-  "import './__test-helpers__/stub'" \
-  "export const load = () => import('./__test-helpers__/stub')" \
+  "import { double } from $STUB" \
+  "export * from $STUB" \
+  "import $STUB" \
+  "export const load = () => import($STUB)" \
   "import { double } from './__fixtures__/stub'" \
   "import { double } from './__ats__/stub'" \
-  "import { double } from '../test/stub'"; do
+  "import { double } from '../test/stub'" \
+  "import { double } from '../test'" \
+  "import { double } from '../test/assert-not-live-db.spec'" \
+  "import { double } from './product.spec'" \
+  "import { all } from '../job-sourcing/providers/manifest-all'" \
+  "export const load = () => require.resolve($STUB)" \
+  "export const load = () => require?.($STUB)" \
+  "import { double } from // note$NL  $STUB" \
+  "export type Double = import($STUB).Double" \
+  "export const accept = '*/*;q=0.8, /*'; export const load = () => import($STUB) /* */"; do
   echo "$line" >"$REPO/$FIN/product.ts"
   assert_red "a product file with \"$line\" is refused" \
     --contains "PRODUCT-IMPORTS-TEST-HELPER $FIN/product.ts" \
-    -- node --input-type=module -e "$HELPER_IMPORTS" "$REPO"
+    -- node "$IMPORTS" "$REPO"
 done
 
 for line in \
   "export const load = (n: string) => import(n)" \
   'export const load = (n: string) => import(`./__test-helpers__/${n}`)' \
   "export const load = () => import('./__test-' + 'helpers__/stub')" \
-  "export const load = (n: string) => require(n)"; do
+  "export const load = (n: string) => require(n)" \
+  "const r = require; export const x = r($STUB)" \
+  "import { createRequire } from 'node:module'; const r = createRequire(__filename)" \
+  "import { createRequire as c } from 'node:module'; const require = c(__filename)"; do
   echo "$line" >"$REPO/$FIN/product.ts"
-  assert_red "a product file with \"$line\" is refused: the path is built at run time" \
+  assert_red "a product file with \"$line\" is refused: the path cannot be read" \
     --contains "COMPUTED-IMPORT $FIN/product.ts" \
-    -- node --input-type=module -e "$HELPER_IMPORTS" "$REPO"
+    -- node "$IMPORTS" "$REPO"
 done
 
 for line in \
   "import { assertNotLiveDb } from '../test/assert-not-live-db'" \
   "export const load = () => import('./testing/stub')" \
-  "// import(name) of a file in './__test-helpers__/stub' is refused"; do
+  "// import(name) of a file in $STUB is refused" \
+  "export const x = 1 // see import(x) and require($STUB)" \
+  "export const text = 'Failed to import (status 500)'" \
+  "export const run = (s: { import(d: string): void }, d: string) => s.import(d)" \
+  "export class Rows { import(name: string) { return name } }" \
+  "import { createRequire } from 'node:module'; const require = createRequire(__filename); require('pg')" \
+  "if (require.main === module) process.exit(0)"; do
   echo "$line" >"$REPO/$FIN/product.ts"
   assert_green "a product file with \"$line\" passes" \
     --contains "SCANNED some" \
-    -- node --input-type=module -e "$HELPER_IMPORTS" "$REPO"
+    -- node "$IMPORTS" "$REPO"
+done
+
+for ext in cjs mjs; do
+  echo "require($STUB)" >"$REPO/$FIN/product.$ext"
+  g add "$FIN/product.$ext"
+  assert_red "a .$ext product file is read too" \
+    --contains "PRODUCT-IMPORTS-TEST-HELPER $FIN/product.$ext" \
+    -- node "$IMPORTS" "$REPO"
+  g rm -q --cached "$FIN/product.$ext"
 done
 
 for names in web '@crm/shared,@crm/wbe'; do
