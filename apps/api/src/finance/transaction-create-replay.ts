@@ -70,6 +70,8 @@ function replayConflict(reason: 'DELETED' | 'INTENT_MISMATCH', existingTransacti
 /**
  * A refusal behind the locks of a create. The first submit of the key may have committed since the
  * early lookup, so the route looks the key up again: a replay answers with its row, not a refusal.
+ * An error of that lookup goes to the caller: whether an income was booked is unknown then, and a
+ * refusal would say it was not.
  */
 export const isLockedRefusal = (err: unknown): boolean => err instanceof HttpException
 

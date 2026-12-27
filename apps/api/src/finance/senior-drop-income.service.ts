@@ -38,22 +38,22 @@ const OWN_PROJECT_REFUSAL = {
 } as const
 
 /**
- * The project rules of a self-declared income: ACTIVE, the caller's own as its `side`, not archived, and
- * not a USDT project. On an archived one only an ADMIN records an income (owner 2026-12-27), so the rule
- * is not in `assertProjectActive`, which the ADMIN routes share. On a USDT one an ADMIN or a MANAGER
- * declares (`declareUsdtProjectIncome`), and the company books the senior and drop shares as obligations
- * (task-drop-share-override-and-receiver D2). Each route runs them twice: before its transaction, and on
- * the locked row.
+ * The project rules of a self-declared income: the caller's own as its `side`, ACTIVE, not archived, and
+ * not a USDT project. An unknown id and somebody else's project give the same answer. On an archived one
+ * only an ADMIN records an income (owner 2026-12-27), so the rule is not in `assertProjectActive`, which
+ * the ADMIN routes share. On a USDT one an ADMIN or a MANAGER declares (`declareUsdtProjectIncome`), and
+ * the company books the senior and drop shares as obligations (task-drop-share-override-and-receiver
+ * D2). Each route runs them twice: before its transaction, and on the locked row.
  */
 function assertDeclarableProject<T extends typeof projects.$inferSelect>(
   row: T | undefined,
   side: keyof typeof OWN_PROJECT_REFUSAL,
   userId: string,
 ): T {
-  const project = assertProjectActive(row)
-  if (project[side] !== userId) {
+  if (row?.[side] !== userId) {
     throw apiError(OWN_PROJECT_REFUSAL[side], HttpStatus.FORBIDDEN)
   }
+  const project = assertProjectActive(row)
   if (project.archivedAt) throw apiError('PROJECT_NOT_ACTIVE', HttpStatus.BAD_REQUEST)
   if (project.paymentType === 'USDT') {
     throw apiError('FINANCE_USDT_PROJECT_INCOME_ADMIN_ONLY', HttpStatus.FORBIDDEN)
