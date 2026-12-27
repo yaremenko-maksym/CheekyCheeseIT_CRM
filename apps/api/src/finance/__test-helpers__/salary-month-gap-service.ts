@@ -157,6 +157,8 @@ export function makeService(data: StubData = {}): {
   const dbStub = {
     db: {
       query: {
+        // `notifyTransactionAdded` re-reads the new row; no row = nobody to notify.
+        transactions: { findFirst: async () => undefined },
         users: {
           findMany: () =>
             Promise.resolve((data.hrEmployees ?? []).map((e) => ({ createdAt: LONG_AGO, ...e }))),

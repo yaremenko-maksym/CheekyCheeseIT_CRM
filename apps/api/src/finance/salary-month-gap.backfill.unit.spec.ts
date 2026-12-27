@@ -6,6 +6,7 @@
  *   - CR-M-1: the report and the backfill name the same people, only those who worked in the month.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Logger } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
@@ -77,6 +78,7 @@ describe('backfillSalaryMonth — RBAC guard (ADMIN only, narrower than the repo
 
 describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then reports the residual gap', () => {
   it('inserts a SALARY row for the missing HR and the post-backfill report is clean', async () => {
+    const logged = vi.spyOn(Logger.prototype, 'error')
     const { svc, insertedValues } = makeService({
       hrEmployees: [hrEmployee()],
       // No existing row initially — the insert stub doesn't feed back into the
@@ -89,6 +91,8 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
       // (salary-month-gap.integration.spec.ts).
     })
     const result = await svc.backfillSalaryMonth(user('ADMIN'), MONTH)
+    expect(logged).not.toHaveBeenCalled()
+    logged.mockRestore()
     expect(insertedValues).toHaveLength(1)
     expect(insertedValues[0]).toMatchObject({
       type: 'SALARY',
