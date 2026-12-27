@@ -201,9 +201,10 @@ guard_test_workspace() {
 # guard under test is byte-identical to the one CI runs; only the world around it
 # is fabricated.
 guard_test_fake_repo() {
-  local root="$1" guard="$2"
+  local root="$1" file
+  shift
   mkdir -p "$root/scripts/devops" "$root/.github/workflows"
-  cp "$GUARD_DIR/$guard" "$root/scripts/devops/$guard"
+  for file in "$@"; do cp "$GUARD_DIR/$file" "$root/scripts/devops/$file"; done
 }
 
 # ── PATH shims (for guards that shell out to curl / aws) ───────────────────────
