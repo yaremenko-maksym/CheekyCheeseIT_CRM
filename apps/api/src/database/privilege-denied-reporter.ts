@@ -160,7 +160,8 @@ function appendWhole(text: string): void {
   try {
     const { size } = fstatSync(fd)
     const last = Buffer.from('\n')
-    if (size > 0) readSync(fd, last, 0, 1, size - 1)
+    // In an empty file this is position -1, "from here": it reads nothing and `last` stays a newline.
+    readSync(fd, last, 0, 1, size - 1)
     try {
       // A half line nobody could cut off (below, or a killed process) stays alone on its line.
       appendFileSync(fd, last.toString() === '\n' ? text : `\n${text}`)

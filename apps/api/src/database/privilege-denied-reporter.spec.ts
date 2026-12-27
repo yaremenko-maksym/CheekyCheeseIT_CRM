@@ -2,6 +2,7 @@ import 'reflect-metadata'
 import { spawnSync } from 'node:child_process'
 import {
   appendFileSync,
+  closeSync,
   ftruncateSync,
   mkdtempSync,
   openSync,
@@ -34,6 +35,7 @@ vi.mock('node:fs', async (original) => {
     openSync: vi.fn(fs.openSync),
     appendFileSync: vi.fn(fs.appendFileSync),
     ftruncateSync: vi.fn(fs.ftruncateSync),
+    closeSync: vi.fn(fs.closeSync),
   }
 })
 
@@ -128,6 +130,7 @@ describe('PrivilegeDeniedReporter journal', () => {
     file = join(dir, 'journal.jsonl')
     append.mockReset()
     vi.mocked(ftruncateSync).mockReset()
+    vi.mocked(closeSync).mockReset()
     open.mockReset().mockImplementation((_path, flags, mode) => fs.openSync(file, flags, mode))
     vi.spyOn(process.stderr, 'write').mockReturnValue(true)
     vi.spyOn(process.stdout, 'write').mockReturnValue(true)
@@ -254,6 +257,8 @@ describe('PrivilegeDeniedReporter journal', () => {
       expect(deployCounts(journal())).toBe(deployCount)
       const said = vi.mocked(process.stdout.write).mock.calls.map(([text]) => String(text))
       expect(said.join('')).toContain('privilege journal not writable: ENOSPC')
+      // Every append, the failed one too, gives its descriptor back.
+      expect(vi.mocked(closeSync).mock.calls).toEqual(open.mock.results.map((r) => [r.value]))
     },
   )
 

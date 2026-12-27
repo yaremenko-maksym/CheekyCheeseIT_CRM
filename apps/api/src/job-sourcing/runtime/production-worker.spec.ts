@@ -86,6 +86,10 @@ describe('the heartbeat pool (CR-H-1 / SR-M-1)', () => {
       expect(said.mock.calls).toEqual([
         ['db_privilege_denied sqlstate=42501 table=job_collection_runs ctx=pool'],
       ])
+      // The alert matches the context too.
+      expect(said.mock.contexts).toEqual([
+        expect.objectContaining({ context: 'DatabasePrivilege' }),
+      ])
       await pool.end()
     } finally {
       query.mockRestore()
