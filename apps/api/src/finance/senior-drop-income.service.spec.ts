@@ -22,7 +22,7 @@
  * guarantees (real Postgres, real RBAC guards, the partial unique indexes) stay in
  * senior-drop-income-idempotency.integration.spec.ts and friends.
  */
-import { ForbiddenException, HttpStatus } from '@nestjs/common'
+import { ForbiddenException, HttpStatus, type HttpException } from '@nestjs/common'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -282,25 +282,31 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
   )
 
   // ── Idempotency replay (early SELECT) ──────────────────────────────────
-  it('replay hit: reads by (type, idempotencyKey), returns findOne(existing.id, user) and does nothing else', async () => {
-    const h = build({ project: k.project, user: k.user })
-    h.txFindFirst.mockResolvedValueOnce({ id: 'existing-1' })
+  it.each([
+    ['a live project', null],
+    ['a project archived since', new Date()],
+  ])(
+    'replay hit on %s: reads by (type, idempotencyKey), returns findOne(existing.id, user) and does nothing else',
+    async (_what, archivedAt) => {
+      const h = build({ project: { ...k.project, archivedAt }, user: k.user })
+      h.txFindFirst.mockResolvedValueOnce({ id: 'existing-1' })
 
-    const result = await call(h, k, payload())
+      const result = await call(h, k, payload())
 
-    expect(result).toBe('FOUND:existing-1')
-    expect(h.findOne).toHaveBeenCalledTimes(1)
-    expect(h.findOne).toHaveBeenCalledWith('existing-1', k.session)
-    expect(h.txFindFirst).toHaveBeenCalledTimes(1)
-    const compiled = compileWhere(h.txFindFirst.mock.calls[0]![0].where)
-    expect(compiled.params).toEqual([k.type, KEY])
-    expect(compiled.sql).toMatch(/"type" = \$1 and .*"idempotency_key" = \$2/)
-    // Nothing downstream of the replay guard ran.
-    expect(h.projectsFindFirst).not.toHaveBeenCalled()
-    expect(h.usersFindFirst).not.toHaveBeenCalled()
-    expect(h.insert).not.toHaveBeenCalled()
-    expect(h.afterCreated).not.toHaveBeenCalled()
-  })
+      expect(result).toBe('FOUND:existing-1')
+      expect(h.findOne).toHaveBeenCalledTimes(1)
+      expect(h.findOne).toHaveBeenCalledWith('existing-1', k.session)
+      expect(h.txFindFirst).toHaveBeenCalledTimes(1)
+      const compiled = compileWhere(h.txFindFirst.mock.calls[0]![0].where)
+      expect(compiled.params).toEqual([k.type, KEY])
+      expect(compiled.sql).toMatch(/"type" = \$1 and .*"idempotency_key" = \$2/)
+      // Nothing downstream of the replay guard ran.
+      expect(h.projectsFindFirst).not.toHaveBeenCalled()
+      expect(h.usersFindFirst).not.toHaveBeenCalled()
+      expect(h.insert).not.toHaveBeenCalled()
+      expect(h.afterCreated).not.toHaveBeenCalled()
+    },
+  )
 
   it('replay miss: proceeds to the project read (the replay SELECT is not the only gate)', async () => {
     const h = build({ project: k.project, user: k.user })
@@ -324,12 +330,23 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
     expect(compiled.sql).toMatch(/"id" = \$1/)
   })
 
-  it('project not found → PROJECT_NOT_FOUND 404; nothing is written', async () => {
-    const h = build({ project: undefined, user: k.user })
+  it.each([
+    ['an unknown project', undefined],
+    ["someone else's ACTIVE project", {}],
+    ["someone else's DRAFT project", { status: 'DRAFT' }],
+    ["someone else's REJECTED project", { status: 'REJECTED' }],
+    ["someone else's archived project", { archivedAt: new Date() }],
+  ])('%s → the same 403 ownership refusal; nothing is written', async (_what, over) => {
+    const h = build({ project: over && { ...k.wrongOwnerProject, ...over }, user: k.user })
 
-    await expect(call(h, k, payload())).rejects.toMatchObject({
-      response: { code: 'PROJECT_NOT_FOUND', statusCode: 404 },
-    })
+    const refusal = await call(h, k, payload()).catch((err: HttpException) => err.getResponse())
+    const others = build({ project: k.wrongOwnerProject, user: k.user })
+    const expected = await call(others, k, payload()).catch((err: HttpException) =>
+      err.getResponse(),
+    )
+    expect(refusal).toMatchObject({ code: k.wrongOwnerCode, statusCode: 403 })
+    expect(refusal).toEqual(expected)
+    expect(h.transaction).not.toHaveBeenCalled()
     expect(h.insert).not.toHaveBeenCalled()
   })
 
@@ -346,15 +363,6 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
   )
 
   // ── Ownership + USDT admin-only ────────────────────────────────────────
-  it('project routed to someone else → 403 with the ownership code', async () => {
-    const h = build({ project: k.wrongOwnerProject, user: k.user })
-
-    await expect(call(h, k, payload())).rejects.toMatchObject({
-      response: { code: k.wrongOwnerCode, statusCode: 403 },
-    })
-    expect(h.insert).not.toHaveBeenCalled()
-  })
-
   it('USDT-payment project → 403 FINANCE_USDT_PROJECT_INCOME_ADMIN_ONLY (only ADMIN declares there)', async () => {
     const h = build({ project: { ...k.project, paymentType: 'USDT' }, user: k.user })
 
@@ -363,6 +371,23 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
     })
     expect(h.insert).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['an archived project', {}],
+    ['an archived USDT project', { paymentType: 'USDT' }],
+  ])(
+    '%s → 400 PROJECT_NOT_ACTIVE; nothing is written (only an ADMIN declares there)',
+    async (_what, over) => {
+      const h = build({ project: { ...k.project, ...over, archivedAt: new Date() }, user: k.user })
+
+      await expect(call(h, k, payload())).rejects.toMatchObject({
+        status: 400,
+        response: { code: 'PROJECT_NOT_ACTIVE' },
+      })
+      expect(h.transaction).not.toHaveBeenCalled()
+      expect(h.insert).not.toHaveBeenCalled()
+    },
+  )
 
   it('ownership is checked BEFORE the USDT rule (wrong owner + USDT → ownership code)', async () => {
     const h = build({ project: { ...k.wrongOwnerProject, paymentType: 'USDT' }, user: k.user })
@@ -662,12 +687,12 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
   })
 
   it.each([
-    ['is gone', undefined, 404, 'PROJECT_NOT_FOUND'],
+    ['is gone', undefined, 403, k.wrongOwnerCode],
     [
       'left ACTIVE and has another owner',
       { ...k.wrongOwnerProject, status: 'REJECTED' },
-      400,
-      'PROJECT_NOT_ACTIVE',
+      403,
+      k.wrongOwnerCode,
     ],
     [
       'has another owner and became USDT',
@@ -675,6 +700,7 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
       403,
       k.wrongOwnerCode,
     ],
+    ['was archived', { ...k.project, archivedAt: new Date() }, 400, 'PROJECT_NOT_ACTIVE'],
     [
       'became USDT',
       { ...k.project, paymentType: 'USDT' },
@@ -705,6 +731,57 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
     expect(h.transaction).toHaveBeenCalledTimes(1)
     expect(h.insert).not.toHaveBeenCalled()
     expect(h.afterCreated).not.toHaveBeenCalled()
+  })
+
+  // The first submit of the key commits after the second looked it up, then the project or the caller
+  // changes.
+  it.each([
+    [
+      'the project was archived',
+      'lockProject',
+      { ...k.project, archivedAt: new Date() },
+      'PROJECT_NOT_ACTIVE',
+    ],
+    [
+      'the project became USDT',
+      'lockProject',
+      { ...k.project, paymentType: 'USDT' },
+      'FINANCE_USDT_PROJECT_INCOME_ADMIN_ONLY',
+    ],
+    [
+      'the caller was archived',
+      'lockCaller',
+      { archivedAt: new Date() },
+      'FINANCE_INCOME_RECEIVER_ARCHIVED',
+    ],
+  ] as const)(
+    '%s under the lock → a committed income of the key answers, else the refusal',
+    async (_what, lock, locked, code) => {
+      const h = build({ project: k.project, user: k.user })
+      h[lock].mockResolvedValue([locked])
+      h.txFindFirst.mockResolvedValueOnce(undefined).mockResolvedValueOnce({ id: 'winner-1' })
+
+      await expect(call(h, k, payload())).resolves.toBe('FOUND:winner-1')
+      const compiled = compileWhere(h.txFindFirst.mock.calls[1]![0].where)
+      expect(compiled.params).toEqual([k.type, KEY])
+      expect(h.findOne).toHaveBeenCalledWith('winner-1', k.session)
+      expect(h.insert).not.toHaveBeenCalled()
+      expect(h.afterCreated).not.toHaveBeenCalled()
+
+      h.txFindFirst.mockClear()
+      await expect(call(h, k, payload())).rejects.toMatchObject({ response: { code } })
+      expect(h.txFindFirst).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  // Its outcome is unknown then: a refusal would say that no income was booked.
+  it('a database error of the second lookup answers instead of the refusal', async () => {
+    const h = build({ project: k.project, user: k.user })
+    h.lockProject.mockResolvedValue([{ ...k.project, archivedAt: new Date() }])
+    const failure = new Error('connection lost')
+    h.txFindFirst.mockResolvedValueOnce(undefined).mockRejectedValueOnce(failure)
+
+    await expect(call(h, k, payload())).rejects.toBe(failure)
   })
 
   it('no row under the lock → not the archived refusal, the insert decides', async () => {
@@ -816,6 +893,7 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
     failInsertWith(h, err)
 
     await expect(call(h, k, payload())).rejects.toBe(err)
+    expect(h.txFindFirst).toHaveBeenCalledTimes(1)
     expect(h.afterCreated).not.toHaveBeenCalled()
   })
 

@@ -13,7 +13,7 @@
 # briefly existing as two near-identical inline copies before being shared):
 # two descriptions of one mechanism that can silently drift apart, each
 # looking correct in isolation. One canonical implementation, sourced by
-# both callers, is the fix.
+# every caller, is the fix.
 #
 # WHY NOT THE GNU `timeout` COMMAND: `timeout` is coreutils, absent by
 # default on macOS (confirmed: `which timeout` finds nothing on a stock
@@ -37,13 +37,17 @@
 #                   <seconds> (matches GNU `timeout`'s own convention, so a
 #                   caller that already knows that convention needs no new
 #                   one to learn).
+# A command that ignores TERM gets KILL 5 seconds later: a plain `wait` on it
+# would block for as long as it lives, past every limit the caller computed.
 #
 # Bash-3.2 compatible on purpose (macOS default /bin/bash — same constraint
 # as tests/lib/harness.sh): no
 # associative arrays, no `${var,,}`.
 #
-# Tests: exercised indirectly via
-#   scripts/devops/tests/test-gh-merge-pr-with-retry.sh
+# Tests: exercised through the suites of the callers
+#   scripts/devops/tests/test-install-playwright-system-deps.sh (calls it directly for the KILL)
+#   scripts/devops/tests/test-gh-merge-pr-with-retry.sh (and merge-approval-recheck.sh)
+#   scripts/devops/tests/test-check-owner-approval.sh (owner-verdict-recheck.sh)
 #   scripts/devops/tests/test-wait-required-checks.sh (wait-required-checks.sh)
 #   scripts/devops/tests/test-resolve-required-checks.sh (resolve-required-checks.sh)
 # (the merge retry suite proves this wrapper actually cuts a hung
@@ -64,6 +68,12 @@ run_with_timeout() {
   while kill -0 "$pid" 2>/dev/null; do
     if [ "$waited" -ge "$secs" ]; then
       kill "$pid" 2>/dev/null
+      waited=0
+      while [ "$waited" -lt 5 ] && kill -0 "$pid" 2>/dev/null; do
+        sleep 1
+        waited=$((waited + 1))
+      done
+      kill -9 "$pid" 2>/dev/null
       wait "$pid" 2>/dev/null
       _TIMEOUT_OUT="$(cat "$tmp")"
       _TIMEOUT_RC=124

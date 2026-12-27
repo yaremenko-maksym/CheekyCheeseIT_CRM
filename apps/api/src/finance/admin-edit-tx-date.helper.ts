@@ -3,7 +3,7 @@ import { isNull, sql, type SQL } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { transactions } from '../database/schema'
-import { isTxDateLocked, sameStoredTxDate } from './finance-predicates.util'
+import { isTxDateLocked } from './finance-predicates.util'
 import {
   resolveTransactionDateWithPolicy,
   type ResolvedTransactionDate,
@@ -15,8 +15,6 @@ import { sourceBusinessDay } from './transaction-date.util'
  * of the service (CR-M-5) so the date rules read in one place.
  */
 export type AdminEditTxDate = {
-  /** The stored Kyiv business day, or `null` when the request sent no date. */
-  storedBusinessDay: string | null
   /** Only a day that differs from the stored one is a change. */
   changed: boolean
   /** The policy's answer for a changed day; `undefined` when nothing moves. */
@@ -34,8 +32,7 @@ export function resolveAdminEditTxDate(
   data: { txDate?: string | null | undefined; backdateReason?: string | null | undefined },
   role: SessionUser['role'],
 ): AdminEditTxDate {
-  const storedBusinessDay = data.txDate ? sourceBusinessDay(tx) : null
-  const changed = !!data.txDate && data.txDate !== storedBusinessDay
+  const changed = !!data.txDate && data.txDate !== sourceBusinessDay(tx)
   // SR-M-2 / SR-M-3 (owner decision, 2026-11-01): a date is NOT movable on a
   // row whose day is a fact someone else holds. An on-chain-verified
   // payment (claimed `tx_hash`) and a company-account row would drift away
@@ -58,7 +55,7 @@ export function resolveAdminEditTxDate(
         reasonRequiredCode: 'FINANCE_TX_DATE_EDIT_REASON_REQUIRED',
       })
     : undefined
-  return { storedBusinessDay, changed, decision }
+  return { changed, decision }
 }
 
 /**
@@ -78,16 +75,11 @@ export function assertTxDateNotClaimedInRequest(
  * SR-M-4 (LOW part): re-assert, in the UPDATE itself, the two lock facts the
  * decision was made on, so a claim or a company-funding that lands between the
  * read and the write cannot be overwritten with a moved day. (`settled_amount`
- * is already bound by the service's own snapshot predicate.) The day itself is bound too: of two
- * edits that move it, the second is refused.
+ * is already bound by the service's own snapshot predicate.)
  */
-export function txDateSnapshotPredicates(
-  tx: Pick<typeof transactions.$inferSelect, 'txDate'>,
-  txDate: AdminEditTxDate,
-): SQL[] {
+export function txDateSnapshotPredicates(txDate: AdminEditTxDate): SQL[] {
   return txDate.decision
     ? [
-        sameStoredTxDate(tx.txDate),
         isNull(transactions.txHash),
         sql`${transactions.fundingSource} IS DISTINCT FROM ${'COMPANY_ACCOUNT'}`,
       ]

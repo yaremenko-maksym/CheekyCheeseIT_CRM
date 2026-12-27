@@ -296,7 +296,7 @@ describe('AdminEditService.adminUpdateTransaction — written columns', () => {
   })
 
   it('writes an explicit null note', async () => {
-    const ctx = makeCtx()
+    const ctx = makeCtx({ row: { notes: 'old' } })
     await ctx.svc.adminUpdateTransaction(TX_ID, { notes: null }, ADMIN)
     expect(txUpdate(ctx).set.notes).toBeNull()
   })
@@ -664,7 +664,6 @@ describe('AdminEditService.adminUpdateTransaction — business date', () => {
     const ctx = makeCtx({ row: { txDate: new Date('2025-01-05T00:00:00.000Z') } })
     await ctx.svc.adminUpdateTransaction(TX_ID, { notes: 'x', txDate: '2025-01-05' }, ADMIN)
     expect(txUpdate(ctx).set).not.toHaveProperty('txDate')
-    expect(dialect.sqlToQuery(txUpdate(ctx).where as never).sql).not.toContain('"tx_date"')
     expect(dateJournal(ctx)).toHaveLength(0)
     expect(journal(ctx, 'TX_DATE_BACKDATED')).toHaveLength(0)
   })
@@ -675,10 +674,6 @@ describe('AdminEditService.adminUpdateTransaction — business date', () => {
     const set = txUpdate(ctx).set
     expect((set.txDate as Date).toISOString().slice(0, 10)).toBe('2026-10-25')
     for (const col of MONEY_COLUMNS) expect(set).not.toHaveProperty(col)
-    // Of two edits that move the day, the second is refused: the UPDATE names the day it read.
-    const { sql: where, params } = dialect.sqlToQuery(txUpdate(ctx).where as never)
-    expect(where).toContain(`"tx_date") IS NOT DISTINCT FROM`)
-    expect(params).toContain('2026-10-20T00:00:00.000Z')
     expect(dateJournal(ctx)).toHaveLength(1)
     expect(dateJournal(ctx)[0]!.values.metadata).toMatchObject({
       txDate: { before: '2026-10-20', after: '2026-10-25' },
@@ -950,21 +945,4 @@ describe('AdminEditService.adminUpdateTransaction — periodMonth across the cut
     )
     expect(set.periodMonth).toBe('2026-12')
   })
-
-  // The month and the origin decide who owns the cron marker, and the period follows the month.
-  it.each([
-    ['a changed salary month', { salaryMonth: '2026-10' }, { salaryMonth: '2026-09' }, true],
-    ['a moved period', { txDate: new Date('2026-11-25') }, { txDate: '2026-12-02' }, true],
-    ['a note alone', { salaryMonth: '2026-10' }, { notes: 'n' }, false],
-  ])(
-    '%s decides whether the UPDATE names the salary month and origin it read',
-    async (_n, row, data, bound) => {
-      const ctx = makeCtx({ row })
-      await ctx.svc.adminUpdateTransaction(TX_ID, data, ADMIN)
-      const { sql: where } = dialect.sqlToQuery(txUpdate(ctx).where as never)
-      expect(where.includes('"salary_month" IS NOT DISTINCT FROM')).toBe(bound)
-      expect(where.includes('"salary_origin" IS NOT DISTINCT FROM')).toBe(bound)
-      expect(where.includes(`"tx_date") IS NOT DISTINCT FROM`)).toBe(bound)
-    },
-  )
 })

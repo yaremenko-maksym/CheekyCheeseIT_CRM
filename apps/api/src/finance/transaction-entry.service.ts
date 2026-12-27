@@ -1,4 +1,4 @@
-import { ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common'
+import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { ExpenseCategory, ExpenseScope, SessionUser } from '@crm/shared'
 import { receiptMandatoryError, SALARY_ELIGIBLE_ROLES, selfPayError } from '@crm/shared'
@@ -40,7 +40,7 @@ import {
   resolveCashWriteTxDate,
 } from './manager-cash-write.policy'
 import { kyivPeriodMonth, LEGACY_LAST_PERIOD_MONTH, withPeriodMonth } from './period-month.util'
-import { findTransactionCreateReplay } from './transaction-create-replay'
+import { findTransactionCreateReplay, isLockedRefusal } from './transaction-create-replay'
 import { recordBackdate } from './transaction-date-audit.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
@@ -226,7 +226,7 @@ export class TransactionEntryService {
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
-        err instanceof HttpException ||
+        isLockedRefusal(err) ||
         constraint === 'uq_transactions_expense_idempotency_key' ||
         constraint === 'uq_transactions_receipt_document_id'
       ) {
@@ -459,7 +459,7 @@ export class TransactionEntryService {
       })
     } catch (err) {
       if (
-        err instanceof HttpException ||
+        isLockedRefusal(err) ||
         uniqueViolationConstraint(err) === 'uq_transactions_salary_idempotency_key'
       ) {
         const committed = await this.db.db.query.transactions.findFirst({
@@ -634,7 +634,7 @@ export class TransactionEntryService {
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
-        err instanceof HttpException ||
+        isLockedRefusal(err) ||
         constraint === 'uq_transactions_admin_transfer_idempotency_key' ||
         constraint === 'uq_transactions_receipt_document_id'
       ) {
@@ -745,7 +745,7 @@ export class TransactionEntryService {
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
-        err instanceof HttpException ||
+        isLockedRefusal(err) ||
         constraint === 'uq_transactions_manager_payout_idempotency_key' ||
         constraint === 'uq_transactions_receipt_document_id'
       ) {

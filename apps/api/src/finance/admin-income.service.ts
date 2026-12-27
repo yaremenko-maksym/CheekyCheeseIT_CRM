@@ -1,4 +1,4 @@
-import { HttpException, Injectable, Optional } from '@nestjs/common'
+import { Injectable, Optional } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { receiptMandatoryError } from '@crm/shared'
@@ -12,6 +12,11 @@ import {
 } from '../database/pg-errors'
 import { projects, transactionAuditLog, transactions, users } from '../database/schema'
 import { assertProjectActive } from '../projects/project-status.util'
+import {
+  assertNoShareOwed,
+  assertOwnProject,
+  assertUsdtProject,
+} from './admin-income-project.policy'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { consumeTxHash, findConsumedTxHash, txHashOrRefuse } from './onchain-tx'
@@ -31,7 +36,7 @@ import {
 } from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
-import { findTransactionCreateReplay } from './transaction-create-replay'
+import { findTransactionCreateReplay, isLockedRefusal } from './transaction-create-replay'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { kyivPeriodMonth, periodMonthAtInsert, withPeriodMonth } from './period-month.util'
@@ -42,11 +47,6 @@ import {
   owesSeniorCut,
   shareSnapshotColumns,
 } from './income-share-snapshot.util'
-import {
-  assertNoShareOwed,
-  assertOwnProject,
-  assertUsdtProject,
-} from './admin-income-project.policy'
 import { lockIncomeRows, namedIncomeReceiver } from './income-receiver.util'
 
 /**
@@ -362,10 +362,9 @@ export class AdminIncomeService {
     } catch (err) {
       const constraint = uniqueViolationConstraint(err)
       if (
-        // Refused behind the locks: the twin may have committed while this request waited for them.
-        err instanceof HttpException ||
         constraint === 'uq_transactions_admin_income_idempotency_key' ||
-        constraint === 'uq_transactions_receipt_document_id'
+        constraint === 'uq_transactions_receipt_document_id' ||
+        isLockedRefusal(err)
       ) {
         const winner = await findReplay()
         if (winner) return { id: winner.id }
@@ -508,8 +507,6 @@ export class AdminIncomeService {
         where: eq(projects.id, data.projectId),
       }),
     )
-    // Gate: this flow is ONLY for USDT-payment projects (D2). FOP/GIG income is
-    // declared by the SENIOR/DROP themselves via createSeniorIncome/DropIncome.
     assertUsdtProject(project)
 
     // Resolve the receiver (company-account removal S2: always a person, funding NULL): a MANAGER
@@ -696,8 +693,7 @@ export class AdminIncomeService {
         // deposit or another income). Clean 400, never a 500.
         throw await this.onChainClaim.consumedRefusal(onChainTxHash, currentUser)
       }
-      // Refused behind the locks: the twin may have committed while this request waited for them.
-      if (err instanceof HttpException) {
+      if (isLockedRefusal(err)) {
         const committed = await findReplay()
         if (committed) return { id: committed.id }
       }

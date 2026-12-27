@@ -236,6 +236,8 @@ describe('adminUpdateTransaction — multipart salary marker migration', () => {
             if (table !== transactions) throw new Error('unexpected select table')
             return {
               where: (whereArg: unknown) => ({
+                // The edited row, re-read under its lock.
+                for: () => ({ limit: () => Promise.resolve([row]) }),
                 limit: () => {
                   oldEvidenceWhere.push(whereArg)
                   return Promise.resolve(opts.oldAutomaticEvidence ? [{ id: 'old-auto' }] : [])
@@ -447,7 +449,7 @@ describe('adminUpdateTransaction — multipart salary marker migration', () => {
     expect(markerInsertValues).toHaveLength(0)
   })
 
-  it('binds the month read when a non-salary row changes salaryMonth, and touches no marker', async () => {
+  it('does not bind salary snapshots when a non-salary row changes salaryMonth', async () => {
     const { svc, sourceUpdateWhere, markerInsertValues } = makeSalaryMoveSvc({
       ...automaticSalary,
       type: 'EXPENSE',
@@ -462,8 +464,8 @@ describe('adminUpdateTransaction — multipart salary marker migration', () => {
 
     expect(sourceUpdateWhere).toHaveLength(1)
     const sourceWhere = compileWhere(sourceUpdateWhere[0])
-    expect(sourceWhere.sql).toContain('"salary_month" IS NOT DISTINCT FROM')
-    expect(sourceWhere.params).toContain(automaticSalary.salaryMonth)
+    expect(sourceWhere.sql).not.toContain('"salary_month" IS NOT DISTINCT FROM')
+    expect(sourceWhere.sql).not.toContain('"salary_origin" IS NOT DISTINCT FROM')
     expect(markerInsertValues).toHaveLength(0)
   })
 
@@ -1163,6 +1165,12 @@ describe('adminUpdateTransaction — L3/L11: pending_obligations sync + salaryMo
         },
         transaction: (cb: (dbtx: unknown) => Promise<unknown>) =>
           cb({
+            // The edited row, re-read under its lock.
+            select: () => ({
+              from: () => ({
+                where: () => ({ for: () => ({ limit: () => Promise.resolve([row]) }) }),
+              }),
+            }),
             // Distinguishes the `transactions` UPDATE from the
             // `pending_obligations` one by the actual table object Drizzle
             // was called with — a permissive stub that ignores its argument

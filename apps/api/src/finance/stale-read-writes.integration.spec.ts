@@ -193,22 +193,19 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
       expect(await stored()).toMatchObject({ amount: '200', notes: 'the first edit' })
     })
 
-    it.each([
-      ['day', 'tx_date', '2026-12-20', { txDate: '2026-12-22', backdateReason: 'spec' }],
-      ['salary month', 'salary_month', '2026-10', { salaryMonth: '2026-11' }],
-    ])('the second edit of the same %s is refused', async (_field, column, first, second) => {
+    it('the second edit of the same category is refused, not written over the first', async () => {
       expect(
         await afterCommitOf(
-          `UPDATE transactions SET ${column} = '${first}' WHERE id = $1`,
+          `UPDATE transactions SET receiver_label = 'the first' WHERE id = $1`,
           [TX_ID],
-          () => service.adminUpdateTransaction(TX_ID, second, admin),
+          () => service.adminUpdateTransaction(TX_ID, { category: 'the second' }, admin),
         ),
       ).toBe('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')
-      const { rows } = await raw.query<{ value: string }>(
-        `SELECT ${column}::text AS value FROM transactions WHERE id = $1`,
+      const { rows } = await raw.query(
+        'SELECT receiver_label AS label FROM transactions WHERE id = $1',
         [TX_ID],
       )
-      expect(rows[0]!.value).toContain(first)
+      expect(rows).toEqual([{ label: 'the first' }])
     })
   })
 
@@ -264,7 +261,7 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
     })
   })
 
-  it('a salary month is not set on a salary whose day moved to another period meanwhile', async () => {
+  it('a salary month set on a salary whose day moved meanwhile sets the period from that day on', async () => {
     await seedTx({ type: 'SALARY', status: 'PENDING', receiver: JUNIOR_ID })
     expect(
       await afterCommitOf(
@@ -272,12 +269,12 @@ describe.skipIf(!hasDatabaseUrl())('money writes over a changed row (real DB)', 
         [TX_ID],
         () => service.adminUpdateTransaction(TX_ID, { salaryMonth: '2026-12' }, admin),
       ),
-    ).toBe('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')
+    ).toBe('ok')
     const { rows } = await raw.query(
       'SELECT salary_month, period_month FROM transactions WHERE id = $1',
       [TX_ID],
     )
-    expect(rows).toEqual([{ salary_month: null, period_month: '2026-11' }])
+    expect(rows).toEqual([{ salary_month: '2026-12', period_month: '2026-12' }])
   })
 
   it('a salary is not created for a person archived meanwhile', async () => {

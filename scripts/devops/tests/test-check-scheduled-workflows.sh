@@ -424,10 +424,10 @@ assert_red "host check: a GITHUB_ACTIONS key in the step env" --contains "must n
   -- python3 "$WS/host-check.py" "$(mutate ghactions '/- name: Scheduled workflow health/,/run: python3/{s/^\(          READ_TOKEN: .*\)$/\1\n          GITHUB_ACTIONS: ""/;}')"
 
 # ── the issue label is declared in labels.yml ────────────────────────────────
-# labels-sync.yml deletes undeclared labels: an undeclared one would vanish from
-# the fallback repo, and the next run would open a duplicate issue. The same
-# holds for every default label of post-merge-alert.sh (`LABEL="${LABEL:-x}"`),
-# which alerts through the same fallback channel (audit J7).
+# A labels-sync.yml run with `delete-undeclared` deletes undeclared labels: an
+# undeclared one would vanish from the fallback repo, and the next run would open
+# a duplicate issue. The same holds for every default label of post-merge-alert.sh
+# (`LABEL="${LABEL:-x}"`), which alerts through the same fallback channel (audit J7).
 cat >"$WS/label-check.py" <<'PY'
 import re, sys
 script, alert, labels_yml = (open(p, encoding="utf-8").read() for p in sys.argv[1:4])
@@ -457,5 +457,87 @@ sed 's/LABEL="\${LABEL:-/LABEL="${LBL:-/' "$ALERT_SH" >"$WS/alert-renamed.sh"
 assert_red "label check: post-merge-alert defaults unreadable -> red, not a silent pass" \
   --contains "no label read" \
   -- python3 "$WS/label-check.py" "$GUARD_DIR/check-scheduled-workflows.py" "$WS/alert-renamed.sh" "$LABELS"
+
+# The same for the labels the workflows set themselves in this repository.
+cat >"$WS/workflow-labels.py" <<'PY'
+import glob, re, sys
+used = set()
+for path in glob.glob(sys.argv[1] + "/*.yml"):
+    text = open(path, encoding="utf-8").read()
+    used |= set(re.findall(r"labels: \['([^']+)'\]", text))
+    used |= set(re.findall(r'gh label create "([^"$]+)" --repo "\$REPO"', text))
+declared = re.findall(r"^- name: (\S+)\s*$", open(sys.argv[2], encoding="utf-8").read(), re.M)
+print(f"labels set by workflows: {len(used)}")
+missing = sorted(used - set(declared))
+print("FAIL: not in labels.yml: " + ", ".join(missing) if missing else "all declared")
+sys.exit(1 if missing or not used else 0)
+PY
+WF="$REPO_ROOT/.github/workflows"
+assert_green "every label a workflow sets in this repository is declared" --contains "labels set by workflows: 4" \
+  -- python3 "$WS/workflow-labels.py" "$WF" "$LABELS"
+grep -v "^- name: needs-guard-test" "$LABELS" >"$WS/labels-no-guard.yml"
+assert_red "workflow labels: a declaration removed" --contains "not in labels.yml: needs-guard-test" \
+  -- python3 "$WS/workflow-labels.py" "$WF" "$WS/labels-no-guard.yml"
+
+# ── a merge that changes labels.yml applies it, and deletes nothing ──────────
+cat >"$WS/sync-check.py" <<'PY'
+import re, sys
+sync, auto, owner = (open(p, encoding="utf-8").read() for p in sys.argv[1:4])
+problems = []
+if not re.search(r"^  push:\n    branches: \[main\]\n    paths:\n      - '\.github/labels\.yml'$", sync, re.M):
+    problems.append("no push trigger on the label list")
+if "skip-delete: ${{ !inputs.delete-undeclared }}" not in sync or not re.search(
+    r"      delete-undeclared:\n(?:        .*\n)*?        default: false\n", sync):
+    problems.append("the sync can delete a label nobody asked it to delete")
+if "&& '-refused' || inputs.dry-run && '-dry-run' || '' }}" not in sync:
+    problems.append("a dry run shares the group of a real sync")
+dispatch = 'gh workflow run labels-sync.yml --repo "$REPO" --ref main -f dry-run=false'
+for name, text in (("auto-merge-on-label.yml", auto), ("owner-verdict-merge.yml", owner)):
+    calls = [l for l in text.splitlines() if "run labels-sync.yml --repo" in l]
+    if len(calls) != 1 or dispatch not in calls[0] or "delete-undeclared" in calls[0]:
+        problems.append(f"{name} does not dispatch the sync after a bot merge")
+print("; ".join(problems) or "label sync wired")
+sys.exit(1 if problems else 0)
+PY
+assert_green "the label sync runs after every merge that changes the list" --contains "label sync wired" \
+  -- python3 "$WS/sync-check.py" "$WF/labels-sync.yml" "$WF/auto-merge-on-label.yml" "$WF/owner-verdict-merge.yml"
+sed 's/!inputs.delete-undeclared/false/' "$WF/labels-sync.yml" >"$WS/sync-deletes.yml"
+assert_red "label sync: deleting by default" --contains "can delete a label" \
+  -- python3 "$WS/sync-check.py" "$WS/sync-deletes.yml" "$WF/auto-merge-on-label.yml" "$WF/owner-verdict-merge.yml"
+# One run at most waits in a concurrency group, and a newer one replaces it.
+sed "s/ || inputs.dry-run && '-dry-run'//" "$WF/labels-sync.yml" >"$WS/sync-one-group.yml"
+assert_red "label sync: a dry run in the group of the real syncs" --contains "a dry run shares the group" \
+  -- python3 "$WS/sync-check.py" "$WS/sync-one-group.yml" "$WF/auto-merge-on-label.yml" "$WF/owner-verdict-merge.yml"
+sed '/^  push:/,/labels.yml/d' "$WF/labels-sync.yml" >"$WS/sync-by-hand.yml"
+assert_red "label sync: the push trigger removed" --contains "no push trigger" \
+  -- python3 "$WS/sync-check.py" "$WS/sync-by-hand.yml" "$WF/auto-merge-on-label.yml" "$WF/owner-verdict-merge.yml"
+sed 's/-f dry-run=false//' "$WF/owner-verdict-merge.yml" >"$WS/owner-dry.yml"
+assert_red "label sync: a merge workflow dispatches only a dry run" --contains "owner-verdict-merge.yml does not dispatch" \
+  -- python3 "$WS/sync-check.py" "$WF/labels-sync.yml" "$WF/auto-merge-on-label.yml" "$WS/owner-dry.yml"
+
+# --- telemetry digest: a missing route is a failure, never a quiet green run --
+# Runs the real "Fetch ... digest" steps with a curl that only prints a status.
+cat >"$WS/fetch-steps.py" <<'PY'
+import re, sys, textwrap
+text = open(sys.argv[1], encoding="utf-8").read()
+steps = re.findall(r"\n      - name: (Fetch [^\n]*digest)\n(.*?)(?=\n      - name: |\n      #|\Z)", text, re.S)
+if len(steps) != 3:
+    sys.exit(f"expected 3 fetch steps, found {len(steps)}")
+name, body = steps[int(sys.argv[2])]
+print(textwrap.dedent(body.split("        run: |\n", 1)[1]))
+PY
+mkdir -p "$WS/fakebin"
+printf '#!/usr/bin/env bash\nprintf %%s "$FAKE_HTTP_CODE"\n' >"$WS/fakebin/curl"
+chmod +x "$WS/fakebin/curl"
+for i in 0 1 2; do
+  python3 "$WS/fetch-steps.py" "$WF/telemetry-digest.yml" "$i" >"$WS/fetch-$i.sh" || printf 'exit 99\n' >"$WS/fetch-$i.sh"
+  : >"$WS/fetch-out"
+  assert_red "telemetry digest, fetch step $i: a 404 fails the run" --contains "http_code=404" --contains "::error::" \
+    -- env PATH="$WS/fakebin:$PATH" FAKE_HTTP_CODE=404 TOKEN=x DIGEST_URL=https://example.test GITHUB_OUTPUT="$WS/fetch-out" \
+    bash -e "$WS/fetch-$i.sh"
+  assert_green "telemetry digest, fetch step $i: a 200 passes" --contains "http_code=200" \
+    -- env PATH="$WS/fakebin:$PATH" FAKE_HTTP_CODE=200 TOKEN=x DIGEST_URL=https://example.test GITHUB_OUTPUT="$WS/fetch-out" \
+    bash -e "$WS/fetch-$i.sh"
+done
 
 guard_test_summary "test-check-scheduled-workflows.sh"
