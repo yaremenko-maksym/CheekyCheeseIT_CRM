@@ -218,7 +218,7 @@ what it must print.
    # -> 256 SHA256:... crm-permission-watch-<today> (ED25519)
    ```
 
-   The third command adds the newline an edited file may lack; without it the new line would join the
+   The fourth command adds the newline an edited file may lack; without it the new line would join the
    last key's comment and not be installed. Keep this session open and check in a second one that you
    can still log in. If not: `cp -p authorized_keys.before-<today> authorized_keys`.
 
@@ -260,7 +260,7 @@ what it must print.
    ```bash
    gh secret set PERMISSION_WATCH_SSH_KEY -R yaremenko-maksym/CheekyCheeseIT_CRM < "$K/watch"
    gh secret list -R yaremenko-maksym/CheekyCheeseIT_CRM | grep PERMISSION_WATCH
-   # -> PERMISSION_WATCH_SSH_KEY  less than a minute ago
+   # -> PERMISSION_WATCH_SSH_KEY  <the time now, in UTC, as 2026-06-24T06:11:08Z>
    ```
 
 6. **Same shell.** Delete the local files, then merge and deploy:
@@ -279,32 +279,79 @@ what it must print.
    gh workflow run api-permission-denied-watch.yml -R "$R"; sleep 15
    gh run list --workflow api-permission-denied-watch.yml --event workflow_dispatch -R "$R" --limit 1
    # -> a run started just now; its number is the id below
-   ID=<id>
+   ```
+
+   ```bash
+   ID='<id>'
+   ```
+
+   ```bash
    gh run watch "$ID" -R "$R" --exit-status; echo "exit $?"
    # -> exit 0
    gh run view "$ID" -R "$R" --log | grep -o 'OK: the privilege journal.*'
    # -> OK: the privilege journal was read to its end and the API writes to it: no 42501 in the last 36 hours, ...
    ```
 
-**To replace the key:** steps 2 to 6 without a deploy, then delete the old line (its date tells it
-from the new one) and run step 7:
+**To replace the key:** steps 2 to 4 with the new key, then delete the old line, then steps 5 to 7.
+In that order, because the old private half exists only in the secret by then, so the watch itself
+proves that the old key is refused.
+
+On the server, as the deploy user. Fill in the date of the old key:
 
 ```bash
-OLD=crm-permission-watch-<old date>
-sed -i.before-delete "/ $OLD\$/d" ~/.ssh/authorized_keys
-grep -c "$OLD" ~/.ssh/authorized_keys
-# -> 0
+OLD='crm-permission-watch-<old date>'
 ```
-
-If both keys are of the same day, compare `ssh-keygen -lf ~/.ssh/authorized_keys` with the
-`SHA256:` value `ssh-keygen -lf "$K/watch.pub"` prints in step 2, and delete the other line by hand.
-
-**To undo it all:** delete the key's line with the block above, then
 
 ```bash
-gh secret delete PERMISSION_WATCH_SSH_KEY -R yaremenko-maksym/CheekyCheeseIT_CRM
-gh workflow disable api-permission-denied-watch.yml -R yaremenko-maksym/CheekyCheeseIT_CRM   # or it is red from now on
+( cd ~/.ssh && [ "$(grep -c " ${OLD:?}\$" authorized_keys)" = 1 ] &&
+  sed -i.before-delete "/ $OLD\$/d" authorized_keys && echo deleted ) || echo 'NOT deleted: not exactly one such key'
+# -> deleted
 ```
+
+If both keys are of the same day, it deletes nothing. The new key is the one whose `SHA256:` value the
+last line of step 3 printed; find the other with `ssh-keygen -lf ~/.ssh/authorized_keys` and delete
+its line by hand.
+
+On the trusted machine, with the old key still in the secret:
+
+```bash
+R=yaremenko-maksym/CheekyCheeseIT_CRM
+gh workflow run api-permission-denied-watch.yml -R "$R"; sleep 15
+gh run list --workflow api-permission-denied-watch.yml --event workflow_dispatch -R "$R" --limit 1
+# -> a run started just now; its number is the id below
+```
+
+```bash
+ID='<id>'
+```
+
+```bash
+gh run watch "$ID" -R "$R" --exit-status > /dev/null; echo "exit $?"
+# -> exit 1
+gh run view "$ID" -R "$R" --log | grep -o 'the answer does not end with JOURNAL_READ' | head -n 1
+# -> the answer does not end with JOURNAL_READ
+```
+
+**To undo it all, after the merge:**
+
+1. On the server, as the deploy user: delete the key's line with the two blocks above.
+2. On the trusted machine: run the watch as above. It must be red, which proves that the key is
+   refused. Then
+
+   ```bash
+   gh secret delete PERMISSION_WATCH_SSH_KEY -R yaremenko-maksym/CheekyCheeseIT_CRM
+   gh workflow disable api-permission-denied-watch.yml -R yaremenko-maksym/CheekyCheeseIT_CRM   # or it is red from now on
+   ```
+
+3. After a revert is merged, the older watch is on `main` again. Switch it on:
+
+   ```bash
+   gh workflow enable api-permission-denied-watch.yml -R yaremenko-maksym/CheekyCheeseIT_CRM
+   ```
+
+**To undo it before the merge:** the server part and `gh secret delete` only. Do **not** disable the
+workflow: the watch on `main` is the older one, it uses another key and still works. If the key files
+of step 2 are still there, check (a) of step 4 must now print `exit 2`.
 
 The directory stays while an image that mounts it runs; after a revert is deployed, on the server:
 

@@ -255,13 +255,27 @@ not_recreated() { ( export FAKE_STARTED_AT="0 2026-10-01T03:00:00.500000000Z 202
 { journal_line 2026-10-19T03:00:30.700Z users; echo "$MARK"; } >"$WS/journal-stopping"
 journal_line 2026-10-19T03:00:31.500Z users >"$WS/journal-new-container"
 assert_green "JOURNAL: an entry the OLD container wrote while this deploy ran does not fail it (the file outlives the container)" \
-  --contains "gate passed" --contains "since 2026-10-19T03:00:31Z" --contains "DEPLOY-CONTINUED" -- old_container "$WS/journal-genuine"
+  --contains "gate passed" --contains "since 2026-10-19T03:00:31.000Z" --contains "DEPLOY-CONTINUED" -- old_container "$WS/journal-genuine"
 assert_green "JOURNAL: ...nor one it wrote while it stopped, after the new container was created" \
   --contains "gate passed" --contains "DEPLOY-CONTINUED" -- old_container "$WS/journal-stopping"
 assert_red "JOURNAL: ...and one the new container wrote in its first second does" \
   --contains "(sqlstate 42501): 1 record(s)" -- old_container "$WS/journal-new-container"
+# Docker drops trailing zeros, so the start is given in its short forms too.
+same_second() { ( export FAKE_STARTED_AT="0 2026-10-19T03:00:30.5Z $1"; journal_deploy "$2" clean ); }
+{ journal_line 2026-10-19T03:00:31.200Z users; alive_line 2026-10-19T03:00:31.950Z; } >"$WS/journal-before-start"
+{ journal_line 2026-10-19T03:00:31.920Z users; alive_line 2026-10-19T03:00:31.950Z; } >"$WS/journal-after-start"
+for started in 2026-10-19T03:00:31.900123456Z 2026-10-19T03:00:31.9Z; do
+  assert_green "JOURNAL ($started): a refusal of the same second BEFORE the start does not fail it, and the mark after it counts" \
+    --contains "gate passed" --contains "since 2026-10-19T03:00:31.900Z" -- same_second "$started" "$WS/journal-before-start"
+  assert_red "JOURNAL ($started): ...and one of the same second AFTER the start does" \
+    --contains "(sqlstate 42501): 1 record(s)" -- same_second "$started" "$WS/journal-after-start"
+done
+assert_green "JOURNAL: a mark of the same second from BEFORE the start is the old container's: did not look" \
+  --contains "DID NOT LOOK" --not-contains "gate passed" -- same_second 2026-10-19T03:00:31.96Z "$WS/journal-before-start"
+assert_red "JOURNAL: a start at a full second, which Docker prints without a fraction" \
+  --contains "(sqlstate 42501): 1 record(s)" -- same_second 2026-10-19T03:00:31Z "$WS/journal-before-start"
 assert_green "JOURNAL: a container this deploy did not recreate: only entries since the deploy started count" \
-  --contains "gate passed" --contains "since 2026-10-19T03:00:00Z" --contains "DEPLOY-CONTINUED" -- not_recreated "$WS/journal-old"
+  --contains "gate passed" --contains "since 2026-10-19T03:00:00.000Z" --contains "DEPLOY-CONTINUED" -- not_recreated "$WS/journal-old"
 assert_red "JOURNAL: ...and an entry after that does fail it" --contains "(sqlstate 42501): 1 record(s)" -- not_recreated "$WS/journal-genuine"
 assert_red "JOURNAL: a start time that cannot be read fails the deploy instead of passing unread" \
   --contains "could not read when the api container started" --not-contains "DEPLOY-CONTINUED" -- no_start_time

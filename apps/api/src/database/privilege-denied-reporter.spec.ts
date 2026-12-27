@@ -161,7 +161,7 @@ describe('PrivilegeDeniedReporter journal', () => {
       env: {
         ...process.env,
         PRIVILEGE_JOURNAL: `written\n${text}`.trimEnd(), // as `$(…)` leaves it
-        PRIVILEGE_JOURNAL_SINCE: '2026-01-01T00:00:00',
+        PRIVILEGE_JOURNAL_SINCE: '2026-01-01T00:00:00.000',
       },
     }).stdout.trim()
   }
