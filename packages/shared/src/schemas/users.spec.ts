@@ -51,6 +51,20 @@ describe('avatarDocumentId validation', () => {
   })
 })
 
+it('an empty displayName names the rule it breaks in every form that takes one', () => {
+  for (const schema of [
+    updateProfileSchema,
+    createUserSchema,
+    createDropSchema,
+    adminUpdateUserSchema,
+  ]) {
+    const { error } = schema.safeParse({ displayName: ' ' })
+    expect(error?.issues.find(({ path }) => path[0] === 'displayName')?.message).toBe(
+      'zod.DISPLAY_NAME_MIN',
+    )
+  }
+})
+
 // ─── A3-3: createUserSchema — legalFullName required for contract roles ───────
 
 /**

@@ -141,8 +141,10 @@ export const userProfileSchema = z.object({
   personalEmailCanLogin: z.boolean().nullable().optional(),
 })
 
+const displayNameSchema = z.string().trim().min(2, 'zod.DISPLAY_NAME_MIN').max(255)
+
 export const updateProfileSchema = z.object({
-  displayName: z.string().trim().min(2).max(255).optional(),
+  displayName: displayNameSchema.optional(),
   telegram: telegramSchema.nullable().optional(),
   phone: phoneSchema.nullable().optional(),
   techStack: techStackSchema.nullable().optional(),
@@ -288,7 +290,7 @@ export const createUserSchema = z
       .max(255, 'zod.EMAIL_TOO_LONG')
       .nullable()
       .optional(),
-    displayName: z.string().trim().min(2).max(255),
+    displayName: displayNameSchema,
     role: roleSchema,
     telegram: telegramSchema.nullable().optional(),
     phone: phoneSchema.nullable().optional(),
@@ -521,7 +523,7 @@ export const managerCreateUserSchema = z
 export const createDropSchema = z
   .object({
     email: z.string().email('zod.EMAIL_INVALID'),
-    displayName: z.string().trim().min(2).max(255),
+    displayName: displayNameSchema,
     telegram: telegramSchema.nullable().optional(),
     phone: phoneSchema.nullable().optional(),
     avatarUrl: z.string().url().nullable().optional(),
@@ -636,7 +638,7 @@ export const rejoinTeamSchema = z
 export const adminUpdateUserSchema = z
   .object({
     email: z.string().email('zod.EMAIL_INVALID').optional(),
-    displayName: z.string().trim().min(2).max(255).optional(),
+    displayName: displayNameSchema.optional(),
     role: roleSchema.optional(),
     telegram: telegramSchema.nullable().optional(),
     phone: phoneSchema.nullable().optional(),
