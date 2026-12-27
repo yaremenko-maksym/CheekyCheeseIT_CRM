@@ -314,7 +314,7 @@ function DropIncomeRows({
               ),
               type: (
                 <span
-                  // Stryker disable next-line StringLiteral: a test id only.
+                  // Stryker disable next-line StringLiteral: a test id only, nobody sees it.
                   data-testid={`drop-income-amount-kind-${income.id}`}
                 >
                   {income.model === 'declared' ? t`Валовий дохід` : t`Ваша частка`}

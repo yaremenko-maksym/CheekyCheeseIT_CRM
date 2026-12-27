@@ -91,6 +91,7 @@ describe('what is read again', () => {
     ['a list nobody looks at', ['transactions'], false, true],
   ])('«Оновити» while %s waits', async (_name, queryKey, isShown, isRead) => {
     const { client } = setup()
+    client.setQueryData(queryKey, 0)
     onlineManager.setOnline(false)
     try {
       const stop = new QueryObserver(client, { queryKey, queryFn: () => 1 }).subscribe(() => {})
