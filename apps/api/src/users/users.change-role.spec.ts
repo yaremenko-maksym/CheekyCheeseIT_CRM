@@ -332,14 +332,17 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       expect([seniorId, operatorId]).toEqual([SENIOR_ID, by])
     })
 
-    it('the role read under the lock decides, not the read before it', async () => {
-      await change({ from: 'JUNIOR', lockedRole: 'SENIOR' })
-      expect(cancelInTx).toHaveBeenCalledOnce()
-      expect(vi.mocked(markUserEditDirty).mock.calls.at(-1)!.slice(1)).toEqual([
-        SENIOR_ID,
-        { ...hrRow, role: 'SENIOR' },
-        { role: 'HR', updatedAt: expect.any(Date) },
-      ])
+    it('a role that moved between the first read and the lock: 409, nothing withdrawn', async () => {
+      vi.mocked(markUserEditDirty).mockClear()
+      await expect(change({ from: 'JUNIOR', lockedRole: 'SENIOR' })).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+          statusCode: 409,
+        }),
+      })
+      expect(cancelInTx).not.toHaveBeenCalled()
+      expect(cancelPendingOfSeniorInTx).not.toHaveBeenCalled()
+      expect(markUserEditDirty).not.toHaveBeenCalled()
     })
 
     it('a deadlock is retried', async () => {

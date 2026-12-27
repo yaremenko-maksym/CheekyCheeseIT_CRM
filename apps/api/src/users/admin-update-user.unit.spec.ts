@@ -1037,17 +1037,19 @@ describe('UsersService.adminUpdateUser — base-share change (pending-share flow
     updated: [makeUser({ role: 'SENIOR' })],
   })
 
-  it('SENIOR + seniorSharePercent: proposes in the SAME tx after the users write, with existing row and actorId', async () => {
+  it('SENIOR + seniorSharePercent: proposes in the SAME tx after the users write, with the written row and actorId', async () => {
+    // 99: the share another write set after the first read.
+    const written = makeUser({ role: 'SENIOR', seniorSharePercent: 99 })
     const h = makeHarness({
       existing: makeUser({ role: 'SENIOR', seniorSharePercent: 26 }),
-      updated: [makeUser({ role: 'SENIOR', seniorSharePercent: 99 })],
+      updated: [written],
       shareResult: { pendingSeniorSharePercent: 31 },
     })
     const out = await edit(h, { seniorSharePercent: 31 }, 'admin-1')
     expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'update', 'propose', 'tx-end'])
-    expect(h.proposeSeniorShareChangeInTx).toHaveBeenCalledWith(h.tx, h.existing, 31, 'admin-1')
-    // the PRE-update snapshot (findById row), not the UPDATE ... RETURNING row
-    expect(h.proposeSeniorShareChangeInTx.mock.calls[0]![1]).toBe(h.existing)
+    expect(h.proposeSeniorShareChangeInTx).toHaveBeenCalledWith(h.tx, written, 31, 'admin-1')
+    // the UPDATE ... RETURNING row, not the findById row read before the lock
+    expect(h.proposeSeniorShareChangeInTx.mock.calls[0]![1]).toBe(written)
     expect(out.pendingSeniorSharePercent).toBe(31)
   })
 

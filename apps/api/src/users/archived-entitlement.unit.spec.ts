@@ -115,7 +115,7 @@ function makeService(db: never): UsersService {
   return new UsersService(
     db,
     {} as never,
-    { record: vi.fn().mockResolvedValue(undefined) } as never,
+    { record: vi.fn().mockResolvedValue(undefined), diff: vi.fn().mockReturnValue({}) } as never,
     {} as never,
     {} as never,
     {} as never,
@@ -262,7 +262,12 @@ describe('archived-entitlement — layer 1: the in-JS pre-check', () => {
 
   it('does NOT stand in the way when nothing entitlement-bearing changes', async () => {
     const { db, update, setFn } = makeDb({
-      selects: [[{ ...archived, id: 'u1' }]],
+      // findById, the row lock, the locked before-row.
+      selects: [
+        [{ ...archived, id: 'u1' }],
+        [{ role: archived.role }],
+        [{ ...archived, id: 'u1' }],
+      ],
       updateReturns: [{ ...archived, id: 'u1' }],
     })
     const svc = makeService(db)
@@ -352,6 +357,7 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
       selects: [
         [{ ...active, id: 'u1' }], // findById — active, nothing changes
         [{ role: active.role }], // the row lock
+        [{ ...active, id: 'u1' }], // the locked before-row
         [{ archivedAt: ARCHIVED_AT }], // would be consumed only by a stray re-read
       ],
       updateReturns: [],
@@ -363,7 +369,7 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })
-    expect(select).toHaveBeenCalledTimes(2) // findById and the row lock
+    expect(select).toHaveBeenCalledTimes(3) // findById, the row lock and the before-row
   })
 
   it('changeSalary 404s on a missing user before it can write anything', async () => {
@@ -394,7 +400,8 @@ describe('archived-entitlement — layer 2: the predicate actually inside the st
     call: (svc: UsersService) => Promise<unknown>,
   ): Promise<string> {
     const { db, whereUpdate } = makeDb({
-      selects: [[{ ...existingRow, id: 'u1' }]],
+      // findById, the row lock, the locked before-row.
+      selects: Array.from({ length: 3 }, () => [{ ...existingRow, id: 'u1' }]),
       updateReturns: [{ ...existingRow, id: 'u1' }],
     })
     await call(makeService(db))

@@ -286,7 +286,7 @@ describe('TeamsService.update — the locked session user decides', () => {
     const h = harness({ managerId: MGR })
     h.lock.archivedAt = new Date()
     await expect(h.svc.update('t1', 'X', undefined, who('admin-1', 'ADMIN'))).rejects.toMatchObject(
-      plain,
+      { status: 403, response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' } },
     )
     expect(h.lock.teamLocks).toEqual([])
     expect(h.set).not.toHaveBeenCalled()

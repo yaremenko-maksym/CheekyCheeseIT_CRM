@@ -468,7 +468,8 @@ describe('createDrop', () => {
     await expect(service.createDrop(dropInput, MANAGER as unknown as SessionUser)).rejects.toBe(
       REFUSED,
     )
-    expect(vi.mocked(assertHrsExclusivelyMine).mock.calls.at(-1)).toContain(f.tx)
+    // The repeated check reads on the transaction, not on the pool.
+    expect(vi.mocked(assertHrsExclusivelyMine).mock.calls.at(-1)![0]).toEqual({ db: f.tx })
     expect(insert).not.toHaveBeenCalled()
     expect(createDropTeam).not.toHaveBeenCalled()
   })

@@ -971,7 +971,11 @@ describe('removeTeamMember', () => {
 
   it.each([
     ['has no team role', { role: 'JUNIOR' }, { status: 403, message: 'Forbidden' }],
-    ['is archived', { role: 'ADMIN', archivedAt: LEFT }, { status: 403, message: 'Forbidden' }],
+    [
+      'is archived',
+      { role: 'ADMIN', archivedAt: LEFT },
+      refusal(403, 'FORBIDDEN_INSUFFICIENT_ROLE'),
+    ],
     [
       'is a MANAGER of another team',
       { role: 'MANAGER' },

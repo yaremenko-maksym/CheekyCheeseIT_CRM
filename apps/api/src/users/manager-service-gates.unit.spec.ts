@@ -197,17 +197,23 @@ describe('SalaryService.changeSalary', () => {
   ] as const)('MANAGER, no share change, %s: the row, no proposal', async (_l, actorId) => {
     const row = { id: 'u-1', monthlySalary: '1' }
     const tx = {
+      select: () => ({ from: () => ({ where: async () => [row] }) }),
       update: vi.fn(() => ({ set: () => ({ where: () => ({ returning: async () => [row] }) }) })),
     }
     const db = { db: { transaction: vi.fn((cb: (t: unknown) => unknown) => cb(tx)) } }
     const helpers = {
       findById: vi.fn(async () => ({ id: 'u-1', role: 'JUNIOR', archivedAt: null })),
       proposeSeniorShareChangeInTx: vi.fn(),
+      diff: vi.fn(() => ({})),
+      recordAudit: vi.fn(),
     }
     const svc = new SalaryService(db as never, helpers as unknown as SalaryHelpers)
     await expect(svc.changeSalary('u-1', { monthlySalary: 1 }, actorId, MANAGER)).resolves.toBe(row)
     expect(lockGate).toHaveBeenCalledWith(tx, MANAGER, [['u-1', 'no key update']])
     expect(helpers.proposeSeniorShareChangeInTx).not.toHaveBeenCalled()
+    // Nothing differs from the locked row, so there is nothing to record.
+    expect(helpers.diff).toHaveBeenCalledWith(row, row)
+    expect(helpers.recordAudit).not.toHaveBeenCalled()
   })
 })
 

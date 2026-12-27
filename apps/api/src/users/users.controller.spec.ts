@@ -482,9 +482,9 @@ describe('UsersController.resendPersonalEmailInvite', () => {
 
     const result = await controller.resendPersonalEmailInvite(admin, 'user-id-1')
 
-    // SR-M-12 (security-review PR #623 round 4): the actor id is threaded
+    // SR-M-12 (security-review PR #623 round 4): the actor is threaded
     // through so UsersService can write its own audit record.
-    expect(usersService.resendPersonalEmailInvite).toHaveBeenCalledWith('user-id-1', 'admin-id-1')
+    expect(usersService.resendPersonalEmailInvite).toHaveBeenCalledWith('user-id-1', admin)
     expect(inviteMailer.sendInvite).toHaveBeenCalledWith({
       to: 'ivan.personal@gmail.com',
       displayName: 'Ivan Petrov',
@@ -588,7 +588,7 @@ describe('UsersController.changePersonalEmail', () => {
     expect(usersService.changePersonalEmail).toHaveBeenCalledWith(
       'user-id-1',
       'new.personal@gmail.com',
-      'admin-id-1',
+      admin,
     )
     expect(inviteMailer.sendInvite).toHaveBeenCalledWith({
       to: 'new.personal@gmail.com',
@@ -634,7 +634,7 @@ describe('UsersController.changePersonalEmail', () => {
       personalEmail: null,
     })
 
-    expect(usersService.changePersonalEmail).toHaveBeenCalledWith('user-id-1', null, 'admin-id-1')
+    expect(usersService.changePersonalEmail).toHaveBeenCalledWith('user-id-1', null, admin)
     expect(inviteMailer.sendInvite).not.toHaveBeenCalled()
     expect(result).toEqual({ ok: true, delivered: null })
   })

@@ -146,6 +146,8 @@ function buildHarness(overrides: Partial<UserRow> = {}) {
             const rows = (selectForUpdateOverride ?? [userRow]).map((r) => ({ ...r }))
             return Object.assign(Promise.resolve(rows), { limit: async () => rows })
           },
+          // `changeSalary` reads the locked before-row with a plain select.
+          then: (resolve: (v: unknown[]) => void) => resolve([{ ...userRow }]),
         }),
       }),
     }),
@@ -196,7 +198,7 @@ function buildHarness(overrides: Partial<UserRow> = {}) {
   const service = new UsersService(
     db as never,
     accessService as never,
-    { record: vi.fn(async () => undefined) } as never,
+    { record: vi.fn(async () => undefined), diff: vi.fn(() => ({})) } as never,
     tosService as never,
     {} as never,
     {} as never,

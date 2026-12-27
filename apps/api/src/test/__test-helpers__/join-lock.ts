@@ -35,7 +35,8 @@ export function makeJoinLock(roles: Record<string, string> = {}) {
             lock.teamLocks.push([strength, ...params])
             return [{ archivedAt: lock.teamArchivedAt }]
           }
-          if (sql.startsWith('"team_members"')) {
+          // An `and(...)` of several columns: the SQL starts with a bracket.
+          if (sql.includes('"team_members"."user_id"')) {
             lock.memberLocks.push([strength, ...params])
             return lock.activeTeams
           }
