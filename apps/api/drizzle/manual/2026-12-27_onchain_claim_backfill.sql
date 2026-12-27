@@ -38,7 +38,7 @@
 
 DO $$
 DECLARE
-  approved constant text := '3bf55a9b151f3895d7dac3d55856fe42b8d530c474938fb58b7b213c831d1bfe';
+  approved constant text := '3e1f35b339e75b63de267a778ad9b3f2365b73ce7c6c164a525f5f49a3432415';
   found text;
   claim_types text[];
   claim_ids uuid[];
