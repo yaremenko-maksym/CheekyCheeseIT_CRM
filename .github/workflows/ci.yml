@@ -2185,27 +2185,22 @@ jobs:
             fi
           fi
 
-  # ── Job `auto_merge` УДАЛЁН 2026-07-27 (review PR #441) ───────────────────
+  # ── Job `auto_merge` REMOVED 2026-07-27 (review PR #441) ──────────────────
   #
-  # Это был второй, спящий merge-путь: он мог сквошить PR прямо из `ci.yml`,
-  # если метка `merge-approved` уже висела на PR в момент прогона. На практике
-  # не срабатывал — `ci.yml` намеренно не слушает `labeled`, поэтому метку
-  # всегда ставят ПОСЛЕ того, как CI позеленел, и мержит `auto-merge-on-label.yml`.
+  # It was a second, dormant merge path: it could squash a PR straight from `ci.yml`
+  # if the `merge-approved` label was already on the PR when the run started. In
+  # practice it never fired: `ci.yml` deliberately does not listen to `labeled`, so
+  # the label always arrives AFTER CI is green and `auto-merge-on-label.yml` merges.
   #
-  # Почему удалён, а не починен (security-review PR #441, MED):
-  #   1. Он нёс `contents: write` + `pull-requests: write` (+ добавленный в #441
-  #      `actions: write`) в workflow с триггером `pull_request`. Для веток
-  #      ЭТОГО репо (а все наши агенты работают в них) GitHub исполняет версию
-  #      workflow из merge-ref — то есть ветка могла переписать условие
-  #      `contains(labels, 'merge-approved')` в своей же версии файла и
-  #      само-смержиться без апрува владельца. Ровно класс инцидента
-  #      2026-06-21 (reviewer self-merge, PR #271).
-  #   2. В нём же жил HIGH-баг из #441: два `gh workflow run` в ОДНОМ `run:`
-  #      под дефолтным `bash -eo pipefail` — падение первой команды гарантированно
-  #      обрывало вторую.
-  # Удаление закрывает оба разом и не трогает рабочий путь мержа.
+  # Why removed and not repaired (security review PR #441, MED):
+  #   1. A `pull_request` workflow is not the place for a job that can merge: the
+  #      merge decision belongs to a workflow that runs from the default branch.
+  #   2. It also carried the HIGH bug from #441: two `gh workflow run` calls in ONE
+  #      `run:` under the default `bash -eo pipefail`, so a failure of the first
+  #      always skipped the second.
+  # Removal closes both and does not touch the working merge path.
   #
-  # Ветка `merge-approved` → сквош → dispatch deploy + CI живёт целиком в
+  # The path `merge-approved` → squash → dispatch of deploy + CI lives entirely in
   # `.github/workflows/auto-merge-on-label.yml`.
 
   e2e:
@@ -2264,14 +2259,13 @@ jobs:
             # won over chasing the marginally shorter shard.
             #
             # tests/notification-types.spec.ts (task-notification-types-producers,
-            # позиция 6, PR #664): тот же попап колокольчика в шапке, что и у
-            # tests/notifications-popup-overflow.spec.ts строкой выше, тот же
-            # мок-паттерн (`asAdmin` + page.route, ни одного живого вызова).
-            # Одиннадцать тестов, из них семь — измерение переполнения на семи
-            # ширинах, то есть ровно то же измерение, что уже делает соседний
-            # спек, только на новых строках. Ставится сюда по содержанию
-            # (одна поверхность), а не по длительности: auth-nav и после
-            # добавления остаётся далеко от критического пути misc (~5:26-5:53).
+            # position 6, PR #664): the same bell popup in the header as
+            # tests/notifications-popup-overflow.spec.ts one line above, the same
+            # mock pattern (`asAdmin` + page.route, no live call). Eleven tests,
+            # seven of them an overflow measurement at seven widths: exactly what
+            # the neighbouring spec already measures, on new rows. Placed here by
+            # content (one surface), not by duration: with it auth-nav is still
+            # far from the misc critical path (~5:26-5:53).
             #
             # tests/job-source-admin-responsive.spec.ts (U7 AC3, PR #1209): the
             # job-source admin page at 320/768/1024/1440 — a mock-based responsive
@@ -2359,7 +2353,7 @@ jobs:
             #
             # tests/notification-settings.spec.ts (task-notification-settings-ui,
             # position 7b, feat/notification-settings-ui): a DIFFERENT screen
-            # (profile "Уведомления" tab, not project confirmation) — placed here
+            # (profile "Notifications" tab, not project confirmation) — placed here
             # by PATTERN, not domain, unlike pending.spec.ts right above. Same
             # real-API/real-UI shape as project-status-filter-ui.spec.ts (dev-login
             # via `loginViaApi`, `page.request.put()` against a live
@@ -2584,10 +2578,10 @@ jobs:
       TAILORED_RESUME_ENABLED: 'true'
 
     steps:
-      # `inputs.ref` — как в `quality` / `integration` (review PR #441, LOW).
-      # Раньше этот job чекаутил голый `github.sha`, поэтому диспатч с явным
-      # `-f ref=...` гонял E2E по одному дереву, а typecheck/unit — по другому,
-      # и вердикт «main зелёный» собирался из разных коммитов.
+      # `inputs.ref`, as in `quality` / `integration` (review PR #441, LOW).
+      # This job used to check out a bare `github.sha`, so a dispatch with an
+      # explicit `-f ref=...` ran E2E on one tree and typecheck/unit on another,
+      # and the verdict "main is green" was put together from different commits.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.sha }}
@@ -3004,7 +2998,7 @@ jobs:
           path: ~/.cache/apt-debs
           key: ${{ steps.apt-debs.outputs.cache-primary-key }}
 
-      # ── landing-only steps (task-landing-e2e-in-ci.md КОНТРАКТ) ─────────
+      # ── landing-only steps (task-landing-e2e-in-ci.md CONTRACT) ─────────
       # Real admin HTTP API (dev-login → POST/PATCH /api/vacancies), not a
       # direct DB write — needs the API already answering (Wait for API,
       # above). See apps/e2e/scripts/seed-landing.ts module doc.
@@ -3171,16 +3165,16 @@ jobs:
             --json number --jq '.[0].number // empty')
 
           if [ "$E2E_RESULT" = "failure" ] && [ -z "$OPEN" ]; then
-            BODY=$(printf "## E2E сломаны на \`main\`\n\n**Commit:** \`${{ github.sha }}\`\n**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n\n## Правило\n\nВсе текущие задачи ставятся на **паузу**. Coder, Reviewer и AutoTest не принимают новые задачи пока E2E на main не восстановлены.\n\nAI Review автоматически отклоняет новые PR пока этот issue открыт.\n\n## Как исправить\n\n1. Открыть Playwright report в артефактах CI run выше\n2. Найти упавший тест — регрессия в коде или устаревший тест\n3. Исправить в новой ветке → PR (пройдёт AI Review, E2E-блокировка на PR не распространяется — только на _новые_ задачи)\n4. После merge этот issue закроется автоматически")
+            BODY=$(printf "## E2E is broken on \`main\`\n\n**Commit:** \`${{ github.sha }}\`\n**Run:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n\n## Rule\n\nAll current tasks are **on hold**. Coder, Reviewer and AutoTest take no new tasks until E2E on main is green again.\n\n## How to fix\n\n1. Open the Playwright report in the artifacts of the CI run above\n2. Find the failed test: a regression in the code or an outdated test\n3. Fix it in a new branch → PR (the hold covers only _new_ tasks, not the fix)\n4. After the merge this issue closes by itself once E2E on main passes")
             gh issue create \
               --repo "$REPO" \
-              --title "🚨 E2E тесты упали на main — команда на паузе" \
+              --title "🚨 E2E tests failed on main — team on hold" \
               --label "e2e-broken" \
               --body "$BODY"
 
           elif [ "$E2E_RESULT" = "success" ] && [ -n "$OPEN" ]; then
             gh issue close "$OPEN" --repo "$REPO" \
-              --comment "✅ E2E восстановлены на main (commit \`${{ github.sha }}\`). Команда возобновляет работу."
+              --comment "✅ E2E on main is green again (commit \`${{ github.sha }}\`). The team resumes work."
           fi
 
   # ── Post-merge alert (task-infra-post-merge-ci, 2026-07-27) ───────────────
@@ -3231,15 +3225,10 @@ jobs:
     # scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh.
     # Guarded to main + non-PR so PR runs and feature-branch dispatches never open alerts.
     #
-    # Третье условие (review PR #441, MED) закрывает расцепление «какой код
-    # исполняется» и «какие гарды проверяются»: `github.ref` на диспатче — это
-    # ветка, С КОТОРОЙ взят workflow-файл, а `inputs.ref` — то, что реально
-    # чекаутится. `gh workflow run ci.yml --ref main -f ref=<чужая-ветка>`
-    # проходил гард `github.ref == main` и запускал ЧУЖОЙ
-    # `scripts/devops/post-merge-alert.sh` — а этот job единственный в ci.yml,
-    # кто держит `secrets.TELEMETRY_ISSUES_PAT`. Требует repo-write (внешнему
-    # контрибьютору недоступно), но blast-radius скомпрометированного
-    # агентского доступа включал бы телеметрийный PAT.
+    # The third condition (review PR #441, MED) keeps "which code runs" and "which
+    # guards are checked" the same: on a dispatch `github.ref` is the branch the
+    # workflow file came from, while `inputs.ref` is what gets checked out. This job
+    # holds `secrets.TELEMETRY_ISSUES_PAT`, so both must be main.
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main' &&
       github.event_name != 'pull_request' &&
@@ -3253,8 +3242,8 @@ jobs:
       # privacy constraint documented there is not at stake either way.
       PRIVATE_REPO: yaremenko-maksym/cheekycheese-telemetry
     steps:
-      # Пин на main, а НЕ `inputs.ref` — belt-and-braces к гарду выше: job
-      # исполняет скрипт с PAT, поэтому дерево берём только с main.
+      # Pinned to main and NOT `inputs.ref`, as a second line behind the guard above:
+      # this job runs a script with a PAT, so the tree comes only from main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
@@ -3290,14 +3279,12 @@ jobs:
             RESULT=success
           else
             RESULT=inconclusive
-            # `inconclusive` — это НЕ только штатная отмена по
-            # `cancel-in-progress` (следующий мерж обгонит этот прогон и
-            # провалидирует надмножество). Сюда же попадают инфра-сбои: job не
-            # стартовал, раннер умер, docker-pull таймаут на `Initialize
-            # containers` (был реальный прецедент). В этом случае main остался
-            # НЕ провалидированным, и issue не откроется — поэтому хотя бы
-            # ::warning, чтобы состояние не выглядело как «всё хорошо».
-            echo "::warning::Post-merge run inconclusive (quality=$QUALITY integration=$INTEGRATION e2e=$E2E mutation=$MUTATION timing=$TIMING) — main НЕ провалидирован. Если это не отмена по cancel-in-progress (следующий мерж), перезапустить: gh workflow run ci.yml --ref main"
+            # `inconclusive` is NOT only the normal cancel by `cancel-in-progress` (the
+            # next merge overtakes this run and validates a superset). Infra failures land
+            # here too: the job never started, the runner died, a docker pull timed out in
+            # `Initialize containers` (it happened). Then main was NOT validated and no
+            # issue opens, so at least a ::warning keeps the state from looking healthy.
+            echo "::warning::Post-merge run inconclusive (quality=$QUALITY integration=$INTEGRATION e2e=$E2E mutation=$MUTATION timing=$TIMING) — main is NOT validated. Unless this is a cancel by cancel-in-progress (the next merge), run it again: gh workflow run ci.yml --ref main"
           fi
 
           echo "result=$RESULT" >> "$GITHUB_OUTPUT"
@@ -3322,17 +3309,10 @@ jobs:
       # on a dispatch the checkout resolves `main` at run time, which can be a
       # newer commit than the one that triggered it, and the alert should name
       # the commit that was actually validated.
-      # Heredoc-разделитель, генерируемый В РАНТАЙМЕ — рекомендованный GitHub
-      # способ писать в $GITHUB_OUTPUT значение, которое пришло не от нас.
-      # `%s` сам по себе однострочный, так что формат сейчас не сломать, но
-      # безопасность тут была БЫ случайной: замена `%s` на `%B` (или переход на
-      # `github.event.head_commit.message`) мгновенно превратила бы это в
-      # output-инъекцию с подменой соседнего `sha=`. Фиксируем явно.
-      #
-      # Делимитер именно случайный, а не константа в публичном исходнике
-      # (re-review PR #446, LOW): константу видно всем, и подобрать subject,
-      # буквально равный ей, теоретически возможно — со случайным маркером
-      # это невозможно by construction.
+      # A heredoc delimiter generated at RUN TIME is GitHub's recommended way to write
+      # a value we do not control to $GITHUB_OUTPUT. `%s` gives one line, so the format
+      # is safe today, but only as long as nobody switches to a multi-line value. A
+      # random delimiter keeps it safe by construction (re-review PR #446, LOW).
       - name: Read validated commit
         id: commit
         run: |

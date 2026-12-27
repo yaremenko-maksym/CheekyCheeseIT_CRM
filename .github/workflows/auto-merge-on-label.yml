@@ -215,17 +215,16 @@ jobs:
           # shellcheck disable=SC2016  # backticks below are markdown, not
           #                            # command substitution.
           BODY=$(
-            printf '⚠️ **Автомерж недоступен: PR трогает файлы конвейера (`.github/workflows/**`).**\n\n'
-            printf '`GITHUB_TOKEN`, которым работает эта автоматика, принципиально не может\n'
-            printf 'создавать/обновлять файлы в `.github/workflows/**` — это ограничение GitHub\n'
-            printf '(нужен PAT с scope `workflow`, который `permissions:`-блок выдать не может).\n'
-            printf 'Выдавать такой PAT авто-мерджу мы намеренно не стали: это встроенная защита\n'
-            printf 'GitHub от бесконтрольного изменения CI/CD пайплайна автоматикой — обходить\n'
-            printf 'её ради удобства было бы понижением безопасности, а не багфиксом.\n\n'
-            printf '**Это НЕ сбой проверок** — required checks зелёные, это ожидаемая граница\n'
-            printf 'автоматики именно на файлах конвейера.\n\n'
-            printf 'Смерджите этот PR вручную (owner UI-мерж или `gh pr merge --squash`), когда\n'
-            printf 'будете готовы. Лейбл `merge-approved` можно оставить как есть.\n'
+            printf '⚠️ **Auto-merge is not available: this PR changes pipeline files (`.github/workflows/**`).**\n\n'
+            printf 'The `GITHUB_TOKEN` this automation runs with can never create or update files in\n'
+            printf '`.github/workflows/**`. That is a GitHub limit: it needs a PAT with the `workflow`\n'
+            printf 'scope, which a `permissions:` block cannot grant. We deliberately did not give\n'
+            printf 'auto-merge such a PAT: the limit keeps automation from changing the CI/CD\n'
+            printf 'pipeline unattended.\n\n'
+            printf '**This is NOT a failed check.** This is the expected boundary of the automation\n'
+            printf 'for pipeline files.\n\n'
+            printf 'Once the required checks are green, merge this PR by hand (the owner, in the UI or\n'
+            printf 'with `gh pr merge --squash`). The `merge-approved` label can stay as it is.\n'
           )
           gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY"
           echo "::notice::PR #$PR_NUMBER touches .github/workflows/** — GITHUB_TOKEN cannot merge these (no 'workflows' permission, not grantable via permissions:). Manual merge required by the repo owner. This is NOT a CI failure."
@@ -275,7 +274,7 @@ jobs:
             exit 0
           fi
           if [ "$CHECKOUT_OUTCOME" = "failure" ]; then
-            REPORT="Шаг 'Checkout main' не смог получить исходники для guard-скрипта — вероятно, транзиентный сбой GitHub (сеть/rate limit), не связанный с этим PR. Смотри лог запуска ниже."
+            REPORT="Step 'Checkout main' could not fetch the sources of the guard script: probably a transient GitHub failure (network or rate limit) that has nothing to do with this PR. See the run log below."
           elif [ "$REQUIRED_CONTEXTS_OUTCOME" = "failure" ]; then
             REPORT="Step 'Read required status check contexts' stopped the merge. This is NOT a problem in the PR's code. Its log names the cause: the branch protection list and .github/required-checks.json differ (make them equal), branch protection could not be read with ADMIN_PAT (check the secret), or .github/required-checks.json on main is unreadable."
           # The squash outcome is tested before the report file: after a passed wait the file
@@ -285,9 +284,9 @@ jobs:
           elif [ "$WAIT_CHECKS_OUTCOME" = "failure" ] && [ -s "$REPORT_FILE" ]; then
             REPORT="$(cat "$REPORT_FILE")"
           elif [ "$WAIT_CHECKS_OUTCOME" = "failure" ]; then
-            REPORT="(Шаг 'Wait for required checks' упал, но не оставил отчёта — смотри лог этого шага в запуске ниже.)"
+            REPORT="(Step 'Wait for required checks' failed and left no report. See the log of that step in the run below.)"
           else
-            REPORT="(Причину не удалось определить автоматически по outcome известных шагов — смотри лог запуска ниже.)"
+            REPORT="(The cause could not be told from the outcomes of the known steps. See the run log below.)"
           fi
 
           # printf-built body — see "pipeline files" step above for why not a
@@ -296,13 +295,13 @@ jobs:
           # shellcheck disable=SC2016  # backticks below are markdown, not
           #                            # command substitution.
           BODY=$(
-            printf '🔴 **Автомерж НЕ выполнился, хотя лейбл `merge-approved` стоит.**\n\n'
-            printf 'Это не рутинный красный чек — конкретная, названная причина:\n\n'
+            printf '🔴 **Auto-merge did NOT complete, although the `merge-approved` label is set.**\n\n'
+            printf 'This is not a routine red check. The cause:\n\n'
             printf '```\n%s\n```\n\n' "$REPORT"
-            printf 'Лог запуска: %s\n\n' "$RUN_URL"
-            printf 'Лейбл `merge-approved` можно оставить, но повторный запуск требует\n'
-            printf 'снять и снова поставить его (этот workflow триггерится только на\n'
-            printf '`labeled`, не на push) — либо смерджить вручную, когда причина устранена.\n'
+            printf 'Run log: %s\n\n' "$RUN_URL"
+            printf 'The `merge-approved` label can stay, but to run this again remove it and add it\n'
+            printf 'back (this workflow starts only on `labeled`, not on a push), or merge by hand\n'
+            printf 'once the cause is fixed.\n'
           )
           gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY"
           echo "::error::Auto-merge did not complete for PR #$PR_NUMBER while merge-approved is set — see the PR comment for the named cause. This is a genuine auto-merge failure, not the pipeline-files boundary case."
