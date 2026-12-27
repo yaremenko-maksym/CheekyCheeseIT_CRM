@@ -1245,8 +1245,10 @@ for r in '&>/dev/null' '&>>/tmp/o' '&>|/tmp/o' '&>!/tmp/o' '>/dev/null' '>>/tmp/
 done
 
 # A quote in the pattern of an expansion does not end the text around it.
-for v in '"${v%'"'"'"'"'"'}"' '"${v//'"'"'"'"'"'/}"'; do
+for v in '"${v%'"'"'"'"'"'}"' '"${v//'"'"'"'"'"'/}"' \
+  '"${v[0]%'"'"'"'"'"'}"' '"${v%'"'"'"}'"'"'}"'; do
   assert_red "a launch behind v=$v" --contains '"decision": "block"' -- h "v=$v && DATABASE_URL=$LIVE_DB pnpm dev"
+  assert_red "a launch between two of v=$v" --contains '"decision": "block"' -- h "v=$v && DATABASE_URL=$LIVE_DB pnpm dev && w=$v"
   assert_green "its text behind v=$v" -- h "v=$v && echo \"never DATABASE_URL=$LIVE_DB pnpm dev\""
 done
 

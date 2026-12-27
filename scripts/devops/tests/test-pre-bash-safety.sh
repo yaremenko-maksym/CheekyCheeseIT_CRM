@@ -923,6 +923,11 @@ copies="$(for _ in $(seq 100); do printf '%s; ' "$seg"; done)true"
 t0=$SECONDS
 assert_green "#1304: 100 copies of a plain pnpm exec segment are read in full" -- h "$copies"
 assert_green "#1304: ...and within 10 s" -- test $((SECONDS - t0)) -le 10
+# A long line of JSON is read once for every command behind it.
+json="echo '[$(printf '{"id": %s, "tags": [1]}, ' $(seq 2000))]' > x.json$(printf ' && ls d%s' $(seq 60)) && rm -rf dist"
+t0=$SECONDS
+assert_green "a 50 KB line of JSON with 60 commands behind it is read in full" -- h "$json"
+assert_green "...and within 10 s" -- test $((SECONDS - t0)) -le 10
 copies="$(for _ in $(seq 100); do printf 'npm exec%s; ' "${seg#pnpm exec}"; done)true"
 t0=$SECONDS
 assert_red "#1304: 100 copies of one runner segment refuse as too complex" --contains "too complex" -- h "$copies"
@@ -1619,6 +1624,26 @@ echo "${v%$'\' '"'}'"}"; rm -rf /etc; echo "x"
 ! repeat 1,1 { cd a/b/c/d } && rm -rf ../../../../*
 if [[ -d x ]] { cd a/b/c/d } && rm -rf ../../../../*
 if [ -d x ] { cd a/b/c/d } && rm -rf ../../../../*
+rm -rf "$HOME/${v%'"'}"
+rm -rf "/etc/${v%'"'}"
+rm -rf "$HOME/${v[0]%'"'}"
+x="${v[0]%'"'}" && cd .. && rm -rf *
+x="${v[@]%'"'}" && cd .. && rm -rf *
+x="${v%'"}'}" && cd .. && rm -rf *
+x="${v#'{"a":"'}" && cd .. && rm -rf *
+x="${v%'("'}" ; cd .. && rm -rf *
+echo "${v%'}"; rm -rf /etc; echo "'}"
+echo "${v/x/'$(rm -rf /etc)'}"
+cd a && V=$(cd .. && pwd) && rm -rf ../../b
+cd a && V=$(cd .. && pwd) && rm -rf ../b
+cd a && V=$(ls) ; rm -rf ../b
+cd a && V=$(ls) || rm -rf ../b
+cd a && V=$(ls) && cd .. && rm -rf ../b
+cd a && V=$(ls) && $x && rm -rf ../b
+V=$(rm -rf ../b) && V=$(rm -rf ../b) && cd a
+cd a && [[ -n $x || $y == b ]] || rm -rf ../b
+cd a && [[ -n $x && $y ]] && $y && rm -rf ../b
+if [[ -d x || -d y ]] { cd a/b/c/d } && rm -rf ../../../../*
 ROWS
 while IFS= read -r c <&3; do
   assert_green "a relative rm inside the project: $c" -- at /Users/dev /Users/dev/proj "$c"
@@ -1664,6 +1689,15 @@ echo "a ${x%${y%'"'}} b" ; echo "never rm -rf /etc"
 v="${v%'"'}"; echo "$(echo "rm -rf /etc")"
 cd a && ! grep -q x {f,g} && rm -rf ../b
 [ -d a ] && { cd a && rm -rf ../b; }
+rm -rf "dist/${v%'"'}"
+x="${v[0]%'"'}" && cd a && rm -rf *
+x="${v%'"}'}"; echo "never rm -rf /etc"
+cd a && V=$(git rev-parse HEAD) && rm -rf ../b
+cd a && V="$(ls | wc -l)" && rm -rf ../b
+cd a && echo "built $(date)" && rm -rf ../b
+cd a && [[ -n $x || $y == b ]] && rm -rf ../b
+cd a && [[ "$x" == a || "$y" == b ]] && rm -rf ../b
+cd a && [[ -n $x && $y == b && $z ]] && rm -rf ../b
 ROWS
 # A quote in a comment opens nothing, so the end of its line still ends the chain.
 for c in $'cd a/b/c/d # it\'s\necho \'a\' && rm -rf ../../../../*' \

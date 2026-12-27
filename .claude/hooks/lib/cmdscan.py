@@ -424,11 +424,13 @@ _REDIRECT_RE = re.compile("(?!" + _ZSH_RANGE_RE.pattern + ")" + _REDIRECT_FD + _
 _BLANKS = " \t\n"  # a shell splits words at these only: a carriage return stays in the word
 # In a quoted `${x#'a}'}` the quotes count, in a quoted `${x:-it's}` they are text.
 _PATTERN_EXPANSION_RE = re.compile(r"\$\{!?(?:\w+|[@*])(?:\[[^\]]*\])?[#%/^,]")
-# One whose quotes are all closed in front of its `}`: every shell ends it there. Of any other
-# (`"${v%it's}"`, zsh reads that `'` as text), and of one that may hold a substitution or a `$'`,
-# the quotes stay text.
+# One whose quotes are all closed in front of its `}`: bash and dash end it there. zsh reads a `'` in
+# it as text, so a `"` between two of them ends the outer quotes there (`unmatched "`): not read here.
+# Of any other (`"${v%it's}"`), and of one that may hold a substitution or a `$'`, the quotes stay
+# text. A quote with a brace or a parenthesis in it holds no blank, so no command either.
 _CLOSED_PATTERN_RE = re.compile(
-    r"""(?s)(?<!\$)\$\{!?\w+[#%/^,](?:\\.|'[^'{}(`]*'|"(?:\\.|[^"\\{}(`])*"|[^\\'"{}(`$]|\$(?!['"]))*\}""")
+    r"""(?s)(?<!\$)\$\{!?\w+(?:\[[\w@*]+\])?[#%/^,](?:\\.|'(?=[^'{}(]*'|[^'\s$]*')[^'`]*'"""
+    r"""|"(?=(?:\\.|[^"\\{}(])*"|[^"\\\s$]*")(?:\\.|[^"\\`])*"|[^\\'"{}(`$]|\$(?!['"]))*\}""")
 _CLOSER = {"{": "}", "[": "]", "(": ")"}
 
 
@@ -2044,6 +2046,10 @@ def _tokenize(raw):
     try:
         return shlex.split(raw, comments=False), False
     except ValueError:
+        # shlex ends `"${v%'"'}"` at its second `"`: the quotes in the pattern go first.
+        flat = _CLOSED_PATTERN_RE.sub(lambda m: re.sub("['\"]", "", m[0]), raw)
+        if flat != raw:
+            return _tokenize(flat)[0], True
         # Unbalanced quote / stray backslash. Fall back to a naive split and SAY
         # SO — a caller that treats a degraded parse as a clean "nothing found"
         # is how a guard goes quiet without anyone noticing.
