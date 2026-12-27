@@ -225,6 +225,15 @@ describe('search, filter and order', () => {
     expect(screen.getByRole('combobox', { name: 'Відповідальний: Lena Lead' })).toBeInTheDocument()
   })
 
+  it('in English the filter offers everyone responsible, not owners', async () => {
+    await loadCatalog('en')
+    renderPage()
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    await userEvent.click(screen.getByTestId('projects-senior-filter'))
+    const [everyone] = await screen.findAllByRole('option')
+    expect(everyone).toHaveTextContent(/^Everyone responsible$/)
+  })
+
   it('a senior without a project here can be picked too', async () => {
     replies.active = ok([BETA])
     renderPage()

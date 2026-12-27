@@ -41,12 +41,24 @@ const secondsLeft = () => {
 
 describe('ProjectCredentialsSection — 429 cooldown countdown', () => {
   beforeEach(async () => {
+    reveal.mutateAsync.mockClear()
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-11-11T12:00:00Z'))
     await loadCatalog('en')
   })
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('says the wait in Ukrainian with a space before the unit', async () => {
+    await loadCatalog('uk')
+    render(<ProjectCredentialsSection projectId="proj-1" canEdit={false} />, {
+      wrapper: I18nTestProvider,
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('credentials-reveal-btn-cred-1'))
+    })
+    expect(screen.getByText('Доступно через 60 с')).toBeInTheDocument()
   })
 
   it('decreases the visible seconds every second, then re-enables reveal', async () => {

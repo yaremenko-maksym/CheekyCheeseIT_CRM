@@ -251,6 +251,9 @@ describe('ProjectEditFields — Surface A (drop-share ShareSlider)', () => {
     expect(screen.getByTestId('project-edit-drop-share-section')).toBeInTheDocument()
     const input = screen.getByTestId('project-edit-drop-share-override')
     expect(input).not.toBeDisabled()
+    expect(screen.getByTestId('project-edit-drop-share-section')).toHaveTextContent(
+      'За замовчуванням 5%. Те саме значення знімає індивідуальну частку дропа за проєктом.',
+    )
   })
 
   it('hides the section entirely when dropId is null (not a drop-project)', () => {

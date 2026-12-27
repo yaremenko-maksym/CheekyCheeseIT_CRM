@@ -246,6 +246,17 @@ describe('the form of a password', () => {
     expect(field).toHaveAttribute('type', 'text')
   })
 
+  it('its eye is named by what a press does', async () => {
+    await show(true)
+    await userEvent.click(screen.getByTestId('credentials-add-btn'))
+    const form = within(await screen.findByRole('dialog'))
+    await userEvent.click(form.getByRole('button', { name: 'Показати пароль' }))
+    expect(form.queryByRole('button', { name: 'Показати пароль' })).toBeNull()
+    await userEvent.click(form.getByRole('button', { name: 'Приховати пароль' }))
+    expect(form.getByRole('button', { name: 'Показати пароль' })).toBeInTheDocument()
+    expect(form.queryByRole('button', { name: 'Приховати пароль' })).toBeNull()
+  })
+
   it('«Зберегти» keeps its words and focus while the answer is on its way', async () => {
     api.post.mockReturnValue(new Promise(() => {}))
     await show(true)
