@@ -648,7 +648,7 @@ const IconButton = forwardRef<
           type="button"
           variant="ghost"
           size="sm"
-          className="size-11 p-1.5 lg:pointer-fine:size-7 text-muted-foreground hover:text-foreground aria-disabled:pointer-events-none aria-disabled:opacity-50"
+          className="size-11 p-1.5 lg:pointer-fine:size-7 text-muted-foreground hover:text-foreground aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           aria-label={label}
           aria-pressed={ariaPressed}
           // Not `disabled`: a browser drops the focus of a disabled button to <body>.

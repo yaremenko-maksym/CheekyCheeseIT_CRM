@@ -62,6 +62,9 @@ describe('ProjectCredentialsSection — 429 cooldown countdown', () => {
     })
     expect(secondsLeft()).toBe(60)
     expect(button).toHaveAttribute('aria-disabled', 'true')
+    // The second click of a double click stays on the button and does nothing.
+    expect(button).toHaveClass('aria-disabled:cursor-not-allowed')
+    expect(button).not.toHaveClass('aria-disabled:pointer-events-none')
     fireEvent.click(button)
     expect(reveal.mutateAsync).toHaveBeenCalledTimes(1)
 
