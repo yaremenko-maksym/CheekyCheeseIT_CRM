@@ -200,7 +200,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Resolve image tag
         id: meta
@@ -622,7 +622,7 @@ jobs:
       # (possibly abbreviated) rollback target locally.
       - name: Checkout (rollback target file verification) — full history
         if: ${{ inputs.image_tag != '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -969,7 +969,7 @@ jobs:
       # required media dependency even though the Workers-AI integration also
       # happens to consume the same GitHub secret.
       - name: Checkout deployment validation
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validate meeting recorder media R2 deployment inputs
         env:
@@ -1387,7 +1387,7 @@ jobs:
       # commit this run started on. ────────────────────────────────────────
       - name: Checkout (for compose files)
         if: ${{ inputs.image_tag == '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # ── Rollback path: pin the checkout to the ACTUAL commit being
       # redeployed, not whatever `main` happens to be right now ───────────
@@ -1413,7 +1413,7 @@ jobs:
       # resolve the (possibly abbreviated) sha locally sidesteps that limit.
       - name: Checkout (for compose files) — rollback, full history
         if: ${{ inputs.image_tag != '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -1766,7 +1766,7 @@ jobs:
       # unlike the two deliberately `if: always()` checkouts later in this job
       # that exist so their post-mortem steps survive a failed deploy.
       - name: Checkout (for the deploy script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Same scp-action pattern as scripts/devops/check-backup-freshness.sh and
       # check-security-headers.sh in the copy-compose job: the file lands under
@@ -1974,7 +1974,7 @@ jobs:
       # prerendered content yet simply serves the EN fallback (still a valid
       # 200), so notifying it early is harmless, not incorrect.
       - name: Checkout (for IndexNow ping script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Ping IndexNow (Bing + Yandex)
         env:
@@ -2066,7 +2066,7 @@ jobs:
       # so this block gets its own always-run checkout rather than depending on that one.
       - name: Checkout (for backup-freshness + alert scripts)
         if: always()
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check backup freshness on VPS (SSH)
         id: backup_freshness_ssh
@@ -2162,7 +2162,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout (smoke script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Smoke-check production from outside (no credentials)
         env:

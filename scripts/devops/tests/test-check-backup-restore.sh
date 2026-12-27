@@ -753,7 +753,7 @@ permissions:
 contents: read
 steps:
 - name: Checkout (full history, to read the deployed commit's schema)
-uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 - name: Resolve the deployed commit and its declared tables
 set -euo pipefail
 if ! [[ "$commit" =~ ^[0-9a-f]{7,40}$ ]]; then

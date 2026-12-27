@@ -13,7 +13,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
 
 GUARD="check-actions-pinned-sha.py"
-SHA="11d5960a326750d5838078e36cf38b85af677262"
+SHA="3d3c42e5aac5ba805825da76410c181273ba90b1"
 
 WS="$(guard_test_workspace)"
 trap 'rm -rf "$WS"' EXIT
@@ -53,7 +53,7 @@ echo
 # ── positive ───────────────────────────────────────────────────────────────────
 assert_green "SHA + '# vX.Y.Z' comment passes" \
   --contains "uses: lines found:            1" --contains "Violations found:             0" \
-  -- run_guard "$(make_case sha-ok "${HEAD}      - uses: actions/checkout@$SHA # v4.4.0
+  -- run_guard "$(make_case sha-ok "${HEAD}      - uses: actions/checkout@$SHA # v7.0.1
 ")"
 
 assert_green "SHA + '# vX' (major-only) comment, subpath action passes" \
@@ -94,13 +94,13 @@ assert_red "pin-exempt with an empty reason -> red" \
 
 assert_red "one bad ref among good ones is still caught -> red" \
   --contains "uses: lines found:            3" --contains "Violations found:             1" \
-  -- run_guard "$(make_case mixed "${HEAD}      - uses: actions/checkout@$SHA # v4.4.0
+  -- run_guard "$(make_case mixed "${HEAD}      - uses: actions/checkout@$SHA # v7.0.1
       - uses: ./.github/actions/setup
       - uses: actions/setup-node@v4
 ")"
 
 # ── checkout under a permissions block without contents (audit F follow-up) ────
-CO="      - uses: actions/checkout@$SHA # v4.4.0
+CO="      - uses: actions/checkout@$SHA # v7.0.1
 "
 JOB='jobs:
   alert:
