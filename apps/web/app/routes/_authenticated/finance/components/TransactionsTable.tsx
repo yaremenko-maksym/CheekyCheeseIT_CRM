@@ -7,7 +7,7 @@ import { useLocale } from '@/lib/i18n'
 import { useSearchShortcut, useShortcuts } from '@/lib/shortcuts'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { cn } from '@/lib/utils'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -148,6 +148,7 @@ function FilterSelect({
     >
       <SelectTrigger
         className={cn(
+          // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
           'h-8 text-xs w-auto min-w-32 max-w-44 @max-[800px]:min-w-20 pointer-coarse:h-11',
           className,
         )}
@@ -502,17 +503,16 @@ export function TransactionsTable({
             )}
             {/* Last: it comes with the data and must not move the lists before it. */}
             {isPresetAwaited && (
-              <span
-                aria-hidden="true"
-                className={cn(
-                  buttonVariants({ variant: 'outline' }),
-                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                  'invisible h-8 shrink-0 gap-1.5 px-2.5 text-xs pointer-coarse:h-11',
-                )}
+              <Button
+                asChild
+                variant="outline"
+                className="invisible h-8 shrink-0 gap-1.5 px-2.5 text-xs pointer-coarse:h-11"
               >
-                {t`Очікує валідації`}
-                <span className="px-1.5 text-xs leading-5 font-semibold">1</span>
-              </span>
+                <span aria-hidden="true" data-testid="finance-preset-place">
+                  {t`Очікує валідації`}
+                  <span className="px-1.5 text-xs leading-5 font-semibold">1</span>
+                </span>
+              </Button>
             )}
             {showPreset && (
               <Button
@@ -562,9 +562,9 @@ export function TransactionsTable({
           </span>
         }
       />
-      {cached && onRetry && (!online || (error && !loading)) ? (
+      {cached && onRetry ? (
         // §9.3: cached rows stay; one alert names the data's age (offline, or a failed refetch).
-        <div className="px-4 pt-2">
+        <div className="px-4 pt-2 empty:hidden">
           <StaleDataNotice
             offline={!online}
             failed={error && !loading}

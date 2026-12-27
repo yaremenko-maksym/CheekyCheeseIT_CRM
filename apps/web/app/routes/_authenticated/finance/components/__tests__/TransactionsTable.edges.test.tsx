@@ -155,6 +155,48 @@ describe('TransactionsTable toolbar', () => {
     expect(screen.getByTestId('finance-preset-queue')).toHaveClass('border-primary')
   })
 
+  it.each([
+    ['an ADMIN whose list loads', { loading: true, transactions: [] }, true],
+    ['an ADMIN whose list is here', { transactions: [] }, false],
+    [
+      'an ADMIN who filters',
+      { loading: true, transactions: [], search: { type: 'EXPENSE' } },
+      false,
+    ],
+    ['an ADMIN whose cached rows show it already', { loading: true }, false],
+    ['another role', { role: 'SENIOR', loading: true, transactions: [] }, false],
+  ] as const)('the place of the preset is kept for %s: %o, %s', (_, over, isKept) => {
+    setup(over as Partial<Props>)
+    const place = screen.queryByTestId('finance-preset-place')
+    expect(place?.textContent ?? null).toBe(isKept ? 'Очікує валідації1' : null)
+  })
+
+  it('missing rates are said over the rows only, with a retry of their own', () => {
+    const { rerender } = setup()
+    const notice = () => screen.queryByTestId('finance-rates-unavailable')
+    expect(notice()).not.toBeInTheDocument()
+    const onRetryRates = vi.fn()
+    rerender({ ratesFailed: true, onRetryRates })
+    fireEvent.click(within(notice()!).getByRole('button', { name: 'Повторити' }))
+    expect(onRetryRates).toHaveBeenCalledOnce()
+    rerender({ ratesFailed: true, error: true })
+    expect(notice()).toBeInTheDocument()
+    rerender({ ratesFailed: true, loading: true, transactions: [] })
+    expect(notice()).not.toBeInTheDocument()
+    rerender({ ratesFailed: true, error: true, transactions: [], updatedAt: 0 })
+    expect(notice()).not.toBeInTheDocument()
+  })
+
+  it('rows of a list that is loading again wait for the answer', () => {
+    setup({ loading: true })
+    expect(grid.props!.rows).toEqual([])
+  })
+
+  it('the empty search box says what it is', () => {
+    setup()
+    expect(box()).toHaveAttribute('placeholder', 'Пошук')
+  })
+
   it('the preset off is not marked', () => {
     setup()
     expect(screen.getByTestId('finance-preset-queue')).not.toHaveClass('border-primary')
@@ -235,8 +277,18 @@ describe('TransactionsTable → grid wiring', () => {
   it('passes the optional row handlers when given, and the selected row', () => {
     const onInitiatePayout = vi.fn()
     const onAttachReceipt = vi.fn()
-    setup({ onInitiatePayout, onAttachReceipt, selectedId: 'b' })
+    const onRestore = vi.fn()
+    const onEditManagerAttribution = vi.fn()
+    setup({
+      onInitiatePayout,
+      onAttachReceipt,
+      onRestore,
+      onEditManagerAttribution,
+      selectedId: 'b',
+    })
     const h = grid.props!.handlers as Record<string, unknown>
+    expect(h.onRestore).toBe(onRestore)
+    expect(h.onEditManagerAttribution).toBe(onEditManagerAttribution)
     expect(h.onInitiatePayout).toBe(onInitiatePayout)
     expect(h.onAttachReceipt).toBe(onAttachReceipt)
     expect(grid.props!.selectedId).toBe('b')
