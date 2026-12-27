@@ -257,6 +257,25 @@ describe('IdentitySection — fields and validation', () => {
     await waitFor(() => expect(input).toHaveClass('border-destructive'))
   })
 
+  it.each(['user-dialog-email', 'user-dialog-personal-email'])(
+    '%s is refused on blur one character over 255',
+    async (testId) => {
+      render(<Harness isCreate />)
+      const input = screen.getByTestId(testId)
+      // Labels of at most 63 characters, so only the whole length is wrong.
+      const domain = `${`${'d'.repeat(60)}.`.repeat(3)}ua`
+      const email = (length: number) => `${'a'.repeat(length - domain.length - 1)}@${domain}`
+      fireEvent.change(input, { target: { value: email(255) } })
+      fireEvent.blur(input)
+      await Promise.resolve()
+      expect(input).not.toHaveAttribute('aria-invalid')
+      fireEvent.change(input, { target: { value: email(256) } })
+      fireEvent.blur(input)
+      expect(await screen.findByText('Email не довше 255 символів')).toBeVisible()
+      expect(input).toHaveAttribute('aria-invalid', 'true')
+    },
+  )
+
   it('an invalid personal email shows an error; a valid distinct one does not', async () => {
     render(<Harness isCreate email="a@example.com" />)
     const input = screen.getByTestId('user-dialog-personal-email')

@@ -1,9 +1,11 @@
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { useLingui } from '@lingui/react/macro'
+import { updateProfileSchema } from '@crm/shared'
 import { TechAutocompleteInput } from '@/components/ui/tech-autocomplete-input'
 import { useFieldIssue } from '../form-issues'
 import { Field, Section, FieldNote } from '../section'
 import { RolesSection } from './RolesSection'
+import { fieldError } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -40,15 +42,24 @@ export function TechStackSection({ form }: TechStackSectionProps) {
               )}
             </form.Field>
           ) : (
-            <form.Field name="techStack">
+            <form.Field
+              name="techStack"
+              validators={{
+                onChange: ({ value }) => fieldError(updateProfileSchema.shape.techStack, value),
+              }}
+            >
               {(field) => (
-                <Field label={t`Технології`} name="techStack">
-                  <TechAutocompleteInput
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    onBlur={field.handleBlur}
-                    placeholder={t`Почніть вводити: React, Node.js`}
-                  />
+                <Field label={t`Технології`} name="techStack" error={field.state.meta.errors[0]}>
+                  {(control) => (
+                    <TechAutocompleteInput
+                      id={control.id}
+                      errorId={control['aria-describedby']}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      onBlur={field.handleBlur}
+                      placeholder={t`Почніть вводити: React, Node.js`}
+                    />
+                  )}
                 </Field>
               )}
             </form.Field>

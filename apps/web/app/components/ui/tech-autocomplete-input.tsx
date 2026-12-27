@@ -23,6 +23,8 @@ export interface TechAutocompleteInputProps {
   className?: string
   /** Id of the field's inline error, wired to the text input as `aria-describedby`. */
   errorId?: string | undefined
+  /** Id of the text input, for its label. */
+  id?: string | undefined
 }
 
 const DEFAULT_MAX_ITEMS = 30
@@ -54,6 +56,7 @@ export function TechAutocompleteInput({
   onBlur,
   className,
   errorId,
+  id,
 }: TechAutocompleteInputProps) {
   const { t } = useLingui()
   const [input, setInput] = useState('')
@@ -208,6 +211,7 @@ export function TechAutocompleteInput({
       <div className="relative">
         <Input
           ref={inputRef}
+          id={id}
           value={input}
           onChange={(e) => {
             setInput(e.target.value)
@@ -217,7 +221,7 @@ export function TechAutocompleteInput({
           onFocus={() => setIsFocused(true)}
           placeholder={
             limitReached
-              ? t`Досягнуто ліміт ${maxItems} тегів`
+              ? t`Досягнуто ліміту: ${maxItems} тегів`
               : (placeholder ?? t`Почніть вводити технологію`)
           }
           disabled={limitReached}

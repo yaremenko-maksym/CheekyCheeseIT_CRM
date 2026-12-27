@@ -1,7 +1,7 @@
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { Coins, Info, Landmark } from 'lucide-react'
-import type { PaymentMethod } from '@crm/shared'
+import { bankUahRequisitesSchema, usdtRequisitesSchema, type PaymentMethod } from '@crm/shared'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
@@ -10,7 +10,7 @@ import { translateZodCode } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { type Role } from '../constants'
 import { Field, Section } from '../section'
-import { ibanPattern, isUsdtOnly, rnokppPattern, usdtWalletPattern } from './validation'
+import { fieldError, ibanPattern, isUsdtOnly, rnokppPattern, usdtWalletPattern } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -20,6 +20,8 @@ type AnyForm = ReactFormExtendedApi<any, any, any, any, any, any, any, any, any,
 
 interface PaymentRequisitesSectionProps {
   form: Pick<AnyForm, 'Field' | 'Subscribe'>
+  /** The person's own payout details: the wallet label and the bank name have a maximum. */
+  own?: boolean
 }
 
 /**
@@ -28,7 +30,7 @@ interface PaymentRequisitesSectionProps {
  * Pure move out of UserDialog — method gating and validators unchanged. Payload
  * building stays in the parent `onSubmit`.
  */
-export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps) {
+export function PaymentRequisitesSection({ form, own = false }: PaymentRequisitesSectionProps) {
   const { t, i18n } = useLingui()
   return (
     <form.Subscribe selector={(s) => s.values.role}>
@@ -134,9 +136,21 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         )
                       }}
                     </form.Field>
-                    <form.Field name="walletUsdtLabel">
+                    <form.Field
+                      name="walletUsdtLabel"
+                      validators={{
+                        onBlur: ({ value, fieldApi }) =>
+                          own && fieldApi.state.meta.isDirty
+                            ? fieldError(usdtRequisitesSchema.shape.walletUsdtLabel, value.trim())
+                            : undefined,
+                      }}
+                    >
                       {(field) => (
-                        <Field label={t`Мітка гаманця (необов’язково)`} name="walletUsdtLabel">
+                        <Field
+                          label={t`Мітка гаманця (необов’язково)`}
+                          name="walletUsdtLabel"
+                          error={field.state.meta.errors[0]}
+                        >
                           {(control) => (
                             <Input
                               {...control}
@@ -157,9 +171,10 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                       validators={{
                         onBlur: ({ value, fieldApi }) => {
                           if (!fieldApi.state.meta.isDirty) return undefined
-                          return value.trim().length >= 3
-                            ? undefined
-                            : translateZodCode('RECIPIENT_NAME_MIN')
+                          return fieldError(
+                            bankUahRequisitesSchema.shape.bankUahRecipient,
+                            value.trim(),
+                          )
                         },
                       }}
                     >
@@ -263,9 +278,24 @@ export function PaymentRequisitesSection({ form }: PaymentRequisitesSectionProps
                         )
                       }}
                     </form.Field>
-                    <form.Field name="bankUahBankName">
+                    <form.Field
+                      name="bankUahBankName"
+                      validators={{
+                        onBlur: ({ value, fieldApi }) =>
+                          own && fieldApi.state.meta.isDirty
+                            ? fieldError(
+                                bankUahRequisitesSchema.shape.bankUahBankName,
+                                value.trim(),
+                              )
+                            : undefined,
+                      }}
+                    >
                       {(field) => (
-                        <Field label={t`Банк (необов’язково)`} name="bankUahBankName">
+                        <Field
+                          label={t`Банк (необов’язково)`}
+                          name="bankUahBankName"
+                          error={field.state.meta.errors[0]}
+                        >
                           {(control) => (
                             <Input
                               {...control}

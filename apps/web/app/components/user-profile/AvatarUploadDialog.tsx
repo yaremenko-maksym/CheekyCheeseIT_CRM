@@ -120,7 +120,8 @@ export function AvatarUploadDialog({
   function takeLink(address: string) {
     const protocol = URL.canParse(address) && new URL(address).protocol
     if (!address) setError(t`Введіть посилання на зображення`)
-    else if (!protocol) setError(t`Некоректне посилання`)
+    else if (!protocol)
+      setError(t`Вставте повне посилання на зображення, що починається з https://`)
     else if (protocol !== 'https:') setError(t`Посилання має починатися з https://`)
     else startCrop(address)
   }

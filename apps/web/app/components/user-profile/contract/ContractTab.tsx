@@ -45,7 +45,7 @@ const STATUS_VARIANTS: Record<
 // ─── Frozen banner messages ───────────────────────────────────────────────────
 
 const FROZEN_BANNERS: Partial<Record<EmployeeContractStatus, MessageDescriptor>> = {
-  READY_TO_SIGN: msg`Контракт надіслано на підпис, тому редагування заблоковано. Щоб внести правки, поверніть його в чернетку`,
+  READY_TO_SIGN: msg`Контракт надіслано на підпис, редагування заблоковано. Щоб внести правки, поверніть його в чернетку`,
   SIGNED: msg`Контракт підписано, тому редагування заблоковано. Повернення в чернетку скине підпис і онбординг`,
 } satisfies Partial<Record<EmployeeContractStatus, MessageDescriptor>>
 
@@ -277,7 +277,10 @@ export function ContractTab({
       className="flex items-center justify-center rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
       data-testid="contract-signed-pdf-withheld"
     >
-      <Trans>Підписаний контракт може переглядати лише його користувач або адміністратор</Trans>
+      <Trans>
+        Підписаний контракт може переглядати лише співробітник, з яким його укладено, або
+        адміністратор
+      </Trans>
     </div>
   )
 

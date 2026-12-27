@@ -115,7 +115,7 @@ export function RejoinTeamDialog({ open, onClose }: { open: boolean; onClose: ()
           // `me` is whoever the cookie names: another tab may have signed in someone else.
           mayGo: () => isStillSignedInAs(queryClient, openedBy.current),
           send: () => api.post('/users/me/rejoin-team', data),
-          saved: msg`Команду оновлено`,
+          saved: data.teamMode === 'CREATE_NEW' ? msg`Команду створено` : msg`Команду оновлено`,
           refresh: [
             ['teams'],
             ['team'],

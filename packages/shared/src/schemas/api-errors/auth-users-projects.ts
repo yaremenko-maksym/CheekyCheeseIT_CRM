@@ -257,11 +257,11 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   ADMIN_CREATION_FORBIDDEN: /* i18n */ {
     id: 'api-error.ADMIN_CREATION_FORBIDDEN',
-    message: 'Створити адміністратора не можна: пул фіксований',
+    message: 'Створити адміністратора не можна: нових адміністраторів у CRM не додають',
   },
   ADMIN_ROLE_ASSIGNMENT_FORBIDDEN: /* i18n */ {
     id: 'api-error.ADMIN_ROLE_ASSIGNMENT_FORBIDDEN',
-    message: 'Призначити роль адміністратора не можна: пул фіксований',
+    message: 'Призначити роль адміністратора не можна: нових адміністраторів у CRM не додають',
   },
   ALREADY_ACTIVE_PROJECT_MEMBER: /* i18n */ {
     id: 'api-error.ALREADY_ACTIVE_PROJECT_MEMBER',
@@ -337,7 +337,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   DROP_CREATE_VIA_DEDICATED_ENDPOINT: /* i18n */ {
     id: 'api-error.DROP_CREATE_VIA_DEDICATED_ENDPOINT',
-    message: 'Створити дропа цим способом не можна',
+    message: 'Дропа створюють окремо, разом із його командою',
   },
   DROP_NOT_FOUND: /* i18n */ {
     id: 'api-error.DROP_NOT_FOUND',
@@ -349,7 +349,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT: /* i18n */ {
     id: 'api-error.DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT',
-    message: 'Змінити роль на «дроп» цим способом не можна',
+    message: 'Змінити роль на «дроп» не можна: дропа створюють окремо, разом із його командою',
   },
   DROP_SHARE_OVERRIDE_FORBIDDEN: /* i18n */ {
     id: 'api-error.DROP_SHARE_OVERRIDE_FORBIDDEN',
@@ -422,7 +422,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   IMPERSONATION_SELF_FORBIDDEN: /* i18n */ {
     id: 'api-error.IMPERSONATION_SELF_FORBIDDEN',
-    message: 'Увійти як самого себе не можна',
+    message: 'Не можна ввійти від імені самого себе: ви вже у своєму обліковому записі',
   },
   IMPERSONATION_TARGET_ADMIN_FORBIDDEN: /* i18n */ {
     id: 'api-error.IMPERSONATION_TARGET_ADMIN_FORBIDDEN',
@@ -495,7 +495,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN',
-    message: 'Пропозицію частки, зроблену для вас, розглядає адміністратор',
+    message: 'Рішення про запропоновану вам частку ухвалює адміністратор',
   },
   PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN: /* i18n */ {
     id: 'api-error.PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN',
@@ -507,7 +507,8 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_USER_NOT_EXCLUSIVE: /* i18n */ {
     id: 'api-error.MANAGER_USER_NOT_EXCLUSIVE',
-    message: 'Ця людина працює також в інших проєктах або командах. Зверніться до адміністратора',
+    message:
+      'Ця людина працює також поза вашими проєктами й командами. Зверніться до адміністратора',
   },
   MANAGER_ROLE_CHANGE_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_ROLE_CHANGE_FORBIDDEN',
@@ -691,8 +692,9 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
     'Your access to the CRM has been turned off. If this is a mistake, contact an admin',
   ACTIVE_MEMBER_NOT_FOUND: 'Active member not found in the project',
   ADMIN_CANNOT_CHANGE_OWN_ROLE: "An admin can't change their own role",
-  ADMIN_CREATION_FORBIDDEN: "You can't create an admin: the pool is fixed",
-  ADMIN_ROLE_ASSIGNMENT_FORBIDDEN: "You can't assign the admin role: the pool is fixed",
+  ADMIN_CREATION_FORBIDDEN: "You can't create an admin: new admins are not added in the CRM",
+  ADMIN_ROLE_ASSIGNMENT_FORBIDDEN:
+    "You can't assign the admin role: new admins are not added in the CRM",
   ALREADY_ACTIVE_PROJECT_MEMBER: 'The user is already an active member of this project',
   ALREADY_HAS_ACTIVE_TEAM: 'You already have an active team',
   ARCHIVED_USER_CANNOT_JOIN_PROJECT: "The user is archived — they can't be added to the project",
@@ -711,10 +713,11 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   DROP_ARCHIVED: 'The drop is already archived',
   DROP_ARCHIVE_ADMIN_ONLY: 'Only an admin can archive a drop',
   DROP_CREATE_ADMIN_ONLY: 'Only an admin can create a drop',
-  DROP_CREATE_VIA_DEDICATED_ENDPOINT: "A drop can't be created this way",
+  DROP_CREATE_VIA_DEDICATED_ENDPOINT: 'A drop is created separately, together with its team',
   DROP_NOT_FOUND: 'Drop not found',
   DROP_PROJECT_ACCESS_DENIED: 'Drop projects are only available to drops',
-  DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT: "The role can't be changed to drop this way",
+  DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT:
+    "The role can't be changed to drop: a drop is created separately, together with its team",
   DROP_SHARE_OVERRIDE_FORBIDDEN: "Only an admin can change the drop's project share",
   DROP_TEAM_ID_REQUIRED: 'Choose the drop team to add the senior to',
   EMAIL_ALREADY_IN_USE: 'This email is already taken. Enter a different one',
@@ -734,7 +737,8 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
     "You're already signed in as another employee — return to your own account first",
   IMPERSONATION_NOT_ACTIVE: "You're not signed in as another employee",
   IMPERSONATION_ORIGIN_UNAVAILABLE: "Couldn't return to your own account. Sign in again",
-  IMPERSONATION_SELF_FORBIDDEN: "You can't sign in as yourself",
+  IMPERSONATION_SELF_FORBIDDEN:
+    "You can't sign in as yourself: you are already in your own account",
   IMPERSONATION_TARGET_ADMIN_FORBIDDEN: "You can't sign in as another admin",
   INVITE_ALREADY_USED: 'The invitation has already been used',
   INVITE_EXPIRED: 'The invitation has expired',
@@ -755,7 +759,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
     'The drop is still tied to a project or a drop team. An administrator changes the role',
   MANAGER_FIELD_FORBIDDEN: 'Only an administrator can change this field',
   MANAGER_CREATE_ROLE_FORBIDDEN: 'A manager can only create a senior, a junior or HR',
-  MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: 'An administrator handles a share proposal made for you',
+  MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: 'An admin decides on the share proposed for you',
   PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN:
     "On a manager's own project the senior share is always 0 and cannot be changed",
   MANAGER_PROJECT_OUT_OF_SCOPE: "This isn't your project",

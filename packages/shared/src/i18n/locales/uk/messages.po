@@ -359,17 +359,9 @@ msgstr "Назад до умов використання"
 msgid "Назва — «До CRM», а в поле адреси вставте скопійований скрипт. Збережіть."
 msgstr "Назва — «До CRM», а в поле адреси вставте скопійований скрипт. Збережіть."
 
-#: apps/web/app/components/user-profile/self-edit/SelfEditPanel.tsx
-msgid "Email прив’язано до облікового запису Google і не можна змінити"
-msgstr "Email прив’язано до облікового запису Google і не можна змінити"
-
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Онбординг завершено!"
 msgstr "Онбординг завершено!"
-
-#: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
-msgid "Немає доступу до цього пароля"
-msgstr "Немає доступу до цього пароля"
 
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Зміни ще не можна зберегти"
@@ -823,6 +815,10 @@ msgstr "Видалити місце роботи {position}"
 msgid "Розпізнавання перервалося на боці сервера. Завантажте файл ще раз або заповніть резюме вручну."
 msgstr "Розпізнавання перервалося на боці сервера. Завантажте файл ще раз або заповніть резюме вручну."
 
+#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
+msgid "Вставте повне посилання на зображення, що починається з https://"
+msgstr "Вставте повне посилання на зображення, що починається з https://"
+
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Новий тип сповіщень"
 msgstr "Новий тип сповіщень"
@@ -1251,6 +1247,10 @@ msgstr "МОЇ ДОХОДИ"
 msgid "Змініть пошук або фільтри."
 msgstr "Змініть пошук або фільтри."
 
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Команду створено"
+msgstr "Команду створено"
+
 #: apps/web/app/hooks/use-vacancies.ts
 msgid "Не вдалося видалити вакансію. Спробуйте ще раз"
 msgstr "Не вдалося видалити вакансію. Спробуйте ще раз"
@@ -1597,6 +1597,10 @@ msgstr "Доходи в роботі"
 #: apps/web/app/lib/axios-utils.ts
 msgid "Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз"
 msgstr "Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз"
+
+#: apps/web/app/lib/axios-utils.ts
+msgid "Файл занадто великий. Зменште його або виберіть інший."
+msgstr "Файл занадто великий. Зменште його або виберіть інший."
 
 #. placeholder {0}: variable.key
 #: apps/web/app/components/contracts/VariablesPanel.tsx
@@ -2029,10 +2033,6 @@ msgstr "нерівний край тексту"
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "Шрифт не показує частину символів"
 msgstr "Шрифт не показує частину символів"
-
-#: apps/web/app/components/pending-share/cancel-pending-share.tsx
-msgid "Пропозицію скасовано. Діє попередній відсоток"
-msgstr "Пропозицію скасовано. Діє попередній відсоток"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
@@ -2579,6 +2579,10 @@ msgstr "Причина звільнення (обов’язково)"
 msgid "Сеньйора змінено"
 msgstr "Сеньйора змінено"
 
+#: apps/web/app/components/user-profile/self-edit/SelfEditPanel.tsx
+msgid "Email прив’язано до облікового запису Google, тому його не можна змінити"
+msgstr "Email прив’язано до облікового запису Google, тому його не можна змінити"
+
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Введіть посилання на зображення"
 msgstr "Введіть посилання на зображення"
@@ -2621,7 +2625,7 @@ msgstr "Адміністратор не може змінити власну р�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.ADMIN_CREATION_FORBIDDEN"
-msgstr "Створити адміністратора не можна: пул фіксований"
+msgstr "Створити адміністратора не можна: нових адміністраторів у CRM не додають"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2636,7 +2640,7 @@ msgstr "Доступно лише адміністратору та HR"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.ADMIN_ROLE_ASSIGNMENT_FORBIDDEN"
-msgstr "Призначити роль адміністратора не можна: пул фіксований"
+msgstr "Призначити роль адміністратора не можна: нових адміністраторів у CRM не додають"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -3001,7 +3005,7 @@ msgstr "Створення дропа доступне лише адмініст
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.DROP_CREATE_VIA_DEDICATED_ENDPOINT"
-msgstr "Створити дропа цим способом не можна"
+msgstr "Дропа створюють окремо, разом із його командою"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -3016,7 +3020,7 @@ msgstr "Проєкти дропа доступні лише дропам"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT"
-msgstr "Змінити роль на «дроп» цим способом не можна"
+msgstr "Змінити роль на «дроп» не можна: дропа створюють окремо, разом із його командою"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -3906,7 +3910,7 @@ msgstr "Не вдалося повернутися до вашого облік�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.IMPERSONATION_SELF_FORBIDDEN"
-msgstr "Увійти як самого себе не можна"
+msgstr "Не можна ввійти від імені самого себе: ви вже у своєму обліковому записі"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4256,7 +4260,7 @@ msgstr "Менеджер не отримує зарплату. Приберіт�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN"
-msgstr "Пропозицію частки, зроблену для вас, розглядає адміністратор"
+msgstr "Рішення про запропоновану вам частку ухвалює адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4286,7 +4290,7 @@ msgstr "Це не ваша команда"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_USER_NOT_EXCLUSIVE"
-msgstr "Ця людина працює також в інших проєктах або командах. Зверніться до адміністратора"
+msgstr "Ця людина працює також поза вашими проєктами й командами. Зверніться до адміністратора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts
@@ -5454,6 +5458,10 @@ msgstr "Приховані вакансії можна повернути зві
 msgid "Сеньйорів не підібрано автоматично"
 msgstr "Сеньйорів не підібрано автоматично"
 
+#: apps/web/app/components/ui/tech-autocomplete-input.tsx
+msgid "Досягнуто ліміту: {maxItems} тегів"
+msgstr "Досягнуто ліміту: {maxItems} тегів"
+
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "Системні змінні"
 msgstr "Системні змінні"
@@ -6578,6 +6586,7 @@ msgid "Загальні нотатки"
 msgstr "Загальні нотатки"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
+#: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Немає доступу до цього пароля. Зверніться до адміністратора."
 msgstr "Немає доступу до цього пароля. Зверніться до адміністратора."
 
@@ -6900,10 +6909,6 @@ msgstr "Без проєкту"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Дата виплати"
 msgstr "Дата виплати"
-
-#: apps/web/app/components/user-profile/contract/ContractTab.tsx
-msgid "Підписаний контракт може переглядати лише його користувач або адміністратор"
-msgstr "Підписаний контракт може переглядати лише його користувач або адміністратор"
 
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "<0>{entityName}</0> і {projects, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}} підуть в архів."
@@ -9636,6 +9641,10 @@ msgstr "Не вдалося завантажити чергу"
 msgid "Частка сеньйора"
 msgstr "Частка сеньйора"
 
+#: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
+msgid "Після зміни email <0>{name}</0> може втратити вхід через Google. Якщо користувач уже входив у CRM, нова адреса має належати тому самому обліковому запису Google: інший CRM не прийме."
+msgstr "Після зміни email <0>{name}</0> може втратити вхід через Google. Якщо користувач уже входив у CRM, нова адреса має належати тому самому обліковому запису Google: інший CRM не прийме."
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailView.tsx
 msgid "Видалити співбесіду?"
 msgstr "Видалити співбесіду?"
@@ -9794,10 +9803,6 @@ msgstr "Вкажіть, чому дата така давня"
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Мідл"
 msgstr "Мідл"
-
-#: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
-msgid "Некоректне посилання"
-msgstr "Некоректне посилання"
 
 #: apps/web/app/components/onboarding/TosUpdateBanner.tsx
 msgid "Опубліковано нову версію Умов використання. <0>Читати →</0>"
@@ -9988,10 +9993,6 @@ msgstr "Початок не може бути в майбутньому"
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 msgid "Відкрити програвач"
 msgstr "Відкрити програвач"
-
-#: apps/web/app/components/user-profile/contract/ContractTab.tsx
-msgid "Контракт надіслано на підпис, тому редагування заблоковано. Щоб внести правки, поверніть його в чернетку"
-msgstr "Контракт надіслано на підпис, тому редагування заблоковано. Щоб внести правки, поверніть його в чернетку"
 
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
 msgid "Скинути контракт до шаблону?"
@@ -10393,6 +10394,10 @@ msgstr "Місяць"
 msgid "Відкрити проєкт {0}"
 msgstr "Відкрити проєкт {0}"
 
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Контракт надіслано на підпис, редагування заблоковано. Щоб внести правки, поверніть його в чернетку"
+msgstr "Контракт надіслано на підпис, редагування заблоковано. Щоб внести правки, поверніть його в чернетку"
+
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 msgid "Компанія вже нарахувала вам цю суму, але ще не перерахувала — окремо від «Виплачено» вище"
 msgstr "Компанія вже нарахувала вам цю суму, але ще не перерахувала — окремо від «Виплачено» вище"
@@ -10773,6 +10778,10 @@ msgstr "Остання спроба"
 #: apps/web/app/routes/_authenticated/finance/index.tsx
 msgid "Нова транзакція"
 msgstr "Нова транзакція"
+
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Підписаний контракт може переглядати лише співробітник, з яким його укладено, або адміністратор"
+msgstr "Підписаний контракт може переглядати лише співробітник, з яким його укладено, або адміністратор"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Запис видалено, хеш можна звільнити"
@@ -11441,10 +11450,6 @@ msgstr "Користувача відновлено: {name}"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
 msgid "Наприклад: запис видалено помилково"
 msgstr "Наприклад: запис видалено помилково"
-
-#: apps/web/app/components/pending-share/cancel-pending-share.tsx
-msgid "Пропозицію скасовано. Діє {percent}%"
-msgstr "Пропозицію скасовано. Діє {percent}%"
 
 #: apps/web/app/components/archive/ArchivePendingTransactionsList.tsx
 msgid "Дохід сеньйора (неоплачена частка)"
@@ -12117,10 +12122,6 @@ msgstr "Завантажуємо чергу…"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "{0, plural, one {# у процесі} few {# у процесі} many {# у процесі} other {# у процесі}}"
 msgstr "{0, plural, one {# у процесі} few {# у процесі} many {# у процесі} other {# у процесі}}"
-
-#: apps/web/app/components/ui/tech-autocomplete-input.tsx
-msgid "Досягнуто ліміт {maxItems} тегів"
-msgstr "Досягнуто ліміт {maxItems} тегів"
 
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 msgid "Немає активної версії умов використання. Створіть першу версію."
@@ -14765,6 +14766,10 @@ msgstr "Системний адміністратор"
 msgid "technical-role.UI_UX_DESIGNER"
 msgstr "Продуктовий дизайнер (UI/UX)"
 
+#: apps/web/app/components/pending-share/cancel-pending-share.tsx
+msgid "Пропозицію скасовано. Діє попередній відсоток."
+msgstr "Пропозицію скасовано. Діє попередній відсоток."
+
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Буде прив’язано до"
 msgstr "Буде прив’язано до"
@@ -15735,6 +15740,10 @@ msgstr "Співбесіду буде видалено безповоротно.
 msgid "Немає кого додати"
 msgstr "Немає кого додати"
 
+#: apps/web/app/components/pending-share/cancel-pending-share.tsx
+msgid "Пропозицію скасовано. Діє {percent}%."
+msgstr "Пропозицію скасовано. Діє {percent}%."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "У PDF випали символи з полів зі списку. Замініть їх звичайними латинськими літерами або оберіть інший шаблон."
 msgstr "У PDF випали символи з полів зі списку. Замініть їх звичайними латинськими літерами або оберіть інший шаблон."
@@ -16107,10 +16116,6 @@ msgstr "Нова команда: оберіть HR нижче."
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "CheekyCheeseIT винна вам {amount}"
 msgstr "CheekyCheeseIT винна вам {amount}"
-
-#: apps/web/app/components/users/user-dialog/UserFormConfirms.tsx
-msgid "Зміна email може розірвати вхід через Google для <0>{name}</0>. Переконайтеся, що користувач знає про зміну і за потреби змінить свій обліковий запис Google."
-msgstr "Зміна email може розірвати вхід через Google для <0>{name}</0>. Переконайтеся, що користувач знає про зміну і за потреби змінить свій обліковий запис Google."
 
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "джерело ще не підключено"
@@ -17033,10 +17038,6 @@ msgstr "Зберегти шапку"
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 msgid "Формат"
 msgstr "Формат"
-
-#: apps/web/app/lib/axios-utils.ts
-msgid "Файл занадто великий."
-msgstr "Файл занадто великий."
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "висячий рядок"

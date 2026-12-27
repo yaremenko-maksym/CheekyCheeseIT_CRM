@@ -228,7 +228,7 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
       ['users-admin'],
       ['auth', 'me'],
     ])
-    expect(feedback().map(({ message }) => message.message)).toEqual(['Команду оновлено'])
+    expect(feedback().map(({ message }) => message.message)).toEqual(['Команду створено'])
   })
 
   it('keeps the HR list under its own key of the teams family', async () => {
@@ -259,6 +259,7 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     vi.mocked(toast.success).mockClear()
     vi.mocked(toast.error).mockClear()
     session.me = session.cookie = 's1'
+    clearSnackbars()
     // An answered request of the same person: nothing of the last test may still run.
     await sendRequest('rejoin-team s1', async () => {})
   })
@@ -283,6 +284,9 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
         teamMode: 'JOIN_DROP_TEAM',
         dropTeamId: TEAM.id,
       }),
+    )
+    await waitFor(() =>
+      expect(feedback().map(({ message }) => message.message)).toEqual(['Команду оновлено']),
     )
   })
 

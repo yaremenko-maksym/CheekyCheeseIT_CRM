@@ -166,8 +166,9 @@ export function EmailConfirm({
       title={<Trans>Змінити email?</Trans>}
       description={
         <Trans>
-          Зміна email може розірвати вхід через Google для <strong>{name}</strong>. Переконайтеся,
-          що користувач знає про зміну і за потреби змінить свій обліковий запис Google.
+          Після зміни email <strong>{name}</strong> може втратити вхід через Google. Якщо користувач
+          уже входив у CRM, нова адреса має належати тому самому обліковому запису Google: інший CRM
+          не прийме.
         </Trans>
       }
       safe={<Trans>Повернутися до форми</Trans>}

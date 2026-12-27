@@ -62,16 +62,22 @@ export function monthlySalaryError(
 
 export const telegramFieldSchema = updateProfileSchema.shape.telegram.unwrap().unwrap()
 
-export function emailError(raw: string): string | undefined {
-  const email = raw.trim()
-  if (!email) return translateZodCode('EMAIL_REQUIRED')
-  const r = z.string().email('zod.EMAIL_INVALID').safeParse(email)
+/** The first thing the schema of one field has against its value. */
+export function fieldError(schema: z.ZodType, value: unknown): string | undefined {
+  const r = schema.safeParse(value)
   return r.success ? undefined : translateZodIssue(r.error.issues[0])
 }
 
+export const emailSchema = z.string().email('zod.EMAIL_INVALID').max(255, 'zod.EMAIL_TOO_LONG')
+
+export function emailError(raw: string): string | undefined {
+  const email = raw.trim()
+  if (!email) return translateZodCode('EMAIL_REQUIRED')
+  return fieldError(emailSchema, email)
+}
+
 export function displayNameError(raw: string): string | undefined {
-  const r = z.string().min(2, 'zod.DISPLAY_NAME_MIN').max(255).safeParse(raw.trim())
-  return r.success ? undefined : translateZodIssue(r.error.issues[0])
+  return fieldError(z.string().min(2, 'zod.DISPLAY_NAME_MIN').max(255), raw.trim())
 }
 
 /** Fewer than five digits is the country code the input fills in by itself: no number yet. */

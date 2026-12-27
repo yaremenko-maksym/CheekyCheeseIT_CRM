@@ -1,10 +1,11 @@
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { useLingui } from '@lingui/react/macro'
 import { z } from 'zod'
-import { CONTRACT_ROLES } from '@crm/shared'
+import { adminUpdateUserSchema, CONTRACT_ROLES } from '@crm/shared'
 import { Input } from '@/components/ui/input'
 import { translateZodIssue } from '@/lib/axios-utils'
 import { Field, Section } from '../section'
+import { fieldError } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -76,11 +77,20 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
             </form.Field>
 
             {/* ── Адреса реєстрації (ФОП) ──────────────────────── */}
-            <form.Field name="registrationAddress">
+            <form.Field
+              name="registrationAddress"
+              validators={{
+                onBlur: ({ value, fieldApi }) =>
+                  fieldApi.state.meta.isDirty
+                    ? fieldError(adminUpdateUserSchema.shape.registrationAddress, value.trim())
+                    : undefined,
+              }}
+            >
               {(field) => (
                 <Field
                   label={t`Адреса реєстрації (ФОП)`}
                   name="registrationAddress"
+                  error={field.state.meta.errors[0]}
                   hint={t`Ця адреса підставляється в текст контракту`}
                 >
                   {(control) => (

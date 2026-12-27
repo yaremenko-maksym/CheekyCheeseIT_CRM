@@ -150,7 +150,29 @@ describe('ContractDataSection', () => {
     expect(screen.getByText('Юридичне ПІБ')).toHaveTextContent(/^Юридичне ПІБ$/)
   })
 
-  it('registrationAddress has no validation and no error styling', async () => {
+  it.each([
+    ['legal name', legal, 200],
+    ['registration address', address, 500],
+  ])('the %s is refused on blur one character over its maximum', async (_n, input, max) => {
+    render(<Harness />)
+    fireEvent.change(input(), { target: { value: ` ${'а'.repeat(max)} ` } })
+    fireEvent.blur(input())
+    await Promise.resolve()
+    expect(input().getAttribute('aria-invalid')).toBeNull()
+    fireEvent.change(input(), { target: { value: 'а'.repeat(max + 1) } })
+    fireEvent.blur(input())
+    expect(await screen.findByText('Один із текстів задовгий — скоротіть його')).toBeInTheDocument()
+    expect(input().getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('a stored address over the maximum is not flagged before it is edited', async () => {
+    render(<Harness registrationAddress={'а'.repeat(501)} />)
+    fireEvent.blur(address())
+    await Promise.resolve()
+    expect(address().getAttribute('aria-invalid')).toBeNull()
+  })
+
+  it('a short registrationAddress is accepted', async () => {
     render(<Harness />)
     fireEvent.change(address(), { target: { value: 'x' } })
     fireEvent.blur(address())

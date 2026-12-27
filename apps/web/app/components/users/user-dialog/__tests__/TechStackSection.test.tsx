@@ -3,7 +3,7 @@
  * `UserDialog.tsx` verbatim. Pins title, label, placeholder, and that the chip
  * field reads from / writes into the form's `techStack` value.
  */
-import { render as rtlRender, screen, fireEvent } from '@testing-library/react'
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react'
 import { useForm } from '@tanstack/react-form'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -52,6 +52,23 @@ describe('TechStackSection', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     const values = JSON.parse(screen.getByTestId('values').textContent ?? '{}')
     expect(values.techStack).toEqual(['Zzcustomtech'])
+  })
+
+  it('names a technology over 50 characters as soon as it is added, until it is removed', async () => {
+    render(<Harness techStack={['React']} />)
+    const input = screen.getByRole('textbox', { name: 'Технології' })
+    const add = (value: string) => {
+      fireEvent.change(input, { target: { value } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+    }
+    add('я'.repeat(50))
+    await Promise.resolve()
+    expect(input).not.toHaveAttribute('aria-invalid')
+    add('ю'.repeat(51))
+    const error = await screen.findByText('Один із текстів задовгий — скоротіть його')
+    expect(input).toHaveAccessibleDescription(error.textContent ?? '')
+    fireEvent.click(screen.getByRole('button', { name: new RegExp('ю{51}') }))
+    await waitFor(() => expect(error).not.toBeInTheDocument())
   })
 })
 

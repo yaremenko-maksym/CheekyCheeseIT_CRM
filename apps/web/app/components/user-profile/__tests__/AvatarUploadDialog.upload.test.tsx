@@ -324,7 +324,7 @@ describe('AvatarUploadDialog: the choice', () => {
     for (const [typed, said] of [
       ['  ', 'Введіть посилання на зображення'],
       ['http://example.com/a.png', 'Посилання має починатися з https://'],
-      ['not a link', 'Некоректне посилання'],
+      ['not a link', 'Вставте повне посилання на зображення, що починається з https://'],
     ] as const) {
       go(typed)
       expect(screen.getByRole('alert')).toHaveTextContent(said)

@@ -91,7 +91,7 @@ function ProfileCredentialRow({
       setPlaintext(password)
     } catch (err: unknown) {
       const status = getAxiosStatus(err)
-      if (status === 403) setError(t`Немає доступу до цього пароля`)
+      if (status === 403) setError(t`Немає доступу до цього пароля. Зверніться до адміністратора.`)
       else if (status === 429)
         setError(t`Забагато запитів поспіль. Зачекайте трохи і спробуйте ще раз`)
       else setError(t`Не вдалося отримати пароль. Спробуйте ще раз трохи пізніше.`)

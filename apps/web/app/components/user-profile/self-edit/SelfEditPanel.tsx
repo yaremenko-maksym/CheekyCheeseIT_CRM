@@ -133,14 +133,14 @@ export function SelfEditPanel({
           <NameField form={form} own />
           <ContactsSection form={form} />
           <p className="text-xs text-muted-foreground">
-            <Trans>Email прив’язано до облікового запису Google і не можна змінити</Trans>
+            <Trans>Email прив’язано до облікового запису Google, тому його не можна змінити</Trans>
           </p>
         </>
       ) : group === 'work' ? (
         <TechStackSection form={form} />
       ) : (
         <FieldNotesContext value={notes ?? {}}>
-          <PaymentRequisitesSection form={form} />
+          <PaymentRequisitesSection form={form} own />
         </FieldNotesContext>
       )}
     </SectionEditPanel>

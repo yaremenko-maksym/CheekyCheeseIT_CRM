@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { z } from 'zod'
 import { API_ERROR_MESSAGES, type Locale, type UserProfileDto } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -14,7 +13,7 @@ import {
 } from '@/components/ui/select'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
-import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
+import { translateZodCode } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import {
   CREATE_ALLOWED_ROLES,
@@ -25,7 +24,7 @@ import {
   type Role,
 } from '../constants'
 import { Field, Section } from '../section'
-import { displayNameError, emailError } from './validation'
+import { displayNameError, emailError, emailSchema, fieldError } from './validation'
 
 // TanStack Form render props require many generics — same suppression as
 // ContactsSection (the form instance is owned by UserDialog).
@@ -180,11 +179,8 @@ export function IdentitySection({
               // Stryker disable next-line MethodExpression: unreachable via any typed input on a type="email" field — see the paragraph above
               const trimmed = value.trim()
               if (!trimmed) return undefined
-              const r = z.string().email('zod.EMAIL_INVALID').safeParse(trimmed)
-              // zod's SafeParseError.error.issues is never empty on a
-              // failed parse (verified: packages/shared, `zod`'s own
-              // contract) — `issues[0]` cannot be undefined here.
-              if (!r.success) return translateZodIssue(r.error.issues[0])
+              const issue = fieldError(emailSchema, trimmed)
+              if (issue) return issue
               if (
                 trimmed.toLowerCase() ===
                 // Stryker disable next-line MethodExpression: `email` is also type="email" — same unreachable-via-typing reasoning as this validator's own `trimmed` above

@@ -137,7 +137,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
     await withdraw(user, 'user')
-    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток']))
+    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток.']))
   })
 
   it('maps a 404 (already resolved elsewhere) to the shared friendly wording', async () => {
@@ -175,7 +175,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="user" id="senior-1" pendingPercent={55} />)
     await withdraw(user, 'user')
-    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток']))
+    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток.']))
   })
 
   it('the same, on the project scope', async () => {
@@ -183,7 +183,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
     await withdraw(user, 'project')
-    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток']))
+    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток.']))
   })
 
   it('a NULL percent is treated as "no number", not printed as null', async () => {
@@ -193,7 +193,7 @@ describe('CancelPendingShareButton — what the operator is told', () => {
     const user = userEvent.setup()
     renderWithClient(<CancelPendingShareButton scope="project" id="proj-1" pendingPercent={55} />)
     await withdraw(user, 'project')
-    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток']))
+    await waitFor(() => expect(said()).toEqual(['Пропозицію скасовано. Діє попередній відсоток.']))
   })
 
   it('invalidates EVERY user-scope query key the profile surfaces read', async () => {
