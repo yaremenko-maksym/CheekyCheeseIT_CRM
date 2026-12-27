@@ -734,6 +734,8 @@ describe('AdminIncomeService.createAdminIncome', () => {
           ADMIN,
         ),
       ).rejects.toBe(boom)
+      // No refusal: the key is not looked up again.
+      expect(h.txFindFirst).toHaveBeenCalledTimes(1)
     })
   })
 

@@ -5,6 +5,7 @@
  * pinned by `manager-share-resnapshot.util.spec.ts`; this file pins the wiring (the UPDATE patch,
  * the journal metadata, and that nothing is read when nothing moves).
  */
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { pendingObligations, transactions } from '../database/schema'
@@ -87,6 +88,7 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
     ...row,
   }
   const updates: Record<string, unknown>[] = []
+  const updateWheres: unknown[] = []
   const inserts: Record<string, unknown>[] = []
   // The write order inside the edit transaction: which table each UPDATE hits, and the row lock.
   const ops: string[] = []
@@ -127,7 +129,8 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
     })),
     update: vi.fn((table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
-        where: () => {
+        where: (where: unknown) => {
+          updateWheres.push(where)
           ops.push(
             table === transactions
               ? 'update:transactions'
@@ -183,7 +186,17 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
     inserts
       .filter((v) => v.action === 'AMOUNT_OR_RECEIVER_CHANGE')
       .map((v) => v.metadata as Record<string, unknown>)
-  return { svc, updates, journal, projectsFindFirst, ops, lockModes, inserts, invoices }
+  return {
+    svc,
+    updates,
+    updateWheres,
+    journal,
+    projectsFindFirst,
+    ops,
+    lockModes,
+    inserts,
+    invoices,
+  }
 }
 
 describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR 5a)', () => {
@@ -472,16 +485,24 @@ describe('AdminEditService.adminUpdateTransaction: the row changed before the lo
     expect(written.filter((key) => fields.includes(key))).toEqual([field])
   })
 
-  it('a SALARY already moved to the requested month moves no month marker', async () => {
+  it.each([
+    ['a SALARY moved to another month', 'SALARY', '2026-08', { moves: true, bound: true }],
+    ['a SALARY already moved there', 'SALARY', '2026-09', { moves: false, bound: false }],
+    ['a row without a month marker', 'EXPENSE', '2026-08', { moves: true, bound: false }],
+  ])('%s: moves the marker and binds the month it read', async (_what, type, locked, expected) => {
     vi.mocked(migrateSalaryMonthMarker).mockClear()
     const ctx = makeCtx(
-      { type: 'SALARY', status: 'PENDING', projectId: null, salaryMonth: '2026-08' },
-      { salaryMonth: '2026-09' },
+      { type, status: 'PENDING', projectId: null, salaryMonth: '2026-08' },
+      { salaryMonth: locked },
     )
     await ctx.svc.adminUpdateTransaction(TX_ID, { salaryMonth: '2026-09' }, ADMIN)
-    expect(vi.mocked(migrateSalaryMonthMarker).mock.calls.map((args) => args[3])).toEqual([false])
-    expect(ctx.journal()).toEqual([])
-    expect(ctx.updates[0]).not.toHaveProperty('salaryMonth')
+    expect(vi.mocked(migrateSalaryMonthMarker).mock.calls.map((args) => args[3])).toEqual([
+      expected.moves,
+    ])
+    const { sql } = new PgDialect().sqlToQuery(ctx.updateWheres[0] as never)
+    expect(sql.includes('"salary_month" IS NOT DISTINCT FROM')).toBe(expected.bound)
+    expect(ctx.journal()).toHaveLength(expected.moves ? 1 : 0)
+    expect('salaryMonth' in ctx.updates[0]!).toBe(expected.moves)
   })
 
   it('does not write a label or a month the edit only re-sends', async () => {
