@@ -162,7 +162,7 @@ export function cascadeStaleMessage(err: unknown): string {
 // concatenated at call time — `i18n._()` per branch, so each ICU string is
 // one catalog entry a translator sees whole, not a lead-in fragment glued to
 // three different tail fragments that only make sense joined.
-const CASCADE_PREVIEW_FORBIDDEN_MESSAGE = msg`Перегляд недоступний. Недостатньо прав`
+const CASCADE_PREVIEW_FORBIDDEN_MESSAGE = msg`Перегляд недоступний: недостатньо прав. Зверніться до адміністратора`
 const CASCADE_PREVIEW_SERVER_ERROR_MESSAGE = msg`Перегляд недоступний. Помилка на нашій стороні. Спробуйте ще раз трохи пізніше`
 const CASCADE_PREVIEW_GENERIC_MESSAGE = msg`Перегляд недоступний. Спробуйте ще раз трохи пізніше`
 

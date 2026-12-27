@@ -260,7 +260,7 @@ describe('paid salary: amount edit with the obligation at the recorded rate', ()
     fireEvent.change(amountInput(), { target: { value: '400000' } })
     const banner = await screen.findByTestId('cascade-blocked-banner')
     expect(banner.textContent).toContain(
-      'За записаним курсом переказу ця сума дає зобов’язання поза допустимими межами. Перевірте суму',
+      'За записаним курсом переказу зобов’язання за зарплатою виходить за допустимі межі. Перевірте суму',
     )
   })
 

@@ -20,7 +20,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_PAYMENT_FACT_AMOUNT_LOCKED:
     "This payment's amount is recorded together with the transfer rate. It can't be changed here, correct it with a reversing transaction",
   FINANCE_SALARY_OBLIGATION_OUT_OF_RANGE:
-    'At the recorded transfer rate this amount gives a salary obligation outside the allowed range — check the amount',
+    'At the recorded transfer rate this amount gives a salary obligation outside the allowed range. Check the amount',
   FINANCE_PAID_ROW_CURRENCY_LOCKED:
     "The currency of a paid row can't be changed. The payment already went through in this currency, correct it with a reversing transaction",
   FINANCE_PAID_ROW_SALARY_MONTH_LOCKED:
@@ -37,7 +37,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_HASH_INVALID:
     'Invalid transaction hash. Paste an Etherscan link or 0x followed by 64 hex characters',
   FINANCE_TX_HASH_ALREADY_CONSUMED:
-    'This transaction hash is already recorded for another payment or income. Check the hash or use the transfer that belongs to this payment',
+    'This transaction hash is already recorded for another payout or income. Check the hash or use the transfer that belongs to this payout',
   FINANCE_TX_HASH_RELEASE_REASON_REQUIRED:
     'Give a reason for releasing the hash. It goes into the audit log',
   FINANCE_TX_HASH_NOT_CONSUMED: "This hash isn't marked as used",
@@ -63,7 +63,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_HASH_HELD_BY_DELETED:
     'This hash belongs to a deleted record. You can release it in the “Check a hash” window',
   FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED:
-    "This record can't be restored: its transaction hash is already recorded for another payment or income",
+    "This record can't be restored: its transaction hash is already recorded for another payout or income",
   FINANCE_RESTORE_DOCUMENT_ARCHIVED:
     "This transaction can't be restored: its receipt or invoice is in the archive. Restore that document first",
   FINANCE_USDT_CONVERSION_CURRENCY_UNSUPPORTED: "{currency} can't be converted to USDT",
@@ -77,7 +77,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_INCOME_RECEIVER_NOT_ALLOWED:
     "Only an active admin or this project's manager can receive the income",
   FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN:
-    'Income on a project with a drop is entered by the drop, so its share is booked with it. Ask the drop to add it',
+    'Income on a project with a drop is entered by the drop, so their share is booked with it. Ask the drop to add it',
   FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES:
     "Incomes with different share settings and in different currencies can't be paid out together. Split the payout by currency",
   FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS:
@@ -148,7 +148,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TRANSFER_SENDER_ID_REQUIRED:
     'Specify a sender. A transfer is only possible between two admins',
   FINANCE_TRANSFER_SENDER_MUST_BE_ADMIN: 'The sender must be an admin',
-  FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN: 'You can only transfer to another admin',
+  FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN:
+    "You can't transfer to this person. A manager transfers to an admin; an admin transfers to another admin or a manager",
   FINANCE_TRANSFER_RECEIVER_ARCHIVED: "The recipient is archived. The transfer can't be made",
   FINANCE_PAYOUT_TRANSACTIONS_UNAVAILABLE:
     'Some transactions are already in a payout or unavailable. Refresh the list',
@@ -158,7 +159,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_DATE_IN_FUTURE: "A completed operation can't have a future date",
   FINANCE_TX_DATE_TOO_OLD: 'This date is too far in the past. Ask an admin to record it',
   FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED:
-    "This date is too far back and needs a documented reason. It can't be recorded from this screen",
+    'This date is too far back and needs a documented reason. Use a later date or contact an admin',
   FINANCE_TX_DATE_LOCKED_ROW:
     "The date can't be changed: the payment is tied to an on-chain transfer, was paid from the former company account, or already has settlements",
   FINANCE_TX_DATE_EDIT_REASON_REQUIRED:
@@ -248,7 +249,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   INVOICE_DOCUMENT_NOT_FOUND: 'Invoice document not found',
   INVOICE_PDF_MODIFIED_AFTER_SIGNATURE:
     'The PDF was modified after the first signature. Contact an admin',
-  INVOICE_USER_DATA_FETCH_FAILED: 'Could not fetch user data. Try again',
+  INVOICE_USER_DATA_FETCH_FAILED: 'Could not load user data. Try again',
   INVOICE_AMOUNT_VERIFICATION_FAILED: 'Could not verify this invoice’s amount. Contact an admin',
   INVOICE_VOIDED: 'The invoice was voided. Refresh the page',
   INVOICE_NOT_FOUND: 'Invoice not found',

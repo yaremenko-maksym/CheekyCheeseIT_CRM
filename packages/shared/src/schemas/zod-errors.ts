@@ -302,7 +302,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   USDT_ONLY_FOR_SENIOR_ADMIN: /* i18n */ {
     id: 'zod-error.USDT_ONLY_FOR_SENIOR_ADMIN',
-    message: 'Сеньйор і адмін отримують лише на USDT ERC-20',
+    message: 'Сеньйор і адміністратор отримують виплати лише в USDT ERC-20',
   },
   USDT_WALLET_REQUIRED: /* i18n */ {
     id: 'zod-error.USDT_WALLET_REQUIRED',

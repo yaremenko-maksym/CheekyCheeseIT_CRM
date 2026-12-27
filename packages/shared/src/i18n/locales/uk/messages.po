@@ -1118,10 +1118,6 @@ msgstr "Контрагент"
 msgid "Не вдалося завантажити співбесіди"
 msgstr "Не вдалося завантажити співбесіди"
 
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "Підтвердження ручної виплати партнеру із зазначенням методу та хешу транзакції."
-msgstr "Підтвердження ручної виплати партнеру із зазначенням методу та хешу транзакції."
-
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Не вдалося завантажити джерело."
 msgstr "Не вдалося завантажити джерело."
@@ -1746,10 +1742,6 @@ msgstr "Невідомо, чи збережено зміни"
 msgid "Зарплати за {monthLabel} нараховано"
 msgstr "Зарплати за {monthLabel} нараховано"
 
-#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
-msgid "ПЛАТЕЖІ НА КОМПАНІЮ"
-msgstr "ПЛАТЕЖІ НА КОМПАНІЮ"
-
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 msgid "Підтверджені доходи, які ви ще не перерахували"
 msgstr "Підтверджені доходи, які ви ще не перерахували"
@@ -1803,6 +1795,10 @@ msgstr "Бенефіти"
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Розпізнаємо резюме"
 msgstr "Розпізнаємо резюме"
+
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgid "ПЕРЕКАЗИ КОМПАНІЇ"
+msgstr "ПЕРЕКАЗИ КОМПАНІЇ"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Дії адміністратора"
@@ -1907,6 +1903,10 @@ msgstr "Підтверджено"
 #: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
 msgid "{title}: {row}, надіслано о {time}. {editText}. Відкрити"
 msgstr "{title}: {row}, надіслано о {time}. {editText}. Відкрити"
+
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+msgid "Підтвердіть ручну виплату партнеру: вкажіть спосіб виплати та хеш транзакції."
+msgstr "Підтвердіть ручну виплату партнеру: вкажіть спосіб виплати та хеш транзакції."
 
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -3223,7 +3223,7 @@ msgstr "Виплати дропа бачить лише дроп"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN"
-msgstr "Дохід на проєкті з дропом вносить сам дроп, тоді його частка нараховується одразу. Попросіть дропа додати цей дохід"
+msgstr "Дохід на проєкт з дропом заявляє сам дроп, тоді його частка нараховується одразу. Попросіть дропа додати цей дохід"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3313,7 +3313,7 @@ msgstr "Цей запис поза межами вашого доступу: п�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED"
-msgstr "Стороною платежу може бути лише ви або активний адміністратор-партнер."
+msgstr "Платником або отримувачем можете бути лише ви або активний адміністратор-партнер."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3598,7 +3598,7 @@ msgstr "Нарахувати зарплати можна лише за міся�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_OBLIGATION_OUT_OF_RANGE"
-msgstr "За записаним курсом переказу ця сума дає зобов’язання поза допустимими межами. Перевірте суму"
+msgstr "За записаним курсом переказу зобов’язання за зарплатою виходить за допустимі межі. Перевірте суму"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3738,7 +3738,7 @@ msgstr "Отримувача заархівовано. Переказати ко
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN"
-msgstr "Переказати можна лише іншому адміністратору"
+msgstr "Цій людині переказати кошти не можна. Менеджер переказує адміністратору, а адміністратор іншому адміністратору або менеджеру"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3753,7 +3753,7 @@ msgstr "Відправник має бути адміністратором"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED"
-msgstr "Дата надто далеко в минулому, і для неї потрібна причина. З цього екрана таку дату внести не можна"
+msgstr "Дата надто далеко в минулому, і для неї потрібна причина. Внесіть новішу дату або зверніться до адміністратора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -8349,10 +8349,6 @@ msgstr "Виберіть проєкти та доходи, які увійдут
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/CheckedRows.tsx
 msgid "Оновлено о {updated}"
 msgstr "Оновлено о {updated}"
-
-#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
-msgid "Перегляд недоступний. Недостатньо прав"
-msgstr "Перегляд недоступний. Недостатньо прав"
 
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Стан зовнішніх джерел вакансій: що зараз справне, наскільки свіжі дані та з якою періодичністю ми їх збираємо. Відкрийте джерело, щоб побачити історію запусків і подій."
@@ -15695,6 +15691,10 @@ msgstr "Найраніший час надсилання: {time}. Вони мо�
 msgid "порожньо"
 msgstr "порожньо"
 
+#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
+msgid "Перегляд недоступний: недостатньо прав. Зверніться до адміністратора"
+msgstr "Перегляд недоступний: недостатньо прав. Зверніться до адміністратора"
+
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Лід"
 msgstr "Лід"
@@ -17635,7 +17635,7 @@ msgstr "Адреса USDT ERC-20 має починатися з 0x і місти
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.USDT_ONLY_FOR_SENIOR_ADMIN"
-msgstr "Сеньйор і адмін отримують лише на USDT ERC-20"
+msgstr "Сеньйор і адміністратор отримують виплати лише в USDT ERC-20"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts

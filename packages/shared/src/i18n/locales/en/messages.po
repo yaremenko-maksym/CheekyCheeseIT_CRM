@@ -1118,10 +1118,6 @@ msgstr "Counterparty"
 msgid "Не вдалося завантажити співбесіди"
 msgstr "Could not load interviews"
 
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-msgid "Підтвердження ручної виплати партнеру із зазначенням методу та хешу транзакції."
-msgstr "Confirm a manual payout to a partner with the method and transaction hash."
-
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Не вдалося завантажити джерело."
 msgstr "Could not load the source."
@@ -1746,10 +1742,6 @@ msgstr "We don’t know whether the changes were saved"
 msgid "Зарплати за {monthLabel} нараховано"
 msgstr "Salaries for {monthLabel} accrued"
 
-#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
-msgid "ПЛАТЕЖІ НА КОМПАНІЮ"
-msgstr "PAYMENTS TO THE COMPANY"
-
 #: apps/web/app/routes/_authenticated/routing/components/DropBalanceCard.tsx
 msgid "Підтверджені доходи, які ви ще не перерахували"
 msgstr "Confirmed income you have not transferred yet"
@@ -1803,6 +1795,10 @@ msgstr "Benefits"
 #: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
 msgid "Розпізнаємо резюме"
 msgstr "Recognizing the resume"
+
+#: apps/web/app/routes/_authenticated/finance/components/DropFinancePage.tsx
+msgid "ПЕРЕКАЗИ КОМПАНІЇ"
+msgstr "TRANSFERS TO THE COMPANY"
 
 #: apps/web/app/components/job-queue/AdminMenus.tsx
 msgid "Дії адміністратора"
@@ -1907,6 +1903,10 @@ msgstr "Validated"
 #: apps/web/app/routes/_authenticated/finance/components/EditPill.tsx
 msgid "{title}: {row}, надіслано о {time}. {editText}. Відкрити"
 msgstr "{title}: {row}, sent at {time}. {editText}. Open"
+
+#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
+msgid "Підтвердіть ручну виплату партнеру: вкажіть спосіб виплати та хеш транзакції."
+msgstr "Confirm a manual payout to a partner with the method and transaction hash."
 
 #: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -3223,7 +3223,7 @@ msgstr "Only a drop can see drop payouts"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN"
-msgstr "Income on a project with a drop is entered by the drop, so its share is booked with it. Ask the drop to add it"
+msgstr "Income on a project with a drop is entered by the drop, so their share is booked with it. Ask the drop to add it"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3558,7 +3558,7 @@ msgstr "This transaction can't be restored: its receipt or invoice is in the arc
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED"
-msgstr "This record can't be restored: its transaction hash is already recorded for another payment or income"
+msgstr "This record can't be restored: its transaction hash is already recorded for another payout or income"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3598,7 +3598,7 @@ msgstr "Salaries can only be accrued for a month that is already over"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_SALARY_OBLIGATION_OUT_OF_RANGE"
-msgstr "At the recorded transfer rate this amount gives a salary obligation outside the allowed range — check the amount"
+msgstr "At the recorded transfer rate this amount gives a salary obligation outside the allowed range. Check the amount"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3738,7 +3738,7 @@ msgstr "The recipient is archived. The transfer can't be made"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN"
-msgstr "You can only transfer to another admin"
+msgstr "You can't transfer to this person. A manager transfers to an admin; an admin transfers to another admin or a manager"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3753,7 +3753,7 @@ msgstr "The sender must be an admin"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED"
-msgstr "This date is too far back and needs a documented reason. It can't be recorded from this screen"
+msgstr "This date is too far back and needs a documented reason. Use a later date or contact an admin"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3783,7 +3783,7 @@ msgstr "This date is too far in the past. Ask an admin to record it"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_TX_HASH_ALREADY_CONSUMED"
-msgstr "This transaction hash is already recorded for another payment or income. Check the hash or use the transfer that belongs to this payment"
+msgstr "This transaction hash is already recorded for another payout or income. Check the hash or use the transfer that belongs to this payout"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -4073,7 +4073,7 @@ msgstr "You're signed in as another employee — only they can sign their invoic
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.INVOICE_USER_DATA_FETCH_FAILED"
-msgstr "Could not fetch user data. Try again"
+msgstr "Could not load user data. Try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -8349,10 +8349,6 @@ msgstr "Select the projects and income entries to include in the payout request.
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/CheckedRows.tsx
 msgid "Оновлено о {updated}"
 msgstr "Updated at {updated}"
-
-#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
-msgid "Перегляд недоступний. Недостатньо прав"
-msgstr "Preview unavailable. You don’t have permission"
 
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
 msgid "Стан зовнішніх джерел вакансій: що зараз справне, наскільки свіжі дані та з якою періодичністю ми їх збираємо. Відкрийте джерело, щоб побачити історію запусків і подій."
@@ -15695,6 +15691,10 @@ msgstr "Earliest send time: {time}. They may have been saved: check the new reco
 msgid "порожньо"
 msgstr "empty"
 
+#: apps/web/app/routes/_authenticated/finance/cascade-preview.ts
+msgid "Перегляд недоступний: недостатньо прав. Зверніться до адміністратора"
+msgstr "Preview unavailable: you don’t have permission. Contact an admin"
+
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Лід"
 msgstr "Lead"
@@ -16589,7 +16589,7 @@ msgstr "Running"
 
 #: apps/web/app/routes/_authenticated/finance/utils/company-share.ts
 msgid "Понад 3 валюти, точна сума у вікні"
-msgstr "More than 3 currencies, see the dialog for the exact amount"
+msgstr "More than 3 currencies, the exact amount is in the payment window"
 
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgid "Зберегти доступність"

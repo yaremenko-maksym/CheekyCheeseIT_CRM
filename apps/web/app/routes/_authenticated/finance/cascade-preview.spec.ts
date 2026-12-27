@@ -385,7 +385,7 @@ describe('cascadePreviewErrorMessage — COPY-M-3, one register for the whole ba
     // COPY-M-8 (copy-review, MED, PR #613 round 3): the lead-in shortened
     // from "Не удалось загрузить предпросмотр" — measured at 320px to no
     // longer split mid-phrase across the banner's first two lines.
-    expect(message).toBe('Перегляд недоступний. Недостатньо прав')
+    expect(message).toBe('Перегляд недоступний: недостатньо прав. Зверніться до адміністратора')
     expect(message.endsWith('.')).toBe(false)
   })
 

@@ -213,7 +213,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
           </DialogTitle>
           <DialogDescription className="sr-only">
             <Trans>
-              Підтвердження ручної виплати партнеру із зазначенням методу та хешу транзакції.
+              Підтвердіть ручну виплату партнеру: вкажіть спосіб виплати та хеш транзакції.
             </Trans>
           </DialogDescription>
         </CrmDialogHeader>

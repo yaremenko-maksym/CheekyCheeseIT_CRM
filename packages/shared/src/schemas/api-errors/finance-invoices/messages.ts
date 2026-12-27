@@ -65,7 +65,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_SALARY_OBLIGATION_OUT_OF_RANGE: /* i18n */ {
       id: 'api-error.FINANCE_SALARY_OBLIGATION_OUT_OF_RANGE',
       message:
-        'За записаним курсом переказу ця сума дає зобов’язання поза допустимими межами. Перевірте суму',
+        'За записаним курсом переказу зобов’язання за зарплатою виходить за допустимі межі. Перевірте суму',
     },
     // The five «this amount/field is pinned» refusals that used to be Russian
     // `@crm/shared` constants (`PAID_ROW_LOCKED_FIELD_MESSAGES`,
@@ -219,7 +219,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN: /* i18n */ {
       id: 'api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN',
       message:
-        'Дохід на проєкті з дропом вносить сам дроп, тоді його частка нараховується одразу. Попросіть дропа додати цей дохід',
+        'Дохід на проєкт з дропом заявляє сам дроп, тоді його частка нараховується одразу. Попросіть дропа додати цей дохід',
     },
     FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES',
@@ -247,7 +247,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED: /* i18n */ {
       id: 'api-error.FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED',
-      message: 'Стороною платежу може бути лише ви або активний адміністратор-партнер.',
+      message: 'Платником або отримувачем можете бути лише ви або активний адміністратор-партнер.',
     },
     FINANCE_EXPENSE_PAYER_MUST_BE_SELF: /* i18n */ {
       id: 'api-error.FINANCE_EXPENSE_PAYER_MUST_BE_SELF',
@@ -418,7 +418,8 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN: /* i18n */ {
       id: 'api-error.FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN',
-      message: 'Переказати можна лише іншому адміністратору',
+      message:
+        'Цій людині переказати кошти не можна. Менеджер переказує адміністратору, а адміністратор іншому адміністратору або менеджеру',
     },
     FINANCE_TRANSFER_RECEIVER_ARCHIVED: /* i18n */ {
       id: 'api-error.FINANCE_TRANSFER_RECEIVER_ARCHIVED',
@@ -447,7 +448,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_BACKDATE_REASON_REQUIRED',
       message:
-        'Дата надто далеко в минулому, і для неї потрібна причина. З цього екрана таку дату внести не можна',
+        'Дата надто далеко в минулому, і для неї потрібна причина. Внесіть новішу дату або зверніться до адміністратора',
     },
     FINANCE_TX_DATE_LOCKED_ROW: /* i18n */ {
       id: 'api-error.FINANCE_TX_DATE_LOCKED_ROW',
