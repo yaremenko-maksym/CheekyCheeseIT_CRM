@@ -12,11 +12,11 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     'Give a reason for restoring the transaction. It goes into the audit log',
   FINANCE_REJECTION_REASON_REQUIRED: 'Give a reason for the rejection',
   FINANCE_ROW_AMOUNT_MISMATCH:
-    "One of the shares doesn't match what was already paid — the edit is blocked until a manual reconciliation",
+    "One of the shares doesn't match what was already paid. The edit is blocked until a manual reconciliation",
   FINANCE_ROW_STATE_CHANGED_WHILE_EDITING:
     'The record changed while you were working with it: reload the page and try again',
   FINANCE_PAID_ROW_AMOUNT_EDIT_NEEDS_PREVIEW:
-    "Changing a paid transaction's amount recalculates shares and obligations — open the preview first",
+    "Changing a paid transaction's amount recalculates shares and obligations, so open the preview first",
   FINANCE_PAYMENT_FACT_AMOUNT_LOCKED:
     "This payment's amount is recorded together with the transfer rate. It can't be changed here, correct it with a reversing transaction",
   FINANCE_SALARY_OBLIGATION_OUT_OF_RANGE:
@@ -31,7 +31,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     'This row closed an obligation. Its amount is fixed in the settlement, correct it with a reversing transaction',
   FINANCE_ONCHAIN_DEPOSIT_AMOUNT_LOCKED:
     "The deposit amount has been matched against the blockchain. It can't be changed, record any discrepancy as a separate transaction",
-  FINANCE_CASCADE_PREVIEW_STALE: 'The data changed after the preview — refresh it and save again',
+  FINANCE_CASCADE_PREVIEW_STALE: 'The data changed after the preview. Refresh it and save again',
   FINANCE_SHARE_LEFT_PENDING_DURING_SAVE:
     'One of the shares changed status while saving, nothing was saved. Refresh the page and try again',
   FINANCE_TX_HASH_INVALID:
@@ -141,8 +141,8 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
     "One of the shares was closed by an unusual transaction type. It can't return to pending payout",
   FINANCE_SALARY_ROLE_NOT_ELIGIBLE:
     'Salary can only be created for a junior, HR, a senior, or a drop',
-  FINANCE_SALARY_RECEIVER_ARCHIVED: "The recipient is archived — a salary can't be created",
-  FINANCE_SALARY_PAYOUT_RECEIVER_ARCHIVED: "The recipient is archived — the salary can't be paid",
+  FINANCE_SALARY_RECEIVER_ARCHIVED: "The recipient is archived. A salary can't be created",
+  FINANCE_SALARY_PAYOUT_RECEIVER_ARCHIVED: "The recipient is archived. The salary can't be paid",
   FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN:
     'The personal account the payment comes from must belong to an admin',
   FINANCE_TRANSFER_SENDER_ID_REQUIRED:
@@ -165,7 +165,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_TX_DATE_EDIT_REASON_REQUIRED:
     'This date is too far back. Enter a reason in the “Reason for changing the date” field',
   FINANCE_PAYOUT_SINGLE_PROJECT_ONLY: 'A payout must cover only one project',
-  FINANCE_NBU_RATE_UNAVAILABLE: 'The NBU exchange rate is unavailable — try again later',
+  FINANCE_NBU_RATE_UNAVAILABLE: 'The NBU exchange rate is unavailable. Try again later',
   FINANCE_PAYOUT_REQUEST_NOT_FOUND: 'Payout request not found',
   FINANCE_PAYOUT_REQUEST_ALREADY_PAID: 'The payout request is already paid',
   FINANCE_SOLE_ADMIN_REQUIRED: 'Exactly one active admin is required for this operation',
