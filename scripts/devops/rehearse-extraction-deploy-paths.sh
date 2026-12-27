@@ -41,6 +41,16 @@ log() { printf '\n==> %s\n' "$*"; }
 fail() { echo "REHEARSAL FAILED: $*" >&2; printf -- '- FAILED: %s\n' "$*" >> "$SUMMARY"; exit 1; }
 record() { echo "$*"; printf -- '- %s\n' "$*" >> "$SUMMARY"; }
 
+# The hosted runner's own outbound-proxy holds 127.0.0.2:443, so nginx cannot publish on all addresses
+# there. Run after every write of docker-compose.prod.yml; only the rehearsal's copy changes.
+publish_on_loopback() {
+  sed -e "s/'80:80'/'127.0.0.1:80:80'/" -e "s/'443:443'/'127.0.0.1:443:443'/" docker-compose.prod.yml > compose.loopback
+  mv compose.loopback docker-compose.prod.yml
+  if ! grep -qF "'127.0.0.1:80:80'" docker-compose.prod.yml || ! grep -qF "'127.0.0.1:443:443'" docker-compose.prod.yml; then
+    fail "the rehearsal's docker-compose.prod.yml does not publish nginx on 127.0.0.1"
+  fi
+}
+
 # ── The deploy script's own commands ────────────────────────────────────────
 # Copied verbatim from deploy-stack-on-vps.sh; asserted present there, so a drift fails this run.
 DEPLOY_SCRIPT="$REPO/scripts/devops/deploy-stack-on-vps.sh"
@@ -194,12 +204,14 @@ assert_extraction_intact() {
 log "A. Old compose files ($OLD_COMPOSE_REF), then the first deploy with the new ones"
 git -C "$REPO" show "$OLD_COMPOSE_REF:docker-compose.prod.yml" > docker-compose.prod.yml
 git -C "$REPO" show "$OLD_COMPOSE_REF:docker-compose.ghcr.yml" > docker-compose.ghcr.yml
+publish_on_loopback
 main up -d postgres
 main up -d --remove-orphans
 main_healthy
 OLD_API="$(cid api)"
 record "A. before merge: api $OLD_API networks: $(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$OLD_API")"
 cp "$REPO/docker-compose.prod.yml" "$REPO/docker-compose.ghcr.yml" "$REPO/docker-compose.extraction.yml" .
+publish_on_loopback
 deploy_normal
 main_healthy
 NEW_API="$(cid api)"

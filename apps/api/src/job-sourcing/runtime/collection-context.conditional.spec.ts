@@ -67,7 +67,7 @@ function world(transport: Transport, validators: StoredValidators | null) {
 const ok =
   (headers?: { etag: string | null; lastModified: string | null }): Transport =>
   async (_url, opts) => {
-    opts.onValidators?.(headers !== undefined, headers ?? { etag: null, lastModified: null })
+    opts.onValidators?.(headers !== undefined, headers ?? { etag: null, lastModified: null }, 200)
     return '<rss/>'
   }
 const notModified: Transport = async () => {

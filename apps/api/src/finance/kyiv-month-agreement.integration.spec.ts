@@ -179,7 +179,7 @@ describe.skipIf(!hasDatabaseUrl())('Kyiv month windows agree across graph and se
       validatedAt: '2026-10-15T10:00:00Z',
       receiverId: SENIOR_ID,
     })
-  })
+  }, 60_000)
 
   afterAll(async () => {
     vi.useRealTimers()

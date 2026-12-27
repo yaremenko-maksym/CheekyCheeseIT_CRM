@@ -312,6 +312,22 @@ describe('buildEvidence metrics (SPEC-M-5)', () => {
     expect(m.VOLUME_DROP).toEqual({ observed24hReceived: 7, baselineSameWeekdayMedian: 40 })
   })
 
+  it('VOLUME_DROP: the weekday baseline counts its windows from the same moment as the last 24 h', () => {
+    const MINUTE = 60_000
+    const now = dur('n', new Date(THURSDAY.getTime() - 3 * HOUR), 1_000, { received: 7 })
+    const inside = dur('in', new Date(THURSDAY.getTime() - 7 * DAY - 10 * MINUTE), 1_000, {
+      received: 40,
+    })
+    // Ten minutes short of seven days: the window before, so no part of the baseline.
+    const outside = dur('out', new Date(THURSDAY.getTime() - 7 * DAY + 10 * MINUTE), 1_000, {
+      received: 900,
+    })
+    expect(metricsOf([now, outside, inside], THURSDAY).VOLUME_DROP).toEqual({
+      observed24hReceived: 7,
+      baselineSameWeekdayMedian: 40,
+    })
+  })
+
   it('VOLUME_DROP: a 304 run is no reading, so it does not enter the per-day baseline', () => {
     const today = dur('t', new Date(THURSDAY.getTime() - 1 * HOUR), 1_000, { received: 3 })
     const priorThursday = dur('thu', new Date(THURSDAY.getTime() - 7 * DAY), 1_000, {

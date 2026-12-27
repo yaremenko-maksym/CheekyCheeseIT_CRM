@@ -62,7 +62,7 @@ write_output() {
 }
 
 VERDICT="inconclusive"
-DETAIL="Проверка не выполнена: SSH к VPS не удался или скрипт check-backup-freshness.sh завершился с ошибкой (не значит, что бэкапов нет — значит, что проверить не удалось)."
+DETAIL="Check not performed: SSH to the VPS failed or script check-backup-freshness.sh exited with an error (does not mean backups are missing — means the check could not be performed)."
 
 if [ "$SSH_OUTCOME" = "success" ]; then
   # `|| true` on all three extractions: under `set -e -o pipefail`, `grep -m1`
@@ -87,24 +87,24 @@ if [ "$SSH_OUTCOME" = "success" ]; then
   case "$STATUS" in
     not_configured)
       VERDICT="alert"
-      DETAIL="Бэкапы не настроены на сервере (/etc/crm-backup.env отсутствует или в нём не хватает переменных) — см. docs/runbooks/deployment.md §8."
+      DETAIL="Backups are not configured on the server (/etc/crm-backup.env missing or missing variables) — see docs/runbooks/deployment.md §8."
       ;;
     stale)
       VERDICT="alert"
       if [ "$OBJECTS" = "none" ]; then
-        DETAIL="В бакете не найдено ни одного объекта резервной копии."
+        DETAIL="No backup objects found in the bucket."
       else
-        DETAIL="Последняя резервная копия — ${AGE_HOURS}ч назад (порог ${MAX_AGE_HOURS}ч)."
+        DETAIL="Latest backup — ${AGE_HOURS}h ago (threshold ${MAX_AGE_HOURS}h)."
       fi
       ;;
     fresh)
       VERDICT="ok"
-      DETAIL="Последняя резервная копия — ${AGE_HOURS}ч назад (порог ${MAX_AGE_HOURS}ч)."
+      DETAIL="Latest backup — ${AGE_HOURS}h ago (threshold ${MAX_AGE_HOURS}h)."
       ;;
     *)
       echo "::warning::interpret-backup-freshness.sh: unrecognized STATUS='${STATUS}' from check-backup-freshness.sh — treating as inconclusive." >&2
       VERDICT="inconclusive"
-      DETAIL="Проверка вернула нераспознанный статус — не значит, что бэкапов нет, значит, что результат не удалось разобрать."
+      DETAIL="Check returned an unrecognized status — does not mean backups are missing, means the result could not be parsed."
       ;;
   esac
 else

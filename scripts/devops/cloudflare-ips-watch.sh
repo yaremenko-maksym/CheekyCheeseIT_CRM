@@ -105,7 +105,7 @@ BASE_BRANCH="${BASE_BRANCH:-main}"
 PR_BRANCH="${PR_BRANCH:-infra/cloudflare-ips-auto-update}"
 DRY_RUN="${DRY_RUN:-0}"
 RUNBOOK_PATH="docs/runbooks/origin-mtls-and-firewall.md"
-ISSUE_TITLE_MARKER="Диапазоны Cloudflare изменились"
+ISSUE_TITLE_MARKER="Cloudflare ranges changed"
 
 for var in REPO OWNER_LOGIN; do
   if [ -z "${!var:-}" ]; then
@@ -282,16 +282,16 @@ DIFF_OUTPUT="$(diff -u "$CF_IPS_FILE" "$NEW_FILE" || true)"
 fmt_list() {
   # $1 = raw newline-separated CIDRs (may be empty)
   if [ -z "$1" ]; then
-    echo "_(нет)_"
+    echo "_(none)_"
   else
     printf '```\n%s\n```\n' "$1"
   fi
 }
 
 if [ "$SEVERITY" = "urgent" ]; then
-  ISSUE_TITLE="🚨 СРОЧНО: $ISSUE_TITLE_MARKER — обнови файрвол Hetzner"
+  ISSUE_TITLE="🚨 URGENT: $ISSUE_TITLE_MARKER — update Hetzner firewall"
 else
-  ISSUE_TITLE="🧹 $ISSUE_TITLE_MARKER — устаревшая запись в файрволе"
+  ISSUE_TITLE="🧹 $ISSUE_TITLE_MARKER — stale firewall entry"
 fi
 
 PR_TITLE="chore(infra): sync Cloudflare IP ranges (auto)"
@@ -307,26 +307,26 @@ else
 fi
 
 PR_BODY=$(
-  printf '## Cloudflare опубликовал изменение диапазонов\n\n'
-  printf 'Автоматически создано `cloudflare-ips-watch.yml` (дважды в сутки) — обновляет\n'
-  printf '`nginx/cloudflare-ips.txt` до точного соответствия `cloudflare.com/ips-v4` +\n'
+  printf '## Cloudflare published a change to IP ranges\n\n'
+  printf 'Automatically created by `cloudflare-ips-watch.yml` (twice daily) — updates\n'
+  printf '`nginx/cloudflare-ips.txt` to exactly match `cloudflare.com/ips-v4` +\n'
   printf '`/ips-v6`.\n\n'
-  printf '**Добавились (нет в файле — визитёры с этих диапазонов таймаутят СЕЙЧАС):**\n\n'
+  printf '**Added (not in the file — visitors from these ranges time out RIGHT NOW):**\n\n'
   fmt_list "$ADDED_LIST"
-  printf '\n**Пропали (Cloudflare больше не публикует — уборка, доступа не даёт):**\n\n'
+  printf '\n**Removed (Cloudflare no longer publishes — cleanup, grants no access):**\n\n'
   fmt_list "$REMOVED_LIST"
-  printf '\n<details><summary>Полный diff</summary>\n\n```diff\n%s\n```\n\n</details>\n\n' "$DIFF_OUTPUT"
-  printf '## Не автомерджить\n\n'
-  printf 'Правку диапазонов файрвола смотрит человек — на этом PR НЕТ label `merge-approved`,\n'
-  printf 'и этот workflow его никогда не добавляет.\n\n'
-  printf '## Отдельно: правило в консоли Hetzner\n\n'
-  printf 'Этот PR правит только nginx (`set_real_ip_from` + origin-gate). Правило файрвола\n'
-  printf 'Hetzner Cloud (порты 80 и 443) меняется владельцем РУКАМИ в консоли — см. связанную\n'
-  printf 'issue (заведена этим же прогоном) для готовых списков и шагов. См. также `%s`.\n\n' "$RUNBOOK_PATH"
-  printf '## Если CI на этом PR не запустился\n'
-  printf 'Пуш от `GITHUB_TOKEN` не тригерит workflow-события (анти-loop GitHub) — если проверки\n'
-  printf 'пустые, закрой и снова открой этот PR или запушь в `%s` коммит от человека.\n' "$PR_BRANCH"
-  printf 'Ручной `gh workflow run ci.yml` для merge не засчитывается.\n'
+  printf '\n<details><summary>Full diff</summary>\n\n```diff\n%s\n```\n\n</details>\n\n' "$DIFF_OUTPUT"
+  printf '## Do not auto-merge\n\n'
+  printf 'The firewall range change is reviewed by a human — this PR has no label `merge-approved`,\n'
+  printf 'and this workflow never adds it.\n\n'
+  printf '## Separately: Hetzner console rule\n\n'
+  printf 'This PR only edits nginx (`set_real_ip_from` + origin-gate). The Hetzner Cloud\n'
+  printf 'firewall rule (ports 80 and 443) is changed by the owner MANUALLY in the console — see the related\n'
+  printf 'issue (created by this same run) with ready lists and steps. See also `%s`.\n\n' "$RUNBOOK_PATH"
+  printf '## If CI did not start on this PR\n'
+  printf 'A push from `GITHUB_TOKEN` does not trigger workflow events (GitHub anti-loop) — if checks\n'
+  printf 'are empty, close and reopen this PR or push a human commit to `%s`.\n' "$PR_BRANCH"
+  printf 'A manual `gh workflow run ci.yml` does not count for merge.\n'
 )
 
 # `cp` here writes the REAL tracked file — under DRY_RUN this must be
@@ -388,27 +388,27 @@ fi
 
 ISSUE_BODY=$(
   if [ "$SEVERITY" = "urgent" ]; then
-    printf '> ⚠️ **СРОЧНО.** Cloudflare опубликовал диапазон, которого нет в правиле файрвола\n'
-    printf '> Hetzner — часть посетителей уже получает таймаут на порт 80/443.\n\n'
+    printf '> ⚠️ **URGENT.** Cloudflare published a range that is not in the Hetzner\n'
+    printf '> firewall rule: some visitors already get a timeout on ports 80/443.\n\n'
   else
-    printf '> 🧹 Уборка. Cloudflare больше не публикует диапазон, который есть в правиле\n'
-    printf '> файрвола. Лишнее разрешение, доступа никому не даёт — можно убрать не спеша.\n\n'
+    printf '> 🧹 Cleanup. Cloudflare no longer publishes a range that is in the\n'
+    printf '> firewall rule. The extra permission lets nobody in and can be removed without rush.\n\n'
   fi
-  printf '## Добавились (готовый список для вставки в Hetzner)\n\n'
+  printf '## Added (ready list to insert into Hetzner)\n\n'
   fmt_list "$ADDED_LIST"
-  printf '\n## Пропали (готовый список для удаления из Hetzner)\n\n'
+  printf '\n## Removed (ready list to remove from Hetzner)\n\n'
   fmt_list "$REMOVED_LIST"
-  printf '\n## Что сделать в консоли Hetzner Cloud\n\n'
-  printf '1. **Firewalls** → нужный файрвол → правила на порт **80** → добавить/убрать\n'
-  printf '   диапазоны выше.\n'
-  printf '2. Повторить **то же самое** для правила на порт **443** — оба правила держат\n'
-  printf '   отдельные списки источников, поменять надо ОБА.\n'
-  printf '3. Не пропускать IPv6-диапазоны — Cloudflare публикует оба семейства, и\n'
-  printf '   правило должно закрывать оба.\n\n'
-  printf '## Отдельный PR\n\n'
-  printf 'PR, обновляющий `nginx/cloudflare-ips.txt` (для `set_real_ip_from` и origin-gate),\n'
-  printf 'уже открыт: %s — его тоже надо смёржить, отдельно от правки в консоли Hetzner.\n\n' "$PR_URL"
-  printf 'Подробности и связь между файрволом и nginx-фильтром — `%s`.\n' "$RUNBOOK_PATH"
+  printf '\n## What to do in the Hetzner Cloud console\n\n'
+  printf '1. **Firewalls** → the right firewall → port **80** rules → add/remove\n'
+  printf '   the ranges above.\n'
+  printf '2. Repeat **the same** for the port **443** rule — both rules hold\n'
+  printf '   separate source lists, BOTH must be changed.\n'
+  printf '3. Do not skip IPv6 ranges — Cloudflare publishes both families, and\n'
+  printf '   the rule must cover both.\n\n'
+  printf '## Separate PR\n\n'
+  printf 'PR updating `nginx/cloudflare-ips.txt` (for `set_real_ip_from` and origin-gate),\n'
+  printf 'already opened: %s — it must also be merged, separately from the Hetzner console change.\n\n' "$PR_URL"
+  printf 'Details and the connection between the firewall and the nginx filter — `%s`.\n' "$RUNBOOK_PATH"
 )
 
 if [ -z "$EXISTING_ISSUE" ]; then

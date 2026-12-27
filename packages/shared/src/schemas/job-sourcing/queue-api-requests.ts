@@ -30,12 +30,17 @@ export const jobQueueSubmitRequestSchema = z
     /**
      * The id of the submission that `expectedVersion` was read from: two rows can share a version.
      * Optional, because a tab opened before this field existed sends the version alone.
+     * Lower case, as the database writes the id it is compared with.
      */
-    expectedSubmissionId: z.string().uuid().optional(),
+    expectedSubmissionId: z.string().uuid().toLowerCase().optional(),
     /** Required `true` once the server answered `JOB_QUEUE_POSSIBLE_DUPLICATE_CLAIMED`. */
     confirmPossibleDuplicate: z.boolean().default(false),
   })
   .strict()
+  .refine((req) => req.expectedSubmissionId === undefined || req.expectedVersion !== undefined, {
+    message: 'expectedSubmissionId needs expectedVersion',
+    path: ['expectedVersion'],
+  })
 
 /**
  * POST `/job-queue/:id/submissions/:submissionId/cancel` — own team's recruiter or ADMIN.
