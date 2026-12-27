@@ -85,7 +85,7 @@ assert_not_a_launch "READ: node -e prints a string containing dist/main.js" \
   -- h "node -e \"console.log('apps/api/dist/main.js')\""
 
 assert_not_a_launch "READ: echo quotes a launch command" \
-  -- h "echo 'then run: pnpm --filter @crm/api dev'"
+  -- h "echo 'потом запусти: pnpm --filter @crm/api dev'"
 
 assert_green "NOT a dev server: vitest run (self-terminates)" \
   -- h "vitest run apps/api"

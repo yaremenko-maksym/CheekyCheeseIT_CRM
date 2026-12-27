@@ -1,6 +1,4 @@
-# Origin-IP gate rollout (nginx) — runbook (fix/nginx-origin-gate-v2, PR #439,
-
-# security review MED-6)
+# Origin-IP gate rollout (nginx) — runbook (fix/nginx-origin-gate-v2, PR #439, security review MED-6)
 
 > **Scope:** origin-level filtering by source IP on all 4 real server blocks (`crm.conf` :80/:443, `landing.conf` :80/:443) — `nginx/snippets/origin-gate.conf`. The first attempt (`origin-access.conf`, PR #437) filtered on `$remote_addr` — a variable that `ngx_http_realip_module` already replaces with the value of the `CF-Connecting-IP` header BEFORE the gate can read it — blocking real visitors and letting an attacker through who connected directly from an address inside the published Cloudflare range without a header. PR #439 — fixed implementation (`$realip_remote_addr`, server-level `if`) + soft-launch observation mode (`ORIGIN_GATE_MODE`). This file describes how to read the observation window and how to switch modes — a direct analog of `scripts/devops/csp-report-only-rollout-runbook.md`, not duplicated here.
 

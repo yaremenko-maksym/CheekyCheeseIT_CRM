@@ -16,7 +16,7 @@
 //   5. every catalog line corresponds to an existing skill.
 //
 // Scope. `<pack>:<skill>` references (`superpowers:brainstorming`) are NOT
-// checked: the CI runner has no ~/.claude/plugins operator, so they cannot be
+// checked: the CI runner cannot see the operator's ~/.claude/plugins, so they cannot be
 // verified machine-wise. For them a procedural reconciliation remains, described
 // in .claude/skills/README.md (reconcile procedure); the 2026-07-28 incident
 // history — docs/architecture/rules-rationale/skills-invocation.md.

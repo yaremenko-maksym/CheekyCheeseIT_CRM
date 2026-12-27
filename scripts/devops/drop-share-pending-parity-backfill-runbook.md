@@ -167,8 +167,8 @@ the script. By this moment the new image is confirmed live and answers `/api/hea
 the old one is confirmed stopped, no new unmarked rows from THIS cutover will appear.
 STEP 1 of the file (singleton state table) and STEP 2 (schema) — both no-op (state
 and column already aligned on Step 2k); STEP 3
-(`UPDATE ... WHERE ... IS NULL AND ... AND created_at < first_applied_at +
-INTERVAL '24 hours'`) — idempotent, catches only rows appearing in the window between
+(`UPDATE ... WHERE ... IS NULL AND ... AND created_at < first_applied_at + INTERVAL '24 hours'`)
+— idempotent, catches only rows appearing in the window between
 Step 2k and Step 3.5 (and falling under the same 24-hour boundary).
 
 ### 4.1 Why this is NOT the same gate as the transfer — and why removal is not needed
@@ -357,8 +357,8 @@ retry cycles — a regression unrelated to this task.
 
 ## 8. Related files
 
-- SQL files (Coder's zone, PR #443): `apps/api/drizzle/manual/
-2026-07-27_drop_cascade_origin_marker.sql` (applied TWICE, see §4, active),
+- SQL files (Coder's zone, PR #443):
+  `apps/api/drizzle/manual/2026-07-27_drop_cascade_origin_marker.sql` (applied TWICE, see §4, active),
   `2026-07-27_drop_share_pending_parity_precount.sql` (active, permanent tripwire —
   see §3), `2026-07-27_drop_share_pending_parity_backfill.sql` (historical, NOT
   applied, removed from deploy — see §3/§5; file stays in the repository). Each carries

@@ -484,7 +484,7 @@ printf '║  %-64s║\n' "$TUNNEL_URL"
 printf '║                                                                  ║\n'
 printf '║  📱 Open from phone directly — no password/bypass pages.         ║\n'
 printf '║     Google OAuth does not work through tunnel (redirect_uri      ║\n'
-printf '║     mismatch) — use Dev Login via email on /crm/login.           ║\n'
+printf '║     mismatch) — use Dev Login via email on /login.               ║\n'
 printf '║                                                                  ║\n'
 printf '╚══════════════════════════════════════════════════════════════════╝\n'
 echo ""
