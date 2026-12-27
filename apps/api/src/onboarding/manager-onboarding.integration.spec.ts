@@ -36,6 +36,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee co
   let publishedTemplateId: string | null = null
   let previousActiveTemplateId: string | null = null
   let insertedTosId: string | null = null
+  let activeTosId: string
 
   async function cleanup() {
     await app.pool.query(`DELETE FROM signed_contracts WHERE user_id = $1`, [app.manager.id])
@@ -62,7 +63,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee co
       `SELECT id FROM contract_templates WHERE target_role = 'MANAGER' AND is_active`,
     )
     previousActiveTemplateId = active.rows[0]?.id ?? null
-    const tos = await app.pool.query(`SELECT 1 FROM tos_versions WHERE is_active`)
+    const tos = await app.pool.query<{ id: string }>(`SELECT id FROM tos_versions WHERE is_active`)
     if (tos.rowCount === 0) {
       const inserted = await app.pool.query<{ id: string }>(
         `INSERT INTO tos_versions (version, body_markdown, is_active, created_by_user_id)
@@ -72,6 +73,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee co
       )
       insertedTosId = inserted.rows[0]!.id
     }
+    activeTosId = insertedTosId ?? tos.rows[0]!.id
   }, 300_000)
 
   afterAll(async () => {
@@ -130,6 +132,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee co
   it('the MANAGER accepts the ToS with no contract; the gated route then answers him', async () => {
     const tos = await app.call(app.manager, 'POST', '/api/tos/accept', {
       userId: app.manager.id,
+      tosVersionId: activeTosId,
     })
     expect(tos.status).toBe(200)
     const status = await app.call(app.manager, 'GET', '/api/onboarding/status')
@@ -152,7 +155,10 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: ToS only, no employee co
         `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Onboarding spec JUNIOR', 'JUNIOR')`,
         [junior.id, junior.email],
       )
-      const tos = await app.call(junior, 'POST', '/api/tos/accept', { userId: junior.id })
+      const tos = await app.call(junior, 'POST', '/api/tos/accept', {
+        userId: junior.id,
+        tosVersionId: activeTosId,
+      })
       expect(tos.status).toBe(200)
       const res = await app.call(junior, 'GET', PROBE)
       expect(res.status).toBe(403)

@@ -100,7 +100,11 @@ ENV_NAME_OVERHEAD = len("INPUT_SCRIPT=")
 # against a dead deploy pipeline.
 MAX_INLINE_BYTES = 100000
 
-USES_RE = re.compile(r"^([ \t]*)uses:\s*appleboy/ssh-action@v?([0-9][0-9.]*)\s*(?:#.*)?$")
+# Any ref: a tag or a commit SHA. The first pattern knew tags only, so the guard
+# measured nothing from the day the workflows were pinned to SHAs, and stayed green.
+USES_RE = re.compile(r"^([ \t]*)uses:\s*appleboy/ssh-action@\S+\s*(?:#.*)?$")
+# Every other line that names the action, except a comment.
+MENTION_RE = re.compile(r"^(?!\s*#).*appleboy/ssh-action", re.IGNORECASE)
 # `script_path:` — the value is NOT `\S+`: `${{ github.workspace }}` has spaces
 # inside the expression.
 SCRIPT_PATH_RE = re.compile(r"^(\s*)script_path:\s*(.+?)\s*$")
@@ -201,6 +205,14 @@ def find_command_payloads(path):
     for i, line in enumerate(lines):
         m = USES_RE.match(line)
         if not m:
+            if MENTION_RE.match(line):
+                raise SystemExit(
+                    "ERROR: {}:{} uses appleboy/ssh-action in a form this guard cannot read.\n"
+                    "Write it as its own `uses: appleboy/ssh-action@<ref>` line. An unread step is\n"
+                    "an unmeasured step, so this is a hard failure rather than a skip.".format(
+                        os.path.relpath(path, REPO_ROOT), i + 1
+                    )
+                )
             continue
         # The step's `- ` marker sits two columns left of its own keys; any
         # non-blank, non-comment line at or below that column means we have left

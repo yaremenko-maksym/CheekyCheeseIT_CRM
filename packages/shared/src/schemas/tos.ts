@@ -45,11 +45,8 @@ export const tosPdfPreviewSchema = z.object({
  */
 export const acceptTosSchema = z.object({
   userId: z.string().uuid(),
-  /**
-   * The version that was on the screen. Optional for tabs with an older web client: without it the
-   * active version is recorded, whatever was shown.
-   */
-  tosVersionId: z.string().uuid().optional(),
+  /** The version that was on the screen; one that is not active any more is refused. */
+  tosVersionId: z.string().uuid(),
 })
 
 export const tosAcceptanceSchema = z.object({
@@ -63,4 +60,5 @@ export const tosAcceptanceSchema = z.object({
 
 export type TosVersionDto = z.infer<typeof tosVersionSchema>
 export type CreateTosVersionDto = z.infer<typeof createTosVersionSchema>
+export type AcceptTosDto = z.infer<typeof acceptTosSchema>
 export type TosAcceptanceDto = z.infer<typeof tosAcceptanceSchema>

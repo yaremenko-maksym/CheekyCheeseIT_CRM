@@ -22,14 +22,14 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 | Drop-project create via UI                                                                                    | `drop-project-create.spec.ts`                                                                                                         | ✅                                      |
 | End-to-end smoke (HR creates drop-team → DROP logs in → posts income → ADMIN validates → cash flow → archive) | _gap_                                                                                                                                 | ❌ → **`drop-role-end-to-end.spec.ts`** |
 
-## B. Phase 2 auto-50/50 cascade
+## B. Phase 2 payout cascade
 
 | Sub-area                                                       | Spec                                                                                          | Status                                         |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| Drop distribution math ($1000 → 950 / 50 / 345 / 345)          | `drop-distribution.spec.ts`                                                                   | ✅                                             |
+| Drop distribution math ($1000 → 950 / 50, no admin split)      | `drop-distribution.spec.ts`                                                                   | ✅                                             |
 | Drop distribution edge cases                                   | `drop-distribution-edge.spec.ts`                                                              | ✅                                             |
 | Phase 2 cascade still works post-Phase 3                       | `phase2-auto-distribution-regression.spec.ts`                                                 | ✅                                             |
-| Senior-project cascade — PAYOUT_ADMIN.projectId set            | `payout-admin-projectid-regression.spec.ts`, `senior-project-distribution-regression.spec.ts` | ✅                                             |
+| Payout cascade writes no PAYOUT_ADMIN rows                     | `payout-admin-projectid-regression.spec.ts`, `senior-project-distribution-regression.spec.ts` | ✅                                             |
 | SENIOR_INCOME → PAID → exactly 1 aggregated invoice per PAYOUT | _gap_                                                                                         | ❌ → **`payout-auto-cascade-invoice.spec.ts`** |
 
 ## C. Phase 3 manual confirmPayout
@@ -103,13 +103,11 @@ Format per row: **Business area** — _existing spec(s) that cover it_ →
 
 ## K. RBAC matrix smoke
 
-| Sub-area                                    | Spec  | Status                               |
-| ------------------------------------------- | ----- | ------------------------------------ |
-| `/api/balances/admin/:id`                   | _gap_ | ❌ → **`rbac-matrix-smoke.spec.ts`** |
-| `/api/payments/confirm-cash`                | _gap_ | ❌ same spec                         |
-| `/api/pending-settlements/admin`            | _gap_ | ❌ same spec                         |
-| `/api/pending-settlements/:id/settle-admin` | _gap_ | ❌ same spec                         |
-| `/api/payments/initiate-crypto`             | _gap_ | ❌ same spec                         |
+| Sub-area                                                                           | Spec  | Status                               |
+| ---------------------------------------------------------------------------------- | ----- | ------------------------------------ |
+| `/api/balances/admin/:id`                                                          | _gap_ | ❌ → **`rbac-matrix-smoke.spec.ts`** |
+| `/api/pending-settlements/admin`                                                   | _gap_ | ❌ same spec                         |
+| `/api/pending-settlements/by-source-transaction/:sourceTransactionId/settle-admin` | _gap_ | ❌ same spec                         |
 
 ## L. Admin company details
 
