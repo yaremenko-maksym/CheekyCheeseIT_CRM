@@ -101,7 +101,8 @@ export function IdentitySection({
             const r = z.string().email('zod.EMAIL_INVALID').safeParse(trimmed)
             return r.success ? undefined : translateZodIssue(r.error.issues[0])
           },
-          onSubmit: ({ value }) => (value.trim() ? undefined : translateZodCode('EMAIL_REQUIRED')),
+          // For a field nobody touched; a submit runs onBlur too, and that one trims.
+          onSubmit: ({ value }) => (value ? undefined : translateZodCode('EMAIL_REQUIRED')),
         }}
       >
         {(field) => {
@@ -261,8 +262,7 @@ export function IdentitySection({
             const r = z.string().min(2, 'zod.DISPLAY_NAME_MIN').max(255).safeParse(value.trim())
             return r.success ? undefined : translateZodIssue(r.error.issues[0])
           },
-          onSubmit: ({ value }) =>
-            value.trim() ? undefined : translateZodCode('DISPLAY_NAME_MIN'),
+          onSubmit: ({ value }) => (value ? undefined : translateZodCode('DISPLAY_NAME_MIN')),
         }}
       >
         {(field) => {

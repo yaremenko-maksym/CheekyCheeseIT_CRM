@@ -290,6 +290,16 @@ it('a file whose link was known loads when the network is back', async () => {
   expect(requests).toHaveLength(3)
 })
 
+it('a network that comes back while the file loads does not start it again', async () => {
+  await openDetails(upload)
+  await arrives(0, link())
+  await waitFor(() => expect(requests).toHaveLength(2))
+  act(() => void window.dispatchEvent(new Event('online')))
+  expect(requests).toHaveLength(2)
+  await arrives(1, file())
+  expect(pane()).toMatchObject({ error: false, file: 'blob:1' })
+})
+
 // The API answers 404 for the file of an archived document.
 it.each(['application/pdf', 'image/png'])('an archived %s is not asked for', async (mimeType) => {
   const { switchTo } = await openDetails(upload)

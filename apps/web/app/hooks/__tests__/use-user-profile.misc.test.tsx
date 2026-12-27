@@ -5,10 +5,11 @@
  * `useUnarchiveUser`) had zero coverage on their real callbacks — component
  * tests either mock the hook module or never assert on the toast text.
  */
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
+import type { ReactNode } from 'react'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 
@@ -24,6 +25,7 @@ import { api } from '@/lib/axios'
 import { toast } from 'sonner'
 import {
   seniorShareErrorMessage,
+  useMe,
   useUpdateMe,
   useUpdateMeRequisites,
   useAdminSetNote,
@@ -93,6 +95,35 @@ describe('useUpdateMe', () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Не вдалося зберегти профіль. Спробуйте ще раз'),
     )
+  })
+})
+
+describe('the address asked for, and the answer given back', () => {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <I18nTestProvider>
+      <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+    </I18nTestProvider>
+  )
+
+  it('useMe', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { id: 'me' } })
+    const { result } = renderHook(() => useMe(), { wrapper })
+    await waitFor(() => expect(result.current.data).toEqual({ id: 'me' }))
+    expect(api.get).toHaveBeenCalledExactlyOnceWith('/users/me')
+  })
+
+  it.each([
+    ['useUpdateMe', () => useUpdateMe(), { displayName: 'New Name' }, '/users/me'],
+    ['useAdminSetNote', () => useAdminSetNote('user-1'), { note: 'n' }, '/users/user-1/note'],
+  ] as const)('%s', async (_name, hook, body, address) => {
+    vi.mocked(api.patch).mockResolvedValue({ data: { id: 'saved' } })
+    const { result } = renderHook(
+      hook as () => { mutateAsync: (body: unknown) => Promise<unknown> },
+      { wrapper },
+    )
+    const answer = await act(() => result.current.mutateAsync(body))
+    expect(answer).toEqual({ id: 'saved' })
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith(address, body)
   })
 })
 

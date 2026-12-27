@@ -272,14 +272,21 @@ describe('JobQueueList', () => {
     expect(props.onLoadMore).toHaveBeenCalledTimes(1)
   })
 
+  const HEIGHT = 'min-h-36 justify-between @min-[560px]:min-h-31'
   it.each([
-    { when: 'the alert is shown', error: true, fetching: false, kept: true },
-    { when: 'the retry is in flight', error: true, fetching: true, kept: true },
-    { when: 'nothing failed', error: false, fetching: true, kept: false },
-  ])('keeps the height of the alert at the end of the list: $when', ({ error, fetching, kept }) => {
-    renderList({ hasNextPage: true, isFetchNextPageError: error, isFetchingNextPage: fetching })
-    expect(screen.getByTestId('job-queue-foot').classList.contains('min-h-36')).toBe(kept)
-  })
+    { when: 'the alert is shown', error: true, fetching: false, height: HEIGHT },
+    { when: 'the retry is in flight', error: true, fetching: true, height: HEIGHT },
+    { when: 'nothing failed', error: false, fetching: true, height: '' },
+  ])(
+    'keeps the height of the alert at the end of the list: $when',
+    ({ error, fetching, height }) => {
+      renderList({ hasNextPage: true, isFetchNextPageError: error, isFetchingNextPage: fetching })
+      expect(screen.getByTestId('job-queue-foot')).toHaveClass(
+        `flex flex-col items-center gap-2 text-sm text-muted-foreground ${height}`,
+        { exact: true },
+      )
+    },
+  )
 
   it('drops the append error while the retry is in flight', () => {
     renderList({ hasNextPage: true, isFetchNextPageError: true, isFetchingNextPage: true })

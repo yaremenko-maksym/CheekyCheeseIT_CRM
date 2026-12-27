@@ -963,6 +963,15 @@ describe('UserDialog — locale field (task-i18n-stage2)', () => {
 // or blanking the `zod.EMAIL_INVALID`/`zod.DISPLAY_NAME_MIN` string
 // literals, left every existing test green.
 describe('UserDialog — email/displayName field errors (fix-round 2, CI-5/CR-H-2)', () => {
+  it('a name of spaces only is refused by the step button, with no blur before it', async () => {
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+    const name = screen.getByTestId('user-dialog-name')
+    fireEvent.change(name, { target: { value: '   ' } })
+    fireEvent.click(screen.getByTestId('wizard-next-btn'))
+    expect(await screen.findByText('Ім’я — мінімум 2 символи')).toBeInTheDocument()
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+  })
+
   it('a submit with an empty email and name marks both and goes to the email', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)

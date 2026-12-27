@@ -148,13 +148,19 @@ describe('RejoinTeamDialog — JOIN_DROP_TEAM', () => {
     })
   })
 
-  it('reads the list again when the rejoin is refused', async () => {
+  it.each([
+    'REJOIN_TEAM_MUST_BE_FORMER_MEMBER',
+    'TEAM_NOT_FOUND',
+    'TEAM_DROP_TEAMS_ONLY',
+    'TEAM_ALREADY_ARCHIVED',
+    'TEAM_ALREADY_HAS_SENIOR',
+  ])('reads the list again when the rejoin is refused with %s', async (code) => {
     const list = vi
       .fn()
       .mockResolvedValueOnce({ data: [TEAM] })
       .mockResolvedValue({ data: [] })
     answer(list)
-    vi.mocked(api.post).mockRejectedValueOnce(refusal(400, 'TEAM_ALREADY_HAS_SENIOR'))
+    vi.mocked(api.post).mockRejectedValueOnce(refusal(400, code))
     renderDialog()
     const join = screen.getByTestId('rejoin-team-mode-join-drop')
     await waitFor(() => expect(join).toBeEnabled())

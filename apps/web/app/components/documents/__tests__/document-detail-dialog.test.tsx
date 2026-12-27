@@ -188,6 +188,11 @@ describe('DocumentDetailDialog — metadata rows', () => {
     expect(screen.getByTitle('image/webp')).toHaveTextContent('Зображення WebP')
   })
 
+  it('shows an image that is not archived in the preview', async () => {
+    renderDialog(makeDoc({ mimeType: 'image/png' }))
+    expect(await screen.findByTestId('image-stub')).toBeInTheDocument()
+  })
+
   it('Format row: an unknown MIME never leaks as text', async () => {
     renderDialog(makeDoc({ mimeType: DOCX }))
     const text = await dialogText()

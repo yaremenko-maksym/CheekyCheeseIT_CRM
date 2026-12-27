@@ -38,6 +38,7 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
                   if (!fieldApi.state.meta.isDirty) return undefined
                   if (!value.trim()) {
                     // The API cannot clear a name that is on record: say so, do not drop the edit.
+                    // Stryker disable next-line OptionalChaining: the user dialog always sets defaultValues, only the type of TanStack Form leaves them optional
                     return fieldApi.form.options.defaultValues?.legalFullName
                       ? translateZodCode('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT')
                       : undefined

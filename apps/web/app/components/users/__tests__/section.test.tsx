@@ -14,6 +14,7 @@ function renderField(props: { error?: string; hint?: string } = {}) {
 describe('Field', () => {
   it('names the control by its label and describes it by nothing when there is no line below', () => {
     expect(renderField()).not.toHaveAttribute('aria-describedby')
+    expect(screen.getByText('Email')).not.toHaveClass('text-destructive')
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -25,6 +26,7 @@ describe('Field', () => {
   it('an error replaces the hint, describes the control and is announced', () => {
     const input = renderField({ hint: 'Work address', error: 'Enter an email' })
     expect(input).toHaveAccessibleDescription('Enter an email')
+    expect(screen.getByText('Email')).toHaveClass('text-destructive')
     expect(screen.getByRole('alert')).toHaveTextContent('Enter an email')
     expect(screen.queryByText('Work address')).toBeNull()
   })
