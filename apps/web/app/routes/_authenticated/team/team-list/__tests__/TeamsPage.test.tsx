@@ -16,7 +16,10 @@ const { viewer, device, get, navigate, track } = vi.hoisted(() => ({
   track: vi.fn(),
 }))
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'viewer-1', role: viewer.role }, isLoading: false }),
+  useAuth: () => ({
+    user: viewer.role ? { id: 'viewer-1', role: viewer.role } : null,
+    isLoading: false,
+  }),
 }))
 vi.mock('@/hooks/use-device-class', async () => {
   const { useSyncExternalStore } = await import('react')
@@ -105,8 +108,11 @@ function renderPage({
   viewer.role = as
   device.current = on
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  let select = (_id?: string) => {}
   function Host() {
     const [search, setSearch] = useState(from)
+    const [openId, setOpenId] = useState(selectedId)
+    select = (id) => act(() => setOpenId(id))
     const { button, ask, forms } = useTeamsCreate()
     return (
       <>
@@ -114,7 +120,7 @@ function renderPage({
           createButton={button}
           onCreate={ask}
           search={search}
-          selectedId={selectedId}
+          selectedId={openId}
           onSearchChange={(patch, opts) => {
             change(patch, opts)
             setSearch((now) => patchTeamsSearch(now, patch))
@@ -129,7 +135,8 @@ function renderPage({
       <Host />
     </QueryClientProvider>
   )
-  return { ...render(page, { wrapper: I18nTestProvider }), client }
+  const view = render(page, { wrapper: I18nTestProvider })
+  return { ...view, client, select: (id?: string) => select(id) }
 }
 const urls = () => get.mock.calls.map(([url]) => url as string)
 const card = (id: string) => screen.findByTestId(`team-card-${id}`)
@@ -217,6 +224,7 @@ describe.each(['mobile', 'tablet', 'desktop'] as const)('the list on a %s', (on)
     const land = held('/teams')
     act(() => void client.invalidateQueries({ queryKey: ['teams'] }))
     await waitFor(() => expect(list).toHaveAttribute('aria-busy', 'true'))
+    expect(names()).toEqual(['Альфа', 'Бета'])
     await land([ALPHA])
     await waitFor(() => expect(list).not.toHaveAttribute('aria-busy'))
   })
@@ -394,6 +402,7 @@ describe('the tools', () => {
     expect(change).toHaveBeenLastCalledWith({ q: undefined }, { replace: true })
     expect(screen.queryByRole('button', { name: 'Очистити пошук' })).toBeNull()
     expect(urls()).toEqual(['/teams', '/projects'])
+    expect(track).not.toHaveBeenCalled()
   })
 
   it('a turned tablet asks nothing again', async () => {
@@ -443,6 +452,13 @@ describe('the states', () => {
     expect(change).toHaveBeenLastCalledWith({ q: undefined }, undefined)
     expect(await card('alpha')).toBeInTheDocument()
     expect(screen.getByRole('searchbox')).toHaveFocus()
+  })
+
+  it('signed out: nothing was asked, so nothing is said to have failed', async () => {
+    renderPage({ as: '' })
+    await act(() => new Promise((drawn) => setTimeout(drawn)))
+    expect(screen.queryByTestId('teams-state-error')).toBeNull()
+    expect(urls()).toEqual([])
   })
 
   it('a failed load keeps its message in place while it is tried again', async () => {
@@ -611,6 +627,36 @@ describe('a team brought back beside the list of archived ones', () => {
     replies['/teams?archived=true'] = [OLD, NEXT]
     const { client } = renderPage({ from: { status: 'archived' }, selectedId: 'next' })
     await card('old')
+    replies['/teams?archived=true'] = [NEXT]
+    await again(client)
+    expect(names()).toEqual(['Епсилон'])
+  })
+
+  it('leaves with the next search', async () => {
+    replies['/teams?archived=true'] = [OLD, NEXT]
+    const { client } = renderPage({ from: { status: 'archived' }, selectedId: 'old' })
+    await card('old')
+    replies['/teams?archived=true'] = [NEXT]
+    await again(client)
+    expect(names()).toEqual(['Дельта', 'Епсилон'])
+    await userEvent.setup().type(screen.getByRole('searchbox'), 'е')
+    expect(names()).toEqual(['Епсилон'])
+  })
+
+  it('among all the teams one that is gone leaves, though it is open', async () => {
+    replies['/teams?archived=all'] = [OLD, NEXT]
+    const { client } = renderPage({ from: { status: 'all' }, selectedId: 'old' })
+    await card('old')
+    replies['/teams?archived=all'] = [NEXT]
+    await again(client)
+    expect(names()).toEqual(['Епсилон'])
+  })
+
+  it('a team closed before it was brought back leaves too', async () => {
+    replies['/teams?archived=true'] = [OLD, NEXT]
+    const { client, select } = renderPage({ from: { status: 'archived' }, selectedId: 'old' })
+    await card('old')
+    select()
     replies['/teams?archived=true'] = [NEXT]
     await again(client)
     expect(names()).toEqual(['Епсилон'])

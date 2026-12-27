@@ -97,7 +97,7 @@ export function TeamsPage({
   const onlyTeam =
     !selectedId && (user?.role === 'SENIOR' || user?.role === 'JUNIOR' || user?.role === 'DROP')
       ? teamsQuery.data?.length === 1
-        ? teamsQuery.data[0]?.id
+        ? teamsQuery.data[0]!.id
         : undefined
       : undefined
   useEffect(() => {
@@ -136,7 +136,7 @@ export function TeamsPage({
   if (denied) return null
 
   const desktop = device === 'desktop'
-  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout
+  // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator,EqualityOperator: layout only; happy-dom computes no layout
   const createClass = desktop ? undefined : cn('h-11 max-sm:w-full', frame === 'pane' && 'w-full')
   const create = isHr ? (
     <Button ref={createButton} className={createClass} onClick={onCreate}>
@@ -212,7 +212,7 @@ export function TeamsPage({
             onRetry={() => void teamsQuery.refetch()}
             onReset={() => {
               // The button goes away with the state: the focus goes to the field it emptied.
-              searchBox.current?.focus()
+              searchBox.current!.focus()
               onSearchChange({ q: undefined })
             }}
           />
