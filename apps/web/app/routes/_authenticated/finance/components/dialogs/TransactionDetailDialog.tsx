@@ -22,7 +22,13 @@ import {
 } from '@/components/ui/crm-dialog'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { fmtAmount, STATUS_COLORS, statusLabelMessage, type ExchangeRates } from '../../constants'
+import {
+  fmtAmount,
+  STATUS_COLORS,
+  statusLabelMessage,
+  typeLabelMessage,
+  type ExchangeRates,
+} from '../../constants'
 import { financeApi } from '../../api'
 import { useCheckRow } from '../../hooks/useCheckRow'
 import { amountFigure, counterpartyTitle } from '../../list-view'
@@ -540,22 +546,22 @@ function DetailHead({
   const role = user?.role ?? ''
   // SOL-M-2: the same signed, viewer-aware figure as the row (an expense keeps its «−»).
   const figure = amountFigure(tx, role, user?.id, rates)
-  // Their own salary is titled by its month in the list of an HR or a JUNIOR, and so here.
-  const title =
-    tx.type === 'SALARY' && tx.salaryMonth && role !== 'ADMIN'
-      ? formatMonthLabel(tx.salaryMonth, locale)
-      : counterpartyTitle(tx, role, user?.id, t`Рахунок компанії`)
+  // The title of the row in the list of the same viewer: an HR and a JUNIOR have a list of salaries.
+  const isByMonth = tx.type === 'SALARY' && (role === 'HR' || role === 'JUNIOR')
+  const monthTitle = tx.salaryMonth ? formatMonthLabel(tx.salaryMonth, locale) : t`Без місяця`
+  const title = isByMonth
+    ? monthTitle
+    : counterpartyTitle(tx, role, user?.id, t`Рахунок компанії`) ||
+      i18n._(typeLabelMessage(tx.type))
   const isConverted = tx.currency === 'EUR' || tx.currency === 'UAH'
   return (
     <div data-testid="detail-head" className="mb-4 flex flex-col items-start">
-      {title ? (
-        <p
-          data-testid="detail-title"
-          className="max-w-full break-words text-[15px] text-muted-foreground"
-        >
-          {title}
-        </p>
-      ) : null}
+      <p
+        data-testid="detail-title"
+        className="max-w-full break-words text-[15px] text-muted-foreground"
+      >
+        {title}
+      </p>
       <p
         className={cn(
           // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.

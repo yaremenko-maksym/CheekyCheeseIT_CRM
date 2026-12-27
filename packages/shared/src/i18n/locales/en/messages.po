@@ -5311,6 +5311,7 @@ msgstr "Awaiting payout"
 msgid "Підписати рахунок"
 msgstr "Sign the invoice"
 
+#: apps/web/app/components/ui/date-picker.tsx
 #: apps/web/app/routes/_authenticated/finance/components/DayGroups.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/DetailsCard.tsx
 msgid "Сьогодні"
@@ -12218,8 +12219,7 @@ msgstr "A link to a blockchain explorer (etherscan.io, tronscan.org, bscscan.com
 msgid "Вакансію відсіяно автоматичним відбором"
 msgstr "Filtered out by automatic screening"
 
-#: apps/web/app/components/finance/ConfirmPayoutDialog.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
+#: apps/web/app/components/finance/HashLink.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "Відкрити в Etherscan"
 msgstr "Open in Etherscan"
@@ -12642,6 +12642,7 @@ msgid "Статус відгуку кандидата {0}"
 msgstr "Application status for {0}"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/detail-facts.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/SalaryList.tsx
 msgid "Без місяця"
 msgstr "No month"

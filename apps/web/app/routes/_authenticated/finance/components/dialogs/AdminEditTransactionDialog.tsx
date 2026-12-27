@@ -25,6 +25,7 @@ import { isStalePlan } from '../../edit-writes'
 import { RowChangedError } from '../../row-writes'
 import { CASCADE_STATUS_ID, CascadeImpactPanel } from './CascadeImpactPanel'
 import type { LeaveSheet } from './CreateTransactionDialog'
+import { TransactionFacts } from './detail-facts'
 import { TxDateField, dateRefusal, isReasonRequiredError } from './TxDateField'
 import { storedTxDate } from './changed-tx-date'
 import { ExpenseCategoryField } from './create-transaction/ExpenseCategoryField'
@@ -165,16 +166,25 @@ function AdminEditForm({
         }}
       >
         {!isEditable ? (
-          <p className="text-sm" data-testid="admin-edit-not-editable">
-            {base.payoutRequestId ? (
-              <Trans>Транзакцію не можна редагувати: вона прив’язана до заявки на виплату.</Trans>
-            ) : (
-              <Trans>
-                Суму виплати підтверджено виконаним переказом. Для виправлення створіть сторнувальну
-                транзакцію.
-              </Trans>
-            )}
-          </p>
+          <>
+            <p className="text-sm" data-testid="admin-edit-not-editable">
+              {base.payoutRequestId ? (
+                <Trans>Транзакцію не можна редагувати: вона прив’язана до заявки на виплату.</Trans>
+              ) : (
+                <Trans>
+                  Суму виплати підтверджено виконаним переказом. Для виправлення створіть
+                  сторнувальну транзакцію.
+                </Trans>
+              )}
+            </p>
+            <TransactionFacts
+              tx={base}
+              rates={undefined}
+              isRatePending={false}
+              isPending={false}
+              privileged
+            />
+          </>
         ) : (
           <>
             <div className="space-y-2">

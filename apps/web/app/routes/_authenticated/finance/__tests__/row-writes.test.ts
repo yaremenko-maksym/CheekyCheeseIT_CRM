@@ -4,6 +4,8 @@ import { QueryClient, QueryObserver, onlineManager } from '@tanstack/react-query
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { i18n } from '@/lib/i18n'
 import { ROW_WRITES_STORAGE_KEY } from '@/lib/persister'
+import { setSessionCheck } from '@/lib/session-check'
+import { resetRowFailures, useRowFailures } from '../row-failures'
 import {
   HELD_PENDING,
   HELD_UNKNOWN,
@@ -32,6 +34,9 @@ import {
   useSettleRowWrites,
 } from '../row-writes'
 
+const me = vi.hoisted((): { id: string | undefined } => ({ id: 'me' }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: me }) }))
+
 const axiosErr = (status?: number, data?: unknown, code?: string) =>
   Object.assign(new Error('x'), {
     isAxiosError: true,
@@ -56,14 +61,20 @@ describe('what is read again', () => {
   })
 
   it.each([
-    ['refused by the server: the rows and the debts', axiosErr(409, envelope), true, true, 0],
-    ['never sent: nothing', new OfflineWriteError(), true, false, 0],
-    ['unknown: nothing, and the form closes', new UnknownOutcomeError(null), true, false, 1],
-    ['unknown, the form is gone: nothing at all', new UnknownOutcomeError(null), false, false, 0],
+    ['refused by the server: the rows and the debts', () => axiosErr(409, envelope), true, true, 0],
+    ['never sent: nothing', () => new OfflineWriteError(), true, false, 0],
+    ['unknown: nothing, and the form closes', () => new UnknownOutcomeError(null), true, false, 1],
+    [
+      'unknown, the form is gone: nothing at all',
+      () => new UnknownOutcomeError(null),
+      false,
+      false,
+      0,
+    ],
   ])('after a write that is %s', (_name, error, isCurrent, isRead, closes) => {
     const { client, asked } = setup()
     const close = vi.fn()
-    afterFailedWrite(error, client, () => isCurrent, close)
+    afterFailedWrite(error(), client, () => isCurrent, close)
     expect(asked()).toEqual(isRead ? [...ROWS, ['pending-obligations']] : [])
     expect(close).toHaveBeenCalledTimes(closes)
   })
@@ -471,6 +482,9 @@ describe('row-writes edges (mutation round 2)', () => {
 
   it('the error classes carry their names; a held error names its phase', () => {
     expect(new OfflineWriteError().name).toBe('OfflineWriteError')
+    expect(new OfflineWriteError().message).toBe(
+      'Немає з’єднання. Нічого не змінено, дані у формі залишились.',
+    )
     const unknown = new UnknownOutcomeError('cause')
     expect(unknown.name).toBe('UnknownOutcomeError')
     expect(unknown.message).toBe('unknown write outcome')
@@ -648,5 +662,65 @@ describe('an edit of the values of a row', () => {
       at: 1_000_000,
       isEdit: true,
     })
+  })
+})
+
+describe('a refusal that comes after its form was closed', () => {
+  const row = { id: 'late', status: 'PENDING' }
+  const signIn = (id: string | undefined) => {
+    me.id = id
+    setSessionCheck({ confirmUserId: () => Promise.resolve(id), knownUserId: () => id })
+  }
+  const reset = () => {
+    resetRowWrites()
+    resetRowFailures()
+    signIn('me')
+  }
+  beforeEach(reset)
+  afterEach(() => {
+    reset()
+    signIn(undefined)
+  })
+
+  const refused = axiosErr(400, envelope)
+  const send = (isOpen: boolean, rows = [row], run = () => Promise.reject(refused)) =>
+    trackRowWrite(rows, run, {
+      form: { action: 'delete', rows: rows as never, isCurrent: () => isOpen },
+    })
+  const told = () => {
+    const { result, unmount } = renderHook(() => useRowFailures())
+    const failures = result.current.map(({ action, rows, error }) => [action, rows, error])
+    unmount()
+    return failures
+  }
+
+  it('is told with its row and its reason', async () => {
+    await expect(send(false)).rejects.toBe(refused)
+    expect(told()).toEqual([['delete', [row], refused]])
+  })
+
+  it('is not told twice: a form that is still open says it itself', async () => {
+    await expect(send(true)).rejects.toBe(refused)
+    expect(told()).toEqual([])
+  })
+
+  it('is not told for a write that covers no row, nor for one without a form', async () => {
+    await expect(send(false, [])).rejects.toBe(refused)
+    await expect(trackRowWrite(row, () => Promise.reject(refused))).rejects.toBe(refused)
+    expect(told()).toEqual([])
+  })
+
+  it('is not told while nobody is known to be signed in', async () => {
+    signIn(undefined)
+    await expect(send(false)).rejects.toBe(refused)
+    expect(told()).toEqual([])
+  })
+
+  it('goes away with the next write on its row, not with one on another row', async () => {
+    await send(false).catch(() => undefined)
+    await trackRowWrite({ id: 'other', status: 'PENDING' }, () => Promise.resolve())
+    expect(told()).toHaveLength(1)
+    await trackRowWrite(row, () => Promise.resolve())
+    expect(told()).toEqual([])
   })
 })

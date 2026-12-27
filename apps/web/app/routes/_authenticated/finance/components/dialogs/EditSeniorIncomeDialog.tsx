@@ -9,6 +9,7 @@ import { financeApi } from '../../api'
 import { typeLabelMessage } from '../../constants'
 import { isMoneyEdit, seniorEditRequest } from '../../edit-request'
 import type { LeaveSheet } from './CreateTransactionDialog'
+import { TransactionFacts } from './detail-facts'
 import { FIELD_LABEL } from './create-transaction/shared'
 import { EditNotes } from './edit/EditNotes'
 import { useFailureText } from './edit/EditOutcomeAlert'
@@ -84,9 +85,18 @@ function SeniorEditForm({
         }}
       >
         {!isEditable ? (
-          <p className="text-sm" data-testid="edit-senior-income-not-editable">
-            <Trans>Редагувати можна лише відхилені транзакції</Trans>
-          </p>
+          <>
+            <p className="text-sm" data-testid="edit-senior-income-not-editable">
+              <Trans>Редагувати можна лише відхилені транзакції</Trans>
+            </p>
+            <TransactionFacts
+              tx={base}
+              rates={undefined}
+              isRatePending={false}
+              isPending={false}
+              privileged={false}
+            />
+          </>
         ) : (
           <>
             <div

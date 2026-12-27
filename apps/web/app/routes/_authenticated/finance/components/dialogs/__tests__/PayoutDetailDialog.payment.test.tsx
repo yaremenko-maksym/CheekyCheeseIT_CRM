@@ -248,6 +248,9 @@ describe('the hash of the payment', () => {
     const field = await hashField()
     type(field, SHORT_HASH)
     expect(screen.queryByRole('link', { name: /Відкрити в Etherscan/ })).not.toBeInTheDocument()
+    // Its place is kept, and nobody sees or hears it.
+    expect(screen.getByText('Відкрити в Etherscan')).toHaveClass('invisible')
+    expect(screen.getByText('Відкрити в Etherscan')).toHaveAttribute('aria-hidden', 'true')
 
     type(field, `https://etherscan.io/tx/${HASH}`)
     expect(screen.getByRole('link', { name: /Відкрити в Etherscan/ })).toHaveAttribute(
@@ -257,6 +260,7 @@ describe('the hash of the payment', () => {
     expect(screen.getByRole('link', { name: /Відкрити в Etherscan/ })).toHaveClass(
       'pointer-coarse:min-h-11',
     )
+    expect(screen.getByRole('link', { name: /Відкрити в Etherscan/ })).not.toHaveClass('invisible')
   })
 })
 

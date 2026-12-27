@@ -294,3 +294,33 @@ describe('DatePickerField — the trigger reads like the rest of the app (QA-LOW
     expect(screen.getByRole('button')).toHaveTextContent(/^05 бер\. 2026 р\.$/)
   })
 })
+
+describe('«Сьогодні» under the month', () => {
+  // 01:00 of the 6th in Kyiv is still the 5th in UTC: the business day decides.
+  beforeEach(() => vi.setSystemTime(new Date('2026-12-05T23:00:00Z')))
+  afterEach(() => vi.useRealTimers())
+
+  const today = async (bounds: { minDate?: string; maxDate?: string }) => {
+    const onChange = vi.fn()
+    renderPicker({ value: '2026-08-15', onChange, ...bounds })
+    await userEvent.setup({ delay: null }).click(screen.getByRole('button'))
+    return { onChange, button: screen.getByRole('button', { name: 'Сьогодні' }) }
+  }
+
+  it('takes the day of Kyiv and closes the calendar', async () => {
+    const { onChange, button } = await today({})
+    await userEvent.setup({ delay: null }).click(button)
+    expect(onChange.mock.calls).toEqual([['2026-12-06']])
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it.each([
+    ['the first allowed day', { minDate: '2026-12-06' }, true],
+    ['the last allowed day', { maxDate: '2026-12-06' }, true],
+    ['before the first allowed day', { minDate: '2026-12-07' }, false],
+    ['after the last allowed day', { maxDate: '2026-12-05' }, false],
+  ])('today is %s', async (_name, bounds, isAllowed) => {
+    const { button } = await today(bounds)
+    expect(button.hasAttribute('disabled')).toBe(!isAllowed)
+  })
+})

@@ -163,11 +163,27 @@ describe('the head', () => {
   const title = () => screen.getByTestId('detail-title').textContent
   it.each<[string, string, Over, string]>([
     ['their own salary by its month', 'JUNIOR', { receiverId: 'me' }, 'листопад 2026 р.'],
+    ['the same for an HR', 'HR', { receiverId: 'me' }, 'листопад 2026 р.'],
     [
-      'their own salary without a month by who pays',
+      'their own salary without a month, as in the list of salaries',
       'JUNIOR',
       { receiverId: 'me', salaryMonth: null },
-      'Рахунок компанії',
+      'Без місяця',
+    ],
+    ['a salary, for a MANAGER, by the name, as in their list', 'MANAGER', {}, 'Анна'],
+    [
+      'a record without a name by its kind, as in the list',
+      'MANAGER',
+      {
+        type: 'EXPENSE',
+        receiverId: null,
+        receiverName: null,
+        receiverLabel: null,
+        senderName: null,
+        senderLabel: null,
+        projectName: null,
+      },
+      'Витрата',
     ],
     ['a salary, for an ADMIN, by who receives', 'ADMIN', {}, 'Анна'],
     [

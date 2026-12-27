@@ -3,7 +3,7 @@ import { format, max, min, parseISO, type Locale as DateFnsLocale } from 'date-f
 import { uk, enGB } from 'date-fns/locale'
 import { CalendarIcon } from 'lucide-react'
 import { useLingui } from '@lingui/react/macro'
-import { formatDate, type Locale } from '@crm/shared'
+import { formatDate, kyivToday, type Locale } from '@crm/shared'
 import { Calendar } from './calendar'
 import { Button } from './button'
 import { Popover, PopoverContent, PopoverTrigger } from './popover'
@@ -60,6 +60,8 @@ export function DatePickerField({
   const effectivePlaceholder = placeholder ?? t`Виберіть дату`
   const [open, setOpen] = useState(false)
   const selected = value ? parseISO(value) : undefined
+  // The business day, as the server counts it, not the one of the device.
+  const today = kyivToday()
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -141,6 +143,19 @@ export function DatePickerField({
           initialFocus
           locale={dateFnsLocale}
         />
+        <div className="border-t border-border p-1">
+          <Button
+            variant="ghost"
+            className="w-full pointer-coarse:h-11"
+            disabled={(!!minDate && today < minDate) || (!!maxDate && today > maxDate)}
+            onClick={() => {
+              onChange(today)
+              setOpen(false)
+            }}
+          >
+            {t`Сьогодні`}
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   )

@@ -799,3 +799,61 @@ for (const width of [320, 375, 640])
     )
     expect(Math.max(...ends)).toBe(search)
   })
+
+test.describe('by touch: what a window keeps its place for', () => {
+  test.use({ hasTouch: true, isMobile: true })
+  for (const width of [320, 375, 768])
+    test(`${width}: «Сьогодні» is 44 px high, inside the calendar, and the calendar does not change with it`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await open(page, [])
+      await page.getByTestId('finance-create-transaction-button').tap()
+      const day = page.getByTestId('create-transaction-date')
+      await day.tap()
+      const calendar = page
+        .getByRole('dialog')
+        .filter({ has: page.getByRole('grid') })
+        .last()
+      const today = calendar.getByRole('button', { name: 'Сьогодні', exact: true })
+      await expect.poll(async () => (await box(today)).height).toBe(44)
+      const [outer, inner] = [await box(calendar), await box(today)]
+      expect(inner.x).toBeGreaterThanOrEqual(outer.x)
+      expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width)
+      expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height)
+      const grid = await box(page.getByRole('grid'))
+      expect(inner.y).toBeGreaterThanOrEqual(grid.y + grid.height)
+      await shot(page, `today-${width}`)
+      await today.evaluate((el: HTMLButtonElement) => (el.disabled = true))
+      expect((await box(calendar)).height).toBe(outer.height)
+      await today.evaluate((el: HTMLButtonElement) => (el.disabled = false))
+      await today.tap()
+      await expect(page.getByRole('grid')).toHaveCount(0)
+    })
+})
+
+for (const width of [375, 1440])
+  test(`${width}: a typed hash moves nothing in the confirmation of a payout`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await open(page, [row(1, { type: 'PAYOUT', status: 'PENDING_PAYMENT' })])
+    if (width < 640) {
+      await page.getByTestId('finance-list-row').getByRole('button').first().click()
+      await page.getByTestId('row-action-confirm').click()
+    } else {
+      await page.getByTestId(/^tx-row-menu-/).click()
+      await page.getByTestId(/^confirm-payout-button-/).click()
+    }
+    const hash = page.getByTestId('confirm-payout-tx-hash')
+    const submit = page.getByTestId('confirm-payout-submit')
+    await expect(hash).toBeVisible()
+    // The window has come to rest.
+    await page.waitForTimeout(600)
+    const link = page.getByRole('link', { name: 'Відкрити в Etherscan' })
+    await expect(link).toHaveCount(0)
+    await shot(page, `hash-before-${width}`)
+    const before = [await box(hash), await box(submit)]
+    await hash.fill(`0x${'a'.repeat(64)}`)
+    await expect(link).toBeVisible()
+    expect([await box(hash), await box(submit)]).toEqual(before)
+    await shot(page, `hash-after-${width}`)
+  })

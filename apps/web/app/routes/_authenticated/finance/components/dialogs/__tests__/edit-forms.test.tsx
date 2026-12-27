@@ -269,6 +269,7 @@ describe('the heading', () => {
     expect(screen.getByTestId('edit-senior-income-not-editable')).toBeInTheDocument()
     expect(screen.queryByTestId('edit-senior-income-resubmit')).toBeNull()
     expect(screen.getByTestId('edit-senior-income-cancel')).toHaveTextContent('Закрити')
+    expect(screen.getByTestId('detail-facts')).toHaveTextContent('Дохід сеньйора')
   })
 
   it.each([
@@ -277,6 +278,8 @@ describe('the heading', () => {
   ])('a row that cannot be edited says why: %o', (over, text) => {
     open(ADMIN, row(over))
     expect(screen.getByTestId('admin-edit-not-editable')).toHaveTextContent(text)
+    // What it holds stands under the reason, read from the row itself.
+    expect(screen.getByTestId('detail-facts')).toHaveTextContent('ВалютаUSD')
   })
 
   it('an edit is nothing while no row is chosen', () => {

@@ -16,6 +16,7 @@ import { getApiErrorCode } from '@/lib/axios-utils'
 import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { HashLink } from '@/components/finance/HashLink'
 import { FIELD, FIELD_MONO, ICON_BUTTON, NOTES } from '@/components/finance/write-dialog-styles'
 import { WriteButton } from '@/components/finance/WriteDialog'
 import { DatePickerField } from '@/components/ui/date-picker'
@@ -418,16 +419,7 @@ export function PayoutPaymentForm({ state }: { state: PayoutPaymentFormState }) 
                   {txHashError}
                 </p>
               )}
-              {onChainHash && (
-                <a
-                  href={`https://etherscan.io/tx/${onChainHash}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[11px] text-primary hover:underline inline-flex items-center gap-1 pointer-coarse:min-h-11"
-                >
-                  <Trans>Відкрити в Etherscan</Trans> <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
+              <HashLink hash={onChainHash} />
             </div>
           )}
 

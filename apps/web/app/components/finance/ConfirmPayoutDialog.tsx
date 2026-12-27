@@ -13,7 +13,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, Banknote, Gem } from 'lucide-react'
+import { Banknote, Gem } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { PayoutMethod, TransactionDto } from '@crm/shared'
 import {
@@ -25,6 +25,7 @@ import {
   transactionBusinessDay,
 } from '@crm/shared'
 import { Button } from '@/components/ui/button'
+import { HashLink } from './HashLink'
 import { FIELD, FIELD_MONO } from './write-dialog-styles'
 import { WriteButton, WriteDialogFooter } from './WriteDialog'
 import { focusRefusedField } from '@/lib/focus-first-invalid'
@@ -389,16 +390,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
                 autoComplete="off"
                 className={FIELD_MONO}
               />
-              {onChainHash && (
-                <a
-                  href={`https://etherscan.io/tx/${onChainHash}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline pointer-coarse:min-h-11"
-                >
-                  <Trans>Відкрити в Etherscan</Trans> <ExternalLink className="h-3 w-3" />
-                </a>
-              )}
+              <HashLink hash={onChainHash} />
               {hashField.error && (
                 <p id="confirm-payout-tx-hash-error" className="text-[11px] text-destructive">
                   {hashField.error}

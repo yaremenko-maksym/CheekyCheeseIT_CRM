@@ -604,6 +604,25 @@ test.describe('375, by touch: the second tap does not reach the page under a win
     }
   })
 
+  for (const way of ['validate-transaction-cancel', 'dialog-close'])
+    test(`a double tap on ${way} presses nothing behind the window`, async ({ page }) => {
+      await openRows(page)
+      const leave = page.getByTestId('validate-transaction-dialog').getByTestId(way)
+      for (const wait of [60, 150, 250, 350, 450]) {
+        await (await tileOf(page, 2)).tap()
+        await expect(leave).toBeVisible()
+        await page.waitForTimeout(600)
+        const at = await middle(leave)
+        const pressed = Date.now()
+        await page.touchscreen.tap(...at)
+        await page.waitForTimeout(Math.max(0, pressed + wait - Date.now()))
+        await page.touchscreen.tap(...at)
+        await page.waitForTimeout(600)
+        await expect(page.getByRole('dialog'), `${wait} ms`).toHaveCount(0)
+        await isAlone(page, `${wait} ms`)
+      }
+    })
+
   test('a slow double tap on the save button of a new transaction opens nothing behind it', async ({
     page,
   }) => {
