@@ -428,6 +428,8 @@ describe('ReceiptInput — the error under the field', () => {
 
   it('a link pasted with spaces around it is taken without them', () => {
     renderField()
+    // A browser keeps the spaces of a url field; happy-dom drops them, so it gets a text field.
+    field().setAttribute('type', 'text')
     type(` https://etherscan.io/tx/0x${'ab'.repeat(32)} `)
     expect(field()).toHaveValue(`https://etherscan.io/tx/0x${'ab'.repeat(32)}`)
     fireEvent.blur(field())
