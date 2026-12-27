@@ -31,6 +31,7 @@ import {
 } from './robots-file'
 import {
   countsTowardDrift,
+  detailQueue,
   isDetailDrift,
   isHostDown,
   siteIdentityKey,
@@ -399,7 +400,13 @@ export async function collectListingDetail<T extends ListingItem>(
   // Stryker disable next-line ArrayDeclaration: a seeded string is no time, so `countsTowardDrift` never counts it.
   const failedCreatedAtMs: (number | null)[] = []
   const nowMs = ctx.now().getTime()
-  for (let item = due.shift(); item !== undefined; item = due.shift()) {
+  const nextItem = detailQueue(
+    due,
+    // Within the run's page bound: a full selection leaves no room for the extra read.
+    due.length < bounds.maxDetails ? items.find((i) => held.has(keyOf(i))) : undefined,
+    () => counts.raw === 0 && isHostDown(failedCreatedAtMs, nowMs),
+  )
+  for (let item = nextItem(); item !== undefined; item = nextItem()) {
     const fetched = await politeFetch(item.url, source.detailMaxBytes, 'text/html', true)
     if (fetched === null) break
     if (!fetched.ok) {

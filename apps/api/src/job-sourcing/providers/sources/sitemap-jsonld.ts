@@ -41,6 +41,7 @@ import {
   siteIdentityKey,
   identityUrlOf,
   detailsToReadOf,
+  detailQueue,
   countsTowardDrift,
   isDetailDrift,
   isHostDown,
@@ -55,6 +56,7 @@ export {
   lastmodCreatedAtMs,
   detailsToReadOf,
   turningSelectionOf,
+  detailQueue,
   countsTowardDrift,
   isDetailDrift,
   isHostDown,
@@ -622,7 +624,15 @@ export async function collectSitemapJsonLd(
   const failedCreatedAtMs: (number | null)[] = []
   const nowMs = ctx.now().getTime()
   const due = detailsToReadOf(site, allowed, held, bounds.maxDetails, turn)
-  for (let job = due.shift(); job !== undefined; job = due.shift()) {
+  const nextJob = detailQueue(
+    due,
+    // Within the run's page bound: a full selection leaves no room for the extra read.
+    due.length < bounds.maxDetails
+      ? allowed.find((j) => held.has(siteIdentityKey(site, j.id)))
+      : undefined,
+    () => counts.raw === 0 && isHostDown(failedCreatedAtMs, nowMs),
+  )
+  for (let job = nextJob(); job !== undefined; job = nextJob()) {
     page += 1
     if (!(await beforeRequest(job.url))) break
     // A 404 or a 410 (gone, H-4) and an unfollowed 3xx (H-2) come back as answers.
