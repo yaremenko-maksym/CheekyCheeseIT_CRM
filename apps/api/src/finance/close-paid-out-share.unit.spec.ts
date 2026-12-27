@@ -5,7 +5,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
-import { amountSnapshotPredicates } from './close-paid-out-share.util'
+import { amountSnapshotPredicates, textSnapshotPredicates } from './close-paid-out-share.util'
 import { settledObligationNote } from './pending-settlement-tx.util'
 import { pendingObligations, transactions } from '../database/schema'
 
@@ -396,6 +396,23 @@ describe('the amount and currency snapshot an edit of either is bound to', () =>
     const predicates = amountSnapshotPredicates(tx, { amountChanged, currencyChanged })
     expect(predicates.map(compile)).toEqual(expected)
   })
+
+  const NOTES = { sql: '"transactions"."notes" IS NOT DISTINCT FROM $1', params: ['read'] }
+  const LABEL = { sql: '"transactions"."receiver_label" IS NOT DISTINCT FROM $1', params: [null] }
+
+  it.each<[string, boolean, boolean, unknown[]]>([
+    ['the notes change', true, false, [NOTES]],
+    ['the label changes', false, true, [LABEL]],
+    ['both change', true, true, [NOTES, LABEL]],
+    ['neither changes', false, false, []],
+  ])(
+    'binds each text on its own when %s',
+    (_label, notesChanged, receiverLabelChanged, expected) => {
+      const tx = { notes: 'read', receiverLabel: null }
+      const predicates = textSnapshotPredicates(tx, { notesChanged, receiverLabelChanged })
+      expect(predicates.map(compile)).toEqual(expected)
+    },
+  )
 
   const bound = ({ sql, params }: Update) => [
     sql.includes('"transactions"."amount" = $') && params.includes('520.000000'),
