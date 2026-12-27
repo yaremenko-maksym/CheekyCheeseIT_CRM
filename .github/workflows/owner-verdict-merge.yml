@@ -46,7 +46,7 @@ jobs:
     #   the wait: 600 s + a 15 s pause + a last poll of 2 calls = 745 s (limit 13 min);
     #   the merge: 4 attempts of (checks 60 + 15 + 130 s, verdict 220 s, merge call 65 s), plus 40 s of
     #   pauses = 2000 s (limit 34 min).
-    # All limits together: 88 min. test-check-required-checks-file.sh recomputes this.
+    # All limits together: 90 min. test-check-required-checks-file.sh recomputes this.
     timeout-minutes: 92
     steps:
       - name: Find the open PR for this head
@@ -199,6 +199,27 @@ jobs:
           OWNER: yaremenko-maksym
         run: bash scripts/devops/gh-merge-pr-with-retry.sh
 
+      # A run that is cancelled during the merge call can have merged without the `merged` output, so
+      # a cancelled merge step asks the PR before the dispatches below.
+      - name: See whether a cancelled merge landed
+        timeout-minutes: 2
+        id: landed
+        if: always() && steps.squash.outcome == 'cancelled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          REPO: ${{ github.repository }}
+          LAND_SECONDS: '10'
+        run: |
+          # A merge call that was on its way when the run was cancelled gets time to land.
+          sleep "$LAND_SECONDS"
+          STATE=$(timeout -k 5 20 gh pr view "$PR_NUMBER" --repo "$REPO" --json state -q .state) || STATE=unknown
+          case "$STATE" in
+            MERGED) echo "merged=true" >>"$GITHUB_OUTPUT" ;;
+            OPEN | CLOSED) echo "cancelled before PR #$PR_NUMBER was merged; nothing to dispatch" ;;
+            *) echo "::error title=Cancelled during the merge::PR #$PR_NUMBER could not be read. If it is merged, run: gh workflow run deploy.yml --ref main, then: gh workflow run ci.yml --ref main" && exit 1 ;;
+          esac
+
       # One comment per head AND kind (list-stopped / check-failed / merge-stopped / pending /
       # nothing-pending), saying
       # what happened: later runs for the same head and kind find the marker, in a comment by this
@@ -258,7 +279,7 @@ jobs:
       # Fail toward deploying: an unreadable/empty files.json or a grep error (rc 2) deploys.
       - name: Dispatch production deploy
         timeout-minutes: 2
-        if: always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'
+        if: always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.landed.outputs.merged == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -280,7 +301,7 @@ jobs:
 
       - name: Dispatch post-merge CI on main
         timeout-minutes: 2
-        if: always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'
+        if: always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.landed.outputs.merged == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -290,7 +311,7 @@ jobs:
       # the sync deletes nothing, so an unreadable file list dispatches it too.
       - name: Dispatch the label sync
         timeout-minutes: 2
-        if: always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'
+        if: always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.landed.outputs.merged == 'true')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

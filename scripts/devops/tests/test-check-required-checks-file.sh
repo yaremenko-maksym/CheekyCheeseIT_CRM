@@ -551,11 +551,10 @@ squash_followers() { # prints every step condition that follows a successful squ
     sed 's/.*if: //' | sort | uniq -c
 }
 assert_green "what follows a merge requires merged == 'true'" \
-  --contains "3 always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'" \
+  --contains "3 always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.landed.outputs.merged == 'true')" \
   --contains "1 always() && ((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') || steps.squash.outcome == 'cancelled')" \
   --contains "1 steps.squash.outcome == 'success' && steps.squash.outputs.merged != 'true'" \
-  --not-contains "3 always() && steps.squash.outcome == 'success'
-" -- squash_followers
+  --not-contains " always() && steps.squash.outcome == 'success'" -- squash_followers
 # A merge step that was cancelled may have merged: the runs after a merge start from what the PR says.
 mkdir -p "$WS/after-bin"
 cat >"$WS/after-bin/gh" <<'STUB'
@@ -584,6 +583,21 @@ assert_green "auto-merge: a run cancelled before the merge starts nothing" --con
   --not-contains "started" -- after_merge cancelled OPEN
 assert_red "auto-merge: a cancelled merge that cannot be read says what to run" --contains "could not be read" \
   -- after_merge cancelled ""
+landed() { # <state of the PR>: the owner-verdict step after a cancelled merge step; prints its log and outputs
+  : >"$WS/outputs"
+  comment_of owner-verdict-merge.yml "See whether a cancelled merge landed" PATH="$WS/after-bin:$PATH" \
+    GITHUB_OUTPUT="$WS/outputs" PR_STATE="$1" LAND_SECONDS=0 >/dev/null || { cat "$WS/step.log"; return 1; }
+  cat "$WS/step.log" "$WS/outputs"
+}
+assert_green "owner-verdict: a merge that landed in a cancelled run is dispatched" --contains "merged=true" \
+  -- landed MERGED
+assert_green "owner-verdict: a run cancelled before the merge dispatches nothing" --contains "nothing to dispatch" \
+  --not-contains "merged=true" -- landed OPEN
+assert_red "owner-verdict: a cancelled merge that cannot be read says what to run" \
+  --contains "could not be read" -- landed ""
+assert_green "owner-verdict: only a cancelled merge step is asked about" \
+  --contains "if: always() && steps.squash.outcome == 'cancelled'" \
+  -- grep -A3 -F 'name: See whether a cancelled merge landed' "$WF_DIR/owner-verdict-merge.yml"
 # Only a run whose job will merge shares the PR's group, so no other run cancels a merge in progress:
 # the group suffix and the job's `if`, evaluated for the same label events.
 cat >"$WS/group.py" <<'PY'

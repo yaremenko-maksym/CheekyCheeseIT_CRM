@@ -61,8 +61,8 @@ default `success()` of the earlier steps, and a failed dispatch does not stop th
 They used to form a chain: the deploy dispatch failed → the CI dispatch step did not run at all → there was no
 post-merge validation and nothing said so. `auto-merge-on-label.yml` also retries each
 dispatch and confirms that the CI run started. The merge script sets `merged=true` only
-after a merge. A label merge run that is cancelled during the merge step may have merged
-without that output, so it asks the PR and dispatches when the PR is merged. A label merge
+after a merge. A merge run that is cancelled during the merge step may have merged without
+that output, so it asks the PR and dispatches when the PR is merged. A label merge
 that was called off (the label is gone, a blocking label was added, the PR is closed, its
 base is no longer `main` or its head moved) says so on the PR and dispatches nothing. It
 ends green, unless that comment cannot be posted on a PR that is not merged.
