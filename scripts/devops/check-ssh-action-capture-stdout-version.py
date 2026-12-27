@@ -66,7 +66,14 @@ WORKFLOWS_DIR = os.path.join(REPO_ROOT, ".github", "workflows")
 # red on its own.
 MIN_VERSION = (1, 2, 1)
 
-USES_RE = re.compile(r"^([ \t]*)uses:\s*appleboy/ssh-action@v([0-9]+(?:\.[0-9]+){0,2})\s*(?:#.*)?$")
+# The version is the tag (`@v1.2.3`) or, for a commit SHA pin, the comment behind it
+# (`@<40 hex> # v1.2.3`). The first pattern knew tags only, so the guard checked nothing
+# from the day the workflows were pinned to SHAs, and stayed green.
+USES_RE = re.compile(
+    r"^([ \t]*)uses:\s*appleboy/ssh-action@"
+    r"(?:v([0-9]+(?:\.[0-9]+){0,2})\s*(?:#.*)?|[0-9a-f]{40}\s+#\s*v([0-9]+(?:\.[0-9]+){0,2})\b.*)$"
+)
+MENTION_RE = re.compile(r"^[^#]*\buses:.*appleboy/ssh-action", re.IGNORECASE)
 CAPTURE_STDOUT_RE = re.compile(r"^\s*capture_stdout:\s*true\s*(?:#.*)?$")
 
 
@@ -101,9 +108,17 @@ def find_violations(path):
     for i, line in enumerate(lines):
         m = USES_RE.match(line)
         if not m:
+            if MENTION_RE.match(line):
+                raise SystemExit(
+                    "ERROR: {}:{} uses appleboy/ssh-action in a form this guard cannot read.\n"
+                    "Write `uses: appleboy/ssh-action@<tag>`, or `@<commit SHA> # <tag>`: without\n"
+                    "the version the step is unchecked, so this is a hard failure.".format(
+                        os.path.relpath(path, REPO_ROOT), i + 1
+                    )
+                )
             continue
         indent = len(m.group(1))
-        version_str = m.group(2)
+        version_str = m.group(2) or m.group(3)
         version = parse_version(version_str)
         # The `- name: ...`/`- uses: ...` step marker for THIS `uses:` key sits two
         # columns to the left (the "- " prefix) — sibling keys within the same step

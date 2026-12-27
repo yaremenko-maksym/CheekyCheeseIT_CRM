@@ -162,4 +162,19 @@ assert_red "capture_stdout on an ancient pin (v1.1.0) -> red" \
   --contains "pinned @v1.1.0" \
   -- run_guard "$(make_case ancient-pin "$ANCIENT_PIN_YML")"
 
+OLD_SHA='7eaf76671a0d7eec5d98ee897acda4f968735a17'
+NEW_SHA='91f3272fc5907f4699dcf59761eb622a07342f5a'
+
+assert_red "capture_stdout on a commit SHA of v1.2.0 -> red" \
+  --contains "pinned @v1.2.0" \
+  -- run_guard "$(make_case sha-old "${BROKEN_PIN_YML/@v1.2.0/@$OLD_SHA # v1.2.0}")"
+
+assert_green "capture_stdout on a commit SHA of v1.2.3 passes" \
+  --contains "Violations found:        0" \
+  -- run_guard "$(make_case sha-new "${SUPPORTED_YML/@v1.2.3/@$NEW_SHA # v1.2.3}")"
+
+assert_red "a commit SHA without its version -> red, not silently unchecked" \
+  --contains "cannot read" \
+  -- run_guard "$(make_case sha-bare "${SUPPORTED_YML/@v1.2.3/@$NEW_SHA}")"
+
 guard_test_summary "test-check-ssh-action-capture-stdout-version.sh"
