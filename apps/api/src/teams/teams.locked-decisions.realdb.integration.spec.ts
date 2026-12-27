@@ -1,0 +1,276 @@
+/**
+ * Team writes decide on the rows they lock. REAL DB.
+ *
+ * A raw session changes a row and keeps its transaction open, the service call starts, and the spec
+ * waits until Postgres reports the call queued behind that session (or the call is over). Then the
+ * change commits: the call must answer on the committed rows.
+ *
+ * RUN (never against crm_db, the globalSetup guard blocks that name):
+ *   DATABASE_URL=postgresql://crm_user:password@127.0.0.1:5432/crm_scratch_x \
+ *     pnpm --filter @crm/api exec vitest run teams.locked-decisions.realdb.integration.spec
+ */
+import { Pool } from 'pg'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { eq, inArray } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+
+import * as schema from '../database/schema'
+import { teamAuditLog, teamMembers, teams, users } from '../database/schema'
+import { DatabaseService } from '../database/database.service'
+import type { Refusal } from '../common/testing/capture-rejection'
+import { lockRace } from '../test/lock-race'
+import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
+import { TeamAuditLogService } from './team-audit-log.service'
+import { TeamsService } from './teams.service'
+
+const APP = 'crm-teams-locked-decisions'
+const uid = (n: number) => `20270000-0000-4000-aa00-00000000000${n}`
+const tid = (n: number) => `20270000-0000-4000-cc00-00000000000${n}`
+const [ADMIN_ID, HR1_ID, HR2_ID, JUNIOR_ID, DROP_ID, MANAGER_ID, MANAGER2_ID] = [
+  uid(1),
+  uid(2),
+  uid(3),
+  uid(4),
+  uid(5),
+  uid(6),
+  uid(7),
+]
+const USER_IDS = [ADMIN_ID, HR1_ID, HR2_ID, JUNIOR_ID, DROP_ID, MANAGER_ID, MANAGER2_ID]
+const [TEAM_ID, DROP_TEAM_ID] = [tid(1), tid(2)]
+const TEAM_IDS = [TEAM_ID, DROP_TEAM_ID]
+
+const as = (id: string, role: string) => ({ id, role }) as SessionUser
+const ADMIN = as(ADMIN_ID, 'ADMIN')
+const HR1 = as(HR1_ID, 'HR')
+const MANAGER = as(MANAGER_ID, 'MANAGER')
+
+let pool: Pool
+let raw: Pool
+let svc: DatabaseService
+let race: ReturnType<typeof lockRace>
+
+/** `gate` parks a transaction right before its audit record, all its earlier locks held. */
+function service(gate?: () => Promise<void>): TeamsService {
+  const audit = new TeamAuditLogService(svc)
+  const gated = Object.create(audit) as TeamAuditLogService
+  gated.record = async (...args: Parameters<TeamAuditLogService['record']>) => {
+    await gate?.()
+    return audit.record(...args)
+  }
+  return new TeamsService(
+    svc,
+    { cancelShareProposalsInTx: async () => undefined } as never, // nobody here has a share proposal
+    gated,
+    {} as never, // no write below notifies
+  )
+}
+
+/** 'ok', or the code (the exception name when it has none) of the refusal. */
+const answerOf = (call: Promise<unknown>): Promise<string> =>
+  call.then(
+    () => 'ok',
+    (err: Error & NonNullable<Refusal>) => err.response?.code ?? err.name,
+  )
+
+/** Runs `call` while `statement` is applied and not committed, commits it, and returns the answer. */
+async function answerAfter(
+  statement: string,
+  params: unknown[],
+  call: () => Promise<unknown>,
+): Promise<string> {
+  const client = await raw.connect()
+  try {
+    await client.query('BEGIN')
+    await client.query(statement, params)
+    const answer = answerOf(call())
+    await Promise.race([answer, race.untilQueued(1)])
+    await client.query('COMMIT')
+    return await answer
+  } finally {
+    client.release()
+  }
+}
+
+async function wipe(): Promise<void> {
+  await svc.db.delete(teamAuditLog).where(inArray(teamAuditLog.targetId, TEAM_IDS))
+  await svc.db.delete(teamMembers).where(inArray(teamMembers.teamId, TEAM_IDS))
+  await svc.db.delete(teams).where(inArray(teams.id, TEAM_IDS))
+  await svc.db.delete(users).where(inArray(users.id, USER_IDS))
+}
+
+async function activeMembers(teamId: string): Promise<string[]> {
+  const rows = await svc.db.select().from(teamMembers).where(eq(teamMembers.teamId, teamId))
+  return rows
+    .filter((m) => m.leftAt === null)
+    .map((m) => m.userId)
+    .sort()
+}
+const teamRow = (id: string) => svc.db.query.teams.findFirst({ where: eq(teams.id, id) })
+const auditRows = (id: string) =>
+  svc.db.select().from(teamAuditLog).where(eq(teamAuditLog.targetId, id))
+
+describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real DB)', () => {
+  beforeAll(async () => {
+    await assertRealDbSchema([
+      { table: 'team_members', column: 'left_at' },
+      { table: 'teams', column: 'manager_id' },
+    ])
+    const connectionString = process.env['DATABASE_URL']
+    pool = new Pool({ connectionString, application_name: APP })
+    raw = new Pool({ connectionString })
+    svc = Object.create(DatabaseService.prototype) as DatabaseService
+    Object.assign(svc, { pool, db: drizzle(pool, { schema }) })
+    race = lockRace(raw, APP)
+  })
+
+  beforeEach(async () => {
+    await wipe()
+    const user = (id: string, role: typeof users.$inferInsert.role, name: string) => ({
+      id,
+      role,
+      email: `locked-decisions-${name}@test.spec`,
+      displayName: `Locked ${name}`,
+      googleId: `g-${id}`,
+    })
+    await svc.db
+      .insert(users)
+      .values([
+        user(ADMIN_ID, 'ADMIN', 'admin'),
+        user(HR1_ID, 'HR', 'hr1'),
+        user(HR2_ID, 'HR', 'hr2'),
+        user(JUNIOR_ID, 'JUNIOR', 'junior'),
+        user(DROP_ID, 'DROP', 'drop'),
+        user(MANAGER_ID, 'MANAGER', 'manager'),
+        user(MANAGER2_ID, 'MANAGER', 'manager2'),
+      ])
+    await svc.db.insert(teams).values([
+      { id: TEAM_ID, name: 'Locked team', managerId: MANAGER_ID, seniorSharePercentOverride: 30 },
+      { id: DROP_TEAM_ID, name: 'Locked drop team', type: 'DROP', managerId: MANAGER_ID },
+    ])
+    await svc.db.insert(teamMembers).values([
+      { teamId: TEAM_ID, userId: HR1_ID },
+      { teamId: TEAM_ID, userId: HR2_ID },
+      { teamId: TEAM_ID, userId: JUNIOR_ID },
+      { teamId: TEAM_ID, userId: DROP_ID },
+      { teamId: DROP_TEAM_ID, userId: DROP_ID },
+    ])
+  })
+
+  afterAll(async () => {
+    if (svc) await wipe()
+    await pool?.end()
+    await raw?.end()
+  })
+
+  describe('removeMember', () => {
+    it('two HRs removed at the same time: one stays', async () => {
+      let arrive!: () => void
+      let release!: () => void
+      const parked = new Promise<void>((r) => (arrive = r))
+      const open = new Promise<void>((r) => (release = r))
+      const first = answerOf(
+        service(async () => {
+          arrive()
+          await open
+        }).removeMember(TEAM_ID, HR1_ID, ADMIN),
+      )
+      await parked
+      const second = answerOf(service().removeMember(TEAM_ID, HR2_ID, ADMIN))
+      await Promise.race([second, race.untilQueued(1)])
+      release()
+
+      expect([await first, await second]).toEqual(['ok', 'HR_REQUIRED_MINIMUM_ONE'])
+      expect(await activeMembers(TEAM_ID)).toContain(HR2_ID)
+    })
+
+    it('a member who became a SENIOR meanwhile is refused as a SENIOR', async () => {
+      const answer = await answerAfter(
+        `UPDATE users SET role = 'SENIOR' WHERE id = $1`,
+        [JUNIOR_ID],
+        () => service().removeMember(TEAM_ID, JUNIOR_ID, ADMIN),
+      )
+      expect(answer).toBe('TEAM_CANNOT_REMOVE_SENIOR')
+      expect(await activeMembers(TEAM_ID)).toContain(JUNIOR_ID)
+      expect(await auditRows(TEAM_ID)).toEqual([])
+    })
+
+    it('a MANAGER whose team was handed over meanwhile is refused', async () => {
+      const answer = await answerAfter(
+        `UPDATE teams SET manager_id = $2 WHERE id = $1`,
+        [TEAM_ID, MANAGER2_ID],
+        () => service().removeMember(TEAM_ID, JUNIOR_ID, MANAGER),
+      )
+      expect(answer).toBe('MANAGER_TEAM_OUT_OF_SCOPE')
+      expect(await activeMembers(TEAM_ID)).toContain(JUNIOR_ID)
+    })
+  })
+
+  describe('archiveDropTeam', () => {
+    it('a regular team of the drop handed over meanwhile: out of the scope of the MANAGER', async () => {
+      const answer = await answerAfter(
+        `UPDATE teams SET manager_id = $2 WHERE id = $1`,
+        [TEAM_ID, MANAGER2_ID],
+        () =>
+          svc.db.transaction((tx) =>
+            service().archiveDropTeam(DROP_TEAM_ID, tx, DROP_ID, {
+              id: MANAGER_ID,
+              role: 'MANAGER',
+            }),
+          ),
+      )
+      expect(answer).toBe('MANAGER_ARCHIVE_OUT_OF_SCOPE')
+      expect((await teamRow(DROP_TEAM_ID))?.archivedAt).toBeNull()
+    })
+  })
+
+  describe('update', () => {
+    const rename = (actor: SessionUser, extra?: Parameters<TeamsService['update']>[4]) => () =>
+      service().update(TEAM_ID, 'Renamed', undefined, actor, extra)
+
+    it('a share override changed meanwhile is not written back by an HR', async () => {
+      const answer = await answerAfter(
+        `UPDATE teams SET senior_share_percent_override = 45 WHERE id = $1`,
+        [TEAM_ID],
+        rename(HR1, { seniorSharePercentOverride: 30 }),
+      )
+      expect(answer).toBe('TEAM_SENIOR_SHARE_OVERRIDE_TEAM_LEVEL_FORBIDDEN')
+      expect(await teamRow(TEAM_ID)).toMatchObject({
+        name: 'Locked team',
+        seniorSharePercentOverride: 45,
+      })
+    })
+
+    it('the audit row of an ADMIN names the override it replaced', async () => {
+      const answer = await answerAfter(
+        `UPDATE teams SET senior_share_percent_override = 45 WHERE id = $1`,
+        [TEAM_ID],
+        rename(ADMIN, { seniorSharePercentOverride: 50 }),
+      )
+      expect(answer).toBe('ok')
+      expect((await auditRows(TEAM_ID)).map((r) => r.changes)).toEqual([
+        { seniorSharePercentOverride: { before: 45, after: 50 } },
+      ])
+    })
+
+    it('a team handed over meanwhile is out of the scope of the MANAGER', async () => {
+      const answer = await answerAfter(
+        `UPDATE teams SET manager_id = $2 WHERE id = $1`,
+        [TEAM_ID, MANAGER2_ID],
+        rename(MANAGER),
+      )
+      expect(answer).toBe('MANAGER_TEAM_OUT_OF_SCOPE')
+      expect((await teamRow(TEAM_ID))?.name).toBe('Locked team')
+    })
+
+    it('a chosen manager archived meanwhile is refused with the usual code', async () => {
+      const answer = await answerAfter(
+        `UPDATE users SET archived_at = now() WHERE id = $1`,
+        [MANAGER2_ID],
+        rename(ADMIN, { managerId: MANAGER2_ID }),
+      )
+      expect(answer).toBe('MANAGER_ASSIGN_NOT_A_MANAGER')
+      expect((await teamRow(TEAM_ID))?.managerId).toBe(MANAGER_ID)
+    })
+  })
+})
