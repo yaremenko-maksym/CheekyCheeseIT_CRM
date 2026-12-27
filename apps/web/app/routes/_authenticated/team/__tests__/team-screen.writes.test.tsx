@@ -372,7 +372,7 @@ describe('«Редагувати команду»', () => {
   it('the page stands while the account signs out', async () => {
     as('', '')
     renderTeams('/team/alpha')
-    expect(await screen.findByRole('heading', { name: 'Альфа' })).toBeTruthy()
+    expect(await screen.findByTestId('team-detail-page')).toBeTruthy()
   })
 
   it('typed text asks before it is lost', async () => {

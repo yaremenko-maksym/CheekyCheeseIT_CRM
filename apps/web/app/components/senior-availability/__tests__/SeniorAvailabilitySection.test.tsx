@@ -103,7 +103,9 @@ describe('SeniorAvailabilitySection', () => {
     // «Скасувати» puts the day back with one write.
     await waitFor(() => expect(feedback()[0]?.kind).toBe('undo'))
     const free = { status: 'FREE', availableFrom: FUTURE }
-    vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
+    vi.mocked(api.get).mockImplementation(async (url) => ({
+      data: url === `/users/${USER}/availability` ? { status: 'BUSY' } : null,
+    }))
     vi.mocked(api.put).mockResolvedValue({ data: free })
     const run = feedback()[0]?.action?.run
     await act(async () => run?.())
@@ -112,12 +114,15 @@ describe('SeniorAvailabilitySection', () => {
     await waitFor(() =>
       expect(screen.getByTestId('senior-availability-current')).toHaveTextContent('Вільно з'),
     )
+    // The first load and the look before the undo: nothing else is read.
+    expect(vi.mocked(api.get)).toHaveBeenCalledTimes(2)
   })
 
   it('a day that was saved anew since: the undo sends nothing, says so and shows it', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: { status: 'FREE', availableFrom: FUTURE } })
     vi.mocked(api.put).mockResolvedValue({ data: { status: 'BUSY' } })
-    renderSection()
+    const { client } = renderSection()
+    client.setQueryData(['another list'], [])
     await userEvent.click(await screen.findByTestId('senior-availability-status-busy'))
     await userEvent.click(screen.getByTestId('senior-availability-save'))
     await waitFor(() => expect(feedback()[0]?.kind).toBe('undo'))
@@ -131,6 +136,7 @@ describe('SeniorAvailabilitySection', () => {
     await waitFor(() =>
       expect(screen.getByTestId('senior-availability-current')).toHaveTextContent('24 груд.'),
     )
+    expect(client.getQueryState(['another list'])?.isInvalidated).toBe(false)
   })
 
   it('a save of one senior keeps the undo of another', async () => {
