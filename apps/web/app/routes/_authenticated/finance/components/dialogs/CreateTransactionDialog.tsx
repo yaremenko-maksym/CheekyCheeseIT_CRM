@@ -258,8 +258,8 @@ function CreateTransactionForm({
   const [isSentFromHere, setSentFromHere] = useState(false)
   const drafts = useCreateDrafts()
   const liveDraft = drafts.find((d) => d.id === draftId)
-  // As on main, one create at a time: while another one has no answer yet, of any kind, none is sent.
-  const isHeld = drafts.some((d) => d.id !== draftId && (d.phase === 'saving' || d.isChecking))
+  // As on main, one create at a time: while one has no answer yet, of any kind, none is sent.
+  const isHeld = drafts.some((d) => d.phase === 'saving' || d.isChecking)
   // A draft that ended keeps its last look while the sheet closes.
   const [lastDraft, setLastDraft] = useState<CreateDraft | undefined>(liveDraft)
   if (liveDraft && liveDraft !== lastDraft) setLastDraft(liveDraft)
@@ -349,6 +349,7 @@ function CreateTransactionForm({
 
   // A list that failed with nothing cached: without this it reads as «still loading» for ever. A
   // MANAGER picks people from his own lists, which have their own notices.
+  // Stryker disable next-line ArrayDeclaration: equivalent, a placeholder entry never says that it failed.
   const failedLists = [projectsQuery, ...(isManager ? [] : [usersQuery])].filter(
     (list) => list.isError && !list.data,
   )
@@ -563,7 +564,7 @@ function CreateTransactionForm({
         const row = { type, senderId: null, receiverId: null, senderLabel: null }
         const saved = rowMoney(
           { ...row, amount: String(amtNum), currency: effectiveCurrency },
-          { id: userId, role: user?.role },
+          { id: userId, role: sender.role },
           locale,
         )
         snackbar({
@@ -606,12 +607,6 @@ function CreateTransactionForm({
     // Stryker disable next-line ConditionalExpression,EqualityOperator: on mount no field is marked, so there is nothing to focus.
     if (failedSubmits > 0) focusFirstInvalid(bodyRef.current)
   }, [failedSubmits])
-
-  // The fields give way to the record of what was sent: the focus goes to its title.
-  useEffect(() => {
-    // Stryker disable next-line OptionalChaining: the title is mounted with the open sheet.
-    if (open && isRecord) titleRef.current?.focus()
-  }, [open, isRecord])
 
   function handlePrimary() {
     if (isHeld) return

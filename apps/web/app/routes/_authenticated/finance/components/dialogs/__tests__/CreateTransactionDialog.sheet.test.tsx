@@ -413,6 +413,7 @@ describe('wrong fields', () => {
     open()
     submit()
     expect(byId('error-project')).toHaveTextContent('Список ще завантажується')
+    expect(screen.queryByTestId('create-lists-load-error')).not.toBeInTheDocument()
   })
 
   it('the same for the people', () => {
