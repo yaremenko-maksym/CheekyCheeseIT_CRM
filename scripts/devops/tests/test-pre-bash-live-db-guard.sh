@@ -849,7 +849,7 @@ assert_red "quotes do not parse — the parse is degraded, but the launch is sti
   -- h "pnpm --filter @crm/api dev \"unbalanced"
 
 # ── attempts to bypass the narrowing (each found by a run, not by review) ───────────
-# `eval` really slipped through: the old per-line rule caught it, the first narrowing
+# `eval` really slipped through: the old substring rule caught it, the first narrowing
 # did not. So the case lives here, not in the PR description.
 assert_red "BYPASS: eval 'pnpm dev'" \
   --contains '"decision": "block"' \

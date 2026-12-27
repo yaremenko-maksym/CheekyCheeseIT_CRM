@@ -542,7 +542,7 @@ assert_green "CR-M-3: same command without comment — same verdict (pair)" \
 #      counter is a THIRD independent reading of the same text: `$( (true) #)`
 #      does not count the nested paren, `$(`/backtick inside double quotes is
 #      not tracked at all, and `)` from a case template (`$(case x in x) true #)`)
-#      closes another open substitution;
+#      closes a still-open substitution;
 #   4) look for `(` or backtick in the opener line -> still a DENYLIST, and a
 #      denylist on shell syntax always misses something: a line continuation
 #      with backslash carries `$(` to the next physical line, and `${…}` and a

@@ -147,7 +147,7 @@ assert_red "force via +refspec (the old rule let it through)" \
 
 # ── attempts to bypass the narrowing (found by a run, not by review) ──────────
 # `eval 'rm -rf /etc'` really slipped through the first narrowing version,
-# although the old per-line rule blocked it. Regression closed, case pinned.
+# although the old substring rule blocked it. Regression closed, case pinned.
 assert_red "BYPASS: eval 'rm -rf /etc'" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "eval 'rm -rf /etc'"
