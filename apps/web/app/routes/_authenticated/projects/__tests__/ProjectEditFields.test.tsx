@@ -184,8 +184,9 @@ describe('ProjectEditFields: where the slider of the senior share starts', () =>
   ] as const)('%s', async (_what, inForce, own, start, line) => {
     const { input, stored } = setup(inForce, own)
     expect(input).toHaveValue(start)
-    const lines = [TEAM_LINE, UNKNOWN_LINE].filter((text) => screen.queryByText(text))
-    expect(lines).toEqual(line ? [line] : [])
+    // Found by their beginning: a line of another state would carry another number.
+    const lines = screen.queryAllByText(/^(Зараз діє|Частка, що діє зараз)/)
+    expect(lines.map((node) => node.textContent)).toEqual(line ? [line] : [])
     // Not touched: nothing of its own to store.
     expect(await stored()).toBe(own)
   })
