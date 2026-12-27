@@ -67,8 +67,10 @@ export function addMemberCandidates(
   const onProject = new Set(
     projects
       .filter((p) => p.archivedAt === null)
-      // Stryker disable next-line ArrayDeclaration: equivalent, a text has no `leftAt`, so the next line drops it
-      .flatMap((p) => p.members ?? [])
+      .flatMap(
+        // Stryker disable next-line ArrayDeclaration: equivalent, a text has no `leftAt`, so the filter below drops it
+        (p) => p.members ?? [],
+      )
       .filter((m) => m.leftAt === null)
       .map((m) => m.userId),
   )
