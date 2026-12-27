@@ -1,4 +1,5 @@
 import type { DatabaseService } from '../database/database.service'
+import type { DrizzleTx } from '../database/types'
 import { findActiveTeamsForUser } from './active-teams.util'
 import { resolveSeniorShare } from './senior-share-resolver'
 
@@ -9,7 +10,7 @@ import { resolveSeniorShare } from './senior-share-resolver'
  * considered alongside senior-teams — both can carry an override.
  */
 export async function resolveSeniorShareSnapshot(
-  db: DatabaseService['db'],
+  db: DatabaseService['db'] | DrizzleTx,
   project: { seniorSharePercentOverride: number | null | undefined },
   senior: { id: string; seniorSharePercent: number | null | undefined },
 ): Promise<{ value: number; source: 'PROJECT' | 'TEAM' | 'USER_DEFAULT' }> {

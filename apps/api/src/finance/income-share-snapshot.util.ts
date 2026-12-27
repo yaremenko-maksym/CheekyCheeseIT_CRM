@@ -2,6 +2,7 @@ import { MONEY_SCALE } from '@crm/shared'
 import { eq } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
 import { users } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { resolveDropShare } from './drop-share-resolver'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { resolveSeniorShare, type ResolverTeam } from './senior-share-resolver'
@@ -70,7 +71,7 @@ export function resolveSeniorCut(
 
 /** The senior cut the company books from this project's income, 0 when it owes none. */
 export async function resolveSeniorCutSnapshot(
-  db: DatabaseService['db'],
+  db: DatabaseService['db'] | DrizzleTx,
   project: {
     seniorId: string | null
     managerId: string | null
@@ -84,7 +85,7 @@ export async function resolveSeniorCutSnapshot(
 
 /** The project's senior cut, reading the senior row on `db`; 0 when the senior row is gone. */
 export async function readSeniorCutSnapshot(
-  db: DatabaseService['db'],
+  db: DatabaseService['db'] | DrizzleTx,
   project: {
     seniorId: string | null
     managerId: string | null
@@ -111,7 +112,7 @@ export function resolveDropCutSnapshot(
 
 /** The project's drop cut, reading the drop row on `db`; 0 when the drop row is gone. */
 export async function readDropCutSnapshot(
-  db: DatabaseService['db'],
+  db: DatabaseService['db'] | DrizzleTx,
   project: { dropId: string | null; dropSharePercentOverride: number | null },
 ): Promise<DropCutSnapshot> {
   if (!project.dropId) return NO_DROP_CUT
