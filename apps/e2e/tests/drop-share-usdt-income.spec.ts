@@ -479,6 +479,16 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
       await expect(page.getByRole('option', { name: projectName, exact: true })).toHaveCount(0)
       await page.getByRole('option', { name: `${projectName} ${mark}`, exact: true }).click()
 
+      // On a phone the name is longer than the closed select: the name is cut, never the mark.
+      const viewport = page.viewportSize()!
+      await page.setViewportSize({ width: 320, height: 720 })
+      const trigger = dialog.getByTestId('create-transaction-project-trigger')
+      const right = (l: typeof trigger) => l.evaluate((el) => el.getBoundingClientRect().right)
+      expect(await right(trigger.getByText(mark, { exact: true }))).toBeLessThan(
+        await right(trigger),
+      )
+      await page.setViewportSize(viewport)
+
       await dialog.getByTestId('admin-income-receiver-trigger').click()
       await page.getByRole('option', { name: 'Maksym Yaremenko', exact: true }).click()
       await dialog.getByPlaceholder('0.00').fill('1000')

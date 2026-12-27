@@ -82,6 +82,14 @@ const ARCHIVED = [
     status: 'ACTIVE',
     archivedAt: ARCHIVED_AT,
   },
+  {
+    id: 'old-usdt-rejected',
+    name: 'Old USDT Rejected',
+    seniorId: 'senior-1',
+    paymentType: 'USDT',
+    status: 'REJECTED',
+    archivedAt: ARCHIVED_AT,
+  },
 ]
 const USERS = [
   { id: 'admin-1', displayName: 'Admin One', role: 'ADMIN' },

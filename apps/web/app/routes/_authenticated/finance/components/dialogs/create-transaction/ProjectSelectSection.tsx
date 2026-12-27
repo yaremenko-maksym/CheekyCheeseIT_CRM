@@ -77,13 +77,17 @@ export function ProjectSelectSection({
                     : myProjects
               ).map((p) => (
                 <SelectItem key={p.id} value={p.id} className="text-sm">
-                  {p.name}
-                  {p.archivedAt && (
-                    // The space is text, not a margin: the option's name must read as two words.
-                    <span className="text-xs text-muted-foreground">
-                      {' '}
-                      <Trans>В архіві</Trans>
+                  {p.archivedAt ? (
+                    // In the closed select (a combobox) the name is cut, never the mark.
+                    <span className="flex items-baseline gap-1">
+                      <span className="min-w-0 [[role=combobox]_&]:truncate">{p.name}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {/* Text, not only the gap: the option's name must read as two words. */}{' '}
+                        <Trans>В архіві</Trans>
+                      </span>
                     </span>
+                  ) : (
+                    p.name
                   )}
                 </SelectItem>
               ))}
