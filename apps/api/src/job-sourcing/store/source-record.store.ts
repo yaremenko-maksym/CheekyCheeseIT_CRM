@@ -402,6 +402,7 @@ export async function saveObservations(
   tx: SqlExecutor,
   h: RunHandle,
   observations: readonly SourceObservation[],
+  onHeldBack?: () => void,
 ): Promise<SavedObservation[]> {
   assertPageSize(observations)
   const ctx = await pageContext(tx, h)
@@ -421,7 +422,10 @@ export async function saveObservations(
       ? await sourceRetentionDays(tx, ctx.owned.sourceId)
       : VACANCY_RETENTION_DAYS
   for (const o of byNaturalKey(observations)) {
-    if (retentionOn && isPastRetention(o.normalized.publishedAt, now, days)) continue
+    if (retentionOn && isPastRetention(o.normalized.publishedAt, now, days)) {
+      if (!isPastRetention(o.normalized.publishedAt, now, VACANCY_RETENTION_DAYS)) onHeldBack?.()
+      continue
+    }
     saved.push(await writeObservation(tx, ctx, o))
   }
   return saved.map((s, i) => ({ ...s, superseded: saved[i + 1]?.recordId === s.recordId }))
@@ -529,6 +533,11 @@ export interface PageWriteOptions {
    * the run itself, and the next attempt is fenced (`RunFencedError`, never retried).
    */
   readonly timeoutMs?: number
+  /**
+   * Called when a posting is left out only because its source has not proven a closure yet. This very
+   * run can prove one, and then the next run takes the posting: it must get the list again, not a 304.
+   */
+  readonly onHeldBack?: () => void
 }
 
 /** `SET LOCAL statement_timeout` and `lock_timeout` to one budget, bound as parameters. */
@@ -548,7 +557,7 @@ export async function saveObservationPage(
   db: MeterDb,
   h: RunHandle,
   page: PageChunk,
-  { lockTimeoutMs = STORE_LOCK_TIMEOUT_MS, timeoutMs }: PageWriteOptions = {},
+  { lockTimeoutMs = STORE_LOCK_TIMEOUT_MS, timeoutMs, onHeldBack }: PageWriteOptions = {},
 ): Promise<SavedObservation[]> {
   if (timeoutMs !== undefined && !(Number.isSafeInteger(timeoutMs) && timeoutMs > 0))
     throw new RangeError('saveObservationPage: invalid timeout')
@@ -557,7 +566,7 @@ export async function saveObservationPage(
     db.transaction(async (tx) => {
       if (timeoutMs === undefined) await setLockTimeout(tx, lockTimeoutMs)
       else await setPageBudget(tx, timeoutMs)
-      const saved = await saveObservations(tx, h, page.observations)
+      const saved = await saveObservations(tx, h, page.observations, onHeldBack)
       await writePageCheckpoint(tx, h, page, saved)
       return saved
     }, READ_COMMITTED),

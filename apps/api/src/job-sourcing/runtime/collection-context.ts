@@ -128,7 +128,7 @@ export interface ContextDeps {
   readonly savePage: (
     h: RunHandle,
     page: SavedPage,
-    options: { readonly timeoutMs: number },
+    options: { readonly timeoutMs: number; readonly onHeldBack: () => void },
   ) => Promise<void>
   /** Monotonic milliseconds. Production: `performance.now`. */
   readonly monotonicNow?: (() => number) | undefined
@@ -279,6 +279,8 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
   // a 304 to page 1 of a paged run would otherwise end it with pages 2..N unread.
   const storedValidators = run.validators ?? null
   let nextValidators: StoredValidators | null = storedValidators
+  // A posting was left out that the next run may take: a 304 then would hide it.
+  let heldBack = false
   let answeredFirst: { shown: StoredValidators | null } | null = null
   let envelopeFingerprint: string | null = null
   // sources-10: the largest decoded page body of the run, for a per-page (not per-run) near-cap read.
@@ -554,7 +556,7 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
       maxPageBytes = Math.max(maxPageBytes, bytes)
     },
     observeSinglePage() {
-      if (answeredFirst !== null) nextValidators = answeredFirst.shown
+      if (answeredFirst !== null && !heldBack) nextValidators = answeredFirst.shown
     },
     async fetchText(request): Promise<FetchedText> {
       const answer = await send(request, transport, (body) => Buffer.byteLength(body))
@@ -601,7 +603,12 @@ export function buildCollectionContext(deps: ContextDeps, input: ContextInput): 
         return parsed.success ? parsed.data : null
       },
       async savePage(page) {
-        await deps.savePage(handle, page, { timeoutMs: input.pageWriteTimeoutMs })
+        await deps.savePage(handle, page, {
+          timeoutMs: input.pageWriteTimeoutMs,
+          onHeldBack: () => {
+            heldBack = true
+          },
+        })
         pagesSaved += 1
       },
     },

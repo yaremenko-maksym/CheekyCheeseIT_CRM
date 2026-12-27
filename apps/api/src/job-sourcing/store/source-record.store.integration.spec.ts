@@ -695,7 +695,10 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
   it('CR-H-1: intake takes a 40-day-old posting unless the source read lists that prove nothing', async () => {
     const DAY = 24 * HOUR
     /** What a run left behind: its coverage, how long ago, and how many items its list gave. */
-    const save = async (past: [coverage: string, daysAgo: number, received: number][]) => {
+    const save = async (
+      past: [coverage: string, daysAgo: number, received: number][],
+      ageDays = 40,
+    ) => {
       const sourceId = await kit.reporting()
       for (const [coverage, daysAgo, received] of past) {
         await session.admin.query(
@@ -719,9 +722,16 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
       const o = obs(ns(), 'aged')
       const aged = {
         ...o,
-        normalized: { ...o.normalized, publishedAt: new Date(Date.now() - 40 * DAY) },
+        normalized: { ...o.normalized, publishedAt: new Date(Date.now() - ageDays * DAY) },
       }
-      return (await db.transaction((tx) => saveObservations(tx, h, [aged]))).length
+      let heldBack = 0
+      const saved = await saveObservationPage(
+        db,
+        h,
+        { observations: [aged], checkpoint: specCheckpoint(1) },
+        { onHeldBack: () => (heldBack += 1) },
+      )
+      return { saved: saved.length, heldBack }
     }
     // Only answers "not modified" since the last whole list: nothing says it cannot prove a closure.
     expect(
@@ -730,10 +740,12 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
         ['PARTIAL', 20, 0],
         ['PARTIAL', 1, 0],
       ]),
-    ).toBe(1)
-    expect(await save([['PARTIAL', 1, 0]])).toBe(1)
-    // It reads lists, and none was ever whole.
-    expect(await save([['PARTIAL', 1, 5]])).toBe(0)
+    ).toEqual({ saved: 1, heldBack: 0 })
+    expect(await save([['PARTIAL', 1, 0]])).toEqual({ saved: 1, heldBack: 0 })
+    // It reads lists, and none was ever whole. A whole one would let the posting in, so it is reported.
+    expect(await save([['PARTIAL', 1, 5]])).toEqual({ saved: 0, heldBack: 1 })
+    // Too old for every source: a proof would change nothing.
+    expect(await save([['PARTIAL', 1, 5]], 70)).toEqual({ saved: 0, heldBack: 0 })
   })
 
   it('CR-M-7: a lock held past every attempt ends in a typed LockContentionError (55P03)', async () => {
