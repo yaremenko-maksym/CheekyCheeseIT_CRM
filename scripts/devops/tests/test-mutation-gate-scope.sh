@@ -2,7 +2,8 @@
 # test-mutation-gate-scope.sh — the two ways mutation-gate.mjs could look at
 # nothing and exit 0: a wrong diff base after `origin/main` was merged into the
 # branch (backlog 73) and an unknown name in MUTATION_PACKAGES (backlog 579).
-# Plus the @crm/api `__test-helpers__` exclusion and the guard that keeps product code out of it.
+# Plus the @crm/api `__test-helpers__` exclusion; the guard that keeps product code out of it has
+# its own test, test-check-api-test-only-imports.sh.
 set -u
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
@@ -166,6 +167,9 @@ for renames in true false copies; do
     --contains 'RANGES {}' -- node --input-type=module -e "$BASE_RANGES"
 done
 g config --unset diff.renames
+g mv "$API/renamed.ts" "$API/re\"named.ts"
+assert_red "a plain move of a mutated file to a name git quotes stops the gate" \
+  --contains "Rename the file" -- node --input-type=module -e "$BASE_RANGES"
 # Back to the state before that commit, without the files made for it.
 g reset -q --soft HEAD~1
 g rm -rqf --cached "$HID" "$API"
@@ -192,76 +196,6 @@ assert_red "a product file beside that folder is still planned for mutation" \
   --contains "StrykerJS is not installed" \
   -- env -u GITHUB_EVENT_NAME -u MUTATION_BASE_SHA MUTATION_BASE_REF=main MUTATION_PACKAGES=@crm/api \
   node "$REPO/scripts/devops/mutation-gate.mjs" --changed
-
-# The guard on that exclusion: product code may not import what is never mutated.
-IMPORTS="$GUARD_DIR/check-api-test-only-imports.mjs"
-assert_green "no product file under apps/api/src imports from a test-only folder" \
-  --contains "SCANNED some" \
-  -- node "$IMPORTS"
-
-NL=$'\n'
-STUB="'./__test-helpers__/stub'"
-for line in \
-  "import { double } from $STUB" \
-  "export * from $STUB" \
-  "import $STUB" \
-  "export const load = () => import($STUB)" \
-  "import { double } from './__fixtures__/stub'" \
-  "import { double } from './__ats__/stub'" \
-  "import { double } from '../test/stub'" \
-  "import { double } from '../test'" \
-  "import { double } from '../test/assert-not-live-db.spec'" \
-  "import { double } from './product.spec'" \
-  "import { all } from '../job-sourcing/providers/manifest-all'" \
-  "export const load = () => require.resolve($STUB)" \
-  "export const load = () => require?.($STUB)" \
-  "import { double } from // note$NL  $STUB" \
-  "export type Double = import($STUB).Double" \
-  "export const accept = '*/*;q=0.8, /*'; export const load = () => import($STUB) /* */"; do
-  echo "$line" >"$REPO/$FIN/product.ts"
-  assert_red "a product file with \"$line\" is refused" \
-    --contains "PRODUCT-IMPORTS-TEST-HELPER $FIN/product.ts" \
-    -- node "$IMPORTS" "$REPO"
-done
-
-for line in \
-  "export const load = (n: string) => import(n)" \
-  'export const load = (n: string) => import(`./__test-helpers__/${n}`)' \
-  "export const load = () => import('./__test-' + 'helpers__/stub')" \
-  "export const load = (n: string) => require(n)" \
-  "const r = require; export const x = r($STUB)" \
-  "import { createRequire } from 'node:module'; const r = createRequire(__filename)" \
-  "import { createRequire as c } from 'node:module'; const require = c(__filename)"; do
-  echo "$line" >"$REPO/$FIN/product.ts"
-  assert_red "a product file with \"$line\" is refused: the path cannot be read" \
-    --contains "COMPUTED-IMPORT $FIN/product.ts" \
-    -- node "$IMPORTS" "$REPO"
-done
-
-for line in \
-  "import { assertNotLiveDb } from '../test/assert-not-live-db'" \
-  "export const load = () => import('./testing/stub')" \
-  "// import(name) of a file in $STUB is refused" \
-  "export const x = 1 // see import(x) and require($STUB)" \
-  "export const text = 'Failed to import (status 500)'" \
-  "export const run = (s: { import(d: string): void }, d: string) => s.import(d)" \
-  "export class Rows { import(name: string) { return name } }" \
-  "import { createRequire } from 'node:module'; const require = createRequire(__filename); require('pg')" \
-  "if (require.main === module) process.exit(0)"; do
-  echo "$line" >"$REPO/$FIN/product.ts"
-  assert_green "a product file with \"$line\" passes" \
-    --contains "SCANNED some" \
-    -- node "$IMPORTS" "$REPO"
-done
-
-for ext in cjs mjs; do
-  echo "require($STUB)" >"$REPO/$FIN/product.$ext"
-  g add "$FIN/product.$ext"
-  assert_red "a .$ext product file is read too" \
-    --contains "PRODUCT-IMPORTS-TEST-HELPER $FIN/product.$ext" \
-    -- node "$IMPORTS" "$REPO"
-  g rm -q --cached "$FIN/product.$ext"
-done
 
 for names in web '@crm/shared,@crm/wbe'; do
   assert_red "MUTATION_PACKAGES=$names is refused and the known packages are listed" \

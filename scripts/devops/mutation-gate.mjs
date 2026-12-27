@@ -811,11 +811,11 @@ function changedRanges(baseSha) {
     if (line.startsWith('@@')) inHeader = false
     if (inHeader) {
       if (line.startsWith('rename from ')) movedFrom = line.slice('rename from '.length)
-      if (line.startsWith('rename to ') && !isMutated(movedFrom)) {
-        // Never mutated where it was, so the whole file is new to the gate, not only its edits.
+      if (line.startsWith('rename to ')) {
         const to = line.slice('rename to '.length)
         refuseQuotedName(to)
-        if (isMutated(to)) {
+        // Never mutated where it was, so the whole file is new to the gate, not only its edits.
+        if (!isMutated(movedFrom) && isMutated(to)) {
           const text = readFileSync(path.join(REPO_ROOT, to), 'utf8')
           byFile.set(to, [[1, text.replace(/\n$/, '').split('\n').length]])
         }
