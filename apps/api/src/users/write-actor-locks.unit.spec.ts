@@ -579,3 +579,98 @@ describe('createUser', () => {
     })
   })
 })
+
+describe('what the requisites and personal email writes decide under the lock', () => {
+  const real = { ...ADMIN, impersonatorId: 'real-1' }
+
+  const walletTx = (role: string) => {
+    const f = fakeDb(person())
+    const write = vi.fn(() => ({ set: () => ({ where: () => ({ returning: async () => [{}] }) }) }))
+    const locked = { for: async () => [{ role, walletUsdtErc20: null }] }
+    Object.assign(f.tx, { select: () => ({ from: () => ({ where: () => locked }) }), update: write })
+    lockGate.mockResolvedValueOnce([])
+    return { f, write }
+  }
+  const save = (f: Fake, paymentMethod: string) =>
+    updateService(f).updateRequisites('u-1', { paymentMethod } as never, ADMIN)
+
+  it.each(['SENIOR', 'ADMIN'])('a %s by now takes no bank requisites', async (role) => {
+    const { f, write } = walletTx(role)
+    await expect(save(f, 'BANK_UAH')).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'SENIOR_ADMIN_USDT_ONLY' },
+    })
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['JUNIOR', 'BANK_UAH'],
+    ['SENIOR', 'USDT_ERC20'],
+    ['ADMIN', 'USDT_ERC20'],
+  ])('a %s saves %s', async (role, paymentMethod) => {
+    const { f, write } = walletTx(role)
+    await expect(save(f, paymentMethod)).resolves.toBeDefined()
+    expect(write).toHaveBeenCalledOnce()
+  })
+
+  /** The PERSONAL row the transaction reads; `strengths` records how it was locked. */
+  const emailTx = (rows: unknown[]) => {
+    const f = fakeDb(person())
+    const strengths: string[] = []
+    const where = () =>
+      Object.assign(Promise.resolve(rows), {
+        for: async (strength: string) => {
+          strengths.push(strength)
+          return rows
+        },
+      })
+    const remove = vi.fn(() => ({ where: async () => undefined }))
+    const insert = vi.fn(() => ({ values: () => ({ onConflictDoUpdate: async () => [] }) }))
+    Object.assign(f.tx, {
+      select: () => ({ from: () => ({ where }) }),
+      delete: remove,
+      insert,
+    })
+    lockGate.mockResolvedValueOnce([])
+    const record = vi.fn()
+    const service = new PersonalEmailInviteService(f.db as never, { record } as never)
+    return { service, record, remove, insert, strengths }
+  }
+
+  it('an address already removed by now: no delete and no record', async () => {
+    const h = emailTx([])
+    await expect(h.service.changePersonalEmail('u-1', null, ADMIN)).resolves.toBeNull()
+    expect(h.remove).not.toHaveBeenCalled()
+    expect(h.record).not.toHaveBeenCalled()
+  })
+
+  it('a removal names the operator behind an impersonation', async () => {
+    const h = emailTx([{ id: 'e-1', email: 'old@cc.com' }])
+    await h.service.changePersonalEmail('u-1', null, real)
+    expect(h.remove).toHaveBeenCalledOnce()
+    expect(h.record.mock.calls[0]![0]).toMatchObject({ actorId: 'real-1', targetId: 'u-1' })
+  })
+
+  it.each([
+    ['no address by now', [], 400, 'PERSONAL_EMAIL_NOT_SET'],
+    ['a verified one by now', [{ canLogin: true }], 409, 'PERSONAL_EMAIL_ALREADY_VERIFIED'],
+  ])('resend to %s: refused, no token', async (_name, rows, status, code) => {
+    const h = emailTx(rows)
+    await expect(h.service.resendPersonalEmailInvite('u-1', ADMIN)).rejects.toMatchObject({
+      status,
+      response: { code },
+    })
+    expect(h.strengths).toEqual(['no key update'])
+    expect(h.insert).not.toHaveBeenCalled()
+    expect(h.record).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the session user', ADMIN, 'adm-1'],
+    ['the operator behind an impersonation', real, 'real-1'],
+  ])('a resend is recorded under %s', async (_name, actor, actorId) => {
+    const h = emailTx([{ id: 'e-1', email: 'old@cc.com', canLogin: false }])
+    await h.service.resendPersonalEmailInvite('u-1', actor)
+    expect(h.record.mock.calls[0]![0]).toMatchObject({ actorId, targetId: 'u-1' })
+  })
+})

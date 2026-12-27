@@ -11,7 +11,7 @@
  */
 import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { and, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
@@ -151,6 +151,16 @@ const newSenior = {
   technicalRoles: ['BACKEND_ENGINEER'],
 } satisfies Partial<CreateUserInput>
 
+/** How many sessions of the services wait for a lock the session `pid` holds. */
+async function queuedBehind(pid: number): Promise<number> {
+  const { rows } = await raw.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM pg_stat_activity
+      WHERE application_name = $1 AND $2 = ANY(pg_blocking_pids(pid))`,
+    [APP, pid],
+  )
+  return rows[0]!.n
+}
+
 /**
  * Runs `call` while `statement` is applied and not committed, then commits it. `first` is what came
  * first: the answer, or 'queued' behind the raw session.
@@ -163,9 +173,11 @@ async function runAgainst(
   const client = await raw.connect()
   try {
     await client.query('BEGIN')
+    const { rows } = await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
     await client.query(statement, params)
     const answer = answerOf(call())
     const first = await Promise.race([answer, race.untilQueued(1).then(() => 'queued')])
+    if (first === 'queued') expect(await queuedBehind(rows[0]!.pid)).toBe(1)
     await client.query('COMMIT')
     return { first, answer: await answer }
   } finally {
@@ -187,10 +199,12 @@ async function answerAfterWrite(
 ): Promise<string> {
   let answer = Promise.resolve('never called')
   await drizzle(raw, { schema }).transaction(async (tx) => {
+    const { rows } = await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)
     await hold(tx)
     answer = answerOf(call())
     const first = await Promise.race([answer, race.untilQueued(1).then(() => 'queued')])
     expect(first).toBe('queued')
+    expect(await queuedBehind(rows[0]!.pid)).toBe(1)
   })
   return answer
 }
