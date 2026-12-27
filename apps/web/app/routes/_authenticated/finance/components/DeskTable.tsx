@@ -200,7 +200,7 @@ export function DeskTable({
             <th
               scope="col"
               // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-              className={cn(th, 'w-24 pr-0')}
+              className={cn(th, 'w-25 pr-0')}
               aria-sort={ariaSort('date')}
             >
               {header('date', t`Дата`)}

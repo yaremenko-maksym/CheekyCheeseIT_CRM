@@ -394,7 +394,13 @@ export function TransactionList({
     body = <ColdOfflineState onRetry={onRetry} />
   } else if (loading) {
     body = (
-      <div role="status" aria-label={t`Завантаження транзакцій`}>
+      <div
+        role="status"
+        aria-label={t`Завантаження транзакцій`}
+        // With rows the place of the notice about old data stands above them and takes one more gap.
+        // Stryker disable next-line StringLiteral: layout only; finance-places.spec.ts measures it.
+        className="mt-3"
+      >
         {/* The place of the first day header, so the rows do not move down when they arrive. */}
         {byDay ? (
           <div data-testid="finance-list-skeleton-day" className="px-4 py-2">

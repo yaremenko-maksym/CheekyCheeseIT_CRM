@@ -531,6 +531,25 @@ for (const locale of ['uk', 'en'] as const)
     expect(edges).toEqual([true, true])
   })
 
+for (const width of [320, 375, 768])
+  test(`${width}: the first day and its first row stand where the grey ones stood`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    await open(page, [row(1), row(2)], held)
+    const list = page.getByTestId('finance-list')
+    await expect(page.getByTestId('finance-list-skeleton-day')).toBeVisible()
+    const day = await box(page.getByTestId('finance-list-skeleton-day'))
+    const card = await box(list.locator('ul').first())
+    answer()
+    await expect(page.getByTestId('finance-list-row')).toHaveCount(2)
+    expect(await box(list.locator('[data-slot=section-header]').first())).toEqual(day)
+    const { height: _, ...place } = await box(list.locator('ul').first())
+    expect(card).toMatchObject(place)
+  })
+
 for (const width of [375, 1440])
   test(`${width}: the plan of an expense takes its place before it is known`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 })
@@ -934,6 +953,8 @@ for (const width of [1024, 1440])
     const cells = page.locator('tr[data-tx-id] td:first-child')
     await expect(cells).toHaveCount(2)
     await page.addStyleTag({ content: OTHER_SYSTEM })
+    // The rows take the wider letters a moment later.
+    await page.waitForTimeout(400)
     await expect(cells.filter({ hasText: '2025' })).toHaveText('28.11.2025')
     const dates = await cells.evaluateAll((all) =>
       all.map((cell) => {
