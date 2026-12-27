@@ -74,7 +74,10 @@ function uniqueSuffix(): string {
  * obligation math deterministic ($1000 × 20% = $200 senior, × 10% = $100 drop)
  * regardless of seed defaults.
  */
-async function provisionUsdtDropProject(page: import('@playwright/test').Page): Promise<{
+async function provisionUsdtDropProject(
+  page: import('@playwright/test').Page,
+  nameTail = '',
+): Promise<{
   dropId: string
   dropEmail: string
   projectId: string
@@ -87,7 +90,7 @@ async function provisionUsdtDropProject(page: import('@playwright/test').Page): 
   // Select shows EVERY USDT project across the whole seed/scratch DB, so
   // concurrently-running tests need distinguishable exact names (strict-mode
   // safe `getByRole('option', { name, exact: true })` at the call-site).
-  const projectName = `USDT Flow1 ${suffix}`
+  const projectName = `USDT Flow1 ${suffix}${nameTail}`
 
   await loginViaApi(page, SEED_ADMIN_EMAIL)
   const { dropId } = await createDropViaAPI(page, {
@@ -458,7 +461,10 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
     page,
   }) => {
     const uk = await loadMessages('uk')
-    const { dropId, projectId, projectName, seniorId } = await provisionUsdtDropProject(page)
+    const { dropId, projectId, projectName, seniorId } = await provisionUsdtDropProject(
+      page,
+      ' long client platform name'.repeat(4),
+    )
 
     try {
       await loginViaApi(page, SEED_ADMIN_EMAIL)
@@ -472,21 +478,28 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
 
       // The mark is part of the option's name; the bare name is not offered.
       await dialog.getByTestId('create-transaction-project-trigger').click()
-      const mark = assertInCatalog(uk, 'В архіві')
+      const mark = assertInCatalog(uk, '(в архіві)')
       await expect(
         page.getByRole('option', { name: `${projectName} ${mark}`, exact: true }),
       ).toBeVisible()
       await expect(page.getByRole('option', { name: projectName, exact: true })).toHaveCount(0)
       await page.getByRole('option', { name: `${projectName} ${mark}`, exact: true }).click()
 
-      // On a phone the name is longer than the closed select: the name is cut, never the mark.
+      // On a phone the name is longer than the closed select: the name is cut, never the mark,
+      // and the chevron keeps its size.
       const viewport = page.viewportSize()!
       await page.setViewportSize({ width: 320, height: 720 })
+      // The closing list renders the chosen text again, so a node read before that is detached.
+      await expect(page.getByRole('listbox')).toHaveCount(0)
       const trigger = dialog.getByTestId('create-transaction-project-trigger')
-      const right = (l: typeof trigger) => l.evaluate((el) => el.getBoundingClientRect().right)
-      expect(await right(trigger.getByText(mark, { exact: true }))).toBeLessThan(
-        await right(trigger),
-      )
+      const name = trigger.getByText(projectName, { exact: true })
+      await expect(name).toHaveCSS('text-overflow', 'ellipsis')
+      await expect(name).toHaveCSS('overflow-x', 'hidden')
+      expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0)
+      const markBox = (await trigger.getByText(mark, { exact: true }).boundingBox())!
+      const chevronBox = (await trigger.locator('svg').boundingBox())!
+      expect(markBox.x + markBox.width).toBeLessThan(chevronBox.x)
+      expect(chevronBox.width).toBe(16)
       await page.setViewportSize(viewport)
 
       await dialog.getByTestId('admin-income-receiver-trigger').click()

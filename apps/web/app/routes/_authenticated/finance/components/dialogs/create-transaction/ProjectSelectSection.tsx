@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
 import { Label } from '@/components/ui/label'
@@ -25,6 +26,9 @@ export function ProjectSelectSection({
   userId,
   onProjectChange,
   expenseScope,
+  projectsLoaded,
+  projectsLoadFailed,
+  onRetryProjects,
   archivedLoadFailed,
   onRetryArchived,
 }: {
@@ -40,11 +44,22 @@ export function ProjectSelectSection({
   onProjectChange: (v: string) => void
   /** Owner 2026-12-12: a PROJECT-scoped EXPENSE picks one of the ACTIVE projects. */
   expenseScope?: ExpenseScope
+  /** The live list is here (a fresh or an earlier answer), so an empty pool means "no project". */
+  projectsLoaded: boolean
+  /** The live list did not load and there is no earlier answer to show. */
+  projectsLoadFailed: boolean
+  onRetryProjects: () => void
   /** ADMIN_INCOME of an ADMIN: the archived half of the pool did not load. */
-  archivedLoadFailed?: boolean
-  onRetryArchived?: () => void
+  archivedLoadFailed: boolean
+  onRetryArchived: () => void
 }) {
   const { t } = useLingui()
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  // The retry unmounts the alert with its focused button: the focus goes to the select it explains.
+  const retry = (refetch: () => void) => () => {
+    triggerRef.current!.focus()
+    refetch()
+  }
   return (
     <>
       {/* Project selector */}
@@ -58,9 +73,10 @@ export function ProjectSelectSection({
           </Label>
           <Select value={projectId} onValueChange={onProjectChange}>
             <SelectTrigger
+              ref={triggerRef}
               className={cn(
-                // Stryker disable next-line StringLiteral: `SelectTrigger`'s own base classes already include `h-9` and `text-sm`, and `cn` (tailwind-merge) de-duplicates them — dropping this redundant pair from the className changes no rendered class, so it is unobservable by construction (the `border-destructive` literal on the next line IS pinned by the error-state tests).
-                'h-9 text-sm',
+                // The mark never touches the chevron, and a long name never squeezes it.
+                'gap-2 [&>svg]:shrink-0',
                 fieldErrors.project && 'border-destructive',
               )}
               aria-label={t`Проєкт`}
@@ -73,21 +89,22 @@ export function ProjectSelectSection({
                 }
               />
             </SelectTrigger>
-            <SelectContent>
+            {/* As wide as the trigger; 2px is the popup's own border. */}
+            <SelectContent className="max-w-[calc(var(--radix-select-trigger-width)+2px)]">
               {projectPool({ type, adminProjects, dropProjects, myProjects, projects }).map((p) => (
                 <SelectItem key={p.id} value={p.id} className="text-sm">
-                  {p.archivedAt ? (
-                    // In the closed select (a combobox) the name is cut, never the mark.
-                    <span className="flex items-baseline gap-1">
-                      <span className="min-w-0 [[role=combobox]_&]:truncate">{p.name}</span>
+                  {/* In the closed select (a combobox) the name is cut, never the mark. */}
+                  <span className="flex items-baseline gap-1">
+                    <span className="min-w-0 wrap-anywhere [[role=combobox]_&]:truncate [[role=option]_&]:line-clamp-3">
+                      {p.name}
+                    </span>
+                    {p.archivedAt && (
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {/* Text, not only the gap: the option's name must read as two words. */}{' '}
-                        <Trans>В архіві</Trans>
+                        <Trans>(в архіві)</Trans>
                       </span>
-                    </span>
-                  ) : (
-                    p.name
-                  )}
+                    )}
+                  </span>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -100,11 +117,21 @@ export function ProjectSelectSection({
               {fieldErrors.project}
             </p>
           )}
-          {type === 'ADMIN_INCOME' && archivedLoadFailed && onRetryArchived && (
+          {projectsLoadFailed && (
+            <CashPartiesLoadError
+              testId="create-transaction-projects-error"
+              message={<Trans>Не вдалося завантажити список проєктів.</Trans>}
+              onRetry={retry(onRetryProjects)}
+            />
+          )}
+          {/* One alert at a time, and its text is true only with the live list on screen. */}
+          {type === 'ADMIN_INCOME' && archivedLoadFailed && projectsLoaded && (
             <CashPartiesLoadError
               testId="create-transaction-archived-projects-error"
-              message={<Trans>Не вдалося завантажити архівні проєкти.</Trans>}
-              onRetry={onRetryArchived}
+              message={
+                <Trans>Не вдалося завантажити архівні проєкти. Активні проєкти доступні.</Trans>
+              }
+              onRetry={retry(onRetryArchived)}
             />
           )}
         </div>
@@ -112,7 +139,7 @@ export function ProjectSelectSection({
 
       {/* PR 7b review round 1 (SO-7): a MANAGER with no project he may book income on reads
               why, instead of an empty select. */}
-      {type === 'ADMIN_INCOME' && isManager && adminProjects.length === 0 && (
+      {type === 'ADMIN_INCOME' && isManager && projectsLoaded && adminProjects.length === 0 && (
         <p
           className="text-xs text-muted-foreground italic"
           data-testid="manager-income-no-projects-hint"
@@ -125,17 +152,20 @@ export function ProjectSelectSection({
       )}
 
       {/* #1629 CR-L-1: same for a MANAGER EXPENSE (his ACTIVE managed projects only). */}
-      {type === 'EXPENSE' && isManager && !projects.some((p) => p.status === 'ACTIVE') && (
-        <p
-          className="text-xs text-muted-foreground italic"
-          data-testid="manager-expense-no-projects-hint"
-        >
-          <Trans>
-            У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату
-            лише за активними проєктами, де ви менеджер.
-          </Trans>
-        </p>
-      )}
+      {type === 'EXPENSE' &&
+        isManager &&
+        projectsLoaded &&
+        !projects.some((p) => p.status === 'ACTIVE') && (
+          <p
+            className="text-xs text-muted-foreground italic"
+            data-testid="manager-expense-no-projects-hint"
+          >
+            <Trans>
+              У вас немає активного проєкту, за яким можна внести витрату. Тут можна внести витрату
+              лише за активними проєктами, де ви менеджер.
+            </Trans>
+          </p>
+        )}
 
       {/* task-drop-share-override-and-receiver (Surface B, ADR D2). Gate
               hints — shown only when the SENIOR/DROP genuinely has projects but

@@ -188,11 +188,12 @@ export function CreateTransactionDialog({
     })
   }
 
-  const { data: projects = [] } = useQuery<ProjectOption[]>({
+  const projectsQuery = useQuery<ProjectOption[]>({
     queryKey: ['projects'],
     queryFn: () => api.get<ProjectOption[]>('/projects').then((r) => r.data),
     enabled: open && (isAdmin || isSenior || isDrop || isManager),
   })
+  const projects = projectsQuery.data ?? []
   // Archived projects live under the projects page's own key, never under the shared `['projects']`
   // one: every other reader of that list expects no archived project in it.
   const archivedQuery = useQuery<ProjectOption[]>({
@@ -202,6 +203,9 @@ export function CreateTransactionDialog({
   })
   // Stryker disable next-line ArrayDeclaration: the list before the answer; a dummy string has no `status`, so the ACTIVE filter of `adminProjects`, its only reader, drops it
   const archivedProjects = archivedQuery.data ?? []
+  // `isLoadingError`: with an earlier answer still offered, nothing is missing from the select.
+  // `isAdmin`: a MANAGER's disabled query still reports the failure of the archived tab.
+  const archivedLoadFailed = isAdmin && archivedQuery.isLoadingError
 
   // security-review (PR #522, LOW): the global QueryClient has a 60s
   // `staleTime` — without this, reopening the dialog within that window
@@ -248,10 +252,11 @@ export function CreateTransactionDialog({
   // others.
   // `isAdmin` again, not only in `enabled`: a disabled query still returns what the archived tab
   // of the projects page cached, and a MANAGER opens that tab too.
+  const liveIds = new Set(projects.map((p) => p.id))
   const adminProjects = (
     isAdmin
       ? // One id in both lists (a restore the archived copy missed): the live entry wins.
-        [...projects, ...archivedProjects.filter((a) => !projects.some((p) => p.id === a.id))]
+        [...projects, ...archivedProjects.filter((a) => !liveIds.has(a.id))]
       : projects
   ).filter(
     (p) =>
@@ -564,8 +569,13 @@ export function CreateTransactionDialog({
             // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders (gated by the authenticated route it lives on) — `?.` is a defensive no-op here, not an observable branch; same reasoning as the identical `user?.id` suppressions on the project pools above.
             userId={user?.id}
             onProjectChange={handleProjectChange}
-            // `isAdmin`: a MANAGER's disabled query still reports the failure of the archived tab.
-            archivedLoadFailed={isAdmin && archivedQuery.isError}
+            projectsLoaded={projectsQuery.data !== undefined}
+            projectsLoadFailed={projectsQuery.isLoadingError}
+            onRetryProjects={() => {
+              void projectsQuery.refetch()
+              if (archivedLoadFailed) void archivedQuery.refetch()
+            }}
+            archivedLoadFailed={archivedLoadFailed}
             onRetryArchived={() => void archivedQuery.refetch()}
             expenseScope={expense.expenseScope}
           />

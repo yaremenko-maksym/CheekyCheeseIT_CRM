@@ -98,13 +98,14 @@ const USERS = [
 ]
 
 // What the server answers now; `null` is a failed load.
-let live: object[] = LIVE
+let live: object[] | null = LIVE
 let archived: object[] | null = ARCHIVED
 
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn((url: string) => {
-      if (url === '/projects') return Promise.resolve({ data: live })
+      if (url === '/projects')
+        return live ? Promise.resolve({ data: live }) : Promise.reject(new Error('down'))
       if (url === '/projects?archived=true')
         return archived ? Promise.resolve({ data: archived }) : Promise.reject(new Error('down'))
       if (url.startsWith('/users')) return Promise.resolve({ data: USERS })
@@ -129,6 +130,7 @@ vi.mock('../../../api', () => ({
 }))
 
 import { api } from '@/lib/axios'
+import { trackFeatureClick } from '@/lib/telemetry'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 
 const ARCHIVED_KEY = ['projects', { archived: 'true' }]
@@ -174,6 +176,7 @@ beforeEach(async () => {
   live = LIVE
   archived = ARCHIVED
   vi.mocked(api.get).mockClear()
+  vi.mocked(trackFeatureClick).mockClear()
   declareUsdtProjectIncome.mockClear()
   createAdminIncome.mockClear()
 })
@@ -182,30 +185,33 @@ describe('CreateTransactionDialog: ADMIN income on an archived project (#1994)',
   it('lists the archived projects after the others, each marked in its own name', async () => {
     renderDialog()
     // Own or USDT, and ACTIVE: the pool rules hold for both halves.
-    expect(await optionNames('Old USDT В архіві')).toEqual([
+    expect(await optionNames('Old USDT (в архіві)')).toEqual([
       'Live Own FOP',
       'Live USDT',
-      'Old USDT В архіві',
-      'Old Own FOP В архіві',
+      'Old USDT (в архіві)',
+      'Old Own FOP (в архіві)',
     ])
   })
 
   it('marks them in English too', async () => {
     await loadCatalog('en')
     renderDialog()
-    expect(await optionNames('Old USDT Archived')).toContain('Old Own FOP Archived')
+    expect(await optionNames('Old USDT (archived)')).toContain('Old Own FOP (archived)')
   })
 
   it('names the project select for a screen reader and keeps the mark on the chosen value', async () => {
     renderDialog()
-    await choose('Old USDT В архіві')
-    expect(screen.getByRole('combobox', { name: 'Проєкт' })).toHaveTextContent('Old USDT В архіві')
+    await choose('Old USDT (в архіві)')
+    expect(screen.getByRole('combobox', { name: 'Проєкт' })).toHaveTextContent(
+      'Old USDT (в архіві)',
+    )
   })
 
   it('books an archived USDT project through the USDT route, with its on-chain receipt and manager', async () => {
     renderDialog()
-    await choose('Old USDT В архіві')
+    await choose('Old USDT (в архіві)')
 
+    expect(trackFeatureClick).toHaveBeenCalledWith('usdt-income-declare')
     // The fields that depend on the chosen project follow the archived one.
     expect(screen.queryByTestId('receipt-input-mode-file')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('combobox', { name: 'Рахунок отримувача' }))
@@ -227,7 +233,7 @@ describe('CreateTransactionDialog: ADMIN income on an archived project (#1994)',
 
   it('books an archived non-USDT project through the other route', async () => {
     renderDialog()
-    await choose('Old Own FOP В архіві')
+    await choose('Old Own FOP (в архіві)')
     fireEvent.click(screen.getByTestId('admin-income-receiver-trigger'))
     fireEvent.click(await screen.findByRole('option', { name: 'Admin One' }))
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '500' } })
@@ -247,7 +253,7 @@ describe('CreateTransactionDialog: ADMIN income on an archived project (#1994)',
 
   it('switching the type away and back clears a chosen archived project', async () => {
     renderDialog()
-    await choose('Old USDT В архіві')
+    await choose('Old USDT (в архіві)')
     fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
     expect(screen.queryByTestId('create-transaction-project-trigger')).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('create-transaction-type-admin_income'))
@@ -256,14 +262,14 @@ describe('CreateTransactionDialog: ADMIN income on an archived project (#1994)',
 
   it('cancelling clears a chosen archived project, so the next opening starts empty', async () => {
     renderDialog()
-    await choose('Old USDT В архіві')
+    await choose('Old USDT (в архіві)')
     fireEvent.click(screen.getByTestId('create-transaction-cancel'))
     expect(trigger()).toHaveTextContent('Виберіть проєкт')
   })
 
   it('keeps the archived projects out of the shared projects cache', async () => {
     const qc = renderDialog()
-    await optionNames('Old USDT В архіві')
+    await optionNames('Old USDT (в архіві)')
     expect(qc.getQueryData(['projects'])).toEqual(LIVE)
     expect(qc.getQueryData(ARCHIVED_KEY)).toEqual(ARCHIVED)
   })
@@ -295,6 +301,24 @@ describe('CreateTransactionDialog: every other role sees the list it saw before 
       'Live USDT',
     ])
   })
+
+  it.each(['Компанія (лише власник)', 'Спільно з менеджером'])(
+    'an ADMIN expense (%s) offers no project at all, though the archived list is loaded',
+    async (scope) => {
+      const qc = renderDialog()
+      await waitFor(() => expect(qc.getQueryData(ARCHIVED_KEY)).toEqual(ARCHIVED))
+      fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+      fireEvent.click(screen.getByTestId('create-transaction-expense-scope-trigger'))
+      // The scopes an ADMIN has: none of them picks a project.
+      expect(await screen.findAllByRole('option')).toHaveLength(2)
+      fireEvent.click(screen.getByRole('option', { name: scope }))
+      expect(screen.getByTestId('create-transaction-expense-scope-trigger')).toHaveTextContent(
+        scope,
+      )
+      expect(screen.queryByTestId('create-transaction-project-trigger')).not.toBeInTheDocument()
+      expect(screen.queryByText(/в архіві/)).not.toBeInTheDocument()
+    },
+  )
 })
 
 describe('CreateTransactionDialog: the archived list fails to load (#1994)', () => {
@@ -304,15 +328,19 @@ describe('CreateTransactionDialog: the archived list fails to load (#1994)', () 
     archived = null
     renderDialog()
     const alert = await screen.findByTestId(ERROR)
-    expect(alert).toHaveTextContent('Не вдалося завантажити архівні проєкти.')
+    expect(alert).toHaveTextContent(
+      'Не вдалося завантажити архівні проєкти. Активні проєкти доступні.',
+    )
     await choose('Live USDT')
     expect(trigger()).toHaveTextContent('Live USDT')
 
     archived = ARCHIVED
     fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    // The alert goes away with its button, so the focus moves to the select it explains.
+    expect(trigger()).toHaveFocus()
     await waitFor(() => expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument())
     expect(trigger()).toHaveTextContent('Live USDT')
-    expect(await optionNames('Old USDT В архіві')).toContain('Old Own FOP В архіві')
+    expect(await optionNames('Old USDT (в архіві)')).toContain('Old Own FOP (в архіві)')
   })
 
   it('says so in English too', async () => {
@@ -320,14 +348,33 @@ describe('CreateTransactionDialog: the archived list fails to load (#1994)', () 
     archived = null
     renderDialog()
     expect(await screen.findByTestId(ERROR)).toHaveTextContent(
-      'Could not load the archived projects.',
+      'Could not load the archived projects. Active projects are still available.',
     )
   })
 
   it('shows no alert when the list loads', async () => {
     renderDialog()
-    await optionNames('Old USDT В архіві')
+    await optionNames('Old USDT (в архіві)')
     expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument()
+  })
+
+  it('shows no alert while an earlier answer is still offered', async () => {
+    archived = null
+    const qc = renderDialog((c) => c.setQueryData(ARCHIVED_KEY, ARCHIVED))
+    await waitFor(() => expect(qc.getQueryState(ARCHIVED_KEY)?.status).toBe('error'))
+    expect(await optionNames('Old USDT (в архіві)')).toContain('Old Own FOP (в архіві)')
+    expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument()
+  })
+
+  it('says nothing about the active projects until they have loaded', async () => {
+    archived = null
+    let answer = (_: { data: object[] }) => {}
+    vi.mocked(api.get).mockImplementationOnce(() => new Promise((r) => (answer = r)))
+    const qc = renderDialog()
+    await waitFor(() => expect(qc.getQueryState(ARCHIVED_KEY)?.status).toBe('error'))
+    expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument()
+    await act(async () => answer({ data: LIVE }))
+    expect(await screen.findByTestId(ERROR)).toBeInTheDocument()
   })
 
   it('shows no alert under another type, which offers no archived project', async () => {
@@ -351,6 +398,98 @@ describe('CreateTransactionDialog: the archived list fails to load (#1994)', () 
   })
 })
 
+describe('CreateTransactionDialog: the live list fails to load (#1994)', () => {
+  const ERROR = 'create-transaction-projects-error'
+  const ARCHIVED_ERROR = 'create-transaction-archived-projects-error'
+  const HINTS = /^manager-(income|expense)-no-projects-hint$/
+
+  it.each([
+    ['ADMIN', 'admin-1', 'admin_income', 'Live USDT'],
+    ['MANAGER', 'manager-1', 'admin_income', 'Live USDT'],
+    ['MANAGER', 'manager-1', 'expense', 'Live USDT'],
+    ['SENIOR', 'senior-1', 'senior_income', 'Live Foreign FOP'],
+    ['DROP', 'drop-1', 'drop_income', 'Live Own FOP'],
+  ])('%s (%s), %s: says so, and a retry loads the list', async (role, id, type, name) => {
+    currentUser = { id, role, displayName: 'Tester' }
+    live = null
+    renderDialog()
+    const typeCard = screen.queryByTestId(`create-transaction-type-${type}`)
+    if (typeCard) fireEvent.click(typeCard)
+    // Neither while the list is loading nor after it failed: nobody knows yet what it holds.
+    expect(screen.queryByTestId(HINTS)).not.toBeInTheDocument()
+    const alert = await screen.findByTestId(ERROR)
+    expect(alert).toHaveTextContent('Не вдалося завантажити список проєктів.')
+    expect(screen.queryByTestId(HINTS)).not.toBeInTheDocument()
+
+    live = LIVE
+    vi.mocked(api.get).mockClear()
+    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(trigger()).toHaveFocus()
+    await waitFor(() => expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument())
+    expect(await optionNames(name)).toContain(name)
+    // The archived list did not fail (or is not asked for), so the retry leaves it alone.
+    expect(archivedRequests()).toEqual([])
+  })
+
+  it('says so in English too', async () => {
+    await loadCatalog('en')
+    live = null
+    renderDialog()
+    expect(await screen.findByTestId(ERROR)).toHaveTextContent('Could not load the project list.')
+  })
+
+  it('both lists fail: one alert, and its retry asks for both', async () => {
+    live = null
+    archived = null
+    const qc = renderDialog()
+    const alert = await screen.findByTestId(ERROR)
+    await waitFor(() => expect(qc.getQueryState(ARCHIVED_KEY)?.status).toBe('error'))
+    expect(screen.queryByTestId(ARCHIVED_ERROR)).not.toBeInTheDocument()
+
+    live = LIVE
+    archived = ARCHIVED
+    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(await optionNames('Old USDT (в архіві)')).toContain('Live USDT')
+    expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument()
+  })
+
+  it("a MANAGER's retry asks for no archived project, even after that tab failed", async () => {
+    currentUser = { id: 'manager-1', role: 'MANAGER', displayName: 'Tester' }
+    live = null
+    renderDialog((qc) =>
+      qc
+        .getQueryCache()
+        .build(qc, { queryKey: ARCHIVED_KEY })
+        .setState({ status: 'error', error: new Error('down') }),
+    )
+    const alert = await screen.findByTestId(ERROR)
+    live = LIVE
+    fireEvent.click(within(alert).getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(await optionNames('Live USDT')).toEqual(['Live USDT'])
+    expect(archivedRequests()).toEqual([])
+  })
+
+  it('shows no alert while an earlier answer is still offered', async () => {
+    live = null
+    const qc = renderDialog((c) => c.setQueryData(['projects'], LIVE))
+    await waitFor(() => expect(qc.getQueryState(['projects'])?.status).toBe('error'))
+    expect(await optionNames('Live USDT')).toContain('Live Own FOP')
+    expect(screen.queryByTestId(ERROR)).not.toBeInTheDocument()
+  })
+
+  it.each(['admin_income', 'expense'])(
+    'a MANAGER with no project reads why only once the list has loaded (%s)',
+    async (type) => {
+      currentUser = { id: 'manager-1', role: 'MANAGER', displayName: 'Tester' }
+      live = []
+      renderDialog()
+      fireEvent.click(screen.getByTestId(`create-transaction-type-${type}`))
+      expect(screen.queryByTestId(HINTS)).not.toBeInTheDocument()
+      expect(await screen.findByTestId(HINTS)).toBeInTheDocument()
+    },
+  )
+})
+
 describe('CreateTransactionDialog: the project lists change (#1994)', () => {
   it('asks for no archived project while the dialog is closed', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -364,23 +503,23 @@ describe('CreateTransactionDialog: the project lists change (#1994)', () => {
   it('a restored project keeps its live entry over a stale archived copy', async () => {
     archived = [{ ...LIVE[3], name: 'Live USDT old copy', archivedAt: ARCHIVED_AT }, ...ARCHIVED]
     renderDialog()
-    expect(await optionNames('Old USDT В архіві')).toEqual([
+    expect(await optionNames('Old USDT (в архіві)')).toEqual([
       'Live Own FOP',
       'Live USDT',
-      'Old USDT В архіві',
-      'Old Own FOP В архіві',
+      'Old USDT (в архіві)',
+      'Old Own FOP (в архіві)',
     ])
   })
 
   it('a restored project no longer ACTIVE is not offered from its stale archived copy', async () => {
     archived = [{ ...LIVE[2], status: 'ACTIVE', archivedAt: ARCHIVED_AT }, ...ARCHIVED]
     renderDialog()
-    expect(await optionNames('Old USDT В архіві')).not.toContain('Live USDT Draft В архіві')
+    expect(await optionNames('Old USDT (в архіві)')).not.toContain('Live USDT Draft (в архіві)')
   })
 
   it.each([
     ['ADMIN', 'admin-1', 'admin_income', 'Live USDT'],
-    ['ADMIN', 'admin-1', 'admin_income', 'Old USDT В архіві'],
+    ['ADMIN', 'admin-1', 'admin_income', 'Old USDT (в архіві)'],
     ['MANAGER', 'manager-1', 'admin_income', 'Live USDT'],
     ['MANAGER', 'manager-1', 'expense', 'Live USDT'],
     ['SENIOR', 'senior-1', 'senior_income', 'Live Foreign FOP'],
@@ -406,6 +545,23 @@ describe('CreateTransactionDialog: the project lists change (#1994)', () => {
       )
       expect(declareUsdtProjectIncome).not.toHaveBeenCalled()
       expect(createAdminIncome).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(['Live USDT', 'Old USDT (в архіві)'])(
+    'a chosen "%s" that comes back to the list is the choice again',
+    async (name) => {
+      const qc = renderDialog()
+      await choose(name)
+      live = LIVE.filter((p) => p.name !== name)
+      archived = ARCHIVED.filter((p) => !name.startsWith(p.name))
+      void qc.invalidateQueries({ queryKey: ['projects'] })
+      await waitFor(() => expect(trigger()).toHaveTextContent('Виберіть проєкт'))
+
+      live = LIVE
+      archived = ARCHIVED
+      void qc.invalidateQueries({ queryKey: ['projects'] })
+      await waitFor(() => expect(trigger()).toHaveTextContent(name))
     },
   )
 })

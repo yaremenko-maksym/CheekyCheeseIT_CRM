@@ -359,6 +359,11 @@ describe('ProjectSelectSection', () => {
       projects: [OWN, ADMIN_POOL, DROP_POOL],
       userId: 'u-1',
       onProjectChange: vi.fn(),
+      projectsLoaded: true,
+      projectsLoadFailed: false,
+      onRetryProjects: vi.fn(),
+      archivedLoadFailed: false,
+      onRetryArchived: vi.fn(),
       ...over,
     }
     ui(<ProjectSelectSection {...props} />)
@@ -388,6 +393,19 @@ describe('ProjectSelectSection', () => {
     expect(await optionNames()).toEqual(['Own Project'])
   })
 
+  it('a PROJECT expense offers the ACTIVE projects of the shared list, never the ADMIN income pool', async () => {
+    renderSection({
+      type: 'EXPENSE',
+      expenseScope: 'PROJECT',
+      adminProjects: [{ ...ADMIN_POOL, status: 'ACTIVE', archivedAt: '2026-11-01T00:00:00.000Z' }],
+      projects: [
+        { ...OWN, status: 'ACTIVE' },
+        { ...DROP_POOL, status: 'DRAFT' },
+      ],
+    })
+    expect(await optionNames()).toEqual(['Own Project'])
+  })
+
   it('picking a project reports its id', async () => {
     const props = renderSection({ type: 'SENIOR_INCOME' })
     fireEvent.click(screen.getByTestId('create-transaction-project-trigger'))
@@ -407,6 +425,14 @@ describe('ProjectSelectSection', () => {
     )
   })
 
+  it('a long name never squeezes the chevron of the project select, nor touches it', () => {
+    renderSection()
+    expect(screen.getByTestId('create-transaction-project-trigger')).toHaveClass(
+      'gap-2',
+      '[&>svg]:shrink-0',
+    )
+  })
+
   it('no project error: plain border, no message', () => {
     renderSection()
     expect(screen.getByTestId('create-transaction-project-trigger')).not.toHaveClass(
@@ -416,9 +442,11 @@ describe('ProjectSelectSection', () => {
   })
 
   it('a failed archived load shows under ADMIN_INCOME, the only type that offers archived projects', () => {
-    const failed = { archivedLoadFailed: true, onRetryArchived: vi.fn() }
+    const failed = { archivedLoadFailed: true }
     renderSection({ ...failed, type: 'ADMIN_INCOME' })
-    expect(screen.getByTestId('create-transaction-archived-projects-error')).toBeInTheDocument()
+    const alert = screen.getByTestId('create-transaction-archived-projects-error')
+    // 44 px for a finger below 1024 px.
+    expect(within(alert).getByRole('button')).toHaveClass('min-h-11', 'lg:min-h-8')
     cleanup()
     renderSection({ ...failed, type: 'EXPENSE', expenseScope: 'PROJECT' })
     expect(screen.getByTestId('create-transaction-project-trigger')).toBeInTheDocument()
