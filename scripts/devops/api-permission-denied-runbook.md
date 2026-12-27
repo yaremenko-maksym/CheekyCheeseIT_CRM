@@ -8,16 +8,23 @@ Measure 2 of the least-privilege ADR (`docs/architecture/2026-10-17-db-least-pri
 - When Postgres refuses the API a query (SQLSTATE 42501), the API's one chokepoint
   (`privilege-denied-reporter`) writes a log line and appends one record to its **privilege
   journal**: `{"ts":"...","line":"db_privilege_denied sqlstate=42501 table=<T> ctx=<C>"}`. `table`
-  holds only `[A-Za-z0-9_$.?-]`, `ctx` is `pool` or `client`. Production only, at most 1000 records
-  per process start; a failed write never affects the request.
+  holds only `[A-Za-z0-9_$.?-]`, `ctx` is `pool` or `client`. Production only; a failed write never
+  affects the request.
+- The API also appends a **mark**, `{"ts":"...","line":"writer alive"}`, when it starts and every 15
+  minutes. An empty journal cannot say whether nothing was refused or nothing was written; a fresh
+  mark can, because it goes through the same append as a refusal.
+- The same refusal is written once per 15 minutes, so `count=` in a red run is the number of quarter
+  hours it was seen in, not the number of queries. A record the disk did not take is kept in memory
+  and written again with the next one, at the latest after 15 minutes; a restart of the API loses it.
 - The file is `/opt/crm/privilege-journal/journal.jsonl` on the server, mounted into the api
   container as `/var/lib/crm-privilege-journal/journal.jsonl`. A deploy does not empty it.
 - **The watch** (`scan-api-permission-denied.sh`) opens one `ssh` session with a key of its own.
   That key can do one thing: print the journal. `check-api-permission-denied.sh` judges the output.
 - **The deploy** (`deploy-stack-on-vps.sh`) reads the same file and fails on a record written since
-  the new api container started.
+  the new api container was created. It says "passed" only when it saw a mark of the running container;
+  otherwise it warns that it **did not look**.
 - Watch exit codes: `0` clean, `1` a refusal in the last 36 hours, `2` blind (the journal
-  was not read to its end). Both `1` and `2` turn the run red.
+  was not read to its end, or its last mark is older than 45 minutes). Both `1` and `2` turn the run red.
 - GitHub starts the schedule a few times a day, not every 30 minutes. That is why the window is 36
   hours.
 
@@ -25,14 +32,28 @@ Measure 2 of the least-privilege ADR (`docs/architecture/2026-10-17-db-least-pri
 
 - `HIT table=<T> ctx=<C> count=<N>`: the API's role lacks a grant on `<T>`, or a query touches a
   table the role must not have. `unknown` means Postgres named no table; find it in the API log by
-  the time printed. Fix the privilege manifest or the query, deploy, then empty the journal:
-  `docker compose exec -T api truncate -s 0 /var/lib/crm-privilege-journal/journal.jsonl`
-  (in `/opt/crm`, with the compose files the deploy uses). Without that the run stays red until the
-  last record is 36 hours old.
+  the time printed. Fix the privilege manifest or the query, deploy, then empty the journal (below).
+  Without that the run stays red until the last record is 36 hours old.
+- `wrote no mark into its journal`: the API is down, it cannot write the file, or an image from
+  before this change runs. Look at the API first. If it runs, its log says `privilege journal not
+writable: <code>`: `ENOSPC` is a full disk, `EACCES` a wrong owner (step 1 below), `ENOENT` a missing
+  directory. After the repair the API writes again by itself within 15 minutes; do not restart it
+  before that, the refusals it still holds in memory would be lost.
+- `journal line(s) are not the record the API writes`: usually a record that a full disk cut off. Look at
+  the file on the server, note any refusal in it, then empty it.
 - `not pinned with command=`: the key can run commands on the server. Correct its line in
   `authorized_keys` (below) at once.
-- Any other blind run: the `ssh` error above the message says why. No journal file means the API
-  cannot create it: check the directory's owner (below).
+- Any other blind run: the `ssh` error above the message says why.
+
+To empty the journal, on the server:
+
+```bash
+cd /opt/crm
+docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml --env-file .env.production \
+  exec -T api sh -c ': > /var/lib/crm-privilege-journal/journal.jsonl'
+```
+
+The watch is blind until the next mark, at most 15 minutes later.
 
 ## What the deploy's log scan matches
 
@@ -103,16 +124,18 @@ read logs at all.
   prints the API's logs into a **public** Actions log on a failed health check, and one published
   line would make a secret replayable. A request cannot write files, and there is nothing to leak.
 - **A green deploy does not prove there was no 42501.** The deploy gate stays green when:
-  - the journal does not exist (the API could not create it): a warning. The watch goes red on it;
+  - the running API wrote no mark (it could not create the file, or the disk was full at its start): a
+    warning that the gate did not look. The watch goes red on it. A file that exists and that the API
+    may not write fails the deploy;
   - the refusal comes after the deploy has read the file: the watch sees it;
   - the refusal was met by the old container while the deploy ran: the watch sees it.
-- **Neither sees** records after the first 1000 of one process start, or anything while the API logs
-  in as the owner role: Postgres then refuses it nothing. Every pool the API opens is reported (the
+- **Neither sees** anything while the API logs in as the owner role: Postgres then refuses it nothing.
+  Every pool the API opens is reported (the
   main one and the run worker's heartbeat pool); the extraction worker opens no database at all. A
   callback-style pool call would not be reported; the API has none, and the deploy's log scan warns
   on its text.
-- A rollback to an image older than this change writes to a file inside its container. The deploy
-  and the watch then see only what the journal held before.
+- An image older than this change writes no mark. After a rollback to one the deploy says that it did
+  not look, and the watch is blind and red after 45 minutes.
 
 ## Honest state
 
@@ -121,27 +144,36 @@ read logs at all.
 - GitHub disables scheduled workflows after 60 days without repository activity. Nothing alerts on
   the watch itself going missing.
 - The record does not name the database role.
-- Nothing shortens the journal except the step above. One process start adds at most about 150 KB.
+- Nothing shortens the journal except the step above. The marks add about 2 MB a year, one refused
+  table at most about 5 MB.
 
 ## Setting it up on the server
 
-Do steps 1 to 4 **before** the first deploy that mounts the directory. If it is missing, Docker
-creates it as root, the API cannot write, and the watch goes red.
+Do steps 1 to 6 **before** the first deploy that mounts the directory, step 7 after it. If the
+directory is missing, Docker creates it as root, the API cannot write, the deploy warns that it did
+not look, and the watch is red.
 
-1. The directory, writable by the container's `node` user (uid 1000), readable by the deploy user:
-
-   ```bash
-   sudo install -d -o 1000 -g 1000 -m 755 /opt/crm/privilege-journal
-   ```
-
-2. A new key pair, on a trusted machine, in a directory only you can read. Never commit it, and
-   never paste the private half anywhere but step 4:
+1. On the server: the directory belongs to root and the file to the container's `node` user (uid
+   1000), so the API can write the file and cannot put a link in its place. The second command
+   empties an existing journal.
 
    ```bash
-   ssh-keygen -t ed25519 -N '' -C crm-permission-watch -f ./crm-permission-watch
+   sudo install -d -o root -g root -m 755 /opt/crm/privilege-journal
+   sudo install -o 1000 -g 1000 -m 644 /dev/null /opt/crm/privilege-journal/journal.jsonl
+   ls -ln /opt/crm/privilege-journal   # -rw-r--r-- 1 1000 1000 0 ... journal.jsonl
    ```
 
-3. One line in the deploy user's `~/.ssh/authorized_keys`, with the content of
+2. On a trusted machine, in a checkout of this repository: a new key pair in a directory only you can
+   read. Never commit it, and never paste the private half anywhere but step 5.
+
+   ```bash
+   K="$(mktemp -d)"
+   ssh-keygen -t ed25519 -N '' -C crm-permission-watch -f "$K/crm-permission-watch"
+   ssh-keygen -t ed25519 -N '' -C not-installed -f "$K/not-installed"
+   cat "$K/crm-permission-watch.pub"
+   ```
+
+3. On the server: one line in the deploy user's `~/.ssh/authorized_keys`, with the content of
    `crm-permission-watch.pub` after the options. The options are one word up to the closing quote:
 
    ```text
@@ -152,26 +184,62 @@ creates it as root, the API cannot write, and the watch goes red.
    server ignore whatever the client asks for. The deploy user is in the `docker` group, which is
    root on that host, so the restriction has to sit on the key.
 
-4. The private half as the repository secret, then delete both local files:
+4. On the trusted machine, in the same shell: four checks with the key files still there. Fill in the
+   first line; the host must be written as it stands in `VPS_KNOWN_HOSTS`.
 
    ```bash
-   gh secret set PERMISSION_WATCH_SSH_KEY < ./crm-permission-watch
-   rm ./crm-permission-watch ./crm-permission-watch.pub
+   export VPS_HOST=<host> VPS_USER=<deploy user>
+   export VPS_KNOWN_HOSTS="$(gh variable get VPS_KNOWN_HOSTS -R yaremenko-maksym/CheekyCheeseIT_CRM)"
+   printf '%s\n' "$VPS_KNOWN_HOSTS" > "$K/known_hosts"
+
+   # a) the right key reads the journal, which nobody writes yet
+   PERMISSION_WATCH_SSH_KEY="$(cat "$K/crm-permission-watch")" scripts/devops/scan-api-permission-denied.sh; echo "exit $?"
+   # b) a key the server does not know
+   PERMISSION_WATCH_SSH_KEY="$(cat "$K/not-installed")" scripts/devops/scan-api-permission-denied.sh; echo "exit $?"
+   # c) the right key asks for another command
+   ssh -n -i "$K/crm-permission-watch" -o IdentitiesOnly=yes -o UserKnownHostsFile="$K/known_hosts" "$VPS_USER@$VPS_HOST" id
+   # d) the right key asks for a forwarded port
+   ssh -i "$K/crm-permission-watch" -o IdentitiesOnly=yes -o UserKnownHostsFile="$K/known_hosts" -W 127.0.0.1:22 "$VPS_USER@$VPS_HOST" < /dev/null
    ```
 
-   The variable `VPS_KNOWN_HOSTS` (the server's public host key lines) must exist as well; the watch
-   refuses to run without it.
+   | Check | Must print                                                                  | Anything else means                               |
+   | ----- | --------------------------------------------------------------------------- | ------------------------------------------------- |
+   | a     | `the API wrote no mark into its journal ... (the last one: none)`, `exit 2` | the line of step 3 or the file of step 1 is wrong |
+   | b     | `the answer does not end with JOURNAL_READ`, `exit 2`                       | the watch would accept any key: stop              |
+   | c     | `JOURNAL_READ` and no user id                                               | `command=` is missing: the key can run commands   |
+   | d     | `administratively prohibited`                                               | an `SSH-2.0-...` banner: `restrict` is missing    |
 
-5. After the deploy, prove both directions, because a watch that cannot fail looks the same as a
-   clean one:
-   - **right key, must be green:** start the workflow by hand (`gh workflow run
-api-permission-denied-watch.yml`). It prints "the privilege journal was read to its end".
-   - **wrong key, must be red:** before step 4 deletes the files, run the driver locally with a
-     key that is not in `authorized_keys`; it ends with exit code 2.
-   - **the key can do nothing else:** `ssh -i ./crm-permission-watch <user>@<host> id` prints the
-     journal and `JOURNAL_READ`, not a user id.
+5. The private half as the repository secret:
 
-To replace the key, repeat 2 to 5 and delete the old line.
+   ```bash
+   gh secret set PERMISSION_WATCH_SSH_KEY -R yaremenko-maksym/CheekyCheeseIT_CRM < "$K/crm-permission-watch"
+   ```
+
+   The variable `VPS_KNOWN_HOSTS` must exist as well; the watch refuses to run without it.
+
+6. Delete the local files, then merge and deploy:
+
+   ```bash
+   rm "$K/crm-permission-watch" "$K/crm-permission-watch.pub" "$K/not-installed" "$K/not-installed.pub" "$K/known_hosts"
+   rmdir "$K"
+   ```
+
+7. After the deploy: its log says `gate passed: the running API writes its privilege journal`, and the
+   watch, started by hand, is green and says `the privilege journal was read to its end and the API
+writes to it`:
+
+   ```bash
+   gh workflow run api-permission-denied-watch.yml -R yaremenko-maksym/CheekyCheeseIT_CRM
+   gh run list --workflow api-permission-denied-watch.yml -R yaremenko-maksym/CheekyCheeseIT_CRM --limit 1
+   ```
+
+To replace the key, repeat 2 to 5, delete the old line and do step 6.
+
+To undo it all: delete the key's line from `authorized_keys`, then
+`gh secret delete PERMISSION_WATCH_SSH_KEY -R yaremenko-maksym/CheekyCheeseIT_CRM` (the watch is red from
+then on; `gh workflow disable api-permission-denied-watch.yml` with the same `-R` stops it). The
+directory stays while an image that mounts it runs; after a revert, delete it with
+`sudo rm /opt/crm/privilege-journal/journal.jsonl && sudo rmdir /opt/crm/privilege-journal`.
 
 ## Tests
 

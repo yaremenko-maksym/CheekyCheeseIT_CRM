@@ -29,16 +29,17 @@ import { PG_INSUFFICIENT_PRIVILEGE, dbIdentifier, findPgError } from './pg-error
  *
  * THIS LINE IS THE ALERT'S CONTRACT AND THE ONLY ONE. The handlers' `db_error …` fragment
  * (`pg-errors.ts`) is diagnostic and deliberately outside the alert's pattern, so one failure
- * is one hit. Tests pin the line against ONE shared copy of the alert's patterns
- * (`__test-helpers__/alert-patterns.ts`), which names the script that owns them
- * (scripts/devops/check-api-permission-denied.sh) and is a copy until that is on main.
+ * is one hit. Tests pin the line against the alert's own patterns, which
+ * `__test-helpers__/alert-patterns.ts` reads from the script that owns them
+ * (scripts/devops/check-api-permission-denied.sh).
  *
  * Emitted at ERROR level through Nest's TEXT `Logger.error`, logger context `DatabasePrivilege`,
  * once per failing statement. THE BRACKETED CONTEXT IS PART OF WHAT THE ALERT MATCHES:
  * `[DatabasePrivilege] db_privilege_denied sqlstate=42501`. The bare tokens are plain text, so
  * any path that interpolates request data into an error message or a Nest text log line could
- * forge them; anchoring on the context an attacker's text cannot supply is what makes a forgery
- * need more than attacker-controlled text. So do not rename the context, and do not move this
+ * forge them. The context only makes that harder: request text can carry the brackets too, so the
+ * log line is reported and never fails a deploy; the journal below does. Still, do not rename the
+ * context, and do not move this
  * line to a pino record: the alert drops pino records below level 50, and a record carrying a
  * genuine 42501 at a lower level would be filtered out. A test pins both, on Nest's real output.
  * The alert may rely on that context, on `db_privilege_denied`, on `sqlstate=42501` and on
@@ -62,12 +63,19 @@ import { PG_INSUFFICIENT_PRIVILEGE, dbIdentifier, findPgError } from './pg-error
  * `{"ts","line"}` JSON record each. The deploy fails on an entry (deploy-stack-on-vps.sh), and the
  * standing watch goes red on one or on a line of any other shape (check-api-permission-denied.sh):
  * change path and record together with both (tests/test-check-api-permission-denied.sh pins them).
+ *
+ * `writer alive` is a record too, at the start and every 15 minutes: an empty file does not say
+ * whether nothing was refused or nothing was written, so both readers want a fresh one. Every
+ * record goes through one append, and what a full disk refused is tried again with the next one.
+ * The same refusal is written once per 15 minutes: a flood cannot fill the disk, and a refusal that
+ * goes on never falls silent.
+ *
  * The directory is a bind mount in docker-compose.prod.yml, so the file outlives the container; the
  * watch reads it on the host as another user, hence mode 0644. It holds table names, no data.
  */
 export const PRIVILEGE_JOURNAL_PATH = '/var/lib/crm-privilege-journal/journal.jsonl'
-/** Per process start; a flood must not fill the disk. */
-export const PRIVILEGE_JOURNAL_MAX_LINES = 1000
+/** The watch calls a journal without a mark for three of these BLIND. */
+export const PRIVILEGE_JOURNAL_MARK_MS = 15 * 60_000
 
 type Fn = (...args: unknown[]) => unknown
 type Context = 'pool' | 'client'
@@ -174,24 +182,29 @@ export class PrivilegeDeniedReporter implements OnApplicationBootstrap {
     installPrivilegeDeniedReporter($client, privilegeDeniedSink)
   }
 
-  /** Creates the journal (its presence is what tells the deploy it can be read) and returns its writer. */
+  /** Starts the journal's marks (the first one creates the file) and returns its writer. */
   private openJournal(): (line: string) => void {
-    let left = PRIVILEGE_JOURNAL_MAX_LINES
-    const append = (text: string): void => {
+    const written = new Set<string>()
+    const waiting = new Map<string, string>()
+    const write = (line: string): void => {
+      if (written.has(line)) return
+      written.add(line)
+      waiting.set(line, `${JSON.stringify({ ts: new Date().toISOString(), line })}\n`)
       try {
-        appendFileSync(PRIVILEGE_JOURNAL_PATH, text, { mode: 0o644 })
+        appendFileSync(PRIVILEGE_JOURNAL_PATH, [...waiting.values()].join(''), { mode: 0o644 })
+        waiting.clear()
       } catch (err) {
-        left = 0 // One report is enough: the log line above still goes out for every 42501.
         this.logger.warn(
           `privilege journal not writable: ${String((err as NodeJS.ErrnoException).code)}`,
         )
       }
     }
-    append('')
-    return (line) => {
-      if (left <= 0) return
-      left -= 1
-      append(`${JSON.stringify({ ts: new Date().toISOString(), line })}\n`)
+    const mark = (): void => {
+      written.clear()
+      write('writer alive')
     }
+    mark()
+    setInterval(mark, PRIVILEGE_JOURNAL_MARK_MS).unref()
+    return write
   }
 }

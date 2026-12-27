@@ -4134,48 +4134,56 @@ fi
 # THE JOURNAL GATES (backlog 245). The API appends every 42501 its pool sees to a file on this
 # host, mounted into its container (privilege-denied-reporter.ts). A request can write a log line
 # but not a file, so an entry is genuine and fails the deploy. The file outlives the container, so
-# the time filter starts at the running container's own start: until then the OLD one wrote to it.
-# No file = the API could not create it (the server steps in the runbook are not done): said out
-# loud, not fatal, and the standing watch is red on it. A failed read, or a file the API cannot
-# write to, IS fatal: "could not look" is not "nothing there".
+# the time filter starts when the running container was CREATED (a crash and a restart move its
+# start, not that): until then the OLD one wrote to it.
+# "No entry" counts only next to a `writer alive` record of the running process: the API writes one
+# at its start and every 15 minutes. Without it (the server steps in the runbook are not done, a
+# full disk, or a rollback to an image from before the journal) this gate did not look: said out
+# loud, not fatal, so a rollback still goes through, and the standing watch is red on it. A failed
+# read, or a file the API may not write to, IS fatal.
 if ! PRIVILEGE_JOURNAL="$(docker compose \
   -f docker-compose.prod.yml \
   -f docker-compose.ghcr.yml \
   --env-file .env.production \
   exec -T api \
-  sh -c 'f=/var/lib/crm-privilege-journal/journal.jsonl; if [ -e "$f" ]; then echo present; [ -w "$f" ] && cat "$f"; else echo absent; fi' </dev/null)"; then
+  sh -c 'f=/var/lib/crm-privilege-journal/journal.jsonl; [ -e "$f" ] || { echo idle; exit; }; [ -w "$f" ] || exit 1; if [ -n "$(find "$f" -mmin -45)" ]; then echo written; else echo idle; fi; cat "$f"' </dev/null)"; then
   echo "ERROR: the api container's privilege journal cannot be read or written; refusing to pass the 42501 check unread"
   exit 1
 fi
 case "$PRIVILEGE_JOURNAL" in
-  present*) ;;
-  absent) echo "::warning::the api container has no privilege journal (the file could not be created: see 'privilege journal not writable' in the api logs, and the server steps in api-permission-denied-runbook.md): the 42501 gate did not run" ;;
+  written* | idle*) ;;
   *)
     echo "ERROR: unexpected answer while reading the privilege journal; refusing to pass the 42501 check unread"
     exit 1 ;;
 esac
-PRIVILEGE_JOURNAL_SINCE="$(docker compose \
+PRIVILEGE_JOURNAL_CONTAINER="$(docker compose \
   -f docker-compose.prod.yml \
   -f docker-compose.ghcr.yml \
   --env-file .env.production \
-  ps -q api | xargs docker inspect -f '{{.State.StartedAt}}' || true)"
-case "$PRIVILEGE_JOURNAL_SINCE" in
-  20[0-9][0-9]-*T*Z) ;;
+  ps -q api | xargs docker inspect -f '{{.Created}} {{.State.StartedAt}}' || true)"
+case "$PRIVILEGE_JOURNAL_CONTAINER" in
+  20[0-9][0-9]-*T*Z\ 20[0-9][0-9]-*T*Z) ;;
   *)
     echo "ERROR: could not read when the api container started; refusing to pass the 42501 check unread"
     exit 1 ;;
 esac
-# A container this deploy did not recreate started earlier; its older entries are not this deploy's.
+PRIVILEGE_JOURNAL_SINCE="${PRIVILEGE_JOURNAL_CONTAINER%% *}"
+# A container this deploy did not recreate is older; its older entries are not this deploy's.
 [[ "$PRIVILEGE_JOURNAL_SINCE" > "$DEPLOY_STARTED_AT" ]] || PRIVILEGE_JOURNAL_SINCE="$DEPLOY_STARTED_AT"
 PRIVILEGE_JOURNAL_SINCE="${PRIVILEGE_JOURNAL_SINCE:0:19}"
 # A line is {"ts":"<ISO time>",...}: characters 8-26 are the time to the second. Only a line with that
-# start and an older time is skipped; any other line, an empty or cut-off one too, counts.
-PRIVILEGE_JOURNAL_HITS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="$PRIVILEGE_JOURNAL_SINCE" 'NR > 1 && !(/^[{]"ts":"[0-9-]+T[0-9:.]+Z"/ && substr($0, 8, 19) < since) { n++ } END { print n + 0 }')"
+# start and an older time, or a mark, is skipped; any other line, an empty or cut-off one too, counts.
+PRIVILEGE_JOURNAL_HITS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="$PRIVILEGE_JOURNAL_SINCE" 'NR > 1 && !/^[{]"ts":"[0-9-]+T[0-9:.]+Z","line":"writer alive"[}]$/ && !(/^[{]"ts":"[0-9-]+T[0-9:.]+Z"/ && substr($0, 8, 19) < since) { n++ } END { print n + 0 }')"
 if [ "$PRIVILEGE_JOURNAL_HITS" -gt 0 ]; then
-  echo "::error::the API was refused by Postgres (sqlstate 42501) ${PRIVILEGE_JOURNAL_HITS} time(s) since the new container started, per its privilege journal. A grant is missing or a table is misclassified. The new containers are already running; read /opt/crm/privilege-journal/journal.jsonl on the VPS for the tables."
+  echo "::error::the API was refused by Postgres (sqlstate 42501): ${PRIVILEGE_JOURNAL_HITS} record(s) in its privilege journal since ${PRIVILEGE_JOURNAL_SINCE}Z. A grant is missing or a table is misclassified. The new containers are already running; read /opt/crm/privilege-journal/journal.jsonl on the VPS for the tables."
   exit 1
 fi
-echo "No permission denied / 42501 gate passed: no journal entry since ${PRIVILEGE_JOURNAL_SINCE}Z (unless a warning above says there is no journal). The log scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
+if printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v started="${PRIVILEGE_JOURNAL_CONTAINER#* }" 'NR == 1 && $0 != "written" { exit } /"line":"writer alive"[}]$/ && substr($0, 8, 24) >= started { ok = 1 } END { exit !ok }'; then
+  echo "No permission denied / 42501 gate passed: the running API writes its privilege journal, no refusal in it since ${PRIVILEGE_JOURNAL_SINCE}Z."
+else
+  echo "::warning::the 42501 gate DID NOT LOOK: the running api container wrote no mark into its privilege journal. The server steps of api-permission-denied-runbook.md are not done, it cannot write the file (see 'privilege journal not writable' in its logs), or its image is from before the journal (a rollback)."
+fi
+echo "The log scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
 
 # task-infra-locale-edge (security-review round 1, HIGH-2 follow-up;
 # hardened in round 2, LOW-3): unlike the CRM API check above (kept

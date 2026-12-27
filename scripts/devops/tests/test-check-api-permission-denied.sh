@@ -37,15 +37,20 @@ assert_exit_code() {
 }
 
 # ═══ 1. the verdict over the journal ════════════════════════════════════════════
-hours_ago() { date -u -d "$1 hours ago" +%Y-%m-%dT%H:%M:%S.123Z 2>/dev/null || date -u -v-"$1"H +%Y-%m-%dT%H:%M:%S.123Z; }
+minutes_ago() { date -u -d "$1 minutes ago" +%Y-%m-%dT%H:%M:%S.123Z 2>/dev/null || date -u -v-"$1"M +%Y-%m-%dT%H:%M:%S.123Z; }
+hours_ago() { minutes_ago $(($1 * 60)); }
+alive_line() { printf '{"ts":"%s","line":"writer alive"}\n' "$1"; }
 journal_line() { printf '{"ts":"%s","line":"db_privilege_denied sqlstate=42501 table=%s ctx=%s"}\n' "$1" "$2" "${3:-pool}"; }
 NOW="$(hours_ago 0)"
 verdict() { env -u GITHUB_STEP_SUMMARY bash "$GUARD" <"$1"; }
 
 mkdir "$WS/v"
-echo JOURNAL_READ >"$WS/v/empty"
-{ journal_line "$(hours_ago 37)" users; echo JOURNAL_READ; } >"$WS/v/old"
-{ journal_line "$(hours_ago 37)" users; journal_line "$(hours_ago 35)" vacancies; journal_line "$NOW" vacancies; journal_line "$NOW" unknown client; echo JOURNAL_READ; } >"$WS/v/hit"
+{ alive_line "$(hours_ago 9)"; alive_line "$(minutes_ago 40)"; echo JOURNAL_READ; } >"$WS/v/clean"
+{ journal_line "$(hours_ago 37)" users; alive_line "$NOW"; echo JOURNAL_READ; } >"$WS/v/old"
+echo JOURNAL_READ >"$WS/v/never-written"
+{ journal_line "$(hours_ago 37)" users; alive_line "$(minutes_ago 50)"; echo JOURNAL_READ; } >"$WS/v/mark-stale"
+{ alive_line "$NOW" | tr -d '}'; echo JOURNAL_READ; } >"$WS/v/mark-cut"
+{ journal_line "$(hours_ago 37)" users; journal_line "$(hours_ago 35)" vacancies; journal_line "$NOW" vacancies; journal_line "$NOW" unknown client; alive_line "$(hours_ago 2)"; echo JOURNAL_READ; } >"$WS/v/hit"
 : >"$WS/v/nothing"
 journal_line "$(hours_ago 37)" users >"$WS/v/no-marker"
 echo KEY_NOT_PINNED >"$WS/v/not-pinned"
@@ -55,7 +60,7 @@ echo KEY_NOT_PINNED >"$WS/v/not-pinned"
 { journal_line "$NOW" 'users;jane.doe@example.com'; echo JOURNAL_READ; } >"$WS/v/odd-table"
 { echo JOURNAL_READ; journal_line "$NOW" users; } >"$WS/v/marker-first"
 
-assert_green "clean: an empty journal that was read to its end" --contains "0 older record(s)" -- verdict "$WS/v/empty"
+assert_green "clean: a journal with fresh marks and no refusal" --contains "0 older record(s)" -- verdict "$WS/v/clean"
 assert_green "clean: a refusal older than 36 hours is counted, not paged" \
   --contains "OK: the privilege journal was read to its end" --contains "1 older record(s)" --not-contains "HIT" -- verdict "$WS/v/old"
 assert_red "HIT: refusals inside the window are grouped by table and context, the older one is left out" \
@@ -66,9 +71,12 @@ GITHUB_STEP_SUMMARY="$WS/v/summary" bash "$GUARD" <"$WS/v/hit" >/dev/null 2>&1
 assert_green "HIT: the run summary names the table and the fix" -- \
   bash -c "grep -q 'HIT table=vacancies' '$WS/v/summary' && grep -q 'privilege manifest' '$WS/v/summary'"
 
-for blind_case in nothing no-marker not-pinned cut-record empty-line raw odd-table marker-first; do
+for blind_case in never-written mark-stale mark-cut nothing no-marker not-pinned cut-record empty-line raw odd-table marker-first; do
   assert_exit_code "BLIND ($blind_case): exit 2, never 0 or 1" 2 verdict "$WS/v/$blind_case"
 done
+assert_red "BLIND: a journal nobody writes to is not a clean one" --contains "wrote no mark" --contains "the last one: none" -- verdict "$WS/v/never-written"
+assert_red "BLIND: ...nor one the API stopped writing to; the last mark is named" \
+  --contains "the last one: 20" --not-contains "OK:" -- verdict "$WS/v/mark-stale"
 assert_red "BLIND: a key that is not pinned is named as the reason" --contains "not pinned with command=" -- verdict "$WS/v/not-pinned"
 assert_red "BLIND: raw text is counted, not printed" \
   --contains "2 journal line(s) are not the record" --not-contains "jane.doe" --not-contains "INJECTED" --not-contains "DELETE" -- verdict "$WS/v/raw"
@@ -88,6 +96,8 @@ assert_green "PATH: the API writes the journal into the mounted directory" -- \
   grep -F "PRIVILEGE_JOURNAL_PATH = '$JOURNAL_DIR/journal.jsonl'" "$REPORTER"
 assert_green "PATH: docker-compose.prod.yml mounts that directory from the host" -- \
   grep -Fx "      - ./privilege-journal:$JOURNAL_DIR" "$COMPOSE"
+assert_green "MARK: the API writes one every 15 minutes; the watch and the deploy want one from the last 45" -- \
+  bash -c 'grep -qF "write('"'writer alive'"')" "$1" && grep -qF "PRIVILEGE_JOURNAL_MARK_MS = 15 * 60_000" "$1" && grep -qx "ALIVE_MINUTES=45" "$2" && grep -qF -e "-mmin -45" "$3"' _ "$REPORTER" "$GUARD" "$DEPLOY_SCRIPT"
 assert_green "PATH: the deploy reads that file" -- grep -F "f=$JOURNAL_DIR/journal.jsonl;" "$DEPLOY_SCRIPT"
 
 # ── the published interface: --print-pattern / --print-contract-pattern have a CONSUMER ──
@@ -133,7 +143,7 @@ case " $* " in
     cmd="${!#}"
     sh -c "${cmd//\/var\/lib\/crm-privilege-journal\/journal.jsonl/${FAKE_JOURNAL:-/dev/null}}"
     exit $? ;;
-  *" inspect "*) echo "${FAKE_STARTED_AT-2026-10-19T03:00:00.500000000Z}"; exit 0 ;;
+  *" inspect "*) echo "${FAKE_STARTED_AT-2026-10-19T03:00:00.500000000Z 2026-10-19T03:00:01.000000000Z}"; exit 0 ;;
   *" ps "*)
     [ "${FAKE_DOCKER_MODE:-}" = "psnoise" ] && echo "Welcome to the VPS stray line on docker stdout"
     [ "${FAKE_DOCKER_MODE:-}" = "nocontainer" ] || echo "crm-api-1"
@@ -208,7 +218,7 @@ grep -v 'real_hit_from_a_handler' "$REAL_FASTIFY_ALL" >"$REAL_FASTIFY_FILE" || t
 export REAL_FASTIFY_FILE REAL_FASTIFY_ALL
 
 DEPLOY_BLOCK_OK=1
-sed -n "/^PERMISSION_DENIED_RE='/,/^echo \"No permission denied/p" "$DEPLOY_SCRIPT" >"$WS/deploy-block.body"
+sed -n "/^PERMISSION_DENIED_RE='/,/^echo \"The log scan is/p" "$DEPLOY_SCRIPT" >"$WS/deploy-block.body"
 [ -s "$WS/deploy-block.body" ] || DEPLOY_BLOCK_OK=0
 {
   echo 'set -euo pipefail'
@@ -226,42 +236,43 @@ assert_green "CONTRACT: in the deploy the contract line is REPORTED (warning, co
   --contains "::warning::[DatabasePrivilege] db_privilege_denied" --contains "appeared 1 time(s)" --contains "NOT gating" --contains "DEPLOY-CONTINUED" -- deploy_step contract
 # ── THE JOURNAL (backlog 245): the channel a request cannot write, so the deploy gates on it ──
 journal_deploy() { ( export FAKE_JOURNAL="$1"; deploy_step "$2" ); }
-journal_line 2026-10-19T03:00:02.123Z users >"$WS/journal-genuine"
-journal_line 2026-10-19T02:59:59.999Z users >"$WS/journal-old"
+MARK="$(alive_line 2026-10-19T03:00:32.500Z)"
+{ journal_line 2026-10-19T03:00:02.123Z users; echo "$MARK"; } >"$WS/journal-genuine"
+{ journal_line 2026-10-19T02:59:59.999Z users; echo "$MARK"; } >"$WS/journal-old"
 cat "$WS/journal-old" "$WS/journal-genuine" >"$WS/journal-both"
 printf 'not a journal line\n' >"$WS/journal-odd"
 # Empty, cut off inside the time, and a space at character 8: each sorts BEFORE the deploy start.
 { printf '\n{"ts":"20\n1234567 x\n'; journal_line 2026-10-19T02:59:59.999Z users; } >"$WS/journal-odd-low"
-: >"$WS/journal-empty"
+echo "$MARK" >"$WS/journal-clean"
 mkdir "$WS/journal-unreadable"
 assert_red "JOURNAL: a genuine 42501 in the journal FAILS the deploy, with a clean log" \
-  --contains "::error::the API was refused by Postgres (sqlstate 42501) 1 time(s)" --not-contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-genuine" clean
+  --contains "::error::the API was refused by Postgres (sqlstate 42501): 1 record(s)" --not-contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-genuine" clean
 assert_green "JOURNAL: a FORGED contract line in the log with an empty journal does not fail the deploy" \
-  --contains "NOT gating" --contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-empty" realfastify_flood_contract
-old_container() { ( export FAKE_STARTED_AT=2026-10-19T03:00:30.500000000Z; journal_deploy "$1" clean ); }
-no_start_time() { ( export FAKE_STARTED_AT=; journal_deploy "$WS/journal-empty" clean ); }
-not_recreated() { ( export FAKE_STARTED_AT=2026-10-01T03:00:00.500000000Z; journal_deploy "$1" clean ); }
+  --contains "NOT gating" --contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-clean" realfastify_flood_contract
+old_container() { ( export FAKE_STARTED_AT="2026-10-19T03:00:30.500000000Z 2026-10-19T03:00:31.000000000Z"; journal_deploy "$1" clean ); }
+no_start_time() { ( export FAKE_STARTED_AT=; journal_deploy "$WS/journal-clean" clean ); }
+not_recreated() { ( export FAKE_STARTED_AT="2026-10-01T03:00:00.500000000Z 2026-10-01T03:00:01.000000000Z"; journal_deploy "$1" clean ); }
 journal_line 2026-10-19T03:00:30.500Z users >"$WS/journal-new-container"
 assert_green "JOURNAL: an entry the OLD container wrote while this deploy ran does not fail it (the file outlives the container)" \
-  --contains "since 2026-10-19T03:00:30Z" --contains "DEPLOY-CONTINUED" -- old_container "$WS/journal-genuine"
+  --contains "gate passed" --contains "since 2026-10-19T03:00:30Z" --contains "DEPLOY-CONTINUED" -- old_container "$WS/journal-genuine"
 assert_red "JOURNAL: ...and one the new container wrote in its first second does" \
-  --contains "(sqlstate 42501) 1 time(s)" -- old_container "$WS/journal-new-container"
+  --contains "(sqlstate 42501): 1 record(s)" -- old_container "$WS/journal-new-container"
 assert_green "JOURNAL: a container this deploy did not recreate: only entries since the deploy started count" \
-  --contains "since 2026-10-19T03:00:00Z" --contains "DEPLOY-CONTINUED" -- not_recreated "$WS/journal-old"
-assert_red "JOURNAL: ...and an entry after that does fail it" --contains "(sqlstate 42501) 1 time(s)" -- not_recreated "$WS/journal-genuine"
+  --contains "gate passed" --contains "since 2026-10-19T03:00:00Z" --contains "DEPLOY-CONTINUED" -- not_recreated "$WS/journal-old"
+assert_red "JOURNAL: ...and an entry after that does fail it" --contains "(sqlstate 42501): 1 record(s)" -- not_recreated "$WS/journal-genuine"
 assert_red "JOURNAL: a start time that cannot be read fails the deploy instead of passing unread" \
   --contains "could not read when the api container started" --not-contains "DEPLOY-CONTINUED" -- no_start_time
 assert_green "JOURNAL: an entry from before this deploy does not fail it" \
   --contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-old" clean
 assert_red "JOURNAL: ...and the old entry is not counted next to a new one" \
-  --contains "(sqlstate 42501) 1 time(s)" -- journal_deploy "$WS/journal-both" clean
+  --contains "(sqlstate 42501): 1 record(s)" -- journal_deploy "$WS/journal-both" clean
 assert_red "JOURNAL: a line of an unknown shape counts, it is not skipped" \
-  --contains "(sqlstate 42501) 1 time(s)" -- journal_deploy "$WS/journal-odd" clean
+  --contains "(sqlstate 42501): 1 record(s)" -- journal_deploy "$WS/journal-odd" clean
 assert_red "JOURNAL: an empty line, a cut-off line and a line with a space at character 8 all count" \
-  --contains "(sqlstate 42501) 3 time(s)" -- journal_deploy "$WS/journal-odd-low" clean
+  --contains "(sqlstate 42501): 3 record(s)" -- journal_deploy "$WS/journal-odd-low" clean
 assert_red "JOURNAL: a journal that cannot be read fails the deploy instead of passing unread" \
   --contains "privilege journal cannot be read or written" --not-contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-unreadable" clean
-cp "$WS/journal-empty" "$WS/journal-readonly"
+cp "$WS/journal-clean" "$WS/journal-readonly"
 chmod 444 "$WS/journal-readonly"
 if [ "$(id -u)" = 0 ]; then
   echo "SKIP  JOURNAL: read-only file (root can write to it anyway)"
@@ -269,8 +280,20 @@ else
   assert_red "JOURNAL: a journal the API cannot write to fails the deploy: it would stay empty for ever" \
     --contains "privilege journal cannot be read or written" --not-contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-readonly" clean
 fi
-assert_green "JOURNAL: no journal (the API could not create it) is said out loud and does not fail the deploy" \
-  --contains "::warning::the api container has no privilege journal" --contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-absent" clean
+restarted() { ( export FAKE_STARTED_AT="2026-10-19T03:00:10.500000000Z 2026-10-19T03:00:31.000000000Z"; journal_deploy "$1" clean ); }
+{ journal_line 2026-10-19T03:00:20.000Z users; echo "$MARK"; } >"$WS/journal-before-crash"
+assert_red "JOURNAL: a refusal the new container wrote before it crashed and restarted still fails the deploy" \
+  --contains "(sqlstate 42501): 1 record(s)" -- restarted "$WS/journal-before-crash"
+# No fresh mark of the running process: the gate did not look, says so, and lets the deploy (a rollback) through.
+alive_line 2026-10-19T03:00:00.900Z >"$WS/journal-rollback"
+: >"$WS/journal-never-written"
+echo "$MARK" >"$WS/journal-stopped"
+touch -t 202610190400 "$WS/journal-stopped"
+for quiet in rollback never-written stopped absent; do
+  assert_green "JOURNAL ($quiet): no mark of the running API is 'did not look', never 'passed'" \
+    --contains "::warning::the 42501 gate DID NOT LOOK" --not-contains "gate passed" --contains "DEPLOY-CONTINUED" -- journal_deploy "$WS/journal-$quiet" clean
+done
+assert_green "JOURNAL: ...and with a mark it is 'passed'" --contains "gate passed" --not-contains "DID NOT LOOK" -- journal_deploy "$WS/journal-clean" clean
 
 # python3 stand-in: runs the real one, or fails on demand (the filter must fail CLOSED).
 guard_test_shim "$WS" python3 '#!/usr/bin/env bash
@@ -298,7 +321,7 @@ assert_green "SR-H-5 non-vacuity: the REAL Fastify records WOULD match the patte
   bash -c "[ '${forged_unfiltered:-0}' -ge 4 ]"
 
 assert_green "SR-H-5 DEPLOY: the same anonymous forgeries do not fail the deploy" \
-  --contains "No permission denied / 42501" --contains "DEPLOY-CONTINUED" -- deploy_step realfastify
+  --contains "The log scan is report-only" --contains "DEPLOY-CONTINUED" -- deploy_step realfastify
 # SR-H-10: a TEXT pattern (`permission denied`) can be forged by an anonymous request through
 # any Nest text log line that carries decoded request data, so it may be REPORTED but must
 # never be able to stop a release. Only the contract line gates the deploy.
@@ -389,7 +412,7 @@ assert_green "SR-H-7 non-vacuity: unfiltered, the split health record matches th
 
 # ── health: a level-30 record. Dropped from the TEXT, before json.loads is even tried ───
 assert_green "SR-H-7 DEPLOY: the chunked level-30 record does not fail the deploy" \
-  --contains "No permission denied / 42501" --contains "DEPLOY-CONTINUED" -- with_file "$WS/long-health.split" deploy_step file
+  --contains "The log scan is report-only" --contains "DEPLOY-CONTINUED" -- with_file "$WS/long-health.split" deploy_step file
 
 # ── boom: a REAL level-50 500. Stamps stripped and re-parsed: the genuine error stays, the
 #    forged hostname goes ───────────────────────────────────────────────────────────────
@@ -494,7 +517,7 @@ assert_exit_code "DEPLOY: ...and a deploy block that scans a contract hit exits 
 assert_green "DEPLOY: a hostile text line (PII, SQL, injection) is reported by count only: no raw text reaches the log, and it cannot gate" \
   --contains "1 other api log line(s)" --not-contains "jane.doe" --not-contains "INJECTED" --not-contains "DELETE FROM" --contains "DEPLOY-CONTINUED" -- deploy_step hostile
 assert_green "DEPLOY: clean logs let the deploy continue" \
-  --contains "No permission denied / 42501" --contains "DEPLOY-CONTINUED" -- deploy_step clean
+  --contains "The log scan is report-only" --contains "DEPLOY-CONTINUED" -- deploy_step clean
 assert_red "DEPLOY: an unreadable log fails the deploy instead of passing unread" \
   --contains "could not read" --not-contains "DEPLOY-CONTINUED" -- deploy_step fail
 
@@ -596,18 +619,18 @@ scan() { # <answer file> [env args...]
 }
 
 assert_green "SEAM 5a: a clean journal through the driver; ssh's stderr noise does not reach the checker" \
-  --contains "Permanently added" --contains "OK: the privilege journal" -- scan "$WS/v/empty"
+  --contains "Permanently added" --contains "OK: the privilege journal" -- scan "$WS/v/clean"
 assert_exit_code "SEAM 5a: a refusal exits 1" 1 scan "$WS/v/hit"
-assert_exit_code "SEAM 5a: a failed ssh is blind, never clean" 2 scan "$WS/v/empty" SHIM_SSH_FAIL=1
+assert_exit_code "SEAM 5a: a failed ssh is blind, never clean" 2 scan "$WS/v/clean" SHIM_SSH_FAIL=1
 for empty_input in VPS_HOST VPS_USER PERMISSION_WATCH_SSH_KEY VPS_KNOWN_HOSTS; do
   assert_red "SEAM 5a: an empty $empty_input is refused by name" \
-    --contains "required input $empty_input is empty" -- scan "$WS/v/empty" "$empty_input="
+    --contains "required input $empty_input is empty" -- scan "$WS/v/clean" "$empty_input="
   assert_green "SEAM 5a: ...before any ssh" -- [ ! -e "$WS/ssh-args.txt" ]
 done
 assert_red "SEAM 5a: a hostile VPS_HOST (option injection) is refused and ssh is never run" \
-  --contains "VPS_HOST has an unexpected shape" -- scan "$WS/v/empty" "VPS_HOST=-oProxyCommand=touch_pwned"
+  --contains "VPS_HOST has an unexpected shape" -- scan "$WS/v/clean" "VPS_HOST=-oProxyCommand=touch_pwned"
 assert_green "SEAM 5a: ...and the stand-in ssh was indeed never invoked for it" -- [ ! -e "$WS/ssh-args.txt" ]
-scan "$WS/v/empty" >/dev/null 2>&1
+scan "$WS/v/clean" >/dev/null 2>&1
 assert_green "SEAM 5a: the key reached ssh in a 0600 file, passed with -i, never on the command line" -- \
   bash -c "grep -qx KEY_MODE_600 '$WS/ssh-args.txt' && grep -qx -e '-i' '$WS/ssh-args.txt' && ! grep -q 'FAKE-KEY-CONTENT' '$WS/ssh-args.txt'"
 assert_green "SEAM 5a: ...and the key file is gone after the driver exits" -- \
@@ -643,9 +666,9 @@ SSHD_PID=""
 trap '[ -z "$SSHD_PID" ] || kill "$SSHD_PID" 2>/dev/null; rm -rf "$WS"' EXIT
 if [ -n "$SSHD_BIN" ] && command -v ssh-keygen >/dev/null 2>&1; then
   SD="$WS/sshd"; mkdir -p "$SD"
-  for k in hostkey otherhostkey watchkey plainkey strangerkey; do ssh-keygen -q -t ed25519 -N '' -f "$SD/$k"; done
+  for k in hostkey otherhostkey watchkey plainkey strangerkey openkey; do ssh-keygen -q -t ed25519 -N '' -f "$SD/$k"; done
   # The runbook's line with only the file replaced, one key without it, and one that is not installed.
-  { printf '%s ' "${RUNBOOK_LINE//\/opt\/crm\/privilege-journal\/journal.jsonl/$SD/journal.jsonl}"; cat "$SD/watchkey.pub" "$SD/plainkey.pub"; } >"$SD/authorized_keys"
+  { printf '%s ' "${RUNBOOK_LINE//\/opt\/crm\/privilege-journal\/journal.jsonl/$SD/journal.jsonl}"; cat "$SD/watchkey.pub" "$SD/plainkey.pub"; printf 'command="true" '; cat "$SD/openkey.pub"; } >"$SD/authorized_keys"
   chmod 600 "$SD/authorized_keys"
   SSHD_PORT="$(python3 -I -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')"
   cat >"$SD/sshd_config" <<CONF
@@ -678,8 +701,8 @@ CONF
         PERMISSION_WATCH_SSH_KEY="$(cat "$SD/$key")" VPS_KNOWN_HOSTS="$KH" "$@" bash "$SCAN_SH"
     }
     assert_red "SEAM 5b REAL ssh: no journal file is red, not clean" --contains "does not end with JOURNAL_READ" -- real watchkey
-    : >"$SD/journal.jsonl"
-    assert_green "SEAM 5b REAL ssh: the pinned key over an empty journal is clean" --contains "OK: the privilege journal" -- real watchkey
+    alive_line "$NOW" >"$SD/journal.jsonl"
+    assert_green "SEAM 5b REAL ssh: the pinned key over a journal without a refusal is clean" --contains "OK: the privilege journal" -- real watchkey
     { journal_line "$NOW" users; journal_line "$NOW" users; } >"$SD/journal.jsonl"
     assert_red "SEAM 5b REAL ssh: the pinned key over a journal with refusals FIRES" --contains "HIT table=users ctx=pool count=2" -- real watchkey
     assert_exit_code "SEAM 5b REAL ssh: ...exit 1" 1 real watchkey
@@ -695,6 +718,11 @@ CONF
       -o UserKnownHostsFile="$SD/known_hosts" -o LogLevel=ERROR "$(id -un)@127.0.0.1" "touch $touch_target" >"$SD/other-command.out" 2>&1
     assert_green "SEAM 5b REAL ssh: another command on the pinned key does not run, the journal comes back instead" -- \
       bash -c "[ ! -e '$touch_target' ] && tail -n 1 '$SD/other-command.out' | grep -qx JOURNAL_READ"
+    # `restrict` closes forwarding; the runbook's check for it has to tell a line without it apart.
+    forward() { ssh -i "$SD/$1" -p "$SSHD_PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+      -o UserKnownHostsFile="$SD/known_hosts" -W "127.0.0.1:$SSHD_PORT" "$(id -un)@127.0.0.1" </dev/null; }
+    assert_red "SEAM 5b REAL ssh: the runbook's line forwards no port" --contains "administratively prohibited" -- forward watchkey
+    assert_green "SEAM 5b REAL ssh: ...and command= without restrict does, so the runbook's check sees the difference" --contains "SSH-2.0" -- forward openkey
   else
     echo "SKIP  SEAM 5b REAL ssh: the throwaway sshd did not come up on this machine (5a still ran):"
     head -n 3 "$SD/sshd.log" | sed 's/^/        /'

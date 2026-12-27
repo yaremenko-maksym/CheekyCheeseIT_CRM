@@ -1,11 +1,16 @@
 import 'reflect-metadata'
+import { spawnSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { Logger } from '@nestjs/common'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { alertContractPattern, alertPattern } from './__test-helpers__/alert-patterns'
+import {
+  alertContractPattern,
+  alertPattern,
+  findAlertScript,
+} from './__test-helpers__/alert-patterns'
 import { DatabaseModule } from './database.module'
 import {
-  PRIVILEGE_JOURNAL_MAX_LINES,
+  PRIVILEGE_JOURNAL_MARK_MS,
   PrivilegeDeniedReporter,
   installPrivilegeDeniedReporter,
   privilegeDeniedLine,
@@ -103,6 +108,7 @@ describe('PrivilegeDeniedReporter journal', () => {
     vi.spyOn(process.stdout, 'write').mockReturnValue(true)
   })
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
   })
@@ -117,11 +123,16 @@ describe('PrivilegeDeniedReporter journal', () => {
     return () => (pool.query as () => Promise<unknown>)()
   }
 
-  it('creates an empty journal at bootstrap, so the deploy can tell "clean" from "not there"', () => {
+  it('writes a mark at bootstrap, byte for byte what the watch and the deploy look for', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-27T10:00:00.000Z') })
     boot('production')
-    // The literal: the deploy script and the compose bind mount name this very path.
+    // The literal path: the deploy script and the compose bind mount name this very one.
     expect(append.mock.calls).toEqual([
-      ['/var/lib/crm-privilege-journal/journal.jsonl', '', { mode: 0o644 }],
+      [
+        '/var/lib/crm-privilege-journal/journal.jsonl',
+        '{"ts":"2026-12-27T10:00:00.000Z","line":"writer alive"}\n',
+        { mode: 0o644 },
+      ],
     ])
   })
 
@@ -149,23 +160,76 @@ describe('PrivilegeDeniedReporter journal', () => {
     expect(append).not.toHaveBeenCalled()
   })
 
-  it('a journal that cannot be written changes nothing for the caller and is tried once', async () => {
+  it('a journal that cannot be written changes nothing for the caller', async () => {
     append.mockImplementation(() => {
       throw Object.assign(new Error('read-only'), { code: 'EROFS' })
     })
     const query = boot('production')
     await expect(query()).rejects.toThrow('Failed query')
-    expect(append).toHaveBeenCalledTimes(1)
     const said = vi.mocked(process.stdout.write).mock.calls.map(([text]) => String(text))
     expect(said.join('')).toContain('privilege journal not writable: EROFS')
   })
 
-  it('stops at the cap', async () => {
+  it('writes the same refusal once per mark, and another one at once', async () => {
+    vi.useFakeTimers()
     const query = boot('production')
-    for (let i = 0; i < PRIVILEGE_JOURNAL_MAX_LINES + 5; i += 1)
-      await query().catch(() => undefined)
-    expect(append).toHaveBeenCalledTimes(1 + PRIVILEGE_JOURNAL_MAX_LINES)
+    for (let i = 0; i < 50; i += 1) await query().catch(() => undefined)
+    expect(append).toHaveBeenCalledTimes(2) // the mark and one record
+    privilegeDeniedSink('db_privilege_denied sqlstate=42501 table=users ctx=pool')
+    expect(append).toHaveBeenCalledTimes(3)
+
+    vi.advanceTimersByTime(PRIVILEGE_JOURNAL_MARK_MS)
+    await query().catch(() => undefined)
+    expect(append).toHaveBeenCalledTimes(5)
   })
+
+  // What the writer leaves behind, read by the real watch script: exit 0 = clean, 1 = a refusal,
+  // 2 = the watch cannot tell. Minute 1 has one refusal unless the row says otherwise.
+  type Scenario = {
+    full?: [number, number] | []
+    down?: number
+    refusals?: 'none' | 'one' | 'many'
+  }
+  it.each<[string, number, Scenario]>([
+    ['a healthy disk and no refusal', 0, { refusals: 'none' }],
+    ['a healthy disk and a refusal', 1, {}],
+    ['a disk that is full at the refusal and has room later', 1, { full: [1, 5] }],
+    ['a disk that stays full', 2, { full: [1, 60] }],
+    ['a disk that is full from the start', 2, { full: [0, 60] }],
+    ['an API that is down for an hour', 2, { refusals: 'none', down: 60 }],
+    ['an API that is down for half an hour', 0, { refusals: 'none', down: 30 }],
+    ['a refusal every second', 1, { refusals: 'many' }],
+  ])(
+    'the watch after %s: exit %i',
+    (_name, expected, { full = [], down = 0, refusals = 'one' }) => {
+      let journal = ''
+      let minute = 0
+      append.mockImplementation((_path, text) => {
+        if (full.length > 0 && minute >= full[0]! && minute < full[1]!)
+          throw Object.assign(new Error('no space'), { code: 'ENOSPC' })
+        journal += String(text)
+      })
+      vi.useFakeTimers({ now: Date.now() - (60 + down) * 60_000 })
+      boot('production')
+      for (minute = 1; minute < 60; minute += 1) {
+        vi.advanceTimersByTime(60_000)
+        for (
+          let i = 0;
+          i < (refusals === 'many' ? 60 : refusals === 'one' && minute === 1 ? 1 : 0);
+          i += 1
+        )
+          privilegeDeniedSink('db_privilege_denied sqlstate=42501 table=users ctx=pool')
+      }
+      vi.useRealTimers()
+
+      const watch = spawnSync('bash', [findAlertScript()], {
+        input: `${journal}JOURNAL_READ\n`,
+        encoding: 'utf8',
+      })
+      expect(watch.status, watch.stdout).toBe(expected)
+      expect(journal.split('\n').length).toBeLessThan(12) // a flood adds one line per mark
+    },
+  )
 })
 
 /** What `pg` throws for a statement the role is not granted. */

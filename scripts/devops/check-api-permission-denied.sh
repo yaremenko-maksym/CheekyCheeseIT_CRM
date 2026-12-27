@@ -16,11 +16,15 @@
 # the watch's own key (`cat <journal> && echo JOURNAL_READ`): it is there only when `cat` read the
 # whole file, so a missing file, a cut connection and an empty answer all differ from "no entry".
 #
+# READ IS NOT WRITTEN. The API also writes `writer alive` into the journal every 15 minutes. Without
+# one from the last 45 minutes nobody was writing: the API is down, its disk is full, or an image
+# from before the journal runs. No refusal there says nothing, so that is BLIND.
+#
 # This repository and its Actions logs are PUBLIC: every line must be exactly the record the API
 # writes. Any other line is BLIND and is counted, never printed.
 #
 # EXIT CODES (the contract the workflow and the tests rely on):
-#   0  clean: the journal WAS read to its end, no refusal in the last 36 hours.
+#   0  clean: the journal WAS read to its end, the API writes to it, no refusal in 36 hours.
 #   1  HIT. The workflow goes red; GitHub's failed-run notification is the page.
 #   2  BLIND: could not see. Red on purpose: "no output" must never read as "no problem".
 #
@@ -101,6 +105,7 @@ fi
 
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 WINDOW_HOURS=36
+ALIVE_MINUTES=45
 
 blind() {
   echo "::error title=API permission-denied watch is BLIND::$1"
@@ -118,24 +123,29 @@ case "${INPUT##*$'\n'}" in
 esac
 RECORDS="${INPUT%JOURNAL_READ}"
 
-RECORD_RE='^\{"ts":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z","line":"db_privilege_denied sqlstate=42501 table=[A-Za-z0-9_$.?-]{1,128} ctx=(pool|client)"\}$'
+RECORD_RE='^\{"ts":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z","line":"(writer alive|db_privilege_denied sqlstate=42501 table=[A-Za-z0-9_$.?-]{1,128} ctx=(pool|client))"\}$'
 odd="$(printf '%s' "$RECORDS" | grep -Evc -e "$RECORD_RE" || true)"
 [ "$odd" = 0 ] || blind "${odd:-?} journal line(s) are not the record the API writes; not printed, this log is public"
 
 # GNU date first (the runner), then BSD date (a Mac).
-since="$(date -u -d "$WINDOW_HOURS hours ago" +%Y-%m-%dT%H:%M:%S 2>/dev/null || date -u -v-"$WINDOW_HOURS"H +%Y-%m-%dT%H:%M:%S)"
-[ -n "$since" ] || blind "could not compute the start of the window"
+minutes_ago() { date -u -d "$1 minutes ago" +%Y-%m-%dT%H:%M:%S 2>/dev/null || date -u -v-"$1"M +%Y-%m-%dT%H:%M:%S; }
+since="$(minutes_ago $((WINDOW_HOURS * 60)))"
+alive_since="$(minutes_ago "$ALIVE_MINUTES")"
+[ -n "$since" ] && [ -n "$alive_since" ] || blind "could not compute the start of the window"
 
 # Characters 8-26 are the time to the second; ISO times sort as text.
-total="$(printf '%s' "$RECORDS" | grep -c . || true)"
-hits="$(printf '%s' "$RECORDS" | awk -F'"' -v since="$since" 'substr($0, 8, 19) >= since {
+total="$(printf '%s' "$RECORDS" | grep -c sqlstate= || true)"
+alive="$(printf '%s' "$RECORDS" | awk -F'"' '$8 == "writer alive" { t = substr($4, 1, 19) } END { print t }')"
+hits="$(printf '%s' "$RECORDS" | awk -F'"' -v since="$since" '$8 != "writer alive" && substr($0, 8, 19) >= since {
     split($8, f, " "); key = f[3] " " f[4]
     if (!(key in n)) first[key] = $4
     n[key]++; last[key] = $4
   } END { for (key in n) print "HIT " key " count=" n[key] " first=" first[key] " last=" last[key] }' | sort)" \
   || blind "could not read the records"
 if [ -z "$hits" ]; then
-  echo "OK: the privilege journal was read to its end: no 42501 in the last $WINDOW_HOURS hours, $total older record(s)." | tee -a "$SUMMARY"
+  [[ ! "$alive" < "$alive_since" ]] \
+    || blind "the API wrote no mark into its journal in the last $ALIVE_MINUTES minutes (the last one: ${alive:-none}): it is down, it cannot write the file, or an image from before the journal runs"
+  echo "OK: the privilege journal was read to its end and the API writes to it: no 42501 in the last $WINDOW_HOURS hours, $total older record(s)." | tee -a "$SUMMARY"
   exit 0
 fi
 
