@@ -187,38 +187,44 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     expect(screen.getByTestId('user-dialog-bank-recipient')).toHaveValue('Іваненко Іван')
   })
 
-  it('a press on the close button takes the focus only from a changed email, whose question comes on blur', () => {
+  it('Escape in a changed email asks about it first and keeps the dialog', () => {
     mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
-    render(<UserDialog mode="edit" user={slimListItem as never} onClose={vi.fn()} />)
-    const close = screen.getByTestId('dialog-close')
-
+    const onClose = vi.fn()
+    render(<UserDialog mode="edit" user={slimListItem as never} onClose={onClose} />)
     const email = screen.getByTestId('user-dialog-email')
     email.focus()
-    expect(fireEvent.mouseDown(close)).toBe(false)
-    fireEvent.change(email, { target: { value: '' } })
-    expect(fireEvent.mouseDown(close)).toBe(false)
     fireEvent.change(email, { target: { value: 'new@example.com' } })
-    expect(fireEvent.mouseDown(close)).toBe(true)
+    expect(screen.queryByTestId('email-change-warning')).toBeNull()
+
+    fireEvent.keyDown(email, { key: 'Escape' })
+    expect(screen.getByTestId('email-change-warning')).toHaveTextContent('new@example.com')
+    expect(onClose).not.toHaveBeenCalled()
   })
 
-  it.each(['user-dialog-name', 'user-dialog-email'])(
-    'a press on the close button keeps the focus in %s of a new user, who has no stored email',
-    (field) => {
-      render(<UserDialog mode="create" open onClose={vi.fn()} />)
-      const input = screen.getByTestId(field)
-      input.focus()
-      fireEvent.change(input, { target: { value: 'new@example.com' } })
-      expect(fireEvent.mouseDown(screen.getByTestId('dialog-close'))).toBe(false)
-    },
-  )
-
-  it('a press on the close button keeps the focus in a changed name', () => {
+  it.each([
+    ['the stored email', 'user-dialog-email', null],
+    ['an emptied email', 'user-dialog-email', ''],
+    ['a changed name', 'user-dialog-name', 'Інше імʼя'],
+  ])('Escape in %s closes the dialog at once', (_what, testId, value) => {
     mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
-    render(<UserDialog mode="edit" user={slimListItem as never} onClose={vi.fn()} />)
-    const name = screen.getByTestId('user-dialog-name')
-    name.focus()
-    fireEvent.change(name, { target: { value: 'Інше імʼя' } })
-    expect(fireEvent.mouseDown(screen.getByTestId('dialog-close'))).toBe(false)
+    const onClose = vi.fn()
+    render(<UserDialog mode="edit" user={slimListItem as never} onClose={onClose} />)
+    const field = screen.getByTestId(testId)
+    field.focus()
+    if (value !== null) fireEvent.change(field, { target: { value } })
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('email-change-warning')).toBeNull()
+  })
+
+  it('Escape in the email of a new user, who has no stored one, closes the dialog at once', () => {
+    const onClose = vi.fn()
+    render(<UserDialog mode="create" open onClose={onClose} />)
+    const email = screen.getByTestId('user-dialog-email')
+    email.focus()
+    fireEvent.change(email, { target: { value: 'new@example.com' } })
+    fireEvent.keyDown(email, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('fetches the single-resource profile for the edited user', () => {

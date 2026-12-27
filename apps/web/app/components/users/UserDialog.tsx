@@ -22,7 +22,6 @@ import {
   DialogTitle,
 } from '@/components/ui/crm-dialog'
 import { translateZodCode, translateZodIssue } from '@/lib/axios-utils'
-import { keepFieldFocus } from '@/lib/focus-first-invalid'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { CreateWizardStepper } from './CreateWizardStepper'
@@ -402,16 +401,19 @@ export function UserDialog(props: UserDialogProps) {
         <CrmDialogContent
           maxWidth="sm:max-w-lg"
           data-testid="user-dialog"
-          onCloseMouseDown={(e) => {
-            // A changed email asks its question on blur, so the press must take the focus from it.
+          onEscapeKeyDown={(e) => {
+            // A changed email asks its question on blur, and Escape alone causes none.
             const field = document.activeElement
-            const asksOnBlur =
+            if (
               isEdit &&
               field instanceof HTMLInputElement &&
               field.type === 'email' &&
               field.value !== '' &&
               field.value !== originalEmail
-            if (!asksOnBlur) keepFieldFocus(e)
+            ) {
+              e.preventDefault()
+              field.blur()
+            }
           }}
         >
           <CrmDialogHeader>
