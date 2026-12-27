@@ -93,6 +93,7 @@ describe('inspectPdfContent: what a stream is charged', () => {
     await expect(inspectPdfContent(pdf, 2)).resolves.toEqual({
       streams: 2,
       contentBytes: 12,
+      amplifiedBytes: 18,
       textOperators: 4,
       largestStreamOperators: 3,
       amplifiedOperators: 6,
