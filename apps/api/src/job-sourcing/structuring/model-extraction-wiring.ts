@@ -118,7 +118,10 @@ export type ModelCycle =
       kind: 'READY' | 'LIMITS_EXHAUSTED'
       structurer: ModelStructurer
       budget: InMemoryModelBudget
-      /** Writes the cycle's counters and flags. Never throws, and never changes a result. */
+      /**
+       * Writes the cycle's counters and flags. Never throws, and never changes a result. The caller
+       * runs it in a `finally`: a cycle that skips it loses its counts and its health codes.
+       */
       finish(): Promise<void>
     }
   | { kind: 'MODEL_UNREACHABLE' }
