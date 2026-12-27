@@ -47,6 +47,9 @@ jobs:
       - if: steps.pipeline_files.outputs.touches_workflows == 'false' && steps.wait_checks.outcome == 'success'
         env:
           MATCH_HEAD: abc
+          PRE_ATTEMPT: scripts/devops/wait-required-checks.sh scripts/devops/merge-approval-recheck.sh
+          REPORT_FILE: \${{ runner.temp }}/merge-report.txt
+          REQUIRED_CONTEXTS: \${{ steps.required_contexts.outputs.list }}
         run: bash scripts/devops/gh-merge-pr-with-retry.sh
 "
 OWNER_OK="name: Owner Verdict Merge
@@ -73,6 +76,10 @@ jobs:
           REQUIRED_CONTEXTS: \${{ steps.required_contexts.outputs.list }}
         run: bash scripts/devops/wait-required-checks.sh
       - if: steps.wait_checks.outcome == 'success'
+        env:
+          PRE_ATTEMPT: scripts/devops/wait-required-checks.sh scripts/devops/owner-verdict-recheck.sh
+          REPORT_FILE: \${{ runner.temp }}/merge-report.txt
+          REQUIRED_CONTEXTS: \${{ steps.required_contexts.outputs.list }}
         run: |
           MATCH_HEAD=\"\$HEAD_SHA\" \\
             bash scripts/devops/gh-merge-pr-with-retry.sh
@@ -343,9 +350,9 @@ LIST_MSG="the wait step must set REQUIRED_CONTEXTS once, from the \`list\` outpu
 assert_red "REQUIRED_CONTEXTS from another step -> refused" --contains "auto-merge-on-label.yml: $LIST_MSG" \
   -- run_guard "$(case_of listother "$LIST_OK" "$CI_OK" "${AUTO_OK/"$LIST_ENV"/steps.other.outputs.list}" "$OWNER_OK")"
 LIST_LINE="          REQUIRED_CONTEXTS: \${{ $LIST_ENV }}
-"
+        run: bash scripts/devops/wait"
 assert_red "a wait step without REQUIRED_CONTEXTS -> refused" --contains "auto-merge-on-label.yml: $LIST_MSG" \
-  -- run_guard "$(case_of listmissing "$LIST_OK" "$CI_OK" "${AUTO_OK/"$LIST_LINE"/}" "$OWNER_OK")"
+  -- run_guard "$(case_of listmissing "$LIST_OK" "$CI_OK" "${AUTO_OK/"$LIST_LINE"/"        run: bash scripts/devops/wait"}" "$OWNER_OK")"
 WAIT_RUN="run: bash scripts/devops/wait"
 assert_red "REQUIRED_CONTEXTS set again in the wait command -> refused" --contains "owner-verdict-merge.yml: $LIST_MSG" \
   -- run_guard "$(case_of listagain "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/"$WAIT_RUN"/"run: REQUIRED_CONTEXTS=x bash scripts/devops/wait"}")"
@@ -378,6 +385,250 @@ make_case dupnonpr "$LIST_OK" "$CI_OK" "$AUTO_OK" "$OWNER_OK"
 printf 'name: Other\non: push\njobs:\n  e2e:\n    name: E2E Tests\n    runs-on: x\n' \
   >"$WS/dupnonpr/.github/workflows/other.yml"
 assert_green "the same job name in a push-only workflow does not count" --contains "OK: 2" -- run_guard dupnonpr
+
+# Every merge attempt re-checks the required checks, and a stop leaves its reason for the comment.
+PRE_MSG="the squash step must run scripts/devops/wait-required-checks.sh before each attempt"
+WAIT_FIRST="PRE_ATTEMPT: scripts/devops/wait-required-checks.sh"
+assert_red "auto-merge's squash without the re-check -> refused" --contains "auto-merge-on-label.yml: $PRE_MSG" \
+  -- run_guard "$(case_of nopre "$LIST_OK" "$CI_OK" "${AUTO_OK/"$WAIT_FIRST"/X: x}" "$OWNER_OK")"
+assert_red "owner-verdict re-checks only the verdict -> refused" --contains "owner-verdict-merge.yml: $PRE_MSG" \
+  -- run_guard "$(case_of preverdict "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/"$WAIT_FIRST "/"PRE_ATTEMPT: "}")"
+assert_red "a re-check named only in a comment does not count" --contains "auto-merge-on-label.yml: $PRE_MSG" \
+  -- run_guard "$(case_of precomment "$LIST_OK" "$CI_OK" "${AUTO_OK/"$WAIT_FIRST"/"X: x # $WAIT_FIRST"}" "$OWNER_OK")"
+assert_red "owner-verdict without the verdict re-read -> refused" \
+  --contains "owner-verdict-merge.yml: the squash step must also run scripts/devops/owner-verdict-recheck.sh" \
+  -- run_guard "$(case_of noverdict "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/ scripts\/devops\/owner-verdict-recheck.sh/}")"
+LAST_MSG="auto-merge-on-label.yml: the squash step must run scripts/devops/merge-approval-recheck.sh as the last check"
+assert_red "auto-merge without the re-read of the label -> refused" --contains "$LAST_MSG" \
+  -- run_guard "$(case_of nolabel "$LIST_OK" "$CI_OK" "${AUTO_OK/ scripts\/devops\/merge-approval-recheck.sh/}" "$OWNER_OK")"
+assert_red "auto-merge re-reads the label before the wait -> refused" --contains "$LAST_MSG" \
+  -- run_guard "$(case_of labelfirst "$LIST_OK" "$CI_OK" \
+    "${AUTO_OK/"$WAIT_FIRST scripts/devops/merge-approval-recheck.sh"/"PRE_ATTEMPT: scripts/devops/merge-approval-recheck.sh scripts/devops/wait-required-checks.sh"}" "$OWNER_OK")"
+SQUASH_LIST="          REQUIRED_CONTEXTS: \${{ $LIST_ENV }}
+        run: bash scripts/devops/gh-merge"
+assert_red "the re-check with another list -> refused" \
+  --contains "auto-merge-on-label.yml: the squash step must set REQUIRED_CONTEXTS once" \
+  -- run_guard "$(case_of prelist "$LIST_OK" "$CI_OK" "${AUTO_OK/"$SQUASH_LIST"/"          REQUIRED_CONTEXTS: x
+        run: bash scripts/devops/gh-merge"}" "$OWNER_OK")"
+assert_red "a squash step without REPORT_FILE -> refused" \
+  --contains "owner-verdict-merge.yml: the squash step must set REPORT_FILE" \
+  -- run_guard "$(case_of noreport "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/REPORT_FILE:/X:}")"
+
+# The PR comment names the real reason of a stopped merge: the real `run` of the comment step.
+WF_DIR="$REPO_ROOT/.github/workflows"
+guard_test_shim "$WS" gh '#!/usr/bin/env bash
+if [ "$1 $2" = "pr comment" ]; then while [ $# -gt 1 ]; do shift; done; printf "%s\n" "$1" >"$COMMENT"; exit; fi
+if [ "$1" = api ]; then while [ $# -gt 1 ] && [ "$1" != --jq ]; do shift; done; jq -r "$2" "${COMMENTS:-/dev/null}"; fi'
+comment_of() { # <workflow> <start of the step name> [env…]: runs the step and prints its PR comment
+  awk -v name="      - name: $2" '
+    index($0, name) == 1 { step = 1; next }
+    step && /^      - / { exit }
+    run && $0 != "" && !/^          / { exit }
+    run { print substr($0, 11) }
+    step && $0 == "        run: |" { run = 1 }' "$WF_DIR/$1" >"$WS/step.sh"
+  [ -s "$WS/step.sh" ] || { echo "no such step: $2"; return 1; }
+  rm -f "$WS/pr-comment.txt"
+  env PATH="$WS/bin:$PATH" COMMENT="$WS/pr-comment.txt" PR_NUMBER=1 REPO=a/b HEAD_SHA=abc RUN_URL=u "${@:3}" \
+    bash "$WS/step.sh" >"$WS/step.log" 2>&1 || { cat "$WS/step.log"; return 1; }
+  cat "$WS/pr-comment.txt" 2>/dev/null || echo "no comment posted"
+}
+printf 'pass Lint\n' >"$WS/passed.txt"
+# The reports of a stopped merge come from the real scripts, so a case never holds a line that the
+# waiter does not print.
+cat >"$WS/gh-lint" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  *check-runs*) echo "{\"name\":\"Lint\",\"status\":\"$LINT_STATUS\",\"conclusion\":$LINT_CONCLUSION,\"started_at\":\"2026-01-01T00:00:01Z\",\"app_id\":15368,\"suite\":1}" ;;
+  *actions/runs*) echo "{\"id\":1,\"status\":\"$LINT_STATUS\",\"workflow\":1,\"suite\":1,\"started\":\"2026-01-01T00:00:00Z\"}" ;;
+esac
+STUB
+chmod +x "$WS/gh-lint"
+merge_report() { # <status> <conclusion as JSON> <report file>
+  env LINT_STATUS="$1" LINT_CONCLUSION="$2" REPORT_FILE="$3" GH_BIN="$WS/gh-lint" REPO=a/b PR_NUMBER=1 \
+    HEAD_SHA=1111111111111111111111111111111111111111 REQUIRED_CONTEXTS=Lint TIMEOUT_SECONDS=0 INTERVAL_SECONDS=0 \
+    PRE_ATTEMPT="$GUARD_DIR/wait-required-checks.sh" bash "$GUARD_DIR/gh-merge-pr-with-retry.sh" >/dev/null 2>&1
+  cat "$3"
+}
+assert_green "the report of a merge that waits for a check" --contains "pending Lint (in_progress)" \
+  -- merge_report in_progress null "$WS/refused.txt"
+assert_green "the report of a merge that a failed check stopped" --contains "fail:failure Lint" \
+  -- merge_report completed '"failure"' "$WS/failed.txt"
+AUTO_STEP="Explain why auto-merge did not complete"
+OWNER_STEP="Say what is pending or failed"
+assert_green "auto-merge: a refused re-check is named in the PR comment" \
+  --contains "refused attempt 1/4" --contains "pending Lint (in_progress)" --not-contains "after the checks passed" \
+  -- comment_of auto-merge-on-label.yml "$AUTO_STEP" SQUASH_OUTCOME=failure WAIT_CHECKS_OUTCOME=success \
+  REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/refused.txt"
+assert_green "auto-merge: a merge step without a reason points at its log" --contains "left no reason" \
+  -- comment_of auto-merge-on-label.yml "$AUTO_STEP" SQUASH_OUTCOME=failure WAIT_CHECKS_OUTCOME=success \
+  REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/none.txt"
+assert_green "auto-merge: a failed first wait still prints its own report" --contains "pass Lint" \
+  -- comment_of auto-merge-on-label.yml "$AUTO_STEP" SQUASH_OUTCOME=skipped WAIT_CHECKS_OUTCOME=failure \
+  REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/none.txt"
+assert_green "auto-merge: an unreadable file list is named" --contains "could not read the file list" \
+  -- comment_of auto-merge-on-label.yml "$AUTO_STEP" PIPELINE_FILES_OUTCOME=failure SQUASH_OUTCOME=skipped \
+  WAIT_CHECKS_OUTCOME=skipped REPORT_FILE="$WS/none.txt" MERGE_REPORT_FILE="$WS/none.txt"
+assert_green "owner-verdict: a refused re-check is named in the PR comment" \
+  --contains "refused attempt 1/4" --contains "pending Lint (in_progress)" --not-contains "pass Lint" \
+  -- comment_of owner-verdict-merge.yml "$OWNER_STEP" SQUASH_OUTCOME=failure REQUIRED_CONTEXTS_OUTCOME=success \
+  VERDICT_STATE=completed/success REPORT_FILE="$WS/passed.txt" MERGE_REPORT_FILE="$WS/refused.txt"
+
+# One comment per head and kind. A stop that only waits for a check is `pending`, so it does not use
+# up the comment of a real stop; only the bot's own comment counts as "already said".
+printf 'gh pr merge failed: failed to merge\n' >"$WS/error.txt"
+owner_comment() { # <merge report> [<login> <kind of its comment>]…
+  local report="$1" json='[]' login kind
+  shift
+  while [ $# -gt 0 ]; do
+    login=$1 kind=$2
+    shift 2
+    json=$(jq -c --arg l "$login" --arg b "<!-- owner-verdict-merge:abc:$kind -->"$'\n\ntext' \
+      '. + [{id: (length + 1), user: {login: $l}, body: $b}]' <<<"$json")
+  done
+  printf '%s\n' "$json" >"$WS/comments.json"
+  comment_of owner-verdict-merge.yml "$OWNER_STEP" SQUASH_OUTCOME="${SQUASH:-failure}" REQUIRED_CONTEXTS_OUTCOME=success \
+    VERDICT_STATE=completed/success REPORT_FILE="${WAITED:-$WS/passed.txt}" MERGE_REPORT_FILE="$report" COMMENTS="$WS/comments.json"
+}
+first_wait_comment() { WAITED="$1" SQUASH=skipped owner_comment "$WS/none.txt" "${@:2}"; }
+BOT='github-actions[bot]'
+assert_green "owner-verdict: a stop that only waits is of the kind pending" --contains ":pending -->" \
+  --contains "merges automatically when the pending workflow" -- owner_comment "$WS/refused.txt"
+assert_green "owner-verdict: a real failure after a pending stop is still posted" --contains ":check-failed -->" \
+  --contains "fail:failure Lint" -- owner_comment "$WS/failed.txt" "$BOT" pending
+assert_green "owner-verdict: a check that failed after a merge error is still posted" --contains ":check-failed -->" \
+  -- owner_comment "$WS/failed.txt" "$BOT" merge-stopped
+assert_green "owner-verdict: a check that fails in the first wait after a pending comment is still posted" \
+  --contains ":check-failed -->" -- first_wait_comment "$WS/failed.txt" "$BOT" pending
+assert_green "owner-verdict: a merge error is of the kind merge-stopped" --contains ":merge-stopped -->" \
+  -- owner_comment "$WS/error.txt" "$BOT" pending
+assert_green "owner-verdict: the bot's comment of the same kind -> no second one" --contains "no comment posted" \
+  -- owner_comment "$WS/error.txt" "$BOT" merge-stopped
+assert_green "owner-verdict: the marker in another user's comment does not count" --contains ":merge-stopped -->" \
+  -- owner_comment "$WS/error.txt" somebody merge-stopped
+
+# A merge that was called off is said on the PR, in words that do not read as a failure.
+printf 'the merge was called off: the label merge-approved was removed from PR #1.\n' >"$WS/off.txt"
+assert_green "auto-merge: a called-off merge is said on the PR" --contains "stopped before merging" \
+  --contains "the label merge-approved was removed" --contains "Nothing failed" --not-contains "did NOT complete" \
+  -- comment_of auto-merge-on-label.yml "Say that the merge was called off" MERGE_REPORT_FILE="$WS/off.txt"
+# The merge step ends green without a merge then, so what follows a merge reads the `merged` output.
+squash_followers() { # prints every step condition that follows a successful squash
+  grep -nE "^        if: .*steps\.squash\.outcome == 'success'" "$WF_DIR/auto-merge-on-label.yml" "$WF_DIR/owner-verdict-merge.yml" |
+    sed 's/.*if: //' | sort | uniq -c
+}
+assert_green "what follows a merge requires merged == 'true'" \
+  --contains "4 always() && steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'" \
+  --contains "1 steps.squash.outcome == 'success' && steps.squash.outputs.merged != 'true'" \
+  --not-contains "4 always() && steps.squash.outcome == 'success'
+" -- squash_followers
+assert_green "only setting merge-approved again replaces a merge in progress; another label has its own group" \
+  --contains "github.event.label.name != 'merge-approved' && format('-other-{0}', github.run_id)" \
+  -- grep -A1 '^concurrency:' "$WF_DIR/auto-merge-on-label.yml"
+
+# The comment is posted only while the job runs: every step has its own limit, the limits of the wait
+# and merge steps cover the worst case of the scripts, and together they fit into the job's limit.
+cat >"$WS/budget.py" <<'PY'
+import re, sys
+devops, problems = sys.argv[1], []
+
+
+def default(script, name):
+    text = open(f"{devops}/{script}", encoding="utf-8").read()
+    return int(re.search(rf'^{name}="\$\{{{name}:-(\d+)\}}"$', text, re.M).group(1))
+
+
+CALL = default("wait-required-checks.sh", "CALL_TIMEOUT_SECONDS") + 5  # run_with_timeout: TERM, KILL 5 s later
+MERGE = "gh-merge-pr-with-retry.sh"
+VERDICT, LABEL = "owner-verdict-recheck.sh", "merge-approval-recheck.sh"
+RECHECK = {  # one read of the PR and the verdict on it; two reads of the PR and a pause
+    VERDICT: default(VERDICT, "FETCH_TIMEOUT_SECONDS") + default(VERDICT, "EVALUATE_TIMEOUT_SECONDS") + 10,
+    LABEL: 2 * (default(LABEL, "CALL_TIMEOUT_SECONDS") + 5) + default(LABEL, "READ_RETRY_SECONDS"),
+}
+
+
+def dispatches(code):
+    """The worst case of the step that starts the runs after a merge: every call at its own limit."""
+    code = re.sub(r"(?m)^\s*(FAILED=.*|echo .*|.*\) echo .*)$", "", code)
+    code = re.sub(r"\becho \"[^\"]*\"", "", code)
+    for call in re.findall(r"^.*\bgh (?:pr|api|run|workflow)\b.*$", code, re.M):
+        if not re.search(r"\b(timeout -k 5 \d+|dispatch \S+) gh ", call):
+            problems.append(f"{name}: a call without its own limit: {call.strip()}")
+
+    def cap(pattern):
+        m = re.search(r"timeout -k 5 (\d+) " + pattern, code)
+        return int(m.group(1)) + 5 if m else 0
+
+    sleeps = [int(n) for n in re.search(r"DISPATCH_RETRY_SLEEPS: '([\d ]+)'", code).group(1).split()]
+    pause = int(re.search(r"RUN_POLL_SLEEP: '(\d+)'", code).group(1))
+    polls = len(re.search(r"for poll in ([\d ]+);", code).group(1).split())
+    if not cap(r'"\$@"'):
+        problems.append(f"{name}: dispatch() runs its command without a limit")
+    return (cap("gh pr view") + cap("gh api")
+            + len(re.findall(r"\bdispatch \S+ gh workflow run", code)) * ((len(sleeps) + 1) * cap(r'"\$@"') + sum(sleeps))
+            + polls * (pause + cap("gh run list")))
+
+
+def wait(step):
+    """The last poll (two calls) starts at most one interval after the time limit."""
+    return env(step, "TIMEOUT_SECONDS") + env(step, "INTERVAL_SECONDS") + 2 * CALL
+
+
+def env(step, key):
+    m = re.search(rf"^          {key}: '(\d+)'$", step, re.M)
+    return int(m.group(1)) if m else default("wait-required-checks.sh", key)
+
+
+for path in sys.argv[2:]:
+    name, text = path.rsplit("/", 1)[-1], open(path, encoding="utf-8").read()
+    steps = re.split(r"^      - ", text, flags=re.M)[1:]
+    total = 0
+    comments = re.sub(r"\s+", " ", " ".join(re.findall(r"(?m)^\s*# ?(.*)$", text)))
+    for step in steps:
+        title = step.splitlines()[0]
+        m = re.search(r"^        timeout-minutes: (\d+)", step, re.M)
+        if not m:
+            problems.append(f"{name}: the step `{title}` has no timeout-minutes")
+            continue
+        limit, need = int(m.group(1)) * 60, 0
+        total += limit
+        code = re.sub(r"(?m)^\s*#.*$", "", step)
+        if f"bash scripts/devops/{MERGE}" in code:
+            tries = default(MERGE, "MAX_ATTEMPTS")
+            one = wait(step) + sum(s for script, s in RECHECK.items() if script in code) + default(MERGE, "CALL_TIMEOUT_SECONDS") + 5
+            need = tries * one + default(MERGE, "POLICY_RETRY_SLEEP_SECONDS") + (tries - 2) * default(MERGE, "RETRY_SLEEP_SECONDS")
+        elif "run: bash scripts/devops/wait-required-checks.sh" in code:
+            need = wait(step)
+        elif "RUN_POLL_SLEEP: " in code:
+            need = dispatches(code)
+        if need:
+            print(f"{name}: `{title}` needs {need} s of {limit} s")
+        if need and f"= {need} s" not in comments:
+            problems.append(f"{name}: no comment names the worst case of `{title}`: = {need} s")
+        if need > limit:
+            problems.append(f"{name}: the step `{title}` can take {need} s, its limit is {limit} s")
+    job = int(re.search(r"^    timeout-minutes: (\d+)", text, re.M).group(1)) * 60
+    print(f"{name}: {len(steps)} steps, {total} s of {job} s")
+    if f"All limits together: {total // 60} min" not in comments:
+        problems.append(f"{name}: no comment names the sum of the limits: {total // 60} min")
+    if total + 60 > job:
+        problems.append(f"{name}: the step limits add up to {total} s, the job limit is {job} s")
+print("\n".join(problems) or "OK: budgets")
+sys.exit(1 if problems else 0)
+PY
+budget() { python3 "$WS/budget.py" "$GUARD_DIR" "$@"; }
+assert_green "the limits of both merge jobs hold in the worst case" --contains "OK: budgets" \
+  -- budget "$WF_DIR/auto-merge-on-label.yml" "$WF_DIR/owner-verdict-merge.yml"
+sed "s/TIMEOUT_SECONDS: '1800'/TIMEOUT_SECONDS: '2400'/" "$WF_DIR/auto-merge-on-label.yml" >"$WS/long-wait.yml"
+assert_red "budget: a longer wait than its step allows" --contains "can take 2545 s" -- budget "$WS/long-wait.yml"
+sed 's/timeout -k 5 20 gh run list/gh run list/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/no-call-limit.yml"
+assert_red "budget: a call after the merge without its own limit" --contains "a call without its own limit" \
+  -- budget "$WS/no-call-limit.yml"
+sed 's/= 2620 s/= 1 s/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/wrong-sum.yml"
+assert_red "budget: a comment with another sum" --contains "no comment names the worst case" -- budget "$WS/wrong-sum.yml"
+sed 's/^    timeout-minutes: .*/    timeout-minutes: 60/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/short-job.yml"
+assert_red "budget: a job limit below the sum" --contains "the job limit is 3600 s" -- budget "$WS/short-job.yml"
+sed '0,/^        timeout-minutes: /{/^        timeout-minutes: /d}' "$WF_DIR/owner-verdict-merge.yml" >"$WS/no-limit.yml"
+assert_red "budget: a step without a limit" --contains "has no timeout-minutes" -- budget "$WS/no-limit.yml"
 
 # The real repository.
 assert_green "the real repository passes" --contains "OK: 5 required checks" \

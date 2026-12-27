@@ -970,9 +970,13 @@ describe('toListItem', () => {
       expect(keywordsOf([tech(...upper, 'aws:CORE')])[0]).toBe('aws')
     })
 
-    it('orders two keywords that differ only by case the same way on every read', () => {
-      expect(keywordsOf([tech('react:CORE', 'React:CORE')])).toEqual(['React', 'react'])
-      expect(keywordsOf([tech('React:CORE', 'react:CORE')])).toEqual(['React', 'react'])
+    it('keeps one spelling of a skill, the same one on every read (backlog 572)', () => {
+      expect(keywordsOf([tech('react:CORE', 'React:CORE')])).toEqual(['React'])
+      expect(keywordsOf([tech('React:CORE', 'react:CORE')])).toEqual(['React'])
+      expect(keywordsOf([tech('nodejs:CORE'), tech('Node.js:CORE', 'go:CORE')])).toEqual([
+        'go',
+        'Node.js',
+      ])
     })
 
     it('drops a keyword that is only a strength suffix, before the union (SO-2)', () => {
