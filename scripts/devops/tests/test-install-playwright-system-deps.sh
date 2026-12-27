@@ -251,12 +251,12 @@ assert_green "(b) a lock held through BOTH tiers does not fail the job — warns
   -- run_install "1" "$COUNTER6" FAKE_PW_DEPS_LOCK_TEXT=1 GITHUB_STEP_SUMMARY="$SUMMARY6"
 END6=$(date +%s)
 DURATION6=$((END6 - START6))
-if [ "$DURATION6" -le 20 ]; then
+if [ "$DURATION6" -le 13 ]; then
   GUARD_TEST_PASS=$((GUARD_TEST_PASS + 1))
   printf 'PASS  [green] (b) unresolved-lock case gave up in %ss — bounded, nowhere near the job ceiling\n' "$DURATION6"
 else
   GUARD_TEST_FAIL=$((GUARD_TEST_FAIL + 1))
-  printf 'FAIL  [green] (b) unresolved-lock case took %ss — expected under 20s at these test timeouts\n' "$DURATION6"
+  printf 'FAIL  [green] (b) unresolved-lock case took %ss — expected at most 13s at these test timeouts\n' "$DURATION6"
 fi
 CALLS6="$(cat "$COUNTER6" 2>/dev/null || echo '?')"
 if [ "$CALLS6" = "4" ]; then

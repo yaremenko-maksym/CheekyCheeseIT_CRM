@@ -102,6 +102,10 @@ in `package.json`):
 ### Infra
 
 - **PostgreSQL:** 16-alpine (Docker Compose).
+- **Playwright:** one version for `apps/e2e`, `apps/landing` and the image tag of the `landing-builder`
+  stage in `nginx/Dockerfile` (`mcr.microsoft.com/playwright:v<version>-noble`: the image holds the
+  browsers of that version only). Bump all of them in one PR; `test-landing-playwright-image.sh` fails when
+  the tag and `pnpm-lock.yaml` differ.
 
 ### i18n
 

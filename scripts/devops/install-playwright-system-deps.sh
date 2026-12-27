@@ -38,7 +38,7 @@
 # /var/lib/apt/lists/lock. Attempt 1's 90s hang was very likely that same
 # lock (apt on recent Ubuntu images blocks internally waiting for the lock
 # before giving up; nothing about this repo's `apt-get` call is itself
-# slow — see the round-1 evidence below that 5 of 6 shards clear this step
+# slow — see the round-1 evidence below that every chromium shard clears this step
 # in low single digits every run). Attempt 2 got the explicit refusal once
 # our own call stopped silently blocking and started erroring immediately.
 # Two retries 15s apart cannot outlast a lock a background process can
@@ -82,8 +82,8 @@
 #   image already ships Chrome/Chromium/Edge/Firefox pre-installed (see
 #   actions/runner-images' per-image "Pre-installed Browsers and Related
 #   Packages" doc), which already satisfies almost every shared library
-#   Playwright's Chromium build needs to run headless — this is WHY 5 of 6
-#   shards clear this step in low single-digit seconds today (apt has
+#   Playwright's Chromium build needs to run headless — this is WHY every
+#   chromium shard clears this step in low single-digit seconds (apt has
 #   little or nothing left to install), not because the step does nothing.
 #   So an unresolved lock most likely means "nothing new needed anyway".
 #   IF it turns out something genuinely was missing, Playwright's own test
@@ -198,9 +198,9 @@
 #                              can point it at a fake, deterministic,
 #                              offline command instead of a real apt call.
 #   CALL_TIMEOUT_SECONDS       cap on a SINGLE attempt, either tier
-#                              (default: 90) — 5 of 6 shards finish the
-#                              real command in low single-digit seconds
-#                              today; 90s is generous headroom for a
+#                              (default: 90) — a chromium shard finishes the
+#                              real command in low single-digit seconds;
+#                              90s is generous headroom for a
 #                              genuinely slow-but-working apt run.
 #   FAST_MAX_ATTEMPTS          tier-1 total attempts (default: 2)
 #   FAST_RETRY_SLEEP_SECONDS   pause between tier-1 attempts (default: 15)
@@ -849,10 +849,10 @@ _summary_probe_failed() {
 #
 # Round 2 rested the degrade on "the runner image already ships what
 # Playwright needs in the overwhelming common case". That holds for
-# chromium — which is why 5 of 6 shards clear this step in single digits
-# and pass with no install at all — and is FALSE for webkit, whose
+# chromium — which is why every chromium shard clears this step in single
+# digits and passes with no install at all — and is FALSE for webkit, whose
 # minibrowser-wpe build needs libwoff2dec/libwebpdemux/libenchant and
-# friends that ubuntu-24.04 does not carry. On run 44216565244 the step
+# friends that the runner image does not carry (seen on ubuntu-24.04). On run 44216565244 the step
 # reported `success` and the shard's tests then died on
 # `browserType.launch` (measured on that job: 8 failed, 1 passed).
 #
@@ -1052,7 +1052,7 @@ _run_tier() {
 # ── one-shot apt sources dump (round 4 review, Addendum 7) ───────────────
 # WHY: when a leg failed with `E: Unable to locate package fonts-unifont`
 # (job 134961852153) the one thing missing from the log was which sources apt
-# had at that moment. 24.04 keeps them in a deb822 `.sources` file, not in
+# had at that moment. Ubuntu since 24.04 keeps them in a deb822 `.sources` file, not in
 # sources.list, so a `cat sources.list` shows nothing. Printed once,
 # unconditionally, before the first attempt.
 #
@@ -1274,7 +1274,7 @@ fi
 if [ "$_RECHECK_ATTEMPTED" -eq 1 ]; then
   _DEADLINE_NOTE="${_DEADLINE_NOTE}, one of them the post-tier re-check that ran once the named lock holder had exited and still did not get the deps installed"
 fi
-WARN_MSG="Install Playwright system deps: apt/dpkg lock still held by another process after ${_ATTEMPTS_MADE} ${_ATTEMPT_NOUN} across both retry tiers${_DEADLINE_NOTE} — continuing WITHOUT installing system deps this run. This is NOT a job failure: GitHub's ubuntu-latest image already ships the shared libraries Playwright needs in the overwhelming common case (why 5 of 6 shards clear this step in low single digits every run). If a library genuinely is missing, the E2E test run below will fail fast and name it — that failure, not this step, is this run's real gate. See backlog item 122 / .claude/tasks/BACKLOG-followups.md."
+WARN_MSG="Install Playwright system deps: apt/dpkg lock still held by another process after ${_ATTEMPTS_MADE} ${_ATTEMPT_NOUN} across both retry tiers${_DEADLINE_NOTE} — continuing WITHOUT installing system deps this run. This is NOT a job failure: GitHub's ubuntu-latest image already ships the shared libraries Playwright needs in the overwhelming common case (why every chromium shard clears this step in low single digits). If a library genuinely is missing, the E2E test run below will fail fast and name it — that failure, not this step, is this run's real gate. See backlog item 122 / .claude/tasks/BACKLOG-followups.md."
 echo "::warning::$WARN_MSG"
 _write_summary \
   "### :warning: Playwright system deps skipped (apt lock held by another process)" \

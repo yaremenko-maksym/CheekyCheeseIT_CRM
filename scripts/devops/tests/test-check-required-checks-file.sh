@@ -359,7 +359,7 @@ assert_red "REQUIRED_CONTEXTS from another step -> refused" --contains "auto-mer
 LIST_LINE="          REQUIRED_CONTEXTS: \${{ $LIST_ENV }}
         run: bash scripts/devops/wait"
 assert_red "a wait step without REQUIRED_CONTEXTS -> refused" --contains "auto-merge-on-label.yml: $LIST_MSG" \
-  -- run_guard "$(case_of listmissing "$LIST_OK" "$CI_OK" "${AUTO_OK/"$LIST_LINE"/"        run: bash scripts/devops/wait"}" "$OWNER_OK")"
+  -- run_guard "$(case_of listmissing "$LIST_OK" "$CI_OK" "$(swap "$AUTO_OK" "$LIST_LINE" "        run: bash scripts/devops/wait")" "$OWNER_OK")"
 WAIT_RUN="run: bash scripts/devops/wait"
 assert_red "REQUIRED_CONTEXTS set again in the wait command -> refused" --contains "owner-verdict-merge.yml: $LIST_MSG" \
   -- run_guard "$(case_of listagain "$LIST_OK" "$CI_OK" "$AUTO_OK" "$(swap "$OWNER_OK" "$WAIT_RUN" "run: REQUIRED_CONTEXTS=x bash scripts/devops/wait")")"
@@ -399,9 +399,9 @@ WAIT_FIRST="PRE_ATTEMPT: scripts/devops/wait-required-checks.sh"
 assert_red "auto-merge's squash without the re-check -> refused" --contains "auto-merge-on-label.yml: $PRE_MSG" \
   -- run_guard "$(case_of nopre "$LIST_OK" "$CI_OK" "${AUTO_OK/"$WAIT_FIRST"/X: x}" "$OWNER_OK")"
 assert_red "owner-verdict re-checks only the verdict -> refused" --contains "owner-verdict-merge.yml: $PRE_MSG" \
-  -- run_guard "$(case_of preverdict "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/"$WAIT_FIRST "/"PRE_ATTEMPT: "}")"
+  -- run_guard "$(case_of preverdict "$LIST_OK" "$CI_OK" "$AUTO_OK" "$(swap "$OWNER_OK" "$WAIT_FIRST " "PRE_ATTEMPT: ")")"
 assert_red "a re-check named only in a comment does not count" --contains "auto-merge-on-label.yml: $PRE_MSG" \
-  -- run_guard "$(case_of precomment "$LIST_OK" "$CI_OK" "${AUTO_OK/"$WAIT_FIRST"/"X: x # $WAIT_FIRST"}" "$OWNER_OK")"
+  -- run_guard "$(case_of precomment "$LIST_OK" "$CI_OK" "$(swap "$AUTO_OK" "$WAIT_FIRST" "X: x # $WAIT_FIRST")" "$OWNER_OK")"
 assert_red "owner-verdict without the verdict re-read -> refused" \
   --contains "owner-verdict-merge.yml: the squash step must also run scripts/devops/owner-verdict-recheck.sh" \
   -- run_guard "$(case_of noverdict "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/ scripts\/devops\/owner-verdict-recheck.sh/}")"
@@ -410,19 +410,24 @@ assert_red "auto-merge without the re-read of the label -> refused" --contains "
   -- run_guard "$(case_of nolabel "$LIST_OK" "$CI_OK" "${AUTO_OK/ scripts\/devops\/merge-approval-recheck.sh/}" "$OWNER_OK")"
 assert_red "auto-merge re-reads the label before the wait -> refused" --contains "$LAST_MSG" \
   -- run_guard "$(case_of labelfirst "$LIST_OK" "$CI_OK" \
-    "${AUTO_OK/"$WAIT_FIRST scripts/devops/merge-approval-recheck.sh"/"PRE_ATTEMPT: scripts/devops/merge-approval-recheck.sh scripts/devops/wait-required-checks.sh"}" "$OWNER_OK")"
+    "$(swap "$AUTO_OK" "$WAIT_FIRST scripts/devops/merge-approval-recheck.sh" "PRE_ATTEMPT: scripts/devops/merge-approval-recheck.sh scripts/devops/wait-required-checks.sh")" "$OWNER_OK")"
 SQUASH_LIST="          REQUIRED_CONTEXTS: \${{ $LIST_ENV }}
         run: bash scripts/devops/gh-merge"
 assert_red "the re-check with another list -> refused" \
   --contains "auto-merge-on-label.yml: the squash step must set REQUIRED_CONTEXTS once" \
-  -- run_guard "$(case_of prelist "$LIST_OK" "$CI_OK" "${AUTO_OK/"$SQUASH_LIST"/"          REQUIRED_CONTEXTS: x
-        run: bash scripts/devops/gh-merge"}" "$OWNER_OK")"
+  -- run_guard "$(case_of prelist "$LIST_OK" "$CI_OK" "$(swap "$AUTO_OK" "$SQUASH_LIST" "          REQUIRED_CONTEXTS: x
+        run: bash scripts/devops/gh-merge")" "$OWNER_OK")"
 assert_red "a squash step without REPORT_FILE -> refused" \
   --contains "owner-verdict-merge.yml: the squash step must set REPORT_FILE" \
   -- run_guard "$(case_of noreport "$LIST_OK" "$CI_OK" "$AUTO_OK" "${OWNER_OK/REPORT_FILE:/X:}")"
 
 # The PR comment names the real reason of a stopped merge: the real `run` of the comment step.
 WF_DIR="$REPO_ROOT/.github/workflows"
+# macOS has no timeout; no fake gh here hangs.
+command -v timeout >/dev/null || guard_test_shim "$WS/no-timeout" timeout '#!/usr/bin/env bash
+shift 3
+exec "$@"'
+PATH="$PATH:$WS/no-timeout/bin"
 guard_test_shim "$WS" gh '#!/usr/bin/env bash
 if [ "$1 $2" = "pr comment" ]; then [ -z "${COMMENT_FAILS:-}" ] || exit 1; while [ $# -gt 1 ]; do shift; done; printf "%s\n" "$1" >"$COMMENT"; exit; fi
 if [ "$1" = api ]; then while [ $# -gt 1 ] && [ "$1" != --jq ]; do shift; done; jq -r "$2" "${COMMENTS:-/dev/null}"; fi'
@@ -872,7 +877,7 @@ sed 's/= 2645 s/= 1 s/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/wrong-sum.yml"
 assert_red "budget: a comment with another sum" --contains "no comment names the worst case" -- budget "$WS/wrong-sum.yml"
 sed 's/^    timeout-minutes: .*/    timeout-minutes: 60/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/short-job.yml"
 assert_red "budget: a job limit below the sum" --contains "the job limit is 3600 s" -- budget "$WS/short-job.yml"
-sed '0,/^        timeout-minutes: /{/^        timeout-minutes: /d}' "$WF_DIR/owner-verdict-merge.yml" >"$WS/no-limit.yml"
+awk '!cut && /^        timeout-minutes: / { cut = 1; next } 1' "$WF_DIR/owner-verdict-merge.yml" >"$WS/no-limit.yml"
 assert_red "budget: a step without a limit" --contains "has no timeout-minutes" -- budget "$WS/no-limit.yml"
 sed 's/for try in 1 2 3 4 5 6;/for try in 1 2 3 4 5 6 7 8;/' "$WF_DIR/auto-merge-on-label.yml" >"$WS/long-landing.yml"
 assert_red "budget: more reads after a cancel than GitHub leaves time for" --contains "after a cancel the steps need 300 s" \

@@ -269,15 +269,16 @@ assert_green "the one watchdog launch line closes the lock fd" -- \
   bash -c "[ \"\$(grep -cE '^ *setsid .*9>&- ' '$DRILL')\" = 1 ]"
 # A freshly created lock file is private (mode 600). Skipped, with the reason
 # printed, on a filesystem that keeps no Unix modes (NTFS under Git Bash).
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; } # GNU, else BSD (macOS)
 rm -f "$WS/mode-probe" "$WS/fresh.lock"
 (umask 077 && touch "$WS/mode-probe")
-if [ "$(stat -c %a "$WS/mode-probe")" = 600 ]; then
+if [ "$(mode_of "$WS/mode-probe")" = 600 ]; then
   drill DRILL_LOCK_FILE="$WS/fresh.lock" >/dev/null 2>&1
   assert_green "ok run: a freshly created lock file has mode 600" \
-    -- bash -c "[ \"\$(stat -c %a '$WS/fresh.lock')\" = 600 ]"
+    -- test "$(mode_of "$WS/fresh.lock")" = 600
 else
   echo "SKIP  ok run: a freshly created lock file has mode 600 (no Unix modes here: a" \
-    "file made under umask 077 shows $(stat -c %a "$WS/mode-probe"))"
+    "file made under umask 077 shows $(mode_of "$WS/mode-probe"))"
 fi
 assert_green "ok run: the verify query sent is the one --verify-sql prints (the one CI runs for real)" \
   -- bash -c "DECLARED_TABLES=projects,transactions,users CORE_TABLES=users,projects,transactions \

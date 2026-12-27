@@ -2650,7 +2650,9 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: |
           version=$(grep -oE '^  /playwright-core/[0-9][^:]*' pnpm-lock.yaml | cut -d/ -f3)
-          echo "key=${ImageOS:-unknown}-${version}" >> "$GITHUB_OUTPUT"
+          [ -n "$version" ] || { echo "::error::no /playwright-core/ entry in pnpm-lock.yaml"; exit 1; }
+          image=${ImageOS:-$(. /etc/os-release && echo "$ID$VERSION_ID")}
+          echo "key=${image}-${version}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: pw-cache

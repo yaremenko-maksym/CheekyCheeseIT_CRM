@@ -17,7 +17,7 @@
 # ============================================================
 
 # ── Landing builder ───────────────────────────────────────────────────────
-# Base image: mcr.microsoft.com/playwright:v1.59.1-noble (Debian/glibc), NOT
+# Base image: mcr.microsoft.com/playwright:v1.66.1-noble (Debian/glibc), NOT
 # node:22-alpine. task-infra-seo-gates: the SEO prerender step below drives
 # headless Chromium (via Playwright) to snapshot each landing route into
 # static HTML for crawlers. Chromium needs glibc + a long list of system libs
@@ -25,12 +25,11 @@
 # a browser build matching this exact Playwright version pre-installed — no
 # extra `playwright install --with-deps` download at build time. Verified to
 # exist: `curl -s https://mcr.microsoft.com/v2/playwright/tags/list`.
-# Pinned to v1.59.1 to match the Playwright version already resolved in
-# pnpm-lock.yaml (@playwright/test, apps/e2e) — bump both together, see
-# .claude/rules/common/version-pins.md. If task-landing-seo-prerender lands
-# with a DIFFERENT pinned Playwright version for apps/landing, bump this tag
-# to match in the same PR (mismatched browser/library versions can crash).
-FROM mcr.microsoft.com/playwright:v1.59.1-noble AS landing-builder
+# The tag must equal the Playwright version in pnpm-lock.yaml: with another
+# one `chromium.launch()` finds no browser and this build fails. Bump both
+# together, see .claude/rules/common/version-pins.md;
+# scripts/devops/tests/test-landing-playwright-image.sh fails otherwise.
+FROM mcr.microsoft.com/playwright:v1.66.1-noble AS landing-builder
 
 RUN corepack enable && corepack prepare pnpm@7.32.4 --activate
 
