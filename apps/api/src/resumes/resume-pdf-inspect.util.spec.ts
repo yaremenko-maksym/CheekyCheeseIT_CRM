@@ -131,6 +131,19 @@ describe('inspectPdfContent: a stream that every page may read', () => {
     })
   })
 
+  it.each(['/Length1 9', '/Subtype /Image'])(
+    '%s in the object before it exempts nothing',
+    async (dict) => {
+      const pdf = Buffer.concat([
+        latin1('4 0 obj\n'),
+        stream('ab', dict),
+        latin1('endobj\n5 0 obj\n'),
+        stream(tenBytes),
+      ])
+      await expect(inspectPdfContent(pdf, 1)).resolves.toMatchObject({ amplifiedBytes: 10 })
+    },
+  )
+
   it.each(['/Length 10', '/Length10 1', '/Subtype /Form', '/Subtype /Type1Cx'])(
     '%s: not a font program',
     async (dict) => {

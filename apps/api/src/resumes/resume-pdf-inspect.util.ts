@@ -46,7 +46,9 @@ export const MAX_PDF_PAGES = 30
  * It bounds `pages x largest stream` too (owner decision 2026-12-27): the parser reads a stream that
  * all pages share once per page, and 31 MiB shared by 30 pages did not finish in 240 s. The price is
  * that a long file with one very large content stream is refused even when only one page uses it:
- * over about 1 MB on 30 pages.
+ * over about 1 MB on 30 pages. It is no proof: a stream marked as a font, or many streams that all
+ * pages share, get past it. `pages x all content` would refuse real documents, so for those shapes
+ * the sandbox deadline stays the bound.
  */
 export const MAX_PDF_CONTENT_BYTES = 32 * 1024 * 1024
 
@@ -180,8 +182,9 @@ export async function inspectPdfContent(
     // Stryker disable next-line EqualityOperator: `end` is never 0, the byte at `start` is the `s` of `stream`.
     if (end < 0) break
 
-    // The stream dictionary sits immediately before the keyword.
-    const dict = buf.subarray(Math.max(0, start - 512), start).toString('latin1')
+    // The stream dictionary sits immediately before the keyword; an earlier object is not part of it.
+    const before = buf.subarray(Math.max(0, start - 512), start).toString('latin1')
+    const dict = before.slice(before.lastIndexOf('endobj') + 1)
     let dataStart = start + 'stream'.length
     if (buf[dataStart] === 0x0d) dataStart += 1
     if (buf[dataStart] === 0x0a) dataStart += 1
