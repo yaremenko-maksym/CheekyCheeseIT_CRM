@@ -126,9 +126,9 @@ git status   # we see untracked / unstaged
 **Applied fix:**
 
 - `.github/labels.yml` — a declarative source-of-truth for all labels.
-- `.github/workflows/labels-sync.yml` — a GHA workflow `crazy-max/ghaction-github-labeler@v5` syncs the yml with the repo on push to main.
+- `.github/workflows/labels-sync.yml` — creates and updates the repo labels from the yml when a change of the list reaches `main`: on the push itself, or dispatched by the merge workflows after a bot merge (a `GITHUB_TOKEN` merge raises no push event). It never deletes a label on its own.
 
-**Decision rule (for Master/DevOps):** Before referencing a label in .md/.sh — add it to `.github/labels.yml`. The test CI will pass `labels-sync.yml` → the label materializes in the repo.
+**Decision rule (for Master/DevOps):** Before referencing a label in .md/.sh — add it to `.github/labels.yml`. After the merge `labels-sync.yml` creates it; confirm with `gh label list --search <name>`.
 
 ### D3: Conditional AutoTest dispatch (process rigidity)
 

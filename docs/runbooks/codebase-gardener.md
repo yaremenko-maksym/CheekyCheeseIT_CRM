@@ -96,7 +96,7 @@ Work the frontier until it is empty of FIX items.
   - Cancel the queued runs of a superseded head so the queue serves the new one:
     `gh run list --commit <old-sha> --status queued --json databaseId`, then `gh run cancel <id>` each.
   - Adding `merge-approved` re-queues Flow Gate, and the auto-merge job can time out waiting for it
-    under a busy runner queue (it then posts "Автомерж НЕ выполнился" naming Flow Gate pending). Once
+    under a busy runner queue (it then posts "Auto-merge did NOT complete" naming Flow Gate pending). Once
     `gh pr checks` shows Flow Gate pass, merge it yourself with `gh pr merge <N> --squash` (never `--admin`).
 - **Backlog bookkeeping:** only the orchestrator edits `BACKLOG-followups.md`, in one PR per run
   (`git fetch` right before committing — numbering collides with parallel sessions). A closed item
