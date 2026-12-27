@@ -547,7 +547,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   PERSONAL_EMAIL_ALREADY_VERIFIED: /* i18n */ {
     id: 'api-error.PERSONAL_EMAIL_ALREADY_VERIFIED',
-    message: 'Особистий email уже підтверджено — повторне запрошення не потрібне',
+    message: 'Особистий email уже підтверджено. Повторне запрошення не потрібне',
   },
   PERSONAL_EMAIL_MUST_DIFFER_FROM_WORK: /* i18n */ {
     id: 'api-error.PERSONAL_EMAIL_MUST_DIFFER_FROM_WORK',
@@ -772,7 +772,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   NO_HR_CONTACT_ACCESS: 'No access to the HR contact',
   PAYMENT_TYPE_CHANGE_FORBIDDEN: "Only an admin can change the project's payment type",
   PERSONAL_EMAIL_ALREADY_VERIFIED:
-    "The personal email is already verified — there's no need to send another invitation",
+    "The personal email is already verified. There's no need to send another invitation",
   PERSONAL_EMAIL_MUST_DIFFER_FROM_WORK: 'The personal email must be different from the work email',
   PERSONAL_EMAIL_NOT_SET: 'The user has no personal email set',
   PROJECT_ALREADY_ARCHIVED: 'The project is already archived',

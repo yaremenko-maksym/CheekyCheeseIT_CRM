@@ -387,7 +387,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   RESUME_HEADER_TELEGRAM_FORMAT: /* i18n */ {
     id: 'zod-error.RESUME_HEADER_TELEGRAM_FORMAT',
     message:
-      'Введіть нік з @ (5–32 символи після нього: латинські літери, цифри або _, першою — літера)',
+      'Введіть нік з @ і 5–32 символами після нього: латинські літери, цифри або _. Першою має бути літера',
   },
   LINK_FORMAT: /* i18n */ {
     id: 'zod-error.LINK_FORMAT',
@@ -399,7 +399,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   TEXT_TOO_LONG: /* i18n */ {
     id: 'zod-error.TEXT_TOO_LONG',
-    message: 'Один із текстів задовгий — скоротіть його',
+    message: 'Один із текстів задовгий. Скоротіть його',
   },
   SALARY_MONTH_FORMAT: /* i18n */ {
     id: 'zod-error.SALARY_MONTH_FORMAT',
@@ -427,7 +427,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   REJECTION_REASON_TOO_LONG: /* i18n */ {
     id: 'zod-error.REJECTION_REASON_TOO_LONG',
-    message: 'Причина відмови — не більше 500 символів',
+    message: 'У причині відмови може бути до 500 символів',
   },
   LOGO_SOURCE_XOR: /* i18n */ {
     id: 'zod-error.LOGO_SOURCE_XOR',
@@ -467,7 +467,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     // shared-14): the enum rejects only a STALE cached client bundle sending
     // a type this server build no longer knows — the actionable message for
     // that reader is "reload", not "unknown type".
-    message: 'Налаштування застаріли — оновіть сторінку',
+    message: 'Налаштування застаріли. Оновіть сторінку',
   },
   AT_LEAST_ONE_PREFERENCE: /* i18n */ {
     id: 'zod-error.AT_LEAST_ONE_PREFERENCE',
@@ -480,11 +480,11 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     // request") described a request, not a situation a person recognizes.
     // Same reader-facing text as PREFERENCE_TYPE_DUPLICATE below (the only
     // actionable response to either branch is a reload).
-    message: 'Не вдалося зберегти налаштування — оновіть сторінку',
+    message: 'Не вдалося зберегти налаштування. Оновіть сторінку',
   },
   PREFERENCE_TYPE_DUPLICATE: /* i18n */ {
     id: 'zod-error.PREFERENCE_TYPE_DUPLICATE',
-    message: 'Не вдалося зберегти налаштування — оновіть сторінку',
+    message: 'Не вдалося зберегти налаштування. Оновіть сторінку',
   },
   PREFERENCE_EMAIL_LOCKED: /* i18n */ {
     id: 'zod-error.PREFERENCE_EMAIL_LOCKED',
@@ -499,7 +499,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
     // fix-round 1 (COPY-M-5): the threshold (`RESUME_LIMITS.minExtractableChars`)
     // is baked in as a literal digit, pinned by a test in zod-errors.spec.ts —
     // same pattern as the money.ts/finance.ts amounts above.
-    message: 'Вставте повний текст резюме — щонайменше 40 символів',
+    message: 'Вставте повний текст резюме (щонайменше 40 символів)',
   },
   VARIABLE_KEY_FORMAT: /* i18n */ {
     id: 'zod-error.VARIABLE_KEY_FORMAT',
@@ -531,7 +531,7 @@ export const ZOD_ERROR_MESSAGES: Record<ZodErrorCode, MessageDescriptor> = {
   },
   SALARY_OR_SHARE_REQUIRED: /* i18n */ {
     id: 'zod-error.SALARY_OR_SHARE_REQUIRED',
-    message: 'Вкажіть зарплату або частку сеньйора — хоча б одне з двох',
+    message: 'Вкажіть зарплату, частку сеньйора або обидва значення',
   },
   TRIAGE_EXPIRY_BEYOND_CEILING: /* i18n */ {
     id: 'zod-error.TRIAGE_EXPIRY_BEYOND_CEILING',
@@ -612,17 +612,17 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   RESUME_HEADER_NAME_FORMAT: 'Enter first and last name, e.g. Ivan Petrenko',
   RESUME_HEADER_NAME_LATIN: 'Write the name in Latin letters, e.g. Ivan Petrenko',
   RESUME_HEADER_TELEGRAM_FORMAT:
-    'Enter the handle with @ (5–32 characters after it: Latin letters, digits or _, starting with a letter)',
+    'Enter the handle with @ and 5–32 characters after it: Latin letters, digits or _. The first one must be a letter',
   LINK_FORMAT: 'Enter a full link that starts with https://',
   COMPANY_NAME_REQUIRED: 'Enter the company name',
-  TEXT_TOO_LONG: 'One of the texts is too long — shorten it',
+  TEXT_TOO_LONG: 'One of the texts is too long. Shorten it',
   SALARY_MONTH_FORMAT: 'The month must be in YYYY-MM format',
   SHARE_PERCENT_RANGE_1_100: 'Enter a value from 1 to 100',
   SHARE_PERCENT_RANGE_0_100: 'Enter a value from 0 to 100',
   AT_LEAST_ONE_APPROVER: 'Select at least one approver',
   APPROVER_IDS_NO_DUPLICATES: 'Each approver can be added only once',
   REJECTION_REASON_REQUIRED: 'State a reason for the rejection',
-  REJECTION_REASON_TOO_LONG: 'Rejection reason — 500 characters max',
+  REJECTION_REASON_TOO_LONG: 'The rejection reason can have up to 500 characters',
   LOGO_SOURCE_XOR: 'The logo is either an uploaded file or a link, not both',
   PROJECT_ONLY_WITH_HIRED: 'Project details can be sent only with a move to Hired',
   PROJECT_RATE_RANGE: 'Enter a whole number from 1 to 2,147,483,647',
@@ -631,13 +631,13 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   CREDENTIAL_PASSWORD_REQUIRED: 'Enter a password',
   FULL_NAME_REQUIRED: 'Enter the full name',
   LEGEND_TEXT_REQUIRED: 'Enter the text',
-  NOTIFICATION_TYPE_UNKNOWN: 'Settings are outdated — refresh the page',
+  NOTIFICATION_TYPE_UNKNOWN: 'Settings are outdated. Refresh the page',
   AT_LEAST_ONE_PREFERENCE: 'Specify at least one setting',
-  TOO_MANY_PREFERENCES: "Couldn't save the settings — refresh the page",
-  PREFERENCE_TYPE_DUPLICATE: "Couldn't save the settings — refresh the page",
+  TOO_MANY_PREFERENCES: 'Could not save the settings. Refresh the page',
+  PREFERENCE_TYPE_DUPLICATE: 'Could not save the settings. Refresh the page',
   PREFERENCE_EMAIL_LOCKED: 'Emails about confirmation and signing requests cannot be turned off',
   RESUME_LINK_PROTOCOL: 'The link must start with https:// or mailto:',
-  RESUME_TEXT_TOO_SHORT: 'Paste the full resume text — at least 40 characters',
+  RESUME_TEXT_TOO_SHORT: 'Paste the full resume text (at least 40 characters)',
   VARIABLE_KEY_FORMAT:
     'Key: up to 50 characters — Latin letters, digits or _, starting with a letter',
   VARIABLE_VALUE_TOO_LONG: 'Variable value must not exceed 2000 characters',
@@ -645,7 +645,7 @@ export const ZOD_ERROR_FALLBACK_EN: Record<ZodErrorCode, string> = {
   VARIABLE_LABEL_REQUIRED: 'Enter a display name for the variable',
   DOCUMENT_BODY_REQUIRED: 'The document text cannot be empty',
   CONTRACT_DOCUMENT_PROJECT_REQUIRED: "Choose a project — a contract can't be uploaded without one",
-  SALARY_OR_SHARE_REQUIRED: "Enter the salary or the senior's share — at least one of the two",
+  SALARY_OR_SHARE_REQUIRED: "Enter the salary, the senior's share or both",
   TRIAGE_EXPIRY_BEYOND_CEILING: 'Access lasts no more than 90 days — choose an earlier date',
   COMPANY_DETAIL_REQUIRED: 'Fill in this field',
   COMPANY_DETAIL_MARKUP:

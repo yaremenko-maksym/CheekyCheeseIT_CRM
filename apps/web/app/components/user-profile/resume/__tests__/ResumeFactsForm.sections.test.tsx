@@ -578,7 +578,7 @@ describe('links', () => {
     renderForm({ facts: { ...BASE, links: [LINK, LINK] } })
     type(nth('Назва', 1), 'Site')
     const url = nth('Адреса посилання', 1)
-    expect(screen.getAllByPlaceholderText('https://… або mailto:…')[1]).toBe(url)
+    expect(screen.getAllByPlaceholderText('https:// або mailto:')[1]).toBe(url)
     type(url, 'https://alex.dev')
     expect(url).toHaveAttribute('spellcheck', 'false')
     expect((await save()).links).toEqual([LINK, { label: 'Site', url: 'https://alex.dev' }])

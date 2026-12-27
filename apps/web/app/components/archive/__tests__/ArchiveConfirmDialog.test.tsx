@@ -116,7 +116,7 @@ describe('ArchiveConfirmDialog — fetch + loading', () => {
     renderDialog({ entityType: 'team', entityId: 't-1', entityName: 'Gamma' })
 
     expect((await screen.findByRole('alert')).textContent).toBe(expected)
-    expect(screen.queryByText('Рахуємо, що зміниться…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Рахуємо, що зміниться')).not.toBeInTheDocument()
     expect(screen.queryByText(/Для підтвердження введіть/)).not.toBeInTheDocument()
     expect(screen.queryByTestId('archive-confirm-input')).not.toBeInTheDocument()
     expect(screen.queryByTestId('archive-confirm-submit')).not.toBeInTheDocument()
@@ -204,7 +204,7 @@ describe('ArchiveConfirmDialog — renderImpactText: user delegates to UserArchi
 })
 
 describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DROP)', () => {
-  it('legacy SENIOR team (teamType absent): uses seniorName, falls back to "—" when missing', async () => {
+  it('legacy SENIOR team (teamType absent): uses seniorName, says that the name is missing', async () => {
     mockGet({
       type: 'team',
       isPaired: true,
@@ -219,21 +219,21 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     await screen.findByText(/і її сеньйор/)
     const text = dialog.textContent ?? ''
     expect(text).toContain('Beta Team')
-    expect(text).toContain('—') // seniorName fallback
+    expect(text).toContain('(ім’я не вказано)')
     expect(text).not.toContain('дроп')
     // COPY-M-13: no more "При архівації будуть архівовані" tautology.
     expect(text).toContain('В архів підуть')
     expect(text).not.toContain('При архівації будуть архівовані')
     // `{' '}` boundaries: "сеньйор" -> seniorName/fallback, block1 -> block2.
-    expect(text).toContain('сеньйор —')
+    expect(text).toContain('сеньйор (ім’я не вказано): це пов’язана пара')
     expect(text).toContain('стосується. Це еквівалентно')
     // MUT-1 (fix-round 2): the `</Trans>{' '}<Trans>` boundary itself
     // (legacy-SENIOR branch's own copy of the same block1→block2 join —
     // a SEPARATE source line from the pair-cascade one above).
     expect(text).toContain('). 2 HR у команді залишаються активними учасниками')
-    expect(text).toContain('архівація їх не стосується')
+    expect(text).toContain('Архівація їх не стосується')
     // The closing "equivalent to archiving the senior" sentence repeats the fallback.
-    expect(text).toContain('Це еквівалентно архівації сеньйора —.')
+    expect(text).toContain('Це еквівалентно архівації сеньйора (ім’я не вказано).')
   })
 
   it('legacy SENIOR team with a senior name: both sentences name the senior', async () => {
@@ -285,7 +285,7 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     expect(text).toContain(
       '). Профіль і команду можна відновити з архіву, а проєкти відновлюються окремо. 1 HR у команді залишається активним учасником',
     )
-    expect(text).toContain('архівація його не стосується')
+    expect(text).toContain('Архівація його не стосується')
   })
 
   it('DROP team: seniorWillBeDetached=false renders the "немає" branch, not the detach sentence', async () => {
@@ -310,8 +310,8 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     expect(text).toContain('стосується. Активного сеньйора')
   })
 
-  it('DROP team: seniorWillBeDetached=true with NO seniorName shows "—" for it', async () => {
-    // Pins the `impact.seniorName || '—'` fallback — every
+  it('DROP team: seniorWillBeDetached=true with NO seniorName says so', async () => {
+    // Pins the fallback for a missing name — every
     // other seniorWillBeDetached=true test in this file provides a
     // non-empty seniorName, so that branch had zero coverage.
     mockGet({
@@ -330,7 +330,9 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     const dialog = await screen.findByRole('dialog')
     await screen.findByText(/і її дроп/)
     const text = dialog.textContent ?? ''
-    expect(text).toContain('Активного сеньйора буде від’єднано від команди без архівації: —.')
+    expect(text).toContain(
+      'Активного сеньйора буде від’єднано від команди без архівації: (ім’я не вказано).',
+    )
   })
 
   it('DROP team: a blank drop name counts as no drop', async () => {

@@ -763,7 +763,7 @@ export function ResumeFactsForm({
                           {...a11y(`links.${index}.url`)}
                           type="url"
                           aria-label={t`Адреса посилання, рядок ${position}`}
-                          placeholder={t`https://… або mailto:…`}
+                          placeholder={t`https:// або mailto:`}
                           value={link.url}
                           onChange={(e) => set({ url: e.target.value })}
                           name="resumeFactsLinkUrl"

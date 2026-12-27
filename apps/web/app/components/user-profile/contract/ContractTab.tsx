@@ -45,8 +45,8 @@ const STATUS_VARIANTS: Record<
 // ─── Frozen banner messages ───────────────────────────────────────────────────
 
 const FROZEN_BANNERS: Partial<Record<EmployeeContractStatus, MessageDescriptor>> = {
-  READY_TO_SIGN: msg`Контракт надіслано на підпис — редагування заблоковано, щоб внести правки, поверніть у чернетку`,
-  SIGNED: msg`Контракт підписано — редагування заблоковано, повернення в чернетку скине підпис і онбординг`,
+  READY_TO_SIGN: msg`Контракт надіслано на підпис, тому редагування заблоковано. Щоб внести правки, поверніть його в чернетку`,
+  SIGNED: msg`Контракт підписано, тому редагування заблоковано. Повернення в чернетку скине підпис і онбординг`,
 } satisfies Partial<Record<EmployeeContractStatus, MessageDescriptor>>
 
 /** The neutral dashed state of the tab: no template, or no contract yet. */

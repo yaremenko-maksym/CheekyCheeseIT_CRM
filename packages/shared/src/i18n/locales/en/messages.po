@@ -121,6 +121,10 @@ msgstr "Start date"
 msgid "Змінна з таким ключем уже існує"
 msgstr "A variable with this key already exists"
 
+#: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
+msgid "Щойно ви збережете зміну, увійти з поточною адресою стане неможливо, навіть якщо співробітник її вже підтвердив. На нову адресу піде запрошення"
+msgstr "As soon as you save, the current address stops working for sign-in, even if the employee already confirmed it. An invitation goes to the new address"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ManagerPayoutFields.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionValidator.ts
@@ -679,6 +683,10 @@ msgstr "No active managers"
 msgid "Підписуючи цей документ, ви підтверджуєте згоду з його змістом. Після підпису документ не можна скасувати."
 msgstr "By signing this document you confirm agreement with its content. Once signed, the document cannot be cancelled."
 
+#: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
+msgid "Усі шаблони каталогу підтримують перевірку. Мініатюри показують те саме резюме-приклад."
+msgstr "Every catalog template supports the check. The thumbnails show one sample resume."
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
@@ -712,6 +720,10 @@ msgstr "The page was reloaded: the changes weren’t saved. “Open” shows the
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 msgid "Транзакцію не можна редагувати (це виплата або транзакція прив’язана до заявки на виплату)"
 msgstr "The transaction cannot be edited (it is a payout, or a transaction linked to a payout request)"
+
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "(ім’я не вказано)"
+msgstr "(name not given)"
 
 #. placeholder {0}: impact.teamName
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
@@ -1093,6 +1105,10 @@ msgstr "No changes — the content is identical to the current version."
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Місце роботи {position}"
 msgstr "Job {position}"
+
+#: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
+msgid "На цю адресу одразу піде запрошення. Увійти з нею співробітник зможе лише після підтвердження"
+msgstr "An invitation goes to this address right away. The employee can sign in with it only after confirming it"
 
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Порожня відповідь"
@@ -1515,6 +1531,10 @@ msgstr "descending"
 msgid "Зміна фактів скасує результат цієї перевірки."
 msgstr "Changing the facts discards the result of this check."
 
+#: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
+msgid "Спершу збережіть зміни у фактах. Повторна перевірка читає лише збережене."
+msgstr "Save your changes to the facts first. A new check only reads what is saved."
+
 #: apps/web/app/components/job-queue/JobQueueFilters.tsx
 msgid "{max, plural, one {Показано першого # сеньйора} few {Показано перших # сеньйорів} many {Показано перших # сеньйорів} other {Показано перших # сеньйора}}"
 msgstr "{max, plural, one {Showing the first # senior} other {Showing the first # seniors}}"
@@ -1522,10 +1542,6 @@ msgstr "{max, plural, one {Showing the first # senior} other {Showing the first 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/useCreateTransactionMutation.ts
 msgid "Транзакцію створено"
 msgstr "Transaction created"
-
-#: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
-msgid "Спершу збережіть зміни у фактах — повторна перевірка використовує збережені факти."
-msgstr "Save your changes to the facts first — a new check uses the saved facts."
 
 #: apps/web/app/hooks/use-documents.ts
 msgid "Документ перенесено в архів"
@@ -1734,6 +1750,10 @@ msgstr "Danger zone"
 msgid "Підписано всіма"
 msgstr "Signed by everyone"
 
+#: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
+msgid "Зміна шаблону запустить перевірку макета. Резюме лишиться перевіреним у будь-якому разі. Якщо новий шаблон не пройде перевірку, залишиться попередній."
+msgstr "Changing the template starts a layout check. The resume stays verified either way. If the new template fails the check, the previous one stays."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
 msgid "Зарплати за {monthLabel} нараховано"
 msgstr "Salaries for {monthLabel} accrued"
@@ -1770,10 +1790,6 @@ msgstr "Save the payout change?"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/AddMemberDialog.tsx
 msgid "Учасника додано"
 msgstr "Member added"
-
-#: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
-msgid "Перевірка тривала надто довго й зупинилась. Запустіть її ще раз — факти збережено."
-msgstr "The check ran too long and stopped. Start it again — the facts are saved."
 
 #. placeholder {0}: formatDate(salaryMeta.changedAt, locale, 'long')
 #: apps/web/app/routes/_authenticated/project.tsx
@@ -2268,10 +2284,6 @@ msgstr "Change the facts"
 msgid "Підтвердити вручну"
 msgstr "Confirm manually"
 
-#: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
-msgid "За замовчуванням — дані з профілю CRM. Завантажене резюме підставляє ім’я та контакти з файлу. Порожнє поле повертає значення з профілю."
-msgstr "Defaults to the CRM profile. An uploaded resume fills in the name and contacts from the file. An empty field goes back to the profile value."
-
 #: apps/web/app/routes/_authenticated/documents/constants.ts
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 #: apps/web/app/routes/_authenticated/projects/constants.ts
@@ -2498,6 +2510,10 @@ msgstr "All vacancies"
 msgid "Мова {n}"
 msgstr "Language {n}"
 
+#: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
+msgid "Зміна оформлення запустить перевірку макета. Резюме лишиться перевіреним у будь-якому разі. Якщо нове оформлення не пройде перевірку, залишиться попереднє."
+msgstr "Changing the formatting starts a layout check. The resume stays verified either way. If the new formatting fails the check, the previous one stays."
+
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 msgid "Прибрати зі складу?"
 msgstr "Remove from the project?"
@@ -2584,10 +2600,6 @@ msgstr "Replace receipt"
 #: apps/web/app/routes/_authenticated/projects/ProjectApprovalBanners.tsx
 msgid "Пропозицію відхилено, лишається попередня частка. Адміністратор побачить причину"
 msgstr "Proposal rejected, the previous share stays. The admin will see the reason"
-
-#: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
-msgid "Це скине підпис і онбординг співробітника (видалить прийняття Умов використання) — дію не можна скасувати"
-msgstr "This resets the employee’s signature and onboarding (removes the Terms of Service acceptance) — the action cannot be undone"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -2682,7 +2694,7 @@ msgstr "The user is archived — they can't be added to the project"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.ARCHIVED_USER_CANNOT_JOIN_TEAM"
-msgstr "The user is archived — they can't be added to the team"
+msgstr "An archived user can't be added to the team"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -2752,7 +2764,7 @@ msgstr "Can't revert to draft: the contract is already {status, select, DRAFT {a
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
-msgstr "{source, select, profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark “[ВПИШИ: …]” (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready."
+msgstr "{source, select, profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark “[ВПИШИ]” (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2832,7 +2844,7 @@ msgstr "The contract text changed while this page was open. Read the new version
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_UNFILLED_PLACEHOLDER"
-msgstr "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark “[ВПИШИ: …]” (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}"
+msgstr "{unsaved, select, yes {Default values aren't saved yet. Press “Ready to sign” in the fill form. } other {}}Before marking the contract ready, fill in the fields that are empty or still contain a placeholder mark “[ВПИШИ]” (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2867,12 +2879,12 @@ msgstr "You don't have access to this user's passwords"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_TYPE_MISMATCH"
-msgstr "The file's content doesn't match its extension — re-save it and try again"
+msgstr "The file's content doesn't match its extension. Re-save it and try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_CONTENT_UNRECOGNIZED"
-msgstr "Couldn't process this file — it may be damaged. Try a different one"
+msgstr "Could not process this file. It may be damaged, so try a different one"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2887,7 +2899,7 @@ msgstr "File storage is not responding, so the document was not deleted. Try aga
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_FILE_FIELD_MISSING"
-msgstr "No file was received — choose a file and try again"
+msgstr "No file was received. Choose a file and try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2907,7 +2919,7 @@ msgstr "This file type isn't supported. Allowed formats: PDF, JPEG, PNG, WEBP, H
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.DOCUMENT_MULTIPART_REQUIRED"
-msgstr "No file was received — choose a file and try again"
+msgstr "No file was received. Choose a file and try again"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -4362,7 +4374,7 @@ msgstr "You're signed in as another employee — only they can create their payo
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PERSONAL_EMAIL_ALREADY_VERIFIED"
-msgstr "The personal email is already verified — there's no need to send another invitation"
+msgstr "The personal email is already verified. There's no need to send another invitation"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4737,7 +4749,7 @@ msgstr "Couldn't change the share. Try again"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.SHARE_DECISION_IMPERSONATION"
-msgstr "You're signed in as another employee — only they can decide on their share. To act as yourself, click “Return to your profile”"
+msgstr "You're signed in as another employee. Only they can decide on their share. To act as yourself, click “Return to your profile”"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4812,7 +4824,7 @@ msgstr "The team already has a senior"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_CANNOT_REMOVE_SENIOR"
-msgstr "The senior can't be removed from a team — archive the team instead"
+msgstr "The senior can't be removed from a team. Archive the team instead"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -4837,7 +4849,7 @@ msgstr "Team member not found"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE"
-msgstr "The team has no active senior, so it can't be archived"
+msgstr "A team without an active senior can't be archived"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -5117,10 +5129,6 @@ msgstr "The old file/link will be deleted with no way to restore it."
 msgid "Зароблено"
 msgstr "Earned"
 
-#: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
-msgid "Спробуйте ще раз. Якщо повториться — змініть шаблон або зверніться до адміністратора."
-msgstr "Try again. If it happens again, change the template or contact an admin."
-
 #: apps/web/app/components/job-sourcing/SourceBudgetPanel.tsx
 #: apps/web/app/routes/_authenticated/admin/route.tsx
 msgid "Джерела вакансій"
@@ -5207,6 +5215,10 @@ msgstr "The check failed. Try again."
 msgid "Попередній період"
 msgstr "Earlier period"
 
+#: apps/web/app/components/ui/tech-autocomplete-input.tsx
+msgid "Почніть вводити технологію"
+msgstr "Start typing a technology"
+
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "востаннє бачили {lastSeenAgo}"
 msgstr "last seen {lastSeenAgo}"
@@ -5215,10 +5227,18 @@ msgstr "last seen {lastSeenAgo}"
 msgid "Аналіз скасовано"
 msgstr "Analysis cancelled"
 
+#: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
+msgid "Резюме {name}.pdf"
+msgstr "Resume {name}.pdf"
+
 #: apps/web/app/components/users/CreateWizardStepper.tsx
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/LateLegacyRows.tsx
 msgid "Особа"
 msgstr "Person"
+
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "Рахуємо, що зміниться"
+msgstr "Checking what will change"
 
 #. placeholder {0}: currentTos.version + 1
 #. placeholder {1}: currentTos.version
@@ -5441,10 +5461,6 @@ msgstr "System variables"
 msgid "Проєкт <0>{entityName}</0> піде в архів, від нього буде відв’язано <1>{0, plural, one {# активного джуніора} few {# активних джуніорів} many {# активних джуніорів} other {# активного джуніора}}</1>. Сеньйор і команда в архів <2>не</2> підуть. Фінансова історія (транзакції, рахунки) залишається доступною."
 msgstr "The project <0>{entityName}</0> will be archived, and <1>{0, plural, one {# active junior} other {# active juniors}}</1> will be unassigned from it. The senior and the team will <2>not</2> be archived. Financial history (transactions, invoices) remains accessible."
 
-#: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
-msgid "Зміна шаблону чи оформлення не пройшла перевірку — залишено попередній варіант."
-msgstr "The template or formatting change failed the check — the previous version is kept."
-
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Додати посилання"
 msgstr "Add a link"
@@ -5455,7 +5471,6 @@ msgstr "Payment of CheekyCheeseIT's share"
 
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 #: apps/web/app/components/onboarding/SignContractStep.tsx
-#: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Контракт — попередній перегляд.pdf"
 msgstr "Contract — preview.pdf"
 
@@ -5502,10 +5517,6 @@ msgstr "Try again"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "Отримувач"
 msgstr "Recipient"
-
-#: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
-msgid "На цю адресу одразу піде запрошення — увійти нею співробітник зможе лише після того, як підтвердить адресу"
-msgstr "An invitation will be sent to this address right away — the employee will be able to sign in with it only after confirming it"
 
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/components/documents/upload-document-dialog.tsx
@@ -5808,6 +5819,10 @@ msgstr "The invoice wasn't reissued — save the transaction again"
 msgid "40 годин на тиждень"
 msgstr "40 hours a week"
 
+#: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
+msgid "https:// або mailto:"
+msgstr "https:// or mailto:"
+
 #: apps/web/app/hooks/use-legend.ts
 msgid "Не вдалося зберегти легенду. Спробуйте ще раз"
 msgstr "Could not save the legend. Try again"
@@ -5924,10 +5939,6 @@ msgstr "Relaxed"
 msgid "Сеньйору {beneficiary} буде нараховано {credited}"
 msgstr "Senior {beneficiary} will be credited {credited}"
 
-#: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
-msgid "Вкладку можна закрити — розпізнавання триває на сервері, результат з’явиться тут."
-msgstr "You can close this tab — recognition runs on the server and the result will show up here."
-
 #: apps/web/app/components/users/UserWriteBanners.tsx
 msgid "Архівуємо: {name}"
 msgstr "Archiving: {name}"
@@ -5943,10 +5954,6 @@ msgstr "The text is still in the editor. Try again."
 #: apps/web/app/routes/_authenticated/users/components/UserPane.tsx
 msgid "Додано {added}"
 msgstr "Added {added}"
-
-#: apps/web/app/components/documents/pdf-preview.tsx
-msgid "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
-msgstr "Couldn’t load the PDF — try opening the file again"
 
 #. placeholder {0}: tx.seniorSharePercentSource === 'PROJECT' ? t`задано в проєкті` : tx.seniorSharePercentSource === 'TEAM' ? t`задано в команді` : t`особистий відсоток сеньйора за замовчуванням`
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
@@ -6284,6 +6291,10 @@ msgstr "Owner — in hand since {month}"
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "— виберіть сеньйора —"
 msgstr "— select a senior —"
+
+#: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
+msgid "Схоже, у файлі немає текстового шару (скан або картинка). Вставте текст резюме, і розпізнавання спрацює так само."
+msgstr "It looks like the file has no text layer (a scan or an image). Paste the resume text, and recognition will work the same way."
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "пункт розірвано"
@@ -6725,10 +6736,6 @@ msgstr "Accrue"
 msgid "Оберіть команду дропа"
 msgstr "Choose a drop team"
 
-#: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
-msgid "Добовий ліміт автоматичного розпізнавання вичерпано. Ліміт оновиться {when} — до того часу заповніть резюме вручну, форма нижче працює."
-msgstr "The daily limit for automatic recognition is used up. The limit resets on {when} — until then, fill in the resume by hand, the form below works."
-
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "Розбивка зароблених сум"
 msgstr "Earnings breakdown"
@@ -6771,11 +6778,6 @@ msgstr "Add HR"
 #: apps/web/app/components/user-profile/ProfileCredentialsSection.tsx
 msgid "Не вдалося отримати пароль. Спробуйте ще раз трохи пізніше."
 msgstr "Could not get the password. Try again a little later."
-
-#. placeholder {0}: impact.membersAffected
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "{0, plural, one {# HR у команді залишається активним учасником і продовжує отримувати оплату — архівація його не стосується.} few {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.} many {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.} other {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.}}"
-msgstr "{0, plural, one {# HR on the team stays an active member and keeps getting paid. Archiving does not affect this HR.} other {# HR on the team stay active members and keep getting paid. Archiving does not affect them.}}"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
@@ -7335,10 +7337,6 @@ msgstr "Account: {selectedName}"
 msgid "Малі латинські літери, цифри та дефіс"
 msgstr "Lowercase Latin letters, digits and a hyphen"
 
-#: apps/web/app/components/user-profile/contract/ContractTab.tsx
-msgid "Контракт надіслано на підпис — редагування заблоковано, щоб внести правки, поверніть у чернетку"
-msgstr "The contract was sent for signing — editing is locked; to make changes, revert it to draft"
-
 #: apps/web/app/routes/_authenticated/stats/components/partner-accounts/PartnerAccountDetail.tsx
 msgid "Ви винні CheekyCheeseIT {amount}"
 msgstr "You owe CheekyCheeseIT {amount}"
@@ -7377,7 +7375,6 @@ msgid "<0>{{{key}}}</0> — використовується, але не зар
 msgstr "<0>{{{key}}}</0> — used, but not registered"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
-#: apps/web/app/components/documents/pdf-preview.tsx
 msgid "Завантаження PDF…"
 msgstr "Loading PDF…"
 
@@ -7655,10 +7652,6 @@ msgstr "An ATS could not read the PDF"
 msgid "Пароль додано"
 msgstr "Password added"
 
-#: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
-msgid "Резюме — {name}.pdf"
-msgstr "Resume — {name}.pdf"
-
 #: apps/web/app/hooks/use-notification-preferences.ts
 msgid "Збережено"
 msgstr "Saved"
@@ -7666,10 +7659,6 @@ msgstr "Saved"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "До розрахунку зараз"
 msgstr "Remaining to settle now"
-
-#: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
-msgid "https://… або mailto:…"
-msgstr "https://… or mailto:…"
 
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 #: apps/web/app/routes/_authenticated/admin/company.index.tsx
@@ -7747,13 +7736,6 @@ msgstr "run"
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Сеньйор не призначений"
 msgstr "No senior assigned"
-
-#. placeholder {0}: impact.teamName
-#. placeholder {1}: impact.seniorName || '—'
-#. placeholder {2}: impact.projectsCount
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "<0>{0}</0> і її сеньйор <1>{1}</1> — пов’язана пара, прибрати по одному не можна. В архів підуть: профіль сеньйора, команда і всі його проєкти ({2, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
-msgstr "<0>{0}</0> and its senior <1>{1}</1> are a linked pair — you cannot remove just one. Archiving covers: the senior's profile, the team and all its projects ({2, plural, one {# project} other {# projects}}{projectNamesSuffix})."
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Перегенерувати CV і лист?"
@@ -8015,10 +7997,6 @@ msgstr "Could not change the interface language. Try again"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Це посилання вже є в черзі."
 msgstr "This link is already in the queue."
-
-#: apps/web/app/components/user-profile/contract/ContractTab.tsx
-msgid "Контракт підписано — редагування заблоковано, повернення в чернетку скине підпис і онбординг"
-msgstr "The contract is signed — editing is locked; reverting to draft will reset the signature and onboarding"
 
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Немає сеньйорів без активної команди"
@@ -8515,6 +8493,7 @@ msgstr "The invoice is out of step with the amount — it needs a manual check"
 msgid "Дохід від {0}"
 msgstr "Income from {0}"
 
+#: apps/web/app/components/documents/pdf-preview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 msgid "Завантаження PDF"
 msgstr "Loading PDF"
@@ -8881,10 +8860,6 @@ msgstr "Ivan Ivanenko"
 msgid "Редагувати"
 msgstr "Edit"
 
-#: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
-msgid "Усі шаблони каталогу підтримують перевірку. Мініатюри — на прикладі одного резюме."
-msgstr "Every catalog template supports the check. The thumbnails show one sample resume."
-
 #: apps/web/app/components/onboarding/SignContractStep.tsx
 msgid "Підписання…"
 msgstr "Signing…"
@@ -8909,6 +8884,10 @@ msgstr "Manager share"
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Додати нотатку"
 msgstr "Add a note"
+
+#: apps/web/app/components/user-profile/resume/ResumeHeaderPanel.tsx
+msgid "Спочатку тут стоять дані з профілю CRM. Завантажене резюме підставляє ім’я та контакти з файлу. Порожнє поле повертає значення з профілю."
+msgstr "These fields start with the data of the CRM profile. An uploaded resume fills in the name and contacts from the file. An empty field goes back to the profile value."
 
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "Фінальна"
@@ -8950,6 +8929,10 @@ msgstr "Company name"
 #: apps/web/app/components/contracts/VariablesPanel.tsx
 msgid "Розбіжності змінних"
 msgstr "Variable mismatches"
+
+#: apps/web/app/components/documents/pdf-preview.tsx
+msgid "Не вдалося завантажити PDF. Спробуйте відкрити файл ще раз"
+msgstr "Could not load the PDF. Try opening the file again"
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перегляньте текст резюме"
@@ -9039,6 +9022,10 @@ msgstr "Fill these in to mark the contract ready to sign"
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Що ви зробили і з яким результатом"
 msgstr "What you did and what came of it"
+
+#: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
+msgid "Це скине підпис і онбординг співробітника та видалить прийняття Умов використання. Дію не можна скасувати"
+msgstr "This resets the employee’s signature and onboarding and removes their acceptance of the Terms of Service. It cannot be undone"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
@@ -9593,6 +9580,10 @@ msgstr "Used up, collection is stopped."
 msgid "Розділи, що не вмістилися на панелі."
 msgstr "Sections that did not fit on the rail."
 
+#: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
+msgid "Новий шаблон чи оформлення не пройшли перевірку. Залишився попередній варіант."
+msgstr "The new template or formatting did not pass the check. The previous version stays."
+
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewBoard.tsx
 msgid "Картку «{name}» відпущено на стадії «{stage}»."
 msgstr "Card “{name}” was dropped on the “{stage}” stage."
@@ -9996,6 +9987,10 @@ msgstr "The start cannot be in the future"
 msgid "Відкрити програвач"
 msgstr "Open player"
 
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Контракт надіслано на підпис, тому редагування заблоковано. Щоб внести правки, поверніть його в чернетку"
+msgstr "The contract was sent for signing, so editing is locked. To make changes, revert it to draft"
+
 #: apps/web/app/components/user-profile/contract/ContractActionBar.tsx
 msgid "Скинути контракт до шаблону?"
 msgstr "Reset the contract to the template?"
@@ -10328,10 +10323,6 @@ msgstr "Read in full"
 msgid "Натисніть, щоб вибрати файл"
 msgstr "Click to choose a file"
 
-#: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
-msgid "Схоже, у файлі немає текстового шару (скан або картинка). Вставте текст резюме — розпізнавання спрацює так само."
-msgstr "It looks like the file has no text layer (a scan or an image). Paste the resume text — recognition will work the same way."
-
 #: apps/web/app/components/user-profile/avatar-change.ts
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Аватар профілю"
@@ -10413,10 +10404,6 @@ msgstr "Period"
 #: apps/web/app/routes/_authenticated/team/team-detail/use-remove-member.ts
 msgid "Запит ще може виконуватися. Зачекайте хвилину і оновіть сторінку."
 msgstr "The request may still be running. Wait a minute and reload the page."
-
-#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
-msgid "Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку."
-msgstr "An unexpected error occurred. We've been notified — try reloading the page."
 
 #. placeholder {0}: formatDate(vacancy.createdAt, locale, 'long')
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
@@ -10762,6 +10749,10 @@ msgstr "Senior’s share ({seniorPct}%)"
 msgid "Дошку видалено"
 msgstr "Board removed"
 
+#: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
+msgid "Щойно ви видалите адресу, увійти з нею стане неможливо, навіть якщо співробітник її вже підтвердив"
+msgstr "As soon as you remove this address, it stops working for sign-in, even if the employee already confirmed it"
+
 #: apps/web/app/components/job-sourcing/SourceSwitchCard.tsx
 msgid "Остання спроба"
 msgstr "Last attempt"
@@ -10779,6 +10770,10 @@ msgstr "The record is deleted, so the hash can be released"
 #: apps/web/app/components/user-profile/tabs/DropRequisites.tsx
 msgid "Без реквізитів ми не зможемо вам заплатити. Вкажіть гаманець USDT або банківський рахунок"
 msgstr "We can’t pay you without payout details. Add a USDT wallet or a bank account"
+
+#: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
+msgid "Заповніть факти вручну або завантажте резюме. Ми візьмемо з нього дані для полів, а ви їх перевірите."
+msgstr "Fill in the facts by hand or upload a resume. We’ll prefill the fields from it for you to review."
 
 #: apps/web/app/hooks/use-credentials.ts
 msgid "Не вдалося зберегти пароль. Спробуйте ще раз"
@@ -11398,6 +11393,10 @@ msgstr "Reason for rejection…"
 msgid "В USD"
 msgstr "In USD"
 
+#: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
+msgid "PDF створюється у фоні й з’явиться тут без оновлення сторінки."
+msgstr "The PDF is being built in the background and will show up here without a page refresh."
+
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Документ верифіковано"
 msgstr "Document verified"
@@ -11891,6 +11890,11 @@ msgstr "New vacancy application"
 msgid "Падіння обсягу"
 msgstr "Volume drop"
 
+#. placeholder {0}: impact.membersAffected
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "{0, plural, one {# HR у команді залишається активним учасником і продовжує отримувати оплату. Архівація його не стосується.} few {# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується.} many {# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується.} other {# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується.}}"
+msgstr "{0, plural, one {# HR on the team stays an active member and keeps getting paid. Archiving does not affect this HR.} other {# HR on the team stay active members and keep getting paid. Archiving does not affect them.}}"
+
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 msgid "Транзакцій у вашому доступі поки немає"
 msgstr "No transactions you can see yet"
@@ -12006,10 +12010,6 @@ msgstr "Minimum per month"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutPaymentForm.tsx
 msgid "USDT партнера"
 msgstr "Partner's USDT"
-
-#: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
-msgid "Збережіть — і вхід за поточною адресою закриється одразу, навіть якщо співробітник уже підтвердив її — на нову адресу піде запрошення"
-msgstr "Once saved, the current address stops working for sign-in right away — even if the employee confirmed it. We’ll send an invitation to the new address"
 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Вручну"
@@ -12195,6 +12195,10 @@ msgstr "FOP"
 msgid "Вакансія"
 msgstr "Vacancy"
 
+#: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
+msgid "Добовий ліміт автоматичного розпізнавання вичерпано. Ліміт оновиться {when}, а поки що резюме можна заповнити вручну у формі нижче."
+msgstr "The daily limit for automatic recognition is used up. It resets on {when}. Until then, you can fill in the resume by hand in the form below."
+
 #: apps/web/app/components/ui/image-upload-field.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 msgid "Не вдалося завантажити файл"
@@ -12339,6 +12343,10 @@ msgstr "/ month"
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "Найнято"
 msgstr "Hired"
+
+#: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
+msgid "Вкладку можна закрити. Розпізнавання триває на сервері, а результат з’явиться тут."
+msgstr "You can close this tab. Recognition runs on the server, and the result will show up here."
 
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 msgid "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
@@ -12682,10 +12690,6 @@ msgstr "Entered manually"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SalaryMonthGapDialog.tsx
 msgid "Закрити вікно пропущених зарплат"
 msgstr "Close the missing salaries window"
-
-#: apps/web/app/components/ui/tech-autocomplete-input.tsx
-msgid "Почніть вводити технологію…"
-msgstr "Start typing a technology…"
 
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Підготувати до підписання"
@@ -14013,6 +14017,10 @@ msgstr "Releasing…"
 msgid "Зберегти не можна — по відмічених рядках суму не перерахувати, потрібне ручне рішення"
 msgstr "Cannot save — the amount on the marked rows cannot be recalculated, a manual decision is required"
 
+#: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
+msgid "Попередній перегляд контракту.pdf"
+msgstr "Contract preview.pdf"
+
 #. placeholder {0}: formatRelativeTime(card.publishedAt, locale)
 #. placeholder {0}: formatRelativeTime(item.publishedAt, locale)
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
@@ -14148,17 +14156,9 @@ msgstr "Submit for checking"
 msgid "Підписи"
 msgstr "Signatures"
 
-#: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
-msgid "Заповніть факти вручну або завантажте резюме — ми заповнимо з нього поля, а ви переглянете."
-msgstr "Fill in the facts by hand or upload a resume — we’ll prefill the fields from it, and you review them."
-
 #: apps/web/app/hooks/use-user-profile.ts
 msgid "Частка за замовчуванням: пропозицію відхилено, лишається попередня. Адміністратор побачить причину"
 msgstr "Default share: proposal rejected, the previous one stays. The admin will see the reason"
-
-#: apps/web/app/components/user-profile/resume/ResumeTemplatePicker.tsx
-msgid "Зміна шаблону запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попередній шаблон."
-msgstr "Changing the template starts a layout check. The resume stays verified, and if the check fails, it keeps the previous template."
 
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
 msgid "Створити без особистого email"
@@ -14254,6 +14254,14 @@ msgstr "Most first"
 #: apps/web/app/routes/login.tsx
 msgid "Увійдіть через Google"
 msgstr "Sign in with Google"
+
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Контракт підписано, тому редагування заблоковано. Повернення в чернетку скине підпис і онбординг"
+msgstr "The contract is signed, so editing is locked. Reverting it to draft will reset the signature and onboarding"
+
+#: apps/web/app/lib/telemetry/ErrorBoundary.tsx
+msgid "Сталася непередбачена помилка, і ми вже знаємо про неї. Спробуйте оновити сторінку."
+msgstr "An unexpected error occurred, and we already know about it. Try reloading the page."
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Немає перевіреного базового резюме"
@@ -14486,6 +14494,13 @@ msgstr "Choose a new senior"
 #: apps/web/app/routes/_authenticated/onboarding/route.tsx
 msgid "© {0} Cheeky Cheese IT. Усі права захищено."
 msgstr "© {0} Cheeky Cheese IT. All rights reserved."
+
+#. placeholder {0}: impact.teamName
+#. placeholder {1}: impact.seniorName || nameless
+#. placeholder {2}: impact.projectsCount
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "<0>{0}</0> і її сеньйор <1>{1}</1>: це пов’язана пара, прибрати по одному не можна. В архів підуть: профіль сеньйора, команда і всі його проєкти ({2, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєктів}}{projectNamesSuffix})."
+msgstr "<0>{0}</0> and its senior <1>{1}</1> are a linked pair: you cannot remove just one. Archiving covers: the senior's profile, the team and all its projects ({2, plural, one {# project} other {# projects}}{projectNamesSuffix})."
 
 #: apps/web/app/components/user-profile/admin-actions/AdminNoteDialog.tsx
 msgid "Нотатку збережено"
@@ -15115,10 +15130,6 @@ msgstr "Once the contract is marked ready, it goes out for signing. A draft can 
 msgid "Не вдалося завантажити команди."
 msgstr "Could not load teams."
 
-#: apps/web/app/components/user-profile/resume/ResumePdfPreview.tsx
-msgid "PDF створюється у фоні — сторінку оновлювати не потрібно."
-msgstr "The PDF is being built in the background — no need to refresh the page."
-
 #: apps/web/app/routes/_authenticated/documents/constants.ts
 #: apps/web/app/routes/_authenticated/team/team-list/components/TeamsToolbar.tsx
 #: apps/web/app/routes/_authenticated/users/components/UsersTouchList.tsx
@@ -15276,10 +15287,6 @@ msgstr "How to add it"
 msgid "Редагувати {name}"
 msgstr "Edit {name}"
 
-#: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
-msgid "Добовий ліміт автоматичного розпізнавання вичерпано. Заповніть резюме вручну — форма нижче працює."
-msgstr "The daily limit for automatic recognition is used up. Fill in the resume by hand — the form below works."
-
 #: apps/web/app/lib/axios-utils.ts
 msgid "Потрібно увійти ще раз."
 msgstr "You need to sign in again."
@@ -15303,6 +15310,10 @@ msgstr "Edit the cover story"
 #: apps/web/app/components/users/UserWriteBanners.tsx
 msgid "<0>{email}</0> у списку немає, схоже, користувача не створено."
 msgstr "<0>{email}</0> isn’t in the list. It looks like the user wasn’t created."
+
+#: apps/web/app/components/ui/phone-input.tsx
+msgid "Пошук країни"
+msgstr "Search country"
 
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/unmatched.tsx
@@ -15759,6 +15770,12 @@ msgstr "Choose a drop for the project"
 msgid "Немає доступу до профілю"
 msgstr "No access to this profile"
 
+#. placeholder {0}: impact.membersAffected
+#. placeholder {1}: impact.seniorName || nameless
+#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
+msgid "{0, plural, one {# HR у команді залишається активним учасником і продовжує отримувати оплату. Архівація його не стосується.} few {# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується.} many {# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується.} other {# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується.}} Це еквівалентно архівації сеньйора <0>{1}</0>."
+msgstr "{0, plural, one {# HR on the team stays an active member and keeps getting paid. Archiving does not affect this HR.} other {# HR on the team stay active members and keep getting paid. Archiving does not affect them.}} This is equivalent to archiving senior <0>{1}</0>."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 msgid "не випливає з фактів"
 msgstr "doesn’t follow from the facts"
@@ -15849,10 +15866,6 @@ msgstr "Attach a receipt or provide a confirmation link"
 #: apps/web/app/components/projects/ProjectLegendSection.tsx
 msgid "Журнал"
 msgstr "Journal"
-
-#: apps/web/app/components/ui/phone-input.tsx
-msgid "Пошук країни…"
-msgstr "Search country…"
 
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
@@ -16184,6 +16197,10 @@ msgstr "Remote"
 msgid "Пропонують"
 msgstr "Proposed"
 
+#: apps/web/app/components/user-profile/resume/ResumeStatusPanel.tsx
+msgid "Добовий ліміт автоматичного розпізнавання вичерпано. Резюме можна заповнити вручну у формі нижче."
+msgstr "The daily limit for automatic recognition is used up. You can fill in the resume by hand in the form below."
+
 #: apps/web/app/components/user-profile/tabs/OverviewRecord.tsx
 msgid "Обліковий запис"
 msgstr "Account"
@@ -16401,12 +16418,6 @@ msgstr "Redirecting to the dashboard…"
 msgid "Signing secret налаштовано"
 msgstr "Signing secret set"
 
-#. placeholder {0}: impact.membersAffected
-#. placeholder {1}: impact.seniorName || '—'
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "{0, plural, one {# HR у команді залишається активним учасником і продовжує отримувати оплату — архівація його не стосується.} few {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.} many {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.} other {# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується.}} Це еквівалентно архівації сеньйора <0>{1}</0>."
-msgstr "{0, plural, one {# HR on the team stays an active member and keeps getting paid. Archiving does not affect this HR.} other {# HR on the team stay active members and keep getting paid. Archiving does not affect them.}} This is equivalent to archiving senior <0>{1}</0>."
-
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
 msgid "<0>{name}</0>: профіль піде в архів. Вхід у CRM для цього облікового запису буде закрито."
 msgstr "<0>{name}</0>: the profile goes to the archive. This account will no longer be able to sign in to the CRM."
@@ -16443,10 +16454,6 @@ msgstr "Edit contacts"
 #: apps/web/app/components/job-queue/BookmarkletInstallDialog.tsx
 msgid "До CRM"
 msgstr "To CRM"
-
-#: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
-msgid "Зміна оформлення запустить перевірку макета. Резюме лишиться перевіреним, а якщо перевірка не пройде — збереже попереднє оформлення."
-msgstr "Changing the formatting starts a layout check. The resume stays verified, and if the check fails, it keeps the previous formatting."
 
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
 msgid "Додати дохід"
@@ -16541,10 +16548,6 @@ msgstr "Fill in on the profile →"
 msgid "Фінанси по проєкту"
 msgstr "Project finances"
 
-#: apps/web/app/components/archive/ArchiveConfirmDialog.tsx
-msgid "Рахуємо, що зміниться…"
-msgstr "Checking what will change…"
-
 #: apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx
 msgid "Сторони"
 msgstr "Parties"
@@ -16594,10 +16597,6 @@ msgstr "{shown} of {total}"
 #: apps/web/app/components/documents/document-labels.ts
 msgid "договір"
 msgstr "contract"
-
-#: apps/web/app/components/user-profile/admin-actions/ChangePersonalEmailDialog.tsx
-msgid "Видаліть — і вхід за цією адресою закриється одразу, навіть якщо співробітник уже підтвердив її"
-msgstr "Once removed, this address stops working for sign-in right away — even if the employee already confirmed it"
 
 #: apps/web/app/components/job-queue/MatchedSeniors.tsx
 msgid "Цю вакансію не вдалося перевірити, тому система не пропонує її конкретним сеньйорам. Оцініть її вручну за описом."
@@ -16948,6 +16947,10 @@ msgstr "File"
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Створіть першу вакансію, щоб почати приймати відгуки кандидатів. Вона з’явиться в розділі «Вакансії» на сайті після публікації."
 msgstr "Create the first vacancy to start receiving candidate applications. It will appear in the “Vacancies” section on the site after publishing."
+
+#: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
+msgid "Спробуйте ще раз. Якщо помилка повториться, змініть шаблон або зверніться до адміністратора."
+msgstr "Try again. If it happens again, change the template or contact an admin."
 
 #: apps/web/app/hooks/use-senior-resume.ts
 msgid "Текст збережено"
@@ -17518,7 +17521,7 @@ msgstr "No longer than 255 characters"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.NOTIFICATION_TYPE_UNKNOWN"
-msgstr "Settings are outdated — refresh the page"
+msgstr "Settings are outdated. Refresh the page"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -17538,7 +17541,7 @@ msgstr "Emails about confirmation and signing requests cannot be turned off"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.PREFERENCE_TYPE_DUPLICATE"
-msgstr "Couldn't save the settings — refresh the page"
+msgstr "Could not save the settings. Refresh the page"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -17603,7 +17606,7 @@ msgstr "State a reason for the rejection"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.REJECTION_REASON_TOO_LONG"
-msgstr "Rejection reason — 500 characters max"
+msgstr "The rejection reason can have up to 500 characters"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -17618,7 +17621,7 @@ msgstr "Write the name in Latin letters, e.g. Ivan Petrenko"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.RESUME_HEADER_TELEGRAM_FORMAT"
-msgstr "Enter the handle with @ (5–32 characters after it: Latin letters, digits or _, starting with a letter)"
+msgstr "Enter the handle with @ and 5–32 characters after it: Latin letters, digits or _. The first one must be a letter"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -17628,7 +17631,7 @@ msgstr "The link must start with https:// or mailto:"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.RESUME_TEXT_TOO_SHORT"
-msgstr "Paste the full resume text — at least 40 characters"
+msgstr "Paste the full resume text (at least 40 characters)"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -17658,7 +17661,7 @@ msgstr "The month must be in YYYY-MM format"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.SALARY_OR_SHARE_REQUIRED"
-msgstr "Enter the salary or the senior's share — at least one of the two"
+msgstr "Enter the salary, the senior's share or both"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -17688,7 +17691,7 @@ msgstr "Telegram handle: 5–32 characters (Latin letters, digits or _)"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TEXT_TOO_LONG"
-msgstr "One of the texts is too long — shorten it"
+msgstr "One of the texts is too long. Shorten it"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -17698,7 +17701,7 @@ msgstr "You can add up to 50 custom variables"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
 msgid "zod-error.TOO_MANY_PREFERENCES"
-msgstr "Couldn't save the settings — refresh the page"
+msgstr "Could not save the settings. Refresh the page"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/zod-errors.ts
@@ -17879,6 +17882,10 @@ msgstr "Collapse"
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Команда та проєкти"
 msgstr "Team and projects"
+
+#: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
+msgid "Перевірка тривала надто довго й зупинилась. Факти збережено, тож просто запустіть її ще раз."
+msgstr "The check ran too long and stopped. The facts are saved, so just start it again."
 
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 msgid "Користувача {email} створено"

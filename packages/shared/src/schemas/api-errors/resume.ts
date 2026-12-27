@@ -286,11 +286,11 @@ export const RESUME_ERROR_MESSAGES: Record<ResumeErrorCode, MessageDescriptor> =
   },
   RESUME_PDF_TOO_MANY_PAGES: /* i18n */ {
     id: 'api-error.RESUME_PDF_TOO_MANY_PAGES',
-    message: 'У PDF понад {max} сторінок — це не схоже на резюме.',
+    message: 'У PDF понад {max} сторінок. Це не схоже на резюме.',
   },
   RESUME_PDF_TOO_LARGE: /* i18n */ {
     id: 'api-error.RESUME_PDF_TOO_LARGE',
-    message: 'Вміст PDF після розпакування більший за {mb} МБ — це не схоже на резюме.',
+    message: 'Вміст PDF після розпакування більший за {mb} МБ. Це не схоже на резюме.',
   },
   RESUME_DOCX_UNREADABLE: /* i18n */ {
     id: 'api-error.RESUME_DOCX_UNREADABLE',
@@ -307,11 +307,11 @@ export const RESUME_ERROR_MESSAGES: Record<ResumeErrorCode, MessageDescriptor> =
   },
   RESUME_DOCX_TOO_MANY_FILES: /* i18n */ {
     id: 'api-error.RESUME_DOCX_TOO_MANY_FILES',
-    message: 'У DOCX забагато вкладених файлів (понад {max}) — це не схоже на резюме.',
+    message: 'У DOCX забагато вкладених файлів (понад {max}). Це не схоже на резюме.',
   },
   RESUME_DOCX_TOO_LARGE: /* i18n */ {
     id: 'api-error.RESUME_DOCX_TOO_LARGE',
-    message: 'Розпакований DOCX більший за {mb} МБ — це не схоже на резюме.',
+    message: 'Розпакований DOCX більший за {mb} МБ. Це не схоже на резюме.',
   },
   RESUME_RENDER_TIMEOUT: /* i18n */ {
     id: 'api-error.RESUME_RENDER_TIMEOUT',
@@ -329,7 +329,7 @@ export const RESUME_ERROR_MESSAGES: Record<ResumeErrorCode, MessageDescriptor> =
   RESUME_RENDER_BLANK_PAGE: /* i18n */ {
     id: 'api-error.RESUME_RENDER_BLANK_PAGE',
     message:
-      'Шаблон резюме зібрався в порожню сторінку — імовірно, у ньому є символ, який не відображається доступними шрифтами. Перевірте оформлення або зверніться до адміністратора.',
+      'Шаблон резюме зібрався в порожню сторінку. Імовірно, у ньому є символ, якого немає в доступних шрифтах. Перевірте оформлення або зверніться до адміністратора.',
   },
   RESUME_RENDER_MISSING_GLYPHS: /* i18n */ {
     id: 'api-error.RESUME_RENDER_MISSING_GLYPHS',
@@ -342,11 +342,11 @@ export const RESUME_ERROR_MESSAGES: Record<ResumeErrorCode, MessageDescriptor> =
   },
   RESUME_DOCX_CONTENT_TOO_LARGE: /* i18n */ {
     id: 'api-error.RESUME_DOCX_CONTENT_TOO_LARGE',
-    message: 'Текст усередині DOCX більший за {mb} МБ — це не схоже на резюме.',
+    message: 'Текст усередині DOCX більший за {mb} МБ. Це не схоже на резюме.',
   },
   RESUME_PDF_TOO_BUSY: /* i18n */ {
     id: 'api-error.RESUME_PDF_TOO_BUSY',
-    message: 'У PDF забагато текстових операцій (межа {max}) — це не схоже на резюме.',
+    message: 'У PDF забагато текстових операцій (межа {max}). Це не схоже на резюме.',
   },
   RESUME_AI_VALUES_OUT_OF_RANGE: /* i18n */ {
     id: 'api-error.RESUME_AI_VALUES_OUT_OF_RANGE',

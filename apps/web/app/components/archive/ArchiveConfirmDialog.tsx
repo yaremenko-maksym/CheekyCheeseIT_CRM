@@ -40,11 +40,13 @@ function renderImpactText(
   entityType: EntityType,
   entityName: string,
   impact: ArchiveImpact | undefined,
+  /** Stands where a name is missing. */
+  nameless: string,
 ): React.ReactNode {
   if (!impact)
     return (
       <span className="text-muted-foreground">
-        <Trans>Рахуємо, що зміниться…</Trans>
+        <Trans>Рахуємо, що зміниться</Trans>
       </span>
     )
 
@@ -69,14 +71,14 @@ function renderImpactText(
           <Trans>
             <Plural
               value={impact.membersAffected}
-              one="# HR у команді залишається активним учасником і продовжує отримувати оплату — архівація його не стосується."
-              few="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
-              many="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
-              other="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
+              one="# HR у команді залишається активним учасником і продовжує отримувати оплату. Архівація його не стосується."
+              few="# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується."
+              many="# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується."
+              other="# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується."
             />
           </Trans>{' '}
           {impact.seniorWillBeDetached ? (
-            <DetachedSeniors names={impact.seniorName || '—'} />
+            <DetachedSeniors names={impact.seniorName || nameless} />
           ) : (
             <Trans>Активного сеньйора в команді немає.</Trans>
           )}
@@ -116,8 +118,8 @@ function renderImpactText(
       <>
         <Trans>
           <strong className="text-foreground">{impact.teamName}</strong> і її сеньйор{' '}
-          <strong>{impact.seniorName || '—'}</strong> — пов’язана пара, прибрати по одному не можна.
-          В архів підуть: профіль сеньйора, команда і всі його проєкти (
+          <strong>{impact.seniorName || nameless}</strong>: це пов’язана пара, прибрати по одному не
+          можна. В архів підуть: профіль сеньйора, команда і всі його проєкти (
           <Plural
             value={impact.projectsCount}
             one="# проєкт"
@@ -130,12 +132,12 @@ function renderImpactText(
         <Trans>
           <Plural
             value={impact.membersAffected}
-            one="# HR у команді залишається активним учасником і продовжує отримувати оплату — архівація його не стосується."
-            few="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
-            many="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
-            other="# HR у команді залишаються активними учасниками і продовжують отримувати оплату — архівація їх не стосується."
+            one="# HR у команді залишається активним учасником і продовжує отримувати оплату. Архівація його не стосується."
+            few="# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується."
+            many="# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується."
+            other="# HR у команді залишаються активними учасниками і продовжують отримувати оплату. Архівація їх не стосується."
           />{' '}
-          Це еквівалентно архівації сеньйора <strong>{impact.seniorName || '—'}</strong>.
+          Це еквівалентно архівації сеньйора <strong>{impact.seniorName || nameless}</strong>.
         </Trans>
       </>
     )
@@ -277,7 +279,7 @@ export function ArchiveConfirmDialog({
                     archive-warning-*); a <div> inside a <p> is invalid HTML
                     and React warns about it. Text/testids unchanged. */}
                 <div className="text-muted-foreground">
-                  {renderImpactText(entityType, entityName, impact)}
+                  {renderImpactText(entityType, entityName, impact, t`(ім’я не вказано)`)}
                 </div>
                 {(impact?.type === 'user' || impact?.type === 'team') && (
                   <ArchivePendingTransactionsList transactions={impact.pendingTransactions} />

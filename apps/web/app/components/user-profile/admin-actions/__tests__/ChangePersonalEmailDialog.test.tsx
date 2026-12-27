@@ -89,7 +89,7 @@ describe('ChangePersonalEmailDialog — adding state (currentEmail === null)', (
     renderDialog({ currentEmail: null })
     expect(
       screen.getByText(
-        'На цю адресу одразу піде запрошення — увійти нею співробітник зможе лише після того, як підтвердить адресу',
+        'На цю адресу одразу піде запрошення. Увійти з нею співробітник зможе лише після підтвердження',
       ),
     ).toBeInTheDocument()
   })
@@ -124,7 +124,7 @@ describe('ChangePersonalEmailDialog — change state (currentEmail set)', () => 
     renderDialog({ currentEmail: CURRENT_PERSONAL })
     expect(
       screen.getByText(
-        'Збережіть — і вхід за поточною адресою закриється одразу, навіть якщо співробітник уже підтвердив її — на нову адресу піде запрошення',
+        'Щойно ви збережете зміну, увійти з поточною адресою стане неможливо, навіть якщо співробітник її вже підтвердив. На нову адресу піде запрошення',
       ),
     ).toBeInTheDocument()
   })
@@ -160,7 +160,7 @@ describe('ChangePersonalEmailDialog — removal state (field cleared, currentEma
   it('description names ONLY the current address, no mention of a new one (COPY-M-11), and matches the "Удалить" button verb (COPY-M-14)', async () => {
     await typeEmptyAfterClearing()
     const description = screen.getByText(
-      'Видаліть — і вхід за цією адресою закриється одразу, навіть якщо співробітник уже підтвердив її',
+      'Щойно ви видалите адресу, увійти з нею стане неможливо, навіть якщо співробітник її вже підтвердив',
     )
     expect(description).toBeInTheDocument()
     expect(screen.queryByText(/на нову адресу піде запрошення/i)).not.toBeInTheDocument()
@@ -170,7 +170,7 @@ describe('ChangePersonalEmailDialog — removal state (field cleared, currentEma
     // the Russian wording's line-wrap at 375px) — the uk sentence wraps
     // differently and was not re-measured for the same defect. This still
     // pins the substantive content of the sentence.
-    expect(description.textContent).toContain('підтвердив її')
+    expect(description.textContent).toContain('її вже підтвердив')
   })
 
   it('submit button reads "Видалити адресу" and is the destructive variant', async () => {

@@ -289,7 +289,7 @@ describe('translateZodIssue', () => {
 
   it('shows the too-long text for an uncoded text limit', () => {
     expect(translateZodIssue(issueOf(z.string().max(3), 'four'))).toBe(
-      'Один із текстів задовгий — скоротіть його',
+      'Один із текстів задовгий. Скоротіть його',
     )
   })
 

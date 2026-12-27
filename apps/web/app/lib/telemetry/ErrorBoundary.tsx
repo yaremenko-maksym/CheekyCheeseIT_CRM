@@ -60,7 +60,7 @@ export class TelemetryErrorBoundary extends Component<
         </p>
         <p className="max-w-sm text-sm text-muted-foreground">
           <Trans>
-            Сталася непередбачена помилка. Ми вже знаємо про неї — спробуйте оновити сторінку.
+            Сталася непередбачена помилка, і ми вже знаємо про неї. Спробуйте оновити сторінку.
           </Trans>
         </p>
         <Button onClick={this.handleReload}>

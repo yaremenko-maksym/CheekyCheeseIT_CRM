@@ -136,8 +136,8 @@ export function ResumeIntake({
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
             <Trans>
-              Заповніть факти вручну або завантажте резюме — ми заповнимо з нього поля, а ви
-              переглянете.
+              Заповніть факти вручну або завантажте резюме. Ми візьмемо з нього дані для полів, а ви
+              їх перевірите.
             </Trans>
           </p>
           {/* minmax(0,1fr): a long button label wraps instead of widening the tile past 320 px (QA-2). */}

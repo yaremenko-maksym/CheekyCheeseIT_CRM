@@ -758,7 +758,7 @@ describe('requisites', () => {
     type(/^Мітка гаманця/, 'а'.repeat(101))
     await save()
     expect(screen.queryByTestId('user-dialog-money-confirm')).not.toBeInTheDocument()
-    expect(screen.getByText('Один із текстів задовгий — скоротіть його')).toBeInTheDocument()
+    expect(screen.getByText('Один із текстів задовгий. Скоротіть його')).toBeInTheDocument()
     expect(http.patch).not.toHaveBeenCalled()
   })
 

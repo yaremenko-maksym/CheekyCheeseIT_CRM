@@ -36,7 +36,7 @@ const RUNNING_COPY: Record<
 > = {
   QUEUED: {
     title: msg`Резюме в черзі на розпізнавання`,
-    hint: msg`Вкладку можна закрити — розпізнавання триває на сервері, результат з’явиться тут.`,
+    hint: msg`Вкладку можна закрити. Розпізнавання триває на сервері, а результат з’явиться тут.`,
   },
   RUNNING: {
     title: msg`Розпізнаємо резюме`,
@@ -46,13 +46,13 @@ const RUNNING_COPY: Record<
 
 /** Actionable next step per failure reason — never a generic apology. */
 const FAILURE_HINTS: Record<ResumeFailureCode, MessageDescriptor> = {
-  NO_TEXT: msg`Схоже, у файлі немає текстового шару (скан або картинка). Вставте текст резюме — розпізнавання спрацює так само.`,
+  NO_TEXT: msg`Схоже, у файлі немає текстового шару (скан або картинка). Вставте текст резюме, і розпізнавання спрацює так само.`,
   UNREADABLE_FILE: msg`Файл не вдалося прочитати. Завантажте інший PDF/DOCX або вставте текст.`,
   MODEL_INVALID_JSON: msg`Не вдалося автоматично розібрати це резюме. Заповніть розділи вручну у формі нижче.`,
   // task-i18n-stage3b-pr3 (Step 4): the quota-reset time is appended by the
   // caller (`failureHint` below) via `<Trans>Ліміт оновиться {when}</Trans>`
   // — no time here, that half is the `else` branch of `failureHint`.
-  QUOTA_EXCEEDED: msg`Добовий ліміт автоматичного розпізнавання вичерпано. Заповніть резюме вручну — форма нижче працює.`,
+  QUOTA_EXCEEDED: msg`Добовий ліміт автоматичного розпізнавання вичерпано. Резюме можна заповнити вручну у формі нижче.`,
   // The server message already says "не налаштовано" — this line must ADD
   // something, not restate it: what the user gets if they type it in.
   AI_NOT_CONFIGURED: msg`Заповнене вручну резюме нічим не відрізняється: ті самі розділи, той самий експорт у PDF.`,
@@ -127,8 +127,8 @@ export function ResumeStatusPanel({
         <p className="text-xs text-muted-foreground">
           {errorCode === 'QUOTA_EXCEEDED' && when ? (
             <Trans>
-              Добовий ліміт автоматичного розпізнавання вичерпано. Ліміт оновиться {when} — до того
-              часу заповніть резюме вручну, форма нижче працює.
+              Добовий ліміт автоматичного розпізнавання вичерпано. Ліміт оновиться {when}, а поки що
+              резюме можна заповнити вручну у формі нижче.
             </Trans>
           ) : (
             i18n._((errorCode && FAILURE_HINTS[errorCode]) || DEFAULT_FAILURE_HINT)

@@ -207,7 +207,7 @@ export function ContractPdfPreview({ userId, isDirty, className }: ContractPdfPr
                   Вбудований перегляд PDF недоступний.{' '}
                   <a
                     href={blobUrl}
-                    download={t`Контракт — попередній перегляд.pdf`}
+                    download={t`Попередній перегляд контракту.pdf`}
                     className="underline hover:text-foreground"
                   >
                     Завантажити контракт

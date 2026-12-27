@@ -314,7 +314,7 @@ describe('TechAutocompleteInput — chip interactions', () => {
 describe('TechAutocompleteInput — placeholder + chip remove button labels', () => {
   it('shows the default placeholder when no chips are entered', () => {
     render(<Controlled />)
-    expect(getInput()).toHaveAttribute('placeholder', 'Почніть вводити технологію…')
+    expect(getInput()).toHaveAttribute('placeholder', 'Почніть вводити технологію')
   })
 
   it('shows the limit-reached placeholder (and disables the input) once maxItems is hit', () => {

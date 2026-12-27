@@ -486,7 +486,7 @@ describe('ResumePdfPreview', () => {
 
   /**
    * `filename` feeds the shared `PdfPreview`'s `title`/`aria-label`
-   * (`Попередній перегляд: ${filename}`) — the ONLY place `resume` / `Резюме —
+   * (`Попередній перегляд: ${filename}`) — the ONLY place `resume` / `Резюме
    * ${name}.pdf` reach the DOM. The earlier assertion in this describe block
    * only checked the fixed `Попередній перегляд:` prefix (a regex), so an empty or
    * garbled `filename` — from a mutated fallback or a mutated template — was
@@ -495,10 +495,10 @@ describe('ResumePdfPreview', () => {
    * `fileName ?? t\`резюме\`` (with a falsy-but-defined fallback they would
    * agree; with a truthy `fileName` they diverge).
    */
-  it('falls back to "резюме" and formats "Резюме — {name}.pdf" when no fileName is given', async () => {
+  it('falls back to "резюме" and formats "Резюме {name}.pdf" when no fileName is given', async () => {
     render(<ResumePdfPreview resume={dto()} pdfUrl="/api/users/u1/resume/pdf" />)
-    const frame = await screen.findByTitle('Попередній перегляд: Резюме — резюме.pdf')
-    expect(frame).toHaveAttribute('aria-label', 'Попередній перегляд: Резюме — резюме.pdf')
+    const frame = await screen.findByTitle('Попередній перегляд: Резюме резюме.pdf')
+    expect(frame).toHaveAttribute('aria-label', 'Попередній перегляд: Резюме резюме.pdf')
   })
 
   it('uses the given fileName instead of the fallback', async () => {
@@ -509,7 +509,7 @@ describe('ResumePdfPreview', () => {
         fileName="Іван Іваненко"
       />,
     )
-    const frame = await screen.findByTitle('Попередній перегляд: Резюме — Іван Іваненко.pdf')
+    const frame = await screen.findByTitle('Попередній перегляд: Резюме Іван Іваненко.pdf')
     expect(frame).toBeInTheDocument()
   })
 })

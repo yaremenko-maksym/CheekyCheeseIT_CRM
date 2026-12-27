@@ -300,7 +300,7 @@ describe('ResumeVerificationPanel — rulings', () => {
     )
     const warning = await screen.findByTestId('resume-verification-warning')
     expect(warning).toHaveTextContent(
-      'Зміна шаблону чи оформлення не пройшла перевірку — залишено попередній варіант.',
+      'Новий шаблон чи оформлення не пройшли перевірку. Залишився попередній варіант.',
     )
     expect(screen.getByTestId('resume-verification-badge')).toHaveTextContent('Перевірено')
     expect(screen.queryByTestId('resume-verification-failure')).toBeNull()

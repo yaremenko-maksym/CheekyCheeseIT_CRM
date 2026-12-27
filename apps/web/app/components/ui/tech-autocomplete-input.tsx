@@ -218,7 +218,7 @@ export function TechAutocompleteInput({
           placeholder={
             limitReached
               ? t`Досягнуто ліміт ${maxItems} тегів`
-              : (placeholder ?? t`Почніть вводити технологію…`)
+              : (placeholder ?? t`Почніть вводити технологію`)
           }
           disabled={limitReached}
           // Same invalid style as the neighbouring inputs (tokens, so light and dark both follow).

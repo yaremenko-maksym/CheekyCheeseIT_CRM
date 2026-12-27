@@ -126,7 +126,7 @@ describe('ContractPdfPreview', () => {
       expect(screen.getByText(/Вбудований перегляд PDF недоступний/)).toBeInTheDocument()
     })
     const link = screen.getByRole('link', { name: 'Завантажити контракт' })
-    expect(link).toHaveAttribute('download', 'Контракт — попередній перегляд.pdf')
+    expect(link).toHaveAttribute('download', 'Попередній перегляд контракту.pdf')
   })
 
   it('shows error state and generic toast on non-429 fetch failure', async () => {

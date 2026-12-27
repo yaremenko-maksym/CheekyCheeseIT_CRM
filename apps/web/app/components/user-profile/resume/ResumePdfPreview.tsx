@@ -89,7 +89,7 @@ export function ResumePdfPreview({ resume, pdfUrl, fileName }: ResumePdfPreviewP
           <Trans>Готуємо PDF за шаблоном</Trans>
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          <Trans>PDF створюється у фоні — сторінку оновлювати не потрібно.</Trans>
+          <Trans>PDF створюється у фоні й з’явиться тут без оновлення сторінки.</Trans>
         </p>
       </section>
     )
@@ -121,7 +121,7 @@ export function ResumePdfPreview({ resume, pdfUrl, fileName }: ResumePdfPreviewP
         blobUrl={blobUrl}
         isLoading={isLoading}
         hasError={hasError}
-        filename={t`Резюме — ${name}.pdf`}
+        filename={t`Резюме ${name}.pdf`}
         className="h-[60vh] max-h-[840px] min-h-[320px]"
         testId="resume-pdf-object"
       />
