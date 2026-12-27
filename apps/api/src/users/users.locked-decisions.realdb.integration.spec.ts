@@ -421,6 +421,7 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
     changeSalary: (by: SessionUser) =>
       salaryService().changeSalary(HR_ID, { monthlySalary: 2000 }, by.id, by),
     archive: (by: SessionUser) => archiveService().archive(HR_ID, by.id, by),
+    'archive of a DROP': (by: SessionUser) => archiveService().archive(DROP_ID, by.id, by),
     archiveDrop: (by: SessionUser) => archiveService().archiveDrop(DROP_ID, by),
     unarchive: (by: SessionUser) => archiveService().unarchive(OLD_HR_ID, by.id, by),
     createDrop: (by: SessionUser) =>
