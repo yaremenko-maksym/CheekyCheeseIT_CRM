@@ -99,6 +99,7 @@ const firstParam = ({ where }: { where: unknown }) =>
   new PgDialect().sqlToQuery(where as never).params[0]
 
 const reads = (world: World) => ({
+  world,
   projects: { findFirst: vi.fn(async (_query: { where: unknown }) => world.project) },
   users: {
     findFirst: vi.fn(async (query: { where: unknown }) =>
@@ -116,7 +117,7 @@ const reads = (world: World) => ({
 function makeDb(pool: World, locked: unknown[] = [], attempts: World[] = [pool]) {
   const inserted: Row[] = []
   // Only the named-receiver re-check is queued; a whole-row lock is a read of the attempt's project,
-  // any other lock reads a live row.
+  // any other lock reads a live row and the project.
   const makeSelect = (handle: ReturnType<typeof reads>) => {
     const lockedQueue = [...locked]
     return (fields?: Row) => ({
@@ -125,7 +126,7 @@ function makeDb(pool: World, locked: unknown[] = [], attempts: World[] = [pool])
           for: async () => {
             if (!fields) return [await handle.projects.findFirst({ where })]
             return [
-              'id' in fields || 'managerId' in fields ? lockedQueue.shift() : { status: 'ACTIVE' },
+              'id' in fields || 'managerId' in fields ? lockedQueue.shift() : handle.world.project,
             ]
           },
         }),
@@ -247,12 +248,8 @@ function makeUsdtDb(pool: World, attempts?: World[]) {
     project: { ...world.project, paymentType: 'USDT' },
     users: [ADMIN_RECEIVER_ROW, ...world.users],
   })
-  const { managerId, status } = pool.project
-  return makeDb(
-    asUsdt(pool),
-    [ADMIN_RECEIVER_ROW, { managerId: managerId ?? null, status }],
-    attempts?.map(asUsdt),
-  )
+  const world = asUsdt(pool)
+  return makeDb(world, [ADMIN_RECEIVER_ROW, world.project], attempts?.map(asUsdt))
 }
 
 async function usdtIncome(p: Row, users: Row[], amount?: number) {
