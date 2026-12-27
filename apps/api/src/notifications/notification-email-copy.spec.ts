@@ -126,17 +126,17 @@ const SUBJECT_TYPE: Record<NewNotificationType, NotificationEmailSource['subject
   INVOICE_SIGNED: null,
   INVOICE_SIGN_REQUIRED: null,
   VACANCY_APPLICATION: null,
+  SALARY_ACCRUAL_FAILED: null,
   // U5a: no subject page exists yet (the source page is unit U7), so the button opens the CRM.
   SOURCE_HEALTH_ALERT: null,
   SOURCE_HEALTH_WEEKLY_REPORT: null,
-  SALARY_ACCRUAL_FAILED: null,
 }
 
 const SUBJECT_ID = '33333333-3333-4333-8333-333333333333'
 
 /**
- * Ссылка, которую реально кладут производители трёх типов — без `&`, чтобы не путать этот тест
- * с HTML-экранированием (`mail.html` несёт `&amp;`, а `mail.buttonHref` — нет).
+ * The link that the producers of these types really store. It has no `&`, so that this test is not
+ * mixed up with HTML escaping (`mail.html` carries `&amp;`, `mail.buttonHref` does not).
  */
 const LINK: Partial<Record<NewNotificationType, string>> = {
   INVOICE_SIGNED: '/documents/tx-1',

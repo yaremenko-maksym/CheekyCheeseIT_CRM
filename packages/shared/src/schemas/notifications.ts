@@ -90,7 +90,7 @@ export const notificationSchema = z.object({
   // `link` перестал быть источником правды для действия: кнопки и их подписи
   // клиент выводит из `type` + `subjectType` + `subjectId`
   // (`notification-registry.ts`).
-  // The column `link` stays for a type whose producer stores no object, for
+  // The column `link` stays for a producer that stores a link and no object, for
   // `INVOICE_SIGN_REQUIRED`, whose link names the invoice of its transaction, and as the
   // way out for a type that the client does not know yet.
   subjectType: notificationSubjectTypeSchema.nullable(),
