@@ -324,7 +324,7 @@ assert_red "script: and script_path: in one step are added up -> red" \
   --contains "via script + script_path:" --contains "over budget by" \
   -- run_guard "$(make_path_case both "${SCRIPT_PATH_YML}
           script: |
-$(printf '%s' "$BIG_BODY" | head -n 1000)
+$(head -n 1000 <<<"$BIG_BODY")
 " 60000)"
 
 assert_red "a script that runs the image itself -> red, not silently unmeasured" \
@@ -366,11 +366,16 @@ assert_red "a script: with the body of a pull request in it -> red, its length i
 
 assert_red "a secret and a variable count with the most GitHub stores in one -> red, shown apart" \
   --contains "B + 98304B for stored values" --contains "counts as 49152 bytes" \
+  --contains "Largest payload:               2436B + 98304B" --contains "over budget by 753 bytes" \
   -- run_guard "$(make_case stored-values "$STEPS      - uses: appleboy/ssh-action@v1.2.0
         with:
           script: |
             echo \${{ secrets.A }} \${{ vars.B }}
 $(head -n 40 <<<"$BIG_BODY")
+      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          script: |
+$(head -n 80 <<<"$BIG_BODY")
 ")"
 
 assert_green "the whole secrets or vars object in a script is one word, not a stored value" \

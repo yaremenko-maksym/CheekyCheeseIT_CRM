@@ -467,6 +467,7 @@ for use in 'run: docker run --rm appleboy/drone-ssh:1.8.1' 'container: appleboy/
   'env: { name: appleboy/drone-ssh }' 'matrix: [alpine, [a, appleboy/drone-scp]]' 'uses: [appleboy/drone-ssh]' \
   'container: appleboy/scp-action:1' 'run: gh repo clone appleboy/ssh-action' 'run: echo appleboy/drone-ssh > image' \
   'run: curl -L https://github.com/appleboy/drone-ssh/releases/x -o x; ./x' \
+  $'run: |\n          # see https://example.com/appleboy/ssh-action\n          ls' \
   $'run: |\n          echo start\n          docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
   $'run: |\n          echo\n          docker run --rm appleboy/drone-ssh:1.8.1 --host h' \
   $'run: |\n          { echo IMG=appleboy/drone-ssh:1.8.1\n          } >> "$GITHUB_ENV"' \
