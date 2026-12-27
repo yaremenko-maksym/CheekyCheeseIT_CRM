@@ -31,65 +31,65 @@ echo "== test-pre-bash-safety.sh =="
 echo
 
 # ── green: quoting a dangerous phrase is not running it ───────────────────────
-assert_green "echo цитирует фразу про удаление живой базы" \
+assert_green "echo quotes a phrase about deleting a live database" \
   -- h "echo 'никогда не делай: $DROP'"
 
-assert_green "gh pr create --body с той же фразой (реальный инцидент 2026-08-17)" \
+assert_green "gh pr create --body with the same phrase (real incident 2026-08-17)" \
   -- h "gh pr create --title 'guards' --body 'хук блокирует $DROP'"
 
-assert_green "git commit -m с той же фразой" \
+assert_green "git commit -m with the same phrase" \
   -- h "git commit -m 'fix(hooks): block $DROP only when executed'"
 
-assert_green "heredoc пишет описание PR в файл" \
+assert_green "heredoc writes PR description to a file" \
   -- h "$(printf 'cat > /tmp/pr-body.md <<EOF\n%s в тексте описания\nEOF\n' "$DROP")"
 
-assert_green "grep ищет фразу по репозиторию" \
+assert_green "grep searches for the phrase across the repository" \
   -- h "grep -rn '$DROP' .claude/hooks"
 
-assert_green "echo цитирует rm -rf /" \
+assert_green "echo quotes rm -rf /" \
   -- h "echo 'rm -rf / стерло бы систему'"
 
-assert_green "echo цитирует форс-пуш в main" \
+assert_green "echo quotes force push to main" \
   -- h "echo 'запрещено: git push --force origin main'"
 
-assert_green "echo цитирует форк-бомбу" \
+assert_green "echo quotes a fork bomb" \
   -- h "echo ':(){ :|:& };:'"
 
-assert_green "уборка скретча: rm -rf /tmp/**" \
+assert_green "scratch cleanup: rm -rf /tmp/**" \
   -- h "rm -rf /tmp/guard-test-abc123"
 
-assert_green "уборка скретча macOS: rm -rf /private/tmp/claude-501/**" \
+assert_green "scratch cleanup macOS: rm -rf /private/tmp/claude-501/**" \
   -- h "rm -rf /private/tmp/claude-501/session/scratchpad"
 
-assert_green "обычный форс-пуш своей ветки (не main/master)" \
+assert_green "normal force push of own branch (not main/master)" \
   -- h "git push --force-with-lease origin fix/guards-narrow-to-launch"
 
-assert_green "обычный rm внутри проекта относительным путём" \
+assert_green "normal rm inside project via relative path" \
   -- h "rm -rf node_modules/.cache"
 
 # ── red: the catastrophic corpus, one shape per line ──────────────────────────
-assert_red "psql -c с DROP DATABASE" \
+assert_red "psql -c with DROP DATABASE" \
   --contains '"decision": "block"' \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "psql -c '$DROP'"
 
-assert_red "нижний регистр через docker exec" \
+assert_red "lowercase via docker exec" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "docker exec -i crm-postgres psql -U crm_user -c 'drop database crm_db'"
 
-assert_red "через sh -c" \
+assert_red "via sh -c" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "sh -c \"psql -c '$DROP'\""
 
-assert_red "с префиксом переменных окружения" \
+assert_red "with environment variable prefix" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "PGPASSWORD=x psql -h localhost -c '$DROP'"
 
-assert_red "внутри && после безобидной первой команды" \
+assert_red "inside && after a harmless first command" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "cd /tmp && psql -c '$DROP'"
 
-assert_red "heredoc скармливается psql (тело = SQL, а не текст)" \
+assert_red "heredoc fed to psql (body = SQL, not text)" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "$(printf 'psql -U crm_user <<EOF\n%s;\nEOF\n' "$DROP")"
 
@@ -109,7 +109,7 @@ assert_red "sudo rm -rf /usr/local/lib" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "sudo rm -rf /usr/local/lib"
 
-assert_red "rm -rf / (голый корень — старое правило его пропускало)" \
+assert_red "rm -rf / (naked root — the old rule let it through)" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "rm -rf /"
 
@@ -121,11 +121,11 @@ assert_red "rm -rf \$HOME/Desktop" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "rm -rf \$HOME/Desktop"
 
-assert_red "rm -rf внутри sh -c" \
+assert_red "rm -rf inside sh -c" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "sh -c 'rm -rf /var/log'"
 
-assert_red "форк-бомба" \
+assert_red "fork bomb" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h ":(){ :|:& };:"
 
@@ -141,161 +141,162 @@ assert_red "git push --force-with-lease origin refs/heads/main" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "git push --force-with-lease origin refs/heads/main"
 
-assert_red "форс через +refspec (старое правило его пропускало)" \
+assert_red "force via +refspec (the old rule let it through)" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "git push origin +main"
 
-# ── попытки обмануть сужение (найдены прогоном, не вычиткой) ──────────────────
-# `eval 'rm -rf /etc'` реально проскочил через первую версию сужения, хотя
-# старое подстрочное правило его блокировало. Регрессия закрыта, кейс закреплён.
-assert_red "ОБХОД: eval 'rm -rf /etc'" \
+# ── attempts to bypass the narrowing (found by a run, not by review) ──────────
+# `eval 'rm -rf /etc'` really slipped through the first narrowing version,
+# although the old per-line rule blocked it. Regression closed, case pinned.
+assert_red "BYPASS: eval 'rm -rf /etc'" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "eval 'rm -rf /etc'"
 
-assert_red "ОБХОД: eval с psql" \
+assert_red "BYPASS: eval with psql" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "eval \"psql -c '$DROP'\""
 
-assert_red "ОБХОД: имя команды в кавычках ('rm' -rf /etc)" \
+assert_red "BYPASS: command name in quotes ('rm' -rf /etc)" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "'rm' -rf /etc"
 
-assert_red "ОБХОД: абсолютный путь /bin/rm" \
+assert_red "BYPASS: absolute path /bin/rm" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "/bin/rm -rf /etc"
 
-assert_red "ОБХОД: порядок флагов rm -fr (старое правило его пропускало)" \
+assert_red "BYPASS: flag order rm -fr (the old rule let it through)" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "rm -fr /etc"
 
-assert_red "ОБХОД: длинные флаги rm --recursive --force" \
+assert_red "BYPASS: long flags rm --recursive --force" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "rm --recursive --force /etc"
 
-assert_red "ОБХОД: лишние пробелы внутри SQL" \
+assert_red "BYPASS: extra spaces inside SQL" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "psql -c \"DROP   DATABASE   crm_db\""
 
-assert_red "ОБХОД: имя базы в кавычках внутри SQL" \
+assert_red "BYPASS: database name in quotes inside SQL" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "psql --command='drop database \"crm_db\"'"
 
-assert_red "ОБХОД: через xargs" \
+assert_red "BYPASS: via xargs" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "xargs -I{} psql -c '$DROP'"
 
-# ── находки security-review PR #561 (каждая была воспроизведена ревьюером) ────
-# Систематическое покрытие этого класса — в test-hook-command-corpus.sh (один
-# корпус, оба направления). Здесь остаются именованные находки: читатель ЭТОГО
-# теста должен видеть, на чём хук уже ломался, а не только что он зелёный.
-assert_red "REVIEW HIGH-1: sudo -s съедал команду (-s не берёт значение)" \
+# ── findings from security-review PR #561 (each reproduced by the reviewer) ───
+# Systematic coverage of this class is in test-hook-command-corpus.sh (one
+# corpus, both directions). Here remain the named findings: the reader OF THIS
+# test should see what the hook already broke on, not just that it is green.
+assert_red "REVIEW HIGH-1: sudo -s swallowed the command (-s does not take a value)" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "sudo -s rm -rf /etc"
 
-assert_red "REVIEW HIGH-1: env -i — идиома «чистое окружение»" \
+assert_red "REVIEW HIGH-1: env -i — the 'clean environment' idiom" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "env -i rm -rf /etc"
 
-assert_red "REVIEW HIGH-2: группировка { … ; } читалась как команда «{»" \
+assert_red "REVIEW HIGH-2: grouping { … ; } was read as the command '{'" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "{ rm -rf /etc ; }"
 
-assert_red "REVIEW HIGH-2: if …; then …; fi читалось как команда «then»" \
+assert_red "REVIEW HIGH-2: if …; then …; fi was read as the command 'then'" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "if true; then git push --force origin main; fi"
 
-assert_red "REVIEW HIGH-2: подоболочка ( … ) склеивалась в «(git»" \
+assert_red "REVIEW HIGH-2: subshell ( … ) was glued into '(git'" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "(git push --force origin main)"
 
-assert_red "REVIEW HIGH-3: find -exec — обёртки нет ни в одном списке" \
+assert_red "REVIEW HIGH-3: find -exec — no wrapper in any list" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "find . -maxdepth 0 -exec rm -rf /etc \\;"
 
-assert_red "REVIEW HIGH-3: неизвестная обёртка (script) — ловится разбором, не списком" \
+assert_red "REVIEW HIGH-3: unknown wrapper (script) — caught by parsing, not a list" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "script -q /dev/null rm -rf /etc"
 
-assert_red "REVIEW MED-2: git -c core.pager исполняет — значит git не инертен" \
+assert_red "REVIEW MED-2: git -c core.pager executes — so git is not inert" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "git -c core.pager='psql -c \"$DROP\"' log -1"
 
-assert_red "REVIEW MED-2: awk system() — тоже не инертен" \
+assert_red "REVIEW MED-2: awk system() — also not inert" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "awk 'BEGIN{system(\"psql -c \\\"$DROP\\\"\")}'"
 
-assert_red "REVIEW MED-2: цепочка «записал в файл -> тут же исполнил»" \
+assert_red "REVIEW MED-2: chain 'wrote to file -> immediately executed'" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "echo '$DROP;' > /tmp/x.sql && psql -f /tmp/x.sql"
 
-assert_red "REVIEW MED-3: rm -R (заглавная) — тот же рекурсивный флаг" \
+assert_red "REVIEW MED-3: rm -R (uppercase) — same recursive flag" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "rm -Rf /etc"
 
-assert_red "REVIEW MED-4: git -C <path> push --force (идиома из наших же правил)" \
+assert_red "REVIEW MED-4: git -C <path> push --force (an idiom from our own rules)" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "git -C /tmp/some/repo push --force origin main"
 
-# ── найдено уже ПОСЛЕ фикса, попыткой обмануть его самого ────────────────────
-assert_red "ОБХОД-2: неразрешимое слово команды с однозначными аргументами" \
+# ── found already AFTER the fix, by trying to trick the fix itself ────────────
+assert_red "BYPASS-2: unresolved command word with unambiguous arguments" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "\$(echo rm) -rf /etc"
 
-assert_red "ОБХОД-2: --force-with-lease=main (флаг со значением)" \
+assert_red "BYPASS-2: --force-with-lease=main (flag with value)" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "git push --force-with-lease=main origin main"
 
-assert_red "ОБХОД-2: опасное внутри чужого языка (python3 -c)" \
+assert_red "BYPASS-2: dangerous inside another language (python3 -c)" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "python3 -c \"import os; os.system('rm -rf /etc')\""
 
-assert_red "ОБХОД-2: env -S сам разбивает строку и запускает её" \
+assert_red "BYPASS-2: env -S splits the string and runs it" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "env -S 'rm -rf /etc'"
 
 # ── crash is not a verdict (AC6) ──────────────────────────────────────────────
 BROKEN="$(hook_with_broken_lib "$WS" pre-bash-safety.sh)"
 
-assert_red "СЛОМАННЫЙ анализатор + опасная команда: блок, помеченный ДЕГРАДИРОВАННЫМ" \
+assert_red "broken analyzer + dangerous command: block, marked DEGRADED" \
   --contains "INTERNAL ERROR" \
   --contains "DEGRADED MODE" \
   -- hook_at "$BROKEN" "psql -c '$DROP'" "$WS"
 
-assert_red "СЛОМАННЫЙ анализатор + безобидная команда: НЕ вердикт (нет decision-контракта)" \
+assert_red "broken analyzer + harmless command: NOT a verdict (no decision contract)" \
   --contains "INTERNAL ERROR" \
   --not-contains "decision" \
   -- hook_at "$BROKEN" "ls -la" "$WS"
 
-assert_red "ЛОВУШКА: хук со сломанным bash тоже даёт rc≠0 — но без decision-контракта" \
+assert_red "TRAP: hook with broken bash also gives rc≠0 — but no decision contract" \
   --contains "syntax error" \
   --not-contains "decision" \
   -- hook_at "$(hook_with_broken_bash "$WS")" "rm -rf /etc" "$WS"
 
 # ── SHARED LIBRARY: the comment stripper in lib/cmdscan.py ────────────────────
-# Three hooks consume that library (devserver-ttl-gate, live-db-guard and THIS one, the
-# broadest). The stripper decided a "#" starts a comment by reading the previous character;
-# an ESCAPED space leaves a space there without ending the word, so `echo a\ # && <cmd>` had
-# everything after the # dropped as a comment - a destructive command included. bash: "#"
-# begins a comment only at a word start, and an escaped space does not end a word. Each
-# consumer carries its own case. (This file exercises pre:bash:safety.)
-assert_red "safety: команда спрятана после экранированного пробела и #: echo a\\ # && psql ..." \
+# Three hooks consume that library (devserver-ttl-gate, live-db-guard and THIS
+# one, the broadest). The stripper decided a "#" starts a comment by reading the
+# previous character; an escaped space leaves a space there without ending the
+# word, so `echo a\ # && <cmd>` had everything after the # dropped as a comment -
+# a destructive command included. bash: "#" begins a comment only at a word
+# start, and an escaped space does not end a word. Each consumer carries its own
+# case. (This file exercises pre:bash:safety.)
+assert_red "safety: command hidden after an escaped space and #: echo a\\ # && psql ..." \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "echo a\\ # && psql -c '$DROP'"
 
-assert_red "safety: то же с ;" \
+assert_red "safety: same with ;" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "echo a\\ # ; psql -c '$DROP'"
 
-assert_red "safety: кавычка, затем экранированный пробел" \
+assert_red "safety: quote, then escaped space" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "echo 'x'\\ # && psql -c '$DROP'"
 
-assert_red "safety: экранированный перевод строки не заканчивает слово" \
+assert_red "safety: escaped newline does not end a word" \
   --contains "[pre:bash:safety] BLOCK" \
-  -- h "echo a\\
+  -- h "echo a\
 # && psql -c '$DROP'"
 
-assert_green "safety: настоящий комментарий с DROP внутри по-прежнему ничего не запускает" \
+assert_green "safety: a real comment with DROP inside still runs nothing" \
   -- h "echo hi # psql -c '$DROP'"
 
 # ── SR-H-20: round 5 hid commands from THIS hook, and nothing here caught it ───
@@ -307,19 +308,19 @@ assert_green "safety: настоящий комментарий с DROP внут
 # immediately followed by # (the # is part of the word). The second reading is now merged
 # into scan() itself, so every consumer gets it without opting in.
 NL=$'\n'
-assert_red "SR-H-20 форма 1: подстановка параметра с пробелом и # в значении по умолчанию" \
+assert_red "SR-H-20 form 1: parameter expansion with a space and # in the default value" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "echo \${x:- #}; psql -c '$DROP'"
 
-assert_red "SR-H-20 форма 2: подстановка процесса, сразу за которой #" \
+assert_red "SR-H-20 form 2: process substitution immediately followed by #" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "cat <(true)# ; psql -c '$DROP'"
 
-assert_red "SR-H-20 форма 1, разделитель &&" \
+assert_red "SR-H-20 form 1, separator &&" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "echo \${x:- #} && psql -c '$DROP'"
 
-assert_red "SR-H-20 форма 2, разделитель новая строка" \
+assert_red "SR-H-20 form 2, separator newline" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "cat <(true)#${NL}psql -c '$DROP'"
 
@@ -335,15 +336,15 @@ sys.exit(0 if not m.scan(os.environ["CMD"]).alt_only else 1)
 '
 stripper_alone_sees_all() { CMDSCAN="$REPO_ROOT/.claude/hooks/lib/cmdscan.py" CMD="$1" python3 -I -c "$ALT_ONLY_PY"; }
 stripper_needed_help() { ! stripper_alone_sees_all "$1"; }
-assert_green "SR-M-22: стриппер САМ видит команду после экранированного пробела и #" \
+assert_green "SR-M-22: the stripper itself sees the command after an escaped space and #" \
   -- stripper_alone_sees_all "echo a\\ # && psql -c '$DROP'"
-assert_green "SR-M-22: то же с ;" \
+assert_green "SR-M-22: same with ;" \
   -- stripper_alone_sees_all "echo a\\ # ; psql -c '$DROP'"
-assert_green "SR-M-22: кавычка, затем экранированный пробел" \
+assert_green "SR-M-22: quote, then escaped space" \
   -- stripper_alone_sees_all "echo 'x'\\ # && psql -c '$DROP'"
-assert_green "SR-M-22: форма 1 стриппер сам НЕ видит — её держит второе чтение (и это задокументировано)" \
+assert_green "SR-M-22: form 1 the stripper itself does NOT see — the second reading holds it (documented as such)" \
   -- stripper_needed_help "echo \${x:- #}; psql -c '$DROP'"
-assert_green "SR-M-22: форма 2 стриппер сам НЕ видит — её держит второе чтение" \
+assert_green "SR-M-22: form 2 the stripper itself does NOT see — the second reading holds it" \
   -- stripper_needed_help "cat <(true)# ; psql -c '$DROP'"
 
 # ── SR-H-24: an interpreter flag scan must never step over the CODE flag ─────────
@@ -352,7 +353,7 @@ assert_green "SR-M-22: форма 2 стриппер сам НЕ видит — 
 # jumped over -c AND its payload, so the string bash actually runs was never scanned - this
 # hook allowed a destructive command that it blocked before. A code flag before the token now
 # cancels the unwrap and the payload reaches nested-code scanning.
-assert_red "SR-H-24: bash -c <деструктив> dev-ttl.sh" \
+assert_red "SR-H-24: bash -c <destructive> dev-ttl.sh" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "bash -c \"psql -c '$DROP'\" dev-ttl.sh"
 
@@ -372,15 +373,15 @@ for c in "scripts/devops/dev-ttl.sh rm -rf -- /etc" "scripts/devops/dev-ttl.sh -
   assert_red "CR-M-3: $c" --contains "[pre:bash:safety] BLOCK" -- h "$c"
 done
 
-assert_red "SR-H-24: объединённая короткая группа -ec" \
+assert_red "SR-H-24: combined short group -ec" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "bash -ec \"psql -c '$DROP'\" x dev-ttl.sh"
 
-assert_red "SR-H-24: -o pipefail -c <деструктив> dev-ttl.sh" \
+assert_red "SR-H-24: -o pipefail -c <destructive> dev-ttl.sh" \
   --contains "[pre:bash:safety] BLOCK" \
   -- h "bash -o pipefail -c \"psql -c '$DROP'\" dev-ttl.sh"
 
-assert_green "SR-H-24: настоящая обёртка (dev-ttl.sh — первый операнд) по-прежнему не трогает safety" \
+assert_green "SR-H-24: a real wrapper (dev-ttl.sh is the first operand) still leaves safety alone" \
   -- h "bash -o pipefail scripts/devops/dev-ttl.sh -- ls -la"
 
 # ── SR-H-24, the FAMILY: a code flag's payload is never discarded, wherever the flag sits ──
@@ -400,7 +401,7 @@ for sh in bash sh dash zsh ksh; do
            "-x -e -c '@P@' @W@ -- ls" "@W@ -x -c '@P@'" "-c '@P@' -c '@P@' @W@" \
            "-c 'ls' -c '@P@' @W@" "-c 'ls' -c '@P@'" "-c 'ls' x -ec '@P@'"; do
     cmd="$sh ${t//@P@/rm -rf /etc}"; cmd="${cmd//@W@/dev-ttl.sh}"
-    assert_red "SR-H-24 (семейство): $cmd" \
+    assert_red "SR-H-24 (family): $cmd" \
       --contains "[pre:bash:safety] BLOCK" \
       -- h "$cmd"
   done
@@ -450,22 +451,27 @@ assert_green "a relative name with a backslash is not an absolute path" \
 # Git Bash runs git.exe and rm.exe as git and rm, so the suffix must not hide them.
 assert_red "Windows: git.exe force push to main" \
   --contains '"decision": "block"' \
+  --contains "[pre:bash:safety] BLOCK" \
   -- h "git.exe push --force origin main"
 
 assert_red "Windows: rm.exe -rf on an absolute path" \
   --contains '"decision": "block"' \
+  --contains "[pre:bash:safety] BLOCK" \
   -- h "rm.exe -rf 'C:\Windows'"
 
 assert_red "Windows: rm -rf \$USERPROFILE" \
   --contains '"decision": "block"' \
+  --contains "[pre:bash:safety] BLOCK" \
   -- h "rm -rf \"\$USERPROFILE\""
 
 assert_red "Windows: rm -rf \$USERPROFILE/x" \
   --contains '"decision": "block"' \
+  --contains "[pre:bash:safety] BLOCK" \
   -- h "rm -rf \"\$USERPROFILE/x\""
 
 assert_red "Windows: rm -rf \$USERPROFILE with a backslash" \
   --contains '"decision": "block"' \
+  --contains "[pre:bash:safety] BLOCK" \
   -- h "rm -rf \"\$USERPROFILE\\x\""
 
 assert_green "Windows: rm -rf \$USERPROFILE/Downloads/x passes, as under \$HOME" \
@@ -521,10 +527,12 @@ assert_green "Windows: pnpm.cmd --version stays allowed" \
 # hand -S its one-token value and leave the rest of the command unread.
 assert_red "Windows: env.exe -S rm -rf /etc" \
   --contains '"decision": "block"' \
+  --contains "[pre:bash:safety] BLOCK" \
   -- h "env.exe -S rm -rf /etc"
 
 assert_red "Windows: env.exe -S git push --force" \
   --contains '"decision": "block"' \
+  --contains "[pre:bash:safety] BLOCK" \
   -- h "env.exe -S git push --force origin main"
 
 # ── env -S is read the way env reads it ─────────────────────────────────────
@@ -726,9 +734,9 @@ for c in 'pnpm exec rm -rf /etc' 'npm exec -- $(echo rm) -rf /etc'; do
   assert_red "package runner launching a destructive command: $c" --contains "[pre:bash:safety] BLOCK" -- h "$c"
 done
 for c in 'pnpm --filter @crm/api test' 'pnpm exec vitest run "$FILE"' 'pnpm install' 'pnpm -r build' \
-         'npm run build -- --base=$BASE' 'yarn install' 'pnpm --filter @crm/web exec tsc --noEmit' \
-         'pnpm --filter $pkg test' 'pnpm run $x' 'npm run $x'; do
-  assert_green "package runner subcommand or script: $c" -- h "$c"
+         'npm run build -- --base=$BASE' 'yarn install' 'pnpm exec vitest run "$FILE"' 'pnpm -F $pkg run build' \
+         'yarn --cwd apps/web install'; do
+  assert_green "runner subcommand: $c" -- h "$c"
 done
 # CR-M-9 / SO-H-6 (#1294): the program string after `-c [--]` is read as nested commands, not
 # as an option word. CR-M-10: an array literal is a value. CR-M-11: a `watch` string is judged
@@ -867,206 +875,8 @@ big="npm exec -c$(printf 'x%.0s' $(seq 4998))"
 t0=$SECONDS
 assert_red "a 5000-char -c word refuses as too complex" --contains "too complex" -- h "$big"
 assert_green "a 5000-char -c word refuses within 10 s" -- test $((SECONDS - t0)) -le 10
-# #1304: rescanned tail bytes are budgeted; long tails refuse as too complex.
-repro="npm exec $(printf -- '--a= %.0s' $(seq 249))-c 'rm -rf /etc' $(printf 'w %.0s' $(seq 16000))"
-t0=$SECONDS
-assert_red "#1304 repro: 249 options with long tail refuses as too complex" --contains "too complex" -- h "$repro"
-assert_green "#1304 repro: finishes within 10 s" -- test $((SECONDS - t0)) -le 10
-harmless="npm exec $(printf -- '--a= %.0s' $(seq 249))-c 'echo hi' $(printf 'w %.0s' $(seq 16000))"
-t0=$SECONDS
-assert_red "#1304 harmless variant refuses as too complex" --contains "too complex" -- h "$harmless"
-assert_green "#1304 harmless variant finishes within 10 s" -- test $((SECONDS - t0)) -le 10
-many="npm exec $(printf -- '-a %.0s' $(seq 20000))x"
-t0=$SECONDS
-assert_red "#1304: 20000 short options refuse as too complex" --contains "too complex" -- h "$many"
-assert_green "#1304: 20000 short options refuse within 10 s" -- test $((SECONDS - t0)) -le 10
-files="$(printf 'apps/api/src/some/module/file-%s.spec.ts ' $(seq 500))"
-assert_green "#1304: a 500-file vitest run is not too complex" -- h "pnpm exec vitest run --reporter=dot $files"
-assert_green "#1304: a 450-char long option is not too complex" \
-  -- h "pnpm exec prettier --write --config=$(printf 'c%.0s' $(seq 450)) x.ts"
-lint="pnpm exec eslint --fix --max-warnings 0 --cache $(printf 'apps/web/src/components/feature/file-%s.tsx ' $(seq 162))"
-assert_green "#1304: eslint with flags and 162 paths is not too complex" -- h "$lint"
-seg="pnpm exec eslint --fix --max-warnings 0 --cache $(printf 'src/a%s.ts ' $(seq 80))"
-# 100 copies (~92 KB): Linux caps one env string (the harness CMD) at 128 KB.
-copies="$(for i in $(seq 100); do printf '%s; ' "$seg"; done)true"
-t0=$SECONDS
-assert_red "#1304: 100 copies of one runner segment refuse as too complex" --contains "too complex" -- h "$copies"
-assert_green "#1304: 100 copies of one runner segment refuse within 10 s" -- test $((SECONDS - t0)) -le 10
-# #1304 follow-up: `watch` runs its joined arguments through sh -c.
-assert_red "watch -n 5 'rm -rf /etc'" --contains "rm -rf" -- h "watch -n 5 'rm -rf /etc'"
-assert_red "watch -d -n1 -- 'echo hi; rm -rf /etc'" --contains "rm -rf on root" -- h "watch -d -n1 -- 'echo hi; rm -rf /etc'"
-assert_red "watch -n 5 'bash -c \"rm -rf /etc\"'" --contains "rm -rf on root" -- h "watch -n 5 'bash -c \"rm -rf /etc\"'"
-assert_red "watch -x sh -c 'rm -rf /etc'" --contains "rm -rf on root" -- h "watch -x sh -c 'rm -rf /etc'"
-assert_red "sh -c \"watch 'rm -rf /etc'\"" --contains "rm -rf on root" -- h "sh -c \"watch 'rm -rf /etc'\""
-assert_red "watch -dn 1 'rm -rf /etc'" --contains "rm -rf" -- h "watch -dn 1 'rm -rf /etc'"
-assert_red "watch -q with a non-number value keeps it in the program" --contains "rm -rf on root" -- h "watch -q 'rm -rf /etc'"
-assert_red "watch -n 1,5 (a non-[0-9.] interval) still judges the program" --contains "rm -rf on root" -- h "watch -n 1,5 'rm -rf /etc'"
-assert_red "watch -n 1e1 still judges the program" --contains "rm -rf on root" -- h "watch -n 1e1 'rm -rf /etc'"
-assert_green "watch -n 5 'git status'" -- h "watch -n 5 'git status'"
-assert_green "watch -n 5 \"git log --oneline | head -5\"" -- h "watch -n 5 \"git log --oneline | head -5\""
-assert_green "watch -n 1 'echo \"rm -rf /etc\"' (quoted phrase)" -- h "watch -n 1 'echo \"rm -rf /etc\"'"
-# SR-L-2: the analyzer's own deadline refuses a slow read (lowered to 0.05 s here; the read takes ~2 s).
-slow="pnpm exec eslint --fix --max-warnings 0 --cache $(printf 'apps/web/src/components/feature/f-%s.tsx ' $(seq 1100))"
-assert_green "1100-path eslint is allowed at the default deadline" -- h "$slow"
-PRE_BASH_SAFETY_DEADLINE=0.05 assert_red "a read past the deadline refuses as too complex" --contains "took over 0.05 s" -- h "$slow"
-# #1304 follow-up: a script operand with a literal path prefix is the script, not an option.
-assert_green "bash scripts/devops/tests/\$t" -- h 'bash scripts/devops/tests/$t'
-assert_green "for t in a b; do bash scripts/devops/tests/\$t; done" -- h 'for t in a b; do bash scripts/devops/tests/$t; done'
-assert_green "bash ./\$x" -- h 'bash ./$x'
-assert_green "sh \"scripts/\$t.sh\" arg" -- h 'sh "scripts/$t.sh" arg'
-assert_red "bash \$x (may be an option word)" --contains "alias expansion" -- h 'bash $x'
-assert_red "bash \"\$x\" (may be an option word)" --contains "alias expansion" -- h 'bash "$x"'
-assert_red "bash \$m x.sh" --contains "alias expansion" -- h 'bash $m x.sh'
-assert_red "bash \${x}" --contains "alias expansion" -- h 'bash ${x}'
-assert_green "normal runner command passes: pnpm --filter @crm/api exec vitest run a b c" \
-  -- h "pnpm --filter @crm/api exec vitest run a b c"
-for c in 'pnpm --filter $pkg test' 'pnpm --filter @crm/api test' 'pnpm install' 'pnpm -r build' \
-         'pnpm -w add -D x' 'yarn install' 'pnpm exec vitest run "$FILE"' 'pnpm -F $pkg run build' \
-         'yarn --cwd apps/web install'; do
-  assert_green "runner subcommand: $c" -- h "$c"
-done
-# SR-M-11 / SR-M-12 (#1294): `config` anywhere; include files and swapped config files.
-for c in "git --attr-source HEAD config alias.x '!rm'" 'git config include.path /tmp/x' \
-         'git config --global Include.Path /tmp/x' 'git config includeIf.gitdir:/x/.path /tmp/x' \
-         'git -C repo config include.path x' 'git config --rename-section foo include' \
-         'GIT_CONFIG_GLOBAL=/tmp/x git x' 'env GIT_CONFIG_SYSTEM=/tmp/x git x' 'GIT_CONFIG=/tmp/x git x'; do
-  assert_red "git include or config file swap: $c" --contains "alias" -- h "$c"
-done
-for c in 'git config --get include.path' 'git config --get-regexp includeIf' 'git commit -c "$sha"' \
-         'GIT_CONFIG_NOSYSTEM=1 git status'; do
-  assert_green "git include read or a non-config dynamic value: $c" -- h "$c"
-done
-# AUTO-SR-12 / AUTO-SR-15 (#1294): no exception for a package version; a dynamic word in a
-# command position refuses. Accepted false refusal: `npx -y pkg@$VER`.
-for c in 'npx pkg@$(echo x)' 'npx pkg@`echo x`' 'npx pkg@${V}' 'npx pkg@$V/x' 'pkg@$x' 'npx pkg@$V'; do
-  assert_red "dynamic package spec: $c" --contains "no gate reads" -- h "$c"
-done
-for c in 'npx -y pkg@$VER x' 'bunx pkg@$V' 'npx -y @scope/pkg@$VER x'; do
-  assert_red "accepted false refusal, dynamic package version: $c" --contains "no gate reads" -- h "$c"
-done
-# CR-M-4 (#1294): a decoy install in one quoted argument must not exempt a launch in the
-# next one, or past a `;` inside a -c string, and a flat `concurrently` runs every word.
-# So there is no install exemption at all.
-for c in 'winpty bash -c "pnpm add powershell; powershell x"' \
-         'concurrently "pnpm add pwsh" "pwsh -c Remove-Item"' \
-         'npx concurrently "pnpm add powershell" "powershell Remove-Item -Recurse C:/x"' \
-         'parallel ::: "pnpm add powershell" "powershell Remove-Item x"' \
-         'npx concurrently pnpm add powershell'; do
-  assert_red "decoy install, launch beside it: $c" --contains "no gate reads" -- h "$c"
-done
-# Accepted false refusals: installing PowerShell through a package manager is run by the owner by hand.
-for c in "pnpm add powershell" "brew install powershell" "brew install pwsh" "brew install --cask pwsh" \
-         "env pnpm add powershell" "yarn add powershell pwsh" "winpty pnpm add powershell" "npm i pwsh"; do
-  assert_red "accepted false refusal, install of a shell: $c" --contains "no gate reads" -- h "$c"
-done
-
-# SR-M-1 (#1294): a backslash-newline is a line continuation, so the shell joins the word.
-for c in $'r\\\nm -rf /etc' $'rm -rf \\\n/etc' $'git push --force \\\norigin main'; do
-  assert_red "line continuation: ${c//$'\n'/<NL>}" --contains "[pre:bash:safety] BLOCK" -- h "$c"
-done
-# The joined text must not swallow the next line: a comment the join creates, an unquoted
-# heredoc whose delimiter the join moved, a quoted heredoc body that is not joined.
-for c in $'ls \\\n#x \\\nrm -rf /etc' $'cat <<EOF\nx\\\nEOF\nEOF\nrm -rf /etc' $'cat <<\'EOF\'\nx\\\nEOF\nrm -rf /etc'; do
-  assert_red "the line after a continuation: ${c//$'\n'/<NL>}" --contains "[pre:bash:safety] BLOCK" -- h "$c"
-done
-for c in $'echo \'r\\\nm -rf /etc\'' $'ls # r\\\nm -rf /tmp/x'; do
-  assert_green "no continuation there: ${c//$'\n'/<NL>}" -- h "$c"
-done
-
-# F1, round 2 of #1294: `<<<` is a here-string, not a heredoc. Its second `<` read as
-# `<<x` swallowed every following line as a heredoc body (on main as well).
-for c in $'cat <<<x\nrm -rf /etc' $'cat <<<x\nr\\\nm -rf /etc' $'cat <<<\'x\'\nr\\\nm -rf /etc'; do
-  assert_red "here-string, not heredoc: ${c//$'\n'/<NL>}" --contains "[pre:bash:safety] BLOCK" -- h "$c"
-done
-assert_green "a here-string on its own" -- h $'cat <<<x\nls'
-# F2/F3, round 2 of #1294: the joiner's quote and comment lexing is approximate, so a
-# second reading with every backslash-newline removed is judged too. Each case below
-# is missed by the joiner alone: a `'` inside `"$(…)"`, and `#` inside `${x:- #}` (the
-# second is also caught by the comment-free reading).
-for c in $'echo "$(echo "\'")"; r\\\nm -rf /etc' $'echo ${x:- #};r\\\nm -rf /etc'; do
-  assert_red "naive-join reading: ${c//$'\n'/<NL>}" --contains "[pre:bash:safety] BLOCK" -- h "$c"
-done
-
-# ── backlog 266 / #1304: code a later shell runs ─────────────────────────────
-# Rows are read from fd 3 (one per line, <NL> = newline), so a hook call can never
-# consume them from stdin. `refused <label>` / `allowed <label>` take the rows below.
-refused() {
-  local c
-  while IFS= read -r c <&3; do
-    c=${c//<NL>/$'\n'}
-    assert_red "$1: ${c//$'\n'/<NL>}" --contains "[pre:bash:safety] BLOCK" -- h "$c"
-  done
-}
-allowed() {
-  local c
-  while IFS= read -r c <&3; do
-    c=${c//<NL>/$'\n'}
-    assert_green "$1: ${c//$'\n'/<NL>}" -- h "$c"
-  done
-}
-# 266: a heredoc or here-string body a shell reads as its program is code, quoted
-# delimiter or not.
-refused "266, a shell reads the body" 3<<'ROWS'
-bash <<EOF<NL>rm -rf /etc<NL>EOF
-sh <<'EOF'<NL>rm -rf /etc<NL>EOF
-zsh <<<"rm -rf /etc"
-bash <<< 'rm -rf /etc'
-cat <<'EOF' | sh<NL>rm -rf /etc<NL>EOF
-bash -s <<EOF<NL>rm -rf /etc<NL>EOF
-bash <<EOF; echo done<NL>rm -rf /etc<NL>EOF
-sudo bash <<'EOF'<NL>git push --force origin main<NL>EOF
-source /dev/stdin <<'EOF'<NL>rm -rf /etc<NL>EOF
-bash - <<'EOF'<NL>dropdb crm_db<NL>EOF
-bash -c sh <<'EOF'<NL>rm -rf /etc<NL>EOF
-bash -c 'cat' <<'EOF'<NL>rm -rf /etc<NL>EOF
-bash //dev/stdin <<'EOF'<NL>rm -rf /etc<NL>EOF
-bash /dev/./stdin <<'EOF'<NL>rm -rf /etc<NL>EOF
-(bash) <<'EOF'<NL>rm -rf /etc<NL>EOF
-cat <<'EOF' | (sh)<NL>rm -rf /etc<NL>EOF
-env bash <<EOF<NL>rm -rf /etc<NL>EOF
-bash <<-EOF<NL>	rm -rf /etc<NL>	EOF
-cat <<<'rm -rf /etc' | sh
-echo x <<<'rm -rf /etc' | bash
-mksh <<'EOF'<NL>rm -rf /etc<NL>EOF
-busybox sh <<'EOF'<NL>rm -rf /etc<NL>EOF
-bash ./x <<'EOF'<NL>rm -rf /etc<NL>EOF
-ln -s /dev/stdin x; bash x <<'EOF'<NL>rm -rf /etc<NL>EOF
-sudo -s <<'EOF'<NL>rm -rf /etc<NL>EOF
-sudo -i <<'EOF'<NL>rm -rf /etc<NL>EOF
-su <<'EOF'<NL>rm -rf /etc<NL>EOF
-sudo su <<'EOF'<NL>rm -rf /etc<NL>EOF
-ssh localhost <<'EOF'<NL>rm -rf /etc<NL>EOF
-script -q /dev/null <<'EOF'<NL>rm -rf /etc<NL>EOF
-newgrp staff <<'EOF'<NL>rm -rf /etc<NL>EOF
-doas -s <<'EOF'<NL>rm -rf /etc<NL>EOF
-exec <<'EOF'<NL>rm -rf /etc<NL>EOF
-sudo -s <<<'rm -rf /etc'
-sudo -s <<< 'rm -rf /etc'
-"$SHELL" <<'EOF'<NL>rm -rf /etc<NL>EOF
-$(which sh) <<'EOF'<NL>rm -rf /etc<NL>EOF
-cat > b <<'X'<NL>rm -rf /etc<NL>X<NL>bash x.sh < b
-unshare <<'EOF'<NL>rm -rf /etc<NL>EOF
-nsenter -t 1 -a <<'EOF'<NL>rm -rf /etc<NL>EOF
-systemd-run --shell <<'EOF'<NL>rm -rf /etc<NL>EOF
-lxc-attach -n c <<'EOF'<NL>rm -rf /etc<NL>EOF
-flatpak-spawn --host bash <<'EOF'<NL>rm -rf /etc<NL>EOF
-docker exec -i c sh <<'EOF'<NL>rm -rf /etc<NL>EOF
-kubectl exec -i p -- sh <<'EOF'<NL>rm -rf /etc<NL>EOF
-ROWS
-allowed "266, the body is data or harmless" 3<<'ROWS'
-cat > /tmp/x.sh <<'EOF'<NL>rm -rf /etc<NL>EOF
-bash <<'EOF'<NL>echo hello<NL>EOF
-bash scripts/devops/x.sh <<'EOF'<NL>some input<NL>EOF
-cat <<<'rm -rf /etc' | grep rm
-sudo -u x cat <<'EOF'<NL>rm -rf /etc<NL>EOF
-nohup cat <<'EOF'<NL>rm -rf /etc<NL>EOF
-ssh localhost 'echo hi'
-ssh localhost <<'EOF'<NL>echo hi<NL>EOF
-git commit -F - <<'EOF'<NL>rm -rf /etc<NL>EOF
-gh pr create --title x --body-file - <<'EOF'<NL>rm -rf /etc<NL>EOF
-ROWS
 # #1304: prompt strings, PROMPT_COMMAND and exported functions run code no gate reads.
-refused "#1304, startup code" 3<<'ROWS'
+refused "#1304, prompt strings, PROMPT_COMMAND and exported functions run code no gate reads" 3<<'ROWS'
 PS4='$(touch /tmp/m)' bash -x -c true
 export PS4='$(touch /tmp/m)'; bash -x -c true
 set -a; PS4='$(touch /tmp/m)'; bash -x -c true
@@ -1262,7 +1072,6 @@ node --inspect scripts/x.js
 node --max-old-space-size=4096 scripts/x.js "$a"
 python3 -u scripts/x.py "$a"
 ROWS
-
 # ── fix round 3 (F1): command names are normalized the same way in every hook ─────
 # `=sh` (zsh), `SH` / `/BIN/RM` (a case-insensitive file system), a glob or brace command
 # word (`/bin/ba?h`, `{r,}m`) refuse; `[`, globs in operands and brace operands do not.

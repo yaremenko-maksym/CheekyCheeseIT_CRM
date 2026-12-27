@@ -202,10 +202,10 @@ done
 # A parameter expansion whose default value holds a space then #, and a process
 # substitution immediately followed by #, both run the next command in bash and zsh.
 # They are refused here, and they carry the label - the second reading did the work.
-assert_red "TTL gate SR-H-20 form 1: ${x:- #} then launch" \
+assert_red "TTL gate SR-H-20 form 1: \${x:- #} then launch" \
   --contains '"decision": "block"' \
   --contains "comment-free reading" \
-  -- h "echo ${x:- #}; pnpm --filter @crm/api dev"
+  -- h "echo \${x:- #}; pnpm --filter @crm/api dev"
 
 assert_red "TTL gate SR-H-20 form 2: <(true)# then launch" \
   --contains '"decision": "block"' \

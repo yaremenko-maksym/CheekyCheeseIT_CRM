@@ -87,7 +87,13 @@ from `deploy.yml` entirely — see §3/§5.
 
 **Result.** The first prod precount run after merging PR #443 (run 30691783655,
 2026-08-01) printed **0 Path-B rows** — prod has no historical record that needed
-transferring. Since the code with protection (`settleByCompany` HIGH-1 gate) was
+transferring:
+
+```
+drop-share-pending-parity PRE-COUNT (read-only, no writes yet): 0 Path-B rows
+```
+
+Since the code with protection (`settleByCompany` HIGH-1 gate) was
 already deployed in THIS SAME run (Step 4 always stood AFTER bringing up the new
 guarded api image — §2 above), new records of this class cannot appear. Zero — final,
 not "zero for now."
