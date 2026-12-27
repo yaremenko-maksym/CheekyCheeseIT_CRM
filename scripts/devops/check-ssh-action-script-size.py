@@ -103,7 +103,8 @@ MAX_INLINE_BYTES = 100000
 # Any ref: a tag or a commit SHA. The first pattern knew tags only, so the guard
 # measured nothing from the day the workflows were pinned to SHAs, and stayed green.
 USES_RE = re.compile(r"^([ \t]*)uses:\s*appleboy/ssh-action@\S+\s*(?:#.*)?$")
-MENTION_RE = re.compile(r"^[^#]*\buses:.*appleboy/ssh-action", re.IGNORECASE)
+# Every other line that names the action, except a comment.
+MENTION_RE = re.compile(r"^(?!\s*#).*appleboy/ssh-action", re.IGNORECASE)
 # `script_path:` — the value is NOT `\S+`: `${{ github.workspace }}` has spaces
 # inside the expression.
 SCRIPT_PATH_RE = re.compile(r"^(\s*)script_path:\s*(.+?)\s*$")

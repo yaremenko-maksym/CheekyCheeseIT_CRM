@@ -243,6 +243,10 @@ assert_red "a uses: form the guard cannot read -> red, not silently unmeasured" 
   --contains "cannot read" \
   -- run_guard "$(make_big_case quoted-uses '"appleboy/ssh-action@v1.2.0"' '' 2600)"
 
+assert_red "an action named on the line below uses: -> red, not silently unmeasured" \
+  --contains "cannot read" \
+  -- run_guard "$(make_big_case folded-uses $'>-\n          appleboy/ssh-action@v1.2.0' '' 2600)"
+
 assert_red "CHEAT: a comment claims the script moved to script_path, the block is still inline -> red" \
   --contains "over budget by" \
   -- run_guard "$(make_big_case comment-claims-moved 'appleboy/ssh-action@v1.2.0' \

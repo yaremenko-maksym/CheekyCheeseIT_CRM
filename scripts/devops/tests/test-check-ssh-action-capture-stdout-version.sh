@@ -177,4 +177,12 @@ assert_red "a commit SHA without its version -> red, not silently unchecked" \
   --contains "cannot read" \
   -- run_guard "$(make_case sha-bare "${SUPPORTED_YML/@v1.2.3/@$NEW_SHA}")"
 
+assert_red "a quoted uses key -> red, not silently unchecked" \
+  --contains "cannot read" \
+  -- run_guard "$(make_case quoted-key "${BROKEN_PIN_YML/uses: appleboy\/ssh/\"uses\": appleboy/ssh}")"
+
+assert_red "a quoted capture_stdout value counts as set -> red" \
+  --contains "pinned @v1.2.0" \
+  -- run_guard "$(make_case quoted-true "${BROKEN_PIN_YML/capture_stdout: true/capture_stdout: 'true'}")"
+
 guard_test_summary "test-check-ssh-action-capture-stdout-version.sh"

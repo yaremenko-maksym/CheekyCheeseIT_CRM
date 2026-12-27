@@ -73,8 +73,9 @@ USES_RE = re.compile(
     r"^([ \t]*)uses:\s*appleboy/ssh-action@"
     r"(?:v([0-9]+(?:\.[0-9]+){0,2})\s*(?:#.*)?|[0-9a-f]{40}\s+#\s*v([0-9]+(?:\.[0-9]+){0,2})\b.*)$"
 )
-MENTION_RE = re.compile(r"^[^#]*\buses:.*appleboy/ssh-action", re.IGNORECASE)
-CAPTURE_STDOUT_RE = re.compile(r"^\s*capture_stdout:\s*true\s*(?:#.*)?$")
+# Every other line that names the action, except a comment.
+MENTION_RE = re.compile(r"^(?!\s*#).*appleboy/ssh-action", re.IGNORECASE)
+CAPTURE_STDOUT_RE = re.compile(r"^\s*capture_stdout:\s*(['\"]?)true\1\s*(?:#.*)?$")
 
 
 def parse_version(v):
