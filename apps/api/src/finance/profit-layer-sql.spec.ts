@@ -189,7 +189,7 @@ describe('readers map the rows', () => {
     await expect(readManagerEarned(db, { managerId: 'm' })).resolves.toEqual([
       { managerId: 'm', periodMonth: '2026-12', currency: 'USD', earned: '-12.5' },
     ])
-    expect(render(execute.mock.calls[0][0]).params).toEqual(['m'])
+    expect(render(execute.mock.calls[0]![0]).params).toEqual(['m'])
   })
 
   it('readProjectNetProfit', async () => {
@@ -199,7 +199,7 @@ describe('readers map the rows', () => {
     await expect(readProjectNetProfit(db, {})).resolves.toEqual([
       { projectId: 'p', periodMonth: '2027-01', currency: 'UAH', netProfit: '100' },
     ])
-    expect(render(execute.mock.calls[0][0]).sql).toContain('AS net_profit')
+    expect(render(execute.mock.calls[0]![0]).sql).toContain('AS net_profit')
   })
 
   it('readUncountedProfitRows', async () => {
@@ -254,7 +254,7 @@ describe('readers map the rows', () => {
       txDate: new Date('2026-12-10T12:00:00.000Z'),
     })
     expect(row!.txDate!.toISOString()).toBe('2026-12-10T12:00:00.000Z')
-    expect(render(execute.mock.calls[0][0]).params).toEqual(['mgr-1'])
+    expect(render(execute.mock.calls[0]![0]).params).toEqual(['mgr-1'])
   })
 })
 

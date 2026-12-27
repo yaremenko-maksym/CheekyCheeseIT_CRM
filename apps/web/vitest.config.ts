@@ -182,6 +182,7 @@ export default defineConfig({
     // Raise testTimeout and limit workers so heavy tests don't hit the wall.
     // (Vitest 4 removed `poolOptions.forks.maxForks`; `maxWorkers` is the cap.)
     testTimeout: worktree ? 30000 : 15000,
+    hookTimeout: worktree ? 30000 : 15000,
     ...(worktree && { pool: 'forks', maxWorkers: 2 }),
     projects: [
       {

@@ -21,7 +21,13 @@ vi.mock('./onchain-tx', async (orig) => ({
 }))
 
 const NOW = new Date('2026-12-10T10:00:00.000Z')
-const base = { displayName: 'U', email: 'u@x.com', avatarUrl: null, seniorSharePercent: 0 }
+const base = {
+  displayName: 'U',
+  email: 'u@x.com',
+  avatarUrl: null,
+  locale: 'uk' as const,
+  seniorSharePercent: 0,
+}
 const ADMIN: SessionUser = { ...base, id: 'admin-1', role: 'ADMIN' }
 const MANAGER: SessionUser = { ...base, id: 'manager-1', role: 'MANAGER' }
 const OUT_OF_SCOPE = { response: { code: 'FINANCE_MANAGER_CASH_OUT_OF_SCOPE' }, status: 403 }
@@ -98,7 +104,11 @@ function make(
   })
   const conn = {
     query: {
-      transactions: { findFirst: vi.fn(async () => (over === null ? undefined : tx)) },
+      transactions: {
+        findFirst: vi.fn(async (_query: { extras?: Record<string, unknown>; with?: unknown }) =>
+          over === null ? undefined : tx,
+        ),
+      },
       // D-PAY-SCOPE: the MANAGER gate reads no receiver; the one users read is the payer.
       users: { findFirst: vi.fn(async () => payer) },
       projects: { findFirst: vi.fn(async () => project) },
@@ -318,7 +328,7 @@ describe('paySalary — MANAGER pays any employee’s salary (owner 2026-12-20)'
   it('reads the pay scope with the row for a MANAGER only, and the receiver’s role', async () => {
     const h = make(employee, me)
     await h.svc.paySalary('salary-1', personal, MANAGER)
-    const arg = h.findTx.mock.calls[0]![0] as { extras?: Record<string, unknown>; with?: unknown }
+    const arg = h.findTx.mock.calls[0]![0]
     expect(arg.with).toEqual({ receiver: { columns: { role: true } } })
     expect(Object.keys(arg.extras ?? {})).toEqual(['payableSalaryInScope', 'inManagerReads'])
     // The driver selects each extra under its SQL alias; an empty one is a zero-length identifier.
@@ -339,7 +349,7 @@ describe('paySalary — MANAGER pays any employee’s salary (owner 2026-12-20)'
     }
     const a = make({}, { id: ADMIN.id, role: 'ADMIN', displayName: 'A' })
     await a.svc.paySalary('salary-1', personal, ADMIN)
-    expect((a.findTx.mock.calls[0]![0] as { extras?: unknown }).extras).toBeUndefined()
+    expect(a.findTx.mock.calls[0]![0].extras).toBeUndefined()
   })
 
   it.each([
@@ -510,7 +520,7 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
       NOT_PENDING,
     ],
   ])('a MANAGER never pays over %s, no write', async (_l, row, read, expected) => {
-    const h = make(row, M, undefined, { facts: read })
+    const h = make(row, M, undefined, read ? { facts: read } : {})
     await expect(h.svc.paySalary('salary-1', personal, MANAGER)).rejects.toMatchObject(expected)
     expect(h.updateWheres).toHaveLength(0)
   })
@@ -564,7 +574,7 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
   ])(
     'a MANAGER pays over %s with no receipt: kept, re-asserted, no receipt journaled as his',
     async (_l, row, read, kept) => {
-      const h = make(row, M, undefined, { facts: read })
+      const h = make(row, M, undefined, read ? { facts: read } : {})
       await expect(h.svc.paySalary('salary-1', none, MANAGER)).resolves.toEqual({ id: 'salary-1' })
       expect(h.sets[0]).toMatchObject({ status: 'PAID', senderId: MANAGER.id })
       expect(h.sets[0]).not.toHaveProperty('receiptDocumentId')
@@ -631,7 +641,7 @@ describe('paySalary — a receipt already on the row (fix round 6, SO-6; fix rou
   ])(
     'a MANAGER who sends no receipt over %s still gets the mandatory-receipt 400, no write',
     async (_l, row, read) => {
-      const h = make(row, M, undefined, { facts: read })
+      const h = make(row, M, undefined, read ? { facts: read } : {})
       await expect(h.svc.paySalary('salary-1', none, MANAGER)).rejects.toMatchObject({
         status: 400,
       })

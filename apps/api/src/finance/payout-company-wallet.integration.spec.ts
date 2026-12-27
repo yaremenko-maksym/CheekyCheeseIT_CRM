@@ -67,6 +67,7 @@ const SENIOR: SessionUser = {
   email: 'pay-senior@test.spec',
   displayName: 'Pay Senior',
   avatarUrl: null,
+  locale: 'uk',
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,

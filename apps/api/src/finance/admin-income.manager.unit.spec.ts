@@ -39,6 +39,7 @@ const ADMIN: SessionUser = {
   displayName: 'Admin',
   email: 'admin@x.com',
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 0,
 }
 const MANAGER: SessionUser = { ...ADMIN, id: 'manager-1', role: 'MANAGER' }
@@ -164,6 +165,7 @@ beforeEach(() => {
 
 describe('AdminIncomeService.createAdminIncome — MANAGER (PR 7b)', () => {
   const income = {
+    idempotencyKey: 'k-1',
     projectId: 'p-1',
     amount: 100,
     currency: 'UAH',

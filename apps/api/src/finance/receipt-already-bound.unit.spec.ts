@@ -35,6 +35,7 @@ function session(role: SessionUser['role'], id: string): SessionUser {
     displayName: role,
     email: `${id}@test.spec`,
     avatarUrl: null,
+    locale: 'uk',
     seniorSharePercent: 0,
   }
 }

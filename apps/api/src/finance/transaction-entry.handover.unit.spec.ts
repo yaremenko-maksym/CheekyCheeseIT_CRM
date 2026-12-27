@@ -21,6 +21,7 @@ const ADMIN: SessionUser = {
   displayName: 'Admin',
   email: 'admin@x.com',
   avatarUrl: null,
+  locale: 'uk',
   seniorSharePercent: 0,
 }
 const MANAGER: SessionUser = { ...ADMIN, id: 'manager-1', role: 'MANAGER' }

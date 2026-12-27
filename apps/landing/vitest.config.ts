@@ -56,6 +56,7 @@ export default defineConfig({
     setupFiles: ['./app/test/setup.ts'],
     include: ['app/**/*.{spec,test}.{ts,tsx}'],
     testTimeout: worktree ? 30000 : 15000,
+    hookTimeout: worktree ? 30000 : 15000,
     ...(worktree && {
       pool: 'forks',
       maxWorkers: 2,
