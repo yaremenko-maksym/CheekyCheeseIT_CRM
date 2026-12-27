@@ -84,6 +84,15 @@ const LIST_GUTTER = 'overflow-hidden [scrollbar-gutter:stable]'
 /** A button of the header takes a second line before it is wider than the page (large text). */
 // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
 const HEADER_BUTTON = 'h-auto max-w-full py-1 whitespace-normal'
+/** Split (≥ 900 tablet): each pane scrolls on its own. On a phone the pull gesture does. */
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+const PANED_COLUMN = 'flex min-h-0 min-w-0 flex-1 flex-col'
+/** By touch the padding above is inside, or the search field would stick under it. */
+const SCROLL_COLUMN =
+  // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+  'min-h-0 min-w-0 flex-1 overflow-y-auto pb-[calc(24px+var(--corner-room,0px))] [scrollbar-gutter:stable]'
+// Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+const DESK_COLUMN = `${SCROLL_COLUMN} px-6 pt-4`
 
 export const Route = createFileRoute('/_authenticated/finance/')({
   component: FinancePage,
@@ -385,6 +394,7 @@ function FinancePage() {
   // Shell v2 §3: from 900 px the tablet shows the detail beside the list (ADMIN / SENIOR only).
   const wide = useMediaQuery(PANE_QUERY)
   const split = device === 'tablet' && wide
+  const isPaned = split || isPhone
   // HR and JUNIOR keep one pane at every width of a tablet (§3.2).
   const isDetailPage = touchList && (!split || isHr || isJunior)
   useDetailAddress({
@@ -573,8 +583,8 @@ function FinancePage() {
   )
 
   return (
-    // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
     <div
+      // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
       className={cn('flex flex-col h-full', DOCK_ROOM)}
       data-corner-start
       data-testid="finance-page"
@@ -584,7 +594,7 @@ function FinancePage() {
         // The same gutter as the search and the cards under it, the room of their scrollbar included.
         <StickyPageHeader
           // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,StringLiteral: layout only; happy-dom computes no layout.
-          className={cn(touchList && 'px-4', !split && !isPhone && LIST_GUTTER)}
+          className={cn(touchList && 'px-4', !isPaned && LIST_GUTTER)}
         >
           {/* Header */}
           <div className="flex items-start justify-between">
@@ -636,33 +646,20 @@ function FinancePage() {
           closeDeskDetail()
         }}
       >
-        {/* Split (≥ 900 tablet): each pane scrolls on its own, so the page column does not. On a
-            phone the pull gesture owns the scroller. */}
-        <div
-          className={
-            split || isPhone
-              ? // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                'flex min-h-0 min-w-0 flex-1 flex-col'
-              : // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
-                cn(
-                  // By touch the padding above is inside, or the search field would stick under it.
-                  'flex-1 min-h-0 min-w-0 overflow-y-auto pb-[calc(24px+var(--corner-room,0px))]',
-                  !touchList && 'px-6 pt-4',
-                )
-          }
-          // Stryker disable next-line ObjectLiteral,StringLiteral: scrollbar gutter is layout; jsdom computes no layout
-          style={split || isPhone ? undefined : { scrollbarGutter: 'stable' }}
-        >
+        <div className={isPaned ? PANED_COLUMN : touchList ? SCROLL_COLUMN : DESK_COLUMN}>
           <div
             className={
-              // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
               split
-                ? 'flex min-h-0 flex-1'
+                ? // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+                  'flex min-h-0 flex-1'
                 : isPhone
-                  ? 'min-h-0 flex-1'
+                  ? // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+                    'min-h-0 flex-1'
                   : touchList
-                    ? 'space-y-3 pt-4'
-                    : 'space-y-6'
+                    ? // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+                      'space-y-3 pt-4'
+                    : // Stryker disable next-line StringLiteral: layout only; happy-dom computes no layout.
+                      'space-y-6'
             }
           >
             {/* task-senior-settle-in-tx-row. The two senior-settlement cards
@@ -673,7 +670,7 @@ function FinancePage() {
           (ADMIN only), mirroring the salary pay flow. */}
 
             {/* task-company-share-cta: first element, right above the list (spec §4.2). */}
-            {split || isPhone || !seniorStrip ? null : touchList ? (
+            {isPaned || !seniorStrip ? null : touchList ? (
               // Same 560 column and 16 px gutter as the list below it (§3.2 «SENIOR strip at 768»).
               <div className="px-4 sm:max-w-[560px]">{seniorStrip}</div>
             ) : (

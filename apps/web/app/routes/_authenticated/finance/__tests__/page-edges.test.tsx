@@ -40,6 +40,11 @@ vi.mock('@tanstack/react-router', async (orig) => ({
   Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
   createFileRoute: () => (options: unknown) => ({ options, useSearch: () => url.search }),
 }))
+vi.mock('@/components/crm/StickyPageHeader', () => ({
+  StickyPageHeader: ({ children }: { children?: React.ReactNode }) => (
+    <div data-testid="page-header">{children}</div>
+  ),
+}))
 const apiGet = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/axios', () => ({
   api: {
@@ -328,6 +333,18 @@ describe('/finance roles', () => {
     fireEvent.click(await screen.findByTestId('company-share-cta-button'))
     expect(await screen.findByTestId('company-share-income-checkbox-a')).toBeChecked()
     expect(screen.getByTestId('company-share-income-checkbox-b')).toBeChecked()
+  })
+
+  it.each([
+    ['ADMIN', 'mobile', 1],
+    ['SENIOR', 'mobile', 0],
+    ['SENIOR', 'desktop', 1],
+  ] as const)('%s, %s: %i bars over the list, none without a tool', async (role, at, count) => {
+    viewer.role = role
+    device.current = at
+    renderPage()
+    await screen.findByTestId('finance-page')
+    expect(screen.queryAllByTestId('page-header')).toHaveLength(count)
   })
 
   it('desktop: the C key opens create', async () => {
