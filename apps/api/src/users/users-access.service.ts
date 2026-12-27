@@ -114,18 +114,17 @@ export class UsersAccessService {
           'change-personal-email',
         )
       }
-      // ADMIN viewing self: hide own salary/share/payment-method/registration-date KPIs (own
-      // share is 50/50 with partner — not surfaced as user data). Otherwise full visibility.
+      // ADMIN viewing self: hide own salary/share/payment-method/registration-date KPIs (an
+      // ADMIN's own share is not surfaced as user data). Otherwise full visibility.
       fields.salary = !isSelf && targetIsSalaryRole
       fields.share = !isSelf && targetIsShareRole
       // task-648-fix-round-1 (QA-HIGH-1/QA-MED-2). A PENDING (unconfirmed)
       // share change is a narrower surface than the ACTIVE share itself —
       // task file: "ожидающее значение — только ADMIN и сам синьор". ADMIN
       // proposed it (or is about to act on it), so ADMIN sees it for any
-      // non-self target; HR see the ACTIVE `share` value (payroll
-      // need-to-know) but must NOT learn a change is even proposed — see
-      // `fields.sharePending` staying unset (false) in their own branches
-      // below, and `buildProfileView`'s use of this flag instead of `share`.
+      // non-self target. HR gets neither flag: `fields.share` and
+      // `fields.sharePending` stay unset (false) in its branch below. See
+      // `buildProfileView`'s use of this flag instead of `share`.
       fields.sharePending = !isSelf && targetIsShareRole
       // task-manager-share-slider AC 3: a MANAGER's share of net profit, ADMIN only (#1578 SR-H-1).
       fields.managerShare = target.role === 'MANAGER'
@@ -453,7 +452,7 @@ export class UsersAccessService {
   /**
    * JUNIOR viewing a SENIOR or DROP: true if the JUNIOR is an active project_member
    * on a non-archived project where projects.seniorId = targetId OR projects.dropId = targetId.
-   * Mirrors LegendsService.juniorCanViewLegend.
+   * Same active-membership rule as LegendsService.juniorCanAccess.
    */
   private async isJuniorUnderLegendSubject(juniorId: string, targetId: string): Promise<boolean> {
     // Step 1: collect active project IDs for this JUNIOR. task-project-draft-

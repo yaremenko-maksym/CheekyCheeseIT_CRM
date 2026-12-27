@@ -3,6 +3,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   bootManagerDenyApp,
   deniedReason,
+  ensureActiveTos,
   nsId,
   reachedReason,
   sweepManagerDeny,
@@ -204,10 +205,19 @@ describe.skipIf(!hasDatabaseUrl())('documents / contracts / invoices — MANAGER
     })
     expect(sign.status).toBeLessThan(500)
     expect(JSON.stringify(sign.body)).not.toContain(SENIOR_ID)
-    const accept = await app.call(app.manager, 'POST', '/api/tos/accept', { userId: SENIOR_ID })
-    expect(accept.status).toBeLessThan(500)
-    expect(JSON.stringify(accept.body)).not.toContain(SENIOR_ID)
-    expect(await count()).toEqual(before)
+    const dropTos = await ensureActiveTos(app)
+    try {
+      const tos = await app.call(app.manager, 'GET', '/api/tos/current')
+      const accept = await app.call(app.manager, 'POST', '/api/tos/accept', {
+        userId: SENIOR_ID,
+        tosVersionId: (tos.body as { id: string }).id,
+      })
+      expect(accept.status).toBe(409)
+      expect(JSON.stringify(accept.body)).not.toContain(SENIOR_ID)
+      expect(await count()).toEqual(before)
+    } finally {
+      await dropTos()
+    }
   })
 
   it('onboarding contract and ToS: answer about his own (already signed) state only', async () => {

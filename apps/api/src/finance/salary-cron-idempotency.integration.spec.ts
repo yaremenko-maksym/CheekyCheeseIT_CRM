@@ -395,7 +395,13 @@ describe.skipIf(!hasDatabaseUrl())(
       // Backfill re-invokes the cron for the same month and is the other half of
       // the measured defect: an ADMIN pressing it was enough to mint the second
       // salary. It must be just as inert.
-      await svc.backfillSalaryMonth(ADMIN_ACTOR, MONTH)
+      // It takes finished months only, so the clock stands after MONTH for this one call.
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2100-01-15T10:00:00.000Z') })
+      try {
+        await svc.backfillSalaryMonth(ADMIN_ACTOR, MONTH)
+      } finally {
+        vi.useRealTimers()
+      }
 
       const rows = await dbSvc.db.query.transactions.findMany({
         where: and(

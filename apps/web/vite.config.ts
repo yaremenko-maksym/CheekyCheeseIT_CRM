@@ -227,8 +227,8 @@ export default defineConfig({
           }
 
           // ── Command palette (cmdk) ────────────────────────────────────────
-          // Используется только внутри phone-input.tsx (выбор страны) и
-          // chip-полей HR/Accountant — везде за диалогом, не на первом экране.
+          // Used only behind a dialog (country picker, HR chip fields, command
+          // palette), never on the first screen.
           if (id.includes('node_modules/cmdk/')) {
             return 'vendor-cmdk'
           }

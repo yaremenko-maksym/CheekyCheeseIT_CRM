@@ -346,7 +346,7 @@ export class IncomeReceiptService {
 
   /**
    * PATCH /transactions/:id/receipt — attach or replace the receipt on an
-   * EXISTING transaction. Contract (pm-brief §6):
+   * EXISTING transaction. Contract:
    *
    * RBAC (defense-in-depth over the controller; NO @Roles on the route):
    *   - ADMIN → ANY transaction;

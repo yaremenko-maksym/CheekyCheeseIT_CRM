@@ -10,6 +10,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { meetingRecorderApi } from '@/lib/meeting-recorder-api'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { toast } from 'sonner'
 import { RecordingDetailDialog } from '../RecordingDetailDialog'
@@ -86,6 +87,16 @@ describe('RecordingDetailDialog — locale-aware byte sizes', () => {
     expect(screen.queryByText(/KB\b/)).not.toBeInTheDocument()
     expect(screen.queryByText(/MB\b/)).not.toBeInTheDocument()
   })
+})
+
+it('in English the player button says that it loads, not that it uploads', async () => {
+  await loadCatalog('en')
+  vi.mocked(meetingRecorderApi.prepareRecordingMediaPlayback).mockReturnValueOnce(
+    new Promise(() => {}),
+  )
+  renderDialog()
+  await userEvent.click(await screen.findByRole('button', { name: 'Open player' }))
+  expect(await screen.findByRole('button', { name: 'Loading…' })).toBeDisabled()
 })
 
 describe('RecordingDetailDialog — unlinking a recording', () => {

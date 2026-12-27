@@ -313,11 +313,13 @@ describe('AdminUserUpdateService.changeRole: the role read under the lock (SO-R4
 })
 
 describe('UserArchiveService: the cascade gate runs inside the transaction, after the lock', () => {
-  // The tx answers the locking read only; anything past it fails, which is enough to see the gate.
+  // The tx answers the locking reads only; anything past them fails, which is enough to see the gate.
   function harness(row: Record<string, unknown>) {
     const forUpdate = vi.fn(() => Promise.resolve([row]))
     const tx = {
-      select: vi.fn(() => ({ from: () => ({ where: () => ({ for: forUpdate }) }) })),
+      select: vi.fn(() => ({
+        from: () => ({ where: () => ({ for: forUpdate, orderBy: () => ({ for: forUpdate }) }) }),
+      })),
     }
     const db = { db: { transaction: (cb: (t: unknown) => unknown) => cb(tx) } }
     const svc = new UserArchiveService(
@@ -353,7 +355,9 @@ describe('UserArchiveService: the cascade gate runs inside the transaction, afte
       { status: 403 },
     )
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'mgr-1', 'd-1')
-    expect(h.tx.select).toHaveBeenCalledTimes(1)
+    // The drop, then his regular teams.
+    expect(h.forUpdate.mock.calls).toEqual([['update'], ['share']])
+    expect(h.tx.select).toHaveBeenCalledTimes(2)
   })
 
   it('archiveDrop by an ADMIN: no cascade gate', async () => {

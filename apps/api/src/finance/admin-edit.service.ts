@@ -395,7 +395,7 @@ export class AdminEditService {
 
           // AC2 — re-derive the version from the state we just locked and
           // compare. A MISMATCH means the world moved between the preview and
-          // this save (an accountant closed the obligation in another tab), so
+          // this save (another operator closed the obligation in another tab), so
           // the operator would be confirming something they were never shown.
           // Refuse and make them look again; a silent recompute IS the
           // preview-vs-fact divergence, just wearing a success response (ADR
@@ -589,7 +589,7 @@ export class AdminEditService {
           // and on the pay path the same code answers a row that is still
           // PENDING and still un-deleted. So it states the fact and the remedy
           // (reload, retry) and asserts no cause. The concrete cause belongs to
-          // the audit log, not to a string shown to an accountant.
+          // the audit log, not to a string shown to the operator.
           //
           // The full reasoning, and the three rounds of wording that led here,
           // are recorded in cascade-apply.unit.spec.ts, test "the refusal names

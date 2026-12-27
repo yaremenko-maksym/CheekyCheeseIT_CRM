@@ -179,12 +179,8 @@ export class SummaryService {
     //             SALARY, EXPENSE, ADMIN_TRANSFER, etc.) — the full HOLDING debit.
     // Drop role - phase 3 (spec §8.4): PAYOUT_CONFIRMED — the row inserted by
     // `confirmPayout` when ADMIN manually confirms an off-platform
-    // payout — also credits the chosen admin's balance. Phase 2 PAYOUT_ADMIN
-    // (automatic 50/50 split) remains untouched and continues to count too;
-    // both flows run in parallel per task scope ("Phase 2 auto-50/50 НЕ
-    // ТРОГАТЬ — manual flow живёт параллельно"). Senior-only / legacy admin
-    // balance values are unchanged because they never produce PAYOUT_CONFIRMED
-    // rows.
+    // payout — also credits the chosen admin's balance. PAYOUT_ADMIN rows
+    // of the removed automatic split are past rows and continue to count.
     // Roles that fail the RBAC guard at the top of this method never reach
     // here at all.
     //

@@ -124,7 +124,7 @@ export function computeDropDistribution(
 
 /**
  * Per-DROP financial aggregate — single source of truth shared by the
- * admin/accountant `getSummary` (full list of every drop) and the
+ * ADMIN `getSummary` (full list of every drop) and the
  * self-only `getDropSelfSummary` (one drop). Pure function over already
  * fetched transaction rows — no DB round-trips, no RBAC (callers gate).
  *
@@ -146,7 +146,7 @@ export function computeDropDistribution(
  *                             booked but not yet paid out.
  *
  * debtToCompany formula (derived from the DROP_INCOME → company lifecycle,
- * see `validateTransaction` + `PaymentChannelService`):
+ * see `validateTransaction` + `payPayoutRequest` / `confirmPayout`):
  *   At DROP_INCOME validation a placeholder PAYOUT row is booked with
  *   `senderId = drop.id`, `status = 'PENDING_PAYMENT'`,
  *   `amount = income × (1 − dropSharePercent/100)`. The drop pays the company

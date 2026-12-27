@@ -1,4 +1,5 @@
 import { ConflictException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common'
+import type { AcceptTosDto } from '@crm/shared'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
 import { denyUnderImpersonation } from '../common/impersonation-denial'
@@ -109,8 +110,7 @@ export class TosService {
     ip,
     userAgent,
     impersonatorId,
-    openedByUserId,
-    tosVersionId,
+    input,
   }: {
     userId: string
     ip: string | null
@@ -132,10 +132,8 @@ export class TosService {
      * `user.impersonatorId ?? null`.
      */
     impersonatorId: string | null
-    /** #1730 QA-L-4: whose wizard sent this (`acceptTosSchema`); not read under impersonation. */
-    openedByUserId: string | undefined
-    /** The version that was on the screen; undefined from an older web client. */
-    tosVersionId: string | undefined
+    /** #1730 QA-L-4: whose wizard sent this and the version it showed; not read under impersonation. */
+    input: AcceptTosDto | undefined
   }) {
     if (impersonatorId) {
       return denyUnderImpersonation(this.db, {
@@ -146,52 +144,36 @@ export class TosService {
       })
     }
 
-    if (openedByUserId?.toLowerCase() !== userId) {
+    if (input?.userId.toLowerCase() !== userId) {
       throw apiError('TOS_ACCEPT_ACCOUNT_CHANGED', HttpStatus.CONFLICT)
     }
 
-    const active = await this.getCurrent()
-    if (!active) throw new NotFoundException('No active ToS version')
+    const { tosVersionId } = input
 
-    // Atomic idempotent upsert: INSERT … ON CONFLICT (user_id, tos_version_id) DO NOTHING.
-    // Race-safe: concurrent requests compete at the DB level; the UNIQUE constraint
-    // guarantees only one row is ever inserted. If RETURNING is empty, the row already
-    // existed — fetch it explicitly.
-    const acceptedVersionId = tosVersionId ?? active.id
-    const insert = (db: Pick<DrizzleTx, 'insert'>) =>
-      db
-        .insert(tosAcceptances)
-        .values({
-          userId,
-          tosVersionId: acceptedVersionId,
-          acceptedIp: ip,
-          acceptedUserAgent: userAgent,
-        })
-        .onConflictDoNothing()
-        .returning()
+    if (!(await this.getCurrent())) throw new NotFoundException('No active ToS version')
 
     // FOR SHARE: `publish` updates the active row, so a publication either waits for this commit or is
     // seen here (read committed checks the condition again after the wait). FOR KEY SHARE would not do.
-    const [inserted] = tosVersionId
-      ? await this.db.db.transaction(async (tx) => {
-          const [shown] = await tx
-            .select({ id: tosVersions.id })
-            .from(tosVersions)
-            .where(and(eq(tosVersions.id, tosVersionId), eq(tosVersions.isActive, true)))
-            .for('share')
-          if (!shown) throw apiError('TOS_VERSION_CHANGED', HttpStatus.CONFLICT)
-          return insert(tx)
-        })
-      : await insert(this.db.db)
+    // ON CONFLICT (user_id, tos_version_id): a second acceptance of the version writes nothing.
+    const [inserted] = await this.db.db.transaction(async (tx) => {
+      const [shown] = await tx
+        .select({ id: tosVersions.id })
+        .from(tosVersions)
+        .where(and(eq(tosVersions.id, tosVersionId), eq(tosVersions.isActive, true)))
+        .for('share')
+      if (!shown) throw apiError('TOS_VERSION_CHANGED', HttpStatus.CONFLICT)
+      return tx
+        .insert(tosAcceptances)
+        .values({ userId, tosVersionId, acceptedIp: ip, acceptedUserAgent: userAgent })
+        .onConflictDoNothing()
+        .returning()
+    })
 
     if (inserted) return inserted
 
     // Row already existed (conflict suppressed) — return the existing acceptance.
     const existing = await this.db.db.query.tosAcceptances.findFirst({
-      where: and(
-        eq(tosAcceptances.userId, userId),
-        eq(tosAcceptances.tosVersionId, acceptedVersionId),
-      ),
+      where: and(eq(tosAcceptances.userId, userId), eq(tosAcceptances.tosVersionId, tosVersionId)),
     })
     if (!existing) throw new Error('Failed to resolve ToS acceptance after conflict')
     return existing
