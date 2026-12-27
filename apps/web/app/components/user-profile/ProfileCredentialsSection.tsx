@@ -24,14 +24,9 @@ import { RecordSection } from './RecordSection'
 interface ProfileCredentialsSectionProps {
   /** UUID of the JUNIOR whose project credentials are shown. */
   userId: string
-  /** The junior is archived: the passwords are only read. */
-  readOnly?: boolean
 }
 
-export function ProfileCredentialsSection({
-  userId,
-  readOnly = false,
-}: ProfileCredentialsSectionProps) {
+export function ProfileCredentialsSection({ userId }: ProfileCredentialsSectionProps) {
   const query = useUserCredentials(userId)
   const { data: credentials, isLoading } = query
 
@@ -57,7 +52,7 @@ export function ProfileCredentialsSection({
           <ul className="divide-y divide-border" data-testid="profile-credentials-list">
             {credentials.map((cred) => (
               <li key={cred.id}>
-                <ProfileCredentialRow credential={cred} userId={userId} readOnly={readOnly} />
+                <ProfileCredentialRow credential={cred} userId={userId} />
               </li>
             ))}
           </ul>
@@ -70,11 +65,9 @@ export function ProfileCredentialsSection({
 function ProfileCredentialRow({
   credential,
   userId,
-  readOnly,
 }: {
   credential: ProjectCredential
   userId: string
-  readOnly: boolean
 }) {
   const { t } = useLingui()
   const reveal = useRevealUserCredential(userId)
@@ -84,7 +77,7 @@ function ProfileCredentialRow({
   const [editing, setEditing] = useState(false)
   // A MANAGER reads them, as on main.
   const { user: me } = useAuth()
-  const canEdit = !readOnly && (me?.role === 'ADMIN' || me?.role === 'HR')
+  const canEdit = me?.role === 'ADMIN' || me?.role === 'HR'
   const revealed = plaintext !== null
 
   const handleToggleReveal = async () => {

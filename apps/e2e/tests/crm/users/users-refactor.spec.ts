@@ -404,7 +404,7 @@ test.describe('Users page refactor (PR 2)', () => {
         await toast.getByRole('button', { name: assertInCatalog(uk, 'Відновити') }).click()
         await expect(toast).toHaveCount(0)
         await expect(
-          page.getByText(assertInCatalog(uk, 'Користувача відновлено')).first(),
+          page.locator('[data-feedback]').getByText(assertInCatalog(uk, 'Користувача відновлено')),
         ).toBeVisible()
         expect(restores).toHaveLength(1)
       })

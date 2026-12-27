@@ -1,6 +1,6 @@
 /**
- * The profile of an archived person is only read, at every width: «Відновити з архіву» is all that
- * can be done with it. The same profile, not archived, is the control of every case.
+ * The profile of an archived person can be edited at every width, like the one of an active person;
+ * its menu has «Відновити з архіву» in the place of «Архівувати».
  */
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -110,62 +110,54 @@ const ARCHIVED = '2026-03-05T10:00:00.000Z'
 
 beforeEach(() => loadCatalog('uk'))
 
-describe.each(['mobile', 'tablet', 'desktop'])('an archived person, %s', (now) => {
+describe.each(['mobile', 'tablet', 'desktop'])('the profile, %s', (now) => {
   beforeEach(() => void (device.now = now))
 
-  it.each([
-    [null, 4],
-    [ARCHIVED, 0],
-  ])('archived %s: %i edits on the overview, the passwords and the note stay', async (at, n) => {
-    await open('JUNIOR', at)
-    expect(await screen.findByText('Пошта')).toBeInTheDocument()
-    expect(screen.getByText('Нотатка')).toBeInTheDocument()
-    expect(edits()).toHaveLength(n)
-  })
+  describe.each([null, ARCHIVED])('archived %s', (at) => {
+    it('has the edits of the money, the work, the passwords and the note', async () => {
+      await open('JUNIOR', at)
+      expect(await screen.findByText('Пошта')).toBeInTheDocument()
+      expect(edits()).toHaveLength(4)
+      expect(edits()).toContain('Змінити нотатку')
+    })
 
-  it.each([
-    [null, ['Змінити реквізити']],
-    [ARCHIVED, []],
-  ])('archived %s: the edits of the payout details are %j', async (at, expected) => {
-    await open('JUNIOR', at, 'requisites')
-    expect(screen.getByText('Спосіб виплати')).toBeInTheDocument()
-    expect(edits()).toEqual(expected)
-  })
+    it('has the edit of the payout details', async () => {
+      await open('JUNIOR', at, 'requisites')
+      expect(edits()).toEqual(['Змінити реквізити'])
+    })
 
-  it.each([
-    [null, 'edits'],
-    [ARCHIVED, 'reads'],
-  ])('archived %s: the contract %s', async (at, text) => {
-    await open('JUNIOR', at, 'contract')
-    expect(screen.getByText(text)).toBeInTheDocument()
-  })
+    it('has the contract to edit', async () => {
+      await open('JUNIOR', at, 'contract')
+      expect(screen.getByText('edits')).toBeInTheDocument()
+    })
 
-  it.each([
-    [null, 1],
-    [ARCHIVED, 0],
-  ])('archived %s: %i ways to fill in the resume', async (at, n) => {
-    await open('SENIOR', at, 'resume')
-    expect(await screen.findByTestId('resume-tab')).toBeInTheDocument()
-    expect(screen.queryAllByRole('button', { name: 'Заповнити вручну' })).toHaveLength(n)
+    it('has the resume to fill in', async () => {
+      await open('SENIOR', at, 'resume')
+      expect(await screen.findByRole('button', { name: 'Заповнити вручну' })).toBeInTheDocument()
+    })
   })
 })
 
+const EDITS = [
+  'Редагувати',
+  'Надіслати запрошення знову',
+  'Змінити особистий email',
+  'Нотатка адміністратора',
+]
+
 it.each([
-  [
-    null,
-    [
-      'Редагувати',
-      'Надіслати запрошення знову',
-      'Змінити особистий email',
-      'Нотатка адміністратора',
-      'Архівувати',
-    ],
-  ],
-  [ARCHIVED, ['Відновити з архіву']],
+  [null, [...EDITS, 'Архівувати']],
+  [ARCHIVED, [...EDITS, 'Відновити з архіву']],
 ])('archived %s: the menu of the profile is %j', async (at, expected) => {
   device.now = 'desktop'
   await open('SENIOR', at)
   await userEvent.setup().click(screen.getByRole('button', { name: 'Інші дії' }))
   expect(screen.getAllByRole('menuitem').map((one) => one.textContent)).toEqual(expected)
-  expect(screen.queryAllByRole('separator')).toHaveLength(at ? 0 : 2)
+  expect(screen.queryAllByRole('separator')).toHaveLength(2)
+  // The last item stands apart, after its separator.
+  const [before, last] = screen.getAllByRole('menuitem').slice(-2)
+  const line = screen.getAllByRole('separator').at(-1)!
+  const { DOCUMENT_POSITION_FOLLOWING: after } = Node
+  expect(before!.compareDocumentPosition(line)).toBe(after)
+  expect(line.compareDocumentPosition(last!)).toBe(after)
 })

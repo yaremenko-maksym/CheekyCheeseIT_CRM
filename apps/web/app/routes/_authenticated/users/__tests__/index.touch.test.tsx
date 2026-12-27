@@ -1074,10 +1074,7 @@ describe('/users on a wide tablet', () => {
     expect(profileCalls()).toEqual(['/users/h-1', '/users/u-1'])
   })
 
-  it.each([
-    [HR, ['Редагувати', 'Змінити реквізити']],
-    [ARCHIVED, []],
-  ])('an archived user is only read beside the list: $id offers %j', async (user, edits) => {
+  it.each([HR, ARCHIVED])('beside the list $id can be edited, archived or not', async (user) => {
     const permissions = { ...PERMISSIONS, actions: ['edit-profile', 'change-requisites'] }
     profiles[user.id] = { user, permissions }
     rows.push(ARCHIVED)
@@ -1086,9 +1083,16 @@ describe('/users on a wide tablet', () => {
     rows.pop()
     expect(await within(pane()).findByText('Реквізити для виплат')).toBeInTheDocument()
     const offered = within(pane()).queryAllByRole('button', { name: /Редагувати|Змінити/ })
-    expect(offered.map((one) => one.getAttribute('aria-label') ?? one.textContent)).toEqual(edits)
+    expect(offered.map((one) => one.getAttribute('aria-label') ?? one.textContent)).toEqual([
+      'Редагувати',
+      'Змінити реквізити',
+    ])
     const back = within(pane()).queryByRole('button', { name: 'Відновити з архіву' })
     expect(back !== null).toBe(user === ARCHIVED)
+    // «Архівувати» stands behind «⋯».
+    expect(within(pane()).queryByTestId('user-pane-more') === null).toBe(user === ARCHIVED)
+    await userEvent.click(within(pane()).getByTestId('user-pane-edit'))
+    expect(screen.getByRole('dialog', { name: 'edit-stub' })).toHaveTextContent(user.displayName)
   })
 
   it('a failed profile keeps the contacts and is asked again on request', async () => {
@@ -1402,7 +1406,7 @@ describe('/users on a wide tablet', () => {
     })
   })
 
-  it('another ADMIN has no actions, an archived user only comes back', async () => {
+  it('another ADMIN has no actions, an archived user is edited or comes back', async () => {
     const admin = { ...HR, id: 'ad-1', displayName: 'Аліса Друга', role: 'ADMIN' }
     profiles['ad-1'] = { user: admin, permissions: PERMISSIONS }
     rows.push(admin, ARCHIVED)
@@ -1414,7 +1418,7 @@ describe('/users on a wide tablet', () => {
       expect(within(pane()).queryByTestId('user-pane-more')).toBeNull()
       expect(within(pane()).queryByTestId('user-pane-restore')).toBeNull()
       await pick('a-1')
-      expect(within(pane()).queryByTestId('user-pane-edit')).toBeNull()
+      expect(within(pane()).getByTestId('user-pane-edit')).toBeInTheDocument()
       expect(within(pane()).queryByTestId('user-pane-more')).toBeNull()
       expect(within(pane()).getByTestId('user-pane-restore')).toHaveTextContent(
         'Відновити з архіву',

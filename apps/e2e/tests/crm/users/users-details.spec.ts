@@ -7,6 +7,8 @@ import { test, expect, USERS, buildSelfView, mockAuthAs } from '../../fixtures'
 import { answerable } from '../../fixtures/question'
 import { answerUsersList } from '../../fixtures/user-form'
 import { jsonValid } from '../../fixtures/route-helpers'
+import { apiErrorEnvelopeSchema } from '../../../../../packages/shared/src/schemas/api-errors'
+import { archiveImpactSchema } from '../../../../../packages/shared/src/schemas/projects'
 import { userWithPermissionsResponseSchema } from '../../../../../packages/shared/src/schemas/users'
 import { assertInCatalog, loadMessages } from '../../../fixtures/catalog'
 
@@ -220,6 +222,63 @@ for (const width of [375, 960, 1440])
     count()
     await expect(question.getByTestId('archive-impact-loading')).toHaveCount(0)
     expect([await box(question), await box(submit)]).toEqual(before)
+  })
+
+for (const [width, end] of [
+  [320, 'archive-failed'],
+  [375, 'archive-failed'],
+  [320, 'archive-unknown'],
+  [375, 'archive-unknown'],
+] as const)
+  test(`${width} px: the sheet of a plain archive has one height, from the counting to ${end}`, async ({
+    asAdmin: page,
+  }) => {
+    let next = () => {}
+    const held = () => new Promise<void>((resolve) => (next = resolve))
+    let answer = held()
+    await page.route(new RegExp(`/api/users/${USERS.hr.id}/archive-impact$`), async (route) => {
+      await answer
+      return jsonValid(route, archiveImpactSchema, {
+        type: 'user',
+        role: 'HR',
+        teamsCount: 0,
+        pendingTransactions: [],
+      })
+    })
+    await page.route(new RegExp(`/api/users/${USERS.hr.id}$`), async (route) => {
+      if (route.request().method() !== 'DELETE') return route.fallback()
+      await answer
+      if (end === 'archive-unknown') return route.abort('connectionreset')
+      return jsonValid(
+        route,
+        apiErrorEnvelopeSchema,
+        { statusCode: 403, code: 'FORBIDDEN_INSUFFICIENT_ROLE', message: 'English' },
+        403,
+      )
+    })
+    await page.setViewportSize({ width, height: 812 })
+    await page.goto(`/profile/${USERS.hr.id}`)
+    await page.getByTestId('admin-actions-trigger').click()
+    await page.getByRole('menuitem', { name: assertInCatalog(uk, 'Архівувати') }).click()
+    const sheet = page.getByRole('alertdialog')
+    const submit = sheet.getByTestId('archive-confirm-submit')
+    await expect(sheet.getByTestId('archive-impact-loading')).toBeVisible()
+    await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+    const heights = [(await box(sheet)).height]
+    next()
+    await expect(sheet.getByTestId('archive-plain-confirm')).toBeVisible()
+    heights.push((await box(sheet)).height)
+
+    await answerable(page)
+    // The first press asks for the consequences again, then archives: both wait here.
+    answer = held()
+    await submit.click()
+    await expect(submit).toHaveAttribute('aria-busy', 'true')
+    heights.push((await box(sheet)).height)
+    next()
+    await expect(sheet.getByTestId(end)).toBeVisible()
+    heights.push((await box(sheet)).height)
+    expect(heights).toEqual(heights.map(() => heights[0]))
   })
 
 for (const width of [375, 1440])

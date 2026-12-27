@@ -83,6 +83,8 @@ export function UserPane({
     : row
   const name = user.displayName
   const actions = getUserRowActions(user, meId, restored)
+  // Like the profile, and unlike the row: who is archived, or just came back, can be edited too.
+  const { edit } = getUserRowActions({ ...user, archivedAt: null }, meId)
   const restore = useGuardedUnarchive(user.id, {
     name,
     role: user.role,
@@ -121,7 +123,7 @@ export function UserPane({
       className="flex h-full min-h-0 flex-col outline-none"
     >
       <div className="flex h-14 shrink-0 items-center justify-end gap-1 border-b border-border px-2">
-        {actions.edit ? (
+        {edit ? (
           <Button
             variant="link"
             className={HEAD_BUTTON}

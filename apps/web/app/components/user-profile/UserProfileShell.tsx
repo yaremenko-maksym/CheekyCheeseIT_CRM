@@ -308,9 +308,8 @@ function LoadedProfile({
               userId={user.id}
               targetRole={user.role}
               canEdit={
-                !user.archivedAt &&
-                (viewer?.role === 'ADMIN' ||
-                  (viewer?.role === 'MANAGER' && permissions.fields.contractWrite === true))
+                viewer?.role === 'ADMIN' ||
+                (viewer?.role === 'MANAGER' && permissions.fields.contractWrite === true)
               }
               canManageTemplates={viewer?.role === 'ADMIN'}
               // the API refuses a MANAGER only another user's signed snapshot
@@ -326,7 +325,6 @@ function LoadedProfile({
               telegram={user.telegram}
               onDirtyChange={onDirty.resume}
               canDelete={viewer?.role !== 'MANAGER'}
-              readOnly={!!user.archivedAt}
             />
           )}
           {active === 'notifications' && <NotificationSettingsTab />}

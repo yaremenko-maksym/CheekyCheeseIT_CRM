@@ -363,9 +363,10 @@ function ArchiveDialog({
     <div
       className={cn(
         'space-y-3 text-sm break-words',
-        // The sheet has its height before the numbers come: its head stays where it is.
-        // Stryker disable next-line StringLiteral: layout only, the E2E measures the sheet
-        phone && !folded && 'min-h-48',
+        // One height from the counting to a failure of the plain archive, whose reason has its room
+        // here; only the keyboard for the name takes it.
+        // Stryker disable next-line all: layout only, the E2E measures the sheet
+        phone && (plain || !folded) && 'min-h-60 max-[374px]:min-h-68',
       )}
     >
       {failure}
