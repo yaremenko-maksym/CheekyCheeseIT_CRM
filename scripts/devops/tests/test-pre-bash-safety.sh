@@ -1645,7 +1645,6 @@ V=$(rm -rf ../b) && V=$(rm -rf ../b) && cd a
 cd a && [[ -n $x || $y == b ]] || rm -rf ../b
 cd a && [[ -n $x && $y ]] && $y && rm -rf ../b
 if [[ -d x || -d y ]] { cd a/b/c/d } && rm -rf ../../../../*
-echo "${v%'}";{rm,-rf,/etc};echo"'}"
 echo "${v%'}"'a';rm -rf /etc;echo "'}"
 echo "${v/x/'}"'''}"'; rm -rf /etc
 echo [[ a || cd b/c/d && echo ]] && rm -rf ../../../*
@@ -1662,6 +1661,13 @@ echo "${v%'}"'a';rm -rf /etc;echo "'}"; echo "${v%"don't"}"
 cd a && V=$(date "+%F") ; rm -rf ../b
 cd a && V=$(git log -1 --format='; %H') || rm -rf ../b
 cd a && V=$((V+1)) ; rm -rf ../b
+ROWS
+# A command word made of braces is refused as such before the root check, also without the quotes in front.
+while IFS= read -r c <&3; do
+  assert_red "a brace rm behind a quote in a pattern: $c" --contains "a word the hook cannot know" \
+    -- at /Users/dev /Users/dev/proj "$c"
+done 3<<'ROWS'
+echo "${v%'}";{rm,-rf,/etc};echo"'}"
 ROWS
 while IFS= read -r c <&3; do
   assert_green "a relative rm inside the project: $c" -- at /Users/dev /Users/dev/proj "$c"
