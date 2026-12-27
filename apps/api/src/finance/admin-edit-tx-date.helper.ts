@@ -15,8 +15,6 @@ import { sourceBusinessDay } from './transaction-date.util'
  * of the service (CR-M-5) so the date rules read in one place.
  */
 export type AdminEditTxDate = {
-  /** The stored Kyiv business day, or `null` when the request sent no date. */
-  storedBusinessDay: string | null
   /** Only a day that differs from the stored one is a change. */
   changed: boolean
   /** The policy's answer for a changed day; `undefined` when nothing moves. */
@@ -34,8 +32,7 @@ export function resolveAdminEditTxDate(
   data: { txDate?: string | null | undefined; backdateReason?: string | null | undefined },
   role: SessionUser['role'],
 ): AdminEditTxDate {
-  const storedBusinessDay = data.txDate ? sourceBusinessDay(tx) : null
-  const changed = !!data.txDate && data.txDate !== storedBusinessDay
+  const changed = !!data.txDate && data.txDate !== sourceBusinessDay(tx)
   // SR-M-2 / SR-M-3 (owner decision, 2026-11-01): a date is NOT movable on a
   // row whose day is a fact someone else holds. An on-chain-verified
   // payment (claimed `tx_hash`) and a company-account row would drift away
@@ -58,7 +55,7 @@ export function resolveAdminEditTxDate(
         reasonRequiredCode: 'FINANCE_TX_DATE_EDIT_REASON_REQUIRED',
       })
     : undefined
-  return { storedBusinessDay, changed, decision }
+  return { changed, decision }
 }
 
 /**

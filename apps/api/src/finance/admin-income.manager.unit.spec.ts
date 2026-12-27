@@ -68,10 +68,10 @@ function make(
     users?: unknown[]
     project?: Record<string, unknown> | null
     // Rows returned, in order, by `dbtx.select(...).from().where().for('share')` (the locked
-    // named-receiver re-check: the receiver's users row, then the project row).
+    // named-receiver re-check: the receiver's users row, then what the project row overrides).
     locked?: unknown[][]
-    // The project's status as read under the lock when no receiver is named.
-    lockedStatus?: string
+    // What changed on the project as read under the lock when no receiver is named.
+    lockedProject?: Record<string, unknown>
     replay?: Record<string, unknown>
     // Answers, in order, of the idempotency-key lookups; overrides `replay` when given.
     replays?: Array<Record<string, unknown> | undefined>
@@ -108,10 +108,13 @@ function make(
       from: (table: unknown) => ({
         where: (where: unknown) => ({
           for: async (strength: unknown) => {
-            if ('id' in fields || 'managerId' in fields) return lockedFor(strength)
+            if ('id' in fields) return lockedFor(strength)
+            if ('managerId' in fields) {
+              return (await lockedFor(strength)).map((row) => ({ ...project, ...(row as object) }))
+            }
             const { params } = new PgDialect().sqlToQuery(where as never)
             locks.push([getTableName(table as never), params, strength])
-            return [{ role: 'MANAGER', archivedAt: null, status: opts.lockedStatus ?? 'ACTIVE' }]
+            return [{ role: 'MANAGER', ...project, ...opts.lockedProject }]
           },
         }),
       }),
@@ -585,11 +588,24 @@ describe('AdminIncomeService — a MANAGER who receives the money himself, under
   it.each(routes)(
     '%s: a project no longer ACTIVE under the lock → PROJECT_NOT_ACTIVE, nothing written',
     async (_route, paymentType, call) => {
-      const h = make({ paymentType, lockedStatus: 'REJECTED' })
+      const h = make({ paymentType, lockedProject: { status: 'REJECTED' } })
       await expect(call(h.svc)).rejects.toMatchObject({
         status: 400,
         response: { code: 'PROJECT_NOT_ACTIVE' },
       })
+      expect(h.transaction).toHaveBeenCalledTimes(1)
+      expect(h.inserted).toEqual([])
+    },
+  )
+
+  it.each([
+    [...routes[0], 'USDT', 'FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE'],
+    [...routes[1], 'FOP', 'FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH'],
+  ] as const)(
+    '%s: no longer a %s project under the lock → the refusal made before it, nothing written',
+    async (_route, paymentType, call, changed, code) => {
+      const h = make({ paymentType, lockedProject: { paymentType: changed } })
+      await expect(call(h.svc)).rejects.toMatchObject({ status: 400, response: { code } })
       expect(h.transaction).toHaveBeenCalledTimes(1)
       expect(h.inserted).toEqual([])
     },

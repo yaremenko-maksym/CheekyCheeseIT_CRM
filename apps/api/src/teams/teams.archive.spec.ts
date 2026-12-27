@@ -103,9 +103,14 @@ interface FakeTeam {
   updatedAt: Date
 }
 
-/** The transaction handle of `makeDb`: enough for the KEY SHARE lock of the audit actor's row. */
+/** The transaction handle of `makeDb`: a team with no active drop, and the locked row of the ADMIN. */
 const fakeTx = {
-  select: () => ({ from: () => ({ where: () => ({ for: () => Promise.resolve([]) }) }) }),
+  select: () => ({
+    from: () => ({
+      innerJoin: () => ({ where: async () => [] }),
+      where: () => ({ for: async () => [{ role: 'ADMIN', archivedAt: null }] }),
+    }),
+  }),
 }
 
 function makeDb(opts: { team?: FakeTeam | undefined; teamList?: FakeTeam[] } = {}) {
@@ -353,7 +358,10 @@ describe('TeamsService.archive', () => {
         { id: 'tm-drop', teamId, userId: dropId, role: 'DROP', leftAt: null as Date | null },
         { id: 'tm-hr', teamId, userId: 'hr-1', role: 'HR', leftAt: null as Date | null },
       ] as Array<{ id: string; teamId: string; userId: string; role: string; leftAt: Date | null }>,
-      users: [{ id: dropId, role: 'DROP', archivedAt: null as Date | null }] as Array<{
+      users: [
+        { id: dropId, role: 'DROP', archivedAt: null as Date | null },
+        { id: adminUser.id, role: 'ADMIN', archivedAt: null as Date | null },
+      ] as Array<{
         id: string
         role: string
         archivedAt: Date | null
@@ -429,8 +437,8 @@ describe('TeamsService.archive', () => {
         // -for-byte indistinguishable, which is exactly the mutation-gate
         // survivor this strictness closes.
         for: (mode: string) => {
-          // The audit actor's `users` row is only held against its deletion.
-          if (mode !== 'update' && !(table === usersTable && mode === 'key share')) {
+          // The `users` row of the operator is only held against a role change and an archive.
+          if (mode !== 'update' && !(table === usersTable && mode === 'share')) {
             throw new Error(`[AC10 fake db] .for(${JSON.stringify(mode)}) — expected 'update'`)
           }
           return thenable

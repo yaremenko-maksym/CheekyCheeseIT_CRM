@@ -13,7 +13,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SELF_DIR/lib/harness.sh"
 
 GUARD="check-actions-pinned-sha.py"
-SHA="11d5960a326750d5838078e36cf38b85af677262"
+READER="workflow_yaml.py"
+SHA="3d3c42e5aac5ba805825da76410c181273ba90b1"
 
 WS="$(guard_test_workspace)"
 trap 'rm -rf "$WS"' EXIT
@@ -22,11 +23,18 @@ trap 'rm -rf "$WS"' EXIT
 make_case() {
   local name="$1" workflow="$2"
   local root="$WS/$name"
-  guard_test_fake_repo "$root" "$GUARD"
+  guard_test_fake_repo "$root" "$GUARD" "$READER"
   if [ -n "$workflow" ]; then printf '%s' "$workflow" >"$root/.github/workflows/ci.yml"; fi
+  if [[ "$workflow" == *"uses: ./.github/actions/setup"* ]]; then
+    mkdir -p "$root/.github/actions/setup"
+    printf '%s' "$SETUP_ACTION" >"$root/.github/actions/setup/action.yaml"
+  fi
   printf '%s' "$root"
 }
 
+SETUP_ACTION='name: setup
+runs: { using: composite, steps: [{ run: ls, shell: bash }] }
+'
 run_guard() { python3 "$1/scripts/devops/$GUARD"; }
 
 # Exit 2 is its own outcome: print the status so the case can assert the exact code
@@ -53,7 +61,7 @@ echo
 # ── positive ───────────────────────────────────────────────────────────────────
 assert_green "SHA + '# vX.Y.Z' comment passes" \
   --contains "uses: lines found:            1" --contains "Violations found:             0" \
-  -- run_guard "$(make_case sha-ok "${HEAD}      - uses: actions/checkout@$SHA # v4.4.0
+  -- run_guard "$(make_case sha-ok "${HEAD}      - uses: actions/checkout@$SHA # v7.0.1
 ")"
 
 assert_green "SHA + '# vX' (major-only) comment, subpath action passes" \
@@ -94,13 +102,45 @@ assert_red "pin-exempt with an empty reason -> red" \
 
 assert_red "one bad ref among good ones is still caught -> red" \
   --contains "uses: lines found:            3" --contains "Violations found:             1" \
-  -- run_guard "$(make_case mixed "${HEAD}      - uses: actions/checkout@$SHA # v4.4.0
+  -- run_guard "$(make_case mixed "${HEAD}      - uses: actions/checkout@$SHA # v7.0.1
       - uses: ./.github/actions/setup
       - uses: actions/setup-node@v4
 ")"
 
+# ── every way to write a step is read ──────────────────────────────────────────
+# Flow style sits in a variable: the bash 3.2 of macOS brace-expands it inside "$(...)".
+FLOW_TAG="${HEAD}      - { uses: actions/checkout@v4 }
+"
+FLOW_SHA="${HEAD}      - { uses: actions/checkout@$SHA } # v7.0.1
+"
+assert_red "tag ref in a one-line step -> red" \
+  --contains "uses: lines found:            1" --contains "not pinned to a 40-hex" \
+  -- run_guard "$(make_case flow-tag "$FLOW_TAG")"
+
+assert_green "SHA + tag comment in a one-line step passes" \
+  --contains "uses: lines found:            1" \
+  -- run_guard "$(make_case flow-sha "$FLOW_SHA")"
+
+assert_red "tag ref under a quoted key -> red" \
+  --contains "not pinned to a 40-hex" \
+  -- run_guard "$(make_case quoted-key "${HEAD}      - 'uses': actions/checkout@v4
+")"
+
+assert_green "a uses: line inside a script is not a ref" \
+  --contains "uses: lines found:            1" --contains "Violations found:             0" \
+  -- run_guard "$(make_case in-script "${HEAD}      - uses: actions/checkout@$SHA # v7.0.1
+      - run: |
+          printf '%s' '
+          uses: actions/checkout@v4'
+")"
+
+assert_red "broken YAML -> red" \
+  --contains "is not YAML this guard can read" \
+  -- run_guard "$(make_case broken "${HEAD}      - uses: 'actions/checkout@$SHA
+")"
+
 # ── checkout under a permissions block without contents (audit F follow-up) ────
-CO="      - uses: actions/checkout@$SHA # v4.4.0
+CO="      - uses: actions/checkout@$SHA # v7.0.1
 "
 JOB='jobs:
   alert:
@@ -129,6 +169,25 @@ assert_red "permissions: {} + checkout -> red" \
   -- run_guard "$(make_case perm-empty "name: A
 on: [push]
 ${JOB}    permissions: {}
+    steps:
+${CO}")"
+
+FLOW_CO="name: A
+on: [push]
+${JOB}    permissions: { issues: write }
+    steps:
+      - { uses: actions/checkout@$SHA } # v7.0.1
+"
+assert_red "one-line checkout step under a block without contents -> red" \
+  --contains "Checkout jobs without contents: 1" \
+  -- run_guard "$(make_case perm-flow "$FLOW_CO")"
+
+assert_red "contents: none + checkout -> red" \
+  --contains "Checkout jobs without contents: 1" \
+  -- run_guard "$(make_case perm-none "name: A
+on: [push]
+${JOB}    permissions:
+      contents: none
     steps:
 ${CO}")"
 
@@ -161,6 +220,120 @@ on: [push]
 permissions: read-all
 ${JOB}    steps:
 ${CO}")"
+
+# ── the comment belongs to the step, not to its neighbour or to a string ───────
+BLOCK_USES="${HEAD}      - uses: >-
+          evil/x@main
+      - run: ls # pin-exempt: other step
+"
+assert_red "a block value does not take the exemption of the next step -> red" \
+  --contains "Exempt (pin-exempt, listed):  0" --contains "Violations found:             1" \
+  -- run_guard "$(make_case block-exempt "$BLOCK_USES")"
+
+assert_red "a block value does not take the tag comment of the next step -> red" \
+  --contains "without a trailing" \
+  -- run_guard "$(make_case block-tag "${HEAD}      - uses: >-
+          actions/checkout@$SHA
+      - run: ls # v1.0.0
+")"
+
+STRING_EXEMPT="${HEAD}      - { uses: evil/x@main, with: { n: \"x # pin-exempt: y\" } }
+"
+assert_red "an exemption inside a string is text -> red" \
+  --contains "Exempt (pin-exempt, listed):  0" --contains "Violations found:             1" \
+  -- run_guard "$(make_case string-exempt "$STRING_EXEMPT")"
+
+STRING_HASH="${HEAD}      - { uses: a/b@$SHA, with: { n: \"to #dep\" } } # v1.0.0
+"
+assert_green "a # inside a string does not hide the real tag comment" \
+  --contains "Violations found:             0" \
+  -- run_guard "$(make_case string-hash "$STRING_HASH")"
+
+LINE_SEPARATOR="# a$(printf '\342\200\250')
+${HEAD}      - uses: a/b@$SHA # v1.0.0
+"
+assert_green "a line separator character in a comment does not shift the lines" \
+  --contains "Violations found:             0" \
+  -- run_guard "$(make_case line-separator "$LINE_SEPARATOR")"
+
+# ── local actions the scan does not read ───────────────────────────────────────
+assert_red "a local action outside .github/actions -> red" \
+  --contains "local action this scan does not read" \
+  -- run_guard "$(make_case local-outside "${HEAD}      - uses: ./tools/act
+")"
+
+assert_red "a path that leaves .github/actions again -> red" \
+  --contains "local action this scan does not read" \
+  -- run_guard "$(make_case local-dots "${HEAD}      - uses: ./.github/actions/../../tools/act
+")"
+
+linked="$(make_case local-link "${HEAD}      - uses: ./.github/actions/linked
+")"
+mkdir -p "$linked/tools/act" "$linked/.github/actions"
+printf '%s' "$SETUP_ACTION" >"$linked/tools/act/action.yml"
+ln -s ../../tools/act "$linked/.github/actions/linked"
+assert_red "a linked folder in .github/actions -> red" \
+  --contains "local action this scan does not read" \
+  -- run_guard "$linked"
+
+nested="$(make_case yaml-suffix "${HEAD}      - uses: ./.github/actions/setup
+")"
+printf '%s' "${SETUP_ACTION/run: ls, shell: bash/uses: evil/x@main}" >"$nested/.github/actions/setup/action.yaml"
+assert_red "an action.yaml is read like an action.yml -> red" \
+  --contains "setup/action.yaml:2" \
+  -- run_guard "$nested"
+
+assert_green "a tag comment on a last line without a line end counts" \
+  --contains "Violations found:             0" \
+  -- run_guard "$(make_case no-line-end "${HEAD}      - uses: actions/checkout@$SHA # v7.0.1")"
+
+assert_red "a # that touches the value is no comment -> red" \
+  --contains "without a trailing \`# vX.Y.Z\` tag comment" \
+  -- run_guard "$(make_case no-blank "${HEAD}      - uses: \"actions/checkout@$SHA\"# v7.0.1
+")"
+
+# ── names and keys ─────────────────────────────────────────────────────────────
+assert_red "Actions/Checkout in another case is still checkout -> red" \
+  --contains "Checkout jobs without contents: 1" \
+  -- run_guard "$(make_case perm-case "name: A
+on: [push]
+${JOB}    permissions:
+      issues: write
+    steps:
+      - uses: Actions/Checkout@$SHA # v7.0.1
+")"
+
+assert_red "actions/checkout/. is refused, so no rule can miss it -> red" \
+  --contains "not pinned to a 40-hex commit SHA" \
+  -- run_guard "$(make_case dot-path "${HEAD}      - uses: actions/checkout/.@$SHA # v7.0.1
+")"
+
+assert_red "a key written twice in another case -> red" \
+  --contains "has the key \`uses\` twice" \
+  -- run_guard "$(make_case double-key-case "${HEAD}      - Uses: evil/x@main
+        uses: actions/checkout@$SHA # v7.0.1
+")"
+
+assert_red "a \`|\` value does not take the exemption of the next step -> red" \
+  --contains "Exempt (pin-exempt, listed):  0" --contains "Violations found:             1" \
+  -- run_guard "$(make_case block-literal "${BLOCK_USES/>-/|}")"
+
+assert_green "a local workflow is named by its file" \
+  --contains "Violations found:             0" \
+  -- run_guard "$(make_case local-workflow "${HEAD}      - uses: ./.github/workflows/ci.yml
+")"
+
+assert_red "a key written twice -> red" \
+  --contains "has the key \`uses\` twice" \
+  -- run_guard "$(make_case double-key "${HEAD}      - uses: evil/x@main
+        uses: actions/checkout@$SHA # v7.0.1
+")"
+
+utf16="$(make_case utf16 "")"
+printf 'name: A\n' | iconv -f UTF-8 -t UTF-16 >"$utf16/.github/workflows/ci.yml"
+assert_red "a file that is not UTF-8 -> red with the file named" \
+  --contains "ci.yml is not YAML this guard can read" \
+  -- run_guard "$utf16"
 
 # ── a scan that reads nothing ──────────────────────────────────────────────────
 assert_red "empty workflows dir -> exit 2 (reading nothing is not a pass)" \
