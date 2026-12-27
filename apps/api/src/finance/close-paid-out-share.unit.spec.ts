@@ -240,7 +240,8 @@ describe('the note of a share a direct edit closes', () => {
     expect(await closedNote(null, { notes: 'typed' })).toBe('typed')
   })
 
-  // The edit form sends the stored note back with every save, so an unchanged one is not typed.
+  // A request may carry the stored note back unchanged, as the edit form did with every save
+  // before it sent only the changed fields. An unchanged note is not a typed one.
   it.each<[string, string | null, Parameters<ReturnType<typeof setup>['edit']>[0]]>([
     ['no note was sent', REOPEN_NOTE, {}],
     ['the stored note came back unchanged', REOPEN_NOTE, { notes: REOPEN_NOTE }],

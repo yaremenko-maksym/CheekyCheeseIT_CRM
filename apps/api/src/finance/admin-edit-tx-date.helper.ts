@@ -23,9 +23,10 @@ export type AdminEditTxDate = {
 
 /**
  * The business date moves ONLY `tx_date` — no amount, rate, accumulator or
- * cascade. Change-based like the money guards: the form re-sends the stored day
- * on every save, and a legacy row older than the backdating window must still
- * accept a notes-only edit. Only a day that differs reaches the policy.
+ * cascade. Change-based like the money guards: the form now sends only a changed
+ * day, but it used to re-send the stored one on every save and the API still
+ * accepts that. A legacy row older than the backdating window must take such a
+ * notes-only edit, so only a day that differs reaches the policy.
  */
 export function resolveAdminEditTxDate(
   tx: typeof transactions.$inferSelect,

@@ -281,8 +281,9 @@ export class IncomeReceiptService {
       await assertReceiptDocumentBindable(this.db.db, nextDocId, currentUser)
     }
 
-    // The form sends every field. A value equal to the one read is not a change: writing it would put
-    // the old value back over an ADMIN edit committed since. A changed one is bound to what was read.
+    // The form now sends only the changed fields; it used to send every one, and the API still accepts
+    // that. A value equal to the one read is not a change: writing it would put the old value back over
+    // an ADMIN edit committed since. A changed one is bound to what was read.
     const amountChanged = data.amount !== undefined && amountsDiffer(data.amount, Number(tx.amount))
     const currencyChanged = data.currency !== undefined && data.currency !== tx.currency
     const notesChanged = data.notes !== undefined && data.notes !== tx.notes
