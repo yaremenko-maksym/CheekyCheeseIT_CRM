@@ -42,6 +42,7 @@ import { CascadeImpactPanel } from './CascadeImpactPanel'
 import { changedAmountAndNotes } from './changed-amount-and-notes'
 import { changedSalaryMonth } from './changed-salary-month'
 import { changedTxDatePayload, storedTxDate } from './changed-tx-date'
+import { expenseCategoryError } from './create-transaction/useCreateTransactionValidator'
 import { useCascadePreviewState } from './use-cascade-preview-state'
 import { useOpenedRow } from './use-opened-row'
 import { TxDateField, isReasonRequiredError } from './TxDateField'
@@ -79,6 +80,11 @@ export function AdminEditTransactionDialog({
   )
   // Stryker disable next-line StringLiteral: unobservable — the mount effect below sets this from `tx` before any render can read it (same shape as the `debouncedAmount` suppression a few lines down), AND the field that displays it is itself gated on `tx?.type === 'EXPENSE'`, so a `tx == null` mount never renders it either way
   const [category, setCategory] = useState('')
+  // Only a change is checked: an expense stored without a category stays editable.
+  const categoryChanged = tx?.type === 'EXPENSE' && category !== (tx.receiverLabel ?? '')
+  const categoryCheck = useCheckedError(category, (value) =>
+    categoryChanged ? expenseCategoryError(value) : null,
+  )
   const [salaryMonth, setSalaryMonth] = useState('')
   const [txDate, setTxDate] = useState('')
   // Stryker disable next-line StringLiteral: equivalent — the mount effect on [tx] calls setBackdateReason('') before any observer can read the initial value
@@ -163,7 +169,7 @@ export function AdminEditTransactionDialog({
           receiptDocumentId: nextReceiptDocId,
           receiptExternalUrl: nextReceiptExternalUrl,
         }),
-        ...(category !== (tx!.receiverLabel ?? '') && { category }),
+        ...(categoryChanged && { category }),
         // Only when the operator changed it (SR-M-1) — see changedSalaryMonth.
         ...(changedMonth !== undefined && { salaryMonth: changedMonth }),
         // Only a day that differs from the stored one — see changedTxDatePayload.
@@ -434,16 +440,33 @@ export function AdminEditTransactionDialog({
                   rewrites a value the operator has already typed. */}
               {tx?.type === 'EXPENSE' && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">
+                  <Label
+                    htmlFor="admin-edit-expense-category-input"
+                    className="text-xs text-muted-foreground"
+                  >
                     <Trans>Категорія</Trans>
                   </Label>
                   <Input
+                    id="admin-edit-expense-category-input"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     placeholder={t`Категорія витрати`}
                     className="min-h-[44px] sm:min-h-0 sm:h-9 text-sm"
+                    aria-invalid={!!categoryCheck.error || undefined}
+                    aria-describedby={
+                      categoryCheck.error ? 'admin-edit-expense-category-error' : undefined
+                    }
                     data-testid="admin-edit-expense-category-input"
                   />
+                  {categoryCheck.error && (
+                    <p
+                      id="admin-edit-expense-category-error"
+                      role="alert"
+                      className="text-[11px] text-destructive"
+                    >
+                      {categoryCheck.error}
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-1.5">
                     {EXPENSE_CATEGORIES.map((c) => (
                       <button
@@ -576,7 +599,9 @@ export function AdminEditTransactionDialog({
               size="sm"
               onClick={() => {
                 // A wrong amount comes first: its field is the first invalid one of the dialog.
-                if (amountCheck.check()) {
+                const wrongAmount = amountCheck.check()
+                const wrongCategory = categoryCheck.check()
+                if (wrongAmount || wrongCategory) {
                   requestAnimationFrame(() =>
                     focusFirstInvalid(document.querySelector('[role="dialog"]')),
                   )

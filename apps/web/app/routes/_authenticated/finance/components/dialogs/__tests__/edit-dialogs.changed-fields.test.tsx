@@ -84,14 +84,18 @@ function open(Dialog: EditDialog, tx: TransactionDto) {
   return (row: TransactionDto | null) => rerender(page(row))
 }
 
-async function saved(send: typeof adminUpdateTransaction, button: string): Promise<unknown> {
+async function saved(
+  send: typeof adminUpdateTransaction,
+  button: string,
+  id = 'tx-1',
+): Promise<unknown> {
   fireEvent.click(screen.getByTestId(button))
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
-  expect(send.mock.calls[0]?.[0]).toBe('tx-1')
+  expect(send.mock.calls[0]?.[0]).toBe(id)
   return send.mock.calls[0]?.[1]
 }
-const adminSaved = () => saved(adminUpdateTransaction, 'admin-edit-save')
-const seniorSaved = () => saved(updateSeniorIncome, 'edit-senior-income-resubmit')
+const adminSaved = (id?: string) => saved(adminUpdateTransaction, 'admin-edit-save', id)
+const seniorSaved = (id?: string) => saved(updateSeniorIncome, 'edit-senior-income-resubmit', id)
 
 describe.each([
   { name: 'admin edit', Dialog: AdminEditTransactionDialog, save: adminSaved },
@@ -143,6 +147,12 @@ describe.each([
     expect(await save()).toStrictEqual({})
   })
 
+  it('nothing for the stored amount written another way', async () => {
+    open(Dialog, ROW)
+    type(amountField(), '500.00')
+    expect(await save()).toStrictEqual({})
+  })
+
   it('nothing for an untouched row that has no note', async () => {
     open(Dialog, { ...ROW, notes: null })
     expect(await save()).toStrictEqual({})
@@ -165,6 +175,16 @@ describe.each([
     type(notesField(), 'old note')
     expect(await save()).toStrictEqual({ notes: 'old note' })
   })
+
+  it('a change against the next row when the form goes straight to another one', async () => {
+    const show = open(Dialog, ROW)
+    type(notesField(), 'mine')
+    show({ ...EDITED_ELSEWHERE, id: 'tx-2' })
+    expect(notesField()).toHaveValue('new note')
+    expect(Number((amountField() as HTMLInputElement).value)).toBe(750)
+    type(notesField(), 'old note')
+    expect(await save('tx-2')).toStrictEqual({ notes: 'old note' })
+  })
 })
 
 describe('admin edit: fields only this dialog has', () => {
@@ -186,6 +206,50 @@ describe('admin edit: fields only this dialog has', () => {
 
   it('edits an expense that has no category without sending the empty one', async () => {
     open(AdminEditTransactionDialog, { ...EXPENSE, receiverLabel: null })
+    type(notesField(), 'mine')
+    expect(await adminSaved()).toStrictEqual({ notes: 'mine' })
+  })
+
+  it('leaves out a category typed and erased on an expense that has none', async () => {
+    open(AdminEditTransactionDialog, { ...EXPENSE, receiverLabel: null })
+    type(category(), 'Taxes')
+    type(category(), '')
+    expect(await adminSaved()).toStrictEqual({})
+  })
+
+  it.each([
+    { name: 'cleared', receiverLabel: 'Hosting', typed: '' },
+    { name: 'replaced with spaces', receiverLabel: 'Hosting', typed: '   ' },
+    { name: 'spaces on an expense that has none', receiverLabel: null, typed: '   ' },
+  ])('refuses an empty category at its field: $name', async ({ receiverLabel, typed }) => {
+    open(AdminEditTransactionDialog, { ...EXPENSE, receiverLabel })
+    type(category(), typed)
+    expect(category()).not.toHaveAttribute('aria-invalid')
+    expect(category()).not.toHaveAttribute('aria-describedby')
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(screen.getByRole('alert')).toHaveTextContent(/^Вкажіть категорію витрати$/)
+    expect(category()).toHaveAttribute('aria-invalid', 'true')
+    expect(category()).toHaveAccessibleDescription('Вкажіть категорію витрати')
+    await waitFor(() => expect(category()).toHaveFocus())
+    expect(adminUpdateTransaction).not.toHaveBeenCalled()
+
+    type(category(), 'Taxes')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(await adminSaved()).toStrictEqual({ category: 'Taxes' })
+  })
+
+  it('shows a wrong amount and an empty category together', () => {
+    open(AdminEditTransactionDialog, EXPENSE)
+    type(amountField(), '')
+    type(category(), '')
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(amountField()).toHaveAttribute('aria-invalid', 'true')
+    expect(category()).toHaveAttribute('aria-invalid', 'true')
+    expect(adminUpdateTransaction).not.toHaveBeenCalled()
+  })
+
+  it('never sends the label of a row that is not an expense', async () => {
+    open(AdminEditTransactionDialog, { ...ROW, type: 'ADMIN_INCOME', receiverLabel: 'Hosting' })
     type(notesField(), 'mine')
     expect(await adminSaved()).toStrictEqual({ notes: 'mine' })
   })
@@ -242,6 +306,14 @@ describe('admin edit of a paid row: the preview and the save describe one change
     type(amountField(), '500')
     await saveEnabled()
     expect(await adminSaved()).toStrictEqual({})
+  })
+
+  it('neither previews nor sends the stored amount written another way', async () => {
+    open(AdminEditTransactionDialog, PAID)
+    type(amountField(), '500.00')
+    type(notesField(), 'mine')
+    expect(await adminSaved()).toStrictEqual({ notes: 'mine' })
+    expect(getEditCascadePreview).not.toHaveBeenCalled()
   })
 
   it('compares the amount with the opened row, not with another person’s newer one', async () => {

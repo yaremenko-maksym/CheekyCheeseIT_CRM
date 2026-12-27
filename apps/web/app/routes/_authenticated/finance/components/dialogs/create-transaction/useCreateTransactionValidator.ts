@@ -1,3 +1,5 @@
+import { i18n } from '@lingui/core'
+import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { receiptMandatoryError } from '@crm/shared'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
@@ -20,6 +22,11 @@ type CreateTransactionValidatorArgs = {
   category: string
   /** The day is older than the backdating window and nothing says why. */
   lacksBackdateReason: boolean
+}
+
+// PR #1629 QA-LOW-1: the API requires a category (`min(1)`); say so inline, not as its raw 400.
+export function expenseCategoryError(category: string): string | null {
+  return category.trim() ? null : i18n._(msg`Вкажіть категорію витрати`)
 }
 
 // AC4: collect ALL validation errors up front (keyed by field) so the user
@@ -57,8 +64,8 @@ export function useCreateTransactionValidator({
     if (type === 'EXPENSE' && expenseScope === 'MANAGER_SETTLEMENT' && !receiverId) {
       errors.receiver = t`Виберіть менеджера`
     }
-    // PR #1629 QA-LOW-1: the API requires a category (`min(1)`); say so inline, not as its raw 400.
-    if (type === 'EXPENSE' && !category.trim()) errors.category = t`Вкажіть категорію витрати`
+    const categoryError = type === 'EXPENSE' ? expenseCategoryError(category) : null
+    if (categoryError) errors.category = categoryError
     // task-receipts-frontend: mandatory + currency-aware (USDT → explorer-only)
     // for ALL showReceipt types now — delegates to the SAME shared pure
     // function the backend refine calls, so the client/server error text and
