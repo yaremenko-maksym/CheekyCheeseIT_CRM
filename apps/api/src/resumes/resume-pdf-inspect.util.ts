@@ -183,6 +183,7 @@ export async function inspectPdfContent(
     if (end < 0) break
 
     // The stream dictionary sits immediately before the keyword; an earlier object is not part of it.
+    // Only the exemptions read the cut text: `endobj` inside a string must not hide a filter.
     const before = buf.subarray(Math.max(0, start - 512), start).toString('latin1')
     const dict = before.slice(before.lastIndexOf('endobj') + 1)
     let dataStart = start + 'stream'.length
@@ -200,7 +201,7 @@ export async function inspectPdfContent(
     if (remaining <= 0) throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
 
     let decodedBuf: Buffer
-    if (dict.includes('FlateDecode')) {
+    if (before.includes('FlateDecode')) {
       try {
         decodedBuf = await inflateAsync(raw, { maxOutputLength: remaining })
       } catch (err: unknown) {

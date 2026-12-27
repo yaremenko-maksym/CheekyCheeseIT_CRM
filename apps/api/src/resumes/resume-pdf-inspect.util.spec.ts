@@ -144,6 +144,11 @@ describe('inspectPdfContent: a stream that every page may read', () => {
     },
   )
 
+  it('an endobj inside a string does not hide the filter', async () => {
+    const pdf = stream(deflateSync(latin1('a'.repeat(5000))), '/Filter /FlateDecode /X (endobj)')
+    await expect(inspectPdfContent(pdf, 1)).resolves.toMatchObject({ contentBytes: 5000 })
+  })
+
   it.each(['/Length 10', '/Length10 1', '/Subtype /Form', '/Subtype /Type1Cx'])(
     '%s: not a font program',
     async (dict) => {
