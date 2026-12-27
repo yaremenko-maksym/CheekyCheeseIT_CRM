@@ -121,9 +121,8 @@ const SUBJECT_TYPE: Record<NewNotificationType, NotificationEmailSource['subject
   DOCUMENT_SIGN_REQUIRED: 'EMPLOYEE_CONTRACT',
   APPROVAL_CONFIRMED: 'PROJECT',
   APPROVAL_REJECTED: 'PROJECT',
-  // No object here, so the button follows the stored `link`. The producers of `INVOICE_SIGNED` and
-  // `VACANCY_APPLICATION` store none; `INVOICE_SIGN_REQUIRED` stores its transaction, and only its
-  // older rows are without one.
+  // No object here, so the button follows the stored `link`. `INVOICE_SIGN_REQUIRED` stores its
+  // transaction now, and only its older rows are without one.
   INVOICE_SIGNED: null,
   INVOICE_SIGN_REQUIRED: null,
   VACANCY_APPLICATION: null,

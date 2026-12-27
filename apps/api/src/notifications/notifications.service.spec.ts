@@ -36,8 +36,7 @@ interface NotifRow {
   link: string | null
   readAt: Date | null
   createdAt: Date
-  // The object of the event; null for a type that stores only a link
-  // (`INVOICE_SIGNED`, `VACANCY_APPLICATION`).
+  // The object of the event; null for a type whose producer stores only a link.
   subjectType: string | null
   subjectId: string | null
   secondaryId: string | null

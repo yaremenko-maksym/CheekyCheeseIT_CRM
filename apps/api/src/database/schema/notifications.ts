@@ -45,9 +45,9 @@ export const notifications = pgTable(
     // ── Позиция 6 плана уведомлений (§7.1) ──────────────────────────────────
     // «В записи — тип события и идентификаторы объектов. Кнопки и подписи
     // выводит клиент по типу.»
-    // `link` stays for `INVOICE_SIGNED` and `VACANCY_APPLICATION`, which store no
-    // object, for `INVOICE_SIGN_REQUIRED`, whose link names the invoice of its
-    // transaction, and as the way out for a type that the client does not know yet.
+    // `link` stays for a type whose producer stores no object, for
+    // `INVOICE_SIGN_REQUIRED`, whose link names the invoice of its transaction, and as
+    // the way out for a type that the client does not know yet.
     //
     // `subjectType` — плоский varchar, а не pgEnum, по той же причине, что и
     // `approvals.subject_type`: набор видов принадлежит вызывающим модулям, и

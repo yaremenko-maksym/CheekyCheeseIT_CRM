@@ -454,9 +454,8 @@ export function notificationActions(n: RenderableNotification, i18n: I18n): Noti
     ]
   }
   // A row without an object follows its stored link: an unregistered type, or a producer that
-  // stores only a link (`INVOICE_SIGNED`, `VACANCY_APPLICATION`). A registered type still gets
-  // its own label here (COPY-M-3, #714); an unregistered one has no `ACTION_LABELS` entry and
-  // gets the general "Open".
+  // stores only a link. A registered type still gets its own label here (COPY-M-3, #714); an
+  // unregistered one has no `ACTION_LABELS` entry and gets the general "Open".
   if (n.link !== null) {
     return [{ label: actionLabelForLink(n.type, i18n), href: n.link, disabled: false }]
   }
