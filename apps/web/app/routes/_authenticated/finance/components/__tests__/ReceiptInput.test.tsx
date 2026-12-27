@@ -18,13 +18,14 @@
  *    person leaves the field.
  */
 import { useState } from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 // task-i18n-stage3a (Task 2) — `ReceiptInput` mounts the shared
 // `UploadProgress`/`useUploadDocument`-adjacent surface which now calls
 // `useLingui()`, which needs an `I18nProvider` in the tree.
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { focusFirstInvalid } from '@/lib/focus-first-invalid'
 import { spyOnScroll } from '@/test/scroll-spy'
 
 beforeEach(async () => {
@@ -376,8 +377,18 @@ describe('ReceiptInput — the error under the field', () => {
   const field = () => screen.getByTestId('receipt-input-url-field')
   const type = (value: string) => fireEvent.change(field(), { target: { value } })
 
+  it('a missing file: a refused submit moves the focus to the button that picks one', () => {
+    renderField({ state: emptyReceiptState() })
+    expect(focusFirstInvalid(document.body)).toBe(false)
+    cleanup()
+    renderField({ state: emptyReceiptState(), error: 'Прикріпіть чек' })
+    expect(focusFirstInvalid(document.body)).toBe(true)
+    expect(screen.getByRole('button', { description: 'Прикріпіть чек' })).toHaveFocus()
+  })
+
   it('a malformed transaction link is reported when the field is left, not while typing', () => {
     renderField()
+    expect(field()).toHaveAttribute('placeholder', 'https://')
     expect(field()).toHaveAttribute('aria-invalid', 'false')
     expect(field()).not.toHaveAttribute('aria-describedby')
     type(MALFORMED)

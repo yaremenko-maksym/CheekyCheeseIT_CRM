@@ -265,6 +265,21 @@ describe('a create', () => {
     row.remove()
   })
 
+  it('an answer before the sheet is gone: the focus goes to the saved row', async () => {
+    open()
+    onClose.mockImplementation(() => {})
+    await fillSalary()
+    submit()
+    await server.ok(0, { id: 'tx-7' })
+    const row = document.createElement('div')
+    row.dataset.txId = 'tx-7'
+    row.innerHTML = '<button>row</button>'
+    document.body.append(row)
+    setOpen(false)
+    await waitFor(() => expect(within(row).getByRole('button')).toHaveFocus())
+    row.remove()
+  })
+
   it('a save says so and leads to the row; the lists are read again', async () => {
     await sendSalary()
     await server.ok(0, { id: 'tx-7' })
@@ -708,6 +723,21 @@ describe('a failed draft, opened', () => {
     if (!said) return
     expect(byId('date')).toHaveAttribute('aria-describedby', said.id)
     expect(byId('submit-error')).toHaveTextContent(said.textContent!)
+  })
+
+  it('a refused day is not called wrong any more once another one is picked', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 20, 12, 0) })
+    await sendSalary()
+    const code = 'FINANCE_TX_DATE_IN_FUTURE'
+    await server.fail(http(400, { statusCode: 400, code, message: 'the date is in the future' }))
+    reopenDraft()
+    expect(byId('date-error')).toBeInTheDocument()
+    expect(byId('submit-error')).toBeInTheDocument()
+    fireEvent.click(byId('date'))
+    fireEvent.click(await screen.findByRole('button', { name: /, 15-е грудня 2026/ }))
+    expect(queryId('date-error')).not.toBeInTheDocument()
+    expect(queryId('submit-error')).not.toBeInTheDocument()
+    expect(byId('date')).not.toHaveAttribute('aria-invalid')
   })
 
   it('shows the reason above the form, scrolled into view', async () => {

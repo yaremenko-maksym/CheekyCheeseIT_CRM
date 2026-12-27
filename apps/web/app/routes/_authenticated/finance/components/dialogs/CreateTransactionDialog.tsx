@@ -713,7 +713,8 @@ function CreateTransactionForm({
 
   const singleKind = availableTypes.length === 1
   const typedAmount = hasPositiveAmount
-    ? draftMoney({ type, amount: amtNum, currency: effectiveCurrency }, locale, user?.role)
+    ? // Stryker disable next-line OptionalChaining: user is always defined once this dialog renders — see the identical note above.
+      draftMoney({ type, amount: amtNum, currency: effectiveCurrency }, locale, user?.role)
     : null
 
   return (
@@ -799,9 +800,7 @@ function CreateTransactionForm({
           {draft &&
             isUnresolved(draft) &&
             // The server may have refused the old day.
-            !(draft.phase === 'failed' && draft.form.txDate !== txDate) && (
-              <OutcomeAlert draft={draft} />
-            )}
+            draft.form.txDate === txDate && <OutcomeAlert draft={draft} />}
           {isRecord && draft ? (
             <DraftRecord draft={draft} />
           ) : (
