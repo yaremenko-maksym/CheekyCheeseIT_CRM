@@ -184,6 +184,7 @@ function renderDialog({
           onOpenChange={() => {}}
           transactionId={invoice.transactionId}
           viewer={viewer}
+          onRestored={() => {}}
         />
       </>
     ),

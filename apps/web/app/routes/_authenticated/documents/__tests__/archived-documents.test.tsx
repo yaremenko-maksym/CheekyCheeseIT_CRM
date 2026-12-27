@@ -43,6 +43,7 @@ import { Route } from '../../documents'
 
 const OWNER_ID = '00000000-0000-4000-8000-000000000002'
 const TX_ID = '00000000-0000-4000-8000-000000000004'
+const OTHER_TX_ID = '00000000-0000-4000-8000-000000000005'
 const ARCHIVED_FILE = 'Документ в архіві. Файл можна переглянути після відновлення'
 
 const archived: Document = {
@@ -97,6 +98,8 @@ beforeEach(async () => {
   })
   get.mockImplementation(async (path) => {
     if (path === `/invoices/${TX_ID}`) return { data: invoice }
+    if (path === `/invoices/${OTHER_TX_ID}`)
+      return { data: { ...invoice, transactionId: OTHER_TX_ID, documentId: null } }
     if (path === '/documents') return { data: list }
     if (!path.endsWith('/preview')) return { data: [] }
     if (isRestored) return { data: { url: 'about:blank', expiresAt: '2099-01-01T00:00:00.000Z' } }
@@ -119,8 +122,8 @@ function openPage() {
     </I18nTestProvider>
   )
   const view = render(page())
-  const followLink = () => {
-    url.search = { openTx: TX_ID }
+  const followLink = (openTx = TX_ID) => {
+    url.search = { openTx }
     // The mocked router does not tell the page: a new viewer object makes it read the URL again.
     vi.mocked(useAuth).mockReturnValue({ user: viewer('ADMIN') } as never)
     view.rerender(page())
@@ -185,6 +188,17 @@ it('closed, restored elsewhere and opened again by a link: the file is there', a
   followLink()
   expect(await screen.findByTitle('PDF рахунку')).toBeInTheDocument()
   expect(screen.queryByTestId('invoice-detail-archived')).not.toBeInTheDocument()
+})
+
+it('left for another invoice, restored elsewhere and opened again by a link: the file is there', async () => {
+  const { followLink } = openPage()
+  fireEvent.click(await screen.findByText('open'))
+  await screen.findByTestId('invoice-pdf-archived')
+  followLink(OTHER_TX_ID)
+  await waitFor(() => expect(screen.queryByTestId('invoice-pdf-archived')).not.toBeInTheDocument())
+  isRestored = true
+  followLink()
+  expect(await screen.findByTitle('PDF рахунку')).toBeInTheDocument()
 })
 
 it('the link that the list writes itself keeps the archived mark', async () => {

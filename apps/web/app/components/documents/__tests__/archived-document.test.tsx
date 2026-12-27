@@ -100,6 +100,11 @@ describe('details of an archived document', () => {
   })
 })
 
+it('the card of an image that is not archived asks for its thumbnail', async () => {
+  await show(<DocumentCard doc={{ ...image, deletedAt: null }} viewer={admin} />, 'document-card')
+  await waitFor(() => expect(get).toHaveBeenCalledWith(`/documents/${image.id}/thumbnail`))
+})
+
 it('the card of an archived image asks for no thumbnail', async () => {
   await show(<DocumentCard doc={image} viewer={admin} />, 'document-card')
   expect(get).not.toHaveBeenCalled()

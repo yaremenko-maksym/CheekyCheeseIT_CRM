@@ -170,7 +170,7 @@ export interface InvoiceDetailDialogProps {
   viewer: SessionUser
   /** Set when the opener knows that the document of this invoice is archived. */
   archivedDocumentId?: string | undefined
-  onRestored?: (() => void) | undefined
+  onRestored: () => void
 }
 
 export function InvoiceDetailDialog({
@@ -284,11 +284,11 @@ function InvoiceDetailContent({
   const blockedByImpersonation = isCounterparty && !hasCounterpartySig && impersonating
 
   const { documentId } = invoice
-  const openedAsArchived = documentId !== null && documentId === archivedDocumentId
+  const openedAsArchived = documentId === archivedDocumentId
   // Content-Disposition: inline, so the browser renders the PDF inside the iframe instead of
   // triggering a Save dialog (which useDocumentDownloadUrl's attachment disposition would cause).
   const preview = useDocumentPreviewUrl(documentId ?? undefined, {
-    enabled: documentId !== null && !openedAsArchived,
+    enabled: !openedAsArchived,
   })
   // Opened by a link, the dialog learns it from the answer: the API hides the file of an archived document.
   const isArchived =
@@ -474,7 +474,7 @@ function InvoiceDetailContent({
             onClick={() =>
               restore.mutate(documentId, {
                 onSuccess: () => {
-                  onRestored?.()
+                  onRestored()
                   void preview.refetch()
                 },
               })
