@@ -352,7 +352,9 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
     ]
     const as = (role: string, id: string) => ({ ...manager, id, role }) as SessionUser
     const admin = await setup(rows).svc.findAll(as('ADMIN', 'adm-1'))
-    expect(admin.map((t) => t.isTransferShared)).toEqual([true, true, false])
+    expect(admin).toMatchObject(
+      [true, true, false].map((isTransferShared) => ({ isTransferShared })),
+    )
     for (const viewer of [manager, as('SENIOR', 'sen-1')]) {
       const seen = await setup(rows).svc.findAll(viewer)
       expect(seen).toHaveLength(3)

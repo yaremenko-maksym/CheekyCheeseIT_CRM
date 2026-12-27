@@ -89,9 +89,9 @@ describe('loadTransactionForViewer', () => {
   it('tells only an ADMIN that another income names the same transfer', async () => {
     const income = row({ type: 'SENIOR_INCOME', receiptExternalUrl: `0x${'a'.repeat(64)}` })
     const admin = await loadTransactionForViewer(stubDb(income).db, 'tx-1', user('ADMIN'))
-    expect(admin.isTransferShared).toBe(true)
+    expect(admin).toMatchObject({ isTransferShared: true })
     const noLink = await loadTransactionForViewer(stubDb(row()).db, 'tx-1', user('ADMIN'))
-    expect(noLink.isTransferShared).toBe(false)
+    expect(noLink).toMatchObject({ isTransferShared: false })
 
     const { db, findMany } = stubDb(income)
     const own = await loadTransactionForViewer(db, 'tx-1', user('SENIOR'))
