@@ -1,6 +1,6 @@
 /** §3.3 pager: previous / next move one page and stop at the ends. */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { Pagination } from '../Pagination'
 
@@ -30,5 +30,15 @@ describe('Pagination', () => {
     expect(prev()).toBeEnabled()
     fireEvent.click(prev())
     expect(onPage).toHaveBeenCalledWith(2)
+  })
+
+  it('next goes one page on and stops at the last page', () => {
+    const next = () => screen.getByRole('button', { name: 'Наступна сторінка' })
+    const onPage = setup(2)
+    fireEvent.click(next())
+    expect(onPage).toHaveBeenCalledWith(3)
+    cleanup()
+    setup(3)
+    expect(next()).toBeDisabled()
   })
 })

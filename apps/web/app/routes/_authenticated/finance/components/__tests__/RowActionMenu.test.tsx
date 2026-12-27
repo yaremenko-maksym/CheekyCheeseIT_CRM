@@ -97,6 +97,35 @@ describe('RowActionMenu', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Інші дії' })).toHaveFocus())
   })
 
+  it('a press on the menu or in it is not a press on the row it stands in', async () => {
+    const onRow = vi.fn()
+    const user = userEvent.setup()
+    const h = handlers()
+    render(
+      <I18nTestProvider>
+        <table>
+          <tbody>
+            <tr onClick={onRow}>
+              <td>
+                <RowActionMenu
+                  tx={tx({})}
+                  role="ADMIN"
+                  currentUserId="me"
+                  onOpen={vi.fn()}
+                  {...h}
+                />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </I18nTestProvider>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Інші дії' }))
+    await user.click(screen.getByRole('menuitem', { name: /^Редагувати/ }))
+    expect(h.onAdminEdit).toHaveBeenCalledOnce()
+    expect(onRow).not.toHaveBeenCalled()
+  })
+
   it('a row with no action of its own still offers «Відкрити» only', async () => {
     await openMenu(tx({}), 'SENIOR', handlers())
     expect(items()).toEqual(['Відкрити'])

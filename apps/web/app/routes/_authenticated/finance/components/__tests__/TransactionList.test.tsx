@@ -337,6 +337,16 @@ describe('TransactionList — row name (§7 Structure)', () => {
     const row = within(screen.getByTestId('finance-list-row')).getAllByRole('button')[0]!
     expect(row).toHaveAccessibleName(/, Зберігається$/)
   })
+
+  it('an action without an answer ends the name with that alone', async () => {
+    const row1 = tx({ id: 'name-3', status: 'PENDING', type: 'EXPENSE' })
+    await trackRowWrite(row1, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    setup({ transactions: [row1] })
+    const row = within(screen.getByTestId('finance-list-row')).getAllByRole('button')[0]!
+    expect(row).toHaveAccessibleName(/[^,], Результат невідомий$/)
+  })
 })
 
 /** A row as `mapTxForManager` returns it: only money, status, project and dates survive. */

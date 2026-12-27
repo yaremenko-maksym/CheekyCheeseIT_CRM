@@ -111,6 +111,25 @@ describe('the salary table', () => {
     expect(onDetail).toHaveBeenCalledTimes(1)
   })
 
+  it('a row opens by a press and by a space, and by no other key', () => {
+    const onDetail = table()
+    const opener = screen.getByRole('row', { name: /^Відкрити транзакцію/ })
+    fireEvent.keyDown(opener, { key: 'a' })
+    expect(onDetail).not.toHaveBeenCalled()
+    fireEvent.click(opener)
+    fireEvent.keyDown(opener, { key: ' ' })
+    expect(onDetail).toHaveBeenCalledTimes(2)
+    expect(onDetail).toHaveBeenLastCalledWith(expect.objectContaining({ id: 's1' }))
+  })
+
+  it.each([
+    ['Альфа', 'Альфа'],
+    [null, 'Без проєкту'],
+  ])('the project %s reads «%s»', (projectName, says) => {
+    table({ projectName })
+    expect(screen.getByRole('cell', { name: says })).toBeInTheDocument()
+  })
+
   it('the row is named by its month, and by its day when it has none', () => {
     table()
     expect(screen.getByRole('row', { name: /^Відкрити транзакцію за/ })).toHaveAccessibleName(

@@ -107,6 +107,7 @@ export function SalaryTable({
                       <td className="py-3 px-4">
                         <span
                           className={cn(
+                            // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
                             'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium',
                             STATUS_COLORS[salaryTx.status],
                           )}
