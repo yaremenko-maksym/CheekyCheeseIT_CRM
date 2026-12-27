@@ -124,17 +124,20 @@ export function HrCreateSeniorDialog({
   const body = useRef<HTMLDivElement>(null)
   const [asksToLeave, setAsksToLeave] = useState(false)
   const sentBefore = useRef(false)
+  /** The last send of this form got no answer: it may have created the senior. */
+  const unanswered = useRef(false)
   const presses = useDoublePress()
 
   const mutation = useOneAtATime(
     useMutation({
       ...NEVER_PARKED,
       mutationFn: async (data: HrCreateSeniorDto) => {
-        assertOnline()
+        // After a lost answer the question below fails offline, and the outcome stays unknown.
+        if (!unanswered.current) assertOnline()
         // Another account may be signed in since the last send (another tab).
         if (sentBefore.current) {
           const same = await isStillSignedInAs(queryClient, hrUserId).catch(() => {
-            throw new NotSentError(false)
+            throw new NotSentError(unanswered.current)
           })
           if (!same) throw new OtherViewerError()
         }
@@ -153,6 +156,7 @@ export function HrCreateSeniorDialog({
         // With no answer the server may have saved it: the list knows.
         if (isSaved || isUnknownOutcome(error)) refresh()
         const here = from === opened.current
+        if (here) unanswered.current = isUnknownOutcome(error)
         if (error instanceof OtherViewerError) {
           if (here) close()
           return
@@ -225,6 +229,7 @@ export function HrCreateSeniorDialog({
 
   function close() {
     opened.current = {}
+    unanswered.current = false
     setAsksToLeave(false)
     form.reset()
     if (mutation.isError) mutation.reset()

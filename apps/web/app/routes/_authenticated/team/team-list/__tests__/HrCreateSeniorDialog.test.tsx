@@ -93,6 +93,7 @@ import { hrCreateSeniorSchema } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { HrCreateSeniorDialog } from '../components/HrCreateSeniorDialog'
 import { said } from '@/test/feedback'
+import { clearSnackbars } from '@/lib/undo-toast'
 
 const mockedGet = vi.mocked(api.get)
 const mockedPost = vi.mocked(api.post)
@@ -155,6 +156,7 @@ beforeEach(async () => {
   pace.ms = -Infinity
   const actual = await vi.importActual<typeof import('@crm/shared')>('@crm/shared')
   schemaSpy.mockImplementation(((p: unknown) => actual.hrCreateSeniorSchema.safeParse(p)) as never)
+  leaving.sameViewer = () => Promise.resolve(true)
   await loadCatalog('uk')
 })
 
@@ -590,6 +592,8 @@ describe('HrCreateSeniorDialog submit', () => {
     await waitFor(() => expect(press).not.toHaveAttribute('aria-busy'))
     expect(mockedPost).toHaveBeenCalledTimes(1)
     expect(view.onClose).not.toHaveBeenCalled()
+    // Both tries are known to have created nobody.
+    expect(screen.getByTestId('create-senior-error')).toBeInTheDocument()
 
     leaving.sameViewer = () => Promise.resolve(true)
     await user.click(press)
@@ -601,6 +605,47 @@ describe('HrCreateSeniorDialog submit', () => {
     await waitFor(() => expect(view.onClose).toHaveBeenCalledTimes(1))
     expect(mockedPost).toHaveBeenCalledTimes(2)
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['nobody can say who is signed in', () => {}],
+    ['the connection is lost too', () => act(() => onlineManager.setOnline(false))],
+  ])('no answer, and at the second try %s: still unknown, not «не створено»', async (_, lose) => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillRequired(user)
+    mockedPost.mockRejectedValue({})
+    const press = screen.getByRole('button', { name: 'Створити' })
+    await user.click(press)
+    await screen.findByTestId('create-senior-unknown')
+    leaving.sameViewer = () => Promise.reject(new Error('no answer'))
+    lose()
+    try {
+      await user.click(press)
+      await waitFor(() => expect(press).not.toHaveAttribute('aria-busy'))
+      expect(screen.queryByTestId('create-senior-error')).toBeNull()
+      expect(screen.getByTestId('create-senior-unknown')).toBeInTheDocument()
+      expect(mockedPost).toHaveBeenCalledTimes(1)
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
+  })
+
+  it('a form opened after a lost answer starts anew', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await fillRequired(user)
+    mockedPost.mockRejectedValue({})
+    await user.click(screen.getByRole('button', { name: 'Створити' }))
+    await screen.findByTestId('create-senior-unknown')
+    await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+    await user.click(screen.getByRole('button', { name: 'Закрити' }))
+    expect(screen.queryByTestId('create-senior-unknown')).toBeNull()
+
+    leaving.sameViewer = () => Promise.reject(new Error('no answer'))
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Створити' }))
+    expect(await screen.findByTestId('create-senior-error')).toBeInTheDocument()
   })
 
   it('keeps the label of the button and holds the fields while the request is in flight', async () => {
@@ -644,6 +689,9 @@ describe('HrCreateSeniorDialog closing', () => {
     const email = screen.getByPlaceholderText('senior@cheekycheese.dev') as HTMLInputElement
     await leave(user)
     expect(await screen.findByText('Вийти без збереження?')).toBeInTheDocument()
+    expect(
+      screen.getByText('Користувача не створено. Введені дані буде втрачено.'),
+    ).toBeInTheDocument()
     expect(view.onClose).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Залишитися' }))
     expect(screen.queryByText('Вийти без збереження?')).toBeNull()
@@ -727,6 +775,48 @@ describe('HrCreateSeniorDialog closing', () => {
       )
       expect(screen.queryByTestId('create-senior-error')).toBeNull()
       expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('the next form sends nothing until this one is answered', async () => {
+      let release: (v: unknown) => void = () => undefined
+      await closeWhileRunning(new Promise((r) => (release = r)))
+      const press = screen.getByRole('button', { name: 'Створити' })
+      expect(press).toHaveAttribute('aria-disabled', 'true')
+      await act(async () => release({ data: {} }))
+      await waitFor(() => expect(press).not.toHaveAttribute('aria-disabled'))
+    })
+
+    it.each<[string, (end: Record<'release' | 'refuse', (v: unknown) => void>) => void]>([
+      ['a success', ({ release }) => release({ data: {} })],
+      ['a failure', ({ refuse }) => refuse({ response: { status: 400 } })],
+    ])('%s is not told to the account that signed in since', async (_, answer) => {
+      let end = {} as Record<'release' | 'refuse', (v: unknown) => void>
+      await closeWhileRunning(new Promise((release, refuse) => (end = { release, refuse })))
+      act(() => clearSnackbars())
+      await act(async () => answer(end))
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Створити' })).not.toHaveAttribute('aria-busy'),
+      )
+      expect(said()).toEqual([])
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it('another account at a second try: the closed form is not closed twice', async () => {
+      const user = userEvent.setup()
+      const view = renderDialog()
+      await fillRequired(user)
+      mockedPost.mockRejectedValue({ response: { status: 400 } })
+      await user.click(screen.getByRole('button', { name: 'Створити' }))
+      await screen.findByTestId('create-senior-error')
+      let say: (same: boolean) => void = () => undefined
+      leaving.sameViewer = () => new Promise((r) => (say = r))
+      await user.click(screen.getByRole('button', { name: 'Створити' }))
+      await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+      await user.click(await screen.findByRole('button', { name: 'Закрити' }))
+      expect(view.onClose).toHaveBeenCalledTimes(1)
+      await act(async () => say(false))
+      expect(view.onClose).toHaveBeenCalledTimes(1)
+      expect(mockedPost).toHaveBeenCalledTimes(1)
     })
   })
 
