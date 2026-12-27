@@ -588,7 +588,10 @@ describe('what the requisites and personal email writes decide under the lock', 
     const f = fakeDb(person())
     const write = vi.fn(() => ({ set: () => ({ where: () => ({ returning: async () => [{}] }) }) }))
     const locked = { for: async () => [{ role, walletUsdtErc20: null }] }
-    Object.assign(f.tx, { select: () => ({ from: () => ({ where: () => locked }) }), update: write })
+    Object.assign(f.tx, {
+      select: () => ({ from: () => ({ where: () => locked }) }),
+      update: write,
+    })
     lockGate.mockResolvedValueOnce([])
     return { f, write }
   }

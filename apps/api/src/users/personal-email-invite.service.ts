@@ -119,8 +119,10 @@ export class PersonalEmailInviteService {
         const [row] = await tx
           .select({ id: userEmails.id, email: userEmails.email, canLogin: userEmails.canLogin })
           .from(userEmails)
-          // Stryker disable next-line StringLiteral: `kind: 'PERSONAL'` inside a Drizzle `where` a plain vi.fn() mock cannot distinguish from `""` (mutation-gate-integration-specs.md); exercised against real Postgres by user-email-invites.integration.spec.ts, which seeds a PERSONAL row and resends against it.
-          .where(and(eq(userEmails.userId, userId), eq(userEmails.kind, 'PERSONAL')))
+          .where(
+            // Stryker disable next-line StringLiteral: `kind: 'PERSONAL'` inside a Drizzle `where` a plain vi.fn() mock cannot distinguish from `""` (mutation-gate-integration-specs.md); exercised against real Postgres by user-email-invites.integration.spec.ts, which seeds a PERSONAL row and resends against it.
+            and(eq(userEmails.userId, userId), eq(userEmails.kind, 'PERSONAL')),
+          )
           .for('no key update')
         if (!row) throw apiError('PERSONAL_EMAIL_NOT_SET', HttpStatus.BAD_REQUEST)
         if (row.canLogin) {
@@ -241,8 +243,10 @@ export class PersonalEmailInviteService {
         const [current] = await tx
           .select({ id: userEmails.id, email: userEmails.email })
           .from(userEmails)
-          // Stryker disable next-line StringLiteral: `kind: 'PERSONAL'` inside a Drizzle `where` a plain vi.fn() mock cannot distinguish from `""` (mutation-gate-integration-specs.md); exercised against real Postgres by user-email-invites.integration.spec.ts.
-          .where(and(eq(userEmails.userId, userId), eq(userEmails.kind, 'PERSONAL')))
+          .where(
+            // Stryker disable next-line StringLiteral: `kind: 'PERSONAL'` inside a Drizzle `where` a plain vi.fn() mock cannot distinguish from `""` (mutation-gate-integration-specs.md); exercised against real Postgres by user-email-invites.integration.spec.ts.
+            and(eq(userEmails.userId, userId), eq(userEmails.kind, 'PERSONAL')),
+          )
         if ((current?.email ?? null) === newEmail) return null
         if (current) {
           // Cascades to the invite row (schema.ts, ON DELETE CASCADE) — the

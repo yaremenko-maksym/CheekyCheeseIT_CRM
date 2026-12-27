@@ -464,7 +464,7 @@ describe('archived-entitlement — the two writers that legitimately bypass the 
       const { db, setFn } = makeDb({ selects: [], updateReturns: [{ id: 'u1' }] })
       const svc = makeService(db)
 
-      await svc.updateRequisites('u1', payload)
+      await svc.updateRequisites('u1', payload, ADMIN_ACTOR)
 
       const written = Object.keys((setFn.mock.calls[0]?.[0] ?? {}) as Record<string, unknown>)
       expect(written.length).toBeGreaterThan(0)

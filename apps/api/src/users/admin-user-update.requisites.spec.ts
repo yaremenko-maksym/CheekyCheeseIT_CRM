@@ -111,7 +111,11 @@ const PENDING_STEP = [
 describe('AdminUserUpdateService.updateRequisites', () => {
   it('USDT: the wallet is written, the bank fields are cleared', async () => {
     const h = harness()
-    await h.svc.updateRequisites('u-1', { paymentMethod: 'USDT_ERC20', ...USDT, ...BANK } as never, ACTOR)
+    await h.svc.updateRequisites(
+      'u-1',
+      { paymentMethod: 'USDT_ERC20', ...USDT, ...BANK } as never,
+      ACTOR,
+    )
     expect(h.set.mock.calls[0]![0]).toStrictEqual({
       paymentMethod: 'USDT_ERC20',
       updatedAt: expect.any(Date),
@@ -133,11 +137,15 @@ describe('AdminUserUpdateService.updateRequisites', () => {
 
   it('bank: the bank fields are written, the wallet is cleared', async () => {
     const h = harness()
-    await h.svc.updateRequisites('u-1', {
-      paymentMethod: 'BANK_UAH_FOP',
-      ...BANK,
-      ...USDT,
-    } as never, ACTOR)
+    await h.svc.updateRequisites(
+      'u-1',
+      {
+        paymentMethod: 'BANK_UAH_FOP',
+        ...BANK,
+        ...USDT,
+      } as never,
+      ACTOR,
+    )
     expect(h.set.mock.calls[0]![0]).toStrictEqual({
       paymentMethod: 'BANK_UAH_FOP',
       updatedAt: expect.any(Date),
@@ -170,7 +178,11 @@ describe('AdminUserUpdateService.updateRequisites', () => {
       pending: true,
     })
     await expect(
-      h.svc.updateRequisites('u-1', { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0xnew' }, ACTOR),
+      h.svc.updateRequisites(
+        'u-1',
+        { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0xnew' },
+        ACTOR,
+      ),
     ).rejects.toMatchObject(LOCKED)
     expect(h.transaction).toHaveBeenCalledTimes(1)
     expect(h.log.map((e) => (e as unknown[])[0])).toEqual([
@@ -206,7 +218,11 @@ describe('AdminUserUpdateService.updateRequisites', () => {
   it('F3: ADMIN wallet change without a PENDING payout: saved', async () => {
     const h = harness([{ id: 'u-1' }], { owner: { role: 'ADMIN', walletUsdtErc20: '0xold' } })
     await expect(
-      h.svc.updateRequisites('u-1', { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0xnew' }, ACTOR),
+      h.svc.updateRequisites(
+        'u-1',
+        { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0xnew' },
+        ACTOR,
+      ),
     ).resolves.toEqual({ id: 'u-1' })
     expect(h.log.map((e) => (e as unknown[])[0])).toEqual([
       'begin',
@@ -224,7 +240,11 @@ describe('AdminUserUpdateService.updateRequisites', () => {
       owner: { role: 'ADMIN', walletUsdtErc20: '0xAbC' },
       pending: true,
     })
-    await h.svc.updateRequisites('u-1', { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0xabc' }, ACTOR)
+    await h.svc.updateRequisites(
+      'u-1',
+      { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0xabc' },
+      ACTOR,
+    )
     expect(h.log.map((e) => (e as unknown[])[0])).toEqual([
       'begin',
       'user-lock',
@@ -240,7 +260,11 @@ describe('AdminUserUpdateService.updateRequisites', () => {
       owner: { role: 'SENIOR', walletUsdtErc20: '0xold' },
       pending: true,
     })
-    await h.svc.updateRequisites('u-1', { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0xnew' }, ACTOR)
+    await h.svc.updateRequisites(
+      'u-1',
+      { paymentMethod: 'USDT_ERC20', walletUsdtErc20: '0xnew' },
+      ACTOR,
+    )
     expect(h.log.map((e) => (e as unknown[])[0])).toEqual([
       'begin',
       'user-lock',

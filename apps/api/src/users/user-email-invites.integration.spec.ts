@@ -79,6 +79,7 @@ const USER_B_WORK_EMAIL = 'invite-user-b-work@test.spec'
 const USER_B_PERSONAL_EMAIL = 'invite-user-b-personal@test.spec'
 
 const ACTOR_ID = 'a17a0004-0000-0000-0000-00000000000a'
+const ACTOR = { id: ACTOR_ID, role: 'ADMIN' } as const
 
 describe.skipIf(!hasDatabaseUrl())(
   'personal-email invite tokens (spec §2, §5) — real DB integration',
@@ -119,6 +120,12 @@ describe.skipIf(!hasDatabaseUrl())(
         .insert(users)
         .values([
           {
+            id: ACTOR_ID,
+            email: 'invite-actor@test.spec',
+            displayName: 'Invite Test Actor',
+            role: 'ADMIN',
+          },
+          {
             id: USER_A_ID,
             email: USER_A_WORK_EMAIL,
             displayName: 'Invite Test User A',
@@ -145,7 +152,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     afterAll(async () => {
       try {
-        await dbSvc.db.delete(users).where(inArray(users.id, [USER_A_ID, USER_B_ID]))
+        await dbSvc.db.delete(users).where(inArray(users.id, [USER_A_ID, USER_B_ID, ACTOR_ID]))
       } catch {
         // Non-fatal cleanup failure — do not mask test results.
       }
@@ -170,7 +177,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('token used twice — the second accept is rejected (ConflictException)', async () => {
       await resetPersonalRow(USER_A_ID)
-      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR_ID)
+      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR)
 
       await usersService.acceptPersonalEmailInvite(
         rawToken,
@@ -226,7 +233,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('Google account email does not match the invited address — rejected (ForbiddenException), canLogin stays false', async () => {
       await resetPersonalRow(USER_A_ID)
-      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR_ID)
+      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR)
 
       await expect(
         usersService.acceptPersonalEmailInvite(
@@ -249,8 +256,8 @@ describe.skipIf(!hasDatabaseUrl())(
     it('a token issued for one account does not open login for another', async () => {
       await resetPersonalRow(USER_A_ID)
       await resetPersonalRow(USER_B_ID)
-      const { rawToken: tokenA } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR_ID)
-      const { rawToken: tokenB } = await usersService.resendPersonalEmailInvite(USER_B_ID, ACTOR_ID)
+      const { rawToken: tokenA } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR)
+      const { rawToken: tokenB } = await usersService.resendPersonalEmailInvite(USER_B_ID, ACTOR)
 
       // CR-M-1 (code-review PR #623 round 4): this redirect attempt is made
       // FIRST, while tokenA is still UNUSED — proven by mutation (disabling
@@ -307,11 +314,11 @@ describe.skipIf(!hasDatabaseUrl())(
       await resetPersonalRow(USER_A_ID)
       const { rawToken: firstToken } = await usersService.resendPersonalEmailInvite(
         USER_A_ID,
-        ACTOR_ID,
+        ACTOR,
       )
       const { rawToken: secondToken } = await usersService.resendPersonalEmailInvite(
         USER_A_ID,
-        ACTOR_ID,
+        ACTOR,
       )
       expect(secondToken).not.toBe(firstToken)
 
@@ -337,7 +344,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('resendPersonalEmailInvite refuses once the address is already confirmed (ConflictException)', async () => {
       await resetPersonalRow(USER_A_ID)
-      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR_ID)
+      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR)
       await usersService.acceptPersonalEmailInvite(
         rawToken,
         USER_A_PERSONAL_EMAIL,
@@ -345,7 +352,7 @@ describe.skipIf(!hasDatabaseUrl())(
       )
 
       await expect(
-        usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR_ID),
+        usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR),
       ).rejects.toMatchObject({
         response: expect.objectContaining({
           code: 'PERSONAL_EMAIL_ALREADY_VERIFIED',
@@ -364,7 +371,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // "pending re-verification".
     it('changePersonalEmail: the OLD address stops logging in immediately after a change — even though it worked before', async () => {
       await resetPersonalRow(USER_A_ID)
-      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR_ID)
+      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR)
       await usersService.acceptPersonalEmailInvite(
         rawToken,
         USER_A_PERSONAL_EMAIL,
@@ -378,7 +385,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(beforeChange?.canLogin).toBe(true)
 
       const NEW_PERSONAL_EMAIL = 'invite-user-a-personal-changed@test.spec'
-      const result = await usersService.changePersonalEmail(USER_A_ID, NEW_PERSONAL_EMAIL, ACTOR_ID)
+      const result = await usersService.changePersonalEmail(USER_A_ID, NEW_PERSONAL_EMAIL, ACTOR)
       expect(result?.email).toBe(NEW_PERSONAL_EMAIL)
 
       // The OLD address cannot log in any more — the row that carried
@@ -400,7 +407,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // FRESH invite on the NEW address with the SAME Google account that
       // used to own the old one works cleanly (no stale
       // idx_user_emails_google_id collision left behind by the deleted row).
-      const newInvite = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR_ID)
+      const newInvite = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR)
       await usersService.acceptPersonalEmailInvite(
         newInvite.rawToken,
         NEW_PERSONAL_EMAIL,
@@ -419,7 +426,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('changePersonalEmail: removal (personalEmail: null) also revokes an already-working address', async () => {
       await resetPersonalRow(USER_B_ID)
-      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_B_ID, ACTOR_ID)
+      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_B_ID, ACTOR)
       await usersService.acceptPersonalEmailInvite(
         rawToken,
         USER_B_PERSONAL_EMAIL,
@@ -427,7 +434,7 @@ describe.skipIf(!hasDatabaseUrl())(
       )
       expect((await usersService.findLoginableEmailRow(USER_B_PERSONAL_EMAIL))?.canLogin).toBe(true)
 
-      const result = await usersService.changePersonalEmail(USER_B_ID, null, ACTOR_ID)
+      const result = await usersService.changePersonalEmail(USER_B_ID, null, ACTOR)
       expect(result).toBeNull()
 
       expect(await usersService.findLoginableEmailRow(USER_B_PERSONAL_EMAIL)).toBeUndefined()
@@ -460,7 +467,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('changePersonalEmail: resubmitting the SAME address in a different case is not reported as a stranger collision', async () => {
       await resetPersonalRow(USER_A_ID)
       const upperCased = USER_A_PERSONAL_EMAIL.toUpperCase()
-      const result = await usersService.changePersonalEmail(USER_A_ID, upperCased, ACTOR_ID)
+      const result = await usersService.changePersonalEmail(USER_A_ID, upperCased, ACTOR)
       // Not a no-op (case differs) — goes through delete+reissue and
       // returns a fresh invite, but crucially does NOT throw.
       expect(result?.email).toBe(upperCased)
@@ -498,11 +505,11 @@ describe.skipIf(!hasDatabaseUrl())(
 
       for (let i = 0; i < RACE_ITERATIONS; i++) {
         await resetPersonalRowTo(USER_A_ID, USER_A_PERSONAL_EMAIL)
-        const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR_ID)
+        const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR)
         const newEmail = `sr-h-5-race-new-${i}@test.spec`
 
         const [changeResult, acceptResult] = await Promise.allSettled([
-          usersService.changePersonalEmail(USER_A_ID, newEmail, ACTOR_ID),
+          usersService.changePersonalEmail(USER_A_ID, newEmail, ACTOR),
           usersService.acceptPersonalEmailInvite(rawToken, USER_A_PERSONAL_EMAIL, `race-sub-${i}`),
         ])
 
@@ -554,7 +561,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('SR-H-6: changing the personal address kills a session already minted through it (cold-cache re-check)', async () => {
       await resetPersonalRowTo(USER_A_ID, USER_A_PERSONAL_EMAIL)
-      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR_ID)
+      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_A_ID, ACTOR)
       await usersService.acceptPersonalEmailInvite(rawToken, USER_A_PERSONAL_EMAIL, 'sr-h-6-sub-1')
       const rowBefore = await personalRow(USER_A_ID)
 
@@ -572,7 +579,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const guardBefore = new JwtAuthGuard(guardJwtService, noopReflector, usersService)
       await expect(guardBefore.canActivate(makeGuardCtx(token))).resolves.toBe(true)
 
-      await usersService.changePersonalEmail(USER_A_ID, 'sr-h-6-new-1@test.spec', ACTOR_ID)
+      await usersService.changePersonalEmail(USER_A_ID, 'sr-h-6-new-1@test.spec', ACTOR)
 
       // Cold cache — a FRESH guard instance, same as the reviewer's own
       // reproduction ("страж собран по-настоящему, кэш холодный").
@@ -586,7 +593,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('SR-H-6: removing the personal address (null) ALSO kills a session already minted through it', async () => {
       await resetPersonalRowTo(USER_B_ID, USER_B_PERSONAL_EMAIL)
-      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_B_ID, ACTOR_ID)
+      const { rawToken } = await usersService.resendPersonalEmailInvite(USER_B_ID, ACTOR)
       await usersService.acceptPersonalEmailInvite(rawToken, USER_B_PERSONAL_EMAIL, 'sr-h-6-sub-2')
       const rowBefore = await personalRow(USER_B_ID)
 
@@ -601,7 +608,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const guardBefore = new JwtAuthGuard(guardJwtService, noopReflector, usersService)
       await expect(guardBefore.canActivate(makeGuardCtx(token))).resolves.toBe(true)
 
-      await usersService.changePersonalEmail(USER_B_ID, null, ACTOR_ID)
+      await usersService.changePersonalEmail(USER_B_ID, null, ACTOR)
 
       const guardAfter = new JwtAuthGuard(guardJwtService, noopReflector, usersService)
       await expect(guardAfter.canActivate(makeGuardCtx(token))).rejects.toBeInstanceOf(
@@ -662,6 +669,7 @@ const CREATE_DEFAULT_PERSONAL = 'invite-locale-create-default-personal@test.spec
 // The actor is a seeded user: `users.created_by_id` is a FK to users (manager-role plan PR 3).
 const LOCALE_ACTOR_ID = 'a17a0004-0000-0000-0000-000000000009'
 const LOCALE_ACTOR_EMAIL = 'invite-locale-actor@test.spec'
+const LOCALE_ACTOR = { id: LOCALE_ACTOR_ID, role: 'ADMIN' } as const
 const CYRILLIC = /[А-Яа-яЁёІіЇїЄєҐґ]/
 
 describe.skipIf(!hasDatabaseUrl())(
@@ -810,10 +818,10 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('resend-invite on a uk user → Ukrainian; on an en user → English (the locale is read from the INVITEE row)', async () => {
       sent.length = 0
-      const ukResult = await usersService.resendPersonalEmailInvite(UK_USER_ID, UK_USER_ID)
+      const ukResult = await usersService.resendPersonalEmailInvite(UK_USER_ID, LOCALE_ACTOR)
       expect(ukResult.locale).toBe('uk')
       await mailer.sendInvite({ ...ukResult, to: ukResult.email })
-      const enResult = await usersService.resendPersonalEmailInvite(EN_USER_ID, UK_USER_ID)
+      const enResult = await usersService.resendPersonalEmailInvite(EN_USER_ID, LOCALE_ACTOR)
       expect(enResult.locale).toBe('en')
       await mailer.sendInvite({ ...enResult, to: enResult.email })
       expect(sent.map((m) => m.subject)).toEqual([
@@ -826,7 +834,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('changePersonalEmail → the NEW address gets the invitee locale', async () => {
       sent.length = 0
       const newAddress = 'invite-locale-en-personal-new@test.spec'
-      const result = await usersService.changePersonalEmail(EN_USER_ID, newAddress, UK_USER_ID)
+      const result = await usersService.changePersonalEmail(EN_USER_ID, newAddress, LOCALE_ACTOR)
       expect(result?.locale).toBe('en')
       if (!result) throw new Error('expected an invite result')
       await mailer.sendInvite({ ...result, to: result.email })

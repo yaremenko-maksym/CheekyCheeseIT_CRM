@@ -1633,9 +1633,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
     })
     newRowReturning.mockResolvedValueOnce([])
     const service = makeUsersService(db)
-    await expect(
-      service.changePersonalEmail('u-1', 'new@example.com', CHANGER),
-    ).resolves.toBeNull()
+    await expect(service.changePersonalEmail('u-1', 'new@example.com', CHANGER)).resolves.toBeNull()
   })
 
   it('change (existing row present, DIFFERENT newEmail) → deletes the OLD row AND inserts a fresh one — revocation is unconditional', async () => {
@@ -2727,7 +2725,7 @@ describe('UsersService.updateRequisites', () => {
     const service = makeUsersService(db)
 
     await expect(
-      service.updateRequisites('ghost', { paymentMethod: 'USDT_ERC20' }),
+      service.updateRequisites('ghost', { paymentMethod: 'USDT_ERC20' }, ADMIN_ACTOR),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })

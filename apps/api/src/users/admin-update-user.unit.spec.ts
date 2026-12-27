@@ -1047,9 +1047,13 @@ describe('UsersService.adminUpdateUser — base-share change (pending-share flow
     })
     const out = await edit(h, { seniorSharePercent: 31 }, 'admin-1')
     expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock', 'update', 'propose', 'tx-end'])
-    expect(h.proposeSeniorShareChangeInTx).toHaveBeenCalledWith(h.tx, written, 31, 'admin-1')
-    // the UPDATE ... RETURNING row, not the findById row read before the lock
-    expect(h.proposeSeniorShareChangeInTx.mock.calls[0]![1]).toBe(written)
+    // The UPDATE ... RETURNING row (99), not the findById row read before the lock (26).
+    expect(h.proposeSeniorShareChangeInTx).toHaveBeenCalledWith(
+      h.tx,
+      expect.objectContaining({ id: written.id, seniorSharePercent: 99 }),
+      31,
+      'admin-1',
+    )
     expect(out.pendingSeniorSharePercent).toBe(31)
   })
 

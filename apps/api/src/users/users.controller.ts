@@ -638,11 +638,7 @@ export class UsersController {
     @Body() body: unknown,
   ) {
     const dto = changePersonalEmailSchema.parse(body)
-    const result = await this.usersService.changePersonalEmail(
-      id,
-      dto.personalEmail,
-      currentUser,
-    )
+    const result = await this.usersService.changePersonalEmail(id, dto.personalEmail, currentUser)
     if (!result) return { ok: true, delivered: null }
     const delivered = await this.inviteMailer.sendInvite({
       to: result.email,

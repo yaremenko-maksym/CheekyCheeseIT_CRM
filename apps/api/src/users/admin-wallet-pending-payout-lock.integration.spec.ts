@@ -115,16 +115,18 @@ describe.skipIf(!hasDatabaseUrl())(
     it('updateRequisites to another wallet with a PENDING payout: 409, wallet unchanged', async () => {
       await addPayout('PENDING')
       await expect(
-        svc.updateRequisites(ADMIN_ID, { paymentMethod: 'USDT_ERC20', walletUsdtErc20: W2 }),
+        svc.updateRequisites(ADMIN_ID, { paymentMethod: 'USDT_ERC20', walletUsdtErc20: W2 }, ADMIN_ACTOR),
       ).rejects.toMatchObject(LOCKED)
       expect(await walletOf(ADMIN_ID)).toBe(W1)
     })
 
-    it('updateRequisites switching to bank with a PENDING payout: 409, wallet unchanged', async () => {
+    it('updateRequisites switching to bank: 403 on the locked ADMIN row, wallet unchanged', async () => {
       await addPayout('PENDING')
       await expect(
-        svc.updateRequisites(ADMIN_ID, { paymentMethod: 'BANK_UAH_FOP', bankUahIban: 'UA00' }),
-      ).rejects.toMatchObject(LOCKED)
+        svc.updateRequisites(ADMIN_ID, { paymentMethod: 'BANK_UAH_FOP', bankUahIban: 'UA00' }, ADMIN_ACTOR),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'SENIOR_ADMIN_USDT_ONLY', statusCode: 403 }),
+      })
       expect(await walletOf(ADMIN_ID)).toBe(W1)
     })
 
@@ -153,7 +155,7 @@ describe.skipIf(!hasDatabaseUrl())(
       await dbSvc.db.update(users).set({ walletUsdtErc20: W1_UPPER }).where(eq(users.id, ADMIN_ID))
       await addPayout('PENDING')
       const lower = ` ${W1_UPPER.toLowerCase()} `
-      await svc.updateRequisites(ADMIN_ID, { paymentMethod: 'USDT_ERC20', walletUsdtErc20: lower })
+      await svc.updateRequisites(ADMIN_ID, { paymentMethod: 'USDT_ERC20', walletUsdtErc20: lower }, ADMIN_ACTOR)
       expect(await walletOf(ADMIN_ID)).toBe(lower)
       await svc.adminUpdateUser(ADMIN_ID, { walletUsdtErc20: W1_UPPER }, ADMIN_ID, ADMIN_ACTOR)
       expect(await walletOf(ADMIN_ID)).toBe(W1_UPPER)
@@ -167,7 +169,7 @@ describe.skipIf(!hasDatabaseUrl())(
         .where(eq(payoutRequests.status, 'PENDING'))
       expect(foreignPending, 'a foreign PENDING payout_requests row exists').toEqual([])
       await addPayout('PAID')
-      await svc.updateRequisites(ADMIN_ID, { paymentMethod: 'USDT_ERC20', walletUsdtErc20: W2 })
+      await svc.updateRequisites(ADMIN_ID, { paymentMethod: 'USDT_ERC20', walletUsdtErc20: W2 }, ADMIN_ACTOR)
       expect(await walletOf(ADMIN_ID)).toBe(W2)
       await svc.adminUpdateUser(ADMIN_ID, { walletUsdtErc20: W1 }, ADMIN_ID, ADMIN_ACTOR)
       expect(await walletOf(ADMIN_ID)).toBe(W1)
@@ -175,7 +177,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('a non-ADMIN changes the wallet while a payout is PENDING: saved by both writers', async () => {
       await addPayout('PENDING')
-      await svc.updateRequisites(SENIOR_ID, { paymentMethod: 'USDT_ERC20', walletUsdtErc20: W2 })
+      await svc.updateRequisites(SENIOR_ID, { paymentMethod: 'USDT_ERC20', walletUsdtErc20: W2 }, ADMIN_ACTOR)
       expect(await walletOf(SENIOR_ID)).toBe(W2)
       await svc.adminUpdateUser(SENIOR_ID, { walletUsdtErc20: W1 }, ADMIN_ID, ADMIN_ACTOR)
       expect(await walletOf(SENIOR_ID)).toBe(W1)
@@ -194,7 +196,7 @@ describe.skipIf(!hasDatabaseUrl())(
         )
         let settled = false
         const change = svc
-          .updateRequisites(ADMIN_ID, { paymentMethod: 'USDT_ERC20', walletUsdtErc20: W2 })
+          .updateRequisites(ADMIN_ID, { paymentMethod: 'USDT_ERC20', walletUsdtErc20: W2 }, ADMIN_ACTOR)
           .finally(() => {
             settled = true
           })
