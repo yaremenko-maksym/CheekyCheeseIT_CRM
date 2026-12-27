@@ -1,5 +1,5 @@
 import { ForbiddenException, HttpStatus, Injectable, Optional } from '@nestjs/common'
-import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
+import { and, desc, eq, ilike, inArray, isNotNull, isNull, ne } from 'drizzle-orm'
 import type { SessionUser, TransactionAuditLogEntryDto } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
@@ -262,9 +262,7 @@ export class TransactionTrashService {
             id: tx.id,
             purpose: settlement.kind,
             txHash,
-            // A link-only SALARY is checked but stays unclaimed, as it was: two of them may share
-            // one transfer, and the second must still come back.
-            claims: restored.type !== 'SALARY' || recordedHash !== null,
+            linkOnlySalary: restored.type === 'SALARY' && recordedHash === null,
           },
           currentUser,
         )
@@ -293,14 +291,26 @@ export class TransactionTrashService {
    */
   private async claimRestoredTxHash(
     dbtx: DrizzleTx,
-    row: { id: string; purpose: ConsumedTxPurpose; txHash: string; claims: boolean },
+    row: { id: string; purpose: ConsumedTxPurpose; txHash: string; linkOnlySalary: boolean },
     currentUser: SessionUser,
   ): Promise<ReclaimRecord | null> {
     const { id, purpose, txHash } = row
     const owner = await findConsumedTxHash(dbtx, txHash)
     if (owner?.referenceId === id) return null
     if (owner) throw apiError('FINANCE_RESTORE_TX_HASH_ALREADY_CONSUMED', HttpStatus.BAD_REQUEST)
-    if (!row.claims) return null
+    // Two old salaries may name one transfer in their links: neither claims it, so that both can
+    // come back (#1688).
+    if (row.linkOnlySalary) {
+      const twin = await dbtx.query.transactions.findFirst({
+        columns: { id: true },
+        where: and(
+          ne(transactions.id, id),
+          eq(transactions.type, 'SALARY'),
+          ilike(transactions.receiptExternalUrl, `%${txHash}%`),
+        ),
+      })
+      if (twin) return null
+    }
     try {
       const claim = await consumeTxHash(dbtx, {
         txHash,
