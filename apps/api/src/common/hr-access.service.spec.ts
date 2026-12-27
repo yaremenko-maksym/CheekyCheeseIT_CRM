@@ -8,27 +8,17 @@ import {
   TEAMMATE_ROLES,
 } from './hr-access.service'
 
-// Minimal DatabaseService stub mirroring the chainable drizzle query builder
-// used by HrAccessService (.select().from().where().limit() → Promise).
-function makeChain() {
-  return {
-    select: vi.fn().mockReturnThis(),
-    from: vi.fn().mockReturnThis(),
-    innerJoin: vi.fn().mockReturnThis(),
-    where: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockResolvedValue([]),
-  }
-}
-
-function makeDbStub() {
-  const chain = makeChain()
-  return { db: { select: vi.fn(() => chain) }, _chain: chain }
-}
-
-function build() {
-  const stub = makeDbStub()
-  const service = new HrAccessService(stub as never)
-  return { service, chain: stub._chain }
+/** The teams of the HR are the first read; the second looks for the user in them. */
+function build(teamIds: string[], shared: { id: string }[] = []) {
+  const limit = vi.fn().mockResolvedValue(shared)
+  const hrTeams = teamIds.map((teamId) => ({ teamId }))
+  const where = vi
+    .fn()
+    .mockReturnValueOnce(Object.assign(hrTeams, { limit: (n: number) => hrTeams.slice(0, n) }))
+    .mockReturnValue({ limit })
+  const chain = { from: () => chain, innerJoin: () => chain, where }
+  const service = new HrAccessService({ db: { select: () => chain } } as never)
+  return { service, where }
 }
 
 const HR_ID = '00000000-0000-4000-a000-000000000001'
@@ -36,36 +26,29 @@ const USER_ID = '00000000-0000-4000-a000-000000000002'
 
 describe('HrAccessService.hrSharesActiveTeamWith', () => {
   it('returns true when HR and user share an active team', async () => {
-    const { service, chain } = build()
-    chain.limit
-      .mockResolvedValueOnce([{ teamId: 'team-1' }]) // HR active teams
-      .mockResolvedValueOnce([{ id: 'tm-1' }]) // user active in a shared team
+    const { service } = build(['team-1'], [{ id: 'tm-1' }])
     expect(await service.hrSharesActiveTeamWith(HR_ID, USER_ID)).toBe(true)
   })
 
   it('returns false when the user is in no shared team', async () => {
-    const { service, chain } = build()
-    chain.limit
-      .mockResolvedValueOnce([{ teamId: 'team-1' }]) // HR active teams
-      .mockResolvedValueOnce([]) // user not in any shared team
+    const { service } = build(['team-1'])
     expect(await service.hrSharesActiveTeamWith(HR_ID, USER_ID)).toBe(false)
   })
 
   it('returns false (short-circuits) when HR has no active teams', async () => {
-    const { service, chain } = build()
-    chain.limit.mockResolvedValueOnce([]) // HR has no active teams
-    const result = await service.hrSharesActiveTeamWith(HR_ID, USER_ID)
-    expect(result).toBe(false)
+    const { service, where } = build([], [{ id: 'tm-1' }])
+    expect(await service.hrSharesActiveTeamWith(HR_ID, USER_ID)).toBe(false)
     // Only the first query runs — the second is skipped (no teamIds to match).
-    expect(chain.limit).toHaveBeenCalledTimes(1)
+    expect(where).toHaveBeenCalledTimes(1)
   })
 
-  it('counts a shared team only through a TEAMMATE_ROLES row of the user (a MANAGER row is none)', async () => {
-    const { service, chain } = build()
-    chain.limit.mockResolvedValueOnce([{ teamId: 'team-1' }]).mockResolvedValueOnce([])
+  // The read was cut at 200 teams, so a shared team past the cut was a refusal.
+  it('counts a shared team only through a TEAMMATE_ROLES row, in every team of the HR', async () => {
+    const teamIds = Array.from({ length: 201 }, (_, n) => `team-${n}`)
+    const { service, where } = build(teamIds)
     await service.hrSharesActiveTeamWith(HR_ID, USER_ID)
-    const params = new PgDialect().sqlToQuery(chain.where.mock.calls[1]![0] as SQL).params
-    expect(params).toEqual([USER_ID, 'team-1', 'ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
+    const params = new PgDialect().sqlToQuery(where.mock.calls[1]![0] as SQL).params
+    expect(params).toEqual([USER_ID, ...teamIds, 'ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
   })
 })
 
