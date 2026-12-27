@@ -172,6 +172,7 @@ export function makeService(data: StubData = {}): {
             return Promise.resolve(data.activeMembers ?? [])
           },
         },
+        transactions: { findFirst: () => Promise.resolve(undefined) }, // no notice to send
       },
       select: (columns: Record<string, unknown>) => {
         selectCallCount += 1

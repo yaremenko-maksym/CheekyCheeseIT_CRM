@@ -77,6 +77,7 @@ function makeCronService(members: unknown[]) {
           findFirst: vi.fn().mockResolvedValue({ id: 'admin-1', role: 'ADMIN' }),
         },
         projectMembers: { findMany: vi.fn().mockResolvedValue(members) },
+        transactions: { findFirst: vi.fn().mockResolvedValue(undefined) }, // no notice to send
       },
       transaction: (cb: (tx: typeof dbtx) => Promise<unknown>) => cb(dbtx),
     },

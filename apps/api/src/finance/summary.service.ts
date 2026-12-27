@@ -220,10 +220,17 @@ export class SummaryService {
     // DTO is unchanged — `debtToCompany` (returned by the helper) is mapped
     // away here so `financeSummarySchema.dropBalances` and its existing unit
     // tests stay byte-for-byte identical.
+    //
+    // CR-L-9: each figure keys on the row's sender or receiver, so one pass hands every drop only
+    // its own rows instead of the whole ledger. The `Set` keeps a row that names a drop twice once.
+    const rowsByDrop = new Map<string, SummaryLedgerRow[]>(drops.map((drop) => [drop.id, []]))
+    for (const tx of allTxs) {
+      for (const id of new Set(parties(dropIds, tx))) rowsByDrop.get(id)?.push(tx)
+    }
     const dropBalances = drops.map((drop) => {
       const aggregate = computeDropAggregate(
         { id: drop.id, displayName: drop.displayName, dropSharePercent: drop.dropSharePercent },
-        allTxs,
+        rowsByDrop.get(drop.id) ?? [],
         rates,
         rowRates,
       )
