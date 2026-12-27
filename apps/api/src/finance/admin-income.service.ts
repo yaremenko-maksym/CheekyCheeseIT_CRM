@@ -1,9 +1,7 @@
-import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common'
+import { Injectable, Optional } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { receiptMandatoryError } from '@crm/shared'
-import { apiError } from '../common/api-error'
-import { lockUserRowsFirst } from '../common/lock-order'
 import { zodErrorBadRequest } from '../common/zod-error-exception'
 import { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
@@ -14,6 +12,11 @@ import {
 } from '../database/pg-errors'
 import { projects, transactionAuditLog, transactions, users } from '../database/schema'
 import { assertProjectActive } from '../projects/project-status.util'
+import {
+  assertNoShareOwed,
+  assertOwnProject,
+  assertUsdtProject,
+} from './admin-income-project.policy'
 import { incomeManagerSnapshot } from './cash-manager-snapshot.util'
 import { OnChainClaimService, type ReclaimRecord } from './onchain-claim.service'
 import { consumeTxHash, findConsumedTxHash, txHashOrRefuse } from './onchain-tx'
@@ -33,7 +36,7 @@ import {
 } from './receipt.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
-import { findTransactionCreateReplay } from './transaction-create-replay'
+import { findTransactionCreateReplay, isLockedRefusal } from './transaction-create-replay'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { kyivPeriodMonth, periodMonthAtInsert, withPeriodMonth } from './period-month.util'
@@ -44,42 +47,7 @@ import {
   owesSeniorCut,
   shareSnapshotColumns,
 } from './income-share-snapshot.util'
-
-/**
- * The ADMIN-named income receiver rule (both income routes): any active ADMIN, or the
- * project's own active MANAGER (owner 2026-12-10 — the cash lands in his hands, so his holding
- * rises; the row's manager-share snapshot is unaffected). Any other MANAGER gets
- * FINANCE_INCOME_RECEIVER_NOT_ALLOWED; every other refusal keeps the historical
- * FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN.
- *
- * D-INCOME: a MANAGER actor (both routes; naming himself takes the self path, never this rule) may
- * name only an active partner — an ADMIN not archived and not demoted (`admin_until IS NULL`,
- * the `allowedCashPartySql` rule); anyone else, or an unknown user, is 403
- * FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED.
- */
-function namedIncomeReceiver(
-  receiver:
-    { id: string; role: string; archivedAt: Date | null; adminUntil: string | null } | undefined,
-  projectManagerId: string | null,
-  actorRole: SessionUser['role'],
-): string {
-  if (actorRole === 'MANAGER') {
-    if (receiver?.role === 'ADMIN' && !receiver.archivedAt && !receiver.adminUntil) {
-      return receiver.id
-    }
-    throw apiError('FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED', HttpStatus.FORBIDDEN)
-  }
-  if (receiver?.role === 'ADMIN' && !receiver.archivedAt) return receiver.id
-  if (receiver?.role === 'MANAGER') {
-    if (!receiver.archivedAt && receiver.id === projectManagerId) return receiver.id
-    throw apiError('FINANCE_INCOME_RECEIVER_NOT_ALLOWED', HttpStatus.BAD_REQUEST)
-  }
-  throw apiError('FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN', HttpStatus.BAD_REQUEST)
-}
-
-const isShareSumRefusal = (err: unknown): boolean =>
-  err instanceof HttpException &&
-  (err.getResponse() as { code?: unknown }).code === 'FINANCE_SHARES_SUM_EXCEEDS_100'
+import { lockIncomeRows, namedIncomeReceiver } from './income-receiver.util'
 
 /**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
@@ -160,7 +128,7 @@ export class AdminIncomeService {
 
   /**
    * The pre-transaction fast 400 for an ADMIN-named receiver: the same rule as the locked
-   * re-check (`resolveNamedIncomeReceiver`), on unlocked reads, so a refused receiver opens no
+   * re-check (`lockNamedReceiverAndProject`), on unlocked reads, so a refused receiver opens no
    * transaction. Returns the receiver id the insert books.
    */
   private async checkNamedIncomeReceiver(
@@ -172,82 +140,6 @@ export class AdminIncomeService {
       where: eq(users.id, receiverId),
     })
     return namedIncomeReceiver(receiver, projectManagerId, actorRole)
-  }
-
-  /**
-   * #1622 Concurrency design: the binding receiver check, run by `lockIncomeRows` inside the insert's own
-   * transaction, before `resolveManagerShareSnapshot`. Lock order: the named receiver's `users`
-   * row `FOR SHARE`, then the income's `projects` row `FOR SHARE` (users before projects, as the
-   * other MANAGER write paths order them). Until commit, neither the receiver's role / archive
-   * nor the project's `managerId` / `status` can change, so a MANAGER receiver is booked only while he is
-   * the project's active manager, and the share snapshot reads the same locked project row.
-   */
-  private async resolveNamedIncomeReceiver(
-    dbtx: DrizzleTx,
-    receiverId: string,
-    projectId: string,
-    actorRole: SessionUser['role'],
-  ): Promise<string> {
-    const [receiver] = await dbtx
-      .select({
-        id: users.id,
-        role: users.role,
-        archivedAt: users.archivedAt,
-        adminUntil: users.adminUntil,
-      })
-      .from(users)
-      .where(eq(users.id, receiverId))
-      .for('share')
-    // SR-L-1: the pre-transaction status guard read the project unlocked; re-run the same
-    // guard (same codes) on the locked row, before the receiver rule, as the pre-check orders them.
-    const project = assertProjectActive(
-      (
-        await dbtx
-          .select({ managerId: projects.managerId, status: projects.status })
-          .from(projects)
-          .where(eq(projects.id, projectId))
-          .for('share')
-      )[0],
-    )
-    return namedIncomeReceiver(receiver, project.managerId, actorRole)
-  }
-
-  /**
-   * First statement of the insert's transaction: every `users` row the income references `FOR SHARE`,
-   * in one ascending id order, then the project (`lock-order.ts`; a person's archive takes them in the
-   * same order). The checks made before the transaction run again on the locked rows: the named
-   * receiver's rule, and `assertProjectActive` with or without one. A MANAGER who receives the money
-   * himself is among the locked people, so `assertManagerIncomeScope` reads his state under the lock.
-   */
-  private async lockIncomeRows(
-    dbtx: DrizzleTx,
-    project: Pick<typeof projects.$inferSelect, 'id' | 'seniorId' | 'dropId' | 'managerId'>,
-    receiverId: string,
-    namedReceiverId: string | null,
-    currentUser: SessionUser,
-  ): Promise<void> {
-    const people = [
-      receiverId,
-      currentUser.id,
-      currentUser.impersonatorId,
-      project.seniorId,
-      project.dropId,
-      project.managerId,
-    ]
-    await lockUserRowsFirst(
-      dbtx,
-      people.flatMap((id) => (id ? [[id, 'share'] as const] : [])),
-    )
-    if (namedReceiverId) {
-      await this.resolveNamedIncomeReceiver(dbtx, namedReceiverId, project.id, currentUser.role)
-      return
-    }
-    const [locked] = await dbtx
-      .select({ status: projects.status })
-      .from(projects)
-      .where(eq(projects.id, project.id))
-      .for('share')
-    assertProjectActive(locked)
   }
 
   async createAdminIncome(
@@ -298,9 +190,7 @@ export class AdminIncomeService {
       }),
     )
 
-    if (project.seniorId !== currentUser.id) {
-      throw apiError('FINANCE_INCOME_OWN_PROJECTS_ONLY', HttpStatus.FORBIDDEN)
-    }
+    assertOwnProject(project, currentUser.id)
     const projectOwnerId = currentUser.id
 
     // task-admin-income-unified (§2, owner decision 2026-08-12). WHO gets
@@ -329,32 +219,7 @@ export class AdminIncomeService {
       namedReceiverId = receiverId
     }
 
-    // task-admin-income-unified (was task-admin-income-payment-type-guard —
-    // the owner rewrote the task 2026-08-12 mid-implementation from "add a
-    // check" to "remove the choice that needed checking": the web dialog no
-    // longer offers a separate USDT form the caller could pick wrong, it
-    // decides `createAdminIncome` vs `declareUsdtProjectIncome` itself from
-    // `project.paymentType`). This throw is what remains of the original
-    // fix — AC4's invariant, now enforced as defense-in-depth: the UI cannot
-    // reach this branch for a USDT project (it always routes to
-    // `declareUsdtProjectIncome` instead), but nothing stops a direct API
-    // call from trying, and a USDT-payment project books obligations to its
-    // senior/drop ONLY through `declareUsdtProjectIncome`
-    // (`bookAdminObligations` runs inside THAT transaction; this path never
-    // calls it) — that gap is exactly what happened in prod (GamingTec,
-    // 4708.69 USDT, no drop share). Gated on `project.paymentType`, not on
-    // `data.currency`/`receiverId` — only a project whose OWN payment type is
-    // USDT is rejected.
-    if (project.paymentType === 'USDT') {
-      throw apiError('FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE', HttpStatus.BAD_REQUEST)
-    }
-    // Manager-role plan PR 5b (AC 3): this path books no drop cut, so on a project with a
-    // drop it refuses — the drop declares the income (createDropIncome) and the drop's
-    // share is booked from it. Refused for every period, not only the new one: a backdated
-    // income without the drop's share is the same gap.
-    if (project.dropId) {
-      throw apiError('FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN', HttpStatus.BAD_REQUEST)
-    }
+    assertNoShareOwed(project)
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller
@@ -417,7 +282,10 @@ export class AdminIncomeService {
     let reclaimed: ReclaimRecord | null = null
     try {
       const book = async (dbtx: DrizzleTx) => {
-        await this.lockIncomeRows(dbtx, project, receiverId, namedReceiverId, currentUser)
+        await lockIncomeRows(dbtx, project, receiverId, namedReceiverId, currentUser, (locked) => {
+          assertOwnProject(locked, currentUser.id)
+          assertNoShareOwed(locked)
+        })
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         await this.assertManagerIncomeScope(
@@ -427,6 +295,9 @@ export class AdminIncomeService {
           managerShare,
           dateDecision.txDate,
         )
+        // The locked project exists; its company may have been renamed since the checks above.
+        const live =
+          (await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })) ?? project
         // PR 5b (AC 1): the project's senior is the calling ADMIN and it has no drop (refused
         // above), so the company books no cut: both snapshots are 0 from the new period on.
         const shareSnapshots = await shareSnapshotColumns(
@@ -444,7 +315,7 @@ export class AdminIncomeService {
               amount: String(data.amount),
               currency,
               senderId: null,
-              senderLabel: project.companyName,
+              senderLabel: live.companyName,
               receiverId,
               projectId: data.projectId,
               ...shareSnapshots,
@@ -492,7 +363,8 @@ export class AdminIncomeService {
       const constraint = uniqueViolationConstraint(err)
       if (
         constraint === 'uq_transactions_admin_income_idempotency_key' ||
-        constraint === 'uq_transactions_receipt_document_id'
+        constraint === 'uq_transactions_receipt_document_id' ||
+        isLockedRefusal(err)
       ) {
         const winner = await findReplay()
         if (winner) return { id: winner.id }
@@ -635,11 +507,7 @@ export class AdminIncomeService {
         where: eq(projects.id, data.projectId),
       }),
     )
-    // Gate: this flow is ONLY for USDT-payment projects (D2). FOP/GIG income is
-    // declared by the SENIOR/DROP themselves via createSeniorIncome/DropIncome.
-    if (project.paymentType !== 'USDT') {
-      throw apiError('FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST)
-    }
+    assertUsdtProject(project)
 
     // Resolve the receiver (company-account removal S2: always a person, funding NULL): a MANAGER
     // naming himself is credited personally; otherwise the named receiver rule decides.
@@ -698,7 +566,14 @@ export class AdminIncomeService {
     let reclaimed: ReclaimRecord | null = null
     try {
       const book = async (dbtx: DrizzleTx) => {
-        await this.lockIncomeRows(dbtx, project, receiverId, namedReceiverId, currentUser)
+        await lockIncomeRows(
+          dbtx,
+          project,
+          receiverId,
+          namedReceiverId,
+          currentUser,
+          assertUsdtProject,
+        )
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         await this.assertManagerIncomeScope(
@@ -709,11 +584,9 @@ export class AdminIncomeService {
           dateDecision.txDate,
         )
         // #1982: the cuts are read again behind the locks, on every attempt; the locked project exists.
-        const live = await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })
-        const { senior, seniorCut, drop, dropSnapshot } = await this.readIncomeCuts(
-          dbtx,
-          live ?? project,
-        )
+        const live =
+          (await dbtx.query.projects.findFirst({ where: eq(projects.id, project.id) })) ?? project
+        const { senior, seniorCut, drop, dropSnapshot } = await this.readIncomeCuts(dbtx, live)
         // PR 5b (AC 1): the cuts this income books, snapshotted on the income itself.
         const shareSnapshots = await shareSnapshotColumns(
           kyivPeriodMonth(dateDecision.txDate),
@@ -729,7 +602,7 @@ export class AdminIncomeService {
               amount: String(data.amount),
               currency: 'USDT',
               senderId: null,
-              senderLabel: project.companyName,
+              senderLabel: live.companyName,
               receiverId,
               projectId: data.projectId,
               ...shareSnapshots,
@@ -774,7 +647,7 @@ export class AdminIncomeService {
         await bookAdminObligations(dbtx, {
           incomeAmount: data.amount,
           projectId: data.projectId,
-          companyName: project.companyName,
+          companyName: live.companyName,
           createdBy: currentUser.id,
           txDate: tx!.txDate,
           // manager-role plan PR 4: the IOUs share this income's period.
@@ -820,8 +693,7 @@ export class AdminIncomeService {
         // deposit or another income). Clean 400, never a 500.
         throw await this.onChainClaim.consumedRefusal(onChainTxHash, currentUser)
       }
-      // The shares passed 100 since the check above: a replay answers here as it does there.
-      if (isShareSumRefusal(err)) {
+      if (isLockedRefusal(err)) {
         const committed = await findReplay()
         if (committed) return { id: committed.id }
       }

@@ -1,5 +1,5 @@
 import { HttpStatus, type Logger } from '@nestjs/common'
-import { and, eq, type SQL } from 'drizzle-orm'
+import { and, eq, sql, type SQL } from 'drizzle-orm'
 import type { CurrencyEnum } from '@crm/shared'
 import { closesReopenedShare, settledCurrencyMismatch } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -214,6 +214,22 @@ export function amountSnapshotPredicates(
     : []
 }
 
+/**
+ * The same bond for the note and the category: an edit that writes one is refused when somebody else
+ * changed it since the read, so no edit is lost and the journal names the value that was replaced.
+ */
+export function textSnapshotPredicates(
+  tx: Pick<Transaction, 'notes' | 'receiverLabel'>,
+  { notesChanged, receiverLabelChanged }: { notesChanged: boolean; receiverLabelChanged: boolean },
+): SQL[] {
+  return [
+    ...(notesChanged ? [sql`${transactions.notes} IS NOT DISTINCT FROM ${tx.notes}`] : []),
+    ...(receiverLabelChanged
+      ? [sql`${transactions.receiverLabel} IS NOT DISTINCT FROM ${tx.receiverLabel}`]
+      : []),
+  ]
+}
+
 /** What the direct edit's own UPDATE returns, so the close is decided on the stored row. */
 export const EDITED_ROW_COLUMNS = {
   id: transactions.id,
@@ -275,7 +291,7 @@ export async function closeDirectlyEditedShare(
     actorId,
     // The share itself, not another income: the same row as the entry's target.
     cause: { causedBy: stored.id, directEdit: true },
-    // The edit form sends the stored note back with every save, so only a changed one was typed.
+    // A client may send the stored note back with a save, so only a changed one was typed.
     typedNote: stored.notes?.trim() && stored.notes !== before.notes ? stored.notes : null,
     before: {
       amount: Number(before.amount),

@@ -65,7 +65,7 @@
 #     environment does not.
 #   * drone-ssh prepends `export` lines for the variables named in the step's
 #     `envs:` list (IMAGE_TAG, GH_ACTOR, GHCR_TOKEN, CRM_CSP_MODE,
-#     DEPLOY_IS_ROLLBACK). A variable
+#     DEPLOY_IS_ROLLBACK, DEPLOY_RUN). A variable
 #     newly used here must be added to BOTH that step's `env:` block and its
 #     `envs:` list in deploy.yml, or it arrives unset and `set -u` kills the
 #     deploy. That coupling is the one thing this split made easier to overlook.
@@ -89,7 +89,7 @@ cd /opt/crm
 # lock when the script ends, however it ends. Taken before the first write.
 exec 9>/opt/crm/.deploy.lock
 flock -w 600 9 || {
-  echo "ERROR: another deploy is still running on this server (/opt/crm/.deploy.lock is held). This deploy script changed nothing. Wait for the other one to end, then re-run this deploy."
+  echo "ERROR: another deploy or a salary month shift is still running on this server (/opt/crm/.deploy.lock is held). This deploy script changed nothing. Wait for the other one to end, then re-run this deploy."
   exit 1
 }
 
@@ -105,7 +105,8 @@ flock -w 600 9 || {
 # run still leaves a fresh, not-stale, file for the summary step (which runs with
 # `if: always()`) to read — never a leftover from a PREVIOUS run's numbers
 # misattributed to this one.
-: > /opt/crm/.last-ddl-summary.txt
+# The first line names the run: that step prints the file only for its own run.
+echo "run ${DEPLOY_RUN:-unknown}" > /opt/crm/.last-ddl-summary.txt
 
 # DEPLOY_IS_ROLLBACK: "true" on a workflow_dispatch with image_tag set (a rollback that
 # redeploys an existing image), "false" otherwise. A one-time step that must run only
@@ -245,7 +246,7 @@ done
 # not invent one in this step.
 #
 # THE HANDOFF rollout step 5 (PR B) adds, end to end (runbook §5.1 is the long form):
-#   1. RUNNER, in this job, before this ssh step: `actions/checkout@v4` with
+#   1. RUNNER, in this job, before this ssh step: `actions/checkout@v7` with
 #      `sparse-checkout: apps/api/src/database/privileges/scram-verifier.cli.mjs` and
 #      `persist-credentials: false`; the secret CRM_APP_DB_PASSWORD (owner adds it,
 #      ADR §4 step 1) enters ONLY that one step's `env:`; the step runs
@@ -3973,8 +3974,7 @@ fi
 # filter that fails its canary. "Could not look" must not read as "nothing there", and
 # no request can cause any of them.
 # The window opens at DEPLOY_STARTED_AT, so the old container's history is not
-# this deploy's business (the standing watch, api-permission-denied-watch.yml,
-# owns that). Only metadata is printed, never the matching lines: this log is
+# this deploy's business. Only metadata is printed, never the matching lines: this log is
 # public. Scope: only what the API did while booting and during the health checks.
 # A cron that fires hours later is the standing watch's job, not this scan's.
 # COVERAGE DEPENDS ON THE API LOGGING THE CONTRACT LINE (PR #1042):
@@ -3990,8 +3990,27 @@ PERMISSION_DENIED_CONTRACT_RE='\[DatabasePrivilege\] db_privilege_denied.*sqlsta
 # SR-H-5: the API's Fastify request logger writes `req.url` (query string included) and,
 # for a 404, the requested path into pino JSON records, so an ANONYMOUS request such as
 # `GET /api/health?code=42501` would otherwise fail this deploy. These records are dropped
-# or stripped before matching; see api-permission-denied-remote.sh for the measured
-# reasoning. KEEP THE PYTHON IDENTICAL to that file (the test fails on drift).
+# or stripped before matching: below level 50 dropped, from level 50 up without req/res/reqId.
+# Only a line that STARTS as a JSON object (after docker's `service | timestamp ` prefix) is
+# touched, so an attacker cannot get a genuine text line dropped by echoing `{...}`.
+# FAIL-OPEN IS THE WRONG DIRECTION FOR A FILTER THAT REMOVES ATTACKER TEXT (SR-H-7).
+# Docker's json-file driver splits a log line over 16384 bytes and `--timestamps` stamps
+# EACH chunk, inline: a 16.5 KB pino record arrives with a second timestamp inside it. A
+# stamp that lands between JSON tokens made `json.loads` raise, and the old code kept the
+# line verbatim, `req.url` included; the client chooses where it lands (pino doubles each
+# `"` it escapes, so the byte count is theirs to tune). So:
+#   1. the level is read from the TEXT (`{"level":NN`), never from a parse: below 50 the
+#      record is dropped before json.loads is even tried;
+#   2. a record that will not parse has its embedded stamps stripped and is parsed again
+#      (a split record then parses);
+#   3. one that still will not, but LOOKS like pino (`{"level":`), is DROPPED, never kept,
+#      and counted: the count is written to the file named in argv[1] and printed, so the
+#      discard is visible rather than silent.
+#
+# Fail closed: no python3 (a documented VPS dependency already, see check-backup-freshness.sh),
+# a crash, a python3 that exits 0 and prints nothing, or one that just copies its input
+# (a broken shim or version-manager wrapper) fails the deploy, never "nothing found".
+# The last two are caught by a CANARY pushed through the same invocation (below).
 # --- BEGIN LOGSCAN_REQ_FILTER
 read -r -d '' LOGSCAN_REQ_FILTER <<'PYEOF' || true
 import json, re, sys
@@ -4113,35 +4132,66 @@ fi
 if [ "${PERMISSION_DENIED_HITS:-0}" -gt 0 ]; then
   echo "::warning::[DatabasePrivilege] db_privilege_denied sqlstate=42501 appeared ${PERMISSION_DENIED_HITS} time(s) in the api logs during this deploy: reported, NOT gating (a log line can be forged by a request; the standing watch reports it to the owner). If it is real, a grant is missing or a table is misclassified: read the container logs on the VPS (docker compose logs api); this log deliberately does not repeat them."
 fi
-# THE JOURNAL GATES (backlog 245). The API appends every 42501 its pool sees to a file inside its
-# own container (privilege-denied-reporter.ts). A request can write a log line but not a file, so
-# an entry is genuine and fails the deploy. The time filter covers a container this deploy did not
-# recreate. No file = an image older than the journal (a rollback), or the API could not create it:
-# said out loud, not fatal, so a rollback cannot go red on it. A failed read IS fatal: "could not look" is not "nothing there".
+# THE JOURNAL GATES (backlog 245). The API appends every 42501 its pool sees to a file on this
+# host, mounted into its container (privilege-denied-reporter.ts). A request can write a log line
+# but not a file, so an entry is genuine and fails the deploy. The file outlives the container, so
+# the time filter starts when the running container STARTED: until then the OLD one may write to it,
+# also after the new one was created. A crash and a restart move that start: then it is the creation.
+# "No entry" counts only next to a `writer alive` record of the running process: the API writes one
+# at its start and every 15 minutes. Without it (the server steps in the runbook are not done, a
+# full disk, or a rollback to an image from before the journal) this gate did not look: said out
+# loud, not fatal, so a rollback still goes through, and the standing watch is red on it. A failed
+# read, or a file the API may not write to, IS fatal.
 if ! PRIVILEGE_JOURNAL="$(docker compose \
   -f docker-compose.prod.yml \
   -f docker-compose.ghcr.yml \
   --env-file .env.production \
   exec -T api \
-  sh -c 'if [ -e /tmp/crm-db-privilege-denied.jsonl ]; then echo present; cat /tmp/crm-db-privilege-denied.jsonl; else echo absent; fi' </dev/null)"; then
-  echo "ERROR: could not read the api container's privilege journal; refusing to pass the 42501 check unread"
+  sh -c 'f=/var/lib/crm-privilege-journal/journal.jsonl; [ -e "$f" ] || { echo idle; exit; }; [ -w "$f" ] || exit 1; if [ -n "$(find "$f" -mmin -45)" ]; then echo written; else echo idle; fi; cat "$f"' </dev/null)"; then
+  echo "ERROR: the api container's privilege journal cannot be read or written; refusing to pass the 42501 check unread"
   exit 1
 fi
 case "$PRIVILEGE_JOURNAL" in
-  present*) ;;
-  absent) echo "::warning::the api container has no privilege journal (an image older than the journal, or the file could not be created: see "privilege journal not writable" in the api logs): the 42501 gate did not run" ;;
+  written* | idle*) ;;
   *)
     echo "ERROR: unexpected answer while reading the privilege journal; refusing to pass the 42501 check unread"
     exit 1 ;;
 esac
-# A line is {"ts":"<ISO time>",...}: characters 8-26 are the time to the second. Only a line with that
-# start and an older time is skipped; any other line, an empty or cut-off one too, counts.
-PRIVILEGE_JOURNAL_HITS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="${DEPLOY_STARTED_AT%Z}" 'NR > 1 && !(/^[{]"ts":"[0-9-]+T[0-9:.]+Z"/ && substr($0, 8, 19) < since) { n++ } END { print n + 0 }')"
-if [ "$PRIVILEGE_JOURNAL_HITS" -gt 0 ]; then
-  echo "::error::the API was refused by Postgres (sqlstate 42501) ${PRIVILEGE_JOURNAL_HITS} time(s) since this deploy started, per its privilege journal. A grant is missing or a table is misclassified. The new containers are already running; read /tmp/crm-db-privilege-denied.jsonl in the api container for the tables."
+PRIVILEGE_JOURNAL_CONTAINER="$(docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  ps -q api | xargs docker inspect -f '{{.RestartCount}} {{.Created}} {{.State.StartedAt}}' || true)"
+case "$PRIVILEGE_JOURNAL_CONTAINER" in
+  [0-9]*\ 20[0-9][0-9]-*T*Z\ 20[0-9][0-9]-*T*Z) ;;
+  *)
+    echo "ERROR: could not read when the api container started; refusing to pass the 42501 check unread"
+    exit 1 ;;
+esac
+read -r PRIVILEGE_JOURNAL_RESTARTS PRIVILEGE_JOURNAL_SINCE PRIVILEGE_JOURNAL_STARTED <<<"$PRIVILEGE_JOURNAL_CONTAINER"
+# To the millisecond without the Z, as in a record: Docker prints up to nine digits and drops
+# trailing zeros ("31.5Z", "31Z"), and times of unequal length do not compare as text.
+journal_time() { local t="${1%Z}"; [[ "$t" == *.* ]] || t="$t."; t="${t}000"; printf %s "${t:0:23}"; }
+PRIVILEGE_JOURNAL_STARTED="$(journal_time "$PRIVILEGE_JOURNAL_STARTED")"
+PRIVILEGE_JOURNAL_SINCE="$(journal_time "$PRIVILEGE_JOURNAL_SINCE")"
+[ "$PRIVILEGE_JOURNAL_RESTARTS" != 0 ] || PRIVILEGE_JOURNAL_SINCE="$PRIVILEGE_JOURNAL_STARTED"
+# A container this deploy did not recreate is older; its older entries are not this deploy's.
+[[ "$PRIVILEGE_JOURNAL_SINCE" > "$DEPLOY_STARTED_AT" ]] || PRIVILEGE_JOURNAL_SINCE="$(journal_time "$DEPLOY_STARTED_AT")"
+# "<refusals> <other lines>". Characters 8-30 of a record are its time to the millisecond. A line of another
+# shape (a full disk cut it off) is no refusal: it is said apart, and the standing watch is red on it.
+PRIVILEGE_JOURNAL_COUNTS="$(printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v since="$PRIVILEGE_JOURNAL_SINCE" 'NR == 1 { next } !/^[{]"ts":"[0-9-]+T[0-9:.]+Z","line":"(writer alive|db_privilege_denied sqlstate=42501 [^"]+)"[}]$/ { odd++; next } !/"writer alive"[}]$/ && substr($0, 8, 23) >= since { n++ } END { print n + 0, odd + 0 }')"
+if [ "${PRIVILEGE_JOURNAL_COUNTS% *}" -gt 0 ]; then
+  echo "::error::the API was refused by Postgres (sqlstate 42501): ${PRIVILEGE_JOURNAL_COUNTS% *} record(s) in its privilege journal since ${PRIVILEGE_JOURNAL_SINCE}Z. A grant is missing or a table is misclassified. The new containers are already running; read /opt/crm/privilege-journal/journal.jsonl on the VPS for the tables."
   exit 1
 fi
-echo "No permission denied / 42501 gate passed: no journal entry since the deploy started (unless a warning above says there is no journal). The log scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
+if [ "${PRIVILEGE_JOURNAL_COUNTS#* }" -gt 0 ]; then
+  echo "::warning::${PRIVILEGE_JOURNAL_COUNTS#* } line(s) in the privilege journal are not records the API writes, so the 42501 gate cannot say it passed. Usually a full disk cut a record off. Clear them as api-permission-denied-runbook.md says; the standing watch is red until then."
+elif printf '%s\n' "$PRIVILEGE_JOURNAL" | awk -v started="$PRIVILEGE_JOURNAL_STARTED" 'NR == 1 && $0 != "written" { exit } /"line":"writer alive"[}]$/ && substr($0, 8, 23) >= started { ok = 1 } END { exit !ok }'; then
+  echo "No permission denied / 42501 gate passed: the running API writes its privilege journal, no refusal in it since ${PRIVILEGE_JOURNAL_SINCE}Z."
+else
+  echo "::warning::the 42501 gate DID NOT LOOK: the running api container wrote no mark into its privilege journal. The server steps of api-permission-denied-runbook.md are not done, it cannot write the file (see 'privilege journal not writable' in its logs), or its image is from before the journal (a rollback)."
+fi
+echo "The log scan is report-only and never fails the deploy; scanned $(printf '%s\n' "$API_LOGS_SINCE_DEPLOY" | grep -c .) api log line(s) since ${DEPLOY_STARTED_AT}"
 
 # task-infra-locale-edge (security-review round 1, HIGH-2 follow-up;
 # hardened in round 2, LOW-3): unlike the CRM API check above (kept

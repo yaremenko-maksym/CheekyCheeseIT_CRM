@@ -182,7 +182,7 @@ export function DocumentDetailDialog({
   const canSoftDelete =
     !isDeleted && !isReceipt && !isInvoice && !isContractVirtual && (isOwner || isAdmin)
   const canRestore = isDeleted && isAdmin && !isContractVirtual
-  const canHardDelete = isDeleted && isAdmin && !isContractVirtual
+  const canHardDelete = canRestore && !doc.heldByTransaction
 
   // Uploader display name is part of the document DTO (LEFT JOIN
   // performed server-side). Fall back to a neutral «deleted user» label when the field is

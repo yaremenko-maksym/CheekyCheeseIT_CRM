@@ -33,6 +33,7 @@ import {
 import {
   EDITED_ROW_COLUMNS,
   amountSnapshotPredicates,
+  textSnapshotPredicates,
   assertPaidInRowCurrency,
   closeDirectlyEditedShare,
   syncOpenObligation,
@@ -48,7 +49,7 @@ import {
   rethrowReceiptAlreadyBound,
 } from './receipt.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
-import { formatTransactionBusinessDate } from './transaction-date.util'
+import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 import { periodMonthEditPatch } from './period-month.util'
 import {
@@ -353,11 +354,20 @@ export class AdminEditService {
 
     assertTxDateNotClaimedInRequest(txDate, transition.claimHash)
 
+    // Only a changed month is an edit of the month.
+    const nextSalaryMonth = salaryMonthChanged ? data.salaryMonth : undefined
+    // `''` and `null` are both an empty note. The journal holds no notes, so a change needs no lock.
+    const notesChanged = data.notes !== undefined && (data.notes || null) !== (tx.notes || null)
+    // The amount and the currency need no locked read: the UPDATE binds the values read here.
+    const beforeNeedsLock = receiverLabelChanged || salaryMonthChanged || !!dateDecision
+    let dateMove = dateDecision
     // manager-role plan PR 4: the period moves only on an edit across the cutoff.
-    const periodPatch = periodMonthEditPatch(tx, {
-      salaryMonth: data.salaryMonth,
-      txDate: dateDecision?.txDate,
-    })
+    const periodPatchOf = (row: typeof tx) =>
+      periodMonthEditPatch(row, { salaryMonth: nextSalaryMonth, txDate: dateMove?.txDate })
+    const resnapshotAppliesTo = (row: typeof tx) =>
+      managerShareResnapshotApplies(row, {
+        periodMonthMoved: periodPatchOf(row).periodMonth !== undefined,
+      })
     // task-cascade-apply (task 3, AC11) — produced INSIDE the DB transaction,
     // consumed AFTER it commits. `undefined` ⇔ no cascade ran, which is also
     // what gates the invoice re-issue below: one value, one meaning, no
@@ -427,50 +437,46 @@ export class AdminEditService {
         // Manager-role plan PR 5a (AC 4): an income moved across the cutoff is re-snapshotted
         // from its project as it is now; any other edit keeps the stored manager share (AC 3).
         // Resolved on this transaction, so the project and manager rows are read inside it (#1578).
-        // CR-L-1 / SR-L-1 (PR #1598): the re-snapshot overwrites the attribution, so the one it
-        // replaces is re-read under the row lock, never taken from `tx` (read before this
-        // transaction opened): a concurrent ADMIN row edit is serialized and is the audit
-        // `before`. The lock sits here, after the `pending_obligations` UPDATE above and right
-        // before the `transactions` UPDATE: the order `settleByAdmin` and the cascade take.
-        // SO2-5: taken only when the re-snapshot applies; a type it ignores needs no lock.
-        // PR 7a (AC 6): before that lock, the income's IOUs are locked (obligation, then row: the
-        // same order) so they take the new snapshot and period with it; one closed by real money
-        // refuses the edit. `null`: the edited row is itself an IOU, which keeps its income's
-        // snapshot. On a cascade edit the income row is already locked above; still no cycle,
-        // because settle never locks the source income.
-        const periodMonthMoved = periodPatch.periodMonth !== undefined
-        const resnapshotApplies = managerShareResnapshotApplies(tx, { periodMonthMoved })
-        const cashRowIds =
-          resnapshotApplies && hasIncomeCashRows(tx.type)
+        // PR 7a (AC 6): the income's IOUs are locked first (obligation, then row) and take the new
+        // snapshot and period with it; one closed by real money refuses that move, decided below on
+        // the locked row. `null`: the edited row is itself an IOU, which keeps its income's snapshot.
+        const resnapshotExpected = resnapshotAppliesTo(tx)
+        const cashRows =
+          resnapshotExpected && hasIncomeCashRows(tx.type)
             ? await lockIncomeCashRowsForResnapshot(dbtx, id)
-            : []
-        const lockedShare =
-          resnapshotApplies && cashRowIds
-            ? (
-                await dbtx
-                  .select({
-                    managerId: transactions.managerId,
-                    managerSharePercent: transactions.managerSharePercent,
-                    managerSharePercentSource: transactions.managerSharePercentSource,
-                  })
-                  .from(transactions)
-                  .where(eq(transactions.id, id))
-                  .for('update')
-                  .limit(1)
-              )[0]
-            : undefined
-        const managerShare = cashRowIds
-          ? await resnapshotManagerShare(
-              dbtx,
-              { ...tx, ...lockedShare },
-              { periodMonthMoved, salaryMonth: data.salaryMonth },
-            )
+            : { ids: [], moneyMoved: false }
+        // CD-2 (#1990): `tx` was read before this transaction opened, and a concurrent ADMIN edit may
+        // have committed since. The period, the re-snapshot and the journal's `before` come from the
+        // row under its lock. The lock sits after every `pending_obligations` lock and right before
+        // the `transactions` UPDATE: the order `settleByAdmin` and the cascade take.
+        const lockRow = () =>
+          dbtx.select().from(transactions).where(eq(transactions.id, id)).for('update').limit(1)
+        const before = beforeNeedsLock ? ((await lockRow())[0] ?? tx) : tx
+        // What that edit already stored is no change any more: not written, not journaled again.
+        const labelMoves = receiverLabelChanged && before.receiverLabel !== data.category
+        const monthMoves = salaryMonthChanged && before.salaryMonth !== data.salaryMonth
+        if (dateMove && data.txDate === sourceBusinessDay(before)) dateMove = undefined
+        // Only an income has IOUs (or is one, which only their lock would tell). They are not
+        // locked, and locking them after the row would invert the order.
+        const needsCashLock = !resnapshotExpected && hasIncomeCashRows(before.type)
+        if (needsCashLock && resnapshotAppliesTo(before)) {
+          throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.BAD_REQUEST)
+        }
+        if (cashRows?.moneyMoved && resnapshotAppliesTo(before)) {
+          throw apiError('FINANCE_EDIT_INCOME_CASH_SETTLED', HttpStatus.BAD_REQUEST)
+        }
+        const periodPatch = periodPatchOf(before)
+        const managerShare = cashRows
+          ? await resnapshotManagerShare(dbtx, before, {
+              periodMonthMoved: periodPatch.periodMonth !== undefined,
+              salaryMonth: nextSalaryMonth,
+            })
           : null
-        // Stryker disable next-line OptionalChaining: `managerShare` is resolved only when `cashRowIds` is set, so this `?.` never short-circuits; it exists for the type checker
-        if (managerShare && cashRowIds?.length) {
+        // Stryker disable next-line OptionalChaining: `managerShare` is resolved only when `cashRows` is set, so this `?.` never short-circuits; it exists for the type checker
+        if (managerShare && cashRows?.ids.length) {
           await resnapshotIncomeCashRows(
             dbtx,
-            cashRowIds,
+            cashRows.ids,
             managerShare.patch,
             periodPatch.periodMonth,
           )
@@ -486,7 +492,7 @@ export class AdminEditService {
         // source month and origin observed; NULL is meaningful for legacy
         // automatic rows, hence IS NOT DISTINCT FROM rather than `=`.
         const sourceMonthSnapshotPredicates =
-          salaryMonthChanged && tx.type === 'SALARY'
+          monthMoves && tx.type === 'SALARY'
             ? [
                 sql`${transactions.salaryMonth} IS NOT DISTINCT FROM ${tx.salaryMonth}`,
                 sql`${transactions.salaryOrigin} IS NOT DISTINCT FROM ${tx.salaryOrigin}`,
@@ -511,14 +517,15 @@ export class AdminEditService {
             ...(paymentFact?.recomputed && {
               originalAmount: String(paymentFact.newOriginalAmount),
             }),
-            // Only a change: a client may send the stored currency back.
+            // Only a change: a client may send the stored currency, category or note back, and that
+            // would undo a concurrent edit.
             ...(currencyChanged && { currency: rowCurrency }),
-            ...(data.notes !== undefined && { notes: data.notes }),
+            ...(labelMoves && { receiverLabel: data.category }),
+            ...(monthMoves && { salaryMonth: data.salaryMonth }),
+            ...(notesChanged && { notes: data.notes }),
             ...receiptPatch,
             ...transition.txHashPatch,
-            ...(data.category !== undefined && { receiverLabel: data.category }),
-            ...(data.salaryMonth !== undefined && { salaryMonth: data.salaryMonth }),
-            ...(dateDecision && { txDate: dateDecision.txDate }),
+            ...(dateMove && { txDate: dateMove.txDate }),
             ...periodPatch,
             ...managerShare?.patch,
             updatedAt: new Date(),
@@ -527,9 +534,8 @@ export class AdminEditService {
           // decision above was made on.
           //
           // `isCascadeEdit`, `amountChanged` and `requestedFloored` all come
-          // from `tx`, read BEFORE this transaction opened, and on the non-cascade
-          // path nothing here takes a lock (`settleByAdmin` takes all of
-          // them). A settle landing in that window used to be overwritten
+          // from `tx`, read BEFORE this transaction opened: the row lock above
+          // comes after those decisions. A settle landing in that window used to be overwritten
           // blind, and it cost twice: term 7 would debit the figure just
           // written while a different one actually left the account — an error
           // in the "+" direction when the edit lowers it, feeding straight
@@ -577,6 +583,7 @@ export class AdminEditService {
               ...sourceMonthSnapshotPredicates,
               ...txDateSnapshotPredicates(txDate),
               ...amountSnapshotPredicates(tx, { amountChanged, currencyChanged }),
+              ...textSnapshotPredicates(tx, { notesChanged, receiverLabelChanged: labelMoves }),
             ),
           )
           .returning(EDITED_ROW_COLUMNS)
@@ -608,7 +615,7 @@ export class AdminEditService {
           dbtx,
           tx,
           data.salaryMonth,
-          salaryMonthChanged,
+          monthMoves,
           currentUser.impersonatorId ?? currentUser.id,
         )
 
@@ -622,13 +629,7 @@ export class AdminEditService {
         // above but never reached this condition — a salary moved between
         // months left no journal trail at all. Added to both the condition
         // and the metadata below.
-        if (
-          amountChanged ||
-          currencyChanged ||
-          receiverLabelChanged ||
-          salaryMonthChanged ||
-          dateDecision
-        ) {
+        if (amountChanged || currencyChanged || labelMoves || monthMoves || dateMove) {
           await dbtx.insert(transactionAuditLog).values({
             actorId: currentUser.impersonatorId ?? currentUser.id,
             targetId: id,
@@ -672,16 +673,16 @@ export class AdminEditService {
               ...(currencyChanged && {
                 currency: { before: tx.currency, after: data.currency },
               }),
-              ...(receiverLabelChanged && {
-                receiverLabel: { before: tx.receiverLabel, after: data.category },
+              ...(labelMoves && {
+                receiverLabel: { before: before.receiverLabel, after: data.category },
               }),
-              ...(salaryMonthChanged && {
-                salaryMonth: { before: tx.salaryMonth, after: data.salaryMonth },
+              ...(monthMoves && {
+                salaryMonth: { before: before.salaryMonth, after: data.salaryMonth },
               }),
-              ...(dateDecision && {
+              ...(dateMove && {
                 txDate: {
-                  before: txDate.storedBusinessDay,
-                  after: formatTransactionBusinessDate(dateDecision.txDate),
+                  before: sourceBusinessDay(before),
+                  after: formatTransactionBusinessDate(dateMove.txDate),
                 },
               }),
               // PR 5a (AC 4): a re-snapshot only follows a period move, and every period move
@@ -731,13 +732,13 @@ export class AdminEditService {
 
         // D-2: an out-of-window backdate carries its justification on the
         // trail, in the same transaction as the date it justifies.
-        if (dateDecision?.backdateReason) {
+        if (dateMove?.backdateReason) {
           await dbtx.insert(transactionAuditLog).values(
             backdateAuditRow({
               targetId: id,
               actor: currentUser,
-              txDate: dateDecision.txDate,
-              backdateReason: dateDecision.backdateReason,
+              txDate: dateMove.txDate,
+              backdateReason: dateMove.backdateReason,
             }),
           )
         }
@@ -790,7 +791,7 @@ export class AdminEditService {
         tx,
         actorId: currentUser.impersonatorId ?? currentUser.id,
         cascadeApplied,
-        dateMoved: !!dateDecision,
+        dateMoved: !!dateMove,
       },
     )
   }

@@ -36,6 +36,7 @@ import type { DrizzleTx } from '../database/types'
 import { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
 import {
   approvalIdFromData,
+  subjectOfRow,
   type SubjectRef,
   type SubjectResolution,
 } from './notification-subject-resolver'
@@ -501,8 +502,7 @@ export class NotificationsService {
     const refs: SubjectRef[] = rows.map((r) => ({
       userId: r.userId,
       type: r.type,
-      subjectType: (r.subjectType as NotificationSubjectType | null) ?? null,
-      subjectId: r.subjectId ?? null,
+      ...subjectOfRow(r),
       // QA-H-1 (round 3): the notification identifies the approval ROW, not its
       // description — see `approvalIdFromData`.
       approvalId: approvalIdFromData(r.data),
@@ -630,8 +630,7 @@ export class NotificationsService {
       link: row.link ?? null,
       readAt: row.readAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
-      subjectType: (row.subjectType as NotificationSubjectType | null) ?? null,
-      subjectId: row.subjectId ?? null,
+      ...subjectOfRow(row),
       secondaryId: row.secondaryId ?? null,
       data: row.data ?? null,
       subjectMissing: flags.missing,
