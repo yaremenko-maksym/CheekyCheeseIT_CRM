@@ -1,8 +1,8 @@
 import { Trans } from '@lingui/react/macro'
-import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import type { CreateDraft } from '../../../create-drafts'
 import { draftMoney } from '../../../draft-view'
+import { useViewer } from '../edit/use-viewer'
 import { ConfirmCard } from './ConfirmCard'
 
 /** «Видалити чернетку?» for a failed or an unknown draft. */
@@ -17,7 +17,7 @@ export function DiscardDraftConfirm({
   onKeep: () => void
   onDiscard: () => void
 }) {
-  const amount = draftMoney(draft, useLocale(), useAuth().user?.role)
+  const amount = draftMoney(draft, useLocale(), useViewer().role)
   return (
     <ConfirmCard
       open={open}

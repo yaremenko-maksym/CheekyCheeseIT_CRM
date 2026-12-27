@@ -25,8 +25,17 @@ export function FactCard({ children, ...rest }: { children: ReactNode; 'data-tes
 }
 
 /** The outer edge of a row; the line above it stands on the inner box, 16 px in. */
-export const FACT_ROW = 'block pl-4 first:[&>*]:border-t-0'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+export const FACT_ROW = 'group/fact block pl-4 text-base first:[&>*]:border-t-0'
+// Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
 export const FACT_INNER = 'flex min-h-[52px] items-center gap-4 border-t border-border py-3 pr-4'
+const FACT_LINK =
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+  'transition-colors hover:bg-accent/50 active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+/** Beside its label it stands at the right edge; a figure is never broken. */
+const VALUE =
+  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+  'min-w-0 flex-1 text-right break-words tabular-nums group-data-[figure=true]/fact:flex-none group-data-[figure=true]/fact:text-left group-data-[figure=true]/fact:whitespace-nowrap group-data-[stacked=true]/fact:text-left'
 
 /** Longer than this, label and value do not share a line even in the desktop panel (R4-28). */
 const ONE_LINE = 36
@@ -55,45 +64,26 @@ function Fact(props: FactProps) {
   const { label, value, target, figure, late, tone, testId, children } = props
   const isFigure = figure || late
   const isStacked = props.stacked ?? (!isFigure && label.length + (value?.length ?? 0) > ONE_LINE)
+  const row = {
+    'data-testid': 'detail-fact',
+    // What the classes below look at.
+    'data-stacked': isStacked,
+    'data-figure': !!isFigure,
+    'data-late': !!late,
+  }
   const inner = (
-    // Stryker disable next-line StringLiteral,ConditionalExpression: layout-only classes; jsdom computes no layout, finance-detail.spec.ts measures them
-    <div className={cn(FACT_INNER, !target && isStacked && 'block')}>
-      <div
-        className={
-          // Stryker disable next-line StringLiteral,ConditionalExpression: layout-only classes; jsdom computes no layout, finance-detail.spec.ts measures them
-          isStacked
-            ? 'min-w-0 flex-1 space-y-0.5'
-            : cn(
-                'flex min-w-0 flex-1 items-center gap-x-4',
-                isFigure && 'flex-wrap justify-between gap-y-0.5',
-              )
-        }
-      >
+    <div className={FACT_INNER}>
+      <div className="flex min-w-0 flex-1 items-center gap-x-4 group-data-[figure=true]/fact:flex-wrap group-data-[figure=true]/fact:justify-between group-data-[figure=true]/fact:gap-y-0.5 group-data-[stacked=true]/fact:block group-data-[stacked=true]/fact:space-y-0.5">
         <div
           data-testid="detail-fact-label"
-          className={cn(
-            'shrink-0 text-muted-foreground',
-            isStacked && 'text-[13px]',
-            late && '@max-xs:w-full @max-xs:text-[13px]',
-          )}
+          className="shrink-0 text-muted-foreground group-data-[late=true]/fact:@max-xs:w-full group-data-[late=true]/fact:@max-xs:text-[13px] group-data-[stacked=true]/fact:text-[13px]"
         >
           {label}
         </div>
-        <div
-          data-testid={testId ?? 'detail-fact-value'}
-          className={cn(
-            'tabular-nums',
-            isFigure ? 'whitespace-nowrap' : 'min-w-0 break-words',
-            !isStacked && !isFigure && 'flex-1 text-right',
-            tone,
-          )}
-        >
+        <div data-testid={testId ?? 'detail-fact-value'} className={cn(VALUE, tone)}>
           {children ?? value ?? (
             // As high as the line of text it stands for.
-            <Skeleton
-              aria-hidden="true"
-              className={cn('my-0.5 h-5 w-28', !isStacked && 'ml-auto')}
-            />
+            <Skeleton aria-hidden="true" className="my-0.5 ml-auto h-5 w-28" />
           )}
         </div>
       </div>
@@ -106,22 +96,14 @@ function Fact(props: FactProps) {
       ) : null}
     </div>
   )
-  const row = {
-    'data-testid': 'detail-fact',
-    'data-stacked': isStacked,
-    className: cn(
-      FACT_ROW,
-      'text-base',
-      target &&
-        'transition-colors hover:bg-accent/50 active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-    ),
-  }
   return target ? (
-    <Link {...target} {...row}>
+    <Link {...target} {...row} className={cn(FACT_ROW, FACT_LINK)}>
       {inner}
     </Link>
   ) : (
-    <div {...row}>{inner}</div>
+    <div {...row} className={FACT_ROW}>
+      {inner}
+    </div>
   )
 }
 
@@ -157,9 +139,11 @@ export function FactsPlaceholder() {
   )
 }
 
-/** The kinds whose detail reads the parties as the API sends them, masked there for the viewer. */
+/**
+ * The kinds whose detail reads the parties as the API sends them, masked there for the viewer. An
+ * ADMIN_INCOME reads the same either way: see `usePartyFacts`.
+ */
 const AS_SENT = new Set<TransactionDto['type']>([
-  'ADMIN_INCOME',
   'SENIOR_INCOME',
   'EXPENSE',
   'SALARY',
@@ -253,6 +237,8 @@ export function TransactionFacts({
   const parties = usePartyFacts(tx)
   const shareText = useShareText()
   const settlement = settlementSplit(tx)
+  // Another currency (`null`) and a closed row (`0`) leave nothing to pay (UX-8).
+  const remaining = settlement?.remaining ?? 0
   const isConverted = tx.currency === 'EUR' || tx.currency === 'UAH'
   const share = tx.type === 'SENIOR_INCOME' ? tx.seniorSharePercent : null
   const day = (value: string) => formatDate(value, locale, 'long')
@@ -290,11 +276,10 @@ export function TransactionFacts({
           figure
         />
       )}
-      {/* Another currency (`null`) and a closed row (`0`) leave nothing to pay (UX-8). */}
-      {(settlement?.remaining ?? 0) > 0 && (
+      {remaining > 0 && (
         <Fact
           label={t`До сплати`}
-          value={fmtAmount(settlement?.remaining ?? 0, tx.currency)}
+          value={fmtAmount(remaining, tx.currency)}
           testId="tx-detail-remaining"
           figure
         />
@@ -393,7 +378,7 @@ function PayoutFacts({ tx, isPending }: { tx: TransactionDto; isPending: boolean
   const { t } = useLingui()
   const shareText = useShareText()
   const request = tx.payoutRequest
-  const isAwaited = isPending && !request && !!tx.payoutRequestId
+  const isAwaited = isPending && !!tx.payoutRequestId
   if (!request && !isAwaited) return null
   if (tx.type === 'PAYOUT_ADMIN')
     return (

@@ -280,6 +280,17 @@ describe('PayoutDetailDialog — instruction card (payer surface)', () => {
     expect(screen.queryByTestId('payout-detail-submit')).not.toBeInTheDocument()
   })
 
+  it('a PAID payout without a hash says so', () => {
+    vi.mocked(useQuery).mockReturnValue({
+      data: { ...PAYOUT, status: 'PAID' },
+      isLoading: false,
+      isError: false,
+    } as ReturnType<typeof useQuery>)
+    renderDialog()
+    expect(screen.getByText('Не вказано')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Відкрити в Etherscan' })).not.toBeInTheDocument()
+  })
+
   it('the icon link beside the hash of a PAID payout is 44 px both ways on touch', () => {
     vi.mocked(useQuery).mockReturnValue({
       data: { ...PAYOUT, status: 'PAID', txHash: `0x${'ab'.repeat(32)}` },
@@ -389,6 +400,16 @@ describe('PayoutDetailDialog — «Транзакции в выплате» list
     expect(screen.getByTestId('payout-detail-tx-drop-income-1')).toBeInTheDocument()
     expect(screen.getByTestId('payout-detail-tx-drop-income-2')).toBeInTheDocument()
     expect(screen.queryByTestId('payout-detail-tx-payout-ledger-row')).not.toBeInTheDocument()
+  })
+
+  it('names the project of an income, or says that there is none', () => {
+    PAYOUT.transactions = [
+      makeDropIncomeTx({ id: 'with', projectName: 'Альфа' }),
+      makeDropIncomeTx({ id: 'without', projectName: null }),
+    ]
+    renderDialog()
+    expect(screen.getByTestId('payout-detail-tx-with')).toHaveTextContent(/^Альфа/)
+    expect(screen.getByTestId('payout-detail-tx-without')).toHaveTextContent(/^Без проєкту/)
   })
 
   it('renders the income row fields precisely — sliced id, txDate-over-createdAt, four-digit-year date style', () => {

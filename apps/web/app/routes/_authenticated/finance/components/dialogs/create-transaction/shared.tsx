@@ -277,6 +277,7 @@ export interface CreateForm {
 
 /** What a kind starts from; switching the kind puts these back and keeps the rest. */
 export const kindDefaults = (isManager: boolean) => ({
+  // Stryker disable next-line StringLiteral: equivalent, an id that is not in the pool reads as no project.
   projectId: '',
   receiverId: '',
   currency: 'USD' as const,

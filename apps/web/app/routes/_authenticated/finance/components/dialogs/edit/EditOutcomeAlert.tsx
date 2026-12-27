@@ -113,7 +113,7 @@ function Entered({ write }: { write: EditWrite }) {
       ? formatDate(String(value), locale)
       : field === 'amount'
         ? write.form.amount
-        : field === 'salaryMonth' && value
+        : field === 'salaryMonth'
           ? formatMonthLabel(String(value), locale)
           : String(value ?? t`Без опису`)
   const rows = storedFields(write.request).filter(([field]) => labels[field])

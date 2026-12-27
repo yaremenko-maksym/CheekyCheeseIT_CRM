@@ -77,16 +77,16 @@ export function DetailsCard({
           />
         </div>
         {dateError && (
-          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
           <p
             id={DATE_ERROR_ID}
             data-testid="create-transaction-date-error"
+            // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
             className={`px-4 pb-3 ${FIELD_ERROR}`}
           >
             {dateError}
           </p>
         )}
-        {dateReason && <div className="px-4 pt-1 pb-3">{dateReason}</div>}
+        <div className="px-4 pt-1 pb-3 empty:hidden">{dateReason}</div>
         {children}
         <div className="flex items-start">
           <Label

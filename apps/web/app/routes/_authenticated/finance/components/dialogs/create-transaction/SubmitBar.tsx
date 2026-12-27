@@ -88,6 +88,7 @@ export function SubmitBar({
       <p role="status" className="sr-only">
         {isWaiting && waits}
         {isSending &&
+          // Stryker disable next-line OptionalChaining: equivalent, only a draft is ever on its way.
           (draft?.isChecking ? <Trans>Перевіряємо вхід</Trans> : <Trans>Зберігаємо</Trans>)}
       </p>
     </div>
@@ -102,7 +103,9 @@ export function OutcomeAlert({ draft }: { draft: CreateDraft }) {
   const isUnknown = draft.phase === 'unknown'
   const isUnchecked = draft.error instanceof SessionUncheckedError
   const isOffline = draft.error instanceof OfflineWriteError
+  // Without an answer it reads as a failure of the server.
   const status = getAxiosStatus(draft.error)
+  const isRefused = (status ?? 500) < 500
   const Icon = isUnknown ? HelpCircle : AlertCircle
   return (
     <div
@@ -131,7 +134,7 @@ export function OutcomeAlert({ draft }: { draft: CreateDraft }) {
         <p>
           {isUnchecked ? (
             <Trans>Не вдалося перевірити вхід, тому нічого не надіслано. Спробуйте ще раз.</Trans>
-          ) : isUnknown && status !== undefined && status < 500 ? (
+          ) : isUnknown && isRefused ? (
             // Only a repeat gets here: a first send that is refused is «not saved».
             <>
               {getApiErrorMessage(draft.error)}

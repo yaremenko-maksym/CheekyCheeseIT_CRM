@@ -23,7 +23,7 @@ export function ConfirmCard({
   children,
   safe,
   act,
-  destructive = false,
+  destructive,
   onSafe,
   onAct,
   testId,

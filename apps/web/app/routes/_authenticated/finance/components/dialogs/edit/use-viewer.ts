@@ -1,7 +1,6 @@
 import { useAuth } from '@/context/auth'
-import type { Viewer } from '../../../list-view'
 
-export function useViewer(): Viewer {
+export function useViewer() {
   const { user } = useAuth()
   return { id: user?.id, role: user?.role }
 }

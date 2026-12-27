@@ -115,6 +115,13 @@ describe('TxDateField', () => {
     expect(msg).toHaveClass('text-destructive')
   })
 
+  it('a refused day is described by the words of the refusal', () => {
+    renderField({ dateError: 'Дата ще не настала' })
+    expect(screen.getByTestId('admin-edit-tx-date')).toHaveAccessibleDescription(
+      'Дата ще не настала',
+    )
+  })
+
   it('locked: disables the date trigger, shows the note and never the reason field', () => {
     renderField({ value: '2026-08-01', locked: true })
     expect(screen.getByTestId('admin-edit-tx-date')).toBeDisabled()

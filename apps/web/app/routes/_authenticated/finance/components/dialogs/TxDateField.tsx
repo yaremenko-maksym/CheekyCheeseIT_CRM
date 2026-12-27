@@ -41,7 +41,7 @@ const REASON_ERROR_ID = 'admin-edit-tx-date-reason-error'
 export const isReasonRequiredError = (err: unknown) =>
   getApiErrorCode(err) === 'FINANCE_TX_DATE_EDIT_REASON_REQUIRED'
 
-const DATE_REFUSALS = new Set([
+const DATE_REFUSALS = new Set<string | null | undefined>([
   'FINANCE_DATE_FORMAT_INVALID',
   'FINANCE_TX_DATE_INVALID',
   'FINANCE_TX_DATE_IN_FUTURE',
@@ -49,7 +49,7 @@ const DATE_REFUSALS = new Set([
 ])
 /** The text of a refusal whose code names the date, for the field itself; else nothing. */
 export const dateRefusal = (err: unknown): string | undefined =>
-  DATE_REFUSALS.has(getApiErrorCode(err) ?? '') ? getApiErrorMessage(err) : undefined
+  DATE_REFUSALS.has(getApiErrorCode(err)) ? getApiErrorMessage(err) : undefined
 
 /**
  * Business date of the transaction. The reason input appears only once the day

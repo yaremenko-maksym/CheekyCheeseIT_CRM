@@ -220,6 +220,14 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
     expect(screen.getByTestId('settle-senior-error-account')).toHaveTextContent(ACCOUNT_ERROR)
   })
 
+  it('marks the payers only when the payout was tried without one', async () => {
+    renderDialog()
+    const payer = await screen.findByTestId('settle-senior-account-admin-maksym-id')
+    expect(payer).not.toHaveAttribute('data-invalid')
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(payer).toHaveAttribute('data-invalid', 'true')
+  })
+
   it('a malformed transaction link is refused under the field and nothing is sent', async () => {
     renderDialog()
     await pickPayer()

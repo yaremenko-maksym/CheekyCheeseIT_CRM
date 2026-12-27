@@ -1551,12 +1551,17 @@ describe('the sheet by device', () => {
     expect(screen.getByTestId('admin-edit')).toHaveAttribute('data-docked')
   })
 
-  it('Enter in the description is a new line; the keys of a question are its own', () => {
+  it('Enter in the description is a new line; the keys of a question are its own', async () => {
     open(ADMIN, row())
     change(ADMIN)
     expect(fireEvent.keyDown(notes(), { key: 'Enter' })).toBe(true)
     press('admin-edit-cancel')
-    fireEvent.keyDown(screen.getByTestId('edit-dirty-close-safe'), { key: 'Enter', metaKey: true })
+    const safe = screen.getByTestId('edit-dirty-close-safe')
+    // In its first moments the question takes no key at all.
+    await act(() => new Promise<void>((done) => setTimeout(done, 550)))
+    fireEvent.keyDown(safe, { key: 'Enter', metaKey: true })
+    // A save starts a moment after its key.
+    await act(() => new Promise<void>((done) => setTimeout(done)))
     expect(send.adminUpdateTransaction).not.toHaveBeenCalled()
   })
 

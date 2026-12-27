@@ -136,6 +136,8 @@ export function SettleSeniorPayoutDialog({
   const [receipt, setReceipt] = useState<ReceiptState>(emptyReceiptState())
   const [receiptError, setReceiptError] = useState<string | null>(null)
   const [accountError, setAccountError] = useState<string | null>(null)
+  // The payer may also come later, as the default of the list.
+  const payerError = account ? null : accountError
   // Business date of the settlement. DROP uses it for both the NBU-rate day
   // and the row's txDate; SENIOR uses it as the row's txDate. Both default to
   // the source transaction's effective business date.
@@ -544,15 +546,15 @@ export function SettleSeniorPayoutDialog({
             testIdPrefix="settle-senior"
             hideCurrency
             selfPayer={selfPayer}
-            isInvalid={accountError !== null && !account}
+            isInvalid={payerError !== null}
           />
-          {accountError && !account && (
+          {payerError && (
             <p
               role="alert"
               className="text-xs text-destructive"
               data-testid="settle-senior-error-account"
             >
-              {accountError}
+              {payerError}
             </p>
           )}
 

@@ -98,12 +98,11 @@ export function TransactionDetailDialog({
   const open = (!!tx || isPending) && !attachOpen
   const onOpenChange = (o: boolean) => !o && onClose()
   const onAttach = actions ? undefined : () => setAttachOpen(true)
-  const hasQuickPayout = !d.readOnly && canQuickPayout && !!onQuickPayout
   const quickPayout =
-    row && hasQuickPayout ? (
+    row && !d.readOnly && canQuickPayout && onQuickPayout ? (
       <Button
         className="h-11 w-full sm:w-auto"
-        onClick={() => onQuickPayout?.(row)}
+        onClick={() => onQuickPayout(row)}
         data-testid="detail-quick-payout"
       >
         <Wallet className="h-3.5 w-3.5 mr-1" />
@@ -149,11 +148,11 @@ export function TransactionDetailDialog({
               </header>
               <div
                 data-testid="detail-content"
-                className={cn(PAGE_COLUMN, 'flex-1 px-4 pt-2 pb-6 min-[375px]:px-8')}
+                className="mx-auto w-full max-w-[640px] flex-1 px-4 pt-2 pb-6 min-[375px]:px-8"
               >
                 <TransactionDetailBody d={d} items={items} onAttach={onAttach} />
               </div>
-              <DetailFooter items={items} column={cn(PAGE_COLUMN, 'px-4 sm:px-8')}>
+              <DetailFooter items={items} column="mx-auto w-full max-w-[640px] px-4 sm:px-8">
                 {quickPayout}
               </DetailFooter>
             </div>
@@ -193,9 +192,6 @@ export function TransactionDetailDialog({
     </>
   )
 }
-
-/** What is read on a screen of its own: a column in the middle of a tablet. */
-const PAGE_COLUMN = 'mx-auto w-full max-w-[640px]'
 
 /** The money actions, pinned to the lower edge; nothing at all when the viewer has none. */
 function DetailFooter({
@@ -260,10 +256,8 @@ export function TransactionDetailPane({
     >
       <header
         data-testid="detail-header"
-        className={cn(
-          'sticky top-0 z-10 flex h-15 shrink-0 items-center gap-1 bg-background pr-3 pl-6',
-          isPanel && 'border-b border-border',
-        )}
+        data-panel={isPanel}
+        className="sticky top-0 z-10 flex h-15 shrink-0 items-center gap-1 border-border bg-background pr-3 pl-6 data-[panel=true]:border-b"
       >
         <h2 id="transaction-detail-pane-title" className="mr-auto text-[17px] font-semibold">
           {t`Транзакція`}
@@ -306,11 +300,16 @@ function newestOf(
   client: QueryClient,
 ): TransactionDto | null {
   if (!tx || !detail) return detail ?? tx
-  const lists = client.getQueryCache().findAll({ queryKey: ['transactions'] })
-  const isListNewer = lists.some(
-    ({ state }) =>
-      state.dataUpdatedAt > detailUpdatedAt && Array.isArray(state.data) && state.data.includes(tx),
-  )
+  // Whichever list brought this very row, also the one of a profile.
+  const isListNewer = client
+    .getQueryCache()
+    .getAll()
+    .some(
+      ({ state }) =>
+        state.dataUpdatedAt > detailUpdatedAt &&
+        Array.isArray(state.data) &&
+        state.data.includes(tx),
+    )
   return isListNewer
     ? { ...detail, ...tx, payoutRequest: detail.payoutRequest ?? tx.payoutRequest }
     : detail
@@ -388,8 +387,6 @@ function useTransactionDetail(tx: TransactionDto | null) {
     rates,
     isRatePending,
     isLoading,
-    // Stryker disable next-line BooleanLiteral: `detail` and `!!detail` have the same truthiness and the flag is only negated (the `!detail` mutant is killed by the loading test)
-    detailReady: !!detail,
     readOnly,
     showReceiptPanel,
     showAttachButton,
@@ -453,7 +450,7 @@ function TransactionDetailBody({
           tx={row}
           rates={d.rates}
           isRatePending={d.isRatePending}
-          isPending={d.isLoading && !d.detailReady}
+          isPending={d.isLoading}
           privileged={d.privileged}
         />
         {/* COPY: the full id, for a word to an admin (SOL-L-1). */}
@@ -484,39 +481,39 @@ function TransactionDetailBody({
             {t`Чек`}
           </h3>
           {d.isReceiptShown ? (
-            <div className={cn(attach && 'mb-3')}>
+            <div className="not-last:mb-3">
               <ReceiptPanel tx={row} />
             </div>
           ) : null}
-          {attach || !d.isReceiptShown ? (
+          {attach ? (
             <FactCard>
-              {!d.isReceiptShown && !attach ? (
-                <p
-                  data-testid="receipt-panel-empty"
-                  className="flex min-h-[52px] items-center px-4 text-muted-foreground"
-                >
-                  {t`Немає прикріпленого чека`}
-                </p>
-              ) : null}
-              {attach ? (
-                <button
-                  type="button"
-                  className={cn(
-                    FACT_ROW,
-                    'w-full text-left text-base text-primary transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:opacity-50',
-                  )}
-                  onClick={attach.run}
-                  data-testid={items.receipt ? 'row-action-receipt' : 'detail-attach-receipt'}
-                  {...attach.props}
-                >
-                  <span className={FACT_INNER}>
-                    <Paperclip aria-hidden="true" className="size-4.5 shrink-0" />
-                    {attach.label}
-                  </span>
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className={cn(
+                  FACT_ROW,
+                  // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+                  'w-full text-left text-primary transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:opacity-50',
+                )}
+                onClick={attach.run}
+                data-testid={items.receipt ? 'row-action-receipt' : 'detail-attach-receipt'}
+                {...attach.props}
+              >
+                <span className={FACT_INNER}>
+                  <Paperclip aria-hidden="true" className="size-4.5 shrink-0" />
+                  {attach.label}
+                </span>
+              </button>
             </FactCard>
-          ) : null}
+          ) : d.isReceiptShown ? null : (
+            <FactCard>
+              <p
+                data-testid="receipt-panel-empty"
+                className="flex min-h-[52px] items-center px-4 text-muted-foreground"
+              >
+                {t`Немає прикріпленого чека`}
+              </p>
+            </FactCard>
+          )}
         </section>
       ) : null}
     </div>
@@ -561,6 +558,7 @@ function DetailHead({
       ) : null}
       <p
         className={cn(
+          // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
           'leading-9 font-bold tracking-tight whitespace-nowrap tabular-nums',
           // Stryker disable next-line StringLiteral,ConditionalExpression,EqualityOperator: layout-only classes; jsdom computes no layout, finance-detail.spec.ts measures them
           figure.text.length > LONG_FIGURE ? 'text-[22px] min-[375px]:text-[26px]' : 'text-[32px]',
@@ -578,9 +576,13 @@ function DetailHead({
         <span
           data-testid={tx.deletedAt ? 'detail-deleted' : 'detail-status'}
           className={cn(
+            // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
             'inline-flex h-7 items-center rounded-full border px-2.5 text-xs font-medium whitespace-nowrap min-[375px]:px-3 min-[375px]:text-[13px]',
             // As in the list, the mark takes the place of the status: the row no longer counts.
-            tx.deletedAt ? 'border-border text-muted-foreground' : STATUS_COLORS[tx.status],
+            tx.deletedAt
+              ? // Stryker disable next-line StringLiteral: layout and colour only; happy-dom computes no layout.
+                'border-border text-muted-foreground'
+              : STATUS_COLORS[tx.status],
           )}
         >
           {tx.deletedAt ? t`Видалено` : i18n._(statusLabelMessage(tx.status, tx.type))}

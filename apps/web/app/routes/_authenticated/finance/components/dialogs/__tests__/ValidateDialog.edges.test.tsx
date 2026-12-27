@@ -11,6 +11,7 @@ const validateTransaction = vi.hoisted(() => vi.fn())
 vi.mock('../../../api', () => ({ financeApi: { validateTransaction } }))
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn().mockResolvedValue({ data: null }) } }))
 
+import { api } from '@/lib/axios'
 import { ValidateDialog } from '../ValidateDialog'
 
 beforeAll(async () => {
@@ -76,6 +77,23 @@ describe('ValidateDialog', () => {
         rejectionReason: 'не той проєкт',
       }),
     )
+  })
+
+  it('a reason of spaces is no reason', () => {
+    setup(Q[0]!)
+    const reject = screen.getByTestId('validate-transaction-reject')
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '   ' } })
+    expect(reject).toBeDisabled()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: ' ні ' } })
+    expect(reject).toBeEnabled()
+  })
+
+  it('an income in another currency shows the rate, whose it is, and the sum in dollars', async () => {
+    const rates = { usdUah: '40', usdtUah: '40', eurUah: '44', date: '2026-12-01' }
+    vi.mocked(api.get).mockResolvedValueOnce({ data: rates })
+    setup({ ...Q[0]!, currency: 'EUR' })
+    await screen.findByText('Курс (USD)')
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Курс \(USD\).*НБУ/)
   })
 
   it('an unknown outcome closes the dialog without an error', async () => {

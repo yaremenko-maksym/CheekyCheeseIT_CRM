@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -78,6 +78,8 @@ export function PaySalaryDialog({
   const [pickedAccount, setAccount] = useState<string>('')
   const account = pickedAccount || defaultPayerId
   const [accountError, setAccountError] = useState<string | null>(null)
+  // The payer may also come later, as the default of the list.
+  const payerError = account ? null : accountError
   const [currency, setCurrency] = useState<Currency>('USDT')
   // task-salary-pay-amount: the amount ACTUALLY paid, in `currency`. Prefilled
   // from the rate-derived expectation and editable — see the sync effect below.
@@ -140,8 +142,8 @@ export function PaySalaryDialog({
   }, [tx, currency, rates])
 
   // Prefill / re-prefill with the rate-derived expectation until the ADMIN
-  // edits the field themselves.
-  useEffect(() => {
+  // edits the field themselves. Before the screen is drawn: the two never differ on it by themselves.
+  useLayoutEffect(() => {
     if (amountTouched) return
     // The amount changed, so an earlier "no rate" refusal is out of date.
     setAmountSubmitError(null)
@@ -432,15 +434,15 @@ export function PaySalaryDialog({
             testIdPrefix="pay-salary"
             hideCurrency
             selfPayer={selfPayer}
-            isInvalid={accountError !== null && !account}
+            isInvalid={payerError !== null}
           />
-          {accountError && !account && (
+          {payerError && (
             <p
               role="alert"
               className="text-[11px] text-destructive"
               data-testid="pay-salary-account-error"
             >
-              {accountError}
+              {payerError}
             </p>
           )}
 
@@ -484,7 +486,7 @@ export function PaySalaryDialog({
                 >
                   {fmtAmount(expectedAmount.toFixed(2), currency)}
                 </span>
-                {amountTouched && amountInput !== amountInputText(expectedAmount, locale) && (
+                {amountInput !== amountInputText(expectedAmount, locale) && (
                   <button
                     type="button"
                     className="min-h-6 shrink-0 text-primary underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:px-2"

@@ -3,7 +3,16 @@
  * person closed A and opened B (or A again): the lists refresh, the form on screen stays as it is.
  */
 import { useState, type ReactNode } from 'react'
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
@@ -662,5 +671,113 @@ describe('the timer of a confirmed payment', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('what a person is told of a write that landed', () => {
+  const find = (name: string) => CASES.find((c) => c.name === name)!
+  const SETTLE = find('SettleSeniorPayoutDialog')
+  const told = () => toldNow().map((text) => text.replace(/\s/g, ' '))
+  const land = (data: object = { id: 'a' }) => settle(() => answers[0]!.resolve(data))
+
+  it.each<[string, Partial<TransactionDto>, object, string]>([
+    ['all that was owed', {}, {}, '100,00 USDT, Олег'],
+    [
+      'what was left of it',
+      { settledAmount: '40', settledCurrency: 'USDT' },
+      {},
+      '60,00 USDT, Олег',
+    ],
+    // How much was left is not known then, and no wrong figure is told.
+    [
+      'no figure after a part in another currency',
+      { settledAmount: '40', settledCurrency: 'EUR' },
+      {},
+      'Олег',
+    ],
+    [
+      'for a drop what the server wrote',
+      { type: 'DROP_PENDING_PAYOUT' },
+      { created: [{ amount: '99.50', currency: 'USDT' }] },
+      '99,50 USDT, Олег',
+    ],
+    // The answer of a senior's payout has rows of its own: they are not what was paid.
+    [
+      'for a senior what was owed',
+      {},
+      { created: [{ amount: '99.50', currency: 'USDT' }] },
+      '100,00 USDT, Олег',
+    ],
+  ])('a payout: %s', async (_name, over, answer, text) => {
+    await sendA({ ...SETTLE, over: { ...SETTLE.over, ...over } })
+    await land(answer)
+    expect(told()).toEqual([`Розрахунок проведено: ${text}`])
+  })
+
+  it('a payout reads again every list that shows it', async () => {
+    await sendA(SETTLE)
+    await land()
+    const read = invalidate.mock.calls.map((call: unknown[]) =>
+      JSON.stringify((call[0] as { queryKey: unknown }).queryKey),
+    )
+    expect(read).toEqual(
+      expect.arrayContaining(
+        ['profile-transactions', 'pending-obligations', 'finance-summary', 'invoices'].map(
+          (key) => `["${key}"]`,
+        ),
+      ),
+    )
+  })
+
+  it('a salary: the sum that was paid, not the one that was due', async () => {
+    const c = find('PaySalaryDialog')
+    await sendA({
+      ...c,
+      prepare: async () => {
+        await c.prepare!()
+        const amount = within(screen.getByTestId('pay-salary-amount-field')).getByRole('textbox')
+        await waitFor(() => expect(amount).toHaveValue('100,00'))
+        type(amount, '98,5')
+      },
+    })
+    await land()
+    expect(told()).toEqual(['Зарплату виплачено: 98,50 USDT, Олег'])
+  })
+
+  describe('the check of an income', () => {
+    const c = find('ValidateDialog')
+    const confirm = async () => {
+      mount(c)
+      open(row('a', c.over))
+      click('validate-transaction-confirm')
+      fireEvent.click(await screen.findByTestId('validate-confirm-ok'))
+      await waitFor(() => expect(answers).toHaveLength(1))
+    }
+    it.each([
+      ['Дохід відхилено', 'reject', () => sendA(c)],
+      ['Дохід валідовано', 'validate', confirm],
+    ])('%s; a late refusal is one of «%s»', async (text, action, send) => {
+      await send()
+      await land()
+      expect(told()).toEqual([`${text}: 100,00 USDT, Олег`])
+
+      cleanup()
+      answers.length = 0
+      resetRowWrites()
+      await send()
+      open(null)
+      await settle(() => answers[0]!.reject(httpError(403)))
+      const failures = renderHook(() => useRowFailures()).result.current
+      expect(failures.map((failure) => failure.action)).toEqual([action])
+    })
+  })
+
+  it('another day, picked while a payout is on its way, does not free its button', async () => {
+    await sendA(SETTLE)
+    fireEvent.click(screen.getByLabelText('Дата розрахунку'))
+    const days = within(await screen.findByRole('grid')).getAllByRole('button')
+    fireEvent.click(days.find((day) => day.textContent === '2')!)
+    await settle(() => {})
+    expect(screen.getByTestId(SETTLE.submitId)).toHaveAttribute('aria-busy', 'true')
   })
 })

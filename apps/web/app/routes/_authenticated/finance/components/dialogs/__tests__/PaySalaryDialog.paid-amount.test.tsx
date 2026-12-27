@@ -323,6 +323,17 @@ describe('PaySalaryDialog — custom paid amount (AC2)', () => {
     expect(paySalaryMock).not.toHaveBeenCalled()
   })
 
+  it('offers the suggestion only while the field shows another figure', async () => {
+    renderDialog()
+    const offer = () => screen.queryByTestId('pay-salary-reset-amount')
+    await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
+    expect(offer()).not.toBeInTheDocument()
+    fireEvent.change(amountInput(), { target: { value: '700' } })
+    expect(offer()).toBeInTheDocument()
+    fireEvent.change(amountInput(), { target: { value: EXPECTED_USDT } })
+    expect(offer()).not.toBeInTheDocument()
+  })
+
   it('can restore the suggestion after a manual edit', async () => {
     renderDialog()
     await waitFor(() => expect(amountInput().value).toBe(EXPECTED_USDT))
@@ -452,6 +463,17 @@ describe('PaySalaryDialog — amount validity (blocks, unlike the warning)', () 
     expect(await screen.findByTestId('pay-salary-amount-error')).toBeInTheDocument()
     expect(screen.getByTestId('pay-salary-error-receipt')).toBeInTheDocument()
     expect(paySalaryMock).not.toHaveBeenCalled()
+  })
+
+  it('marks the payers only when the payment was tried without one', async () => {
+    renderDialog()
+    const payer = await screen.findByTestId('pay-salary-account-admin-maksym-id')
+    expect(payer).not.toHaveAttribute('data-invalid')
+    const pay = screen.getByRole('button', { name: 'Позначити як оплачено' })
+    fireEvent.click(pay)
+    expect(payer).toHaveAttribute('data-invalid', 'true')
+    fireEvent.click(payer)
+    expect(payer).not.toHaveAttribute('data-invalid')
   })
 
   it('blocks an empty amount', async () => {

@@ -67,7 +67,7 @@ export function FundingSourceFields({
   allowedCurrencies = CURRENCIES,
   hideCurrency = false,
   selfPayer,
-  isInvalid = false,
+  isInvalid,
 }: {
   /** The payer's user id (an ADMIN, or the MANAGER himself), or '' when none is picked yet. */
   account: string
@@ -157,7 +157,7 @@ export function FundingSourceFields({
             </span>
           )}
           {payersQuery.isLoading &&
-            ['first', 'second'].map((place) => (
+            [1, 2].map((place) => (
               <div
                 key={place}
                 aria-hidden
