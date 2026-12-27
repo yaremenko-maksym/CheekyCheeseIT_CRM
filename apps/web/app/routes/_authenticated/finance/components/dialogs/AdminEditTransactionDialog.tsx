@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { PAID_ROW_LOCKED_FIELD_ERROR_CODES, type TransactionDto } from '@crm/shared'
 import { useRowMutation } from '@/hooks/use-row-mutation'
-import { amountFieldText, cn, parseStrictAmount } from '@/lib/utils'
+import { amountFieldText, cn } from '@/lib/utils'
 import { getAxiosStatus, translateApiError } from '@/lib/axios-utils'
 import { transactionAmountTextError } from '@/lib/amount-text-error'
 import { focusFirstInvalid, keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
@@ -39,9 +39,11 @@ import {
 } from '../../constants'
 import { lateNote } from '../../utils/late-answer'
 import { CascadeImpactPanel } from './CascadeImpactPanel'
+import { changedAmountAndNotes } from './changed-amount-and-notes'
 import { changedSalaryMonth } from './changed-salary-month'
 import { changedTxDatePayload, storedTxDate } from './changed-tx-date'
 import { useCascadePreviewState } from './use-cascade-preview-state'
+import { useOpenedRow } from './use-opened-row'
 import { TxDateField, isReasonRequiredError } from './TxDateField'
 import { SubmitErrorBanner } from './SubmitErrorBanner'
 import {
@@ -56,12 +58,13 @@ type Currency = 'USDT' | 'USD' | 'EUR' | 'UAH'
 const EDITABLE_TYPES = ['ADMIN_INCOME', 'SENIOR_INCOME', 'EXPENSE', 'SALARY', 'ADMIN_TRANSFER']
 
 export function AdminEditTransactionDialog({
-  tx,
+  tx: currentTx,
   onClose,
 }: {
   tx: TransactionDto | null
   onClose: () => void
 }) {
+  const tx = useOpenedRow(currentTx)
   const qc = useQueryClient()
   const { t, i18n } = useLingui()
 
@@ -145,9 +148,7 @@ export function AdminEditTransactionDialog({
         nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
       const changedMonth = changedSalaryMonth(tx, salaryMonth)
       return financeApi.adminUpdateTransaction(tx!.id, {
-        amount: parseStrictAmount(amount),
-        currency,
-        notes: notes || null,
+        ...changedAmountAndNotes(tx!, { amount, currency, notes }),
         // The token of the plan the operator actually saw — and ONLY when the
         // figure being submitted is the figure that plan was built for
         // (SR-H-1). Without that second condition the token vouched for a
@@ -162,7 +163,7 @@ export function AdminEditTransactionDialog({
           receiptDocumentId: nextReceiptDocId,
           receiptExternalUrl: nextReceiptExternalUrl,
         }),
-        ...(tx?.type === 'EXPENSE' && { category }),
+        ...(category !== (tx!.receiverLabel ?? '') && { category }),
         // Only when the operator changed it (SR-M-1) — see changedSalaryMonth.
         ...(changedMonth !== undefined && { salaryMonth: changedMonth }),
         // Only a day that differs from the stored one — see changedTxDatePayload.

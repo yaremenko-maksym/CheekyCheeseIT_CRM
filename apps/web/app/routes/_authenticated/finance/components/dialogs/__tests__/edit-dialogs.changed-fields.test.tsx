@@ -1,0 +1,254 @@
+/**
+ * The two dialogs that PATCH an existing transaction send only what the person changed. The server
+ * reads a missing field as "unchanged", so a field sent untouched from a form opened earlier puts
+ * back the value somebody else has replaced since. Payloads are compared whole for that reason.
+ */
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { TransactionDto } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: { id: 'senior-1', role: 'SENIOR' } }) }))
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn().mockResolvedValue({ data: [] }) } }))
+
+const adminUpdateTransaction = vi.fn()
+const updateSeniorIncome = vi.fn()
+const getEditCascadePreview = vi.fn()
+vi.mock('../../../api', () => ({
+  financeApi: {
+    adminUpdateTransaction: (...args: unknown[]) => adminUpdateTransaction(...args),
+    updateSeniorIncome: (...args: unknown[]) => updateSeniorIncome(...args),
+    getEditCascadePreview: (...args: unknown[]) => getEditCascadePreview(...args),
+  },
+}))
+
+import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
+import { EditSeniorIncomeDialog } from '../EditSeniorIncomeDialog'
+
+const ROW = {
+  id: 'tx-1',
+  type: 'SENIOR_INCOME',
+  status: 'PENDING',
+  amount: '500.000000',
+  currency: 'USD',
+  receiptDocumentId: null,
+  receiptExternalUrl: 'https://files.example/old.pdf',
+  notes: 'old note',
+  receiverLabel: null,
+  salaryMonth: null,
+  payoutRequestId: null,
+  txDate: '2026-10-20T00:00:00.000Z',
+  createdAt: '2026-10-20T08:00:00.000Z',
+} as unknown as TransactionDto
+
+/** The same row after another person's edit. */
+const EDITED_ELSEWHERE = {
+  ...ROW,
+  amount: '750.000000',
+  currency: 'EUR',
+  notes: 'new note',
+  receiptExternalUrl: 'https://files.example/new.pdf',
+  txDate: '2026-10-22T00:00:00.000Z',
+} as unknown as TransactionDto
+
+const amountField = () => screen.getByTestId('amount-currency-amount-input')
+const notesField = () => screen.getByPlaceholderText('Додаткова інформація…')
+const linkField = () => screen.getByTestId('receipt-input-url-field')
+const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
+
+async function pickCurrency(code: string) {
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+  fireEvent.click(await screen.findByRole('option', { name: code }))
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  Element.prototype.scrollIntoView = vi.fn()
+  adminUpdateTransaction.mockReset().mockResolvedValue({})
+  updateSeniorIncome.mockReset().mockResolvedValue({})
+  getEditCascadePreview.mockReset()
+})
+
+type EditDialog = typeof AdminEditTransactionDialog | typeof EditSeniorIncomeDialog
+
+/** Opens the dialog on a row; the returned function hands it another row, as the page does. */
+function open(Dialog: EditDialog, tx: TransactionDto) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const page = (row: TransactionDto | null) => (
+    <QueryClientProvider client={qc}>
+      <Dialog tx={row} onClose={() => {}} />
+    </QueryClientProvider>
+  )
+  const { rerender } = render(page(tx), { wrapper: I18nTestProvider })
+  return (row: TransactionDto | null) => rerender(page(row))
+}
+
+async function saved(send: typeof adminUpdateTransaction, button: string): Promise<unknown> {
+  fireEvent.click(screen.getByTestId(button))
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+  expect(send.mock.calls[0]?.[0]).toBe('tx-1')
+  return send.mock.calls[0]?.[1]
+}
+const adminSaved = () => saved(adminUpdateTransaction, 'admin-edit-save')
+const seniorSaved = () => saved(updateSeniorIncome, 'edit-senior-income-resubmit')
+
+describe.each([
+  { name: 'admin edit', Dialog: AdminEditTransactionDialog, save: adminSaved },
+  { name: 'senior resubmit', Dialog: EditSeniorIncomeDialog, save: seniorSaved },
+])('$name sends only the changed fields', ({ Dialog, save }) => {
+  it('a note alone', async () => {
+    open(Dialog, ROW)
+    type(notesField(), 'mine')
+    expect(await save()).toStrictEqual({ notes: 'mine' })
+  })
+
+  it('a cleared note as null', async () => {
+    open(Dialog, ROW)
+    type(notesField(), '')
+    expect(await save()).toStrictEqual({ notes: null })
+  })
+
+  it('an amount together with its currency', async () => {
+    open(Dialog, ROW)
+    type(amountField(), '600')
+    expect(await save()).toStrictEqual({ amount: 600, currency: 'USD' })
+  })
+
+  it('a currency together with its amount', async () => {
+    open(Dialog, ROW)
+    await pickCurrency('EUR')
+    expect(await save()).toStrictEqual({ amount: 500, currency: 'EUR' })
+  })
+
+  it('a receipt as its whole pair', async () => {
+    open(Dialog, ROW)
+    type(linkField(), 'https://files.example/mine.pdf')
+    expect(await save()).toStrictEqual({
+      receiptDocumentId: null,
+      receiptExternalUrl: 'https://files.example/mine.pdf',
+    })
+  })
+
+  it('nothing for fields changed and changed back', async () => {
+    open(Dialog, ROW)
+    type(amountField(), '600')
+    type(amountField(), '500')
+    await pickCurrency('EUR')
+    await pickCurrency('USD')
+    type(notesField(), 'mine')
+    type(notesField(), 'old note')
+    type(linkField(), 'https://files.example/mine.pdf')
+    type(linkField(), 'https://files.example/old.pdf')
+    expect(await save()).toStrictEqual({})
+  })
+
+  it('nothing for an untouched row that has no note', async () => {
+    open(Dialog, { ...ROW, notes: null })
+    expect(await save()).toStrictEqual({})
+  })
+
+  it('the typed note alone when the row changes under the open form', async () => {
+    const show = open(Dialog, ROW)
+    type(notesField(), 'mine')
+    show(EDITED_ELSEWHERE)
+    expect(notesField()).toHaveValue('mine')
+    expect(await save()).toStrictEqual({ notes: 'mine' })
+  })
+
+  it('a change against the newer row once the form is closed and opened again', async () => {
+    const show = open(Dialog, ROW)
+    type(notesField(), 'mine')
+    show(null)
+    show(EDITED_ELSEWHERE)
+    expect(notesField()).toHaveValue('new note')
+    type(notesField(), 'old note')
+    expect(await save()).toStrictEqual({ notes: 'old note' })
+  })
+})
+
+describe('admin edit: fields only this dialog has', () => {
+  const EXPENSE = { ...ROW, type: 'EXPENSE', receiverLabel: 'Hosting' } as TransactionDto
+  const category = () => screen.getByTestId('admin-edit-expense-category-input')
+
+  it('sends a changed expense category alone', async () => {
+    open(AdminEditTransactionDialog, EXPENSE)
+    type(category(), 'Taxes')
+    expect(await adminSaved()).toStrictEqual({ category: 'Taxes' })
+  })
+
+  it('leaves out a category changed and changed back', async () => {
+    open(AdminEditTransactionDialog, EXPENSE)
+    type(category(), 'Taxes')
+    type(category(), 'Hosting')
+    expect(await adminSaved()).toStrictEqual({})
+  })
+
+  it('edits an expense that has no category without sending the empty one', async () => {
+    open(AdminEditTransactionDialog, { ...EXPENSE, receiverLabel: null })
+    type(notesField(), 'mine')
+    expect(await adminSaved()).toStrictEqual({ notes: 'mine' })
+  })
+
+  it('sends a changed salary month alone', async () => {
+    open(AdminEditTransactionDialog, { ...ROW, type: 'SALARY', salaryMonth: '2026-09' })
+    type(screen.getByPlaceholderText('2025-03'), '2026-10')
+    expect(await adminSaved()).toStrictEqual({ salaryMonth: '2026-10' })
+  })
+})
+
+describe('admin edit of a paid row: the preview and the save describe one change', () => {
+  const PAID = { ...ROW, type: 'ADMIN_INCOME', status: 'PAID' } as TransactionDto
+
+  beforeEach(() => {
+    getEditCascadePreview.mockResolvedValue({
+      editable: true,
+      blockedReason: null,
+      plan: {
+        sourceId: 'tx-1',
+        sourceAmountChanged: true,
+        oldSourceAmount: 500,
+        newSourceAmount: 600,
+        sourceCurrency: 'USD',
+        derivatives: [],
+        sourceWarnings: [],
+      },
+      version: 'plan-1',
+    })
+  })
+
+  const saveEnabled = () =>
+    waitFor(() => expect(screen.getByTestId('admin-edit-save')).toBeEnabled())
+
+  async function typePreviewedAmount() {
+    type(amountField(), '600')
+    await waitFor(() => expect(getEditCascadePreview).toHaveBeenCalledWith('tx-1', 600))
+    await saveEnabled()
+  }
+
+  it('saves the previewed amount with the version of its plan', async () => {
+    open(AdminEditTransactionDialog, PAID)
+    await typePreviewedAmount()
+    expect(await adminSaved()).toStrictEqual({
+      amount: 600,
+      currency: 'USD',
+      cascadeVersion: 'plan-1',
+    })
+  })
+
+  it('sends neither an amount nor a version after the amount is changed back', async () => {
+    open(AdminEditTransactionDialog, PAID)
+    await typePreviewedAmount()
+    type(amountField(), '500')
+    await saveEnabled()
+    expect(await adminSaved()).toStrictEqual({})
+  })
+
+  it('compares the amount with the opened row, not with another person’s newer one', async () => {
+    const show = open(AdminEditTransactionDialog, PAID)
+    type(notesField(), 'mine')
+    show({ ...PAID, amount: '600.000000' })
+    expect(await adminSaved()).toStrictEqual({ notes: 'mine' })
+    expect(getEditCascadePreview).not.toHaveBeenCalled()
+  })
+})

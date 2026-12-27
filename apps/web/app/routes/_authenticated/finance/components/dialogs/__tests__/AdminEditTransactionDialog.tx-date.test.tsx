@@ -1,7 +1,7 @@
 /**
  * AdminEditTransactionDialog — business date.
  *
- * The form is pre-filled with the stored day and always sends full state, so
+ * The form is pre-filled with the stored day, and
  * the payload carries `txDate` (and the reason) ONLY when the day was changed —
  * otherwise a legacy row older than the backdating window would be pushed
  * through the server's date policy on a notes-only edit.
@@ -122,14 +122,13 @@ describe('AdminEditTransactionDialog — business date', () => {
     expect(payload).not.toHaveProperty('backdateReason')
   })
 
-  it('sends the changed day with the trimmed reason', async () => {
+  it('sends the changed day with the trimmed reason and nothing else', async () => {
     renderDialog(TX)
     fireEvent.change(screen.getByTestId('admin-edit-tx-date'), { target: { value: '2026-08-01' } })
     fireEvent.change(screen.getByTestId('admin-edit-tx-date-reason-input'), {
       target: { value: '  late bank statement ' },
     })
     const payload = await savedPayload()
-    expect(payload.txDate).toBe('2026-08-01')
-    expect(payload.backdateReason).toBe('late bank statement')
+    expect(payload).toStrictEqual({ txDate: '2026-08-01', backdateReason: 'late bank statement' })
   })
 })

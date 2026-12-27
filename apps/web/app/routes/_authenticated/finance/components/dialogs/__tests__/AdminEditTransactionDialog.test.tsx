@@ -402,11 +402,12 @@ describe('AdminEditTransactionDialog — the entered amount is the stored one', 
     )
   })
 
-  it('a stored 45.125 opens as readable text and saves unchanged', async () => {
+  it('a stored 45.125 opens as readable text and does not count as a change', async () => {
     renderDialog({ ...LEGACY_HTTP_TX, amount: '45.125000' })
     expect(screen.getByPlaceholderText('0.00')).toHaveValue('45.1250')
     fireEvent.click(screen.getByTestId('admin-edit-save'))
-    await expectAmountSent(adminUpdateTransactionMock, 'amount', 45.125)
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalledTimes(1))
+    expect(adminUpdateTransactionMock.mock.calls[0]?.[1]).toStrictEqual({})
   })
 })
 

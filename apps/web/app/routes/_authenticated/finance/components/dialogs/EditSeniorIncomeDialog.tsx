@@ -10,7 +10,6 @@ import { transactionAmountTextError } from '@/lib/amount-text-error'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { focusFirstInvalid, keepFieldFocus, scrollToReceiptError } from '@/lib/focus-first-invalid'
 import { txLinkError, useCheckedError } from '@/lib/tx-hash'
-import { parseStrictAmount } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -26,6 +25,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
 import { lateNote } from '../../utils/late-answer'
+import { changedAmountAndNotes } from './changed-amount-and-notes'
+import { useOpenedRow } from './use-opened-row'
 import {
   ReceiptInput,
   receiptStateFromDocument,
@@ -36,12 +37,13 @@ import {
 type ProjectOption = { id: string; name: string; seniorId: string }
 
 export function EditSeniorIncomeDialog({
-  tx,
+  tx: currentTx,
   onClose,
 }: {
   tx: TransactionDto | null
   onClose: () => void
 }) {
+  const tx = useOpenedRow(currentTx)
   const { t } = useLingui()
   const { user } = useAuth()
   const qc = useQueryClient()
@@ -93,13 +95,11 @@ export function EditSeniorIncomeDialog({
         nextReceiptDocId === (tx?.receiptDocumentId ?? null) &&
         nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
       return financeApi.updateSeniorIncome(tx!.id, {
-        amount: parseStrictAmount(amount),
-        currency,
+        ...changedAmountAndNotes(tx!, { amount, currency, notes }),
         ...(!receiptUnchanged && {
           receiptDocumentId: nextReceiptDocId,
           receiptExternalUrl: nextReceiptExternalUrl,
         }),
-        notes: notes || null,
       })
     },
     onSuccess: (_data, row) => {
