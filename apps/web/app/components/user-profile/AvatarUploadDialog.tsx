@@ -172,11 +172,12 @@ export function AvatarUploadDialog({
   }
 
   const footer = choosing ? undefined : (
-    <>
+    // Two equal halves, the primary on the right; on the phone under each other, it on top.
+    <div className="flex w-full flex-col-reverse gap-2 sm:flex-row">
       <Button
         type="button"
         variant="outline"
-        className="h-11 flex-1"
+        className="h-11 sm:flex-1"
         onClick={back}
         disabled={busy !== null}
       >
@@ -185,7 +186,7 @@ export function AvatarUploadDialog({
       {source !== null ? (
         <Button
           type="button"
-          className="h-11 flex-1"
+          className="h-11 sm:flex-1"
           onClick={() => area && void save(source, area)}
           disabled={busy !== null || !area}
           aria-busy={busy !== null}
@@ -193,11 +194,11 @@ export function AvatarUploadDialog({
           <Trans>Зберегти</Trans>
         </Button>
       ) : (
-        <Button type="submit" form="avatar-link" className="h-11 flex-1">
+        <Button type="submit" form="avatar-link" className="h-11 sm:flex-1">
           <Trans>Продовжити</Trans>
         </Button>
       )}
-    </>
+    </div>
   )
 
   return (

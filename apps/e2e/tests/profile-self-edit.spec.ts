@@ -205,6 +205,30 @@ test.describe('Profile self-edit: one section at a time', () => {
     await expect(page.getByTestId('upload-pill')).toHaveCount(0)
   })
 
+  for (const width of [320, 375])
+    test(`${width} px: the buttons of the avatar dialog stand apart, the main one on top`, async ({
+      asJunior: page,
+    }) => {
+      await page.setViewportSize({ width, height: 720 })
+      await page.goto('/profile')
+      await page.getByRole('button', { name: assertInCatalog(uk, 'Змінити аватар') }).click()
+      await page.getByRole('button', { name: assertInCatalog(uk, 'Вказати посилання') }).click()
+      const dialog = page.getByRole('dialog')
+      const button = (name: string) =>
+        dialog.getByRole('button', { name: assertInCatalog(uk, name), exact: true })
+      await expect(button('Продовжити')).toBeVisible()
+      // Both at one moment: the sheet may still move.
+      const [main, back] = await dialog.evaluate(
+        (_, both) => both.map((el) => (el as Element).getBoundingClientRect().toJSON() as DOMRect),
+        await Promise.all(
+          ['Продовжити', 'Назад'].map(async (name) => (await button(name).elementHandle())!),
+        ),
+      )
+      expect(back!.top - main!.bottom).toBeCloseTo(8, 0)
+      expect([main!.width, back!.width]).toEqual([width - 32, width - 32])
+      expect([main!.height, back!.height]).toEqual([44, 44])
+    })
+
   test('the contract of another person: the page never scrolls sideways', async ({ page }) => {
     await mockAuthAs(page, USERS.admin)
     await page.route(new RegExp(`/api/users/${USERS.junior.id}/contract$`), (r) =>
