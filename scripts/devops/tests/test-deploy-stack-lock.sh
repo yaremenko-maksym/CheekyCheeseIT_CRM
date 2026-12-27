@@ -91,11 +91,10 @@ assert_green "the next run goes on only after the running script ended" \
   -- test "$(steps)" = "A first DDL,A second DDL"
 wait "$A_PID"
 # A cancelled run can leave this step waiting on the server, so a late end of it must change nothing.
-rm "$WS/opt/.deploy.lock"
-before="$(ls -A "$WS/opt")"
+rm -rf "$WS/opt"
 run "$WS/env-waits.sh"
 assert_green "the waiting step writes nothing but the lock file" \
-  -- test "$(ls -A "$WS/opt" | grep -vxF .deploy.lock)" = "$before"
+  -- test "$(ls -A "$WS/opt")" = .deploy.lock
 
 # Nothing reaches the server before that step: it is the first SSH or SCP step of the file, and
 # every other job with such a step comes after its job.
