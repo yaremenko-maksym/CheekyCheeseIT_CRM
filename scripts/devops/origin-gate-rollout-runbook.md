@@ -12,13 +12,13 @@
 
 ## 2. What's in prod now
 
-| Parameter                         | Value                                                                                      |
-| --------------------------------- | ------------------------------------------------------------------------------------------ |
-| `ORIGIN_GATE_MODE`                | `observe` (default, `.github/workflows/deploy.yml`'s top-level `env:`)                     |
-| Blocks anything right now         | NO — only logs the decision per request (`nginx.conf`'s `log_format main`)                 |
-| Where to see per-request decision | `origin_gate=0/1 mode=observe peer=$realip_remote_addr` — tail of every access-log line    |
-| docker-compose subnet pin       | `docker-compose.prod.yml`'s `frontend`/`backend` (`172.30.1.0/24`/`172.30.0.0/24`) — see §3.1 |
-| Runtime-discovery fallback        | `nginx/docker-entrypoint.d/25-origin-gate-runtime-trust.sh` — see §3.1                     |
+| Parameter                         | Value                                                                                         |
+| --------------------------------- | --------------------------------------------------------------------------------------------- |
+| `ORIGIN_GATE_MODE`                | `observe` (default, `.github/workflows/deploy.yml`'s top-level `env:`)                        |
+| Blocks anything right now         | NO — only logs the decision per request (`nginx.conf`'s `log_format main`)                    |
+| Where to see per-request decision | `origin_gate=0/1 mode=observe peer=$realip_remote_addr` — tail of every access-log line       |
+| docker-compose subnet pin         | `docker-compose.prod.yml`'s `frontend`/`backend` (`172.30.1.0/24`/`172.30.0.0/24`) — see §3.1 |
+| Runtime-discovery fallback        | `nginx/docker-entrypoint.d/25-origin-gate-runtime-trust.sh` — see §3.1                        |
 
 Mechanics — `nginx/conf.d/origin-gate-mode.conf`: same pattern as `CRM_CSP_MODE` (build-arg → `map` → single variable `$origin_gate_enforce`).
 `nginx/snippets/origin-gate.conf`'s server-level `if ($origin_gate_decision = "01")` blocks ONLY when `$origin_gate_allowed=0` (gate refused) AND `$origin_gate_enforce=1` (enforce mode) — in `observe` the second digit is always `0`, so `01` is unreachable, no blocking.
@@ -69,7 +69,7 @@ Without `docker compose logs` access, the same field is in the nginx access log 
 
 ## 4. When to switch to enforce
 
-Guide — **by signal, not by calendar**, same principle as CSP-referral:
+Guide — **by signal, not by calendar**, same principle as CSP report-only:
 
 - §3 (`origin_gate=0` grep) does NOT show UNEXPECTED entries (beyond confirmed "just scanner/noise") over the last ~7 days of real traffic.
 - §3.2 freshness-check green **at the moment of the flip decision** (not "was green sometime").
@@ -123,4 +123,4 @@ The same `env: ORIGIN_GATE_MODE:` — reverse operation (`enforce` → `observe`
 - `scripts/devops/check-cloudflare-ips-freshness.sh` — MED-4 freshness gate.
 - `.github/workflows/cloudflare-ips-watch.yml` + `scripts/devops/cloudflare-ips-watch.sh` — task-cloudflare-ips-watch (2026-08-18), runs the check above twice a day and itself opens PR (update `cloudflare-ips.txt`) + issue (steps for Hetzner firewall) on mismatch.
 - `.github/workflows/deploy.yml` — top-level `env: ORIGIN_GATE_MODE:` (single source of truth) + nginx build-arg + `NGINX_EXEC_CMD` + FATAL post-deploy smoke-test.
-- `scripts/devops/csp-report-only-rollout-runbook.md` — a similar runbook for CSP-referral, same single-variable + observation-window pattern.
+- `scripts/devops/csp-report-only-rollout-runbook.md` — a similar runbook for CSP report-only, same single-variable + observation-window pattern.

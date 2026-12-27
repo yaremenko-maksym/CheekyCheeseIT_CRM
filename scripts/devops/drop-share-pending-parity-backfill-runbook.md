@@ -13,6 +13,8 @@
 > doc-comments — Coder's zone, see PR #443. The `.sql` files themselves are not
 > deleted from the repository — historical artifact, see §5.
 
+---
+
 ## 1. Merge order (important, historical record)
 
 This infra-PR (`infra/drop-share-pending-parity-ddl-wiring`) had to land in
@@ -49,6 +51,8 @@ window between the two marker passes within ONE rollout is physically created af
 the column was added, and without this property the second pass would be logically
 meaningless.
 
+---
+
 ## 2. Why it was DESIGNED as two rollouts (security-review MED-2) — and why the second never happened
 
 Round 2 review of PR #443 noted: the order "marker → transfer" is enforced
@@ -78,23 +82,23 @@ serves traffic while the new image is pulled/starts).
 **Actual result (2026-08-01, run 30691783655).** Rollout N happened in prod — it was
 the **first prod precount run after merging #443**. It printed:
 
+```
+drop-share-pending-parity PRE-COUNT (read-only, no writes yet): 0 Path-B rows
+```
+
 Zero. There was not a single record in prod created by the bypass path that PR #443
 closes — there was nothing to transfer. Gate `APPLY_DROP_SHARE_PENDING_PARITY_BACKFILL`
 never flipped (stayed at default OFF the whole time), Rollout N+1 was not needed.
 Task task-infra-drop-share-backfill-dewire (2026-08-01) removed Step 4 and the gate
 from `deploy.yml` entirely — see §3/§5.
 
+---
+
 ## 3. Transfer (Step 4) — not needed, step removed (2026-08-01, run 30691783655)
 
 **Result.** The first prod precount run after merging PR #443 (run 30691783655,
 2026-08-01) printed **0 Path-B rows** — prod has no historical record that needed
-transferring:
-
-```
-drop-share-pending-parity PRE-COUNT (read-only, no writes yet): 0 Path-B rows
-```
-
-Since the code with protection (`settleByCompany` HIGH-1 gate) was
+transferring. Since the code with protection (`settleByCompany` HIGH-1 gate) was
 already deployed in THIS SAME run (Step 4 always stood AFTER bringing up the new
 guarded api image — §2 above), new records of this class cannot appear. Zero — final,
 not "zero for now."
@@ -106,7 +110,7 @@ Task **task-infra-drop-share-backfill-dewire** (2026-08-01) therefore:
   (`vars.APPLY_DROP_SHARE_PENDING_PARITY_BACKFILL == 'true'`) from `env:`/`envs:` of
   the same ssh-action step;
 - removed `2026-07-27_drop_share_pending_parity_backfill.sql` from the scp list
-  of `copy-compose`'a (marker and precount keep being copied — they are permanent);
+  of `copy-compose` (marker and precount keep being copied — they are permanent);
 - added `2026-07-27_drop_share_pending_parity_backfill.sql` to
   `KNOWN_NOT_WIRED` in `scripts/devops/check-prod-ddl-wiring.py` with the reason
   "application not needed — prod precount gave 0 rows, run 30691783655; new records
@@ -124,6 +128,8 @@ nobody executes it out of inertia from an old snapshot of this file. If a new cl
 of historical records needing transfer ever appears — that's a NEW task with a new
 SQL file and a new explicit wire-in in `deploy.yml` (see pattern PR #382 → #383, the
 same one used here), not resuscitation of this gate.
+
+---
 
 ## 4. Marker — second pass (Step 3.5, security-review HIGH-1 round 4; permanent, round 5/6)
 
@@ -207,11 +213,10 @@ with it. This changes the file's property:
   window, the file won't touch it, and the gate `<> false` in `settleByCompany`
   honestly blocks it, as designed (fail-CLOSED preserved for future regressions — the
   whole point of round 4). Exactly the same
-
-predicate — the reason an image rollback more than 24h after `first_applied_at` is
-NOT closed automatically (see Round 6 in §4 above) — the property is symmetric for
-"code regression" and "image rollback": both outside the window after the first day
-stay `NULL`/blocked deliberately, not by mistake.
+  predicate is the reason an image rollback more than 24h after `first_applied_at` is
+  NOT closed automatically (see Round 6 in §4 above): the property is symmetric for
+  "code regression" and "image rollback": both outside the window after the first day
+  stay `NULL`/blocked deliberately, not by mistake.
 - Both passes of the same file become symmetric in safety: first and second — both
   idempotent, deterministic, time-limited to the past. Neither needs removal, a gate,
   or a readiness criterion — leaving them hardwired forever is as safe as the schema
@@ -251,6 +256,8 @@ BEFORE — unsafe (see above) and requires a manual check after restore (compare
 `first_applied_at` in the table with the real date of the first prod deploy #443/#447,
 before trusting the boundary).
 
+---
+
 ## 5. Transfer de-wiring (Step 4) — DONE 2026-08-01
 
 Of three files, removal after use was required for **only the transfer**. The marker
@@ -275,7 +282,7 @@ default OFF). So instead of the "apply → remove" cycle, the cycle closed on th
 "nothing to apply → remove immediately" branch:
 
 1. From `deploy.yml` removed the entire Step 4 block (from the banner `# Step 4:
-   drop-share pending-parity BACKFILL...` to the corresponding `fi` before
+drop-share pending-parity BACKFILL...` to the corresponding `fi` before
    `echo "==> Cleaning dangling images"`), including the file check and apply/tee
    block.
 2. From `env:` of the same ssh-action step removed the line
@@ -303,20 +310,24 @@ Marker (both passes) and count do not require removal — see §4.1 why; count r
 permanent as insurance: if it ever prints non-zero, that's a signal that an unknown
 path appeared (see §3).
 
+---
+
 ## 6. Guard behavior (current list, after de-wiring §3/§5)
 
-| Guard                                                                                      | Where                                                | Result                                                                                                                                                                                                                                                                                                       |
-| ------------------------------------------------------------------------------------------ | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| One of 2 DDL files (marker/precount) missing from checkout (before #443 merge, historical) | `copy-compose` (one check + one conditional scp) | `::notice` per-file + skip copying exactly that file. NOT fail.                                                                                                                                                                                                                                              |
-| Marker file missing on VPS, first pass (Step 2k)                                           | `deploy` job                                       | `::notice` + skip ONLY Step 2k. NOT fail. (Step 2l checks its own presence independently — in practice both files always arrive together with #443.)                                                                                                                                                              |
-| Precount file missing on VPS (Step 2l)                                                     | `deploy` job                                       | `::notice` + skip Step 2l, independently of Step 2k. NOT fail.                                                                                                                                                                                                                                                      |
-| Marker file missing on VPS, second pass (Step 3.5)                                         | `deploy` job                                       | `::notice` + skip ONLY Step 3.5. NOT fail. Uses the SAME path/variable `$DROP_CASCADE_MARKER_FILE` as Step 2k — if the file appeared between Step 2k and Step 3.5 within one run, that's impossible (files don't appear mid-SSH-session), so both passes always skip or apply together. |
-| Marker/precount SQL actually failed (not missing, but execution error)                     | `deploy` job                                       | `set -euo pipefail` + `ON_ERROR_STOP=1` — the whole script (and deploy) fails immediately, like any other DDL step in this file.                                                                                                                                                                               |
+| Guard                                                                                      | Where                                            | Result                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One of 2 DDL files (marker/precount) missing from checkout (before #443 merge, historical) | `copy-compose` (one check + one conditional scp) | `::notice` per-file + skip copying exactly that file. NOT fail.                                                                                                                                                                                                                         |
+| Marker file missing on VPS, first pass (Step 2k)                                           | `deploy` job                                     | `::notice` + skip ONLY Step 2k. NOT fail. (Step 2l checks its own presence independently — in practice both files always arrive together with #443.)                                                                                                                                    |
+| Precount file missing on VPS (Step 2l)                                                     | `deploy` job                                     | `::notice` + skip Step 2l, independently of Step 2k. NOT fail.                                                                                                                                                                                                                          |
+| Marker file missing on VPS, second pass (Step 3.5)                                         | `deploy` job                                     | `::notice` + skip ONLY Step 3.5. NOT fail. Uses the SAME path/variable `$DROP_CASCADE_MARKER_FILE` as Step 2k — if the file appeared between Step 2k and Step 3.5 within one run, that's impossible (files don't appear mid-SSH-session), so both passes always skip or apply together. |
+| Marker/precount SQL actually failed (not missing, but execution error)                     | `deploy` job                                     | `set -euo pipefail` + `ON_ERROR_STOP=1` — the whole script (and deploy) fails immediately, like any other DDL step in this file.                                                                                                                                                        |
 
 The gate `APPLY_DROP_SHARE_PENDING_PARITY_BACKFILL` and the three associated guard-table
 lines (skip-if-off / skip-if-file-missing-but-gated-on / apply-if-both) were removed
 together with Step 4, §3/§5. `check-prod-ddl-wiring.py` covers the third file via
 `KNOWN_NOT_WIRED`, not via wiring in `deploy.yml` — see §3.
+
+---
 
 ## 7. Where to look at the number (job summary, not the log)
 
@@ -342,10 +353,12 @@ variant. Split into two separate small steps (not `capture_stdout` over the whol
 giant deploy step) so as not to buffer/hide live output of the main step's health-check
 retry cycles — a regression unrelated to this task.
 
+---
+
 ## 8. Related files
 
 - SQL files (Coder's zone, PR #443): `apps/api/drizzle/manual/
-  2026-07-27_drop_cascade_origin_marker.sql` (applied TWICE, see §4, active),
+2026-07-27_drop_cascade_origin_marker.sql` (applied TWICE, see §4, active),
   `2026-07-27_drop_share_pending_parity_precount.sql` (active, permanent tripwire —
   see §3), `2026-07-27_drop_share_pending_parity_backfill.sql` (historical, NOT
   applied, removed from deploy — see §3/§5; file stays in the repository). Each carries

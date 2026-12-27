@@ -320,8 +320,8 @@ PR_BODY=$(
   printf 'The firewall range change is reviewed by a human — this PR has no label `merge-approved`,\n'
   printf 'and this workflow never adds it.\n\n'
   printf '## Separately: Hetzner console rule\n\n'
-  printf 'This PR only edits nginx (`set_real_ip_from` + origin-gate). The firewall rule\n'
-  printf 'Hetzner Cloud (ports 80 and 443) is changed by the owner MANUALLY in the console — see the related\n'
+  printf 'This PR only edits nginx (`set_real_ip_from` + origin-gate). The Hetzner Cloud\n'
+  printf 'firewall rule (ports 80 and 443) is changed by the owner MANUALLY in the console — see the related\n'
   printf 'issue (created by this same run) with ready lists and steps. See also `%s`.\n\n' "$RUNBOOK_PATH"
   printf '## If CI did not start on this PR\n'
   printf 'A push from `GITHUB_TOKEN` does not trigger workflow events (GitHub anti-loop) — if checks\n'
@@ -388,11 +388,11 @@ fi
 
 ISSUE_BODY=$(
   if [ "$SEVERITY" = "urgent" ]; then
-    printf '> ⚠️ **URGENT.** Cloudflare published a range not in the firewall rule\n'
-    printf '> Hetzner — some visitors already get a timeout on ports 80/443.\n\n'
+    printf '> ⚠️ **URGENT.** Cloudflare published a range that is not in the Hetzner\n'
+    printf '> firewall rule: some visitors already get a timeout on ports 80/443.\n\n'
   else
-    printf '> 🧹 Cleanup. Cloudflare no longer publishes a range that is in the rule\n'
-    printf '> firewall. Extra permission, grants access to nobody — can be removed without rush.\n\n'
+    printf '> 🧹 Cleanup. Cloudflare no longer publishes a range that is in the\n'
+    printf '> firewall rule. The extra permission lets nobody in and can be removed without rush.\n\n'
   fi
   printf '## Added (ready list to insert into Hetzner)\n\n'
   fmt_list "$ADDED_LIST"

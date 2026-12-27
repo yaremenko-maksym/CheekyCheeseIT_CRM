@@ -129,7 +129,5 @@ if (problems.length === 0) {
 
 console.error(`\nMismatches: ${problems.length}`)
 for (const p of problems) console.error(`  ✗ ${p}`)
-console.error(
-  `\nFix: align ${REGISTRY} (section «${SECTION}») and contents of ${SKILLS_DIR}/.`,
-)
+console.error(`\nFix: align ${REGISTRY} (section «${SECTION}») and contents of ${SKILLS_DIR}/.`)
 process.exit(1)
