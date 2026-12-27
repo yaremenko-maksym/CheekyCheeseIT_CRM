@@ -213,7 +213,7 @@ export class ProjectsService {
     if (currentUser.role !== 'MANAGER') {
       await this.access.assertHrCanManageProject({ seniorId, dropId: null }, currentUser)
     }
-    await assertLogoDocument(this.db.db, project.logoDocumentId, null)
+    await assertLogoDocument(this.db.db, project.logoDocumentId, null, currentUser)
   }
 
   async create(data: CreateProjectDto, currentUser: SessionUser) {
@@ -278,7 +278,7 @@ export class ProjectsService {
     // document or a deleted row, fail with 400 instead of catching a DB
     // constraint violation. Project does not exist yet, so projectId is null.
     if (data.logoDocumentId !== undefined && data.logoDocumentId !== null) {
-      await assertLogoDocument(this.db.db, data.logoDocumentId, null)
+      await assertLogoDocument(this.db.db, data.logoDocumentId, null, currentUser)
     }
 
     // task-project-draft-status, decision Д1: "Строки согласования создаются
@@ -327,7 +327,7 @@ export class ProjectsService {
         .returning()
       // Stryker disable next-line ConditionalExpression: defensive-only — a single-row `.insert(...).values({...}).returning()` with no `WHERE` cannot return an empty array on a real Postgres (it either inserts the one row or the whole INSERT throws), so no mock or integration fixture can construct the `!inserted` branch without lying about what Postgres does. Same class as the "practically unreachable, kept for type-narrowing" defensive branches already accepted elsewhere in this codebase (e.g. `pending-settlement.service.ts`'s own `if (!source)` comment).
       if (!inserted) throw new Error('Failed to insert project')
-      await bindLogoDocument(tx, data.logoDocumentId, inserted.id)
+      await bindLogoDocument(tx, data.logoDocumentId, inserted.id, currentUser)
 
       // Mirror to project_finance_settings so the existing
       // transactions.service.ts SENIOR_INCOME calc keeps reading the same
@@ -544,9 +544,9 @@ export class ProjectsService {
         currentUser,
       )
 
-    // Validate the logo FK before applying (null clears the document path).
-    if (data.logoDocumentId !== undefined) {
-      await assertLogoDocument(this.db.db, data.logoDocumentId, id)
+    // Validate a new logo before applying. A re-sent one is no change, whoever uploaded it.
+    if (data.logoDocumentId?.toLowerCase() !== project.logoDocumentId) {
+      await assertLogoDocument(this.db.db, data.logoDocumentId, project.id, currentUser)
     }
     // task-pending-share (position 5): `seniorSharePercentOverride` is
     // DELIBERATELY excluded from the patch — `overrideEffective` is routed

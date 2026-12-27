@@ -215,6 +215,7 @@ async function resetDropShareAtDefault(
  * When a drop change finds a DRAFT, `onDraftDropChange` gets the locked row, after the write.
  * Exception: a new `managerId` in the same patch takes KEY SHARE on the manager's `users` row after the
  * project. No cycle: no code that locks a MANAGER `FOR UPDATE` then locks or writes a project.
+ * A new logo takes its `documents` row last, after the project, as a creation does.
  * Returns the locked row as it was and the patch as written.
  */
 export async function writeProjectUpdate(
@@ -245,8 +246,8 @@ export async function writeProjectUpdate(
       const written = await resetDropShareAtDefault(tx, updateData, dropAfter)
       await tx.update(projects).set(written).where(eq(projects.id, project.id))
       // An unchanged logo stays: one from before the binding may be shown by two projects.
-      if (written.logoDocumentId !== before.logoDocumentId) {
-        await bindLogoDocument(tx, written.logoDocumentId, project.id)
+      if (written.logoDocumentId?.toLowerCase() !== before.logoDocumentId) {
+        await bindLogoDocument(tx, written.logoDocumentId, project.id, actor)
       }
       if (changesDrop && before.status === 'DRAFT' && before.dropId !== resolvedDropId) {
         await onDraftDropChange(tx, before)

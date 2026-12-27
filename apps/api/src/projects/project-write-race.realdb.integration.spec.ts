@@ -887,7 +887,7 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       expect(await logoProject()).toBe(rows[0]!.id)
     })
 
-    it('an edit binds the file its form uploaded; a create then cannot take it', async () => {
+    it('an edit binds a file uploaded without a project; a create then cannot take it', async () => {
       await edit(first, { logoDocumentId: LOGO_ID }, ADMIN)
       expect(await logoProject()).toBe(PROJECT_ID)
       await expect(create(second, 'I17162 logo two')).rejects.toMatchObject({
@@ -898,6 +898,44 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       await edit(first, { logoDocumentId: null }, ADMIN)
       await edit(first, { logoDocumentId: LOGO_ID }, ADMIN)
       expect(await logoProject()).toBe(PROJECT_ID)
+    })
+
+    it('a free file is for the person who uploaded it and for an ADMIN', async () => {
+      const taken = {
+        status: 400,
+        response: { code: 'LOGO_DOCUMENT_NOT_FOUND' },
+      }
+      await expect(edit(first, { logoDocumentId: LOGO_ID }, MANAGER)).rejects.toMatchObject(taken)
+      expect(await logoProject()).toBeNull()
+      const uploadedBy = (id: string) =>
+        first.svc.db.update(documents).set({ uploadedBy: id }).where(eq(documents.id, LOGO_ID))
+      await uploadedBy(MANAGER_ID)
+      await edit(first, { logoDocumentId: LOGO_ID }, MANAGER)
+      expect(await logoProject()).toBe(PROJECT_ID)
+      // Bound, it is the project's: whoever may edit the project may pick it, also in upper case.
+      await uploadedBy(ADMIN_ID)
+      await edit(first, { logoDocumentId: null }, MANAGER)
+      await edit(first, { logoDocumentId: LOGO_ID.toUpperCase() }, MANAGER)
+      expect(await logoProject()).toBe(PROJECT_ID)
+    })
+
+    it('a re-sent old logo of someone else is no change, in any case of its id', async () => {
+      await editProject({ logoDocumentId: LOGO_ID })()
+      for (const logoDocumentId of [LOGO_ID, LOGO_ID.toUpperCase()]) {
+        await edit(first, { name: 'I17162 renamed', logoDocumentId }, MANAGER)
+      }
+      expect(await logoProject()).toBeNull()
+    })
+
+    it('an edit that waited for a delete of the file is refused', async () => {
+      const outcome = await race(
+        concurrently((tx) =>
+          tx.update(documents).set({ deletedAt: new Date() }).where(eq(documents.id, LOGO_ID)),
+        ),
+        () => edit(second, { logoDocumentId: LOGO_ID }, ADMIN),
+      )
+      expect(outcome).toMatchObject(refused(400, 'LOGO_DOCUMENT_DELETED'))
+      expect(await logoProject()).toBeNull()
     })
 
     it('an edit while a create takes the file: the edit is refused and changes nothing', async () => {

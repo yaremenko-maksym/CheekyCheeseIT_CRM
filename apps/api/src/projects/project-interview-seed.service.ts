@@ -112,7 +112,7 @@ export class ProjectInterviewSeedService {
       .returning()
 
     if (!created) return created
-    await bindLogoDocument(conn, project?.logoDocumentId, created.id)
+    await bindLogoDocument(conn, project?.logoDocumentId, created.id, currentUser)
     // CR-H-1: a new project with a senior and a client changes that senior's derived exclusions.
     // On `conn`: the caller's transaction (`InterviewsService.move`, the only caller, passes one).
     await markProjectClientDirty(conn, created.id, 'project.create')

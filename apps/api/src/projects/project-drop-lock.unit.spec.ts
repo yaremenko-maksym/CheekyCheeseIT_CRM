@@ -246,6 +246,7 @@ describe('writeProjectUpdate', () => {
   it.each([
     ['a new logo', { logoDocumentId: 'doc-2' }, true],
     ['the logo it already has', { logoDocumentId: 'doc-1' }, false],
+    ['the logo it already has, in upper case', { logoDocumentId: 'DOC-1' }, false],
     ['a cleared logo', { logoDocumentId: null }, false],
     ['an edit without a logo', { name: 'X' }, false],
   ])('%s: the file is bound = %s', async (_l, patch, binds) => {
@@ -254,7 +255,7 @@ describe('writeProjectUpdate', () => {
     await writeProjectUpdate(h.db as never, project, patch, undefined, ADMIN, onDraft)
     // Null and undefined bind nothing: `bindLogoDocument` returns before its write.
     const calls = bindLogo.mock.calls.filter(([, documentId]) => documentId)
-    expect(calls).toEqual(binds ? [[h.tx, 'doc-2', 'p1']] : [])
+    expect(calls).toEqual(binds ? [[h.tx, 'doc-2', 'p1', ADMIN]] : [])
     expect(h.set).toHaveBeenCalledWith(patch)
   })
 
