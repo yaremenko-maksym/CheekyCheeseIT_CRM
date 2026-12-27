@@ -217,6 +217,26 @@ export function isHostDown(failedCreatedAtMs: readonly (number | null)[], nowMs:
   return counted.length >= 3 || counted.some((at) => at !== null)
 }
 
+/**
+ * The next page to read. When the run would end as a host that is down, one held posting is read
+ * again first: a quiet source has nothing else due, and one new page that the host cannot serve
+ * would otherwise fail every run of its first day.
+ */
+export function detailQueue<J>(
+  due: J[],
+  held: J | undefined,
+  looksDown: () => boolean,
+): () => J | undefined {
+  let control = held
+  return () => {
+    const next = due.shift()
+    if (next !== undefined || !looksDown()) return next
+    const last = control
+    control = undefined
+    return last
+  }
+}
+
 const CANONICAL_REL = /\brel="canonical"/
 const HREF = /\bhref="([^"]{1,2000})"/
 

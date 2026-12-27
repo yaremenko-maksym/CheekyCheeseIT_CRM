@@ -118,6 +118,7 @@ export function SourceSwitchCard({
   // disabled, so the guard is a ref, not state.
   const inFlight = useRef(false)
 
+  // eslint-disable-next-line react-hooks/purity -- every render must read the clock, see above
   const now = Date.now()
   const state = deriveSourceState(source, now)
   const readinessReason = source.readinessReason
