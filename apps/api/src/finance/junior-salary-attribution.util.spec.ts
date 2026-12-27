@@ -232,6 +232,7 @@ describe('resolveJuniorSalaryAttribution', () => {
   it.each([
     ['membership closed', '2026-12-10T09:00:00Z'],
     ['membership left open', null],
+    ['membership closed later', '2027-02-10T09:00:00Z'],
   ])('a project archived during the month, %s', async (_name, leftAt) => {
     const ended = new Date('2026-12-10T09:00:00Z')
     const span = { ...OPEN_SINCE_JANUARY, leftAt: leftAt ? new Date(leftAt) : null }

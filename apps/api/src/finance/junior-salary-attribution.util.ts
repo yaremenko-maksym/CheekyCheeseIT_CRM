@@ -74,13 +74,13 @@ export async function resolveJuniorSalaryAttribution(
     columns: { joinedAt: true, leftAt: true },
     with: { project: { columns: { status: true, managerId: true, archivedAt: true } } },
   })
-  // An archived project ends its memberships too: the archive of a SENIOR leaves them open.
+  // An archived project ends its memberships too: the archive of a SENIOR leaves them open, and
+  // a later archive of the junior closes them with its own, later time.
   const managerId = juniorSalaryManagerId(
     memberships
       .filter(({ joinedAt, leftAt, project }) =>
-        membershipCoversMonth(
-          { joinedAt, leftAt: leftAt ?? project?.archivedAt ?? null },
-          salaryMonth,
+        [leftAt, project?.archivedAt ?? null].every((end) =>
+          membershipCoversMonth({ joinedAt, leftAt: end }, salaryMonth),
         ),
       )
       .map((m) => m.project),
