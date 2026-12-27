@@ -12,6 +12,11 @@ import {
   usersInsertValues,
 } from '../test/create-user-harness'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 vi.mock('../job-sourcing/dirty-producers')
 
 describe('UsersService.createUser — a MANAGER carries a share of net profit', () => {

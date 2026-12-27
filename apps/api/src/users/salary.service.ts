@@ -5,11 +5,7 @@ import { withDeadlockRetry } from '../database/pg-errors'
 import type { User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { updateUserRow } from './user-write.util'
-import {
-  assertActorMayWriteUser,
-  lockAndAssertActorMayWriteUser,
-  type WriteActor,
-} from './manager-user-writes'
+import { assertActorMayWriteUser, lockWriteActor, type WriteActor } from './manager-user-writes'
 
 /** Helpers owned by the `UsersService` facade / sibling collaborators, passed in as bound callbacks. */
 export interface SalaryHelpers {
@@ -81,20 +77,14 @@ export class SalaryService {
     // is closing.
     const requestedSeniorSharePercent: number | undefined =
       existing.role === 'SENIOR' ? data.seniorSharePercent : undefined
-    // No share change requested — byte-for-byte the pre-existing single
-    // statement, no transaction wrapper added (keeps this the SAME shape
-    // every OTHER caller of this method already relies on). A MANAGER's write
-    // takes the transaction below for its locked scope re-check (SR-L-1).
-    if (requestedSeniorSharePercent === undefined && actor.role !== 'MANAGER') {
-      return updateUserRow(this.db.db, id, existing, set)
-    }
     if (requestedSeniorSharePercent !== undefined && !actorId) {
       throw apiError('SHARE_CHANGE_REQUESTER_REQUIRED', HttpStatus.BAD_REQUEST)
     }
     return withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
         // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
-        await lockAndAssertActorMayWriteUser(tx, actor, id)
+        await lockWriteActor(tx, actor, [[id, 'no key update']])
+        await assertActorMayWriteUser({ db: tx }, actor, id)
         const updated = await updateUserRow(tx, id, existing, set)
         if (requestedSeniorSharePercent === undefined || !actorId) return updated
         const shareChangeResult = await this.helpers.proposeSeniorShareChangeInTx(

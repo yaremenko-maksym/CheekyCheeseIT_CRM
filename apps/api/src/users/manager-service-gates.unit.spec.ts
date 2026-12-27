@@ -7,22 +7,19 @@
 import type { Role, SessionUser } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiError } from '../common/api-error'
-import { lockUserRowsFirst } from '../common/lock-order'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { AdminUserUpdateService, type AdminUserUpdateHelpers } from './admin-user-update.service'
 import {
   assertActorMayWriteUser,
   assertArchiveCascadeInScope,
   assertManagerDropRoleChange,
-  lockAndAssertActorMayWriteUser,
+  lockWriteActor,
 } from './manager-user-writes'
 import { SalaryService, type SalaryHelpers } from './salary.service'
 import { UserArchiveService } from './user-archive.service'
 import { UsersService } from './users.service'
 
 vi.mock('../job-sourcing/dirty-producers')
-// PR #1623 fix round 3: the lock-order helper is proven in common/lock-order.spec.ts; inert here.
-vi.mock('../common/lock-order')
 // Pinned in `archive-scope-lock.util.spec.ts`; inert here.
 vi.mock('./archive-scope-lock.util')
 vi.mock('./manager-user-writes', async (importOriginal) => ({
@@ -30,13 +27,13 @@ vi.mock('./manager-user-writes', async (importOriginal) => ({
   assertActorMayWriteUser: vi.fn(),
   assertArchiveCascadeInScope: vi.fn(),
   assertManagerDropRoleChange: vi.fn(),
-  lockAndAssertActorMayWriteUser: vi.fn(),
+  lockWriteActor: vi.fn(),
 }))
 
 const actorGate = vi.mocked(assertActorMayWriteUser)
 const cascadeGate = vi.mocked(assertArchiveCascadeInScope)
 const dropRoleGate = vi.mocked(assertManagerDropRoleChange)
-const lockGate = vi.mocked(lockAndAssertActorMayWriteUser)
+const lockGate = vi.mocked(lockWriteActor)
 const MANAGER = { id: 'mgr-1', role: 'MANAGER' } as const
 const ADMIN = { id: 'adm-1', role: 'ADMIN' } as const
 const refusal = () => Promise.reject(apiError('MANAGER_USER_NOT_EXCLUSIVE', 403))
@@ -47,13 +44,12 @@ beforeEach(() => {
   actorGate.mockResolvedValue(undefined)
   cascadeGate.mockResolvedValue(undefined)
   dropRoleGate.mockResolvedValue(undefined)
-  lockGate.mockResolvedValue(undefined)
-  vi.mocked(lockUserRowsFirst).mockResolvedValue([])
+  lockGate.mockResolvedValue([])
 })
 
 /** The next locked read of the person finds this role. */
 const lockedRole = (role: Role) =>
-  vi.mocked(lockUserRowsFirst).mockResolvedValueOnce([{ id: 'u-1', role, archivedAt: null }])
+  lockGate.mockResolvedValueOnce([{ id: 'u-1', role, archivedAt: null }])
 
 // A transaction whose tx records writes; the drop role-change gate must follow the row lock.
 function lockedTx() {
@@ -111,7 +107,7 @@ describe('UsersService.changeRole', () => {
     } as never)
     dropRoleGate.mockRejectedValueOnce(STOP)
     await expect(svc.changeRole('u-1', 'HR', 'mgr-1', MANAGER)).rejects.toBe(STOP)
-    expect(vi.mocked(lockUserRowsFirst).mock.calls).toEqual([[h.tx, [['u-1', 'update']]]])
+    expect(lockGate.mock.calls).toEqual([[h.tx, MANAGER, [['u-1', 'update']]]])
     expect(dropRoleGate).toHaveBeenCalledTimes(1)
     expect(dropRoleGate).toHaveBeenCalledWith({ db: h.tx }, MANAGER, 'u-1', 'JUNIOR', 'HR')
     expectAfterLock()
@@ -139,7 +135,7 @@ describe('UsersService.setAdminNote', () => {
     expect(await usersService(db).setAdminNote('u-1', 'n', MANAGER)).toBe(row)
     expect(set).toHaveBeenCalledWith({ adminNote: 'n', updatedAt: expect.any(Date) })
     expect(actorGate).toHaveBeenCalledWith(db, MANAGER, 'u-1')
-    expect(lockGate).toHaveBeenCalledWith(tx, MANAGER, 'u-1')
+    expect(lockGate).toHaveBeenCalledWith(tx, MANAGER, [['u-1', 'no key update']])
     expect(lockGate.mock.invocationCallOrder[0]).toBeLessThan(
       tx.update.mock.invocationCallOrder[0] ?? 0,
     )
@@ -210,7 +206,7 @@ describe('SalaryService.changeSalary', () => {
     }
     const svc = new SalaryService(db as never, helpers as unknown as SalaryHelpers)
     await expect(svc.changeSalary('u-1', { monthlySalary: 1 }, actorId, MANAGER)).resolves.toBe(row)
-    expect(lockGate).toHaveBeenCalledWith(tx, MANAGER, 'u-1')
+    expect(lockGate).toHaveBeenCalledWith(tx, MANAGER, [['u-1', 'no key update']])
     expect(helpers.proposeSeniorShareChangeInTx).not.toHaveBeenCalled()
   })
 })
@@ -249,9 +245,10 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
           } as unknown as AdminUserUpdateHelpers,
         ).adminUpdateUser('u-1', { hrIds: ['h-1'] }, actor.id, actor),
       ).rejects.toBe(STOP)
-      expect(vi.mocked(lockUserRowsFirst).mock.calls).toEqual([
+      expect(lockGate.mock.calls).toEqual([
         [
           h.tx,
+          actor,
           [
             ['h-1', 'share'],
             ['u-1', strength],
@@ -347,7 +344,8 @@ describe('UserArchiveService: the cascade gate runs inside the transaction, afte
         from: () => ({ where: () => ({ for: forUpdate, orderBy: () => ({ for: forUpdate }) }) }),
       })),
     }
-    const db = { db: { transaction: (cb: (t: unknown) => unknown) => cb(tx) } }
+    const select = () => ({ from: () => ({ where: async () => [row] }) })
+    const db = { db: { select, transaction: (cb: (t: unknown) => unknown) => cb(tx) } }
     const svc = new UserArchiveService(
       db as never,
       {} as never,
@@ -361,10 +359,12 @@ describe('UserArchiveService: the cascade gate runs inside the transaction, afte
 
   it('archive by a MANAGER: gated on the tx with his id; refused, nothing past it', async () => {
     const h = harness({ id: 'u-1', role: 'JUNIOR', archivedAt: null })
-    cascadeGate.mockRejectedValueOnce(apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403))
+    cascadeGate
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403))
     await expect(h.svc.archive('u-1', 'mgr-1', MANAGER)).rejects.toMatchObject({ status: 403 })
     expect(h.forUpdate).toHaveBeenCalledWith('update')
-    expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'mgr-1', 'u-1')
+    expect(cascadeGate).toHaveBeenLastCalledWith({ db: h.tx }, 'mgr-1', 'u-1')
     expect(h.tx.select).toHaveBeenCalledTimes(1)
   })
 
@@ -376,11 +376,13 @@ describe('UserArchiveService: the cascade gate runs inside the transaction, afte
 
   it('archiveDrop by a MANAGER: gated on the tx with his id; refused, nothing past it', async () => {
     const h = harness({ id: 'd-1', role: 'DROP', archivedAt: null })
-    cascadeGate.mockRejectedValueOnce(apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403))
+    cascadeGate
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403))
     await expect(h.svc.archiveDrop('d-1', MANAGER as unknown as SessionUser)).rejects.toMatchObject(
       { status: 403 },
     )
-    expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'mgr-1', 'd-1')
+    expect(cascadeGate).toHaveBeenLastCalledWith({ db: h.tx }, 'mgr-1', 'd-1')
     expect(h.forUpdate.mock.calls).toEqual([['update']])
     expect(h.tx.select).toHaveBeenCalledTimes(1)
   })
@@ -401,7 +403,18 @@ describe('SR-L-1: the locked re-check inside the write transaction', () => {
     const transaction = vi.fn((cb: (t: unknown) => unknown) => cb(tx))
     return { tx, db: { db: { transaction } } }
   }
-  const moved = () => lockGate.mockImplementationOnce(refusal)
+  const moved = () => actorGate.mockResolvedValueOnce(undefined).mockImplementationOnce(refusal)
+  /** The row lock, then the check on the same transaction. */
+  const expectCheckedUnderLock = (h: ReturnType<typeof txHarness>, strength: string) => {
+    expect(lockGate.mock.calls).toEqual([[h.tx, MANAGER, [['u-1', strength]]]])
+    expect(actorGate.mock.calls).toEqual([
+      [h.db, MANAGER, 'u-1'],
+      [{ db: h.tx }, MANAGER, 'u-1'],
+    ])
+    expect(lockGate.mock.invocationCallOrder[0]!).toBeLessThan(
+      actorGate.mock.invocationCallOrder[1]!,
+    )
+  }
   const expectNoWrite = (tx: ReturnType<typeof txHarness>['tx']) => {
     expect(tx.update).not.toHaveBeenCalled()
     expect(tx.insert).not.toHaveBeenCalled()
@@ -415,8 +428,7 @@ describe('SR-L-1: the locked re-check inside the write transaction', () => {
     await expect(svc.changeRole('u-1', 'HR', 'mgr-1', MANAGER)).rejects.toMatchObject({
       status: 403,
     })
-    expect(actorGate).toHaveBeenCalledWith(h.db, MANAGER, 'u-1')
-    expect(lockGate).toHaveBeenCalledWith(h.tx, MANAGER, 'u-1')
+    expectCheckedUnderLock(h, 'update')
     expectNoWrite(h.tx)
   })
 
@@ -426,7 +438,7 @@ describe('SR-L-1: the locked re-check inside the write transaction', () => {
     await expect(usersService(h.db).setAdminNote('u-1', 'n', MANAGER)).rejects.toMatchObject({
       status: 403,
     })
-    expect(lockGate).toHaveBeenCalledWith(h.tx, MANAGER, 'u-1')
+    expectCheckedUnderLock(h, 'no key update')
     expectNoWrite(h.tx)
   })
 
@@ -441,7 +453,7 @@ describe('SR-L-1: the locked re-check inside the write transaction', () => {
         } as unknown as AdminUserUpdateHelpers,
       ).adminUpdateUser('u-1', { displayName: 'X' }, 'mgr-1', MANAGER),
     ).rejects.toMatchObject({ status: 403 })
-    expect(lockGate).toHaveBeenCalledWith(h.tx, MANAGER, 'u-1')
+    expectCheckedUnderLock(h, 'update')
     expectNoWrite(h.tx)
   })
 
@@ -458,7 +470,7 @@ describe('SR-L-1: the locked re-check inside the write transaction', () => {
       ).changeSalary('u-1', { monthlySalary: 1 }, 'mgr-1', MANAGER),
     ).rejects.toMatchObject({ status: 403 })
     expect(h.db.db.transaction).toHaveBeenCalledTimes(1)
-    expect(lockGate).toHaveBeenCalledWith(h.tx, MANAGER, 'u-1')
+    expectCheckedUnderLock(h, 'no key update')
     expectNoWrite(h.tx)
   })
 })

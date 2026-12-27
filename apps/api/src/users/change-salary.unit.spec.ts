@@ -10,8 +10,8 @@
  *   - It never calls `.update(users)` itself: the single UPDATE goes through the
  *     `updateUserRow` choke point (user-write.util.ts) — no writer-inventory key.
  *   - `seniorSharePercent` is deliberately NOT written to `users`: for a SENIOR
- *     target it is routed to `proposeSeniorShareChangeInTx` inside one
- *     transaction (together with the salary UPDATE); for any other role it is
+ *     target it is routed to `proposeSeniorShareChangeInTx` in the
+ *     transaction of the salary UPDATE; for any other role it is
  *     silently ignored.
  *
  * Harness: `Object.assign(Object.create(UsersService.prototype), {...})`
@@ -25,6 +25,11 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { getTableName, type SQL } from 'drizzle-orm'
 import { UsersService } from './users.service'
+
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
@@ -75,19 +80,25 @@ function makeHarness(opts: HarnessOpts = {}) {
       from: (t: never) => ({
         where: (cond: SQL) => {
           const c = compile(cond)
-          log.push({
+          const entry: Record<string, unknown> = {
             op: 'select',
             on,
             table: getTableName(t),
             fields: fields === undefined ? 'all' : Object.keys(fields as object),
             where: c.sql,
             params: c.params,
-          })
+          }
+          log.push(entry)
           let rows: Row[] = []
           if (c.sql === '"users"."id" = $1')
             rows =
               fields === undefined ? (existing ? [existing] : []) : opts.reread ? [opts.reread] : []
-          return Promise.resolve(rows)
+          return Object.assign(Promise.resolve(rows), {
+            for: async (mode: string) => {
+              Object.assign(entry, { op: 'lock', mode })
+              return existing ? [{ role: existing.role, archivedAt: null }] : []
+            },
+          })
         },
       }),
     }),
@@ -142,6 +153,9 @@ function makeHarness(opts: HarnessOpts = {}) {
 const code = (c: string, statusCode: number) => ({
   response: expect.objectContaining({ code: c, statusCode }),
 })
+/** The unlocked read, then the person's row under its lock; a write commits after them. */
+const LOCKED = ['select', 'tx-begin', 'lock']
+const WRITTEN = [...LOCKED, 'update', 'tx-end']
 const ops = (log: Log) => log.map((e) => e.op)
 const userUpdate = (log: Log) => log.find((e) => e.op === 'update' && e.table === 'users')
 const userUpdateSet = (log: Log) => userUpdate(log)!.set as Row
@@ -184,10 +198,10 @@ describe('UsersService.changeSalary — the exact SET', () => {
   it('monthlySalary only: stringified, plus updatedAt; no currency key', async () => {
     const h = makeHarness()
     const out = await run(h, { monthlySalary: 2500 })
-    expect(ops(h.log)).toEqual(['select', 'update'])
+    expect(ops(h.log)).toEqual(WRITTEN)
     expect(userUpdate(h.log)).toEqual({
       op: 'update',
-      on: 'db',
+      on: 'tx',
       table: 'users',
       set: { updatedAt: FIXED_NOW, monthlySalary: '2500' },
       where: GUARDED_WHERE,
@@ -226,7 +240,7 @@ describe('UsersService.changeSalary — the exact SET', () => {
     await expect(run(h, { monthlySalary })).rejects.toMatchObject(
       code('MONTHLY_SALARY_REQUIRED', 400),
     )
-    expect(ops(h.log)).toEqual(['select'])
+    expect(ops(h.log)).toEqual(LOCKED)
   })
 
   // QA-L-2: NULL -> 0 is a salary change that still leaves the JUNIOR unpaid, so it is refused.
@@ -235,7 +249,7 @@ describe('UsersService.changeSalary — the exact SET', () => {
     await expect(run(h, { monthlySalary: 0 })).rejects.toMatchObject(
       code('MONTHLY_SALARY_REQUIRED', 400),
     )
-    expect(ops(h.log)).toEqual(['select'])
+    expect(ops(h.log)).toEqual(LOCKED)
   })
 
   it('a legacy JUNIOR without a salary may re-send the same missing salary (NULL -> NULL)', async () => {
@@ -249,7 +263,7 @@ describe('UsersService.changeSalary — the exact SET', () => {
     await run(h, { salaryCurrency: 'EUR' })
     expect(userUpdate(h.log)).toEqual({
       op: 'update',
-      on: 'db',
+      on: 'tx',
       table: 'users',
       set: { updatedAt: FIXED_NOW, salaryCurrency: 'EUR' },
       where: GUARDED_WHERE,
@@ -272,7 +286,7 @@ describe('UsersService.changeSalary — the exact SET', () => {
     await run(h, {})
     expect(userUpdate(h.log)).toEqual({
       op: 'update',
-      on: 'db',
+      on: 'tx',
       table: 'users',
       set: { updatedAt: FIXED_NOW },
       where: PLAIN_WHERE,
@@ -283,7 +297,9 @@ describe('UsersService.changeSalary — the exact SET', () => {
   it('writes no audit row and touches no table but users', async () => {
     const h = makeHarness()
     await run(h, { monthlySalary: 2500, salaryCurrency: 'EUR' }, 'admin-1')
-    expect(h.log.filter((e) => e.table !== 'users')).toEqual([])
+    expect(h.log.flatMap((e) => (e.table ? [e.table] : [])).filter((t) => t !== 'users')).toEqual(
+      [],
+    )
   })
 })
 
@@ -321,7 +337,7 @@ describe('UsersService.changeSalary — archived target', () => {
     await expect(run(h, { monthlySalary: 9000 })).rejects.toMatchObject(
       code('ENTITLEMENT_TARGET_ARCHIVED', 400),
     )
-    expect(ops(h.log)).toEqual(['select'])
+    expect(ops(h.log)).toEqual(LOCKED)
   })
 
   it('refuses a currency change too', async () => {
@@ -329,7 +345,7 @@ describe('UsersService.changeSalary — archived target', () => {
     await expect(run(h, { salaryCurrency: 'EUR' })).rejects.toMatchObject(
       code('ENTITLEMENT_TARGET_ARCHIVED', 400),
     )
-    expect(ops(h.log)).toEqual(['select'])
+    expect(ops(h.log)).toEqual(LOCKED)
   })
 
   it('refuses clearing the salary (null is a change)', async () => {
@@ -344,7 +360,7 @@ describe('UsersService.changeSalary — archived target', () => {
     await run(h, { monthlySalary: 1000, salaryCurrency: 'USD' })
     expect(userUpdate(h.log)).toEqual({
       op: 'update',
-      on: 'db',
+      on: 'tx',
       table: 'users',
       set: { updatedAt: FIXED_NOW, monthlySalary: '1000', salaryCurrency: 'USD' },
       where: PLAIN_WHERE,
@@ -359,12 +375,12 @@ describe('UsersService.changeSalary — zero-row UPDATE', () => {
     await expect(run(h, { monthlySalary: 2500 })).rejects.toMatchObject(
       code('ENTITLEMENT_TARGET_ARCHIVED', 400),
     )
-    expect(ops(h.log)).toEqual(['select', 'update', 'select'])
+    expect(ops(h.log)).toEqual([...LOCKED, 'update', 'select'])
     // SR-L-2: `role` rides along in the same re-read and `monthlySalary` (MONTHLY_SALARY_REQUIRED)
     // ride along in the same re-read: each tells its own refusal apart from an archival.
-    expect(h.log[2]).toEqual({
+    expect(h.log[4]).toEqual({
       op: 'select',
-      on: 'db',
+      on: 'tx',
       table: 'users',
       fields: ['archivedAt', 'role', 'monthlySalary'],
       where: PLAIN_WHERE,
@@ -375,7 +391,7 @@ describe('UsersService.changeSalary — zero-row UPDATE', () => {
   it('row vanished after the read: re-read finds nothing -> 404 USER_NOT_FOUND', async () => {
     const h = makeHarness({ updated: [] })
     await expect(run(h, { monthlySalary: 2500 })).rejects.toMatchObject(code('USER_NOT_FOUND', 404))
-    expect(ops(h.log)).toEqual(['select', 'update', 'select'])
+    expect(ops(h.log)).toEqual([...LOCKED, 'update', 'select'])
   })
 
   it('re-read finds a live (non-archived) row -> still 404 USER_NOT_FOUND', async () => {
@@ -386,7 +402,7 @@ describe('UsersService.changeSalary — zero-row UPDATE', () => {
   it('no entitlement change + zero rows: 404 with NO re-read', async () => {
     const h = makeHarness({ updated: [], reread: { archivedAt: ARCHIVED_AT } })
     await expect(run(h, {})).rejects.toMatchObject(code('USER_NOT_FOUND', 404))
-    expect(ops(h.log)).toEqual(['select', 'update'])
+    expect(ops(h.log)).toEqual([...LOCKED, 'update'])
   })
 })
 
@@ -396,7 +412,7 @@ describe('UsersService.changeSalary — seniorSharePercent routing', () => {
   it('SENIOR + share + actor: ONE tx = [users UPDATE on tx, propose]; db select happens before', async () => {
     const h = makeHarness({ existing: senior() })
     await run(h, { monthlySalary: 2500, seniorSharePercent: 80 }, 'admin-1')
-    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'update', 'propose', 'tx-end'])
+    expect(ops(h.log)).toEqual([...LOCKED, 'update', 'propose', 'tx-end'])
     expect(h.log[0]).toMatchObject({ on: 'db' })
     expect(userUpdate(h.log)).toEqual({
       op: 'update',
@@ -468,26 +484,24 @@ describe('UsersService.changeSalary — seniorSharePercent routing', () => {
     )
   })
 
-  it('SENIOR without a share: plain single UPDATE on db, no tx, no propose (actor irrelevant)', async () => {
+  it('SENIOR without a share: one UPDATE under the row lock, no propose (actor irrelevant)', async () => {
     const h = makeHarness({ existing: senior() })
     await run(h, { monthlySalary: 2500 }, 'admin-1')
-    expect(ops(h.log)).toEqual(['select', 'update'])
-    expect(userUpdate(h.log)).toMatchObject({ on: 'db' })
-    expect(h.db.transaction).not.toHaveBeenCalled()
+    expect(ops(h.log)).toEqual(WRITTEN)
+    expect(userUpdate(h.log)).toMatchObject({ on: 'tx' })
     expect(h.proposeSeniorShareChangeInTx).not.toHaveBeenCalled()
   })
 
   it.each(['JUNIOR', 'DROP', 'HR', 'ADMIN'])(
-    'SR-L-5: %s target + share is IGNORED (no 400 without actor, no tx, no propose, not in SET)',
+    'SR-L-5: %s target + share is IGNORED (no 400 without actor, no propose, not in SET)',
     async (role) => {
       const h = makeHarness({ existing: makeUser({ role }) })
       await run(h, { monthlySalary: 2500, seniorSharePercent: 80 })
-      expect(ops(h.log)).toEqual(['select', 'update'])
+      expect(ops(h.log)).toEqual(WRITTEN)
       expect(userUpdate(h.log)).toMatchObject({
-        on: 'db',
+        on: 'tx',
         set: { updatedAt: FIXED_NOW, monthlySalary: '2500' },
       })
-      expect(h.db.transaction).not.toHaveBeenCalled()
       expect(h.proposeSeniorShareChangeInTx).not.toHaveBeenCalled()
     },
   )
@@ -497,7 +511,7 @@ describe('UsersService.changeSalary — seniorSharePercent routing', () => {
     await expect(
       run(h, { monthlySalary: 9000, seniorSharePercent: 80 }, 'admin-1'),
     ).rejects.toMatchObject(code('ENTITLEMENT_TARGET_ARCHIVED', 400))
-    expect(ops(h.log)).toEqual(['select', 'tx-begin'])
+    expect(ops(h.log)).toEqual(LOCKED)
     expect(h.proposeSeniorShareChangeInTx).not.toHaveBeenCalled()
   })
 })

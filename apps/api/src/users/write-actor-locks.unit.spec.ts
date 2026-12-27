@@ -1,0 +1,426 @@
+/**
+ * Who writes a user is decided on the operator's locked row: `lockWriteActor` itself, then what each
+ * write asks it to lock, before anything else in the transaction, and that a refused operator opens
+ * no transaction at all. The races are in `users.locked-decisions.realdb.integration.spec.ts`.
+ */
+import type { SessionUser } from '@crm/shared'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
+import { baseInput, makeHarness } from '../test/create-user-harness'
+import { AdminUserUpdateService, type AdminUserUpdateHelpers } from './admin-user-update.service'
+import { DropCreationService } from './drop-creation.service'
+import { assertManagerMayCreate } from './manager-create.util'
+import * as gates from './manager-user-writes'
+import type { WriteActor } from './manager-user-writes'
+import { SalaryService, type SalaryHelpers } from './salary.service'
+import { UserArchiveService } from './user-archive.service'
+import { UsersController } from './users.controller'
+import type { UsersService } from './users.service'
+
+vi.mock('../common/lock-order', async (original) => ({
+  ...(await original<typeof import('../common/lock-order')>()),
+  lockUserRowsFirst: vi.fn(),
+}))
+vi.mock('../common/manager-assign', async (original) => ({
+  ...(await original<typeof import('../common/manager-assign')>()),
+  assertAssignableManager: vi.fn(),
+}))
+vi.mock('../job-sourcing/dirty-producers')
+vi.mock('./manager-create.util', async (original) => ({
+  ...(await original<typeof import('./manager-create.util')>()),
+  assertManagerMayCreate: vi.fn(),
+  assertHrsExclusivelyMine: vi.fn(),
+}))
+vi.mock('./manager-user-writes', async (original) => {
+  const real = await original<typeof import('./manager-user-writes')>()
+  return {
+    ...real,
+    lockWriteActor: vi.fn(real.lockWriteActor),
+    assertActorMayWriteUser: vi.fn(),
+    assertArchiveCascadeInScope: vi.fn(),
+    assertUnarchiveCascadeInScope: vi.fn(),
+  }
+})
+
+const locks = vi.mocked(lockUserRowsFirst)
+const lockGate = vi.mocked(gates.lockWriteActor)
+const REFUSED = apiError('MANAGER_USER_NOT_EXCLUSIVE', 403)
+const STOP = new Error('locked')
+const MANAGER = { id: 'mgr-1', role: 'MANAGER' } as const
+const ADMIN = { id: 'adm-1', role: 'ADMIN' } as const
+const row = (id: string, role: string, archivedAt: Date | null = null) =>
+  ({ id, role, archivedAt }) as Awaited<ReturnType<typeof lockUserRowsFirst>>[number]
+
+const { lockUserRowsFirst: realLockUserRowsFirst } =
+  await vi.importActual<typeof import('../common/lock-order')>('../common/lock-order')
+const { lockWriteActor: realLockWriteActor } =
+  await vi.importActual<typeof import('./manager-user-writes')>('./manager-user-writes')
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  lockGate.mockImplementation(realLockWriteActor)
+})
+
+describe('lockWriteActor', () => {
+  const tx = {} as never
+
+  it('locks the session user, the real operator and the others in one call, and returns their rows', async () => {
+    const rows = [row('mgr-1', 'MANAGER'), row('u-1', 'HR')]
+    locks.mockResolvedValueOnce(rows)
+    const actor = { ...MANAGER, impersonatorId: 'real-1' }
+    await expect(gates.lockWriteActor(tx, actor, [['u-1', 'update']])).resolves.toBe(rows)
+    expect(locks.mock.calls).toEqual([
+      [
+        tx,
+        [
+          ['mgr-1', 'share'],
+          ['real-1', 'share'],
+          ['u-1', 'update'],
+        ],
+      ],
+    ])
+  })
+
+  it('without impersonation it names the session user alone, and the strength of the others wins', async () => {
+    locks.mockResolvedValueOnce([row('adm-1', 'ADMIN')])
+    await gates.lockWriteActor(tx, ADMIN, [['adm-1', 'update']])
+    expect(new Map(locks.mock.calls[0]![1] as Array<[string, string]>)).toEqual(
+      new Map([['adm-1', 'update']]),
+    )
+  })
+
+  it('an operator who is archived or gone by now: 403', async () => {
+    locks.mockResolvedValueOnce([row('mgr-1', 'MANAGER', new Date())])
+    await expect(gates.lockWriteActor(tx, MANAGER, [])).rejects.toMatchObject({ status: 403 })
+    locks.mockResolvedValueOnce([row('u-1', 'MANAGER')])
+    await expect(gates.lockWriteActor(tx, MANAGER, [])).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('an operator with another role by now: the refusal of the route', async () => {
+    locks.mockResolvedValue([row('mgr-1', 'HR'), row('real-1', 'MANAGER')])
+    const actor = { ...MANAGER, impersonatorId: 'real-1' }
+    await expect(gates.lockWriteActor(tx, actor, [])).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' },
+    })
+    await expect(
+      gates.lockWriteActor(tx, actor, [], 'DROP_ARCHIVE_ADMIN_ONLY'),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'DROP_ARCHIVE_ADMIN_ONLY' } })
+  })
+})
+
+/** A database whose only unlocked read finds `user`, and whose transaction can do nothing itself. */
+function fakeDb(user: Record<string, unknown> | undefined) {
+  const tx = {}
+  const transaction = vi.fn((run: (t: unknown) => unknown) => run(tx))
+  const select = () => ({ from: () => ({ where: async () => (user ? [user] : []) }) })
+  return { tx, transaction, db: { db: { select, transaction } } }
+}
+type Fake = ReturnType<typeof fakeDb>
+
+const person = (over: Record<string, unknown> = {}) => ({
+  id: 'u-1',
+  role: 'JUNIOR',
+  email: 'u@cc.com',
+  technicalRoles: [],
+  archivedAt: null,
+  ...over,
+})
+const archiveService = (f: Fake) => {
+  const none = {} as never
+  return new UserArchiveService(f.db as never, none, none, none, none, none)
+}
+const updateService = (f: Fake, user: unknown = person()) =>
+  new AdminUserUpdateService(
+    f.db as never,
+    { findById: async () => user } as unknown as AdminUserUpdateHelpers,
+  )
+const salaryService = (f: Fake) =>
+  new SalaryService(f.db as never, { findById: async () => person() } as unknown as SalaryHelpers)
+const dropService = (f: Fake) =>
+  new DropCreationService(
+    f.db as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {
+      findByEmail: async () => undefined,
+      assertEmailAvailable: async () => undefined,
+    } as never,
+  )
+const dropInput = { email: 'd@cc.com', displayName: 'D', hrIds: ['hr-1', 'hr-2'] }
+
+type Door = {
+  name: string
+  user?: Record<string, unknown>
+  actor?: WriteActor
+  fire: (f: Fake, actor: WriteActor) => Promise<unknown>
+  /** What `lockWriteActor` is asked for, after `tx` and the actor. */
+  asks: unknown[]
+}
+const update =
+  (data: Record<string, unknown>, user?: Record<string, unknown>) =>
+  (f: Fake, actor: WriteActor): Promise<unknown> =>
+    updateService(f, person(user)).adminUpdateUser('u-1', data, actor.id, actor)
+
+const DOORS: Door[] = [
+  { name: 'edit by a MANAGER', fire: update({ displayName: 'N' }), asks: [[['u-1', 'update']]] },
+  {
+    name: 'edit by an ADMIN',
+    actor: ADMIN,
+    fire: update({ displayName: 'N' }),
+    asks: [[['u-1', 'no key update']]],
+  },
+  {
+    name: 'edit of a team list',
+    actor: ADMIN,
+    fire: update({ hrIds: ['hr-1', 'hr-2'] }, { role: 'SENIOR', technicalRoles: ['BACKEND'] }),
+    asks: [
+      [
+        ['hr-1', 'share'],
+        ['hr-2', 'share'],
+        ['u-1', 'no key update'],
+      ],
+    ],
+  },
+  {
+    name: 'role change by a MANAGER',
+    fire: (f, actor) => updateService(f).changeRole('u-1', 'HR', actor.id, actor),
+    asks: [[['u-1', 'update']]],
+  },
+  {
+    name: 'note',
+    fire: (f, actor) => updateService(f).setAdminNote('u-1', 'n', actor),
+    asks: [[['u-1', 'no key update']]],
+  },
+  {
+    name: 'salary',
+    fire: (f, actor) => salaryService(f).changeSalary('u-1', { monthlySalary: 1 }, actor.id, actor),
+    asks: [[['u-1', 'no key update']]],
+  },
+  {
+    name: 'salary by an ADMIN',
+    actor: ADMIN,
+    fire: (f, actor) => salaryService(f).changeSalary('u-1', { monthlySalary: 1 }, actor.id, actor),
+    asks: [[['u-1', 'no key update']]],
+  },
+  {
+    name: 'archive',
+    fire: (f, actor) => archiveService(f).archive('u-1', actor.id, actor),
+    asks: [[['u-1', 'update']]],
+  },
+  {
+    name: 'archive of a drop',
+    user: person({ role: 'DROP' }),
+    fire: (f, actor) => archiveService(f).archiveDrop('u-1', actor as SessionUser),
+    asks: [[['u-1', 'update']], 'DROP_ARCHIVE_ADMIN_ONLY'],
+  },
+  {
+    name: 'restore',
+    user: person({ archivedAt: new Date() }),
+    fire: (f, actor) => archiveService(f).unarchive('u-1', actor.id, actor),
+    asks: [[['u-1', 'update']]],
+  },
+  {
+    name: 'new drop',
+    fire: (f, actor) => dropService(f).createDrop(dropInput, actor as SessionUser),
+    asks: [
+      [
+        ['hr-1', 'share'],
+        ['hr-2', 'share'],
+      ],
+      'DROP_CREATE_ADMIN_ONLY',
+    ],
+  },
+]
+
+describe('every write locks the operator with the rows it names, before its other reads', () => {
+  it.each(DOORS)('$name', async ({ user = person(), actor = MANAGER, fire, asks }) => {
+    lockGate.mockRejectedValueOnce(STOP)
+    const f = fakeDb(user)
+    await expect(fire(f, actor)).rejects.toBe(STOP)
+    expect(lockGate.mock.calls).toEqual([[f.tx, actor, ...asks]])
+  })
+
+  it.each(DOORS)(
+    '$name: a deadlock victim starts again',
+    async ({ user = person(), actor = MANAGER, fire }) => {
+      lockGate
+        .mockRejectedValueOnce(Object.assign(new Error('deadlock detected'), { code: '40P01' }))
+        .mockRejectedValueOnce(STOP)
+      const f = fakeDb(user)
+      await expect(fire(f, actor)).rejects.toBe(STOP)
+      expect(f.transaction).toHaveBeenCalledTimes(2)
+    },
+  )
+})
+
+describe('a MANAGER out of scope is refused before any row lock', () => {
+  const scopeGates = [
+    gates.assertActorMayWriteUser,
+    gates.assertArchiveCascadeInScope,
+    gates.assertUnarchiveCascadeInScope,
+  ]
+
+  it.each(DOORS.filter((door) => !door.actor && door.name !== 'new drop'))(
+    '$name',
+    async ({ user = person(), fire }) => {
+      for (const gate of scopeGates) vi.mocked(gate).mockRejectedValue(REFUSED)
+      const f = fakeDb(user)
+      await expect(fire(f, MANAGER)).rejects.toBe(REFUSED)
+      expect(f.transaction).not.toHaveBeenCalled()
+      const asked = scopeGates.flatMap((gate) => vi.mocked(gate).mock.calls as unknown[][])
+      expect(asked).toEqual([expect.arrayContaining([f.db, 'u-1'])])
+    },
+  )
+
+  it('an ADMIN who archives another ADMIN is refused there too', async () => {
+    const f = fakeDb(person({ role: 'ADMIN' }))
+    await expect(archiveService(f).archive('u-1', 'adm-1', ADMIN)).rejects.toMatchObject({
+      response: { code: 'CANNOT_ARCHIVE_ANOTHER_ADMIN' },
+    })
+    expect(f.transaction).not.toHaveBeenCalled()
+    expect(gates.assertArchiveCascadeInScope).not.toHaveBeenCalled()
+  })
+
+  // The answer about the person's state comes from the transaction, whoever asks.
+  it.each([
+    ['archive of nobody', undefined, (f: Fake) => archiveService(f).archive('u-1', 'm', MANAGER)],
+    [
+      'archive of an archived user',
+      person({ role: 'ADMIN', archivedAt: new Date() }),
+      (f: Fake) => archiveService(f).archive('u-1', 'm', MANAGER),
+    ],
+    [
+      'archive of no drop',
+      person(),
+      (f: Fake) => archiveService(f).archiveDrop('u-1', MANAGER as unknown as SessionUser),
+    ],
+    [
+      'drop archive of nobody',
+      undefined,
+      (f: Fake) => archiveService(f).archiveDrop('u-1', MANAGER as unknown as SessionUser),
+    ],
+    [
+      'archive of an archived drop',
+      person({ role: 'DROP', archivedAt: new Date() }),
+      (f: Fake) => archiveService(f).archiveDrop('u-1', MANAGER as unknown as SessionUser),
+    ],
+    ['restore of nobody', undefined, (f: Fake) => archiveService(f).unarchive('u-1', 'm', MANAGER)],
+  ])('%s: no check before the transaction', async (_name, user, fire) => {
+    for (const gate of scopeGates) vi.mocked(gate).mockRejectedValue(REFUSED)
+    lockGate.mockRejectedValueOnce(STOP)
+    await expect(fire(fakeDb(user))).rejects.toBe(STOP)
+  })
+
+  it.each([
+    ['archiveDrop', (f: Fake) => archiveService(f).archiveDrop('u-1', ADMIN as never)],
+    ['unarchive', (f: Fake) => archiveService(f).unarchive('u-1', 'adm-1', ADMIN)],
+  ])('%s by an ADMIN asks no scope', async (_name, fire) => {
+    lockGate.mockRejectedValueOnce(STOP)
+    await expect(fire(fakeDb(person({ role: 'DROP' })))).rejects.toBe(STOP)
+    for (const gate of scopeGates) expect(gate).not.toHaveBeenCalled()
+  })
+})
+
+describe('unarchive', () => {
+  it('without an actor (an internal call) locks no operator', async () => {
+    const svc = archiveService(fakeDb(person()))
+    const pair = vi.spyOn(svc, 'unarchivePairTx').mockRejectedValueOnce(STOP)
+    await expect(svc.unarchive('u-1')).rejects.toBe(STOP)
+    expect(pair).toHaveBeenCalledTimes(1)
+    expect(lockGate).not.toHaveBeenCalled()
+  })
+
+  it('the route passes the session user as the operator', async () => {
+    const unarchive = vi.fn().mockRejectedValue(STOP)
+    const c = new UsersController({ unarchive } as never, {} as never, {} as never, {} as never)
+    const admin = { ...ADMIN, impersonatorId: 'real-1' } as unknown as SessionUser
+    await expect(c.unarchiveUser(admin, 'u-1')).rejects.toBe(STOP)
+    expect(unarchive.mock.calls[0]).toEqual(['u-1', 'adm-1', admin])
+  })
+})
+
+describe('createUser', () => {
+  beforeEach(() => void locks.mockImplementation(realLockUserRowsFirst))
+
+  const create = (h: ReturnType<typeof makeHarness>, over: Parameters<typeof baseInput>[0]) =>
+    (h.service as unknown as Pick<UsersService, 'createUser'>).createUser(baseInput(over))
+  const senior = { role: 'SENIOR', hrIds: ['hr-1'] } as const
+  const staff = { staffRoles: { 'hr-1': 'HR' } }
+
+  it('locks the operator, the chosen manager and the HRs of the new team in one call', async () => {
+    const h = makeHarness(staff)
+    lockGate.mockRejectedValueOnce(STOP)
+    await expect(create(h, { ...senior, teamManagerId: 'MGR-2' })).rejects.toBe(STOP)
+    expect(lockGate.mock.calls).toEqual([
+      [
+        h.tx,
+        { id: 'admin-1', role: 'ADMIN' },
+        [
+          ['mgr-2', 'share'],
+          ['hr-1', 'share'],
+        ],
+      ],
+    ])
+  })
+
+  it('locks the operator alone when it enrols nobody', async () => {
+    const h = makeHarness()
+    lockGate.mockRejectedValueOnce(STOP)
+    await expect(create(h, {})).rejects.toBe(STOP)
+    expect(lockGate.mock.calls[0]!.slice(1)).toEqual([{ id: 'admin-1', role: 'ADMIN' }, []])
+  })
+
+  it('the manager is judged on his locked row', async () => {
+    const h = makeHarness(staff)
+    lockGate.mockResolvedValueOnce([row('hr-1', 'HR'), row('mgr-2', 'HR')])
+    await expect(create(h, { ...senior, teamManagerId: 'mgr-2' })).rejects.toMatchObject({
+      response: { code: 'MANAGER_ASSIGN_NOT_A_MANAGER' },
+    })
+    lockGate.mockResolvedValueOnce([row('hr-1', 'HR'), row('mgr-2', 'MANAGER')])
+    await expect(create(h, { ...senior, teamManagerId: 'mgr-2' })).resolves.toBeDefined()
+  })
+
+  it('a MANAGER whose scope moved meanwhile: refused in the transaction, nothing is written', async () => {
+    const h = makeHarness()
+    lockGate.mockResolvedValueOnce([])
+    vi.mocked(assertManagerMayCreate)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(REFUSED)
+    await expect(create(h, { actorRole: 'MANAGER', actorId: 'mgr-1' })).rejects.toBe(REFUSED)
+    expect(h.tx.insert).not.toHaveBeenCalled()
+  })
+
+  describe('a senior who joins a drop team', () => {
+    const join = { role: 'SENIOR', teamMode: 'JOIN_DROP_TEAM', dropTeamId: 'dt-1' } as const
+    const asHr = { ...join, actorRole: 'HR', actorId: 'hr-9' } as const
+
+    it('an HR who left the team meanwhile: refused under the team lock, nothing is written', async () => {
+      const h = makeHarness({ isMember: true })
+      h.joinLock.activeTeams = []
+      lockGate.mockResolvedValueOnce([])
+      await expect(create(h, asHr)).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'HR_JOIN_OWN_DROP_TEAM_ONLY' },
+      })
+      expect(h.joinLock.teamLocks).toEqual([['no key update', 'dt-1']])
+      expect(h.tx.insert).not.toHaveBeenCalled()
+    })
+
+    it('an ADMIN needs no membership; the team is locked all the same', async () => {
+      const h = makeHarness()
+      lockGate.mockResolvedValueOnce([])
+      await expect(create(h, join)).resolves.toBeDefined()
+      expect(h.joinLock.teamLocks).toEqual([['no key update', 'dt-1']])
+    })
+
+    it('a senior with an own team locks no drop team', async () => {
+      const h = makeHarness(staff)
+      lockGate.mockResolvedValueOnce([])
+      await expect(create(h, { ...senior, dropTeamId: 'dt-1' })).resolves.toBeDefined()
+      expect(h.joinLock.teamLocks).toEqual([])
+    })
+  })
+})

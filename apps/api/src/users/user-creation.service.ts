@@ -1,12 +1,12 @@
 import { HttpStatus, Logger } from '@nestjs/common'
+import { and, eq, isNull } from 'drizzle-orm'
 import { isMonthlySalaryMissing, type Locale } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { errorName } from '../common/error-name'
-import { lockUserRowsFirst } from '../common/lock-order'
 import { assertAssignableManager, isAssignableManager } from '../common/manager-assign'
 import type { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
-import { teams, userEmails, users, type User } from '../database/schema'
+import { teamMembers, teams, userEmails, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { addTeamMembers, lockJoiningUsers } from '../teams/team-members-write.util'
@@ -16,6 +16,7 @@ import type { PersonalEmailInviteMailerService } from './personal-email-invite-m
 import { assertSeniorOnlyRoles, assertSeniorRoleFloor } from './role-guards.util'
 import { joinJuniorProject } from './junior-project.util'
 import { assertManagerMayCreate } from './manager-create.util'
+import { lockWriteActor } from './manager-user-writes'
 import { assertTeamStaffRoles } from './team-staff.util'
 import { buildCreateUserInsertValues } from './user-insert.util'
 
@@ -241,15 +242,20 @@ export class UserCreationService {
     const teamManagerId = ownTeam ? data.teamManagerId?.toLowerCase() : undefined
 
     const createRows = async (tx: DrizzleTx): Promise<User> => {
-      // The chosen manager and the HRs in one id order (`lockUserRowsFirst`), the manager re-checked.
-      if (teamManagerId) {
-        const staff = await lockUserRowsFirst(
-          tx,
-          [teamManagerId, ...hrIds].map((id) => [id, 'share'] as const),
-        )
-        if (!isAssignableManager(staff.find((user) => user.id === teamManagerId))) {
-          throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
-        }
+      // The actor, the chosen manager and the HRs in one id order, then the access checks again. The
+      // project of a new junior is checked once more on its locked row by `joinJuniorProject`.
+      const staffIds = teamManagerId ? [teamManagerId, ...hrIds] : hrIds
+      const staff = await lockWriteActor(
+        tx,
+        { id: data.actorId, role: data.actorRole },
+        staffIds.map((id) => [id, 'share'] as const),
+      )
+      if (data.teamMode === 'JOIN_DROP_TEAM' && data.dropTeamId) {
+        await this.lockDropTeamToJoin(tx, data.dropTeamId, data)
+      }
+      if (data.actorRole === 'MANAGER') await assertManagerMayCreate({ db: tx }, data.actorId, data)
+      if (teamManagerId && !isAssignableManager(staff.find((user) => user.id === teamManagerId))) {
+        throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
       }
       // PR #1690 (SR-L-3): the HRs `assertTeamStaff` read unlocked, re-checked under their row locks.
       // Archived meanwhile: refused before the first write.
@@ -338,6 +344,30 @@ export class UserCreationService {
     }
 
     return created
+  }
+
+  /**
+   * The drop team a new SENIOR joins, in the strength `addSeniorToDropTeam` takes on it, so its
+   * manager and its members hold until the commit. An HR actor must still be one of them.
+   */
+  private async lockDropTeamToJoin(
+    tx: DrizzleTx,
+    teamId: string,
+    actor: Pick<CreateUserInput, 'actorId' | 'actorRole'>,
+  ): Promise<void> {
+    await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for('no key update')
+    if (actor.actorRole !== 'HR') return
+    const [membership] = await tx
+      .select({ id: teamMembers.id })
+      .from(teamMembers)
+      .where(
+        and(
+          eq(teamMembers.teamId, teamId),
+          eq(teamMembers.userId, actor.actorId),
+          isNull(teamMembers.leftAt),
+        ),
+      )
+    if (!membership) throw apiError('HR_JOIN_OWN_DROP_TEAM_ONLY', HttpStatus.FORBIDDEN)
   }
 
   /** The new SENIOR's team, in the transaction that creates him: the drop team asked for, or his own. */

@@ -18,6 +18,11 @@ import { assertManagerMayCreate } from './manager-create.util'
 import { UsersController } from './users.controller'
 import type { UsersService } from './users.service'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 vi.mock('../job-sourcing/dirty-producers')
 vi.mock('./junior-project.util')
 vi.mock('../common/manager-assign', async (importOriginal) => ({
@@ -154,9 +159,12 @@ describe('UserCreationService.createUser — MANAGER', () => {
     const h = makeHarness()
     const input = { actorRole: 'MANAGER' as const, actorId: MGR, projectId: 'p-1' }
     await create(h, input)
-    expect(mayCreate).toHaveBeenCalledTimes(1)
-    expect(mayCreate.mock.calls[0]![1]).toBe(MGR)
-    expect(mayCreate.mock.calls[0]![2]).toMatchObject({ role: 'JUNIOR', projectId: 'p-1' })
+    // before the transaction, then in it on the locked rows
+    const asked = expect.objectContaining({ role: 'JUNIOR', projectId: 'p-1' })
+    expect(mayCreate.mock.calls).toEqual([
+      [{ db: h.db }, MGR, asked],
+      [{ db: h.tx }, MGR, asked],
+    ])
     expect(inserts(h.log, 'users')[0]!.values).toMatchObject({ createdById: MGR })
     // asked again under the project lock, as the same actor
     const actor = { id: MGR, role: 'MANAGER' }

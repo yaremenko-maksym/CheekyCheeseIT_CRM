@@ -22,6 +22,11 @@ import { UsersService } from './users.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
@@ -292,9 +297,8 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       const [handle, ...subject] = cancelInTx.mock.calls[0]!
       expect(handle).not.toBe(db)
       expect(subject).toEqual(['USER_SENIOR_SHARE', SENIOR_ID])
-      // The operator first, then the person.
-      // The operator, the person, then the person again by the withdrawal of the own proposal.
-      expect(lockModes).toEqual(['key share', 'update', 'update'])
+      // The person, then again by the withdrawal of the own proposal.
+      expect(lockModes).toEqual(['update', 'update'])
       // The mirror column first, the role last.
       expect(writes).toEqual([
         expect.objectContaining({ pendingSeniorSharePercent: null }),
@@ -312,7 +316,7 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       const { lockModes } = await change({ from: 'JUNIOR' })
       expect(cancelInTx).not.toHaveBeenCalled()
       expect(cancelPendingOfSeniorInTx).not.toHaveBeenCalled()
-      expect(lockModes).toEqual(['key share', 'no key update'])
+      expect(lockModes).toEqual(['no key update'])
     })
 
     // Owner decision 2026-12-26: the proposals of the person's projects end with their own.

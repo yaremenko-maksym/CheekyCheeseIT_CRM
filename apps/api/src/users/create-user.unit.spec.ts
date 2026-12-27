@@ -31,6 +31,11 @@ import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { joinJuniorProject } from './junior-project.util'
 import type { AppRole } from './users.service'
+
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 // Proven in junior-project.util.unit.spec.ts; here only who calls it, and when.
@@ -641,6 +646,8 @@ describe('UsersService.createUser — team linkage (in the creation transaction)
       'tx-begin',
       'lock',
       'lock',
+      'lock',
+      'lock',
       'users',
       'user_emails',
       'teams',
@@ -648,11 +655,14 @@ describe('UsersService.createUser — team linkage (in the creation transaction)
       'audit',
       'tx-end',
     ])
+    // Twice: with the operator's row in one id order, then for their role and archive state.
     expect(h.joinLock.locks).toEqual([
       ['share', 'hr-1'],
       ['share', 'hr-2'],
+      ['share', 'hr-1'],
+      ['share', 'hr-2'],
     ])
-    expect(txLog.slice(5, 7)).toEqual([
+    expect(txLog.slice(7, 9)).toEqual([
       { op: 'insert', on: 'tx', table: 'teams', values: { name: 'Команда Ivan', managerId: null } },
       // backlog 408: one multi-row insert, creator first, then hrIds in order
       {

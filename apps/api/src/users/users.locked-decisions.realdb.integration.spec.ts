@@ -32,10 +32,13 @@ import { DatabaseService } from '../database/database.service'
 import type { Refusal } from '../common/testing/capture-rejection'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
+import { TeamsService } from '../teams/teams.service'
 import { lockRace } from '../test/lock-race'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { AdminUserUpdateService } from './admin-user-update.service'
 import { AuditLogService } from './audit-log.service'
+import { DropCreationService } from './drop-creation.service'
+import { SalaryService } from './salary.service'
 import { dropTeamIdOf } from './team-lookup.util'
 import { UserArchiveService } from './user-archive.service'
 import { UserCreationService, type CreateUserInput } from './user-creation.service'
@@ -44,15 +47,16 @@ const APP = 'crm-users-locked-decisions'
 const uid = (n: number) => `20270001-0000-4000-aa00-00000000000${n}`
 const tid = (n: number) => `20270001-0000-4000-cc00-00000000000${n}`
 const PROJECT_ID = '20270001-0000-4000-dd00-000000000001'
-const [ADMIN_ID, HR_ID, SENIOR_ID, DROP_ID, MANAGER_ID, MANAGER2_ID] = [
+const [ADMIN_ID, HR_ID, SENIOR_ID, DROP_ID, MANAGER_ID, MANAGER2_ID, OLD_HR_ID] = [
   uid(1),
   uid(2),
   uid(3),
   uid(4),
   uid(5),
   uid(6),
+  uid(7),
 ]
-const USER_IDS = [ADMIN_ID, HR_ID, SENIOR_ID, DROP_ID, MANAGER_ID, MANAGER2_ID]
+const USER_IDS = [ADMIN_ID, HR_ID, SENIOR_ID, DROP_ID, MANAGER_ID, MANAGER2_ID, OLD_HR_ID]
 const [TEAM_ID, DROP_TEAM_ID] = [tid(1), tid(2)]
 const NEW_EMAIL = 'users-locked-new@test.spec'
 
@@ -83,8 +87,27 @@ const updateService = () =>
     findById: (id: string) => userRow(id),
   } as never)
 
+const salaryService = () =>
+  new SalaryService(svc, { ...noProposals, findById: (id: string) => userRow(id) } as never)
+
+const teamsService = () =>
+  new TeamsService(svc, {} as never, new TeamAuditLogService(svc), {} as never)
+
+const dropService = () =>
+  new DropCreationService(
+    svc,
+    new AuditLogService(svc),
+    new TeamAuditLogService(svc),
+    teamsService(),
+    {
+      findByEmail: async () => undefined,
+      assertEmailAvailable: async () => undefined,
+      writeUserEmailOrConflict: (write: () => unknown) => write(),
+    } as never,
+  )
+
 const creationService = (audit: Pick<AuditLogService, 'record'> = new AuditLogService(svc)) =>
-  new UserCreationService(svc, {} as never, audit as never, {} as never, {
+  new UserCreationService(svc, teamsService(), audit as never, {} as never, {
     findByEmail: async () => undefined,
     assertEmailAvailable: async () => undefined,
     writeUserEmailOrConflict: (write) => write(),
@@ -98,24 +121,45 @@ const answerOf = (call: Promise<unknown>): Promise<string> =>
     (err: Error & NonNullable<Refusal>) => err.response?.code ?? err.name,
   )
 
-/** Runs `call` while `statement` is applied and not committed, commits it, and returns the answer. */
-async function answerAfter(
+const newUser = (extra: Partial<CreateUserInput>): CreateUserInput => ({
+  email: NEW_EMAIL,
+  displayName: 'Locked new',
+  role: 'HR',
+  monthlySalary: 1000,
+  actorId: ADMIN_ID,
+  actorRole: 'ADMIN',
+  ...extra,
+})
+const newSenior = {
+  role: 'SENIOR',
+  monthlySalary: null,
+  technicalRoles: ['BACKEND_ENGINEER'],
+} satisfies Partial<CreateUserInput>
+
+/**
+ * Runs `call` while `statement` is applied and not committed, then commits it. `first` is what came
+ * first: the answer, or 'queued' behind the raw session.
+ */
+async function runAgainst(
   statement: string,
   params: unknown[],
   call: () => Promise<unknown>,
-): Promise<string> {
+): Promise<{ first: string; answer: string }> {
   const client = await raw.connect()
   try {
     await client.query('BEGIN')
     await client.query(statement, params)
     const answer = answerOf(call())
-    await Promise.race([answer, race.untilQueued(1)])
+    const first = await Promise.race([answer, race.untilQueued(1).then(() => 'queued')])
     await client.query('COMMIT')
-    return await answer
+    return { first, answer: await answer }
   } finally {
     client.release()
   }
 }
+
+const answerAfter = async (...args: Parameters<typeof runAgainst>): Promise<string> =>
+  (await runAgainst(...args)).answer
 
 const HAND_OVER_TEAM = `UPDATE teams SET manager_id = $2 WHERE id = $1`
 const HAND_OVER_PROJECT = `UPDATE projects SET manager_id = $2 WHERE id = $1`
@@ -180,6 +224,7 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
         user(HR_ID, 'HR', 'hr'),
         user(SENIOR_ID, 'SENIOR', 'senior'),
         user(DROP_ID, 'DROP', 'drop'),
+        { ...user(OLD_HR_ID, 'HR', 'old-hr'), archivedAt: new Date('2027-01-01') },
       ])
     await svc.db.insert(teams).values([
       { id: TEAM_ID, name: 'Locked team', managerId: MANAGER_ID },
@@ -192,6 +237,8 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
     await pool?.end()
     await raw?.end()
   })
+
+  const payHr = () => svc.db.update(users).set({ monthlySalary: '1000' }).where(eq(users.id, HR_ID))
 
   const addProject = () =>
     svc.db.insert(projects).values({
@@ -282,7 +329,7 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
     })
 
     it('changeRole: a role that became SENIOR meanwhile is marked as left', async () => {
-      await svc.db.update(users).set({ monthlySalary: '1000' }).where(eq(users.id, HR_ID))
+      await payHr()
       const answer = await answerAfter(
         `UPDATE users SET role = 'SENIOR', technical_roles = '{BACKEND_ENGINEER}' WHERE id = $1`,
         [HR_ID],
@@ -298,18 +345,8 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
   })
 
   describe('createUser', () => {
-    const input = (extra: Partial<CreateUserInput>): CreateUserInput => ({
-      email: NEW_EMAIL,
-      displayName: 'Locked new',
-      role: 'HR',
-      monthlySalary: 1000,
-      actorId: ADMIN_ID,
-      actorRole: 'ADMIN',
-      ...extra,
-    })
-
     it('the user and the first audit record commit together', async () => {
-      await creationService().createUser(input({}))
+      await creationService().createUser(newUser({}))
       const created = await byEmail(NEW_EMAIL)
       const audit = await svc.db
         .select()
@@ -324,7 +361,7 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
           throw new Error('audit down')
         },
       }
-      await expect(creationService(failing).createUser(input({}))).rejects.toThrow('audit down')
+      await expect(creationService(failing).createUser(newUser({}))).rejects.toThrow('audit down')
       expect(await byEmail(NEW_EMAIL)).toBeUndefined()
     })
 
@@ -332,18 +369,107 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
       const answer = await answerAfter(
         `UPDATE users SET archived_at = now() WHERE id = $1`,
         [MANAGER2_ID],
-        () =>
-          creationService().createUser(
-            input({
-              role: 'SENIOR',
-              monthlySalary: null,
-              technicalRoles: ['BACKEND_ENGINEER'],
-              teamManagerId: MANAGER2_ID,
-            }),
-          ),
+        () => creationService().createUser(newUser({ ...newSenior, teamManagerId: MANAGER2_ID })),
       )
       expect(answer).toBe('MANAGER_ASSIGN_NOT_A_MANAGER')
       expect(await byEmail(NEW_EMAIL)).toBeUndefined()
     })
+
+    it('an HR whose membership of the drop team ended meanwhile: refused, nothing written', async () => {
+      await svc.db.insert(teamMembers).values([
+        { teamId: DROP_TEAM_ID, userId: HR_ID },
+        { teamId: DROP_TEAM_ID, userId: DROP_ID },
+      ])
+      const answer = await answerAfter(
+        `WITH gone AS (UPDATE team_members SET left_at = now() WHERE team_id = $1 AND user_id = $2)
+         UPDATE teams SET notes = 'held' WHERE id = $1`,
+        [DROP_TEAM_ID, HR_ID],
+        () =>
+          creationService().createUser(
+            newUser({
+              ...newSenior,
+              teamMode: 'JOIN_DROP_TEAM',
+              dropTeamId: DROP_TEAM_ID,
+              actorId: HR_ID,
+              actorRole: 'HR',
+            }),
+          ),
+      )
+      expect(answer).toBe('HR_JOIN_OWN_DROP_TEAM_ONLY')
+      expect(await byEmail(NEW_EMAIL)).toBeUndefined()
+    })
+  })
+
+  it('createDrop by a MANAGER: an HR who joined a team of another manager meanwhile is refused', async () => {
+    await svc.db.update(teams).set({ managerId: MANAGER2_ID }).where(eq(teams.id, TEAM_ID))
+    const answer = await answerAfter(
+      `WITH joined AS (INSERT INTO team_members (team_id, user_id) VALUES ($1, $2))
+       UPDATE users SET display_name = 'Held' WHERE id = $2`,
+      [TEAM_ID, HR_ID],
+      () => writes.createDrop(MANAGER),
+    )
+    expect(answer).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+    expect(await byEmail(NEW_EMAIL)).toBeUndefined()
+  })
+
+  const writes = {
+    adminUpdateUser: (by: SessionUser) =>
+      updateService().adminUpdateUser(HR_ID, { displayName: 'Renamed' }, by.id, by),
+    changeRole: (by: SessionUser) => updateService().changeRole(HR_ID, 'JUNIOR', by.id, by),
+    setAdminNote: (by: SessionUser) => updateService().setAdminNote(HR_ID, 'Noted', by),
+    changeSalary: (by: SessionUser) =>
+      salaryService().changeSalary(HR_ID, { monthlySalary: 2000 }, by.id, by),
+    archive: (by: SessionUser) => archiveService().archive(HR_ID, by.id, by),
+    archiveDrop: (by: SessionUser) => archiveService().archiveDrop(DROP_ID, by),
+    unarchive: (by: SessionUser) => archiveService().unarchive(OLD_HR_ID, by.id, by),
+    createDrop: (by: SessionUser) =>
+      dropService().createDrop({ email: NEW_EMAIL, displayName: 'New', hrIds: [HR_ID] }, by),
+    createUser: (by: SessionUser) =>
+      creationService().createUser(
+        newUser({ ...newSenior, hrIds: [HR_ID], actorId: by.id, actorRole: by.role }),
+      ),
+  }
+  const doors = Object.entries(writes)
+  const everyone = () =>
+    svc.db.select().from(users).where(inArray(users.id, USER_IDS)).orderBy(users.id)
+
+  describe.each(doors)('%s: the session user is read under the lock', (_door, write) => {
+    it.each([
+      ['demoted', ADMIN, { role: 'JUNIOR' }],
+      ['archived', ADMIN, { archivedAt: new Date('2027-02-02') }],
+      ['demoted under impersonation', { ...MANAGER, impersonatorId: ADMIN_ID }, { role: 'JUNIOR' }],
+    ] as const)('%s meanwhile: refused, nothing written', async (_l, by, change) => {
+      await payHr()
+      const before = await everyone()
+      const answer = await answerAfter(
+        'role' in change
+          ? `UPDATE users SET role = $2 WHERE id = $1`
+          : `UPDATE users SET archived_at = $2 WHERE id = $1`,
+        [by.id, 'role' in change ? change.role : change.archivedAt],
+        () => write(by as SessionUser),
+      )
+      expect(answer).toBe('role' in change ? 'FORBIDDEN_INSUFFICIENT_ROLE' : 'ForbiddenException')
+      expect(await everyone()).toEqual(
+        before.map((user) => (user.id === by.id ? { ...user, ...change } : user)),
+      )
+      expect(await byEmail(NEW_EMAIL)).toBeUndefined()
+    })
+  })
+
+  it.each(doors)('a refused %s waits for no locked row', async (_door, write) => {
+    await payHr()
+    await svc.db.update(users).set({ createdById: MANAGER2_ID }).where(inArray(users.id, USER_IDS))
+    await svc.db.update(teams).set({ managerId: MANAGER2_ID }).where(eq(teams.id, TEAM_ID))
+    await svc.db
+      .insert(teamMembers)
+      .values([HR_ID, DROP_ID, OLD_HR_ID].map((userId) => ({ teamId: TEAM_ID, userId })))
+    const before = await everyone()
+    const { first } = await runAgainst(
+      `SELECT 1 FROM teams t, users u WHERE t.id = $1 AND u.id = ANY($2) FOR UPDATE`,
+      [TEAM_ID, USER_IDS],
+      () => write(MANAGER),
+    )
+    expect(first).toMatch(/^MANAGER_/)
+    expect(await everyone()).toEqual(before)
   })
 })

@@ -12,6 +12,12 @@ import type { TeamAuditLogService } from '../teams/team-audit-log.service'
 import type { TeamsService } from '../teams/teams.service'
 import type { AuditLogService } from './audit-log.service'
 import { DropCreationService, type CreateDropInput } from './drop-creation.service'
+import { makeJoinLock } from '../test/__test-helpers__/join-lock'
+
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
 
 vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
 const exclusive = vi.mocked(isExclusivelyMine)
@@ -28,6 +34,7 @@ const input = (over: Partial<CreateDropInput> = {}): CreateDropInput => ({
 
 let inserted: Record<string, unknown>[]
 const tx = {
+  select: makeJoinLock().select,
   insert: vi.fn(() => ({
     values: (v: Record<string, unknown>) => {
       inserted.push(v)
@@ -64,6 +71,8 @@ describe('DropCreationService.createDrop — MANAGER', () => {
     expect(exclusive.mock.calls).toEqual([
       [db, 'mgr-1', 'hr-1'],
       [db, 'mgr-1', 'hr-2'],
+      [{ db: tx }, 'mgr-1', 'hr-1'],
+      [{ db: tx }, 'mgr-1', 'hr-2'],
     ])
     expect(inserted[0]).toMatchObject({ role: 'DROP', createdById: 'mgr-1' })
     expect(teams.createDropTeam).toHaveBeenCalledWith(

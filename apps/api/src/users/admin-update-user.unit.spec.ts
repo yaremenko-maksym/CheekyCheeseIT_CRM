@@ -23,6 +23,11 @@ import { getTableName, type SQL } from 'drizzle-orm'
 import { UsersService, type AppRole } from './users.service'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 
@@ -136,11 +141,6 @@ function makeHarness(opts: HarnessOpts = {}) {
           return Object.assign(out, {
             // F3: the wallet pre-read ends in `.for(...)`, the PENDING probe in `.limit(...)`.
             for: (mode: string) => {
-              // `lockUserRowFirst`: the operator a cancelled share proposal is audited under.
-              if (keys.join() === 'id') {
-                Object.assign(entry, { op: 'operator-lock', strength: mode })
-                return Promise.resolve([])
-              }
               // `lockUserRowsFirst` (#1690, SR-L-4), by its projection: the logged read is the lock.
               if (keys.join() === 'role,archivedAt') {
                 Object.assign(entry, { op: 'lock', strength: mode })
@@ -955,7 +955,7 @@ describe('UsersService.adminUpdateUser — updateUserRow choke point (archived r
       code('ENTITLEMENT_TARGET_ARCHIVED', 400),
     )
     expect(userUpdate(h.log)).toBeUndefined()
-    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'operator-lock', 'lock'])
+    expect(ops(h.log)).toEqual(['select', 'tx-begin', 'lock'])
   })
 
   it('archived target + salary change -> 400 ENTITLEMENT_TARGET_ARCHIVED', async () => {
@@ -1282,7 +1282,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
     it('a role that is not SENIOR takes the row lock but no count', async () => {
       const h = makeHarness({ updated: [makeUser({ role: 'HR' })], regularTeams: ['t-1', 't-2'] })
       await edit(h, { role: 'HR' }, 'admin-1')
-      const order = ['select', 'tx-begin', 'operator-lock', 'lock', 'update', 'tx-end']
+      const order = ['select', 'tx-begin', 'lock', 'update', 'tx-end']
       expect(ops(h.log)).toEqual(order)
     })
   })
@@ -1298,7 +1298,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
       async (role) => {
         const h = makeHarness({ ...senior(), updated: [makeUser({ role })] })
         await edit(h, { role }, 'admin-1')
-        const locked = ['operator-lock', 'lock', 'cancel-share']
+        const locked = ['lock', 'cancel-share']
         expect(ops(h.log)).toEqual(['select', 'tx-begin', ...locked, 'update', 'tx-end'])
         expect(h.cancelShareProposalsInTx.mock.calls).toEqual([
           [h.tx, 'target-1', 'test-admin-actor'],
@@ -1307,33 +1307,11 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
       },
     )
 
-    const operatorLocks = (h: ReturnType<typeof makeHarness>) =>
-      h.log
-        .filter((e) => e.op === 'operator-lock')
-        .map((e) => [e.on, e.table, e.strength, e.where, e.params])
-    const keyShare = (id: string) => ['tx', 'users', 'key share', '"users"."id" = $1', [id]]
-
-    it('under impersonation the real operator is locked and named', async () => {
+    it('under impersonation the real operator is named', async () => {
       const h = makeHarness({ ...senior(), updated: [makeUser({ role: 'HR' })] })
       const actor = { ...ADMIN_ACTOR, impersonatorId: 'real-1' }
       await h.service.adminUpdateUser('target-1', { role: 'HR' }, 'real-1', actor)
-      expect(operatorLocks(h)).toEqual([keyShare('real-1')])
       expect(h.cancelShareProposalsInTx.mock.calls).toEqual([[h.tx, 'target-1', 'real-1']])
-    })
-
-    it.each([
-      ['no role in the edit', { displayName: 'N' }, 'test-admin-actor'],
-      ['the SENIOR role again', { role: 'SENIOR' as const }, 'test-admin-actor'],
-      // KEY SHARE raised to the row lock of the target would deadlock with an equal edit.
-      ['the operator is the target', { role: 'HR' as const }, 'target-1'],
-    ])('%s: no separate lock of the operator', async (_name, data, operatorId) => {
-      const h = makeHarness(senior())
-      await h.service.adminUpdateUser('TARGET-1', data, operatorId, {
-        id: operatorId,
-        role: 'ADMIN',
-      })
-      expect(userUpdate(h.log)).toBeDefined()
-      expect(operatorLocks(h)).toEqual([])
     })
 
     it('the role read under the lock decides: a stale read of a person who is a SENIOR by now', async () => {

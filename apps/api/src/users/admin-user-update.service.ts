@@ -1,7 +1,6 @@
 import { HttpStatus } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
-import { lockUserRowFirst, lockUserRowsFirst } from '../common/lock-order'
 import type { DatabaseService } from '../database/database.service'
 import { withDeadlockRetry } from '../database/pg-errors'
 import { assertOnAtMostOneRegularTeam } from '../teams/team-membership.util'
@@ -24,7 +23,7 @@ import { updateUserRow } from './user-write.util'
 import {
   assertActorMayWriteUser,
   assertManagerDropRoleChange,
-  lockAndAssertActorMayWriteUser,
+  lockWriteActor,
   type WriteActor,
 } from './manager-user-writes'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
@@ -208,19 +207,20 @@ export class AdminUserUpdateService {
     // saved but the team change lost) would leave inconsistent state.
     const updated = await withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        await this.lockOperatorFirst(tx, id, data.role, actor)
         // PR #1690 (SR-L-4): the senior and the HRs of the new list, locked before the team. An archive
         // or a role change of one of the HRs has then committed or waits, so the `assertTeamStaffRoles`
         // read of the reconcile is binding. Only locked here: that read refuses the added HRs alone,
         // not an existing member.
         const hrIds = effectiveRole === 'SENIOR' ? (data.hrIds ?? []) : []
-        const locked = await lockUserRowsFirst(tx, [
+        const locked = await lockWriteActor(tx, actor, [
           ...hrIds.map((hrId) => [hrId, 'share'] as const),
           [id, targetLock],
         ])
         const lockedRole = locked.find((user) => user.id === id.toLowerCase())?.role
-        // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
-        await lockAndAssertActorMayWriteUser(tx, actor, id)
+        // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock. His ties
+        // are read after the last wait: only this person's row is written, so a team or project handed
+        // over from here on is one handed over after the write.
+        await assertActorMayWriteUser({ db: tx }, actor, id)
         // Round 6 (SO-R5-6): the role read under the lock is the one every check above used. An ADMIN
         // who really changes the role decided nothing on the role before: the last change wins.
         if (actor.role === 'MANAGER' || effectiveRole === existing.role) {
@@ -371,13 +371,12 @@ export class AdminUserUpdateService {
     const set = { role, updatedAt: new Date() }
     return withDeadlockRetry(() =>
       this.db.db.transaction(async (tx) => {
-        await this.lockOperatorFirst(tx, id, role, actor)
         // In the strongest lock this write takes, as in `adminUpdateUser`.
         const leavesSenior = existing.role === 'SENIOR' && role !== 'SENIOR'
         const targetLock = actor.role === 'MANAGER' || leavesSenior ? 'update' : 'no key update'
-        const [locked] = await lockUserRowsFirst(tx, [[id, targetLock]])
-        const lockedRole = locked?.role
-        await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1, under the lock
+        const locked = await lockWriteActor(tx, actor, [[id, targetLock]])
+        const lockedRole = locked.find((user) => user.id === id.toLowerCase())?.role
+        await assertActorMayWriteUser({ db: tx }, actor, id) // SR-L-1, under the lock
         if (actor.role === 'MANAGER') assertRoleUnchangedUnderLock(lockedRole, existing.role) // SO-R5-6
         await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
         await assertMayBecomeSenior(tx, id, existing.role, lockedRole, role)
@@ -388,18 +387,6 @@ export class AdminUserUpdateService {
         return updated
       }),
     )
-  }
-
-  /** The operator, named by the audit entry of a cancelled proposal, before the person (lock order). */
-  private async lockOperatorFirst(
-    tx: DrizzleTx,
-    id: string,
-    role: User['role'] | undefined,
-    actor: WriteActor,
-  ): Promise<void> {
-    const operatorId = actor.impersonatorId ?? actor.id
-    if (role === undefined || role === 'SENIOR' || operatorId === id.toLowerCase()) return
-    await lockUserRowFirst(tx, operatorId)
   }
 
   /**
@@ -421,17 +408,20 @@ export class AdminUserUpdateService {
 
   async setAdminNote(id: string, note: string | null, actor: WriteActor): Promise<User> {
     await assertActorMayWriteUser(this.db, actor, id)
-    return this.db.db.transaction(async (tx) => {
-      await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1: the MANAGER gate, under the lock
-      const rows = await tx
-        .update(users)
-        .set({ adminNote: note, updatedAt: new Date() })
-        .where(eq(users.id, id))
-        .returning()
-      const updated = rows[0]
-      if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-      return updated
-    })
+    return withDeadlockRetry(() =>
+      this.db.db.transaction(async (tx) => {
+        await lockWriteActor(tx, actor, [[id, 'no key update']])
+        await assertActorMayWriteUser({ db: tx }, actor, id) // SR-L-1: the MANAGER gate, under the lock
+        const rows = await tx
+          .update(users)
+          .set({ adminNote: note, updatedAt: new Date() })
+          .where(eq(users.id, id))
+          .returning()
+        const updated = rows[0]
+        if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+        return updated
+      }),
+    )
   }
 }
 

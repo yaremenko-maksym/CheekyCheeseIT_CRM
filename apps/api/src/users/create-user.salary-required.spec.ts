@@ -7,6 +7,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { baseInput, code, makeHarness, usersInsertValues } from '../test/create-user-harness'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 vi.mock('../job-sourcing/dirty-producers')
 
 describe('UsersService.createUser — a JUNIOR / HR is created with a monthly salary', () => {

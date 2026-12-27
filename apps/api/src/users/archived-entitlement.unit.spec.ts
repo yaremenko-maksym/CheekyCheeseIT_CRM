@@ -56,6 +56,11 @@ import { UsersService } from './users.service'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
+// The operator's own rows are proven in write-actor-locks.unit.spec.ts.
+vi.mock('./manager-user-writes', async (original) =>
+  (await import('../test/without-actor-lock')).withoutActorLock(original),
+)
+
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 
@@ -287,7 +292,6 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     const { db, update } = makeDb({
       selects: [
         [{ ...active, id: 'u1' }], // findById — looks active
-        [], // the operator's row lock
         [{ role: active.role }], // the role read under the row lock
         [{ archivedAt: ARCHIVED_AT }], // re-read after 0 rows — actually archived
       ],
@@ -308,7 +312,6 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     const { db } = makeDb({
       selects: [
         [{ ...active, id: 'u1' }], // findById
-        [], // the operator's row lock
         [], // the row lock: the row is gone
         [], // re-read: still gone
       ],
@@ -327,13 +330,8 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
 
   it('the re-read asks for `archivedAt` — an empty projection could only ever answer "not archived"', async () => {
     const { db, select } = makeDb({
-      // findById, the operator's row lock, the role read under the row lock, the re-read.
-      selects: [
-        [{ ...active, id: 'u1' }],
-        [],
-        [{ role: active.role }],
-        [{ archivedAt: ARCHIVED_AT }],
-      ],
+      // findById, the role read under the row lock, the re-read.
+      selects: [[{ ...active, id: 'u1' }], [{ role: active.role }], [{ archivedAt: ARCHIVED_AT }]],
       updateReturns: [],
     })
     const svc = makeService(db)
@@ -353,6 +351,7 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     const { db, select } = makeDb({
       selects: [
         [{ ...active, id: 'u1' }], // findById — active, nothing changes
+        [{ role: active.role }], // the row lock
         [{ archivedAt: ARCHIVED_AT }], // would be consumed only by a stray re-read
       ],
       updateReturns: [],
@@ -364,7 +363,7 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })
-    expect(select).toHaveBeenCalledTimes(1) // findById only
+    expect(select).toHaveBeenCalledTimes(2) // findById and the row lock
   })
 
   it('changeSalary 404s on a missing user before it can write anything', async () => {

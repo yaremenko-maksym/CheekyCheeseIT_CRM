@@ -680,7 +680,7 @@ export class UsersController {
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    await this.usersService.unarchive(id, currentUser.id)
+    await this.usersService.unarchive(id, currentUser.id, currentUser)
     return this.profileResponse(currentUser, id)
   }
 

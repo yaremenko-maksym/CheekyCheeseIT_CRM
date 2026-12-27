@@ -30,6 +30,7 @@ export interface HarnessOpts {
   personalInsertError?: unknown
   personalRows?: Array<{ id: string }>
   teamInsertRows?: Array<{ id: string }>
+  /** the HR's membership of the drop team to join: before the transaction and under its lock */
   isMember?: boolean
   /** id -> users.role for the team-staff role probe (`users.id IN (...)`) */
   staffRoles?: Record<string, string>
@@ -90,8 +91,10 @@ export function makeHarness(opts: HarnessOpts = {}) {
     }
   }
 
-  // The transaction reads nothing but the locked rows of the enrolled HRs (#1690, SR-L-3).
+  // The transaction reads the locked rows of the enrolled HRs (#1690, SR-L-3) and of the drop team
+  // to join, and an HR's membership of it.
   const joinLock = makeJoinLock()
+  if (opts.isMember) joinLock.activeTeams = [{ id: 'tm-1' }]
   const tx = {
     insert: vi.fn(makeInsert('tx')),
     select: () => {
