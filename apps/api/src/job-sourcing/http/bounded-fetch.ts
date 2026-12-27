@@ -92,11 +92,13 @@ export interface BoundedFetchOptions {
   /**
    * U2: told, for the final (non-redirect) response, whether it carried a validator (`ETag` or
    * `Last-Modified`), whatever its status. Reads headers of a request that happens anyway. U6b: the
-   * second argument carries the verbatim header values, for the run checkpoint.
+   * second argument carries the verbatim header values, for the run checkpoint. The third is the
+   * response's status: the body alone does not tell a 200 from a 202.
    */
   onValidators?: (
     seen: boolean,
     validators: { etag: string | null; lastModified: string | null },
+    status: number,
   ) => void
   /**
    * U11 (SR-M-4): called once BEFORE each redirect hop's request (not the initial one — the caller
@@ -348,7 +350,11 @@ export async function boundedFetchBytes(
 
       const etag = response.headers.get('etag')
       const lastModified = response.headers.get('last-modified')
-      opts.onValidators?.(etag !== null || lastModified !== null, { etag, lastModified })
+      opts.onValidators?.(
+        etag !== null || lastModified !== null,
+        { etag, lastModified },
+        response.status,
+      )
 
       const refusal = refusalKind(response)
       if (refusal !== null) {

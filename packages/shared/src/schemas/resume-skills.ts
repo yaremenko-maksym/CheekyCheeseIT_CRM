@@ -19,7 +19,7 @@ export const SKILL_SYNONYM_GROUPS: readonly { canonical: string; aliases: readon
   { canonical: 'Java', aliases: [] },
   { canonical: 'Kotlin', aliases: [] },
   { canonical: 'C#', aliases: ['C Sharp'] },
-  { canonical: 'C++', aliases: ['CPP'] },
+  { canonical: 'C++', aliases: ['CPP', 'CPlusPlus'] },
   // --- runtimes / frameworks ---
   { canonical: 'Node.js', aliases: ['Node', 'NodeJS', 'Node JS'] },
   { canonical: 'React', aliases: ['React.js', 'ReactJS'] },
@@ -100,6 +100,19 @@ function spellingsOf(raw: string): string[] | undefined {
 export function canonicalSkill(raw: string): string {
   const trimmed = raw.trim()
   return spellingsOf(trimmed)?.[0] ?? trimmed
+}
+
+/** Equal for two spellings of one skill (`aws`, `Amazon Web Services`): compare by it, never show it. */
+export const skillKey = (raw: string): string => canonicalSkill(raw).toLowerCase()
+
+/** One keyword per skill, in the spelling that comes first. */
+export function uniqueSkills(keywords: readonly string[]): string[] {
+  const bySkill = new Map<string, string>()
+  for (const keyword of keywords) {
+    const key = skillKey(keyword)
+    if (!bySkill.has(key)) bySkill.set(key, keyword)
+  }
+  return [...bySkill.values()]
 }
 
 /** Skills, then each job's technologies: canonicalised, blanks dropped, first-seen order. */

@@ -1,5 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import { SKILL_SYNONYM_GROUPS, canonicalSkill, mentionsSkill, mergeSkills } from './resume-skills'
+import {
+  SKILL_SYNONYM_GROUPS,
+  canonicalSkill,
+  mentionsSkill,
+  mergeSkills,
+  skillKey,
+  uniqueSkills,
+} from './resume-skills'
+
+describe('skillKey, uniqueSkills', () => {
+  it.each([
+    ['aws', 'amazon web services (aws)'],
+    ['ELIXIR', 'elixir'],
+  ])('the key of %s is %s', (raw, key) => {
+    expect(skillKey(raw)).toBe(key)
+  })
+
+  it('keeps one keyword per skill, in the spelling that comes first', () => {
+    expect(uniqueSkills(['nodejs', 'Elixir', 'Node.js', 'elixir', 'C', 'C#', 'C++'])).toEqual([
+      'nodejs',
+      'Elixir',
+      'C',
+      'C#',
+      'C++',
+    ])
+  })
+})
 
 describe('canonicalSkill', () => {
   it.each([
@@ -21,6 +47,7 @@ describe('canonicalSkill', () => {
     ['nextjs', 'Next.js'],
     ['dotnet', '.NET'],
     ['csharp', 'C#'],
+    ['cplusplus', 'C++'],
     ['c#', 'C#'],
     ['cpp', 'C++'],
     ['ci-cd', 'CI/CD'],
@@ -66,7 +93,7 @@ describe('SKILL_SYNONYM_GROUPS', () => {
       { canonical: 'Java', aliases: [] },
       { canonical: 'Kotlin', aliases: [] },
       { canonical: 'C#', aliases: ['C Sharp'] },
-      { canonical: 'C++', aliases: ['CPP'] },
+      { canonical: 'C++', aliases: ['CPP', 'CPlusPlus'] },
       { canonical: 'Node.js', aliases: ['Node', 'NodeJS', 'Node JS'] },
       { canonical: 'React', aliases: ['React.js', 'ReactJS'] },
       { canonical: 'Next.js', aliases: ['NextJS'] },

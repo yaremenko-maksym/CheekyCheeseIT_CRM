@@ -18,6 +18,7 @@ import { RESUME_LIMITS, type TailoredResumeDetailDto, type TailoredResumeRowDto 
 import type { QueueScopeSignature } from '@/hooks/use-job-queue'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { api } from '@/lib/axios'
+import { QUEUE_WRITE_KEY } from '@/hooks/queue-write-key'
 import { useJobQueueSeniors } from '@/hooks/use-job-queue'
 import { MatchedSeniors } from '../MatchedSeniors'
 import { TailoredResumeControls } from '../TailoredResumeControls'
@@ -861,6 +862,34 @@ describe('TailoredResumeControls', () => {
     await tick(30_000)
     expect(detailCalls()).toHaveLength(4)
     expect(anchorClicks).toEqual([])
+  })
+
+  it('a running save is a write of the vacancy card, so Escape does not close the card under it', async () => {
+    let answer: (value: unknown) => void = () => undefined
+    put.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    routeGets({ details: [detail()] })
+    const client = new QueryClient()
+    const writes = () => client.isMutating({ mutationKey: QUEUE_WRITE_KEY })
+    render(
+      <QueryClientProvider client={client}>
+        <I18nTestProvider>
+          <TailoredResumeControls
+            scope={HR}
+            opportunityId={OPP}
+            seniorId={S1}
+            row={row(PUBLISHED)}
+          />
+        </I18nTestProvider>
+      </QueryClientProvider>,
+    )
+    const u = user()
+    await u.click(await enabled('Редагувати'))
+    fireEvent.change(await screen.findByLabelText('Підсумок'), { target: { value: 'Edited.' } })
+    expect(writes()).toBe(0)
+    await u.click(screen.getByRole('button', { name: 'Зберегти' }))
+    await waitFor(() => expect(writes()).toBe(1))
+    answer({ data: { renderId: '99999999-9999-4999-8999-999999999999' } })
+    await waitFor(() => expect(writes()).toBe(0))
   })
 
   it('a refused PUT shows its error inside the open dialog and keeps the edits', async () => {
