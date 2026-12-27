@@ -89,12 +89,21 @@ function make(
     archivedAt: null,
     ...opts.project,
   }
-  const liveFindFirst = vi.fn(async () => ('live' in opts ? opts.live : { archivedAt: null }))
+  const liveFindFirst = vi.fn(async () => ('live' in opts ? opts.live : project))
   const lockedQueue = [...(opts.locked ?? [])]
   const lockedFor = vi.fn(async (_strength: unknown) => lockedQueue.shift() ?? [])
   const locks: unknown[] = []
   const dbtx = {
-    query: { projects: { findFirst: liveFindFirst } },
+    query: {
+      projects: { findFirst: liveFindFirst },
+      // The transaction reads the project's people again: each by its id.
+      users: {
+        findFirst: async ({ where }: { where: unknown }) => {
+          const [id] = new PgDialect().sqlToQuery(where as never).params
+          return opts.users?.find((user) => (user as { id?: string } | undefined)?.id === id)
+        },
+      },
+    },
     select: (fields: Record<string, unknown>) => ({
       from: (table: unknown) => ({
         where: (where: unknown) => ({
@@ -525,8 +534,6 @@ describe('AdminIncomeService.declareUsdtProjectIncome — MANAGER (PR 7b)', () =
   })
 })
 
-// SO-2 (PR 7b): a MANAGER hears one scope 403 for an unknown, archived or other manager's project,
-// before any project-status / payment-type answer, and nothing is written.
 // Nobody is named, so the insert's transaction locks the people itself, then the project.
 describe('AdminIncomeService — a MANAGER who receives the money himself, under the locks', () => {
   const routes = [
@@ -589,6 +596,8 @@ describe('AdminIncomeService — a MANAGER who receives the money himself, under
   )
 })
 
+// SO-2 (PR 7b): a MANAGER hears one scope 403 for an unknown, archived or other manager's project,
+// before any project-status / payment-type answer, and nothing is written.
 describe('AdminIncomeService — MANAGER scope-first on the named project (SO-2)', () => {
   const income = {
     projectId: 'p-1',

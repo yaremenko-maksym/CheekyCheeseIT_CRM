@@ -12,10 +12,9 @@ import type { DrizzleTx } from '../database/types'
 import { assertProjectActive } from '../projects/project-status.util'
 import { OnChainClaimService } from './onchain-claim.service'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
-import { resolveSeniorShare } from './senior-share-resolver'
+import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { resolveDropShare } from './drop-share-resolver'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
-import { findActiveTeamsForUser } from './active-teams.util'
 import {
   assertReceiptDocumentBindable,
   assertReceiptDocumentLive,
@@ -31,6 +30,32 @@ import {
   shareSnapshotColumns,
 } from './income-share-snapshot.util'
 import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
+
+const OWN_PROJECT_REFUSAL = {
+  seniorId: 'FINANCE_INCOME_OWN_PROJECTS_ONLY',
+  dropId: 'FINANCE_NOT_YOUR_DROP_PROJECT',
+} as const
+
+/**
+ * The project rules of a self-declared income: ACTIVE, the caller's own as its `side`, and not a USDT
+ * project. There an ADMIN or a MANAGER declares (`declareUsdtProjectIncome`), and the company books the
+ * senior and drop shares as obligations (task-drop-share-override-and-receiver D2). Each route runs them
+ * twice: before its transaction, and on the locked row.
+ */
+function assertDeclarableProject<T extends typeof projects.$inferSelect>(
+  row: T | undefined,
+  side: keyof typeof OWN_PROJECT_REFUSAL,
+  userId: string,
+): T {
+  const project = assertProjectActive(row)
+  if (project[side] !== userId) {
+    throw apiError(OWN_PROJECT_REFUSAL[side], HttpStatus.FORBIDDEN)
+  }
+  if (project.paymentType === 'USDT') {
+    throw apiError('FINANCE_USDT_PROJECT_INCOME_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+  }
+  return project
+}
 
 /**
  * Self-declared income creation: `createSeniorIncome` (SENIOR_INCOME) and
@@ -56,15 +81,29 @@ export class SeniorDropIncomeService {
   // ── Create SENIOR_INCOME ─────────────────────────────────────────────────
 
   /**
-   * First statement of the insert's transaction: the declaring person's `users` row `FOR SHARE`, before
-   * any project row (`lock-order.ts`), and the archived refusal again on the locked row. The lock holds
-   * until commit, so an archive either waits for the income or is seen by it.
+   * First statements of the insert's transaction: the declaring person's `users` row `FOR SHARE`, then
+   * the project (`lock-order.ts`), and the archived and project refusals again on the locked rows. The
+   * locks hold until commit, so an archive of that person or a change of the project row either waits for
+   * the income or is seen by it. The project's people and its share overrides come from the returned row;
+   * the team overrides and the other people's percentages are read after it, on the same transaction,
+   * without a lock.
    */
-  private async lockIncomeDeclarer(dbtx: DrizzleTx, userId: string): Promise<void> {
+  private async lockIncomeRows(
+    dbtx: DrizzleTx,
+    projectId: string,
+    side: 'seniorId' | 'dropId',
+    userId: string,
+  ): Promise<typeof projects.$inferSelect> {
     const [declarer] = await lockUserRowsFirst(dbtx, [[userId, 'share']])
     if (declarer?.archivedAt) {
       throw apiError('FINANCE_INCOME_RECEIVER_ARCHIVED', HttpStatus.FORBIDDEN)
     }
+    const [project] = await dbtx
+      .select()
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .for('share')
+    return assertDeclarableProject(project, side, userId)
   }
 
   async createSeniorIncome(
@@ -119,7 +158,7 @@ export class SeniorDropIncomeService {
     if (seniorIncomeReplay) return { id: seniorIncomeReplay.id }
 
     // task-project-draft-status (Д2): fused fetch+status guard.
-    const project = assertProjectActive(
+    const project = assertDeclarableProject(
       // Stryker disable next-line ObjectLiteral: the `where` SHAPE is unobservable
       // from this file's mocked unit specs — they stub `query.projects.findFirst`
       // to return a canned row regardless of what `where` it is called with (same
@@ -133,17 +172,9 @@ export class SeniorDropIncomeService {
         // Stryker disable next-line BooleanLiteral,ObjectLiteral: unobservable from a mocked unit double — this file's mocked specs stub `query.projects.findFirst` to return a canned row with `financeSettings` already populated, regardless of what `with` shape is requested; caught by this entry point's own RBAC/ownership integration spec against real Postgres, same reasoning as the `where`-shape suppression on the line above.
         with: { financeSettings: true },
       }),
+      'seniorId',
+      currentUser.id,
     )
-    if (project.seniorId !== currentUser.id) {
-      throw apiError('FINANCE_INCOME_OWN_PROJECTS_ONLY', HttpStatus.FORBIDDEN)
-    }
-    // task-drop-share-override-and-receiver (D2). On a USDT-payment project the
-    // SENIOR does NOT declare income — only an ADMIN does (via
-    // declareUsdtProjectIncome), and the company books the senior share as an
-    // obligation. FOP/GIG lifecycle is unchanged.
-    if (project.paymentType === 'USDT') {
-      throw apiError('FINANCE_USDT_PROJECT_INCOME_ADMIN_ONLY', HttpStatus.FORBIDDEN)
-    }
 
     const senior = await this.db.db.query.users.findFirst({
       where: eq(users.id, currentUser.id),
@@ -159,24 +190,6 @@ export class SeniorDropIncomeService {
     if (senior.archivedAt) {
       throw apiError('FINANCE_INCOME_RECEIVER_ARCHIVED', HttpStatus.FORBIDDEN)
     }
-
-    // task-team-senior-share-override. Hierarchy resolution:
-    //   project.seniorSharePercentOverride
-    //     ↓  (null)
-    //   exactly-one active team.seniorSharePercentOverride for this senior
-    //     ↓  (null / ambiguous)
-    //   users.seniorSharePercent (fallback 40)
-    //
-    // The legacy `projectFinanceSettings.seniorSharePercentOverride` mirror
-    // is preserved for back-compat — the projects module keeps both columns
-    // in sync, so consulting `projects.seniorSharePercentOverride` (which
-    // the resolver does) is equivalent to the previous mirror lookup.
-    const applicableTeams = await findActiveTeamsForUser(this.db.db, currentUser.id)
-    const resolved = resolveSeniorShare(
-      { seniorSharePercentOverride: project.seniorSharePercentOverride },
-      { seniorSharePercent: senior.seniorSharePercent },
-      applicableTeams,
-    )
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller boundary.
@@ -195,15 +208,30 @@ export class SeniorDropIncomeService {
     let tx: typeof transactions.$inferSelect | undefined
     try {
       // Manager-role plan PR 5a (AC 2): the manager share is resolved on the insert's own
-      // transaction, so the project and manager rows are read inside it (#1578).
+      // transaction, after the project is locked (#1578).
       const book = async (dbtx: DrizzleTx) => {
-        await this.lockIncomeDeclarer(dbtx, currentUser.id)
+        const live = await this.lockIncomeRows(dbtx, project.id, 'seniorId', currentUser.id)
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         // SR-809-H-1 / owner decision D-2 — see the txDate comment below.
         const { txDate } = resolveTransactionDateWithPolicy(data.txDate, {
           role: currentUser.role,
           flow: 'EXECUTED',
         })
+        // #1982: read behind the lock, on every attempt. The locked project names this person, so its
+        // foreign key keeps the row.
+        const declarer = await dbtx.query.users.findFirst({ where: eq(users.id, currentUser.id) })
+        // task-team-senior-share-override. Hierarchy resolution:
+        //   project.seniorSharePercentOverride
+        //     ↓  (null)
+        //   exactly-one active team.seniorSharePercentOverride for this senior
+        //     ↓  (null / ambiguous)
+        //   users.seniorSharePercent (fallback 40)
+        //
+        // The legacy `projectFinanceSettings.seniorSharePercentOverride` mirror
+        // is preserved for back-compat — the projects module keeps both columns
+        // in sync, so consulting `projects.seniorSharePercentOverride` (which
+        // the resolver does) is equivalent to the previous mirror lookup.
+        const resolved = await resolveSeniorShareSnapshot(dbtx, live, declarer!)
         // Manager-role plan PR 5b (AC 1): a new-period income also snapshots the drop%
         // (0 without a drop). Senior% is 0 on a manager-owned project (owner decision
         // 2026-12-03); a legacy period keeps writing only the senior%.
@@ -211,8 +239,8 @@ export class SeniorDropIncomeService {
           kyivPeriodMonth(txDate),
           { seniorSharePercent: resolved.value, seniorSharePercentSource: resolved.source },
           async () => ({
-            senior: isManagerOwnedProject(project) ? NO_SENIOR_CUT : resolved,
-            drop: await readDropCutSnapshot(this.db.db, project),
+            senior: isManagerOwnedProject(live) ? NO_SENIOR_CUT : resolved,
+            drop: await readDropCutSnapshot(dbtx, live),
           }),
         )
         const rows = await dbtx
@@ -257,8 +285,8 @@ export class SeniorDropIncomeService {
         await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
         return rows
       }
-      // `book` locks the caller before the project, as their archive does. The retry covers what it does
-      // not lock first: the insert's foreign key on the project's manager.
+      // `book` locks the caller before the project, as their archive does. The retry covers the one it
+      // locks after the project: the project's manager, by the insert's foreign key.
       ;[tx] = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       // backlog 73/A-3 race: two concurrent submits with the SAME key both
@@ -331,7 +359,7 @@ export class SeniorDropIncomeService {
     if (dropIncomeReplay) return { id: dropIncomeReplay.id }
 
     // task-project-draft-status (Д2): fused fetch+status guard.
-    const project = assertProjectActive(
+    const project = assertDeclarableProject(
       // Stryker disable next-line ObjectLiteral: the `where` SHAPE is unobservable
       // from this file's mocked unit specs — they stub `query.projects.findFirst`
       // to return a canned row regardless of what `where` it is called with (same
@@ -343,19 +371,9 @@ export class SeniorDropIncomeService {
       await this.db.db.query.projects.findFirst({
         where: eq(projects.id, data.projectId),
       }),
+      'dropId',
+      currentUser.id,
     )
-    // The drop can only declare income on a drop-project routed through them.
-    if (project.dropId !== currentUser.id) {
-      throw apiError('FINANCE_NOT_YOUR_DROP_PROJECT', HttpStatus.FORBIDDEN)
-    }
-
-    // task-drop-share-override-and-receiver (D2). On a USDT-payment project the
-    // DROP/SENIOR do NOT declare income — only an ADMIN does (via
-    // declareUsdtProjectIncome), and the company books the drop/senior share as
-    // an obligation. FOP/GIG lifecycle is unchanged.
-    if (project.paymentType === 'USDT') {
-      throw apiError('FINANCE_USDT_PROJECT_INCOME_ADMIN_ONLY', HttpStatus.FORBIDDEN)
-    }
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller boundary.
@@ -371,10 +389,6 @@ export class SeniorDropIncomeService {
       await assertReceiptDocumentBindable(this.db.db, data.receiptDocumentId, currentUser)
     }
 
-    // task-drop-share-override-and-receiver (Part A). Snapshot the effective drop
-    // share % (project override → drop user default → 5) so the distribution is
-    // deterministic — a later change to users.dropSharePercent does not re-price
-    // this income. Same resolver mapProject exposes as effectiveDropSharePercent.
     const dropUser = await this.db.db.query.users.findFirst({
       where: eq(users.id, currentUser.id),
     })
@@ -384,32 +398,35 @@ export class SeniorDropIncomeService {
     if (dropUser?.archivedAt) {
       throw apiError('FINANCE_INCOME_RECEIVER_ARCHIVED', HttpStatus.FORBIDDEN)
     }
-    const resolvedDrop = resolveDropShare(
-      { dropSharePercentOverride: project.dropSharePercentOverride },
-      { dropSharePercent: dropUser?.dropSharePercent },
-    )
 
     let tx: typeof transactions.$inferSelect | undefined
     try {
       // Manager-role plan PR 5a (AC 2): the manager share is resolved on the insert's own
-      // transaction, so the project and manager rows are read inside it (#1578).
+      // transaction, after the project is locked (#1578).
       const book = async (dbtx: DrizzleTx) => {
-        await this.lockIncomeDeclarer(dbtx, currentUser.id)
+        const live = await this.lockIncomeRows(dbtx, project.id, 'dropId', currentUser.id)
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         // SR-809-H-1 / owner decision D-2 — see the txDate comment below.
         const { txDate } = resolveTransactionDateWithPolicy(data.txDate, {
           role: currentUser.role,
           flow: 'EXECUTED',
         })
+        // #1982: read behind the lock, on every attempt. The locked project names this person, so its
+        // foreign key keeps the row.
+        const declarer = await dbtx.query.users.findFirst({ where: eq(users.id, currentUser.id) })
+        // task-drop-share-override-and-receiver (Part A). Snapshot the effective drop
+        // share % (project override → drop user default → 5) so the distribution is
+        // deterministic — a later change to users.dropSharePercent does not re-price
+        // this income. Same resolver mapProject exposes as effectiveDropSharePercent.
+        const resolvedDrop = resolveDropShare(live, declarer!)
         // Manager-role plan PR 5b (AC 1): a new-period income also snapshots the senior%
         // the company owes the project's senior — 0 for an ADMIN senior or a manager-owned
-        // project (owner decision 2026-12-03). Read on the base connection, like the senior
-        // share everywhere else (team memberships are committed data).
+        // project (owner decision 2026-12-03).
         const shareSnapshots = await shareSnapshotColumns(
           kyivPeriodMonth(txDate),
           { dropSharePercent: resolvedDrop.value, dropSharePercentSource: resolvedDrop.source },
           async () => ({
-            senior: await readSeniorCutSnapshot(this.db.db, project),
+            senior: await readSeniorCutSnapshot(dbtx, live),
             drop: resolvedDrop,
           }),
         )
@@ -456,8 +473,8 @@ export class SeniorDropIncomeService {
         await assertReceiptDocumentLive(dbtx, data.receiptDocumentId)
         return rows
       }
-      // `book` locks the caller before the project, as their archive does. The retry covers what it does
-      // not lock first: the insert's foreign key on the project's manager.
+      // `book` locks the caller before the project, as their archive does. The retry covers the one it
+      // locks after the project: the project's manager, by the insert's foreign key.
       ;[tx] = await withDeadlockRetry(() => this.db.db.transaction(book))
     } catch (err) {
       // backlog 73/A-3 race: same shape as createSeniorIncome's own catch —
