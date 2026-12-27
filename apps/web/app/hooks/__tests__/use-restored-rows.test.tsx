@@ -71,6 +71,10 @@ describe('the list after a restore', () => {
     act(() => onRestored(user('a')))
     expect(result.current.rows).toEqual(rows)
     expect(result.current.restored.size).toBe(0)
+    // Nor does it take away who was brought back in this view.
+    act(() => result.current.onRestored(user('c')))
+    act(() => onRestored(user('a')))
+    expect([...result.current.restored]).toEqual(['c'])
   })
 
   it('archived again meanwhile: the row is what the server says, also after a later read', () => {
