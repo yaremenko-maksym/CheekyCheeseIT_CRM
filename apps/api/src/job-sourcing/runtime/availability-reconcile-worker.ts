@@ -85,8 +85,9 @@ export interface ResolvedInventoryInput {
  * record has no source — an orphan, or a row written before the `source_id` writer and not yet
  * backfilled: the resolver FAILS CLOSED (the inner JOIN yields no row on a NULL `source_id`), so the
  * dirty row is simply completed as a no-op rather than reconciled against a guessed source.
- * Owner decision 2026-12-15 (backlog 346 v): keep the OWNER-ONLY reconcile -- a sibling source still
- * listing the record neither keeps it open nor reopens it; pinned by the inventory-counter integration spec.
+ * That source's runs judge ABSENCE. PRESENCE counts from any source sharing the record (backlog
+ * 346 v, owner decision 2026-12-27, replaces the one of 2026-12-15): its listing refreshes
+ * `last_observed_at`, so the record does not expire, and reopens a closed one.
  */
 export async function resolveInventoryInput(
   db: SqlExecutor,

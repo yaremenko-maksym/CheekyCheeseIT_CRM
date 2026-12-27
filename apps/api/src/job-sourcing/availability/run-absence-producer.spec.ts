@@ -28,7 +28,7 @@ function recorder(rowsPer: number[] = [], nsOf: (key: string) => string = () => 
       const { sql, params } = dialect.sqlToQuery(q)
       if (sql.startsWith('SELECT r.namespace, r.identity_key')) {
         resolved.push({ sql, params })
-        const keys = JSON.parse(String(params[1])) as string[]
+        const keys = JSON.parse(String(params.at(-1))) as string[]
         return { rows: keys.map((k) => ({ namespace: nsOf(k), identity_key: k })) }
       }
       sent.push({ sql, params })
@@ -40,7 +40,7 @@ function recorder(rowsPer: number[] = [], nsOf: (key: string) => string = () => 
 }
 
 /** The (namespace, identity key) pairs one lock statement was bound to. */
-const pairsOf = (s: { params: unknown[] }) => JSON.parse(String(s.params[1])) as string[][]
+const pairsOf = (s: { params: unknown[] }) => JSON.parse(String(s.params.at(-1))) as string[][]
 
 const ENDED = new Date('2026-11-20T12:00:00Z')
 const input = (over: Partial<RunAbsenceInput> = {}): RunAbsenceInput => ({
@@ -177,6 +177,16 @@ describe('markListedPresent', () => {
     expect(sent).toHaveLength(2)
   })
 
+  it('backlog 346 v: reads, locks and marks the records of every source sharing the board', async () => {
+    const { tx, sent, resolved } = recorder([0, 0])
+    await mark(tx, ['["a"]'], [])
+    const shared =
+      /r\.source_id = \$\d+::uuid OR \(r\.source_type, r\.namespace\) =\s+\(SELECT s\.type, s\.namespace FROM job_sources s WHERE s\.id = \$\d+::uuid\)/
+    const statements = [...resolved, ...sent]
+    expect(statements).toHaveLength(3)
+    for (const s of statements) expect(s.sql).toMatch(shared)
+  })
+
   it('CR-M-1: locks in the house order (namespace, identity key) before writing', async () => {
     const { tx, sent } = recorder([0, 0])
     await mark(tx, ['["b"]', '["a"]'], [])
@@ -184,6 +194,7 @@ describe('markListedPresent', () => {
       /ORDER BY r\.namespace COLLATE "C", r\.identity_key COLLATE "C"\s+FOR UPDATE$/,
     )
     expect(sent[0]!.params).toEqual([
+      'src-1',
       'src-1',
       JSON.stringify([
         ['ns', '["a"]'],

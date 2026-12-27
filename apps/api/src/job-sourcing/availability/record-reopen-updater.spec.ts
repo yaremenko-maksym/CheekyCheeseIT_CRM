@@ -12,6 +12,8 @@ const input = { sourceRecordId: REC, sourceId: 's', board: 'b', configVersion: 2
 const runRow = {
   id: RUN,
   cycle_id: CYCLE,
+  // The listing run's own config, not the owner's (`input.configVersion`): it may be another source's.
+  config_version: 7,
   coverage: 'FULL_INVENTORY',
   observed_at: '2026-11-01T00:00:00Z',
 }
@@ -43,6 +45,12 @@ describe('reopenObservedRecord (Task 4.6 S8f)', () => {
     expect(select).toContain(`cr.outcome = 'SUCCEEDED'::job_collection_outcome`)
     expect(select).toContain('> coalesce(rec.availability_checked_at')
     expect(select).toContain('JOIN job_run_records jr')
+    // Backlog 346 v: a run of ANY source that lists the record counts, under that source's current
+    // config, so neither the owner's id nor its config version narrows the read.
+    expect(select).toMatch(
+      /JOIN job_sources s ON s\.id = cr\.source_id AND s\.config_version = cr\.config_version/,
+    )
+    expect(statements[1]?.params).toEqual([REC])
     // SR-M-1: the START time, never the end time, is the observation basis.
     expect(select).toMatch(/AND cr\.started_at\s+> coalesce\(rec\.availability_checked_at/)
     expect(select).toContain('ORDER BY cr.started_at DESC')
@@ -66,7 +74,7 @@ describe('reopenObservedRecord (Task 4.6 S8f)', () => {
       basis: 'OBSERVED',
       runId: RUN,
       board: 'b',
-      configVersion: 2,
+      configVersion: 7,
       observedAt: '2026-11-01T00:00:00.000Z',
     })
     // The opportunity is enqueued at its CURRENT revision, with the run's cycle.

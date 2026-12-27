@@ -285,6 +285,8 @@ describe('the dirty-work producer (Task 4.6 S4a, AC 8)', () => {
         ? /SET\s+source_url = \$\d+, last_observed_at = clock_timestamp\(\)/
         : /SET\s+last_observed_at = clock_timestamp\(\)/,
     )
+    expect(update?.sql).toMatch(/source_id = coalesce\(source_id, \$\d+::uuid\)/)
+    expect(update?.params).toContain('s')
     expect(update?.sql).not.toContain('application_url')
     expect(update?.params.includes('https://fixture.test/jobs/a')).toBe(moves)
   })

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed — 2026-11-01. Docs-only; no code, no DDL applied. Supersedes nothing; extends the
+Accepted — 2026-11-01; slices S8a–S8f are built and wired. Supersedes nothing; extends the
 vacancy-sourcing r5 plan (Task 4.6, "Availability reconciliation") and sits beside
 `docs/architecture/2026-10-25-source-fetch-strategy.md` (the collection layer this ADR consumes).
 
@@ -205,6 +205,14 @@ change, and the snapshot on each run records which thresholds were in force.
   it were actually full sweeps, which is the entire validity condition.
 - _Let a >50% drop advance counters for the survivors._ Rejected: a mass drop is a collection fault;
   advancing would mass-close real jobs. It parks the source for review instead.
+
+## Which source's runs count (owner decision 2026-12-27, backlog 346 v)
+
+Sources of one type and namespace can share a record. **Absence** is judged by the runs of the
+record's own source (`job_source_records.source_id`). **Presence** counts from any source: a listing
+refreshes `last_observed_at`, so the record does not expire, and reopens a closed or expired one.
+This replaces the owner-only reopen of 2026-12-15. A record whose source was deleted passes to the
+next source that lists it.
 
 ## Decision 4 — reopen preserves claims and dismissals
 

@@ -215,15 +215,18 @@ async function writeObservation(
   // A link is not content: the newest observation moves it without a revision (a source may issue a
   // new one on each search, and the first one seen can go dead). An older observation never does.
   const link = notOlder ? sql`source_url = ${p.sourceUrl}, ` : sql``
+  // A record without an owner (its source was deleted) is judged by nobody: whoever lists it next
+  // becomes the owner (backlog 346 iv).
+  const owner = sql`source_id = coalesce(source_id, ${owned.sourceId}::uuid)`
   await tx.execute(
     advanced
       ? sql`UPDATE job_source_records
                SET latest_revision_id = ${revisionId}::uuid, source_url = ${p.sourceUrl},
                    application_url = ${p.applicationUrl},
-                   last_observed_at = clock_timestamp(), updated_at = clock_timestamp()
+                   last_observed_at = clock_timestamp(), updated_at = clock_timestamp(), ${owner}
              WHERE id = ${record.id}::uuid`
       : sql`UPDATE job_source_records
-               SET ${link}last_observed_at = clock_timestamp(), updated_at = clock_timestamp()
+               SET ${link}last_observed_at = clock_timestamp(), updated_at = clock_timestamp(), ${owner}
              WHERE id = ${record.id}::uuid`,
   )
 

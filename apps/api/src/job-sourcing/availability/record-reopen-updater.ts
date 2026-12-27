@@ -38,9 +38,11 @@ export interface RecordReopenResult {
 }
 
 /**
- * Reopen the record when a SUCCEEDED run of its source listed it after it was closed/expired. The
- * run's coverage does not matter: being listed is the observation (`present`), whatever the
- * coverage. The newest such run supplies the evidence and the cycle.
+ * Reopen the record when a SUCCEEDED run listed it after it was closed/expired. The run may belong
+ * to any source that lists the record, not only to the one that created it (backlog 346 v, owner
+ * decision 2026-12-27); it must have run under that source's current config. The run's coverage
+ * does not matter: being listed is the observation (`present`). The newest such run supplies the
+ * evidence and the cycle.
  */
 export async function reopenObservedRecord(
   db: MeterDb,
@@ -53,15 +55,14 @@ export async function reopenObservedRecord(
     // ended after it is "older" to that gate, so it must not reopen the record here either, or the
     // record would flap closed/open and bump the opportunity revision each time.
     const { rows } = await tx.execute(
-      sql`SELECT cr.id, cr.cycle_id, cr.coverage::text AS coverage,
+      sql`SELECT cr.id, cr.cycle_id, cr.config_version, cr.coverage::text AS coverage,
                  coalesce(cr.ended_at, cr.started_at) AS observed_at
             FROM job_source_records rec
             JOIN job_run_records jr ON jr.source_record_id = rec.id
             JOIN job_collection_runs cr ON cr.id = jr.run_id
+            JOIN job_sources s ON s.id = cr.source_id AND s.config_version = cr.config_version
            WHERE rec.id = ${input.sourceRecordId}::uuid
              AND rec.availability IN ('CLOSED'::job_availability, 'EXPIRED'::job_availability)
-             AND cr.source_id = ${input.sourceId}::uuid
-             AND cr.config_version = ${input.configVersion}
              AND cr.outcome = 'SUCCEEDED'::job_collection_outcome
              AND cr.started_at
                  > coalesce(rec.availability_checked_at, '-infinity'::timestamptz)
@@ -76,7 +77,7 @@ export async function reopenObservedRecord(
       coverage: String(run['coverage']) as JobCollectionCoverage,
       runId: String(run['id']),
       board: input.board,
-      configVersion: input.configVersion,
+      configVersion: Number(run['config_version']),
       observedAt: new Date(run['observed_at'] as string | number | Date).toISOString(),
     })
     // `present: true` always derives `open`; the narrowing is for the type, not a reachable branch.

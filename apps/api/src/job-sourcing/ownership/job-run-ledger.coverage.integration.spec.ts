@@ -223,6 +223,26 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await runRow(run.runId)).toMatchObject({ received: 2, unchanged: 2 })
     })
 
+    it('backlog 346 v: a posting held by a source sharing the board is present in this run too', async () => {
+      const first = await kit.reporting({ namespace: NS })
+      const second = await kit.reporting({ namespace: NS })
+      await runWith(first, ['a', 'b', 'c'], ok('WINDOW'))
+      await session.admin.query(
+        `UPDATE job_source_records SET last_observed_at = now() - interval '4 days' WHERE source_id = $1`,
+        [first],
+      )
+      const run = await runWith(
+        second,
+        ['own'],
+        ok('WINDOW', { held: [keyOf(first, 'b')], quarantined: [keyOf(first, 'c')] }),
+      )
+      expect((await presentIn(run.runId)).sort()).toEqual(['b', 'c', 'own'])
+      expect(await runRow(run.runId)).toMatchObject({ received: 2, unchanged: 1 })
+      // Only the posting neither source lists is old enough to be looked at by the first one.
+      const next = await runWith(first, ['z'], ok('WINDOW'))
+      expect(await absentOf(next.runId)).toEqual(['a'])
+    })
+
     it('a FAILED run is stored PARTIAL and enqueues nothing, whatever coverage it was handed', async () => {
       const s = await kit.reporting()
       await runWith(s, ['a', 'b'], ok('FULL_INVENTORY'))

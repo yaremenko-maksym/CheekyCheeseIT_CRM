@@ -214,7 +214,7 @@ export interface RunEnding {
   readonly coverage?: JobCollectionCoverage
   /**
    * Backlog 470: identity keys the run saw listed and did not keep. On SUCCEEDED `finish` gives each
-   * existing record of this source a `job_run_records` row and a fresh `last_observed_at`; `held`
+   * existing record it can list a `job_run_records` row and a fresh `last_observed_at`; `held`
    * ones are also counted `received` + `unchanged` (nothing else counted them), `quarantined` ones
    * are already counted through `quarantined` above (each key is one item of that count).
    */

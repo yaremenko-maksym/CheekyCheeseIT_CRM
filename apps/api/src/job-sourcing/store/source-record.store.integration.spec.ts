@@ -748,6 +748,37 @@ describe.skipIf(!hasDatabaseUrl())('source-record store (Task 4.5, real Postgres
     expect(String(rows[0].source_id)).toBe(expectedSource)
   })
 
+  it('backlog 346 iv: a record whose source was deleted belongs to the next source that lists it', async () => {
+    const namespace = ns()
+    const first = await run()
+    const save = async (h: Awaited<ReturnType<typeof run>>) =>
+      (
+        await saveObservationPage(db, h, {
+          observations: [obs(namespace, 'orphan')],
+          checkpoint: specCheckpoint(1),
+        })
+      )[0]!.recordId
+    const recordId = await save(first)
+    const ownerOf = async () => {
+      const { rows } = await session.admin.query(
+        `SELECT source_id FROM job_source_records WHERE id = $1`,
+        [recordId],
+      )
+      return rows[0].source_id as string | null
+    }
+    // A second source that lists an owned record does not take it over.
+    const second = await run()
+    expect(await save(second)).toBe(recordId)
+    expect(await ownerOf()).toBe(await sourceOf(first.runId))
+
+    await session.admin.query(`UPDATE job_source_records SET source_id = NULL WHERE id = $1`, [
+      recordId,
+    ])
+    const third = await run()
+    expect(await save(third)).toBe(recordId)
+    expect(await ownerOf()).toBe(await sourceOf(third.runId))
+  })
+
   it('AC 10: created no legacy suggestion or posting', async () => {
     expect(await legacyCounts(session.admin)).toEqual(legacyBefore)
   })

@@ -233,7 +233,9 @@ Earlier triggers for a catalog review: any `ACCESS_CHANGED` transition, a terms 
   at least half the inventory (`derive-availability.ts`); window expiry and reopen updaters run under the same
   consumer. Detail-gone closure (Greenhouse only) has its own flag `JOB_DETAIL_GONE_CLOSURE_ENABLED`; do not enable it
   before a source is `ON_DEMAND`. **Precondition:** `uq_job_sources_inventory_type_namespace`
-  (`manual-staged/2026-11-02_job_sources_inventory_uniqueness.sql`) — **absent in production** (§13.3).
+  (`manual/2026-11-02_job_sources_inventory_uniqueness.sql`, in the deploy list since backlog 434). Sources that share
+  a type and namespace share records: the record's own source judges absence, a listing by any of them keeps the
+  record open or reopens it (owner decision 2026-12-27).
 - **Retention:** legacy postings 60 days, or 90 while `VACANCY_RETENTION_ENABLED` is `false`
   (`purgeStalePostings`, after the 05:00 DOU run). Queue actions: two years,
   deleted at expiry (`JobQueueActionRetentionCronService`, daily). New store: on by default
