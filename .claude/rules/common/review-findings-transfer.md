@@ -60,7 +60,7 @@ LOW-race one (severity L, `writer=ADMIN`, `impact=none`) never counts toward
 (e.g. a user-visible 500) carries that higher severity and is not LOW-race eligible. The
 `Findings:` control line carries bare identifiers, never the tag, so its count stays arithmetic.
 Master applies the LOW-race rule only on the originating reviewer's tag, copied verbatim into the ledger
-finding row (on any mismatch the review body wins); only a second-opinion finding gets its tag from
+finding row (on any mismatch the review body wins); only a `review`-skill finding gets its tag from
 Master after verification (`contracts.md` §4.2).
 
 The identifier is set **at the moment of writing the review** — not retroactively during transfer.
