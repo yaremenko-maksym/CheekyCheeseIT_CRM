@@ -74,6 +74,9 @@ export function snackbar(p: {
   })
 }
 
+/** Why an undo sent nothing: what its save stored is not there any more. */
+export const UNDO_MOVED = msg`Нічого не змінено: відтоді тут уже зберегли інше значення`
+
 /**
  * «Скасувати» for an action that already has a real reversal endpoint. The message names the
  * object and the change («Архівовано: Олена Коваль»).

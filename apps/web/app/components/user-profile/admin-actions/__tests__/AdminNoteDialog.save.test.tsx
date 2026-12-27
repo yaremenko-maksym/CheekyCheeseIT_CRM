@@ -10,7 +10,7 @@ import { SAVED_VIEW_ERROR, SAVED_VIEW_TEXT } from '@/test/saved-view-error'
 import { AdminNoteDialog } from '../AdminNoteDialog'
 
 const { http, toastError } = vi.hoisted(() => ({
-  http: { patch: vi.fn() },
+  http: { get: vi.fn(), patch: vi.fn() },
   toastError: vi.fn(),
 }))
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
@@ -39,6 +39,7 @@ const save = () => userEvent.click(screen.getByTestId('section-edit-save'))
 
 beforeEach(async () => {
   http.patch.mockReset().mockResolvedValue({ data: {} })
+  http.get.mockReset()
   onClose.mockReset()
   toastError.mockReset()
   act(() => clearSnackbars())
@@ -60,10 +61,26 @@ it.each([
   expect(client.getQueryState(['user-profile', 'u1'])?.isInvalidated).toBe(true)
   expect(client.getQueryState(['user-profile', 'u2'])?.isInvalidated).toBe(false)
   expect(feedback()[0]?.message.message).toBe('Нотатку збережено')
+  http.get.mockResolvedValue({ data: { user: { adminNote: sent } } })
   const run = feedback()[0]?.action?.run
   await act(async () => run?.())
+  expect(http.get).toHaveBeenCalledExactlyOnceWith('/users/u1')
   expect(http.patch).toHaveBeenLastCalledWith('/users/u1/note', { note: was })
   expect(http.patch).toHaveBeenCalledTimes(2)
+})
+
+it('a note that was saved anew since: the undo sends nothing and says so', async () => {
+  open('Стара')
+  fireEvent.change(field(), { target: { value: 'Нова' } })
+  await save()
+  await waitFor(() => expect(feedback()).toHaveLength(1))
+  http.get.mockResolvedValue({ data: { user: { adminNote: 'Ще новіша' } } })
+  const run = feedback()[0]?.action?.run
+  await act(async () => run?.())
+  expect(toastError).toHaveBeenCalledExactlyOnceWith(
+    'Нічого не змінено: відтоді тут уже зберегли інше значення',
+  )
+  expect(http.patch).toHaveBeenCalledTimes(1)
 })
 
 it('saved, but the answer is unavailable: the catalog text, a refetch, the form closes (#1880)', async () => {

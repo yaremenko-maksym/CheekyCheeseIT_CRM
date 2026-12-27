@@ -1651,6 +1651,8 @@ msgstr "It’s still unclear whether the changes were saved. A reminder stays ab
 
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
 #: apps/web/app/components/users/UserWriteBanners.tsx
+#: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
+#: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Схоже, цього користувача вже створено"
 msgstr "This user seems to have been created already"
 
@@ -10233,11 +10235,16 @@ msgstr "Internal error. Try again."
 msgid "Користувач: <0>{name}</0>"
 msgstr "User: <0>{name}</0>"
 
+#: apps/web/app/lib/undo-toast.ts
+msgid "Нічого не змінено: відтоді тут уже зберегли інше значення"
+msgstr "Nothing was changed: another value has been saved here since"
+
 #: apps/web/app/components/user-profile/contract/MissingFieldsBanner.tsx
 msgid "З профілю співробітника (заповніть там):"
 msgstr "From the employee’s profile (fill in there):"
 
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
+#: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Користувач з email <0>{email}</0> уже є в списку. Перевірте його, перш ніж створювати ще раз."
 msgstr "A user with the email <0>{email}</0> is already in the list. Check that user before creating again."
 

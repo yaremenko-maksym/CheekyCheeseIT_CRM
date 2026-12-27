@@ -11,7 +11,7 @@ import {
 } from '@/components/users/user-dialog/useUserDialogMutations'
 import { assertOnline, extractBackendMessage, OfflineError } from '@/lib/axios-utils'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
-import { snackbar } from '@/lib/undo-toast'
+import { feedbackSession, snackbar } from '@/lib/undo-toast'
 import { mayStillRun, sendRequest } from '@/lib/user-writes'
 
 export type EntityType = 'user' | 'team' | 'project'
@@ -128,7 +128,8 @@ export function useArchiveEntity(
       const path = `/${ENDPOINTS[entityType]}/${entityId}`
       return (await sendWrite(entityType, entityId, () => api.delete(path))).data
     },
-    onSuccess: () => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (_data, _sent, session) => {
       qc.invalidateQueries({ queryKey: [`${entityType}s`] })
       qc.invalidateQueries({ queryKey: [entityType, entityId] })
       // Sibling entities affected by cascade
@@ -140,6 +141,7 @@ export function useArchiveEntity(
       if (entityType === 'project') {
         qc.invalidateQueries({ queryKey: ['projects'] })
       }
+      if (session !== feedbackSession()) return
       if (entityType === 'team')
         snackbar({
           message:
@@ -154,7 +156,8 @@ export function useArchiveEntity(
           entityType === 'user' ? t`Користувача заархівовано` : t`Проєкт заархівовано`,
         )
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, _sent, session) => {
+      if (session !== feedbackSession()) return
       if (toldForTeam(entityType, entityId, err)) return
       toast.error(
         extractBackendMessage(err) ??
@@ -195,7 +198,8 @@ export function useUnarchiveEntity(entityType: EntityType, entityId: string, isD
       const path = `/${ENDPOINTS[entityType]}/${entityId}/unarchive${cascade ? '?cascade=true' : ''}`
       return (await sendWrite(entityType, entityId, () => api.post(path))).data
     },
-    onSuccess: (_data, variables) => {
+    onMutate: () => feedbackSession(),
+    onSuccess: (_data, variables, session) => {
       qc.invalidateQueries({ queryKey: [`${entityType}s`] })
       qc.invalidateQueries({ queryKey: [entityType, entityId] })
       if (entityType === 'user' || entityType === 'team') {
@@ -209,6 +213,7 @@ export function useUnarchiveEntity(entityType: EntityType, entityId: string, isD
           qc.invalidateQueries({ queryKey: ['users'] })
         }
       }
+      if (session !== feedbackSession()) return
       if (entityType === 'team')
         snackbar({
           message: isDropTeam
@@ -224,7 +229,8 @@ export function useUnarchiveEntity(entityType: EntityType, entityId: string, isD
               : t`Проєкт відновлено`,
         )
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, _sent, session) => {
+      if (session !== feedbackSession()) return
       // The caller opens the cascade modal for this one; any other 409 has a text to show.
       if (cascadeEntitiesOf(err)) return
       if (toldForTeam(entityType, entityId, err)) return

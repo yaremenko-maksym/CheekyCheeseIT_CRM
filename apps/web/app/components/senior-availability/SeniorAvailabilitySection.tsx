@@ -111,6 +111,13 @@ function AvailabilityForm({
   const qc = useQueryClient()
   const section = useSectionSave()
   const target = `availability ${userId}`
+  const isStored = async (sent: SeniorAvailabilityDto) => {
+    const { data } = await api.get<unknown>(`/users/${userId}/availability`)
+    const now = seniorAvailabilityResponseSchema.parse(data)
+    const same = JSON.stringify(now) === JSON.stringify(sent)
+    if (!same) void qc.invalidateQueries({ queryKey: availabilityKey(userId) })
+    return same
+  }
   const put = async (body: SeniorAvailabilityDto) => {
     const { data } = await api.put<unknown>(`/users/${userId}/availability`, body)
     saves.changed()
@@ -125,7 +132,9 @@ function AvailabilityForm({
           send: () => put(body),
           // The API has no way back to «never set».
           undo:
-            saved && JSON.stringify(saved) !== JSON.stringify(body) ? () => put(saved) : undefined,
+            saved && JSON.stringify(saved) !== JSON.stringify(body)
+              ? { still: () => isStored(body), send: () => put(saved) }
+              : undefined,
           saved: msg`Доступність збережено`,
           // Stryker disable next-line ArrayDeclaration: equivalent, a key that no query has
           refresh: [],

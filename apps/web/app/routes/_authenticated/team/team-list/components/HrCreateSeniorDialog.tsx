@@ -18,6 +18,7 @@ import { api } from '@/lib/axios'
 import {
   assertOnline,
   getApiErrorMessage,
+  hasNoAnswer,
   isUserSavedViewUnavailable,
   translateZodCode,
   translateZodIssue,
@@ -32,9 +33,10 @@ import { toast } from 'sonner'
 import { FormAlert } from '@/components/users/user-dialog/FormAlert'
 import { NEW_SENIOR_SHARE_PERCENT } from '@/components/users/user-dialog/form-defaults'
 import { RolesSection } from '@/components/users/user-dialog/RolesSection'
+import { EmailText } from '@/components/user-profile/RecordSection'
 import { LeaveConfirm } from '@/components/users/user-dialog/UserFormConfirms'
 import {
-  isUnknownOutcome,
+  createFailure,
   NotSentError,
   OtherViewerError,
 } from '@/components/users/user-dialog/useUserDialogMutations'
@@ -126,6 +128,8 @@ export function HrCreateSeniorDialog({
   const sentBefore = useRef(false)
   /** The last send of this form got no answer: it may have created the senior. */
   const unanswered = useRef(false)
+  /** The emails of the sends without an answer: a senior with one of them may be there already. */
+  const lostEmails = useRef(new Set<string>())
   const presses = useDoublePress()
 
   const mutation = useOneAtATime(
@@ -142,26 +146,38 @@ export function HrCreateSeniorDialog({
           if (!same) throw new OtherViewerError()
         }
         sentBefore.current = true
-        return api.post<UserProfileDto>('/users', data)
+        return api.post<UserProfileDto>('/users', data).catch((error: unknown) => {
+          if (hasNoAnswer(error)) lostEmails.current.add(data.email)
+          throw error
+        })
       },
-      onMutate: () => opened.current,
-      onSuccess: (_created, _data, from) => {
+      onMutate: ({ email }) => ({
+        from: opened.current,
+        afterUnknown: lostEmails.current.has(email),
+      }),
+      onSuccess: (_created, _data, { from }) => {
         refresh()
         if (session === feedbackSession())
           snackbar({ message: msg`Сеньйора створено, команду сформовано` })
         if (from === opened.current) close()
       },
-      onError: (error, _data, from) => {
+      onError: (error, _data, sent) => {
         const isSaved = isUserSavedViewUnavailable(error)
+        const kind = createFailure(error, sent?.afterUnknown === true)
         // With no answer the server may have saved it: the list knows.
-        if (isSaved || isUnknownOutcome(error)) refresh()
-        const here = from === opened.current
-        if (here) unanswered.current = isUnknownOutcome(error)
+        if (kind === 'unknown' || kind === 'exists') refresh()
+        const here = sent?.from === opened.current
+        if (here) unanswered.current = kind === 'unknown'
         if (error instanceof OtherViewerError) {
           if (here) close()
           return
         }
-        if ((isSaved || !here) && session === feedbackSession()) toast.error(failure(error))
+        if ((isSaved || !here) && session === feedbackSession())
+          toast.error(
+            kind === 'exists' && !isSaved
+              ? t`Схоже, цього користувача вже створено`
+              : failure(error),
+          )
         if (!here) mutation.reset()
       },
     }),
@@ -221,10 +237,14 @@ export function HrCreateSeniorDialog({
       values.technicalRoles.length > 0 ||
       values.seniorSharePercent !== NEW_SENIOR_SHARE_PERCENT,
   )
-  const unknown = mutation.isError && isUnknownOutcome(mutation.error)
+  const kind = mutation.isError
+    ? createFailure(mutation.error, mutation.context?.afterUnknown === true)
+    : null
+  // Stryker disable next-line StringLiteral: equivalent, the email is read only after a send
+  const email = mutation.variables?.email ?? ''
   /** Created, only the answer could not be built: a toast says so, and nothing typed is at stake. */
   const saved = isUserSavedViewUnavailable(mutation.error)
-  const holds = open && ((dirty && !saved) || mutation.isPending)
+  const holds = open && ((dirty && kind !== 'exists') || mutation.isPending)
   const leaving = useLeaveGuard(holds)
 
   function close() {
@@ -282,7 +302,7 @@ export function HrCreateSeniorDialog({
         }
       >
         <div ref={body}>
-          {unknown ? (
+          {kind === 'unknown' ? (
             <FormAlert
               // Another try says it again.
               key={mutation.submittedAt}
@@ -291,6 +311,18 @@ export function HrCreateSeniorDialog({
               title={<Trans>Невідомо, чи сеньйора створено</Trans>}
             >
               <Trans>Запит ще може виконуватися. Перевірте список команд і спробуйте ще раз.</Trans>
+            </FormAlert>
+          ) : kind === 'exists' && !saved ? (
+            <FormAlert
+              key={mutation.submittedAt}
+              tone="notice"
+              testId="create-senior-exists"
+              title={<Trans>Схоже, цього користувача вже створено</Trans>}
+            >
+              <Trans>
+                Користувач з email <EmailText>{email}</EmailText> уже є в списку. Перевірте його,
+                перш ніж створювати ще раз.
+              </Trans>
             </FormAlert>
           ) : mutation.isError && !saved ? (
             <FormAlert
@@ -536,7 +568,7 @@ export function HrCreateSeniorDialog({
       </ResponsiveSheet>
       <LeaveConfirm
         open={asksToLeave || leaving.status === 'blocked'}
-        reason={mutation.isPending || unknown ? 'writing' : 'create'}
+        reason={mutation.isPending || kind === 'unknown' ? 'writing' : 'create'}
         // Stryker disable next-line StringLiteral: these two reasons do not name the email
         email=""
         onStay={() => {

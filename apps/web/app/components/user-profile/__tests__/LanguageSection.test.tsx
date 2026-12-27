@@ -28,11 +28,11 @@ import { LanguageSection } from '../LanguageSection'
 
 const invalidateMock = vi.fn()
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ invalidate: invalidateMock }),
+  useAuth: () => ({ user: { id: 'u1' }, invalidate: invalidateMock }),
 }))
 
 vi.mock('@/lib/axios', () => ({
-  api: { patch: vi.fn() },
+  api: { get: vi.fn(), patch: vi.fn() },
 }))
 
 vi.mock('sonner', () => ({
@@ -383,6 +383,7 @@ describe('LanguageSection', () => {
       await userEvent.click(screen.getByTestId('locale-option-en'))
       await waitFor(() => expect(feedback()).toHaveLength(1))
       expect(feedback()[0]?.message.message).toBe('Мову інтерфейсу змінено')
+      vi.mocked(api.get).mockResolvedValue({ data: { id: 'u1', locale: 'en' } })
     }
     const undo = () => {
       const run = feedback()[0]?.action?.run
@@ -409,6 +410,21 @@ describe('LanguageSection', () => {
       await waitFor(() => expect(i18n.locale).toBe('uk'))
       expect(isLocaleConfirmedByUser('uk')).toBe(true)
       expect(invalidateMock).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+      ['a language that was chosen anew since', { id: 'u1', locale: 'uk' }],
+      ['another account by now', { id: 'u2', locale: 'en' }],
+    ])('%s: nothing is sent, and it says so', async (_, now) => {
+      await switchToEn()
+      vi.mocked(api.get).mockResolvedValue({ data: now })
+      await undo()
+      expect(api.get).toHaveBeenCalledExactlyOnceWith('/auth/me')
+      expect(api.patch).toHaveBeenCalledTimes(1)
+      // The page is in English by now.
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        'Nothing was changed: another value has been saved here since',
+      )
     })
 
     it('a failed one says so in the language of the page', async () => {

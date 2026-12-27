@@ -58,7 +58,11 @@ export function useRemoveMember(
         // Brought back before the list came without them: it never will.
         undo: self
           ? undefined
-          : () => api.post(`/teams/${teamId}/members`, { userId }).finally(() => over(userId)),
+          : {
+              still: null,
+              send: () =>
+                api.post(`/teams/${teamId}/members`, { userId }).finally(() => over(userId)),
+            },
         undone: msg`Учасника повернуто`,
         saved: self ? msg`Ви вийшли з команди` : msg`Учасника прибрано`,
         refresh: [['team', teamId], ['teams']],

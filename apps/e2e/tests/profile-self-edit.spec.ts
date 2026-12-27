@@ -8,6 +8,7 @@
 import type { Page, Request } from '@playwright/test'
 import { test, expect, USERS, mockAuthAs, buildSelfView, API_GLOB } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { keepSelfWrites } from './fixtures/kept-writes'
 import { jsonValid } from './fixtures/route-helpers'
 import { documentSchema } from '../../../packages/shared/src/schemas/documents'
 import { employeeContractSchema } from '../../../packages/shared/src/schemas/employee-contracts'
@@ -37,6 +38,7 @@ test.describe('Profile self-edit: one section at a time', () => {
       if (isPatchMe(req)) sent.push(req.postDataJSON())
     })
     await mockAuthAs(page, USERS.junior)
+    await keepSelfWrites(page, USERS.junior)
     await editContacts(page, 'Junior Dev')
     const before = await page.getByLabel('Telegram').inputValue()
     await page.getByLabel('Telegram').fill('@e2e_test_handle')

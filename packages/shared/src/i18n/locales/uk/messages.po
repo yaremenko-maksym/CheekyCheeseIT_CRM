@@ -1651,6 +1651,8 @@ msgstr "Ще невідомо, чи зміни збережено. Над спи
 
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
 #: apps/web/app/components/users/UserWriteBanners.tsx
+#: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
+#: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Схоже, цього користувача вже створено"
 msgstr "Схоже, цього користувача вже створено"
 
@@ -10233,11 +10235,16 @@ msgstr "Внутрішня помилка. Спробуйте ще раз."
 msgid "Користувач: <0>{name}</0>"
 msgstr "Користувач: <0>{name}</0>"
 
+#: apps/web/app/lib/undo-toast.ts
+msgid "Нічого не змінено: відтоді тут уже зберегли інше значення"
+msgstr "Нічого не змінено: відтоді тут уже зберегли інше значення"
+
 #: apps/web/app/components/user-profile/contract/MissingFieldsBanner.tsx
 msgid "З профілю співробітника (заповніть там):"
 msgstr "З профілю співробітника (заповніть там):"
 
 #: apps/web/app/components/users/user-dialog/FormFailures.tsx
+#: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Користувач з email <0>{email}</0> уже є в списку. Перевірте його, перш ніж створювати ще раз."
 msgstr "Користувач з email <0>{email}</0> уже є в списку. Перевірте його, перш ніж створювати ще раз."
 

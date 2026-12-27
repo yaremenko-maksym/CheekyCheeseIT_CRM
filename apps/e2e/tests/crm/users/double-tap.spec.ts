@@ -3,6 +3,7 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { test, expect, TEAMS, USERS, API_RE, mockAuthAs } from '../../fixtures'
+import { keepSelfWrites, keepTeamWrites } from '../../fixtures/kept-writes'
 import { jsonValid } from '../../fixtures/route-helpers'
 import { answerUsersList } from '../../fixtures/user-form'
 import { loadMessages, assertInCatalog } from '../../../fixtures/catalog'
@@ -135,6 +136,7 @@ for (const gap of [100, 250, 450]) {
     page,
   }) => {
     await mockAuthAs(page, USERS.junior)
+    await keepSelfWrites(page, USERS.junior)
     const writes = writesOf(page)
     await page.goto('/profile')
     await page.getByRole('button', { name: assertInCatalog(uk, 'Змінити контакти') }).tap()
@@ -159,6 +161,7 @@ for (const gap of [100, 250, 450]) {
   }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     await mockAuthAs(page, USERS.admin)
+    await keepTeamWrites(page, TEAMS[0]!)
     const writes = writesOf(page, 'teams')
     await page.goto(`/team/${TEAMS[0]!.id}`)
     await page.getByTestId('team-edit-button').tap()

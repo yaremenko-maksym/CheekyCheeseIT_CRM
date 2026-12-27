@@ -28,9 +28,18 @@ import { useLeaveGuard } from '@/hooks/use-leave-guard'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { assertOnline, getApiErrorMessage, isUserSavedViewUnavailable } from '@/lib/axios-utils'
 import { focusFirstInvalid } from '@/lib/focus-first-invalid'
-import { dismissUndoOf, feedbackSession, snackbar, undoToast } from '@/lib/undo-toast'
+import { dismissUndoOf, feedbackSession, snackbar, UNDO_MOVED, undoToast } from '@/lib/undo-toast'
 import { mayStillRun, sendRequest } from '@/lib/user-writes'
 import { NEVER_PARKED } from '@/lib/never-parked'
+
+interface SectionUndo {
+  /**
+   * Is what this save stored still there? Asked right before the undo; `false` or a failure means
+   * nothing is sent. `null`: the undo writes over no value.
+   */
+  still: (() => Promise<boolean>) | null
+  send: () => Promise<unknown>
+}
 
 /** One save of a section. */
 export interface SectionSave {
@@ -42,7 +51,7 @@ export interface SectionSave {
   check?: (() => Promise<void>) | undefined
   send: () => Promise<unknown>
   /** The write that brings the previous value back; none where the API cannot. */
-  undo?: (() => Promise<unknown>) | undefined
+  undo?: SectionUndo | undefined
   /** «Телефон збережено». */
   saved: MessageDescriptor
   /** After «Скасувати»; without it: «Попереднє значення повернуто». */
@@ -111,10 +120,17 @@ export function useSectionSave() {
         message,
         subject,
         undo: async () => {
-          if (await run(one, undo))
+          const compare = async () => {
+            if (undo.still && !(await undo.still())) throw new MovedError()
+          }
+          if (await run(one, undo.send, compare))
             snackbar({ message: undone ?? msg`Попереднє значення повернуто` })
         },
-        onError,
+        onError: (error) => {
+          if (!(error instanceof MovedError)) return onError(error)
+          for (const queryKey of one.refresh) void qc.invalidateQueries({ queryKey })
+          toast.error(i18n._(UNDO_MOVED))
+        },
       })
     } else snackbar({ message })
   }

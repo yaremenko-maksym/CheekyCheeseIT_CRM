@@ -631,6 +631,66 @@ describe('HrCreateSeniorDialog submit', () => {
     }
   })
 
+  describe('a try after a lost answer meets «email already exists»', () => {
+    const TAKEN = {
+      response: {
+        status: 409,
+        data: { statusCode: 409, code: 'USER_EMAIL_EXISTS', message: 'taken' },
+      },
+    }
+    const lost = async () => {
+      const user = userEvent.setup()
+      const view = renderDialog()
+      await fillRequired(user)
+      mockedPost.mockRejectedValueOnce({}).mockRejectedValue(TAKEN)
+      const press = screen.getByRole('button', { name: 'Створити' })
+      await user.click(press)
+      await screen.findByTestId('create-senior-unknown')
+      view.invalidate.mockClear()
+      return { user, view, press }
+    }
+
+    it('says at every try that they exist, asks the lists again and leaves without a question', async () => {
+      const { user, view, press } = await lost()
+      for (const times of [2, 3]) {
+        await user.click(press)
+        await waitFor(() => expect(mockedPost).toHaveBeenCalledTimes(times))
+        const alert = await screen.findByTestId('create-senior-exists')
+        expect(alert).toHaveTextContent('Схоже, цього користувача вже створено')
+        expect(alert).toHaveTextContent('sen@cheeky.dev')
+        expect(screen.queryByTestId('create-senior-error')).toBeNull()
+      }
+      expect(view.invalidate).toHaveBeenCalledWith({ queryKey: ['teams'] })
+      expect(view.invalidate).toHaveBeenCalledWith({ queryKey: ['users'] })
+      await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+      expect(view.onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('another email is news about that email: nobody was created with it', async () => {
+      const { user, view, press } = await lost()
+      await user.type(screen.getByPlaceholderText('senior@cheekycheese.dev'), 'x')
+      await user.click(press)
+      expect(await screen.findByTestId('create-senior-error')).toHaveTextContent(
+        'Сеньйора не створено',
+      )
+      expect(screen.queryByTestId('create-senior-exists')).toBeNull()
+      expect(view.invalidate).not.toHaveBeenCalled()
+    })
+
+    it('after the form was closed the toast says it', async () => {
+      const { user, view, press } = await lost()
+      let refuse!: (error: unknown) => void
+      mockedPost.mockReset().mockReturnValue(new Promise((_, reject) => (refuse = reject)) as never)
+      await user.click(press)
+      await waitFor(() => expect(mockedPost).toHaveBeenCalledTimes(1))
+      await user.click(screen.getByRole('button', { name: 'Скасувати' }))
+      await user.click(screen.getByRole('button', { name: 'Закрити' }))
+      expect(view.onClose).toHaveBeenCalledTimes(1)
+      await act(async () => refuse(TAKEN))
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Схоже, цього користувача вже створено')
+    })
+  })
+
   it('a form opened after a lost answer starts anew', async () => {
     const user = userEvent.setup()
     renderDialog()

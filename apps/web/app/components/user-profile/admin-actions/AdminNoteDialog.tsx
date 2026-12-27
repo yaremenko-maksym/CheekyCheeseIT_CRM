@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { UserWithPermissionsResponse } from '@crm/shared'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { Textarea } from '@/components/ui/textarea'
@@ -22,6 +23,10 @@ export function AdminNoteDialog({
   const [stored] = useState(currentNote || null)
   const [note, setNote] = useState(stored ?? '')
   const next = note || null
+  const isStored = async () => {
+    const { data } = await api.get<UserWithPermissionsResponse>(`/users/${userId}`)
+    return (data.user.adminNote || null) === next
+  }
   const write = (value: string | null) => api.patch(`/users/${userId}/note`, { note: value })
 
   return (
@@ -36,7 +41,7 @@ export function AdminNoteDialog({
           : {
               target: `note ${userId}`,
               send: () => write(next),
-              undo: () => write(stored),
+              undo: { still: isStored, send: () => write(stored) },
               saved: msg`Нотатку збережено`,
               refresh: [['user-profile', userId]],
             }

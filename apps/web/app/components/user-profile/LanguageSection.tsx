@@ -3,7 +3,7 @@ import { i18n } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { toast } from 'sonner'
-import { LOCALES, type Locale } from '@crm/shared'
+import { LOCALES, type Locale, type SessionUser } from '@crm/shared'
 import { RecordSection } from './RecordSection'
 import { SegmentedToggle } from '@/components/ui/segmented-toggle'
 import { useAuth } from '@/context/auth'
@@ -15,7 +15,7 @@ import {
   markLocaleConfirmedByUser,
   requestLocaleSwitchFocus,
 } from '@/lib/i18n'
-import { dismissUndoOf, undoToast } from '@/lib/undo-toast'
+import { dismissUndoOf, UNDO_MOVED, undoToast } from '@/lib/undo-toast'
 import { cn } from '@/lib/utils'
 
 /**
@@ -38,7 +38,7 @@ const LOCALE_LABELS: Record<Locale, string> = { uk: 'Українська', en: 
 const FAILED = msg`Не вдалося змінити мову інтерфейсу. Спробуйте ще раз`
 
 export function LanguageSection({ current }: { current: Locale }) {
-  const { invalidate } = useAuth()
+  const { user, invalidate } = useAuth()
   const { t } = useLingui()
   // Tracks whether a choice is in flight — dims the wrapper (`opacity-60` +
   // `aria-busy`) and guards re-entry in `choose` below, blocking a second
@@ -126,6 +126,12 @@ export function LanguageSection({ current }: { current: Locale }) {
         message: msg`Мову інтерфейсу змінено`,
         subject: 'locale',
         undo: async () => {
+          const { data: now } = await api.get<SessionUser>('/auth/me')
+          if (now.id !== user?.id || now.locale !== locale) {
+            invalidate()
+            toast.error(i18n._(UNDO_MOVED))
+            return
+          }
           await api.patch('/users/me', { locale: current })
           markLocaleConfirmedByUser(current)
           await activateLocale(current)

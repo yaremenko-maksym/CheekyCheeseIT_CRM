@@ -121,6 +121,13 @@ export const selfRequest = (
   user: UserProfileDto,
 ): CheckedSelfRequest => GROUPS[group](value, user)
 
+/** Does the profile hold what `body` sent? */
+export const holdsSent = (body: SelfRequest['body'], user: UserProfileDto): boolean =>
+  Object.entries(body).every(
+    ([field, sent]) =>
+      JSON.stringify(user[field as keyof UserProfileDto] ?? null) === JSON.stringify(sent),
+  )
+
 /** The write that brings the previous values back; `null` where the API would refuse them. */
 export function previousValues(body: UpdateProfileDto, user: UserProfileDto) {
   const before = Object.fromEntries(

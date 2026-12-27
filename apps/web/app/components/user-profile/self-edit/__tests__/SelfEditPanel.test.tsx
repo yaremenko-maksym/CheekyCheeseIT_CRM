@@ -69,7 +69,8 @@ let seq = 0
 
 function open(group: SelfEditGroup, over: Partial<UserProfileDto> = {}) {
   const user = { ...OLEH, id: `u${++seq}`, ...over }
-  http.get.mockReset().mockResolvedValue({ data: { user } })
+  // Like the server: what was saved is read back.
+  http.get.mockReset().mockImplementation(async () => ({ data: { user: cachedUser() } }))
   client = new QueryClient()
   client.setQueryData(['user-profile', 'me'], { user, viewPermissions: 'kept' })
   return render(<SelfEditPanel user={user} group={group} onClose={onClose} />, {
@@ -141,6 +142,19 @@ describe('contacts', () => {
     expect(cachedUser().phone).toBe('+380671234567')
   })
 
+  it('a value that was saved anew since: the undo sends nothing and says so', async () => {
+    open('contacts')
+    type('Телефон', '+380501112233')
+    await save()
+    await waitFor(() => expect(feedback()).toHaveLength(1))
+    http.get.mockResolvedValue({ data: { user: { ...cachedUser(), phone: '+380670000000' } } })
+    await undo()
+    expect(toastError).toHaveBeenCalledExactlyOnceWith(
+      'Нічого не змінено: відтоді тут уже зберегли інше значення',
+    )
+    expect(http.patch).toHaveBeenCalledTimes(1)
+  })
+
   it('neither a save nor its undo reaches another account signed in by now', async () => {
     sameUser.mockResolvedValueOnce(false)
     open('contacts')
@@ -165,6 +179,7 @@ describe('contacts', () => {
     await waitFor(() => expect(feedback()).toHaveLength(1))
     http.patch.mockRejectedValueOnce(refused('Ні'))
     await undo()
+    expect(http.patch).toHaveBeenCalledTimes(2)
     expect(toastError).toHaveBeenCalledTimes(1)
     expect(cachedUser().telegram).toBe('@oleh_new')
   })

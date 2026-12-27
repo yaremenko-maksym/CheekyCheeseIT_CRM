@@ -7,6 +7,7 @@ import { api } from '@/lib/axios'
 import { useOneAtATime } from '@/hooks/use-one-at-a-time'
 import { assertOnline, getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
 import { NEVER_PARKED } from '@/lib/never-parked'
+import { feedbackSession } from '@/lib/undo-toast'
 
 // ─── Action state ─────────────────────────────────────────────────────────────
 
@@ -127,12 +128,14 @@ export function useSaveContractBody(userId: string) {
       const res = await api.patch<unknown>(`/users/${userId}/contract`, { bodyMarkdown })
       return employeeContractSchema.parse(res.data)
     },
+    onMutate: () => feedbackSession(),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
     },
-    onError: async (err: unknown) => {
+    onError: async (err: unknown, _sent, session) => {
       // SO8-M-2: refetch first, so the page already shows the current status when the toast lands.
       await refetchContractOn409(qc, userId, err)
+      if (session !== feedbackSession()) return
       toast.error(getApiErrorMessage(err, t`Не вдалося зберегти контракт`))
     },
   })
@@ -150,11 +153,13 @@ export function useMarkContractReady(userId: string) {
       const res = await api.post<unknown>(`/users/${userId}/contract/ready`)
       return employeeContractSchema.parse(res.data)
     },
+    onMutate: () => feedbackSession(),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
     },
-    onError: async (err: unknown) => {
+    onError: async (err: unknown, _sent, session) => {
       await refetchContractOn409(qc, userId, err)
+      if (session !== feedbackSession()) return
       // The refusal can name several fields to fill in: the default 4 s is too short to read it.
       toast.error(getApiErrorMessage(err, t`Не вдалося позначити готовим`), { duration: 10_000 })
     },
@@ -176,14 +181,16 @@ export function useRevertContract(userId: string) {
       const res = await api.post<unknown>(`/users/${userId}/contract/revert`, body)
       return employeeContractSchema.parse(res.data)
     },
+    onMutate: () => feedbackSession(),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: contractKeys.detail(userId) }),
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: async (err: unknown) => {
+    onError: async (err: unknown, _sent, session) => {
       await refetchContractOn409(qc, userId, err)
+      if (session !== feedbackSession()) return
       toast.error(getApiErrorMessage(err, t`Не вдалося повернути в чернетку`))
     },
   })
@@ -201,14 +208,16 @@ export function useResetContractToTemplate(userId: string) {
       const res = await api.post<unknown>(`/users/${userId}/contract/reset`)
       return employeeContractSchema.parse(res.data)
     },
+    onMutate: () => feedbackSession(),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: contractKeys.detail(userId) }),
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: async (err: unknown) => {
+    onError: async (err: unknown, _sent, session) => {
       await refetchContractOn409(qc, userId, err)
+      if (session !== feedbackSession()) return
       toast.error(getApiErrorMessage(err, t`Не вдалося скинути до шаблону`))
     },
   })
@@ -275,15 +284,17 @@ export function useSaveContractCustomValues(userId: string) {
       })
       return employeeContractSchema.parse(res.data)
     },
+    onMutate: () => feedbackSession(),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: contractKeys.detail(userId) }),
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: async (err: unknown) => {
+    onError: async (err: unknown, _sent, session) => {
       // SO9-M-1: DRAFT-only write — on a 409 refetch first, then toast (same order as the other hooks).
       await refetchContractOn409(qc, userId, err)
+      if (session !== feedbackSession()) return
       toast.error(getApiErrorMessage(err, t`Не вдалося зберегти значення змінних`))
     },
   })

@@ -20,6 +20,7 @@ import { isStillSignedInAs } from '@/context/auth'
 import { api } from '@/lib/axios'
 import { SectionEditPanel, type SectionSave } from '../SectionEditPanel'
 import {
+  holdsSent,
   previousValues,
   savedMessage,
   selfRequest,
@@ -79,7 +80,15 @@ export function SelfEditPanel({
           ? () => assertSamePayout('/users/me', stored)
           : undefined,
       send: () => write(request),
-      undo: previous ? () => write({ path: '/users/me', body: previous }) : undefined,
+      undo: previous
+        ? {
+            still: async () => {
+              const { data } = await api.get<UserWithPermissionsResponse>('/users/me')
+              return holdsSent(request.body, data.user)
+            },
+            send: () => write({ path: '/users/me', body: previous }),
+          }
+        : undefined,
       saved: savedMessage(request),
       // The name stands in the header menu too.
       refresh: [ME, ['auth', 'me']],

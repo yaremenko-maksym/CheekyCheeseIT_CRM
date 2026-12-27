@@ -8,11 +8,13 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { clearSnackbars } from '@/lib/undo-toast'
 import { ProfileCredentialsSection } from '../ProfileCredentialsSection'
 
-const { http, viewer } = vi.hoisted(() => ({
+const { http, viewer, toastError } = vi.hoisted(() => ({
+  toastError: vi.fn(),
   http: { get: vi.fn(), patch: vi.fn() },
   viewer: { id: 'v1', role: 'ADMIN' as string | undefined },
 }))
 vi.mock('@/lib/axios', () => ({ api: http }))
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
 vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: viewer.role ? viewer : null }) }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
@@ -57,6 +59,7 @@ beforeEach(async () => {
       Promise.resolve({ data: url.endsWith('/reveal') ? { password: 'old-one' } : [CREDENTIAL] }),
     )
   http.patch.mockReset().mockResolvedValue({ data: {} })
+  toastError.mockReset()
   act(() => clearSnackbars())
   await loadCatalog('uk')
 })
@@ -100,9 +103,34 @@ it('the other fields come back with «Скасувати»', async () => {
     notes: 'двофакторний вхід',
   })
   expect(feedback()[0]?.message.message).toBe('Дані для входу збережено')
+  // The name is another one by now: this save did not touch it, so it is no obstacle.
+  http.get.mockResolvedValue({
+    data: [
+      { ...CREDENTIAL, id: '33333333-3333-4333-8333-333333333333' },
+      { ...CREDENTIAL, label: 'GitLab', login: null, notes: 'двофакторний вхід' },
+    ],
+  })
   const run = feedback()[0]?.action?.run
   await act(async () => run?.())
   expect(http.patch).toHaveBeenLastCalledWith(URL_, { login: 'danylo', notes: null })
+})
+
+it.each([
+  ['saved anew since', [{ ...CREDENTIAL, login: 'marta' }]],
+  ['deleted since', []],
+])('a login that was %s: the undo sends nothing and says so', async (_, now) => {
+  await show()
+  await edit()
+  type(/^Логін/, 'oleh')
+  await save()
+  await waitFor(() => expect(feedback()).toHaveLength(1))
+  http.get.mockResolvedValue({ data: now })
+  const run = feedback()[0]?.action?.run
+  await act(async () => run?.())
+  expect(toastError).toHaveBeenCalledExactlyOnceWith(
+    'Нічого не змінено: відтоді тут уже зберегли інше значення',
+  )
+  expect(http.patch).toHaveBeenCalledTimes(1)
 })
 
 it('a login and a URL that are not stored are empty fields', async () => {

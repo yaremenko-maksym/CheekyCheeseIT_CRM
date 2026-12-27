@@ -295,6 +295,36 @@ it('useUnarchiveEntity: two presses before the next render send one request', as
   expect(api.post).toHaveBeenCalledTimes(1)
 })
 
+describe('another account signed in before the answer', () => {
+  const REFUSED = { response: { status: 400, data: { message: 'no' } } }
+  it.each([
+    ['archive, done', useArchiveEntity, 'user', null],
+    ['archive, refused', useArchiveEntity, 'user', REFUSED],
+    ['archive of a team, no answer', useArchiveEntity, 'team', {}],
+    ['restore, done', useUnarchiveEntity, 'team', null],
+    ['restore, refused', useUnarchiveEntity, 'user', REFUSED],
+  ] as const)('%s: nothing is said to them', async (name, hook, type, error) => {
+    let end!: () => void
+    const answer = new Promise((resolve, reject) => {
+      end = () => (error ? reject(error as Error) : resolve({ data: {} }))
+    })
+    vi.mocked(api.delete).mockReturnValue(answer as never)
+    vi.mocked(api.post).mockReturnValue(answer as never)
+    renderProbe<never>(() => hook(type, name) as never, undefined as never)
+    await userEvent.click(screen.getByTestId('fire'))
+    await waitFor(() =>
+      expect(vi.mocked(api.delete).mock.calls.length + vi.mocked(api.post).mock.calls.length).toBe(
+        1,
+      ),
+    )
+    act(() => clearSnackbars())
+    await act(async () => end())
+    expect(said()).toEqual([])
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
 describe('offline', () => {
   it('useArchiveImpact: the failure shows at once, the reconnect loads the consequences', async () => {
     onlineManager.setOnline(false)

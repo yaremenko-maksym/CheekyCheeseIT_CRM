@@ -101,7 +101,7 @@ describe('«Редагувати команду»', () => {
       ).toBe('Омега'),
     )
     await undo()
-    expect(writes()[1]!.body).toEqual({ name: 'Альфа' })
+    await waitFor(() => expect(writes()[1]?.body).toEqual({ name: 'Альфа' }))
     expect(await screen.findByRole('heading', { name: 'Альфа' })).toBeTruthy()
   })
 
@@ -147,6 +147,40 @@ describe('«Редагувати команду»', () => {
     )
   })
 
+  it.each([
+    ['the name', /^Назва/, { name: 'Сигма' }],
+    ['the notes', /^Нотатки/, { notes: 'Щосереди' }],
+  ])('%s was saved anew since: the undo sends nothing and says so', async (_, label, since) => {
+    const { user } = await open('/team/alpha', 'team-edit-button')
+    await user.type(await screen.findByLabelText(label), '!')
+    await user.click(save())
+    await waitFor(() => expect(said()).toEqual(['Зміни збережено']))
+    server.teams = [{ ...server.teams[0]!, ...since }]
+    await undo()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        'Нічого не змінено: відтоді тут уже зберегли інше значення',
+      ),
+    )
+    expect(writes()).toHaveLength(1)
+    // The page shows what is there now.
+    expect(await screen.findByText(Object.values(since)[0]!)).toBeTruthy()
+  })
+
+  it('an undo that cannot read the team sends nothing', async () => {
+    const { user } = await open('/team/alpha', 'team-edit-button')
+    await user.type(await screen.findByLabelText(/^Назва/), '!')
+    await user.click(save())
+    await waitFor(() => expect(said()).toEqual(['Зміни збережено']))
+    await settle()
+    server.answers['GET /teams/alpha'] = () => Promise.reject(new Error(''))
+    await undo()
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith('Не вдалося зберегти зміни'),
+    )
+    expect(writes()).toHaveLength(1)
+  })
+
   it('nothing changed: the form closes and nothing is sent', async () => {
     const { user } = await open('/team/alpha', 'team-edit-button')
     await user.click(save())
@@ -160,7 +194,7 @@ describe('«Редагувати команду»', () => {
     server.teams = [{ ...ALPHA, name: 'Омега' }]
     await user.click(save())
     await waitFor(() => expect(said()).toEqual(['Зміни збережено']))
-    server.teams = [{ ...ALPHA, name: 'Сигма' }]
+    server.teams = [{ ...server.teams[0]!, name: 'Сигма' }]
     await undo()
     await waitFor(() => expect(writes()).toHaveLength(2))
     const notes = ALPHA.notes ?? ''

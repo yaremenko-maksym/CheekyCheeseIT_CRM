@@ -69,7 +69,7 @@ function UsersPage() {
   useEffect(
     () => {
       const raw = Object.fromEntries(new URLSearchParams(window.location.search))
-      if (isLegacyArchivedLink(raw)) void navigate({ search: (prev) => prev, replace: true })
+      if (isLegacyArchivedLink(raw)) void navigate({ search: parseUsersSearch, replace: true })
     },
     // Stryker disable next-line ArrayDeclaration: equivalent, the router keeps one navigate for the route
     [navigate],

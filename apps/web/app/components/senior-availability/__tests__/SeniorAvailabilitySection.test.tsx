@@ -103,6 +103,7 @@ describe('SeniorAvailabilitySection', () => {
     // «Скасувати» puts the day back with one write.
     await waitFor(() => expect(feedback()[0]?.kind).toBe('undo'))
     const free = { status: 'FREE', availableFrom: FUTURE }
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'BUSY' } })
     vi.mocked(api.put).mockResolvedValue({ data: free })
     const run = feedback()[0]?.action?.run
     await act(async () => run?.())
@@ -110,6 +111,25 @@ describe('SeniorAvailabilitySection', () => {
     expect(vi.mocked(api.put)).toHaveBeenLastCalledWith(`/users/${USER}/availability`, free)
     await waitFor(() =>
       expect(screen.getByTestId('senior-availability-current')).toHaveTextContent('Вільно з'),
+    )
+  })
+
+  it('a day that was saved anew since: the undo sends nothing, says so and shows it', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'FREE', availableFrom: FUTURE } })
+    vi.mocked(api.put).mockResolvedValue({ data: { status: 'BUSY' } })
+    renderSection()
+    await userEvent.click(await screen.findByTestId('senior-availability-status-busy'))
+    await userEvent.click(screen.getByTestId('senior-availability-save'))
+    await waitFor(() => expect(feedback()[0]?.kind).toBe('undo'))
+    vi.mocked(api.get).mockResolvedValue({ data: { status: 'FREE', availableFrom: '2099-12-24' } })
+    const run = feedback()[0]?.action?.run
+    await act(async () => run?.())
+    expect(vi.mocked(toast.error)).toHaveBeenCalledExactlyOnceWith(
+      'Нічого не змінено: відтоді тут уже зберегли інше значення',
+    )
+    expect(vi.mocked(api.put)).toHaveBeenCalledTimes(1)
+    await waitFor(() =>
+      expect(screen.getByTestId('senior-availability-current')).toHaveTextContent('24 груд.'),
     )
   })
 

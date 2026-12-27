@@ -1,5 +1,5 @@
 /** Who can be removed, added or made the senior, and whose projects a team shows. */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ProjectDto, Role, TeamDto } from '@crm/shared'
 import {
   activeMember,
@@ -157,6 +157,15 @@ describe('addMemberCandidates', () => {
       ['senior', 'У команді вже є сеньйор'],
       ['in', 'Уже в команді'],
     ])
+  })
+
+  it('the projects are gone through once, however many people are offered', () => {
+    const members = vi.fn(() => [{ userId: 'busy', leftAt: null }])
+    const project = Object.defineProperty({ archivedAt: null }, 'members', { get: members })
+    const people = ['busy', 'a', 'b', 'c'].map((id) => user(id, 'JUNIOR', id))
+    const offered = addMemberCandidates(people, team([]), [project as ProjectDto], 'ADMIN', 'uk')
+    expect(offered.map((u) => u.id)).toEqual(['a', 'b', 'c', 'busy'])
+    expect(members).toHaveBeenCalledTimes(1)
   })
 
   it('a team without a senior takes one', () => {

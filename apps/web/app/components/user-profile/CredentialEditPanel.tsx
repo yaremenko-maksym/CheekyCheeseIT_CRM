@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { FormIssues } from '@/components/users/form-issues'
 import { Field } from '@/components/users/section'
+import { credentialListSchema } from '@/hooks/use-credentials'
 import { api } from '@/lib/axios'
 import { translateZodIssue } from '@/lib/axios-utils'
 import { SectionEditPanel } from './SectionEditPanel'
@@ -50,6 +51,17 @@ export function CredentialEditPanel({
   }
   const write = (body: unknown) => api.patch(`/users/${userId}/credentials/${credential.id}`, body)
   const newPassword = value.password !== ''
+  /** Does this login still hold what this form sent? */
+  const isStored = async () => {
+    const { data } = await api.get<unknown>(`/users/${userId}/credentials`)
+    const now = credentialListSchema.parse(data).find(({ id }) => id === credential.id)
+    return (
+      now !== undefined &&
+      Object.entries(parsed.data ?? {}).every(
+        ([field, sent]) => now[field as keyof ProjectCredential] === sent,
+      )
+    )
+  }
 
   return (
     <SectionEditPanel
@@ -64,7 +76,9 @@ export function CredentialEditPanel({
               target: `credential ${credential.id}`,
               send: () => write(parsed.data),
               // The old password is not here, and the API does not keep it.
-              undo: newPassword ? undefined : () => write(bodyOf(initial)),
+              undo: newPassword
+                ? undefined
+                : { still: isStored, send: () => write(bodyOf(initial)) },
               saved: newPassword ? msg`Пароль збережено` : msg`Дані для входу збережено`,
               refresh: [['user-credentials', userId]],
             }

@@ -59,6 +59,9 @@ export function EditTeamDialog({
   const notesChanged = notes !== stored.notes
   const dirty = nameChanged || notesChanged || shareChanged
 
+  const sent = { name: name.trim(), notes, share }
+  const changed = { name: nameChanged, notes: notesChanged, share: shareChanged }
+
   /** The team as it is right before the send: a value that somebody changed since is not replaced. */
   const compare = async () => {
     const there = valuesOf(
@@ -66,11 +69,9 @@ export function EditTeamDialog({
         throw new NotSentError(false)
       }),
     )
-    const typedNow = { name: name.trim(), notes, share }
-    const changed = { name: nameChanged, notes: notesChanged, share: shareChanged }
-    const differ = FIELDS.filter((field) => changed[field] && typedNow[field] !== there[field])
+    const differ = FIELDS.filter((field) => changed[field] && sent[field] !== there[field])
     if (differ.every((field) => there[field] === stored[field])) return there
-    const texts = { name: typedNow.name, notes, share: shareText(share) }
+    const texts = { name: sent.name, notes, share: shareText(share) }
     setMine(Object.fromEntries(differ.map((field) => [field, [texts[field]]])))
     setStored(there)
     setName(there.name)
@@ -80,16 +81,10 @@ export function EditTeamDialog({
   }
 
   const write = (body: UpdateTeamDto) => api.patch(`/teams/${team.id}`, body)
-  // A change needs a name with it. An untouched one goes as it is now, not as it was when the form
-  // opened: another person may have renamed the team since.
-  const nameNow = () =>
-    fetchTeam(team.id).then(
-      (now) => now.name,
-      () => team.name,
-    )
-
   const prepare = (): SectionSave | null => {
     if (!dirty) return null
+    // A change needs a name with it. An untouched one goes as it is now, not as it was when the form
+    // opened: another person may have renamed the team since.
     let nameThere = stored.name
     return {
       target: `team ${team.id}`,
@@ -98,17 +93,24 @@ export function EditTeamDialog({
       },
       send: () =>
         write({
-          name: nameChanged ? name.trim() : nameThere,
+          name: nameChanged ? sent.name : nameThere,
           // Only when changed: another person may have written them since the form opened.
           ...(notesChanged && { notes }),
           ...(shareChanged && { seniorSharePercentOverride: share }),
         }),
-      undo: async () =>
-        write({
-          name: nameChanged ? stored.name : await nameNow(),
-          ...(notesChanged && { notes: stored.notes }),
-          ...(shareChanged && { seniorSharePercentOverride: stored.share }),
-        }),
+      undo: {
+        still: async () => {
+          const there = valuesOf(await fetchTeam(team.id))
+          nameThere = there.name
+          return FIELDS.every((field) => !changed[field] || there[field] === sent[field])
+        },
+        send: () =>
+          write({
+            name: nameChanged ? stored.name : nameThere,
+            ...(notesChanged && { notes: stored.notes }),
+            ...(shareChanged && { seniorSharePercentOverride: stored.share }),
+          }),
+      },
       saved: msg`Зміни збережено`,
       refresh: [['team', team.id], ['teams']],
       ...(shareChanged && {

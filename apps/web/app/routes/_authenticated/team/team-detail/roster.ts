@@ -64,10 +64,13 @@ export function addMemberCandidates(
 ): CandidateUser[] {
   const inTeam = new Set(team.members.map((m) => m.userId))
   const hasSenior = team.members.some((m) => m.role === 'SENIOR')
-  const onProject = (id: string) =>
-    projects.some(
-      (p) => p.archivedAt === null && p.members?.some((m) => m.leftAt === null && m.userId === id),
-    )
+  const onProject = new Set(
+    projects
+      .filter((p) => p.archivedAt === null)
+      .flatMap((p) => p.members ?? [])
+      .filter((m) => m.leftAt === null)
+      .map((m) => m.userId),
+  )
   const byName = compareNames(locale)
   return users
     .filter((u) => isAddMemberCandidate(u.role, viewerRole))
@@ -77,7 +80,7 @@ export function addMemberCandidates(
         return { ...u, disabledReason: msg`У команді вже є сеньйор` }
       if (viewerRole !== 'ADMIN' && (u.role === 'SENIOR' || u.role === 'DROP'))
         return { ...u, disabledReason: msg`Додає лише адміністратор` }
-      if (u.role === 'JUNIOR' && onProject(u.id))
+      if (u.role === 'JUNIOR' && onProject.has(u.id))
         return { ...u, disabledReason: msg`Уже має активний проєкт` }
       return u
     })
