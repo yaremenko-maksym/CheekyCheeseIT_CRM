@@ -4,8 +4,14 @@
  * real document or render against a deadline are in `resume-render-responsiveness.timing.spec.ts`.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RESUME_DOCX_MIME, RESUME_LIMITS, RESUME_SOURCE_MAX_BYTES } from '@crm/shared'
-import { buildDocx } from '../test/resume-fixtures'
+import {
+  RESUME_DOCX_MIME,
+  RESUME_LIMITS,
+  RESUME_PDF_MIME,
+  RESUME_SOURCE_MAX_BYTES,
+  encodeResumeMessage,
+} from '@crm/shared'
+import { buildDocx, buildPdfWithRawContentStream, repeatedBuffer } from '../test/resume-fixtures'
 import { RESUME_EXTRACTION_MODELS, ResumeAiService } from './resume-ai.service'
 import { MAX_DOCX_PARSED_BYTES, MAX_DOCX_UNCOMPRESSED_BYTES } from './resume-source.util'
 import {
@@ -99,6 +105,17 @@ describe('resume limits: each one against the limit it must fit', () => {
       expect(pipeCap).toBeGreaterThanOrEqual(JSON.stringify({ ok: true, text }).length)
     },
   )
+
+  // Stored once, it fits the byte cap; read once per page, it did not finish in 240 s.
+  it('a PDF whose 30 pages share 31 MiB is refused before the parser starts', async () => {
+    vi.mocked(runSandboxed).mockClear()
+    const pdf = buildPdfWithRawContentStream(repeatedBuffer('q Q ', 31 * 1024 * 1024), 30)
+
+    await expect(
+      new ResumeTextExtractionService().extract(pdf, RESUME_PDF_MIME, { timeoutMs: 1 }),
+    ).rejects.toThrow(encodeResumeMessage('RESUME_FILE_TOO_COMPLEX'))
+    expect(runSandboxed).not.toHaveBeenCalled()
+  })
 
   it('each DOCX budget can be reached under the budget around it', () => {
     expect(MAX_DOCX_UNCOMPRESSED_BYTES).toBeGreaterThan(MAX_DOCX_PARSED_BYTES)
