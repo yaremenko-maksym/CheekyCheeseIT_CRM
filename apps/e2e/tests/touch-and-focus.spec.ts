@@ -207,6 +207,54 @@ test('a click outside straight from the changed email asks first and keeps the d
   expect(writes).toEqual([])
 })
 
+test('Escape straight from the changed email asks first and keeps the dialog', async ({
+  asAdmin: page,
+}) => {
+  const { email, writes, dialog } = await changeEmail(page)
+  await email.press('Escape')
+  const question = page.getByTestId('user-dialog-leave')
+  await expect(question).toBeVisible()
+  await expect(page.getByTestId('user-dialog-leave-act')).toBeEnabled()
+  await page.getByTestId('user-dialog-leave-safe').click()
+  await expect(question).toHaveCount(0)
+  await expect(email).toHaveValue('senior-changed@cheekycheese.dev')
+  await expect(email).toBeFocused()
+  await email.press('Escape')
+  await expect(page.getByTestId('user-dialog-leave-act')).toBeEnabled()
+  await page.getByTestId('user-dialog-leave-act').click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toEqual([])
+})
+
+test('the corner X straight from a wrong email asks at the first click', async ({
+  asAdmin: page,
+}) => {
+  const { email, writes, dialog } = await changeEmail(page)
+  await email.fill('senior-changed')
+  // Between the press and the release, as a hand does: the error line had the time to appear.
+  await dialog.getByTestId('dialog-close').click({ delay: 100 })
+  await expect(page.getByTestId('user-dialog-leave')).toBeVisible()
+  await expect(page.getByTestId('user-dialog-leave-act')).toBeEnabled()
+  await page.getByTestId('user-dialog-leave-act').click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toEqual([])
+})
+
+test('the corner X closes a dialog with a wrong field at the first click', async ({
+  asAdmin: page,
+}) => {
+  // High enough for the dialog to grow when the error line appears: that moved the X away.
+  await page.setViewportSize({ width: 1440, height: 1300 })
+  await page.goto('/finance')
+  await page.getByRole('button', { name: 'Нова транзакція' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Витрата компанії або спільна з менеджером' }).click()
+  await dialog.getByTestId('amount-currency-amount-input').fill('1 0')
+  // Between the press and the release, as a hand does: the error line had the time to appear.
+  await dialog.getByTestId('dialog-close').click({ delay: 100 })
+  await expect(dialog).toHaveCount(0)
+})
+
 test.describe('a tap straight from the changed email', () => {
   test.use({ hasTouch: true })
   test('on Save opens the warning first, and nothing is sent', async ({ asAdmin: page }) => {

@@ -189,6 +189,91 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     expect(screen.getByTestId('user-dialog-bank-recipient')).toHaveValue('Іваненко Іван')
   })
 
+  const pressEscape = (field: HTMLElement) => void fireEvent.keyDown(field, { key: 'Escape' })
+  const pressCornerX = () => void fireEvent.click(screen.getByTestId('dialog-close'))
+  const WAYS = [
+    ['Escape', pressEscape],
+    ['the corner X', pressCornerX],
+  ] as const
+  const TYPED = [
+    ['a changed email', 'user-dialog-email', 'new@example.com'],
+    ['an emptied email', 'user-dialog-email', ''],
+    ['a changed name', 'user-dialog-name', 'Інше імʼя'],
+  ] as const
+
+  it.each(WAYS.flatMap(([way, press]) => TYPED.map((typed) => [way, ...typed, press] as const)))(
+    '%s in %s asks first and keeps the dialog with what was typed',
+    async (_way, _what, testId, value, press) => {
+      mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
+      const onClose = vi.fn()
+      render(<UserDialog mode="edit" user={slimListItem as never} onClose={onClose} />)
+      const field = screen.getByTestId(testId)
+      field.focus()
+      fireEvent.change(field, { target: { value } })
+      expect(screen.queryByTestId('user-dialog-leave')).toBeNull()
+
+      press(field)
+      expect(screen.getByTestId('user-dialog-leave')).toBeInTheDocument()
+      expect(onClose).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByTestId('user-dialog-leave-safe'))
+      await waitFor(() => expect(field).toHaveFocus())
+      expect(screen.queryByTestId('user-dialog-leave')).toBeNull()
+      expect(field).toHaveValue(value)
+      expect(onClose).not.toHaveBeenCalled()
+
+      press(field)
+      fireEvent.click(screen.getByTestId('user-dialog-leave-act'))
+      expect(onClose).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it.each([
+    ['about the email', 'email-change-warning', 'goes away', null],
+    ['about the email', 'email-change-warning', 'changes', { ...slimListItem, id: 'junior-8' }],
+    ['about leaving', 'user-dialog-leave', 'goes away', null],
+    ['about leaving', 'user-dialog-leave', 'changes', { ...slimListItem, id: 'junior-8' }],
+  ])('the open question %s (%s) leaves with its user, when the user %s', async (...row) => {
+    const [, question, , next] = row
+    mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
+    const { rerender } = render(dialog(slimListItem))
+    const email = screen.getByTestId('user-dialog-email')
+    fireEvent.change(email, { target: { value: 'new@example.com' } })
+    if (question === 'user-dialog-leave') pressEscape(email)
+    else fireEvent.click(screen.getByTestId('user-dialog-submit'))
+    expect(await screen.findByTestId(question)).toBeInTheDocument()
+
+    rerender(dialog(next))
+    await waitFor(() => expect(screen.queryByTestId(question)).toBeNull())
+    // Nor is it there when the first user is opened again.
+    rerender(dialog(slimListItem))
+    expect(screen.getByTestId('user-dialog-email')).toHaveValue(fullProfileResponse.user.email)
+    expect(screen.queryByTestId(question)).toBeNull()
+  })
+
+  it.each(WAYS)('%s in the stored email closes the dialog at once', (_way, press) => {
+    mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
+    const onClose = vi.fn()
+    render(<UserDialog mode="edit" user={slimListItem as never} onClose={onClose} />)
+    const email = screen.getByTestId('user-dialog-email')
+    email.focus()
+    press(email)
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('user-dialog-leave')).toBeNull()
+  })
+
+  it('Escape in the typed email of a new user asks about leaving, not about the email', () => {
+    const onClose = vi.fn()
+    render(<UserDialog mode="create" open onClose={onClose} />)
+    const email = screen.getByTestId('user-dialog-email')
+    email.focus()
+    fireEvent.change(email, { target: { value: 'new@example.com' } })
+    pressEscape(email)
+    expect(screen.getByTestId('user-dialog-leave')).toBeInTheDocument()
+    expect(screen.queryByTestId('email-change-warning')).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('fetches the single-resource profile for the edited user', () => {
     mockUseUser.mockReturnValue({ data: fullProfileResponse, isLoading: false, error: null })
 

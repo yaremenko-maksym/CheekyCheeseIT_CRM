@@ -1,7 +1,8 @@
-import { HttpException } from '@nestjs/common'
+import { HttpException, HttpStatus } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiError } from '../common/api-error'
 import { captureRejection } from '../common/testing/capture-rejection'
 import { AdminIncomeService } from './admin-income.service'
 import { TransactionEntryService } from './transaction-entry.service'
@@ -256,6 +257,18 @@ describe.each(ROUTES)('$route: a key that comes back', (r) => {
     const other = make([...r.beforeWrite, { ...r.stored, ...r.otherWinner }], uniqueViolation())
     await expectMismatch(() => r.create(other, r.sent))
     expect(other.write).toHaveBeenCalledTimes(1)
+  })
+
+  // What made the refusal true can be younger than the twin that booked this very row.
+  it('a refusal inside the transaction asks for the row first', async () => {
+    const refusal = apiError('PROJECT_NOT_ACTIVE', HttpStatus.BAD_REQUEST)
+    const twin = make([undefined, r.stored], refusal)
+    expect(await r.create(twin, r.sent)).toMatchObject({ id: 'tx-1' })
+    expect(twin.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+
+    const alone = make([undefined], refusal)
+    await expect(r.create(alone, r.sent)).rejects.toBe(refusal)
+    expect(alone.lookup).toHaveBeenCalledTimes(2)
   })
 })
 

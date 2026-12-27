@@ -51,7 +51,8 @@ export function experienceYears(
   experience: readonly { start: string | null; end: string | null; current: boolean }[],
   now: Date = new Date(),
 ): number {
-  const thisMonth = now.getFullYear() * 12 + now.getMonth()
+  // UTC, like the text the API generates, so both count the same years.
+  const thisMonth = now.getUTCFullYear() * 12 + now.getUTCMonth()
   const spans = experience
     .flatMap((job) => {
       if (job.start === null) return []

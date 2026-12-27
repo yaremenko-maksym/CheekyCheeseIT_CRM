@@ -74,10 +74,11 @@ Two more facts, each of which corrects a piece of the ADR's own reasoning:
   lock level of the trigger DDL; a reader would reasonably assume the stronger lock. Writers still
   queue behind it for the length of the transaction (that follows from the lock conflict table, it
   was not part of the measurement), which is what `lock_timeout` is for.
-- **Measure 2's log-grep alert cannot see the paths it exists for until the API writes the SQLSTATE
-  into its log text**, because a Drizzle query error carries it only on `.cause`. PR #1042 (open)
-  adds the chokepoint. Until it is merged, "match `permission denied` / SQLSTATE `42501`" (measure 2) is a requirement the API's logging does not yet satisfy, and the prerequisite of step 5 is
-  not met by the alert's configuration alone.
+- **Measure 2's alert reads a journal, not the log** (since 2026-12-27, backlog 245). A Drizzle query
+  error carries the SQLSTATE only on `.cause`, so the API reports a `42501` at one chokepoint
+  (`privilege-denied-reporter`), as a log line and as a record in a file on the server. The log line
+  can be forged by a request; the deploy and the standing watch therefore judge the file
+  (`scripts/devops/api-permission-denied-runbook.md`).
 
 ## For the owner
 
@@ -977,7 +978,7 @@ none of them floats:
 | #   | Measure                                                                                                                                                                                                                                                                        | Owner and where it lands                                                                                                                      |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | **Extend step 4's proof to those paths.** Every cron service whose job issues `DELETE` or `UPDATE` gets one real-database spec that runs the statement as `crm_app`. The only measure that closes the gap rather than shortening it                                            | DevOps + AutoTest, **step 4** (in the step row above)                                                                                         |
-| 2   | **Alert on `42501`.** The API logs it; the deploy's log watch and the standing alerting must match `permission denied` / SQLSTATE `42501` and **page**, not merely record. Without it the exposure lasts until someone reads logs; with it, until the next fire                | DevOps, **a prerequisite of step 5** — the switch does not ship without it, since it is the only detection that covers paths measure 1 misses |
+| 2   | **Alert on `42501`.** The API writes it to its privilege journal; the deploy and the standing watch must read that journal and **page**, not merely record. Without it the exposure lasts until someone reads logs; with it, until the next fire                               | DevOps, **a prerequisite of step 5** — the switch does not ship without it, since it is the only detection that covers paths measure 1 misses |
 | 3   | **Classify with the scheduled jobs in view.** Any table a retention job prunes is class A (or A-log with an explicit `DELETE`, as `document_access_log` has) — never class B. The manifest review for each new table asks "does any scheduled job delete from or update this?" | Whoever adds a table, enforced by the **class manifest review** in §2; the catalog check already fails on an unclassified table               |
 
 **The bound, stated plainly:** between step 5 and the first fire of each scheduled job, a
