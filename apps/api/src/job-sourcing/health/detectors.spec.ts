@@ -166,6 +166,20 @@ describe('detectVolumeDrop', () => {
     const runs = daily(14, (i) => ({ received: i === 0 ? 5 : 100 }))
     expect(detectVolumeDrop(snap(runs))).toContain('VOLUME_DROP')
   })
+
+  it('compares the last 24 h with the same hours a week ago, whatever the calendar day', () => {
+    // A source with a quiet Sunday, one run every 6 h. At 03:00 on a Monday the last 24 h are the
+    // Sunday: they are compared with the last Sunday, not with the full Monday before.
+    const monday = new Date('2026-01-19T03:00:00.000Z')
+    const history = (lastSunday: number) =>
+      Array.from({ length: 14 * 4 }, (_, i) => {
+        const startedAt = new Date(monday.getTime() - i * 6 * 60 * 60 * 1000 - 1)
+        const received = startedAt.getUTCDay() === 0 ? 10 : 100
+        return run({ startedAt, received: i < 4 ? lastSunday : received })
+      })
+    expect(detectVolumeDrop({ ...snap(history(10)), now: monday })).toEqual([])
+    expect(detectVolumeDrop({ ...snap(history(2)), now: monday })).toEqual(['VOLUME_DROP'])
+  })
 })
 
 describe('detectSilence', () => {
