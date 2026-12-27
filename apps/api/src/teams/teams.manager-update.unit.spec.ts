@@ -16,7 +16,11 @@ const NEW_MGR = 'mgr-2'
 const who = (id: string, role: string, impersonatorId?: string) =>
   ({ id, role, ...(impersonatorId ? { impersonatorId } : {}) }) as unknown as SessionUser
 
-function harness(team: { managerId: string | null; archivedAt?: Date | null }) {
+function harness(team: {
+  managerId: string | null
+  archivedAt?: Date | null
+  seniorSharePercentOverride?: number
+}) {
   const stored = {
     id: 't1',
     name: 'Team',
@@ -69,6 +73,30 @@ describe('TeamsService.update — MANAGER (design §5)', () => {
     const values = h.set.mock.calls[0]![0]
     expect(values['name']).toBe('Renamed')
     expect('managerId' in values).toBe(false)
+    expect(h.record).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['nothing else sent', undefined, undefined, {}],
+    ['notes', 'New', undefined, { notes: 'New' }],
+    ['notes cleared', null, undefined, { notes: null }],
+    ['a share override', undefined, 40, { seniorSharePercentOverride: 40 }],
+    ['the override cleared', undefined, null, { seniorSharePercentOverride: null }],
+  ])('%s: only the sent fields are written', async (_name, notes, override, written) => {
+    const h = harness({ managerId: MGR })
+    await h.svc.update('t1', 'Team', notes, who('admin-1', 'ADMIN'), {
+      seniorSharePercentOverride: override,
+    })
+    const { updatedAt: _updatedAt, ...values } = h.set.mock.calls[0]![0]
+    expect(values).toStrictEqual({ name: 'Team', ...written })
+  })
+
+  it('a stored share override that is not sent stays, unaudited', async () => {
+    const h = harness({ managerId: MGR, seniorSharePercentOverride: 40 })
+    await h.svc.update('t1', 'Team', undefined, who('admin-1', 'ADMIN'), {
+      seniorSharePercentOverride: undefined,
+    })
+    expect('seniorSharePercentOverride' in h.set.mock.calls[0]![0]).toBe(false)
     expect(h.record).not.toHaveBeenCalled()
   })
 

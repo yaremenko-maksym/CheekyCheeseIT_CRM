@@ -2,10 +2,9 @@
  * #1615 g3 (review round 1 on PR #1623, CR-H-2 / SR-H-1): a MANAGER's DROP team archive checks the
  * drop cascade inside `archiveDropTeam`, after the drop `users` row and the `teams` row are locked
  * FOR UPDATE and before any write. A drop replaced since the early check answers 409; a drop added
- * since it is checked under the lock. These unit doubles are the only proof of the under-lock
- * re-check (no real-DB race case exists for it); `projects/manager-archive.rbac.integration.spec.ts`
- * proves only the serial HTTP path (his own DROP team archives and unarchives, another manager's is
- * refused).
+ * since it is checked under the lock. The race on the drop's regular teams is proven in
+ * `teams.locked-decisions.realdb.integration.spec.ts`, the serial HTTP path (his own DROP team archives
+ * and unarchives, another manager's is refused) in `projects/manager-archive.rbac.integration.spec.ts`.
  */
 import type { SessionUser } from '@crm/shared'
 import { asc, type SQL } from 'drizzle-orm'
@@ -15,6 +14,7 @@ import { RestartTransaction } from '../database/pg-errors'
 import { teams, users } from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { assertArchiveCascadeInScope } from '../users/manager-user-writes'
+import { lockRegularTeamsOf } from './team-members-write.util'
 import { TeamsService } from './teams.service'
 
 vi.mock('../users/manager-user-writes', async (importOriginal) => ({
@@ -22,6 +22,7 @@ vi.mock('../users/manager-user-writes', async (importOriginal) => ({
   assertArchiveCascadeInScope: vi.fn(),
 }))
 vi.mock('../job-sourcing/dirty-producers')
+vi.mock('./team-members-write.util', { spy: true })
 
 const cascadeGate = vi.mocked(assertArchiveCascadeInScope)
 
@@ -88,6 +89,7 @@ const OUT = apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403)
 
 beforeEach(() => {
   cascadeGate.mockReset()
+  vi.mocked(lockRegularTeamsOf).mockClear()
 })
 
 describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
@@ -96,6 +98,7 @@ describe('TeamsService.archiveDropTeam — MANAGER actor', () => {
     await h.service.archiveDropTeam('t1', h.tx as never, 'drop-1', mgr)
     expect(cascadeGate).toHaveBeenCalledWith({ db: h.tx }, 'm-1', 'drop-1')
     // The regular teams of the drops are locked before the first write and before the drop team.
+    expect(vi.mocked(lockRegularTeamsOf).mock.calls).toEqual([[h.tx, ['drop-1']]])
     expect(h.log.slice(0, 6)).toEqual([
       'lock:update',
       'lock:share',

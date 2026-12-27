@@ -157,6 +157,17 @@ describe('TeamsService.update — HIGH-1: override gate on REAL CHANGE not key p
     ).resolves.toBeDefined()
   })
 
+  it('H1a: HR editing name/notes without the override → 200 when one is stored', async () => {
+    const { dbSvc } = makeUpdateDb(30)
+    const { service } = makeUpdateService(dbSvc)
+
+    await expect(
+      service.update(TEAM_ID, 'New Name', 'some notes', hrUser, {
+        seniorSharePercentOverride: undefined,
+      }),
+    ).resolves.toBeDefined()
+  })
+
   it('H1b: HR sends seniorSharePercentOverride:null same as stored null → 200 (no-op override)', async () => {
     const { dbSvc } = makeUpdateDb(null)
     const { service } = makeUpdateService(dbSvc)

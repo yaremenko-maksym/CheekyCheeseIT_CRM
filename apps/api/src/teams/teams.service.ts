@@ -284,18 +284,9 @@ export class TeamsService {
         // General mutations require ADMIN, an HR of the team or a MANAGER on his own live team.
         const team = await loadWritableTeam(tx, id, currentUser, 'no key update')
 
-        // HIGH-1 (security-review #328): gate on REAL VALUE CHANGE, not key presence.
-        // The controller always calls updateTeamSchema.parse() which produces an
-        // object that carries `seniorSharePercentOverride` as a key even when the
-        // client body omitted it (zod .optional() yields `undefined`, not absent).
-        // Object.prototype.hasOwnProperty therefore always returns true, causing HR
-        // to receive 403 when editing only name/notes.  Fix: compare incoming value
-        // against the stored value and only block when it actually changes.
-        const incomingOverride =
-          extra !== undefined &&
-          Object.prototype.hasOwnProperty.call(extra, 'seniorSharePercentOverride')
-            ? (extra.seniorSharePercentOverride ?? null)
-            : undefined // key absent → no override intent
+        // HIGH-1 (security-review #328): gate on REAL VALUE CHANGE, not key presence. The
+        // controller always passes the key; `undefined` = not sent (leave it), null = clear.
+        const incomingOverride = extra?.seniorSharePercentOverride
 
         const storedOverride = team.seniorSharePercentOverride ?? null
         const overrideChanged =
