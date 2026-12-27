@@ -55,9 +55,11 @@ nothing: its former `auto_merge` job was **removed** on 2026-07-27, so that a wo
 with a `pull_request` trigger holds no write permission it does not need. The
 reason and a checklist are in the comment at the place of the removed job.
 
-**Every dispatch is gated on the result of the squash explicitly** (`if: always() &&
-steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true'`), not on the
-default `success()` of the earlier steps, and a failed dispatch does not stop the others.
+**Every dispatch is gated on a merge explicitly** (`if: always() &&
+((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') ||
+steps.landed.outputs.merged == 'true')`, where `landed` is the read after a cancelled merge
+step), not on the default `success()` of the earlier steps, and a failed dispatch does not stop
+the others.
 They used to form a chain: the deploy dispatch failed → the CI dispatch step did not run at all → there was no
 post-merge validation and nothing said so. `auto-merge-on-label.yml` also retries each
 dispatch and confirms that the CI run started. The merge script sets `merged=true` only
