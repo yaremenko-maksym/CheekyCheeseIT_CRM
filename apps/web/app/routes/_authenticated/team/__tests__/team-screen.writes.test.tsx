@@ -163,8 +163,8 @@ describe('«Редагувати команду»', () => {
       ),
     )
     expect(writes()).toHaveLength(1)
-    // The page shows what is there now.
-    expect(await screen.findByText(Object.values(since)[0]!)).toBeTruthy()
+    // The page shows what is there now; a name stands in the list and above the team.
+    expect(await screen.findAllByText(Object.values(since)[0]!)).not.toHaveLength(0)
   })
 
   it('an undo that cannot read the team sends nothing', async () => {
