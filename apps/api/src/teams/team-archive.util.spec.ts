@@ -1,9 +1,9 @@
 import { ForbiddenException } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { lockUserRowFirst } from '../common/lock-order'
+import { lockUserRowsFirst } from '../common/lock-order'
 import { projects, teamMembers, users } from '../database/schema'
 import {
   archiveTeam,
@@ -19,6 +19,17 @@ const render = (cond: SQL) => dialect.sqlToQuery(cond)
 
 const admin = { id: 'admin-1', role: 'ADMIN' } as unknown as SessionUser
 const hr = { id: 'hr-1', role: 'HR' } as unknown as SessionUser
+
+const lockUsers = vi.mocked(lockUserRowsFirst)
+type Locked = Awaited<ReturnType<typeof lockUserRowsFirst>>
+const lockedAdmin = (now: Partial<Locked[number]> = {}): Locked => [
+  { id: 'admin-1', role: 'ADMIN', archivedAt: null, ...now },
+]
+
+beforeEach(() => {
+  lockUsers.mockReset()
+  lockUsers.mockResolvedValue(lockedAdmin())
+})
 
 interface SelectCall {
   projection: unknown
@@ -58,7 +69,7 @@ function makeDb(team: unknown, selectRows: unknown[][] = []) {
     return builder
   })
   const findFirst = vi.fn().mockResolvedValue(team)
-  const tx = { marker: 'tx' }
+  const tx = { select }
   const transaction = vi.fn(async (cb: (t: unknown) => Promise<unknown>) => cb(tx))
   const db = { select, transaction, query: { teams: { findFirst } } }
   return { db, calls, findFirst, transaction, tx }
@@ -136,19 +147,41 @@ describe('archiveTeam', () => {
     expect(res).toEqual({ id: 'found' })
   })
 
-  // The `users` row of the audit actor comes before the rows the drop archive locks.
+  // The `users` rows come in one pass, before the rows the drop archive locks.
   it.each([
-    ['the signed-in ADMIN', admin, 'admin-1'],
-    ['the real operator under impersonation', { ...admin, impersonatorId: 'real-1' }, 'real-1'],
-  ])('DROP team: locks the row of %s before the drop archive', async (_l, viewer, locked) => {
-    const lock = vi.mocked(lockUserRowFirst)
-    lock.mockClear()
-    const { deps, archiveDropTeam, tx } = makeDeps({ type: 'DROP', archivedAt: null, members: [] })
+    ['the signed-in ADMIN', admin, 'admin-1', []],
+    ['the signed-in ADMIN and the drop', admin, 'admin-1', ['d-1']],
+    ['both users of an impersonation', { ...admin, impersonatorId: 'real-1' }, 'real-1', ['d-1']],
+  ])('DROP team: locks %s before the drop archive', async (_l, viewer, actorId, drops) => {
+    const { deps, archiveDropTeam, tx } = makeDeps(
+      { type: 'DROP', archivedAt: null, members: [] },
+      [drops.map((id) => ({ id }))],
+    )
     await archiveTeam(deps, 't1', viewer as SessionUser)
-    expect(lock.mock.calls).toEqual([[tx, locked]])
-    expect(lock.mock.invocationCallOrder[0]!).toBeLessThan(
+    const operators = ['admin-1', actorId].map((id) => [id, 'share'])
+    expect(lockUsers.mock.calls).toEqual([
+      [tx, [...operators, ...drops.map((id) => [id, 'update'])]],
+    ])
+    expect(lockUsers.mock.invocationCallOrder[0]!).toBeLessThan(
       archiveDropTeam.mock.invocationCallOrder[0]!,
     )
+  })
+
+  it('DROP team: the drop archive runs with the locked role of the session user', async () => {
+    lockUsers.mockResolvedValue(lockedAdmin({ role: 'MANAGER' }))
+    const { deps, archiveDropTeam, tx } = makeDeps({ type: 'DROP', archivedAt: null, members: [] })
+    await archiveTeam(deps, 't1', admin)
+    expect(archiveDropTeam).toHaveBeenCalledWith('t1', tx, undefined, { ...admin, role: 'MANAGER' })
+  })
+
+  it.each([
+    ['may archive no team', { role: 'HR' as const }],
+    ['is archived', { archivedAt: new Date() }],
+  ])('DROP team: an operator who %s by now archives nothing', async (_l, now) => {
+    lockUsers.mockResolvedValue(lockedAdmin(now))
+    const { deps, archiveDropTeam } = makeDeps({ type: 'DROP', archivedAt: null, members: [] })
+    await expect(archiveTeam(deps, 't1', admin)).rejects.toBeInstanceOf(ForbiddenException)
+    expect(archiveDropTeam).not.toHaveBeenCalled()
   })
 
   it('SENIOR team: archives the ACTIVE senior (skips non-seniors, detached seniors, user-less rows)', async () => {

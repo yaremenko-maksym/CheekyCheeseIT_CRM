@@ -214,8 +214,12 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     fireEvent.click(await backfillButton())
     fireEvent.click(await confirmButton())
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
-    expect(toast.success).toHaveBeenCalledWith('Зарплати за листопад 2026 р. нараховано')
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
+    // The person without a salary is not accrued either.
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Не всі зарплати за листопад 2026 р. нараховано. Ще без нарахування: 1',
+    )
+    expect(toast.success).not.toHaveBeenCalled()
     expect(backfillSalaryMonth).toHaveBeenCalledWith('2026-11')
     await waitFor(() =>
       expect(screen.queryByTestId('salary-gap-row-u-due')).not.toBeInTheDocument(),
@@ -228,6 +232,17 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('says that everyone is accrued when nobody is left', async () => {
+    backfillSalaryMonth.mockResolvedValue(report())
+    renderDialog()
+    fireEvent.click(await backfillButton())
+    fireEvent.click(await confirmButton())
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Зарплати за листопад 2026 р. нараховано'),
+    )
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+
   it('a partial result is a warning, not a success', async () => {
     backfillSalaryMonth.mockResolvedValue(report(HR_DUE, NO_SALARY))
     renderDialog()
@@ -235,7 +250,7 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     fireEvent.click(await confirmButton())
     await waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith(
-        'Не всі зарплати за листопад 2026 р. нараховано. Ще без нарахування: 1',
+        'Не всі зарплати за листопад 2026 р. нараховано. Ще без нарахування: 2',
       ),
     )
     expect(toast.success).not.toHaveBeenCalled()
@@ -259,7 +274,7 @@ describe('SalaryMonthGapDialog — the accrual', () => {
       '2026-11',
     ])
     expect(backfillSalaryMonth).toHaveBeenCalledTimes(1)
-    await act(async () => answer.resolve(report(NO_SALARY)))
+    await act(async () => answer.resolve(report()))
     expect(toast.success).toHaveBeenCalledTimes(1)
   })
 

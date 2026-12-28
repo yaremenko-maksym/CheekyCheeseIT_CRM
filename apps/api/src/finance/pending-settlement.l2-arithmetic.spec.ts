@@ -57,7 +57,10 @@ const settlerAdmin: SessionUser = {
 const adminAUser: SessionUser = { ...settlerAdmin, id: ADMIN_A_ID, role: 'ADMIN' }
 
 // S2: with no explicit payer an ADMIN settle pays as the sole active ADMIN (Admin A here).
-vi.mock('./sole-admin', () => ({ resolveSoleAdmin: vi.fn() }))
+vi.mock('./sole-admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sole-admin')>()),
+  resolveSoleAdmin: vi.fn(),
+}))
 const resolveSoleAdminMock = vi.mocked(resolveSoleAdmin)
 beforeEach(() => {
   resolveSoleAdminMock.mockReset()
@@ -210,6 +213,8 @@ function makeService(initial: Partial<World> = {}) {
   const mkDbtx = () => ({
     execute: lock,
     select: liveReceiptSelect,
+    // The PAY journal entry.
+    insert: () => ({ values: async () => undefined }),
     update: (table: unknown) => ({
       set: (patch: Record<string, unknown>) => ({
         where: (predicate: unknown) => {

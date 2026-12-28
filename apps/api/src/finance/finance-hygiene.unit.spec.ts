@@ -743,6 +743,7 @@ describe('AC4 BIZ-17 — updateDropIncome: resubmit REJECTED DROP_INCOME', () =>
           // (called by updateDropIncome) now chains `.returning(...)` and
           // checks the affected row count — the stub must expose it.
           const dbtx = {
+            select: liveReceiptSelect,
             update: () => ({
               set: () => ({
                 where: () => ({ returning: () => Promise.resolve([{ id: fullTx.id }]) }),
