@@ -524,7 +524,7 @@ export class TransactionsService {
     requestId: string,
     method: ManualPayoutMethod,
     currentUser: SessionUser,
-    options: { note?: string | null; txHash?: string | null; txDate?: string | null } = {},
+    options: Parameters<PayoutSettlementService['manualConfirmPayout']>[3] = {},
   ) {
     return this.payoutSettle.manualConfirmPayout(requestId, method, currentUser, options)
   }

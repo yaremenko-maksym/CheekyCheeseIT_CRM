@@ -229,13 +229,13 @@ describe('UsersService.changeSalary — the exact SET', () => {
   })
 
   it('0 is a real salary: kept as "0", NOT collapsed to null', async () => {
-    const h = makeHarness({ existing: makeUser({ role: 'ACCOUNTANT' }) })
+    const h = makeHarness({ existing: makeUser({ role: 'ADMIN' }) })
     await run(h, { monthlySalary: 0 })
     expect(userUpdateSet(h.log)).toEqual({ updatedAt: FIXED_NOW, monthlySalary: '0' })
   })
 
   it('null clears the salary: key present with value null', async () => {
-    const h = makeHarness({ existing: makeUser({ role: 'ACCOUNTANT' }) })
+    const h = makeHarness({ existing: makeUser({ role: 'ADMIN' }) })
     await run(h, { monthlySalary: null })
     const set = userUpdateSet(h.log)
     expect(set).toEqual({ updatedAt: FIXED_NOW, monthlySalary: null })

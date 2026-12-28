@@ -4,12 +4,10 @@
 //
 // WHY: apps/api/tsconfig.json excludes *.spec.ts / *.test.ts, so a type error
 // inside a spec is never caught by `pnpm typecheck`. The spec project
-// (apps/api/tsconfig.spec.json) carries thousands of historical errors, too many
-// to fix in one go and too many to make it a plain blocking gate. This script
-// freezes today's errors per file in scripts/devops/spec-typecheck-baseline.json
-// and fails when any file gains an error (a clean file gets one, or a file's
-// count rises above its baseline). A drop never fails; it prints a notice so the
-// baseline can be tightened with --update.
+// (apps/api/tsconfig.spec.json) had thousands of errors once; they are all fixed
+// and scripts/devops/spec-typecheck-baseline.json allows 0. This script fails when
+// any file has more errors than the baseline allows. Fewer errors than the baseline
+// never fail; the script prints a notice so it can be tightened with --update.
 // It compares counts: one error swapped for another in the same file passes.
 //
 // Usage:

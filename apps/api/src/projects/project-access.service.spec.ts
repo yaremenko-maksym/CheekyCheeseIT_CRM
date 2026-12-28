@@ -329,13 +329,11 @@ describe('ProjectAccessService.assertManagerMayOpen (SPEC-L-4)', () => {
   }
   const mine = { status: 'ACTIVE', managerId: 'm-1', archivedAt: null }
 
-  it.each(['ADMIN', 'HR', 'SENIOR', 'JUNIOR', 'DROP', 'ACCOUNTANT'] as const)(
+  it.each(['ADMIN', 'HR', 'SENIOR', 'JUNIOR', 'DROP'] as const)(
     '%s: no-op, no query',
     async (role) => {
       const { svc, select } = withRow(mine)
-      await expect(
-        svc.assertManagerMayOpen('p-1', user(role as SessionUser['role'], 'm-1')),
-      ).resolves.toBeUndefined()
+      await expect(svc.assertManagerMayOpen('p-1', user(role, 'm-1'))).resolves.toBeUndefined()
       expect(select).not.toHaveBeenCalled()
     },
   )

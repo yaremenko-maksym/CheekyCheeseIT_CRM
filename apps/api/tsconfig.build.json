@@ -1,5 +1,9 @@
 {
   "extends": "./tsconfig.json",
+  "watchOptions": {
+    "excludeFiles": ["../../**/node_modules/**"],
+    "excludeDirectories": ["../../**/node_modules"]
+  },
   "exclude": [
     "node_modules",
     "dist",

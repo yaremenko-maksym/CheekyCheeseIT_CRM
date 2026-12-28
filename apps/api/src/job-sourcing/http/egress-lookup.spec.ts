@@ -92,7 +92,7 @@ describe('isForbiddenAddress', () => {
 type LookupResult = {
   err: NodeJS.ErrnoException | null
   address: string | LookupAddress[]
-  family?: number
+  family: number | undefined
 }
 
 function stubResolution(addresses: LookupAddress[]) {
