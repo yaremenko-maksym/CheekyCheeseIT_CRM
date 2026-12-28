@@ -363,15 +363,6 @@ export class InvoiceReissueService {
   }
 
   /**
-   * task-paid-salary-amount-edit (SR-M-1, «повторное сохранение чинит»). For
-   * a save that did NOT change the amount: if this is a PAID salary whose
-   * invoice was voided and never replaced, re-issue it now. Nothing else can:
-   * `paySalary` never runs on a PAID row again, and there is no «regenerate»
-   * endpoint. A salary that never had an invoice (imported history) is left
-   * alone on purpose — generating one on a notes edit would send a signing
-   * request nobody expected.
-   */
-  /**
    * COPY-M-6 — may a re-save actually fix this row's invoice? The dialog picks
    * between «save it again» and «needs a manual check» from this, so the text
    * never promises a remedy that will answer `NOT_NEEDED`.
@@ -382,6 +373,16 @@ export class InvoiceReissueService {
     return awaitsVoidRetry(state) || awaitsReissue(state)
   }
 
+  /**
+   * task-paid-salary-amount-edit (SR-M-1, «повторное сохранение чинит»). For
+   * a save that did NOT change the amount: if this is a PAID salary whose
+   * invoice was voided and never replaced, re-issue it now. Only
+   * `InvoiceRetryCronService` does the same, for 3 days after the payment:
+   * `paySalary` never runs on a PAID row again, and there is no «regenerate»
+   * endpoint. A salary that never had an invoice (imported history) is left
+   * alone on purpose — generating one on a notes edit would send a signing
+   * request nobody expected.
+   */
   async reissueSalaryInvoiceIfVoided(
     transactionId: string,
     actorId: string,

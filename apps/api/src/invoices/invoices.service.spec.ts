@@ -492,13 +492,15 @@ function buildHarness(state: HarnessState) {
       // `dbtx` inside the callback behaves identically to `db.db` itself,
       // which is accurate here: this harness does not model transactional
       // isolation, only the call SHAPE `signInvoice` depends on.
-      transaction: vi.fn(async (cb: (dbtx: unknown) => Promise<unknown>) =>
-        cb({
+      transaction: vi.fn(async (cb: (dbtx: unknown) => Promise<unknown>) => {
+        const dbtx = {
           select: (fields?: unknown) => buildSelectBuilder(fields),
           insert: insertHandler,
           update: (table: never) => db.db.update(table),
-        }),
-      ),
+          transaction: (run: (savepoint: unknown) => Promise<unknown>) => run(dbtx),
+        }
+        return cb(dbtx)
+      }),
     },
   } as unknown as ConstructorParameters<typeof InvoicesService>[0]
 

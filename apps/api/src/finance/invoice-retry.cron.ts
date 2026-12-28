@@ -1,20 +1,27 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
-import { and, eq, gte, isNotNull, isNull, lte, or } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNull, max } from 'drizzle-orm'
+import { errorName } from '../common/error-name'
 import { DatabaseService } from '../database/database.service'
 import { dbErrorLogSuffix, safeErrorStack } from '../database/pg-errors'
-import { nonDeletedTransactions } from '../database/schema'
+import { nonDeletedTransactions, transactionAuditLog } from '../database/schema'
+import { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
 const MINUTE_MS = 60_000
-/** The payment that just changed the row may still be printing its own invoice. */
+const HOUR_MS = 60 * MINUTE_MS
+/** The payment may still be printing its own invoice. */
 const PRINT_GRACE_MS = 10 * MINUTE_MS
 /** Bounds the attempts for a row that can never be printed. */
-const RETRY_WINDOW_MS = 3 * 24 * 60 * MINUTE_MS
+const RETRY_WINDOW_MS = 72 * HOUR_MS
+/** The gap between two runs, so one run sees each row that has just left the window. */
+const RUN_INTERVAL_MS = 3 * HOUR_MS
 
 /**
  * Prints the invoice a payment could not: it is created after the payment commits, and a
  * failure there (storage, PDF) is only logged. The print itself skips a row that has an invoice.
+ * The payment's own journal entry says that an invoice is due and since when. Imported rows, plain
+ * incomes and shares closed by a payout have none, and a later edit of the row writes another action.
  */
 @Injectable()
 export class InvoiceRetryCronService {
@@ -23,46 +30,61 @@ export class InvoiceRetryCronService {
   constructor(
     private readonly db: DatabaseService,
     private readonly lifecycle: TransactionLifecycleService,
+    private readonly telemetry: TelemetryErrorsService,
   ) {}
 
   @Cron('25 */3 * * *')
   async handleMissingInvoices(): Promise<void> {
-    const now = Date.now()
     try {
-      const rows = await this.db.db
-        .select({ id: nonDeletedTransactions.id, type: nonDeletedTransactions.type })
-        .from(nonDeletedTransactions)
-        .where(
-          and(
-            eq(nonDeletedTransactions.status, 'PAID'),
-            isNull(nonDeletedTransactions.invoiceDocumentId),
-            gte(nonDeletedTransactions.updatedAt, new Date(now - RETRY_WINDOW_MS)),
-            lte(nonDeletedTransactions.updatedAt, new Date(now - PRINT_GRACE_MS)),
-            // Both marks are written by the payment, so an imported row stays without an invoice.
-            or(
-              and(
-                eq(nonDeletedTransactions.type, 'PAYOUT'),
-                isNotNull(nonDeletedTransactions.payoutRequestId),
-              ),
-              and(
-                eq(nonDeletedTransactions.type, 'SALARY'),
-                isNotNull(nonDeletedTransactions.originalAmount),
-              ),
-            ),
-          ),
-        )
-      for (const row of rows) {
-        await this.lifecycle.safeAutoCreateInvoice(
-          row.type === 'PAYOUT' ? 'PAYOUT' : 'SALARY',
-          row.id,
-        )
+      const rows = await this.paidWithoutInvoice(Date.now())
+      for (const { id, type, age } of rows) {
+        if (age >= RETRY_WINDOW_MS) this.giveUp(id, type)
+        else if (age >= PRINT_GRACE_MS) await this.lifecycle.safeAutoCreateInvoice(type, id)
       }
-      if (rows.length > 0) this.logger.log(`Tried again to print ${rows.length} missing invoice(s)`)
     } catch (err: unknown) {
       this.logger.error(
         `Cannot look for missing invoices${dbErrorLogSuffix(err)}`,
         safeErrorStack(err),
       )
     }
+  }
+
+  private async paidWithoutInvoice(now: number) {
+    const paidAt = max(transactionAuditLog.createdAt)
+    const rows = await this.db.db
+      .select({ id: nonDeletedTransactions.id, type: nonDeletedTransactions.type, paidAt })
+      .from(transactionAuditLog)
+      .innerJoin(
+        nonDeletedTransactions,
+        eq(nonDeletedTransactions.id, transactionAuditLog.targetId),
+      )
+      .where(
+        and(
+          inArray(transactionAuditLog.action, ['PAY', 'PAYOUT_SETTLED']),
+          gte(transactionAuditLog.createdAt, new Date(now - RETRY_WINDOW_MS - RUN_INTERVAL_MS)),
+          eq(nonDeletedTransactions.status, 'PAID'),
+          isNull(nonDeletedTransactions.invoiceDocumentId),
+        ),
+      )
+      .groupBy(nonDeletedTransactions.id, nonDeletedTransactions.type)
+    return rows.flatMap(({ id, type, paidAt: at }) =>
+      at && (type === 'PAYOUT' || type === 'SALARY' || type === 'SENIOR_INCOME')
+        ? [{ id, type, age: now - at.getTime() }]
+        : [],
+    )
+  }
+
+  private giveUp(id: string, type: string): void {
+    this.logger.error(`No invoice 3 days after the payment, no more tries: ${type} tx=${id}`)
+    void this.telemetry
+      .recordError({
+        source: 'API',
+        message: 'No invoice 3 days after the payment, no more tries',
+        route: '/api/invoices',
+        meta: { type },
+      })
+      .catch((err: unknown) => {
+        this.logger.error(`Telemetry rejected a missing invoice (${errorName(err)})`)
+      })
   }
 }

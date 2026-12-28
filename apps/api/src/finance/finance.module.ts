@@ -3,6 +3,7 @@ import { DatabaseModule } from '../database/database.module'
 import { DocumentsModule } from '../documents/documents.module'
 import { InvoicesModule } from '../invoices/invoices.module'
 import { NotificationsModule } from '../notifications/notifications.module'
+import { TelemetryModule } from '../telemetry/telemetry.module'
 import { BalanceController, PendingObligationsController } from './balance.controller'
 import { BalanceService } from './balance.service'
 import { EditCascadeService } from './edit-cascade.service'
@@ -62,6 +63,7 @@ import { TransactionManagerAttributionService } from './transaction-manager-attr
     // производитель двух типов уведомлений. NotificationsModule зависит только
     // от DatabaseModule, поэтому цикла здесь нет и forwardRef не нужен.
     NotificationsModule,
+    TelemetryModule,
   ],
   providers: [
     TransactionsService,

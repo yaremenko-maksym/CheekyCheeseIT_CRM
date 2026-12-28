@@ -92,9 +92,11 @@ const CASES: Case[] = [
   {
     name: 'InvoiceRetryCronService.handleMissingInvoices',
     arrange: (failure) => {
-      const where = vi.fn().mockRejectedValue(failure)
+      const groupBy = vi.fn().mockRejectedValue(failure)
+      const from = () => ({ innerJoin: () => ({ where: () => ({ groupBy }) }) })
       const svc = new InvoiceRetryCronService(
-        { db: { select: () => ({ from: () => ({ where }) }) } } as never,
+        { db: { select: () => ({ from }) } } as never,
+        {} as never,
         {} as never,
       )
       return () => svc.handleMissingInvoices()

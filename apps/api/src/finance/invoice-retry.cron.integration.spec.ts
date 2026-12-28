@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
@@ -5,9 +6,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import type { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
-import { documents, payoutRequests, transactions, users } from '../database/schema'
+import {
+  documents,
+  payoutRequests,
+  transactionAuditLog,
+  transactions,
+  users,
+} from '../database/schema'
 import type { InvoicesService } from '../invoices/invoices.service'
 import type { NotificationsService } from '../notifications/notifications.service'
+import type { TelemetryErrorsService } from '../telemetry/telemetry-errors.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { InvoiceRetryCronService } from './invoice-retry.cron'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
@@ -25,6 +33,8 @@ describe.skipIf(!hasDatabaseUrl())('invoice retry job (real DB)', () => {
   let cron: InvoiceRetryCronService
   const autoCreateForPayout = vi.fn<(id: string) => Promise<void>>()
   const autoCreateForSalary = vi.fn<(id: string) => Promise<void>>()
+  const autoCreateForSeniorPayout = vi.fn<(id: string) => Promise<void>>()
+  const recordError = vi.fn<TelemetryErrorsService['recordError']>()
 
   async function addRow(row: NewRow): Promise<string> {
     const [added] = await db
@@ -40,21 +50,32 @@ describe.skipIf(!hasDatabaseUrl())('invoice retry job (real DB)', () => {
         txDate: new Date(),
         periodMonth: '2026-12',
         createdBy: RECEIVER_ID,
-        updatedAt: new Date(Date.now() - HOUR_MS),
         ...row,
       })
       .returning({ id: transactions.id })
     return added!.id
   }
 
-  const addPayout = (row: NewRow = {}) =>
-    addRow({ type: 'PAYOUT', originalAmount: null, payoutRequestId: REQUEST_ID, ...row })
+  const addPayout = () =>
+    addRow({ type: 'PAYOUT', originalAmount: null, payoutRequestId: REQUEST_ID })
+
+  /** The row's journal entry of its payment, `hoursAgo` old. */
+  async function journal(targetId: string, action = 'PAY', hoursAgo = 1): Promise<string> {
+    await db.insert(transactionAuditLog).values({
+      targetId,
+      action,
+      actorId: RECEIVER_ID,
+      createdAt: new Date(Date.now() - hoursAgo * HOUR_MS),
+    })
+    return targetId
+  }
 
   /** The job reads the whole table, so another spec's rows may be asked for too. */
   const asked = (print: typeof autoCreateForPayout, id: string) =>
     print.mock.calls.filter(([calledId]) => calledId === id).length
 
   async function cleanup(): Promise<void> {
+    await db.delete(transactionAuditLog).where(eq(transactionAuditLog.actorId, RECEIVER_ID))
     await db.delete(transactions).where(eq(transactions.receiverId, RECEIVER_ID))
     await db.delete(payoutRequests).where(eq(payoutRequests.id, REQUEST_ID))
     await db.delete(documents).where(eq(documents.id, DOCUMENT_ID))
@@ -68,14 +89,22 @@ describe.skipIf(!hasDatabaseUrl())('invoice retry job (real DB)', () => {
     const lifecycle = new TransactionLifecycleService(
       {} as unknown as NotificationsService,
       dbService,
-      { autoCreateForPayout, autoCreateForSalary } as unknown as InvoicesService,
+      {
+        autoCreateForPayout,
+        autoCreateForSalary,
+        autoCreateForSeniorPayout,
+      } as unknown as InvoicesService,
     )
-    cron = new InvoiceRetryCronService(dbService, lifecycle)
+    cron = new InvoiceRetryCronService(dbService, lifecycle, {
+      recordError,
+    } as unknown as TelemetryErrorsService)
   })
 
   beforeEach(async () => {
     autoCreateForPayout.mockReset().mockResolvedValue(undefined)
     autoCreateForSalary.mockReset().mockResolvedValue(undefined)
+    autoCreateForSeniorPayout.mockReset().mockResolvedValue(undefined)
+    recordError.mockReset().mockResolvedValue(undefined)
     await cleanup()
     await db.insert(users).values({
       id: RECEIVER_ID,
@@ -96,21 +125,23 @@ describe.skipIf(!hasDatabaseUrl())('invoice retry job (real DB)', () => {
   afterEach(cleanup)
   afterAll(() => pool.end())
 
-  it('prints the missing invoice of a paid payout and of a paid salary', async () => {
-    const payout = await addPayout()
-    const salary = await addRow({})
+  it('prints the missing invoice of a paid payout, salary and senior share', async () => {
+    const payout = await journal(await addPayout(), 'PAYOUT_SETTLED')
+    const salary = await journal(await addRow({}))
+    const share = await journal(await addRow({ type: 'SENIOR_INCOME' }))
 
     await cron.handleMissingInvoices()
 
     expect(asked(autoCreateForPayout, payout)).toBe(1)
     expect(asked(autoCreateForSalary, salary)).toBe(1)
+    expect(asked(autoCreateForSeniorPayout, share)).toBe(1)
     expect(asked(autoCreateForSalary, payout)).toBe(0)
     expect(asked(autoCreateForPayout, salary)).toBe(0)
   })
 
   it('goes on with the next row when one print fails again', async () => {
-    const first = await addRow({})
-    const second = await addRow({})
+    const first = await journal(await addRow({}))
+    const second = await journal(await addRow({}))
     autoCreateForSalary.mockRejectedValue(new Error('storage is down'))
 
     await cron.handleMissingInvoices()
@@ -130,23 +161,43 @@ describe.skipIf(!hasDatabaseUrl())('invoice retry job (real DB)', () => {
       sizeBytes: 1,
       uploadedBy: RECEIVER_ID,
     })
-    const salaries = {
-      printed: await addRow({ invoiceDocumentId: DOCUMENT_ID }),
-      unpaid: await addRow({ status: 'PENDING' }),
-      deleted: await addRow({ deletedAt: new Date() }),
-      imported: await addRow({ originalAmount: null }),
-      justPaid: await addRow({ updatedAt: new Date() }),
-      old: await addRow({ updatedAt: new Date(Date.now() - 73 * HOUR_MS) }),
-      expense: await addRow({ type: 'EXPENSE' }),
+    const rows = {
+      printed: await journal(await addRow({ invoiceDocumentId: DOCUMENT_ID })),
+      reopened: await journal(await addRow({ status: 'PENDING' })),
+      deleted: await journal(await addRow({ deletedAt: new Date() })),
+      justPaid: await journal(await addRow({}), 'PAY', 0),
+      expense: await journal(await addRow({ type: 'EXPENSE' })),
+      imported: await addRow({}),
+      plainIncome: await addRow({ type: 'SENIOR_INCOME' }),
+      shareClosedByAPayout: await journal(await addRow({ type: 'SENIOR_INCOME' }), 'CASCADE_CLOSE'),
+      paidLongAgoAndEditedNow: await journal(
+        await journal(await addRow({ updatedAt: new Date() }), 'PAY', 80),
+        'TX_DATE_BACKDATED',
+        0,
+      ),
     }
-    const payoutWithoutRequest = await addPayout({ payoutRequestId: null })
 
     await cron.handleMissingInvoices()
 
-    const askedFor = Object.entries(salaries)
-      .filter(([, id]) => asked(autoCreateForSalary, id) > 0)
+    const askedFor = Object.entries(rows)
+      .filter(([, id]) =>
+        [autoCreateForPayout, autoCreateForSalary, autoCreateForSeniorPayout].some(
+          (print) => asked(print, id) > 0,
+        ),
+      )
       .map(([name]) => name)
     expect(askedFor).toEqual([])
-    expect(asked(autoCreateForPayout, payoutWithoutRequest)).toBe(0)
+  })
+
+  it('reports a row and stops when its three days are over', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockReturnValue(undefined)
+    const id = await journal(await addRow({}), 'PAY', 73)
+
+    await cron.handleMissingInvoices()
+
+    expect(asked(autoCreateForSalary, id)).toBe(0)
+    expect(error.mock.calls.filter(([line]) => String(line).includes(id))).toHaveLength(1)
+    expect(recordError).toHaveBeenCalled()
+    error.mockRestore()
   })
 })
