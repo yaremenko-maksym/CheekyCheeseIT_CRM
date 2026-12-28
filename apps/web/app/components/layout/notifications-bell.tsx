@@ -329,7 +329,7 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
                       aria-label={t`Видалити сповіщення`}
                       title={t`Видалити сповіщення`}
                       // A small or touch screen: always visible and 44 px. A finger has no hover to reveal it.
-                      className="mr-2 mt-3 inline-flex h-7 w-7 cursor-pointer max-lg:mr-0 max-lg:mt-1 max-lg:h-11 max-lg:w-11 max-lg:opacity-100 pointer-coarse:mr-0 pointer-coarse:mt-1 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:opacity-100 items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover/notif:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
+                      className="mr-2 mt-3 inline-flex h-7 w-7 cursor-pointer max-lg:mr-0 max-lg:mt-1 max-lg:h-11 max-lg:w-11 max-lg:opacity-100 any-pointer-coarse:mr-0 any-pointer-coarse:mt-1 any-pointer-coarse:h-11 any-pointer-coarse:w-11 any-pointer-coarse:opacity-100 items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover/notif:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
                       data-testid={`notification-item-${n.id}-delete`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />

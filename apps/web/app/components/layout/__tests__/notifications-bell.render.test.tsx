@@ -441,7 +441,7 @@ describe('непрочитанное отличается от прочитан�
     await openBell()
 
     const deleteBtn = screen.getByTestId(`notification-item-${UUID}-delete`)
-    for (const screenKind of ['max-lg', 'pointer-coarse'])
+    for (const screenKind of ['max-lg', 'any-pointer-coarse'])
       for (const rule of ['opacity-100', 'h-11', 'w-11'])
         expect(deleteBtn).toHaveClass(`${screenKind}:${rule}`)
   })
