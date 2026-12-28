@@ -181,19 +181,7 @@ const requisites = (f: Fake, actor: WriteActor) =>
 const dropInput = { email: 'd@cc.com', displayName: 'D', hrIds: ['hr-1', 'hr-2'] }
 const usersService = (f: Fake) => {
   const none = {} as never
-  return new UsersService(
-    f.db as never,
-    none,
-    none,
-    none,
-    none,
-    none,
-    none,
-    none,
-    none,
-    none,
-    none,
-  )
+  return new UsersService(f.db as never, none, none, none, none, none, none, none, none, none, none)
 }
 
 type Door = {

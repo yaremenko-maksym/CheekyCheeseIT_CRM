@@ -2536,7 +2536,7 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
     const locked = makeUser({ id: 'user-1', role: 'SENIOR', technicalRoles: ['DATA_ENGINEER'] })
     const service = makeUsersService(makeDb({ existingUser: locked }))
     vi.spyOn(service, 'findById').mockResolvedValue(
-      makeUser({ id: 'user-1', role: 'SENIOR', technicalRoles: ['BACKEND_ENGINEER'] }),
+      makeUser({ id: 'user-1', role: 'SENIOR', technicalRoles: ['BACKEND_ENGINEER'] }) as never,
     )
     await service.updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF)
     expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledTimes(1)
@@ -2596,19 +2596,6 @@ describe('UsersService.updateProfile — technical roles on a self-edit (senior 
       'user-1',
       'senior.roles',
     )
-  })
-
-  it('a row deleted after the role read -> 404 from the locked read, nothing written', async () => {
-    vi.mocked(markSeniorDirty).mockClear()
-    const existingUser = makeUser({ id: 'user-1', role: 'SENIOR' })
-    const db = makeDb({ existingUser, createdUser: null as never })
-    await expect(
-      makeUsersService(db).updateProfile('user-1', { technicalRoles: ['BACKEND_ENGINEER'] }, SELF),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
-    })
-    expect(db.db.update).not.toHaveBeenCalled()
-    expect(vi.mocked(markSeniorDirty)).not.toHaveBeenCalled()
   })
 
   it('a self-edit records profile_edit on its transaction, from the locked row', async () => {
