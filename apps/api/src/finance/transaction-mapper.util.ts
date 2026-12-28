@@ -194,6 +194,9 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
     // gets null through the `mapTxForManager` allowlist.
     expenseCategory: privileged ? (tx.expenseCategory ?? null) : null,
     expenseScope: privileged ? (tx.expenseScope ?? null) : null,
+    // The dialog that changes them shows what is stored now (backlog 587).
+    managerId: privileged ? (tx.managerId ?? null) : null,
+    managerSharePercent: privileged ? (tx.managerSharePercent ?? null) : null,
   }
 }
 

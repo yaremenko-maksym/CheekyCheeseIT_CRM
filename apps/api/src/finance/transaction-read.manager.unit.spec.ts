@@ -358,6 +358,8 @@ describe('loadTransactionForViewer — former partner (MANAGER with admin_until)
       'createdBy',
       'expenseCategory',
       'expenseScope',
+      'managerId',
+      'managerSharePercent',
       'dropCascadeOrigin',
       'payoutRequestId',
       'settledAmount',

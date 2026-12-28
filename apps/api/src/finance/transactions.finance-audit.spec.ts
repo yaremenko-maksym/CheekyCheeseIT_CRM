@@ -236,6 +236,8 @@ describe('adminUpdateTransaction — multipart salary marker migration', () => {
             if (table !== transactions) throw new Error('unexpected select table')
             return {
               where: (whereArg: unknown) => ({
+                // The edited row, re-read under its lock.
+                for: () => ({ limit: () => Promise.resolve([row]) }),
                 limit: () => {
                   oldEvidenceWhere.push(whereArg)
                   return Promise.resolve(opts.oldAutomaticEvidence ? [{ id: 'old-auto' }] : [])
@@ -437,12 +439,13 @@ describe('adminUpdateTransaction — multipart salary marker migration', () => {
     const sourceWhere = compileWhere(sourceUpdateWhere[0])
     expect(sourceWhere.sql).not.toContain('"salary_month" IS NOT DISTINCT FROM')
     expect(sourceWhere.sql).not.toContain('"salary_origin" IS NOT DISTINCT FROM')
-    // The guard must bind EXACTLY the three state predicates and nothing else.
+    expect(sourceWhere.sql).toContain('"notes" IS NOT DISTINCT FROM')
+    // The guard must bind EXACTLY the three state predicates and the note as read, nothing else.
     // Asserting only the ABSENCE of the two patterns above leaves the
     // empty-array fallback unobserved: any extra element spread into `and(...)`
     // renders as a trailing unconstrained `and $n` (measured against the real
     // dialect), which widens the WHERE without matching either pattern.
-    expect(sourceWhere.params).toEqual(['salary-cron-1', 'PENDING', null])
+    expect(sourceWhere.params).toEqual(['salary-cron-1', 'PENDING', null, automaticSalary.notes])
     expect(markerInsertValues).toHaveLength(0)
   })
 
@@ -1165,6 +1168,12 @@ describe('adminUpdateTransaction — L3/L11: pending_obligations sync + salaryMo
         },
         transaction: (cb: (dbtx: unknown) => Promise<unknown>) =>
           cb({
+            // The edited row, re-read under its lock.
+            select: () => ({
+              from: () => ({
+                where: () => ({ for: () => ({ limit: () => Promise.resolve([row]) }) }),
+              }),
+            }),
             // Distinguishes the `transactions` UPDATE from the
             // `pending_obligations` one by the actual table object Drizzle
             // was called with — a permissive stub that ignores its argument

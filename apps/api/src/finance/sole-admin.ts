@@ -1,8 +1,9 @@
 import { HttpStatus } from '@nestjs/common'
-import { users } from '../database/schema'
+import { users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { activeAdminWhere } from '../common/active-admins'
 import { apiError } from '../common/api-error'
+import { lockUserRowsFirst } from '../common/lock-order'
 
 export interface SoleAdmin {
   id: string
@@ -44,4 +45,22 @@ export async function resolveSoleAdmin(tx: DrizzleTx): Promise<SoleAdmin> {
     throw apiError('FINANCE_SOLE_ADMIN_REQUIRED', HttpStatus.CONFLICT)
   }
   return admin
+}
+
+/** The person an ADMIN names as the payer from a personal account: an active ADMIN. */
+export function assertActiveAdminPayer(payer: Pick<User, 'role' | 'archivedAt'> | undefined): void {
+  if (payer?.role !== 'ADMIN') {
+    throw apiError('FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN', HttpStatus.BAD_REQUEST)
+  }
+  if (payer.archivedAt) {
+    throw apiError('FINANCE_PAYER_ADMIN_ARCHIVED', HttpStatus.BAD_REQUEST)
+  }
+}
+
+/**
+ * The same rule under lock: the payer was checked before the transaction, and `FOR SHARE` makes a
+ * role change or an archive wait for the commit. Call it before any other lock of the transaction.
+ */
+export async function lockActiveAdminPayer(tx: DrizzleTx, payerId: string): Promise<void> {
+  assertActiveAdminPayer((await lockUserRowsFirst(tx, [[payerId, 'share']]))[0])
 }

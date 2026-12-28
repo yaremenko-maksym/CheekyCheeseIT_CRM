@@ -11485,6 +11485,10 @@ msgstr "Змінні шаблону"
 msgid "немає у фактах"
 msgstr "немає у фактах"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Поточного менеджера немає серед активних. Виберіть іншого."
+msgstr "Поточного менеджера немає серед активних. Виберіть іншого."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід дропа з проєкту"
 msgstr "Дохід дропа з проєкту"
@@ -11776,10 +11780,6 @@ msgstr "Очистити запит"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "У цьому тексті не знайдено вакансії. Заповніть поля вручну."
 msgstr "У цьому тексті не знайдено вакансії. Заповніть поля вручну."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
-msgid "Поточний менеджер і його відсоток тут не показані. Збереження замінить їх."
-msgstr "Поточний менеджер і його відсоток тут не показані. Збереження замінить їх."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Мова, рядок {position}"

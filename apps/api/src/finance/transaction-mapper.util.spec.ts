@@ -262,38 +262,48 @@ describe('mapTx — senior% snapshot only on rows where it is the row share (PR 
   })
 })
 
-describe('mapTx — PR 5c expense category and scope: ADMIN only', () => {
+describe('mapTx — PR 5c expense category, scope and manager attribution: ADMIN only', () => {
   const attributed = {
     type: 'EXPENSE',
     expenseCategory: 'TAX',
     expenseScope: 'MANAGER_SETTLEMENT',
+    managerId: 'mgr-9',
+    managerSharePercent: 0,
   }
 
-  it('exposes both fields to ADMIN', () => {
+  it('exposes them to ADMIN', () => {
     const dto = mapTx(makeTx(attributed as never), viewer('ADMIN'))
     expect(dto.expenseCategory).toBe('TAX')
     expect(dto.expenseScope).toBe('MANAGER_SETTLEMENT')
+    expect(dto.managerId).toBe('mgr-9')
+    expect(dto.managerSharePercent).toBe(0)
   })
 
   it('reads a legacy row without the columns as null for ADMIN', () => {
     const dto = mapTx(makeTx(), viewer('ADMIN'))
     expect(dto.expenseCategory).toBeNull()
     expect(dto.expenseScope).toBeNull()
+    expect(dto.managerId).toBeNull()
+    expect(dto.managerSharePercent).toBeNull()
   })
 
   it.each(['ACCOUNTANT', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as SessionUser['role'][])(
-    'nulls both for %s',
+    'nulls all of them for %s',
     (role) => {
       const dto = mapTx(makeTx(attributed as never), viewer(role))
       expect(dto.expenseCategory).toBeNull()
       expect(dto.expenseScope).toBeNull()
+      expect(dto.managerId).toBeNull()
+      expect(dto.managerSharePercent).toBeNull()
     },
   )
 
-  it('nulls both in the MANAGER allowlist projection', () => {
+  it('nulls all of them in the MANAGER allowlist projection', () => {
     const dto = mapTxForManager(makeTx(attributed as never), viewer('MANAGER'))
     expect(dto.expenseCategory).toBeNull()
     expect(dto.expenseScope).toBeNull()
+    expect(dto.managerId).toBeNull()
+    expect(dto.managerSharePercent).toBeNull()
   })
 })
 

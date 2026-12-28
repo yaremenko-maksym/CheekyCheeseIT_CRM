@@ -26,8 +26,8 @@ const NOT_ALLOWED = { response: { code: 'FINANCE_MANAGER_CASH_PARTY_NOT_ALLOWED'
 
 /**
  * A payout of the given snapshot, dated after the cutoff and before NOW. `partyRows` is what the
- * D-PAYOUT allowed-party read on the write transaction returns; the shared harness's `dbtx` has no
- * `select`, so it is added here around each transaction callback. `preRows` is what the fix round 1
+ * D-PAYOUT allowed-party read on the write transaction returns; the shared harness's `dbtx` does not
+ * know that read, so it is added here around each transaction callback. `preRows` is what the fix round 1
  * pre-check (on the base connection, before the recipient lookup) returns; default `partyRows`.
  */
 const harness = (
@@ -56,7 +56,7 @@ const harness = (
   const partySelect = vi.fn((_fields: { allowed: SQL }) => ({
     from: () => ({ where: () => ({ limit: async () => partyRows }) }),
   }))
-  const lockParty = vi.fn(async (_party: SQL, _mode: string) => [])
+  const lockParty = vi.fn(async (_party: SQL, _mode: string) => [recipient])
   const run = h.transaction.getMockImplementation()!
   h.transaction.mockImplementation(async (cb: (tx: object) => Promise<unknown>) =>
     run(async (tx: object) =>
@@ -233,7 +233,8 @@ describe('confirmPayout — ADMIN keeps his rules (PR 7b)', () => {
     expect(compiled(claim.where).params).toEqual(['payout-1', 'PENDING_PAYMENT'])
     expect(h.select).not.toHaveBeenCalled()
     expect(h.partySelect).not.toHaveBeenCalled()
-    expect(h.lockParty).not.toHaveBeenCalled()
+    // The recipient is locked for an ADMIN too, so a demotion or archival cannot slip in between.
+    expect(h.lockParty).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'share')
   })
 
   it('still answers 404 for an unknown id', async () => {

@@ -11485,6 +11485,10 @@ msgstr "Template variables"
 msgid "немає у фактах"
 msgstr "not in the facts"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
+msgid "Поточного менеджера немає серед активних. Виберіть іншого."
+msgstr "The current manager is not among the active ones. Choose another."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/shared.tsx
 msgid "Дохід дропа з проєкту"
 msgstr "Drop income from a project"
@@ -11776,10 +11780,6 @@ msgstr "Clear query"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "У цьому тексті не знайдено вакансії. Заповніть поля вручну."
 msgstr "No vacancy found in this text. Fill in the fields by hand."
-
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
-msgid "Поточний менеджер і його відсоток тут не показані. Збереження замінить їх."
-msgstr "The current manager and their percentage are not shown here. Saving replaces them."
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Мова, рядок {position}"

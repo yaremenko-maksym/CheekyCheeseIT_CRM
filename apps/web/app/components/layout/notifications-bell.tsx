@@ -90,8 +90,8 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
    *
    * task-notification-types-producers (позиция 6, §7.1): адрес БОЛЬШЕ НЕ
    * читается из строки — его выводит реестр по типу и идентификаторам объекта
-   * (`notificationActions`). Колонка `link` осталась источником только для трёх
-   * старых типов, и реестр для них возвращает ровно её.
+   * (`notificationActions`). A stored `link` still wins there: a producer that sets
+   * one names the exact place (the invoice, not the page of its transaction).
    *
    * `href === null` — объекта больше нет (§7.4): строку отмечаем прочитанной,
    * попап закрываем, но никуда не ведём. Белого экрана вместо честного ответа

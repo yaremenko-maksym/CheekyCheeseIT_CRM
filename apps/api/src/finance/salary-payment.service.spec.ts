@@ -15,7 +15,6 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   ADMIN,
   dialect,
-  errorSpy,
   EXPLORER_URL,
   HASH,
   IMPERSONATED,
@@ -191,6 +190,7 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
         action: 'TX_DATE_BACKDATED',
         metadata: { txDate: '2026-09-01', backdateReason: 'bank statement' },
       },
+      expect.objectContaining({ action: 'PAY' }),
     ])
   })
 
@@ -203,7 +203,7 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
       ADMIN,
     )
     expect(h.setCalls).toHaveLength(1)
-    expect(h.inserts).toHaveLength(0)
+    expect(h.inserts.map((i) => i.row['action'])).toEqual(['PAY'])
   })
 
   it('records nothing when a concurrent payment already took the row', async () => {
@@ -387,6 +387,30 @@ describe('SalaryPaymentService.paySalary — gates and refusals', () => {
       response: { code: 'FINANCE_PAYER_ADMIN_ARCHIVED' },
       status: 400,
     })
+    expect(h.setCalls).toHaveLength(0)
+  })
+
+  it('locks the payer an ADMIN names before the row is written', async () => {
+    const h = make({ payer: { id: 'p', role: 'ADMIN', displayName: 'P', archivedAt: null } })
+    await h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'p' }, ADMIN)
+    expect(h.payerLocks).toEqual([{ strength: 'share', params: ['p'], writesBefore: 0 }])
+  })
+
+  it.each([
+    ['demoted', { role: 'SENIOR', archivedAt: null }, 'FINANCE_PAYER_ACCOUNT_MUST_BE_ADMIN'],
+    [
+      'archived',
+      { role: 'ADMIN', archivedAt: new Date('2026-12-01') },
+      'FINANCE_PAYER_ADMIN_ARCHIVED',
+    ],
+  ])('refuses a payer %s after the first read, nothing written', async (_state, locked, code) => {
+    const h = make({
+      payer: { id: 'p', role: 'ADMIN', displayName: 'P', archivedAt: null },
+      lockedPayer: locked,
+    })
+    await expect(
+      h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'p' }, ADMIN),
+    ).rejects.toMatchObject({ response: { code }, status: 400 })
     expect(h.setCalls).toHaveLength(0)
   })
 
@@ -699,16 +723,12 @@ describe('SalaryPaymentService.paySalary — ADMIN_PERSONAL flip', () => {
     expect(h.auditRows[0]).toMatchObject({ actorId: ADMIN.id })
   })
 
-  it('swallows an audit-write failure: logs it and still returns the paid id', async () => {
+  it('a failed PAY entry fails the pay inside its transaction: no invoice', async () => {
     const h = make({ payer, auditError: new Error('audit down') })
-    const res = await h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'payer-1' }, ADMIN)
-    expect(res).toEqual({ id: SALARY_ID })
-    expect(errorSpy).toHaveBeenCalledWith(
-      expect.stringContaining(
-        `paySalary: failed to persist audit record for transaction=${SALARY_ID}`,
-      ),
-      expect.anything(),
-    )
+    await expect(
+      h.svc.paySalary(SALARY_ID, { ...personal, payerAdminId: 'payer-1' }, ADMIN),
+    ).rejects.toThrow('audit down')
+    expect(h.lifecycle.safeAutoCreateInvoice).not.toHaveBeenCalled()
   })
 })
 

@@ -191,6 +191,8 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
       deletionReason: null,
       expenseCategory: null,
       expenseScope: null,
+      managerId: null,
+      managerSharePercent: null,
       canAttachReceipt: false,
       payKeepsReceipt: false,
       canConfirmPayout: false,

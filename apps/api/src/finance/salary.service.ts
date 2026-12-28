@@ -117,8 +117,8 @@ export class SalaryService {
    * window — the receiver is read before the transaction opens, and an archive
    * committing in between would let the salary go out to a dismissed employee.
    * That window is not microscopic: between the pre-read and the write sit the
-   * receipt validation, the amount checks, opening the transaction and WAITING
-   * on the company-account advisory lock (i.e. possibly behind another payment).
+   * receipt validation, the amount checks, opening the transaction and waiting
+   * for its locks (possibly behind another payment).
    * This file already answered the same argument once — PR #456 (MED-1) refused
    * to trust a pre-read for `deleted_at` and moved the condition into the write.
    * Same move here, and it fails CLOSED.
@@ -139,14 +139,9 @@ export class SalaryService {
    * that UPDATE touches no key column and so takes FOR NO KEY UPDATE, which
    * `FOR KEY SHARE` does not conflict with. `FOR SHARE` and `FOR UPDATE` do
    * block it (also measured). We deliberately take neither:
-   *   - it would only cover this path. The ADMIN_PERSONAL flip below runs in NO
-   *     transaction by design (nothing to serialise — the company balance is not
-   *     touched), and its write already IS a single statement; adding a lock
-   *     there means wrapping it in a transaction and changing that contract.
    *   - `FOR SHARE` on a `users` row makes paying a salary serialise against
    *     every ordinary write to that person's row — a display-name edit, an
-   *     avatar, a salary-figure change — for as long as this transaction holds,
-   *     advisory-lock wait included.
+   *     avatar, a salary-figure change — for as long as this transaction holds.
    *   - the residual exposure is qualitatively unlike the bug being fixed:
    *     settling an accrual that already existed before the dismissal (a row an
    *     ADMIN can soft-delete), versus the original defect, which minted a FRESH

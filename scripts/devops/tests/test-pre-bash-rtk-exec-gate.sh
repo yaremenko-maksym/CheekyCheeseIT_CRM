@@ -15,7 +15,8 @@ if ! bash -n "$HOOK" 2>/dev/null; then
 fi
 
 run_hook() {
-  python3 -c 'import json,sys; print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1" | bash "$HOOK"
+  # The exclusion keeps Git Bash from rewriting a path inside the command before Python sees it.
+  MSYS2_ARG_CONV_EXCL='*' python3 -c 'import json,sys; print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1" | bash "$HOOK"
 }
 
 # ── refusals: the contract body must be present (a bash syntax error also exits 2) ──
@@ -196,8 +197,9 @@ done
 assert_green "padding and adversarial wrapper chains (20k newlines, path runs, nice -n 5 x40, a=b; x50k, 300 KB chain) all finish fast" \
   --contains "FAST" \
   -- python3 -c '
-import json, subprocess, sys, time
+import json, shutil, subprocess, sys, time
 hook = sys.argv[1]
+bash = shutil.which("bash") or sys.exit("bash is not on PATH")
 for cmd in ("echo ok" + "\n" * 20000, "echo ok" + " \n" * 10000, "echo " + "a/" * 80000, "echo " + "~" * 100000,
             "nice -n 5 " * 40 + "ls", "time -p " * 60 + "ls", "sudo -u x " * 40 + "ls", "a=b;" * 50000, ";" * 100000,
             "nice -n 5 " * 30000, "sudo" + " -a" * 60 + " x", "time" + " -n 1" * 40 + " x", "A=1 " * 50000 + "ls",
@@ -207,7 +209,7 @@ for cmd in ("echo ok" + "\n" * 20000, "echo ok" + " \n" * 10000, "echo " + "a/" 
             "{1" * 50000, "echo " + "1 " * 50000, "{" * 100000, "&" * 100000, "<" * 100000, ">" * 100000, "echo " + ">\"" * 50000, "echo " + ">\x27" * 50000, "echo " + ">\\" * 50000):
     t = time.time()
     try:
-        subprocess.run(["bash", hook], input=json.dumps({"tool_input": {"command": cmd}}).encode(), capture_output=True, timeout=10)
+        subprocess.run([bash, hook], input=json.dumps({"tool_input": {"command": cmd}}).encode(), capture_output=True, timeout=10)
     except subprocess.TimeoutExpired:
         print("HANG", len(cmd), cmd[:60])
         sys.exit(1)
@@ -220,13 +222,14 @@ print("FAST")
 assert_green "a 30k digit run (or {+digits) before an exec form is still refused, and fast (SR-H-17)" \
   --contains "REFUSED-FAST" \
   -- python3 -c '
-import json, subprocess, sys, time
+import json, shutil, subprocess, sys, time
 hook = sys.argv[1]
+bash = shutil.which("bash") or sys.exit("bash is not on PATH")
 b = "r" + "tk"
 for cmd in ("echo " + "1" * 30000 + " ; " + b + " ru" + "n ls", "echo {" + "1" * 30000 + " ; " + b + " ru" + "n ls"):
     t = time.time()
     try:
-        r = subprocess.run(["bash", hook], input=json.dumps({"tool_input": {"command": cmd}}).encode(), capture_output=True, timeout=10)
+        r = subprocess.run([bash, hook], input=json.dumps({"tool_input": {"command": cmd}}).encode(), capture_output=True, timeout=10)
     except subprocess.TimeoutExpired:
         print("HANG", len(cmd))
         sys.exit(1)
