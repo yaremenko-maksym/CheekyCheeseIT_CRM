@@ -429,7 +429,6 @@ msgid "Масштаб"
 msgstr "Масштаб"
 
 #: apps/web/app/hooks/use-archive.ts
-#: apps/web/app/hooks/use-user-profile.ts
 msgid "Користувача заархівовано"
 msgstr "Користувача заархівовано"
 
@@ -1186,6 +1185,10 @@ msgstr "МОЇ ДОХОДИ"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "Змініть пошук або фільтри."
 msgstr "Змініть пошук або фільтри."
+
+#: apps/web/app/components/users/RejoinTeamDialog.tsx
+msgid "Команду створено"
+msgstr "Команду створено"
 
 #: apps/web/app/hooks/use-vacancies.ts
 msgid "Не вдалося видалити вакансію. Спробуйте ще раз"
@@ -4524,7 +4527,7 @@ msgstr "Не вдалося зібрати PDF за шаблоном резюм�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
 msgid "api-error.RESUME_RENDER_TIMEOUT"
-msgstr "Не вдалося зібрати PDF: верстка не вклалася в {seconds} с."
+msgstr "PDF не вдалося зібрати за {seconds} с. Спробуйте ще раз або скоротіть резюме."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/resume.ts
@@ -5726,10 +5729,6 @@ msgstr "Вкладку можна закрити — розпізнавання 
 msgid "Сторона"
 msgstr "Сторона"
 
-#: apps/web/app/components/documents/pdf-preview.tsx
-msgid "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
-msgstr "Не вдалося завантажити PDF — спробуйте відкрити файл ще раз"
-
 #. placeholder {0}: tx.seniorSharePercentSource === 'PROJECT' ? t`задано в проєкті` : tx.seniorSharePercentSource === 'TEAM' ? t`задано в команді` : t`особистий відсоток сеньйора за замовчуванням`
 #: apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx
 msgid "Джерело відсотка частки: {0}"
@@ -6177,7 +6176,6 @@ msgid "Розпізнати текст"
 msgstr "Розпізнати текст"
 
 #: apps/web/app/components/documents/upload-document-dialog.tsx
-#: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 msgid "Завантаження…"
 msgstr "Завантаження…"
@@ -6294,22 +6292,22 @@ msgstr "Сторінка {n}"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT"
-msgstr "Трудовий договір"
+msgstr "Контракт співробітника"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_DRAFT"
-msgstr "Трудовий договір (чернетка)"
+msgstr "Контракт співробітника (чернетка)"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_SIGNED"
-msgstr "Трудовий договір {contractNumber}"
+msgstr "Контракт співробітника {contractNumber}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/document-name-registry.ts
 msgid "document.contractName.CONTRACT_TO_SIGN"
-msgstr "Трудовий договір (очікує підпису)"
+msgstr "Контракт співробітника (очікує підпису)"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Забагато запитів. Спробуйте трохи пізніше або заповніть поля вручну."
@@ -9464,6 +9462,10 @@ msgstr "немає резюме"
 msgid "Перевірте це значення"
 msgstr "Перевірте це значення"
 
+#: apps/web/app/components/job-sourcing/QuotaBar.tsx
+msgid "Не підтверджено <0>{uncertainText}</0>"
+msgstr "Не підтверджено <0>{uncertainText}</0>"
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ValidateDialog.tsx
 msgid "Підтвердити валідацію?"
 msgstr "Підтвердити валідацію?"
@@ -10401,6 +10403,7 @@ msgid "Збої"
 msgstr "Збої"
 
 #: apps/web/app/components/finance/CashPartiesLoadError.tsx
+#: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/ManagerAttributionDialog.tsx
@@ -12128,10 +12131,6 @@ msgstr "Ваша частка: {0}% · сеньйор: {1}"
 msgid "Місяць зарплати"
 msgstr "Місяць зарплати"
 
-#: apps/web/app/components/job-sourcing/QuotaBar.tsx
-msgid "Використано {usedText}, зарезервовано {reservedText}, невизначено {uncertainText} з {totalText}"
-msgstr "Використано {usedText}, зарезервовано {reservedText}, невизначено {uncertainText} з {totalText}"
-
 #: apps/web/app/lib/nav-model.ts
 msgid "Користувачі"
 msgstr "Користувачі"
@@ -12553,6 +12552,7 @@ msgid "Технології, місце роботи {position}"
 msgstr "Технології, місце роботи {position}"
 
 #: apps/web/app/components/users/ArchiveUserConfirmDialog.tsx
+#: apps/web/app/hooks/use-user-profile.ts
 msgid "{archivedRole, select, SENIOR {Сеньйора й команду заархівовано} DROP {Дропа й команду заархівовано} other {Користувача заархівовано}}"
 msgstr "{archivedRole, select, SENIOR {Сеньйора й команду заархівовано} DROP {Дропа й команду заархівовано} other {Користувача заархівовано}}"
 
@@ -12678,10 +12678,6 @@ msgstr "Крок 2 з 2: оплата створеної заявки"
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Прибрати роль {0}"
 msgstr "Прибрати роль {0}"
-
-#: apps/web/app/components/job-sourcing/QuotaBar.tsx
-msgid "Невизначено <0>{uncertainText}</0>"
-msgstr "Невизначено <0>{uncertainText}</0>"
 
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 msgid "Пароль *"
@@ -13124,6 +13120,10 @@ msgstr "Контракти"
 #: apps/web/app/routes/_authenticated/finance/hooks/usePayoutPaymentForm.ts
 msgid "Не вдалося підтвердити вручну"
 msgstr "Не вдалося підтвердити вручну"
+
+#: apps/web/app/components/job-sourcing/QuotaBar.tsx
+msgid "Використано {usedText}, зарезервовано {reservedText}, не підтверджено {uncertainText} з {totalText}"
+msgstr "Використано {usedText}, зарезервовано {reservedText}, не підтверджено {uncertainText} з {totalText}"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsToolbar.tsx
@@ -15730,6 +15730,10 @@ msgstr "Призначити {0} дропом"
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Не вдалося завантажити вакансію"
 msgstr "Не вдалося завантажити вакансію"
+
+#: apps/web/app/components/documents/pdf-preview.tsx
+msgid "Не вдалося завантажити PDF — перевірте з’єднання або спробуйте пізніше"
+msgstr "Не вдалося завантажити PDF — перевірте з’єднання або спробуйте пізніше"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancyTranslationFields.tsx
 msgid "Переклади (необов’язково)"

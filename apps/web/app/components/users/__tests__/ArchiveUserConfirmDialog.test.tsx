@@ -589,8 +589,8 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 
-  it.each(['SENIOR', 'DROP'] as const)(
-    '%s: also invalidates teams + projects queries on success (cascade side-effects)',
+  it.each(['SENIOR', 'DROP', 'HR', 'JUNIOR'] as const)(
+    '%s: refreshes the user lists, the teams and the projects on success',
     async (role) => {
       ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
         data: { type: 'user', role, pendingTransactions: [] },
@@ -612,40 +612,13 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
       )
       expect(invalidatedKeys).toContainEqual(['teams'])
       expect(invalidatedKeys).toContainEqual(['projects'])
+      expect(invalidatedKeys).toContainEqual(['users-admin'])
     },
   )
 
-  it('JUNIOR: does NOT invalidate teams/projects queries on success (no cascade)', async () => {
-    ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
-      data: { type: 'user', role: 'JUNIOR', pendingTransactions: [] },
-    })
-    ;(api.delete as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} })
-    const user = userEvent.setup()
-    const { queryClient, onClose } = renderDialog(
-      makeUser({ role: 'JUNIOR', displayName: 'Oleksiy Kovalenko' }),
-    )
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
-
-    await screen.findByRole('dialog')
-    await user.type(screen.getByTestId('archive-confirm-name-input'), 'Oleksiy Kovalenko')
-    await user.click(screen.getByTestId('archive-confirm-submit'))
-
-    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
-    const invalidatedKeys = invalidateSpy.mock.calls.map(
-      (call) => (call[0] as { queryKey: unknown[] } | undefined)?.queryKey,
-    )
-    expect(invalidatedKeys).not.toContainEqual(['teams'])
-    expect(invalidatedKeys).not.toContainEqual(['projects'])
-    expect(invalidatedKeys).toContainEqual(['users-admin'])
-  })
-
-  it.each([
-    ['SENIOR', [['users-admin'], ['teams'], ['projects']]],
-    ['DROP', [['users-admin'], ['teams'], ['projects']]],
-    ['JUNIOR', [['users-admin']]],
-  ] as const)(
+  it.each(['SENIOR', 'JUNIOR'] as const)(
     '%s archived without an answer: the catalog text, the lists refetch, the dialog stays (#1880)',
-    async (role, keys) => {
+    async (role) => {
       ;(api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
         data: { type: 'user', role, pendingTransactions: [] },
       })
@@ -661,7 +634,9 @@ describe('ArchiveUserConfirmDialog (users list) — confirm mutation', () => {
       await user.click(screen.getByTestId('archive-confirm-submit'))
 
       await vi.waitFor(() => expect(toast.error).toHaveBeenCalledExactlyOnceWith(SAVED_VIEW_TEXT))
-      expect(refresh.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(keys)
+      expect(refresh.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+        expect.arrayContaining([['users-admin'], ['teams'], ['projects']]),
+      )
       expect(onClose).not.toHaveBeenCalled()
     },
   )

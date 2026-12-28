@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/lib/axios'
-import { contractTargetRoleSchema, CONTRACT_VARIABLE_DESCRIPTIONS } from '@crm/shared'
+import { contractTemplateEditorRoleSchema, CONTRACT_VARIABLE_DESCRIPTIONS } from '@crm/shared'
 import type { ContractTemplateRow, CustomVariable } from '@crm/shared'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import ReactMarkdown from 'react-markdown'
@@ -232,7 +232,7 @@ function ContractEditorPage() {
   const qc = useQueryClient()
 
   const roleUpper = roleParam.toUpperCase()
-  const parsed = contractTargetRoleSchema.safeParse(roleUpper)
+  const parsed = contractTemplateEditorRoleSchema.safeParse(roleUpper)
   // Rules of Hooks: every hook below must run on every render regardless of
   // whether `roleParam` parses, so `role` falls back to an arbitrary valid
   // role for the hook declarations themselves — `enabled: parsed.success`
@@ -250,7 +250,7 @@ function ContractEditorPage() {
 
   useEffect(() => {
     if (!parsed.success) {
-      void navigate({ to: '/admin/contracts' })
+      void navigate({ to: '/admin/contracts', replace: true })
     }
   }, [parsed.success, navigate])
 
@@ -550,7 +550,7 @@ function ContractEditorPage() {
 
           {/* PDF document preview (rendered server-side from the current editor markdown) */}
           <div
-            className="flex-1 overflow-hidden min-h-0 py-2"
+            className="flex-1 overflow-y-auto min-h-0 py-2"
             data-testid="preview-dialog-document"
           >
             <PdfPreview
