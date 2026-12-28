@@ -62,6 +62,7 @@ import {
   useManagerPartyOptions,
 } from '@/routes/_authenticated/finance/hooks/useCashParties'
 import { lateNote } from '@/routes/_authenticated/finance/utils/late-answer'
+import { refreshPayoutQueries } from '@/routes/_authenticated/finance/utils/refresh-payout'
 
 type ConfirmPayoutDialogProps = {
   /** PAYOUT transaction being confirmed. `null` = dialog closed. */
@@ -125,19 +126,12 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     },
     onSuccess: (_data, row) => {
       toast.success(t`Оплату підтверджено`, ...lateNote(row, tx))
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['finance-summary'] })
-      // The confirmation also settles the payout request and books what it leaves owed.
-      void qc.invalidateQueries({ queryKey: ['payout-requests'] })
-      void qc.invalidateQueries({ queryKey: ['payout-request'] })
-      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
+      refreshPayoutQueries(qc)
       if (row === 'open') handleClose()
     },
     onError: (err, row) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося підтвердити оплату`), ...lateNote(row, tx))
-      // A refusal often means the row has changed since it was loaded (560): show what it is now.
-      void qc.invalidateQueries({ queryKey: ['transactions'] })
-      void qc.invalidateQueries({ queryKey: ['pending-obligations'] })
+      refreshPayoutQueries(qc)
     },
   })
 
