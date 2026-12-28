@@ -321,7 +321,6 @@ describe('transaction.ts DTOs', () => {
       id: UUID,
       projectId: UUID2,
       seniorSharePercentOverride: 50,
-      juniorSalaryOverride: '300.00',
       updatedBy: null,
       updatedAt: ISO,
     }

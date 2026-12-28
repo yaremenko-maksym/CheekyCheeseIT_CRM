@@ -4476,6 +4476,39 @@ else
   echo "==> cash manager snapshot backfill applied successfully"
 fi
 
+# ── on-chain claim backfill, ONE-TIME data-fix (#1688) ──
+# Source: apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql
+# Writes the missing consumed_tx_hashes claims of old settled incomes and salaries. After the
+# container swap and the health check, with the other one-time data-fixes. One transaction; any
+# other set of rows than the approved one raises and rolls everything back: the new code is live by
+# then, and later deploys stop here too until it is solved ("WHEN IT REFUSES" in the file). A replay
+# writes nothing. SKIPPED on a rollback deploy. De-wire into KNOWN_NOT_WIRED after the prod run.
+ONCHAIN_CLAIM_BACKFILL_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-27_onchain_claim_backfill.sql"
+
+if [ "$DEPLOY_IS_ROLLBACK" = "true" ]; then
+  echo "::notice::on-chain claim backfill SKIPPED: rollback deploy (image_tag=${IMAGE_TAG})."
+  echo "=== on-chain claim backfill — SKIPPED (rollback deploy) ===" >> /opt/crm/.last-ddl-summary.txt
+else
+  if [ ! -f "$ONCHAIN_CLAIM_BACKFILL_FILE" ]; then
+    echo "ERROR: data-fix file not found at $ONCHAIN_CLAIM_BACKFILL_FILE — scp-action may have flattened the tree."
+    ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+    exit 1
+  fi
+
+  echo "==> Applying on-chain claim backfill (one-time data-fix, one transaction) — user=${PGUSER} db=${PGDB}"
+  {
+    echo "=== on-chain claim backfill, one-time data-fix (2026-12-27_onchain_claim_backfill.sql) ==="
+    docker compose \
+      -f docker-compose.prod.yml \
+      -f docker-compose.ghcr.yml \
+      --env-file .env.production \
+      exec -T postgres \
+      psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
+      < "$ONCHAIN_CLAIM_BACKFILL_FILE" 2>&1
+  } | tee -a /opt/crm/.last-ddl-summary.txt
+  echo "==> on-chain claim backfill applied successfully"
+fi
+
 # ── job_opportunities role_status distribution (read-only, SR-L-2 of PR #1389) ──
 # WHY THIS IS IN THE DEPLOY LOG: role_status is derived, and bumping
 # ROLE_CLASSIFIER_VERSION (apps/api/src/job-sourcing/funnel/role-classifier.ts)

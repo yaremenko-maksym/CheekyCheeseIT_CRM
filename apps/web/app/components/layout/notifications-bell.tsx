@@ -27,6 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
+import { useLoadError } from '@/hooks/use-load-error'
 import {
   useNotificationsList,
   useDeleteNotification,
@@ -72,7 +73,9 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
   const navigate = useNavigate()
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const { data, isLoading, isLoadingError, refetch } = useNotificationsList({ limit: 10, enabled })
+  const list = useNotificationsList({ limit: 10, enabled })
+  const { data, isLoading, isFetching, refetch } = list
+  const loadFailed = useLoadError(list) !== null && data === undefined
   const markRead = useMarkNotificationRead()
   const markAllRead = useMarkAllNotificationsRead()
   const deleteNotification = useDeleteNotification()
@@ -155,18 +158,19 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
           </Button>
         </header>
 
-        {isLoading ? (
+        {isLoading && !loadFailed ? (
           <div className="space-y-2 p-3">
             <Skeleton className="h-12 rounded-md" />
             <Skeleton className="h-12 rounded-md" />
             <Skeleton className="h-12 rounded-md" />
           </div>
-        ) : isLoadingError ? (
+        ) : loadFailed ? (
           <div className="p-3">
             <CashPartiesLoadError
               testId="notifications-load-error"
               message={<Trans>Не вдалося завантажити сповіщення</Trans>}
               onRetry={() => void refetch()}
+              retrying={isFetching}
             />
           </div>
         ) : items.length === 0 ? (

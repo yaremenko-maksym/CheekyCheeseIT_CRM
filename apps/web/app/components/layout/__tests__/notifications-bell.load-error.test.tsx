@@ -44,6 +44,20 @@ it('a failed first load is an error, and the retry shows the answer', async () =
   expect(screen.queryByTestId('notifications-load-error')).toBeNull()
 })
 
+it('a retry that fails again keeps the error and the focus', async () => {
+  let fail!: () => void
+  vi.mocked(api.get)
+    .mockRejectedValueOnce(new Error('Network Error'))
+    .mockReturnValueOnce(new Promise((_, reject) => (fail = () => reject(new Error('again')))))
+  await openBell()
+  await userEvent.click(await screen.findByRole('button', { name: 'Спробувати ще раз' }))
+
+  expect(await screen.findByRole('button', { name: 'Завантаження…' })).toHaveFocus()
+  expect(screen.getByTestId('notifications-load-error')).toBeInTheDocument()
+  fail()
+  expect(await screen.findByRole('button', { name: 'Спробувати ще раз' })).toHaveFocus()
+})
+
 it('a failed refresh keeps the answer that is already there', async () => {
   vi.mocked(api.get).mockResolvedValueOnce(EMPTY).mockRejectedValue(new Error('Network Error'))
   const qc = await openBell()

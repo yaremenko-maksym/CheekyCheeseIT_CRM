@@ -20,6 +20,7 @@ export function SalaryFields({
   fieldErrors,
   salaryTargets,
   salaryTargetsLoadFailed,
+  salaryTargetsRetrying,
   onRetrySalaryTargets,
   salaryMonth,
   setSalaryMonth,
@@ -31,6 +32,7 @@ export function SalaryFields({
   fieldErrors: Record<string, string>
   salaryTargets: UserOption[]
   salaryTargetsLoadFailed: boolean
+  salaryTargetsRetrying: boolean
   onRetrySalaryTargets: () => void
   salaryMonth: string
   setSalaryMonth: (v: string) => void
@@ -60,6 +62,7 @@ export function SalaryFields({
                 'h-9 text-sm',
                 fieldErrors.receiver && 'border-destructive',
               )}
+              aria-label={t`Співробітник`}
               data-testid="create-transaction-receiver-trigger"
             >
               <SelectValue
@@ -82,6 +85,7 @@ export function SalaryFields({
             <CashPartiesLoadError
               testId="create-transaction-salary-recipients-error"
               message={<Trans>Не вдалося завантажити список співробітників.</Trans>}
+              retrying={salaryTargetsRetrying}
               onRetry={onRetrySalaryTargets}
             />
           )}

@@ -3,7 +3,12 @@ import { HttpException } from '@nestjs/common'
 import type { Logger } from '@nestjs/common'
 import type { DatabaseService } from '../database/database.service'
 import type { S3Service } from './s3.service'
-import { deleteS3Keys, executeHardDelete, hardDeleteById } from './document-hard-delete.util'
+import {
+  deleteS3Keys,
+  executeHardDelete,
+  hardDeleteById,
+  restartIfShown,
+} from './document-hard-delete.util'
 
 function makeHarness(opts: { row?: unknown; s3Reject?: (key: string) => boolean } = {}) {
   const calls: string[] = []
@@ -171,5 +176,13 @@ describe('deleteS3Keys', () => {
     const h = makeHarness({ s3Reject: () => true })
     await deleteS3Keys(h.s3, h.logger, 'm', 't')
     expect(h.logger.warn).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('restartIfShown', () => {
+  it('names the reason of the restart', async () => {
+    const limit = vi.fn(async () => [{ id: 'u-1' }])
+    const tx = { select: () => ({ from: () => ({ where: () => ({ limit }) }) }) }
+    await expect(restartIfShown(tx as never, 'd1')).rejects.toThrow('the file is shown')
   })
 })
