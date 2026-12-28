@@ -101,6 +101,7 @@ export function FinanceTab({ userId, targetRole }: { userId: string; targetRole?
     staleTime: 30_000,
   })
   // `isPending`, not `isLoading`: without a connection there is no answer yet either.
+  // Stryker disable next-line ArrayDeclaration: equivalent, without data the card draws the skeleton or the alert, never this list
   const { data: transactions = [], isPending } = transactionsQuery
   // A failed re-read keeps the rows it has.
   const loadFailed = useLoadError(transactionsQuery) !== null && !transactionsQuery.data
