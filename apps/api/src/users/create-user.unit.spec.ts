@@ -393,7 +393,7 @@ describe('UsersService.createUser — users insert payload', () => {
 })
 
 describe('UsersService.createUser — transactional write, audit, invite', () => {
-  it('JUNIOR without extras: full ordered sequence, writes on the tx handle, audit has actorId null', async () => {
+  it('JUNIOR without extras: full ordered sequence, writes on the tx handle, the audit record names the operator', async () => {
     const h = makeHarness()
     const result = await h.service.createUser(baseInput())
 
@@ -444,7 +444,7 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
         op: 'audit',
         args: [
           {
-            actorId: null,
+            actorId: 'admin-1',
             targetId: 'user-new',
             action: 'profile_created',
             changes: {
@@ -462,13 +462,13 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
     expect(h.tx.insert).toHaveBeenCalledTimes(2)
   })
 
-  it('audit records the persisted row values (not the input) and never an actor / impersonator', async () => {
+  it('audit records the persisted row values (not the input) and the ADMIN behind an impersonation', async () => {
     const h = makeHarness({ created: { ...CREATED, displayName: 'DB Name', role: 'HR' } })
-    await h.service.createUser(baseInput({ role: 'HR', actorId: 'admin-7', actorRole: 'ADMIN' }))
+    await h.service.createUser(baseInput({ role: 'HR', actorId: 'admin-7', actorRole: 'ADMIN', impersonatorId: 'admin-real' }))
     expect(h.auditRecord).toHaveBeenCalledTimes(1)
     expect(h.auditRecord.mock.calls[0]).toEqual([
       {
-        actorId: null,
+        actorId: 'admin-real',
         targetId: 'user-new',
         action: 'profile_created',
         changes: {

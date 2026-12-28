@@ -314,7 +314,7 @@ export class UserCreationService {
       // has changes, so record() won't skip it.
       await this.auditLogService.record(
         {
-          actorId: null,
+          actorId: data.impersonatorId ?? data.actorId,
           targetId: createdUser.id,
           action: 'profile_created',
           changes: {

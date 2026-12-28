@@ -1242,6 +1242,7 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
       db: { db: dbHandle } as unknown as DrizzleDb,
       rowLocks,
       insertMock,
+      txHandle,
       transactionMock: dbHandle.transaction,
     }
   }
@@ -1318,7 +1319,7 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
   // write never touches (only `user_email_invites` does) — see the method's
   // own doc for why that decorator would have recorded nothing.
   it('writes its own audit record (actorId threaded through, no @AuditLog decorator to rely on)', async () => {
-    const { db } = makeResendDb({
+    const { db, txHandle } = makeResendDb({
       target: { id: 'u-1', displayName: 'Ivan Petrov' },
       row: { id: 'row-1', email: 'ivan.personal@gmail.com', canLogin: false },
     })
@@ -1337,6 +1338,8 @@ describe('UsersService.resendPersonalEmailInvite (spec §5, unit doubles for the
         // record shape silently emptied) would have passed it unnoticed.
         changes: { personalEmailInvite: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
       }),
+      // the record commits with the new invite, or neither does
+      txHandle,
     )
   })
 })
@@ -1455,6 +1458,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
       deleteWhere,
       insertMock,
       newRowReturning,
+      txHandle,
       findFirst,
       transactionMock: dbHandle.transaction,
     }
@@ -1545,7 +1549,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
   })
 
   it('removal (newEmail=null, existing row present) → deletes the row, does NOT insert, returns null, writes audit', async () => {
-    const { db, transactionMock, deleteMock, insertMock } = makeChangeDb({
+    const { db, transactionMock, deleteMock, insertMock, txHandle } = makeChangeDb({
       target: { id: 'u-1', email: 'work@example.com', displayName: 'Ivan' },
       existingRow: { id: 'row-1', email: 'personal@example.com' },
     })
@@ -1567,6 +1571,7 @@ describe('UsersService.changePersonalEmail (security-review PR #623 round 4, own
         // / `changes: { personalEmail: {} }` ObjectLiteral mutants.
         changes: { personalEmail: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
       }),
+      txHandle,
     )
   })
 

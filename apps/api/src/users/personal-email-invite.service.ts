@@ -128,23 +128,22 @@ export class PersonalEmailInviteService {
         if (row.canLogin) {
           throw apiError('PERSONAL_EMAIL_ALREADY_VERIFIED', HttpStatus.CONFLICT)
         }
-        return { rawToken: await this.issuePersonalEmailInviteTx(tx, row.id), email: row.email }
+        const rawToken = await this.issuePersonalEmailInviteTx(tx, row.id)
+        // security-review PR #623 round 4 (SR-M-12): a resend reissues a credential and sends mail,
+        // so it has its own record: it touches `user_email_invites` only, which a diff of the
+        // `users` row never sees. In the transaction: a failed record keeps the old invite.
+        await this.auditLogService.record(
+          {
+            actorId: actor.impersonatorId ?? actor.id,
+            targetId: userId,
+            action: 'personal_email_invite_resend',
+            changes: { personalEmailInvite: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
+          },
+          tx,
+        )
+        return { rawToken, email: row.email }
       }),
     )
-    // security-review PR #623 round 4 (SR-M-12): this was the only write
-    // endpoint on UsersController with no audit trail — reissues a
-    // credential AND sends mail, both auditable elsewhere in this file.
-    // Written directly (not via the `@AuditLog` decorator): the decorator's
-    // automatic before/after diff (`AuditInterceptor`) compares the `users`
-    // TABLE row — a resend touches `user_email_invites` only, which the
-    // diff never sees, so decorating the controller method alone would
-    // silently record nothing.
-    await this.auditLogService.record({
-      actorId: actor.impersonatorId ?? actor.id,
-      targetId: userId,
-      action: 'personal_email_invite_resend',
-      changes: { personalEmailInvite: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
-    })
     return {
       rawToken,
       email,
@@ -248,6 +247,15 @@ export class PersonalEmailInviteService {
             and(eq(userEmails.userId, userId), eq(userEmails.kind, 'PERSONAL')),
           )
         if ((current?.email ?? null) === newEmail) return null
+        await this.auditLogService.record(
+          {
+            actorId: actor.impersonatorId ?? actor.id,
+            targetId: userId,
+            action: 'personal_email_changed',
+            changes: { personalEmail: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
+          },
+          tx,
+        )
         if (current) {
           // Cascades to the invite row (schema.ts, ON DELETE CASCADE) — the
           // OLD token, wherever it is, stops matching anything the instant
@@ -271,13 +279,6 @@ export class PersonalEmailInviteService {
 
     // PII-redacted, mirrors AuditLogService.diff()'s SENSITIVE_FIELDS
     // treatment of `email`: record THAT the address changed, never to what.
-    await this.auditLogService.record({
-      actorId: actor.impersonatorId ?? actor.id,
-      targetId: userId,
-      action: 'personal_email_changed',
-      changes: { personalEmail: { before: REDACTED_TOKEN, after: REDACTED_TOKEN } },
-    })
-
     if (newEmail && written.token) {
       return {
         rawToken: written.token,

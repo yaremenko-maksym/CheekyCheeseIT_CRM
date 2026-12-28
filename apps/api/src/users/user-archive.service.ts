@@ -69,7 +69,7 @@ export class UserArchiveService {
    * All mutations in one transaction — any throw rolls back the whole cascade.
    *
    * @param id user id
-   * @param actorId admin who triggered archive (for audit log)
+   * @param actorId the session user of the archive; the audit records name the operator behind it
    */
   async archive(id: string, actorId: string | null, actor: WriteActor): Promise<User> {
     // The access checks of the transaction below, here on an unlocked read: a refused actor locks
@@ -83,7 +83,7 @@ export class UserArchiveService {
       this.db.db.transaction(async (tx) => {
         // PR #1623 fix round 3: the cascade's audit rows reference the actor, who can be the senior
         // of a DROP project locked below. Global lock order: the users rows first, the person's with
-        // them. Under impersonation the cancelled proposals name the real operator, so that row too.
+        // them. Under impersonation the records and the cancelled proposals name the real operator.
         const operatorId = actor.impersonatorId ?? actorId
         await lockWriteActor(tx, actor, [[id, 'update']])
         // security-review PR #584 round 2 (MED-4): SELECT ... FOR UPDATE locks
@@ -182,7 +182,7 @@ export class UserArchiveService {
               .where(eq(teams.id, teamId))
             await this.teamAuditLogService.record(
               {
-                actorId,
+                actorId: operatorId,
                 targetId: teamId,
                 action: 'team_archived',
                 changes: { archivedAt: { before: null, after: now.toISOString() } },
@@ -200,7 +200,7 @@ export class UserArchiveService {
               .where(eq(projects.id, p.id))
             await this.projectAuditLogService.record(
               {
-                actorId,
+                actorId: operatorId,
                 targetId: p.id,
                 action: 'project_archived',
                 changes: { archivedAt: { before: null, after: now.toISOString() } },
@@ -222,7 +222,7 @@ export class UserArchiveService {
             for (const m of memberships) {
               await this.teamAuditLogService.record(
                 {
-                  actorId,
+                  actorId: operatorId,
                   targetId: m.teamId,
                   action: 'team_member_removed',
                   changes: {
@@ -278,7 +278,7 @@ export class UserArchiveService {
             for (const pm of projectMemberships) {
               await this.projectAuditLogService.record(
                 {
-                  actorId,
+                  actorId: operatorId,
                   targetId: pm.projectId,
                   action: 'project_member_removed',
                   changes: { userId: { before: id, after: null } },
@@ -291,13 +291,13 @@ export class UserArchiveService {
           // Drop role - phase 1: pair-archive drop + drop-team + drop-projects.
           // Active SENIOR (if any) is detached but NOT archived. Delegated to
           // TeamsService.archiveDropTeam inside the same transaction.
-          const dropTeamId = await this.leaveOtherTeamsOfDrop(tx, id, actorId, now)
+          const dropTeamId = await this.leaveOtherTeamsOfDrop(tx, id, operatorId, now)
           if (dropTeamId) {
             // With the actor: a MANAGER's scope is checked again on the locked rows.
             await this.teamsService.archiveDropTeam(dropTeamId, tx, id, actor, operatorId)
             await this.teamAuditLogService.record(
               {
-                actorId,
+                actorId: operatorId,
                 targetId: dropTeamId,
                 action: 'team_archived',
                 changes: { archivedAt: { before: null, after: now.toISOString() } },
@@ -316,7 +316,7 @@ export class UserArchiveService {
         // Final user_audit_log entry.
         await this.auditLogService.record(
           {
-            actorId,
+            actorId: operatorId,
             targetId: id,
             action: 'user_archived',
             changes: { archivedAt: { before: null, after: now.toISOString() } },
@@ -422,6 +422,8 @@ export class UserArchiveService {
       .for('update')
       .then((rows) => rows[0])
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // The records name the real operator, the ADMIN behind an impersonation.
+    const operatorId = actor?.impersonatorId ?? actorId
     // #1615 g3: a MANAGER brings back only a user whose team(s) are his, under the row lock.
     if (actor?.role === 'MANAGER') {
       // In the strength of the team restore below.
@@ -451,7 +453,7 @@ export class UserArchiveService {
       await tx.update(users).set({ archivedAt: null, updatedAt: now }).where(eq(users.id, id))
       await this.auditLogService.record(
         {
-          actorId,
+          actorId: operatorId,
           targetId: id,
           action: 'user_unarchived',
           changes: { archivedAt: { before: userArchivedAt.toISOString(), after: null } },
@@ -464,7 +466,7 @@ export class UserArchiveService {
       await tx.update(teams).set({ archivedAt: null, updatedAt: now }).where(eq(teams.id, team.id))
       await this.teamAuditLogService.record(
         {
-          actorId,
+          actorId: operatorId,
           targetId: team.id,
           action: 'team_unarchived',
           changes: { archivedAt: { before: teamArchivedAt.toISOString(), after: null } },

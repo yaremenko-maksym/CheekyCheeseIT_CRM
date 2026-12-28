@@ -438,7 +438,7 @@ export class AdminUserUpdateService {
  * no such row, so the UPDATE answers 404). A role changed since `existing` was read makes the checks made on
  * `existing.role` stale: refuse, the caller retries.
  */
-function assertRoleUnchangedUnderLock(
+export function assertRoleUnchangedUnderLock(
   lockedRole: User['role'] | undefined,
   role: User['role'],
 ): void {

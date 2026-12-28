@@ -16,6 +16,7 @@ import { assertArchiveCascadeInScope, lockWriteActor, type WriteActor } from './
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
 const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+const IMPERSONATING = { ...ADMIN_ACTOR, impersonatorId: 'real-1' }
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 // PR #1623 fix round 3: the global lock-order helper is proven in common/lock-order.spec.ts.
@@ -266,7 +267,7 @@ describe('UserArchiveService.archive cascade', () => {
       [{ id: 'p1' }, { id: 'p2' }],
       [user('SENIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     // SO-R2-3: his live regular team only, never a drop team he also sits on.
     expect(reads[1]).toEqual(SENIOR_TEAM_READ('u1', 'is null'))
     // His live projects: read to lock them, and again once they are locked.
@@ -287,13 +288,13 @@ describe('UserArchiveService.archive cascade', () => {
     expect(updates.some((u) => u.table === teamMembers || u.table === projectMembers)).toBe(false)
     expect(teamAudit.record).toHaveBeenCalledTimes(1)
     const [tp, ttx] = teamAudit.record.mock.calls[0]!
-    expect(tp).toMatchObject({ actorId: 'a1', targetId: 't1', action: 'team_archived' })
+    expect(tp).toMatchObject({ actorId: 'real-1', targetId: 't1', action: 'team_archived' })
     expect(tp.changes.archivedAt.before).toBeNull()
     expect(tp.changes.archivedAt.after).toMatch(ISO)
     expect(ttx).toBe(tx)
     expect(projectAudit.record).toHaveBeenCalledTimes(2)
     const [pp, ptx] = projectAudit.record.mock.calls[0]!
-    expect(pp).toMatchObject({ actorId: 'a1', targetId: 'p1', action: 'project_archived' })
+    expect(pp).toMatchObject({ actorId: 'real-1', targetId: 'p1', action: 'project_archived' })
     expect(pp.changes.archivedAt.before).toBeNull()
     expect(pp.changes.archivedAt.after).toMatch(ISO)
     expect(ptx).toBe(tx)
@@ -308,7 +309,7 @@ describe('UserArchiveService.archive cascade', () => {
       [{ id: 'p1' }],
       [user('SENIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(updates.map((u) => u.table)).toEqual([users, projects])
     expect(teamAudit.record).not.toHaveBeenCalled()
   })
@@ -323,13 +324,13 @@ describe('UserArchiveService.archive cascade', () => {
         ],
         [user(role)],
       ])
-      await svc.archive('u1', 'a1', ADMIN_ACTOR)
+      await svc.archive('u1', 'a1', IMPERSONATING)
       expect(tx.select).toHaveBeenCalledWith({ id: teamMembers.id, teamId: teamMembers.teamId })
       expect(updates.map((u) => u.table)).toEqual([users, teamMembers])
       expect(updates[1]!.set.leftAt).toBeInstanceOf(Date)
       expect(teamAudit.record).toHaveBeenCalledTimes(2)
       expect(teamAudit.record.mock.calls[0]![0]).toEqual({
-        actorId: 'a1',
+        actorId: 'real-1',
         targetId: 't1',
         action: 'team_member_removed',
         changes: { userId: { before: 'u1', after: null }, role: { before: role, after: null } },
@@ -341,7 +342,7 @@ describe('UserArchiveService.archive cascade', () => {
   it('HR / MANAGER without memberships: no membership write, no audit', async () => {
     for (const role of ['HR', 'MANAGER']) {
       const { svc, updates, teamAudit } = makeService([[user(role)], [], [user(role)]])
-      await svc.archive('u1', 'a1', ADMIN_ACTOR)
+      await svc.archive('u1', 'a1', IMPERSONATING)
       expect(updates.map((u) => u.table)).toEqual([users])
       expect(teamAudit.record).not.toHaveBeenCalled()
     }
@@ -358,7 +359,7 @@ describe('UserArchiveService.archive cascade', () => {
       ],
       [user('JUNIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(tx.select).toHaveBeenCalledWith({
       id: projectMembers.id,
       projectId: projectMembers.projectId,
@@ -367,7 +368,7 @@ describe('UserArchiveService.archive cascade', () => {
     expect(updates[1]!.set.leftAt).toBeInstanceOf(Date)
     expect(projectAudit.record).toHaveBeenCalledTimes(2)
     expect(projectAudit.record.mock.calls[0]![0]).toEqual({
-      actorId: 'a1',
+      actorId: 'real-1',
       targetId: 'p1',
       action: 'project_member_removed',
       changes: { userId: { before: 'u1', after: null } },
@@ -383,7 +384,7 @@ describe('UserArchiveService.archive cascade', () => {
       [],
       [user('JUNIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(updates.map((u) => u.table)).toEqual([users])
     expect(projectAudit.record).not.toHaveBeenCalled()
     expect(forCalls).toEqual(['update'])
@@ -398,7 +399,7 @@ describe('UserArchiveService.archive cascade', () => {
       [{ id: 'pm1', projectId: 'p1' }],
       [user('JUNIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(reads[1]).toMatchObject({ fields: ['projectId'] })
     expect(reads[2]).toEqual({
       fields: ['id'],
@@ -424,7 +425,7 @@ describe('UserArchiveService.archive cascade', () => {
       [{ id: 'pm1', projectId: 'p1' }],
       [user('JUNIOR')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(projectAudit.record).toHaveBeenCalledTimes(1)
     expect(projectAudit.record.mock.calls[0]![0]).toMatchObject({ targetId: 'p1' })
   })
@@ -434,7 +435,7 @@ describe('UserArchiveService.archive cascade', () => {
       [[user('DROP')], [{ teamId: 't9' }], [{ teamId: 't-reg' }], [user('DROP')]],
       { returns: [[{ teamId: 't-reg' }]] },
     )
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(reads[1]).toEqual(DROP_TEAM_READ('u1'))
     expect(reads[2]).toEqual(REGULAR_ROWS_READ('u1'))
     expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1', ADMIN_ACTOR, 'a1') // SO-R5-4
@@ -452,7 +453,7 @@ describe('UserArchiveService.archive cascade', () => {
     expect(teamAudit.record).toHaveBeenCalledTimes(2)
     expect(teamAudit.record.mock.calls[0]).toEqual([
       {
-        actorId: 'a1',
+        actorId: 'real-1',
         targetId: 't-reg',
         action: 'team_member_removed',
         changes: { userId: { before: 'u1', after: null }, role: { before: 'DROP', after: null } },
@@ -460,7 +461,7 @@ describe('UserArchiveService.archive cascade', () => {
       tx,
     ])
     const [p, ptx] = teamAudit.record.mock.calls[1]!
-    expect(p).toMatchObject({ actorId: 'a1', targetId: 't9', action: 'team_archived' })
+    expect(p).toMatchObject({ actorId: 'real-1', targetId: 't9', action: 'team_archived' })
     expect(p.changes.archivedAt.before).toBeNull()
     expect(p.changes.archivedAt.after).toMatch(ISO)
     expect(ptx).toBe(tx)
@@ -471,7 +472,7 @@ describe('UserArchiveService.archive cascade', () => {
       [[user('DROP')], [], [{ teamId: 't-reg' }], [user('DROP')]],
       { returns: [[{ teamId: 't-reg' }]] },
     )
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(teamsService.archiveDropTeam).not.toHaveBeenCalled()
     expect(updates[1]).toMatchObject({
       table: teamMembers,
@@ -489,7 +490,7 @@ describe('UserArchiveService.archive cascade', () => {
       [],
       [user('DROP')],
     ])
-    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    await svc.archive('u1', 'a1', IMPERSONATING)
     expect(updates.map((u) => u.table)).toEqual([users])
     expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1', ADMIN_ACTOR, 'a1') // SO-R5-4
   })
@@ -735,6 +736,18 @@ describe('UserArchiveService.unarchive / unarchivePairTx', () => {
       changes: { archivedAt: { before: archivedAt.toISOString(), after: null } },
     })
     expect(teamAudit.record).not.toHaveBeenCalled()
+  })
+
+  it('under impersonation both unarchive records name the real operator', async () => {
+    const { svc, audit, teamAudit } = makeService([
+      [user('SENIOR', { archivedAt })],
+      [{ teamId: 't1' }],
+      [{ id: 't1', archivedAt }],
+      [user('SENIOR')],
+    ])
+    await svc.unarchive('u1', 'a1', IMPERSONATING)
+    expect(audit.record.mock.calls[0]![0]).toMatchObject({ actorId: 'real-1' })
+    expect(teamAudit.record.mock.calls[0]![0]).toMatchObject({ actorId: 'real-1' })
   })
 
   it('SENIOR: also restores an archived team; projects stay archived', async () => {
@@ -1256,8 +1269,8 @@ describe('UserArchiveService: pending share proposals', () => {
     await hr.svc.archive('u1', 'a1', actor)
     expect(vi.mocked(lockWriteActor).mock.calls).toEqual([[hr.tx, actor, [['u1', 'update']]]])
     expect(hr.cancelShares.mock.calls).toEqual([[hr.tx, 'u1', 'real-1']])
-    // The audit rows the archive already wrote keep the actor they had.
-    expect(hr.audit.record.mock.calls[0]![0]).toMatchObject({ actorId: 'a1' })
+    // The audit record names the same operator.
+    expect(hr.audit.record.mock.calls[0]![0]).toMatchObject({ actorId: 'real-1' })
 
     const drop = makeService([[user('DROP')], [{ teamId: 't9' }], [], [user('DROP')]])
     await drop.svc.archive('u1', 'a1', actor)

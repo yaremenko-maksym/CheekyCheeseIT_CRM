@@ -7,6 +7,7 @@ import { users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import type { AuditLogService } from './audit-log.service'
 import { updateUserRow } from './user-write.util'
+import { assertRoleUnchangedUnderLock } from './admin-user-update.service'
 import { assertActorMayWriteUser, lockWriteActor, type WriteActor } from './manager-user-writes'
 
 /** Helpers owned by the `UsersService` facade / sibling collaborators, passed in as bound callbacks. */
@@ -89,6 +90,10 @@ export class SalaryService {
         await assertActorMayWriteUser({ db: tx }, actor, id)
         const [before] = await tx.select().from(users).where(eq(users.id, id))
         if (!before) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+        // A share is asked for or not by the role read before the lock.
+        if (data.seniorSharePercent !== undefined) {
+          assertRoleUnchangedUnderLock(before.role, existing.role)
+        }
         // `updateUserRow` compares against this row: archived, and what really changes.
         const updated = await updateUserRow(tx, id, before, set)
         // A role that moved since the first read is refused (409) by the propose itself.

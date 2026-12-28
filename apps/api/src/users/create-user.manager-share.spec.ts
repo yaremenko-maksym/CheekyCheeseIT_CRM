@@ -83,7 +83,7 @@ describe('UsersService.createUser — a MANAGER carries a share of net profit', 
     )
     expect(h.auditRecord).toHaveBeenCalledWith(
       {
-        actorId: null,
+        actorId: 'admin-1',
         targetId: CREATED.id,
         action: 'profile_created',
         changes: {
