@@ -500,6 +500,27 @@ describe.skipIf(!hasDatabaseUrl())('user writes decide on the locked rows (real 
     })
   })
 
+  describe('a creation by a MANAGER reads the ties of the HRs under their locks', () => {
+    const creations = {
+      createUser: () =>
+        creationService().createUser(
+          newUser({ ...newSenior, hrIds: [HR_ID], actorId: MANAGER_ID, actorRole: 'MANAGER' }),
+        ),
+      createDrop: () =>
+        dropService().createDrop(
+          { email: NEW_EMAIL, displayName: 'New', hrIds: [HR_ID] },
+          MANAGER,
+        ),
+    }
+
+    it.each(Object.entries(creations))('%s', async (_door, create) => {
+      await svc.db.insert(teamMembers).values({ teamId: TEAM_ID, userId: HR_ID })
+      const answer = await answerAfter(HAND_OVER_TEAM, [TEAM_ID, MANAGER2_ID], create)
+      expect(answer).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+      expect(await byEmail(NEW_EMAIL)).toBeUndefined()
+    })
+  })
+
   const writes = {
     adminUpdateUser: (by: SessionUser) =>
       updateService().adminUpdateUser(HR_ID, { displayName: 'Renamed' }, by.id, by),

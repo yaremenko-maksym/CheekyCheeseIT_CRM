@@ -118,6 +118,13 @@ const SMALL_DOC_XML = `<?xml version="1.0"?><w:document xmlns:w="http://schemas.
 const service = new ResumeTextExtractionService()
 
 /**
+ * Room for a loaded machine, not a limit under test: a full run beside other jobs
+ * has pushed one parse of the expensive fixture past 120 s.
+ */
+const LOADED_PARSE_MS = 300_000
+const LOADED_TEST_MS = 900_000
+
+/**
  * ==========================================================================
  * THE EXPENSIVE-DOCUMENT FIXTURE, AND WHY ITS COST IS MEASURED AT RUN TIME
  * ==========================================================================
@@ -147,12 +154,6 @@ const service = new ResumeTextExtractionService()
  * cost is not a constant of the parser: it is a property of the machine, which
  * is why it is measured here and not written down.
  */
-/**
- * Room for a loaded machine, not a limit under test: a full run beside other jobs
- * has pushed one parse of the expensive fixture past 120 s.
- */
-const LOADED_PARSE_MS = 300_000
-const LOADED_TEST_MS = 900_000
 const EXPENSIVE_RUN = '<w:p/>'
 function buildExpensiveDocx(): Buffer {
   return buildDocxRawBody(EXPENSIVE_RUN.repeat(Math.floor(4_150_000 / EXPENSIVE_RUN.length)))

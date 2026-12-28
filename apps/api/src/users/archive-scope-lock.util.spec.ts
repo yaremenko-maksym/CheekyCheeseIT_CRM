@@ -7,7 +7,7 @@ import { getTableName, type SQL, type Table } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '../database/schema'
-import { lockArchiveScope, lockTeamsOf } from './archive-scope-lock.util'
+import { lockArchiveScope, lockTeamsOf, lockTiesOf } from './archive-scope-lock.util'
 import { dropTeamIdOf } from './team-lookup.util'
 
 vi.mock('./team-lookup.util')
@@ -125,5 +125,41 @@ describe('lockArchiveScope: the teams, then the live projects, FOR SHARE', () =>
     expect(h.reads[1]).toEqual(ANY_TIE)
     await lockArchiveScope(h.tx, 'u1', 'DROP')
     expect(vi.mocked(dropTeamIdOf).mock.calls).toEqual([[h.tx, 'u1']])
+  })
+})
+
+describe('lockTiesOf', () => {
+  const memberOf = (table: 'team' | 'project', column: string) =>
+    `${column} in (select "${table}_members"."${table}_id" from "${table}_members" where "${table}_members"."user_id" in ($`
+
+  it('locks every team, then every project the people are tied to, archived ones too', async () => {
+    const { tx, reads } = makeTx()
+    await lockTiesOf(tx, ['hr-1', 'hr-2'])
+
+    expect(reads).toEqual([
+      {
+        fields: ['id'],
+        table: 'teams',
+        where: `${memberOf('team', '"teams"."id"')}1, $2) and "team_members"."left_at" is null)`,
+        params: ['hr-1', 'hr-2'],
+        order: '"teams"."id" asc',
+        strength: 'share',
+      },
+      {
+        fields: ['id'],
+        table: 'projects',
+        where: `("projects"."senior_id" in ($1, $2) or "projects"."drop_id" in ($3, $4) or ${memberOf('project', '"projects"."id"')}5, $6) and "project_members"."left_at" is null))`,
+        params: ['hr-1', 'hr-2', 'hr-1', 'hr-2', 'hr-1', 'hr-2'],
+        order: '"projects"."id" asc',
+        strength: 'share',
+      },
+    ])
+  })
+
+  it('reads nothing for nobody', async () => {
+    const { tx, reads } = makeTx()
+    await lockTiesOf(tx, [])
+
+    expect(reads).toEqual([])
   })
 })

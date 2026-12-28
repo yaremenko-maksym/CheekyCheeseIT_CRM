@@ -19,6 +19,7 @@ import { assertManagerMayCreate } from './manager-create.util'
 import { lockWriteActor } from './manager-user-writes'
 import { assertTeamStaffRoles } from './team-staff.util'
 import { buildCreateUserInsertValues } from './user-insert.util'
+import { lockTiesOf } from './archive-scope-lock.util'
 
 type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP' | 'MANAGER'
 
@@ -260,7 +261,11 @@ export class UserCreationService {
       if (data.teamMode === 'JOIN_DROP_TEAM' && data.dropTeamId) {
         await this.lockDropTeamToJoin(tx, data.dropTeamId, data)
       }
-      if (data.actorRole === 'MANAGER') await assertManagerMayCreate({ db: tx }, data.actorId, data)
+      if (data.actorRole === 'MANAGER') {
+        // No team or project of an HR changes its manager, or returns, before the commit.
+        await lockTiesOf(tx, data.hrIds ?? [])
+        await assertManagerMayCreate({ db: tx }, data.actorId, data)
+      }
       if (teamManagerId && !isAssignableManager(staff.find((user) => user.id === teamManagerId))) {
         throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
       }

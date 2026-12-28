@@ -11,6 +11,7 @@ import type { AuditLogService } from './audit-log.service'
 import { assertHrsExclusivelyMine } from './manager-create.util'
 import { lockWriteActor } from './manager-user-writes'
 import { buildDropInsertValues } from './user-insert.util'
+import { lockTiesOf } from './archive-scope-lock.util'
 
 export interface CreateDropInput {
   email: string
@@ -112,7 +113,11 @@ export class DropCreationService {
       const hrLock = managerId ? 'no key update' : 'share'
       const hrLocks = data.hrIds.map((id) => [id, hrLock] as const)
       await lockWriteActor(tx, actor, hrLocks, 'DROP_CREATE_ADMIN_ONLY')
-      if (managerId) await assertHrsExclusivelyMine({ db: tx }, managerId, data.hrIds)
+      if (managerId) {
+        // No team or project of an HR changes its manager, or returns, before the commit.
+        await lockTiesOf(tx, data.hrIds)
+        await assertHrsExclusivelyMine({ db: tx }, managerId, data.hrIds)
+      }
 
       const insertValues = buildDropInsertValues(data)
       if (managerId) insertValues.createdById = managerId

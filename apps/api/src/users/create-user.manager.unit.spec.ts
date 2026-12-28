@@ -15,6 +15,7 @@ import { CREATED, baseInput, code, inserts, makeHarness } from '../test/create-u
 import { assertAssignableManager } from '../common/manager-assign'
 import { joinJuniorProject } from './junior-project.util'
 import { assertManagerMayCreate } from './manager-create.util'
+import { lockTiesOf } from './archive-scope-lock.util'
 import { UsersController } from './users.controller'
 import type { UsersService } from './users.service'
 
@@ -25,6 +26,7 @@ vi.mock('./manager-user-writes', async (original) =>
 
 vi.mock('../job-sourcing/dirty-producers')
 vi.mock('./junior-project.util')
+vi.mock('./archive-scope-lock.util')
 vi.mock('../common/manager-assign', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../common/manager-assign')>()),
   assertAssignableManager: vi.fn(),
@@ -166,6 +168,11 @@ describe('UserCreationService.createUser — MANAGER', () => {
       [{ db: h.tx }, MGR, asked],
     ])
     expect(inserts(h.log, 'users')[0]!.values).toMatchObject({ createdById: MGR })
+    // The HRs' teams and projects are held before the second check reads them.
+    expect(vi.mocked(lockTiesOf)).toHaveBeenCalledWith(h.tx, [])
+    expect(vi.mocked(lockTiesOf).mock.invocationCallOrder[0]).toBeLessThan(
+      mayCreate.mock.invocationCallOrder[1] ?? 0,
+    )
     // asked again under the project lock, as the same actor
     const actor = { id: MGR, role: 'MANAGER' }
     expect(vi.mocked(joinJuniorProject)).toHaveBeenCalledWith(h.tx, CREATED.id, 'p-1', actor)

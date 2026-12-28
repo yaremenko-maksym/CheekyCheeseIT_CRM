@@ -12,6 +12,7 @@ import type { TeamAuditLogService } from '../teams/team-audit-log.service'
 import type { TeamsService } from '../teams/teams.service'
 import type { AuditLogService } from './audit-log.service'
 import { DropCreationService, type CreateDropInput } from './drop-creation.service'
+import { lockTiesOf } from './archive-scope-lock.util'
 import { makeJoinLock } from '../test/__test-helpers__/join-lock'
 
 // The operator's own rows are proven in write-actor-locks.unit.spec.ts.
@@ -20,6 +21,7 @@ vi.mock('./manager-user-writes', async (original) =>
 )
 
 vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
+vi.mock('./archive-scope-lock.util')
 const exclusive = vi.mocked(isExclusivelyMine)
 
 const as = (id: string, role: string) => ({ id, role }) as unknown as SessionUser
@@ -75,6 +77,11 @@ describe('DropCreationService.createDrop — MANAGER', () => {
       [{ db: tx }, 'mgr-1', 'hr-2'],
     ])
     expect(inserted[0]).toMatchObject({ role: 'DROP', createdById: 'mgr-1' })
+    // The HRs' teams and projects are held before the check in the transaction reads them.
+    expect(vi.mocked(lockTiesOf).mock.calls).toEqual([[tx, ['hr-1', 'hr-2', 'hr-1']]])
+    expect(vi.mocked(lockTiesOf).mock.invocationCallOrder[0]).toBeLessThan(
+      exclusive.mock.invocationCallOrder[2] ?? 0,
+    )
     expect(teams.createDropTeam).toHaveBeenCalledWith(
       'drop-new',
       ['hr-1', 'hr-2', 'hr-1'],
@@ -99,6 +106,7 @@ describe('DropCreationService.createDrop — ADMIN is unchanged', () => {
   it('no scope check, no creator, the team has no manager', async () => {
     await service.createDrop(input(), ADMIN)
     expect(exclusive).not.toHaveBeenCalled()
+    expect(lockTiesOf).not.toHaveBeenCalled()
     expect(inserted[0]).not.toHaveProperty('createdById')
     expect(teams.createDropTeam).toHaveBeenCalledWith(
       'drop-new',
