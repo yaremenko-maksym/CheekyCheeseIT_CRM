@@ -418,6 +418,15 @@ describe('AttachReceiptSheet — a malformed transaction link', () => {
     expect(attachReceiptMock).not.toHaveBeenCalled()
   })
 
+  it('a link to another site is refused before the request', () => {
+    renderSheet(USDT_TX)
+    const field = screen.getByTestId('receipt-input-url-field')
+    fireEvent.change(field, { target: { value: 'https://drive.google.com/file/d/1' } })
+    fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+    expect(field).toHaveAccessibleDescription(/Посилання має вести на etherscan.io/)
+    expect(attachReceiptMock).not.toHaveBeenCalled()
+  })
+
   it('every press on the button brings the error into view', async () => {
     const scrolled = spyOnScroll()
     renderSheet(USDT_TX)
