@@ -159,9 +159,9 @@ test.describe('MANAGER cash writes (PR 7b)', () => {
     await expect(day(12)).toBeEnabled()
     await expect(day(13)).toBeDisabled()
 
-    await day(2).click()
+    await day(5).click()
     await expect(calendar).toBeHidden()
-    await expect(page.getByTestId('settle-senior-txdate')).toContainText('02.12.2026')
+    await expect(page.getByTestId('settle-senior-txdate')).toContainText('05 груд. 2026')
   })
 
   // Owner decision 2026-12-08 (fix round 7): a row that already carries a receipt he did not bind
