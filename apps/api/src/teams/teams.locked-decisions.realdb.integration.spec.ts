@@ -11,12 +11,13 @@
  */
 import { Pool } from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, or } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 
 import * as schema from '../database/schema'
 import {
+  jobDirtyWork,
   projectMembers,
   projects,
   teamAuditLog,
@@ -29,10 +30,11 @@ import type { Refusal } from '../common/testing/capture-rejection'
 import { lockRace } from '../test/lock-race'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { TeamAuditLogService } from './team-audit-log.service'
+import { addTeamMembers, lockJoiningUsers } from './team-members-write.util'
 import { TeamsService } from './teams.service'
 
 const APP = 'crm-teams-locked-decisions'
-const uid = (n: number) => `20270000-0000-4000-aa00-00000000000${n}`
+const uid = (n: number) => `20270000-0000-4000-aa00-00000000000${n.toString(16)}`
 const tid = (n: number) => `20270000-0000-4000-cc00-00000000000${n}`
 const [ADMIN_ID, HR1_ID, HR2_ID, JUNIOR_ID, DROP_ID, MANAGER_ID, MANAGER2_ID] = [
   uid(1),
@@ -43,9 +45,23 @@ const [ADMIN_ID, HR1_ID, HR2_ID, JUNIOR_ID, DROP_ID, MANAGER_ID, MANAGER2_ID] = 
   uid(6),
   uid(7),
 ]
-const USER_IDS = [ADMIN_ID, HR1_ID, HR2_ID, JUNIOR_ID, DROP_ID, MANAGER_ID, MANAGER2_ID]
+/** On no team and created by the MANAGER: exclusively his. */
+const [SENIOR_ID, FREE_HR_ID, FREE_JUNIOR_ID] = [uid(8), uid(9), uid(10)]
+const USER_IDS = [
+  ADMIN_ID,
+  HR1_ID,
+  HR2_ID,
+  JUNIOR_ID,
+  DROP_ID,
+  MANAGER_ID,
+  MANAGER2_ID,
+  SENIOR_ID,
+  FREE_HR_ID,
+  FREE_JUNIOR_ID,
+]
 const [TEAM_ID, DROP_TEAM_ID] = [tid(1), tid(2)]
 const TEAM_IDS = [TEAM_ID, DROP_TEAM_ID]
+const CREATED_TEAM = 'Locked created team'
 const PROJECT_ID = '20270000-0000-4000-bb00-000000000001'
 
 const as = (id: string, role: string) => ({ id, role }) as SessionUser
@@ -70,7 +86,10 @@ function service(gate?: () => Promise<void>): TeamsService {
     svc,
     { cancelShareProposalsInTx: async () => undefined } as never, // nobody here has a share proposal
     gated,
-    {} as never, // no write below notifies
+    {
+      emitInTx: async (tx: unknown, emit: (sp: unknown) => Promise<void>) => emit(tx),
+      createManyInTx: async () => undefined,
+    } as never,
   )
 }
 
@@ -109,8 +128,9 @@ const answerAfter = async (...args: Parameters<typeof runAgainst>): Promise<stri
 async function wipe(): Promise<void> {
   await svc.db.delete(projects).where(eq(projects.id, PROJECT_ID)) // cascades to its members
   await svc.db.delete(teamAuditLog).where(inArray(teamAuditLog.targetId, TEAM_IDS))
-  await svc.db.delete(teamMembers).where(inArray(teamMembers.teamId, TEAM_IDS))
-  await svc.db.delete(teams).where(inArray(teams.id, TEAM_IDS))
+  await svc.db.delete(teamMembers).where(inArray(teamMembers.userId, USER_IDS))
+  await svc.db.delete(teams).where(or(inArray(teams.id, TEAM_IDS), eq(teams.name, CREATED_TEAM)))
+  await svc.db.delete(jobDirtyWork).where(inArray(jobDirtyWork.entityId, USER_IDS))
   await svc.db.delete(users).where(inArray(users.id, USER_IDS))
 }
 
@@ -159,6 +179,13 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
         user(MANAGER_ID, 'MANAGER', 'manager'),
         user(MANAGER2_ID, 'MANAGER', 'manager2'),
       ])
+    await svc.db.insert(users).values(
+      [
+        user(SENIOR_ID, 'SENIOR', 'senior'),
+        user(FREE_HR_ID, 'HR', 'free-hr'),
+        user(FREE_JUNIOR_ID, 'JUNIOR', 'free-junior'),
+      ].map((free) => ({ ...free, createdById: MANAGER_ID })),
+    )
     await svc.db.insert(teams).values([
       { id: TEAM_ID, name: 'Locked team', managerId: MANAGER_ID, seniorSharePercentOverride: 30 },
       { id: DROP_TEAM_ID, name: 'Locked drop team', type: 'DROP', managerId: MANAGER_ID },
@@ -360,14 +387,21 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
     removeMember: (user: SessionUser, teamId = TEAM_ID) =>
       service().removeMember(teamId, teamId === TEAM_ID ? JUNIOR_ID : DROP_ID, user),
     archive: (user: SessionUser) => service().archive(DROP_TEAM_ID, user),
+    create: (user: SessionUser) => service().create(CREATED_TEAM, SENIOR_ID, [FREE_HR_ID], user),
+    addMember: (user: SessionUser, teamId = TEAM_ID, userId = FREE_JUNIOR_ID) =>
+      service().addMember(teamId, userId, user),
+    rotateSenior: (user: SessionUser) => service().rotateSenior(DROP_TEAM_ID, SENIOR_ID, user),
   }
   type Write = keyof typeof writes
-  const everyWrite: Write[] = ['update', 'removeMember', 'archive']
+  const everyWrite = Object.keys(writes) as Write[]
+  const joins = ['create', 'addMember', 'rotateSenior'] as const
 
   async function expectNothingWritten(): Promise<void> {
     expect(await teamRow(TEAM_ID)).toMatchObject({ name: 'Locked team' })
     expect(await teamRow(DROP_TEAM_ID)).toMatchObject({ archivedAt: null })
-    expect(await activeMembers(TEAM_ID)).toContain(JUNIOR_ID)
+    expect(await activeMembers(TEAM_ID)).toEqual([HR1_ID, HR2_ID, JUNIOR_ID, DROP_ID])
+    expect(await activeMembers(DROP_TEAM_ID)).toEqual([DROP_ID])
+    expect(await svc.db.select().from(teams).where(eq(teams.name, CREATED_TEAM))).toEqual([])
     expect([...(await auditRows(TEAM_ID)), ...(await auditRows(DROP_TEAM_ID))]).toEqual([])
   }
 
@@ -409,7 +443,106 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
     })
   })
 
-  it.each(['update', 'removeMember'] as const)(
+  // The same calls without a race, so that a refusal above is the race's.
+  it.each(joins.flatMap((join) => [ADMIN, MANAGER, AS_MANAGER].map((by) => [join, by] as const)))(
+    '%s by an unchanged session user %o is done',
+    async (join, by) => {
+      expect(await answerOf(writes[join](by))).toBe('ok')
+    },
+  )
+
+  it.each([
+    ['create', 'MANAGER'],
+    ['addMember', 'MANAGER'],
+    ['addMember', 'HR'],
+    ['rotateSenior', 'MANAGER'],
+  ] as const)('%s by an ADMIN who became a %s meanwhile: a conflict', async (join, role) => {
+    const answer = await answerAfter(
+      `UPDATE users SET role = $2 WHERE id = $1`,
+      [ADMIN_ID, role],
+      () => writes[join](ADMIN),
+    )
+    expect(answer).toBe('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING')
+    await expectNothingWritten()
+  })
+
+  describe('a MANAGER whose person is tied to another manager meanwhile is refused', () => {
+    const HAND_OVER_TEAM = `UPDATE teams SET manager_id = $2 WHERE id = $1`
+    const HAND_OVER_PROJECT = `UPDATE projects SET manager_id = $2 WHERE id = $1`
+    const onTeam = (userId: string) =>
+      svc.db.insert(teamMembers).values({ teamId: TEAM_ID, userId })
+    const seniorOnProject = () =>
+      svc.db.insert(projects).values({
+        id: PROJECT_ID,
+        name: 'Locked project',
+        companyName: 'Locked',
+        domain: 'OTHER',
+        seniorId: SENIOR_ID,
+        managerId: MANAGER_ID,
+        status: 'ACTIVE',
+        startDate: new Date('2026-01-01'),
+        rate: 1000,
+      })
+
+    it.each<[string, () => Promise<unknown>, string, string, () => Promise<unknown>]>([
+      [
+        'create: the team of an HR',
+        () => onTeam(FREE_HR_ID),
+        HAND_OVER_TEAM,
+        TEAM_ID,
+        () => writes.create(MANAGER),
+      ],
+      [
+        'create: the project of the senior',
+        seniorOnProject,
+        HAND_OVER_PROJECT,
+        PROJECT_ID,
+        () => writes.create(MANAGER),
+      ],
+      [
+        'addMember: the other team of a junior',
+        () => onTeam(FREE_JUNIOR_ID),
+        HAND_OVER_TEAM,
+        TEAM_ID,
+        () => writes.addMember(MANAGER, DROP_TEAM_ID),
+      ],
+      [
+        'addMember: the regular team of a drop who joins a drop team',
+        () => svc.db.delete(teamMembers).where(eq(teamMembers.teamId, DROP_TEAM_ID)),
+        HAND_OVER_TEAM,
+        TEAM_ID,
+        () => writes.addMember(MANAGER, DROP_TEAM_ID, DROP_ID),
+      ],
+      [
+        'rotateSenior: the project of the senior',
+        seniorOnProject,
+        HAND_OVER_PROJECT,
+        PROJECT_ID,
+        () => writes.rotateSenior(MANAGER),
+      ],
+    ])('%s', async (_l, arrange, statement, tieId, call) => {
+      await arrange()
+      const before = await svc.db.select().from(teamMembers).orderBy(teamMembers.id)
+      const answer = await answerAfter(statement, [tieId, MANAGER2_ID], call)
+      expect(answer).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+      expect(await svc.db.select().from(teamMembers).orderBy(teamMembers.id)).toEqual(before)
+    })
+
+    it('create: an HR who joins a team of another manager', async () => {
+      await svc.db.update(teams).set({ managerId: MANAGER2_ID }).where(eq(teams.id, TEAM_ID))
+      let answer!: Promise<string>
+      await svc.db.transaction(async (tx) => {
+        await lockJoiningUsers(tx, { HR: [FREE_HR_ID] })
+        await addTeamMembers(tx, [{ teamId: TEAM_ID, userId: FREE_HR_ID }])
+        answer = answerOf(writes.create(MANAGER))
+        await Promise.race([answer, race.untilQueued(1)])
+      })
+      expect(await answer).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+      expect(await svc.db.select().from(teams).where(eq(teams.name, CREATED_TEAM))).toEqual([])
+    })
+  })
+
+  it.each(['update', 'removeMember', 'addMember'] as const)(
     '%s by an HR whose membership ended meanwhile: refused, nothing written',
     async (write) => {
       const answer = await answerAfter(
@@ -427,9 +560,13 @@ describe.skipIf(!hasDatabaseUrl())('team writes decide on the locked rows (real 
     ['update', 'ForbiddenException', () => writes.update(HR1, DROP_TEAM_ID)],
     ['removeMember', 'ForbiddenException', () => writes.removeMember(HR1, DROP_TEAM_ID)],
     ['archive', 'MANAGER_ARCHIVE_OUT_OF_SCOPE', () => writes.archive(MANAGER)],
+    ['create', 'MANAGER_USER_NOT_EXCLUSIVE', () => writes.create(MANAGER)],
+    ['addMember', 'ForbiddenException', () => writes.addMember(HR1, DROP_TEAM_ID)],
+    ['rotateSenior', 'MANAGER_USER_NOT_EXCLUSIVE', () => writes.rotateSenior(MANAGER)],
   ])('a refused %s waits for no locked row', async (_l, code, call) => {
     // The drop is in a team of another manager too, so his archive is out of scope.
     await svc.db.update(teams).set({ managerId: MANAGER2_ID }).where(eq(teams.id, TEAM_ID))
+    await svc.db.update(users).set({ createdById: MANAGER2_ID }).where(eq(users.id, SENIOR_ID))
     const { first } = await runAgainst(
       `SELECT 1 FROM teams t, users u WHERE t.id = ANY($1) AND u.id = ANY($2) FOR UPDATE`,
       [TEAM_IDS, USER_IDS],
