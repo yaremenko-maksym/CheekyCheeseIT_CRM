@@ -309,6 +309,7 @@ jobs:
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     needs: sweep
     if: always()
+    timeout-minutes: 10
     permissions:
       contents: read # actions/checkout: a job-level block drops the workflow default
       issues: write
