@@ -13,6 +13,7 @@ import type {
   DropProjectDto,
   HiredProjectDto,
   PendingSeniorShare,
+  Role,
   SessionUser,
   UpdateProjectDto,
 } from '@crm/shared'
@@ -25,6 +26,7 @@ import { apiError } from '../common/api-error'
 import { NotificationsService } from '../notifications/notifications.service'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { HrAccessService } from '../common/hr-access.service'
+import { lockSessionActor } from '../common/lock-session-actor'
 import { resolveManagerAssignment } from '../common/manager-assign'
 import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
@@ -63,6 +65,9 @@ import {
 } from './project-share.util'
 import type { DrizzleTx } from '../database/types'
 import { markProjectClientDirty } from '../job-sourcing/dirty-producers'
+
+/** Who creates a project: asked of the session, then of the locked caller. */
+const PROJECT_CREATE_ROLES: readonly Role[] = ['ADMIN', 'HR', 'MANAGER']
 
 @Injectable()
 export class ProjectsService {
@@ -190,9 +195,7 @@ export class ProjectsService {
     const role = currentUser.role
     assertWriteFinanceFieldsAllowed(data, role)
 
-    if (role !== 'ADMIN' && role !== 'HR' && role !== 'MANAGER') {
-      throw new ForbiddenException()
-    }
+    if (!PROJECT_CREATE_ROLES.includes(role)) throw new ForbiddenException()
     // Manager-role plan PR 3 (design §5, AC 6): a MANAGER places only people exclusively his. Runs
     // before any lookup (review round 2, SO-4): an id outside his scope is a 403, never a 404 / 400.
     await this.access.assertManagerMayStaff([data.seniorId, data.dropId], currentUser)
@@ -267,13 +270,6 @@ export class ProjectsService {
           ? DROP_PROJECT_SENIOR_SHARE_PERCENT
           : null
 
-    // A MANAGER's project is his; any other creator's project gets the manager of the senior's /
-    // drop's team (none or two different ones: NULL, ADMIN assigns).
-    const managerId =
-      role === 'MANAGER'
-        ? currentUser.id
-        : await resolveTeamManagerId(this.db.db, [data.seniorId, resolvedDropId])
-
     // Validate logo document FK before insert — if it points at a non-LOGO
     // document or a deleted row, fail with 400 instead of catching a DB
     // constraint violation. Project does not exist yet, so projectId is null.
@@ -294,7 +290,18 @@ export class ProjectsService {
     // A drop's add to the senior's team locks the same two rows the other way round (#1690); this
     // transaction can be the deadlock victim, and then it runs again.
     const insertDraft = async (tx: DrizzleTx) => {
+      // The caller, with everyone `lockProjectStaff` locks below, in one pass.
+      const staff = [role === 'MANAGER' ? data.seniorId : null, resolvedDropId]
+      const locks = staff.flatMap((id) => (id === null ? [] : [[id, 'update'] as const]))
+      await lockSessionActor(tx, currentUser, locks, PROJECT_CREATE_ROLES)
       await lockProjectStaff(tx, data.seniorId, resolvedDropId, currentUser) // SO-R4-7, SO-R5-E2
+      // A MANAGER's project is his; any other creator's project gets the manager of the senior's /
+      // drop's team (none or two different ones: NULL, ADMIN assigns). Read after the locks: a team
+      // write this create waited for counts.
+      const managerId =
+        role === 'MANAGER'
+          ? currentUser.id
+          : await resolveTeamManagerId(tx, [data.seniorId, resolvedDropId])
       const [inserted] = await tx
         .insert(projects)
         .values({

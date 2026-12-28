@@ -1,5 +1,5 @@
 /**
- * Project archive, restore and member writes decide on the caller's locked `users` row. REAL DB.
+ * Project create, archive, restore and member writes decide on the caller's locked `users` row. REAL DB.
  *
  * A raw session changes a row and keeps its transaction open, the service call starts, and the spec
  * waits until Postgres reports the call queued behind that session (or the call is over). Then the
@@ -13,7 +13,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { CreateProjectDto, SessionUser } from '@crm/shared'
 
 import { buildApprovalsService } from '../approvals/__test-helpers__/build-approvals-service'
 import { HrAccessService } from '../common/hr-access.service'
@@ -21,6 +21,7 @@ import type { Refusal } from '../common/testing/capture-rejection'
 import { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
 import {
+  approvals,
   jobDirtyWork,
   notifications,
   projectAuditLog,
@@ -55,7 +56,10 @@ const SENIOR_ID = uid(4)
 const OLD_SENIOR_ID = uid(5)
 const JOINER_ID = uid(6)
 const MEMBER_ID = uid(7)
-const USER_IDS = [ADMIN_ID, MANAGER_ID, HR_ID, SENIOR_ID, OLD_SENIOR_ID, JOINER_ID, MEMBER_ID]
+/** On no team: nobody's until a race puts them on a team of the MANAGER. */
+const LONE_SENIOR_ID = uid(8)
+const LONE_DROP_ID = uid(9)
+const USER_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(uid)
 /** LIVE has the JUNIOR member, FREE has none, OLD is archived with its senior and his team. */
 const LIVE_ID = pid(1)
 const FREE_ID = pid(2)
@@ -63,7 +67,18 @@ const OLD_ID = pid(3)
 const PROJECT_IDS = [LIVE_ID, FREE_ID, OLD_ID]
 const TEAM_ID = tid(1)
 const OLD_TEAM_ID = tid(2)
-const TEAM_IDS = [TEAM_ID, OLD_TEAM_ID]
+const NEW_TEAM_ID = tid(3)
+const TEAM_IDS = [TEAM_ID, OLD_TEAM_ID, NEW_TEAM_ID]
+const COMPANY = 'Locked actor'
+const NEW_PROJECT: CreateProjectDto = {
+  name: 'Locked actor new',
+  companyName: COMPANY,
+  domain: 'FinTech',
+  startDate: '2026-12-01T00:00:00.000Z',
+  seniorId: SENIOR_ID,
+  rate: 1000,
+  currency: 'USD',
+}
 
 const as = (id: string, role: string) => ({ id, role }) as SessionUser
 const ADMIN = as(ADMIN_ID, 'ADMIN')
@@ -79,7 +94,7 @@ let race: ReturnType<typeof lockRace>
 
 function build(db: DatabaseService): ProjectsService {
   const notify = new NotificationsService(db, { record: () => undefined } as never)
-  const approvals = buildApprovalsService(db, { notifications: notify })
+  const approvalsService = buildApprovalsService(db, { notifications: notify })
   const projectAudit = new ProjectAuditLogService(db)
   const teamAudit = new TeamAuditLogService(db)
   const usersService = new UsersService(
@@ -91,12 +106,12 @@ function build(db: DatabaseService): ProjectsService {
     projectAudit,
     new TeamsService(db, {} as never, teamAudit, notify),
     {} as never,
-    approvals,
+    approvalsService,
     notify,
     {} as never, // no write below asks the users service about a share proposal
   )
   const hrAccess = new HrAccessService(db)
-  return new ProjectsService(db, projectAudit, usersService, hrAccess, approvals, notify)
+  return new ProjectsService(db, projectAudit, usersService, hrAccess, approvalsService, notify)
 }
 
 /** 'ok', or the code (the exception name when it has none) of the refusal. */
@@ -131,16 +146,26 @@ async function runAgainst(
 const changeUser = (change: string, id: string, call: () => Promise<unknown>) =>
   runAgainst(`UPDATE users SET ${change} WHERE id = $1`, [id], call)
 
+const createdProjects = () =>
+  svc.db
+    .select({ id: projects.id, managerId: projects.managerId })
+    .from(projects)
+    .where(eq(projects.name, NEW_PROJECT.name))
+
 async function wipe(): Promise<void> {
+  const projectIds = [...PROJECT_IDS, ...(await createdProjects()).map((p) => p.id)]
   await svc.db.delete(notifications).where(inArray(notifications.userId, USER_IDS))
-  await svc.db.delete(projectAuditLog).where(inArray(projectAuditLog.targetId, PROJECT_IDS))
-  await svc.db.delete(projectMembers).where(inArray(projectMembers.projectId, PROJECT_IDS))
-  await svc.db.delete(projects).where(inArray(projects.id, PROJECT_IDS))
+  await svc.db.delete(projectAuditLog).where(inArray(projectAuditLog.targetId, projectIds))
+  await svc.db.delete(approvals).where(inArray(approvals.approverUserId, USER_IDS))
+  await svc.db.delete(projectMembers).where(inArray(projectMembers.projectId, projectIds))
+  await svc.db.delete(projects).where(inArray(projects.id, projectIds))
   await svc.db.delete(teamAuditLog).where(inArray(teamAuditLog.targetId, TEAM_IDS))
   await svc.db.delete(teamMembers).where(inArray(teamMembers.teamId, TEAM_IDS))
   await svc.db.delete(teams).where(inArray(teams.id, TEAM_IDS))
   await svc.db.delete(userAuditLog).where(inArray(userAuditLog.targetId, USER_IDS))
-  await svc.db.delete(jobDirtyWork).where(inArray(jobDirtyWork.entityId, USER_IDS))
+  await svc.db
+    .delete(jobDirtyWork)
+    .where(inArray(jobDirtyWork.entityId, [...USER_IDS, ...projectIds]))
   await svc.db.delete(users).where(inArray(users.id, USER_IDS))
 }
 
@@ -169,6 +194,8 @@ async function seed(): Promise<void> {
       user(OLD_SENIOR_ID, 'SENIOR', 'old-senior', { archivedAt }),
       user(JOINER_ID, 'JUNIOR', 'joiner', { createdById: MANAGER_ID }),
       user(MEMBER_ID, 'JUNIOR', 'member', { createdById: MANAGER_ID }),
+      user(LONE_SENIOR_ID, 'SENIOR', 'lone-senior'),
+      user(LONE_DROP_ID, 'DROP', 'lone-drop'),
     ])
   await svc.db.insert(teams).values([
     { id: TEAM_ID, name: 'Locked actor team', managerId: MANAGER_ID },
@@ -182,7 +209,7 @@ async function seed(): Promise<void> {
   const project = (id: string, seniorId: string, more: { archivedAt?: Date } = {}) => ({
     id,
     name: `Locked actor project ${id.slice(-1)}`,
-    companyName: 'Locked actor',
+    companyName: COMPANY,
     domain: 'OTHER' as const,
     seniorId,
     managerId: MANAGER_ID,
@@ -240,23 +267,23 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
   })
 
   const writes = {
+    create: {
+      run: (user: SessionUser) => service.create(NEW_PROJECT, user),
+      done: async () => (await createdProjects()).length > 0,
+    },
     archive: {
-      projectId: LIVE_ID,
       run: (user: SessionUser) => service.archive(LIVE_ID, user),
       done: () => isArchived('projects', LIVE_ID),
     },
     unarchive: {
-      projectId: OLD_ID,
       run: (user: SessionUser) => service.unarchive(OLD_ID, user, true),
       done: async () => !(await isArchived('projects', OLD_ID)),
     },
     addMember: {
-      projectId: FREE_ID,
       run: (user: SessionUser) => service.addMember(FREE_ID, JOINER_ID, user),
       done: async () => (await activeMembers(FREE_ID)).includes(JOINER_ID),
     },
     removeMember: {
-      projectId: LIVE_ID,
       run: (user: SessionUser) => service.removeMember(LIVE_ID, MEMBER_ID, user),
       done: async () => !(await activeMembers(LIVE_ID)).includes(MEMBER_ID),
     },
@@ -336,9 +363,10 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
       const client = await raw.connect()
       try {
         await client.query('BEGIN')
-        await client.query(`SELECT 1 FROM projects WHERE id = $1 FOR UPDATE`, [write.projectId])
+        // Reads pass, a row lock or an insert waits.
+        await client.query('LOCK TABLE projects IN EXCLUSIVE MODE')
         const answer = answerOf(write.run(AS_MANAGER))
-        await race.untilQueued(1) // behind the project, so the users pass is over
+        await race.untilQueued(1) // behind the projects, so the users pass is over
         const free = await raw.query(
           `SELECT id FROM users WHERE id = ANY($1) FOR NO KEY UPDATE SKIP LOCKED`,
           [[MANAGER_ID, ADMIN_ID]],
@@ -362,7 +390,7 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
     })
   })
 
-  describe.each(['addMember', 'removeMember'] as const)('%s by an HR', (name) => {
+  describe.each(['create', 'addMember', 'removeMember'] as const)('%s by an HR', (name) => {
     it.each([
       ['demoted', `role = 'JUNIOR'`, 'ForbiddenException'],
       ['archived', `archived_at = now()`, 'FORBIDDEN_INSUFFICIENT_ROLE'],
@@ -380,10 +408,31 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
     })
   })
 
+  // A team write commits while the create waits: for the drop it adds, or for the caller's own row.
+  it.each([
+    ['the drop', LONE_DROP_ID, { dropId: LONE_DROP_ID }, `SELECT 1`],
+    [
+      'the senior',
+      LONE_SENIOR_ID,
+      {},
+      `UPDATE users SET display_name = 'New' WHERE id = '${ADMIN_ID}' RETURNING 1`,
+    ],
+  ])('a new project gets the manager of a team %s joins meanwhile', async (_l, id, dto, also) => {
+    const { first, answer } = await runAgainst(
+      `WITH also AS (${also}),
+            team AS (INSERT INTO teams (id, name, manager_id) VALUES ($1, 'Locked actor new', $2) RETURNING id)
+       INSERT INTO team_members (team_id, user_id) SELECT id, $3 FROM team`,
+      [NEW_TEAM_ID, MANAGER_ID, id],
+      () => service.create({ ...NEW_PROJECT, seniorId: LONE_SENIOR_ID, ...dto }, ADMIN),
+    )
+    expect({ first, answer }).toEqual({ first: 'queued', answer: 'ok' })
+    expect((await createdProjects()).map((p) => p.managerId)).toEqual([MANAGER_ID])
+  })
+
   it.each([
     ['ADMIN', ADMIN],
     ['MANAGER', MANAGER],
-  ])('the answer to an %s is the project after the write', async (_l, user) => {
+  ])('the answer to %s is the project after the write', async (_l, user) => {
     expect((await service.archive(LIVE_ID, user)).archivedAt).not.toBeNull()
     expect((await service.unarchive(LIVE_ID, user)).archivedAt).toBeNull()
   })
