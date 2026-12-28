@@ -58,6 +58,7 @@ export function adminCreateUserInput(
     ...(dto.locale !== undefined && { locale: dto.locale }),
     actorRole: currentUser.role,
     actorId: currentUser.id,
+    impersonatorId: currentUser.impersonatorId,
   }
 }
 
@@ -96,6 +97,7 @@ export function hrCreateUserInput(
     // belongs to (see UsersService.createUser's check).
     actorRole: currentUser.role,
     actorId: currentUser.id,
+    impersonatorId: currentUser.impersonatorId,
   }
 }
 
@@ -134,6 +136,7 @@ export function managerCreateUserInput(
     ...(dto.locale !== undefined && { locale: dto.locale }),
     actorRole: currentUser.role,
     actorId: currentUser.id,
+    impersonatorId: currentUser.impersonatorId,
   }
 }
 

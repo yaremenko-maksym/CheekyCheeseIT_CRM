@@ -370,6 +370,36 @@ describe('CheckHashDialog — release', () => {
     expect(releaseButton()).toBeEnabled()
   })
 
+  it('says so when the released transfer passes to another income that names it', async () => {
+    releaseOnChainHash.mockResolvedValueOnce({ txHash: HASH, heldBy: 'other-income' })
+    await lookUp(claim(DELETED))
+    await user.type(reasonInput(), 'because')
+    await user.click(releaseButton())
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith(
+        'Хеш звільнено. Тепер цей переказ закріплено за іншим доходом, у якому його вказано',
+      ),
+    )
+    expect(result()).toHaveTextContent(
+      'Тепер цей переказ закріплено за іншим записом: Дохід з проєкту',
+    )
+    expect(result()).not.toHaveTextContent(FREE)
+    expectNoClaimControls()
+  })
+
+  it.each([
+    ['a live record', undefined],
+    ['a deleted record', DELETED],
+  ])(
+    'says before the release of %s that another income may keep the transfer',
+    async (_n, over) => {
+      await lookUp(claim(over))
+      expect(result()).toHaveTextContent(
+        'Якщо цей переказ указано в іншому доході з проєкту, після звільнення він закріпиться за тим доходом',
+      )
+    },
+  )
+
   it('sends the hash on screen with the trimmed reason, then shows the hash as free', async () => {
     releaseOnChainHash.mockResolvedValueOnce({ txHash: HASH })
     const { onClose, invalidate } = await lookUp(claim(DELETED), `https://etherscan.io/tx/${HASH}`)

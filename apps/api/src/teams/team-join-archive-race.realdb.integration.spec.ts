@@ -392,6 +392,7 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
           hrIds: [HR2_ID, HR1_ID],
           actorRole: 'ADMIN',
           actorId: ADMIN_ID,
+          impersonatorId: undefined,
         }),
     },
     {
@@ -477,6 +478,7 @@ describe.skipIf(!hasDatabaseUrl())('#1690 SR-L-1: team join vs user archive (rea
           dropTeamId: DROP_TEAM_ID,
           actorRole: 'ADMIN',
           actorId: ADMIN_ID,
+          impersonatorId: undefined,
         }),
     },
     {

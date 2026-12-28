@@ -823,6 +823,10 @@ msgstr "the source's permission is not confirmed"
 msgid "З’являться нові зарплати, що очікують на виплату: {accruable}. Гроші при цьому не списуються."
 msgstr "New salaries awaiting payment will appear: {accruable}. No money is charged."
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Хеш звільнено. Тепер цей переказ закріплено за іншим доходом, у якому його вказано"
+msgstr "Hash released. This transfer is now held by the other income that names it"
+
 #: apps/web/app/routes/_authenticated/admin/login-as.tsx
 msgid "Пошук за іменем, email, telegram…"
 msgstr "Search by name, email, telegram…"
@@ -5314,6 +5318,7 @@ msgstr "Connection enabled"
 #: apps/web/app/components/onboarding/AcceptTosStep.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
@@ -5505,7 +5510,6 @@ msgstr "No new vacancies"
 #: apps/web/app/routes/_authenticated/admin/company.index.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 #: apps/web/app/routes/_authenticated/admin/sources.index.tsx
-#: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
 #: apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx
@@ -7405,6 +7409,10 @@ msgstr "Began with a config change to version {0}"
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 msgid "Показати"
 msgstr "Show"
+
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Якщо цей переказ указано в іншому доході з проєкту, після звільнення він закріпиться за тим доходом"
+msgstr "If another project income names this transfer, that income will hold it after the release"
 
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Нотатки сеньйора"
@@ -9549,6 +9557,11 @@ msgstr "Nice to have: {nice}"
 #: apps/web/app/components/ui/month-picker.tsx
 msgid "Рік зарплати"
 msgstr "Salary year"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+msgid "Той самий переказ у блокчейні вказано ще в одному записі. Перевірте, чи це не одна операція, записана двічі"
+msgstr "Another record names the same on-chain transfer. Check that this is not one payment recorded twice"
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationFailure.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
@@ -13503,6 +13516,10 @@ msgstr "(archived)"
 msgid "Частка сеньйора:"
 msgstr "Senior’s share:"
 
+#: apps/web/app/routes/_authenticated/finance/components/dialogs/CheckHashDialog.tsx
+msgid "Тепер цей переказ закріплено за іншим записом: {kind}"
+msgstr "This transfer is now held by another record: {kind}"
+
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Перевіряється"
 msgstr "Checking"
@@ -15261,6 +15278,10 @@ msgstr "Drop created"
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "— оберіть сеньйора —"
 msgstr "— select a senior —"
+
+#: apps/web/app/routes/_authenticated/finance/components/transaction-row/SharedTransfer.tsx
+msgid "Спільний переказ"
+msgstr "Shared transfer"
 
 #: apps/web/app/components/job-queue/JobQueueStatusTabs.tsx
 msgid "Подані"

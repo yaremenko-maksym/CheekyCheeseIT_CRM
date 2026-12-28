@@ -210,19 +210,23 @@ describe('SettleSeniorPayoutDialog — account + currency selectors (salary-styl
     expect(screen.getByTestId('settle-senior-error-account')).toHaveTextContent(ACCOUNT_ERROR)
   })
 
-  it('a malformed transaction link is refused under the field and nothing is sent', async () => {
+  it.each([
+    [
+      'a malformed transaction link',
+      'https://etherscan.io/tx/0xabc',
+      /Вкажіть повне посилання на транзакцію/,
+    ],
+    ['a bare hash', `0x${'ab'.repeat(32)}`, /Вкажіть повне посилання на транзакцію/],
+    ['a link to another site', 'https://example.com/tx/0xabc', /Посилання має вести на etherscan/],
+  ])('%s is refused under the field and nothing is sent', async (_case, value, text) => {
     renderDialog()
     await pickPayer()
-    await fillReceipt('https://etherscan.io/tx/0xabc')
+    await fillReceipt(value)
     // The press leaves the focus in the field (`keepFieldFocus`), so the click is not lost.
     expect(fireEvent.mouseDown(screen.getByTestId('settle-senior-submit'))).toBe(false)
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
-    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(
-      /Вкажіть повне посилання на транзакцію/,
-    )
-    expect(screen.getByTestId('receipt-input-url-field')).toHaveAccessibleDescription(
-      /Вкажіть повне посилання на транзакцію/,
-    )
+    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(text)
+    expect(screen.getByTestId('receipt-input-url-field')).toHaveAccessibleDescription(text)
     expect(settleMock).not.toHaveBeenCalled()
   })
 
@@ -353,6 +357,16 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
       receiptDocumentId: null,
       receiptExternalUrl: `https://etherscan.io/tx/0x${'abc123'.padEnd(64, '0')}`,
     })
+  })
+
+  it('another currency removes the error of the old receipt rule', async () => {
+    renderDialog(DROP_TX)
+    await pickPayer()
+    await fillReceipt('https://drive.google.com/file/1')
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(/etherscan\.io/)
+    await pickCurrency('UAH')
+    expect(screen.queryByTestId('settle-senior-error-receipt')).not.toBeInTheDocument()
   })
 
   it('submitting a DROP settle shows the drop-specific success toast', async () => {

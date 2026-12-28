@@ -220,7 +220,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
       `INSERT INTO senior_resumes (user_id, staged_pdf_s3_key) VALUES ($1, 'scope-spec/none.pdf')`,
       [SENIOR_A],
     )
-  }, 300_000)
+    // Takes about half a minute alone; 300 s was not enough in a full run beside other jobs.
+  }, 600_000)
 
   afterAll(async () => {
     if (app) await cleanup()
