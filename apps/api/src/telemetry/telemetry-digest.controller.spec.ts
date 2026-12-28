@@ -30,7 +30,9 @@ describe('TelemetryDigestController.getDigest: query flags', () => {
       getDigest,
     } as unknown as TelemetryDigestService)
 
-    await expect(controller.getDigest({ since, errors: 'no' })).rejects.toThrow('Invalid query')
+    await expect(controller.getDigest({ since, errors: 'no' })).rejects.toThrow(
+      '`errors` must be 0 or 1',
+    )
     expect(getDigest).not.toHaveBeenCalled()
   })
 })

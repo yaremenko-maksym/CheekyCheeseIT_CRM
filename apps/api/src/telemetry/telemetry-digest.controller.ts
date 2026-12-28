@@ -47,7 +47,9 @@ export class TelemetryDigestController {
   async getDigest(@Query() query: unknown): Promise<TelemetryDigestResponse> {
     const parsed = digestQuerySchema.safeParse(query)
     if (!parsed.success) {
-      throw new BadRequestException('Invalid query: `since` must be an ISO-8601 datetime')
+      throw new BadRequestException(
+        'Invalid query: `since` must be an ISO-8601 datetime, `ux` and `errors` must be 0 or 1',
+      )
     }
     const { since, ux, errors } = parsed.data
 
