@@ -466,18 +466,16 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
   })
 
   it.each([
-    ['MANAGER', DROP_ID, [SENIOR_ID, DROP_ID]],
-    ['MANAGER', undefined, [SENIOR_ID]],
-    ['HR', DROP_ID, [DROP_ID]],
-    ['ADMIN', undefined, []],
+    ['MANAGER', DROP_ID, 'update'],
+    ['MANAGER', undefined, 'update'],
+    ['HR', DROP_ID, 'no key update'],
+    ['ADMIN', undefined, 'no key update'],
   ] as const)(
     'a %s create (drop %s) locks the caller first, with the staff its checks lock',
-    async (role, dropId, staff) => {
+    async (role, dropId, seniorLock) => {
+      const staff = [[SENIOR_ID, seniorLock], ...(dropId ? [[dropId, 'update']] : [])]
       vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
-      const h = buildProjects({
-        lockedDrop: { role: 'DROP', archivedAt: null },
-        manager: role === 'MANAGER',
-      })
+      const h = buildProjects({ lockedDrop: { role: 'DROP', archivedAt: null } })
       const access = vi.spyOn(ProjectAccessService.prototype, 'assertHrCanManageProject')
       access.mockResolvedValue(undefined)
       h.db.db.query.users.findFirst = vi
@@ -494,7 +492,7 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
       const caller = session(role, 'caller-1')
       await h.service.create({ ...DTO, dropId }, caller)
       expect(vi.mocked(lockSessionActor).mock.calls).toEqual([
-        [h.tx(), caller, staff.map((id) => [id, 'update']), ['ADMIN', 'HR', 'MANAGER']],
+        [h.tx(), caller, staff, ['ADMIN', 'HR', 'MANAGER']],
       ])
       expect(lockedBefore).toBe(0)
       // The team scope of an HR: asked before the transaction and once more on it.

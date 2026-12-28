@@ -419,20 +419,15 @@ describe.skipIf(!hasDatabaseUrl())('project writes decide on the locked caller (
     })
   })
 
-  // A team write commits while the create waits: for the drop it adds, or for the caller's own row.
+  // A team write locks who it adds, so the create waits for it and reads the new team.
   it.each([
-    ['the drop', LONE_DROP_ID, { dropId: LONE_DROP_ID }, `SELECT 1`],
-    [
-      'the senior',
-      LONE_SENIOR_ID,
-      {},
-      `UPDATE users SET display_name = 'New' WHERE id = '${ADMIN_ID}' RETURNING 1`,
-    ],
-  ])('a new project gets the manager of a team %s joins meanwhile', async (_l, id, dto, also) => {
+    ['the drop', LONE_DROP_ID, { dropId: LONE_DROP_ID }],
+    ['the senior', LONE_SENIOR_ID, {}],
+  ])('a new project gets the manager of a team %s joins meanwhile', async (_l, id, dto) => {
     const { first, answer } = await runAgainst(
-      `WITH also AS (${also}),
+      `WITH joins AS (SELECT id FROM users WHERE id = $3 FOR NO KEY UPDATE),
             team AS (INSERT INTO teams (id, name, manager_id) VALUES ($1, 'Locked actor new', $2) RETURNING id)
-       INSERT INTO team_members (team_id, user_id) SELECT id, $3 FROM team`,
+       INSERT INTO team_members (team_id, user_id) SELECT team.id, joins.id FROM team, joins`,
       [NEW_TEAM_ID, MANAGER_ID, id],
       () => service.create({ ...NEW_PROJECT, seniorId: LONE_SENIOR_ID, ...dto }, ADMIN),
     )

@@ -289,13 +289,12 @@ export class ProjectsService {
     // (spec §3 decision 4, "Проект подтверждают оба").
     const approverUserIds = resolvedDropId ? [data.seniorId, resolvedDropId] : [data.seniorId]
 
-    // A drop's add to the senior's team locks the same two rows the other way round (#1690); this
-    // transaction can be the deadlock victim, and then it runs again.
+    // This transaction can be the victim of a deadlock with another write, and then it runs again.
     const insertDraft = async (tx: DrizzleTx) => {
-      // The caller, with everyone `lockProjectStaff` locks below, in one pass.
-      const staff = [role === 'MANAGER' ? data.seniorId : null, resolvedDropId]
-      const locks = staff.flatMap((id) => (id === null ? [] : [[id, 'update'] as const]))
-      await lockSessionActor(tx, currentUser, locks, PROJECT_CREATE_ROLES)
+      // The caller, with everyone `lockProjectStaff` locks below as strongly, in one pass.
+      const seniorLock = [data.seniorId, role === 'MANAGER' ? 'update' : 'no key update'] as const
+      const dropLock = resolvedDropId === null ? [] : [[resolvedDropId, 'update'] as const]
+      await lockSessionActor(tx, currentUser, [seniorLock, ...dropLock], PROJECT_CREATE_ROLES)
       await lockProjectStaff(tx, data.seniorId, resolvedDropId, currentUser) // SO-R4-7, SO-R5-E2
       // An HR's team scope again: a removal from the team this create waited for counts.
       if (role !== 'MANAGER') {
