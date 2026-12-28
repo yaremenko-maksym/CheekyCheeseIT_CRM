@@ -20,7 +20,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { getTableName, type SQL } from 'drizzle-orm'
-import { UsersService, type AppRole } from './users.service'
+import { UsersService } from './users.service'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 
 // PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
@@ -787,7 +787,7 @@ describe('UsersService.adminUpdateUser — exact users SET per field group', () 
       monthlySalary: '1234.5',
       salaryCurrency: 'UAH',
     })
-    const h2 = makeHarness({ existing: makeUser({ role: 'ACCOUNTANT' }) })
+    const h2 = makeHarness({ existing: makeUser({ role: 'SENIOR' }) })
     await edit(h2, { monthlySalary: null }, 'a')
     expect(userUpdateSet(h2.log)).toEqual({ updatedAt: FIXED_NOW, monthlySalary: null })
   })
@@ -901,12 +901,12 @@ describe('UsersService.adminUpdateUser — exact users SET per field group', () 
     expect(userUpdateSet(h.log)).toEqual({ updatedAt: FIXED_NOW, displayName: 'x' })
   })
 
-  it('hrIds / accountantId are never part of the users SET', async () => {
+  it('hrIds are never part of the users SET', async () => {
     const h = makeHarness({
       existing: makeUser({ role: 'SENIOR' }),
       updated: [makeUser({ role: 'SENIOR' })],
     })
-    await edit(h, { hrIds: ['h'], ...{ accountantId: 'acc' } }, 'a')
+    await edit(h, { hrIds: ['h'] }, 'a')
     expect(userUpdateSet(h.log)).toEqual({ updatedAt: FIXED_NOW })
   })
 })
@@ -927,10 +927,13 @@ describe('UsersService.adminUpdateUser — updateUserRow choke point (archived r
 
   it('role change: the UPDATE gains `archived_at is null`', async () => {
     const h = makeHarness()
-    await edit(h, { role: 'ACCOUNTANT' as unknown as AppRole }, 'admin-1')
+    await edit(h, { role: 'HR' }, 'admin-1')
     const u = userUpdate(h.log)!
-    expect(u.where).toBe('("users"."id" = $1 and "users"."archived_at" is null)')
-    expect(u.params).toEqual(['target-1'])
+    // The last part is the salary rule of a JUNIOR / HR.
+    expect(u.where).toBe(
+      '("users"."id" = $1 and "users"."archived_at" is null and ("users"."role" = $2 or "users"."monthly_salary" > $3))',
+    )
+    expect(u.params).toEqual(['target-1', 'HR', '0'])
   })
 
   it('salary change gains the predicate; resubmitting the SAME salary (numeric compare) does not', async () => {
@@ -1118,13 +1121,13 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
     updated: [makeUser({ role: 'SENIOR', ...extra })],
   })
 
-  it('hrIds only: reconcile gets { hrIds, accountantId: undefined } + returned id + actorId', async () => {
+  it('hrIds only: reconcile gets { hrIds } + returned id + actorId', async () => {
     const h = makeHarness(senior())
     await edit(h, { hrIds: ['hr-1', 'hr-2'] }, 'admin-1')
     expect(h.reconcileSeniorTeamTx).toHaveBeenCalledWith(
       h.tx,
       'target-1',
-      { hrIds: ['hr-1', 'hr-2'], accountantId: undefined },
+      { hrIds: ['hr-1', 'hr-2'] },
       'admin-1',
       ADMIN_ACTOR,
     )
@@ -1136,13 +1139,13 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
     expect(h.reconcileSeniorTeamTx).toHaveBeenCalledWith(
       h.tx,
       'target-1',
-      { hrIds: [], accountantId: undefined },
+      { hrIds: [] },
       'admin-1',
       ADMIN_ACTOR,
     )
   })
 
-  it('neither hrIds nor accountantId: no reconcile', async () => {
+  it('no hrIds: no reconcile', async () => {
     const h = makeHarness(senior())
     await edit(h, { displayName: 'x' }, 'admin-1')
     expect(h.reconcileSeniorTeamTx).not.toHaveBeenCalled()
@@ -1174,7 +1177,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition', () => {
 
   it('reconcile runs after the users write, inside the transaction', async () => {
     const h = makeHarness(senior())
-    await edit(h, { hrIds: ['h'], ...{ accountantId: 'acc' } }, 'admin-1')
+    await edit(h, { hrIds: ['h'] }, 'admin-1')
     expect(ops(h.log)).toEqual([
       'select',
       'tx-begin',

@@ -156,6 +156,8 @@ export function makeService(data: StubData = {}): {
   const dbStub = {
     db: {
       query: {
+        // `notifyTransactionAdded` re-reads the new row; no row = nobody to notify.
+        transactions: { findFirst: async () => undefined },
         userAuditLog,
         projectAuditLog,
         users: {

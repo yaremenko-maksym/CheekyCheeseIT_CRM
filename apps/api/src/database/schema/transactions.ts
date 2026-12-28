@@ -227,8 +227,6 @@ export const transactions = pgTable(
     // written before the columns existed (legacy rows keep their category in `receiverLabel`).
     expenseCategory: expenseCategoryEnum('expense_category'),
     expenseScope: expenseScopeEnum('expense_scope'),
-    // Nothing reads or writes it since the project salary override was removed (2026-12-27).
-    salaryOverrideConflict: boolean('salary_override_conflict'),
     // task-drop-share-override-and-receiver (Part A). Snapshot of the DROP share
     // percent at DROP_INCOME / DROP_PENDING_PAYOUT creation time — makes the
     // distribution deterministic (changing users.dropSharePercent later does not

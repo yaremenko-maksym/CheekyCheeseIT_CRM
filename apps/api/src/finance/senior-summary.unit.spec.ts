@@ -30,6 +30,7 @@ function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): Sessio
     displayName: `Test ${role}`,
     email: `${id}@test.com`,
     avatarUrl: null,
+    locale: 'uk',
     avatarDocumentId: null,
     seniorSharePercent: 26,
   }
@@ -51,7 +52,7 @@ interface StubData {
  * the canned rows. `teamMembers.findMany` feeds findActiveTeamsForUser (we keep
  * it empty so the share resolver falls through to project-override / default).
  */
-function makeService(data: StubData = {}): TransactionsService {
+function makeService(data: StubData = {}) {
   const dbStub = {
     db: {
       query: {

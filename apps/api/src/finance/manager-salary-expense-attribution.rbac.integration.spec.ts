@@ -164,21 +164,12 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
       app.manager.id,
       MANAGER_PERCENT,
     ])
-    // Three ACTIVE projects of the same manager: differing stored junior amounts, and one with
-    // none. Nothing reads them (owner decision 2026-12-27).
-    for (const [id, override] of [
-      [PROJECT_ID, '900'],
-      [PROJECT_B_ID, '950'],
-      [PROJECT_C_ID, null],
-    ] as const) {
+    // Three ACTIVE projects of the same manager.
+    for (const id of [PROJECT_ID, PROJECT_B_ID, PROJECT_C_ID]) {
       await q(
         `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
          VALUES ($1, $2, 'PM5c Co', 'Other', now(), $3, 1000, 'ACTIVE', $4)`,
         [id, `PM5c project ${id.slice(-2)}`, SENIOR_ID, app.manager.id],
-      )
-      await q(
-        `INSERT INTO project_finance_settings (project_id, junior_salary_override) VALUES ($1, $2)`,
-        [id, override],
       )
     }
     // JUNIOR: one project. JUNIOR_CONFLICT: both.
@@ -225,7 +216,7 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
     })
   })
 
-  it('cron SALARY: junior snapshot at monthlySalary, a stored project amount not used, HR empty', async () => {
+  it('cron SALARY: junior snapshot at monthlySalary, HR empty', async () => {
     // The booted app is the compiled API: its provider token is the compiled class.
     const { SalaryPaymentService } = requireCompiled<{
       SalaryPaymentService: abstract new (...a: never[]) => {
@@ -233,10 +224,8 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
       }
     }>('finance/salary-payment.service')
     await app.get(SalaryPaymentService).createMonthlySalaries(CRON_MONTH)
-    const rows = await q<
-      TxRow & { receiver_id: string; amount: string; salary_override_conflict: boolean | null }
-    >(
-      `SELECT receiver_id, amount, salary_override_conflict, manager_id, manager_share_percent,
+    const rows = await q<TxRow & { receiver_id: string; amount: string }>(
+      `SELECT receiver_id, amount, manager_id, manager_share_percent,
               manager_share_percent_source
        FROM transactions
        WHERE type = 'SALARY' AND salary_month = $1 AND receiver_id = ANY($2::uuid[])`,
@@ -251,19 +240,16 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
     expect(by(JUNIOR_ID)).toEqual({
       receiver_id: JUNIOR_ID,
       amount: '1000.000000',
-      salary_override_conflict: null,
       ...managed,
     })
     expect(by(JUNIOR_CONFLICT_ID)).toEqual({
       receiver_id: JUNIOR_CONFLICT_ID,
       amount: '1100.000000',
-      salary_override_conflict: null,
       ...managed,
     })
     expect(by(HR_ID)).toEqual({
       receiver_id: HR_ID,
       amount: '500.000000',
-      salary_override_conflict: null,
       manager_id: null,
       manager_share_percent: null,
       manager_share_percent_source: null,
