@@ -115,9 +115,8 @@ export function createExtractionWorkerTransport(
 export type WorkerReadiness = { readiness: RouterReadiness | 'UNREACHABLE' }
 
 /**
- * The API's `ExtractionPort` over the worker (ADR §2.4): sends the input, the table version and a
- * `background` priority only.
- * The caller's instruction, schema and small dose never cross; the worker builds its own request
+ * The API's `ExtractionPort` over the worker (ADR §2.4): sends the input and the table version only.
+ * The caller's instruction, schema, priority and small dose never cross; the worker builds its own request
  * from the same checked-in module. Any refused, failed or malformed call is `PROVIDER_ERROR`. A
  * failure code the router delivered passes through, because §5.4 decides the record by it; only
  * `RATE_LIMITED`, which §5.4 has no row for, becomes `PROVIDER_ERROR`. The caller's abort closes the
@@ -137,7 +136,6 @@ export function createExtractionWorkerAdapter(
         body: JSON.stringify({
           input: req.input,
           tableVersion: config.tableVersion,
-          ...(req.priority === 'background' && { priority: 'background' }),
         }),
         timeoutMs: config.timeoutMs,
         signal: req.signal,

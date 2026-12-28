@@ -178,7 +178,6 @@ export function buildExtractionWorker(opts: ExtractionWorkerOptions): FastifyIns
         instruction: EXTRACTION_SYSTEM_PROMPT,
         schema: modelReplySchema,
         signal,
-        ...(body.data.priority && { priority: body.data.priority }),
       }),
     )
     return { result, events, health: healthFlags(opts.routeState.snapshot()) }
