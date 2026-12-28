@@ -23,6 +23,7 @@ import {
 } from '../constants'
 import { compareTxByAmount, compareTxByDate } from '../sort'
 import { usePaginatedFilter } from '../hooks/usePaginatedFilter'
+import { withLocalizedCompanyLabels } from './counterparty-label'
 import { TransactionRow } from './TransactionRow'
 import { Pagination } from './Pagination'
 
@@ -252,6 +253,7 @@ export function TransactionsTable({
   onToggleShowDeleted?: () => void
 }) {
   const { t } = useLingui()
+  const companyLabel = t`Рахунок компанії`
   // task-i18n-stage3d-pr1 (Task 1, Step 4, template G-fin). Moved off the
   // module level — a module-level `i18n._()` call would freeze every label at
   // whatever locale was active on first import (`constants.ts`'s own
@@ -307,11 +309,12 @@ export function TransactionsTable({
       // `haystack.includes('')` is true for every row, so an empty query keeps
       // all rows exactly as skipping the text filter did.
       const q = search.toLowerCase()
+      const shown = withLocalizedCompanyLabels(tx, companyLabel)
       const haystack = [
         tx.senderName,
         tx.receiverName,
-        tx.senderLabel,
-        tx.receiverLabel,
+        shown.senderLabel,
+        shown.receiverLabel,
         tx.projectName,
       ]
         .filter(Boolean)
@@ -320,7 +323,7 @@ export function TransactionsTable({
       if (!haystack.includes(q)) return false
       return true
     },
-    [search, typeFilter, statusFilter],
+    [search, typeFilter, statusFilter, companyLabel],
   )
 
   const sort = useCallback(

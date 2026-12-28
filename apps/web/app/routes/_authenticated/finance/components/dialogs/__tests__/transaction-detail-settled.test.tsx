@@ -361,6 +361,16 @@ describe('TransactionDetailDialog — type-specific content blocks (Row labels)'
     expect(await screen.findByText('Примітки')).toBeInTheDocument()
   })
 
+  it.each([
+    { type: 'EXPENSE', receiverLabel: 'Банківський збір' },
+    { type: 'MANAGER_PAYOUT' },
+    { type: 'PAYOUT', senderLabel: null, receiverLabel: 'COMPANY' },
+  ])('$type names the company account, never its raw code', async (row) => {
+    renderDetail({ ...TX, ...row } as TransactionDto, 'ADMIN')
+    expect(await screen.findByText('Рахунок компанії')).toBeInTheDocument()
+    expect(screen.queryByText('COMPANY')).not.toBeInTheDocument()
+  })
+
   it('SALARY: Отримувач / Період / Проєкт / Хеш транзакції / Примітки', async () => {
     renderDetail(
       {

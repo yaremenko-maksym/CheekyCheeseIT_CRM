@@ -233,8 +233,8 @@ export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
   // Fix round 5 (QA-LOW-5, Master A1): his own handover names both parties, himself and the ADMIN
   // he picked in the form; ids stay masked.
   const ownHandover = isManager && tx.type === 'ADMIN_TRANSFER' && tx.senderId === viewer.id
-  // Fix round 6 (QA-LOW-7): an expense he authored and paid himself names him as its creator and
-  // keeps its category (the receiver label); every other expense stays as masked as before.
+  // Fix round 6 (QA-LOW-7): an expense he authored and paid himself names him as its sender and
+  // keeps its category (the receiver label); every other expense hides both the payer and the category.
   const ownExpense =
     isManager &&
     tx.type === 'EXPENSE' &&

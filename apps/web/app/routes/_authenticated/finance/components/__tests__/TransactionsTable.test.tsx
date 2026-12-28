@@ -237,6 +237,12 @@ describe('TransactionsTable', () => {
     expect(rowOrder()).toEqual(['a'])
   })
 
+  it('finds a row of the company account by the name on the screen', async () => {
+    renderTable([a, tx({ id: 'company', type: 'EXPENSE', senderLabel: 'COMPANY' })])
+    await userEvent.type(screen.getByPlaceholderText('Пошук…'), 'рахунок комп')
+    expect(rowOrder()).toEqual(['company'])
+  })
+
   it('joins the searchable fields with exactly one space and skips empty ones', async () => {
     renderTable([a, b, c])
     const input = screen.getByPlaceholderText('Пошук…')

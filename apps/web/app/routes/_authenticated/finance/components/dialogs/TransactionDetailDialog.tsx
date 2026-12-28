@@ -47,6 +47,7 @@ import {
   type ExchangeRates,
 } from '../../constants'
 import { financeApi } from '../../api'
+import { withLocalizedCompanyLabels } from '../counterparty-label'
 import { settlementSplit } from '../../cascade-preview'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
@@ -646,7 +647,7 @@ export function TransactionDetailDialog({
 // ── Info block (left column or full-width depending on layout) ─────────────────
 
 function TransactionInfoBlock({
-  t: tx,
+  t: rawTx,
   rates,
   isLoading,
   detailReady,
@@ -659,9 +660,11 @@ function TransactionInfoBlock({
   /** ADMIN — the audience for the internal payment-fact triplet. */
   privileged: boolean
 }) {
-  // Prop kept as `t` at the call sites (unchanged) — renamed to `tx` on
+  // Prop kept as `t` at the call sites (unchanged) — renamed on
   // destructure so `useLingui()`'s own `t` macro is free to bind below.
   const { t, i18n } = useLingui()
+  // Once for every type below, like `FromTo`: the API books the company account as a raw code.
+  const tx = withLocalizedCompanyLabels(rawTx, t`Рахунок компанії`)
   const locale = useLocale()
   // task-cascade-preview-ui (task 5): null on every row without an accumulator.
   const settlement = settlementSplit(tx)
