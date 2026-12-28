@@ -68,7 +68,10 @@ beforeEach(() => {
 })
 
 const RATES = { usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20260812' }
-const EXPLORER = { receiptExternalUrl: 'https://etherscan.io/tx/0xl2' }
+const EXPLORER = {
+  receiptExternalUrl:
+    'https://etherscan.io/tx/0x8a1cee436cbac1489a1883c9d886fcfc46f302c55ed4106ae31729e4f4eb9041',
+}
 const FILE = { receiptExternalUrl: 'https://drive.google.com/file/l2' }
 
 type Rates = typeof RATES & { stale?: boolean; rateDate?: string }

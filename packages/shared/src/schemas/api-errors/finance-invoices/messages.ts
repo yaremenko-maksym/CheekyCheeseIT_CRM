@@ -107,8 +107,16 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     },
     FINANCE_TX_HASH_INVALID: /* i18n */ {
       id: 'api-error.FINANCE_TX_HASH_INVALID',
+      message: 'Некоректний хеш транзакції — вставте посилання на транзакцію або її повний хеш',
+    },
+    FINANCE_ETHEREUM_TX_HASH_INVALID: /* i18n */ {
+      id: 'api-error.FINANCE_ETHEREUM_TX_HASH_INVALID',
       message:
         'Некоректний хеш транзакції — потрібне посилання на Etherscan або 0x і 64 шістнадцяткові символи',
+    },
+    FINANCE_TX_LINK_TWO_TRANSFERS: /* i18n */ {
+      id: 'api-error.FINANCE_TX_LINK_TWO_TRANSFERS',
+      message: 'Посилання вказує на два перекази — вставте посилання лише на один',
     },
     FINANCE_TX_HASH_ALREADY_CONSUMED: /* i18n */ {
       id: 'api-error.FINANCE_TX_HASH_ALREADY_CONSUMED',

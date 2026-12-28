@@ -197,7 +197,7 @@ export const nonDeletedTransactions = pgView('non_deleted_transactions').as((qb)
 // so a concurrent double-spend is decided by the unique index (23505 → clean
 // 400), not by a check-then-act read that can go stale.
 //
-// Only REAL on-chain hashes (0x + 64 hex) are registered; synthetic audit
+// Only REAL on-chain hashes (0x + 64 hex, on Tron the 64 hex alone) are registered; synthetic audit
 // markers (`0xSIM…` dev-simulate, `0xMANUAL…` off-chain confirmations) are
 // unique by construction and reference no on-chain transfer — see
 // `normalizeOnChainTxHash` in `finance/onchain-tx.ts` (single source of truth

@@ -248,35 +248,21 @@ export const BLOCKCHAIN_EXPLORER_HOSTS: ReadonlySet<string> = new Set([
  * case-insensitive with a leading `www.` stripped. Rejects non-https, unknown
  * hosts, and `javascript:` / `data:` schemes.
  *
- * Self-contained parsing (no `URL` global — `@crm/shared` targets a minimal lib
- * consumed by both Node and the browser) with exact host match, so a look-alike
- * like `etherscan.io.evil.com`, `evil.com/etherscan.io`, or a userinfo trick
- * `etherscan.io@evil.com` all fail. Any `@` (userinfo) or `:` (port) is stripped
- * from the authority before the allowlist check.
+ * The host is the one a browser opens (`new URL`), so a look-alike like
+ * `etherscan.io.evil.com`, `evil.com/etherscan.io`, or a userinfo trick
+ * `etherscan.io@evil.com` all fail. Only a plainly spelled one passes: a browser
+ * also reads `evil.com\@etherscan.io` as evil.com and `tron%73can.org` as
+ * Tronscan, and the ledger's SQL (`TRON_TX_HASH_RE`) cannot.
  */
 export function isExplorerUrl(url: string): boolean {
-  // Require https + capture the authority (up to the first / ? or #) and rest.
-  // Stryker disable next-line Regex: equivalent mutant - making the ([/?#].*) group mandatory only turns a bare host into a regex miss, which already returns false via the rest.length > 0 check (400k-input differential fuzz, 0 diffs)
-  const match = /^https:\/\/([^/?#]+)([/?#].*)?$/i.exec(url)
-  if (!match) return false
-  let authority = match[1]!.toLowerCase()
-  // Strip userinfo (`user:pass@host`) — keep only the segment after the last `@`.
-  const atIdx = authority.lastIndexOf('@')
-  // Stryker disable next-line ConditionalExpression: equivalent mutant - for atIdx === -1, slice(atIdx + 1) is slice(0), a no-op, so the condition is irrelevant (400k-input differential fuzz, 0 diffs)
-  if (atIdx >= 0) authority = authority.slice(atIdx + 1)
-  // Strip the port.
-  const colonIdx = authority.indexOf(':')
-  // Stryker disable next-line EqualityOperator: equivalent mutant - colonIdx === 0 means the authority starts with ':', which is not an allowlisted host whether or not it is sliced to '' (verified by differential fuzz, 0 diffs)
-  if (colonIdx >= 0) authority = authority.slice(0, colonIdx)
-  const host = authority.replace(/^www\./, '')
-  if (!BLOCKCHAIN_EXPLORER_HOSTS.has(host)) return false
-  // Require SOMETHING after the host (path, query, OR fragment) — a bare host
-  // ('' or a lone '/') is not a tx proof. Do NOT strip the fragment first:
-  // hash-routed explorers keep the tx id in the fragment, e.g.
-  // tronscan.org/#/transaction/<hash>.
-  // Stryker disable next-line Regex: equivalent mutant - dropping the ^ anchor removes the first '/' anywhere; a remainder not starting with '/' keeps its first char, so rest.length > 0 is unchanged (verified by differential fuzz, 0 diffs)
-  const rest = (match[2] ?? '').replace(/^\//, '')
-  return rest.length > 0
+  // Something must follow the host (path, query OR fragment: tronscan.org/#/transaction/<hash>),
+  // a bare host or a lone `/` is not a tx proof.
+  if (!/^https:\/\/[\w.:@-]+(?:\/|(?=[?#])).+$/i.test(url)) return false
+  try {
+    return BLOCKCHAIN_EXPLORER_HOSTS.has(new URL(url).hostname.replace(/^www\./, ''))
+  } catch {
+    return false
+  }
 }
 
 type ReceiptShape = {
@@ -431,46 +417,125 @@ export function selfPayError(
 export const ON_CHAIN_TX_HASH_RE = /(?<=^|[^0-9a-f]|%[0-9a-f]{2})0x[0-9a-f]{64}(?![0-9a-f])/i
 
 /**
- * Extract the real on-chain tx hash from a bare hash OR an explorer link,
- * normalised to lowercase. Returns null when the input carries no real hash.
+ * A Tron transaction hash (capture group 1): 64 hex characters without `0x`, so it never equals an
+ * Ethereum one. Read from a tronscan.org link, wherever the link carries it, or from a bare hash,
+ * the form it is stored in. On any other host 64 hex characters can be anything, a file id too.
+ * Postgres reads the ledger by this same source: use only what both engines know.
+ */
+export const TRON_TX_HASH_RE =
+  /^\s*(?:https:\/\/(?:[^/?#\\]*@)?(?:www\.)?tronscan\.org(?::[0-9]*)?[/?#](?:.*(?:[^0-9a-f]|%[0-9a-f]{2}))?|(?=[0-9a-f]{64}\s*$))([0-9a-f]{64})(?![0-9a-f])/i
+
+/**
+ * The transfer that a link or a hash names, on any chain a receipt may link to: the key of its claim.
+ * The other explorers of the list write a hash as Ethereum does.
  *
- * `null` also (correctly) covers the synthetic audit markers `0xSIM…` /
- * `0xMANUAL…`: their prefixes are not hex, so no `0x`+64hex substring exists.
- * They reference no on-chain transfer and must never be registered.
+ * `null` also (correctly) covers the synthetic audit markers `0xSIM…` / `0xMANUAL…`: their
+ * prefixes are not hex. They reference no on-chain transfer and must never be registered.
  *
- * `null` does NOT mean "there is no transfer": a malformed hash (wrong length)
- * gives null too. A caller that skips the claim on null must refuse such input.
- *
- * Lives in `@crm/shared` so the Zod write-boundary and every server path apply
- * the IDENTICAL rule (a divergence between them is the bug this closes).
+ * `null` does NOT mean "there is no transfer": a malformed hash (wrong length) gives null too. A
+ * caller that skips the claim on null must refuse such input (`looksLikeMalformedTxHash`).
+ */
+export function extractTransferHash(raw: string | null | undefined): string | null {
+  // Stryker disable next-line StringLiteral: equivalent, any text without a hash gives null
+  const value = raw ?? ''
+  const hash = TRON_TX_HASH_RE.exec(value)?.[1] ?? ON_CHAIN_TX_HASH_RE.exec(value)?.[0]
+  return hash?.toLowerCase() ?? null
+}
+
+/** The transfer that a typed hash or link names; null when it names none, or not clearly one. */
+export function extractTypedTxHash(raw: string | null | undefined): string | null {
+  return looksLikeMalformedTxHash(raw) ? null : extractTransferHash(raw)
+}
+
+/**
+ * `extractTypedTxHash` for a field whose hash is an Ethereum one and may go to the on-chain check.
+ * A Tron transfer is claimed, never verified, so a Tron link gives null here, with `0x` or without:
+ * no path can record one transfer under two keys.
  */
 export function extractOnChainTxHash(raw: string | null | undefined): string | null {
-  const match = ON_CHAIN_TX_HASH_RE.exec(
-    raw ??
-      // Stryker disable next-line StringLiteral: equivalent mutant - the fallback only feeds the hash regex; any non-hash string (including the mutated one) yields no match, same as ''
-      '',
+  const hash = extractTypedTxHash(raw)
+  return hash?.startsWith('0x') ? hash : null
+}
+
+/** The text a browser reads from a link. */
+function decodeEscapes(value: string): string {
+  return value.replace(/%([0-9a-f]{2})/gi, (_, hex: string) =>
+    String.fromCharCode(parseInt(hex, 16)),
   )
-  return match ? match[0].toLowerCase() : null
+}
+
+/** The different 64-character hashes in a hash or an explorer link; a longer run is none. */
+function shownHashes(value: string): string[] {
+  return [
+    ...new Set(
+      decodeEscapes(value)
+        .toLowerCase()
+        .match(/(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/g),
+    ),
+  ]
+}
+
+/** A link to anything but an explorer: a file host signs its links with 64 hex characters too. */
+function isOtherLink(value: string): boolean {
+  return /^https:\/\//i.test(value) && !isExplorerUrl(value)
+}
+
+/** Does a browser open an explorer with this link, however the link is spelled? */
+function opensExplorer(value: string): boolean {
+  return [value, `https://${value}`].some((link) => {
+    try {
+      const host = new URL(link).hostname.replace(/^www\./, '').replace(/\.$/, '')
+      return BLOCKCHAIN_EXPLORER_HOSTS.has(host)
+    } catch {
+      // Not a link.
+    }
+    return false
+  })
+}
+
+/**
+ * An explorer link in a spelling that `isExplorerUrl` and the ledger's SQL do not read. Without
+ * `https://` it is a plain one only if the https link names the same hash.
+ */
+function isOddExplorerLink(value: string): boolean {
+  if (!opensExplorer(value)) return false
+  const https = value.replace(/(?:https?:\/\/)?/i, 'https://')
+  return !isExplorerUrl(https) || extractTransferHash(https) !== extractTransferHash(value)
+}
+
+/** Two transfers in one link: the page shows one of them, the claim could take the other. */
+export function namesTwoTransfers(raw: string | null | undefined): boolean {
+  // Stryker disable next-line StringLiteral: equivalent, any text without a hash gives false
+  const value = raw?.trim() ?? ''
+  return !!extractTransferHash(value) && !isOtherLink(value) && shownHashes(value).length > 1
 }
 
 /**
  * Issue #1697: is `raw` an ATTEMPT at a transaction hash, or a link to a transaction, that names
- * no valid hash? `extractOnChainTxHash` gives null for it, and null also means "a legitimate
+ * no valid hash? `extractTransferHash` gives null for it, and null also means "a legitimate
  * receipt without a hash", so a caller that reads null as "nothing to claim" would store the
  * record with no claim. Deliberately narrow, the second kind must stay accepted: an address or a
- * token page (`0x` + 40 hex), a TRON page (`/#/transaction/<no 0x>`), a file, a bank's own link.
+ * token page (`0x` + 40 hex), a file, a bank's own link.
  *
  * The API refuses by it and the web forms warn by it, so it lives here once.
  */
 export function looksLikeMalformedTxHash(raw: string | null | undefined): boolean {
   const value = raw?.trim()
-  if (!value || extractOnChainTxHash(value)) return false
+  if (!value) return false
+  // A browser drops a tab or a line break from a link and reads `\` as `/`, so it would open
+  // another link than we read.
+  if (/[\p{Cc}\\]/u.test(value) || isOddExplorerLink(value)) return true
+  const hash = extractTransferHash(value)
+  // Decoding can break the hash we read and complete another one, so the two must agree.
+  if (hash) return !isOtherLink(value) && shownHashes(value).join() !== hash.slice(-64)
+  const decoded = decodeEscapes(value)
   return (
-    /^0x/i.test(value) ||
+    /^0x/i.test(decoded) ||
     // Longer than an address, so it was meant to be a hash.
-    /0x[0-9a-f]{41}/i.test(value) ||
-    /\/tx\/0x/i.test(value) ||
-    (isExplorerUrl(value) && /\/tx(?:[/?#]|$)/i.test(value))
+    /0x[0-9a-f]{41}/i.test(decoded) ||
+    /\/tx\/0x/i.test(decoded) ||
+    // Tronscan's page is `/#/transaction/<hash>`.
+    (isExplorerUrl(value) && /\/(?:tx|transaction)(?:[/?#]|$)/i.test(decoded))
   )
 }
 
