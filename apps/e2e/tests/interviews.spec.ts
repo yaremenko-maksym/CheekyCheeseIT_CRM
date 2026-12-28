@@ -413,21 +413,22 @@ test.describe('Interviews (Kanban) page', () => {
       }
     })
 
-    test('picking «Найнято» asks first, then sends move request with HIRED stage', async ({
+    test('SENIOR picking «Найнято» fills the project and its rate, then one move carries them', async ({
       asSenior: page,
     }) => {
       await page.goto('/interviews')
       const sheet = await openInterviewSheet(page, 'Acme Corp')
 
-      // The redesign put a confirm step before a SENIOR hire (HireConfirmDialog).
       const moveReq = nextMove(page)
       await pickStageInDetail(page, sheet, assertInCatalog(uk, 'Найнято'))
-      const confirm = page.getByRole('alertdialog', {
-        name: assertInCatalog(uk, 'Перемістити на стадію «Найнято»?'),
-      })
-      await confirm.getByRole('button', { name: assertInCatalog(uk, 'Перемістити') }).click()
+      const dialog = page.getByTestId('create-project-from-hired-dialog')
+      await dialog.getByTestId('amount-currency-amount-input').fill('1500')
+      await dialog.getByRole('button', { name: assertInCatalog(uk, 'Створити проєкт') }).click()
       const req = await moveReq
-      expect(JSON.parse(req.postData() ?? '{}')).toMatchObject({ stage: 'HIRED' })
+      expect(JSON.parse(req.postData() ?? '{}')).toMatchObject({
+        stage: 'HIRED',
+        project: { rate: 1500 },
+      })
     })
 
     test('clicking "Отказ" sends move request with REJECTED stage', async ({ asSenior: page }) => {
@@ -784,37 +785,6 @@ test.describe('Interviews (Kanban) page', () => {
 
       await expect(page.getByTestId('create-project-from-hired-dialog')).toBeVisible()
       expect(moves).toBe(0)
-    })
-
-    test('BUG2: SENIOR moving to HIRED via sheet button does NOT open the hire dialog', async ({
-      asSenior: page,
-    }) => {
-      // SENIOR cannot create projects: a plain move, no dialog.
-      const move = page.waitForRequest(/\/interviews\/.*\/move/)
-      await page.route(/\/interviews\/.*\/move/, (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ ...INTERVIEWS[0], stage: 'HIRED' }),
-        }),
-      )
-
-      await page.goto('/interviews')
-      const sheet = await openInterviewSheet(page, 'Acme Corp')
-
-      await pickStageInDetail(page, sheet, assertInCatalog(uk, 'Найнято'))
-
-      // SENIOR: canCreateProject = false — the redesign asks a plain confirm (no project form),
-      // and its «Перемістити» sends the move without a project.
-      const confirm = page.getByRole('alertdialog', {
-        name: assertInCatalog(uk, 'Перемістити на стадію «Найнято»?'),
-      })
-      await expect(confirm).toBeVisible()
-      await expect(page.getByTestId('create-project-from-hired-dialog')).toHaveCount(0)
-      await confirm.getByRole('button', { name: assertInCatalog(uk, 'Перемістити') }).click()
-      // «Old Corp» already sits in «Найнято», so the card lands after it: position 1.
-      expect((await move).postDataJSON()).toEqual({ stage: 'HIRED', position: 1 })
-      await expect(page.getByTestId('create-project-from-hired-dialog')).not.toBeVisible()
     })
 
     // -----------------------------------------------------------------------

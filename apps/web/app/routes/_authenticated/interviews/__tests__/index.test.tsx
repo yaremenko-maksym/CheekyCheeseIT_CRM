@@ -88,12 +88,11 @@ const seen = vi.hoisted(() => ({
   detail: undefined as undefined | Record<string, unknown>,
   create: undefined as undefined | { defaultSeniorId: string; seniors: { id: string }[] },
   picker: undefined as undefined | { open: boolean; onPick: (stage: string) => void },
-  confirm: undefined as
-    | undefined
-    | { onConfirm: () => void; onOpenChange: (open: boolean) => void; seniorName?: string },
   hire: undefined as
     | undefined
     | {
+        domain: string | null
+        canAddMembers: boolean
         onClose: () => void
         onHire: (project: Record<string, unknown>) => Promise<{ createdProjectId?: string } | null>
       },
@@ -220,13 +219,6 @@ vi.mock('../components/CreateProjectFromHiredDialog', () => ({
   },
 }))
 
-vi.mock('../components/HireConfirmDialog', () => ({
-  HireConfirmDialog: (p: NonNullable<typeof seen.confirm> & { pending: boolean }) => {
-    seen.confirm = p
-    return <div data-testid="hire-confirm-dialog-stub" data-pending={String(p.pending)} />
-  },
-}))
-
 vi.mock('@/components/users/RejoinTeamDialog', () => ({
   RejoinTeamDialog: () => <div data-testid="rejoin-team-dialog-stub" />,
 }))
@@ -340,7 +332,6 @@ beforeEach(async () => {
   seen.detail = undefined
   seen.create = undefined
   seen.picker = undefined
-  seen.confirm = undefined
   seen.hire = undefined
   dnd.drop = undefined
   route.search = { seniorId: undefined }
@@ -891,9 +882,9 @@ describe('/interviews — a drag and its drop slot', () => {
   })
 })
 
-// QA-M-40: a hire made two projects. The dialog opens BEFORE the move; ADMIN and HR fill the project and
-// Save sends the one move that carries it (D2).
-describe('/interviews — a drop into HIRED by ADMIN or HR', () => {
+// QA-M-40: a hire made two projects. The dialog opens BEFORE the move; whoever hires fills the project and
+// its rate, and Save sends the one move that carries it (D2, owner 2026-12-27).
+describe('/interviews — a drop into HIRED', () => {
   const PROJECT = { name: 'Proj', companyName: 'Acme', rate: 1500, currency: 'USD' }
 
   function boardWith(extra: Record<string, unknown>, role = 'ADMIN') {
@@ -907,23 +898,28 @@ describe('/interviews — a drop into HIRED by ADMIN or HR', () => {
     await drop('i-1', 'HIRED')
   }
 
-  it.each(['ADMIN', 'HR'])('%s: the dialog opens first and Cancel moves nothing', async (role) => {
-    boardWith({}, role)
-    await dropIntoHired()
-    expect(await screen.findByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
-    expect(screen.queryByTestId('hire-confirm-dialog-stub')).not.toBeInTheDocument()
-    expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1'])
-    expect(seen.columns.HIRED).toEqual([])
+  it.each(['ADMIN', 'HR', 'MANAGER'])(
+    '%s: the dialog opens first and Cancel moves nothing',
+    async (role) => {
+      boardWith({}, role)
+      await dropIntoHired()
+      expect(await screen.findByTestId('create-project-from-hired-dialog-stub')).toBeInTheDocument()
+      expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1'])
+      expect(seen.columns.HIRED).toEqual([])
+      expect(seen.hire?.canAddMembers).toBe(true)
 
-    act(() => seen.hire?.onClose())
+      act(() => seen.hire?.onClose())
 
-    await waitFor(() =>
-      expect(screen.queryByTestId('create-project-from-hired-dialog-stub')).not.toBeInTheDocument(),
-    )
-    expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1'])
-    expect(api.patch).not.toHaveBeenCalled()
-    expect(api.post).not.toHaveBeenCalled()
-  })
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId('create-project-from-hired-dialog-stub'),
+        ).not.toBeInTheDocument(),
+      )
+      expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1'])
+      expect(api.patch).not.toHaveBeenCalled()
+      expect(api.post).not.toHaveBeenCalled()
+    },
+  )
 
   it('Save sends one move that carries the project, and no POST /projects', async () => {
     boardWith({})
@@ -1006,7 +1002,6 @@ describe('/interviews — a drop into HIRED by ADMIN or HR', () => {
       }),
     )
     expect(screen.queryByTestId('create-project-from-hired-dialog-stub')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('hire-confirm-dialog-stub')).not.toBeInTheDocument()
   })
 
   it.each([
@@ -1128,96 +1123,28 @@ describe('/interviews — a drop into HIRED by ADMIN or HR', () => {
   })
 })
 
-// D2: a SENIOR and a writing MANAGER confirm the hire, then a plain move (the API makes the draft project).
-describe('/interviews — a move into HIRED by a SENIOR or a MANAGER', () => {
-  const managerBoard = () => {
-    asRole('MANAGER')
-    serve([card('i-1', { stage: 'OFFER_RECEIVED' })], [ANNA])
+// Backlog 569: the SENIOR hires from the menu (his board has no drag) and fills the same form.
+describe('/interviews — a move into HIRED by a SENIOR', () => {
+  it('he fills the project and its rate; the form cannot add members and starts from the card', async () => {
+    const PROJECT = { name: 'Proj', companyName: 'Acme', rate: 1500, currency: 'USD' }
+    asRole('SENIOR', 's-1')
+    serve([card('i-1', { stage: 'OFFER_RECEIVED', seniorId: 's-1', notesDomain: 'FinTech' })])
+    vi.mocked(api.patch).mockResolvedValueOnce({ data: { id: 'i-1', createdProjectId: 'p-1' } })
     renderPage()
-  }
-
-  it('a MANAGER’s drop asks to confirm first, and moves nothing until then', async () => {
-    managerBoard()
-    await waitFor(() => expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1']))
-    await drop('i-1', 'HIRED')
-    expect(await screen.findByTestId('hire-confirm-dialog-stub')).toBeInTheDocument()
-    expect(screen.queryByTestId('create-project-from-hired-dialog-stub')).not.toBeInTheDocument()
-    expect(seen.confirm?.seniorName).toBe('Anna')
-    expect(api.patch).not.toHaveBeenCalled()
-
-    act(() => seen.confirm?.onOpenChange(false))
-    await waitFor(() =>
-      expect(screen.queryByTestId('hire-confirm-dialog-stub')).not.toBeInTheDocument(),
-    )
-    expect(api.patch).not.toHaveBeenCalled()
-  })
-
-  it('a confirm sends one plain move, even when pressed twice, then closes', async () => {
-    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
-    managerBoard()
-    let answer: (value: unknown) => void = () => {}
-    vi.mocked(api.patch).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-    await waitFor(() => expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1']))
-    await drop('i-1', 'HIRED')
-    await screen.findByTestId('hire-confirm-dialog-stub')
-
-    // TanStack calls the mutation function after a microtask: let it run before counting
-    await act(async () => {
-      seen.confirm?.onConfirm()
-      seen.confirm?.onConfirm()
-    })
-    await waitFor(() => expect(api.patch).toHaveBeenCalled())
-    expect(api.patch).toHaveBeenCalledTimes(1)
-    expect(api.patch).toHaveBeenCalledWith('/interviews/i-1/move', { stage: 'HIRED', position: 0 })
-    expect(screen.getByTestId('hire-confirm-dialog-stub')).toHaveAttribute('data-pending', 'true')
-
-    // a close while the move is in flight is ignored
-    act(() => seen.confirm?.onOpenChange(false))
-    expect(screen.getByTestId('hire-confirm-dialog-stub')).toBeInTheDocument()
-
-    await act(async () => {
-      answer({ data: card('i-1', { stage: 'HIRED', createdProjectId: 'p-1' }) })
-    })
-    await waitFor(() =>
-      expect(screen.queryByTestId('hire-confirm-dialog-stub')).not.toBeInTheDocument(),
-    )
-    expect(refreshesOf(invalidate, ['projects'])).toBeGreaterThanOrEqual(1)
-    invalidate.mockRestore()
-  })
-
-  it('a 409 on confirm says the project exists, refreshes the projects and stays open', async () => {
-    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
-    managerBoard()
-    vi.mocked(api.patch).mockRejectedValueOnce(PROJECT_EXISTS)
-    await waitFor(() => expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1']))
-    await drop('i-1', 'HIRED')
-    await screen.findByTestId('hire-confirm-dialog-stub')
-
-    await act(async () => seen.confirm?.onConfirm())
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(PROJECT_EXISTS_TEXT))
-    expect(refreshesOf(invalidate, ['projects'])).toBe(1)
-    expect(screen.getByTestId('hire-confirm-dialog-stub')).toHaveAttribute('data-pending', 'false')
-    invalidate.mockRestore()
-  })
-
-  it('a SENIOR, who does not drag, hires through the menu and the confirm', async () => {
-    asRole('SENIOR', 'senior-uuid-1')
-    serve([card('i-1', { stage: 'OFFER_RECEIVED', seniorId: 'senior-uuid-1' })])
-    vi.mocked(api.patch).mockResolvedValueOnce({ data: card('i-1', { stage: 'HIRED' }) })
-    renderPage()
-    await waitFor(() => expect(seen.columns.OFFER_RECEIVED).toEqual(['i-1']))
-    expect(seen.rights['i-1']).toEqual({ drag: false, move: true })
-    await drop('i-1', 'HIRED')
-    expect(screen.queryByTestId('hire-confirm-dialog-stub')).not.toBeInTheDocument()
-
-    await userEvent.setup().click(screen.getByTestId('move-i-1'))
+    await userEvent.setup().click(await screen.findByTestId('move-i-1'))
     act(() => seen.picker?.onPick('HIRED'))
-    expect(await screen.findByTestId('hire-confirm-dialog-stub')).toBeInTheDocument()
-    // his own board: no senior name in the question
-    expect(seen.confirm?.seniorName).toBeUndefined()
+    await screen.findByTestId('create-project-from-hired-dialog-stub')
+    expect(seen.hire).toMatchObject({ canAddMembers: false, domain: 'FinTech' })
+    expect(api.patch).not.toHaveBeenCalled()
 
-    await act(async () => seen.confirm?.onConfirm())
-    expect(api.patch).toHaveBeenCalledWith('/interviews/i-1/move', { stage: 'HIRED', position: 0 })
+    await act(async () => {
+      await seen.hire?.onHire(PROJECT)
+    })
+    expect(api.patch).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(api.patch).mock.calls[0]?.[1]).toMatchObject({
+      stage: 'HIRED',
+      project: PROJECT,
+    })
     expect(api.post).not.toHaveBeenCalled()
   })
 })

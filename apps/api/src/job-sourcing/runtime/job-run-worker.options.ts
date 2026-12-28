@@ -48,6 +48,12 @@ export interface WorkerOptions {
   readonly shutdownBudgetMs: number
 }
 
+/**
+ * How long a shutdown waits for ban writes after the runs: two bounded rounds take 3 s of back-off.
+ * `shutdownBudgetMs` plus this must stay under the same stop grace.
+ */
+export const SHUTDOWN_BAN_BUDGET_MS = 5_000
+
 export const DEFAULT_WORKER_OPTIONS: Omit<WorkerOptions, 'owner'> = Object.freeze({
   poolSize: 2,
   heartbeatMs: 60_000,
