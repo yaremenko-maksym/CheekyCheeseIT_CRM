@@ -102,8 +102,10 @@
 #
 # Accepted limits (#1304; each is a decision, not an oversight):
 #   - arithmetic contexts (`(( y ))`, `[[ $y -eq 0 ]]`, an array subscript): a
-#     literal payload there is visible to predicates 1-5, and refusing every
-#     variable in arithmetic would refuse every `(( i++ ))` loop;
+#     payload is read where the shell runs it at once (unquoted, in double quotes) and
+#     in the plain form `x='a[$(cmd)]'`. Every other spelling is not: a nested index,
+#     more quoting, a word that is not an assignment, a file, a command's output.
+#     Refusing every variable in arithmetic would refuse every `(( i++ ))` loop;
 #   - alias bodies: defining an alias or enabling expansion is refused outright,
 #     so no body exists for a gate to read;
 #   - a git config or hook file written by cp, mv, sed -i, an editor or a script;
@@ -118,7 +120,9 @@
 #     (`git config core.pager cat`), and a heredoc fed to `bash -c '<filter>'`,
 #     whose body is read as code because a `-c` program can hand stdin to a shell,
 #     and any mention of GIT_CONFIG_KEY_<n>=<command key> in the command text
-#     (a raw match, like the alias-form GIT_ALIAS_ENV), a dangerous-looking body
+#     (a raw match, like the alias-form GIT_ALIAS_ENV), any mention of a name that
+#     switches aliases on or names a startup file (ALIAS_WORDS in pre_bash_safety.py,
+#     raw too: also as a grep pattern or in a heredoc), a dangerous-looking body
 #     fed to a shell script as data (`bash x.sh <<EOF`: a script can source its
 #     stdin), any protocol.*.allow write (it enables the `ext::` transport), and a
 #     dangerous-looking heredoc anywhere in a command that also runs a shell, even
@@ -156,7 +160,8 @@
 # shell or going back to matching the raw line, which is the disease):
 #   - indirection through a variable: `SQL="DROP DATABASE crm_db"; psql "$SQL"`,
 #     `D=/etc; rm -rf "$D"`;
-#   - a dangerous command inside a script file this hook cannot read.
+#   - a dangerous command inside a script file this hook cannot read;
+#   - a target written as a brace list: `rm -rf {x,/etc}`.
 # `eval "<literal>"` is NOT a gap — its argument is parsed as code. Neither is an
 # interpreter s inline program (`python3 -c`, `awk BEGIN{system(…)}`): it cannot
 # be parsed as that language, so it is re-read the coarse way instead of trusted.

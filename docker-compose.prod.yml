@@ -62,6 +62,11 @@ services:
       # Explicit overrides to ensure correct values regardless of .env content.
       NODE_ENV: production
       API_PORT: '3001'
+    # The privilege journal (privilege-denied-reporter.ts) lives on the host, so a deploy, which
+    # recreates this container, does not lose it and the standing watch can read it. The host
+    # directory belongs to root, the file in it to uid 1000 (`node`): api-permission-denied-runbook.md.
+    volumes:
+      - ./privilege-journal:/var/lib/crm-privilege-journal
     depends_on:
       postgres:
         condition: service_healthy

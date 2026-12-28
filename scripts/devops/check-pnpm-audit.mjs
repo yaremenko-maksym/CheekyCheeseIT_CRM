@@ -24,7 +24,7 @@
  * already-excepted package still gates CI red until someone consciously
  * triages it.
  *
- * "Исключение без написанной причины не принимается" (task AC6) is enforced
+ * "An exception without a written reason is not accepted" (task AC6) is enforced
  * mechanically, not just by convention: every exception group's `reason` must
  * contain at least MIN_REASON_LENGTH letters/digits (`_comment` and
  * empty/placeholder strings do not count). A group that fails this check is
@@ -77,7 +77,7 @@
  * fabricated input. They change what is inspected, never how strictly.
  *
  * FAIL LOUD ON UNRECOGNIZED SHAPE (security-review PR #536 round 2, MED-2/
- * MED-3) — "не смог проверить" не равно "ничего не нашёл":
+ * MED-3) — "could not check" is not "found nothing":
  *   - If the parsed JSON has no `advisories` object at all (pnpm changes its
  *     output schema, or the command produced something else entirely), the
  *     OLD code defaulted to `{}` via `??` and reported a silent, false "OK —
@@ -221,8 +221,8 @@
  *
  * Tests: scripts/devops/tests/test-check-pnpm-audit.sh (positive AND negative
  * cases, including a deliberately-vulnerable unlisted package and a
- * deliberately-reasonless exception entry — task AC7: "внесена заведомо
- * уязвимая версия -> гейт краснеет; убрана -> зеленеет").
+ * deliberately-reasonless exception entry — task AC7: "a known vulnerable
+ * version is added -> the gate goes red; removed -> green").
  */
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'

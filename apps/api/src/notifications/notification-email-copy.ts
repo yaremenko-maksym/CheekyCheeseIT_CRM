@@ -403,7 +403,7 @@ function emailActionLabelFor(
 /**
  * The email button — the route via `notificationHref` (a pure function, the locale does not
  * know), the label via `emailActionLabelFor`. The structure is exactly as before: NOT
- * the registry's `notificationActions()` — that one prefers `link` for legacy types over the
+ * the registry's `notificationActions()` — that one prefers a stored `link` over the
  * `subjectType/subjectId` pair, and would change addresses (pinned by the structural
  * `buttonHref` pins in the spec).
  */

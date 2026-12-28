@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { FIXTURE_ROOT } from '../../test/fixture-provenance'
 import { buildManifest } from '../providers/manifest'
@@ -214,7 +214,9 @@ describe('the production build ships what the worker imports (T7)', () => {
   })
 
   it('nothing the production worker, context or catalog imports is a file the build drops', () => {
-    const graph = [...importGraph(RUNTIME_ENTRIES)].map((p) => relative(apiRoot, p))
+    const graph = [...importGraph(RUNTIME_ENTRIES)].map((p) =>
+      relative(apiRoot, p).split(sep).join('/'),
+    )
     // the walk really walked: the ledger, the meter store and the snapshot are reached
     expect(graph).toEqual(
       expect.arrayContaining([

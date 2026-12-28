@@ -2,8 +2,8 @@
 # test-wait-required-checks.sh — proves scripts/devops/wait-required-checks.sh is GREEN only when every
 # required context has a newest check run on HEAD_SHA, from app 15368, in a check suite of a
 # `pull_request` / `pull_request_target` workflow run, completed with success / skipped / neutral;
-# RED (at once or at the timeout) on a failure, a missing or pending context, a run of another event
-# or app, a newer run of the same workflow that is not finished, a check older than its restarted run,
+# RED (at once or at the timeout) on a failure, a missing or pending context, an Actions check run whose
+# workflow run is not listed, a run of another event or app, a newer run of the same workflow that is not finished, a check older than its restarted run,
 # a check that is not green in any one of the workflows that report the name, a check without a status or
 # conclusion, and on any failed, hung or unparseable read (task-audit-hardening §M2).
 set -u
@@ -139,6 +139,17 @@ assert_red "only a workflow_dispatch run of a name -> missing" --contains "pendi
 assert_red "a check run whose suite is in no workflow run of HEAD_SHA -> missing" \
   --contains "pending CI (no run on this commit)" \
   -- wait_checks "$(cr unknown-suite "CI|completed|success|$T0|15368|99" "$FG_OK")"
+# A check run whose workflow run is not in the runs list yet can belong to a newer run.
+assert_red "an older green run, and a check whose run is not listed yet -> pending" \
+  --contains "pending CI (its workflow run is not listed yet)" --not-contains "all required checks are green" \
+  -- wait_checks "$(cr unlisted-newer "CI|completed|success|$T0" "CI|completed|success|$T9|15368|99" "$FG_OK")"
+assert_red "a failed listed check beside a check whose run is not listed -> pending, not a failure yet" \
+  --contains "pending CI (its workflow run is not listed yet)" --not-contains "fail:failure CI" \
+  -- wait_checks "$(cr unlisted-red "CI|completed|failure|$T0" "CI|completed|success|$T9|15368|99" "$FG_OK")"
+assert_green "a check of another app in no workflow run, and a listed workflow_dispatch run, hold nothing back" \
+  --contains "all required checks are green" \
+  -- wait_checks "$(cr others "CI|completed|success|$T0" "CI|completed|failure|$T9|777|99" \
+    "CI|completed|failure|$T9|15368|30" "$FG_OK")"
 assert_red "the workflow runs list read fails -> a failed poll, not an empty filter" \
   --contains "workflow-runs read failed" --contains "HTTP 502" --not-contains "all required checks are green" \
   -- wait_checks "$GREEN" RUNS_RC=1 RUNS_ERR="gh: Server Error (HTTP 502)"
@@ -244,6 +255,16 @@ assert_green "a finished re-run of the failed jobs keeps the older checks of the
   --contains "all required checks are green" -- wait_checks "$GREEN" RUNS_OUT="$(restarted completed)"
 assert_red "a workflow run without run_started_at -> a failed poll" --contains "workflow-runs read failed" \
   -- wait_checks "$GREEN" RUNS_OUT="$T/runs-nostart.json"
+jq '.workflow_runs[0].status = null' "$T/runs.json" >"$T/runs-nostatus.json"
+assert_red "a pull_request run without a status -> a failed poll" --contains "workflow-runs read failed" \
+  -- wait_checks "$GREEN" RUNS_OUT="$T/runs-nostatus.json"
+jq '.workflow_runs[1].status = null' "$T/runs.json" >"$T/runs-nostatus-target.json"
+assert_red "a pull_request_target run without a status -> a failed poll" --contains "workflow-runs read failed" \
+  -- wait_checks "$GREEN" RUNS_OUT="$T/runs-nostatus-target.json"
+# `status` and `run_started_at` are read for pull_request(_target) runs only, so another event may lack them.
+jq '.workflow_runs[2].status = null | del(.workflow_runs[2].run_started_at)' "$T/runs.json" >"$T/runs-other-bare.json"
+assert_green "another event's run without them does not block the merge" --contains "all required checks are green" \
+  -- wait_checks "$GREEN" RUNS_OUT="$T/runs-other-bare.json"
 
 # Read failures and timing (CR-M-4, SR-M-1).
 assert_red "the check-runs read fails -> not green; the WARN line names the first error line" \

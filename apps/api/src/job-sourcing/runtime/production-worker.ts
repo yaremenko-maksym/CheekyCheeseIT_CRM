@@ -4,6 +4,10 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import type { Env } from '../../config/env'
 import { logLostConnections } from '../../database/log-lost-connections'
+import {
+  installPrivilegeDeniedReporter,
+  privilegeDeniedSink,
+} from '../../database/privilege-denied-reporter'
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- drizzle() takes the whole schema; a raw `transactions` read stays banned by the syntax selectors
 import * as schema from '../../database/schema'
 import { detailTailPortFactory } from '../availability/detail-gone-closure'
@@ -55,7 +59,7 @@ export const HEARTBEAT_TIMEOUT_MS = 30_000
  * The heartbeat's reserved pool (one connection, pool `N + 1`), guarded like `DatabaseService`'s own
  * pool (T7 CR-H-1 / SR-M-1): a lost connection (a Postgres restart, a terminated backend, a dropped
  * link) is logged and does not end the API process. A missed heartbeat degrades through the local
- * lease (SR-L-22).
+ * lease (SR-L-22). A refused privilege is reported as on the main pool.
  */
 export function createHeartbeatPool(connectionString: string, logger: Pick<Logger, 'error'>): Pool {
   const pool = new Pool({
@@ -65,6 +69,7 @@ export function createHeartbeatPool(connectionString: string, logger: Pick<Logge
     query_timeout: HEARTBEAT_TIMEOUT_MS,
   })
   logLostConnections(pool, 'Run-worker heartbeat pool', logger)
+  installPrivilegeDeniedReporter(pool, privilegeDeniedSink)
   return pool
 }
 
