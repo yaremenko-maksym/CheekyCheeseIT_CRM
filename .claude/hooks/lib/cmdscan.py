@@ -630,6 +630,8 @@ def _only_reads(seg):
     cname, argv = _command_name(seg.name), _strip_redirects(list(seg.argv))[0]
     if list(seg.payload or ())[:1] != [cname] or seg.wrappers or seg.env:
         return False  # `sudo -s </tmp/cat`, `PATH=/x ls`, `$(…)/cat`, `./ls`: maybe not that program
+    if any(re.search(r"\$\{(?!\w+\})|\$[(\[]|`", w) for w in argv):
+        return False  # `"${(e):-\$(./a.sh)}"`, `"$x[\$(./a.sh)]"`: escaped, and run all the same
     if cname == "find":
         return not any(re.search(r"[$`{\[]", w) or fnmatch.filter(FIND_EXEC, w) for w in argv)
     return cname in READERS or (cname == "gh" and argv[:2] in (["pr", "view"], ["pr", "checks"])) or (

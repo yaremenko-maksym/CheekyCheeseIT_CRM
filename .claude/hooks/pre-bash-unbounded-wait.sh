@@ -398,7 +398,7 @@ def lex(s, i=0, nested=False):
                     e = s.find("\n", i)
                     line = s[i:] if e < 0 else s[i:e]
                     i = n if e < 0 else e + 1
-                    if (line.lstrip("\t") if strip else line).rstrip("\r") == delim.rstrip("\r"):
+                    if (line.lstrip("\t") if strip else line) == delim:
                         break
             pending_heredocs = []
             continue
@@ -441,7 +441,8 @@ def lex(s, i=0, nested=False):
         cmdpos = cases[-1:] == ["pattern"] and word == "in" or cmdpos and word in BEFORE_COMMAND
         toks.append(("w", word, i, j))
         if expect_delim is not None:
-            pending_heredocs.append((unquote(word), expect_delim))
+            # `<<EOF` before a CRLF: the shell takes the CR into the delimiter
+            pending_heredocs.append((unquote(word) + "\r" * (s[j : j + 1] == "\r"), expect_delim))
             expect_delim = None
         i = j
     if nested:

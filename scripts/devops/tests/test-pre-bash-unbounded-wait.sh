@@ -125,9 +125,11 @@ ROWS
 # `<<` in `(( … ))` is a shift, no heredoc; a heredoc typed with CRLF ends at its delimiter.
 for c in $'(( d = (1 << 3) + 2 ))\n'"$LOOP" $'d=1; until gh pr checks 1; do\n  sleep $d\n  (( d <<= 1 ))\ndone' \
   $'x=$((( x = 1 << 3 ))\ncat <<\'E\'\n${x\nE\n)\n'"$LOOP" $'x="$(cat <<\'EOF\'\r\ndon\'t\r\nEOF\r\n)"; '"$LOOP" \
-  $'cat > a <<\'EOF\'\r\nplain\r\nEOF\r\n'"$LOOP"; do
+  $'cat > a <<\'EOF\'\r\nplain\r\nEOF\r\n'"$LOOP" $'cat <<EOF\nx\nEOF\r\ndon\'t\nEOF\n'"$LOOP" \
+  $'cat <<\'EOF\'\r\ndon\'t\nEOF\nit\'s\nEOF\r\n'"$LOOP"; do
   assert_red "a loop behind a shift or a CRLF heredoc: $c -> BLOCK" --contains 'UNBOUNDED-LOOP' -- run_hook "$c"
 done
+assert_green "EOF with a CR ends no plain heredoc: the loop is text -> passes" -- run_hook $'cat <<EOF\nx\nEOF\r\n'"$LOOP"$'\nEOF'
 assert_green "a loop as text of a CRLF heredoc -> passes" -- run_hook $'cat > a <<\'EOF\'\r\n'"$LOOP"$'\r\nEOF\r\nls'
 assert_green "a counter in (( … )) bounds the loop -> passes" -- run_hook 'i=0; until (( i >= 20 )); do sleep 5; (( i++ )); done'
 deep="$(printf '"$(echo %.0s' $(seq 900))a$(printf ')"%.0s' $(seq 900))"

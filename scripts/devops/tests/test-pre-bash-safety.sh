@@ -1053,6 +1053,10 @@ for c in 'docker run -v "$PWD/a.sh:/run.sh" img /run.sh' 'docker exec -i c /run 
          'ls() { ./a.sh; }; ls' 'alias ls=./a.sh' 'find . -name a.sh -exec {} \;'; do
   assert_red "a heredoc beside a command that may start its file: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c"
 done
+for c in 'echo "${(e):-\$(. ./a.sh)}"' 'ls "${(e):-\$(./a.sh)}"' 'echo "$x[\$(./a.sh)]"' 'echo "$[x[\`./a.sh\`]]"' \
+  'echo "${x@P}"' 'ls *(e:./a.sh:)' 'cat =(./a.sh)' 'cat <(./a.sh)'; do
+  assert_red "a heredoc beside a reader whose word may run its file: $c" --contains "rm -rf on root" -- h "cat > a.sh ${body}bash -n a.sh; $c"
+done
 for c in 'gh pr checks 1 | cut -f1 | head -3' 'tail -2 a.sh | cut -c1-90; ps -p 1' 'cd x && diff a.sh b.sh 2>/dev/null; wc -l a.sh'; do
   assert_green "a heredoc beside commands that start no file: $c" -- h "tee -a a.sh ${body}bash -n a.sh && $c"
 done
