@@ -113,7 +113,7 @@ describe('ProjectFinanceSettingsService role gate', () => {
 })
 
 describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', () => {
-  it('inserts when no row exists; stringifies junior salary, mirrors senior share into projects, returns read-back', async () => {
+  it('inserts when no row exists; mirrors senior share into projects, returns read-back', async () => {
     const readBack = { projectId: 'p1', seniorSharePercentOverride: 30 }
     const { db, insertCalls, setCalls, readBackFindFirst } = makeDb({
       project: { status: 'ACTIVE' },
@@ -123,7 +123,7 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
     const svc = new ProjectFinanceSettingsService(db as never)
     const res = await svc.upsertProjectFinanceSettings(
       'p1',
-      { seniorSharePercentOverride: 30, juniorSalaryOverride: 500 },
+      { seniorSharePercentOverride: 30 },
       user('ADMIN'),
     )
     expect(res).toBe(readBack)
@@ -133,30 +133,24 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
     expect(insertCalls[0]!.values).toMatchObject({
       projectId: 'p1',
       seniorSharePercentOverride: 30,
-      juniorSalaryOverride: '500',
       updatedBy: 'ADMIN-1',
     })
     expect((insertCalls[0]!.values as { updatedAt: unknown }).updatedAt).toBeInstanceOf(Date)
     expect(setCalls).toEqual([{ table: 'projects', values: { seniorSharePercentOverride: 30 } }])
   })
 
-  it('updates (no insert) when a row exists; junior salary 0 is stringified, not nulled', async () => {
+  it('updates (no insert) when a row exists', async () => {
     const { db, insertCalls, setCalls } = makeDb({
       project: { status: 'ACTIVE' },
       existing: { projectId: 'p1' },
     })
     const svc = new ProjectFinanceSettingsService(db as never)
-    await svc.upsertProjectFinanceSettings(
-      'p1',
-      { seniorSharePercentOverride: 20, juniorSalaryOverride: 0 },
-      user('ADMIN'),
-    )
+    await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 20 }, user('ADMIN'))
     expect(insertCalls).toHaveLength(0)
     expect(setCalls).toHaveLength(2)
     expect(setCalls[0]!.table).toBe('project_finance_settings')
     expect(setCalls[0]!.values).toMatchObject({
       seniorSharePercentOverride: 20,
-      juniorSalaryOverride: '0',
       updatedBy: 'ADMIN-1',
     })
     expect(setCalls[1]).toEqual({ table: 'projects', values: { seniorSharePercentOverride: 20 } })
@@ -199,12 +193,11 @@ describe('ProjectFinanceSettingsService.upsertProjectFinanceSettings writes', ()
     const svc = new ProjectFinanceSettingsService(db as never)
     await svc.upsertProjectFinanceSettings(
       'p1',
-      { seniorSharePercentOverride: null, juniorSalaryOverride: null },
+      { seniorSharePercentOverride: null },
       user('ADMIN'),
     )
     expect(setCalls[0]!.values).toMatchObject({
       seniorSharePercentOverride: null,
-      juniorSalaryOverride: null,
     })
     expect(setCalls[1]).toEqual({ table: 'projects', values: { seniorSharePercentOverride: null } })
   })
@@ -281,33 +274,28 @@ describe('upsertProjectFinanceSettings — manager-owned project (owner decision
     expect(steps).toEqual(LOCKS_ONLY)
   })
 
-  it('re-sending the stored override or omitting it still saves the junior salary', async () => {
+  it('re-sending the stored override or omitting it still saves', async () => {
     for (const data of [{ seniorSharePercentOverride: null }, {}]) {
       const { db, setCalls } = makeDb({ project: OWNED, existing: { projectId: 'p1' } })
       const svc = new ProjectFinanceSettingsService(db as never)
-      await svc.upsertProjectFinanceSettings(
-        'p1',
-        { ...data, juniorSalaryOverride: 500 },
-        user('ADMIN'),
-      )
+      await svc.upsertProjectFinanceSettings('p1', data, user('ADMIN'))
       expect(setCalls[0]).toMatchObject({
         table: 'project_finance_settings',
-        values: { juniorSalaryOverride: '500' },
+        values: { seniorSharePercentOverride: null },
       })
     }
   })
 
-  it('with a stored override, omitting it keeps it (SO-1) and saves the salary; clearing it is a change, refused', async () => {
+  it('with a stored override, omitting it keeps it (SO-1); clearing it is a change, refused', async () => {
     const stored = { ...OWNED, seniorSharePercentOverride: 30 }
     const omitted = makeDb({ project: stored })
     await new ProjectFinanceSettingsService(omitted.db as never).upsertProjectFinanceSettings(
       'p1',
-      { juniorSalaryOverride: 500 },
+      {},
       user('ADMIN'),
     )
     expect(omitted.insertCalls[0]!.values).toMatchObject({
       seniorSharePercentOverride: 30,
-      juniorSalaryOverride: '500',
     })
     expect(omitted.setCalls).toHaveLength(0)
 
@@ -327,10 +315,10 @@ describe('upsertProjectFinanceSettings — manager-owned project (owner decision
     const resent = makeDb({ project: stored })
     await new ProjectFinanceSettingsService(resent.db as never).upsertProjectFinanceSettings(
       'p1',
-      { seniorSharePercentOverride: 30, juniorSalaryOverride: 500 },
+      { seniorSharePercentOverride: 30 },
       user('ADMIN'),
     )
-    expect(resent.insertCalls[0]!.values).toMatchObject({ juniorSalaryOverride: '500' })
+    expect(resent.insertCalls[0]!.values).toMatchObject({ seniorSharePercentOverride: 30 })
   })
 
   it('a project that is not manager-owned takes the override', async () => {
@@ -356,7 +344,7 @@ describe('upsertProjectFinanceSettings: the updatedAt the form was opened with',
     const { db, steps } = makeDb({ project: { status: 'ACTIVE' }, existing })
     const call = new ProjectFinanceSettingsService(db as never).upsertProjectFinanceSettings(
       'p1',
-      { juniorSalaryOverride: 500, expectedUpdatedAt },
+      { seniorSharePercentOverride: 40, expectedUpdatedAt },
       user('ADMIN'),
     )
     const answer = await call.then(

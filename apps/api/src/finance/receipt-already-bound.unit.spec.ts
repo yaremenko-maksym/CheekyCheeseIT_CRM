@@ -185,6 +185,17 @@ describe.each(INCOME_ROUTES)('$route: the receipt index refused the insert', (r)
     expect(h.lookup).toHaveBeenCalledTimes(2)
   })
 
+  // What made the refusal true can be younger than the twin that booked this very row.
+  it('a refusal inside the transaction asks for the row first', async () => {
+    const refusal = new HttpException('refused', 400)
+    const twin = makeIncome([undefined, { id: 'tx-1' }], refusal, r.caller)
+    expect(await r.create(twin.svc, INCOME as never)).toEqual({ id: 'tx-1' })
+
+    const alone = makeIncome([undefined], refusal, r.caller)
+    expect(await captureRejection(() => r.create(alone.svc, INCOME as never))).toBe(refusal)
+    expect(alone.lookup).toHaveBeenCalledTimes(2)
+  })
+
   it('any other index is rethrown, never looked up as a replay', async () => {
     const h = makeIncome([undefined, { id: 'tx-1' }], OTHER, r.caller)
     expect(await captureRejection(() => r.create(h.svc, INCOME as never))).toBe(OTHER)

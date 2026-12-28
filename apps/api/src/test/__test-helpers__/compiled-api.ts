@@ -48,7 +48,9 @@ function isCacheFresh(): boolean {
 
 function buildDist(): void {
   try {
-    execFileSync('pnpm', ['exec', 'tsc', '-p', 'tsconfig.build.json', '--outDir', CACHE_DIR], {
+    // tsc through Node itself: Windows has only `pnpm.cmd`, which cannot be started without a shell.
+    const tsc = req.resolve('typescript/bin/tsc')
+    execFileSync(process.execPath, [tsc, '-p', 'tsconfig.build.json', '--outDir', CACHE_DIR], {
       cwd: API_ROOT,
       stdio: 'pipe',
     })

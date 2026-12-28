@@ -34,9 +34,8 @@
  *     just instanceof).
  *   - AC5 positive: HR with monthlySalary set and no row this
  *     month → appears in `missing`.
- *   - AC5 positive: JUNIOR on an active membership with a resolved salary
- *     (override or default) and no row → appears in `missing`, carrying
- *     projectId/projectName.
+ *   - AC5 positive: JUNIOR with monthlySalary set and no row → appears in `missing`,
+ *     carrying projectId/projectName when an open membership covers the month.
  *   - AC5 negative: HR with monthlySalary set but an EXISTING row
  *     → excluded.
  *   - No monthlySalary configured (HR or JUNIOR) → listed with a reason.
@@ -159,7 +158,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
       monthlySalary: '900',
       archivedAt: null,
     }
-    const { svc } = makeService({
+    const { svc, getProjectLogWhere } = makeService({
       activeMembers: [juniorMember(jr, { id: 'proj-1', name: 'Proj One', financeSettings: null })],
     })
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
@@ -174,9 +173,12 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
         reason: null,
       },
     ])
+    // The archive log is asked about the junior's own project.
+    expect(compileWhere(getProjectLogWhere()).params).toEqual(['project_unarchived', 'proj-1'])
   })
 
-  it('a JUNIOR project override wins over the user default', async () => {
+  // Owner decision 2026-12-27: only the salary in the junior's own profile is paid.
+  it('an amount stored on the project is not read: the profile salary is expected', async () => {
     const jr = {
       id: 'jr-2',
       email: 'jr-2@test.spec',
@@ -195,7 +197,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
       ],
     })
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
-    expect(report.missing[0]?.expectedAmount).toBe(1234)
+    expect(report.missing[0]?.expectedAmount).toBe(900)
   })
 
   // security-review round 3 (mutation gate): MED-2's dedup guard
@@ -205,7 +207,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
   // `seenReceiverIds.has(user.id)` to `false` (never skip an already-seen
   // receiver) survived every unit test in this file. Pinned directly here:
   // a JUNIOR on TWO active project memberships must appear exactly ONCE in
-  // `missing`, carrying ONE resolved amount (PR 5c AC 2) — matching
+  // `missing`, carrying ONE amount — matching
   // what the unique index would let the cron actually write (measured +21%
   // inflation on real data before this fix).
   it('MED-2: a JUNIOR on TWO active project memberships is counted exactly ONCE, not twice', async () => {
@@ -219,46 +221,22 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
     }
     const { svc } = makeService({
       activeMembers: [
-        juniorMember(jr, {
-          id: 'proj-multi-a',
-          name: 'Proj Multi A',
-          financeSettings: { juniorSalaryOverride: '1234' },
-        }),
-        juniorMember(jr, {
-          id: 'proj-multi-b',
-          name: 'Proj Multi B',
-          financeSettings: { juniorSalaryOverride: '5678' },
-        }),
+        juniorMember(jr, { id: 'proj-multi-a', name: 'Proj Multi A' }),
+        juniorMember(jr, { id: 'proj-multi-b', name: 'Proj Multi B' }),
       ],
     })
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
     const entries = report.missing.filter((m) => m.userId === 'jr-multi')
     expect(entries).toHaveLength(1)
-    // Manager-role plan PR 5c, AC 2: the overrides differ, so the amount is the
-    // junior's monthlySalary (900) — never 1234 / 5678 alone and never their sum.
-    // The project stays the first membership in iteration order.
+    // The junior's monthlySalary once, on the first membership in iteration order.
     expect(entries[0]?.expectedAmount).toBe(900)
     expect(entries[0]?.projectId).toBe('proj-multi-a')
   })
 
-  it('an ARCHIVED junior is NEVER missing (legitimately absent — a re-opened membership must not count)', async () => {
-    const jr = {
-      id: 'jr-archived',
-      email: 'jr-archived@test.spec',
-      displayName: 'Junior Archived',
-      role: 'JUNIOR',
-      monthlySalary: '900',
-      archivedAt: new Date('2026-01-01T00:00:00.000Z'),
-    }
-    const { svc } = makeService({ activeMembers: [juniorMember(jr)] })
-    const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
-    expect(report.missing).toHaveLength(0)
-  })
-
   // Owner decision 2026-12-06 (PR 5c, SPEC-H-1 / SR-H-1): flipped. Before, a junior with no
-  // override and no user default was skipped silently; now no row is written and the junior is
+  // salary in the profile was skipped silently; now no row is written and the junior is
   // listed with no amount and reason MISSING_MONTHLY_SALARY ("every junior MUST have a salary").
-  it('a JUNIOR with no resolved salary (no override, no user default) is missing with reason MISSING_MONTHLY_SALARY', async () => {
+  it('a JUNIOR with no salary in the profile is missing with reason MISSING_MONTHLY_SALARY', async () => {
     const jr = {
       id: 'jr-nosalary',
       email: 'jr-nosalary@test.spec',
@@ -280,20 +258,6 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
         reason: 'MISSING_MONTHLY_SALARY',
       },
     ])
-  })
-
-  it('a non-JUNIOR on a project membership (e.g. SENIOR) is NEVER counted here', async () => {
-    const senior = {
-      id: 'sr-1',
-      email: 'sr-1@test.spec',
-      displayName: 'Senior One',
-      role: 'SENIOR',
-      monthlySalary: '5000',
-      archivedAt: null,
-    }
-    const { svc } = makeService({ activeMembers: [juniorMember(senior)] })
-    const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
-    expect(report.missing).toHaveLength(0)
   })
 
   // security-review HIGH-2: this test used to pin a HARD-CODED "current UTC
@@ -359,14 +323,12 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
   // mutation-gate: pins the JUNIOR resolver's relational-query SHAPE itself —
   // a stub that ignores `findMany`'s arguments and returns canned rows
   // regardless cannot tell an emptied `with` from the real one.
-  it('resolveJuniorSalaryPopulation requests the isNull(leftAt) filter and the user+project(+financeSettings) relational shape', async () => {
-    const { svc, getProjectMembersArgs } = makeService({ activeMembers: [] })
+  it('the junior read asks for JUNIORs who are not archived (an archived one, or another role on a project, is never missing)', async () => {
+    const { svc, getJuniorsArgs } = makeService({ activeMembers: [] })
     await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
-    const args = getProjectMembersArgs()
-    expect(args).toBeDefined()
-    const { sql } = compileWhere(args!.where)
-    expect(sql).toContain('"left_at" is null')
-    expect(args!.with).toEqual({ user: true, project: { with: { financeSettings: true } } })
+    const { sql, params } = compileWhere(getJuniorsArgs()!.where)
+    expect(sql).toContain('"archived_at" is null')
+    expect(params).toEqual(['JUNIOR'])
   })
 
   // mutation-gate: pins that the "existing SALARY rows" read actually scopes

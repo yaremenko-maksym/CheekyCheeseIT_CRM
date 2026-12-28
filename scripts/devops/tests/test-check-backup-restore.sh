@@ -753,7 +753,7 @@ permissions:
 contents: read
 steps:
 - name: Checkout (full history, to read the deployed commit's schema)
-uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 - name: Resolve the deployed commit and its declared tables
 set -euo pipefail
 if ! [[ "$commit" =~ ^[0-9a-f]{7,40}$ ]]; then
@@ -1060,7 +1060,7 @@ assert_green "every line of the drill job is guarded or allow-listed (deleted, t
 # The walk itself: one pin dropped from the guard, or one entry dropped from the
 # allow-list, is red; an entry the guard already covers is red too.
 DRILL_ARGS_LESS=()
-for a in "${DRILL_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "DRILL_ARGS_LESS[-1]" || DRILL_ARGS_LESS+=("$a"); done
+for a in "${DRILL_ARGS[@]}"; do [ "$a" = "runs-on: ubuntu-latest" ] && unset "DRILL_ARGS_LESS[${#DRILL_ARGS_LESS[@]}-1]" || DRILL_ARGS_LESS+=("$a"); done
 assert_red "walk: a guard missing one pin is red" --contains "runs-on: ubuntu-latest" \
   -- python3 "$LIB_DIR/wiring-walk.py" "$DRILL_YML" drill "$WS/drill-allow.txt" -- "${DRILL_ARGS_LESS[@]}"
 grep -v '^name: Restore drill$' "$WS/drill-allow.txt" >"$WS/drill-allow-less.txt"

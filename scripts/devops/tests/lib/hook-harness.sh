@@ -129,7 +129,7 @@ print("\n".join(sorted(m.WRAPPER_SPEC)))')"
       flock) p="flock /tmp/l" ;;
       runuser | su) p="$w root" ;;
       script) p="script /dev/null" ;;
-      timeout) p="timeout 5" ;;
+      timeout | gtimeout) p="$w 5" ;;
       *) p="$w" ;;
     esac
     out="$("$fn" "$p $literal$tail" 2>&1)"

@@ -196,7 +196,7 @@ const notFoundEnvelope = z.object({
  */
 const errorBody = z.string().transform(parseJsonOrNull).catch(null)
 
-/** Gemini's compat layer may wrap the envelope in a list (UNVERIFIED shape, 5.4c-0 §7). */
+/** Gemini's compat layer may wrap the envelope in a list (real answer: `gemini.fixtures.ts`). */
 function errorJson(text: string | undefined): unknown {
   const json = errorBody.parse(text)
   return Array.isArray(json) ? json[0] : json

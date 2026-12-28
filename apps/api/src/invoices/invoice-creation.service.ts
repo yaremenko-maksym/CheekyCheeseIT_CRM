@@ -308,6 +308,8 @@ export class InvoiceCreationService {
       type: 'INVOICE_SIGN_REQUIRED',
       title: NOTIFICATION_TITLES.INVOICE_SIGN_REQUIRED,
       data: { amount: aggregatedAmount, currency: aggregatedCurrency },
+      subjectType: 'TRANSACTION',
+      subjectId: payoutTx.id,
       link: `/documents?category=INVOICE&openTx=${payoutTx.id}`,
     })
 
@@ -431,12 +433,15 @@ export class InvoiceCreationService {
     // The standalone `/finance/invoices` page was removed in batch 2 —
     // notifications now deep-link into `/documents` with the INVOICE
     // category pre-selected and the transaction's invoice dialog auto-
-    // opened via `openTx=<id>`.
+    // opened via `openTx=<id>`. The subject is what makes the popup drop
+    // the request once the transaction is in the trash.
     await this.notificationsService.create({
       userId: counterpartyRow.id,
       type: 'INVOICE_SIGN_REQUIRED',
       title: NOTIFICATION_TITLES.INVOICE_SIGN_REQUIRED,
       data: { amount: tx.amount, currency: tx.currency },
+      subjectType: 'TRANSACTION',
+      subjectId: tx.id,
       link: `/documents?category=INVOICE&openTx=${tx.id}`,
     })
 

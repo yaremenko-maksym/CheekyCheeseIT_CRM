@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# Подготовка окружения перед User Testing + публичный туннель через serveo.net (SSH).
+# Prepare the environment before User Testing + public tunnel via serveo.net (SSH).
 # Usage: bash scripts/pm/prep-user-testing.sh <pr_branch>
 #
-# Шаги: branch checkout → scratch DB → db:push + seed → unit-tests →
-#       production build (api+web) → старт API+preview → wait for ready →
-#       Serveo SSH tunnel → блокирует пока не Ctrl+C.
+# Steps: branch checkout → scratch DB → db:push + seed → unit-tests →
+#       production build (api+web) → start API+preview → wait for ready →
+#       Serveo SSH tunnel → blocks until Ctrl+C.
 #
-# ВАЖНО: используется production build + Vite preview (не dev). Это нужно для
-# нормальной работы через туннель: dev-режим тянет сотни unbundled модулей через
-# туннель + HMR-сокет = flaky на мобильнике. Preview отдаёт минифицированный
-# bundle и проксирует /api → NestJS на 3001.
+# IMPORTANT: production build + Vite preview (not dev) is used. This is needed for
+# proper operation through the tunnel: dev mode pulls hundreds of unbundled modules
+# through the tunnel + HMR socket = flaky on mobile. Preview serves the minified
+# bundle and proxies /api → NestJS on 3001.
 #
-# Tunnel provider: serveo.net. Был выбран после провалов LocalTunnel (503),
-# Cloudflare quick tunnel (заблокирован в нашей сети), ngrok (требует регистрацию).
-# Serveo работает через SSH reverse forward, не требует client install.
-# URL формат: https://<random-hash>-<ip-dashed>.serveousercontent.com
-# См. docs/runbooks/user-testing-tunnel.md для полного pre-flight checklist.
+# Tunnel provider: serveo.net. Chosen after LocalTunnel failures (503),
+# Cloudflare quick tunnel (blocked in our network), ngrok (requires registration).
+# Serveo works via SSH reverse forward, no client install required.
+# URL format: https://<random-hash>-<ip-dashed>.serveousercontent.com
+# See docs/runbooks/user-testing-tunnel.md for the full pre-flight checklist.
 #
-# Скрипт работает в FOREGROUND. Ctrl+C / SIGTERM убивает API + preview + SSH tunnel
-# через trap, не оставляя висящих процессов. Для background-режима — вызывать с `&`.
+# The script runs in FOREGROUND. Ctrl+C / SIGTERM kills API + preview + SSH tunnel
+# via trap, leaving no hanging processes. For background mode — call with `&`.
 #
-# Возвращает 0 если всё ОК, не-0 если что-то упало.
+# Returns 0 if everything OK, non-0 if something failed.
 #
 # Env overrides:
 #   POSTGRES_HOST (default: localhost)
@@ -28,18 +28,18 @@
 #   POSTGRES_DB   (default: crm_user_testing; crm_db is refused)
 #   POSTGRES_USER (default: crm_user)
 #   POSTGRES_PASSWORD (default: password)
-#   SKIP_TUNNEL=1 (отключить tunnel, только локальный сервер на localhost:3000)
-#   SKIP_UNIT_TESTS=1 (пропустить unit-tests на шаге 4 — обход флейков, риск показать
-#                      сломанный bundle пользователю; см. runbook)
+#   SKIP_TUNNEL=1 (disable tunnel, only local server on localhost:3000)
+#   SKIP_UNIT_TESTS=1 (skip unit tests on step 4 — flake workaround, risk of showing
+#                      a broken bundle to the user; see runbook)
 #
 # The script uses its own scratch database, created and seeded on the first run. The live
 # crm_db is refused: the API will not serve it outside production (backlog 247).
 
 set -euo pipefail
 
-# A3: Явный API_PORT/PORT=3001 чтобы перебить любое унаследованное окружение
-# (PM мог установить их во время предыдущего запуска другого проекта).
-# Без этого NestJS может стартануть не на 3001 → curl /api/health тайм-аутит.
+# A3: Explicit API_PORT/PORT=3001 to override any inherited environment
+# (PM could have set them during a previous run of another project).
+# Without this NestJS may start not on 3001 → curl /api/health times out.
 export API_PORT=3001
 export PORT=3001
 
@@ -70,17 +70,17 @@ SKIP_TUNNEL="${SKIP_TUNNEL:-0}"
 SKIP_UNIT_TESTS="${SKIP_UNIT_TESTS:-0}"
 TUNNEL_LOG=""
 TUNNEL_URL=""
-# Шаги: 1=checkout, 2=pnpm install, 3=.env setup, 4=shared build, 5=database,
+# Steps: 1=checkout, 2=pnpm install, 3=.env setup, 4=shared build, 5=database,
 #       6=db:push + seed, 7=unit tests, 8=build + start, 9=wait for ready, 10=tunnel.
 TOTAL_STEPS="10"
 [ "$SKIP_TUNNEL" = "1" ] && TOTAL_STEPS="9"
 
 # ────────────────────────────────────────────────────────────────────────────
-# A1: timeout shim для macOS совместимости.
-# GNU `timeout` нет на macOS без brew coreutils. Порядок попыток:
-#   1. timeout (Linux / macOS с coreutils symlink)
-#   2. gtimeout (brew coreutils ставит как gtimeout)
-#   3. perl alarm — есть везде, fallback последней надежды
+# A1: timeout shim for macOS compatibility.
+# GNU `timeout` is not on macOS without brew coreutils. Attempt order:
+#   1. timeout (Linux / macOS with coreutils symlink)
+#   2. gtimeout (brew coreutils installs as gtimeout)
+#   3. perl alarm — available everywhere, fallback of last resort
 # Usage: _timeout SECONDS COMMAND [ARGS...]
 # ────────────────────────────────────────────────────────────────────────────
 _timeout() {
@@ -91,8 +91,8 @@ _timeout() {
   elif command -v gtimeout >/dev/null 2>&1; then
     gtimeout "$secs" "$@"
   else
-    # perl alarm-fallback. Запускаем команду через bash -c "..." чтобы поддержать
-    # вызывающие, передающие конструкцию `bash -c 'until ...'`.
+    # perl alarm-fallback. Run the command via bash -c "..." so that callers
+    # can pass constructs like `bash -c 'until ...'`.
     perl -e '
       my $secs = shift @ARGV;
       my $pid = fork();
@@ -110,9 +110,9 @@ _timeout() {
 }
 
 # ────────────────────────────────────────────────────────────────────────────
-# A4: kill процессов по PORT, а не по имени.
-# `pkill -f vite` убивает сторонние Vite-проекты разработчика — враждебно.
-# Идемпотентно: нет процесса → no-op, нет ошибки.
+# A4: kill processes by PORT, not by name.
+# `pkill -f vite` kills unrelated Vite dev projects — hostile.
+# Idempotent: no process → no-op, no error.
 # Usage: _kill_port PORT [SIGNAL]
 # ────────────────────────────────────────────────────────────────────────────
 _kill_port() {
@@ -121,11 +121,11 @@ _kill_port() {
   local pids
   pids=$(lsof -ti ":${port}" 2>/dev/null || true)
   if [ -n "$pids" ]; then
-    # shellcheck disable=SC2086  # хотим word-split
+    # shellcheck disable=SC2086  # we want word-split
     kill -"$signal" $pids 2>/dev/null || true
-    # Дать процессу время умереть до следующих действий
+    # Give the process time to die before the next actions
     sleep 1
-    # Если ещё жив — добить KILL
+    # If still alive — finish with KILL
     pids=$(lsof -ti ":${port}" 2>/dev/null || true)
     if [ -n "$pids" ]; then
       # shellcheck disable=SC2086
@@ -135,9 +135,9 @@ _kill_port() {
 }
 
 # ────────────────────────────────────────────────────────────────────────────
-# B2: Проверка что порт свободен после kill. Если нет — диагностика.
-# Запускается ПОСЛЕ _kill_port — даёт понятную ошибку вместо silent fail
-# preview/api-сервера с port-already-in-use.
+# B2: check that the port is free after kill. If not — diagnostics.
+# Runs AFTER _kill_port — gives a clear error instead of silent fail
+# on port-already-in-use for preview/api servers.
 # Usage: _check_port_free PORT NAME
 # ────────────────────────────────────────────────────────────────────────────
 _check_port_free() {
@@ -146,35 +146,35 @@ _check_port_free() {
   local pids
   pids=$(lsof -ti ":${port}" 2>/dev/null || true)
   if [ -n "$pids" ]; then
-    echo "❌ Порт $port (${name}) занят после kill — не могу запустить сервер." >&2
+    echo "❌ Port $port (${name}) is busy after kill — cannot start server." >&2
     echo "" >&2
-    echo "Кто держит порт:" >&2
+    echo "Who holds the port:" >&2
     for pid in $pids; do
-      # ps -p может выдать пустую строку если процесс умер между lsof и ps — игнорируем
+      # ps -p may output an empty string if the process died between lsof and ps — ignore
       local cmd
-      cmd=$(ps -p "$pid" -o command= 2>/dev/null || echo "<неизвестно>")
+      cmd=$(ps -p "$pid" -o command= 2>/dev/null || echo "<unknown>")
       echo "  PID $pid: $cmd" >&2
     done
     echo "" >&2
-    echo "Решение:" >&2
-    echo "  1. Закрыть процесс вручную: kill -9 $pids" >&2
-    echo "  2. Перезапустить скрипт" >&2
+    echo "Solution:" >&2
+    echo "  1. Close the process manually: kill -9 $pids" >&2
+    echo "  2. Restart the script" >&2
     echo "" >&2
-    echo "Возможные источники: VSCode dev server, забытая сессия pnpm dev," >&2
-    echo "другой User Testing процесс, тестовый Vite на 3000." >&2
+    echo "Possible sources: VSCode dev server, forgotten pnpm dev session," >&2
+    echo "another User Testing process, test Vite on 3000." >&2
     exit 1
   fi
 }
 
 # ────────────────────────────────────────────────────────────────────────────
-# A5: checkout ветки с auto-detect worktrees.
-# В нашей dev-среде куча worktrees — одна ветка может быть checked out в другом.
-# `git checkout X` падает с `fatal: 'X' is already checked out at ...` → bash exit.
-# Стратегия:
-#   - parse `git worktree list --porcelain`, найти worktree которому принадлежит ветка
-#   - если это текущий worktree — обычный pull
-#   - если другой worktree — `cd` туда, pull, продолжить работу из него
-#   - если ветка нигде не checked out — обычный checkout + pull
+# A5: checkout branch with auto-detect worktrees.
+# Our dev environment has many worktrees — one branch may be checked out in another.
+# `git checkout X` fails with `fatal: 'X' is already checked out at ...` → bash exit.
+# Strategy:
+#   - parse `git worktree list --porcelain`, find the worktree owning the branch
+#   - if it's the current worktree — plain pull
+#   - if another worktree — `cd` there, pull, continue working from it
+#   - if the branch is checked out nowhere — plain checkout + pull
 # Usage: _checkout_branch BRANCH
 # ────────────────────────────────────────────────────────────────────────────
 _checkout_branch() {
@@ -182,12 +182,12 @@ _checkout_branch() {
   local current_wt
   current_wt=$(git rev-parse --show-toplevel)
 
-  # Парсим worktree list. Формат:
+  # Parse worktree list. Format:
   #   worktree /path/to/wt
   #   HEAD <sha>
   #   branch refs/heads/<branch>
-  #   (пустая строка)
-  # Ищем worktree path для нашей ветки.
+  #   (empty line)
+  # Looking for the worktree path for our branch.
   local target_wt=""
   local wt_path=""
   while IFS= read -r line; do
@@ -200,66 +200,66 @@ _checkout_branch() {
   done < <(git worktree list --porcelain)
 
   if [ -n "$target_wt" ] && [ "$target_wt" != "$current_wt" ]; then
-    echo "  ↪ Ветка $branch уже checked out в другом worktree: $target_wt"
-    echo "  ↪ Переключаюсь туда (cd) и продолжаю работу из него."
+    echo "  ↪ Branch $branch already checked out in another worktree: $target_wt"
+    echo "  ↪ Switching there (cd) and continuing from it."
     cd "$target_wt"
     git pull --ff-only origin "$branch"
   elif [ -n "$target_wt" ]; then
-    # В текущем worktree — просто pull
+    # In the current worktree — plain pull
     git pull --ff-only origin "$branch"
   else
-    # Ветка ещё нигде не checked out
+    # Branch not checked out anywhere yet
     git checkout "$branch"
     git pull --ff-only origin "$branch"
   fi
 }
 
-# Cleanup trap — убивает API + Web preview + tunnel при ЛЮБОМ выходе скрипта
-# (success, error, Ctrl+C, kill). Не оставляет висящие процессы.
-# Используем _kill_port (по портам, не по имени) чтобы не убить сторонние Vite/Node.
+# Cleanup trap — kills API + Web preview + tunnel on ANY script exit
+# (success, error, Ctrl+C, kill). Leaves no hanging processes.
+# Uses _kill_port (by ports, not by name) so as not to kill unrelated Vite/Node.
 cleanup() {
   local exit_code=$?
-  trap - EXIT INT TERM  # disable trap, чтобы не зациклиться
+  trap - EXIT INT TERM  # disable trap to avoid looping
   echo ""
-  echo "🛑 Останавливаю API + Web preview + tunnel..."
+  echo "🛑 Stopping API + Web preview + tunnel..."
   _kill_port 3001 TERM                                       # API NestJS
   _kill_port 3000 TERM                                       # Vite preview
-  pkill -f "ssh.*serveo\.net" 2>/dev/null || true            # Serveo SSH tunnel (порт remote)
+  pkill -f "ssh.*serveo\.net" 2>/dev/null || true            # Serveo SSH tunnel (remote port)
   [ -n "$TUNNEL_LOG" ] && [ -f "$TUNNEL_LOG" ] && rm -f "$TUNNEL_LOG"
-  echo "✅ Cleanup завершён."
+  echo "✅ Cleanup complete."
   exit "$exit_code"
 }
 trap cleanup EXIT INT TERM
 
-echo "🔄 Подготовка User Testing для ветки: $PR_BRANCH"
+echo "🔄 Preparing User Testing for branch: $PR_BRANCH"
 echo "──────────────────────────────────────────────────"
 
-# 1. Переключиться на ветку PR (с auto-detect worktrees — A5)
+# 1. Switch to the PR branch (with auto-detect worktrees — A5)
 echo "[1/$TOTAL_STEPS] Fetch + checkout + pull"
 git fetch origin
 _checkout_branch "$PR_BRANCH"
 
-# 2. pnpm install — fresh worktrees / merge'и могут менять lockfile.
-# Без install: `drizzle-kit: command not found` (на fresh worktree node_modules пусты),
-# `Cannot find module '@crm/shared'` (если новые зависимости), etc.
-# --frozen-lockfile: гарантия что lockfile не модифицируется (контракт CI≡local).
+# 2. pnpm install — fresh worktrees / merges may change the lockfile.
+# Without install: `drizzle-kit: command not found` (on fresh worktree node_modules is empty),
+# `Cannot find module '@crm/shared'` (if new dependencies), etc.
+# --frozen-lockfile: guarantees the lockfile is not modified (CI≡local contract).
 echo "[2/$TOTAL_STEPS] pnpm install (frozen lockfile)"
 if ! pnpm install --frozen-lockfile; then
-  echo "❌ pnpm install fail. Проверь pnpm-lock.yaml vs package.json — возможно lockfile отстал от main." >&2
+  echo "❌ pnpm install fail. Check pnpm-lock.yaml vs package.json — lockfile may be behind main." >&2
   exit 1
 fi
 
-# 3. .env setup — на fresh worktree файла нет, env.ts падает на required vars.
-# Z3 schema требует JWT_SECRET.min(32), SESSION_SECRET.min(32), GOOGLE_* non-empty.
-# Через tunnel реальные Google creds не нужны (OAuth не работает из-за redirect_uri
-# mismatch — User Testing использует Dev Login через email). Подставляем заглушки.
-# NestJS ConfigModule читает .env из cwd = apps/api/ при `pnpm --filter @crm/api start`,
-# поэтому копируем второй раз в apps/api/.env.
+# 3. .env setup — on a fresh worktree the file is missing, env.ts fails on required vars.
+# Z3 schema requires JWT_SECRET.min(32), SESSION_SECRET.min(32), GOOGLE_* non-empty.
+# Through tunnel real Google creds are not needed (OAuth does not work due to redirect_uri
+# mismatch — User Testing uses Dev Login via email). We substitute stubs.
+# NestJS ConfigModule reads .env from cwd = apps/api/ when `pnpm --filter @crm/api start`,
+# so we copy a second time into apps/api/.env.
 echo "[3/$TOTAL_STEPS] Env setup (.env + apps/api/.env)"
 if [ ! -f .env ]; then
   cp .env.example .env
-  # sed -i.bak — BSD/macOS compat (без .bak падает с "extra characters at end").
-  # 32+ chars для JWT/SESSION (zod .min(32)), placeholder для GOOGLE_* (не используются через tunnel).
+  # sed -i.bak — BSD/macOS compat (without .bak fails with "extra characters at end").
+  # 32+ chars for JWT/SESSION (zod .min(32)), placeholder for GOOGLE_* (not used via tunnel).
   sed -i.bak 's|^JWT_SECRET=$|JWT_SECRET=dev-secret-not-for-production-32chars-min|' .env
   sed -i.bak 's|^SESSION_SECRET=$|SESSION_SECRET=dev-session-not-for-production-32chars-min|' .env
   sed -i.bak 's|^GOOGLE_CLIENT_ID=$|GOOGLE_CLIENT_ID=dev-not-used-via-tunnel|' .env
@@ -267,20 +267,20 @@ if [ ! -f .env ]; then
   # The API rejects a key that is present but blank (`Invalid URL`); an absent optional key is fine.
   sed -i.bak '/^[A-Z0-9_]*=$/d' .env
   rm -f .env.bak
-  echo "  ↪ .env создан из .env.example (только dev — НЕ для prod)"
+  echo "  ↪ .env created from .env.example (dev only — NOT for prod)"
 else
-  echo "  ↪ .env уже существует — оставляю как есть"
+  echo "  ↪ .env already exists — leaving as is"
 fi
-# NestJS ConfigModule cwd = apps/api/ → нужна копия там.
-# Каждый раз пересоздаём (на случай если корневой .env обновили вручную).
+# NestJS ConfigModule cwd = apps/api/ → copy needed there.
+# Recreate every time (in case the root .env was updated manually).
 cp .env apps/api/.env
 
-# 4. packages/shared build — генерирует dist/*.d.ts для api/web TypeScript.
-# Без этого: api `Cannot find module '@crm/shared'`. Workspace symlinks не помогают —
-# нужны реальные .d.ts файлы для tsc/vite.
-echo "[4/$TOTAL_STEPS] Build packages/shared (TS declarations для api/web)"
+# 4. packages/shared build — generates dist/*.d.ts for api/web TypeScript.
+# Without this: api `Cannot find module '@crm/shared'`. Workspace symlinks don't help —
+# real .d.ts files are needed for tsc/vite.
+echo "[4/$TOTAL_STEPS] Build packages/shared (TS declarations for api/web)"
 if ! pnpm --filter @crm/shared build; then
-  echo "❌ packages/shared build fail. Без этого api/web упадут с 'Cannot find module @crm/shared'." >&2
+  echo "❌ packages/shared build fail. Without this api/web will fail with 'Cannot find module @crm/shared'." >&2
   exit 1
 fi
 
@@ -302,134 +302,134 @@ if [ "$(psql_q "SELECT EXISTS (SELECT 1 FROM users)")" != "t" ]; then
   DATABASE_URL="$PG_URL" pnpm --filter @crm/api db:seed
 fi
 
-# 7. Прогнать unit-тесты — если упали, не показываем пользователю.
-# ВАЖНО: `pnpm test` без фильтра тянет @crm/e2e (Playwright), который коннектится к
-# localhost:3000 — а сервер ещё не поднят (это шаг 8). Фильтруем явно — только
-# unit/integration suites из api/web/shared. E2E запускается в CI отдельно.
-# B3: SKIP_UNIT_TESTS=1 — обход флейков (риск показать сломанный bundle).
+# 7. Run unit tests — if they fail, don't show to the user.
+# IMPORTANT: `pnpm test` without filter pulls @crm/e2e (Playwright), which connects to
+# localhost:3000 — the server isn't up yet (that's step 8). Filter explicitly — only
+# unit/integration suites from api/web/shared. E2E runs separately in CI.
+# B3: SKIP_UNIT_TESTS=1 — flake workaround (risk of showing a broken bundle).
 if [ "$SKIP_UNIT_TESTS" = "1" ]; then
-  echo "[7/$TOTAL_STEPS] ⚠️ SKIP_UNIT_TESTS=1 — unit-тесты пропущены. Возможен сломанный bundle."
+  echo "[7/$TOTAL_STEPS] ⚠️ SKIP_UNIT_TESTS=1 — unit tests skipped. Broken bundle possible."
 else
-  echo "[7/$TOTAL_STEPS] Unit tests (api + web + shared, без Playwright E2E)"
+  echo "[7/$TOTAL_STEPS] Unit tests (api + web + shared, without Playwright E2E)"
   if ! pnpm --filter @crm/shared --filter @crm/api --filter @crm/web test; then
-    echo "❌ Unit tests упали. НЕ показывать пользователю. Создать fix-задачу для Coder." >&2
-    echo "   Если флейки и нужен обход — SKIP_UNIT_TESTS=1 bash $0 $PR_BRANCH" >&2
+    echo "❌ Unit tests failed. DO NOT show to the user. Create a fix task for Coder." >&2
+    echo "   If flakes and you need the workaround — SKIP_UNIT_TESTS=1 bash $0 $PR_BRANCH" >&2
     exit 1
   fi
 fi
 
-# 8. Производственная сборка + старт preview-сервера + старт API в production-режиме.
-# ПОЧЕМУ не dev-сервер: через LocalTunnel dev-режим грузит сотни unbundled модулей,
-# source maps, HMR-сокет — это десятки секунд загрузки на мобильнике и flaky HMR
-# через туннель. Production build = один минифицированный bundle, никакого HMR,
-# работает как реальный prod. Vite preview сервер проксирует /api → :3001.
+# 8. Production build + start preview server + start API in production mode.
+# WHY not dev server: via LocalTunnel dev mode loads hundreds of unbundled modules,
+# source maps, HMR socket — tens of seconds of loading on mobile and flaky HMR
+# through the tunnel. Production build = one minified bundle, no HMR,
+# works like real prod. Vite preview server proxies /api → :3001.
 echo "[8/$TOTAL_STEPS] Kill previous processes + production build + start"
 
-# A4: kill по портам, не по имени — не убиваем сторонние Vite/Node разработчика.
+# A4: kill by ports, not by name — don't kill unrelated Vite/Node of the developer.
 _kill_port 3001 TERM   # API
 _kill_port 3000 TERM   # Vite preview
-pkill -f "ssh.*serveo\.net" 2>/dev/null || true   # Serveo SSH (порт remote, lsof тут не подходит)
+pkill -f "ssh.*serveo\.net" 2>/dev/null || true   # Serveo SSH (remote port, lsof not suitable here)
 
-# L2 (session-2026-06-02): kill stale dev процессы которые могли остаться от Coder
-# агентов в worktrees. NestJS `nest start --watch` сам себя рестартует при изменении
-# файла — port-only kill его не достанет потому что новый child процесс grabs port
-# заново. Killer по pattern `@crm/api.*dev` ловит главный watch wrapper, который
-# тогда не resurrect'нет ребёнка. Cosmetic precaution: vite preview/dev из других
-# branches ветвей тоже завершить. Если у разработчика есть legit running `vite dev`
-# на 3000 в другом проекте — он не использует эти patterns.
+# L2 (session-2026-06-02): kill stale dev processes that may have remained from Coder
+# agents in worktrees. NestJS `nest start --watch` restarts itself on file change —
+# port-only kill won't catch it because a new child process grabs the port again.
+# Killer by pattern `@crm/api.*dev` catches the main watch wrapper, which then
+# won't resurrect the child. Cosmetic precaution: vite preview/dev from other
+# branches also finish. If the developer has a legit running `vite dev`
+# on 3000 in another project — it doesn't use these patterns.
 pkill -f "@crm/api.*\<dev\>" 2>/dev/null || true   # NestJS watch wrapper
 pkill -f "@crm/web.*\<dev\>" 2>/dev/null || true   # Vite dev
-pkill -f "@crm/web.*preview" 2>/dev/null || true   # Vite preview (старый instance из другой ветки)
+pkill -f "@crm/web.*preview" 2>/dev/null || true   # Vite preview (old instance from another branch)
 
 sleep 2
 
-# B2: pre-flight check что порты реально освободились. Если нет — понятная диагностика
-# с PID/command вместо silent fail на bind() позже.
+# B2: pre-flight check that ports are really free. If not — clear diagnostics
+# with PID/command instead of silent fail on bind() later.
 _check_port_free 3001 "API NestJS"
 _check_port_free 3000 "Vite preview"
 
-# Build api + web параллельно через turbo.
-# VITE_API_URL=/api → бандл делает запросы относительно origin'а, чтобы tunnel-URL
-# работал (иначе захардкоженный http://localhost:3001/api ссылается на localhost
-# самого МОБИЛЬНИКА — ничего не доступно).
-# B1: VITE_DEV_LOGIN=true — обязательно для User Testing! В production build
-# import.meta.env.DEV === false, без VITE_DEV_LOGIN кнопка Dev Login исчезает
-# из login.tsx → нельзя залогиниться через tunnel (Google OAuth = redirect_uri_mismatch).
-# Это вся суть скрипта — Dev Login должен быть.
+# Build api + web in parallel via turbo.
+# VITE_API_URL=/api → the bundle makes requests relative to origin, so the tunnel URL
+# works (otherwise hardcoded http://localhost:3001/api refers to localhost
+# of the MOBILE ITSELF — nothing available).
+# B1: VITE_DEV_LOGIN=true — mandatory for User Testing! In production build
+# import.meta.env.DEV === false, without VITE_DEV_LOGIN the Dev Login button disappears
+# from login.tsx → cannot log in through tunnel (Google OAuth = redirect_uri_mismatch).
+# That's the whole point of the script — Dev Login must be present.
 echo "  ↪ pnpm build (api + web, production, VITE_API_URL=/api, VITE_DEV_LOGIN=true)"
 if ! VITE_API_URL=/api VITE_DEV_LOGIN=true pnpm --filter @crm/api --filter @crm/web build; then
-  echo "❌ Build упал. НЕ показывать пользователю. Создать fix-задачу для Coder." >&2
+  echo "❌ Build failed. DO NOT show to the user. Create a fix task for Coder." >&2
   exit 1
 fi
 
-# Запуск production-серверов в фоне.
+# Start production servers in the background.
 echo "  ↪ Start API (node dist/main) + Web preview"
 DATABASE_URL="$PG_URL" nohup pnpm --filter @crm/api start >/tmp/pm-api.log 2>&1 &
 nohup pnpm --filter @crm/web start >/tmp/pm-web.log 2>&1 &
 
-# 9. Дождаться готовности
-# A1: _timeout shim — работает на macOS без brew coreutils.
+# 9. Wait for readiness
+# A1: _timeout shim — works on macOS without brew coreutils.
 echo "[9/$TOTAL_STEPS] Wait for services"
 if ! _timeout 60 bash -c 'until curl -sf http://localhost:3001/api/health >/dev/null; do sleep 2; done'; then
-  echo "❌ API не поднялся за 60 сек. Лог: /tmp/pm-api.log" >&2
+  echo "❌ API did not come up within 60 s. Log: /tmp/pm-api.log" >&2
   exit 1
 fi
 if ! _timeout 30 bash -c 'until curl -sf http://localhost:3000 >/dev/null; do sleep 2; done'; then
-  echo "❌ Web preview не поднялся за 30 сек. Лог: /tmp/pm-web.log" >&2
+  echo "❌ Web preview did not come up within 30 s. Log: /tmp/pm-web.log" >&2
   exit 1
 fi
 
-# Sanity check: preview-сервер должен проксировать /api → :3001.
-# Если прокси не настроен в vite.config.ts, /api/health через :3000 даст 404.
+# Sanity check: preview server must proxy /api → :3001.
+# If proxy not configured in vite.config.ts, /api/health through :3000 gives 404.
 if ! curl -sf --max-time 5 http://localhost:3000/api/health >/dev/null; then
-  echo "⚠️ /api/health через preview (3000) недоступен — preview.proxy не настроен в vite.config.ts" >&2
-  echo "Через tunnel API не будет работать. Проверь preview.proxy в apps/web/vite.config.ts." >&2
+  echo "⚠️ /api/health through preview (3000) unavailable — preview.proxy not configured in vite.config.ts" >&2
+  echo "Through tunnel API will not work. Check preview.proxy in apps/web/vite.config.ts." >&2
   exit 1
 fi
-echo "  ↪ /api proxy через preview работает"
+echo "  ↪ /api proxy through preview works"
 
-# 10. Serveo SSH tunnel — публичный URL для тестирования с телефона
+# 10. Serveo SSH tunnel — public URL for phone testing
 if [ "$SKIP_TUNNEL" = "1" ]; then
   echo "──────────────────────────────────────────────────"
-  echo "✅ Окружение готово (БЕЗ tunnel — SKIP_TUNNEL=1)."
-  echo "Локальный: http://localhost:3000  (Vite preview, production build)"
-  echo "Лог API:   /tmp/pm-api.log"
-  echo "Лог web:   /tmp/pm-web.log"
-  echo "Нажми Ctrl+C для остановки API + preview."
+  echo "✅ Environment ready (WITHOUT tunnel — SKIP_TUNNEL=1)."
+  echo "Local: http://localhost:3000  (Vite preview, production build)"
+  echo "API log:   /tmp/pm-api.log"
+  echo "Web log:   /tmp/pm-web.log"
+  echo "Press Ctrl+C to stop API + preview."
   wait
   exit 0
 fi
 
-echo "[10/$TOTAL_STEPS] Поднимаю Serveo SSH tunnel"
+echo "[10/$TOTAL_STEPS] Bringing up Serveo SSH tunnel"
 
-# Двойная проверка что localhost:3000 реально отвечает (200/3xx/4xx — главное не connection refused)
+# Double check that localhost:3000 really responds (200/3xx/4xx — main thing is not connection refused)
 if ! curl -sf --max-time 5 --retry 3 --retry-delay 1 http://localhost:3000 >/dev/null; then
-  echo "❌ localhost:3000 не отвечает после wait-for-services. Tunnel запускать бессмысленно." >&2
+  echo "❌ localhost:3000 not responding after wait-for-services. Tunnel launch is pointless." >&2
   exit 1
 fi
 
-# Serveo требует SSH-клиент. На macOS/Linux он обычно есть из коробки.
+# Serveo requires an SSH client. On macOS/Linux it's usually available out of the box.
 if ! command -v ssh >/dev/null 2>&1; then
-  echo "❌ SSH не установлен. Serveo требует ssh-клиент." >&2
-  echo "  - macOS: должен быть из коробки. Если нет — xcode-select --install" >&2
+  echo "❌ SSH not installed. Serveo requires ssh client." >&2
+  echo "  - macOS: should be available out of the box. If not — xcode-select --install" >&2
   echo "  - Linux: apt install openssh-client / pacman -S openssh" >&2
-  echo "  - Можно обойти: SKIP_TUNNEL=1 bash $0 $PR_BRANCH" >&2
+  echo "  - Workaround: SKIP_TUNNEL=1 bash $0 $PR_BRANCH" >&2
   exit 1
 fi
 
-# A2: macOS-compatible temp file. BSD mktemp шаблон отличается от GNU.
-# Явное имя через $$ (PID) + $RANDOM — детерминировано, кроссплатформенно,
-# уникально (PID шёл бы достаточно один — добавляем $RANDOM для безопасности
-# на случай если PID переиспользуется между быстрыми запусками).
+# A2: macOS-compatible temp file. BSD mktemp template differs from GNU.
+# Explicit name via $$ (PID) + $RANDOM — deterministic, cross-platform,
+# unique (PID alone would suffice — adding $RANDOM for safety
+# in case PID is reused between fast runs).
 TUNNEL_LOG="/tmp/pm-serveo-$$-${RANDOM}.log"
 : >"$TUNNEL_LOG"
 
 # SSH reverse forward: remote :80 → local :3000.
-# - StrictHostKeyChecking=accept-new: принять fingerprint serveo.net (без интерактивного prompt)
-# - UserKnownHostsFile=/tmp/pm-serveo-known-hosts: не засоряем ~/.ssh/known_hosts
-# - ServerAliveInterval=60: NAT keepalive, чтобы туннель не падал
-# - ConnectTimeout=15: быстрый fail если serveo.net недоступен
-# - LogLevel=ERROR: глушим verbose SSH-вывод, в лог попадает только URL
+# - StrictHostKeyChecking=accept-new: accept serveo.net fingerprint (no interactive prompt)
+# - UserKnownHostsFile=/tmp/pm-serveo-known-hosts: don't clutter ~/.ssh/known_hosts
+# - ServerAliveInterval=60: NAT keepalive so the tunnel doesn't drop
+# - ConnectTimeout=15: quick fail if serveo.net is unreachable
+# - LogLevel=ERROR: suppress verbose SSH output, only URL goes to the log
 nohup ssh -R 80:localhost:3000 \
   -o StrictHostKeyChecking=accept-new \
   -o UserKnownHostsFile=/tmp/pm-serveo-known-hosts \
@@ -439,24 +439,24 @@ nohup ssh -R 80:localhost:3000 \
   serveo.net >"$TUNNEL_LOG" 2>&1 &
 TUNNEL_PID=$!
 
-# Ждём пока tunnel выдаст URL (макс 30 сек). Параллельно проверяем что процесс жив.
+# Wait until the tunnel issues a URL (max 30 s). Meanwhile check the process is alive.
 TUNNEL_URL=""
 for i in {1..30}; do
-  # Tunnel-процесс умер раньше времени → диагностируем и выходим
+  # Tunnel process died early → diagnose and exit
   if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
-    echo "❌ Serveo SSH tunnel упал. Лог:" >&2
+    echo "❌ Serveo SSH tunnel crashed. Log:" >&2
     cat "$TUNNEL_LOG" >&2
     echo "" >&2
-    echo "Возможные причины:" >&2
-    echo "  - serveo.net недоступен (сеть/firewall блокирует исходящий SSH на 22)" >&2
-    echo "  - ExitOnForwardFailure сработал — :80 на serveo уже занят другим клиентом" >&2
-    echo "  - SSH key rejection — попробуй удалить /tmp/pm-serveo-known-hosts" >&2
-    echo "  - Можно обойти: SKIP_TUNNEL=1 bash $0 $PR_BRANCH" >&2
+    echo "Possible causes:" >&2
+    echo "  - serveo.net unreachable (network/firewall blocks outbound SSH on 22)" >&2
+    echo "  - ExitOnForwardFailure triggered — :80 on serveo already taken by another client" >&2
+    echo "  - SSH key rejection — try removing /tmp/pm-serveo-known-hosts" >&2
+    echo "  - Workaround: SKIP_TUNNEL=1 bash $0 $PR_BRANCH" >&2
     exit 1
   fi
 
-  # Парсим URL из лога. Serveo печатает: "Forwarding HTTP traffic from https://xxx.serveousercontent.com"
-  # (anonymous) или "https://xxx.serveo.net" (с SSH key auth).
+  # Parse URL from log. Serveo prints: "Forwarding HTTP traffic from https://xxx.serveousercontent.com"
+  # (anonymous) or "https://xxx.serveo.net" (with SSH key auth).
   URL=$(grep -oE 'https://[a-z0-9.-]+\.(serveousercontent\.com|serveo\.net)' "$TUNNEL_LOG" 2>/dev/null | head -1 || true)
   if [ -n "$URL" ]; then
     TUNNEL_URL="$URL"
@@ -466,15 +466,15 @@ for i in {1..30}; do
 done
 
 if [ -z "$TUNNEL_URL" ]; then
-  echo "❌ Serveo не выдал URL за 30 сек. Лог:" >&2
+  echo "❌ Serveo did not issue a URL within 30 s. Log:" >&2
   cat "$TUNNEL_LOG" >&2
   echo "" >&2
-  echo "Можно обойти: SKIP_TUNNEL=1 bash $0 $PR_BRANCH" >&2
+  echo "Workaround: SKIP_TUNNEL=1 bash $0 $PR_BRANCH" >&2
   exit 1
 fi
 
 echo "──────────────────────────────────────────────────"
-echo "✅ Окружение готово."
+echo "✅ Environment ready."
 echo ""
 printf '╔══════════════════════════════════════════════════════════════════╗\n'
 printf '║                                                                  ║\n'
@@ -482,21 +482,21 @@ printf '║  🔗 USER TESTING URL:                                            �
 printf '║                                                                  ║\n'
 printf '║  %-64s║\n' "$TUNNEL_URL"
 printf '║                                                                  ║\n'
-printf '║  📱 Открыть с телефона напрямую — без password/bypass страниц.   ║\n'
-printf '║     Google OAuth не работает через tunnel (redirect_uri          ║\n'
-printf '║     mismatch) — используй Dev Login через email на /crm/login.   ║\n'
+printf '║  📱 Open from phone directly — no password/bypass pages.         ║\n'
+printf '║     Google OAuth does not work through tunnel (redirect_uri      ║\n'
+printf '║     mismatch) — use Dev Login via email on /login.               ║\n'
 printf '║                                                                  ║\n'
 printf '╚══════════════════════════════════════════════════════════════════╝\n'
 echo ""
-echo "Локальный URL:   http://localhost:3000  (Vite preview, production build)"
-echo "Публичный URL:   $TUNNEL_URL"
-echo "Лог API:         /tmp/pm-api.log"
-echo "Лог web preview: /tmp/pm-web.log"
-echo "Лог Serveo:      $TUNNEL_LOG"
+echo "Local URL:   http://localhost:3000  (Vite preview, production build)"
+echo "Public URL:  $TUNNEL_URL"
+echo "API log:     /tmp/pm-api.log"
+echo "Web log:     /tmp/pm-web.log"
+echo "Serveo log:  $TUNNEL_LOG"
 echo ""
-echo "Ctrl+C — остановит API + preview + Serveo SSH (cleanup автоматический)."
+echo "Ctrl+C — will stop API + preview + Serveo SSH (cleanup automatic)."
 echo "──────────────────────────────────────────────────"
 
-# Блокируем выполнение — держим серверы и tunnel живыми до Ctrl+C / SIGTERM.
-# Trap cleanup на EXIT гарантирует что все процессы убьются вместе.
+# Block execution — keep servers and tunnel alive until Ctrl+C / SIGTERM.
+# Trap cleanup on EXIT guarantees all processes are killed together.
 wait

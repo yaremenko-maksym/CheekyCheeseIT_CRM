@@ -509,32 +509,30 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
       expect(await journalCount(id)).toBe(journalBefore)
     })
 
-    it.each(CHANGES)('create: %s, nothing is written', async (_label, change) => {
+    /** The backends that wait for the backend `pid`. */
+    const waitingFor = async (pid: number | undefined) =>
+      (
+        await q<{ pid: number }>(
+          'SELECT pid FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))',
+          [pid],
+        )
+      ).map((row) => row.pid)
+    const WAIT = { timeout: 10_000, interval: 50 }
+
+    // The create locks the receiver first, so a change under way is waited for and then read.
+    it.each(CHANGES)('create: %s meanwhile, nothing is written', async (_label, change) => {
       await resetRacer()
-      const month = '2027-01'
       const before = await written(RACER)
       const blocker = await app.pool.connect()
+      let pending: ReturnType<typeof create> | undefined
       try {
-        // An uncommitted marker of the same month holds the create inside its transaction, past the
-        // first gate: its own marker insert waits for this one.
         await blocker.query('BEGIN')
         const pid = (await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]
           ?.pid
-        await blocker.query(
-          `INSERT INTO salary_month_initializations (receiver_id, salary_month, initialized_by)
-           VALUES ($1, $2, $3)`,
-          [RACER, month, app.admin.id],
-        )
-        const pending = create(app.manager, RACER, month)
-        await vi.waitFor(
-          async () =>
-            expect(
-              await countOf('pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid]),
-            ).toBe(1),
-          { timeout: 10_000, interval: 50 },
-        )
-        await q(`UPDATE users SET ${change} WHERE id = $1`, [RACER])
-        await blocker.query('ROLLBACK')
+        await blocker.query(`UPDATE users SET ${change} WHERE id = $1`, [RACER])
+        pending = create(app.manager, RACER, '2027-01')
+        await vi.waitFor(async () => expect(await waitingFor(pid)).toHaveLength(1), WAIT)
+        await blocker.query('COMMIT')
         const { res } = await pending
         expect({ status: res.status, code: codeOf(res) }).toEqual({
           status: 403,
@@ -544,6 +542,52 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER pays any junior or HR over HTTP', ()
       } finally {
         await blocker.query('ROLLBACK')
         blocker.release()
+        await Promise.allSettled([pending])
+        await resetRacer()
+      }
+    })
+
+    it.each(CHANGES)('create: %s waits until the salary is written', async (label, change) => {
+      await resetRacer()
+      const month = label === 'archived' ? '2027-02' : '2027-03'
+      const before = await written(RACER)
+      const blocker = await app.pool.connect()
+      let pending: ReturnType<typeof create> | undefined
+      let changed: ReturnType<typeof q> | undefined
+      try {
+        // An uncommitted marker of the same month holds the create inside its transaction, past the
+        // receiver's checks: its own marker insert waits for this one.
+        await blocker.query('BEGIN')
+        const pid = (await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]
+          ?.pid
+        await blocker.query(
+          `INSERT INTO salary_month_initializations (receiver_id, salary_month, initialized_by)
+           VALUES ($1, $2, $3)`,
+          [RACER, month, app.admin.id],
+        )
+        pending = create(app.admin, RACER, month)
+        const creating = await vi.waitFor(async () => {
+          const pids = await waitingFor(pid)
+          expect(pids).toHaveLength(1)
+          return pids[0]
+        }, WAIT)
+        changed = q(`UPDATE users SET ${change} WHERE id = $1`, [RACER])
+        // The change waits for the create's own backend, which lets go only at its commit.
+        await vi.waitFor(async () => expect(await waitingFor(creating)).toHaveLength(1), WAIT)
+        await blocker.query('ROLLBACK')
+        expect((await pending).res.status).toBe(201)
+        await changed
+        expect(await written(RACER)).toEqual({
+          rows: (before.rows ?? 0) + 1,
+          markers: (before.markers ?? 0) + 1,
+        })
+        expect(
+          await countOf(`users WHERE id = $1 AND archived_at IS NULL AND role = 'JUNIOR'`, [RACER]),
+        ).toBe(0)
+      } finally {
+        await blocker.query('ROLLBACK')
+        blocker.release()
+        await Promise.allSettled([pending, changed])
         await resetRacer()
       }
     })

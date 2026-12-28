@@ -1,175 +1,195 @@
 # Post-merge CI — runbook
 
-> **Скоуп:** task-infra-post-merge-ci (2026-07-27). Валидация фактического
-> состояния `main` после мержа + оповещение о красном main.
+> **Scope:** task-infra-post-merge-ci (2026-07-27). Validates the actual state of
+> `main` after a merge and alerts on a red main.
 > Workflows: `.github/workflows/ci.yml` (jobs `quality` / `integration` /
-> `mutation` / `e2e` / `post_merge_alert`), `.github/workflows/auto-merge-on-label.yml`.
+> `mutation` / `e2e` / `post_merge_alert`), `.github/workflows/auto-merge-on-label.yml`,
+> `.github/workflows/owner-verdict-merge.yml`.
 > `mutation` split out of `quality` 2026-09-03 (task-infra-split-mutation-gate)
 > and added to `post_merge_alert`'s `needs` at the same time — see that job's
 > own comment in ci.yml for why.
-> Скрипт алерта: `scripts/devops/post-merge-alert.sh` (shared с
-> `.github/workflows/deploy-alert.yml`, см. §4.3) + `scripts/devops/resolve-alert-channel.sh`.
+> Alert script: `scripts/devops/post-merge-alert.sh` (shared by every alerting
+> workflow, see §4.3) + `scripts/devops/resolve-alert-channel.sh`.
 
 ---
 
-## 1. Проблема, которую это закрывает
+## 1. The problem this closes
 
-Проверки гонялись только на `pull_request` — против merge-коммита PR, а не
-против того `main`, который получился после мержа. Если два PR по отдельности
-зелёные, но конфликтуют **семантически** (текстовый конфликт поймал бы git),
-поломка обнаруживалась только на следующем PR — а прод к тому моменту уже
-задеплоен, потому что деплой стартует сразу после мержа.
+Checks used to run only on `pull_request`: against the merge commit of the PR, not
+against the `main` that the merge produced. When two PRs are green on their own but
+conflict **semantically** (git would catch a textual conflict), the breakage was
+found only on the next PR. Production was already deployed by then, because the
+deploy starts right after the merge.
 
-### 1.1 Почему `push: branches: [main]` не помогал
+### 1.1 Why `push: branches: [main]` did not help
 
-Триггер `push: branches: [main]` в `ci.yml` **был с самого первого коммита**
-репозитория — и всё равно последний прогон CI на main датировался
-**2026-06-13**. Причина: каждый мерж — это сквош от `auto-merge-on-label.yml`
-через `GITHUB_TOKEN`, а GitHub **не создаёт push-события** для пушей,
-сделанных `GITHUB_TOKEN` (anti-recursion). То есть триггер был мёртвым:
-он срабатывал только на ручной пуш/мерж владельцем через UI.
+The `push: branches: [main]` trigger was in `ci.yml` **from the first commit** of the
+repository, and still the last CI run on main was dated **2026-06-13**. The cause:
+every merge is a squash by a merge workflow through `GITHUB_TOKEN`, and GitHub
+**creates no push event** for pushes made with `GITHUB_TOKEN` (anti-recursion). So
+the trigger was dead: it fired only on a manual push or on a merge by the owner in
+the UI.
 
-Ровно эта же гоча уже была решена для деплоя (см. шапку `deploy.yml`,
-канал №2): `workflow_dispatch` — документированное исключение из
-anti-recursion. Здесь применено то же лекарство.
+The deploy had already met and solved the same problem (see the header of
+`deploy.yml`, channel 2): `workflow_dispatch` is the documented exception to
+anti-recursion. The same remedy is used here.
 
-**Вывод для будущих задач:** наличие `push:`-триггера в workflow НЕ означает,
-что он отрабатывает. Проверять фактом: `gh run list --branch main --workflow=<wf>`.
-
----
-
-## 2. Как это работает сейчас
-
-| Событие                                  | Что срабатывает                                                      |
-| ---------------------------------------- | -------------------------------------------------------------------- |
-| Мерж через `merge-approved` (обычный)    | `auto-merge-on-label.yml` → сквош → dispatch `deploy.yml` + `ci.yml` |
-| Ручной пуш / UI-мерж / revert владельцем | нативный `push`-триггер `ci.yml` и `deploy.yml`                      |
-| Ручной прогон                            | `gh workflow run ci.yml --ref main`                                  |
-
-**Merge-путь ровно один.** Job `auto_merge` внутри `ci.yml` (второй, спящий
-путь) **удалён** 2026-07-27 по итогам ревью — он нёс `contents: write` +
-`actions: write` в workflow с триггером `pull_request`, что для веток этого
-репо давало вектор self-merge (ветка могла переписать условие с меткой в своей
-merge-ref версии файла). Причина и чек-лист — в комментарии на месте удалённого
-job'а в `ci.yml`.
-
-**Оба диспатча гейтятся по результату сквоша явно** (`if: always() &&
-steps.squash.outcome == 'success'`), а не по дефолтному `success()` предыдущих
-шагов. Иначе они выстраивались в цепочку: упал диспатч деплоя → шаг диспатча CI
-не выполнялся вообще, и post-merge валидации молча не было.
-
-Двойного прогона не бывает: сквош от `GITHUB_TOKEN` не даёт push-события
-(работает только dispatch), ручной пуш даёт push-событие (dispatch'а нет) —
-та же схема доказательства, что в шапке `deploy.yml`.
-
-### 2.1 Что именно гоняется post-merge
-
-**Полный набор:** `quality` (typecheck / lint / unit) + `integration`
-(Postgres) + `mutation` (suppression-скан; сам гейт `--changed` PR-only, на
-push не гоняется — см. `mutation-gate-runbook.md`) + все E2E-шарды.
-Урезания нет — обоснование в §3.
-
-`Lighthouse` (`lighthouse.yml`) в post-merge **не входит** осознанно: это
-PR-гейт, скоупленный на `apps/landing/**`, с порогами, чувствительными к шуму
-раннера (`numberOfRuns=5` + медиана как раз ради флаки-устойчивости). Красный
-Lighthouse на main породил бы alert-fatigue на сигнале, который не про
-корректность. Перф прода наблюдается отдельно.
-
-### 2.2 Scope-резолюция (важный нюанс)
-
-`dorny/paths-filter` теперь вызывается **только на `pull_request`**. На
-push/dispatch scope принудительно `code=true` — шаг `Resolve run scope` в
-каждом из четырёх job'ов (`quality`, `integration`, `mutation`, `e2e`;
-`mutation` добавлен 2026-09-03, task-infra-split-mutation-gate).
-
-Причина: paths-filter строит диапазон из base..head PR'а. Вне PR он
-сравнивает дефолтную ветку саму с собой, и неверная догадка тут даёт «нет
-изменений» → весь post-merge прогон коротит в **молчаливый зелёный**. Это
-ровно тот исход, ради предотвращения которого гейт и делался, поэтому scope
-вне PR задаётся явно, а не выводится.
-
-Цена: docs-only мерж тоже гоняет полный набор (~22 job-минуты). Минуты на
-публичном репо бесплатны — размен принят сознательно.
-
-Резолвнутый scope виден в Job Summary прогона (`### CI scope`) — если
-post-merge прогон когда-нибудь всё же скоротит работу, это будет видно, а не
-замаскировано зелёной галкой.
+**Lesson for future tasks:** a `push:` trigger in a workflow does NOT mean that it
+fires. Check it by fact: `gh run list --branch main --workflow=<wf>`.
 
 ---
 
-## 3. Стоимость (почему не урезали)
+## 2. How it works now
 
-Замер по реальному **post-merge** прогону (`gh run view 30262209085` — мерж
-PR #441): 12 job'ов, самый длинный ~5 мин, суммарно **~33 job-минуты**,
-wall-clock **~5 мин** (всё параллельно).
+| Event                                       | What fires                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------- |
+| Merge by the `merge-approved` label (usual) | `auto-merge-on-label.yml` → squash → dispatches (below)                   |
+| Merge by the owner's verdict                | `owner-verdict-merge.yml` → squash → dispatches (below)                   |
+| Manual push / UI merge / revert by a person | the native `push` trigger of `ci.yml`, `deploy.yml` and `labels-sync.yml` |
+| Manual run                                  | `gh workflow run ci.yml --ref main`                                       |
 
-> Первая редакция этого файла ссылалась на прогон `30244912815` и приводила
-> «~22 job-мин / ~10 мин wall-clock». Аудит показал, что это был
-> `pull_request`-прогон (не post-merge), и что оба числа неверны: реально там
-> 27.4 job-мин и 4 мин 46 сек. То есть job-минуты были занижены, а wall-clock
-> завышен вдвое — post-merge прогон **быстрее**, чем обещал рунбук. Цифры выше
-> перемерены по правильному прогону.
+**Both merge workflows dispatch the same runs:** `ci.yml` always, `deploy.yml` unless
+the PR is docs-only (its files all match the `paths-ignore` of `deploy.yml`), and
+`labels-sync.yml` when the PR changes `.github/labels.yml`. `ci.yml` itself merges
+nothing: its former `auto_merge` job was **removed** on 2026-07-27, so that a workflow
+with a `pull_request` trigger holds no write permission it does not need. The
+reason and a checklist are in the comment at the place of the removed job.
 
-Репозиторий **публичный** → GitHub Actions minutes на стандартных раннерах
-**бесплатны**. Денежная стоимость post-merge прогона = 0, поэтому урезание
-до «только typecheck/lint/unit» или прогон по расписанию раз в N часов —
-это ухудшение сигнала без выигрыша в деньгах.
+**Every dispatch is gated on a merge explicitly** (`if: always() &&
+((steps.squash.outcome == 'success' && steps.squash.outputs.merged == 'true') ||
+steps.landed.outputs.merged == 'true')`, where `landed` is the read after a cancelled merge
+step), not on the default `success()` of the earlier steps, and a failed dispatch does not stop
+the others.
+They used to form a chain: the deploy dispatch failed → the CI dispatch step did not run at all → there was no
+post-merge validation and nothing said so. `auto-merge-on-label.yml` also retries each
+dispatch and confirms that the CI run started. The merge script sets `merged=true` only
+after a merge.
 
-Что реально стоит: конкурентность раннеров (post-merge прогон делит пул с
-CI активных PR) и alert-fatigue. Отсюда — прогон **на мерж**, а не по
-расписанию (по расписанию хуже: поломка живёт в проде дольше, а привязка к
-конкретному мержу теряется).
+**A run cancelled during the merge step** (both workflows) may have merged without that
+output. It reads the PR for about a minute (up to 150 s when the reads hang). A merged PR
+gets the dispatches, one try each. The label workflow does not look the CI run up then.
+If the PR does not read as merged, the run dispatches nothing and prints a warning with the
+commands to run by hand, because GitHub may still finish the merge call. GitHub ends a
+cancelled job 5 minutes after the cancel, and these step limits fit inside that. In the label
+workflow, a cancel that arrives while the ordinary dispatches are already running gets the same
+5 minutes, which is less than their worst case. `deploy.yml` is dispatched first for that
+reason, then `ci.yml` and `labels-sync.yml`. The label workflow looks the CI run up last, so a
+cancel during that check drops no dispatch.
 
-**Если картина поменяется** (репо станет приватным / упрёмся в лимиты
-конкурентности): урезать в таком порядке — (1) выкинуть из post-merge шарды
-`landing` и `misc`, (2) оставить только `quality` + `integration` + шард
-`drop-finance` (money-path), (3) перевести E2E на расписание раз в 6 часов,
-оставив `quality`/`integration` на каждый мерж.
+A label merge that was called off (the label is gone, a blocking label was added, the PR is
+closed, its base is no longer `main` or its head moved) says so on the PR and dispatches
+nothing. It ends green, unless that comment cannot be posted on a PR that is not merged.
+The owner-verdict merge is also not made when the PR no longer targets `main`.
+
+There is no double run: a squash by `GITHUB_TOKEN` gives no push event (only the
+dispatch works), and a manual push gives a push event (no dispatch). The header of
+`deploy.yml` uses the same argument.
+
+### 2.1 What runs post-merge
+
+**The full set:** `quality` (typecheck / lint / unit) + `integration` (Postgres) +
+`mutation` (the suppression scan; the `--changed` gate itself is PR-only and does not
+run on a push, see `mutation-gate-runbook.md`) + `timing_specs` + all E2E shards.
+Nothing is cut; §3 explains why.
+
+`Lighthouse` (`lighthouse.yml`) is **left out** of post-merge on purpose: it is a PR
+gate scoped to `apps/landing/**`, with thresholds sensitive to runner noise
+(`numberOfRuns=5` + the median exist for that reason). A red Lighthouse on main would
+cause alert fatigue on a signal that is not about correctness. Production performance
+is watched separately.
+
+### 2.2 Scope resolution (an important detail)
+
+`dorny/paths-filter` runs **only on `pull_request`**. On a push or a dispatch the
+scope is forced to `code=true` by the step `Resolve run scope`, which is in every job
+of `ci.yml` that uses the filter.
+
+The reason: paths-filter builds its range from base..head of the PR. Outside a PR it
+compares the default branch with itself, and a wrong guess there gives "no changes" →
+the whole post-merge run short-circuits into a **silent green**. That is exactly the
+outcome this check exists to prevent, so outside a PR the scope is set, not derived.
+
+The price: a docs-only merge runs the full set too. Minutes on a public repo are
+free, so the trade is accepted knowingly.
+
+The resolved scope is shown in the Job Summary of the run (`### CI scope`). If a
+post-merge run ever does short-circuit, it is visible there and not hidden behind a
+green tick.
 
 ---
 
-## 4. Алерт о красном main
+## 3. Cost (why nothing is cut)
+
+Measured on a real **post-merge** run (`gh run view 30262209085`, the merge of
+PR #441, 2026-07-27): 12 jobs, the longest ~5 min, **~33 job-minutes** in total,
+wall-clock **~5 min** (everything in parallel).
+
+> The first version of this file cited run `30244912815` and gave "~22 job-min /
+> ~10 min wall-clock". An audit showed that it was a `pull_request` run (not
+> post-merge) and that both numbers were wrong: it really took 27.4 job-min and
+> 4 min 46 s. So the job-minutes were understated and the wall-clock was doubled: a
+> post-merge run is **faster** than the runbook promised. The numbers above were
+> measured again on the right run.
+
+The repository is **public** → GitHub Actions minutes on standard runners are
+**free**. A post-merge run costs no money, so cutting it to "typecheck/lint/unit
+only", or running it every N hours, weakens the signal and saves nothing.
+
+What it does cost: runner concurrency (a post-merge run shares the pool with the CI
+of active PRs) and alert fatigue. Hence a run **per merge**, not on a schedule (a
+schedule is worse: the breakage lives in production longer, and the link to a
+specific merge is lost).
+
+**If the picture changes** (the repo becomes private, or we hit the concurrency
+limits), cut in this order: (1) drop the `landing` and `misc` shards from
+post-merge, (2) keep only `quality` + `integration` + the `drop-finance` shard (the
+money path), (3) move E2E to a schedule every 6 hours and keep
+`quality`/`integration` on every merge.
+
+---
+
+## 4. The red-main alert
 
 Job `post_merge_alert` (`ci.yml`) rolls up five legs (`quality` /
 `integration` / `e2e_summary` / `mutation_summary` / `timing_specs`;
 `mutation` was added 2026-09-03, task-infra-split-mutation-gate) and calls
 `scripts/devops/post-merge-alert.sh`.
 
-**Канал:** приватный репо `yaremenko-maksym/cheekycheese-telemetry` через
-`TELEMETRY_ISSUES_PAT` (тот же секрет, что у telemetry-digest) — это канал,
-который реально просматривается. Если PAT отсутствует **или не работает** —
-**фолбэк** на issue в публичном `CheekyCheeseIT_CRM` через `GITHUB_TOKEN` +
+**Channel:** the private repo `yaremenko-maksym/cheekycheese-telemetry` through
+`TELEMETRY_ISSUES_PAT` (the secret telemetry-digest also uses); this is the channel
+that is really read. If the PAT is missing **or does not work**, the alert **falls
+back** to an issue in the public `CheekyCheeseIT_CRM` through `GITHUB_TOKEN` +
 `::warning`.
 
-Канал выбирается по **работоспособности** токена, а не по его наличию: шаг
-`Resolve alert channel` делает пробный `gh issue list --limit 1` по приватному
-репо. Так и должно быть — протухший fine-grained PAT это НЕПУСТАЯ строка, и
-проверка «переменная не пуста» считала бы его валидным, после чего `gh issue
-list` в скрипте отдавал бы 401, `set -euo pipefail` ронял бы скрипт до создания
-issue, и алерт исчезал бы в тишину (найдено ревью PR #441 — первая редакция
-обещала фолбэк, но не делала его). Сам скрипт дополнительно не полагается на
-`set -e`: сбой запроса списка issue = `exit 3` + `::error`, а не тихий обрыв.
+The channel is chosen by whether the token **works**, not by whether it is present:
+the step `Resolve alert channel` makes a trial `gh issue list --limit 1` against the
+private repo. This matters: an expired fine-grained PAT is a NON-EMPTY string, and a
+"the variable is not empty" check would call it valid. Then `gh issue list` in the
+script would return 401, `set -euo pipefail` would end the script before it creates
+the issue, and the alert would vanish silently (found in the review of PR #441: the
+first version promised the fallback and did not do it). The script does not rely on
+`set -e` for this either: a failed issue-list request is `exit 3` + `::error`, not a
+silent stop.
 
-**Граница канала (не размывать):** тело алерта — только метаданные прогона
-(SHA, subject, имена упавших job'ов, ссылка на run). Никаких выдержек из логов,
-stacktrace'ов и env: при недоступном PAT это уходит в **публичный** репо.
-`COMMIT_SUBJECT` — недоверенная строка (заголовок смерженного PR), поэтому в
-issue попадает в бэктиках и обрезанной до 120 символов: канал читает ассистент,
-а markdown/prompt-инъекция в AI-читаемый канал — реальный вектор.
+**Channel boundary (keep it):** the alert body holds only run metadata (SHA, subject,
+names of the failed jobs, a link to the run). No log excerpts, stack traces or env:
+without a working PAT it goes to the **public** repo. `COMMIT_SUBJECT` is an untrusted
+string (the title of a merged PR), so the issue shows it in backticks, cut to 120
+characters: an assistant reads the channel, and the subject must stay plain text there.
 
-**Состояния** (ровно один открытый issue по метке `ci-main-broken`):
+**States** (exactly one open issue with the label `ci-main-broken`):
 
-| Результат прогона       | Открытый issue есть | Действие                     |
-| ----------------------- | ------------------- | ---------------------------- |
-| `failure`               | нет                 | создать issue                |
-| `failure`               | есть                | комментарий (без дубля)      |
-| `success`               | есть                | закрыть с комментарием       |
-| `success`               | нет                 | ничего                       |
-| `cancelled` / `skipped` | —                   | ничего + `::warning` (ниже)  |
-| whole run cancelled     | —                   | job skipped (`!cancelled()`) |
+| Result of the run       | An open issue exists | Action                        |
+| ----------------------- | -------------------- | ----------------------------- |
+| `failure`               | no                   | create an issue               |
+| `failure`               | yes                  | comment (no duplicate)        |
+| `success`               | yes                  | close it with a comment       |
+| `success`               | no                   | nothing                       |
+| `cancelled` / `skipped` | —                    | nothing + `::warning` (below) |
+| whole run cancelled     | —                    | job skipped (`!cancelled()`)  |
 
-Job дополнительно падает при `failure`, чтобы красный main был виден и в
-Actions UI, а не только issue'й.
+The job also fails on `failure`, so a red main is visible in the Actions UI too, not
+only as an issue.
 
 **A run cancelled as a whole** (`cancel-in-progress` on the next merge, which
 validates the superset) never reaches the verdict: the job's `if:` is
@@ -190,10 +210,10 @@ out on `Initialize containers` (precedent:
 and no issue opens, so the step prints a `::warning` with the rerun command:
 silence here would read as "all good".
 
-### 4.1 Локальная проверка скрипта (dry-run)
+### 4.1 Checking the script locally (dry run)
 
-Скрипт вынесен из workflow именно ради этого — логику алерта можно прогнать
-без пушей:
+The script lives outside the workflow for this reason: the alert logic can be run
+without a push.
 
 ```bash
 DRY_RUN=1 ALERT_REPO=owner/repo GH_TOKEN=dummy \
@@ -202,120 +222,112 @@ DRY_RUN=1 ALERT_REPO=owner/repo GH_TOKEN=dummy \
   ./scripts/devops/post-merge-alert.sh
 ```
 
-`DRY_RUN_OPEN_ISSUE=42` дополнительно симулирует «алерт уже открыт» — так
-проверяются ветки дедупа и авто-закрытия.
+`DRY_RUN_OPEN_ISSUE=42` also simulates "an alert is already open"; this covers the
+dedupe and auto-close branches.
 
-### 4.2 Отношение к `e2e-broken`
+### 4.2 Relation to `e2e-broken`
 
-`notify_e2e` (метка `e2e-broken`, протокол «команда на паузе») **не тронут** —
-это агент-facing блокер, на который завязаны `contracts.md` и `coder.md`.
-`post_merge_alert` — про весь прогон и про уведомление ассистента. При падении
-E2E на main откроются оба: разные аудитории.
+`notify_e2e` (label `e2e-broken`, the "team on pause" protocol) is separate: it is an
+agent-facing blocker that `contracts.md` and `coder.md` rely on. `post_merge_alert` is
+about the whole run and notifies the assistant. When E2E fails on main, both issues
+open: they have different readers. `notify_e2e` requires
+`github.ref == 'refs/heads/main'`, so a dispatch on a feature branch cannot declare the
+"team on pause".
 
-⚠️ **`e2e-watchdog.yml` ОТКЛЮЧЁН** (`if: false`) этим же циклом. Он слушал
-`workflow_run: [CI], branches:[main]` и спал ~1.5 месяца именно потому, что CI
-на main не завершался. Включив post-merge прогон, мы его **разбудили** — а
-внутри у него checkout с `ADMIN_PAT`, `git commit && git push` напрямую в
-`main` и dispatch удалённого `autotest.yml`. Авто-коммит в main это настоящее
-push-событие (PAT, не GITHUB_TOKEN) → триггерит деплой красного состояния →
-снова красный CI → снова авто-коммит: самоподдерживающийся цикл, который
-`concurrency` не гасит. Не выстрелило только потому, что путь к шаблону в нём
-битый. The workflow was deleted on 2026-12-23 (task-audit-hardening F1); its
-header, with the conditions for bringing it back, stays in git history.
+**History: `e2e-watchdog.yml`.** It listened to `workflow_run: [CI]` on main and had
+slept for ~1.5 months, because CI on main never completed. Turning on the post-merge
+run would have woken it up, and it committed to `main` by itself: each commit would
+have started a deploy and another CI run, in a loop. It was disabled in the same change
+and deleted on 2026-12-23 (task-audit-hardening F1); its header, with the conditions
+for bringing it back, stays in git history.
 
-> **Урок общего вида:** включение мёртвого триггера — это не только «теперь
-> запускается то, что хотели». Проверяй, кто ещё подписан на это событие
-> (`workflow_run`, `push`, `check_suite`) и что он делает с правами.
+> **General lesson:** turning on a dead trigger does more than start what you wanted.
+> Check who else subscribes to that event (`workflow_run`, `push`, `check_suite`) and
+> what it does.
 
-Одно исправлено: условие `notify_e2e` раньше выполнялось при **любом**
-`workflow_dispatch` — то есть диспатч на фиче-ветке мог открыть «команда на
-паузе». Теперь требуется `github.ref == 'refs/heads/main'`.
+### 4.3 Relation to `deploy-broken` (Deploy Alert) and the other alerts
 
-### 4.3 Отношение к `deploy-broken` (Deploy Alert)
+task-infra-silent-failures (2026-08-01) added `.github/workflows/deploy-alert.yml`:
+the same channel (private `cheekycheese-telemetry`, fallback to the public repo) and the
+same open/comment/close-by-label mechanics as `post_merge_alert` here, but its trigger is
+`workflow_run: workflows: ['Deploy']`, not the `ci.yml` run itself. It is a separate file
+because `Deploy` failed on 2026-07-27 at 21:22 and stayed red until 2026-07-31 without
+a single signal: `post_merge_alert` is about CI and knows nothing about the deploy.
 
-task-infra-silent-failures (2026-08-01) добавил `.github/workflows/deploy-alert.yml` —
-тот же канал (приватный `cheekycheese-telemetry`, фолбэк на публичный репо) и та
-же open/comment/close-по-метке механика, что у `post_merge_alert` здесь, но
-триггер — `workflow_run: workflows: ['Deploy']`, а не сам прогон `ci.yml`.
-Причина отдельного файла: `Deploy` упал 2026-07-27 21:22 и оставался красным
-до 2026-07-31 без единого сигнала — `post_merge_alert` про CI, к деплою
-отношения не имеет. Общий код вынесен в `scripts/devops/post-merge-alert.sh`
-(`KIND=ci|deploy` switch) и `scripts/devops/resolve-alert-channel.sh` — два
-вызывающих job'а, один источник истины на канал/механику.
-
-Проверено по совету из §4.2 выше (кто ещё подписан на `workflow_run`): на
-момент добавления единственный другой листенер этого события в репо —
-отключённый (`if: false`) `e2e-watchdog.yml`, слушающий `workflows: [CI]`
-(другое имя воркфлоу) — коллизии нет.
+The shared code is in `scripts/devops/post-merge-alert.sh` (the `KIND` switch picks
+the label, title and body) and `scripts/devops/resolve-alert-channel.sh`: one source of
+truth for the channel and the mechanics. Other workflows use the same pair with their
+own `KIND`; list them with `grep -rn 'KIND:' .github/workflows`.
 
 ---
 
-## 5. Конфликты и гонки (проверено)
+## 5. Conflicts and races (checked)
 
-- **`concurrency` с деплоем.** `ci.yml` → группа
+- **`concurrency` with the deploy.** `ci.yml` → group
   `ci-${{ github.ref }}-<checked-out ref>` (`main` for a push, a PR, or a
   dispatch with `inputs.ref` empty or `main`; otherwise `inputs.ref`, so a
   dispatch on main that checks out another ref cannot cancel main's own run),
-  `deploy.yml` → `deploy-production`. Группы не пересекаются, взаимной отмены
-  нет. Post-merge CI и деплой идут **параллельно**.
-- **Post-merge CI НЕ гейтит деплой** — сознательно. Гейтить = +15-20 мин к
-  каждому деплою. Это **детектор**, а не гейт: алерт прилетает уже по
-  задеплоенному состоянию, и в теле issue это написано прямым текстом (решение
-  — откат или хотфикс).
-- **Частые мержи подряд.** `cancel-in-progress: true` на группе
-  `ci-refs/heads/main-main`: следующий мерж отменяет незавершённый post-merge
-  прогон. Промежуточный коммит остаётся невалидированным, но валидируется
-  надмножество — актуальный main. Поэтому `cancelled` в алерте трактуется как
-  «ничего не делать»: отменённый прогон ≠ красный main. The alert job enforces
+  `deploy.yml` → `deploy-production`. The groups do not overlap, so neither cancels
+  the other. Post-merge CI and the deploy run **in parallel**.
+- **Post-merge CI does NOT gate the deploy**, on purpose. Gating would delay every
+  deploy by a full CI run. This is a **detector**, not a gate: the alert arrives when
+  the state is already deployed, and the issue body says so plainly (the answer is a
+  rollback or a hotfix).
+- **Merges in quick succession.** `cancel-in-progress: true` on the group
+  `ci-refs/heads/main-main`: the next merge cancels an unfinished post-merge run.
+  The commit in between stays unvalidated, but the superset, the current main, is
+  validated. So the alert treats `cancelled` as "do nothing": a cancelled run is not
+  a red main. The alert job enforces
   this with `if: !cancelled()` (skipped in a cancelled run), pinned by
   `scripts/devops/tests/test-ci-wiring-post-merge-alert-cancel.sh`. During a
   burst of merges nothing reports while each run is cancelled by the next; the
   last run of the burst is not cancelled and reports for the whole burst.
-- **Рекурсии нет.** `ci.yml` больше вообще ничего не диспатчит: единственный
-  диспатч живёт в `auto-merge-on-label.yml`, который работает на
-  `pull_request: labeled` и в post-merge прогонах не участвует.
-- **PR-путь не затронут.** Имена required-контекстов
-  (`Typecheck · Lint · Unit Tests`, `E2E Tests`) не менялись; docs-only PR
-  по-прежнему коротит через paths-filter.
-- **Гонки «сквош → диспатч» нет — проверено фактами, не рассуждением.** Между
-  `gh pr merge --squash` и `gh workflow run` теоретически возможна eventual
-  consistency: диспатч мог бы подхватить предыдущий `main`. Замер (аудит
-  2026-07-27): 98 наблюдений — 97 прогонов `deploy.yml` с 2026-06-27 плюс
-  первый post-merge прогон CI — **0 расхождений** `headSha` с фактическим tip
-  main на момент диспатча; медианный разрыв «коммит → диспатч» 3 сек. Стресс-
-  участок 2026-07-13 (пять мерджей за ~7 минут, коммиты через 18–80 сек) —
-  все пять диспатчей несли свой SHA. Формально вероятность >0, эмпирически за
-  98 наблюдений ноль.
-- **Диспатч с чужим `ref` не дотянется до PAT.** `post_merge_alert` — един-
-  ственный job в `ci.yml` с секретом, поэтому он и гейтится по `inputs.ref`
-  (`'' | 'main'`), и чекаутит строго `main`. Иначе `gh workflow run ci.yml
---ref main -f ref=<чужая-ветка>` проходил бы гард `github.ref == main` и
-  исполнял чужой `post-merge-alert.sh` с телеметрийным PAT.
+- **No recursion.** `ci.yml` dispatches nothing. The dispatches live in the two merge
+  workflows (§2), and each of them dispatches only after its own squash of a PR.
+- **The PR path is not affected.** The names of the required contexts are listed in
+  `.github/required-checks.json`; a docs-only PR still short-circuits through
+  paths-filter.
+- **No "squash → dispatch" race: checked by facts, not by reasoning.** Between
+  `gh pr merge --squash` and `gh workflow run` eventual consistency is possible in
+  theory: the dispatch could pick up the previous `main`. Measured (audit
+  2026-07-27): 98 observations (97 `deploy.yml` runs since 2026-06-27 plus the first
+  post-merge CI run), **0 mismatches** between `headSha` and the actual tip of main at
+  the dispatch; the median gap "commit → dispatch" is 3 s. In the stress stretch of
+  2026-07-13 (five merges in ~7 minutes, commits 18–80 s apart) all five dispatches
+  carried their own SHA. Formally the probability is above zero; in 98 observations it
+  did not happen.
+- **The alert job works with `main` only.** `post_merge_alert` is the only job in
+  `ci.yml` that uses a secret, so its condition checks both `github.ref` and
+  `inputs.ref` (empty or `main`), and it always checks out `main`. Keep both when you
+  edit the job.
 
 ---
 
-## 6. Диагностика
+## 6. Diagnostics
 
 ```bash
-# Идут ли post-merge прогоны вообще
+# Do post-merge runs happen at all
 gh run list --branch main --workflow=ci.yml --limit 10
 
-# Is CI dispatched after a merge (step "Dispatch post-merge runs (merge already succeeded)")
-gh run list --workflow=auto-merge-on-label.yml --limit 5
+# Is CI dispatched after a merge
+gh run list --workflow=auto-merge-on-label.yml --limit 5   # step "Dispatch post-merge runs (merge already succeeded)"
+gh run list --workflow=owner-verdict-merge.yml --limit 5   # step "Dispatch post-merge CI on main"
 
-# Открытые алерты
+# Open alerts
 gh issue list --repo yaremenko-maksym/cheekycheese-telemetry --label ci-main-broken --state open
-gh issue list --label ci-main-broken --state open   # фолбэк-канал
+gh issue list --label ci-main-broken --state open   # fallback channel
 
-# Ручной post-merge прогон
+# A manual post-merge run
 gh workflow run ci.yml --ref main
 ```
 
-**Symptom: no post-merge runs.** Check the step `Dispatch post-merge runs (merge
-already succeeded)` in the latest `auto-merge-on-label` run. It retries each dispatch,
+**Symptom: no post-merge runs.** Check the dispatch step (named above) in the latest run
+of the workflow that merged the PR. In `auto-merge-on-label` it retries each dispatch,
 confirms the CI run started, and fails loudly (`Merged, dispatch failed`), so a silent
-loss should not happen.
+loss should not happen; in `owner-verdict-merge` a failed dispatch is a red step. A green
+`auto-merge-on-label` run whose dispatch step was skipped called the merge off: the reason is
+in its comment on the PR.
 
-**Симптом: прогон зелёный, но подозрительно быстрый.** Открыть Job Summary →
-`### CI scope`. `work-steps enabled: false` на push/dispatch означает
-регрессию в шаге `Resolve run scope`.
+**Symptom: the run is green but suspiciously fast.** Open the Job Summary →
+`### CI scope`. `work-steps enabled: false` on a push or a dispatch means a regression
+in the step `Resolve run scope`.

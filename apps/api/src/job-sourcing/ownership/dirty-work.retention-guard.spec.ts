@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { REPO_ROOT } from '../../test/__test-helpers__/repo-root'
 import { UNCLAIMED_AVAILABILITY_PURGE_SQL } from '../retention'
@@ -77,7 +77,8 @@ const isTest = (p: string) =>
 function walk(dir: string, keep: (p: string) => boolean, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name === 'dist' || name === '.turbo') continue
-    const p = join(dir, name)
+    // `/` on every system: `isTest` and the expected path are written with it.
+    const p = `${dir}/${name}`
     if (statSync(p).isDirectory()) walk(p, keep, out)
     else if (keep(p)) out.push(p)
   }
@@ -169,7 +170,7 @@ describe('job_dirty_work is pruned only by the owner-reviewed availability rule 
     const offenders = roots
       .flatMap(([dir, keep]) => walk(dir, keep))
       .filter((f) => deletionsIn(readFileSync(f, 'utf8')).length > 0)
-      .map((f) => relative(REPO_ROOT, f))
+      .map((f) => relative(REPO_ROOT, f).split(sep).join('/'))
     expect(offenders).toEqual([ALLOWED_FILE])
   })
 })

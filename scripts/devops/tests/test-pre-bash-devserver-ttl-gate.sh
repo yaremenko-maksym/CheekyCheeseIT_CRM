@@ -30,72 +30,72 @@ echo "== test-pre-bash-devserver-ttl-gate.sh =="
 echo
 
 # ── green ─────────────────────────────────────────────────────────────────────
-assert_green "READ: git show | grep -n vite (тот же ложный случай, что у соседа)" \
+assert_green "READ: git show | grep -n vite (same false case as the neighbor)" \
   -- h "git show HEAD:pnpm-lock.yaml | grep -n vite"
 
-assert_green "READ: rg -n 'nest start' по apps/api" \
+assert_green "READ: rg -n 'nest start' in apps/api" \
   -- h "rg -n 'nest start' apps/api"
 
 assert_green "READ: ls node_modules/.bin/vite" \
   -- h "ls -la node_modules/.bin/vite"
 
-assert_green "НЕ dev-сервер: vitest / playwright самозавершаются" \
+assert_green "NOT a dev server: vitest / playwright self-terminate" \
   -- h "pnpm --filter @crm/e2e test"
 
-assert_green "правильно обёрнутый запуск проходит" \
+assert_green "wrapped launch passes correctly" \
   -- h "$TTL --ttl 7200 -- pnpm --filter @crm/api dev"
 
-assert_green "обёрнутый запуск с префиксом переменных окружения" \
+assert_green "wrapped launch with environment variable prefix" \
   -- h "$TTL -- DATABASE_URL=postgresql://h:5432/crm_qa API_PORT=3011 pnpm --filter @crm/api dev"
 
-assert_green "вне worktree/scratchpad — стек владельца не гейтится" \
+assert_green "outside a worktree/scratchpad — the owner's stack is not gated" \
   -- h "pnpm --filter @crm/api dev" "$WS"
 
 # ── red ───────────────────────────────────────────────────────────────────────
-assert_red "голый pnpm dev в worktree" \
+assert_red "bare pnpm dev in worktree" \
   --contains '"decision": "block"' \
   --contains "[pre:bash:devserver-ttl-gate] BLOCK" \
   -- h "pnpm --filter @crm/api dev"
 
-assert_red "vite после cd" \
+assert_red "vite after cd" \
   --contains '"decision": "block"' \
   -- h "cd apps/web && vite --port 3010"
 
-assert_red "nest start через sh -c" \
+assert_red "nest start via sh -c" \
   --contains '"decision": "block"' \
   -- h "sh -c 'cd apps/api && nest start'"
 
-assert_red "собранный API: node apps/api/dist/main.js" \
+assert_red "built API: node apps/api/dist/main.js" \
   --contains '"decision": "block"' \
   -- h "node apps/api/dist/main.js"
 
-assert_red "фоновый nohup" \
+assert_red "background nohup" \
   --contains '"decision": "block"' \
   -- h "nohup pnpm --filter @crm/web dev &"
 
-assert_red "ПРИМАНКА: dev-ttl.sh упомянут в другом сегменте, запуск не обёрнут" \
+assert_red "DECOY: dev-ttl.sh mentioned in another segment, launch not wrapped" \
   --contains '"decision": "block"' \
   -- h "echo $TTL && pnpm --filter @crm/api dev"
 
-assert_red "кавычки не парсятся — деградированный разбор всё равно ловит запуск" \
+assert_red "quotes do not parse — the degraded parse still catches the launch" \
   --contains '"decision": "block"' \
   -- h "pnpm --filter @crm/api dev \"unbalanced"
 
-# ── находки security-review PR #561 ──────────────────────────────────────────
-# Систематическое покрытие — test-hook-command-corpus.sh; здесь именованные.
+# ── findings from security-review PR #561 ──────────────────────────────────────
+# Systematic coverage — test-hook-command-corpus.sh; here named.
 assert_red "REVIEW HIGH-1: env -i pnpm dev" \
   --contains '"decision": "block"' \
   -- h "env -i pnpm dev"
 
-assert_red "REVIEW HIGH-2: ! pnpm dev (отрицание как командное слово)" \
+assert_red "REVIEW HIGH-2: ! pnpm dev (negation as command word)" \
   --contains '"decision": "block"' \
   -- h "! pnpm dev"
 
-assert_red "REVIEW HIGH-2: подоболочка (pnpm dev)" \
+assert_red "REVIEW HIGH-2: subshell (pnpm dev)" \
   --contains '"decision": "block"' \
   -- h "(pnpm dev)"
 
-assert_red "REVIEW HIGH-2: цикл while … do … done" \
+assert_red "REVIEW HIGH-2: while … do … done loop" \
   --contains '"decision": "block"' \
   -- h "while true; do pnpm dev; done"
 
@@ -103,37 +103,37 @@ assert_red "REVIEW HIGH-3: script -q /dev/null pnpm dev" \
   --contains '"decision": "block"' \
   -- h "script -q /dev/null pnpm dev"
 
-assert_red "ОБХОД-2: обёртка внутри обёртки (nohup + script)" \
+assert_red "BYPASS-2: wrapper inside wrapper (nohup + script)" \
   --contains '"decision": "block"' \
   -- h "nohup script -q /dev/null pnpm dev &"
 
-# Приманка наоборот: dev-ttl.sh должен ОБЁРТЫВАТЬ запуск, а не просто стоять
-# рядом с ним. Здесь он в аргументах самого запуска — TTL не применяется.
-assert_red "ПРИМАНКА-2: dev-ttl.sh аргументом запуска, а не обёрткой" \
+# Decoy the other way: dev-ttl.sh must WRAP the launch, not just stand next to
+# it. Here it is an argument of the launch itself — TTL is not applied.
+assert_red "DECOY-2: dev-ttl.sh as launch argument, not wrapper" \
   --contains '"decision": "block"' \
   -- h "script -q /dev/null pnpm dev -- $TTL"
 
-# Обратная сторона той же проверки: когда обёртка стоит там, где надо, TTL
-# действительно применяется — даже если внешняя обёртка разбирается неточно
-# (`script` меняет грамматику между BSD и GNU). Хук не должен требовать
-# обёртку дважды.
-assert_green "неточная внешняя обёртка поверх настоящей TTL-обёртки — TTL применён" \
+# The flip side of the same check: when the wrapper is where it should be, TTL
+# is indeed applied — even if the outer wrapper is parsed imprecisely
+# (`script` changes the grammar between BSD and GNU). The hook must not require
+# the wrapper twice.
+assert_green "imprecise outer wrapper over real TTL wrapper — TTL applied" \
   -- h "script -q /dev/null $TTL -- pnpm dev"
 
 # ── crash is not a verdict (AC6) ──────────────────────────────────────────────
 BROKEN="$(hook_with_broken_lib "$WS" pre-bash-devserver-ttl-gate.sh)"
 
-assert_red "СЛОМАННЫЙ анализатор + необёрнутый запуск: блок, помеченный ДЕГРАДИРОВАННЫМ" \
+assert_red "broken analyzer + unwrapped launch: block, marked DEGRADED" \
   --contains "INTERNAL ERROR" \
   --contains "DEGRADED MODE" \
   -- hook_at "$BROKEN" "pnpm --filter @crm/api dev"
 
-assert_red "СЛОМАННЫЙ анализатор + безобидное чтение: НЕ вердикт" \
+assert_red "broken analyzer + harmless read: NOT a verdict" \
   --contains "INTERNAL ERROR" \
   --not-contains "decision" \
   -- hook_at "$BROKEN" "grep -rn 'pnpm dev' .claude/rules"
 
-assert_red "ЛОВУШКА: хук со сломанным bash тоже даёт rc≠0 — но без decision-контракта" \
+assert_red "TRAP: hook with broken bash also gives rc≠0 — but no decision contract" \
   --contains "syntax error" \
   --not-contains "decision" \
   -- hook_at "$(hook_with_broken_bash "$WS")" "pnpm --filter @crm/api dev"
@@ -143,13 +143,13 @@ assert_red "ЛОВУШКА: хук со сломанным bash тоже даё�
 # none of those words never reached the analyzer. These pass the prefilter now.
 for form in 'pnpm --filter @crm/api start' 'pnpm -C apps/api start' 'npm start' 'turbo start' \
             'pnpm -r dev' 'pnpm run-script dev' 'pnpm --filter @crm/web preview'; do
-  assert_red "ТТЛ-гейт: без обёртки — отказ: $form" \
+  assert_red "TTL gate: no wrapper — refusal: $form" \
     --contains '"decision": "block"' \
     -- h "$form"
-  assert_green "ТТЛ-гейт: с обёрткой проходит: $form" \
+  assert_green "TTL gate: with wrapper — passes: $form" \
     -- h "$TTL -- $form"
 done
-assert_red "ТТЛ-гейт: интерпретатор + dev-ttl.sh не отменяет проверку обёртки у соседнего запуска" \
+assert_red "TTL gate: interpreter + dev-ttl.sh does not cancel wrapper check for neighboring launch" \
   --contains '"decision": "block"' \
   -- h "bash $TTL -- pnpm --filter @crm/api dev & pnpm --filter @crm/api start"
 
@@ -161,27 +161,27 @@ assert_red "ТТЛ-гейт: интерпретатор + dev-ttl.sh не отм
 # rule is stated plainly: "#" begins a comment only at a word start, and an escaped space
 # does not end a word. Each hook carries its OWN case, because a test that only covered one
 # consumer would leave the other two to chance. (This file exercises pre:bash:devserver-ttl-gate.)
-assert_red "ТТЛ-гейт: запуск спрятан после экранированного пробела и #: echo a\\ # && ..." \
+assert_red "TTL gate: launch hidden after escaped space and #: echo a\\ # && ..." \
   --contains '"decision": "block"' \
   -- h "echo a\\ # && pnpm --filter @crm/api dev"
 
-assert_red "ТТЛ-гейт: то же с ;" \
+assert_red "TTL gate: same with ;" \
   --contains '"decision": "block"' \
   -- h "echo a\\ # ; pnpm --filter @crm/api dev"
 
-assert_red "ТТЛ-гейт: кавычка, затем экранированный пробел" \
+assert_red "TTL gate: quote, then escaped space" \
   --contains '"decision": "block"' \
   -- h "echo 'x'\\ # && pnpm --filter @crm/api dev"
 
-assert_red "ТТЛ-гейт: экранированный перевод строки не заканчивает слово" \
+assert_red "TTL gate: escaped newline does not end a word" \
   --contains '"decision": "block"' \
   -- h "echo a\\
 # && pnpm --filter @crm/api dev"
 
-assert_green "ТТЛ-гейт: настоящий комментарий по-прежнему не запуск" \
+assert_green "TTL gate: real comment still not a launch" \
   -- h "echo hi # pnpm --filter @crm/api dev"
 
-assert_green "ТТЛ-гейт: строка-комментарий целиком — не запуск" \
+assert_green "TTL gate: comment line entirely — not a launch" \
   -- h "# pnpm --filter @crm/api dev"
 
 # ── SR-M-22: the word-boundary rule must be observable HERE, not masked ─────────
@@ -192,7 +192,7 @@ assert_green "ТТЛ-гейт: строка-комментарий целико�
 # the launch by itself, so the label must be ABSENT. That pins the rule, not its fallback.
 for esc in "echo a\\ # && pnpm --filter @crm/api dev" "echo a\\ # ; pnpm --filter @crm/api dev" \
            "echo 'x'\\ # && pnpm --filter @crm/api dev"; do
-  assert_red "ТТЛ-гейт: правило границы слова само находит запуск (метки второго чтения нет): $esc" \
+  assert_red "TTL gate: word boundary rule itself finds the launch (no second-reading labels): $esc" \
     --contains '"decision": "block"' \
     --not-contains "comment-free reading" \
     -- h "$esc"
@@ -202,12 +202,12 @@ done
 # A parameter expansion whose default value holds a space then #, and a process
 # substitution immediately followed by #, both run the next command in bash and zsh.
 # They are refused here, and they carry the label - the second reading did the work.
-assert_red "ТТЛ-гейт SR-H-20 форма 1: \${x:- #} затем запуск" \
+assert_red "TTL gate SR-H-20 form 1: \${x:- #} then launch" \
   --contains '"decision": "block"' \
   --contains "comment-free reading" \
   -- h "echo \${x:- #}; pnpm --filter @crm/api dev"
 
-assert_red "ТТЛ-гейт SR-H-20 форма 2: <(true)# затем запуск" \
+assert_red "TTL gate SR-H-20 form 2: <(true)# then launch" \
   --contains '"decision": "block"' \
   --contains "comment-free reading" \
   -- h "cat <(true)# ; pnpm --filter @crm/api dev"
@@ -219,21 +219,21 @@ assert_red "ТТЛ-гейт SR-H-20 форма 2: <(true)# затем запус
 for form in "bash -c 'pnpm --filter @crm/api dev' dev-ttl.sh" "sh -c 'pnpm --filter @crm/api dev' x dev-ttl.sh" \
             "bash -ec 'pnpm --filter @crm/api dev' x dev-ttl.sh" \
             "bash -o pipefail -c 'pnpm --filter @crm/api dev' dev-ttl.sh"; do
-  assert_red "ТТЛ-гейт: payload за -c — голый запуск, dev-ttl.sh здесь \$0: $form" \
+  assert_red "TTL gate: the payload after -c is a bare launch, dev-ttl.sh here is \$0: $form" \
     --contains '"decision": "block"' \
     -- h "$form"
 done
 for flags in '-o pipefail' '--norc' '--' '+x' '-O extglob' '--rcfile /tmp/rc'; do
-  assert_green "ТТЛ-гейт: настоящая обёртка за флагами интерпретатора проходит: bash $flags" \
+  assert_green "TTL gate: real wrapper behind interpreter flags passes: bash $flags" \
     -- h "bash $flags $TTL -- pnpm --filter @crm/api dev"
 done
-assert_red "ТТЛ-гейт: bash.exe не разворачивается, запуск за ним судится как голый" \
+assert_red "TTL gate: bash.exe not unwrapped, launch after it judged as bare" \
   --contains '"decision": "block"' \
   -- h "bash.exe $TTL -- pnpm --filter @crm/api dev"
-assert_red "ТТЛ-гейт: запуск перед -- за bash.exe судится как голый" \
+assert_red "TTL gate: launch before -- behind bash.exe judged as bare" \
   --contains '"decision": "block"' \
   -- h "bash.exe $TTL pnpm --filter @crm/api dev -- ls"
-assert_red "ТТЛ-гейт: payload за bash.exe -c — голый запуск" \
+assert_red "TTL gate: payload after bash.exe -c — bare launch" \
   --contains '"decision": "block"' \
   -- h "bash.exe -c 'pnpm --filter @crm/api dev' dev-ttl.sh"
 
@@ -248,7 +248,7 @@ for sh in bash sh dash zsh ksh; do
            "-x -e -c '@P@' @W@ -- ls" "@W@ -x -c '@P@'" "-c '@P@' -c '@P@' @W@" \
            "-c 'ls' -c '@P@' @W@" "-c 'ls' -c '@P@'" "-c 'ls' x -ec '@P@'"; do
     cmd="$sh ${t//@P@/pnpm --filter @crm/api dev}"; cmd="${cmd//@W@/dev-ttl.sh}"
-    assert_red "ТТЛ-гейт SR-H-24 (семейство): $cmd" \
+    assert_red "TTL gate SR-H-24 (family): $cmd" \
       --contains '"decision": "block"' \
       -- h "$cmd"
   done
@@ -272,32 +272,32 @@ done
 # and short-circuits readings(), which is how that list leaked in round 3). The
 # grant is per-subcommand: a vetted print-and-exit query behind a flag grammar
 # that is complete. Everything else about a runner stays uncertain.
-assert_green "РЕПРО-1: pnpm why vite — запрос к зависимостям, не запуск (1 ложное срабатывание)" \
+assert_green "REPRO-1: pnpm why vite — dependency query, not launch (1 false positive)" \
   -- h "pnpm why vite"
 
 for q in "ls vite" "list vite" "info vite" "view vite" "audit" "outdated" \
          "licenses" "why --json vite" "ls --depth 2 vite" "--filter @crm/api why vite" \
          "-r why vite" "--depth=2 ls vite"; do
-  assert_green "РЕПРО-1 (семейство read-only подкоманд): pnpm $q" \
+  assert_green "REPRO-1 (family of read-only subcommands): pnpm $q" \
     -- h "pnpm $q"
 done
 
 # The grant must not widen to a subcommand that DOES launch, nor survive a flag
 # the grammar does not know. These are the reds that make the green honest.
-assert_red "РЕПРО-1 обратная сторона: pnpm exec vite — подкоманда, которая ЗАПУСКАЕТ (без inline DATABASE_URL)" \
+assert_red "REPRO-1 other side: pnpm exec vite — subcommand that LAUNCHES (no inline DATABASE_URL)" \
   --contains '"decision": "block"' \
   -- h "pnpm exec vite --port 3010"
 
-assert_red "РЕПРО-1 обратная сторона: pnpm dlx vite (без inline порта)" \
+assert_red "REPRO-1 other side: pnpm dlx vite (no inline port)" \
   --contains '"decision": "block"' \
   -- h "pnpm dlx vite"
 
-assert_red "РЕПРО-1 обратная сторона: npm exec -- vite (\`--\` раньше съедал командное слово)" \
+assert_red "REPRO-1 other side: npm exec -- vite (\`--\` used to eat the command word)" \
   --contains '"decision": "block"' \
   -- h "npm exec -- vite"
 
 for bad in "-c vite" "--call vite" "--unknown-flag why vite"; do
-  assert_red "РЕПРО-1 обратная сторона: грамматика флагов неполна → сегмент остаётся недостоверным: pnpm $bad" \
+  assert_red "REPRO-1 other side: flag grammar incomplete → segment stays untrusted: pnpm $bad" \
     --contains '"decision": "block"' \
     -- h "pnpm $bad"
 done
@@ -318,97 +318,97 @@ done
 #   * the RED half probes the GRANT. A launcher-looking token in the same argv is
 #     refused only while the segment stays UNCERTAIN. Re-add `version`, or vet
 #     `fix` / `--fix`, and these go green — which is the regression signal.
-assert_green "ПОЛНЫЙ argv: npm version patch не запуск — гейт не должен его трогать" \
+assert_green "FULL argv: npm version patch not a launch — gate must not touch it" \
   -- h "npm version patch"
 
-assert_green "ПОЛНЫЙ argv: pnpm audit --fix не запуск — гейт не должен его трогать" \
+assert_green "FULL argv: pnpm audit --fix not a launch — gate must not touch it" \
   -- h "pnpm audit --fix"
 
-assert_red "ПОЛНЫЙ argv (зонд гранта): version исключён — сегмент недостоверен, launcher в argv отказан" \
+assert_red "FULL argv (grant probe): version excluded — segment untrusted, launcher in argv refused" \
   --contains '"decision": "block"' \
   -- h "npm version vite"
 
-assert_red "ПОЛНЫЙ argv (зонд гранта): npm audit fix — операнд-глагол снимает грант" \
+assert_red "FULL argv (grant probe): npm audit fix — operand verb removes grant" \
   --contains '"decision": "block"' \
   -- h "npm audit fix vite"
 
-assert_red "ПОЛНЫЙ argv (зонд гранта): pnpm audit --fix — флаг вне грамматики снимает грант" \
+assert_red "FULL argv (grant probe): pnpm audit --fix — flag outside grammar removes grant" \
   --contains '"decision": "block"' \
   -- h "pnpm audit --fix vite"
 
-assert_red "ПОЛНЫЙ argv (зонд гранта): licenses допускает только слово list" \
+assert_red "FULL argv (grant probe): licenses allows only the word list" \
   --contains '"decision": "block"' \
   -- h "pnpm licenses vite"
 
-assert_green "ПОЛНЫЙ argv: pnpm licenses list — ровно вычитанная форма" \
+assert_green "FULL argv: pnpm licenses list — exactly the read form" \
   -- h "pnpm licenses list"
 
-# ── SR-M-1: грант выдан ТОЛЬКО pnpm/npm, чьи семантики проверены ──────────────
-# Критерий PKG_QUERY_SPEC проверялся на pnpm и npm, а ключом стояли все пять
-# PKG_RUNNERS. ИЗМЕРЕНО: на turbo 2.11.7 `turbo why dev` запускает и таск `why`,
-# и таск `dev` — у turbo операнд САМ является именем таска; yarn 1.22.22 для 7 из
-# 15 имён проваливается в `yarn run <script>`. Шестнадцать форм
-# `turbo|yarn <granted> dev` переключились с BLOCK на ALLOW.
+# ── SR-M-1: grant given ONLY to pnpm/npm, whose semantics are verified ──────────
+# The PKG_QUERY_SPEC criterion was checked on pnpm and npm, with all five
+# PKG_RUNNERS as the key. MEASURED: on turbo 2.11.7 `turbo why dev` runs both
+# the `why` task and the `dev` task — with turbo the operand IS itself the task
+# name; yarn 1.22.22 falls through to `yarn run <script>` for 7 of 15 names.
+# Sixteen forms of `turbo|yarn <granted> dev` switched from BLOCK to ALLOW.
 #
-# Дырой это не стало только потому, что turbo.json не определяет ни одного из
-# пятнадцати имён, — то есть гейт был прав благодаря фактам, которых он не читает.
-# Заведи таск `info` — и гейт замолчит, причём молча: confident=True отключает и
-# readings(), то есть страховки тоже нет.
+# It was not a hole only because turbo.json defines none of the fifteen names —
+# so the gate was right thanks to facts it does not read. Add an `info` task —
+# and the gate falls silent, silently: confident=True disables both readings(),
+# so there is no safety net either.
 #
-# Часть этих случаев — ОСОЗНАННЫЕ ложные срабатывания (`turbo ls dev` только
-# печатает список). Это принятое направление: повтор стоит минуту, тихая дыра с
-# триггером в другом файле стоит базы.
+# Some of these cases are CONSCIOUS false positives (`turbo ls dev` just prints
+# a list). That is the accepted direction: a retry costs a minute, a silent hole
+# with a trigger in another file costs the database.
 for form in "why dev" "info dev" "ls dev" "ls preview" "outdated start"; do
-  assert_red "SR-M-1: turbo не получает грант: turbo $form" \
+  assert_red "SR-M-1: turbo does not get the grant: turbo $form" \
     --contains '"decision": "block"' \
     -- h "turbo $form"
-  assert_red "SR-M-1: yarn не получает грант: yarn $form" \
+  assert_red "SR-M-1: yarn does not get the grant: yarn $form" \
     --contains '"decision": "block"' \
     -- h "yarn $form"
 done
 
-assert_red "SR-M-1: bun тоже остаётся недостоверным" \
+assert_red "SR-M-1: bun also remains untrusted" \
   --contains '"decision": "block"' \
   -- h "bun why dev"
 
-# Обратная сторона: обычные формы turbo/yarn не начали отказываться.
+# The other side: ordinary turbo/yarn forms did not start refusing.
 for ok in "turbo build" "turbo test" "turbo run build --filter=@crm/web" "yarn install"; do
-  assert_green "SR-M-1 обратная сторона: ничего нового не запрещено: $ok" \
+  assert_green "SR-M-1 other side: nothing new is forbidden: $ok" \
     -- h "$ok"
 done
 
-assert_green "SR-M-1: грант pnpm/npm сохранён: npm why vite" \
+assert_green "SR-M-1: pnpm/npm grant preserved: npm why vite" \
   -- h "npm why vite"
 
-# ── CR-H-1: `-w` — одно слово, две грамматики ─────────────────────────────────
-# Для pnpm `-w` это `--workspace-root` и значения не берёт; для npm это
-# `--workspace <name>` и берёт. ИЗМЕРЕНО: `npm -w info start` отказывался на base
-# и проходил на head, а настоящий npm 10.7.0 запускал скрипт `start` в воркспейсе
-# с именем `info`. Достижимо только если воркспейс назван как одна из выданных
-# подкоманд — то есть гейт был прав благодаря факту, которого он не читает.
+# ── CR-H-1: `-w` — one word, two grammars ─────────────────────────────────────
+# For pnpm `-w` is `--workspace-root` and takes no value; for npm it is
+# `--workspace <name>` and takes one. MEASURED: `npm -w info start` refused on
+# base and passed on head, but real npm 10.7.0 runs the `start` script in the
+# workspace named `info`. Achievable only if the workspace is named after one of
+# the granted subcommands — so the gate was right thanks to a fact it does not read.
 for form in "start" "dev" "preview"; do
-  assert_red "CR-H-1: npm -w <workspace> $form — значение флага съедено, грант не выдан" \
+  assert_red "CR-H-1: npm -w <workspace> $form — flag value swallowed, grant not issued" \
     --contains '"decision": "block"' \
     -- h "npm -w info $form"
 done
-assert_red "CR-H-1: длинная форма тоже: npm --workspace info start" \
+assert_red "CR-H-1: long form too: npm --workspace info start" \
   --contains '"decision": "block"' \
   -- h "npm --workspace info start"
-assert_green "CR-H-1 обратная сторона: у pnpm -w булев (--workspace-root), запрос проходит" \
+assert_green "CR-H-1 other side: pnpm -w is boolean (--workspace-root), query passes" \
   -- h "pnpm -w ls"
 
-# ── CR-M-4: одна грамматика флагов на оба потребителя ─────────────────────────
-# Грант читал одну таблицу, предикат запуска — другую, и спасал более строгий из
-# них. Теперь оба зовут pkg_value_flags(). `--depth` объявлен БУЛЕВЫМ: его
-# грамматика зависит от позиции, и из двух чтений только это падает закрыто —
-# `--depth 2` до подкоманды оставляет `2` в позиции подкоманды, которой нет ни в
-# одной таблице запросов.
+# ── CR-M-4: one flag grammar for both consumers ───────────────────────────────
+# The grant read one table, the launch predicate another, and the stricter one
+# saved it. Now both call pkg_value_flags(). `--depth` is declared BOOLEAN: its
+# grammar depends on position, and of the two readings only this one fails closed
+# — `--depth 2` before the subcommand leaves `2` in the subcommand position,
+# which is in neither query table.
 for amb in "--depth vite ls" "--depth 2 ls vite"; do
-  assert_red "CR-M-4: неоднозначная позиция флага → грант не выдан: pnpm $amb" \
+  assert_red "CR-M-4: ambiguous flag position → grant not issued: pnpm $amb" \
     --contains '"decision": "block"' \
     -- h "pnpm $amb"
 done
-assert_green "CR-M-4: после подкоманды флаг однозначен: pnpm ls --depth 2 vite" \
+assert_green "CR-M-4: after the subcommand the flag is unambiguous: pnpm ls --depth 2 vite" \
   -- h "pnpm ls --depth 2 vite"
 
 # ── repros 2-4: a heredoc body is DATA, and a QUOTED delimiter proves it ───────
@@ -420,22 +420,22 @@ assert_green "CR-M-4: после подкоманды флаг однознач�
 # execution, not by reading: `cat <<'EOF'` with `$(echo X)` in the body prints
 # the text, `cat <<EOF` prints X).
 MD_NOTE=$'cat > notes.md <<\'EOF\'\n- `pnpm dev` boots the web app\n- `vite` is the bundler\n- `node dist/main` boots the api\nEOF'
-assert_green "РЕПРО-2: markdown-заметка, три упоминания в обратных кавычках (3 ложных срабатывания)" \
+assert_green "REPRO-2: markdown note, three backtick mentions (3 false positives)" \
   -- h "$MD_NOTE"
 
 PR_BODY=$'gh pr create --title t --body "$(cat <<\'EOF\'\nBefore: the gate refused `pnpm why vite`.\nEOF\n)"'
-assert_green "РЕПРО-3: текст описания PR в heredoc (1 ложное срабатывание)" \
+assert_green "REPRO-3: PR body text in heredoc (1 false positive)" \
   -- h "$PR_BODY"
 
 PY_HEREDOC=$'python3 - <<\'PYEOF\'\nprint("- `vite` is the bundler")\nprint("- `pnpm dev` boots the web app")\nPYEOF'
-assert_green "РЕПРО-4: строковые литералы python в heredoc (2 ложных срабатывания)" \
+assert_green "REPRO-4: python string literals in heredoc (2 false positives)" \
   -- h "$PY_HEREDOC"
 
 # `<<\EOF` quotes the delimiter exactly as `<<'EOF'` does (checked by running
 # bash, which prints the text unexpanded). HEREDOC_RE never matched this form,
 # so such a body used to be read as ordinary code.
 ESC_DELIM=$'cat > notes.md <<\\EOF\n$(pnpm --filter @crm/api dev)\nEOF'
-assert_green "РЕПРО-2/4 родственная форма: <<\\\\EOF тоже экранирует разделитель — тело инертно" \
+assert_green "REPRO-2/4 related form: <<\\\\EOF also escapes the delimiter — the body is inert" \
   -- h "$ESC_DELIM"
 
 # Found by attacking the span scanner rather than by reading it: an escaped
@@ -445,59 +445,59 @@ assert_green "РЕПРО-2/4 родственная форма: <<\\\\EOF тож
 # in the file verbatim, no marker file, nothing executed. A quoted delimiter is
 # inert no matter what precedes the opener.
 ESC_QUOTE_BEFORE=$'echo \\" ; cat > n.md <<\'EOF\'\n$(pnpm --filter @crm/api dev)\nEOF'
-assert_green "СУЖЕНИЕ: экранированная кавычка перед закавыченным heredoc — тело всё равно инертно (проверено исполнением)" \
+assert_green "NARROWING: escaped quote before quoted heredoc — body still inert (verified by execution)" \
   -- h "$ESC_QUOTE_BEFORE"
 
 # ── the other direction: an UNQUOTED body really is expanded by the shell ─────
 UNQ_SUBST=$'cat > out.txt <<EOF\n$(pnpm --filter @crm/api dev)\nEOF'
-assert_red "НЕ ослаблено: <<EOF без кавычек — подстановка в теле реально исполняется" \
+assert_red "NOT weakened: unquoted <<EOF — substitution in the body really executes" \
   --contains '"decision": "block"' \
   -- h "$UNQ_SUBST"
 
 UNQ_BACKTICK=$'cat > out.txt <<EOF\n`vite --port 3010`\nEOF'
-assert_red "НЕ ослаблено: <<EOF без кавычек, обратные кавычки в теле" \
+assert_red "NOT weakened: unquoted <<EOF, backticks in the body" \
   --contains '"decision": "block"' \
   -- h "$UNQ_BACKTICK"
 
 UNQ_DASH=$'cat > out.txt <<-EOF\n\t$(pnpm dev)\n\tEOF'
-assert_red "НЕ ослаблено: <<-EOF (срезание табов) без кавычек" \
+assert_red "NOT weakened: <<-EOF (tab stripping) unquoted" \
   --contains '"decision": "block"' \
   -- h "$UNQ_DASH"
 
 AFTER_HEREDOC=$'cat > note.md <<\'EOF\'\nnothing here\nEOF\npnpm --filter @crm/api dev'
-assert_red "НЕ ослаблено: запуск ПОСЛЕ закрытого heredoc — защита тела не покрывает соседа" \
+assert_red "NOT weakened: launch AFTER closed heredoc — body protection does not cover the neighbor" \
   --contains '"decision": "block"' \
   -- h "$AFTER_HEREDOC"
 
 BEFORE_HEREDOC=$'pnpm --filter @crm/api dev\ncat > note.md <<\'EOF\'\nnothing here\nEOF'
-assert_red "НЕ ослаблено: запуск ПЕРЕД heredoc" \
+assert_red "NOT weakened: launch BEFORE heredoc" \
   --contains '"decision": "block"' \
   -- h "$BEFORE_HEREDOC"
 
 # Quote-parity shapes, all of which DO launch in bash — the span scanner and the
 # segmenter walk quotes differently, and an exemption must never survive that.
 PARITY_1=$'echo "$(echo \\"x\\")" ; cat > n.md <<\'EOF\'\nnote\nEOF\npnpm --filter @crm/api dev'
-assert_red "ЧЁТНОСТЬ КАВЫЧЕК: кавычка внутри подстановки, затем heredoc, затем запуск" \
+assert_red "QUOTE PARITY: quote inside substitution, then heredoc, then launch" \
   --contains '"decision": "block"' \
   -- h "$PARITY_1"
 
 PARITY_2=$'echo "unclosed ; cat > n.md <<\'EOF\'\n$(pnpm --filter @crm/api dev)\nEOF'
-assert_red "ЧЁТНОСТЬ КАВЫЧЕК: незакрытая кавычка перед открывашкой" \
+assert_red "QUOTE PARITY: unclosed quote before opener" \
   --contains '"decision": "block"' \
   -- h "$PARITY_2"
 
 PARITY_3=$'cat > n.md <<\'EOF\'\nnote\nEOF\necho "$(pnpm --filter @crm/api dev)"'
-assert_red "ЧЁТНОСТЬ КАВЫЧЕК: запуск в подстановке ПОСЛЕ закавыченного тела" \
+assert_red "QUOTE PARITY: launch in substitution AFTER quoted body" \
   --contains '"decision": "block"' \
   -- h "$PARITY_3"
 
 PARITY_4=$'cat n.md <<\'A\' <<B\nfirst\nA\n$(pnpm --filter @crm/api dev)\nB'
-assert_red "ЧЁТНОСТЬ КАВЫЧЕК: два heredoc в одной строке, второй без кавычек" \
+assert_red "QUOTE PARITY: two heredocs on one line, second unquoted" \
   --contains '"decision": "block"' \
   -- h "$PARITY_4"
 
 PARITY_5=$'cat <<\'A\'\n`vite`\nA\ncat <<B\n$(pnpm --filter @crm/api dev)\nB'
-assert_red "ЧЁТНОСТЬ КАВЫЧЕК: закавыченное тело, затем незакавыченное с запуском" \
+assert_red "QUOTE PARITY: quoted body, then unquoted with launch" \
   --contains '"decision": "block"' \
   -- h "$PARITY_5"
 
@@ -509,12 +509,12 @@ assert_red "ЧЁТНОСТЬ КАВЫЧЕК: закавыченное тело, 
 # comment rule is shared, a span needs its terminator, and every span is
 # confirmed against the bodies the segmenter actually captured.
 CMT_SUBST=$'# cat > note.md <<\'EOF\'\n$(pnpm --filter @crm/api dev)\nEOF'
-assert_red "ДИФФЕРЕНЦИАЛ: открывашка heredoc спрятана в комментарии — \$() форма" \
+assert_red "DIFFERENTIAL: the heredoc opener is hidden in a comment — \$() form" \
   --contains '"decision": "block"' \
   -- h "$CMT_SUBST"
 
 CMT_BACKTICK=$'# cat > note.md <<\'EOF\'\n`vite --port 3010`\nEOF'
-assert_red "ДИФФЕРЕНЦИАЛ: открывашка heredoc спрятана в комментарии — обратные кавычки" \
+assert_red "DIFFERENTIAL: heredoc opener hidden in comment — backticks" \
   --contains '"decision": "block"' \
   -- h "$CMT_BACKTICK"
 
@@ -527,149 +527,149 @@ assert_red "ДИФФЕРЕНЦИАЛ: открывашка heredoc спрята�
 # removes. Asserted as a PAIR on purpose: the property is that they agree.
 CMT_TRAILING=$'cat > n.md <<\'EOF\' # note\n`pnpm dev`\nEOF'
 CMT_TRAILING_PLAIN=$'cat > n.md <<\'EOF\'\n`pnpm dev`\nEOF'
-assert_green "CR-M-3: heredoc с хвостовым комментарием — тело всё ещё данные" \
+assert_green "CR-M-3: heredoc with trailing comment — body still data" \
   -- h "$CMT_TRAILING"
-assert_green "CR-M-3: та же команда без комментария — тот же вердикт (пара)" \
+assert_green "CR-M-3: same command without comment — same verdict (pair)" \
   -- h "$CMT_TRAILING_PLAIN"
 
-# ...и обратная сторона той же правки — ГРУБОЕ правило на открывашке.
-# Хронология четырёх попыток (каждая правка закрывала одно и открывала другое):
-#   1) сбрасывать `pending` всегда       -> ложное срабатывание выше (CR-M-3);
-#   2) не сбрасывать никогда             -> fail-open на пяти формах
-#      `cat <<'EOF' $(true #)`: `#` съедает `)`, в одном чтении `$(` остаётся
-#      незакрытым, и спан освобождал тело, которое реально исполняется;
-#   3) считать глубину подстановок       -> ещё три fail-open, потому что
-#      счётчик — ТРЕТЬЕ независимое чтение того же текста: `$( (true) #)`
-#      не считает вложенную скобку, `$(`/бэктик внутри двойных кавычек не
-#      отслеживается вовсе, а `)` из case-шаблона (`$(case x in x) true #)`)
-#      закрывает ещё открытую подстановку.
-#   4) искать `(` или бэктик в строке открывашки -> всё ещё ДЕНИЛИСТ, а денилист
-#      по синтаксису shell всегда что-то упускает: продолжение строки обратным
-#      слэшем уносит `$(` на следующую физическую строку, а `${…}` и одинокий `$`
-#      не содержат ни одного отслеживаемого символа;
-#   5) ТЕКУЩЕЕ — тест ПЕРЕВЁРНУТ: защита сохраняется, только если остаток
-#      ЛОГИЧЕСКОЙ строки открывашки состоит из разрешённого — пробелы,
-#      комментарий, редиректы и пайпы. Всё прочее, известное или нет, защиту
-#      снимает. Обойти конструкцией, о которой никто не подумал, нельзя: её нет
-#      в списке, значит она падает закрыто ПО ОПРЕДЕЛЕНИЮ.
-# Это тот же приём, что уже сделан в PKG_QUERY_SPEC, и контраст — главный урок:
-# аллоулист сошёлся за один раунд, денилист занял пять.
-# Ни один из этих случаев не должен снова стать зелёным через «оптимизацию»
-# обратно к поиску опасных символов.
+# ...and the flip side of the same fix — the CRUDE rule on the opener.
+# Chronology of four attempts (each fix closed one and opened another):
+#   1) reset `pending` always        -> false positive above (CR-M-3);
+#   2) never reset                     -> fail-open on five forms
+#      `cat <<'EOF' $(true #)`: `#` swallows `)`, in one reading `$(` remains
+#      unclosed, and the span released the body that really executes;
+#   3) count substitution depth        -> three more fail-open, because the
+#      counter is a THIRD independent reading of the same text: `$( (true) #)`
+#      does not count the nested paren, `$(`/backtick inside double quotes is
+#      not tracked at all, and `)` from a case template (`$(case x in x) true #)`)
+#      closes a still-open substitution;
+#   4) look for `(` or backtick in the opener line -> still a DENYLIST, and a
+#      denylist on shell syntax always misses something: a line continuation
+#      with backslash carries `$(` to the next physical line, and `${…}` and a
+#      lone `$` contain no tracked character;
+#   5) CURRENT — the test is INVERTED: protection is preserved only if the
+#      remainder of the LOGICAL opener line consists of allowed — spaces,
+#      comment, redirects and pipes. Everything else, known or not, removes
+#      protection. Bypassing via a construct nobody thought of is impossible:
+#      it's not in the list, so it fails closed BY DEFINITION.
+# This is the same trick already done in PKG_QUERY_SPEC, and the contrast is
+# the main lesson: the allowlist converged in one round, the denylist took five.
+# None of these cases should ever turn green again via "optimization" back to
+# searching for dangerous characters.
 CMT_IN_SUBST=$'cat <<\'EOF\' $(true #)\n`vite`\nEOF\n)'
-assert_red "CR-M-3 fail-open: \$(true #) съедает скобку — освобождения не даём" \
+assert_red "CR-M-3 fail-open: \$(true #) swallows the paren — no exemption granted" \
   --contains '"decision": "block"' \
   -- h "$CMT_IN_SUBST"
 
 CMT_IN_SUBST2=$'cat <<\'EOF\' $(true #)\n`pnpm --filter @crm/api dev`\nEOF\n)'
-assert_red "CR-M-3 fail-open: то же с pnpm dev в теле" \
+assert_red "CR-M-3 fail-open: same with pnpm dev in the body" \
   --contains '"decision": "block"' \
   -- h "$CMT_IN_SUBST2"
 
 CMT_IN_BACKTICK=$'cat <<\'EOF\' `true #`\n`vite`\nEOF\n`'
-assert_red "CR-M-3 fail-open: обратные кавычки вместо \$()" \
+assert_red "CR-M-3 fail-open: backticks instead of \$()" \
   --contains '"decision": "block"' \
   -- h "$CMT_IN_BACKTICK"
 
 CMT_IN_SUBST_NESTED=$'cat <<\'EOF\' $(echo $(true #))\n`vite`\nEOF\n)'
-assert_red "CR-M-3 fail-open: два уровня вложенности" \
+assert_red "CR-M-3 fail-open: two levels of nesting" \
   --contains '"decision": "block"' \
   -- h "$CMT_IN_SUBST_NESTED"
 
-# Попытка 3 (подсчёт глубины) ломалась ровно на этих трёх. Грубое правило их не
-# различает — и именно поэтому проходит.
+# Attempt 3 (depth counting) broke exactly on these three. The crude rule does
+# not distinguish them — and that's why it passes.
 CMT_NESTED_PAREN=$'cat <<\'EOF\' $( (true) #)\n`vite`\nEOF\n)'
-assert_red "попытка-3 a: вложенная некавыченная скобка \$( (true) #)" \
+assert_red "attempt-3 a: nested unquoted paren \$( (true) #)" \
   --contains '"decision": "block"' \
   -- h "$CMT_NESTED_PAREN"
 
 CMT_CASE_PAREN=$'cat <<\'EOF\' $(case x in x) true #)\n`vite`\nEOF\n)'
-assert_red "попытка-3 b: скобка case-шаблона \$(case x in x) true #)" \
+assert_red "attempt-3 b: case template paren \$(case x in x) true #)" \
   --contains '"decision": "block"' \
   -- h "$CMT_CASE_PAREN"
 
-# Эта форма — СИНТАКСИЧЕСКАЯ ОШИБКА bash ("bad substitution: no closing ')'",
-# проверено исполнением: не запускается ничего). Грубое правило отказывает и ей:
-# это переплата, а не находка, и она дешевле разбора состояния кавычек.
+# This form is a bash SYNTAX ERROR ("bad substitution: no closing ')'",
+# verified by execution: nothing runs). The crude rule refuses it too:
+# that's overpayment, not a finding, and it's cheaper than parsing quote state.
 CMT_IN_DQUOTE=$'cat <<\'EOF\' "$(true #)"\n`vite`\nEOF\n)'
-assert_red "попытка-3 c: \$( внутри двойных кавычек (переплата, форма не исполняется)" \
+assert_red "attempt-3 c: \$( inside double quotes (overcautious, the form does not run)" \
   --contains '"decision": "block"' \
   -- h "$CMT_IN_DQUOTE"
 
-# Попытка 4 (поиск опасных символов) ломалась на этих четырёх: ни один из них не
-# содержит `(` или бэктика в строке открывашки — именно поэтому денилист и
-# заменён аллоулистом.
+# Attempt 4 (searching for dangerous characters) broke on these four: none of
+# them contains `(` or backtick in the opener line — exactly why the denylist
+# was replaced with the allowlist.
 CONT_SUBST=$'cat <<\'EOF\' \\\n$(true #)\n`vite`\nEOF\n)'
-assert_red "попытка-4 a: продолжение строки уносит \$( на следующую физическую строку" \
+assert_red "attempt-4 a: a line continuation moves \$( to the next physical line" \
   --contains '"decision": "block"' \
   -- h "$CONT_SUBST"
 
 CONT_DOLLAR=$'cat <<\'EOF\' $\\\n(true #)\n`vite`\nEOF\n)'
-assert_red "попытка-4 b: \$ перед продолжением, скобка на следующей строке" \
+assert_red "attempt-4 b: \$ before the continuation, the bracket on the next line" \
   --contains '"decision": "block"' \
   -- h "$CONT_DOLLAR"
 
 BRACE_EXP=$'cat <<\'EOF\' ${x:-#}\n`vite`\nEOF'
-assert_red "попытка-4 c: \${…} в строке открывашки" \
+assert_red "attempt-4 c: \${…} in the opener line" \
   --contains '"decision": "block"' \
   -- h "$BRACE_EXP"
 
 BARE_DOLLAR=$'cat <<\'EOF\' $\n`vite`\nEOF'
-assert_red "попытка-4 d: одинокий \$ в строке открывашки" \
+assert_red "attempt-4 d: a lone \$ in the opener line" \
   --contains '"decision": "block"' \
   -- h "$BARE_DOLLAR"
 
 SEMI_LAUNCH=$'cat <<\'EOF\' ; pnpm --filter @crm/api dev\nnote\nEOF'
-assert_red "аллоулист: \`;\` не в списке — запуск на строке открывашки не прячется" \
+assert_red "allowlist: \`;\` is not listed — a launch on the opener line does not hide" \
   --contains '"decision": "block"' \
   -- h "$SEMI_LAUNCH"
 
-# Обратная сторона аллоулиста: то, что в нём ЕСТЬ, защиту не снимает — иначе
-# правило переплачивало бы на каждой обычной записи файла.
+# The flip side of the allowlist: what IS in it does not remove protection —
+# otherwise the rule would overpay on every ordinary file write.
 for tail in "> out.txt" "> out.txt 2>&1" "| tee out.txt" "# note"; do
   OK_TAIL=$'cat <<\'EOF\' '"$tail"$'\n`vite`\nEOF'
-  assert_green "аллоулист: разрешённый хвост защиту не снимает: $tail" \
+  assert_green "allowlist: allowed tail does not remove protection: $tail" \
     -- h "$OK_TAIL"
 done
 
-# ── попытка 6: край самого аллоулиста — наше «пробел» шире, чем у bash ────────
-# Это уже не пропущенная конструкция, а расхождение определений. Границу слова
-# перед `#` решал самодельный `isspace()`, а он принимает `\r`, `\v`, `\f`,
-# которые bash пробелом НЕ считает: подделанная граница срезала хвост, и
-# аллоулист пропускал то, что bash исполнит. Лечится так же, как CR-M-4 —
-# не повторять правило, а позвать его: `_starts_word`, тот же предикат, что
-# в основном цикле. Он же исправляет и обратную сторону: bash начинает слово
-# после `|`, поэтому `|#` — настоящий комментарий, и `isspace()` его терял.
+# ── attempt 6: the outer edge of the allowlist — our "space" is wider than bash's ────────
+# This is not a missed construct but a divergence of definitions. The word
+# boundary before `#` was decided by a hand-rolled `isspace()`, which accepts
+# `\r`, `\v`, `\f`, which bash does NOT consider spaces: a forged boundary cut
+# the tail, and the allowlist let through what bash will execute. Fixed the same
+# way as CR-M-4 — don't repeat the rule, CALL it: `_starts_word`, the same
+# predicate as in the main loop. It also fixes the reverse side: bash starts a
+# word after `|`, so `|#` is a real comment, and `isspace()` lost it.
 for ws in 'ws_r:\r' 'ws_v:\v' 'ws_f:\f'; do
   name="${ws%%:*}"; chr="${ws##*:}"
   FORGED=$(printf 'cat <<'"'"'EOF'"'"' $(true)%b#)\n`vite`\nEOF' "$chr")
-  assert_red "попытка-6: подделанная граница комментария ($name) — защиту не даём" \
+  assert_red "attempt-6: forged comment boundary ($name) — no protection granted" \
     --contains '"decision": "block"' \
     -- h "$FORGED"
 done
 
 BARE_CR=$(printf 'cat <<'"'"'EOF'"'"' \r$(true #)\n`vite`\nEOF')
-assert_red "попытка-6: одинокий \\r в хвосте — не пробел для bash" \
+assert_red "attempt-6: lone \\r in the tail — not a space for bash" \
   --contains '"decision": "block"' \
   -- h "$BARE_CR"
 
-# Обратная сторона того же предиката: bash начинает слово после `|`, значит это
-# комментарий, и хвост остаётся разрешённым.
+# The flip side of the same predicate: bash starts a word after `|`, so this is
+# a comment, and the tail remains allowed.
 PIPE_CMT=$'cat <<\'EOF\' |# note\n`vite`\nEOF'
-assert_green "попытка-6 обратная сторона: |# — настоящий комментарий" \
+assert_green "attempt-6 other side: |# — real comment" \
   -- h "$PIPE_CMT"
 
 TAB_CMT=$'cat <<\'EOF\'\t# note\n`vite`\nEOF'
-assert_green "попытка-6: таб перед комментарием — пробел и для bash" \
+assert_green "attempt-6: tab before comment — space for bash too" \
   -- h "$TAB_CMT"
 
 UNTERMINATED=$'cat > note.md <<\'EOF\'\n$(pnpm --filter @crm/api dev)'
-assert_red "ДИФФЕРЕНЦИАЛ: heredoc без терминатора — неопределённость не даёт освобождения" \
+assert_red "DIFFERENTIAL: heredoc without terminator — uncertainty grants no exemption" \
   --contains '"decision": "block"' \
   -- h "$UNTERMINATED"
 
 DELIM_PAREN=$'echo "$(cat <<\'EOF\'\nnote\nEOF)" && $(pnpm --filter @crm/api dev)'
-assert_red "ДИФФЕРЕНЦИАЛ: терминатор в форме \`EOF)\`, затем запуск" \
+assert_red "DIFFERENTIAL: the terminator has the form \`EOF)\`, then a launch" \
   --contains '"decision": "block"' \
   -- h "$DELIM_PAREN"
 
@@ -678,15 +678,15 @@ assert_red "ДИФФЕРЕНЦИАЛ: терминатор в форме \`EOF)\
 # listened on :3000 against the owner's LIVE database for about two minutes. The
 # launcher carries no inline environment at all in that shape, which is exactly
 # why "it has no DATABASE_URL on the line" can never be a reason to allow.
-assert_red "PR #485: запуск без inline DATABASE_URL" \
+assert_red "PR #485: launch without inline DATABASE_URL" \
   --contains '"decision": "block"' \
   -- h "pnpm --filter @crm/api dev"
 
-assert_red "PR #485: запуск без inline порта" \
+assert_red "PR #485: launch without inline port" \
   --contains '"decision": "block"' \
   -- h "DATABASE_URL=postgresql://h:5432/crm_qa pnpm --filter @crm/api dev"
 
-assert_red "PR #485: собранный API, окружение целиком унаследовано" \
+assert_red "PR #485: built API, environment fully inherited" \
   --contains '"decision": "block"' \
   -- h "node apps/api/dist/main.js"
 
@@ -863,8 +863,8 @@ ROWS
 # ── fix round 6 (#1659 SR-M-1 / CR-M-1): a glob that starts the command word after a word ──
 # `(` is a subshell only at command position; after a wrapper (`command (v)ite`) zsh globs it.
 # Every wrapper cmdscan knows x every round-5 glob spelling (helper in lib/hook-harness.sh);
-# `dev-ttl.sh vite` is allowed literally, so 28 of 29 wrappers are kept.
-glob_wrapper_table h '"decision": "block"' vite "" 252 \
+# `dev-ttl.sh vite` is allowed literally, so 29 of 30 wrappers are kept.
+glob_wrapper_table h '"decision": "block"' vite "" 261 \
   '(v)ite' '(v|x)ite' '^x' '*ite' '?ite' '[v]ite' 'vite<1-2>' 'vite#' 'vite~x'
 while IFS= read -r c <&3; do
   c=${c//<NL>/$'\n'}
@@ -897,5 +897,17 @@ foo (bar) baz
 echo (a)
 command <1-2>ite
 ROWS
+
+for r in '&>/dev/null' '&>>/tmp/o' '&>|/tmp/o' '&>!/tmp/o' '>/dev/null' '>>/tmp/o' '>&2' '>|/tmp/o' '</dev/null'; do
+  assert_red "a redirection glued to a word: $r" --contains '"decision": "block"' -- h "pnpm dev$r"
+done
+
+# A quote in the pattern of an expansion does not end the text around it.
+for v in '"${v%'"'"'"'"'"'}"' '"${v//'"'"'"'"'"'/}"' \
+  '"${v[0]%'"'"'"'"'"'}"' '"${v%'"'"'"}'"'"'}"'; do
+  assert_red "a launch behind v=$v" --contains '"decision": "block"' -- h "v=$v && pnpm dev"
+  assert_red "a launch between two of v=$v" --contains '"decision": "block"' -- h "v=$v && pnpm dev && w=$v"
+  assert_green "its text behind v=$v" -- h "v=$v && echo \"never pnpm dev\""
+done
 
 guard_test_summary "test-pre-bash-devserver-ttl-gate.sh"

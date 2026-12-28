@@ -10,7 +10,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { transactionAuditLog, transactions } from '../database/schema'
 import { TransactionEntryService } from './transaction-entry.service'
-import { liveReceiptSelect } from './__test-helpers__/live-receipt-select'
 
 const dialect = new PgDialect()
 const sqlOf = (where: unknown) => dialect.sqlToQuery(where as never)
@@ -34,12 +33,30 @@ const kyivDay = (offsetDays: number) =>
     timeZone: 'Europe/Kyiv',
   })
 
-function make(opts: { receiver?: Record<string, unknown> | null; updated?: unknown[] } = {}) {
+function make(
+  opts: {
+    receiver?: Record<string, unknown> | null
+    /** The receiver under the lock of the write transaction; default unchanged since the read. */
+    lockedReceiver?: Record<string, unknown> | null
+    updated?: unknown[]
+  } = {},
+) {
   const inserted: Record<string, unknown>[] = []
   const audits: Record<string, unknown>[] = []
+  const locks: string[] = []
   const updates: { set: Record<string, unknown>; where: unknown; returning: unknown }[] = []
   const dbtx = {
-    select: liveReceiptSelect,
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          for: async (mode: string) => {
+            locks.push(mode)
+            if (opts.lockedReceiver === null) return []
+            return [opts.lockedReceiver ?? opts.receiver ?? RECEIVER]
+          },
+        }),
+      }),
+    }),
     update: (table: unknown) => {
       expect(table).toBe(transactions)
       return {
@@ -84,7 +101,7 @@ function make(opts: { receiver?: Record<string, unknown> | null; updated?: unkno
   }
   const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
   const svc = new TransactionEntryService(db as never, lifecycle as never)
-  return { svc, inserted, audits, updates, usersFindFirst, transaction, lifecycle }
+  return { svc, inserted, audits, locks, updates, usersFindFirst, transaction, lifecycle }
 }
 
 describe('TransactionEntryService.createAdminTransfer — MANAGER handover', () => {
@@ -196,6 +213,26 @@ describe('TransactionEntryService.createAdminTransfer — MANAGER handover', () 
       senderId: ADMIN.id,
       receiverId: 'manager-2',
     })
+  })
+
+  it.each([
+    ['demoted', { role: 'SENIOR', archivedAt: null }, 'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN'],
+    [
+      'archived',
+      { role: 'MANAGER', archivedAt: new Date('2026-12-01T00:00:00Z') },
+      'FINANCE_TRANSFER_RECEIVER_ARCHIVED',
+    ],
+    ['deleted', null, 'FINANCE_TRANSFER_RECIPIENT_MUST_BE_ADMIN'],
+  ])('refuses a receiver %s after the read: locked, nothing written', async (_, locked, code) => {
+    const h = make({
+      receiver: { id: 'manager-2', role: 'MANAGER', archivedAt: null },
+      lockedReceiver: locked,
+    })
+    await expect(
+      h.svc.createAdminTransfer({ ...base, receiverId: 'manager-2' }, ADMIN),
+    ).rejects.toMatchObject({ response: { code }, status: 400 })
+    expect(h.locks).toEqual(['share'])
+    expect(h.inserted).toHaveLength(0)
   })
 
   it('keeps the 400 for an ADMIN transfer to a role that is neither ADMIN nor MANAGER', async () => {

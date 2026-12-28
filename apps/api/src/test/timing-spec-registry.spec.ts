@@ -16,7 +16,7 @@
  * otherwise turn the timing guarantees off without a single red check.
  */
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { REPO_ROOT } from './__test-helpers__/repo-root'
 
@@ -63,7 +63,8 @@ function findTimingSpecs(dir: string): string[] {
     if (entry.name === 'node_modules') continue
     const full = join(dir, entry.name)
     if (entry.isDirectory()) found.push(...findTimingSpecs(full))
-    else if (entry.name.endsWith('.timing.spec.ts')) found.push(relative(SRC_ROOT, full))
+    else if (entry.name.endsWith('.timing.spec.ts'))
+      found.push(relative(SRC_ROOT, full).split(sep).join('/'))
   }
   return found
 }

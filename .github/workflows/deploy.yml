@@ -10,10 +10,12 @@ name: Deploy
 #    therefore NOT covered here.
 #
 # 2. `workflow_dispatch`
+#    Only from `main`: a run started from another ref deploys nothing and fails with an
+#    error that says so (job `only-from-main`).
 #    Used for:
 #      a) Manual one-off runs with `image_tag` LEFT EMPTY — builds and
-#         publishes fresh images from whatever ref triggered this run (main
-#         by default), exactly like the automatic `push`/`schedule` paths.
+#         publishes fresh images from `main`, exactly like the automatic
+#         `push`/`schedule` paths.
 #      b) Rollback — `image_tag` set to an EXISTING git SHA already published
 #         in GHCR (task-infra-rollback-deploys-not-rebuilds). This SKIPS the
 #         build/publish steps entirely (`build` job's `if: inputs.image_tag
@@ -89,7 +91,9 @@ concurrency:
   # a rollback in front, start the rollback first and then cancel the running deploy (the
   # other order starts the run that already waits), and hold merges: a later one replaces
   # a waiting rollback. The lock in deploy-stack-on-vps.sh keeps the two scripts apart.
-  group: deploy-production
+  # A run from another ref is refused, so it gets its own group and never replaces a
+  # deploy that waits.
+  group: deploy-production${{ github.ref != 'refs/heads/main' && '-refused' || '' }}
   cancel-in-progress: false
 
 env:
@@ -139,6 +143,18 @@ permissions:
   contents: read
 
 jobs:
+  # Without this job a start from another branch would end with every job skipped and no word why.
+  only-from-main:
+    name: Refuse a start from another branch
+    if: github.ref != 'refs/heads/main'
+    runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::Nothing was deployed. This workflow works only from the main branch. Start it again: gh workflow run deploy.yml --ref main (plus the same inputs)."
+          exit 1
+
   # ── 1. Build & push images to GHCR ───────────────────────────────────────
   # security review (PR #613 round 2, SR-M-3) — INVARIANT for anyone adding a
   # new `build-args:` line to either build step below, written down here
@@ -177,6 +193,9 @@ jobs:
   #   all is decided by this comment. Its known limits are in its header.
   build:
     name: Build & Push to GHCR
+    # The job runs only when started from main, and every other job but `only-from-main` needs it. A
+    # rollback starts from main too: `image_tag` selects the version, not the ref.
+    if: github.ref == 'refs/heads/main'
     # Every job has a limit: a hung one blocks all later deploys. Normal here: 6 to 8 minutes.
     timeout-minutes: 30
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
@@ -194,7 +213,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Resolve image tag
         id: meta
@@ -221,10 +240,8 @@ jobs:
           #                  chooses it freely (any existing git SHA).
           #   actual_commit = WHAT was really checked out and compiled — a
           #                  FACT. The checkout step above has no `ref:`, so
-          #                  it always builds from whatever ref triggered
-          #                  this run (main HEAD for push/schedule, or the
-          #                  branch picked in the dispatch UI — main by
-          #                  default) REGARDLESS of what image_tag says.
+          #                  it always builds the `main` commit this run
+          #                  started on, REGARDLESS of what image_tag says.
           #
           # security review (PR #613 round 3, SR-H-2): a prior version of
           # this workflow fed GIT_COMMIT from image_tag, which conflated the
@@ -321,7 +338,7 @@ jobs:
           echo "build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -336,7 +353,7 @@ jobs:
       - name: Set up Docker Buildx
         id: buildx
         continue-on-error: true
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         # Docker Hub mirror, same settings as ci.yml (backlog 581).
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
@@ -345,7 +362,7 @@ jobs:
               mirrors = ["mirror.gcr.io"]
       - name: Set up Docker Buildx (default image, when the mirror is down)
         if: steps.buildx.outcome == 'failure'
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # ── Rollback path: verify the requested tag actually exists ─────────
       # task-infra-rollback-deploys-not-rebuilds: when INPUT_TAG is set (see
@@ -431,8 +448,8 @@ jobs:
       # `steps.meta.outputs.image_tag` — the SAME operator-chosen label the
       # tag itself is, so a poisoned tag poisons that value identically and
       # it proves nothing. Checking the API image only is deliberate, not an
-      # oversight — see docs/runbooks/deployment.md §9 "Проверка после
-      # отката" for the operator-facing version of this same caveat.
+      # oversight — see docs/runbooks/deployment.md §9 "Verification after
+      # a rollback" for the operator-facing version of this same caveat.
       #
       # `docker buildx imagetools inspect --format '{{json .Image.Config.Env}}'`
       # reads the image CONFIG blob (Env vars), not layers — confirmed live
@@ -618,7 +635,7 @@ jobs:
       # (possibly abbreviated) rollback target locally.
       - name: Checkout (rollback target file verification) — full history
         if: ${{ inputs.image_tag != '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -826,7 +843,7 @@ jobs:
       # job (above `build:`) before adding a new build-arg.
       - name: Build & push API image
         if: ${{ inputs.image_tag == '' }}
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/api/Dockerfile
@@ -842,11 +859,9 @@ jobs:
 
       # ── Landing Turnstile site key — warn (do not fail) if unset ────────
       # task-vacancies-api (PR #390) adds a Cloudflare Turnstile widget to the
-      # public vacancy-apply form on the landing page. That PR has not merged
-      # yet at the time this infra-PR lands, so the form/widget do not exist
-      # in the bundle either — an empty build-arg here is expected and safe
-      # until #390 merges and the VITE_TURNSTILE_SITE_KEY secret is created
-      # (see docs/runbooks/deployment.md "Turnstile secrets").
+      # public vacancy-apply form on the landing page. The secret exists, so an
+      # empty build-arg is drift: the form would ship without its widget (see
+      # docs/runbooks/deployment.md "Turnstile secrets").
       #
       # task-infra-rollback-deploys-not-rebuilds: gated the same as the two
       # `docker/build-push-action` steps around it — this warning is about a
@@ -860,7 +875,7 @@ jobs:
           SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
         run: |
           if [ -z "$SITE_KEY" ]; then
-            echo "::warning::VITE_TURNSTILE_SITE_KEY secret is not set — landing bundle will build WITHOUT a Turnstile site key. Expected until PR #390 (vacancy-apply form) merges; see docs/runbooks/deployment.md 'Turnstile secrets'."
+            echo "::warning::VITE_TURNSTILE_SITE_KEY secret is not set — landing bundle will build WITHOUT a Turnstile site key, so the vacancy-apply form has no widget; see docs/runbooks/deployment.md 'Turnstile secrets'."
           fi
 
       # ── Build nginx image (includes Landing + CRM SPA) ──────────────────
@@ -876,27 +891,21 @@ jobs:
       # it carries no sensitive value, just a feature switch) that flips the
       # CRM telemetry SDK from its default-DENY no-op to active. See
       # nginx/Dockerfile's crm-builder stage comment for the full
-      # isTelemetryEnabled() contract. Safe regardless of merge order with
-      # #415: before #415 merges the telemetry/ module doesn't exist yet, so
-      # this arg is simply unused by the build.
+      # isTelemetryEnabled() contract.
       #
       # task-infra-locale-edge: four MORE optional build-args, same no-op-
       # when-unset pattern as VITE_TURNSTILE_SITE_KEY above — the IndexNow
-      # key file + Bing/Yandex verification files (AC B6/B7). None of these
-      # secrets exist yet at the time this PR lands (the owner sets them up
-      # per scripts/devops/locale-routing-runbook.md §7/§8) — an empty value
+      # key file + Bing/Yandex verification files (AC B6/B7). The owner sets
+      # these secrets up per scripts/devops/locale-routing-runbook.md §7/§8 — an empty value
       # here is expected and safe: nginx/Dockerfile's generation step prints
       # an explicit ::warning:: and leaves the corresponding endpoint absent
       # (404) rather than serving anything broken.
       #
-      # task-infra-contact-email-env (this infra-PR) / feature/landing-contact-form
-      # (parallel branch, not yet merged at the time this PR lands): the
+      # task-infra-contact-email-env / feature/landing-contact-form: the
       # public contact-email address shown on the landing page as a fallback
       # channel. This is a plain build-time CONSTANT, not a GitHub secret —
-      # it carries no sensitive value (see scripts/devops/contact-email-runbook.md).
-      # An unused build-arg is harmless if the parallel branch ends up wiring
-      # this differently (e.g. hardcoding the address instead of reading a
-      # Vite env var) — see nginx/Dockerfile's landing-builder stage comment.
+      # it carries no sensitive value (see scripts/devops/contact-email-runbook.md
+      # and nginx/Dockerfile's landing-builder stage comment).
       #
       # task-csp-reports-and-flip (Part B): CRM_CSP_MODE reads from THIS
       # workflow's own top-level `env:` block (see comment there) — the
@@ -918,7 +927,7 @@ jobs:
       # before adding a new build-arg.
       - name: Build & push nginx image
         if: ${{ inputs.image_tag == '' }}
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: nginx/Dockerfile
@@ -965,7 +974,7 @@ jobs:
       # required media dependency even though the Workers-AI integration also
       # happens to consume the same GitHub secret.
       - name: Checkout deployment validation
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validate meeting recorder media R2 deployment inputs
         env:
@@ -987,6 +996,11 @@ jobs:
       # its first server write. A step of its own that writes nothing: a cancelled run can leave
       # this shell waiting too, and it must not write old values after the next run. The lock is
       # free again when the step ends: `concurrency` lets no other run write meanwhile.
+      # `pgrep` finds a script that has not taken the lock yet or still waits for it. Only its exit
+      # code 1 says "no such script": 2 and 3 mean that it could not look. The `[.]`
+      # keeps this step, whose text is in its own command line, from finding itself.
+      # copy-compose and `deploy` start with the same step, because "Re-run failed jobs" skips
+      # the jobs that passed (test-deploy-stack-lock.sh compares the three).
       - name: Wait for a deploy script left on the server
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
@@ -999,12 +1013,16 @@ jobs:
           command_timeout: 15m
           script: |
             set -euo pipefail
+            command -v pgrep >/dev/null || { echo "ERROR: pgrep is not installed on this server, so a running deploy script cannot be seen. This run changed nothing."; exit 1; }
             mkdir -p /opt/crm
             exec 9>/opt/crm/.deploy.lock
-            flock -w 600 9 || {
-              echo "ERROR: an earlier deploy script is still running on this server (/opt/crm/.deploy.lock is held). This run changed nothing. Wait for it to end, then start the deploy again."
-              exit 1
-            }
+            for _ in $(seq 1 120); do
+              found=0; pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null || found=$?
+              if [ "$found" = 1 ] && flock -n 9; then exit 0; fi
+              sleep 5
+            done
+            echo "ERROR: an earlier deploy script or a salary month shift is still running on this server, or pgrep fails (its last exit code: $found, 0 = a deploy script runs, 2 or 3 = pgrep failed). This step changed nothing. Wait for that job to end, then start the deploy again."
+            exit 1
 
       - name: Write .env.production via SSH
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
@@ -1036,13 +1054,10 @@ jobs:
           # as an opaque container crash-loop later. See
           # docs/runbooks/deployment.md "Turnstile secrets".
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
-          # task-infra-telemetry-digest (T3) / task-telemetry-api (T1, PR #412,
-          # NOT yet merged to main at the time this infra-PR lands): same
-          # fail-fast refine() pattern as TURNSTILE_SECRET_KEY above —
+          # task-infra-telemetry-digest (T3) / task-telemetry-api (T1, PR #412):
+          # same fail-fast refine() pattern as TURNSTILE_SECRET_KEY above —
           # apps/api/src/config/env.ts crash-loops in production without
-          # real values for these two. Both GH secrets already exist (created
-          # ahead of #412 on purpose), so the fail-loud check below passes
-          # today and simply keeps passing once #412 merges. See
+          # real values for these two, hence the fail-loud check below. See
           # scripts/devops/telemetry-digest-runbook.md.
           TELEMETRY_DIGEST_TOKEN: ${{ secrets.TELEMETRY_DIGEST_TOKEN }}
           TELEMETRY_SESSION_SALT: ${{ secrets.TELEMETRY_SESSION_SALT }}
@@ -1054,8 +1069,7 @@ jobs:
           GOOGLE_INDEXING_SA_EMAIL: ${{ secrets.GOOGLE_INDEXING_SA_EMAIL }}
           GOOGLE_INDEXING_SA_KEY_B64: ${{ secrets.GOOGLE_INDEXING_SA_KEY_B64 }}
           PUBLIC_LANDING_ORIGIN: ${{ secrets.PUBLIC_LANDING_ORIGIN }}
-          # task-infra-contact-email-env (this infra-PR) / feature/landing-contact-form
-          # (parallel branch, not yet merged at the time this PR lands): the
+          # task-infra-contact-email-env / feature/landing-contact-form: the
           # public contact-form endpoint (POST /api/public/contact) sends
           # email via the Resend HTTP API. OPTIONAL like GOOGLE_INDEXING_SA_*
           # above (NOT fail-loud like TURNSTILE_SECRET_KEY) — per the task
@@ -1068,11 +1082,9 @@ jobs:
           # below (still non-fatal).
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           # task-infra-wire-cloudflare-ai: both OPTIONAL, same class as
-          # GOOGLE_INDEXING_SA_*/PUBLIC_LANDING_ORIGIN above — the resume-
-          # generation layer that will actually call Cloudflare Workers AI
-          # (POST .../ai/run/<model>) has not merged yet, so apps/api does not
-          # read either var today; a future deploy simply starts picking them
-          # up once that layer lands. No fail-loud check here on purpose. The
+          # GOOGLE_INDEXING_SA_*/PUBLIC_LANDING_ORIGIN above — @crm/inference
+          # reads them to call Cloudflare Workers AI and works without that
+          # provider when they are unset. No fail-loud check here on purpose. The
           # `deploy` job's own "Verify Cloudflare Workers AI token" step (runs
           # on the runner, before this job even starts pulling images) is the
           # only place these two are checked for validity — see that step's
@@ -1139,9 +1151,7 @@ jobs:
             fi
 
             # task-infra-telemetry-digest (T3) / task-telemetry-api (T1, PR #412):
-            # same fail-loud pattern as TURNSTILE_SECRET_KEY above. Both secrets
-            # already exist in GitHub Actions (created ahead of #412 on purpose),
-            # so this check passes today and keeps passing once #412 merges.
+            # same fail-loud pattern as TURNSTILE_SECRET_KEY above.
             if [ -z "$TELEMETRY_DIGEST_TOKEN" ]; then
               echo "ERROR: TELEMETRY_DIGEST_TOKEN secret is not set in GitHub Actions."
               echo "The production API fails fast on boot without it (apps/api/src/config/env.ts refine, task-telemetry-api PR #412)."
@@ -1173,7 +1183,7 @@ jobs:
 
             mkdir -p /opt/crm
             # All variables below come from the envs: list above (SSH env channel).
-            # No ${{ secrets.* }} interpolation happens here — safe from injection.
+            # No secret is interpolated here by an expression: safe from injection.
             # Create (or keep) the file owner-only before any secret is written (SR LOW, PR #1355).
             (umask 077; touch /opt/crm/.env.production; chmod 600 /opt/crm/.env.production)
             cat > /opt/crm/.env.production << 'ENVEOF'
@@ -1268,13 +1278,10 @@ jobs:
 
             # task-infra-wire-cloudflare-ai: same conditional-write pattern as
             # GOOGLE_INDEXING_SA_*/RESEND_API_KEY above — skip the line entirely
-            # when unset rather than writing an empty `CLOUDFLARE_AI_TOKEN=`. The
-            # resume-generation layer that reads these has not merged yet, so an
-            # unset value here is today's expected steady state, not drift (no
-            # ::warning:: needed, unlike RESEND_API_KEY which the owner had
-            # already provisioned ahead of its consumer). The `deploy` job's
-            # "Verify Cloudflare Workers AI token" step is where these two are
-            # actually validated — see that step's header comment.
+            # when unset rather than writing an empty `CLOUDFLARE_AI_TOKEN=`. No
+            # ::warning:: here: the `deploy` job's "Verify Cloudflare Workers AI
+            # token" step reports an unset pair and validates a set one — see that
+            # step's header comment.
             if [ -n "$CLOUDFLARE_AI_TOKEN" ]; then
               printf 'CLOUDFLARE_AI_TOKEN=%s\n' "$CLOUDFLARE_AI_TOKEN" >> /opt/crm/.env.production
             fi
@@ -1370,20 +1377,19 @@ jobs:
   # ── 3. Copy compose files to VPS ─────────────────────────────────────────
   copy-compose:
     name: Copy compose files to VPS
-    timeout-minutes: 20
+    timeout-minutes: 30
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
-    # After write-env: its first step waits for a deploy script that still runs on the server.
     needs: [build, write-env]
     # Checks out the repo (compose files) then SCPs them — read-only on contents.
     permissions:
       contents: read
 
     steps:
-      # ── Automatic path (image_tag empty): unchanged — shallow checkout of
-      # whatever ref triggered this run, same as before this PR. ───────────
+      # ── Automatic path (image_tag empty): shallow checkout of the `main`
+      # commit this run started on. ────────────────────────────────────────
       - name: Checkout (for compose files)
         if: ${{ inputs.image_tag == '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # ── Rollback path: pin the checkout to the ACTUAL commit being
       # redeployed, not whatever `main` happens to be right now ───────────
@@ -1409,7 +1415,7 @@ jobs:
       # resolve the (possibly abbreviated) sha locally sidesteps that limit.
       - name: Checkout (for compose files) — rollback, full history
         if: ${{ inputs.image_tag != '' }}
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -1417,9 +1423,7 @@ jobs:
       # `deploy` job's SSH script) already check `[ -f <file> ]` before applying —
       # pinning the checkout here means a file that did not exist yet AT the
       # target commit simply is not present, and those guards soft-skip it
-      # exactly the way they already soft-skip a DDL file whose owning PR
-      # "has not merged to main yet" — same code path, no new logic needed
-      # for the common case.
+      # with a notice that the deployed commit is older than the file.
       #
       # ASYMMETRY, not a bug: a HANDFUL of DDL-apply steps in the `deploy`
       # job's SSH script (Step 2/2b-2e, 2ab-2af — see their own
@@ -1442,7 +1446,7 @@ jobs:
       # dropped — pinning the checkout only stops THIS run from applying
       # anything FURTHER, it does not undo what an earlier, bad deploy
       # already did to the schema. Name that state, do not hide it — see
-      # docs/runbooks/deployment.md §9 "Проверка после отката".
+      # docs/runbooks/deployment.md §9 "Verification after a rollback".
       - name: Check out rollback target commit
         if: ${{ inputs.image_tag != '' }}
         env:
@@ -1627,6 +1631,30 @@ jobs:
           echo "==> ${#PRESENT[@]} of $(( ${#REQUIRED[@]} + ${#OPTIONAL[@]} )) files will be copied"
           echo "source_list=$(IFS=,; echo "${PRESENT[*]}")" >> "$GITHUB_OUTPUT"
 
+      # The reason is at the same step of write-env.
+      - name: Wait for a deploy script left on the server
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Above the 10 minutes of the wait (the default is 10m).
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            command -v pgrep >/dev/null || { echo "ERROR: pgrep is not installed on this server, so a running deploy script cannot be seen. This run changed nothing."; exit 1; }
+            mkdir -p /opt/crm
+            exec 9>/opt/crm/.deploy.lock
+            for _ in $(seq 1 120); do
+              found=0; pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null || found=$?
+              if [ "$found" = 1 ] && flock -n 9; then exit 0; fi
+              sleep 5
+            done
+            echo "ERROR: an earlier deploy script or a salary month shift is still running on this server, or pgrep fails (its last exit code: $found, 0 = a deploy script runs, 2 or 3 = pgrep failed). This step changed nothing. Wait for that job to end, then start the deploy again."
+            exit 1
+
       # scp-action keeps the source directory tree under the target:
       # apps/api/drizzle/manual/x.sql -> /opt/crm/apps/api/drizzle/manual/x.sql
       - name: Copy compose files, scripts and DDL via SCP
@@ -1643,8 +1671,8 @@ jobs:
   # ── 4. Pull images + up + migrate + health-check ─────────────────────────
   deploy:
     name: Deploy Stack on VPS
-    # Above the 30m command_timeout of the server step, which covers the lock wait and the DDL.
-    timeout-minutes: 45
+    # Above the 15m of the wait step plus the 30m of the server step (lock wait and DDL).
+    timeout-minutes: 60
     runs-on: ${{ vars.CI_RUNNER_TRUSTED || 'ubuntu-latest' }}
     needs: [build, write-env, copy-compose]
     # Pulls images from GHCR on the VPS → needs packages:read (not write).
@@ -1661,13 +1689,11 @@ jobs:
 
     steps:
       # ── 0. Cloudflare Workers AI token check (task-infra-wire-cloudflare-ai) ──
-      # The resume-generation layer of "подача на вакансии" will call the Workers
-      # AI REST API directly from apps/api (POST .../ai/run/<model> — no Worker to
-      # deploy, see the task file) once it merges. This step verifies the two
-      # GitHub Secrets it will need (CLOUDFLARE_AI_TOKEN, CLOUDFLARE_ACCOUNT_ID)
-      # are actually usable, catching a bad paste/insufficient scope at deploy
-      # time instead of as a mystery 401/403 the first time that future code path
-      # runs in prod.
+      # apps/api calls the Workers AI REST API directly, through @crm/inference (no
+      # Worker to deploy). This step verifies that the two GitHub Secrets it needs
+      # (CLOUDFLARE_AI_TOKEN, CLOUDFLARE_ACCOUNT_ID) are actually usable, catching a
+      # bad paste/insufficient scope at deploy time instead of as a mystery 401/403
+      # the first time that code path runs in prod.
       #
       # RUNS ON THE RUNNER, not via SSH — unlike the backup-freshness check further
       # down this job, there is no VPS-locality constraint here (nothing analogous
@@ -1681,8 +1707,8 @@ jobs:
       # free tier's 10,000/day budget on every single deploy). models/search only
       # lists catalog metadata, so this step costs nothing per run.
       #
-      # SOFT-SKIP when unset: the resume-generation layer has not merged yet, so
-      # today both secrets may legitimately be absent — same ::notice:: + skip
+      # SOFT-SKIP when unset: both are optional in the API, which then works
+      # without this provider — same ::notice:: + skip
       # convention as the guarded DDL-file checks earlier in this workflow, not a
       # fail-loud check like TURNSTILE_SECRET_KEY in the write-env job.
       #
@@ -1719,7 +1745,7 @@ jobs:
           set -uo pipefail
 
           if [ -z "$CLOUDFLARE_AI_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::notice::CLOUDFLARE_AI_TOKEN/CLOUDFLARE_ACCOUNT_ID secret(s) not set — skipping the Workers AI token check. Expected until the resume-generation layer merges; see docs/runbooks/deployment.md 'Cloudflare Workers AI'."
+            echo "::notice::CLOUDFLARE_AI_TOKEN/CLOUDFLARE_ACCOUNT_ID secret(s) not set — skipping the Workers AI token check; the API works without this provider. See docs/runbooks/deployment.md 'Cloudflare Workers AI'."
             exit 0
           fi
 
@@ -1762,7 +1788,31 @@ jobs:
       # unlike the two deliberately `if: always()` checkouts later in this job
       # that exist so their post-mortem steps survive a failed deploy.
       - name: Checkout (for the deploy script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The reason is at the same step of write-env.
+      - name: Wait for a deploy script left on the server
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Above the 10 minutes of the wait (the default is 10m).
+          command_timeout: 15m
+          script: |
+            set -euo pipefail
+            command -v pgrep >/dev/null || { echo "ERROR: pgrep is not installed on this server, so a running deploy script cannot be seen. This run changed nothing."; exit 1; }
+            mkdir -p /opt/crm
+            exec 9>/opt/crm/.deploy.lock
+            for _ in $(seq 1 120); do
+              found=0; pgrep -f 'bash .*deploy-stack-on-vps[.]sh' >/dev/null || found=$?
+              if [ "$found" = 1 ] && flock -n 9; then exit 0; fi
+              sleep 5
+            done
+            echo "ERROR: an earlier deploy script or a salary month shift is still running on this server, or pgrep fails (its last exit code: $found, 0 = a deploy script runs, 2 or 3 = pgrep failed). This step changed nothing. Wait for that job to end, then start the deploy again."
+            exit 1
 
       # Same scp-action pattern as scripts/devops/check-backup-freshness.sh and
       # check-security-headers.sh in the copy-compose job: the file lands under
@@ -1803,13 +1853,15 @@ jobs:
           # any other value up front and skips the one-time retained IOU close
           # on 'true' (PR #1596, CR-M-2).
           DEPLOY_IS_ROLLBACK: ${{ inputs.image_tag != '' && 'true' || 'false' }}
+          # The script writes it on top of its DDL summary, for the fetch step below.
+          DEPLOY_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
           fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: IMAGE_TAG,GH_ACTOR,GHCR_TOKEN,CRM_CSP_MODE,DEPLOY_IS_ROLLBACK
+          envs: IMAGE_TAG,GH_ACTOR,GHCR_TOKEN,CRM_CSP_MODE,DEPLOY_IS_ROLLBACK,DEPLOY_RUN
           # 30m replaces the 10 m default: each CIC lock wait is capped at 5 min, but a build waits once per older
           # transaction, so only statement_timeout (30min per build) caps a build's waits. A cut step's build may run
           # on in the background; once it has ended, the next deploy's sweep drops and rebuilds an INVALID index.
@@ -1844,7 +1896,7 @@ jobs:
           # used. `bash <file>` and not `./<file>`: no dependence on scp-action
           # preserving the execute bit.
           #
-          # The four `envs:` above still reach the script: drone-ssh prepends
+          # The `envs:` above still reach the script: drone-ssh prepends
           # real `export NAME=value` lines (its default envs_format), and an
           # exported variable is inherited by this `bash` child. Verified in
           # drone-ssh v1.8.0's plugin.go, not assumed — a plain assignment
@@ -1900,6 +1952,8 @@ jobs:
       # multi-minute output, hiding progress during the health-check retry loops — an
       # unrelated regression for a summary-only feature. `if: always()` on both — even a
       # failed main deploy step should still surface whatever was captured before the failure.
+      # But only this run's: after a refused wait or lock the file still holds the numbers of the
+      # script that runs, so its first line must name this run.
       #
       # VERSION PIN: v1.2.3, NOT v1.2.0 — found via fix/backup-freshness-wiring's
       # check-ssh-action-capture-stdout-version.py guard (see the "Backup freshness signal"
@@ -1908,7 +1962,7 @@ jobs:
       # EXACT SAME latent bug — `DDL_SUMMARY` in the job summary has been silently empty
       # since PR #443, just with no alert wired to it to notice (the money-numbers header
       # prints, the code block is blank). Bumping this one step's pin is low-risk: its script
-      # only `cat`s an already-written file and always exits 0, unlike the actual rollout
+      # only reads an already-written file and always exits 0, unlike the actual rollout
       # steps this file deliberately leaves on v1.2.0 (see that same comment for why those
       # stay put).
       - name: Fetch drop-share-pending-parity DDL summary via SSH
@@ -1923,8 +1977,8 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           capture_stdout: true
           script: |
-            if [ -f /opt/crm/.last-ddl-summary.txt ]; then
-              cat /opt/crm/.last-ddl-summary.txt
+            if [ "$(head -n 1 /opt/crm/.last-ddl-summary.txt)" = "run ${{ github.run_id }}-${{ github.run_attempt }}" ]; then
+              tail -n +2 /opt/crm/.last-ddl-summary.txt
             else
               echo "(no output captured — the main deploy step likely failed before reaching its scratch-file reset; see the 'Pull, up, migrate, health-check via SSH' step's own log for the actual failure)"
             fi
@@ -1970,7 +2024,7 @@ jobs:
       # prerendered content yet simply serves the EN fallback (still a valid
       # 200), so notifying it early is harmless, not incorrect.
       - name: Checkout (for IndexNow ping script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Ping IndexNow (Bing + Yandex)
         env:
@@ -2062,7 +2116,7 @@ jobs:
       # so this block gets its own always-run checkout rather than depending on that one.
       - name: Checkout (for backup-freshness + alert scripts)
         if: always()
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check backup freshness on VPS (SSH)
         id: backup_freshness_ssh
@@ -2158,7 +2212,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout (smoke script)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Smoke-check production from outside (no credentials)
         env:

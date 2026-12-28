@@ -69,7 +69,9 @@ function make(
     from: () => ({ where: () => ({ limit: async () => opts.partyRows ?? [{ allowed: true }] }) }),
   }))
   // `lockUserRowsFirst`: the only read on the write transaction that takes a row lock.
-  const lockParty = vi.fn(async (_party: SQL, _mode: string) => [])
+  const lockParty = vi.fn(async (_party: SQL, _mode: string) => [
+    { role: 'JUNIOR', archivedAt: null },
+  ])
   const dbtx = {
     insert: () => ({ values: insertChain }),
     query: { projects: { findFirst: projectsFindFirst } },
