@@ -268,7 +268,7 @@ function makeCreateDb(userRoles: Record<string, string>) {
 
   const txFn = vi.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
     const fakeTx = {
-      select: makeJoinLock().select,
+      select: makeJoinLock({ [ADMIN_ID]: 'ADMIN' }).select,
       insert: vi.fn().mockReturnValue({
         values: vi.fn().mockReturnValue({
           returning: vi.fn().mockResolvedValue([{ id: TEAM_ID, name: 'T', type: 'SENIOR' }]),
@@ -328,7 +328,10 @@ describe('TeamsService.create — HIGH-2: ADMIN-only (HR removed from create gat
     ;(dbSvc.db as unknown as { transaction: unknown }).transaction = vi
       .fn()
       .mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
-        cb({ select: makeJoinLock().select, insert: vi.fn().mockReturnValue({ values }) }),
+        cb({
+          select: makeJoinLock({ [ADMIN_ID]: 'ADMIN' }).select,
+          insert: vi.fn().mockReturnValue({ values }),
+        }),
       )
     const service = makeCreateService(dbSvc)
 
@@ -467,7 +470,7 @@ function makeAddMemberDb(opts: {
 
   const insertValues = vi.fn().mockResolvedValue(undefined)
   const insertFn = vi.fn().mockReturnValue({ values: insertValues })
-  const joinLock = makeJoinLock()
+  const joinLock = makeJoinLock({ [ADMIN_ID]: 'ADMIN' })
   joinLock.roles['target-user-id'] = targetUserRole
 
   const dbSvc: DbSvc = {

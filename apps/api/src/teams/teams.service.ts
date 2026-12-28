@@ -15,7 +15,6 @@ import { assertArchiveCascadeInScope, type WriteActor } from '../users/manager-u
 import { TeamAuditLogService } from './team-audit-log.service'
 import { assertAccess, isHrOfTeam, isManagersTeam, lockTeamActor } from './team-access.util'
 import { isAssignableManager, resolveManagerAssignment } from '../common/manager-assign'
-import { isExclusivelyMine } from '../common/manager-scope'
 import {
   archiveTeam,
   assertManagerArchiveScope,

@@ -17,7 +17,7 @@ import {
   render,
   team,
 } from '../test/__test-helpers__/team-membership-deps'
-import { MEMBER_ROLES, lockTeamActor } from './team-access.util'
+import { MEMBER_ROLES } from './team-access.util'
 import { MEMBER_TARGET_ROLES, addTeamMember, removeTeamMember } from './team-membership.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')

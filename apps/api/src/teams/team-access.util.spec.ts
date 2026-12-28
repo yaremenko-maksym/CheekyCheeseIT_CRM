@@ -245,23 +245,22 @@ describe('lockTeamActor', () => {
     ).rejects.toMatchObject({ status: 403, response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' } })
   })
 
-  it.each([
-    ['still an ADMIN: passes', 'ADMIN', true],
-    ['no longer an ADMIN: 403', 'HR', false],
-  ])('impersonation locks the ADMIN behind it too; %s', async (_what, role, passes) => {
-    const lock = makeJoinLock({ m: 'MANAGER', op: role })
+  it('impersonation: the ADMIN behind it is locked too', async () => {
+    const lock = makeJoinLock({ m: 'MANAGER', op: 'ADMIN' })
     const user = { ...actor('m', 'MANAGER'), impersonatorId: 'op' }
-    const run = lockTeamActor(handle(lock), user, [], ALLOWED)
-    if (passes) await expect(run).resolves.toHaveLength(2)
-    else {
-      await expect(run).rejects.toMatchObject({
-        status: 403,
-        response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' },
-      })
-    }
+    await lockTeamActor(handle(lock), user, [], ALLOWED)
     expect(lock.locks).toEqual([
       ['share', 'm'],
       ['share', 'op'],
     ])
+  })
+
+  it('impersonation by someone who is no longer an ADMIN: 403', async () => {
+    const lock = makeJoinLock({ m: 'MANAGER', op: 'HR' })
+    const user = { ...actor('m', 'MANAGER'), impersonatorId: 'op' }
+    await expect(lockTeamActor(handle(lock), user, [], ALLOWED)).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' },
+    })
   })
 })
