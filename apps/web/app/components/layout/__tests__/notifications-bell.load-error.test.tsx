@@ -1,0 +1,56 @@
+/** A list that did not load is not an empty one: the bell says so and offers a retry. */
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn(), Link: () => null }))
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn() } }))
+
+import { api } from '@/lib/axios'
+import { NotificationsBell } from '../notifications-bell'
+
+const EMPTY = { data: { items: [], unreadCount: 0 } }
+
+async function openBell() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <I18nTestProvider>
+        <NotificationsBell />
+      </I18nTestProvider>
+    </QueryClientProvider>,
+  )
+  await userEvent.click(screen.getByTestId('notifications-bell-trigger'))
+  return qc
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+})
+
+it('a failed first load is an error, and the retry shows the answer', async () => {
+  vi.mocked(api.get).mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue(EMPTY)
+  await openBell()
+
+  expect(await screen.findByTestId('notifications-load-error')).toHaveTextContent(
+    'Не вдалося завантажити сповіщення',
+  )
+  expect(screen.queryByTestId('notifications-empty')).toBeNull()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+  expect(await screen.findByTestId('notifications-empty')).toBeInTheDocument()
+  expect(screen.queryByTestId('notifications-load-error')).toBeNull()
+})
+
+it('a failed refresh keeps the answer that is already there', async () => {
+  vi.mocked(api.get).mockResolvedValueOnce(EMPTY).mockRejectedValue(new Error('Network Error'))
+  const qc = await openBell()
+  expect(await screen.findByTestId('notifications-empty')).toBeInTheDocument()
+
+  await act(() => qc.refetchQueries())
+  await waitFor(() => expect(qc.getQueryCache().getAll()[0]?.state.status).toBe('error'))
+  expect(screen.getByTestId('notifications-empty')).toBeInTheDocument()
+  expect(screen.queryByTestId('notifications-load-error')).toBeNull()
+})

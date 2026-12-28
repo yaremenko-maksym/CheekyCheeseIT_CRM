@@ -102,7 +102,10 @@ beforeEach(async () => {
       return { data: { ...invoice, transactionId: OTHER_TX_ID, documentId: null } }
     if (path === '/documents') return { data: list }
     if (!path.endsWith('/preview')) return { data: [] }
-    if (isRestored) return { data: { url: 'about:blank', expiresAt: '2099-01-01T00:00:00.000Z' } }
+    if (isRestored)
+      return {
+        data: { url: 'about:blank', expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() },
+      }
     throw Object.assign(new Error('404'), {
       response: {
         data: { statusCode: 404, code: 'DOCUMENT_NOT_FOUND', message: 'Document not found' },

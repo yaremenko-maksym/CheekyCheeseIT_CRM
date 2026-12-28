@@ -1293,6 +1293,7 @@ msgstr "Finance"
 
 #: apps/web/app/components/layout/notifications-bell.tsx
 #: apps/web/app/components/layout/notifications-bell.tsx
+#: apps/web/app/components/layout/notifications-bell.tsx
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 msgid "Сповіщення"
 msgstr "Notifications"
@@ -8694,6 +8695,10 @@ msgstr "Log out"
 #: apps/web/app/routes/_authenticated/legend.tsx
 msgid "Адреса"
 msgstr "Address"
+
+#: apps/web/app/components/layout/notifications-bell.tsx
+msgid "Не вдалося завантажити сповіщення"
+msgstr "Could not load the notifications"
 
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
 msgid "Оберіть, які листи отримувати. У застосунку сповіщення приходять завжди"

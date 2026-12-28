@@ -12,7 +12,7 @@
  * pixel height is re-checked live in the browser (Playwright) — see the
  * fix-round-3 screenshots.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -48,11 +48,7 @@ async function renderBellOpen() {
   })
   render(<RouterProvider router={router} />)
 
-  // Radix opens the dropdown on pointerdown, not click.
-  const trigger = await screen.findByTestId('notifications-bell-trigger')
-  trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
-  trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
-
+  fireEvent.click(await screen.findByTestId('notifications-bell-trigger'))
   return screen.findByTestId('notifications-bell-footer-pending-link')
 }
 

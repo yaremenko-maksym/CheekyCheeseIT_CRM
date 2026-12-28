@@ -21,6 +21,7 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { ArrowRight, Bell, CheckCheck, Inbox, Trash2 } from 'lucide-react'
 import type { Notification } from '@crm/shared'
 import { renderNotification, formatRelativeTime } from '@crm/shared'
+import { CashPartiesLoadError } from '@/components/finance/CashPartiesLoadError'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -71,7 +72,7 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
   const navigate = useNavigate()
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const { data, isLoading } = useNotificationsList({ limit: 10, enabled })
+  const { data, isLoading, isLoadingError, refetch } = useNotificationsList({ limit: 10, enabled })
   const markRead = useMarkNotificationRead()
   const markAllRead = useMarkAllNotificationsRead()
   const deleteNotification = useDeleteNotification()
@@ -159,6 +160,14 @@ export function NotificationsBell({ enabled = true }: NotificationsBellProps) {
             <Skeleton className="h-12 rounded-md" />
             <Skeleton className="h-12 rounded-md" />
             <Skeleton className="h-12 rounded-md" />
+          </div>
+        ) : isLoadingError ? (
+          <div className="p-3">
+            <CashPartiesLoadError
+              testId="notifications-load-error"
+              message={<Trans>Не вдалося завантажити сповіщення</Trans>}
+              onRetry={() => void refetch()}
+            />
           </div>
         ) : items.length === 0 ? (
           <div

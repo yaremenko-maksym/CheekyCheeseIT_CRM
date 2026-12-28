@@ -91,7 +91,7 @@ function open() {
     { wrapper: I18nTestProvider },
   )
 }
-const tab = (name: string) => userEvent.click(screen.getByRole('radio', { name }))
+const tab = (name: string) => userEvent.click(screen.getByRole('tab', { name }))
 
 describe('the status tabs', () => {
   it('«Активні» shows the active documents only', async () => {
