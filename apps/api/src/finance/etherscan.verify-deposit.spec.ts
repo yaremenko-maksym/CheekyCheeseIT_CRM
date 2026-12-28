@@ -140,7 +140,6 @@ function mockDirectLookup(opts: {
   if ('blockBody' in opts) responses.push(opts.blockBody)
   let idx = 0
 
-  // @ts-expect-error — test stub for global fetch
   globalThis.fetch = vi.fn().mockImplementation(() => {
     const body = responses[idx++] ?? { jsonrpc: '2.0', result: null }
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
@@ -220,7 +219,6 @@ describe('EtherscanService.verifyDeposit (keyed — real verification branch)', 
   })
 
   it('fetch error → graceful found=false (does not throw / hang)', async () => {
-    // @ts-expect-error — test stub
     globalThis.fetch = vi.fn().mockRejectedValue(new Error('network down'))
     const r = await svc.verifyDeposit(TX_HASH, COMPANY_WALLET, 12)
     expect(r.found).toBe(false)
@@ -260,7 +258,6 @@ describe('EtherscanService.verifyDeposit (keyed — real verification branch)', 
       { jsonrpc: '2.0', result: 'not-a-hex' }, // unparseable block number
     ]
     let idx = 0
-    // @ts-expect-error — test stub for global fetch
     globalThis.fetch = vi.fn().mockImplementation(() => {
       const body = responses[idx++] ?? { jsonrpc: '2.0', result: null }
       return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
@@ -468,7 +465,6 @@ describe('EtherscanService.verifyDeposit (keyed — real verification branch)', 
         },
       ]
       let idx = 0
-      // @ts-expect-error — test stub for global fetch
       globalThis.fetch = vi.fn().mockImplementation(() => {
         const body =
           idx < afterCalls
@@ -504,7 +500,6 @@ describe('EtherscanService.verifyDeposit (keyed — real verification branch)', 
     })
 
     it('a body without `result` at all → "верификация недоступна"', async () => {
-      // @ts-expect-error — test stub
       globalThis.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: () => Promise.resolve({ status: '0', message: 'NOTOK' }),
@@ -765,7 +760,6 @@ describe('EtherscanService.verifyDeposit — notBefore (H3 transfer age)', () =>
 
   it('leaves the keyless dev/test branch untouched (no chain call, still confirms)', async () => {
     const keyless = makeService('')
-    // @ts-expect-error — test stub for global fetch
     globalThis.fetch = vi.fn()
     const result = await keyless.verifyDeposit(TX_HASH, COMPANY_WALLET, 12, {
       notBefore: new Date(Date.now() + 86_400_000),

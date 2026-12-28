@@ -265,8 +265,21 @@ describe('ManagerAttributionDialog', () => {
     expect(screen.queryByRole('option', { name: 'Без менеджера' })).not.toBeInTheDocument()
   })
 
-  it('asks for a manager and sends nothing without one', () => {
+  it('cannot save before the list of managers is there: loading, failed, asked again (QA-LOW-6)', async () => {
+    get.mockRejectedValueOnce(new Error('offline'))
+    renderDialog({ ...SALARY, managerId: KOSTYA, managerSharePercent: 26 })
+    expect(save()).toBeDisabled()
+    await screen.findByTestId('manager-attribution-load-error')
+    expect(save()).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    fireEvent.change(await screen.findByTestId(PERCENT), { target: { value: '30' } })
+    expect(save()).toBeEnabled()
+  })
+
+  it('asks for a manager and sends nothing without one', async () => {
     renderDialog(SALARY)
+    await waitFor(() => expect(save()).toBeEnabled())
     fireEvent.click(save())
     expect(screen.getByRole('alert')).toHaveTextContent('Виберіть менеджера')
     const trigger = screen.getByTestId('manager-attribution-manager-trigger')

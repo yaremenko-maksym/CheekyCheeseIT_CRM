@@ -45,6 +45,7 @@ function admin(id = 'admin-1'): SessionUser {
     displayName: 'Admin',
     email: 'admin@test.com',
     avatarUrl: null,
+    locale: 'uk',
     avatarDocumentId: null,
     seniorSharePercent: 26,
   }

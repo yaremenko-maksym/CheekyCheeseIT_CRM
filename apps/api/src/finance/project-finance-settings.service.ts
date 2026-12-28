@@ -40,7 +40,6 @@ export class ProjectFinanceSettingsService {
     // exemption — an admin configures finance settings before confirmation.
     const settings = await this.db.db.query.projectFinanceSettings.findFirst({
       where: eq(projectFinanceSettings.projectId, projectId),
-      columns: { juniorSalaryOverride: false },
     })
     return settings ?? null
   }

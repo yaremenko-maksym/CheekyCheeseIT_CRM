@@ -29,7 +29,6 @@ import {
 import { PG_DEADLOCK_DETECTED } from '../database/pg-errors'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { joinJuniorProject } from './junior-project.util'
-import type { AppRole } from './users.service'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 // Proven in junior-project.util.unit.spec.ts; here only who calls it, and when.
@@ -354,10 +353,10 @@ describe('UsersService.createUser — users insert payload', () => {
 
   it('zero values are kept: seniorSharePercent=0 and monthlySalary=0 are written (not skipped as falsy)', async () => {
     const h = makeHarness()
-    // ACCOUNTANT: a JUNIOR / HR may not be created with a zero salary (MONTHLY_SALARY_REQUIRED).
+    // SENIOR: a JUNIOR / HR may not be created with a zero salary (MONTHLY_SALARY_REQUIRED).
     await h.service.createUser(
       baseInput({
-        role: 'ACCOUNTANT' as unknown as AppRole,
+        role: 'SENIOR',
         seniorSharePercent: 0,
         monthlySalary: 0,
       }),
@@ -369,9 +368,7 @@ describe('UsersService.createUser — users insert payload', () => {
 
   it('monthlySalary null / salaryCurrency omitted -> columns absent; seniorSharePercent omitted -> app default 40', async () => {
     const h = makeHarness()
-    await h.service.createUser(
-      baseInput({ role: 'ACCOUNTANT' as unknown as AppRole, monthlySalary: null }),
-    )
+    await h.service.createUser(baseInput({ role: 'SENIOR', monthlySalary: null }))
     const v = usersInsertValues(h.log)
     expect(v).not.toHaveProperty('monthlySalary')
     expect(v).not.toHaveProperty('salaryCurrency')
