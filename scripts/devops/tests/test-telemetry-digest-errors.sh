@@ -80,6 +80,10 @@ assert_green "the issue list cannot be read -> the errors are still recorded" \
   --contains "recorded: issue create [$A];issue create [$B];issue create [$C];" \
   -- run_step "$three" GH_LIST_FAIL=1
 
+assert_green "an error with an unexpected shape does not stop the others" \
+  --contains "[$A];issue create [$C];" \
+  -- run_step "{\"errors\":[{\"fingerprint\":\"${B}0000\"},$(error $A),$(error $C)]}"
+
 assert_green "no errors -> no calls" \
   --contains "recorded: " \
   -- run_step '{"errors":[]}'
