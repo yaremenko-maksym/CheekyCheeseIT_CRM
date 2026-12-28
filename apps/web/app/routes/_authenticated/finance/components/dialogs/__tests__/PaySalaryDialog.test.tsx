@@ -367,6 +367,20 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(paySalaryMock).not.toHaveBeenCalled()
   })
 
+  it('another currency removes the error of the old receipt rule', async () => {
+    renderDialog()
+    await pickPayer()
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://drive.google.com/file/1' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+    expect(screen.getByTestId('pay-salary-error-receipt')).toHaveTextContent(/etherscan\.io/)
+    fireEvent.click(
+      within(screen.getByTestId('pay-salary-amount-field')).getByTestId('currency-option-UAH'),
+    )
+    expect(screen.queryByTestId('pay-salary-error-receipt')).not.toBeInTheDocument()
+  })
+
   describe('bringing the receipt error into view', () => {
     const error = () => screen.getByTestId('pay-salary-error-receipt')
     const press = () => fireEvent.click(screen.getByTestId('pay-salary-submit'))

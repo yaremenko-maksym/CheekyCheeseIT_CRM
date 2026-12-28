@@ -220,7 +220,7 @@ The sole ADMIN lookup runs for a drop project only, so `confirmPayout` can now a
 - `paySalary` claims the hash and changes the status in one transaction. The partial unique index on
   active claims decides a race; `23505` maps to `FINANCE_TX_HASH_ALREADY_CONSUMED`.
 
-**Accepted best-effort.**
+**Accepted best-effort** (issue #1721).
 
 - CD-1. The receipt invoice is created after the commit, as in the request path. A failure is logged
   and the invoice can be created by hand. Same contract as on the base; no new backlog item.

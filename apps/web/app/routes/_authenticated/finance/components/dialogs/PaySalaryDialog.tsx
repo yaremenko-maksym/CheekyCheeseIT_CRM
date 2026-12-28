@@ -438,7 +438,10 @@ export function PaySalaryDialog({
                 setAmountSubmitError(null)
                 setAmountInput(v)
               }}
-              onCurrencyChange={setCurrency}
+              onCurrencyChange={(v) => {
+                setCurrency(v)
+                setReceiptError(null)
+              }}
               // Stryker disable next-line StringLiteral: label passed to `AmountCurrencyInput`, not independently asserted by this file's tests (they target the input by testid `pay-salary-amount-field`).
               label={t`Сума виплати`}
               error={amountError ?? undefined}

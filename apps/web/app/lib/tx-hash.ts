@@ -26,7 +26,7 @@ export function txHashError(value: string): string | null {
  * to another site is named as that first.
  */
 export function txLinkError(value: string | null, explorerOnly = false): string | null {
-  if (explorerOnly && /^https:/i.test(String(value)) && !isExplorerUrl(String(value))) {
+  if (explorerOnly && /^https:\/\/./i.test(String(value)) && !isExplorerUrl(String(value))) {
     return translateZodMessage('zod.RECEIPT_USDT_LINK_REQUIRED')!
   }
   const refused = extractOnChainTxHash(value)

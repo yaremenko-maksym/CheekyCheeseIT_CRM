@@ -393,10 +393,10 @@ export function SettleSeniorPayoutDialog({
       ? null
       : (txLinkError(receiptExternalUrl, currency === 'USDT') ??
         receiptMandatoryError({ receiptDocumentId, receiptExternalUrl }, currency))
+    // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
+    // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
+    setReceiptError(err ? (translateZodMessage(err) ?? err) : null)
     if (err) {
-      // fix-round 1 (CR-M-1): `err` is now a `zod.<CODE>` key — translate
-      // before rendering (see `CreateTransactionDialog.tsx`'s identical fix).
-      setReceiptError(translateZodMessage(err) ?? err)
       scrollToReceiptError()
       return
     }
@@ -610,7 +610,10 @@ export function SettleSeniorPayoutDialog({
                 amount={expectedAmount !== null ? expectedAmount.toFixed(2) : ''}
                 currency={currency}
                 onAmountChange={() => {}}
-                onCurrencyChange={setCurrency}
+                onCurrencyChange={(v) => {
+                  setCurrency(v)
+                  setReceiptError(null)
+                }}
                 label={t`Сума розрахунку`}
                 disableAmount
                 errorTestId="settle-senior-amount-error"

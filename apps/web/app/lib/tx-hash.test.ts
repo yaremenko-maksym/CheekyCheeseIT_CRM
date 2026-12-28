@@ -90,10 +90,22 @@ describe('txLinkError where only an explorer link is taken', () => {
     ['a file', 'https://drive.google.com/file/d/1'],
     ['a hash in a link of another site', 'https://example.com/tx/0xabc'],
     ['upper case', 'HTTPS://EXAMPLE.COM/1'],
+    ['the first letter after the scheme', 'https://e'],
   ])('names the wrong site: %s', (_name, value) => {
     expect(txLinkError(value, true)).toMatch(/Посилання має вести на etherscan.io/)
     expect(txLinkError(value)).not.toEqual(
       expect.stringMatching(/Посилання має вести на etherscan.io/),
+    )
+  })
+
+  it.each([
+    'https:etherscan.io/tx/1',
+    'https:/etherscan.io/tx/1',
+    'https:/drive.example.com',
+    'https://',
+  ])('asks for a full link, not for another site, while the start is not complete: %s', (value) => {
+    expect(txLinkError(value, true)).toMatch(
+      /^(Введіть повне посилання, яке починається з https|Вкажіть повне посилання на транзакцію)/,
     )
   })
 

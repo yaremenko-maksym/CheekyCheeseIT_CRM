@@ -358,6 +358,16 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
     })
   })
 
+  it('another currency removes the error of the old receipt rule', async () => {
+    renderDialog(DROP_TX)
+    await pickPayer()
+    await fillReceipt('https://drive.google.com/file/1')
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(screen.getByTestId('settle-senior-error-receipt')).toHaveTextContent(/etherscan\.io/)
+    await pickCurrency('UAH')
+    expect(screen.queryByTestId('settle-senior-error-receipt')).not.toBeInTheDocument()
+  })
+
   it('submitting a DROP settle shows the drop-specific success toast', async () => {
     renderDialog(DROP_TX)
     await pickPayer()
