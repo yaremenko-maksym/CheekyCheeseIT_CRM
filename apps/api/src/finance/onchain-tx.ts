@@ -251,6 +251,9 @@ export type OnChainSettlement =
  *     nothing let one USDT transfer settle the income AND a payout. `fundingSource` no longer decides anything here.
  *   • `SALARY` — claims once PAID (issue #1697). A PENDING salary is a reminder: nothing was
  *     transferred yet, and `paySalary` claims the hash it is paid with.
+ *   • An owed share (SENIOR, DROP) has no kind here: its settle never claims. One transfer may
+ *     pay several shares. A share on the transfer of another record is accepted, and the ADMIN
+ *     sees the shared mark on both rows (`sharedTransferIds`).
  *
  * Security-review history: under-claiming here was HIGH-3 (`createAdminIncome`
  * credited the pool without claiming, so the transfer could be credited again

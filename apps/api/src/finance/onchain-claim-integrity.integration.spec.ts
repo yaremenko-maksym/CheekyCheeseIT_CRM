@@ -707,6 +707,55 @@ describe.skipIf(!hasDatabaseUrl())('#1697 — on-chain hash claims over HTTP', (
       for (const id of [...shares, income]) expect(await sharedMark(app.admin, id)).toBe(true)
     })
 
+    it('a share settled with the transfer of its own income or of a salary: accepted, never claimed, both rows carry the mark', async () => {
+      const settledShare = async (incomeHash: string, shareHash: string) => {
+        const notes = randomUUID()
+        okay(
+          await app.call(app.admin, 'POST', '/api/finance/usdt-income', {
+            projectId: USDT_PROJECT,
+            amount: 100,
+            currency: 'USDT',
+            receiverId: app.admin.id,
+            idempotencyKey: randomUUID(),
+            receiptExternalUrl: linkOf(incomeHash),
+            notes,
+          }),
+        )
+        const income = (await incomeId(notes))!
+        const [share] = await q<{ id: string }>(
+          `SELECT id FROM transactions
+           WHERE type = 'SENIOR_PENDING_PAYOUT' AND status = 'PENDING_PAYMENT' AND receiver_id = $1`,
+          [SENIOR],
+        )
+        okay(
+          await app.call(
+            app.admin,
+            'POST',
+            `/api/pending-settlements/by-source-transaction/${share!.id}/settle-admin`,
+            {
+              fundingSource: 'ADMIN_PERSONAL',
+              currency: 'USDT',
+              receiptExternalUrl: linkOf(shareHash),
+            },
+          ),
+        )
+        expect((await rowOf(share!.id)).status).toBe('PAID')
+        return { income, share: share!.id }
+      }
+
+      const hash = newHash()
+      const own = await settledShare(hash, hash)
+      expect(await activeClaims(hash)).toEqual(claimOf(own.income, 'ADMIN_INCOME'))
+      for (const id of [own.income, own.share]) expect(await sharedMark(app.admin, id)).toBe(true)
+
+      const salaryHash = newHash()
+      const salary = await paidSalary(salaryHash)
+      const { income, share } = await settledShare(newHash(), salaryHash)
+      expect(await activeClaims(salaryHash)).toEqual(claimOf(salary))
+      for (const id of [salary, share]) expect(await sharedMark(app.admin, id)).toBe(true)
+      expect(await sharedMark(app.admin, income)).toBe(false)
+    })
+
     it('the payout of a senior income on the same transfer carries no mark, a foreign one does', async () => {
       const hash = newHash()
       const [request] = await q<{ id: string }>(
