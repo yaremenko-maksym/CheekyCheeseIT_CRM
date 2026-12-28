@@ -56,7 +56,11 @@ describe('TelemetryDigestService.getDigest — orchestration', () => {
 
   it('omits the `ux` key entirely when includeUx=false', async () => {
     const spy = vi.spyOn(svc, 'getUxAggregates')
-    const result = await svc.getDigest({ since: new Date('2026-01-01'), includeUx: false })
+    const result = await svc.getDigest({
+      since: new Date('2026-01-01'),
+      includeUx: false,
+      includeErrors: true,
+    })
 
     expect(result).toHaveProperty('errors')
     expect(result).not.toHaveProperty('ux')
@@ -72,18 +76,41 @@ describe('TelemetryDigestService.getDigest — orchestration', () => {
     }
     vi.spyOn(svc, 'getUxAggregates').mockResolvedValue(stubUx)
 
-    const result = await svc.getDigest({ since: new Date('2026-01-01'), includeUx: true })
+    const result = await svc.getDigest({
+      since: new Date('2026-01-01'),
+      includeUx: true,
+      includeErrors: true,
+    })
 
     expect(result.ux).toEqual(stubUx)
   })
 
   it('returns an empty errors array when there are no NEW errors', async () => {
-    const result = await svc.getDigest({ since: new Date('2026-01-01'), includeUx: false })
+    const result = await svc.getDigest({
+      since: new Date('2026-01-01'),
+      includeUx: false,
+      includeErrors: true,
+    })
     expect(result.errors).toEqual([])
   })
 
+  it('does not take the errors when includeErrors=false', async () => {
+    const spy = vi.spyOn(svc, 'fetchAndNotifyNewErrors')
+    const result = await svc.getDigest({
+      since: new Date('2026-01-01'),
+      includeUx: false,
+      includeErrors: false,
+    })
+    expect(result.errors).toEqual([])
+    expect(spy).not.toHaveBeenCalled()
+  })
+
   it('ALWAYS includes cspViolations + cspViolationsTotal, even when includeUx=false (task-csp-reports-and-flip §4)', async () => {
-    const result = await svc.getDigest({ since: new Date('2026-01-01'), includeUx: false })
+    const result = await svc.getDigest({
+      since: new Date('2026-01-01'),
+      includeUx: false,
+      includeErrors: true,
+    })
     expect(result).toHaveProperty('cspViolations')
     expect(result.cspViolations).toEqual([])
     expect(result.cspViolationsTotal).toBe(0)
@@ -106,7 +133,11 @@ describe('TelemetryDigestService.getDigest — orchestration', () => {
       totalMatching: 42,
     })
 
-    const result = await svc.getDigest({ since: new Date('2026-01-01'), includeUx: false })
+    const result = await svc.getDigest({
+      since: new Date('2026-01-01'),
+      includeUx: false,
+      includeErrors: true,
+    })
 
     expect(result.cspViolations).toEqual([stubViolation])
     expect(result.cspViolationsTotal).toBe(42)

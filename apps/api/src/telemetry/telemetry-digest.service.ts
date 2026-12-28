@@ -64,6 +64,7 @@ type CspReportRow = typeof cspReports.$inferSelect
 export interface GetDigestParams {
   since: Date
   includeUx: boolean
+  includeErrors: boolean
 }
 
 /**
@@ -77,6 +78,7 @@ export interface GetDigestParams {
  * naturally out of the status filter: a repeat call with the same `since`
  * finds nothing (those rows are no longer `status='NEW'`) — `since` is a
  * defensive lower bound on top of that, not the sole idempotency mechanism.
+ * A caller without `includeErrors` gets `[]` and flips nothing.
  *
  * UX aggregates (only computed when `includeUx` — the `ux=1` query flag):
  * ALWAYS a fixed trailing 7-day window, independent of `since`.
@@ -106,7 +108,7 @@ export class TelemetryDigestService {
     ux?: TelemetryUxAggregates
   }> {
     const [errors, csp] = await Promise.all([
-      this.fetchAndNotifyNewErrors(params.since),
+      params.includeErrors ? this.fetchAndNotifyNewErrors(params.since) : [],
       this.getCspViolations(params.since),
     ])
     const cspViolations = csp.items
