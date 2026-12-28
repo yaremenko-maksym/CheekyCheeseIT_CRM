@@ -386,6 +386,17 @@ run_hook_file() {
   printf '%s' "$json" | bash "$file"
 }
 
+# python exits 2 when it cannot open its file, the same number as a refusal.
+cp "$HOOK" "$WS/no-lib.sh"
+assert_green "the analyzer file is missing -> exit 0 + logged, NOT a refusal" \
+  --contains 'analyzer crashed' --not-contains '"decision": "block"' \
+  -- run_hook_file "$WS/no-lib.sh" 'until [ -f /tmp/x ]; do sleep 1; done'
+
+latin1_locale() { LC_ALL=en_US.ISO8859-1 run_hook_file "$HOOK" "$1"; }
+assert_red "a locale that cannot print the refusal text still refuses" \
+  --contains '"decision": "block"' --not-contains 'analyzer crashed' \
+  -- latin1_locale 'until [ -f /tmp/x ]; do sleep 1; done'
+
 assert_green "syntax error in the wrapper -> exit 0 + logged, NOT a refusal" \
   --contains 'wrapper failed' --not-contains '"decision": "block"' \
   -- run_hook_file "$WS/syntax.sh" 'until [ -f /tmp/x ]; do sleep 1; done'
