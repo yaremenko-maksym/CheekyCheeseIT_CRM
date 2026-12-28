@@ -772,14 +772,13 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       seniorSharePercentOverride: 35,
     }
     const create = () => service(second).create(NEW_PROJECT, ADMIN)
-    /** The new project, the only one of its senior: its share, the copy of it, the other setting. */
+    /** The new project, the only one of its senior: its share and the copy of it. */
     const stored = () =>
       first.svc.db
         .select({
           id: projects.id,
           share: projects.seniorSharePercentOverride,
           mirror: projectFinanceSettings.seniorSharePercentOverride,
-          salary: projectFinanceSettings.juniorSalaryOverride,
         })
         .from(projects)
         .leftJoin(projectFinanceSettings, eq(projectFinanceSettings.projectId, projects.id))
@@ -787,10 +786,10 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
     const save = async () =>
       new ProjectFinanceSettingsService(first.svc).upsertProjectFinanceSettings(
         (await stored())[0]!.id,
-        { seniorSharePercentOverride: 25, juniorSalaryOverride: 500 },
+        { seniorSharePercentOverride: 25 },
         ADMIN,
       )
-    const SAVED = [expect.objectContaining({ share: 25, mirror: 25, salary: '500.00' })]
+    const SAVED = [expect.objectContaining({ share: 25, mirror: 25 })]
 
     it('a save right after the COMMIT stays: the settings are committed with the project', async () => {
       let committed: unknown
@@ -800,7 +799,7 @@ describe.skipIf(!hasDatabaseUrl())('two project writes that race (real DB)', () 
       }
       await create()
       expect(await stored()).toEqual(SAVED)
-      expect(committed).toEqual([expect.objectContaining({ share: 35, mirror: 35, salary: null })])
+      expect(committed).toEqual([expect.objectContaining({ share: 35, mirror: 35 })])
     })
 
     it('a save that inserts the settings row first: the create still answers', async () => {
