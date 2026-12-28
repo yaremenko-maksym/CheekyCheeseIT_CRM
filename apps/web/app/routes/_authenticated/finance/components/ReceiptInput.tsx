@@ -179,7 +179,6 @@ export function ReceiptInput({
   )
   // A stored link that nobody edited is not judged: the API accepts it unchanged too.
   const typedRef = useRef<string | null>(null)
-  const shownError = error ?? link.error
   const fileInputRef = useRef<HTMLInputElement>(null)
   const uploadMutation = useUploadDocument()
   const progress = useUploadProgressState()
@@ -259,7 +258,8 @@ export function ReceiptInput({
   // returns a new state object each render. `onChange` and the rest of
   // `state` are read but not part of the trigger set.
   const resolvedUrl = downloadQuery.data?.url
-  useEffect(() => {
+  // A layout effect for the same reason as above: a late one would write the old receipt over a new pick.
+  useLayoutEffect(() => {
     if (resolvedUrl && state.documentId && !state.previewUrl) {
       emit({ ...state, previewUrl: resolvedUrl })
     }
@@ -390,6 +390,15 @@ export function ReceiptInput({
   const uploading = uploadMutation.isPending || preparing
   // Stryker disable next-line StringLiteral: the hold reason is only the description of a private Symbol in reload-guard.ts, never read back, so no test can observe it.
   useReloadGuard(uploading, 'upload')
+  // A submit pressed while the file is on its way: "attach a receipt" is wrong with the name on
+  // screen. Held until the upload ends, because the form drops its error when the preview arrives.
+  // Stryker disable next-line BooleanLiteral: equivalent — nothing uploads at mount, so the first render sets it to false
+  const [refusedWhileUploading, setRefusedWhileUploading] = useState(false)
+  const refused = uploading && !!state.fileName && (!!error || refusedWhileUploading)
+  if (refused !== refusedWhileUploading) setRefusedWhileUploading(refused)
+  const shownError = refused
+    ? t`Файл ще завантажується. Дочекайтеся завершення і спробуйте ще раз`
+    : (error ?? link.error)
   // Read only inside the file-mode branch below.
   const hasFile = state.documentId || state.previewUrl || state.fileName
   // An untyped file (iOS Files / iCloud) may be an image; a preview the
@@ -464,7 +473,8 @@ export function ReceiptInput({
             }}
           />
           {hasFile ? (
-            <div className="relative rounded-lg border border-border overflow-hidden bg-muted/20">
+            // The minimum height keeps the two corner buttons apart on a low picture or a one-line file.
+            <div className="relative lg:min-h-16 rounded-lg border border-border overflow-hidden bg-muted/20">
               {showImage ? (
                 <img
                   src={state.previewUrl ?? undefined}
@@ -473,7 +483,7 @@ export function ReceiptInput({
                   className="w-full max-h-40 object-contain"
                 />
               ) : state.mimeType === 'application/pdf' ? (
-                <div className="flex items-center gap-3 px-3 py-3">
+                <div className="flex items-center gap-3 px-3 py-3 lg:pr-20">
                   <FileText className="h-8 w-8 text-muted-foreground shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium truncate">
@@ -483,7 +493,7 @@ export function ReceiptInput({
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center gap-3 px-3 py-3">
+                <div className="flex items-center gap-3 px-3 py-3 lg:pr-20">
                   <FileImage className="h-8 w-8 text-muted-foreground shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium truncate">
@@ -511,7 +521,7 @@ export function ReceiptInput({
                   <button
                     type="button"
                     onClick={clearFile}
-                    className="max-lg:flex max-lg:size-11 max-lg:items-center max-lg:justify-center lg:absolute lg:top-1.5 lg:right-1.5 rounded-full bg-background/80 border border-border p-0.5 text-muted-foreground hover:text-foreground transition-colors"
+                    className="flex size-11 items-center justify-center lg:size-6 lg:absolute lg:top-1.5 lg:right-1.5 rounded-full bg-background/80 border border-border p-0.5 text-muted-foreground hover:text-foreground transition-colors"
                     aria-label={t`Видалити файл`}
                   >
                     <X className="h-3 w-3" />
@@ -519,7 +529,7 @@ export function ReceiptInput({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="max-lg:min-h-11 max-lg:min-w-11 lg:absolute lg:bottom-1.5 lg:right-1.5 rounded-md bg-background/80 border border-border px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
+                    className="min-h-11 max-lg:min-w-11 lg:min-h-6 lg:absolute lg:bottom-1.5 lg:right-1.5 rounded-md bg-background/80 border border-border px-2 py-0.5 text-[10px] text-muted-foreground hover:text-foreground transition-colors"
                   >
                     {t`Замінити`}
                   </button>

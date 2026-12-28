@@ -227,6 +227,79 @@ describe.each(FORMS)('$form: a save while a new file is on its way', ({ button, 
   })
 })
 
+describe.each(FORMS.filter(({ form }) => form !== 'attach sheet'))(
+  '$form: the reason a save is refused while a file is on its way',
+  ({ button, openForm }) => {
+    const press = () => fireEvent.click(screen.getByTestId(button))
+    const refusal = () =>
+      screen.queryByText('Файл ще завантажується. Дочекайтеся завершення і спробуйте ще раз')
+
+    it.each<[string, string[]]>([
+      ['stored', []],
+      ['failed', [expect.stringContaining('network')]],
+    ])('names the upload until it is %s', async (end, alerts) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      await openForm()
+      await attachFirst()
+      let settle!: { store: (answer: unknown) => void; fail: (error: Error) => void }
+      post.mockReset().mockReturnValue(new Promise((store, fail) => (settle = { store, fail })))
+
+      pick('b.jpg')
+      expect(refusal()).toBeNull()
+      press()
+      expect(screen.getByRole('alert')).toBe(refusal())
+      // The preview reaches the form, which drops its error; the upload still runs.
+      await finishPreview()
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+      expect(refusal()).toBeInTheDocument()
+
+      await act(async () =>
+        end === 'stored' ? settle.store(stored('doc-b')) : settle.fail(new Error('network')),
+      )
+      await waitFor(() => expect(fileInput()).toBeEnabled())
+      expect(screen.queryAllByRole('alert').map((alert) => alert.textContent)).toEqual(alerts)
+
+      // The next pick starts clean, and a press during its upload is answered too.
+      post.mockReset().mockReturnValue(new Promise(() => {}))
+      pick('c.jpg')
+      await finishPreview()
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+      expect(refusal()).toBeNull()
+      press()
+      expect(refusal()).toBeInTheDocument()
+    })
+  },
+)
+
+it('create: a save during the preparation of the very first file names the upload', async () => {
+  await openCreate()
+  pick('a.jpg')
+  fireEvent.click(screen.getByTestId('create-transaction-submit'))
+  expect(screen.getByTestId('create-transaction-error-receipt')).toHaveTextContent(
+    'Файл ще завантажується',
+  )
+  expect(post).not.toHaveBeenCalled()
+})
+
+it('create: an emptied field asks for a receipt while the cancelled upload still runs', async () => {
+  await openCreate()
+  await attachFirst()
+  post.mockReset().mockReturnValue(new Promise(() => {}))
+  pick('b.jpg')
+  await finishPreview()
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByTestId('create-transaction-submit'))
+  expect(screen.getByTestId('create-transaction-error-receipt')).toHaveTextContent(
+    'Файл ще завантажується',
+  )
+  fireEvent.click(screen.getByTestId('create-transaction-type-salary'))
+  fireEvent.click(screen.getByTestId('create-transaction-type-expense'))
+  fireEvent.click(screen.getByTestId('create-transaction-submit'))
+  expect(screen.getByTestId('create-transaction-error-receipt')).not.toHaveTextContent(
+    'Файл ще завантажується',
+  )
+})
+
 it('create: a switch to salary and back during the preparation leaves an empty field that works', async () => {
   await openCreate()
   await attachFirst()

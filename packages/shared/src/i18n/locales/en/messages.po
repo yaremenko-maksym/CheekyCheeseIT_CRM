@@ -2088,6 +2088,10 @@ msgstr "Transfer record"
 msgid "потрібен ключ доступу"
 msgstr "an access key is required"
 
+#: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
+msgid "Файл ще завантажується. Дочекайтеся завершення і спробуйте ще раз"
+msgstr "The file is still uploading. Wait for it to finish, then try again"
+
 #: apps/web/app/hooks/use-archive.ts
 msgid "Команду та сеньйора заархівовано"
 msgstr "Team and senior archived"

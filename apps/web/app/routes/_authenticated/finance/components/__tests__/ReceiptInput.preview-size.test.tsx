@@ -5,7 +5,7 @@
  * was decoded and composited at full size inside the dialog. The fix previews
  * a bounded-size copy; the upload still sends the original file.
  */
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -24,6 +24,8 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
+import { api } from '@/lib/axios'
+import { useDocumentDownloadUrl } from '@/hooks/use-documents'
 import { ReceiptInput, emptyReceiptState, type ReceiptState } from '../ReceiptInput'
 
 const photo = new File([new Uint8Array(1024)], 'IMG_0001.jpg', { type: 'image/jpeg' })
@@ -505,6 +507,36 @@ describe('ReceiptInput — pick lifecycle (task-1316-fix3 A1–A4, B1)', () => {
     ])
     await finishDecodes()
     expect(emitted.at(-1)).toEqual({ ...emitted[0], previewUrl: 'blob:bounded-preview' })
+  })
+
+  it('a link that arrives just before a new pick does not write the old file over it', async () => {
+    let answer!: (url: unknown) => void
+    vi.mocked(api.get).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    post.mockResolvedValue({ data: { id: 'doc-1', name: 'a.jpg', mimeType: 'image/jpeg' } })
+    // Picks in the commit that brings the link, before React runs that commit's passive effects.
+    function PickOnLink() {
+      const url = useDocumentDownloadUrl('doc-1', { enabled: false }).data?.url
+      useLayoutEffect(() => {
+        if (!url) return
+        Object.defineProperty(fileInput(), 'files', { configurable: true, value: [photo] })
+        fileInput().dispatchEvent(new Event('change', { bubbles: true }))
+      }, [url])
+      return null
+    }
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={qc()}>
+          <Harness />
+          <PickOnLink />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+    pick()
+    await waitFor(() => expect(emitted.at(-1)?.documentId).toBe('doc-1'))
+    installFakePreviewWorker(photo, 'manual')
+    await act(async () => answer({ data: { url: 'https://cdn.example.com/a.jpg' } }))
+    await waitFor(() => expect(pendingReplies).toHaveLength(1))
+    expect(emitted.at(-1)).toMatchObject({ fileName: 'IMG_0001.jpg', documentId: null })
   })
 
   it('a failed upload over an attached file gives that file back, with the error under it', async () => {

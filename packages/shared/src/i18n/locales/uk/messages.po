@@ -2088,6 +2088,10 @@ msgstr "Факт переказу"
 msgid "потрібен ключ доступу"
 msgstr "потрібен ключ доступу"
 
+#: apps/web/app/routes/_authenticated/finance/components/ReceiptInput.tsx
+msgid "Файл ще завантажується. Дочекайтеся завершення і спробуйте ще раз"
+msgstr "Файл ще завантажується. Дочекайтеся завершення і спробуйте ще раз"
+
 #: apps/web/app/hooks/use-archive.ts
 msgid "Команду та сеньйора заархівовано"
 msgstr "Команду та сеньйора заархівовано"

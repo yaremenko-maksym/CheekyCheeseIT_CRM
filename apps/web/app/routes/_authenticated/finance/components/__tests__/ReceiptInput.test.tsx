@@ -255,17 +255,20 @@ describe('ReceiptInput — file-selected preview branches (mutation-gate coverag
     expect(screen.getByText('Файл завантажено')).toBeInTheDocument()
   })
 
-  it('a nameless file falls back to the generic "Документ" caption', () => {
-    renderWithState({
-      mode: 'file',
-      documentId: 'doc-1',
-      externalUrl: '',
-      fileName: '',
-      previewUrl: null,
-      mimeType: 'application/zip',
-    })
-    expect(screen.getByText('Документ')).toBeInTheDocument()
-  })
+  it.each(['application/zip', 'application/pdf'])(
+    'a nameless file (%s) falls back to the generic "Документ" caption',
+    (mimeType) => {
+      renderWithState({
+        mode: 'file',
+        documentId: 'doc-1',
+        externalUrl: '',
+        fileName: '',
+        previewUrl: null,
+        mimeType,
+      })
+      expect(screen.getByText('Документ')).toBeInTheDocument()
+    },
+  )
 
   it('delete and replace controls carry their localised labels', () => {
     renderWithState({
@@ -276,9 +279,12 @@ describe('ReceiptInput — file-selected preview branches (mutation-gate coverag
       previewUrl: null,
       mimeType: 'application/pdf',
     })
-    // Both are 44 px high and wide for a finger below 1024 px.
-    expect(screen.getByLabelText('Видалити файл')).toHaveClass('max-lg:size-11')
-    expect(screen.getByText('Замінити')).toHaveClass('max-lg:min-h-11', 'max-lg:min-w-11')
+    // Both are 44 px high and wide for a finger below 1024 px, and at least 24 px from there on.
+    expect(screen.getByLabelText('Видалити файл')).toHaveClass('size-11', 'lg:size-6')
+    expect(screen.getByText('Замінити')).toHaveClass('min-h-11', 'max-lg:min-w-11', 'lg:min-h-6')
+    const openPicker = vi.spyOn(screen.getByTestId('receipt-input-file'), 'click')
+    fireEvent.click(screen.getByText('Замінити'))
+    expect(openPicker).toHaveBeenCalledTimes(1)
   })
 })
 
