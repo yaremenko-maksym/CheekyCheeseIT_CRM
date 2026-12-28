@@ -145,7 +145,7 @@ describe('extraction worker: server timeouts', () => {
     track(app)
     const ceiling = routerCallCeilingMs({ hostedBudgetMs: MAX_HOSTED_BUDGET_MS })
     expect(WORKER_REQUEST_TIMEOUT_MS).toBe(ceiling + 10_000)
-    expect(app.initialConfig.requestTimeout).toBe(WORKER_REQUEST_TIMEOUT_MS)
+    expect(app.initialConfig).toMatchObject({ requestTimeout: WORKER_REQUEST_TIMEOUT_MS })
     expect(app.server.requestTimeout).toBe(WORKER_REQUEST_TIMEOUT_MS)
   })
 
@@ -536,6 +536,7 @@ const EVERY_EVENT: Record<RouterEvent['type'], RouterEvent> = {
   RETIRED: { type: 'RETIRED', route: 'gemini', model: 'gemini-2.0-flash' },
   PROVIDER_DISABLED: { type: 'PROVIDER_DISABLED', route: 'groq', code: 'AUTH' },
   CALL: { type: 'CALL', code: 'OK', latencyMs: 90 },
+  EXHAUSTED: { type: 'EXHAUSTED', reasons: [{ route: 'groq', code: 'BUSY' }] },
 }
 
 describe('extraction worker — the mandatory event sink (ADR §5.3)', () => {

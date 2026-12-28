@@ -309,10 +309,7 @@ export const createUserSchema = z
       .max(100, 'zod.SHARE_PERCENT_RANGE_1_100')
       .optional(),
     // BIZ-14. task-money-floor-and-lying-comments (security-review MED-1):
-    // this is the OTHER operand of `createMonthlySalaries`' `juniorSalaryOverride
-    // ?? user.monthlySalary` — an unfloored value here reached the SAME direct
-    // cron insert (bypassing createSalarySchema) as the now-fixed
-    // `updateProjectFinanceSettingsSchema.juniorSalaryOverride` in `finance.ts`.
+    // `createMonthlySalaries` inserts this amount directly, bypassing createSalarySchema.
     // The floor rejects a value strictly BELOW one storable unit (numeric
     // (10,2)) — it does NOT make `0` unreachable: `.nonnegative()` accepts it
     // by design (still valid for a role with no salary), and an explicit `0`

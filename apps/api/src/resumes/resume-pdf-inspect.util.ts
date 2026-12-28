@@ -3,7 +3,7 @@
  * Imported through `./resume-source.util`, which exports the public names.
  */
 import { promisify } from 'node:util'
-import { inflate } from 'node:zlib'
+import { constants, createInflate, inflate } from 'node:zlib'
 import { encodeResumeMessage } from '@crm/shared'
 import { ResumeSourceRefusal } from './resume-source-refusal'
 
@@ -42,8 +42,34 @@ export const MAX_PDF_PAGES = 30
  * (This used to name a test that no longer exists — the earlier timing gate,
  * removed when the always-on assertions became functional. A comment citing a
  * deleted test is the same defect as a comment citing an unmeasured number.)
+ *
+ * It bounds `pages x largest stream` too (owner decision 2026-12-27): the parser reads a stream that
+ * all pages share once per page, and 31 MiB shared by 30 pages did not finish in 240 s. Every stream
+ * counts there except images and what `isReadOnce` names. The price is that a long file with one very
+ * large stream is refused even when only one page uses it: over about 1 MB on 30 pages.
+ * It is no proof. These shapes get past it:
+ *   - many streams that all pages share;
+ *   - content marked as an image (`/Subtype /Image`: not charged at all), a font, an attachment or
+ *     metadata;
+ *   - content that begins like a font or colour profile (`true `, `OTTO `, `acsp` at byte 36): it
+ *     passes `isReadOnce` and the parser still reads it as page text;
+ *   - a chain of filters (Flate twice, ASCIIHex then Flate): only one Flate layer is unpacked;
+ *   - Flate data that zlib refuses and the parser still reads (for example a window size over 32 KB,
+ *     a match that points before the start of the data, an empty block with a wrong length check):
+ *     only the raw size, or what zlib gave before that place, is charged;
+ *   - a file built to mislead this byte scan.
+ * `pages x all content` would refuse real documents, so for those shapes the sandbox deadline stays
+ * the bound.
  */
 export const MAX_PDF_CONTENT_BYTES = 32 * 1024 * 1024
+
+/**
+ * Max streams of a PDF that are unpacked, so images do not count. Each costs an unpack call in the API
+ * process, before the sandbox deadline starts: 3 MiB of tiny streams took 34 s, 9 500 streams take
+ * about 0.6 s. A PDF printed by Chrome can hold thousands: two pages with 3 000 different Chinese
+ * characters have 3 224.
+ */
+export const MAX_PDF_STREAMS = 10_000
 
 /**
  * Max text-showing OPERATORS a PDF may ask `extractText` to execute — the CPU
@@ -99,6 +125,34 @@ export const MAX_PDF_TEXT_OPERATORS = 80_000
  */
 const PDF_IMAGE_FILTERS = ['DCTDecode', 'JPXDecode', 'JBIG2Decode', 'CCITTFaxDecode']
 
+/** Dictionary marks of an embedded font program, an attachment and XMP metadata. */
+const PDF_READ_ONCE_MARK =
+  /\/Length1\b|\/Subtype\s*\/(?:Type1C|CIDFontType0C|OpenType)\b|\/Type\s*\/(?:EmbeddedFile|Metadata)\b/
+
+/** First bytes of TrueType and OpenType files: `pdf-lib` embeds a whole font without any mark. */
+const FONT_FILE_STARTS = ['\0\x01\0\0', 'true', 'ttcf', 'OTTO']
+
+/**
+ * True for a stream that is read once per document, so the page count does not multiply it: a font
+ * program, a colour profile (`acsp` at byte 36), an attachment, metadata.
+ */
+function isReadOnce(dict: string, decoded: Buffer): boolean {
+  const head = decoded.toString('latin1', 0, 40)
+  return (
+    PDF_READ_ONCE_MARK.test(dict) ||
+    FONT_FILE_STARTS.some((start) => head.startsWith(start)) ||
+    head.startsWith('acsp', 36)
+  )
+}
+
+/**
+ * True when the word `stream` after `before` is the keyword: it follows a dictionary or starts a line.
+ * `endstream` is not, and neither is the word in a document title.
+ */
+function isStreamKeyword(before: string): boolean {
+  return /(?:^|>>|[\r\n])[\s\0]*$/.test(before)
+}
+
 /**
  * True when the stream dictionary describes an image XObject rather than
  * something `extractText` walks. `/Subtype /Image` is the definitive signal;
@@ -109,14 +163,46 @@ function isPdfImageStream(dict: string): boolean {
   return PDF_IMAGE_FILTERS.some((f) => dict.includes(f))
 }
 
+/**
+ * What zlib gets out of `raw`: empty when it refuses the first bytes, null when the result is over
+ * `maxBytes`. The parser reads a few shapes that zlib refuses, see `MAX_PDF_CONTENT_BYTES`.
+ *
+ * The parser keeps what it unpacked before a cut end, a wrong checksum or a broken block, so this does
+ * too. zlib hands out the part before an error only as a stream of whole chunks, so up to one chunk
+ * in front of the damage is missing.
+ */
+async function unpackFlate(raw: Buffer, maxBytes: number): Promise<Buffer | null> {
+  try {
+    return await inflateAsync(raw, {
+      maxOutputLength: maxBytes,
+      finishFlush: constants.Z_SYNC_FLUSH,
+    })
+  } catch (err: unknown) {
+    // Stryker disable next-line OptionalChaining: zlib rejects with an Error, never with null.
+    if ((err as { code?: string } | null)?.code === 'ERR_BUFFER_TOO_LARGE') return null
+  }
+  // The error came before `maxBytes`, so this second pass stays below it.
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = []
+    createInflate({ chunkSize: 1024 })
+      .on('data', (chunk: Buffer) => chunks.push(chunk))
+      .on('error', () => undefined)
+      .on('close', () => resolve(Buffer.concat(chunks)))
+      .end(raw)
+  })
+}
+
 // ---------------------------------------------------------------------------
 // PDF content-stream guard
 // ---------------------------------------------------------------------------
 
 export interface PdfInspection {
+  /** Streams that were unpacked: every one that is not image data. */
   streams: number
   /** Decoded bytes of everything that is not image data (memory). */
   contentBytes: number
+  /** `pages x the largest stream that is not read once`: the upper bound on bytes parsed. */
+  amplifiedBytes: number
   /** Text-showing operators across all content streams. */
   textOperators: number
   /** The busiest single stream — the unit the page count multiplies. */
@@ -134,9 +220,11 @@ export interface PdfInspection {
  * `stream ... endstream` span is decoded under the remaining budget, so a
  * document over the cap is refused while most of it is still compressed.
  *
- * Image streams are skipped (see `PDF_IMAGE_FILTERS`); a stream that does not
- * inflate is charged its raw length, because an uncompressed content stream is
- * content the parser will still walk.
+ * Image streams are skipped (see `PDF_IMAGE_FILTERS`). Every other stream is
+ * inflated whatever its dictionary says: the parser also takes `/Fl` for
+ * `/FlateDecode`. It is charged the larger of its raw and its unpacked bytes: an
+ * uncompressed content stream is content the parser will still walk, and so is
+ * what a damaged one gives before the damage.
  *
  * `pages` comes from pdf.js itself (`getDocumentProxy`, which reads the xref and
  * catalogue but no content), so the amplification factor is a fact rather than
@@ -152,60 +240,59 @@ export async function inspectPdfContent(
   let contentBytes = 0
   let textOperators = 0
   let largestStreamOperators = 0
+  let largestStreamBytes = 0
   let streams = 0
   let cursor = 0
+  let previousEnd = 0
 
   for (;;) {
     const start = buf.indexOf('stream', cursor, 'latin1')
     // Stryker disable next-line ConditionalExpression: at -1 the next search begins on the last byte, finds no `endstream`, and breaks too.
     if (start < 0) break
-    // Skip the `endstream` keyword, which also contains "stream".
-    // Stryker disable next-line ConditionalExpression: without `start >= 3` a negative begin counts from the end of the file, so the slice is empty and never 'end'.
-    if (start >= 3 && buf.subarray(start - 3, start).toString('latin1') === 'end') {
-      cursor = start + 6
+    if (!isStreamKeyword(buf.toString('latin1', start - 16, start))) {
+      cursor = start + 'stream'.length
       continue
     }
     const end = buf.indexOf('endstream', start, 'latin1')
     // Stryker disable next-line EqualityOperator: `end` is never 0, the byte at `start` is the `s` of `stream`.
     if (end < 0) break
 
-    // The stream dictionary sits immediately before the keyword.
-    const dict = buf.subarray(Math.max(0, start - 512), start).toString('latin1')
+    // The dictionary may be long (a palette, an attacker's string), so it is read back to the previous
+    // stream: each byte of the file once. An earlier object is not part of it.
+    const before = buf.toString('latin1', previousEnd, start)
+    const dict = before.slice(before.lastIndexOf('endobj') + 1)
     let dataStart = start + 'stream'.length
     if (buf[dataStart] === 0x0d) dataStart += 1
     if (buf[dataStart] === 0x0a) dataStart += 1
 
     // Stryker disable next-line StringLiteral: a cursor left on `endstream` is moved past it by the check above.
     cursor = end + 'endstream'.length
-    streams += 1
-
+    previousEnd = cursor
     if (isPdfImageStream(dict)) continue
+
+    streams += 1
+    if (streams > MAX_PDF_STREAMS)
+      throw new ResumeSourceRefusal(encodeResumeMessage('RESUME_FILE_TOO_COMPLEX'))
 
     const raw = buf.subarray(dataStart, end)
     const remaining = maxContentBytes - contentBytes
     if (remaining <= 0) throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
 
-    let decodedBuf: Buffer
-    if (dict.includes('FlateDecode')) {
-      try {
-        decodedBuf = await inflateAsync(raw, { maxOutputLength: remaining })
-      } catch (err: unknown) {
-        // Stryker disable next-line OptionalChaining: zlib rejects with an Error, never with null.
-        const code = (err as { code?: string } | null)?.code
-        if (code === 'ERR_BUFFER_TOO_LARGE')
-          throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
-        // Not really Flate (or truncated): charge what is physically there.
-        decodedBuf = raw
-      }
-    } else {
-      decodedBuf = raw
-    }
-    const decoded = decodedBuf.length
+    const unpacked = await unpackFlate(raw, remaining)
+    if (unpacked === null) throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
+    // The parser reads the raw bytes or the unpacked ones: the larger cost is charged.
+    const decoded = Math.max(raw.length, unpacked.length)
 
     contentBytes += decoded
     if (contentBytes > maxContentBytes) throw new ResumeSourceRefusal(pdfTooBig(maxContentBytes))
 
-    const ops = countTextOperators(decodedBuf, maxTextOperators)
+    if (!isReadOnce(dict, unpacked.length > 0 ? unpacked : raw))
+      largestStreamBytes = Math.max(largestStreamBytes, decoded)
+
+    const ops = Math.max(
+      countTextOperators(raw, maxTextOperators),
+      countTextOperators(unpacked, maxTextOperators),
+    )
     textOperators += ops
     // Stryker disable next-line EqualityOperator: an equal count assigns the same number.
     if (ops > largestStreamOperators) largestStreamOperators = ops
@@ -217,8 +304,18 @@ export async function inspectPdfContent(
   const amplifiedOperators = Math.max(1, pages) * largestStreamOperators
   if (amplifiedOperators > maxTextOperators)
     throw new ResumeSourceRefusal(pdfTooBusy(maxTextOperators))
+  const amplifiedBytes = Math.max(1, pages) * largestStreamBytes
+  if (amplifiedBytes > maxContentBytes)
+    throw new ResumeSourceRefusal(encodeResumeMessage('RESUME_FILE_TOO_COMPLEX'))
 
-  return { streams, contentBytes, textOperators, largestStreamOperators, amplifiedOperators }
+  return {
+    streams,
+    contentBytes,
+    amplifiedBytes,
+    textOperators,
+    largestStreamOperators,
+    amplifiedOperators,
+  }
 }
 
 /**

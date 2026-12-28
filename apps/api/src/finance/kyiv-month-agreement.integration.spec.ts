@@ -26,7 +26,8 @@
  *     TZ=Europe/Kyiv pnpm --filter @crm/api test -- kyiv-month-agreement.integration
  * and again with TZ=America/Los_Angeles.
  */
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -35,8 +36,9 @@ import type { SessionUser } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
 import * as schema from '../database/schema'
 import { adminSummary } from './__test-helpers__/admin-summary'
+import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { SummaryService } from './summary.service'
-import { resolveTransactionDate } from './transaction-date.util'
+import { resolveTransactionDate, transactionBusinessMonth } from './transaction-date.util'
 import type { NbuCurrencyService } from './nbu-currency.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
 
@@ -51,6 +53,7 @@ const BOUNDARY_TX_DATE = resolveTransactionDate(undefined, BOUNDARY_WRITE).toISO
 
 const ADMIN_ID = 'a0000000-0000-4000-8000-000000000001'
 const SENIOR_ID = 'a0000000-0000-4000-8000-000000000003'
+const PROJECT_ID = 'a0000000-0000-4000-8000-000000000004'
 
 const ADMIN: SessionUser = {
   id: ADMIN_ID,
@@ -74,6 +77,7 @@ describe.skipIf(!hasDatabaseUrl())('Kyiv month windows agree across graph and se
   let pool: Pool
   let scratchName: string
   let summary: SummaryService
+  let database: DatabaseService
 
   async function insertTx(row: {
     type: string
@@ -129,6 +133,7 @@ describe.skipIf(!hasDatabaseUrl())('Kyiv month windows agree across graph and se
 
     const instance = Object.create(DatabaseService.prototype) as DatabaseService
     Object.assign(instance, { pool, db })
+    database = instance
     const nbu = { getRates: () => Promise.resolve({}) } as unknown as NbuCurrencyService
     summary = new SummaryService(instance, nbu)
 
@@ -179,7 +184,7 @@ describe.skipIf(!hasDatabaseUrl())('Kyiv month windows agree across graph and se
       validatedAt: '2026-10-15T10:00:00Z',
       receiverId: SENIOR_ID,
     })
-  })
+  }, 60_000)
 
   afterAll(async () => {
     vi.useRealTimers()
@@ -251,5 +256,39 @@ describe.skipIf(!hasDatabaseUrl())('Kyiv month windows agree across graph and se
     const graphCurrent = graph.monthly.find((m) => m.month === '2026-11')?.income
     expect(graphCurrent).toBe(100)
     expect(senior.seniorShareIncome.thisMonth).toBe(graphCurrent)
+  })
+
+  // The income stays PENDING, so it is in neither view above.
+  it('an income dated yesterday right after Kyiv midnight on the 1st is stored in last month for both clocks', async () => {
+    await database.db.insert(schema.projects).values({
+      id: PROJECT_ID,
+      name: 'KM Project',
+      companyName: 'KM Corp',
+      domain: 'ai',
+      startDate: new Date('2025-01-01'),
+      seniorId: SENIOR_ID,
+      currency: 'USD',
+      rate: 1000,
+    })
+    const svc = makeTransactionsService({ db: database })
+    const created = await atBoundaryClock(() =>
+      svc.createSeniorIncome(
+        {
+          projectId: PROJECT_ID,
+          amount: 1000,
+          currency: 'USD',
+          txDate: '2026-10-31',
+          idempotencyKey: randomUUID(),
+          receiptExternalUrl: 'https://example.com/receipt-km',
+        },
+        SENIOR,
+      ),
+    )
+    const row = await database.db.query.transactions.findFirst({
+      where: eq(schema.transactions.id, created.id),
+    })
+    expect(row!.txDate!.toISOString()).toBe('2026-10-31T00:00:00.000Z')
+    expect(row!.periodMonth).toBe('2026-10')
+    expect(transactionBusinessMonth(row!)).toBe('2026-10')
   })
 })

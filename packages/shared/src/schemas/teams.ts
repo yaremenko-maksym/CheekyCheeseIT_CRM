@@ -122,7 +122,7 @@ export const updateTeamSchema = z.object({
    * Team-level senior share percent override. Integer 0-100 or null (clear).
    * Optional — only included in PATCH bodies that touch the field.
    * Resolver hierarchy: project override > team override > user default.
-   * RBAC: ADMIN + HR (HR only when owner of the team) per task AC3.
+   * RBAC: only an ADMIN changes the value. An unchanged one is accepted from anyone who may edit the team.
    */
   seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
   /** Manager-role plan PR 3 (SPEC-M-1, AC 4): ADMIN only; null clears. The service refuses everyone else. */

@@ -152,7 +152,6 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
       email: 'jr@x',
       monthlySalary: '120',
       projectId: 'proj-1',
-      salaryOverrideConflict: true,
     },
   ]
 
@@ -200,11 +199,10 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
         fundingSource: null,
         createdBy: 'some-admin',
         txDate: kyivDay,
-        // PR 5c: HR is never attributed and never carries the AC 2 flag.
+        // PR 5c: HR is never attributed.
         managerId: null,
         managerSharePercent: null,
         managerSharePercentSource: null,
-        salaryOverrideConflict: null,
         periodMonth: '2026-10',
       },
       {
@@ -224,7 +222,6 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
         managerId: 'mgr-1',
         managerSharePercent: 15,
         managerSharePercentSource: 'USER_DEFAULT',
-        salaryOverrideConflict: true,
         periodMonth: '2026-10',
       },
     ])
@@ -453,11 +450,10 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
       dbtx: h.dbtx,
       receiverId: 'hr-1',
     })
-    expect(h.salary.resolveJuniorSalaryPopulation).toHaveBeenLastCalledWith(
-      '2026-10',
-      { dbtx: h.dbtx, receiverId: 'jr-1' },
-      false,
-    )
+    expect(h.salary.resolveJuniorSalaryPopulation).toHaveBeenLastCalledWith('2026-10', {
+      dbtx: h.dbtx,
+      receiverId: 'jr-1',
+    })
   })
 
   it('creates nothing and gives the month back for a person who left since the list was read', async () => {

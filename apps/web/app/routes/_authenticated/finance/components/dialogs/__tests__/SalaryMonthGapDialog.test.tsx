@@ -113,6 +113,13 @@ describe('SalaryMonthGapDialog — the list', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
+  it('the role badge, a block, does not stand inside a paragraph (QA-LOW-7)', async () => {
+    renderDialog()
+    const due = await screen.findByTestId('salary-gap-row-u-due')
+    expect(within(due).getByText('Джуніор')).toBeInTheDocument()
+    expect(within(due).queryByText('Джуніор', { selector: 'p *' })).not.toBeInTheDocument()
+  })
+
   it('everyone can be accrued: no hint about a missing salary', async () => {
     getSalaryMonthGap.mockResolvedValue(report(DUE))
     renderDialog()
@@ -136,6 +143,18 @@ describe('SalaryMonthGapDialog — the list', () => {
     expect(screen.queryByTestId('salary-gap-empty')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
     expect(await screen.findByTestId('salary-gap-list')).toBeInTheDocument()
+  })
+
+  it('the reason of the failure stays while a retry runs', async () => {
+    getSalaryMonthGap.mockRejectedValueOnce(new Error('Сервер зайнятий.'))
+    getSalaryMonthGap.mockReturnValueOnce(new Promise(() => {}))
+    renderDialog()
+    const alert = await screen.findByTestId('salary-gap-error')
+    expect(alert).toHaveTextContent('Сервер зайнятий.')
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    await screen.findByRole('button', { name: 'Завантаження…' })
+    expect(alert).toBeInTheDocument()
+    expect(alert).toHaveTextContent('Сервер зайнятий.')
   })
 
   it('a failed load without a reason says what failed', async () => {
@@ -202,8 +221,12 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     fireEvent.click(await backfillButton())
     fireEvent.click(await confirmButton())
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
-    expect(toast.success).toHaveBeenCalledWith('Зарплати за листопад 2026 р. нараховано')
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
+    // The person without a salary is not accrued either.
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Не всі зарплати за листопад 2026 р. нараховано. Ще без нарахування: 1',
+    )
+    expect(toast.success).not.toHaveBeenCalled()
     expect(backfillSalaryMonth).toHaveBeenCalledWith('2026-11')
     await waitFor(() =>
       expect(screen.queryByTestId('salary-gap-row-u-due')).not.toBeInTheDocument(),
@@ -216,6 +239,17 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('says that everyone is accrued when nobody is left', async () => {
+    backfillSalaryMonth.mockResolvedValue(report())
+    renderDialog()
+    fireEvent.click(await backfillButton())
+    fireEvent.click(await confirmButton())
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Зарплати за листопад 2026 р. нараховано'),
+    )
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+
   it('a partial result is a warning, not a success', async () => {
     backfillSalaryMonth.mockResolvedValue(report(HR_DUE, NO_SALARY))
     renderDialog()
@@ -223,7 +257,7 @@ describe('SalaryMonthGapDialog — the accrual', () => {
     fireEvent.click(await confirmButton())
     await waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith(
-        'Не всі зарплати за листопад 2026 р. нараховано. Ще без нарахування: 1',
+        'Не всі зарплати за листопад 2026 р. нараховано. Ще без нарахування: 2',
       ),
     )
     expect(toast.success).not.toHaveBeenCalled()
@@ -247,7 +281,7 @@ describe('SalaryMonthGapDialog — the accrual', () => {
       '2026-11',
     ])
     expect(backfillSalaryMonth).toHaveBeenCalledTimes(1)
-    await act(async () => answer.resolve(report(NO_SALARY)))
+    await act(async () => answer.resolve(report()))
     expect(toast.success).toHaveBeenCalledTimes(1)
   })
 

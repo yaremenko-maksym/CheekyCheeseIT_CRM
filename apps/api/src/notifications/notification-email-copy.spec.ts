@@ -121,22 +121,22 @@ const SUBJECT_TYPE: Record<NewNotificationType, NotificationEmailSource['subject
   DOCUMENT_SIGN_REQUIRED: 'EMPLOYEE_CONTRACT',
   APPROVAL_CONFIRMED: 'PROJECT',
   APPROVAL_REJECTED: 'PROJECT',
-  // Реальные производители (invoices.service.ts, applications.service.ts) не задают
-  // `subjectType`/`subjectId` для этих трёх типов — кнопка идёт по сохранённой `link`.
+  // No object here, so the button follows the stored `link`. `INVOICE_SIGN_REQUIRED` stores its
+  // transaction now, and only its older rows are without one.
   INVOICE_SIGNED: null,
   INVOICE_SIGN_REQUIRED: null,
   VACANCY_APPLICATION: null,
+  SALARY_ACCRUAL_FAILED: null,
   // U5a: no subject page exists yet (the source page is unit U7), so the button opens the CRM.
   SOURCE_HEALTH_ALERT: null,
   SOURCE_HEALTH_WEEKLY_REPORT: null,
-  SALARY_ACCRUAL_FAILED: null,
 }
 
 const SUBJECT_ID = '33333333-3333-4333-8333-333333333333'
 
 /**
- * Ссылка, которую реально кладут производители трёх типов — без `&`, чтобы не путать этот тест
- * с HTML-экранированием (`mail.html` несёт `&amp;`, а `mail.buttonHref` — нет).
+ * The link that the producers of these types really store. It has no `&`, so that this test is not
+ * mixed up with HTML escaping (`mail.html` carries `&amp;`, `mail.buttonHref` does not).
  */
 const LINK: Partial<Record<NewNotificationType, string>> = {
   INVOICE_SIGNED: '/documents/tx-1',
@@ -389,8 +389,8 @@ const GOLDEN: Record<Locale, Golden> = {
       text: 'Співробітник відмовився від зміни частки за проєктом «Mobile Bank».\nПричина — у CRM.',
       button: 'Відкрити проєкт',
     },
-    // Эти три типа без `subjectType`: кнопка идёт по сохранённой `link`, подпись — общее
-    // «Відкрити» (`emailAction()` для типа без записи среди пяти информирующих).
+    // These three have no `subjectType` in this spec: the button follows the stored `link` and has
+    // the general label «Відкрити» (`emailAction()`).
     INVOICE_SIGNED: {
       subject: 'Рахунок підписано',
       text: 'Деталі — у CRM.',

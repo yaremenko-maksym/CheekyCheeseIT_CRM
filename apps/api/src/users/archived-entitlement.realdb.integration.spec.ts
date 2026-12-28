@@ -343,7 +343,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
     if (pool) await pool.end()
   })
 
-  // ── AC1 — the membership subscription ────────────────────────────────────
+  // ── AC1 — the project membership ─────────────────────────────────────────
   describe('AC1 — ProjectsService.addMember', () => {
     it('refuses an archived user, and inserts no membership row', async () => {
       // Not the shared ENTITLEMENT_REFUSAL sentinel (users.service.ts's
@@ -600,7 +600,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
   // ── AC5 — the chain that bypasses addMember entirely ─────────────────────
   describe('AC5 — JUNIOR on a project → HR → archive → JUNIOR', () => {
     it('is refused at the last step, and `addMember` is never involved', async () => {
-      // 1. JUNIOR, on a project — the accrual subscription is open.
+      // 1. JUNIOR, on a project — the membership is open.
       await projectsService.addMember(CHAIN_PROJECT_ID, CHAIN_USER_ID, ADMIN)
       expect(await activeMembershipCount(CHAIN_PROJECT_ID, CHAIN_USER_ID)).toBe(1)
 
@@ -618,7 +618,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       expect(await activeMembershipCount(CHAIN_PROJECT_ID, CHAIN_USER_ID)).toBe(1)
 
       // 4. Flip back to JUNIOR — the only remaining step, and the one that
-      //    would resume monthly accrual on the still-open membership.
+      //    would make the person a JUNIOR on a still-open membership again.
       await expect(
         usersService.changeRole(CHAIN_USER_ID, 'JUNIOR', ADMIN_ID, ADMIN_ACTOR),
       ).rejects.toMatchObject(ENTITLEMENT_REFUSAL)
